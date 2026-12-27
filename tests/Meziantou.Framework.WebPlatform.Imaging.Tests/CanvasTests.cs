@@ -1,3 +1,5 @@
+using System.Globalization;
+using Meziantou.Framework.JavaScriptEngine;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Dom.FileApi;
 using Meziantou.Framework.WebPlatform.JavaScript;
@@ -1242,6 +1244,43 @@ public sealed class CanvasTests : IDisposable
         var page = _pages.Load("<canvas id=c width=4000 height=4000></canvas><script>const canvas = document.getElementById('c'); document.title = 'started'; " + script + "; document.title = 'continued'</script>", scriptEngine: engine);
         Assert.Equal(expected, page.Document!.Title);
         Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 40_000_000);
+    }
+
+    // The drawings are done by the call that reads the pixels: the limits of the script stop them
+    [Theory]
+    [InlineData("context.filter = 'blur(500px)'; for (let i = 0; i < 100; i++) context.fillRect(100, 100, 1800, 1800); context.filter = 'none'", 1)]
+    [InlineData("context.filter = 'blur(500px)'; for (let i = 0; i < 100; i++) context.fillRect(100, 100, 1800, 1800); context.filter = 'none'", 4)]
+    [InlineData("context.setLineDash([0.01, 0.01]); context.lineWidth = 5; for (let i = 0; i < 200; i++) context.strokeRect(100, 100, 1800, 1800)", 1)]
+    [InlineData("context.setLineDash([0.01, 0.01]); context.lineWidth = 5; for (let i = 0; i < 200; i++) context.strokeRect(100, 100, 1800, 1800)", 4)]
+    public void Drawings_StopAtTheTimeoutOfTheScript(string script, int threads)
+    {
+        Exception? termination = null;
+        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { Timeout = TimeSpan.FromSeconds(2), MemoryLimit = null });
+        var page = _pages.Load("<canvas id=c width=2000 height=2000></canvas><script>addEventListener('error', () => {}); const context = document.getElementById('c').getContext('2d'); " + script + "; context.fillStyle = 'red'; context.fillRect(0, 0, 10, 10); document.title = 'started'; context.getImageData(0, 0, 1, 1); document.title = 'done'</script>", scriptEngine: engine, unhandledScriptError: error => termination = error.TerminationException, maxDegreeOfParallelism: threads);
+        Assert.Equal("started", page.Document!.Title);
+        Assert.Equal(JsTerminationReason.Timeout, Assert.IsType<JsTerminationException>(termination).Reason);
+
+        // The last drawing was not done, and the canvas can still be used. The drawings done before the timeout are kept:
+        // a fast machine has time for some of the blurred rectangles, whose black shade reaches this pixel.
+        var context = (CanvasRenderingContext2D)((HtmlCanvasElement)page.Document.GetElementById("c")!).GetContext("2d")!;
+        Assert.Equal(0, GetPixel(context, 5, 5)[0]);
+        context.FillStyle = "rgb(0, 128, 0)";
+        context.FillRect(0, 0, 10, 10);
+        Assert.Equal([0, 128, 0, 255], GetPixel(context, 5, 5));
+    }
+
+    // The memory of the layout of the text counts toward the limit while the text is laid out
+    [Theory]
+    [InlineData(4_000_000, "started")]
+    [InlineData(50_000, "measured")]
+    public void MeasureText_LongText_StopsAtTheMemoryLimitOfTheScript(int repeat, string expected)
+    {
+        const long MemoryLimit = 128 * 1024 * 1024;
+        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { MemoryLimit = MemoryLimit, Timeout = null });
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var page = _pages.Load("<canvas id=c></canvas><script>document.title = 'started'; document.getElementById('c').getContext('2d').measureText('ab '.repeat(" + repeat.ToString(CultureInfo.InvariantCulture) + ")); document.title = 'measured'</script>", scriptEngine: engine);
+        Assert.Equal(expected, page.Document!.Title);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 2 * MemoryLimit);
     }
 
     [Fact(DisableParallelization = true)]

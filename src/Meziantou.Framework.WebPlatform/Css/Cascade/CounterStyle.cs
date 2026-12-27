@@ -220,6 +220,13 @@ internal sealed class CounterStyle
         if (initial is null)
             return null;
 
+        // As for the longer representations of the symbolic system, the fallback style is used
+        if (initial.Length > GeneratedTextBudget.MaxLength || (negative && NegativePrefix.Length + (long)initial.Length + NegativeSuffix.Length > GeneratedTextBudget.MaxLength))
+            return null;
+
+        if (!negative && PadLength <= 0)
+            return initial;
+
         // https://drafts.csswg.org/css-counter-styles-3/#counter-style-pad: the length is a number of grapheme clusters, which
         // includes the ones of the negative sign
         var difference = PadLength - GraphemeClusters.Count(initial);
@@ -294,12 +301,17 @@ internal sealed class CounterStyle
                     return null;
 
                 var parts = new List<string>();
+                var length = 0L;
                 while (value != 0)
                 {
                     value--;
                     parts.Add(symbols[value % symbols.Length]);
+                    length += parts[^1].Length;
                     value /= symbols.Length;
                 }
+
+                if (length > GeneratedTextBudget.MaxLength)
+                    return null;
 
                 parts.Reverse();
                 return string.Concat(parts);
@@ -358,18 +370,23 @@ internal sealed class CounterStyle
         }
     }
 
-    private string GenerateNumeric(long value)
+    private string? GenerateNumeric(long value)
     {
         var symbols = Symbols;
         if (value == 0)
             return symbols[0];
 
         var parts = new List<string>();
+        var length = 0L;
         while (value != 0)
         {
             parts.Add(symbols[value % symbols.Length]);
+            length += parts[^1].Length;
             value /= symbols.Length;
         }
+
+        if (length > GeneratedTextBudget.MaxLength)
+            return null;
 
         parts.Reverse();
         return string.Concat(parts);

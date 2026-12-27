@@ -64,16 +64,23 @@ internal static class ScriptExecution
         {
             try
             {
-                using (AuthorCodeScope.Enter())
+                try
                 {
-                    result = engine.ExecuteClassicScript(script);
+                    using (AuthorCodeScope.Enter())
+                    {
+                        result = engine.ExecuteClassicScript(script);
+                    }
                 }
-            }
-            catch (Exception ex)
-            {
-                ScriptErrors.Report(ex, window, script.MutedErrors);
-                exception = ex;
-                result = null;
+                catch (Exception ex)
+                {
+                    exception = ex;
+                    result = null;
+                }
+
+                if (exception is not null)
+                {
+                    ScriptErrors.Report(exception, window, script.MutedErrors);
+                }
             }
             finally
             {
@@ -133,15 +140,22 @@ internal static class ScriptExecution
         using var attribution = TaskAttribution.Enter(script.BaseUrl, window.EventLoop);
         try
         {
-            using (AuthorCodeScope.Enter())
+            try
             {
-                engine.ExecuteModuleScript(script);
+                using (AuthorCodeScope.Enter())
+                {
+                    engine.ExecuteModuleScript(script);
+                }
             }
-        }
-        catch (Exception ex)
-        {
-            ScriptErrors.Report(ex, window);
-            exception = ex;
+            catch (Exception ex)
+            {
+                exception = ex;
+            }
+
+            if (exception is not null)
+            {
+                ScriptErrors.Report(exception, window);
+            }
         }
         finally
         {

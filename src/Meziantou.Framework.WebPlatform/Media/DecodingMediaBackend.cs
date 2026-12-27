@@ -130,6 +130,7 @@ public sealed class DecodingMediaBackend : MediaBackend
 
             if (SelectAudioTrack(demuxer) is { } audioTrack && Codecs.CreateAudioDecoder(CreateAudioConfig(audioTrack)) is { } audioDecoder)
             {
+                audioDecoder.MaxDecodedSize = resource.MaxDecodedAudioSize;
                 var (sampleRate, channelCount) = GetOutputFormat(audioTrack);
                 audio = new AudioTrackDecoder(new DemuxerPacketSource(demuxer.CreateTrackReader(audioTrack.Id)), audioDecoder, sampleRate, channelCount);
                 trackIds.Add(audioTrack.Id);

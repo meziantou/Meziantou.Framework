@@ -18,6 +18,10 @@ internal sealed class AudioStreamDemuxer(AudioStreamFormat format) : MediaDemuxe
 {
     private const int TrackId = 1;
     private const int WavPacketFrames = 4096;
+    private const int MaxFrameSearch = 65536;
+
+    /// <summary>The largest size of a FLAC frame header: the sync code and the codes (4), the coded number (7), the block size (2), the sample rate (2), the CRC (1).</summary>
+    private const int MaxFlacFrameHeaderSize = 16;
     private static readonly int[] AdtsSampleRates = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350];
 
     private long _position;
@@ -26,6 +30,12 @@ internal sealed class AudioStreamDemuxer(AudioStreamFormat format) : MediaDemuxe
     private int _flacBlockSize;
     private long _dataEnd = long.MaxValue;
     private int _wavFrameSize;
+
+    // The offset from the position where the search of the next frame continues: the bytes before it have no frame
+    private int _searchOffset;
+
+    /// <summary>Gets the number of bytes read to find the frames that no header gives the position of.</summary>
+    internal long SearchedLength { get; private set; }
 
     public override string Container => format switch
     {
@@ -104,6 +114,7 @@ internal sealed class AudioStreamDemuxer(AudioStreamFormat format) : MediaDemuxe
                 break;
 
             _position += length;
+            _searchOffset = 0;
         }
 
         if (IsContentComplete && (_position >= limit || _position >= _dataEnd))
@@ -128,7 +139,7 @@ internal sealed class AudioStreamDemuxer(AudioStreamFormat format) : MediaDemuxe
         switch (format)
         {
             case AudioStreamFormat.MpegAudio:
-                var start = FindMpegFrame(data, position);
+                var start = FindMpegFrame(data, position, position + MaxFrameSearch);
                 if (start < 0)
                     return IsContentComplete ? throw new InvalidDataException("The file has no MPEG audio frame") : -1;
 
@@ -170,9 +181,9 @@ internal sealed class AudioStreamDemuxer(AudioStreamFormat format) : MediaDemuxe
         }
     }
 
-    private int FindMpegFrame(ReadOnlySpan<byte> data, int position)
+    private static int FindMpegFrame(ReadOnlySpan<byte> data, int position, int end)
     {
-        for (var i = position; i + 4 <= data.Length && i < position + 65536; i++)
+        for (var i = position; i + 4 <= data.Length && i < end; i++)
         {
             if (data[i] == 0xFF && ReadMpegHeader(data[i..]) is not null)
                 return i;
@@ -199,8 +210,14 @@ internal sealed class AudioStreamDemuxer(AudioStreamFormat format) : MediaDemuxe
                 return 0;
             }
 
-            var next = FindMpegFrame(data, 1);
-            return next > 0 ? next : (IsContentComplete ? data.Length : 0);
+            var next = FindMpegFrame(data, Math.Max(1, _searchOffset), 1 + MaxFrameSearch);
+            if (next > 0)
+                return next;
+
+            // A header has 4 bytes: the ones of the last bytes received may be cut
+            SearchedLength += Math.Min(data.Length, 1 + MaxFrameSearch) - _searchOffset;
+            _searchOffset = Math.Min(data.Length - 3, 1 + MaxFrameSearch);
+            return IsContentComplete ? data.Length : 0;
         }
 
         if (header.FrameLength > data.Length)
@@ -300,8 +317,8 @@ internal sealed class AudioStreamDemuxer(AudioStreamFormat format) : MediaDemuxe
     {
         if (ReadFlacFrameHeader(data) is not { } header)
         {
-            // A frame header has at most 16 bytes: the end of a resource that is not complete may cut it
-            if (!isLast && data.Length < 16)
+            // The end of a resource that is not complete may cut the frame header
+            if (!isLast && data.Length < MaxFlacFrameHeaderSize)
                 return 0;
 
             throw new InvalidDataException("A FLAC frame header is invalid");
@@ -309,7 +326,8 @@ internal sealed class AudioStreamDemuxer(AudioStreamFormat format) : MediaDemuxe
 
         // The next frame header: a sync code with a valid header
         var end = -1;
-        for (var i = Math.Max(2, header.HeaderLength); i + 1 < data.Length; i++)
+        var searchStart = Math.Max(_searchOffset, Math.Max(2, header.HeaderLength));
+        for (var i = searchStart; i + 1 < data.Length; i++)
         {
             if (data[i] == 0xFF && (data[i + 1] & 0xFE) == 0xF8 && ReadFlacFrameHeader(data[i..]) is { } next && next.IsFixedBlockSize == header.IsFixedBlockSize)
             {
@@ -318,10 +336,15 @@ internal sealed class AudioStreamDemuxer(AudioStreamFormat format) : MediaDemuxe
             }
         }
 
+        SearchedLength += Math.Max(0, (end < 0 ? data.Length : end) - searchStart);
         if (end < 0)
         {
             if (!isLast)
+            {
+                // The end of the bytes received so far may cut a frame header
+                _searchOffset = Math.Max(0, data.Length - MaxFlacFrameHeaderSize + 1);
                 return 0;
+            }
 
             end = data.Length;
         }

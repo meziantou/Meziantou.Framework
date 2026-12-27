@@ -3,6 +3,10 @@ using Meziantou.Framework.WebPlatform.Dom;
 namespace Meziantou.Framework.WebPlatform.Scripting;
 
 /// <summary>Reports the exceptions thrown by the scripts and the callbacks (https://html.spec.whatwg.org/multipage/webappapis.html#report-an-exception).</summary>
+/// <remarks>
+/// The callers that run scripts call it after the <c>catch</c> block, not in it: .NET only releases the stack of the frames that
+/// threw when the block ends, and an exception thrown by a deep recursion leaves no stack to run the listeners of the error.
+/// </remarks>
 internal static class ScriptErrors
 {
     /// <summary>

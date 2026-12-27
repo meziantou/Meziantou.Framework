@@ -109,8 +109,11 @@ internal sealed class ImagingRenderingSurface : RenderingSurface
         {
             // A single row needs more memory than the limit: it is not drawn, as the browsers lose the drawings they have no memory for
         }
-
-        MakeOpaque();
+        finally
+        {
+            // (also when the limits of the script stop the drawing: the canvas keeps its first drawings)
+            MakeOpaque();
+        }
     }
 
     private void DrawInBands<TPixel>(ref Image<TPixel> image, DisplayList displayList)

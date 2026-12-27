@@ -1189,6 +1189,7 @@ internal static class EventDispatcher
             }
 
             var reportedExceptions = ReportedExceptionCount;
+            Exception? exception = null;
             try
             {
                 switch (listener.Callback)
@@ -1209,8 +1210,13 @@ internal static class EventDispatcher
             }
             catch (Exception ex)
             {
+                exception = ex;
+            }
+
+            if (exception is not null)
+            {
                 @event.LegacyOutputDidListenersThrowFlag = true;
-                Scripting.ScriptErrors.Report(ex, @event.CurrentTarget?.RelevantGlobal);
+                Scripting.ScriptErrors.Report(exception, @event.CurrentTarget?.RelevantGlobal);
             }
 
             if (listenerGlobal is not null)

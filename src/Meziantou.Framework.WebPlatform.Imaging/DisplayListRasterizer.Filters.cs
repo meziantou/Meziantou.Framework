@@ -11,6 +11,12 @@ internal sealed partial class DisplayListRasterizer
     /// <summary>The number of coefficients of a color matrix (4 rows of 5 values).</summary>
     private const int ColorMatrixLength = 20;
 
+    /// <summary>The maximum number of values of the kernel of a convolution: beyond, the result is the source graphic, as in Chromium (the limit of Skia).</summary>
+    private const int MaxKernelLength = 256;
+
+    /// <summary>The maximum number of columns or rows of the kernel of a convolution of the drawing API.</summary>
+    private const int MaxKernelOrder = 255;
+
     /// <summary>
     /// The color space of the values the primitives of the filter graph being created compute: sRGB, the space of the
     /// operations of the filters (https://drafts.fxtf.org/filter-effects/#attr-valuedef-color-interpolation-filters-srgb),
@@ -280,12 +286,15 @@ internal sealed partial class DisplayListRasterizer
 
             case ConvolveMatrixPrimitive convolve:
             {
-                if (convolve.OrderX is < 1 or > 255 || convolve.OrderY is < 1 or > 255 || convolve.Kernel is null || convolve.Kernel.Length != convolve.OrderX * convolve.OrderY
+                if (convolve.OrderX < 1 || convolve.OrderY < 1 || convolve.Kernel is null || convolve.Kernel.Length != (long)convolve.OrderX * convolve.OrderY
                     || convolve.TargetX < 0 || convolve.TargetX >= convolve.OrderX || convolve.TargetY < 0 || convolve.TargetY >= convolve.OrderY
                     || !double.IsFinite(convolve.Divisor) || convolve.Divisor == 0 || !Array.TrueForAll(convolve.Kernel, float.IsFinite))
                 {
                     return null;
                 }
+
+                if (convolve.Kernel.Length > MaxKernelLength || convolve.OrderX > MaxKernelOrder || convolve.OrderY > MaxKernelOrder)
+                    return new D.OffsetPrimitive(default) { Input = D.FilterInput.SourceGraphic, Subregion = subregion, ColorSpace = colorSpace };
 
                 var kernel = new double[convolve.Kernel.Length];
                 for (var i = 0; i < kernel.Length; i++)

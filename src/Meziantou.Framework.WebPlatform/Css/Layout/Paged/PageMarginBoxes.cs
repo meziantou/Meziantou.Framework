@@ -83,7 +83,7 @@ internal static class PageMarginBoxes
                 continue;
 
             var box = new ContainerBox(ContainerBoxKind.Normal, style, Display.Block, style.Element, style.PseudoElement) { ChildrenAreInline = true };
-            foreach (var (text, image) in GenerateContent(style, content, PageCounters.ForMarginBox(counters, style), pageCount, ref counterStyles, styleEngine))
+            foreach (var (text, image) in GenerateContent(style, content, PageCounters.ForMarginBox(counters, style), pageCount, ref counterStyles, styleEngine, ref context.MarginBoxText))
             {
                 if (image is not null)
                 {
@@ -136,8 +136,11 @@ internal static class PageMarginBoxes
     /// quotes and its counters (the counters of the margin box, and <c>pages</c>, https://drafts.csswg.org/css-page-3/#page-based-counters),
     /// and its images (<c>url()</c>, <c>image-set()</c>, the gradients...), in order.
     /// </summary>
-    private static List<(string Text, string? Image)> GenerateContent(ComputedStyle style, string content, IReadOnlyDictionary<string, long> counters, int pageCount, ref CounterStyleResolver? counterStyles, StyleEngine styleEngine)
+    private static List<(string Text, string? Image)> GenerateContent(ComputedStyle style, string content, IReadOnlyDictionary<string, long> counters, int pageCount, ref CounterStyleResolver? counterStyles, StyleEngine styleEngine, ref GeneratedTextBudget budget)
     {
+        var maxLength = budget.NextMaxLength;
+        var flushedLength = 0;
+        var isTruncated = false;
         var segments = new List<(string Text, string? Image)>();
         var result = new StringBuilder();
         var quoteDepth = 0;
@@ -148,6 +151,7 @@ internal static class PageMarginBoxes
                 case CssPreservedToken { Type: CssTokenType.Url }:
                 case CssFunction imageFunction when BoxTreeBuilder.IsImageFunction(imageFunction.Name):
                     segments.Add((result.ToString(), null));
+                    flushedLength += result.Length;
                     result.Clear();
                     segments.Add(("", input[value.Start..value.End]));
                     break;
@@ -155,7 +159,7 @@ internal static class PageMarginBoxes
                 case CssPreservedToken { Type: CssTokenType.Whitespace }:
                     break;
                 case CssPreservedToken { Type: CssTokenType.String } text:
-                    result.Append(text.Value);
+                    isTruncated |= !GeneratedTextBudget.TryAppend(result, text.Value, GetRemainingMaxLength());
                     break;
 
                 // https://drafts.csswg.org/css-content-3/#quote-values: the quotes of the box, nested in the box
@@ -163,13 +167,13 @@ internal static class PageMarginBoxes
                     switch (keyword.Value)
                     {
                         case "open-quote":
-                            result.Append(BoxTreeBuilder.GetQuote(style, quoteDepth++, open: true));
+                            isTruncated |= !GeneratedTextBudget.TryAppend(result, BoxTreeBuilder.GetQuote(style, quoteDepth++, open: true), GetRemainingMaxLength());
                             break;
                         case "no-open-quote":
                             quoteDepth++;
                             break;
                         case "close-quote" when quoteDepth > 0:
-                            result.Append(BoxTreeBuilder.GetQuote(style, --quoteDepth, open: false));
+                            isTruncated |= !GeneratedTextBudget.TryAppend(result, BoxTreeBuilder.GetQuote(style, --quoteDepth, open: false), GetRemainingMaxLength());
                             break;
                         case "no-close-quote" when quoteDepth > 0:
                             quoteDepth--;
@@ -188,7 +192,7 @@ internal static class PageMarginBoxes
                     var styleIndex = name.Equals("counters", StringComparison.OrdinalIgnoreCase) ? 2 : 1;
                     counterStyles ??= new CounterStyleResolver(styleEngine);
                     var counterStyle = arguments.Count > styleIndex && counterStyles.Resolve(arguments[styleIndex], treeScope: null) is { } resolved ? resolved : CounterStyle.Decimal;
-                    result.Append(counterStyles.Generate(counterStyle, counterValue, WritingMode.HorizontalTb, Direction.Ltr));
+                    isTruncated |= !GeneratedTextBudget.TryAppend(result, counterStyles.Generate(counterStyle, counterValue, WritingMode.HorizontalTb, Direction.Ltr), GetRemainingMaxLength());
                     break;
                 }
 
@@ -198,7 +202,11 @@ internal static class PageMarginBoxes
         }
 
         segments.Add((result.ToString(), null));
+        budget.Add(flushedLength + result.Length, isTruncated);
         return segments;
+
+        // Nothing is shown after a text that was cut, even when a character is left (a surrogate pair is not split)
+        int GetRemainingMaxLength() => isTruncated ? 0 : maxLength - flushedLength;
 
         static List<List<CssComponentValue>> SplitArguments(List<CssComponentValue> values)
         {

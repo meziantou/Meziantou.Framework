@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Globalization;
+using System.Numerics;
 using System.Security.Cryptography;
 using Meziantou.Framework.Fuzzing;
 using Meziantou.Framework.WebPlatform.Cryptography;
@@ -138,6 +139,89 @@ public static partial class WebPlatformFuzzTargets
         }
         catch (WebCryptoException exception) when (exception.Name is "OperationError")
         {
+        }
+    }
+
+    /// <summary>
+    /// Imports an RSA key: an RSAPublicKey, an RSAPrivateKey, or a valid key whose component given by the options is the rest
+    /// of the input. The import fails only with a <c>DataError</c>, the components of an accepted key are consistent, and its
+    /// encoding gives the same key.
+    /// </summary>
+    [FuzzTarget("webplatform-rsa-keys", MaxLength = 6 * 1024)]
+    [FuzzSeedSource(nameof(GetRsaKeysSeeds))]
+    [FuzzDictionary(nameof(KeyEncodingTokens))]
+    public static void RsaKeysTarget(byte options, ReadOnlySpan<byte> data)
+    {
+        RsaKey key;
+        try
+        {
+            var component = options % 10;
+            if (component == 0)
+            {
+                key = RsaKey.ParseRsaPublicKey(data.ToArray());
+            }
+            else if (component == 1)
+            {
+                key = RsaKey.ParseRsaPrivateKey(data.ToArray());
+            }
+            else
+            {
+                var components = GetRsaKeyComponents();
+                components[component - 2] = data.ToArray();
+                key = RsaKey.Create(components[0], components[1], components[2], components[3], components[4], components[5], components[6], components[7]);
+            }
+        }
+        catch (WebCryptoException exception) when (exception.Name is "DataError")
+        {
+            return;
+        }
+
+        FuzzAssert.True(key.Length <= 16384, "The modulus is too long");
+        var encoded = key.IsPrivate ? key.EncodeRsaPrivateKey() : key.EncodeRsaPublicKey();
+        var decoded = key.IsPrivate ? RsaKey.ParseRsaPrivateKey(encoded) : RsaKey.ParseRsaPublicKey(encoded);
+        FuzzAssert.True(key.N == decoded.N && key.E == decoded.E && key.D == decoded.D && key.P == decoded.P && key.Q == decoded.Q, "The encoding of an RSA key gives another key");
+        if (key.IsPrivate)
+        {
+            FuzzAssert.True(key.P!.Value * key.Q!.Value == key.N, "The modulus is not the product of the primes");
+            FuzzAssert.True(key.P.Value < key.N && key.Q.Value < key.N && key.D!.Value < key.N, "A component is longer than the modulus");
+        }
+    }
+
+    // The components (n, e, d, p, q, dp, dq, qi) of the key of the primes 2^607 - 1 and 2^521 - 1
+    private static byte[][] GetRsaKeyComponents()
+    {
+        var p = (BigInteger.One << 607) - 1;
+        var q = (BigInteger.One << 521) - 1;
+        BigInteger e = 65537;
+        var d = ModularInverse(e, (p - 1) * (q - 1));
+        BigInteger[] components = [p * q, e, d, p, q, d % (p - 1), d % (q - 1), ModularInverse(q, p)];
+        return [.. components.Select(component => component.ToByteArray(isUnsigned: true, isBigEndian: true))];
+
+        static BigInteger ModularInverse(BigInteger value, BigInteger modulus)
+        {
+            var (previous, current) = (BigInteger.Zero, BigInteger.One);
+            var (dividend, divisor) = (modulus, value % modulus);
+            while (divisor > 1)
+            {
+                var quotient = BigInteger.DivRem(dividend, divisor, out var remainder);
+                (previous, current) = (current, previous - (quotient * current));
+                (dividend, divisor) = (divisor, remainder);
+            }
+
+            return current.Sign < 0 ? current + modulus : current;
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetRsaKeysSeeds()
+    {
+        var components = GetRsaKeyComponents();
+        var key = RsaKey.Create(components[0], components[1], components[2], components[3], components[4], components[5], components[6], components[7]);
+        yield return ("rsa-public-key", [0, .. key.EncodeRsaPublicKey()]);
+        yield return ("rsa-private-key", [1, .. key.EncodeRsaPrivateKey()]);
+        for (var i = 0; i < components.Length; i++)
+        {
+            yield return ($"rsa-component-{i}", [(byte)(i + 2), .. components[i]]);
+            yield return ($"rsa-component-{i}-long", [(byte)(i + 2), .. Enumerable.Repeat((byte)0xFF, 5000)]);
         }
     }
 

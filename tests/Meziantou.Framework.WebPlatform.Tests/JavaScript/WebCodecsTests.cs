@@ -682,6 +682,23 @@ public sealed class WebCodecsTests : IDisposable
         Assert.Equal(1, backend.DisposedCodecs);
     }
 
+    [Fact]
+    public void AudioDecoder_TheCodecHasTheMaximumSizeOfTheDecodedAudio()
+    {
+        var backend = new RecordingCodecBackend();
+        var context = _contexts.Create(new BrowsingContextOptions { ScriptEngine = _engine, MediaCodecs = backend, MaxDecodedAudioSize = 1234 });
+        context.Navigate("https://example.com/", _ => "<script>new AudioDecoder({ output: () => {}, error: () => {} }).configure({ codec: 'pcm-s16', sampleRate: 8000, numberOfChannels: 1 })</script>");
+        _contexts.EventLoop.RunUntilIdle();
+        Assert.Equal(1234, backend.AudioDecoder!.MaxDecodedSize);
+    }
+
+    private sealed class RecordingCodecBackend : PcmCodecBackend
+    {
+        public MediaAudioDecoder? AudioDecoder { get; private set; }
+
+        public override MediaAudioDecoder? CreateAudioDecoder(AudioDecoderConfig config) => AudioDecoder = base.CreateAudioDecoder(config);
+    }
+
     // Configures the four kinds of codecs, and does not close them
     private const string UnclosedCodecsScript = """
         const init = { output: () => {}, error: e => log.push('error ' + e.name) };

@@ -76,6 +76,66 @@ public static partial class WebPlatformFuzzTargets
         }
     }
 
+    /// <summary>
+    /// Demuxes a media file received in chunks of a size given by the first bytes: the number of packets indexed follows the
+    /// content received, the end of the packets received is the one of a demuxer that reads the same bytes at once, and each
+    /// track has the packets of the whole file.
+    /// </summary>
+    [FuzzTarget("webplatform-media-demuxer-chunks", MaxLength = 32 * 1024)]
+    [FuzzSeedSource(nameof(GetMediaDemuxerChunksSeeds))]
+    [FuzzDictionary(nameof(MediaDemuxerTokens))]
+    public static void MediaDemuxerChunksTarget(ushort chunkSize, ReadOnlySpan<byte> data)
+    {
+        // The number of chunks is limited so that the comparisons take a short time
+        var bytes = data.ToArray();
+        var step = Math.Max(chunkSize % 4096 + 1, bytes.Length / 64);
+        var packets = new List<MediaDemuxedPacket>();
+        MediaDemuxer? demuxer = null;
+        for (var length = Math.Min(step, bytes.Length); ; length = Math.Min(length + step, bytes.Length))
+        {
+            var isComplete = length == bytes.Length;
+            var received = bytes.AsMemory(0, length);
+            var whole = MediaDemuxer.Create(received, isComplete);
+            if (demuxer is null)
+            {
+                demuxer = MediaDemuxer.Create(received, isComplete);
+            }
+            else
+            {
+                demuxer.Update(received, isComplete);
+            }
+
+            if (demuxer is not null)
+            {
+                packets.AddRange(ReadAllPackets(demuxer));
+
+                // An entry of the tables describes one packet, except the samples of the same size: 4096 or 2 per byte for each track
+                FuzzAssert.True(demuxer.IndexedPacketCount <= MediaDemuxer.MaxTracks * (4096L + (2 * length)), $"{demuxer.IndexedPacketCount} packets are indexed from {length} bytes");
+                if (whole is not null && whole.Container == demuxer.Container && whole.Error is null && demuxer.Error is null && !isComplete)
+                {
+                    foreach (var track in demuxer.Tracks)
+                    {
+                        FuzzAssert.Equal(whole.GetAvailableEnd(track.Id), demuxer.GetAvailableEnd(track.Id), $"The end of the packets of the track {track.Id} depends on the chunks");
+                    }
+                }
+            }
+
+            if (!isComplete)
+                continue;
+
+            if (demuxer is { Error: null } && whole is { Error: null } && whole.Container == demuxer.Container)
+            {
+                FuzzAssert.True(Describe(packets).SequenceEqual(Describe(ReadAllPackets(whole))), "A resource received in chunks does not give the packets of the whole resource");
+            }
+
+            break;
+        }
+
+        // The packets of a track, whatever their order in the file
+        static IEnumerable<(long TrackId, long Timestamp, long Duration, bool IsKey, int Length)> Describe(List<MediaDemuxedPacket> packets)
+            => packets.Select(packet => (packet.TrackId, packet.Timestamp, packet.Duration, packet.IsKey, packet.Data.Length)).Order();
+    }
+
     private static List<MediaDemuxedPacket> ReadAllPackets(MediaDemuxer demuxer)
     {
         var packets = new List<MediaDemuxedPacket>();
@@ -158,6 +218,8 @@ public static partial class WebPlatformFuzzTargets
 
     private static IEnumerable<(string Name, byte[] Data)> GetMediaDemuxerSeeds()
     {
+        yield return ("mp4-constant-sample-size", CreatePcmMp4(sampleCount: 6000, sampleSize: 2, new byte[12000]));
+        yield return ("mp4-constant-sample-size-truncated", CreatePcmMp4(sampleCount: 4_190_000, sampleSize: 1, new byte[100]));
         foreach (var seed in GetSeeds("media-demuxer"))
         {
             yield return seed;
@@ -166,6 +228,59 @@ public static partial class WebPlatformFuzzTargets
         foreach (var seed in GetMediaContainerSeeds())
         {
             yield return seed;
+        }
+    }
+
+    // Each file in chunks of 1 byte (at least 1/64 of the file) and of 1000 bytes
+    private static IEnumerable<(string Name, byte[] Data)> GetMediaDemuxerChunksSeeds()
+    {
+        foreach (var (name, data) in GetMediaDemuxerSeeds())
+        {
+            yield return (name + "-small-chunks", [0, 0, .. data]);
+            yield return (name + "-large-chunks", [0xE7, 0x03, .. data]);
+        }
+    }
+
+    /// <summary>An MP4 file of PCM audio whose samples have the same size: a movie box, then the bytes of the samples.</summary>
+    private static byte[] CreatePcmMp4(uint sampleCount, uint sampleSize, byte[] samples)
+    {
+        var header = Create(chunkOffset: 0);
+        return [.. Create((uint)header.Length), .. samples];
+
+        byte[] Create(uint chunkOffset) =>
+        [
+            .. Box("ftyp", [.. "isom"u8, 0, 0, 2, 0]),
+            .. Box("moov",
+            [
+                .. Box("mvhd", [.. new byte[12], .. UInt32(1000), .. new byte[80]]),
+                .. Box("trak",
+                [
+                    .. Box("tkhd", [.. new byte[12], .. UInt32(1), .. new byte[68]]),
+                    .. Box("mdia",
+                    [
+                        .. Box("mdhd", [.. new byte[12], .. UInt32(8000), .. UInt32(sampleCount), .. new byte[4]]),
+                        .. Box("hdlr", [.. new byte[8], .. "soun"u8, .. new byte[13]]),
+                        .. Box("minf", Box("stbl",
+                        [
+                            .. Box("stsd", [.. UInt32(0), .. UInt32(1), .. Box("sowt", [.. new byte[16], 0, 1, 0, 16, .. new byte[4], .. UInt32(8000 << 16)])]),
+                            .. Box("stts", [.. UInt32(0), .. UInt32(1), .. UInt32(sampleCount), .. UInt32(1)]),
+                            .. Box("stsc", [.. UInt32(0), .. UInt32(1), .. UInt32(1), .. UInt32(sampleCount), .. UInt32(1)]),
+                            .. Box("stsz", [.. UInt32(0), .. UInt32(sampleSize), .. UInt32(sampleCount)]),
+                            .. Box("stco", [.. UInt32(0), .. UInt32(1), .. UInt32(chunkOffset)]),
+                        ])),
+                    ]),
+                ]),
+            ]),
+            .. UInt32((uint)samples.Length + 8), .. "mdat"u8,
+        ];
+
+        static byte[] Box(string type, ReadOnlySpan<byte> content) => [.. UInt32((uint)content.Length + 8), .. System.Text.Encoding.ASCII.GetBytes(type), .. content];
+
+        static byte[] UInt32(uint value)
+        {
+            var bytes = new byte[4];
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(bytes, value);
+            return bytes;
         }
     }
 

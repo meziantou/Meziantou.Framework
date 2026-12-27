@@ -7,6 +7,7 @@ using Meziantou.Framework.WebPlatform.Css.Layout;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Infra;
 using Meziantou.Framework.WebPlatform.Rendering;
+using Meziantou.Framework.WebPlatform.Scripting;
 
 namespace Meziantou.Framework.WebPlatform.Imaging;
 
@@ -46,6 +47,19 @@ public static class ImagingScreenshotExtensions
         return TakeScreenshot(browsingContext.Document, options);
     }
 
+    /// <summary>Renders the viewport of the active document of a browsing context, until <paramref name="cancellationToken"/> is canceled.</summary>
+    /// <param name="browsingContext">The browsing context.</param>
+    /// <param name="options">The options, or null for the default options.</param>
+    /// <inheritdoc cref="TakeScreenshot(BrowsingContext, ScreenshotOptions?)" path="/exception"/>
+    /// <param name="cancellationToken">The token that stops the layout, the painting and the drawing of the screenshot. The document does not change, and it can be used again.</param>
+    /// <returns>An image of the size of the viewport in device pixels. The caller owns it.</returns>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> is canceled.</exception>
+    public static Image<Rgba32> TakeScreenshot(this BrowsingContext browsingContext, ScreenshotOptions? options, CancellationToken cancellationToken)
+    {
+        using var operation = RunningScript.EnterHostOperation(cancellationToken);
+        return TakeScreenshot(browsingContext, options);
+    }
+
     /// <summary>Renders the viewport of a document (the area of its <c>iframe</c> for the document of a nested browsing context).</summary>
     /// <param name="document">The document, which must be the active document of a browsing context.</param>
     /// <param name="options">The options, or null for the default options.</param>
@@ -56,6 +70,19 @@ public static class ImagingScreenshotExtensions
     {
         var (pixels, width, height) = RenderViewport(document, options, Pool);
         return ToImageAndReturn(pixels, width, height);
+    }
+
+    /// <summary>Renders the viewport of a document, until <paramref name="cancellationToken"/> is canceled.</summary>
+    /// <param name="document">The document, which must be the active document of a browsing context.</param>
+    /// <param name="options">The options, or null for the default options.</param>
+    /// <inheritdoc cref="TakeScreenshot(Document, ScreenshotOptions?)" path="/exception"/>
+    /// <param name="cancellationToken">The token that stops the layout, the painting and the drawing of the screenshot. The document does not change, and it can be used again.</param>
+    /// <returns>An image of the size of the viewport in device pixels. The caller owns it.</returns>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> is canceled.</exception>
+    public static Image<Rgba32> TakeScreenshot(this Document document, ScreenshotOptions? options, CancellationToken cancellationToken)
+    {
+        using var operation = RunningScript.EnterHostOperation(cancellationToken);
+        return TakeScreenshot(document, options);
     }
 
     /// <summary>
@@ -73,6 +100,19 @@ public static class ImagingScreenshotExtensions
         return ToImageAndReturn(pixels, width, height);
     }
 
+    /// <summary>Renders the area of an element, until <paramref name="cancellationToken"/> is canceled.</summary>
+    /// <param name="element">The element.</param>
+    /// <param name="options">The options, or null for the default options.</param>
+    /// <inheritdoc cref="TakeScreenshot(Element, ScreenshotOptions?)" path="/exception"/>
+    /// <param name="cancellationToken">The token that stops the layout, the painting and the drawing of the screenshot. The document does not change, and it can be used again.</param>
+    /// <returns>An image of the size of the border box of the element in device pixels. The caller owns it.</returns>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> is canceled.</exception>
+    public static Image<Rgba32> TakeScreenshot(this Element element, ScreenshotOptions? options, CancellationToken cancellationToken)
+    {
+        using var operation = RunningScript.EnterHostOperation(cancellationToken);
+        return TakeScreenshot(element, options);
+    }
+
     /// <summary>Renders the viewport of the active document of a browsing context, encoded as PNG.</summary>
     /// <inheritdoc cref="TakeScreenshot(BrowsingContext, ScreenshotOptions?)" path="/param"/>
     /// <inheritdoc cref="TakeScreenshot(BrowsingContext, ScreenshotOptions?)" path="/exception"/>
@@ -81,6 +121,19 @@ public static class ImagingScreenshotExtensions
     {
         ArgumentNullException.ThrowIfNull(browsingContext);
         return TakeScreenshotAsPng(browsingContext.Document, options);
+    }
+
+    /// <summary>Renders the viewport of the active document of a browsing context, encoded as PNG, until <paramref name="cancellationToken"/> is canceled.</summary>
+    /// <param name="browsingContext">The browsing context.</param>
+    /// <param name="options">The options, or null for the default options.</param>
+    /// <inheritdoc cref="TakeScreenshot(BrowsingContext, ScreenshotOptions?)" path="/exception"/>
+    /// <param name="cancellationToken">The token that stops the layout, the painting and the drawing of the screenshot. The document does not change, and it can be used again.</param>
+    /// <returns>The bytes of the PNG image.</returns>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> is canceled.</exception>
+    public static byte[] TakeScreenshotAsPng(this BrowsingContext browsingContext, ScreenshotOptions? options, CancellationToken cancellationToken)
+    {
+        using var operation = RunningScript.EnterHostOperation(cancellationToken);
+        return TakeScreenshotAsPng(browsingContext, options);
     }
 
     /// <summary>Renders the viewport of a document, encoded as PNG.</summary>
@@ -93,6 +146,19 @@ public static class ImagingScreenshotExtensions
         return EncodePngAndReturn(pixels, width, height);
     }
 
+    /// <summary>Renders the viewport of a document, encoded as PNG, until <paramref name="cancellationToken"/> is canceled.</summary>
+    /// <param name="document">The document, which must be the active document of a browsing context.</param>
+    /// <param name="options">The options, or null for the default options.</param>
+    /// <inheritdoc cref="TakeScreenshot(Document, ScreenshotOptions?)" path="/exception"/>
+    /// <param name="cancellationToken">The token that stops the layout, the painting and the drawing of the screenshot. The document does not change, and it can be used again.</param>
+    /// <returns>The bytes of the PNG image.</returns>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> is canceled.</exception>
+    public static byte[] TakeScreenshotAsPng(this Document document, ScreenshotOptions? options, CancellationToken cancellationToken)
+    {
+        using var operation = RunningScript.EnterHostOperation(cancellationToken);
+        return TakeScreenshotAsPng(document, options);
+    }
+
     /// <summary>Renders the area of an element (see <see cref="TakeScreenshot(Element, ScreenshotOptions?)"/>), encoded as PNG.</summary>
     /// <inheritdoc cref="TakeScreenshot(Element, ScreenshotOptions?)" path="/param"/>
     /// <inheritdoc cref="TakeScreenshot(Element, ScreenshotOptions?)" path="/exception"/>
@@ -101,6 +167,19 @@ public static class ImagingScreenshotExtensions
     {
         var (pixels, width, height) = RenderElement(element, options, Pool);
         return EncodePngAndReturn(pixels, width, height);
+    }
+
+    /// <summary>Renders the area of an element, encoded as PNG, until <paramref name="cancellationToken"/> is canceled.</summary>
+    /// <param name="element">The element.</param>
+    /// <param name="options">The options, or null for the default options.</param>
+    /// <inheritdoc cref="TakeScreenshot(Element, ScreenshotOptions?)" path="/exception"/>
+    /// <param name="cancellationToken">The token that stops the layout, the painting and the drawing of the screenshot. The document does not change, and it can be used again.</param>
+    /// <returns>The bytes of the PNG image.</returns>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> is canceled.</exception>
+    public static byte[] TakeScreenshotAsPng(this Element element, ScreenshotOptions? options, CancellationToken cancellationToken)
+    {
+        using var operation = RunningScript.EnterHostOperation(cancellationToken);
+        return TakeScreenshotAsPng(element, options);
     }
 
     /// <summary>Renders the viewport of the active document of a browsing context, encoded as JPEG (composited over white).</summary>
@@ -113,6 +192,19 @@ public static class ImagingScreenshotExtensions
         return TakeScreenshotAsJpeg(browsingContext.Document, options);
     }
 
+    /// <summary>Renders the viewport of the active document of a browsing context, encoded as JPEG (composited over white), until <paramref name="cancellationToken"/> is canceled.</summary>
+    /// <param name="browsingContext">The browsing context.</param>
+    /// <param name="options">The options, or null for the default options.</param>
+    /// <inheritdoc cref="TakeScreenshot(BrowsingContext, ScreenshotOptions?)" path="/exception"/>
+    /// <param name="cancellationToken">The token that stops the layout, the painting and the drawing of the screenshot. The document does not change, and it can be used again.</param>
+    /// <returns>The bytes of the JPEG image, of the quality of <see cref="ScreenshotOptions.Quality"/>.</returns>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> is canceled.</exception>
+    public static byte[] TakeScreenshotAsJpeg(this BrowsingContext browsingContext, ScreenshotOptions? options, CancellationToken cancellationToken)
+    {
+        using var operation = RunningScript.EnterHostOperation(cancellationToken);
+        return TakeScreenshotAsJpeg(browsingContext, options);
+    }
+
     /// <summary>Renders the viewport of a document, encoded as JPEG (composited over white).</summary>
     /// <inheritdoc cref="TakeScreenshot(Document, ScreenshotOptions?)" path="/param"/>
     /// <inheritdoc cref="TakeScreenshot(Document, ScreenshotOptions?)" path="/exception"/>
@@ -123,6 +215,19 @@ public static class ImagingScreenshotExtensions
         return EncodeJpegAndReturn(pixels, width, height, options);
     }
 
+    /// <summary>Renders the viewport of a document, encoded as JPEG (composited over white), until <paramref name="cancellationToken"/> is canceled.</summary>
+    /// <param name="document">The document, which must be the active document of a browsing context.</param>
+    /// <param name="options">The options, or null for the default options.</param>
+    /// <inheritdoc cref="TakeScreenshot(Document, ScreenshotOptions?)" path="/exception"/>
+    /// <param name="cancellationToken">The token that stops the layout, the painting and the drawing of the screenshot. The document does not change, and it can be used again.</param>
+    /// <returns>The bytes of the JPEG image, of the quality of <see cref="ScreenshotOptions.Quality"/>.</returns>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> is canceled.</exception>
+    public static byte[] TakeScreenshotAsJpeg(this Document document, ScreenshotOptions? options, CancellationToken cancellationToken)
+    {
+        using var operation = RunningScript.EnterHostOperation(cancellationToken);
+        return TakeScreenshotAsJpeg(document, options);
+    }
+
     /// <summary>Renders the area of an element (see <see cref="TakeScreenshot(Element, ScreenshotOptions?)"/>), encoded as JPEG (composited over white).</summary>
     /// <inheritdoc cref="TakeScreenshot(Element, ScreenshotOptions?)" path="/param"/>
     /// <inheritdoc cref="TakeScreenshot(Element, ScreenshotOptions?)" path="/exception"/>
@@ -131,6 +236,19 @@ public static class ImagingScreenshotExtensions
     {
         var (pixels, width, height) = RenderElement(element, WithoutTransparency(options), Pool);
         return EncodeJpegAndReturn(pixels, width, height, options);
+    }
+
+    /// <summary>Renders the area of an element, encoded as JPEG (composited over white), until <paramref name="cancellationToken"/> is canceled.</summary>
+    /// <param name="element">The element.</param>
+    /// <param name="options">The options, or null for the default options.</param>
+    /// <inheritdoc cref="TakeScreenshot(Element, ScreenshotOptions?)" path="/exception"/>
+    /// <param name="cancellationToken">The token that stops the layout, the painting and the drawing of the screenshot. The document does not change, and it can be used again.</param>
+    /// <returns>The bytes of the JPEG image, of the quality of <see cref="ScreenshotOptions.Quality"/>.</returns>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> is canceled.</exception>
+    public static byte[] TakeScreenshotAsJpeg(this Element element, ScreenshotOptions? options, CancellationToken cancellationToken)
+    {
+        using var operation = RunningScript.EnterHostOperation(cancellationToken);
+        return TakeScreenshotAsJpeg(element, options);
     }
 
     /// <summary>The JPEG images have no alpha channel: the background of the canvas is not omitted.</summary>

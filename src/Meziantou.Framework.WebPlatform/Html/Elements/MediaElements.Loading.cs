@@ -17,6 +17,17 @@ public partial class HtmlMediaElement
     /// <summary>The shortest time between two <c>progress</c> events while the media data is received (the specification requires 350ms ±200ms).</summary>
     private static readonly TimeSpan ProgressInterval = TimeSpan.FromMilliseconds(350);
 
+    /// <summary>The content that the media backend can read to open a resource, whatever its length.</summary>
+    private const int UnlimitedOpenedLength = 16 * 1024 * 1024;
+
+    /// <summary>The number of times that the media backend can read the whole content to open a resource, beyond <see cref="UnlimitedOpenedLength"/>.</summary>
+    private const int MaxOpenedLengthFactor = 8;
+
+    /// <summary>The interval between two openings of a resource that does not grow enough to be opened, for each <see cref="OpeningIntervalLength"/> bytes of content.</summary>
+    private static readonly TimeSpan OpeningInterval = TimeSpan.FromMilliseconds(250);
+
+    private const int OpeningIntervalLength = 16 * 1024 * 1024;
+
     private bool _delayingTheLoadEvent;
     private Document? _delayedDocument;
     private bool _canAutoplay = true;
@@ -801,6 +812,23 @@ public partial class HtmlMediaElement
 
         public MediaPlayer? Player { get; set; }
 
+        /// <summary>Whether bytes were received since the media backend was last asked to open the resource.</summary>
+        public bool HasUnopenedContent { get; set; }
+
+        /// <summary>Whether a timer opens the resource with the bytes received so far.</summary>
+        public bool IsOpeningScheduled { get; set; }
+
+        /// <summary>The sum of the lengths of the content given to the media backend each time it was asked to open the resource.</summary>
+        public long OpenedLength { get; set; }
+
+        /// <summary>
+        /// Whether the media backend opens the resource with the bytes received so far, or once more of them are received. The
+        /// backend reads the content from its start each time: the content it reads in total is limited to a multiple of the
+        /// length of the resource, whatever the size of the chunks. The first chunks open the resource each time, then its length
+        /// must grow by about 14%.
+        /// </summary>
+        public bool CanOpen => IsComplete || OpenedLength + Length <= UnlimitedOpenedLength + ((long)MaxOpenedLengthFactor * Length);
+
         public long LastProgressTimestamp { get; set; }
 
         /// <summary>The maximum length of the resource held in memory.</summary>
@@ -1085,6 +1113,9 @@ public partial class HtmlMediaElement
     private void OnConnectionInterrupted(int generation, MediaData data)
     {
         _stallGeneration++;
+
+        // The last bytes received can describe the metadata: the resource is then usable, and the interruption a network error
+        OpenUnopenedContent(data);
         if (data.Player is null || !ReferenceEquals(_player, data.Player))
         {
             data.OnFailure();
@@ -1159,7 +1190,56 @@ public partial class HtmlMediaElement
             return;
         }
 
-        var player = backend.CreatePlayer(new MediaResource(data.Url, data.ContentType, data.Content, data.IsComplete, this is HtmlVideoElement, eventLoop.TimeProvider));
+        data.HasUnopenedContent = true;
+        if (data.CanOpen)
+        {
+            OpenMediaResource(data, backend, eventLoop);
+        }
+        else
+        {
+            ScheduleOpening(generation, data, eventLoop);
+        }
+    }
+
+    /// <summary>
+    /// The media backend is asked later to open the resource with the bytes received so far: a slow response does not have to
+    /// grow for the element to have the metadata. The delay follows the length of the content that the backend reads.
+    /// </summary>
+    private void ScheduleOpening(int generation, MediaData data, DomEventLoop eventLoop)
+    {
+        if (data.IsOpeningScheduled)
+            return;
+
+        data.IsOpeningScheduled = true;
+        eventLoop.QueueTimer(OpeningInterval * Math.Max(1, data.Length / OpeningIntervalLength), () => QueueMediaElementTask(() =>
+        {
+            data.IsOpeningScheduled = false;
+            if (generation == _selectionGeneration)
+            {
+                OpenUnopenedContent(data);
+            }
+        }));
+    }
+
+    /// <summary>Opens the resource with the bytes received since the media backend was last asked to open it, if any.</summary>
+    private void OpenUnopenedContent(MediaData data)
+    {
+        if (data.Player is null && data.HasUnopenedContent && Backend is { } backend && NodeDocument.EventLoop is { } eventLoop)
+        {
+            OpenMediaResource(data, backend, eventLoop);
+        }
+    }
+
+    /// <summary>The media backend opens the resource with the bytes received so far: the element has its metadata when they describe it.</summary>
+    private void OpenMediaResource(MediaData data, MediaBackend backend, DomEventLoop eventLoop)
+    {
+        data.HasUnopenedContent = false;
+        data.OpenedLength += data.Length;
+        var resource = new MediaResource(data.Url, data.ContentType, data.Content, data.IsComplete, this is HtmlVideoElement, eventLoop.TimeProvider)
+        {
+            MaxDecodedAudioSize = (NodeDocument.BrowsingContext ?? NodeDocument.OriginDocument?.BrowsingContext)?.Options.MaxDecodedAudioSize ?? WebAudio.Decoding.AudioDecoder.DefaultMaxDecodedSize,
+        };
+        var player = backend.CreatePlayer(resource);
         if (player is null)
         {
             // The metadata cannot be read yet; once the resource is complete, the media data is in an unsupported format, or

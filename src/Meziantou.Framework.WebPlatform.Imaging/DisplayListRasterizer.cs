@@ -1,6 +1,7 @@
 using Meziantou.Framework.WebPlatform.Css.Layout;
 using Meziantou.Framework.WebPlatform.Infra;
 using Meziantou.Framework.WebPlatform.Rendering;
+using Meziantou.Framework.WebPlatform.Scripting;
 using AffineTransform = Meziantou.Framework.Imaging.AffineTransform;
 using D = Meziantou.Framework.Imaging.Drawing;
 using ImageFrame = Meziantou.Framework.Imaging.ImageFrame;
@@ -34,6 +35,9 @@ internal sealed partial class DisplayListRasterizer
     /// <summary>The transform from the coordinates of the items to the pixels of the bitmap (the 2D part of a 3D transform).</summary>
     private DisplayMatrix _matrix = DisplayMatrix.Identity;
 
+    /// <summary>The check of the limits of the running script or of the cancellation of the host, called between two items, or null.</summary>
+    private readonly Action? _interruptCheck = RunningScript.InterruptCheck;
+
     /// <summary>The number of 3D transforms the items are drawn under.</summary>
     private int _transform3DDepth;
 
@@ -53,7 +57,8 @@ internal sealed partial class DisplayListRasterizer
     /// <summary>
     /// Draws a display list on a frame (the coordinates of the display list are the pixels of the frame). The drawings outside of
     /// the frame are skipped unless <paramref name="cull"/> is false (the pixels are the same); returns the number of drawings and
-    /// of scopes of clips that were skipped.
+    /// of scopes of clips that were skipped. The drawing stops when the running script must stop or when the host cancels it (see
+    /// <see cref="RunningScript.RunCancelable"/>): the frame has a part of the drawings.
     /// </summary>
     /// <param name="backend">The backend.</param>
     /// <param name="frame">The frame.</param>
@@ -71,7 +76,7 @@ internal sealed partial class DisplayListRasterizer
             rasterizer.EnableCulling(frame.Width, frame.Height);
         }
 
-        frame.Draw((rasterizer, displayList, wholeBitmap), static (canvas, state) =>
+        RunningScript.RunCancelable(cancellationToken => frame.Draw((rasterizer, displayList, wholeBitmap), static (canvas, state) =>
         {
             if (state.wholeBitmap is { } whole)
             {
@@ -79,7 +84,7 @@ internal sealed partial class DisplayListRasterizer
             }
 
             state.rasterizer.Draw(canvas, state.displayList, DisplayMatrix.Identity);
-        });
+        }, cancellationToken));
         return rasterizer._culledCount;
     }
 
@@ -143,6 +148,7 @@ internal sealed partial class DisplayListRasterizer
         var items = _list.Items;
         while (_index < items.Length)
         {
+            _interruptCheck?.Invoke();
             var item = items[_index++];
             switch (item)
             {

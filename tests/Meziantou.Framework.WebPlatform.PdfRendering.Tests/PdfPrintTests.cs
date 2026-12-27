@@ -414,6 +414,67 @@ public sealed class PdfPrintTests : IDisposable
         AssertRendersAsTheRasterizer(context, pdf);
     }
 
+    [Theory]
+    [InlineData("box-shadow: 0 0 8px 4px red", "", 1)]
+    [InlineData("box-shadow: inset 0 0 8px 4px red", "", 1)]
+    [InlineData("filter: blur(3px)", "", 1)]
+
+    // The appearance or the place of the box changes
+    [InlineData("box-shadow: 0 0 8px 4px red", "<div style='position: absolute; left: 100px; top: 20px; width: 40px; height: 40px; box-shadow: 0 0 8px 4px red'></div>", 2)]
+    [InlineData("box-shadow: 0 0 8px 4px red", "<div style='position: absolute; left: 20px; top: 20px; width: 40px; height: 40px; box-shadow: 0 0 8px 4px blue'></div>", 2)]
+    public void PrintToPdf_ContentRasterizedOnEachPage_IsOneImage(string style, string otherHtml, int expectedCount)
+    {
+        var context = _pages.Load(PageStyle + $"<div style='position: fixed; left: 20px; top: 20px; width: 40px; height: 40px; background: #ccc; {style}'></div>" + otherHtml + string.Concat(Enumerable.Repeat("<div style='height: 150px'></div>", 5)));
+        var pdf = Reopen(context.PrintToPdf());
+        Assert.Equal(5, pdf.Pages.Count);
+        Assert.All(pdf.Pages, page => Assert.NotEmpty(GetXObjects(page)));
+        Assert.Equal(expectedCount, pdf.Pages.SelectMany(GetXObjects).Distinct(ReferenceEqualityComparer.Instance).Count());
+        AssertRendersAsTheRasterizer(context, pdf);
+
+        static List<PdfObject> GetXObjects(PdfPage page)
+        {
+            var xobjects = page.Resources?.Get<PdfDictionary>(PdfName.Create("XObject"));
+            return xobjects is null ? [] : [.. xobjects.Keys.Select(key => xobjects.GetResolved(key)!)];
+        }
+    }
+
+    [Fact]
+    public void PrintToPdf_LayersWithOtherBackdrops_HaveTheirOwnImages()
+    {
+        // The two pages rasterize the same items at the same place, except the filter of the backdrop of a layer
+        var context = _pages.Load(PageStyle + CreatePage("invert(1)", "auto") + CreatePage("invert(0)", "page"));
+        var pdf = Reopen(context.PrintToPdf());
+        Assert.Equal(2, pdf.Pages.Count);
+        AssertRendersAsTheRasterizer(context, pdf);
+
+        static string CreatePage(string backdropFilter, string breakBefore)
+            => $"<div style='break-before: {breakBefore}; width: 60px; height: 60px; background: #fc0; filter: brightness(0.9)'><div style='width: 40px; height: 40px; backdrop-filter: {backdropFilter}'></div></div>";
+    }
+
+    [Fact]
+    public void PrintToPdf_Canceled_Stops()
+    {
+        var context = _pages.Load(PageStyle + "<p>a</p>");
+        using var source = new CancellationTokenSource();
+        var afterPrintCount = 0;
+        var window = context.Document!.DefaultView!;
+        window.AddEventListener("beforeprint", _ => source.Cancel());
+        window.AddEventListener("afterprint", _ => afterPrintCount++);
+
+        // The token is canceled when the printing has started
+        Assert.Throws<OperationCanceledException>(() => context.PrintToPdf(printOptions: null, options: null, source.Token));
+        Assert.Equal(1, afterPrintCount);
+
+        // ...and before it starts
+        using var stream = new MemoryStream();
+        Assert.Throws<OperationCanceledException>(() => context.PrintToPdf(stream, printOptions: null, options: null, source.Token));
+        Assert.Equal(1, afterPrintCount);
+        Assert.Equal(0, stream.Length);
+
+        // The document can be printed again
+        Assert.Single(context.PrintToPdf(printOptions: null, options: null, CancellationToken.None).Pages);
+    }
+
     [Fact]
     public void PrintToPdf_CanvasesHaveTheirOwnImages()
     {

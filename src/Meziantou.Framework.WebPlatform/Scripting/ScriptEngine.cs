@@ -246,6 +246,25 @@ public abstract class ScriptEngine
     internal virtual bool CanAllocate(long byteCount) => true;
 
     /// <summary>
+    /// Creates a cancellation token source that is canceled when the running script must be interrupted (the timeout of the
+    /// engine, the cancellation of the host) or when <paramref name="cancellationToken"/> is canceled, for the computations that
+    /// check a token instead of calling <see cref="CheckInterrupt"/>. Returns null when the script has no such limit and the token
+    /// cannot be canceled. The default implementation returns null.
+    /// </summary>
+    internal virtual CancellationTokenSource? CreateInterruptCancellationTokenSource(CancellationToken cancellationToken) => null;
+
+    /// <summary>
+    /// Gets or sets the number of bytes allocated by the current thread that the memory limit of the engine reads. A script that
+    /// continues on another thread (see <see cref="Infra.StackGuard"/>) continues with the number of the previous thread. The
+    /// default implementation, for the engines without memory limit, does nothing.
+    /// </summary>
+    internal virtual long CurrentThreadAllocatedBytes
+    {
+        get => 0;
+        set { }
+    }
+
+    /// <summary>
     /// Gets whether a promise has a handler (its [[PromiseIsHandled]] internal slot). The promises rejected without handler
     /// are given to <see cref="GlobalScope.TrackPromiseRejection"/> by the engine.
     /// </summary>

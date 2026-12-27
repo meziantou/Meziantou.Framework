@@ -86,13 +86,19 @@ public partial class Window
                 if (!_animationFrameCallbacks.Remove(handle, out var callback))
                     continue;
 
+                Exception? exception = null;
                 try
                 {
                     callback(now);
                 }
                 catch (Exception ex)
                 {
-                    ScriptErrors.Report(ex, this);
+                    exception = ex;
+                }
+
+                if (exception is not null)
+                {
+                    ScriptErrors.Report(exception, this);
                 }
             }
         }

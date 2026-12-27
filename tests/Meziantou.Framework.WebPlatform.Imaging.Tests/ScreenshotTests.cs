@@ -6,6 +6,7 @@ using Meziantou.Framework.WebPlatform.Dom.FileApi;
 using Meziantou.Framework.WebPlatform.Html;
 using Meziantou.Framework.WebPlatform.Media;
 using Meziantou.Framework.WebPlatform.Rendering;
+using Meziantou.Framework.WebPlatform.Scripting;
 using Meziantou.Framework.WebPlatform.Tests;
 using Meziantou.Framework.WebPlatform.Tests.Scripting;
 using Meziantou.Framework.Imaging;
@@ -355,6 +356,73 @@ public sealed class ScreenshotTests : IDisposable
         using var screenshot = context.TakeScreenshot();
         var edges = Enumerable.Range(0, 100).Select(x => screenshot.GetPixel(x, 20)).Where(color => color != Colors.White && color != Colors.Black);
         Assert.Equal(snapped, !edges.Any());
+    }
+
+    [Theory]
+    [InlineData("<div style='width: 2000px; height: 2000px; background: green; filter: url(#f)'></div>", "<feTurbulence baseFrequency='0.5' numOctaves='100' /><feTurbulence baseFrequency='0.4' numOctaves='100' />")]
+    [InlineData("<div style='width: 2000px; height: 2000px; background: green; filter: url(#f)'></div>", "<feConvolveMatrix order='16' kernelMatrix='KERNEL' />")]
+    public void Screenshot_CanceledDuringTheDrawing_Stops(string html, string primitives)
+    {
+        primitives = primitives.Replace("KERNEL", string.Join(' ', Enumerable.Repeat("1", 256)), StringComparison.Ordinal);
+        var context = _pages.Load("<svg width=0 height=0 style='position: absolute'><filter id=f x=0 y=0 width=1 height=1>" + string.Concat(Enumerable.Repeat(primitives, 5)) + "</filter></svg>" + html, width: 2000, height: 2000);
+        using (var source = new CancellationTokenSource(TimeSpan.FromMilliseconds(100)))
+        {
+            Assert.Throws<OperationCanceledException>(() => context.TakeScreenshot(options: null, source.Token));
+        }
+
+        // The layout and the painting are done: the drawing of the filter itself stops
+        var displayList = context.Document!.PaintScreenshot(transparentCanvas: false, fullPage: false, wholeDocument: true)!;
+        using (var source = new CancellationTokenSource(TimeSpan.FromMilliseconds(100)))
+        using (RunningScript.EnterHostOperation(source.Token))
+        using (var image = new Image<Rgba64>(2000, 2000))
+        {
+            Assert.Throws<OperationCanceledException>(() => DisplayListRasterizer.Rasterize(new ImagingRenderingBackend(), image.Frames[0], displayList, RenderingColorSpace.Srgb));
+        }
+
+        // The document can be used again, with another token or without one
+        context.Document!.QuerySelector("div")!.SetAttribute("style", "width: 2000px; height: 2000px; background: green");
+        using var otherSource = new CancellationTokenSource();
+        using var screenshot = context.TakeScreenshot(options: null, otherSource.Token);
+        Assert.Equal(new Rgba32(0, 128, 0, 255), screenshot.Frames[0][1000, 1000]);
+        Assert.Equal(context.TakeScreenshotAsPng(), context.TakeScreenshotAsPng(options: null, otherSource.Token));
+    }
+
+    [Fact]
+    public void Screenshot_CanceledToken_Throws()
+    {
+        var context = _pages.Load("<p id=p>a</p>");
+        var element = context.Document!.GetElementById("p")!;
+        var token = new CancellationToken(canceled: true);
+        Assert.Throws<OperationCanceledException>(() => context.TakeScreenshot(options: null, token));
+        Assert.Throws<OperationCanceledException>(() => context.TakeScreenshotAsPng(options: null, token));
+        Assert.Throws<OperationCanceledException>(() => context.TakeScreenshotAsJpeg(options: null, token));
+        Assert.Throws<OperationCanceledException>(() => context.Document.TakeScreenshot(options: null, token));
+        Assert.Throws<OperationCanceledException>(() => context.Document.TakeScreenshotAsPng(options: null, token));
+        Assert.Throws<OperationCanceledException>(() => context.Document.TakeScreenshotAsJpeg(options: null, token));
+        Assert.Throws<OperationCanceledException>(() => element.TakeScreenshot(options: null, token));
+        Assert.Throws<OperationCanceledException>(() => element.TakeScreenshotAsPng(options: null, token));
+        Assert.Throws<OperationCanceledException>(() => element.TakeScreenshotAsJpeg(options: null, token));
+        Assert.NotEmpty(context.TakeScreenshotAsPng());
+    }
+
+    // Chromium draws the source graphic for the kernels of more than 256 values
+    [Theory]
+    [InlineData(16, 16, true)]
+    [InlineData(17, 15, true)]
+    [InlineData(255, 1, true)]
+    [InlineData(17, 16, false)]
+    [InlineData(40, 40, false)]
+    [InlineData(1, 257, false)]
+    public void ConvolveMatrix_LargeKernel_IsTheSourceGraphic(int orderX, int orderY, bool convolved)
+    {
+        var context = _pages.Load($"""
+            <svg width=0 height=0 style='position: absolute'><filter id=f x=0 y=0 width=1 height=1 color-interpolation-filters=sRGB>
+              <feFlood flood-color=red /><feConvolveMatrix order='{orderX} {orderY}' kernelMatrix='{string.Join(' ', Enumerable.Repeat("1", orderX * orderY))}' />
+            </filter></svg>
+            <div style='width: 50px; height: 50px; background: green; filter: url(#f)'></div>
+            """);
+        using var screenshot = context.TakeScreenshot();
+        Assert.Equal(convolved ? new Rgba32(255, 0, 0, 255) : new Rgba32(0, 128, 0, 255), screenshot.Frames[0][25, 25]);
     }
 
     [Fact]

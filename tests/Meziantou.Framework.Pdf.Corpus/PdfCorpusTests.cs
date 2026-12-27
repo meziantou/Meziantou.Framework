@@ -39,6 +39,9 @@ public sealed class PdfCorpusTests
         MaxDecodedStreamLength = 64 * 1024 * 1024,
     };
 
+    // A mask of issue19517 has 212 MB of samples
+    private const long MaxRenderedStreamLength = 256 * 1024 * 1024;
+
     public static TheoryData<string> PdfJs => GetFiles("pdfjs");
 
     public static TheoryData<string> Pdfium => GetFiles("pdfium");
@@ -217,7 +220,7 @@ public sealed class PdfCorpusTests
         try
         {
             // The pages of a file whose page tree cannot be read are missing
-            var document = PdfDocument.Open(data, new PdfReadOptions { MaxDecodedStreamLength = Options.MaxDecodedStreamLength, Password = password });
+            var document = PdfDocument.Open(data, new PdfReadOptions { MaxDecodedStreamLength = MaxRenderedStreamLength, Password = password });
             if (page < document.Pages.Count)
             {
                 image = PdfRenderer.RenderPage(document.Pages[page], new PdfRenderOptions { Dpi = RenderedDpi });

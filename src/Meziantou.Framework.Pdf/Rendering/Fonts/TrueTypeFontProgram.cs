@@ -14,6 +14,10 @@ internal sealed class TrueTypeFontProgram
 {
     private const int MaxGlyphs = 65536;
 
+    // The data of the glyphs whose locations are not in order is copied for each glyph: a program whose glyphs share their
+    // data keeps up to this many times the size of its table
+    private const int MaxReorderedGrowth = 4;
+
     private readonly byte[] _loca;
     private readonly byte[] _glyf;
     private readonly byte[] _hmtx;
@@ -44,6 +48,11 @@ internal sealed class TrueTypeFontProgram
         var maxp = tables.GetValueOrDefault(Tag("maxp"));
         var glyphCount = maxp is { Length: >= 6 } ? BinaryPrimitives.ReadUInt16BigEndian(maxp.AsSpan(4)) : locaCount;
         GlyphCount = Math.Clamp(Math.Min(glyphCount, locaCount), 0, MaxGlyphs);
+        if (HasUnorderedLocations())
+        {
+            (_glyf, _loca) = OrderGlyphs();
+            _longLocations = true;
+        }
 
         // The horizontal metrics the reader places the outlines with: a left side bearing equal to the left of each
         // glyph, so that the outlines keep their coordinates
@@ -139,20 +148,62 @@ internal sealed class TrueTypeFontProgram
 
     private (int Start, int End) GetGlyphRange(int glyph)
     {
-        int start;
-        int end;
-        if (_longLocations)
+        var start = GetLocation(glyph);
+        var end = GetLocation(glyph + 1);
+        return start <= end && end <= _glyf.Length ? (start, end) : (0, 0);
+    }
+
+    private int GetLocation(int index) => _longLocations
+        ? (int)Math.Min(BinaryPrimitives.ReadUInt32BigEndian(_loca.AsSpan(index * 4)), int.MaxValue)
+        : BinaryPrimitives.ReadUInt16BigEndian(_loca.AsSpan(index * 2)) * 2;
+
+    private bool HasUnorderedLocations()
+    {
+        for (var glyph = 0; glyph < GlyphCount; glyph++)
         {
-            start = (int)Math.Min(BinaryPrimitives.ReadUInt32BigEndian(_loca.AsSpan(glyph * 4)), int.MaxValue);
-            end = (int)Math.Min(BinaryPrimitives.ReadUInt32BigEndian(_loca.AsSpan((glyph + 1) * 4)), int.MaxValue);
-        }
-        else
-        {
-            start = BinaryPrimitives.ReadUInt16BigEndian(_loca.AsSpan(glyph * 2)) * 2;
-            end = BinaryPrimitives.ReadUInt16BigEndian(_loca.AsSpan((glyph + 1) * 2)) * 2;
+            if (GetLocation(glyph + 1) < GetLocation(glyph))
+                return true;
         }
 
-        return start <= end && end <= _glyf.Length ? (start, end) : (0, 0);
+        return false;
+    }
+
+    /// <summary>
+    /// Writes the glyphs in the order of their identifiers. Some subsets have glyphs in another order: the location of the
+    /// next glyph does not say where a glyph ends, the next location in the table does.
+    /// </summary>
+    private (byte[] Glyf, byte[] Loca) OrderGlyphs()
+    {
+        var locations = new int[GlyphCount + 1];
+        for (var i = 0; i < locations.Length; i++)
+        {
+            locations[i] = GetLocation(i);
+        }
+
+        var sorted = locations.AsSpan().ToArray();
+        Array.Sort(sorted);
+        var loca = new byte[locations.Length * 4];
+        var glyf = new List<byte>(_glyf.Length);
+        for (var glyph = 0; glyph < GlyphCount; glyph++)
+        {
+            var start = locations[glyph];
+
+            // Two equal locations are a glyph without outline
+            if (start < _glyf.Length && locations[glyph + 1] != start)
+            {
+                var next = Array.BinarySearch(sorted, start + 1);
+                next = next < 0 ? ~next : next;
+                var end = next < sorted.Length ? Math.Min(sorted[next], _glyf.Length) : _glyf.Length;
+                if (glyf.Count + (long)(end - start) <= (long)_glyf.Length * MaxReorderedGrowth)
+                {
+                    glyf.AddRange(_glyf.AsSpan(start, end - start));
+                }
+            }
+
+            BinaryPrimitives.WriteUInt32BigEndian(loca.AsSpan((glyph + 1) * 4), (uint)glyf.Count);
+        }
+
+        return ([.. glyf], loca);
     }
 
     /// <summary>Reads the subtables of the <c>cmap</c> table (see <see cref="TrueTypeCmapSubtable"/>): the first one of each platform and encoding.</summary>

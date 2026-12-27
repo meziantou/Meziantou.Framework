@@ -8,6 +8,8 @@ namespace Meziantou.Framework.HttpArchive.Fuzz;
 internal static class DocumentComparer
 {
     private static readonly Dictionary<Type, Dictionary<string, Type>> KnownFields = [];
+    private static readonly EqualityComparer<JsonElement> ValueComparer = EqualityComparer<JsonElement>.Create(AreSameValues);
+    private static readonly EqualityComparer<JsonProperty> PropertyComparer = EqualityComparer<JsonProperty>.Create((source, written) => string.Equals(source.Name, written.Name, StringComparison.Ordinal) && AreSameValues(source.Value, written.Value));
 
     static DocumentComparer()
     {
@@ -82,7 +84,7 @@ internal static class DocumentComparer
         foreach (var (name, value) in unknownValues)
         {
             FuzzAssert.True(written.TryGetProperty(name, out var writtenValue), $"The field {FuzzText.Escape(name)} is lost");
-            FuzzAssert.True(JsonElement.DeepEquals(value, writtenValue), $"The value of the field {FuzzText.Escape(name)} is different");
+            FuzzAssert.True(AreSameValues(value, writtenValue), $"The value of the field {FuzzText.Escape(name)} is different");
         }
 
         foreach (var (name, fieldType) in knownFields)
@@ -92,6 +94,25 @@ internal static class DocumentComparer
                 CheckUnknownFields(value, written.GetProperty(name), fieldType);
             }
         }
+    }
+
+    // The library writes the value of an unknown field as it is, so the fields are in the same order, duplicates included, and
+    // the numbers have the same text. JsonElement.DeepEquals ignores these differences, and throws ArgumentOutOfRangeException
+    // for a number whose exponent does not fit in an int (1e6854775808), which is valid JSON.
+    private static bool AreSameValues(JsonElement source, JsonElement written)
+    {
+        if (source.ValueKind != written.ValueKind)
+            return false;
+
+        return source.ValueKind switch
+        {
+            JsonValueKind.Object => source.EnumerateObject().SequenceEqual(written.EnumerateObject(), PropertyComparer),
+            JsonValueKind.Array => source.EnumerateArray().SequenceEqual(written.EnumerateArray(), ValueComparer),
+
+            // The same text can be escaped differently
+            JsonValueKind.String => string.Equals(source.GetString(), written.GetString(), StringComparison.Ordinal),
+            _ => string.Equals(source.GetRawText(), written.GetRawText(), StringComparison.Ordinal),
+        };
     }
 
     private static void AddType(Type type)

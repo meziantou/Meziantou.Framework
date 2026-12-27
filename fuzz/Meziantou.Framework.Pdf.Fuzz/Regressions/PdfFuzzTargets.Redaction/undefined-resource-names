@@ -1,0 +1,10 @@
+BT
+/F1 10 Tf
+10 30 Td
+[(f)] TJ
+ET
+/Rd1 Do
+/Rd2 Do
+q
+50 0 0 50 20 2Q 500 1 0 1 10 10 cm /Fm2 Do Q0 Ts cm /F2m Do q-6 10 1 10 1 0 1 10 10 cm /Fm20 cm
+Q

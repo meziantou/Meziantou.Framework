@@ -50,7 +50,7 @@ internal static class HyphenationBreaker
     public static bool TryFindBreak<TState>(IPdfHyphenator hyphenator, string text, int wordStart, int wordEnd, int lineStart, ref int[] positions, TState state, Func<TState, int, bool> fits, out int hyphenIndex)
     {
         var count = Hyphenate(hyphenator, text.AsSpan(wordStart, wordEnd - wordStart), ref positions);
-        return TryFindBreak(positions.AsSpan(0, count), wordStart, wordEnd, lineStart, state, fits, out hyphenIndex);
+        return TryFindBreak(text, positions.AsSpan(0, count), wordStart, wordEnd, lineStart, state, fits, out hyphenIndex);
     }
 
     /// <summary>Gets the positions of a word before which a hyphen can be inserted, in an array reused for the next words.</summary>
@@ -80,7 +80,7 @@ internal static class HyphenationBreaker
     /// <paramref name="lineStart"/>, and accepted by a function, which measures the line from its start to the position,
     /// with the hyphen.
     /// </summary>
-    public static bool TryFindBreak<TState>(ReadOnlySpan<int> positions, int wordStart, int wordEnd, int lineStart, TState state, Func<TState, int, bool> fits, out int hyphenIndex)
+    public static bool TryFindBreak<TState>(string text, ReadOnlySpan<int> positions, int wordStart, int wordEnd, int lineStart, TState state, Func<TState, int, bool> fits, out int hyphenIndex)
     {
         hyphenIndex = -1;
         for (var i = positions.Length - 1; i >= 0; i--)
@@ -91,6 +91,10 @@ internal static class HyphenationBreaker
 
             var candidate = wordStart + position;
             if (candidate <= lineStart)
+                continue;
+
+            // The two halves of a surrogate pair are one character
+            if (char.IsLowSurrogate(text[candidate]) && char.IsHighSurrogate(text[candidate - 1]))
                 continue;
 
             if (fits(state, candidate))

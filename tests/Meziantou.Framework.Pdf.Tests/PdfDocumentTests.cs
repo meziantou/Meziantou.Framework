@@ -3067,6 +3067,22 @@ public sealed class PdfDocumentTests
     }
 
     [Fact]
+    public void ConformanceSavesKeepTheXmpAttributesNamedXmlns()
+    {
+        // The prefix c is the one of another namespace in the new packet
+        var document = new PdfDocument { PdfAConformance = PdfAConformance.PdfA4 };
+        document.Pages.Add(PdfSize.A4);
+        document.SetXmpMetadata("<x:xmpmeta xmlns:x='adobe:ns:meta/'><rdf:RDF xmlns:rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#'><rdf:Description rdf:about='' xmlns:c='urn:other' /><rdf:Description rdf:about='' xmlns:c='urn:custom'><c:Reference c:xmlns='1'>42</c:Reference></rdf:Description></rdf:RDF></x:xmpmeta>"u8.ToArray());
+
+        var read = PdfDocument.Open(document.ToByteArray());
+
+        var xmp = System.Xml.Linq.XDocument.Parse(Encoding.UTF8.GetString(read.GetXmpMetadata()!));
+        var reference = xmp.Descendants(System.Xml.Linq.XName.Get("Reference", "urn:custom")).Single();
+        Assert.Equal("42", reference.Value);
+        Assert.Equal("1", reference.Attribute(System.Xml.Linq.XName.Get("xmlns", "urn:custom"))?.Value);
+    }
+
+    [Fact]
     public void TheTrappedEntryIsInTheInformationAndTheXmpMetadata()
     {
         var document = new PdfDocument();

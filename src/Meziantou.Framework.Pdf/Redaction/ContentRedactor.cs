@@ -363,6 +363,10 @@ internal sealed class ContentRedactor : IDisposable
         private bool _lostPath;
         private bool _lostPathClips;
         private string? _pendingClip;
+
+        // A path that no operator painted was written: some readers keep it, and add it to the next path they find
+        private bool _hasOpenPath;
+        private bool _openPathClips;
         private int _nextName = 1;
 
         // The parts of the text being shown, kept for the next text
@@ -449,6 +453,8 @@ internal sealed class ContentRedactor : IDisposable
             if (!IsStateOperator(name))
             {
                 RemoveUnpaintedPath();
+                _hasOpenPath |= _subpaths.Count > 0 || _pendingClip is not null;
+                _openPathClips |= _pendingClip is not null;
                 FlushUnpaintedPath();
             }
 
@@ -711,6 +717,27 @@ internal sealed class ContentRedactor : IDisposable
             ClearPath();
         }
 
+        /// <summary>
+        /// Ends the path written that no operator painted, before a path is added to the content: the readers that keep it would
+        /// add it to that one, and would not add it to the next path of the content. That next path is removed, as when the path
+        /// touches the areas (<see cref="RemoveUnpaintedPath"/>).
+        /// </summary>
+        private void EndOpenPath()
+        {
+            if (!_hasOpenPath)
+                return;
+
+            // The path can clip: the clipping region is restored
+            Emit("q");
+            Emit("n");
+            Emit("Q");
+            MarkRemoval();
+            _lostPath = true;
+            _lostPathClips |= _openPathClips;
+            _hasOpenPath = false;
+            _openPathClips = false;
+        }
+
         private void FlushUnpaintedPath()
         {
             if (_subpaths.Count == 0 && _pendingClip is null)
@@ -741,19 +768,12 @@ internal sealed class ContentRedactor : IDisposable
         {
             if (_lostPath)
             {
-                _owner._result.RemovedPathCount += _subpaths.Count;
-                if (_lostPathClips || _pendingClip is not null)
-                {
-                    EmitClip([], "W");
-                }
-
-                _lostPath = false;
-                _lostPathClips = false;
-                ClearPath();
+                RemoveLostPath();
                 return;
             }
 
-            if (_pendingClip is not null)
+            // The bounds of a path written before, which the readers may add to this one, are not known
+            if (_pendingClip is not null && !_hasOpenPath)
             {
                 IntersectClip();
             }
@@ -762,6 +782,8 @@ internal sealed class ContentRedactor : IDisposable
             {
                 FlushUnpaintedPath();
                 Emit(paint);
+                _hasOpenPath = false;
+                _openPathClips = false;
                 return;
             }
 
@@ -803,6 +825,15 @@ internal sealed class ContentRedactor : IDisposable
             {
                 FlushUnpaintedPath();
                 Emit(paint);
+                _hasOpenPath = false;
+                _openPathClips = false;
+                return;
+            }
+
+            if (_hasOpenPath)
+            {
+                EndOpenPath();
+                RemoveLostPath();
                 return;
             }
 
@@ -860,6 +891,20 @@ internal sealed class ContentRedactor : IDisposable
             ClearPath();
         }
 
+        /// <summary>Removes the path that an operator paints after a path that was removed: its clipping path becomes empty.</summary>
+        private void RemoveLostPath()
+        {
+            _owner._result.RemovedPathCount += _subpaths.Count;
+            if (_lostPathClips || _pendingClip is not null)
+            {
+                EmitClip([], "W");
+            }
+
+            _lostPath = false;
+            _lostPathClips = false;
+            ClearPath();
+        }
+
         /// <summary>
         /// Intersects the clipping region with the bounds of the path. A path whose points are not all known leaves it as it
         /// is: it must contain what the content paints.
@@ -906,6 +951,7 @@ internal sealed class ContentRedactor : IDisposable
             if ((_state.Clip is { } region && _owner.IsInsideOneArea(region)) || !_state.Ctm.TryInvert(out _))
                 return;
 
+            EndOpenPath();
             Emit("q");
             _owner.SelectTouchedAreas(_state.Clip);
             EmitExclusionClip();
@@ -1222,6 +1268,7 @@ internal sealed class ContentRedactor : IDisposable
         {
             if (_lostClippingGlyphs && !_hasClippingGlyph)
             {
+                EndOpenPath();
                 EmitClip([], "W");
             }
 
@@ -1663,14 +1710,20 @@ internal sealed class ContentRedactor : IDisposable
             var existing = _resources?.Get<PdfDictionary>(category);
             while (true)
             {
-                var name = PdfName.Create("Rd" + _nextName.ToString(System.Globalization.CultureInfo.InvariantCulture));
-                _nextName++;
+                var name = CreateNextName();
                 if (existing is null || !existing.ContainsKey(name))
                 {
                     _added.Add((category, name, value));
                     return name;
                 }
             }
+        }
+
+        private PdfName CreateNextName()
+        {
+            var name = PdfName.Create("Rd" + _nextName.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            _nextName++;
+            return name;
         }
 
         private static PdfDictionary CloneResources(PdfDictionary? resources)
@@ -1692,6 +1745,7 @@ internal sealed class ContentRedactor : IDisposable
         public RedactedContent Build()
         {
             RemoveReplacementTexts();
+            RenameAddedResources();
             var writer = new PdfByteWriter(4096);
             var used = new HashSet<(PdfName Category, PdfName Name)>(_usedByForms);
             foreach (var op in _ops)
@@ -1705,6 +1759,63 @@ internal sealed class ContentRedactor : IDisposable
             }
 
             return new RedactedContent(writer.ToArray(), _added, _hasUnknownUse ? null : _replaced, used);
+        }
+
+        /// <summary>
+        /// Gives another name to the resources added whose name the content already uses without a resource of this name: the
+        /// content would paint what it did not paint.
+        /// </summary>
+        private void RenameAddedResources()
+        {
+            if (_added.Count == 0)
+                return;
+
+            _owner.Charge(_ops.Count);
+            var addedNames = new HashSet<PdfObject>(ReferenceEqualityComparer.Instance);
+            foreach (var (_, name, _) in _added)
+            {
+                addedNames.Add(name);
+            }
+
+            var used = new HashSet<(PdfName Category, PdfName Name)>(_usedByForms);
+            foreach (var op in _ops)
+            {
+                if (op.Name is "Do" or "BDC" or "DP" && !Array.Exists(op.Operands, addedNames.Contains))
+                {
+                    AddUse(used, op);
+                }
+            }
+
+            Dictionary<PdfObject, PdfName>? newNames = null;
+            for (var i = 0; i < _added.Count; i++)
+            {
+                var (category, name, value) = _added[i];
+                if (!used.Contains((category, name)))
+                    continue;
+
+                var existing = _resources?.Get<PdfDictionary>(category);
+                PdfName newName;
+                do
+                {
+                    newName = CreateNextName();
+                }
+                while (used.Contains((category, newName)) || existing?.ContainsKey(newName) is true);
+
+                newNames ??= new Dictionary<PdfObject, PdfName>(ReferenceEqualityComparer.Instance);
+                newNames.Add(name, newName);
+                _added[i] = (category, newName, value);
+            }
+
+            if (newNames is null)
+                return;
+
+            for (var i = 0; i < _ops.Count; i++)
+            {
+                if (_ops[i] is { Name: "Do" or "BDC" or "DP" } op && Array.Exists(op.Operands, newNames.ContainsKey))
+                {
+                    _ops[i] = op with { Operands = Array.ConvertAll(op.Operands, operand => newNames.TryGetValue(operand, out var newName) ? newName : operand) };
+                }
+            }
         }
 
         /// <summary>

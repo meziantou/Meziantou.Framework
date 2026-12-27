@@ -1942,7 +1942,11 @@ public static partial class PdfFuzzTargets
                         var left = part.Min(glyph => glyph.Bounds.Left);
                         var right = part.Max(glyph => glyph.Bounds.Right);
                         var partText = string.Concat(part.Select(glyph => glyph.Text));
-                        FuzzAssert.True((left >= 19 && right <= size.Width - 19) || partText.Trim().Length <= 1, $"A line is outside of the margins: {line.Text} {word.Text} {partText} [{left} {right}]");
+
+                        // A mark is placed on its letter, but its box starts at the origin of its glyph, whose outline is on
+                        // the left of it: the box can be after the end of the line
+                        var tolerance = partText.Any(c => char.GetUnicodeCategory(c) is UnicodeCategory.NonSpacingMark) ? 12 : 1;
+                        FuzzAssert.True((left >= 20 - tolerance && right <= size.Width - 20 + tolerance) || partText.Count(c => !char.IsWhiteSpace(c) && char.GetUnicodeCategory(c) is not UnicodeCategory.Format) <= 1, $"A line is outside of the margins: {line.Text} {word.Text} {partText} [{left} {right}]");
                     }
                 }
 

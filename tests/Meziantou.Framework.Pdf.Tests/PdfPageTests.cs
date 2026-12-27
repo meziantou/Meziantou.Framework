@@ -444,7 +444,9 @@ public sealed class PdfPageTests
             .Add(20, "<< /Type /Thread /F 21 0 R >>")
             .Add(21, "<< /Type /Bead /T 20 0 R /P 3 0 R /R [0 0 50 50] /N 21 0 R /V 21 0 R >>")
             .ToArray());
+        var removedThread = Assert.IsType<PdfDictionary>(document.Catalog.Get<PdfArray>(PdfName.Create("Threads"))!.GetResolved(1));
         document.Pages.RemoveAt(0);
+        Assert.False(removedThread.ContainsKey(PdfNames.F));
 
         var read = PdfDocument.Open(document.ToByteArray());
         var threads = read.Catalog.Get<PdfArray>(PdfName.Create("Threads"))!;
@@ -1802,6 +1804,24 @@ public sealed class PdfPageTests
     }
 
     /// <summary>A one-page document of 200 x 200 points with Helvetica as /F1, the content, and other objects from 6.</summary>
+    [Fact]
+    public void RemovingAPageKeepsThePageThatIsAWidgetOfIt()
+    {
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [] >> >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 /MediaBox [0 0 100 100] >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /Annots [4 0 R] >>")
+            .Add(4, "<< /Type /Page /Subtype /Widget /Parent 2 0 R >>")
+            .Add(5, "<< /Type /Page /Parent 2 0 R >>")
+            .ToArray();
+        var document = PdfDocument.Open(file);
+
+        document.Pages.RemoveAt(0);
+
+        Assert.Equal(2, document.Pages.Count);
+        Assert.Equal(2, PdfDocument.Open(document.ToByteArray()).Pages.Count);
+    }
+
     private static PdfDocument CreateRedactionDocument(string content, string resources = "", params string[] objects)
     {
         var file = new HandWrittenPdf()
@@ -2013,6 +2033,47 @@ public sealed class PdfPageTests
         Assert.Single(read.FindText("line"));
     }
 
+    [Theory]
+    [InlineData("redact")]
+    [InlineData("remove")]
+    [InlineData("duplicate")]
+    [InlineData("import")]
+    [InlineData("linearize")]
+    public void APageWithNullResourcesKeepsTheInheritedOnes(string change)
+    {
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 200 200] /Resources << /Font << /F1 5 0 R >> >> >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /Contents 6 0 R >>")
+            .Add(4, "<< /Type /Page /Parent 2 0 R /Resources null /Contents 7 0 R >>")
+            .Add(5, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>")
+            .Add(6, HandWrittenPdf.Stream("BT /F1 10 Tf 10 10 Td (SECRET) Tj ET"))
+            .Add(7, HandWrittenPdf.Stream("BT /F1 10 Tf 10 10 Td (Public) Tj ET"))
+            .ToArray();
+        var document = PdfDocument.Open(file);
+        switch (change)
+        {
+            case "redact":
+                Assert.Equal(1, document.RedactText("SECRET").MatchCount);
+                break;
+            case "remove":
+                document.Pages.RemoveAt(0);
+                break;
+            case "duplicate":
+                document.Pages.Duplicate(1);
+                break;
+            case "import":
+                var target = new PdfDocument();
+                target.Pages.Add(document.Pages[1]);
+                document = target;
+                break;
+        }
+
+        var read = PdfDocument.Open(document.ToByteArray(new PdfSaveOptions { Linearize = change == "linearize" }));
+
+        Assert.Equal("Public", read.Pages[^1].ExtractText().Trim());
+    }
+
     [Fact]
     public void RedactText_NoMatch()
     {
@@ -2153,6 +2214,47 @@ public sealed class PdfPageTests
         document.Pages[0].Redact([new PdfRectangle(10, 90, 150, 125)], new PdfRedactionOptions { FillColor = null });
 
         Assert.InRange(CountRedPixels(PdfDocument.Open(document.ToByteArray()).Pages[0]), 50, 16_000);
+    }
+
+    [Theory]
+    [InlineData("300 300 10 10 re 1 0 0 rg /Sh1 sh 50 50 re W n 0 0 200 200 re f")]
+    [InlineData("150 0 50 50 re W /Sh1 sh 1 0 0 rg 300 300 10 10 re n 0 0 200 200 re f")]
+    public void Redact_APathThatIsNotPaintedShowsNothingMore(string content)
+    {
+        const string Shading = "/Shading << /Sh1 << /ShadingType 2 /ColorSpace /DeviceRGB /Coords [0 0 200 0] /Extend [true true] /Function << /FunctionType 2 /Domain [0 1] /C0 [0 0 1] /C1 [0 0 1] /N 1 >> >> >>";
+        var document = CreateRedactionDocument(content, Shading);
+        var before = CountRedPixels(document.Pages[0]);
+
+        document.Pages[0].Redact([new PdfRectangle(20, 20, 60, 120)], new PdfRedactionOptions { FillColor = null });
+
+        Assert.InRange(CountRedPixels(PdfDocument.Open(document.ToByteArray()).Pages[0]), 0, before);
+    }
+
+    [Fact]
+    public void Redact_TheCopiesDoNotHaveANameThatTheContentUses()
+    {
+        // The page has no form named Rd1: its operator shows nothing
+        var document = CreateRedactionDocument(
+            "/Fm1 Do q 1 0 0 1 0 100 cm /Rd1 Do Q",
+            "/XObject << /Fm1 6 0 R >>",
+            HandWrittenPdf.Stream("BT /F1 10 Tf 10 10 Td (SECRET) Tj 0 40 Td (Public) Tj ET", " /Type /XObject /Subtype /Form /BBox [0 0 100 100] /Resources << /Font << /F1 4 0 R >> >>"));
+
+        document.Pages[0].Redact([new PdfRectangle(0, 0, 100, 30)], new PdfRedactionOptions { FillColor = null });
+
+        Assert.Equal("Public", PdfDocument.Open(document.ToByteArray()).Pages[0].ExtractText().Trim());
+    }
+
+    [Fact]
+    public void Redact_FindsTheTextAfterTheUndefinedCodesOfAStandardFont()
+    {
+        // Each undefined code moves the text by the width of a space: 2.78 points
+        var document = CreateRedactionDocument("BT /F1 10 Tf 10 100 Td (\\001\\001\\001\\001\\001\\001\\001\\001\\001\\001\\001\\001\\001\\001\\001\\001\\001\\001\\001\\001SECRET) Tj ET");
+        Assert.Equal(65.6, FindGlyph(document.Pages[0], "S").Origin.X, tolerance: 0.01);
+
+        var result = document.Pages[0].Redact([new PdfRectangle(60, 90, 150, 120)], new PdfRedactionOptions { FillColor = null });
+
+        Assert.True(result.RemovedGlyphCount >= 6);
+        Assert.Equal("", PdfDocument.Open(document.ToByteArray()).Pages[0].ExtractText().Trim());
     }
 
     [Fact]

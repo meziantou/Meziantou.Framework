@@ -1508,14 +1508,35 @@ public sealed class PdfContentBuilderTests
         Assert.False(builder.IsInTextObject);
     }
 
-    [Fact]
-    public void AnAutomaticColumnHoldsTheLettersJoinedAroundASoftHyphen()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(15)]
+    [InlineData(30)]
+    [InlineData(1000)]
+    public void AWordIsNotHyphenatedInASurrogatePair(double width)
+    {
+        var font = PdfFont.Load(TestHarness.RepositoryPaths.Fonts / "noto-sans/NotoSans-Regular.subset.ttf");
+
+        // The selectors have no glyph, and need none
+        var text = string.Concat(Enumerable.Repeat("a\U000E0138", 4));
+        Assert.True(PdfTextWrapper.CanShow(text + "-", 0, font));
+
+        var lines = PdfTextWrapper.Wrap(text, font, 10, width, new EveryLetterHyphenator());
+
+        Assert.All(lines, line => Assert.False(char.IsLowSurrogate(line.Text[0])));
+        Assert.Equal(text, string.Concat(lines.Select(line => line.Text)).Replace("-", "", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(". \u0641\u00AD\u0640")]
+    [InlineData("\u0641\u00AD\u0650\u0640")]
+    public void AnAutomaticColumnHoldsTheLettersJoinedAroundASoftHyphen(string text)
     {
         // The letter before the soft hyphen has a wider form at the end of a line: the whole text still fits
         var font = PdfFont.Load(TestHarness.RepositoryPaths.Fonts / "noto-naskh-arabic/NotoNaskhArabic-Regular.subset.ttf");
         var (page, builder) = Create();
         var table = new PdfTable(new PdfTableColumn(PdfTableColumnWidth.Auto)) { Font = font, CellPadding = 0 };
-        table.AddRow(". \u0641\u00AD\u0640");
+        table.AddRow(text);
 
         var result = builder.DrawTable(table, new PdfRectangle(0, 0, 500, 500));
 

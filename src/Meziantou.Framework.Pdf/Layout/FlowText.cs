@@ -293,7 +293,7 @@ internal static class FlowText
 
                 // The piece that fits ends with a hyphen, at a hyphenation point, or between two grapheme clusters
                 var hyphenate = false;
-                if (positionCount > 0 && HyphenationBreaker.TryFindBreak(_hyphenPositions.AsSpan(0, positionCount), wordStart, wordEnd, pieceStart, (Context: this, LineStart: pieceStart), static (state, candidate) => state.Context.FitsHyphenated(state.LineStart, candidate), out var hyphenIndex))
+                if (positionCount > 0 && HyphenationBreaker.TryFindBreak(text, _hyphenPositions.AsSpan(0, positionCount), wordStart, wordEnd, pieceStart, (Context: this, LineStart: pieceStart), static (state, candidate) => state.Context.FitsHyphenated(state.LineStart, candidate), out var hyphenIndex))
                 {
                     hyphenate = true;
                     pieceEnd = hyphenIndex;

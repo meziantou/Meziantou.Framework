@@ -1234,6 +1234,48 @@ public sealed class PdfFontTests
 
         return count;
     }
+    [Fact]
+    public void SubsetOfACff2FontWithAnAdvanceThatACharstringCannotWrite()
+    {
+        var root = LoadFace("synthetic/variable-charstrings.otf");
+        var tables = new SortedDictionary<uint, byte[]>();
+        foreach (var tag in new[] { FontTags.Cmap, FontTags.Head, FontTags.Hhea, FontTags.Maxp, FontTags.Hmtx, FontTags.Os2, FontTags.Name, FontTags.Post, FontTags.Cff2 })
+        {
+            if (root.TryGetTable(tag, out var table))
+            {
+                tables[tag] = table.ToArray();
+            }
+        }
+
+        // The advances are unsigned numbers of 16 bits
+        BinaryPrimitives.WriteUInt16BigEndian(tables[FontTags.Hmtx], 40_000);
+        var face = Assert.Single(FontLoader.Load(FontSubsetter.WriteSfnt(FontTags.OpenTypeCff, tables), root.Data.Environment));
+        Assert.Equal(40_000, face.GetAdvanceWidth(0));
+
+        var program = FontSubsetter.SubsetCff(face, Enumerable.Range(0, face.GlyphCount), "ABCDEF+Subset");
+
+        // nominalWidthX is 32,768, and the width of the glyph is relative to it: 7,232
+        Assert.True(program.AsSpan().IndexOf((ReadOnlySpan<byte>)[29, 0, 0, 0x80, 0, 21]) >= 0);
+        Assert.True(program.AsSpan().IndexOf((ReadOnlySpan<byte>)[28, 0x1C, 0x40]) >= 0);
+        tables.Remove(FontTags.Cff2);
+        tables[FontTags.Cff] = program;
+        var subset = Assert.Single(FontLoader.Load(FontSubsetter.WriteSfnt(FontTags.OpenTypeCff, tables), root.Data.Environment));
+        Assert.Equal(face.GlyphCount, subset.GlyphCount);
+    }
+
+    [Theory]
+    [InlineData("\u0603", false)]
+    [InlineData("\u06DD", false)]
+    [InlineData("\U000110BD", false)]
+    [InlineData("\u200D", true)]
+    [InlineData("\u200E", true)]
+    public void AFormatCharacterThatIsShownNeedsAGlyph(string text, bool expected)
+    {
+        var font = PdfFont.Load(RepositoryPaths.Fonts / "noto-sans-cff/NotoSans-Regular.subset.otf");
+
+        Assert.Equal(expected, font.CanEncode("a" + text));
+    }
+
     private static FontFace LoadFace(string path) => FontLoader.Load(File.ReadAllBytes(RepositoryPaths.Fonts / path), new PooledFontEnvironment(FontResourceLimits.Default, 64 * 1024 * 1024))[0];
 
     [Fact]

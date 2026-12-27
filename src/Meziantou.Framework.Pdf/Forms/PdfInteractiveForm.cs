@@ -374,7 +374,10 @@ public sealed partial class PdfInteractiveForm
     }
 
     /// <summary>Removes the fields of the widgets of a page removed from the document: a widget is removed from its field, and a field without widgets nor children from its parent.</summary>
-    internal static void RemovePage(PdfDocument document, PdfPage page)
+    /// <param name="document">The document.</param>
+    /// <param name="page">The page removed.</param>
+    /// <param name="pages">The pages of the document: one that an invalid file has as a widget too stays in the page tree, which its <c>/Parent</c> gives.</param>
+    internal static void RemovePage(PdfDocument document, PdfPage page, HashSet<PdfDictionary> pages)
     {
         if (page.Dictionary.Get<PdfArray>(PdfNames.Annots) is not { } annotations)
             return;
@@ -382,7 +385,7 @@ public sealed partial class PdfInteractiveForm
         var widgets = new List<(PdfObject Item, PdfDictionary Dictionary)>();
         for (var i = 0; i < annotations.Count; i++)
         {
-            if (annotations.GetResolved(i) is PdfDictionary widget && widget.GetName(PdfNames.Subtype) == PdfFormField.WidgetName)
+            if (annotations.GetResolved(i) is PdfDictionary widget && widget.GetName(PdfNames.Subtype) == PdfFormField.WidgetName && !pages.Contains(widget))
             {
                 widgets.Add((annotations[i], widget));
             }

@@ -168,6 +168,10 @@ public static partial class PdfFuzzTargets
         catch (PdfException)
         {
         }
+        catch (InvalidOperationException ex) when (IsObjectNumberExhausted(ex))
+        {
+            // The file uses the highest object numbers: an update cannot add an object
+        }
     }
 
     /// <summary>

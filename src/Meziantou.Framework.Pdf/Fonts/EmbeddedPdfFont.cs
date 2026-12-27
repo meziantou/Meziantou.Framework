@@ -665,7 +665,11 @@ internal sealed class EmbeddedPdfFont : PdfFont
     /// <summary>Indicates whether a character is not shown, so that a font without its glyph can still show the text: controls and formatting characters.</summary>
     // The variation selectors the font has no glyph for are not shown, like the format characters: the cmap table maps the
     // sequences it supports (format 14)
-    private static bool IsInvisible(Rune rune) => Rune.GetUnicodeCategory(rune) is UnicodeCategory.Control or UnicodeCategory.Format || FontFallback.IsVariationSelector(rune.Value);
+    private static bool IsInvisible(Rune rune) => (Rune.GetUnicodeCategory(rune) is UnicodeCategory.Control or UnicodeCategory.Format && !IsPrependedConcatenationMark(rune.Value)) || FontFallback.IsVariationSelector(rune.Value);
+
+    // The format characters that are shown, around or before the digits that follow them, such as the Arabic number sign (the
+    // Prepended_Concatenation_Mark property)
+    private static bool IsPrependedConcatenationMark(int character) => character is (>= 0x0600 and <= 0x0605) or 0x06DD or 0x070F or 0x0890 or 0x0891 or 0x08E2 or 0x110BD or 0x110CD;
 
     internal override bool HasVariationSequences(string text)
     {

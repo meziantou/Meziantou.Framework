@@ -3,9 +3,12 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
 using Meziantou.Framework.WebPlatform.Css.Layout;
+using Meziantou.Framework.WebPlatform.Scripting;
 using Meziantou.Framework.WebPlatform.Unicode;
 using FontException = Meziantou.Framework.Fonts.FontException;
 using GlyphBuffer = Meziantou.Framework.Fonts.GlyphBuffer;
+using GlyphInfo = Meziantou.Framework.Fonts.GlyphInfo;
+using GlyphPosition = Meziantou.Framework.Fonts.GlyphPosition;
 using GlyphScratch = Meziantou.Framework.Fonts.GlyphScratch;
 using SharedFontFace = Meziantou.Framework.Fonts.FontFace;
 using SharedTextShaper = Meziantou.Framework.Fonts.TextShaper;
@@ -142,6 +145,7 @@ internal static partial class TextShaper
         try
         {
             var width = ShapeCore(text, fonts, options, ref output, collectRuns: true);
+            RunningScript.EnsureCanAllocateArray<ShapedGlyph>(output.Count);
             return new ShapedText(text.Length, output.Glyphs.ToArray(), output.Runs.ToArray(), width, options, output.Carets?.ToArray());
         }
         finally
@@ -178,6 +182,8 @@ internal static partial class TextShaper
 
     private static double ShapeCore(ReadOnlySpan<char> text, FontFallbackList fonts, in TextShapingOptions options, ref GlyphWriter output, bool collectRuns)
     {
+        // (a text can be as long as a script wants: its memory is checked before it is allocated)
+        RunningScript.EnsureCanAllocateArray<CodePointInfo>(text.Length);
         var codePoints = ArrayPool<CodePointInfo>.Shared.Rent(text.Length);
         try
         {
@@ -521,6 +527,7 @@ internal static partial class TextShaper
         }
 
         var isReversed = shapedRightToLeft != isRightToLeft;
+        RunningScript.EnsureCanAllocateArray<(GlyphInfo Info, GlyphPosition Position)>(end - start);
         var buffer = workspace.GetBuffer(end - start);
         var turkic = (synthesis & (Synthesis.Uppercase | Synthesis.Lowercase)) != Synthesis.None && TextTransformer.UsesTurkicCasing(options.Language);
         AddCharacters(buffer, codePoints, start, end, synthesis, turkic, isReversed);
@@ -1122,6 +1129,7 @@ internal static partial class TextShaper
 
         public GlyphWriter(int capacity)
         {
+            RunningScript.EnsureCanAllocateArray<ShapedGlyph>(capacity);
             _glyphs = ArrayPool<ShapedGlyph>.Shared.Rent(Math.Max(capacity, 4));
             _count = 0;
             _runs = [];
@@ -1141,6 +1149,7 @@ internal static partial class TextShaper
         {
             if (_count == _glyphs.Length)
             {
+                RunningScript.EnsureCanAllocateArray<ShapedGlyph>(_glyphs.Length * 2L);
                 var glyphs = ArrayPool<ShapedGlyph>.Shared.Rent(_glyphs.Length * 2);
                 _glyphs.AsSpan(0, _count).CopyTo(glyphs);
                 ArrayPool<ShapedGlyph>.Shared.Return(_glyphs);

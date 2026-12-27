@@ -258,6 +258,39 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
         Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocated, 0, 256 * 1024 * 1024);
     }
 
+    // One operation lays out a text of any length: its memory counts toward the limit while the text is laid out
+    [Theory(DisableParallelization = true)]
+    [InlineData("document.body.innerHTML = '<p>' + 'ab cd ef '.repeat(1600000); document.body.offsetHeight")]
+    [InlineData("document.body.innerHTML = '<table><td>' + 'ab cd ef '.repeat(1600000); document.body.offsetHeight")]
+    [InlineData("document.body.innerHTML = '<p dir=auto>' + 'ab \u05D0\u05D1 '.repeat(1600000); document.body.offsetHeight")]
+    [InlineData("document.body.innerHTML = '<p>ab cd'.repeat(300000); document.body.offsetHeight")]
+    [InlineData("document.body.innerHTML = '<pre>' + 'a\\n'.repeat(1600000); document.body.offsetHeight")]
+    [InlineData("document.body.innerHTML = '<div>'.repeat(300) + 'ab cd ef '.repeat(1600000); document.body.offsetHeight")]
+    [InlineData("document.body.innerHTML = '<svg><text>' + 'ab '.repeat(2000000) + '</text></svg>'; document.querySelector('text').getComputedTextLength()")]
+    public void TextLayout_LongTexts_StopAtTheMemoryLimit(string script)
+    {
+        const long MemoryLimit = 128 * 1024 * 1024;
+        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { MemoryLimit = MemoryLimit, Timeout = null });
+        var allocated = GC.GetTotalAllocatedBytes();
+        var document = Load("<!DOCTYPE html><body><script>document.title = 'started';" + script + "; document.title = 'done'</script><script>document.title += '|next'</script>", engine);
+        Assert.Equal("started|next", document.Title);
+        Assert.Equal(JsTerminationReason.MemoryLimit, Assert.IsType<JsTerminationException>(Assert.Single(_errors).TerminationException).Reason);
+
+        // (the allocations of the tests that run at the same time count too)
+        Assert.InRange(GC.GetTotalAllocatedBytes() - allocated, 0, 3 * MemoryLimit);
+    }
+
+    [Theory]
+    [InlineData("document.body.innerHTML = '<div>'.repeat(300) + 'ab cd ef '.repeat(20000); document.body.offsetHeight")]
+    [InlineData("document.body.innerHTML = '<p>ab cd'.repeat(5000); document.body.offsetHeight")]
+    public void TextLayout_TextsUnderTheMemoryLimit_AreLaidOut(string script)
+    {
+        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { MemoryLimit = 128 * 1024 * 1024 });
+        var document = Load("<!DOCTYPE html><body><script>" + script + "; document.title = 'done'</script>", engine);
+        Assert.Empty(_errors);
+        Assert.Equal("done", document.Title);
+    }
+
     [Fact]
     public void Documentation_Random()
     {

@@ -1,3 +1,4 @@
+using System.Globalization;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Dom.FileApi;
 using Meziantou.Framework.WebPlatform.JavaScript;
@@ -1213,6 +1214,20 @@ public sealed class CanvasTests : IDisposable
         var page = _pages.Load("<canvas id=c width=4000 height=4000></canvas><script>const canvas = document.getElementById('c'); document.title = 'started'; " + script + "; document.title = 'continued'</script>", scriptEngine: engine);
         Assert.Equal(expected, page.Document!.Title);
         Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 40_000_000);
+    }
+
+    // The memory of the layout of the text counts toward the limit while the text is laid out
+    [Theory]
+    [InlineData(4_000_000, "started")]
+    [InlineData(50_000, "measured")]
+    public void MeasureText_LongText_StopsAtTheMemoryLimitOfTheScript(int repeat, string expected)
+    {
+        const long MemoryLimit = 128 * 1024 * 1024;
+        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { MemoryLimit = MemoryLimit, Timeout = null });
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var page = _pages.Load("<canvas id=c></canvas><script>document.title = 'started'; document.getElementById('c').getContext('2d').measureText('ab '.repeat(" + repeat.ToString(CultureInfo.InvariantCulture) + ")); document.title = 'measured'</script>", scriptEngine: engine);
+        Assert.Equal(expected, page.Document!.Title);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 2 * MemoryLimit);
     }
 
     [Fact(DisableParallelization = true)]

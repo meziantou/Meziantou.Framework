@@ -41,6 +41,7 @@
     <Using Include="Meziantou.Framework.JavaScriptEngine" />
   </ItemGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Meziantou.Framework.WebPlatform.JavaScript" />
     <InternalsVisibleTo Include="Meziantou.Framework.JavaScriptEngine.Tests" />
     <InternalsVisibleTo Include="Meziantou.Framework.JavaScriptEngine.Test262" />
     <InternalsVisibleTo Include="Meziantou.Framework.JavaScriptEngine.Benchmarks" />

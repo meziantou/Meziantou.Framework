@@ -4,6 +4,7 @@ using Meziantou.Framework.WebPlatform.Css.Cascade;
 using Meziantou.Framework.WebPlatform.Css.Layout;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Rendering;
+using Meziantou.Framework.WebPlatform.Scripting;
 
 namespace Meziantou.Framework.WebPlatform.Infra;
 
@@ -44,7 +45,7 @@ internal static class StackGuard
     /// Runs <paramref name="function"/> on a new thread with a large stack and returns its result (or rethrows its exception)
     /// once it completes. The current thread waits, so the objects are not shared concurrently; the thread-static state that
     /// the rendering reads (the current and entry global objects, the page break rules of the flow being collected) is
-    /// copied to the new thread.
+    /// copied to the new thread. The memory allocated by the new thread counts toward the memory limit of the running script.
     /// </summary>
     public static T RunOnNewStack<T>(Func<T> function)
     {
@@ -64,6 +65,10 @@ internal static class StackGuard
         var gamutScope = DisplayColor.CurrentGamutScope;
         var paintsUnvisitedColors = ComputedStyle.PaintsUnvisitedColors;
 
+        var runningEngine = ScriptEngine.RunningEngine;
+        var limitedEngine = RunningScript.Engine;
+        var allocatedBytes = limitedEngine?.CurrentThreadAllocatedBytes ?? 0;
+
         T result = default!;
         ExceptionDispatchInfo? exception = null;
         var thread = new Thread(() =>
@@ -75,6 +80,12 @@ internal static class StackGuard
             PageBreakRules.Current = pageBreakRules;
             DisplayColor.CurrentGamutScope = gamutScope;
             ComputedStyle.PaintsUnvisitedColors = paintsUnvisitedColors;
+            ScriptEngine.RunningEngine = runningEngine;
+            if (limitedEngine is not null)
+            {
+                limitedEngine.CurrentThreadAllocatedBytes = allocatedBytes;
+            }
+
             try
             {
                 result = function();
@@ -85,6 +96,8 @@ internal static class StackGuard
             {
                 exception = ExceptionDispatchInfo.Capture(ex);
             }
+
+            allocatedBytes = limitedEngine?.CurrentThreadAllocatedBytes ?? 0;
         }, StackSize)
         {
             IsBackground = true,
@@ -93,6 +106,11 @@ internal static class StackGuard
 
         thread.Start();
         thread.Join();
+        if (limitedEngine is not null)
+        {
+            limitedEngine.CurrentThreadAllocatedBytes = allocatedBytes;
+        }
+
         exception?.Throw();
         return result;
     }

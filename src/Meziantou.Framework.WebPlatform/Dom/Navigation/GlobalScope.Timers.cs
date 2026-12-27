@@ -294,6 +294,7 @@ public abstract partial class GlobalScope
             EventLoop.RecordScriptEntryPoint(window, window, ScriptInvokerType.UserCallback, repeat ? "TimerHandler:setInterval" : "TimerHandler:setTimeout", handler.Value as FunctionCallback);
         }
 
+        Exception? exception = null;
         switch (handler.Value)
         {
             case FunctionCallback function:
@@ -305,7 +306,7 @@ public abstract partial class GlobalScope
                 catch (Exception ex)
 #pragma warning restore CA1031
                 {
-                    ScriptErrors.Report(ex, this);
+                    exception = ex;
                 }
 
                 break;
@@ -319,7 +320,7 @@ public abstract partial class GlobalScope
                 catch (Exception ex)
 #pragma warning restore CA1031
                 {
-                    ScriptErrors.Report(ex, this);
+                    exception = ex;
                 }
 
                 break;
@@ -334,6 +335,11 @@ public abstract partial class GlobalScope
                 var script = fetchOptions is null ? new ClassicScript(this, source, baseUrl) { Url = ScriptUrl } : new ClassicScript(this, source, baseUrl) { Url = ScriptUrl, FetchOptions = fetchOptions };
                 ScriptExecution.RunClassicScript(engine, script);
                 break;
+        }
+
+        if (exception is not null)
+        {
+            ScriptErrors.Report(exception, this);
         }
     }
 

@@ -657,7 +657,7 @@ public sealed partial class JsEngine
     /// <see cref="CountCurrentNativeAllocation"/>. Like the managed allocations, the native ones count in the limits of
     /// every engine that runs on the thread (an engine called by a host function of another one).
     /// </summary>
-    private static long GetAllocatedBytesForCurrentThread() => GC.GetAllocatedBytesForCurrentThread() + s_nativeAllocatedBytes;
+    internal static long GetAllocatedBytesForCurrentThread() => GC.GetAllocatedBytesForCurrentThread() + s_nativeAllocatedBytes;
 
     /// <summary>
     /// Counts the work of a built-in function (an element visited, a character written) and checks the limits

@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Meziantou.Framework.WebPlatform.Dom;
 
 namespace Meziantou.Framework.WebPlatform.Scripting;
@@ -8,6 +9,9 @@ namespace Meziantou.Framework.WebPlatform.Scripting;
 /// </summary>
 internal static class RunningScript
 {
+    /// <summary>The number of items of an array under which <see cref="EnsureCanAllocateArray"/> does nothing: the small arrays are counted by the next check.</summary>
+    private const int MinCheckedArrayLength = 4096;
+
     private static readonly TimeSpan InterruptCheckInterval = TimeSpan.FromMilliseconds(10);
 
     /// <summary>
@@ -18,6 +22,19 @@ internal static class RunningScript
 
     /// <summary>Throws when allocating <paramref name="byteCount"/> bytes would exceed the memory limit of the running script.</summary>
     public static void EnsureCanAllocate(long byteCount) => Engine?.EnsureCanAllocate(byteCount);
+
+    /// <summary>
+    /// Throws when allocating an array of <paramref name="length"/> items would exceed the memory limit of the running script. It
+    /// is cheap for the small arrays, which are not checked.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void EnsureCanAllocateArray<T>(long length)
+    {
+        if (length >= MinCheckedArrayLength)
+        {
+            EnsureCanAllocate(length * Unsafe.SizeOf<T>());
+        }
+    }
 
     /// <summary>
     /// Returns whether <paramref name="byteCount"/> bytes can be allocated without exceeding the memory limit of the running
@@ -64,5 +81,6 @@ internal static class RunningScript
         return task.GetAwaiter().GetResult();
     }
 
-    private static ScriptEngine? Engine => (ScriptEngine.RunningEngine ?? GlobalScope.Current?.ScriptEngine) is { IsScriptRunning: true } engine ? engine : null;
+    /// <summary>The engine of the running script, or null when no script is running (the operation is called by the host).</summary>
+    public static ScriptEngine? Engine => (ScriptEngine.RunningEngine ?? GlobalScope.Current?.ScriptEngine) is { IsScriptRunning: true } engine ? engine : null;
 }

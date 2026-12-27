@@ -826,6 +826,13 @@ public partial class JavaScriptScriptEngine : ScriptEngine, IDisposable
     /// <summary>Whether an allocation of the platform is within the memory limit of the engine.</summary>
     internal override bool CanAllocate(long byteCount) => Engine.CanAllocate(byteCount);
 
+    /// <summary>The bytes that the memory limit of the engine reads (see <see cref="JsEngine.CountCurrentNativeAllocation"/>).</summary>
+    internal override long CurrentThreadAllocatedBytes
+    {
+        get => JsEngine.GetAllocatedBytesForCurrentThread();
+        set => JsEngine.CountCurrentNativeAllocation(value - JsEngine.GetAllocatedBytesForCurrentThread());
+    }
+
     /// <summary>Marks the beginning of a call from .NET into JavaScript code (the JavaScript execution context stack is not empty until the scope is disposed).</summary>
     internal ExecutionScope EnterJavaScript()
     {

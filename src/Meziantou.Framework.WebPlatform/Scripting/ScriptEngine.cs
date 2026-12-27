@@ -246,6 +246,17 @@ public abstract class ScriptEngine
     internal virtual bool CanAllocate(long byteCount) => true;
 
     /// <summary>
+    /// Gets or sets the number of bytes allocated by the current thread that the memory limit of the engine reads. A script that
+    /// continues on another thread (see <see cref="Infra.StackGuard"/>) continues with the number of the previous thread. The
+    /// default implementation, for the engines without memory limit, does nothing.
+    /// </summary>
+    internal virtual long CurrentThreadAllocatedBytes
+    {
+        get => 0;
+        set { }
+    }
+
+    /// <summary>
     /// Gets whether a promise has a handler (its [[PromiseIsHandled]] internal slot). The promises rejected without handler
     /// are given to <see cref="GlobalScope.TrackPromiseRejection"/> by the engine.
     /// </summary>

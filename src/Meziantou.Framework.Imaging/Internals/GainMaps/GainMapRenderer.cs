@@ -138,7 +138,7 @@ internal static class GainMapRenderer
             GetNeighbors((x + 0.5) * columnScale - 0.5, gainWidth, out left[x], out right[x], out columnWeights[x]);
         }
 
-        var workers = RowBands.GetWorkerCount(baseImage.Size, baseImage.Configuration.MaxDegreeOfParallelism);
+        var workers = RowBands.GetWorkerCount(baseImage.Size, baseImage.Configuration.EffectiveMaxDegreeOfParallelism);
         var scope = result.Owner.Scope;
         var buffers = new Av1PooledArray<double>?[workers];
         try

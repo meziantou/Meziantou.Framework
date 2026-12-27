@@ -177,8 +177,8 @@ internal sealed class HeifEncoderSession : ImageEncoderSession
 
             // The workers of a picture: none of its own when several workers code the tiles of a grid, so that the threads
             // do not multiply
-            var gridWorkers = IsGrid ? HeifGridTiles.GetWorkerCount(options.Configuration.MaxDegreeOfParallelism, new Size(_tileWidth, _tileHeight), _gridColumns * _gridRows) : 1;
-            var pictureWorkers = gridWorkers > 1 ? 1 : options.Configuration.MaxDegreeOfParallelism;
+            var gridWorkers = IsGrid ? HeifGridTiles.GetWorkerCount(options.Configuration.EffectiveMaxDegreeOfParallelism, new Size(_tileWidth, _tileHeight), _gridColumns * _gridRows) : 1;
+            var pictureWorkers = gridWorkers > 1 ? 1 : options.Configuration.EffectiveMaxDegreeOfParallelism;
             var colorSettings = new HeifPictureSettings(codedWidth, codedHeight, bitDepth, monochrome, subsamplingX, subsamplingY, primaries, transfer, matrix, fullRange, StillPicture: !_isSequence, lossless, settings.Quality, settings.Effort, settings.KeyFrameInterval, pictureWorkers, settings.AutoTiling, GridTile: IsGrid, settings.OptimizeQuantization, _premultiplyAlpha, settings.ClearTransparentColors);
             _color = binding.CreatePictureEncoder(scope, colorSettings);
 

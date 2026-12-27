@@ -2316,7 +2316,8 @@ thin public types over its `FontFace`.
 - VP8 reconstruction and loop filtering on Arm64 keep the pixels of a macroblock in vectors
   (`Vp8Reconstruction.ReconstructSubBlocks`, `Vp8LoopFilter.AdvSimd.cs`) instead of reading back, with a wider load, what
   the previous block or edge stored. The 16-bit inverse DCT is exact for coefficients below 2048 only.
-- Default parallelism is one worker (`ImageConfiguration.MaxDegreeOfParallelism`). Only `Resize`, the transformations,
+- Default parallelism is one worker (`ImageConfiguration.MaxDegreeOfParallelism`; -1 is one per processor, so the code
+  reads `EffectiveMaxDegreeOfParallelism`, never the public property). Only `Resize`, the transformations,
   `Convolve`, the blurs (`GaussianBlur`, `BoxBlur`, `MedianBlur`, and `PercentileFilter`, which shares the median's
   plan), `Sharpen`, `DetectEdges`, `BilateralFilter` and `RadialBlur` (every pixel computed alone from a
   `WorkingFrameCopy`), the `Pixelate`, `OilPaint` and

@@ -372,7 +372,7 @@ public static class ImageSimilarity
     }
 
     /// <summary>Gets the largest number of workers of a comparison: that of the configuration of the image of the expected frame.</summary>
-    private static int GetMaxDegreeOfParallelism(ImageFrame expected) => expected.OwnerImage.Configuration.MaxDegreeOfParallelism;
+    private static int GetMaxDegreeOfParallelism(ImageFrame expected) => expected.OwnerImage.Configuration.EffectiveMaxDegreeOfParallelism;
 
     private static (PixelStorage Expected, PixelStorage Actual) GetStorages(ImageFrame expected, ImageFrame actual, CancellationToken cancellationToken)
     {

@@ -111,7 +111,7 @@ public static void ResizeWithAllCores(string inputPath, string outputPath)
 {
     // The configuration is captured by the loaded image: its resizes, transformations, convolutions and blurs split
     // large frames into bands processed concurrently. The result is the same as with one worker.
-    var configuration = new ImageConfiguration { MaxDegreeOfParallelism = Environment.ProcessorCount };
+    var configuration = new ImageConfiguration { MaxDegreeOfParallelism = -1 }; // -1: all the processors
 
     using var image = Image.Load(inputPath, new ImageDecodeOptions { Configuration = configuration });
     image.Resize(new ResizeOptions(image.Width / 2, image.Height / 2) { Filter = ResamplingFilter.Lanczos3 });
@@ -121,6 +121,7 @@ public static void ResizeWithAllCores(string inputPath, string outputPath)
 <!-- endref -->
 
 - The configuration is set when the image is loaded or created; every operation on the image uses it.
+- `-1` uses as many threads as there are processors ([Environment.ProcessorCount](https://learn.microsoft.com/dotnet/api/system.environment.processorcount)); a positive value sets the limit yourself.
 - Resizing, transformations, convolutions, blurs, sharpening, edge detection, color matrices, the conversions of floating-point pixels to other formats and the conversion of colors to another profile ([ConvertColorProfile](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.ConvertColorProfile)) split large frames into bands.
 - The HEIC and AVIF decoders decode the tiles of large grid images (the photos of phones) concurrently, and the HEIC and AVIF encoders encode the tiles concurrently when `GridTileSize` is set.
 - The codecs split the independent parts of images of at least 65,536 pixels between threads:
@@ -153,7 +154,7 @@ public static void DrawPoster(string outputPath)
 {
     // The configuration of the image lets its draw calls composite large shapes on several threads.
     // The pixels are the same as with one thread.
-    var configuration = new ImageConfiguration { MaxDegreeOfParallelism = Environment.ProcessorCount };
+    var configuration = new ImageConfiguration { MaxDegreeOfParallelism = -1 }; // -1: all the processors
     using var poster = new Image<Rgba32>(2400, 1600, new Rgba32(255, 255, 255), configuration);
     poster.Draw(canvas =>
     {

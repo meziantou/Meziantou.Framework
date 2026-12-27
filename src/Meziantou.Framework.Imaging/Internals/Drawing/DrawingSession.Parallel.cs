@@ -127,7 +127,7 @@ internal sealed partial class DrawingSession
     private bool TryGetParallelPaint(DrawingColor color, PaintEvaluator? evaluator, CompositeMode mode, BlendMode blend, uint opacity, double alphaFactor, out int workerCount, out bool needsCoverageRow, out bool needsAlphaRow, out bool recordsPieces)
     {
         var rasterizer = _rasterizer!;
-        workerCount = evaluator is null || evaluator.CanCreateWorkers ? GetPaintWorkerCount(_image.Configuration.MaxDegreeOfParallelism, rasterizer.EstimatedPixels) : 1;
+        workerCount = evaluator is null || evaluator.CanCreateWorkers ? GetPaintWorkerCount(_image.Configuration.EffectiveMaxDegreeOfParallelism, rasterizer.EstimatedPixels) : 1;
         needsCoverageRow = _clipDepth != 0 || opacity != CoverageRasterizer.FullCoverage;
         needsAlphaRow = evaluator is not null && alphaFactor != 1;
 

@@ -124,9 +124,12 @@ public class PdfFormField
         get
         {
             var result = new List<PdfFormField>();
-            foreach (var (child, reference) in GetChildDictionaries())
+            if (Depth < MaxDepth && Form.GetKids(Dictionary) is { } kids)
             {
-                result.Add(Form.CreateField(child, reference, this));
+                foreach (var (child, reference) in kids.Fields)
+                {
+                    result.Add(Form.CreateField(child, reference, this));
+                }
             }
 
             return result;
@@ -140,7 +143,7 @@ public class PdfFormField
         {
             // The kids are not created: creating a field checks whether it is terminal, which would create the whole
             // hierarchy under it, again for each of its ancestors (exponentially for kids that refer to their ancestors)
-            return !GetChildDictionaries().Any();
+            return Form.GetKids(Dictionary) is not { HasField: true } || Depth >= MaxDepth;
         }
     }
 
@@ -180,18 +183,12 @@ public class PdfFormField
         }
     }
 
-    /// <summary>Gets the kids of the field that are fields: a kid without a partial name that is a widget is a widget of this field, not a field.</summary>
-    private IEnumerable<(PdfDictionary Dictionary, PdfReference? Reference)> GetChildDictionaries()
-    {
-        if (Dictionary.Get<PdfArray>(PdfNames.Kids) is not { } kids || Depth >= MaxDepth)
-            yield break;
-
-        foreach (var kid in kids)
-        {
-            if (PdfReference.ResolveIfReference(kid) is PdfDictionary child && !IsWidgetOnly(child))
-                yield return (child, kid as PdfReference);
-        }
-    }
+    /// <summary>
+    /// Marks the array of the kids of the field as visited. Several fields can refer to the same array, whose fields and
+    /// widgets are visited once.
+    /// </summary>
+    /// <returns><see langword="false"/> when the array was visited already.</returns>
+    internal bool TryEnterKids(HashSet<PdfArray> visited) => Dictionary.Get<PdfArray>(PdfNames.Kids) is not { } kids || visited.Add(kids);
 
     internal int Depth
     {
@@ -208,26 +205,11 @@ public class PdfFormField
     }
 
     /// <summary>Gets the widget dictionaries of the field: the field itself when it is merged with its widget, and its kids that are widgets.</summary>
-    internal List<(PdfDictionary Dictionary, PdfReference? Reference)> GetWidgetDictionaries()
+    /// <param name="includeKids">Whether to return the kids that are widgets: see <see cref="TryEnterKids"/>.</param>
+    internal IReadOnlyList<(PdfDictionary Dictionary, PdfReference? Reference)> GetWidgetDictionaries(bool includeKids = true)
     {
-        var result = new List<(PdfDictionary, PdfReference?)>();
-        if (Dictionary.GetName(PdfNames.Subtype) == WidgetName)
-        {
-            result.Add((Dictionary, Reference));
-        }
-
-        if (Dictionary.Get<PdfArray>(PdfNames.Kids) is { } kids)
-        {
-            foreach (var kid in kids)
-            {
-                if (PdfReference.ResolveIfReference(kid) is PdfDictionary child && IsWidgetOnly(child))
-                {
-                    result.Add((child, kid as PdfReference));
-                }
-            }
-        }
-
-        return result;
+        var kids = includeKids ? Form.GetKids(Dictionary)?.Widgets ?? [] : [];
+        return Dictionary.GetName(PdfNames.Subtype) == WidgetName ? [(Dictionary, Reference), .. kids] : kids;
     }
 
     /// <summary>Gets an inheritable entry of the field (12.7.4.1): the value of the field or of its first ancestor that has it.</summary>
@@ -278,7 +260,7 @@ public class PdfFormField
             case PdfStream stream:
                 try
                 {
-                    return PdfString.FromBytes(stream.GetDecodedData()).ToText();
+                    return PdfStreamText.Read(stream);
                 }
                 catch (PdfException)
                 {

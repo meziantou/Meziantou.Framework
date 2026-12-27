@@ -241,10 +241,12 @@ internal abstract class RenderColorSpace
                     var high = (int)Math.Clamp(array.GetNumber(2), 0, 255);
                     var lookup = array.GetResolved(3) switch
                     {
-                        PdfString text => text.Bytes.ToArray(),
-                        PdfStream stream => stream.GetDecodedData(),
+                        PdfString text => text.Bytes,
+                        PdfStream stream => GetLookup(stream, cache),
                         _ => throw new InvalidPdfContentException("The lookup table of an indexed color space is invalid"),
                     };
+
+                    // Several color spaces can refer to the same table: it is not copied
                     return new IndexedSpace(baseSpace, high, lookup);
                 }
 
@@ -279,6 +281,27 @@ internal abstract class RenderColorSpace
         }
     }
 
+    /// <summary>Gets the table of an indexed color space, without the bytes after its last possible color.</summary>
+    private static ReadOnlyMemory<byte> GetLookup(PdfStream stream, RenderCache cache)
+    {
+        const int MaxLength = 256 * RenderFunction.MaxComponents;
+        var lookup = cache.DerivedObjects.GetOrCreate(stream, Read, static _ => MaxLength / DerivedObjectCache.BytesPerUnit)!;
+        return lookup.Data ?? throw new InvalidPdfContentException("The lookup table of an indexed color space cannot be decoded");
+
+        IndexedLookup Read()
+        {
+            try
+            {
+                var data = stream.GetDecodedData();
+                return new IndexedLookup(data.Length > MaxLength ? data[..MaxLength] : data);
+            }
+            catch (Exception ex) when (ex is InvalidPdfContentException or UnsupportedPdfFeatureException)
+            {
+                return new IndexedLookup(Data: null);
+            }
+        }
+    }
+
     private static RenderColorSpace ReadIccBased(PdfStream? stream, PdfDictionary? resources, RenderCache cache, int depth)
     {
         if (stream is null)
@@ -297,16 +320,10 @@ internal abstract class RenderColorSpace
             }
         }
 
-        try
-        {
-            var profile = new IccProfile(new MetadataBlob(stream.GetDecodedData()));
-            var transform = IccColorTransform.Create(profile, IccProfile.Srgb);
-            if (count == 0 || transform.SourceChannelCount == count)
-                return new IccSpace(transform, ReadRange(stream.Dictionary, transform.SourceChannelCount));
-        }
-        catch (Exception ex) when (ex is InvalidImageContentException or UnsupportedImageFeatureException or InvalidPdfContentException or ArgumentException)
-        {
-        }
+        // Several color spaces can refer to the same profile
+        var space = cache.DerivedObjects.GetOrCreate(stream, () => ReadIccSpace(stream, count, cache), static _ => 1);
+        if (space is not null)
+            return space;
 
         // A profile that cannot be read: the alternate color space, or the device color space of its number of components
         if (alternate is not null && (count == 0 || alternate.ComponentCount == count))
@@ -318,6 +335,22 @@ internal abstract class RenderColorSpace
             4 => Cmyk,
             _ => Rgb,
         };
+    }
+
+    private static IccSpace? ReadIccSpace(PdfStream stream, int count, RenderCache cache)
+    {
+        if (cache.GetIccProfile(stream) is not { } profile)
+            return null;
+
+        try
+        {
+            var transform = IccColorTransform.Create(profile, IccProfile.Srgb);
+            return count == 0 || transform.SourceChannelCount == count ? new IccSpace(transform, ReadRange(stream.Dictionary, transform.SourceChannelCount)) : null;
+        }
+        catch (Exception ex) when (ex is InvalidImageContentException or UnsupportedImageFeatureException or InvalidPdfContentException or ArgumentException)
+        {
+            return null;
+        }
     }
 
     /// <summary>Reads the <c>/Range</c> of an ICC-based color space: the minimum and maximum of each component, 0 and 1 by default (8.6.5.5).</summary>
@@ -510,7 +543,7 @@ internal abstract class RenderColorSpace
         private double Normalize(double value, int component) => (value - range[2 * component]) / (range[(2 * component) + 1] - range[2 * component]);
     }
 
-    private sealed class IndexedSpace(RenderColorSpace baseSpace, int high, byte[] lookup) : RenderColorSpace
+    private sealed class IndexedSpace(RenderColorSpace baseSpace, int high, ReadOnlyMemory<byte> lookup) : RenderColorSpace
     {
         // The bytes of the table are scaled to the range of the components of the base color space (8.6.6.3)
         private readonly double[] _baseRange = baseSpace.GetDefaultDecode(8);
@@ -526,17 +559,21 @@ internal abstract class RenderColorSpace
             var index = (int)Math.Clamp(Math.Round(components.Length > 0 ? components[0] : 0, MidpointRounding.AwayFromZero), 0, high);
             var count = baseSpace.ComponentCount;
             Span<double> values = stackalloc double[count];
+            var table = lookup.Span;
             for (var i = 0; i < count; i++)
             {
                 var position = (index * count) + i;
                 var min = (2 * i) + 1 < _baseRange.Length ? _baseRange[2 * i] : 0;
                 var max = (2 * i) + 1 < _baseRange.Length ? _baseRange[(2 * i) + 1] : 1;
-                values[i] = min + ((position < lookup.Length ? lookup[position] : 0) / 255.0 * (max - min));
+                values[i] = min + ((position < table.Length ? table[position] : 0) / 255.0 * (max - min));
             }
 
             return baseSpace.ToRgb(values);
         }
     }
+
+    /// <summary>The table of the indexed color spaces that refer to a stream, or <see langword="null"/> when it cannot be decoded.</summary>
+    private sealed record IndexedLookup(byte[]? Data);
 
     /// <summary>Separation and DeviceN: the tint transform converts the colorants to the alternate color space (8.6.6.4, 8.6.6.5).</summary>
     private sealed class DeviceNSpace(int count, RenderColorSpace alternate, RenderFunction tintTransform, bool paintsNothing, string[] colorants) : RenderColorSpace

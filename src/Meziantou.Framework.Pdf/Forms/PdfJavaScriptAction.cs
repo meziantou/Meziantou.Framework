@@ -34,7 +34,7 @@ public sealed class PdfJavaScriptAction : PdfAction
             return value switch
             {
                 PdfString text => text.ToText(),
-                PdfStream stream => PdfString.FromBytes(stream.GetDecodedData()).ToText(),
+                PdfStream stream => PdfStreamText.Read(stream),
                 _ => null,
             };
         }

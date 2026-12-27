@@ -19,7 +19,7 @@ internal static class Jbig2Filter
 
     private static readonly ConditionalWeakTable<PdfStream, CachedGlobals> GlobalsCache = [];
 
-    public static byte[] Decode(ReadOnlyMemory<byte> data, PdfDictionary? parameters, long limit)
+    public static byte[] Decode(ReadOnlyMemory<byte> data, PdfDictionary? parameters, long limit, Action<long>? chargeWork = null)
     {
         Jbig2Decoder decoder;
         if (parameters?.GetResolved(Jbig2GlobalsName) is PdfStream globals)
@@ -32,11 +32,11 @@ internal static class Jbig2Filter
             var key = CreateKey(globals, limit);
             if (GlobalsCache.TryGetValue(globals, out var cached) && cached.Matches(key))
             {
-                decoder = new Jbig2Decoder(limit, cached.Globals!);
+                decoder = new Jbig2Decoder(limit, cached.Globals!, chargeWork);
             }
             else
             {
-                decoder = new Jbig2Decoder(limit);
+                decoder = new Jbig2Decoder(limit, chargeWork);
                 decoder.DecodeSegments(globals.GetDecodedData());
                 if (decoder.GetGlobals() is { } decoded)
                 {
@@ -46,10 +46,11 @@ internal static class Jbig2Filter
         }
         else
         {
-            decoder = new Jbig2Decoder(limit);
+            decoder = new Jbig2Decoder(limit, chargeWork);
         }
 
         decoder.DecodeSegments(data);
+        decoder.Budget.ReportWork();
         return decoder.GetPage();
     }
 

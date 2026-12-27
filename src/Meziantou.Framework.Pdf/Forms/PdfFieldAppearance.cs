@@ -68,9 +68,12 @@ internal static class PdfFieldAppearance
     public static bool HasState(PdfDictionary widget, PdfName state) => widget.Get<PdfDictionary>(PdfFormField.APName)?.Get<PdfDictionary>(PdfNames.N)?.ContainsKey(state) ?? false;
 
     /// <summary>Writes the appearances of the widgets of a text field or a choice field.</summary>
-    public static void Update(PdfFormField field, string? displayText = null)
+    public static void Update(PdfFormField field, string? displayText = null) => Update(field, field.GetWidgetDictionaries(), displayText);
+
+    /// <summary>Writes the appearances of widgets of a text field or a choice field.</summary>
+    public static void Update(PdfFormField field, IReadOnlyList<(PdfDictionary Dictionary, PdfReference? Reference)> widgets, string? displayText = null)
     {
-        foreach (var (widget, _) in field.GetWidgetDictionaries())
+        foreach (var (widget, _) in widgets)
         {
             Update(field, widget, displayText);
         }

@@ -114,6 +114,12 @@ public static partial class PdfFuzzTargets
             if (signed.Reader is not { IsRepaired: false } reader || reader.HasObjectsAffectedByAppendedBytes)
                 return;
 
+            if (AddVisibleSignatureField(file, out var withField))
+            {
+                var analyzer = new PdfModificationAnalyzer(signed, new PdfModificationAnalyzer.CurrentDocument(withField));
+                FuzzAssert.False(analyzer.GetModifications(PdfCertificationLevel.FormFillingAndAnnotations, fieldLock: null).ArePermitted, "A signature field that is not signed and shows an appearance is added, and the modification is permitted");
+            }
+
             foreach (var field in PdfSignatureFields.GetFields(signed).Where(field => field.Reference is not null && field.Name.Length > 0).DistinctBy(field => field.Reference!.ObjectNumber).Take(4))
             {
                 var fieldLock = new PdfFieldLock(PdfFieldLockAction.Include, [field.Name]);
@@ -151,6 +157,32 @@ public static partial class PdfFuzzTargets
         static bool IsPlainObject(PdfDocument document, PdfReference reference) => reference.Resolve() is PdfString or PdfArray or PdfStream
             && !document.Pages.Any(page => page.Dictionary[PdfNames.Annots] is PdfReference annotations && annotations.ObjectNumber == reference.ObjectNumber)
             && !document.Pages.Any(page => page.Dictionary.GetResolved(PdfNames.Annots) is PdfArray annotations && annotations.Any(item => item is PdfReference annotation && annotation.ObjectNumber == reference.ObjectNumber));
+
+        static bool AddVisibleSignatureField(byte[] file, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out PdfDocument? current)
+        {
+            var document = PdfDocument.Open(file, ReadOptions);
+            current = null;
+            if (document.Pages.Count == 0 || document.Pages[0].Reference is null || document.Catalog.GetResolved(PdfNames.AcroForm) is not PdfDictionary form
+                || form.GetResolved(PdfName.Create("Fields")) is not PdfArray fields || document.Pages[0].Dictionary.GetResolved(PdfNames.Annots) is not PdfArray annotations)
+            {
+                return false;
+            }
+
+            var appearance = new PdfStream(new PdfDictionary { [PdfNames.Subtype] = PdfName.Create("Form"), [PdfNames.BBox] = PdfArray.FromNumbers(0, 0, 9, 9) }, "0 0 9 9 re f"u8.ToArray());
+            var field = document.Objects.Add(new PdfDictionary
+            {
+                [PdfNames.Type] = PdfNames.Annot,
+                [PdfNames.Subtype] = PdfName.Create("Widget"),
+                [PdfName.Create("FT")] = PdfName.Create("Sig"),
+                [PdfName.Create("T")] = PdfString.FromText("Fuzz"),
+                [PdfNames.Rect] = PdfArray.FromNumbers(0, 0, 9, 9),
+                [PdfNames.P] = document.Pages[0].Reference,
+                [PdfName.Create("AP")] = new PdfDictionary { [PdfNames.N] = document.Objects.Add(appearance) },
+            });
+            fields.Add(field);
+            annotations.Add(field);
+            return Save(document, out current);
+        }
 
         static bool Change(byte[] file, PdfReference reference, Action<PdfDictionary> change, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out PdfDocument? current)
         {

@@ -157,6 +157,14 @@ internal abstract class ContentEditor
         return copy;
     }
 
+    /// <summary>Gets the decoder of a font. Reading a font that was not read before is work.</summary>
+    private PdfFontDecoder GetFont(PdfDictionary font)
+    {
+        var decoder = Document.TextDecoders.Get(font, out var weight);
+        Charge(weight);
+        return decoder;
+    }
+
     protected void Charge(long count)
     {
         _operations += count;
@@ -493,7 +501,7 @@ internal abstract class ContentEditor
                     _state.FontSize = Number(operands, 1);
                     _state.FontName = operands[0] as PdfName;
                     _state.FontDictionary = _state.FontName is { } fontName ? Resources?.Get<PdfDictionary>(PdfNames.Font)?.Get<PdfDictionary>(fontName) : null;
-                    _state.Font = _state.FontDictionary is { } font ? _owner.Document.TextDecoders.Get(font) : null;
+                    _state.Font = _state.FontDictionary is { } font ? _owner.GetFont(font) : null;
                     break;
                 case "Td" when operands.Count >= 2:
                     MoveText(Number(operands, 0), Number(operands, 1));
@@ -580,7 +588,7 @@ internal abstract class ContentEditor
             if (ExtGStateFont.TryGet(state, out var fontDictionary, out var size))
             {
                 _state.FontDictionary = fontDictionary;
-                _state.Font = _owner.Document.TextDecoders.Get(fontDictionary);
+                _state.Font = _owner.GetFont(fontDictionary);
                 _state.FontName = null;
                 _state.FontSize = size;
             }

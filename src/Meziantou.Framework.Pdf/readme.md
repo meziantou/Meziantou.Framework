@@ -669,7 +669,7 @@ responses and the revocation lists of the document (`IsTrusted`, `ChainStatus`, 
 | --- | --- |
 | The data is not a PDF document, or it is damaged beyond repair | `InvalidPdfContentException` |
 | The document uses a feature the library does not support (a security handler other than the standard one, a stream filter it does not know, CMYK JPEG data decoded with `PdfStream.GetDecodedData`), or a font cannot be embedded (bitmap fonts, a license that does not allow it) | `UnsupportedPdfFeatureException` |
-| The document exceeds a limit of `PdfReadOptions` (decoded length of a stream, nesting depth) | `PdfResourceLimitException` |
+| The document exceeds a limit of `PdfReadOptions` (decoded length of a stream, nesting depth), or a stream has more than 32 filters | `PdfResourceLimitException` |
 | The document is encrypted, and `PdfReadOptions.Password` is neither its user nor its owner password | `PdfPasswordException` |
 
 The four exceptions derive from `PdfException`. A reference to an object that does not exist is the null object, as the

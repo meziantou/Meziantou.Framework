@@ -2267,8 +2267,16 @@ public static partial class PdfFuzzTargets
         CMap again;
         try
         {
-            cmap = CMap.Parse(new PdfStream(new PdfDictionary(), bytes));
-            again = CMap.Parse(new PdfStream(new PdfDictionary(), bytes));
+            // The second one is read with the CMap it uses
+            var stream = new PdfStream(new PdfDictionary(), bytes);
+            var cache = new DerivedObjectCache();
+            var first = CMap.Get(stream, cache);
+            var second = CMap.Get(new PdfStream(new PdfDictionary { [PdfName.Create("UseCMap")] = stream }, bytes), new DerivedObjectCache());
+            FuzzAssert.True(ReferenceEquals(first, CMap.Get(stream, cache)), "The CMap of a stream is read twice");
+            if (first is null || second is null)
+                return;
+
+            (cmap, again) = (first, second);
         }
         catch (PdfException)
         {

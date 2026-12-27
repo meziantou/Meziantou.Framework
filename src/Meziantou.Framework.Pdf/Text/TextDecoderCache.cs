@@ -7,28 +7,40 @@ namespace Meziantou.Framework.Pdf.Text;
 /// parse its ToUnicode CMap and its widths once.
 /// </summary>
 /// <remarks>
-/// The objects of a document can change: each decoder keeps a snapshot of the objects it was read from (the font
-/// dictionary and what it refers to, the version of the data of the streams), and is created again when they differ.
-/// The snapshot compares the objects by reference, which costs a fraction of reading them again.
+/// The objects of a document can change: the objects the decoders are read from (the font dictionary and what it refers
+/// to) are tracked, and the decoders are created again when one of them changed (<see cref="PdfObjectChangeTracker"/>).
+/// The cache has a scope of its own: the changes of the rest of the document, such as the ones an editor makes while it
+/// reads the text, do not empty it.
 /// </remarks>
-internal sealed class TextDecoderCache
+internal sealed class TextDecoderCache(PdfIndirectObjectCollection objects)
 {
     private const int MaxFonts = 256;
+    private const int MaxTrackedObjects = 1 << 22;
 
-    // The objects a snapshot may hold: a font with more (a huge /W array) is decoded for each page
-    private const int MaxSnapshotLength = 1 << 18;
-
-    private const int MaxSnapshotDepth = 16;
+    // The size of what the decoders share, about 128 MiB
+    private const long MaxWeight = 128L * 1024 * 1024 / DerivedObjectCache.BytesPerUnit;
 
     // The glyphs a page reserves at most: a page with more grows its list as before
     private const int MaxGlyphCapacityHint = 1 << 20;
 
-    // The entries the decoders do not read: the font programs, the glyph procedures of Type 3 fonts and their resources
-    private static readonly HashSet<PdfName> IgnoredKeys = [PdfNames.FontFile, PdfNames.FontFile2, PdfNames.FontFile3, PdfNames.CharProcs, PdfNames.Resources, PdfNames.Metadata];
+    // The entries that refer to the other objects the decoders read
+    private static readonly HashSet<PdfName> TrackedKeys =
+    [
+        PdfNames.DescendantFonts, PdfNames.FontDescriptor, PdfName.Create("CIDSystemInfo"), PdfNames.Encoding, PdfNames.Differences, PdfNames.ToUnicode, PdfName.Create("UseCMap"),
+        PdfNames.Widths, PdfNames.W, PdfNames.W2, PdfNames.DW2, PdfNames.FontMatrix, PdfNames.FontBBox, PdfNames.Filter, PdfNames.DecodeParms, PdfNames.DP,
+    ];
 
-    private readonly Dictionary<PdfDictionary, (PdfFontDecoder Decoder, (object? Value, int Version)[] Snapshot)> _decoders = new(ReferenceEqualityComparer.Instance);
-    private readonly List<(object? Value, int Version)> _scratch = [];
-    private readonly HashSet<PdfObject> _visited = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<PdfDictionary, PdfFontDecoder> _decoders = new(ReferenceEqualityComparer.Instance);
+    private readonly DerivedObjectCache _derivedObjects = new();
+    private readonly HashSet<PdfObject> _tracked = new(ReferenceEqualityComparer.Instance);
+    private readonly byte _scope = PdfObjectChangeTracker.CreateScope();
+    private long _version;
+
+    // The version of the document, when a reference gives a value that is not tracked (a name, a number, nothing)
+    private long? _documentVersion;
+
+    /// <summary>Gets a number that changes when the cache is emptied: the decoders it returned before are not kept.</summary>
+    public int Generation { get; private set; }
 
     /// <summary>
     /// Gets the count of glyphs the extraction of a page reserves: the largest count a page of the document has had,
@@ -45,101 +57,112 @@ internal sealed class TextDecoderCache
         }
     }
 
-    public PdfFontDecoder Get(PdfDictionary font)
-    {
-        var snapshot = TakeSnapshot(font);
-        if (_decoders.TryGetValue(font, out var entry) && snapshot && entry.Snapshot.AsSpan().SequenceEqual(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_scratch), SnapshotComparer.Instance))
-            return entry.Decoder;
+    /// <summary>Gets the decoder of a font.</summary>
+    public PdfFontDecoder Get(PdfDictionary font) => Get(font, out _);
 
-        var decoder = PdfFontDecoder.Create(font);
-        if (snapshot)
+    /// <summary>Gets the decoder of a font.</summary>
+    /// <param name="font">The font dictionary.</param>
+    /// <param name="weight">The size of what was read for the decoder, in units of <see cref="DerivedObjectCache.BytesPerUnit"/>.</param>
+    public PdfFontDecoder Get(PdfDictionary font, out long weight)
+    {
+        weight = 0;
+        var version = PdfObjectChangeTracker.GetVersion(_scope);
+        if (version != _version || (_documentVersion is { } documentVersion && documentVersion != objects.TrackedVersion))
         {
-            if (_decoders.Count >= MaxFonts)
+            Clear();
+            _version = version;
+        }
+        else if (_decoders.TryGetValue(font, out var decoder))
+        {
+            return decoder;
+        }
+
+        if (_derivedObjects.Weight > MaxWeight || _tracked.Count > MaxTrackedObjects)
+        {
+            Clear();
+        }
+        else if (_decoders.Count >= MaxFonts)
+        {
+            // What the decoders share is kept: the next fonts can use it
+            _decoders.Clear();
+            Generation++;
+        }
+
+        Track(font);
+        var previousWeight = _derivedObjects.Weight;
+        var result = PdfFontDecoder.Create(font, _derivedObjects);
+        weight = _derivedObjects.Weight - previousWeight;
+        _decoders[font] = result;
+        return result;
+    }
+
+    private void Clear()
+    {
+        _decoders.Clear();
+        _derivedObjects.Clear();
+        _tracked.Clear();
+        _documentVersion = null;
+        Generation++;
+    }
+
+    /// <summary>Tracks the changes of the objects a decoder is read from. The objects that several fonts share are visited once.</summary>
+    private void Track(PdfDictionary font)
+    {
+        var pending = new Stack<PdfObject>();
+        pending.Push(font);
+        while (pending.TryPop(out var item))
+        {
+            var value = Resolve(item);
+            if (value is not (PdfDictionary or PdfArray or PdfStream))
             {
-                _decoders.Clear();
+                if (item is PdfReference)
+                {
+                    _documentVersion ??= objects.TrackedVersion;
+                }
+
+                continue;
             }
 
-            _decoders[font] = (decoder, [.. _scratch]);
-        }
-        else
-        {
-            _decoders.Remove(font);
-        }
+            if (!_tracked.Add(value))
+                continue;
 
-        return decoder;
-    }
-
-    /// <summary>Lists the objects reachable from the font dictionary in a deterministic order into <see cref="_scratch"/>; <see langword="false"/> when the font is too large to be compared.</summary>
-    private bool TakeSnapshot(PdfDictionary font)
-    {
-        _scratch.Clear();
-        _visited.Clear();
-        try
-        {
-            return Add(font, depth: 0);
-        }
-        catch (Exception ex) when (ex is InvalidPdfContentException or UnsupportedPdfFeatureException or PdfResourceLimitException)
-        {
-            return false;
-        }
-    }
-
-    private bool Add(PdfObject value, int depth)
-    {
-        if (_scratch.Count >= MaxSnapshotLength || depth > MaxSnapshotDepth)
-            return false;
-
-        if (value is PdfReference reference)
-        {
-            // The reference and the object it resolves to: an object replaced in the document is another object
-            _scratch.Add((reference, 0));
-            value = PdfReference.ResolveIfReference(reference);
-        }
-
-        _scratch.Add((value, value is PdfStream data ? data.DataVersion : 0));
-        if (value is not (PdfDictionary or PdfArray or PdfStream) || !_visited.Add(value))
-            return true;
-
-        switch (value)
-        {
-            case PdfStream stream:
-                return Add(stream.Dictionary, depth + 1);
-            case PdfDictionary dictionary:
-                _scratch.Add((null, dictionary.Count));
-                foreach (var (key, item) in dictionary)
+            if (value is PdfArray array)
+            {
+                array.Track(_scope);
+                foreach (var child in array)
                 {
-                    _scratch.Add((key, 0));
-                    if (IgnoredKeys.Contains(key))
+                    if (child is PdfReference or PdfDictionary or PdfArray)
                     {
-                        _scratch.Add((item, 0));
-                    }
-                    else if (!Add(item, depth + 1))
-                    {
-                        return false;
+                        pending.Push(child);
                     }
                 }
 
-                return true;
-            case PdfArray array:
-                _scratch.Add((null, array.Count));
-                for (var i = 0; i < array.Count; i++)
-                {
-                    if (!Add(array[i], depth + 1))
-                        return false;
-                }
+                continue;
+            }
 
-                return true;
+            // The changes of the data of a stream are reported by its dictionary
+            var dictionary = value as PdfDictionary ?? ((PdfStream)value).Dictionary;
+            dictionary.Track(_scope);
+            foreach (var (key, child) in dictionary)
+            {
+                if (TrackedKeys.Contains(key))
+                {
+                    pending.Push(child);
+                }
+            }
         }
 
-        return true;
-    }
-
-    private sealed class SnapshotComparer : IEqualityComparer<(object? Value, int Version)>
-    {
-        public static SnapshotComparer Instance { get; } = new();
-
-        public bool Equals((object? Value, int Version) x, (object? Value, int Version) y) => ReferenceEquals(x.Value, y.Value) && x.Version == y.Version;
-
-        public int GetHashCode((object? Value, int Version) obj) => HashCode.Combine(System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj.Value), obj.Version);
+        static PdfObject? Resolve(PdfObject item)
+        {
+            try
+            {
+                return PdfReference.ResolveIfReference(item);
+            }
+            catch (PdfException)
+            {
+                // The decoder has the same error if it needs the object
+                return null;
+            }
+        }
     }
 }

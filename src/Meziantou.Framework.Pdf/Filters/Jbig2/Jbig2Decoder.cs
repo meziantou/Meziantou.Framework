@@ -23,18 +23,18 @@ internal sealed class Jbig2Decoder
     private int _segmentCount;
     private int _pageMaxStripeSize;
 
-    public Jbig2Decoder(long limit)
+    public Jbig2Decoder(long limit, Action<long>? chargeWork = null)
     {
-        _budget = new Jbig2Budget(limit);
+        _budget = new Jbig2Budget(limit, chargeWork);
     }
 
     /// <summary>Creates a decoder that starts with global segments decoded before (<see cref="GetGlobals"/>).</summary>
-    /// <remarks>The memory and the work of the global segments are charged again: the limit applies to each image as if it decoded them.</remarks>
-    public Jbig2Decoder(long limit, Jbig2Globals globals)
-        : this(limit)
+    /// <remarks>The memory and the work of the global segments are charged again: the limit applies to each image as if it decoded them. The work is not reported again.</remarks>
+    public Jbig2Decoder(long limit, Jbig2Globals globals, Action<long>? chargeWork = null)
+        : this(limit, chargeWork)
     {
         _budget.ChargeMemory(globals.Memory);
-        _budget.ChargeWork(globals.Work);
+        _budget.AddWork(globals.Work);
         foreach (var (number, result) in globals.Results)
         {
             _results[number] = result;

@@ -688,6 +688,39 @@ public sealed class PdfRendererTests
         AssertColor(Pixel(rendered, 75, 50), 255, 255, 255);
     }
 
+    [Theory]
+    [InlineData("Image", 150_000, true)]
+    [InlineData("Image", 90_000, false)]
+    [InlineData("SMask", 150_000, true)]
+    [InlineData("SMask", 90_000, false)]
+    public void ThePixelsOfJbig2ImagesAreOperationsOfThePage(string use, int maxOperations, bool isValid)
+    {
+        // Two images of 1,000 x 1,000 pixels, whose data is short: the arithmetic decoder decodes their rows, which differ from
+        // the previous ones, pixel by pixel
+        var bitmap = new byte[125 * 1000];
+        for (var y = 0; y < 1000; y += 2)
+        {
+            bitmap.AsSpan(y * 125, 125).Fill(0xFF);
+        }
+
+        var data = Encoding.Latin1.GetString(Filters.Jbig2.Jbig2Encoder.Encode(bitmap, 1000, 1000));
+        var image = HandWrittenPdf.Stream(data, " /Type /XObject /Subtype /Image /Width 1000 /Height 1000 /BitsPerComponent 1 /ColorSpace /DeviceGray /Filter /JBIG2Decode");
+        var masked = " /Type /XObject /Subtype /Image /Width 1 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceGray /SMask ";
+        string[] objects = use == "Image" ? [image, image] : [HandWrittenPdf.Stream("a", masked + "7 0 R"), HandWrittenPdf.Stream("a", masked + "8 0 R"), image, image];
+        var options = new PdfRenderOptions { UseSystemFonts = false, MaxOperations = maxOperations };
+
+        if (isValid)
+        {
+            Render().Dispose();
+        }
+        else
+        {
+            Assert.Throws<PdfResourceLimitException>(Render);
+        }
+
+        Image<Rgba32> Render() => RenderHandWritten("q 100 0 0 100 0 0 cm /Im1 Do /Im2 Do Q", "<< /XObject << /Im1 5 0 R /Im2 6 0 R >> >>", options: options, objects: objects);
+    }
+
     [Fact]
     public void AContentStreamThatIsAJbig2BitmapIsSkipped()
     {

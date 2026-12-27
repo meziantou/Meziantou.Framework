@@ -368,6 +368,60 @@ public sealed class PdfSignerTests
         Assert.True(signature.IsDocumentIntact);
     }
 
+    [Theory]
+    [InlineData("None", PdfCertificationLevel.FormFilling, false)]
+    [InlineData("None", PdfCertificationLevel.FormFillingAndAnnotations, false)]
+    [InlineData("Empty", PdfCertificationLevel.FormFilling, false)]
+    [InlineData("KidWidget", PdfCertificationLevel.FormFilling, false)]
+    [InlineData("NoAppearance", PdfCertificationLevel.FormFilling, true)]
+    [InlineData("Signed", PdfCertificationLevel.FormFilling, true)]
+    [InlineData("Signed", PdfCertificationLevel.FormFillingAndAnnotations, true)]
+    public void ASignatureFieldAddedAfterACertificationIsSignedOrShowsNothing(string signatureValue, PdfCertificationLevel level, bool isPermitted)
+    {
+        using var certificate = CreateCertificate("rsa");
+        var certified = PdfSigner.Sign(CreateDocument(), new PdfSignatureOptions(certificate) { Certification = level });
+
+        var changed = PdfDocument.Open(certified);
+        var page = changed.Pages[0];
+        var appearance = new PdfStream(new PdfDictionary { [PdfNames.Type] = PdfNames.XObject, [PdfNames.Subtype] = PdfName.Create("Form"), [PdfNames.BBox] = PdfArray.FromNumbers(0, 0, 595, 842) }, "1 1 1 rg 0 0 595 842 re f"u8.ToArray());
+        var field = new PdfDictionary { [PdfName.Create("FT")] = PdfName.Create("Sig"), [PdfName.Create("T")] = PdfString.FromText("Added") };
+        var fieldReference = changed.Objects.Add(field);
+        var widget = signatureValue == "KidWidget" ? new PdfDictionary { [PdfNames.Parent] = fieldReference } : field;
+        var widgetReference = widget == field ? fieldReference : changed.Objects.Add(widget);
+        if (widget != field)
+        {
+            field[PdfNames.Kids] = new PdfArray(widgetReference);
+        }
+
+        widget[PdfNames.Type] = PdfNames.Annot;
+        widget[PdfNames.Subtype] = PdfName.Create("Widget");
+        widget[PdfNames.Rect] = PdfArray.FromNumbers(0, 0, 595, 842);
+        widget[PdfNames.P] = page.Reference;
+        if (signatureValue != "NoAppearance")
+        {
+            widget[PdfName.Create("AP")] = new PdfDictionary { [PdfNames.N] = changed.Objects.Add(appearance) };
+        }
+
+        if (signatureValue == "Empty")
+        {
+            field[PdfName.Create("V")] = changed.Objects.Add(new PdfDictionary { [PdfNames.Type] = PdfName.Create("Sig") });
+        }
+
+        changed.Catalog.Get<PdfDictionary>(PdfNames.AcroForm)!.Get<PdfArray>(PdfName.Create("Fields"))!.Add(fieldReference);
+        page.Dictionary.Get<PdfArray>(PdfNames.Annots)!.Add(widgetReference);
+        var file = signatureValue == "Signed" ? PdfSigner.Sign(changed, new PdfSignatureOptions(certificate) { FieldName = "Added" }) : SaveIncremental(changed);
+
+        var signature = PdfSignatureVerifier.Verify(file).Single(signature => signature.CertificationLevel is not null);
+        Assert.True(signature.IsDocumentIntact);
+        Assert.Equal(isPermitted, signature.AreModificationsPermitted);
+        Assert.Equal(isPermitted, signature.IsValid);
+        Assert.Equal(!isPermitted, signature.Modifications.Any(modification => modification.Kind is PdfModificationKind.Other));
+        if (!isPermitted)
+        {
+            Assert.Contains(signature.Modifications, modification => modification is { Kind: PdfModificationKind.Other, FieldName: "Added" });
+        }
+    }
+
     [Fact]
     public void AFieldOfTheSignedRevisionThatIsNotInTheFormIsANewField()
     {
@@ -2553,10 +2607,21 @@ public sealed class PdfSignerTests
         verificationOptions.TrustedRoots.Add(trustedRoot);
         verificationOptions.TrustedRoots.Add(timestampRoot);
         var signature = PdfSignatureVerifier.Verify(file, options: null, verificationOptions).Single();
-        var isTrusted = signature.IsValid && signature.IsTrusted == true && signature.RevocationStatus == PdfRevocationStatus.Good;
+
+        // Without a certification, IsValid accepts every change made after the signature: the validation data and the time
+        // stamps are the only ones accepted here
+        var isUnchanged = signature.CoversWholeDocument || signature.Modifications.All(modification => modification.Kind is PdfModificationKind.ValidationData or PdfModificationKind.DocumentTimestamp);
+        var isTrusted = signature.IsValid && isUnchanged && signature.IsTrusted == true && signature.RevocationStatus == PdfRevocationStatus.Good;
         #endregion
 
         Assert.True(isTrusted, signature.ChainStatus.ToString());
+        Assert.False(signature.CoversWholeDocument);
+        var changedDocument = PdfDocument.Open(file);
+        changedDocument.Pages[0].CreateContentBuilder().DrawText("Added", PdfFont.GetStandardFont(PdfStandardFont.Helvetica), 12, 60, 600);
+        var changedSignature = PdfSignatureVerifier.Verify(SaveIncremental(changedDocument), options: null, verificationOptions).Single();
+        Assert.True(changedSignature.IsValid);
+        Assert.False(changedSignature.CoversWholeDocument);
+        Assert.Contains(PdfModificationKind.Other, changedSignature.Modifications.Select(modification => modification.Kind));
         Assert.Equal(X509ChainStatusFlags.NoError, signature.ChainStatus);
         Assert.True(signature.IsTimestampTrusted);
         Assert.NotNull(signature.TimestampTime);

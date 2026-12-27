@@ -397,6 +397,9 @@ internal sealed class PdfModificationAnalyzer
             if (known.IsField && known.Kind == PdfModificationKind.FormFilling && oldValue is null)
                 return (PdfModificationKind.Other, known.FieldName);
 
+            if (IsAddedUnsignedField(number))
+                return (PdfModificationKind.Other, known.FieldName);
+
             if (isNew)
                 return (known.Kind, known.FieldName);
 
@@ -541,8 +544,19 @@ internal sealed class PdfModificationAnalyzer
 
         // A field that the form of the signed revision did not have is a new field, even when its object was in that revision
         // (an object no one referenced): adding it to the form is not the filling of a form
-        return known.Kind == PdfModificationKind.FormFilling && !_signedMap.FieldObjects.ContainsKey(reference.ObjectNumber) ? PdfModificationKind.Other : known.Kind;
+        if (known.Kind == PdfModificationKind.FormFilling && !_signedMap.FieldObjects.ContainsKey(reference.ObjectNumber))
+            return PdfModificationKind.Other;
+
+        return IsAddedUnsignedField(reference.ObjectNumber) ? PdfModificationKind.Other : known.Kind;
     }
+
+    /// <summary>
+    /// Gets a value indicating whether an object is a signature field, or a widget of one, that the form of the signed
+    /// revision did not have, that shows something on the pages, and that nobody signed: adding it is not signing the
+    /// document, and its appearance can cover the content of the pages.
+    /// </summary>
+    private bool IsAddedUnsignedField(int number)
+        => _currentMap.FieldObjects.TryGetValue(number, out var field) && field is { IsSignature: true, HasSignature: false, IsVisible: true } && !_signedMap.FieldObjects.ContainsKey(number);
 
     /// <summary>Gets a value indicating whether two objects are written the same; streams have the same data.</summary>
     private static bool AreEqual(PdfObject left, PdfObject right)
@@ -609,8 +623,13 @@ internal sealed class PdfModificationAnalyzer
     }
 
     /// <summary>A field of the form, or a widget of the field.</summary>
+    /// <param name="Name">The fully qualified name of the field.</param>
+    /// <param name="IsSignature">Whether the field is a signature field.</param>
+    /// <param name="IsSigned">Whether the field is a signature field that has a value.</param>
+    /// <param name="HasSignature">Whether the value of the field is a signature dictionary: it has the bytes of a signature and the ranges of the file they sign (12.8.1).</param>
+    /// <param name="IsVisible">Whether a widget of the field shows or prints something, or runs an action.</param>
     [StructLayout(LayoutKind.Auto)]
-    internal readonly record struct FieldObject(string Name, bool IsSignature, bool IsSigned);
+    internal readonly record struct FieldObject(string Name, bool IsSignature, bool IsSigned, bool HasSignature, bool IsVisible);
 
     /// <summary>The objects of the signed revision that the fields a signature locks use, with the name of one of these fields.</summary>
     internal sealed class LockedObjects
@@ -647,7 +666,7 @@ internal sealed class PdfModificationAnalyzer
 
         private readonly int _catalogNumber;
         private readonly int _informationNumber;
-        private readonly List<(string Name, PdfReference? Reference, PdfDictionary Dictionary)> _fields = [];
+        private readonly List<(string Name, PdfReference? Reference, PdfDictionary Dictionary, FieldWidgets? Widgets)> _fields = [];
 
         // The annotations of the pages that are not widgets of the form
         private readonly HashSet<int> _annotations = [];
@@ -672,33 +691,51 @@ internal sealed class PdfModificationAnalyzer
 
             // Then all the fields and their widgets: a field can reference another one (12.6.4.11), which stays what the form says
             var roots = new List<(PdfDictionary Dictionary, PdfModificationKind Kind, string Name, bool IsSignature)>();
+            var widgetsByKids = new Dictionary<PdfArray, FieldWidgets>(ReferenceEqualityComparer.Instance);
             foreach (var field in PdfSignatureFields.GetFields(document))
             {
                 var kind = PdfModificationKind.FormFilling;
                 var value = field.Field.GetResolved(PdfSignatureFields.ValueName);
-                var widgets = GetWidgets(field.Field);
+                var fieldName = field.Name;
+                var areNewWidgets = false;
+                FieldWidgets? widgets = null;
+                if (field.Field.GetResolved(PdfNames.Kids) is PdfArray kids && !widgetsByKids.TryGetValue(kids, out widgets))
+                {
+                    widgets = GetWidgets(kids);
+                    widgetsByKids.Add(kids, widgets);
+                    areNewWidgets = true;
+                }
+
+                var isVisible = IsVisible(field.Field) || widgets?.IsVisible is true;
                 var isSignature = field.Type == "Sig";
                 if (isSignature)
                 {
                     // A document time stamp that has an appearance changes what the pages show: it is a signature
-                    kind = value is PdfDictionary signature && PdfSignatureFields.IsDocumentTimestamp(signature) && !widgets.Exists(widget => IsVisible(widget.Widget)) ? PdfModificationKind.DocumentTimestamp : PdfModificationKind.Signature;
+                    kind = value is PdfDictionary signature && PdfSignatureFields.IsDocumentTimestamp(signature) && !isVisible ? PdfModificationKind.DocumentTimestamp : PdfModificationKind.Signature;
                 }
 
-                var fieldObject = new FieldObject(field.Name, isSignature, IsSigned: isSignature && value is PdfDictionary);
+                var fieldObject = new FieldObject(fieldName, isSignature, IsSigned: isSignature && value is PdfDictionary, HasSignature: isSignature && HasSignature(value as PdfDictionary), isVisible);
                 if (field.Reference is { } reference && FieldObjects.TryAdd(reference.ObjectNumber, fieldObject))
                 {
-                    Known[reference.ObjectNumber] = new KnownObject(kind, field.Name, IsField: true);
+                    Known[reference.ObjectNumber] = new KnownObject(kind, fieldName, IsField: true);
                 }
 
-                foreach (var (widgetReference, widget) in widgets)
-                {
-                    if (widgetReference is not null && FieldObjects.TryAdd(widgetReference.ObjectNumber, fieldObject))
-                    {
-                        Known[widgetReference.ObjectNumber] = new KnownObject(kind, field.Name, IsField: false);
-                    }
+                roots.Add((field.Field, kind, fieldName, isSignature));
+                _fields.Add((fieldName, field.Reference, field.Field, widgets));
 
-                    roots.Add((widget, kind, field.Name, isSignature));
-                    _fields.Add((field.Name, widgetReference ?? field.Reference, widget));
+                // Several fields can refer to the same array: its widgets are those of the first one, and what they use has
+                // the kinds of all of them
+                if (widgets is not null && widgets.Kinds.Add((kind, isSignature)))
+                {
+                    foreach (var (widgetReference, widget) in widgets.Items)
+                    {
+                        if (areNewWidgets && FieldObjects.TryAdd(widgetReference.ObjectNumber, fieldObject))
+                        {
+                            Known[widgetReference.ObjectNumber] = new KnownObject(kind, fieldName, IsField: false);
+                        }
+
+                        roots.Add((widget, kind, fieldName, isSignature));
+                    }
                 }
             }
 
@@ -772,7 +809,8 @@ internal sealed class PdfModificationAnalyzer
             var result = new LockedObjects();
             var budget = MaxReachableObjects;
             var isLocked = new Dictionary<string, bool>(StringComparer.Ordinal);
-            foreach (var (name, reference, dictionary) in _fields)
+            var lockedWidgets = new HashSet<FieldWidgets>();
+            foreach (var (name, reference, dictionary, widgets) in _fields)
             {
                 if (!isLocked.TryGetValue(name, out var isFieldLocked))
                 {
@@ -783,6 +821,21 @@ internal sealed class PdfModificationAnalyzer
                 if (!isFieldLocked)
                     continue;
 
+                AddField(reference, dictionary, name);
+                if (widgets is not null && lockedWidgets.Add(widgets))
+                {
+                    foreach (var (widgetReference, widget) in widgets.Items)
+                    {
+                        AddField(widgetReference, widget, name);
+                    }
+                }
+            }
+
+            result.IsComplete = budget > 0;
+            return result;
+
+            void AddField(PdfReference? reference, PdfDictionary dictionary, string name)
+            {
                 if (reference is not null)
                 {
                     result.Objects.TryAdd(reference.ObjectNumber, name);
@@ -798,9 +851,6 @@ internal sealed class PdfModificationAnalyzer
 
                 AddInheritedEntries(dictionary, name);
             }
-
-            result.IsComplete = budget > 0;
-            return result;
 
             void AddObjects(PdfObject value, string name) => Walk(value, ref budget, int.MaxValue, number => !FieldObjects.ContainsKey(number) && !_annotations.Contains(number) && result.Objects.TryAdd(number, name));
 
@@ -827,23 +877,24 @@ internal sealed class PdfModificationAnalyzer
             }
         }
 
-        /// <summary>The widgets of a field: the field itself, and its kids that are not fields (12.7.4.1).</summary>
-        private static List<(PdfReference? Reference, PdfDictionary Widget)> GetWidgets(PdfDictionary field)
+        /// <summary>The widgets of a field that are not the field itself: its kids that are not fields (12.7.4.1).</summary>
+        private static FieldWidgets GetWidgets(PdfArray kids)
         {
-            var result = new List<(PdfReference? Reference, PdfDictionary Widget)> { (null, field) };
-            if (field.GetResolved(PdfNames.Kids) is PdfArray kids)
+            var result = new List<(PdfReference Reference, PdfDictionary Widget)>();
+            foreach (var kid in kids)
             {
-                foreach (var kid in kids)
+                if (kid is PdfReference kidReference && kidReference.Resolve() is PdfDictionary widget && !widget.ContainsKey(PdfSignatureFields.FieldNameName))
                 {
-                    if (kid is PdfReference kidReference && kidReference.Resolve() is PdfDictionary widget && !widget.ContainsKey(PdfSignatureFields.FieldNameName))
-                    {
-                        result.Add((kidReference, widget));
-                    }
+                    result.Add((kidReference, widget));
                 }
             }
 
-            return result;
+            return new FieldWidgets(result, result.Exists(item => IsVisible(item.Widget)));
         }
+
+        /// <summary>Gets a value indicating whether the value of a signature field is a signature dictionary: it has the bytes of a signature and the ranges of the file they sign (12.8.1).</summary>
+        private static bool HasSignature(PdfDictionary? value)
+            => value is not null && value.TryGetResolved<PdfString>(PdfNames.Contents, out var contents) && !contents.Span.IsEmpty && value.GetResolved(PdfSignatureFields.ByteRangeName) is PdfArray { Count: >= 4 };
 
         /// <summary>
         /// Gets a value indicating whether a widget shows or prints something, or runs an action: it has an appearance, a
@@ -1036,6 +1087,17 @@ internal sealed class PdfModificationAnalyzer
                         break;
                 }
             }
+        }
+
+        /// <summary>The widgets of an array of kids, which several fields can share.</summary>
+        private sealed class FieldWidgets(List<(PdfReference Reference, PdfDictionary Widget)> items, bool isVisible)
+        {
+            public List<(PdfReference Reference, PdfDictionary Widget)> Items { get; } = items;
+
+            public bool IsVisible { get; } = isVisible;
+
+            /// <summary>Gets the kinds of the fields whose widgets were marked.</summary>
+            public HashSet<(PdfModificationKind Kind, bool IsSignature)> Kinds { get; } = [];
         }
 
         public Dictionary<int, KnownObject> Known { get; } = [];

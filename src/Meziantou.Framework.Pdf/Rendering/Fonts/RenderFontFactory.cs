@@ -26,7 +26,7 @@ internal static class RenderFontFactory
 
     public static RenderFont? Create(PdfDictionary font, RenderCache cache)
     {
-        var decoder = PdfFontDecoder.Create(font);
+        var decoder = PdfFontDecoder.Create(font, cache.DerivedObjects);
         var subtype = font.GetName(PdfNames.Subtype)?.Value;
         return subtype switch
         {
@@ -42,17 +42,6 @@ internal static class RenderFontFactory
         if (font.Get<PdfArray>(PdfNames.DescendantFonts) is not { } descendants || !descendants.TryGetResolved<PdfDictionary>(0, out var descendant))
             return null;
 
-        var result = CreateComposite(font, descendant, decoder, cache);
-        if (result is not null && decoder.IsVertical)
-        {
-            result.VerticalMetrics = new VerticalMetrics(descendant);
-        }
-
-        return result;
-    }
-
-    private static RenderFont? CreateComposite(PdfDictionary font, PdfDictionary descendant, CompositeFontDecoder decoder, RenderCache cache)
-    {
         var descriptor = descendant.Get<PdfDictionary>(PdfNames.FontDescriptor);
         var program = LoadProgram(descriptor, cache);
         switch (program)
@@ -60,7 +49,7 @@ internal static class RenderFontFactory
             case TrueTypeFontProgram trueType:
                 {
                     // CIDFontType2: the CID selects a glyph through /CIDToGIDMap, the identity by default (9.7.4.2)
-                    var map = descendant.GetResolved(PdfNames.CIDToGIDMap) is PdfStream mapStream ? mapStream.GetDecodedData() : null;
+                    var map = descendant.GetResolved(PdfNames.CIDToGIDMap) is PdfStream mapStream ? cache.GetSharedData(mapStream) : null;
                     return new RenderFont(decoder, trueType.FontMatrix, code =>
                     {
                         var cid = decoder.GetCid(code);
@@ -87,7 +76,7 @@ internal static class RenderFontFactory
         var descriptor = font.Get<PdfDictionary>(PdfNames.FontDescriptor);
         var flags = (int)(descriptor?.GetInteger(PdfNames.Flags, 0) ?? 0);
         var program = LoadProgram(descriptor, cache);
-        var names = GetGlyphNames(font, decoder, program);
+        var names = GetGlyphNames(font, decoder, program, cache);
         switch (program)
         {
             case Type1FontProgram type1:
@@ -172,35 +161,14 @@ internal static class RenderFontFactory
     }
 
     /// <summary>Gets the glyph names of the codes: the encoding of the font, or the built-in encoding of the program when the font has no base encoding, with the differences (9.6.5).</summary>
-    private static Func<uint, string?> GetGlyphNames(PdfDictionary font, SimpleFontDecoder decoder, object? program)
+    private static Func<uint, string?> GetGlyphNames(PdfDictionary font, SimpleFontDecoder decoder, object? program, RenderCache cache)
     {
         var encoding = font.GetResolved(PdfNames.Encoding);
         var hasBaseEncoding = encoding is PdfName || (encoding is PdfDictionary dictionary && dictionary.GetResolved(PdfNames.BaseEncoding) is not null);
         if (hasBaseEncoding || program is not (Type1FontProgram or CffFontProgram))
             return decoder.GetGlyphName;
 
-        var differences = new string?[256];
-        if (encoding is PdfDictionary encodingDictionary && encodingDictionary.Get<PdfArray>(PdfNames.Differences) is { } array)
-        {
-            var code = 0;
-            foreach (var item in array)
-            {
-                switch (PdfReference.ResolveIfReference(item))
-                {
-                    case PdfNumber number:
-                        code = (int)number.DoubleValue;
-                        break;
-                    case PdfName name:
-                        if (code is >= 0 and < 256)
-                        {
-                            differences[code] = name.Value;
-                        }
-
-                        code++;
-                        break;
-                }
-            }
-        }
+        var differences = encoding is PdfDictionary encodingDictionary && encodingDictionary.Get<PdfArray>(PdfNames.Differences) is { } array ? SimpleFontDecoder.GetDifferences(array, cache.DerivedObjects) : null;
 
         var builtin = program is Type1FontProgram { BuiltinEncoding: { } names } ? names : null;
         return code =>
@@ -208,7 +176,7 @@ internal static class RenderFontFactory
             if (code >= 256)
                 return null;
 
-            if (differences[code] is { } difference)
+            if (differences?[code] is { } difference)
                 return difference;
 
             if (program is CffFontProgram)
@@ -224,33 +192,61 @@ internal static class RenderFontFactory
         if (descriptor is null)
             return null;
 
+        // Several fonts can refer to the same program
+        if (descriptor.Get<PdfStream>(PdfNames.FontFile2) is { } fontFile2)
+            return GetProgram(fontFile2, PdfNames.FontFile2, cache);
+
+        if (descriptor.Get<PdfStream>(PdfNames.FontFile3) is { } fontFile3)
+            return GetProgram(fontFile3, PdfNames.FontFile3, cache);
+
+        if (descriptor.Get<PdfStream>(PdfNames.FontFile) is { } fontFile)
+            return GetProgram(fontFile, PdfNames.FontFile, cache);
+
+        return null;
+    }
+
+    private static object? GetProgram(PdfStream stream, PdfName key, RenderCache cache)
+    {
+        var result = cache.DerivedObjects.GetOrCreate(stream, () => ReadProgram(stream, key, cache), static program => program.Length / DerivedObjectCache.BytesPerUnit)!;
+
+        // A stream that is programs of several types is not a valid file: only the first one is kept
+        return result.Key == key ? result.Program : ReadProgram(stream, key, cache).Program;
+    }
+
+    /// <summary>Reads a font program; it is <see langword="null"/> when it cannot be read.</summary>
+    /// <param name="stream">The stream of the program.</param>
+    /// <param name="key">The entry of the font descriptor that refers to the stream: the type of the program.</param>
+    /// <param name="cache">The cache that owns the program.</param>
+    private static FontProgram ReadProgram(PdfStream stream, PdfName key, RenderCache cache)
+    {
         try
         {
-            if (descriptor.Get<PdfStream>(PdfNames.FontFile2) is { } fontFile2)
-                return TrueTypeFontProgram.Read(fontFile2.GetDecodedData(), cache);
-
-            if (descriptor.Get<PdfStream>(PdfNames.FontFile3) is { } fontFile3)
-            {
-                var data = fontFile3.GetDecodedData();
-                if (fontFile3.Dictionary.GetName(PdfNames.Subtype)?.Value == "OpenType" || (data.Length >= 4 && BinaryPrimitives.ReadUInt32BigEndian(data) is 0x4F54544F or 0x00010000 or 0x74727565))
-                {
-                    // An OpenType font: its CFF table, or its TrueType outlines
-                    var cff = FindTable(data, 0x43464620);
-                    return cff is not null ? new CffFontProgram(cff, cache) : TrueTypeFontProgram.Read(data, cache);
-                }
-
-                return new CffFontProgram(data, cache);
-            }
-
-            if (descriptor.Get<PdfStream>(PdfNames.FontFile) is { } fontFile)
-                return Type1FontProgram.Read(fontFile.GetDecodedData(), fontFile.Dictionary.GetInteger(PdfNames.Length2, 0));
+            var data = stream.GetDecodedData();
+            return new FontProgram(key, ReadProgram(data, stream, key, cache), data.Length);
         }
         catch (Exception ex) when (RenderCache.IsContentError(ex) || ex is ArgumentException)
         {
             // A program that cannot be read: the font is replaced as if it were not embedded
+            return new FontProgram(key, Program: null, Length: 0);
+        }
+    }
+
+    private static object? ReadProgram(byte[] data, PdfStream stream, PdfName key, RenderCache cache)
+    {
+        if (key == PdfNames.FontFile2)
+            return TrueTypeFontProgram.Read(data, cache);
+
+        if (key != PdfNames.FontFile3)
+            return Type1FontProgram.Read(data, stream.Dictionary.GetInteger(PdfNames.Length2, 0));
+
+        if (stream.Dictionary.GetName(PdfNames.Subtype)?.Value == "OpenType" || (data.Length >= 4 && BinaryPrimitives.ReadUInt32BigEndian(data) is 0x4F54544F or 0x00010000 or 0x74727565))
+        {
+            // An OpenType font: its CFF table, or its TrueType outlines
+            var cff = FindTable(data, 0x43464620);
+            return cff is not null ? new CffFontProgram(cff, cache) : TrueTypeFontProgram.Read(data, cache);
         }
 
-        return null;
+        return new CffFontProgram(data, cache);
     }
 
     private static byte[]? FindTable(byte[] data, uint tag)
@@ -337,4 +333,7 @@ internal static class RenderFontFactory
         var fit = documentWidth / glyphWidth;
         return Math.Abs(fit - 1) < 0.01 || fit is < 0.25 or > 4 ? 1 : fit;
     }
+
+    /// <summary>A font program, <see langword="null"/> when it cannot be read, the entry of the font descriptor it was read for and the length of its data.</summary>
+    private sealed record FontProgram(PdfName Key, object? Program, int Length);
 }

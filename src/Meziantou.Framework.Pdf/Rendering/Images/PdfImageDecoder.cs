@@ -43,7 +43,7 @@ internal static class PdfImageDecoder
         var dictionary = stream.Dictionary;
         var filters = PdfFilterPipeline.GetFilterNames(dictionary);
         var last = filters.Count > 0 ? filters[^1].Value : null;
-        var data = last is "DCTDecode" or "JPXDecode" ? PdfFilterPipeline.Decode(stream, stopBeforeImageFilters: true, out _) : stream.GetDecodedData();
+        var data = last is "DCTDecode" or "JPXDecode" ? PdfFilterPipeline.Decode(stream, stopBeforeImageFilters: true, out _) : PdfFilterPipeline.Decode(stream, CheckSize(dictionary, cache));
         return DecodeData(data, last, dictionary, resources, cache, checkData, out lacksData);
     }
 
@@ -76,8 +76,22 @@ internal static class PdfImageDecoder
         var filters = PdfFilterPipeline.GetFilterNames(dictionary);
         var last = filters.Count > 0 ? filters[^1].Value : null;
         var stopBeforeImage = last is "DCTDecode" or "JPXDecode";
-        var data = PdfFilterPipeline.Decode(encoded, dictionary, limits, stopBeforeImage, out _);
+        var data = PdfFilterPipeline.Decode(encoded, dictionary, stopBeforeImage ? limits : limits.WithWork(CheckSize(dictionary, cache)), stopBeforeImage, out _);
         return DecodeData(data, last, dictionary, resources, cache, checkData, out lacksData);
+    }
+
+    /// <summary>Checks the count of pixels of an image that is not a JPEG or JPEG 2000 image, before its data is decoded.</summary>
+    /// <returns>What counts the work of the filters.</returns>
+    private static Action<long> CheckSize(PdfDictionary dictionary, RenderCache cache)
+    {
+        CheckSize((int)Math.Clamp(dictionary.GetInteger(PdfNames.Width, 0), 0, int.MaxValue), (int)Math.Clamp(dictionary.GetInteger(PdfNames.Height, 0), 0, int.MaxValue));
+        return cache.ChargeCodedPixels;
+    }
+
+    private static void CheckSize(int width, int height)
+    {
+        if ((long)width * height > MaxPixels)
+            throw new PdfResourceLimitException($"The image is {width} x {height} pixels") { IsImageLimit = true };
     }
 
     /// <summary>
@@ -128,7 +142,7 @@ internal static class PdfImageDecoder
         var options = new ImageDecodeOptions
         {
             Configuration = cache.ContentImageConfiguration,
-            CmykConversion = GetCmykConversion(dictionary),
+            CmykConversion = GetCmykConversion(dictionary, cache),
         };
 
         if (GetReducedOptions(data, options, cache) is { } reducedOptions)
@@ -440,9 +454,7 @@ internal static class PdfImageDecoder
         if (width == 0 || height == 0)
             return null;
 
-        if ((long)width * height > MaxPixels)
-            throw new PdfResourceLimitException($"The image is {width} x {height} pixels") { IsImageLimit = true };
-
+        CheckSize(width, height);
         var isStencil = dictionary.GetBoolean(PdfName.Create("ImageMask"));
         var bitsPerComponent = isStencil ? 1 : (int)dictionary.GetInteger(PdfNames.BitsPerComponent, 8);
         if (bitsPerComponent is not (1 or 2 or 4 or 8 or 16))
@@ -889,17 +901,16 @@ internal static class PdfImageDecoder
     /// profile of an ICCBased color space of the image (8.6.5.5) is used when the file has none, and the CMYK profile of
     /// DeviceCMYK otherwise.
     /// </summary>
-    private static CmykConversionOptions GetCmykConversion(PdfDictionary dictionary)
+    private static CmykConversionOptions GetCmykConversion(PdfDictionary dictionary, RenderCache cache)
     {
         if (dictionary.GetResolved(PdfNames.ColorSpace) is PdfArray { Count: > 1 } array && array.GetResolved(0) is PdfName { Value: "ICCBased" } && array.GetResolved(1) is PdfStream stream && stream.Dictionary.GetInteger(PdfNames.N, 0) == 4)
         {
             try
             {
-                var profile = new IccProfile(new MetadataBlob(stream.GetDecodedData()));
-                if (profile.ColorSpace == IccProfileColorSpace.Cmyk)
+                if (cache.GetIccProfile(stream) is { ColorSpace: IccProfileColorSpace.Cmyk } profile)
                     return new CmykConversionOptions { AssumedSourceProfile = profile };
             }
-            catch (Exception ex) when (ex is InvalidImageContentException or UnsupportedImageFeatureException or InvalidPdfContentException or ArgumentException)
+            catch (Exception ex) when (ex is InvalidImageContentException or UnsupportedImageFeatureException or ArgumentException)
             {
             }
         }
@@ -1040,7 +1051,7 @@ internal static class PdfImageDecoder
         }
         else
         {
-            var data = mask.GetDecodedData();
+            var data = PdfFilterPipeline.Decode(mask, cache.ChargeCodedPixels);
             var bitsPerComponent = stencil ? 1 : (int)dictionary.GetInteger(PdfNames.BitsPerComponent, 8);
             if (bitsPerComponent is not (1 or 2 or 4 or 8 or 16))
                 return null;

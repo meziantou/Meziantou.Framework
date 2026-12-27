@@ -99,6 +99,13 @@ public abstract class MediaCodecImplementation : IDisposable
 public abstract class MediaAudioDecoder : MediaCodecImplementation
 {
     /// <summary>
+    /// The maximum size, in bytes, of the samples of all the channels decoded from a chunk, of 4 bytes each
+    /// (<see cref="Dom.BrowsingContextOptions.MaxDecodedAudioSize"/>), for the decoders of the library whose output can be much
+    /// larger than the chunk.
+    /// </summary>
+    internal long MaxDecodedSize { get; set; } = WebAudio.Decoding.AudioDecoder.DefaultMaxDecodedSize;
+
+    /// <summary>
     /// Decodes a chunk and returns the audio that is ready (possibly none, when the decoder has a delay). The timestamps of
     /// the outputs are the ones of their chunks. The library closes the outputs that the codec cannot deliver (e.g. after a
     /// reset).

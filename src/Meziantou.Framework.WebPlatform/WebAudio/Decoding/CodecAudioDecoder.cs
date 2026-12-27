@@ -13,7 +13,7 @@ internal static class CodecAudioDecoder
 {
     /// <summary>Decodes a file in steps of a packet: the elements are null until the last one, which is the decoded audio.</summary>
     /// <exception cref="InvalidDataException">The container or the codec is not supported, or the decoder failed.</exception>
-    public static IEnumerable<DecodedAudio?> DecodeInSteps(ReadOnlyMemory<byte> data, MediaCodecBackend codecs, Action<double, long, int> checkLength, (MediaCodecRegistry Registry, IMediaCodecOwner Owner)? codecOwner)
+    public static IEnumerable<DecodedAudio?> DecodeInSteps(ReadOnlyMemory<byte> data, MediaCodecBackend codecs, Action<double, long, int> checkLength, long maxDecodedSize, (MediaCodecRegistry Registry, IMediaCodecOwner Owner)? codecOwner)
     {
         var demuxer = MediaDemuxer.Create(data, isComplete: true);
         if (demuxer is null || !demuxer.HasTracks)
@@ -29,6 +29,8 @@ internal static class CodecAudioDecoder
         var decoder = codecs.CreateAudioDecoder(config)
             ?? throw new InvalidDataException($"The codec '{track.Codec}' of the audio is not supported");
 
+        // The length is checked after each chunk: the decoder limits the output of a chunk
+        decoder.MaxDecodedSize = maxDecodedSize;
         codecOwner?.Registry.Add(codecOwner.Value.Owner, decoder);
         try
         {

@@ -1237,7 +1237,10 @@ public partial class HtmlMediaElement
     {
         data.HasUnopenedContent = false;
         data.OpenedLength += data.Length;
-        var resource = new MediaResource(data.Url, data.ContentType, data.Content, data.IsComplete, this is HtmlVideoElement, eventLoop.TimeProvider);
+        var resource = new MediaResource(data.Url, data.ContentType, data.Content, data.IsComplete, this is HtmlVideoElement, eventLoop.TimeProvider)
+        {
+            MaxDecodedAudioSize = (NodeDocument.BrowsingContext ?? NodeDocument.OriginDocument?.BrowsingContext)?.Options.MaxDecodedAudioSize ?? WebAudio.Decoding.AudioDecoder.DefaultMaxDecodedSize,
+        };
         var player = backend.CreatePlayer(resource);
         if (player is null)
         {

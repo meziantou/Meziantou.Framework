@@ -102,7 +102,7 @@ internal static class AudioDecoder
         if (codecs is null)
             throw new InvalidDataException("The format of the audio is not supported (only WAV and FLAC are decoded)");
 
-        return CodecAudioDecoder.DecodeInSteps(data, codecs, checkLength, codecOwner);
+        return CodecAudioDecoder.DecodeInSteps(data, codecs, checkLength, maxDecodedSize, codecOwner);
     }
 
     /// <summary>The number of frames of the audio resampled to the sample rate of the context.</summary>

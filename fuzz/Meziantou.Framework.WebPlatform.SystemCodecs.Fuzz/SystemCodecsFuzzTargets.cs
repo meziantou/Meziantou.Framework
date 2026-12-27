@@ -240,12 +240,15 @@ public static class SystemCodecsFuzzTargets
         if (decoder is null)
             return;
 
+        // A frame of a few bytes can hold 65535 samples of 8 channels
+        decoder.MaxDecodedSize = 1024 * 1024;
         var chunk = new EncodedAudioChunk(new EncodedAudioChunkInit { Type = EncodedAudioChunkType.Key, Timestamp = 0, Data = data[34..].ToArray() });
         try
         {
             foreach (var output in decoder.Decode(chunk))
             {
                 FuzzAssert.True(output.NumberOfFrames > 0 && output.NumberOfChannels is >= 1 and <= 8, $"The FLAC output has {output.NumberOfFrames} frames of {output.NumberOfChannels} channels");
+                FuzzAssert.True((long)output.NumberOfFrames * output.NumberOfChannels * sizeof(float) <= decoder.MaxDecodedSize, $"The FLAC output of {output.NumberOfFrames} frames of {output.NumberOfChannels} channels is larger than the limit");
                 output.Close();
             }
         }
@@ -286,7 +289,19 @@ public static class SystemCodecsFuzzTargets
         }
     }
 
-    private static IEnumerable<(string Name, byte[] Data)> GetAudioSeeds() => GetSeeds("audio");
+    private static IEnumerable<(string Name, byte[] Data)> GetAudioSeeds()
+    {
+        foreach (var seed in GetSeeds("audio"))
+        {
+            yield return seed;
+        }
+
+        // Frames of silence of 65536 samples and 8 channels: 2 MB each once decoded
+        var streamInfo = new byte[34];
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt64BigEndian(streamInfo.AsSpan(10), (48000UL << 44) | (7UL << 41) | (15UL << 36));
+        byte[] frame = [0xFF, 0xF8, 0x70, 0x70, 0, 0xFF, 0xFF, 0, .. new byte[8 * 3], 0, 0];
+        yield return ("flac-long-frames", [5, .. streamInfo, .. frame, .. frame]);
+    }
 
     private static IEnumerable<(string Name, byte[] Data)> GetSeeds(string directory)
     {

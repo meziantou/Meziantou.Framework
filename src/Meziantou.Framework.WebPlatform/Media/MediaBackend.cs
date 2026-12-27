@@ -184,6 +184,9 @@ public sealed class MediaResource
 
     /// <summary>Gets the clock of the event loop of the document of the media element (<see cref="BrowsingContextOptions.TimeProvider"/>): the clock of the media timeline.</summary>
     public TimeProvider TimeProvider { get; }
+
+    /// <summary>The maximum size of the audio decoded from a packet (<see cref="BrowsingContextOptions.MaxDecodedAudioSize"/>).</summary>
+    internal long MaxDecodedAudioSize { get; init; } = WebAudio.Decoding.AudioDecoder.DefaultMaxDecodedSize;
 }
 
 /// <summary>

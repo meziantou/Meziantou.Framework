@@ -30,6 +30,9 @@ internal sealed class PcmAudioDecoder(MediaCodec codec, uint sampleRate, uint ch
         if (frames == 0)
             return [];
 
+        if ((long)frames * channels * sizeof(float) > MaxDecodedSize)
+            throw new InvalidDataException($"The audio of {frames} frames and {channels} channels is larger than {MaxDecodedSize} bytes");
+
         (AudioSampleFormat Format, byte[] Data) output = codec switch
         {
             MediaCodec.PcmU8 => (AudioSampleFormat.U8, input.ToArray()),

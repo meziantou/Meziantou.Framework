@@ -40,6 +40,7 @@
     <!-- The FLAC decoder decodes the FLAC chunks of the operating system codecs -->
     <InternalsVisibleTo Include="Meziantou.Framework.WebPlatform.SystemCodecs" />
     <InternalsVisibleTo Include="Meziantou.Framework.WebPlatform.SystemCodecs.Tests" />
+    <InternalsVisibleTo Include="Meziantou.Framework.WebPlatform.SystemCodecs.Fuzz" />
     <!-- The HTML tool decodes and encodes the files with the encodings of the parser, and reads their tokens -->
     <InternalsVisibleTo Include="Meziantou.Framework.Html.Tool" />
     <!-- The HTML sanitizer copies the attributes it keeps in one pass, and does not update the selectedcontent elements -->

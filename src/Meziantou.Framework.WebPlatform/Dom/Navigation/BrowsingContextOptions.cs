@@ -222,7 +222,9 @@ public sealed partial record BrowsingContextOptions
     /// Gets or sets the maximum size, in bytes, of the audio that <c>decodeAudioData()</c> decodes: the samples of all the
     /// channels, of 4 bytes each, before and after their resampling to the sample rate of the audio context. A small compressed
     /// file can describe hours of audio. The promise of a larger file is rejected with an <c>EncodingError</c>, before the memory
-    /// is allocated. The default is the largest size of a channel of an <c>AudioBuffer</c>, about 2 GB.
+    /// is allocated. It is also the maximum size of the audio that the FLAC and PCM decoders of the library
+    /// (<c>Meziantou.Framework.WebPlatform.SystemCodecs</c>) decode from one chunk of an <c>AudioDecoder</c>, which is closed with
+    /// an <c>EncodingError</c>, or from one packet of a media element, which fails with <c>MEDIA_ERR_DECODE</c>. The default is the largest size of a channel of an <c>AudioBuffer</c>, about 2 GB.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is negative or 0.</exception>
     public long MaxDecodedAudioSize

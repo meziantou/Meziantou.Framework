@@ -144,12 +144,13 @@ internal static class FlacDecoder
     /// <summary>
     /// Decodes the frames of a chunk of a FLAC stream (a chunk of WebCodecs holds one frame, or several frames in a row), with
     /// the 34 bytes of the STREAMINFO block of the stream: returns the samples of each channel.
+    /// <paramref name="maxDecodedSize"/> is the maximum size in bytes of the samples of all the channels.
     /// </summary>
-    /// <exception cref="InvalidDataException">The STREAMINFO block or a frame is invalid.</exception>
-    public static float[][] DecodeFrames(ReadOnlySpan<byte> streamInfoBlock, ReadOnlySpan<byte> frames)
+    /// <exception cref="InvalidDataException">The STREAMINFO block or a frame is invalid, or the samples are larger than the limit.</exception>
+    public static float[][] DecodeFrames(ReadOnlySpan<byte> streamInfoBlock, ReadOnlySpan<byte> frames, long maxDecodedSize)
     {
         var streamInfo = ReadStreamInfo(streamInfoBlock);
-        var output = new SampleWriter(streamInfo.Channels, totalSamples: 0, AudioDecoder.DefaultMaxDecodedSize);
+        var output = new SampleWriter(streamInfo.Channels, totalSamples: 0, maxDecodedSize);
         var reader = new BitReader(frames, 0);
         var samples = new long[streamInfo.Channels][];
         while (reader.BytePosition < frames.Length)

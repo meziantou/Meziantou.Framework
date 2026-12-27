@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace Meziantou.Framework.WebPlatform.Dom;
 
 // https://html.spec.whatwg.org/multipage/form-elements.html#the-select-element
@@ -445,8 +447,49 @@ public partial class HtmlSelectElement
     /// <summary>Whether the element is on the stack of open elements of an HTML or XML parser.</summary>
     internal bool IsOnStackOfOpenElements { get; private set; }
 
+    /// <summary>
+    /// The nodes that the updates of the descendant selectedcontent elements can copy, given by the parser that is parsing the
+    /// element. It is kept once the element is parsed when these elements are not updated.
+    /// </summary>
+    internal SelectedContentCopyBudget? SelectedContentCopyBudget
+    {
+        get
+        {
+            if (field is { IsCompleted: true } && !_isSelectedContentCopyRefused)
+            {
+                field = null;
+            }
+
+            return field;
+        }
+        private set;
+    }
+
+    // Whether a copy did not fit in the budget
+    private bool _isSelectedContentCopyRefused;
+
+    /// <summary>
+    /// Counts the nodes of a copy of <paramref name="options"/> into <paramref name="target"/> (see
+    /// <see cref="SelectedContentCopyBudget.TryReserve"/>). Returns false when the copy must not be made.
+    /// </summary>
+    internal bool TryReserveSelectedContentCopy(ReadOnlySpan<HtmlOptionElement> options, bool includesOptions, HtmlSelectedContentElement target)
+    {
+        if (SelectedContentCopyBudget.TryReserve(SelectedContentCopyBudget, options, includesOptions, target, SelectedContentCount))
+            return true;
+
+        _isSelectedContentCopyRefused = true;
+        return false;
+    }
+
+    /// <summary>The number of selectedcontent elements whose nearest select ancestor is the element.</summary>
+    internal int SelectedContentCount => _selectedContents?.Count ?? 0;
+
     /// <summary>Called by the HTML and XML parsers when the element is pushed onto their stack of open elements.</summary>
-    internal void OnPushedOntoStackOfOpenElements() => IsOnStackOfOpenElements = true;
+    internal void OnPushedOntoStackOfOpenElements(SelectedContentCopyBudget selectedContentCopyBudget)
+    {
+        IsOnStackOfOpenElements = true;
+        SelectedContentCopyBudget = selectedContentCopyBudget;
+    }
 
     /// <summary>
     /// Called by the HTML and XML parsers when the element is popped off their stack of open elements: the children parsed steps
@@ -459,6 +502,11 @@ public partial class HtmlSelectElement
         if (IsMultiple)
         {
             CloneOptionsIntoDescendantSelectedContentElements();
+        }
+
+        if (SelectedContentCopyBudget is { IsDisabled: false, IsExhausted: false, CountsClosedSelects: false })
+        {
+            SelectedContentCopyBudget = null;
         }
     }
 
@@ -1080,10 +1128,14 @@ public partial class HtmlSelectedContentElement
     internal void Update(HtmlSelectElement select)
     {
         _postConnectionUpdatePending = false;
-        if (Disabled)
+        if (Disabled || select.SelectedContentCopyBudget is { IsDisabled: true })
             return;
 
         var option = select.GetSelectedOption();
+        if (option is not null && !select.TryReserveSelectedContentCopy([option], includesOptions: false, this))
+        {
+            option = null;
+        }
 
         // The update is not an operation with [CEReactions]: the reactions of the clones (their upgrade, enqueued when they are
         // cloned) and the ones of the removed and inserted nodes go to the same element queue, the current one or the backup
@@ -1110,11 +1162,19 @@ public partial class HtmlSelectedContentElement
     internal void CloneOptions(HtmlSelectElement select)
     {
         _postConnectionUpdatePending = false;
+        if (select.SelectedContentCopyBudget is { IsDisabled: true })
+            return;
+
+        var options = select.GetListOfOptions();
+        if (!select.TryReserveSelectedContentCopy(CollectionsMarshal.AsSpan(options), includesOptions: true, this))
+        {
+            options = [];
+        }
 
         // See Update for the custom element reactions
         using var reactionsScope = CEReactionsScope.EnterWithoutPush();
         var fragment = new DocumentFragment(NodeDocument);
-        foreach (var option in select.GetListOfOptions())
+        foreach (var option in options)
         {
             var optionClone = (HtmlOptionElement)option.Clone(document: null, subtree: false, parent: null, fallbackRegistry: null);
             optionClone.SourceOption = option;
@@ -1165,7 +1225,7 @@ public partial class HtmlSelectedContentElement
     }
 
     /// <summary>https://html.spec.whatwg.org/multipage/form-elements.html#is-excluded-from-a-selectedcontent</summary>
-    private static bool IsExcludedFromSelectedContent(Node node) => node is HtmlScriptElement or SvgScriptElement or HtmlFrameElement or HtmlIFrameElement or HtmlEmbedElement or HtmlObjectElement;
+    internal static bool IsExcludedFromSelectedContent(Node node) => node is HtmlScriptElement or SvgScriptElement or HtmlFrameElement or HtmlIFrameElement or HtmlEmbedElement or HtmlObjectElement;
 }
 
 public partial class Document

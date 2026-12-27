@@ -457,6 +457,10 @@ public static partial class WebPlatformFuzzTargets
         {
             foreach (var select in document.QuerySelectorAll("select[multiple]").OfType<HtmlSelectElement>())
             {
+                // The copies of nested selects stop at a number of nodes
+                if (select.SelectedContentCopyBudget is { IsExhausted: true })
+                    continue;
+
                 var options = select.GetListOfOptions();
                 foreach (var selectedContent in select.QuerySelectorAll("selectedcontent").OfType<HtmlSelectedContentElement>())
                 {

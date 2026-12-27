@@ -1,3 +1,5 @@
+using Meziantou.Framework.WebPlatform.Dom;
+
 namespace Meziantou.Framework.WebPlatform.Tests.Html;
 
 /// <summary>The positions of the parse errors reported by <see cref="HtmlParserOptions.ParseErrorHandler"/>.</summary>
@@ -33,6 +35,108 @@ public sealed class ParseErrorTests
         Assert.Equal("<p>a</p>", HtmlDocumentParser.ParseDocument("<p>a", options).Body!.InnerHtml);
         Assert.Throws<HtmlParserLimitExceededException>(() => HtmlDocumentParser.ParseDocument("<p>a<b>", options));
         Assert.Throws<ArgumentOutOfRangeException>(() => new HtmlParserOptions { MaxElementCount = -1 });
+    }
+
+    [Fact]
+    public void Limits_CountTheCopiesOfTheSelectedOptions()
+    {
+        // The selectedcontent element contains a copy of the 10 elements of the selected option
+        var option = string.Concat(Enumerable.Range(0, 10).Select(i => $"<i class={i}></i>"));
+        var html = "<select><button><selectedcontent></selectedcontent></button><option selected>" + option + "</select>";
+        var body = HtmlDocumentParser.ParseDocument("").Body!;
+
+        // select, button, selectedcontent, option, 10 elements and their 10 copies
+        var fragment = new HtmlDocumentParser(new HtmlParserOptions { MaxElementCount = 24 }).ParseFragment(html, body);
+        Assert.Equal(20, fragment.QuerySelectorAll("i").Count);
+        Assert.Throws<HtmlParserLimitExceededException>(() => new HtmlDocumentParser(new HtmlParserOptions { MaxElementCount = 23 }).ParseFragment(html, body));
+
+        // The parser creates head and body too
+        Assert.Equal(20, HtmlDocumentParser.ParseDocument(html, new HtmlParserOptions { MaxElementCount = 26 }).QuerySelectorAll("i").Count);
+        Assert.Throws<HtmlParserLimitExceededException>(() => HtmlDocumentParser.ParseDocument(html, new HtmlParserOptions { MaxElementCount = 25 }));
+
+        // The names and values of the attributes: 8 characters for "selected", and 6 for each class
+        Assert.Equal(20, new HtmlDocumentParser(new HtmlParserOptions { MaxTotalAttributeLength = 128 }).ParseFragment(html, body).QuerySelectorAll("i").Count);
+        Assert.Throws<HtmlParserLimitExceededException>(() => new HtmlDocumentParser(new HtmlParserOptions { MaxTotalAttributeLength = 127 }).ParseFragment(html, body));
+
+        // The parser moves the closed select element out of the first nobr element, which copies the option again: the elements
+        // are the ones of the result (15) and the first copy
+        const string MovedSelect = "<!DOCTYPE html><nobr><option><dd><select><selectedcontent></selectedcontent><option><i><input><nobr>";
+        Assert.Throws<HtmlParserLimitExceededException>(() => HtmlDocumentParser.ParseDocument(MovedSelect, new HtmlParserOptions { MaxElementCount = 14 }));
+        var movedDocument = HtmlDocumentParser.ParseDocument(MovedSelect, new HtmlParserOptions { MaxElementCount = 20 });
+        Assert.Equal(16, movedDocument.QuerySelectorAll("*").Count);
+
+        // Once the document is parsed, the updates do not use the limits of the parser
+        var movedOption = movedDocument.QuerySelector("select option")!;
+        for (var i = 0; i < 30; i++)
+        {
+            movedOption.AppendChild(movedDocument.CreateElement("b"));
+        }
+
+        var movedSelect = (HtmlSelectElement)movedDocument.QuerySelector("select")!;
+        movedSelect.SelectedIndex = -1;
+        movedSelect.SelectedIndex = 0;
+        Assert.Equal(30, movedDocument.QuerySelectorAll("selectedcontent b").Count);
+
+        // The prefix of a name is counted too: 8 characters for "selected", and 11 for each xlink:href
+        const string PrefixedAttribute = "<select><button><selectedcontent></selectedcontent></button><option selected><svg xlink:href=a></select>";
+        Assert.Equal(2, new HtmlDocumentParser(new HtmlParserOptions { MaxTotalAttributeLength = 30 }).ParseFragment(PrefixedAttribute, body).QuerySelectorAll("svg").Count);
+        Assert.Throws<HtmlParserLimitExceededException>(() => new HtmlDocumentParser(new HtmlParserOptions { MaxTotalAttributeLength = 29 }).ParseFragment(PrefixedAttribute, body));
+
+        // The copies are deeper than the option: select, button, selectedcontent and i
+        Assert.Equal(20, new HtmlDocumentParser(new HtmlParserOptions { MaxDepth = 4 }).ParseFragment(html, body).QuerySelectorAll("i").Count);
+        Assert.Throws<HtmlParserLimitExceededException>(() => new HtmlDocumentParser(new HtmlParserOptions { MaxDepth = 3 }).ParseFragment(html, body));
+    }
+
+    [Theory]
+    [InlineData("<select>", 2)]
+    [InlineData("<select>", 1)]
+    [InlineData("<select multiple>", 2)]
+    public void Limits_NestedSelectedOptions(string select, int copyCount)
+    {
+        // Each template starts a new select, whose option contains the next one: each level doubles or triples the copies
+        var copies = string.Concat(Enumerable.Repeat("<selectedcontent></selectedcontent>", copyCount));
+        var html = string.Concat(Enumerable.Repeat(select + "<button>" + copies + "</button><option selected><template>", 40)) + "<i>a</i>";
+        var body = HtmlDocumentParser.ParseDocument("").Body!;
+        Assert.Throws<HtmlParserLimitExceededException>(() => HtmlDocumentParser.ParseDocument(html, new HtmlParserOptions { MaxElementCount = 10_000 }));
+        Assert.Throws<HtmlParserLimitExceededException>(() => new HtmlDocumentParser(new HtmlParserOptions { MaxElementCount = 10_000 }).ParseFragment(html, body));
+
+        // Without limit, the copies stop: the selectedcontent elements of the outermost selects are empty
+        Assert.InRange(CountNodes(HtmlDocumentParser.ParseDocument(html)), 1_000, 500_000);
+        Assert.InRange(CountNodes(new HtmlDocumentParser().ParseFragment(html, body)), 1_000, 500_000);
+
+        static int CountNodes(Node root)
+        {
+            var count = 0;
+            var pending = new Stack<Node>([root]);
+            while (pending.TryPop(out var node))
+            {
+                count++;
+                for (var child = node.FirstChild; child is not null; child = child.NextSibling)
+                {
+                    pending.Push(child);
+                }
+
+                if (node is HtmlTemplateElement template)
+                {
+                    pending.Push(template.Content);
+                }
+            }
+
+            return count;
+        }
+    }
+
+    [Fact]
+    public void Limits_ManySelectedContents()
+    {
+        // 1,000 copies of 1,000 elements: the copies of a select have at most 100,000 nodes, also when a script updates them
+        var html = "<select><button>" + string.Concat(Enumerable.Repeat("<selectedcontent></selectedcontent>", 1_000)) + "</button><option selected>" + string.Concat(Enumerable.Repeat("<i></i>", 1_000)) + "</select>";
+        var document = HtmlDocumentParser.ParseDocument(html);
+        Assert.InRange(document.QuerySelectorAll("i").Count, 1_000, 101_000);
+        var select = (HtmlSelectElement)document.QuerySelector("select")!;
+        select.SelectedIndex = -1;
+        select.SelectedIndex = 0;
+        Assert.InRange(document.QuerySelectorAll("i").Count, 1_000, 101_000);
     }
 
     [Fact]

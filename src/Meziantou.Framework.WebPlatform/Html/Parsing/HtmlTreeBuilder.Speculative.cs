@@ -30,6 +30,7 @@ internal sealed partial class HtmlTreeBuilder
         var parser = new HtmlTreeBuilder(speculativeDocument, tokenizer, errorHandler: null, ScriptingMode)
         {
             AllowDeclarativeShadowRoots = AllowDeclarativeShadowRoots,
+            UpdatesSelectedContent = false,
             _speculativeElementInserted = elementInserted,
             _mode = _mode,
             _originalMode = _originalMode,

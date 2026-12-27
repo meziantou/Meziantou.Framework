@@ -34,7 +34,8 @@ public sealed partial record BrowsingContextOptions
     /// Store API (<c>window.cookieStore</c>), given to <see cref="DocumentLoader"/> with each request (see
     /// <see cref="DocumentRequest.GetCookieHeader"/> and <see cref="DocumentRequest.StoreCookies"/>). The default is null:
     /// the documents have no cookies. The jar can be shared by several browsing contexts; create it with the
-    /// <see cref="TimeProvider"/> of the browsing contexts to measure the expiry times with their clock.
+    /// <see cref="TimeProvider"/> of the browsing contexts to measure the expiry times with their clock. The browsing contexts
+    /// that have the same <see cref="DocumentLoader"/> share their HTTP cache only when they have the same jar.
     /// </summary>
     public CookieJar? CookieJar { get; init; }
 

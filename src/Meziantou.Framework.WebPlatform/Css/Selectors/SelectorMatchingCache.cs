@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Meziantou.Framework.WebPlatform.Dom;
 
 namespace Meziantou.Framework.WebPlatform.Css.Selectors;
@@ -5,9 +6,9 @@ namespace Meziantou.Framework.WebPlatform.Css.Selectors;
 /// <summary>
 /// The results that the elements matched by a query (querySelector(), querySelectorAll()) or styled by a <see cref="Cascade.StyleEngine"/>
 /// share, so that they are not computed again for each element: the selectors that depend on the siblings of an element
-/// (<c>:nth-child(An+B of S)</c>, <c>:has()</c> with a subsequent-sibling combinator, the subsequent-sibling combinator) and the
-/// auto directionality of <c>:dir()</c>. Without them, matching the children of a large parent (or the descendants of a
-/// <c>dir=auto</c> element) is quadratic. They are valid while the tree and the states of the elements do not change: a query does
+/// (<c>:nth-child(An+B of S)</c>, <c>:has()</c> with a subsequent-sibling combinator, the subsequent-sibling combinator), the
+/// descendants searched by <c>:has()</c>, and the auto directionality of <c>:dir()</c>. Without them, matching the children of a
+/// large parent (or the descendants of an anchor of <c>:has()</c> or of a <c>dir=auto</c> element) is quadratic. They are valid while the tree and the states of the elements do not change: a query does
 /// not change them, and the style engine starts with an empty cache after a change (see <see cref="Use"/>).
 /// </summary>
 /// <remarks>
@@ -26,6 +27,7 @@ internal sealed class SelectorMatchingCache
     private readonly Dictionary<(Node Parent, SelectorList Filter), (SelectorContext Context, int[] Counts)> _nthOfCounts = [];
     private readonly Dictionary<(Node Parent, ComplexSelector Selector), (SelectorContext Context, int LastAnchor)> _lastHasSiblingAnchors = [];
     private readonly Dictionary<(Node Parent, ComplexSelector Selector, int Index), (SelectorContext Context, SubsequentSiblingResults? Results)> _subsequentSiblings = [];
+    private readonly Dictionary<ComplexSelector, (SelectorContext Context, HasDescendantResults Results)> _hasDescendants = [];
     private readonly Dictionary<Element, bool?> _autoDirectionalities = [];
 
     /// <summary>The cache of the query or of the style engine that matches elements on this thread (allocated when it is first used), or null.</summary>
@@ -38,7 +40,7 @@ internal sealed class SelectorMatchingCache
     public static SelectorMatchingCache? GetCurrent(in SelectorContext context) => context.VisitedLink is null ? Current : null;
 
     /// <summary>Whether the cache has no result.</summary>
-    public bool IsEmpty => _nthOfCounts.Count == 0 && _lastHasSiblingAnchors.Count == 0 && _subsequentSiblings.Count == 0 && _autoDirectionalities.Count == 0;
+    public bool IsEmpty => _nthOfCounts.Count == 0 && _lastHasSiblingAnchors.Count == 0 && _subsequentSiblings.Count == 0 && _hasDescendants.Count == 0 && _autoDirectionalities.Count == 0;
 
     /// <summary>Returns the number of element children matching the selector list of <c>:nth-child(An+B of S)</c> before each element child (and all of them, at the end), or null when it is not known.</summary>
     public int[]? GetNthOfCounts(Node parent, SelectorList filter, in SelectorContext context) =>
@@ -69,6 +71,17 @@ internal sealed class SelectorMatchingCache
     }
 
     public void SetSubsequentSiblings(Node parent, ComplexSelector selector, int index, in SelectorContext context, SubsequentSiblingResults? results) => _subsequentSiblings[(parent, selector, index)] = (context, results);
+
+    /// <summary>Returns the results of a <c>:has()</c> relative selector for the anchors and the elements of their subtrees.</summary>
+    public HasDescendantResults GetHasDescendantResults(ComplexSelector selector, in SelectorContext context)
+    {
+        if (_hasDescendants.TryGetValue(selector, out var entry) && entry.Context == context)
+            return entry.Results;
+
+        var results = new HasDescendantResults();
+        _hasDescendants[selector] = (context, results);
+        return results;
+    }
 
     /// <summary>The auto directionality of the elements (https://html.spec.whatwg.org/multipage/dom.html#auto-directionality).</summary>
     public Dictionary<Element, bool?> AutoDirectionalities => _autoDirectionalities;
@@ -125,4 +138,36 @@ internal sealed class SubsequentSiblingResults(Element[] elements)
 
     /// <summary>The number of results computed.</summary>
     public int Count { get; set; }
+}
+
+/// <summary>What is known about an element for a relative selector of <c>:has()</c> (see <see cref="HasDescendantResults"/>).</summary>
+[Flags]
+internal enum HasDescendantStates : byte
+{
+    None = 0,
+
+    /// <summary>The element is an anchor that matches.</summary>
+    AnchorMatches = 1,
+
+    /// <summary>The element is an anchor that does not match.</summary>
+    AnchorFails = 2,
+
+    /// <summary>The element or one of its descendants matches the relative selector when its anchor is ignored.</summary>
+    HasCandidate = 4,
+
+    /// <summary>Neither the element nor any of its descendants matches the relative selector, whatever the anchor.</summary>
+    HasNoCandidate = 8,
+}
+
+/// <summary>The results of a relative selector of <c>:has()</c> for the anchors and for the elements of their subtrees.</summary>
+internal sealed class HasDescendantResults
+{
+    private readonly Dictionary<Node, HasDescendantStates> _states = [];
+
+    /// <summary>The number of elements tried.</summary>
+    public int ElementCount { get; set; }
+
+    public HasDescendantStates GetState(Node node) => _states.GetValueOrDefault(node);
+
+    public void AddState(Node node, HasDescendantStates states) => CollectionsMarshal.GetValueRefOrAddDefault(_states, node, out _) |= states;
 }

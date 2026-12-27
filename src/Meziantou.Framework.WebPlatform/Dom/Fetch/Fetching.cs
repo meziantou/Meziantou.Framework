@@ -1399,7 +1399,7 @@ internal static class Fetching
     /// <summary>
     /// The HTTP cache of a request (https://fetch.spec.whatwg.org/#determine-the-http-cache-partition), or null when it has
     /// none (no loader, an opaque top-level origin, a URL that is not an HTTP(S) URL, or a request with isolated credentials,
-    /// e.g. a cross-site prefetch, whose network context is not the one of the user agent): the cache of the loader, and the
+    /// e.g. a cross-site prefetch, whose network context is not the one of the user agent): the cache of the loader for the cookie jar of the request, and the
     /// key of the URL in the partition of the request.
     /// </summary>
     private static HttpCache? GetHttpCache(FetchRequest request, out string? key)
@@ -1429,7 +1429,7 @@ internal static class Fetching
         }
 
         key = HttpCache.GetKey(topLevelOrigin ?? request.CurrentUrl.SerializeOrigin(), crossSite: siteForCookies == "null", request.CurrentUrl);
-        return key is null ? null : HttpCache.Get(loader);
+        return key is null ? null : HttpCache.Get(loader, GetCookieJar(request));
     }
 
     /// <summary>The key of the URL of a request in its partition of the HTTP cache, or null when it has none.</summary>
@@ -1442,6 +1442,9 @@ internal static class Fetching
     /// <summary>The current time of the HTTP cache: the time of the event loop of the request.</summary>
     private static DateTimeOffset GetHttpCacheTime(FetchRequest request)
         => ((request.Navigable?.EventLoop ?? request.Client?.EnvironmentEventLoop ?? request.KeepaliveBrowsingContext?.EventLoop)?.TimeProvider ?? TimeProvider.System).GetUtcNow();
+
+    /// <summary>The cookie jar of a request: the one of its cookie context, or of the environment of its client.</summary>
+    internal static CookieJar? GetCookieJar(FetchRequest request) => request.CookieContext is { } cookieContext ? cookieContext.CookieJar : request.Client?.CookieJar;
 
     /// <summary>The loader of a request: the one of its navigable, of the environment of its client, or of the browsing context of a keepalive request.</summary>
     private static DocumentLoader? GetDocumentLoader(FetchRequest request)
@@ -1597,7 +1600,7 @@ internal static class Fetching
         {
             InterimResponseHandler = interimResponseHandler,
             OutlivesPage = request.OutlivesPage,
-            CookieJar = cookieContext is null ? request.Client?.CookieJar : cookieContext.CookieJar,
+            CookieJar = GetCookieJar(request),
             SiteForCookies = cookieContext is null ? request.Client?.SiteForCookies : cookieContext.SiteForCookies,
             TopLevelOrigin = cookieContext is null ? request.Client?.TopLevelOriginForCookies : cookieContext.TopLevelOrigin,
             RedirectUrls = request.RedirectChain is { Count: > 1 } redirectChain ? [.. redirectChain.Take(redirectChain.Count - 1).Select(url => url.Serialize())] : [],
@@ -1942,7 +1945,7 @@ internal static class Fetching
         }
 
         var destination = FetchMetadata.GetDestinationName(request.Destination);
-        return CompressionDictionaries.Get(loader).FindBestMatch(partition, request.CurrentUrl, destination == "empty" ? "" : destination, now);
+        return CompressionDictionaries.Get(loader, GetCookieJar(request)).FindBestMatch(partition, request.CurrentUrl, destination == "empty" ? "" : destination, now);
     }
 
     /// <summary>
@@ -1960,7 +1963,7 @@ internal static class Fetching
             return response;
         }
 
-        var dictionaries = CompressionDictionaries.Get(loader);
+        var dictionaries = CompressionDictionaries.Get(loader, GetCookieJar(request));
         var url = request.CurrentUrl;
         var status = response.Status;
         var headers = response.HeaderList.ToArray();

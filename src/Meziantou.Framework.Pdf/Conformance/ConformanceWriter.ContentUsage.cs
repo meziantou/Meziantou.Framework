@@ -330,7 +330,7 @@ internal static partial class ConformanceWriter
                     case "BI" when operands.Length > 0 && operands[0].Object is PdfDictionary image:
                         if (image.GetResolved(PdfNames.ImageMask) is not PdfBoolean { Value: true } && image.GetResolved(InlineImageMaskName) is not PdfBoolean { Value: true })
                         {
-                            UseColorSpace(image[PdfNames.ColorSpace] ?? image[PdfNames.CS], scope, depth: 0);
+                            UseColorSpace(image[PdfNames.CS] ?? image[PdfNames.ColorSpace], scope, depth: 0);
                         }
 
                         var entries = GetForbiddenInlineImageEntries(image);

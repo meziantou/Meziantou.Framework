@@ -590,7 +590,7 @@ internal sealed partial class ContentRenderer
         {
             // The luminosity of a gray group is its gray: the table is applied to the color components, or to the alpha
             var primitive = mask.IsLuminosity
-                ? new ComponentTransferPrimitive { Red = transfer, Green = transfer, Blue = transfer }
+                ? new ComponentTransferPrimitive { Red = transfer, Green = transfer, Blue = transfer, ColorSpace = FilterColorSpace.Srgb }
                 : new ComponentTransferPrimitive { Alpha = transfer };
             canvas.Filter(new FilterGraph(primitive), filtered => RenderSoftMaskGroup(filtered, mask, group));
             return;
@@ -601,7 +601,8 @@ internal sealed partial class ContentRenderer
 
     /// <summary>
     /// Reads the transfer functions of a graphics state (10.5): one function for every component, or one per component of
-    /// the device (red, green, blue, then gray); <see langword="null"/> for the identity.
+    /// the device (red, green, blue, then gray); <see langword="null"/> for the identity. They map the values of the
+    /// components, not the light they stand for.
     /// </summary>
     private ComponentTransferPrimitive? ReadTransfer(PdfObject value)
     {
@@ -612,7 +613,7 @@ internal sealed partial class ContentRenderer
                     var red = ReadComponentTransfer(array.GetResolved(0));
                     var green = ReadComponentTransfer(array.GetResolved(1));
                     var blue = ReadComponentTransfer(array.GetResolved(2));
-                    return red is null && green is null && blue is null ? null : new ComponentTransferPrimitive { Red = red ?? TransferFunction.Identity, Green = green ?? TransferFunction.Identity, Blue = blue ?? TransferFunction.Identity };
+                    return red is null && green is null && blue is null ? null : new ComponentTransferPrimitive { Red = red ?? TransferFunction.Identity, Green = green ?? TransferFunction.Identity, Blue = blue ?? TransferFunction.Identity, ColorSpace = FilterColorSpace.Srgb };
                 }
 
             case PdfArray:
@@ -620,7 +621,7 @@ internal sealed partial class ContentRenderer
             default:
                 {
                     var transfer = ReadComponentTransfer(value);
-                    return transfer is null ? null : new ComponentTransferPrimitive { Red = transfer, Green = transfer, Blue = transfer };
+                    return transfer is null ? null : new ComponentTransferPrimitive { Red = transfer, Green = transfer, Blue = transfer, ColorSpace = FilterColorSpace.Srgb };
                 }
         }
     }

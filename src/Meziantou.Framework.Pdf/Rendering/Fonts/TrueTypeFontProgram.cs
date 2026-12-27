@@ -7,8 +7,8 @@ namespace Meziantou.Framework.Pdf.Rendering.Fonts;
 /// <summary>
 /// A TrueType font program embedded as <c>/FontFile2</c>: the outlines are decoded by the <c>glyf</c> reader of
 /// Meziantou.Framework.Fonts. The programs of PDF files often have only the tables a PDF reader needs (ISO 32000-2,
-/// 9.9): the directory is read here, and only <c>head</c>, <c>loca</c> and <c>glyf</c> are required. The glyphs keep
-/// their coordinates: the origin is at 0, whatever the left side bearings say.
+/// 9.9): the directory is read here, and only <c>head</c>, <c>loca</c> and <c>glyf</c> are required. The left side
+/// bearings of <c>hmtx</c> place the glyphs, as in the other readers; a glyph without one keeps its coordinates.
 /// </summary>
 internal sealed class TrueTypeFontProgram
 {
@@ -54,15 +54,18 @@ internal sealed class TrueTypeFontProgram
             _longLocations = true;
         }
 
-        // The horizontal metrics the reader places the outlines with: a left side bearing equal to the left of each
-        // glyph, so that the outlines keep their coordinates
+        // The horizontal metrics the reader places the outlines with: the left side bearing of the program, or the left of
+        // the glyph when the program does not have it, so that the outline keeps its coordinates
+        var metrics = tables.GetValueOrDefault(Tag("hmtx"));
+        var metricCount = tables.GetValueOrDefault(Tag("hhea")) is { Length: >= 36 } hhea ? BinaryPrimitives.ReadUInt16BigEndian(hhea.AsSpan(34)) : 0;
         _hmtx = new byte[Math.Max(1, GlyphCount) * 4];
         for (var glyph = 0; glyph < GlyphCount; glyph++)
         {
             var (start, end) = GetGlyphRange(glyph);
             if (end - start >= 10)
             {
-                BinaryPrimitives.WriteInt16BigEndian(_hmtx.AsSpan((glyph * 4) + 2), BinaryPrimitives.ReadInt16BigEndian(_glyf.AsSpan(start + 2)));
+                var left = ReadLeftSideBearing(metrics, metricCount, glyph) ?? BinaryPrimitives.ReadInt16BigEndian(_glyf.AsSpan(start + 2));
+                BinaryPrimitives.WriteInt16BigEndian(_hmtx.AsSpan((glyph * 4) + 2), left);
             }
         }
 
@@ -144,6 +147,16 @@ internal sealed class TrueTypeFontProgram
         var budget = new GlyphBudget(_cache.FontEnvironment.Limits);
         _outlines.DecodeOutline(glyph, sink, _scratch, ref budget);
         return sink.ToPath();
+    }
+
+    /// <summary>Reads the left side bearing of a glyph: after its advance width, or after all the widths for the last glyphs, which share one.</summary>
+    private static short? ReadLeftSideBearing(byte[]? hmtx, int metricCount, int glyph)
+    {
+        if (hmtx is null || metricCount == 0)
+            return null;
+
+        var offset = glyph < metricCount ? (glyph * 4) + 2 : (metricCount * 4) + ((glyph - metricCount) * 2);
+        return offset + 2 <= hmtx.Length ? BinaryPrimitives.ReadInt16BigEndian(hmtx.AsSpan(offset)) : null;
     }
 
     private (int Start, int End) GetGlyphRange(int glyph)

@@ -52,27 +52,7 @@ internal static class PdfImageDecoder
     /// <summary>Decodes an inline image, as <see cref="Decode(PdfStream, PdfDictionary?, RenderCache, bool, out bool)"/>.</summary>
     public static DecodedImage? DecodeInline(PdfDictionary inline, ReadOnlyMemory<byte> encoded, PdfDictionary? resources, PdfDecodeLimits limits, RenderCache cache, bool checkData, out bool lacksData)
     {
-        // The abbreviations of inline images (8.9.7)
-        var dictionary = new PdfDictionary();
-        foreach (var (key, value) in inline)
-        {
-            // A key that is not abbreviated is kept as read: its text can have a null character, which PdfName.Create rejects (fuzz regression)
-            var name = key.Value switch
-            {
-                "W" => "Width",
-                "H" => "Height",
-                "BPC" => "BitsPerComponent",
-                "CS" => "ColorSpace",
-                "D" => "Decode",
-                "DP" => "DecodeParms",
-                "F" => "Filter",
-                "IM" => "ImageMask",
-                "I" => "Interpolate",
-                _ => null,
-            };
-            dictionary[name is null ? key : PdfName.Create(name)] = value;
-        }
-
+        var dictionary = PdfImageOccurrence.ExpandInlineKeys(inline);
         var filters = PdfFilterPipeline.GetFilterNames(dictionary);
         var last = filters.Count > 0 ? filters[^1].Value : null;
         var stopBeforeImage = last is "DCTDecode" or "JPXDecode";

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.InteropServices;
 
 namespace Meziantou.Framework.Mermaid.Internals.QuadrantChartDiagrams;
 
@@ -13,6 +14,7 @@ internal static class QuadrantChartLexer
     {
         var tokens = new List<QuadrantChartToken>();
         var position = start;
+        var runs = new Runs();
         while (true)
         {
             if (position >= end)
@@ -21,7 +23,7 @@ internal static class QuadrantChartLexer
                 return tokens;
             }
 
-            var token = Next(text, position, end);
+            var token = Next(text, position, end, ref runs);
             if (token.Kind is not QuadrantChartTokenKind.Skip)
             {
                 tokens.Add(token);
@@ -34,7 +36,24 @@ internal static class QuadrantChartLexer
         }
     }
 
-    private static QuadrantChartToken Next(string text, int position, int end)
+    /// <summary>
+    /// What the previous tokens read after their own characters: each character of a run (spaces, dashes) is a token, and the
+    /// rules of the next characters of the run would read the rest of it again.
+    /// </summary>
+    [StructLayout(LayoutKind.Auto)]
+    private struct Runs()
+    {
+        /// <summary>The end of the last run of spaces.</summary>
+        public int SpacesEnd = -1;
+
+        /// <summary>No delimiter starts before this position.</summary>
+        public int NoDelimiterEnd;
+
+        /// <summary>No point starts at this position or before.</summary>
+        public int NoPointPosition = -1;
+    }
+
+    private static QuadrantChartToken Next(string text, int position, int end, ref Runs runs)
     {
         var c = text[position];
 
@@ -65,11 +84,12 @@ internal static class QuadrantChartLexer
         if (TryAccessibility(text, position, end, out var accessibility))
             return accessibility;
 
-        var spaces = position;
-        while (spaces < end && text[spaces] == ' ')
+        if (runs.SpacesEnd < position)
         {
-            spaces++;
+            runs.SpacesEnd = SkipSpaces(text, position, end);
         }
+
+        var spaces = runs.SpacesEnd;
 
         if (TryKeywordWithSpaces(text, position, spaces, end, "x-axis", QuadrantChartTokenKind.XAxis, out var keyword)
             || TryKeywordWithSpaces(text, position, spaces, end, "y-axis", QuadrantChartTokenKind.YAxis, out keyword)
@@ -82,7 +102,7 @@ internal static class QuadrantChartLexer
         }
 
         // The delimiter of the texts of an axis: spaces, two dashes or more, '>', spaces
-        if (At(text, spaces, end, '-') && At(text, spaces + 1, end, '-'))
+        if (position >= runs.NoDelimiterEnd && At(text, spaces, end, '-') && At(text, spaces + 1, end, '-'))
         {
             var dashes = spaces + 2;
             while (dashes < end && text[dashes] == '-')
@@ -92,6 +112,8 @@ internal static class QuadrantChartLexer
 
             if (At(text, dashes, end, '>'))
                 return Token(QuadrantChartTokenKind.Delimiter, position, SkipSpaces(text, dashes + 1, end), text[position..SkipSpaces(text, dashes + 1, end)]);
+
+            runs.NoDelimiterEnd = dashes;
         }
 
         if (StartsWithIgnoreCase(text, position, end, "classDef"))
@@ -113,7 +135,7 @@ internal static class QuadrantChartLexer
                 : Token(QuadrantChartTokenKind.ClassName, position, nameEnd, text[(position + 3)..nameEnd]);
         }
 
-        if (TryPoint(text, position, end, out var point))
+        if (position > runs.NoPointPosition && TryPoint(text, position, end, ref runs, out var point))
             return point;
 
         if (TryKeywordWithSpaces(text, position, spaces, end, "quadrantChart", QuadrantChartTokenKind.Keyword, out keyword))
@@ -225,16 +247,16 @@ internal static class QuadrantChartLexer
     }
 
     /// <summary>Reads the position of a point: <c>: [x, y]</c>, each coordinate <c>0</c>, <c>1</c> or <c>0.</c> and digits, and the spaces after it.</summary>
-    private static bool TryPoint(string text, int position, int end, out QuadrantChartToken token)
+    private static bool TryPoint(string text, int position, int end, ref Runs runs, out QuadrantChartToken token)
     {
         token = default;
-        var i = SkipWhiteSpace(text, position, end);
-        if (!At(text, i, end, ':'))
-            return false;
-
-        i = SkipWhiteSpace(text, i + 1, end);
+        var colon = SkipWhiteSpace(text, position, end);
+        var i = At(text, colon, end, ':') ? SkipWhiteSpace(text, colon + 1, end) : end;
         if (!At(text, i, end, '['))
+        {
+            runs.NoPointPosition = colon;
             return false;
+        }
 
         i = SkipWhiteSpace(text, i + 1, end);
         if (!TryCoordinate(text, ref i, end, out var x))

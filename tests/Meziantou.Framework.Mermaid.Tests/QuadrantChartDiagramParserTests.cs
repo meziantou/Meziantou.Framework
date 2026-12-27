@@ -34,6 +34,33 @@ public sealed class QuadrantChartDiagramParserTests
         Assert.Equal((SceneColor.Parse("#310085"), 2), (diagram.ClassDefinitions["important"].StrokeColor, diagram.ClassDefinitions["important"].StrokeWidth));
     }
 
+    [Theory]
+    [InlineData("Campaign   A    b", "Campaign   A    b")]
+    [InlineData("a - - b", "a - - b")]
+    public void PointLabelWithRunsOfCharacters(string label, string expected)
+    {
+        Assert.Equal(expected, Assert.Single(Parse($"quadrantChart\n    {label}   : [0.3, 0.6]").Points).Label.Text);
+    }
+
+    [Theory]
+    [InlineData(' ')]
+    [InlineData('-')]
+    [InlineData('\t')]
+    public void LongRunsOfCharacters(char c)
+    {
+        // Each character of a run is a token, and the rest of the run is read once, not once for each of them (minutes otherwise)
+        const int Count = 1_000_000;
+        var text = "a" + new string(c, Count) + "b";
+        var tokens = QuadrantChartLexer.Tokenize(text, 0, text.Length);
+        Assert.HasCount(Count + 3, tokens);
+        Assert.Equal((QuadrantChartTokenKind.Alpha, QuadrantChartTokenKind.Alpha, QuadrantChartTokenKind.End), (tokens[0].Kind, tokens[^2].Kind, tokens[^1].Kind));
+        Assert.HasCount(1, tokens.Skip(1).SkipLast(2).Select(token => token.Kind).Distinct());
+
+        // The end of the run is the start of a delimiter or of the position of a point
+        text = "a" + new string(c, 10) + "--> b" + new string(c, 10) + ": [0.3, 0.6]";
+        Assert.Equal([1, 1], new[] { QuadrantChartTokenKind.Delimiter, QuadrantChartTokenKind.Point }.Select(kind => QuadrantChartLexer.Tokenize(text, 0, text.Length).Count(token => token.Kind == kind)));
+    }
+
     [Fact]
     public void ConfigurationAndThemeVariables()
     {

@@ -1337,6 +1337,76 @@ public sealed class ShapefileTests
         static GeoPosition Polar(double angle, double radius) => new(radius * Math.Cos(angle), radius * Math.Sin(angle));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Assemble_HolesInTheBoxesOfManyRings(bool isNested)
+    {
+        // Each hole is in the boxes of all the triangles and in none of them, so each pair is tested
+        var rings = CreateTriangles(200, isNested);
+        var budget = new ShapefileRingBudget(1_000_000);
+        var polygons = Assert.IsType<GeoMultiPolygon>(ShapefileRings.Assemble(rings, budget)).Polygons;
+        Assert.HasCount(isNested ? 300 : 400, polygons);
+        Assert.InRange(budget.Count, 200 * 200, 5 * 200 * 200);
+
+        Assert.Throws<FormatException>(() => ShapefileRings.Assemble(rings, new ShapefileRingBudget(budget.Count - 1)));
+    }
+
+    [Fact]
+    public void Read_HolesInTheBoxesOfTooManyRings_ThrowsFormatException()
+    {
+        using var shp = new MemoryStream(CreateShp(CreatePartsContent(ShapefileShapeType.Polygon, [.. CreateTriangles(7_000, isNested: false)], partTypes: null, hasZ: false)));
+        var exception = Assert.Throws<FormatException>(() => Shapefile.Read(shp, dbf: null));
+        Assert.Equal("The rings of a polygon of the shapefile overlap too much to be grouped into polygons and holes.", exception.Message);
+    }
+
+    [Fact]
+    public void Assemble_ManyHolesInALargeRing_ReadsFewNodes()
+    {
+        // A comb of 20,000 teeth, whose edges all cross the latitudes of the holes
+        const int Teeth = 20_000;
+        const int Holes = 1_000;
+        var exterior = new List<GeoPosition>();
+        for (var i = 0; i < Teeth; i++)
+        {
+            exterior.AddRange([new(i, 0), new(i, 10), new(i + 0.5, 10), new(i + 0.5, 1)]);
+        }
+
+        exterior.AddRange([new(Teeth, 1), new(Teeth, 0), exterior[0]]);
+        List<GeoPosition[]> rings = [[.. exterior]];
+        for (var i = 0; i < Holes; i++)
+        {
+            var x = (i * (Teeth / Holes)) + 0.1;
+            rings.Add([new(x, 5), new(x + 0.1, 5), new(x + 0.1, 6), new(x, 5)]);
+        }
+
+        var budget = ShapefileRingBudget.Create(rings.Sum(ring => (long)ring.Length));
+        Assert.HasCount(1 + Holes, Assert.IsType<GeoPolygon>(ShapefileRings.Assemble(rings, budget)).Rings);
+        Assert.True(budget.Count < 100 * Holes, $"{budget.Count} nodes read");
+        Assert.True(budget.Count < budget.Limit / 100);
+    }
+
+    // Half squares, clockwise, and holes in their boxes near the opposite corner; or only counterclockwise rings
+    private static List<GeoPosition[]> CreateTriangles(int count, bool isNested)
+    {
+        var rings = new List<GeoPosition[]>();
+        for (var i = 0; i < count; i++)
+        {
+            var offset = i * 1e-7;
+            GeoPosition[] triangle = [new(-offset, -offset), new(-offset, 10 + offset), new(10 + offset, -offset), new(-offset, -offset)];
+            rings.Add(isNested ? [.. triangle.Reverse()] : triangle);
+        }
+
+        for (var i = 0; i < count; i++)
+        {
+            var x = 9 + (i % 1000 * 0.0005);
+            var y = 9 + (i / 1000 * 0.0005);
+            rings.Add([new(x, y), new(x + 0.0001, y), new(x, y + 0.0001), new(x, y)]);
+        }
+
+        return rings;
+    }
+
     [Fact]
     public void Read_DbaseFieldsWithoutLength()
     {

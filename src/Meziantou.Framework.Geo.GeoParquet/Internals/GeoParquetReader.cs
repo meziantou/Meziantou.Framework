@@ -57,13 +57,14 @@ internal static class GeoParquetReader
             var budget = file.CreatePageBudget();
 
             // The properties are read for the first feature that is in the box: they are not read when there is none
-            geometryReader = await file.OpenColumnAsync(rowGroup, geometryColumn, budget, ReadGeometry, cancellationToken).ConfigureAwait(false);
+            geometryReader = await file.OpenColumnAsync(rowGroup, geometryColumn, budget, bounds is null ? ReadGeometry : ReadBoundedGeometry, cancellationToken).ConfigureAwait(false);
             var skippedRows = 0;
             for (var row = 0; row < rowCount; row++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var geometry = geometryReader.Read(cancellationToken) as GeoGeometry;
-                if (bounds is { } filter && (geometry?.GetBounds() is not { } geometryBounds || !filter.Intersects(geometryBounds)))
+                var value = geometryReader.Read(cancellationToken);
+                var boundedGeometry = value as BoundedGeometry;
+                if (bounds is { } filter && (boundedGeometry?.Bounds is not { } geometryBounds || !filter.Intersects(geometryBounds)))
                 {
                     skippedRows++;
                     continue;
@@ -82,17 +83,21 @@ internal static class GeoParquetReader
                 foreach (var reader in propertyReaders)
                 {
                     reader.Skip(skippedRows, cancellationToken);
-                    if (reader.Read(cancellationToken) is { } value)
+                    if (reader.Read(cancellationToken) is { } property)
                     {
-                        properties[reader.Column.Name] = value;
+                        properties[reader.Column.Name] = property;
                     }
                 }
 
                 skippedRows = 0;
-                yield return new GeoFeature(geometry, properties);
+                yield return new GeoFeature(boundedGeometry?.Geometry ?? value as GeoGeometry, properties);
             }
         }
     }
+
+    // The rows that use the same value of a dictionary share its bounds: they are computed once, whatever the number of rows
+    private static object ReadBoundedGeometry(ReadOnlySpan<byte> wkb) =>
+        ReadGeometry(wkb) is GeoGeometry geometry ? new BoundedGeometry(geometry, geometry.GetBounds()) : EmptyGeometry;
 
     // An empty geometry, such as POINT EMPTY (NaN coordinates) or POLYGON EMPTY, gives a feature without geometry
     private static object ReadGeometry(ReadOnlySpan<byte> wkb)
@@ -147,4 +152,6 @@ internal static class GeoParquetReader
 
         int Find(string[] path) => Array.FindIndex(columns, column => column.Path.AsSpan().SequenceEqual(path));
     }
+
+    private sealed record BoundedGeometry(GeoGeometry Geometry, GeoBounds? Bounds);
 }

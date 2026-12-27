@@ -60,7 +60,7 @@ Assert.Equal("Paris", names[0]);
 ```
 <!-- endref -->
 
-Invalid data throws a `FormatException` when the reader reaches it: the features before it are returned first.
+Invalid data throws a `FormatException` when the reader reaches it: the features before it are returned first. So does a polygon whose rings overlap so much that finding the exterior ring of each hole takes an unreasonable amount of work, in proportion to its number of positions.
 
 ## Write a shapefile
 

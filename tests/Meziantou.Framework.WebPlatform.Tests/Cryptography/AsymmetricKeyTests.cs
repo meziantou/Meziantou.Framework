@@ -1,3 +1,4 @@
+using System.Formats.Asn1;
 using System.Numerics;
 using System.Security.Cryptography;
 using Meziantou.Framework.WebPlatform.Cryptography;
@@ -218,6 +219,40 @@ public sealed class AsymmetricKeyTests
         Assert.Equal("OperationError", Assert.Throws<WebCryptoException>(() => RsaKey.Generate(512, (BigInteger.One << 64) + 1, new NativeRsaKeyGenerator(), TestContext.Current.CancellationToken)).Name);
         var generated = RsaKey.Generate(512, ulong.MaxValue, new NativeRsaKeyGenerator(), TestContext.Current.CancellationToken);
         Assert.Equal(512, RsaKey.Create(generated.N, generated.E, generated.D, generated.P, generated.Q, generated.DP, generated.DQ, generated.QI).Length);
+    }
+
+    [Fact]
+    public void Rsa_PrimesThatAreNotShorterThanTheModulusAreNotMultiplied()
+    {
+        using var rsa = RSA.Create(1024);
+        var key = ImportRsa(rsa);
+
+        // Numbers of 512 KB: their product has 1 MB
+        var large = (BigInteger.One << (512 * 1024 * 8)) + 1;
+        (BigInteger P, BigInteger Q)[] primes = [(large, large), (large, key.Q!.Value), (key.P!.Value, large), (key.N, key.Q!.Value), (key.P!.Value, key.N)];
+        foreach (var (p, q) in primes)
+        {
+            var allocated = GC.GetAllocatedBytesForCurrentThread();
+            var exception = Assert.Throws<WebCryptoException>(() => RsaKey.Create(key.N, key.E, key.D, p, q, key.DP, key.DQ, key.QI));
+            Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocated, 0, 256 * 1024);
+            Assert.Equal("DataError", exception.Name);
+
+            // The same key in the RSAPrivateKey structure of PKCS #8, and with the bytes of a JSON Web Key
+            var writer = new AsnWriter(AsnEncodingRules.DER);
+            using (writer.PushSequence())
+            {
+                writer.WriteInteger(0);
+                foreach (var value in new[] { key.N, key.E, key.D!.Value, p, q, key.DP!.Value, key.DQ!.Value, key.QI!.Value })
+                {
+                    writer.WriteInteger(value);
+                }
+            }
+
+            Assert.Equal("DataError", Assert.Throws<WebCryptoException>(() => RsaKey.ParseRsaPrivateKey(writer.Encode())).Name);
+            Assert.Equal("DataError", Assert.Throws<WebCryptoException>(() => RsaKey.Create(
+                RsaKey.ToMinimalBytes(key.N), RsaKey.ToMinimalBytes(key.E), RsaKey.ToMinimalBytes(key.D!.Value), RsaKey.ToMinimalBytes(p), RsaKey.ToMinimalBytes(q),
+                RsaKey.ToMinimalBytes(key.DP!.Value), RsaKey.ToMinimalBytes(key.DQ!.Value), RsaKey.ToMinimalBytes(key.QI!.Value))).Name);
+        }
     }
 
     [Fact]

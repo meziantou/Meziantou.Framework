@@ -539,7 +539,7 @@ size).
 
 - **Graphics**: paths, line styles and dashes, clipping (paths and text), the page boxes and rotation, optional content
   (layers, their configurations, intents and usage), the appearance streams of the annotations (as transparency groups,
-  with their constant opacity and the NoZoom and NoRotate flags)
+  with their constant opacity and the NoRotate flag)
 - **Text**: embedded TrueType, CFF (`Type1C`, `CIDFontType0C`, OpenType) and Type 1 fonts, Type 3 fonts, the fonts that
   are not embedded replaced by a font of the system or of the application, the text rendering modes
 - **Colors**: the device color spaces, `ICCBased` (through the ICC profiles of Imaging), `CalRGB`, `CalGray`, `Lab`,
@@ -688,7 +688,8 @@ specification says; a content stream that cannot be decoded throws when its data
   the other rules of the level.
 - The text extraction follows the order of the content, or finds the columns from the blank spaces of the page
   (`PdfTextReadingOrder.Layout`, read from left to right). The predefined CMaps other than `Identity-H` and `Identity-V` split the codes and give their
-  text, but not their CIDs: their glyphs get the default width of the font. A font without a `ToUnicode` map whose codes are the CIDs of an Adobe
+  text; their CIDs, which give the widths of the glyphs and the glyphs of an embedded font, are those of the characters in the Adobe collection
+  of the font, so a variant of a glyph can be drawn as the usual one. A font without a `ToUnicode` map whose codes are the CIDs of an Adobe
   collection (`Japan1`, `GB1`, `CNS1`, `Korea1`, `KR`) gives its characters, except the variants of a glyph that no Unicode encoding of the
   collection selects.
 - The fields of a saved document whose default appearance names an embedded font are filled with that font only when

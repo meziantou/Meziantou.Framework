@@ -9,6 +9,9 @@ internal sealed class SimpleFontDecoder : PdfFontDecoder
 {
     private readonly string?[] _glyphNames = new string?[256];
     private readonly double[] _widths = new double[256];
+
+    // The codes without width of a font that has no /Widths and no /MissingWidth, which only a standard font can leave out
+    private readonly bool[]? _isWidthMissing;
     private readonly bool _isZapfDingbats;
     private readonly bool _isSymbolicWithoutEncoding;
 
@@ -87,6 +90,11 @@ internal sealed class SimpleFontDecoder : PdfFontDecoder
         var firstChar = font.GetInteger(PdfNames.FirstChar, 0);
         var widths = font.Get<PdfArray>(PdfNames.Widths);
         var missingWidth = descriptor?.GetNumber(PdfNames.MissingWidth, 0) ?? 0;
+        if (widths is null && missingWidth == 0)
+        {
+            _isWidthMissing = new bool[256];
+        }
+
         for (var code = 0; code < 256; code++)
         {
             double width;
@@ -102,6 +110,7 @@ internal sealed class SimpleFontDecoder : PdfFontDecoder
             else
             {
                 width = missingWidth;
+                _isWidthMissing?[code] = true;
             }
 
             _widths[code] = width * scale;
@@ -145,6 +154,8 @@ internal sealed class SimpleFontDecoder : PdfFontDecoder
     public string? GetGlyphName(uint code) => code < 256 ? _glyphNames[code] : null;
 
     public override double GetWidth(uint code) => code < 256 ? _widths[code] : 0;
+
+    public override bool HasWidth(uint code) => code >= 256 || _isWidthMissing?[code] is not true;
 
     public override string? GetText(uint code)
     {

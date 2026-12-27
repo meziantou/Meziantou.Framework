@@ -9,7 +9,6 @@ internal static class AnnotationRenderer
     // The flags of an annotation (12.5.3)
     private const int Hidden = 2;
     private const int Print = 4;
-    private const int NoZoom = 8;
     private const int NoRotate = 16;
     private const int NoView = 32;
 
@@ -88,7 +87,7 @@ internal static class AnnotationRenderer
         var scaleX = (appearanceRectangle.Right - appearanceRectangle.Left) / (right - left);
         var scaleY = (appearanceRectangle.Top - appearanceRectangle.Bottom) / (top - bottom);
         var toRectangle = PdfMatrix.CreateTranslation(-left, -bottom) * PdfMatrix.CreateScale(scaleX, scaleY) * PdfMatrix.CreateTranslation(appearanceRectangle.Left, appearanceRectangle.Bottom);
-        var placement = GetPlacement(page, flags, rectangle, pageMatrix);
+        var placement = GetPlacement(flags, rectangle, pageMatrix);
         var ctm = toRectangle * placement;
 
         var renderer = new ContentRenderer(cache, page.Document, new RenderGraphicsState { Ctm = ctm }, depth: 0, optionalContent)
@@ -102,23 +101,20 @@ internal static class AnnotationRenderer
 
     /// <summary>
     /// Gets the matrix from the default user space of the page to device space for an annotation: the matrix of the page,
-    /// except that the NoZoom and NoRotate flags keep the upper-left corner of the rectangle in place and draw the
-    /// annotation at the magnification of 72 dpi or without the rotation of the page (12.5.3).
+    /// except that the NoRotate flag keeps the upper-left corner of the rectangle in place and draws the annotation without
+    /// the rotation of the page (12.5.3). The NoZoom flag is about the magnification of a viewer: the resolution of the
+    /// image is not one, and the annotation has its size on the page.
     /// </summary>
-    private static PdfMatrix GetPlacement(PdfPage page, long flags, PdfRectangle rectangle, PdfMatrix pageMatrix)
+    private static PdfMatrix GetPlacement(long flags, PdfRectangle rectangle, PdfMatrix pageMatrix)
     {
-        if ((flags & (NoZoom | NoRotate)) == 0)
+        if ((flags & NoRotate) == 0)
             return pageMatrix;
 
         var scale = Math.Sqrt(Math.Abs((pageMatrix.A * pageMatrix.D) - (pageMatrix.B * pageMatrix.C)));
         if (!(scale > 0) || !double.IsFinite(scale))
             return pageMatrix;
 
-        var userUnit = page.UserUnit is > 0 and var unit && double.IsFinite(unit) ? unit : 1;
-        var target = (flags & NoZoom) != 0 ? userUnit : scale;
-        var linear = (flags & NoRotate) != 0
-            ? new PdfMatrix(target, 0, 0, -target, 0, 0)
-            : new PdfMatrix(pageMatrix.A * target / scale, pageMatrix.B * target / scale, pageMatrix.C * target / scale, pageMatrix.D * target / scale, 0, 0);
+        var linear = new PdfMatrix(scale, 0, 0, -scale, 0, 0);
         var (x, y) = pageMatrix.Transform(rectangle.Left, rectangle.Top);
         return PdfMatrix.CreateTranslation(-rectangle.Left, -rectangle.Top) * linear * PdfMatrix.CreateTranslation(x, y);
     }

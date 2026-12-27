@@ -79,7 +79,7 @@ public abstract partial class Image
         EnsureLinearLightDomain(transfer, GetAllFrames(), "resizing", "resize");
 
         // Large frames are resized by up to MaxDegreeOfParallelism workers (row bands, bit-identical results)
-        using var plan = new ResizePlan(geometry, options.Filter, workingSpace, KernelPixelFormat, _configuration.MaxDegreeOfParallelism, transfer);
+        using var plan = new ResizePlan(geometry, options.Filter, workingSpace, KernelPixelFormat, _configuration.EffectiveMaxDegreeOfParallelism, transfer);
         if (padding is null)
         {
             ReplaceGeometry(geometry.OutputSize, normalizeOrientation: false, Operation, new ResizeFiller(plan, geometry), cancellationToken);
@@ -180,7 +180,7 @@ public abstract partial class Image
         EnsureLinearLightDomain(transfer, GetAllFrames(), "transforming", "transform");
 
         // Large frames are transformed by up to MaxDegreeOfParallelism workers (row bands, bit-identical results)
-        using var plan = new WarpPlan(geometry, options.Filter, options.BackgroundColor, workingSpace, KernelPixelFormat, _configuration.MaxDegreeOfParallelism, transfer);
+        using var plan = new WarpPlan(geometry, options.Filter, options.BackgroundColor, workingSpace, KernelPixelFormat, _configuration.EffectiveMaxDegreeOfParallelism, transfer);
         ReplaceGeometry(geometry.OutputSize, normalizeOrientation: false, Operation, new WarpFiller(plan), cancellationToken);
     }
 
@@ -593,7 +593,7 @@ public abstract partial class Image
             EnsureColorProfileCompatible();
         }
 
-        using var plan = ConvolutionPlan.CreateEdgeDetection(detector, edgeMode, KernelPixelFormat, _size, _configuration.MaxDegreeOfParallelism);
+        using var plan = ConvolutionPlan.CreateEdgeDetection(detector, edgeMode, KernelPixelFormat, _size, _configuration.EffectiveMaxDegreeOfParallelism);
         cancellationToken.ThrowIfCancellationRequested();
         plan.Prepare(Owner.Scope);
         _metadata.RemoveStaleThumbnail();
@@ -640,7 +640,7 @@ public abstract partial class Image
             EnsureColorProfileCompatible();
         }
 
-        using var plan = ConvolutionPlan.CreateEdgeDetection(detector, edgeMode, KernelPixelFormat, _size, _configuration.MaxDegreeOfParallelism);
+        using var plan = ConvolutionPlan.CreateEdgeDetection(detector, edgeMode, KernelPixelFormat, _size, _configuration.EffectiveMaxDegreeOfParallelism);
         cancellationToken.ThrowIfCancellationRequested();
         using var lease = storage.AcquireLease();
         plan.Prepare(Owner.Scope);
@@ -730,7 +730,7 @@ public abstract partial class Image
     internal void MedianAllFrames(int radius, ConvolutionEdgeMode edgeMode, int? rank, CancellationToken cancellationToken)
     {
         Owner.EnsureCanModify("filter the image");
-        using var plan = new MedianPlan(radius, edgeMode, KernelPixelFormat, _size, _configuration.MaxDegreeOfParallelism, rank);
+        using var plan = new MedianPlan(radius, edgeMode, KernelPixelFormat, _size, _configuration.EffectiveMaxDegreeOfParallelism, rank);
         cancellationToken.ThrowIfCancellationRequested();
         plan.Prepare(Owner.Scope);
         _metadata.RemoveStaleThumbnail();
@@ -744,7 +744,7 @@ public abstract partial class Image
     /// <summary>Filters one attached frame of this image in place with a median filter, as <see cref="MedianAllFrames"/> does for all of them.</summary>
     internal void MedianFrame(ImageFrame frame, PixelStorage storage, int radius, ConvolutionEdgeMode edgeMode, int? rank, CancellationToken cancellationToken)
     {
-        using var plan = new MedianPlan(radius, edgeMode, KernelPixelFormat, _size, _configuration.MaxDegreeOfParallelism, rank);
+        using var plan = new MedianPlan(radius, edgeMode, KernelPixelFormat, _size, _configuration.EffectiveMaxDegreeOfParallelism, rank);
         cancellationToken.ThrowIfCancellationRequested();
         using var lease = storage.AcquireLease();
         plan.Prepare(Owner.Scope);
@@ -756,14 +756,14 @@ public abstract partial class Image
     private ConvolutionPlan CreateConvolutionPlan(ConvolutionOptions options)
     {
         var transfer = options.WorkingSpace == ConvolutionWorkingSpace.LinearSrgb ? GetLinearLightTransfer("convolution", "convolve") : (byte)0;
-        return new ConvolutionPlan(options.GetEffectiveKernel(), options.EdgeMode, options.PreserveAlpha, transfer is not 0, KernelPixelFormat, _size, _configuration.MaxDegreeOfParallelism, transfer, bias: options.Bias, ignoreAlpha: IgnoresKernelAlpha);
+        return new ConvolutionPlan(options.GetEffectiveKernel(), options.EdgeMode, options.PreserveAlpha, transfer is not 0, KernelPixelFormat, _size, _configuration.EffectiveMaxDegreeOfParallelism, transfer, bias: options.Bias, ignoreAlpha: IgnoresKernelAlpha);
     }
 
     /// <summary>The separable plan of a blur: the weights as a column, every row filtered by the same weights first (and an unsharp mask when <paramref name="sharpenAmount"/> is positive).</summary>
     private ConvolutionPlan CreateBlurPlan(double[] weights, ConvolutionEdgeMode edgeMode, ConvolutionWorkingSpace workingSpace, double sharpenAmount, double sharpenThreshold)
     {
         var transfer = workingSpace == ConvolutionWorkingSpace.LinearSrgb ? GetLinearLightTransfer("convolution", "convolve") : (byte)0;
-        return new ConvolutionPlan(new ConvolutionKernel(1, weights.Length, weights), edgeMode, preserveAlpha: false, transfer is not 0, KernelPixelFormat, _size, _configuration.MaxDegreeOfParallelism, transfer, rowWeights: weights, ignoreAlpha: IgnoresKernelAlpha)
+        return new ConvolutionPlan(new ConvolutionKernel(1, weights.Length, weights), edgeMode, preserveAlpha: false, transfer is not 0, KernelPixelFormat, _size, _configuration.EffectiveMaxDegreeOfParallelism, transfer, rowWeights: weights, ignoreAlpha: IgnoresKernelAlpha)
         {
             SharpenAmount = sharpenAmount,
             SharpenThreshold = sharpenThreshold,
@@ -773,7 +773,7 @@ public abstract partial class Image
     private BoxBlurPlan CreateBoxBlurPlan(int radius, ConvolutionEdgeMode edgeMode, ConvolutionWorkingSpace workingSpace)
     {
         var transfer = workingSpace == ConvolutionWorkingSpace.LinearSrgb ? GetLinearLightTransfer("convolution", "convolve") : (byte)0;
-        return new BoxBlurPlan(radius, edgeMode, KernelPixelFormat, _size, _configuration.MaxDegreeOfParallelism, transfer, IgnoresKernelAlpha);
+        return new BoxBlurPlan(radius, edgeMode, KernelPixelFormat, _size, _configuration.EffectiveMaxDegreeOfParallelism, transfer, IgnoresKernelAlpha);
     }
 
     /// <summary>

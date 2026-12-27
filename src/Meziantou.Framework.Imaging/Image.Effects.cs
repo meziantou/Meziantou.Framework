@@ -17,7 +17,7 @@ public abstract partial class Image
         EffectKernels.EnsureSupported(PixelFormat);
         cancellationToken.ThrowIfCancellationRequested();
         frames ??= GetAllFrames();
-        using var scratch = EffectScratch.ForPixelate(Owner.Scope, KernelPixelFormat, _size, size, _configuration.MaxDegreeOfParallelism);
+        using var scratch = EffectScratch.ForPixelate(Owner.Scope, KernelPixelFormat, _size, size, _configuration.EffectiveMaxDegreeOfParallelism);
         _metadata.RemoveStaleThumbnail();
         foreach (var frame in frames)
         {
@@ -37,7 +37,7 @@ public abstract partial class Image
         EffectKernels.EnsureSupported(PixelFormat);
         cancellationToken.ThrowIfCancellationRequested();
         frames ??= GetAllFrames();
-        using var scratch = EffectScratch.ForOilPaint(Owner.Scope, KernelPixelFormat, _size, radius, levels, _configuration.MaxDegreeOfParallelism);
+        using var scratch = EffectScratch.ForOilPaint(Owner.Scope, KernelPixelFormat, _size, radius, levels, _configuration.EffectiveMaxDegreeOfParallelism);
         _metadata.RemoveStaleThumbnail();
         foreach (var frame in frames)
         {
@@ -63,7 +63,7 @@ public abstract partial class Image
         foreach (var frame in frames ?? GetAllFrames())
         {
             using var lease = frame.GetStorage().AcquireLease();
-            frame.FlattenPixels(lease, background, _configuration.MaxDegreeOfParallelism, cancellationToken);
+            frame.FlattenPixels(lease, background, _configuration.EffectiveMaxDegreeOfParallelism, cancellationToken);
         }
     }
 }

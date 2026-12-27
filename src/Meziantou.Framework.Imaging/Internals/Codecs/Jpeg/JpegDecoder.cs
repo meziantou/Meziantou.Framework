@@ -302,7 +302,7 @@ internal sealed class JpegDecoder : JpegDecodeObserver, IPartialFrameRenderer
         var components = _components;
 
         // The container of an embedded datastream receives the rows on the calling thread, one at a time
-        _workers = _receiver is null && _dataUnitSize == 8 && !_hierarchical ? JpegReconstruction.GetWorkerCount(_window.Size, _mcusY, _context.Configuration.MaxDegreeOfParallelism) : 1;
+        _workers = _receiver is null && _dataUnitSize == 8 && !_hierarchical ? JpegReconstruction.GetWorkerCount(_window.Size, _mcusY, _context.Configuration.EffectiveMaxDegreeOfParallelism) : 1;
         if (_receiver is not null)
         {
             _colorModel = _embeddedColorModel;

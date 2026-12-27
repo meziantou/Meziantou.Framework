@@ -1113,6 +1113,25 @@ public sealed class FontTests
         Assert.Equal("", FontTestSupport.GetOutline(font, 2));
     }
 
+    [Theory]
+    [InlineData(FontCharstring.RLineTo)]
+    [InlineData(6)] // hlineto
+    [InlineData(7)] // vlineto
+    [InlineData(FontCharstring.RRCurveTo)]
+    [InlineData(24)] // rcurveline
+    [InlineData(25)] // rlinecurve
+    [InlineData(26)] // vvcurveto
+    [InlineData(27)] // hhcurveto
+    [InlineData(30)] // vhcurveto
+    [InlineData(31)] // hvcurveto
+    public void ALineOrCurveOperatorWithoutArgumentsDrawsNothing(int op)
+    {
+        var cff = new FontCffWriter();
+        cff.CharStrings.Add(new FontCharstring().Op(FontCharstring.RMoveTo, 0, 0).Op(FontCharstring.RLineTo, 10, 0).Op(op).Op(FontCharstring.RLineTo, 0, 10).Op(FontCharstring.EndChar).ToArray());
+
+        Assert.Equal("M0,0L10,0L10,10L0,0Z", FontTestSupport.GetOutline(LoadCff(cff), 0));
+    }
+
     [Fact]
     public void AMalformedCharstringIsRejectedWhenItsGlyphIsDecoded()
     {

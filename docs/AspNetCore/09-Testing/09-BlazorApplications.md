@@ -43,7 +43,7 @@ var origin = new Uri("https://localhost/");
 var loader = TestDocumentLoaders.FromDirectories(origin, [new("/", wwwroot)], fallbackPath: "/index.html");
 await using var browser = new WebAppBrowser(origin, loader, new WebAppBrowserOptions
 {
-    DefaultTimeout = TimeSpan.FromSeconds(30),
+    DefaultTimeout = TimeSpan.FromMinutes(2),
     WebAssemblyRuntime = wasmRuntime,
 });
 

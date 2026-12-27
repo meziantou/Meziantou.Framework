@@ -249,7 +249,22 @@ internal sealed partial class ContentRenderer
 
         // An image with a soft mask is not opaque, for the halftones (11.7.5.2)
         var hasSoftMask = stream.Dictionary.GetResolved(PdfNames.SMask) is PdfStream || stream.Dictionary.GetInteger(PdfName.Create("SMaskInData"), 0) != 0;
-        DrawDecodedImage(canvas, image.Value, hasSoftMask);
+
+        // The soft mask of the image replaces the one of the graphics state (8.9.5, table 87)
+        var softMask = _state.SoftMask;
+        if (hasSoftMask)
+        {
+            _state.SoftMask = null;
+        }
+
+        try
+        {
+            DrawDecodedImage(canvas, image.Value, hasSoftMask);
+        }
+        finally
+        {
+            _state.SoftMask = softMask;
+        }
     }
 
     private void DrawInlineImage(DrawingCanvas canvas, PdfDictionary dictionary, ReadOnlyMemory<byte> data, PdfDictionary? resources)

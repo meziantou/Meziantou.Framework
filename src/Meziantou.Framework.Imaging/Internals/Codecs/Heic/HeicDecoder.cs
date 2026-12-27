@@ -357,7 +357,7 @@ internal sealed class HeicDecoder : HeifDecodeObserver
     // The workers of the HEVC decoder of a coded item: the configured number, unless the tiles of a grid are decoded by
     // several workers, which already share the threads
     private int GetItemWorkerCount(HeifCodedImage image, int tileCount)
-        => HeifGridTiles.GetWorkerCount(_context, image, tileCount) is 1 ? _context.Configuration.MaxDegreeOfParallelism : 1;
+        => HeifGridTiles.GetWorkerCount(_context, image, tileCount) is 1 ? _context.Configuration.EffectiveMaxDegreeOfParallelism : 1;
 
     private static InvalidImageContentException CreateMixedTileFormatsException() => HeicBinding.Instance.Invalid("the tiles of a grid do not have the same sample format.");
 
@@ -527,7 +527,7 @@ internal sealed class HeicDecoder : HeifDecodeObserver
     // A decoder that has the parameter sets and the supplemental information of a configuration record
     private HevcDecoder CreateDecoder(ReadOnlySpan<byte> configuration)
     {
-        var decoder = new HevcDecoder(_context.Scope, _context.Tracker) { MaxDegreeOfParallelism = _context.Configuration.MaxDegreeOfParallelism };
+        var decoder = new HevcDecoder(_context.Scope, _context.Tracker) { MaxDegreeOfParallelism = _context.Configuration.EffectiveMaxDegreeOfParallelism };
         try
         {
             var position = default(HeicConfigurationRecord.Position);

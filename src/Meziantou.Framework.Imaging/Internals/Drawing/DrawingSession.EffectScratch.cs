@@ -9,7 +9,7 @@ internal sealed partial class DrawingSession
     private EffectWorkerScratch?[] _effectScratch = [];
 
     /// <summary>Gets the number of workers of an effect applied to an area of the canvas.</summary>
-    private int GetEffectWorkerCount(int width, int height) => EffectWorkers.GetWorkerCount(width, height, _image.Configuration.MaxDegreeOfParallelism);
+    private int GetEffectWorkerCount(int width, int height) => EffectWorkers.GetWorkerCount(width, height, _image.Configuration.EffectiveMaxDegreeOfParallelism);
 
     /// <summary>
     /// Rents what the workers of an effect need: every rental comes before the first pixel that changes. The products of

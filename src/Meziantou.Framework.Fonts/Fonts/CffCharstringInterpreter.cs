@@ -223,7 +223,7 @@ internal ref struct CffCharstringInterpreter
 
                 // rlineto: {dx dy}+
                 case 5:
-                    Require(2);
+                    RequireOrNone(2);
                     for (var i = 0; i + 1 < _count; i += 2)
                     {
                         LineTo(stack[i], stack[i + 1]);
@@ -235,7 +235,7 @@ internal ref struct CffCharstringInterpreter
                 // hlineto, vlineto: lines that alternate between the two directions.
                 case 6 or 7:
                     {
-                        Require(1);
+                        RequireOrNone(1);
                         var isHorizontal = b0 == 6;
                         for (var i = 0; i < _count; i++)
                         {
@@ -249,7 +249,7 @@ internal ref struct CffCharstringInterpreter
 
                 // rrcurveto: {dxa dya dxb dyb dxc dyc}+
                 case 8:
-                    Require(6);
+                    RequireOrNone(6);
                     for (var i = 0; i + 5 < _count; i += 6)
                     {
                         CurveTo(stack[i], stack[i + 1], stack[i + 2], stack[i + 3], stack[i + 4], stack[i + 5]);
@@ -261,7 +261,10 @@ internal ref struct CffCharstringInterpreter
                 // rcurveline: curves, then one line.
                 case 24:
                     {
-                        Require(8);
+                        RequireOrNone(8);
+                        if (_count == 0)
+                            break;
+
                         var i = 0;
                         for (; i + 7 < _count; i += 6)
                         {
@@ -276,7 +279,10 @@ internal ref struct CffCharstringInterpreter
                 // rlinecurve: lines, then one curve.
                 case 25:
                     {
-                        Require(8);
+                        RequireOrNone(8);
+                        if (_count == 0)
+                            break;
+
                         var i = 0;
                         for (; i + 7 < _count; i += 2)
                         {
@@ -291,7 +297,7 @@ internal ref struct CffCharstringInterpreter
                 // vvcurveto: dx1? {dya dxb dyb dyc}+. The curves start and end vertical.
                 case 26:
                     {
-                        Require(4);
+                        RequireOrNone(4);
                         var i = _count & 1;
                         var dx1 = i == 1 ? stack[0] : 0;
                         for (; i + 3 < _count; i += 4)
@@ -307,7 +313,7 @@ internal ref struct CffCharstringInterpreter
                 // hhcurveto: dy1? {dxa dxb dyb dxc}+. The curves start and end horizontal.
                 case 27:
                     {
-                        Require(4);
+                        RequireOrNone(4);
                         var i = _count & 1;
                         var dy1 = i == 1 ? stack[0] : 0;
                         for (; i + 3 < _count; i += 4)
@@ -324,7 +330,7 @@ internal ref struct CffCharstringInterpreter
                 // curve can have a fifth argument: the coordinate that would otherwise be zero.
                 case 30 or 31:
                     {
-                        Require(4);
+                        RequireOrNone(4);
                         var isHorizontal = b0 == 31;
                         var i = 0;
                         while (_count - i >= 4)
@@ -742,6 +748,15 @@ internal ref struct CffCharstringInterpreter
         }
 
         static double Bound(double value) => double.IsFinite(value) ? Math.Clamp(value, -FontErrors.MaxCoordinate, FontErrors.MaxCoordinate) : 0;
+    }
+
+    /// <summary>Checks the operands of a line or curve operator. Without any operand, it draws nothing, as in HarfBuzz and FreeType: some font tools write empty operators.</summary>
+    private readonly void RequireOrNone(int count)
+    {
+        if (_count > 0)
+        {
+            Require(count);
+        }
     }
 
     private readonly void Require(int count)

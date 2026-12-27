@@ -1240,7 +1240,7 @@ internal sealed class JpegEncoderCodec : ImageEncoderCodec
                 throw CheckedSizes.CreateOverflowException(options.Scope.Limits);
 
             var scope = options.Scope;
-            var workerCount = Math.Min(RowBands.GetWorkerCount(options.CanvasSize, options.Configuration.MaxDegreeOfParallelism), _mcusY);
+            var workerCount = Math.Min(RowBands.GetWorkerCount(options.CanvasSize, options.Configuration.EffectiveMaxDegreeOfParallelism), _mcusY);
             _batchRows = Math.Min(_mcusY, workerCount * RowsPerWorker);
             try
             {

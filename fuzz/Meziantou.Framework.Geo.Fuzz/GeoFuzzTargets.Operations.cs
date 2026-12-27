@@ -126,7 +126,7 @@ public static partial class GeoFuzzTargets
     /// large geometries use, agree with the comparison of all the segments and positions. The outlines are the same when
     /// the segments are searched in slabs from the first one. Two segments of the rings that are near each other are
     /// visited once at each abscissa that they share. The furthest position of a part of a line is the one that a loop
-    /// finds.
+    /// finds, and the distance is the same with the trees of long edges.
     /// </summary>
     [FuzzTarget("geo-operations-indexes", MaxLength = 512)]
     [FuzzSeedSource(nameof(GetIndexesSeeds))]
@@ -147,6 +147,16 @@ public static partial class GeoFuzzTargets
         AssertSegmentPairs(firstRings, secondRings);
         GeoPosition[] positions = [.. firstRings.SelectMany(ring => ring)];
         AssertFurthestPositions(positions, toleranceByte * scale / 16);
+
+        // On the globe
+        if (scale > 0.25 || secondRings.Count is 0)
+            return;
+
+        var first = new GeoMultiLineString(firstRings.Select(ring => new GeoLineString(ring)));
+        var second = new GeoMultiLineString(secondRings.Select(ring => new GeoLineString(ring)));
+        var distance = GeoDistance.GetDistance(first, second, CancellationToken.None);
+        var indexedDistance = GeoDistance.GetDistance(first, second, maxOperationsPerItem: 0, CancellationToken.None);
+        FuzzAssert.True(distance.HasValue == indexedDistance.HasValue && Math.Abs(distance.GetValueOrDefault() - indexedDistance.GetValueOrDefault()) <= 1e-4, $"The distance {distance} is {indexedDistance} with the trees of long edges");
     }
 
     private static void AssertCancellation(Func<CancellationToken, GeoGeometry?> operation, GeoGeometry? expected)
@@ -259,12 +269,24 @@ public static partial class GeoFuzzTargets
         yield return ("two-combs", [4, 8, .. comb, GeometrySeparator, .. obliqueComb]);
 
         var zigzag = new List<byte>();
+        var parallel = new List<byte>();
         for (var i = 0; i < 100; i++)
         {
             zigzag.AddRange([(byte)(i + 1), (byte)((i % 2) * 20)]);
         }
 
+        for (var i = 0; i < 40; i++)
+        {
+            if (i is 20)
+            {
+                parallel.Add(GeometrySeparator);
+            }
+
+            parallel.AddRange([(byte)(i - 60), unchecked((byte)-50), (byte)(i + 20), 50, RingSeparator]);
+        }
+
         yield return ("zigzag", [1, 20, .. zigzag]);
+        yield return ("parallel-lines", [1, 0, .. parallel]);
     }
 
     private readonly struct PairVisitor(List<(int First, int Second, double Left, double Right)> visits) : ISegmentPairVisitor

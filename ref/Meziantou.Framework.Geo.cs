@@ -215,6 +215,7 @@ namespace Meziantou.Framework.Geo
         public Meziantou.Framework.Geo.GeoGeometry? Difference(Meziantou.Framework.Geo.GeoGeometry other) => throw null;
         public Meziantou.Framework.Geo.GeoGeometry? Difference(Meziantou.Framework.Geo.GeoGeometry other, System.Threading.CancellationToken cancellationToken) => throw null;
         public double? Distance(Meziantou.Framework.Geo.GeoGeometry other) => throw null;
+        public double? Distance(Meziantou.Framework.Geo.GeoGeometry other, System.Threading.CancellationToken cancellationToken) => throw null;
         public System.Collections.Generic.IEnumerable<Meziantou.Framework.Geo.GeoLineString> GetBoundaryLines() => throw null;
         public Meziantou.Framework.Geo.GeoBounds? GetBounds() => throw null;
         public Meziantou.Framework.Geo.GeoBounds? GetBounds(Meziantou.Framework.Geo.GeoEdgeType edgeType) => throw null;

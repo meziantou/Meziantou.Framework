@@ -7,9 +7,10 @@ namespace Meziantou.Framework.Geo.Internals;
 /// The edges are straight lines in degrees, as for the other operations. The shortest distance between two geometries that
 /// do not meet is between a vertex of one and a point of an edge (or a point) of the other. The vertices and the edges are
 /// in trees of circles, which are searched from the nearest ones: the pairs that cannot be nearer than the best one found so
-/// far are skipped without being visited one by one, and none is stored.
+/// far are skipped without being visited one by one, and none is stored. When too many are visited, as for long edges next to
+/// each other, the search goes on with <see cref="EdgeTree"/>.
 /// </remarks>
-internal static class GeoDistance
+internal static partial class GeoDistance
 {
     /// <summary>The largest ratio between a distance on the ellipsoid and the distance on the sphere, with a margin.</summary>
     private const double CandidateRatio = 1.02;
@@ -29,26 +30,36 @@ internal static class GeoDistance
     /// <summary>The longest piece of an edge, in degrees, on which the distance to a position is supposed to decrease then increase.</summary>
     private const double MaxPieceDegrees = 10;
 
+    /// <summary>The work, for each vertex and edge, after which the trees that support long edges are used: they cost more for each edge.</summary>
+    private const int MaxOperationsPerItem = 128;
+
+    /// <summary>The cost of the comparison of a vertex and an edge, compared to the one of a pair of nodes.</summary>
+    private const int OperationsPerPair = 64;
+
     private const double DegreesToRadians = Math.PI / 180;
 
-    public static double? GetDistance(GeoGeometry first, GeoGeometry second)
+    public static double? GetDistance(GeoGeometry first, GeoGeometry second, CancellationToken cancellationToken) => GetDistance(first, second, MaxOperationsPerItem, cancellationToken);
+
+    /// <summary>Gets the distance between two geometries, with another work after which the trees that support long edges are used: 0 to always use them.</summary>
+    internal static double? GetDistance(GeoGeometry first, GeoGeometry second, int maxOperationsPerItem, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var a = new Parts(first);
         var b = new Parts(second);
         if (a.Vertices.Count == 0 || b.Vertices.Count == 0)
             return null;
 
-        if (Intersects(a, b))
+        if (Intersects(a, b, maxOperationsPerItem, cancellationToken))
             return 0;
 
         // The nearest pair has a vertex of a geometry and an edge or a point of the other one. The points of the first one are
         // vertices too: only its edges are compared with the vertices of the second one.
         var isSorted = Math.Min(a.Vertices.Count, b.Vertices.Count) >= MinCountToSort;
-        var search = new Search();
-        search.Run(Tree.Create(a.Vertices, isSorted), Tree.Create(b.Segments, b.Points, isSorted));
+        var search = new Search(maxOperationsPerItem, cancellationToken);
+        search.Run(a.Vertices, b.Segments, b.Points, isSorted);
         if (a.Segments.Count > 0)
         {
-            search.Run(Tree.Create(b.Vertices, isSorted), Tree.Create(a.Segments, points: [], isSorted));
+            search.Run(b.Vertices, a.Segments, points: [], isSorted);
         }
 
         return search.Best;
@@ -141,25 +152,32 @@ internal static class GeoDistance
     }
 
     /// <summary>Gets a value indicating whether two geometries meet: an edge of one crosses or touches an edge of the other, or a part of one is inside a polygon of the other.</summary>
-    private static bool Intersects(Parts a, Parts b)
+    private static bool Intersects(Parts a, Parts b, int maxOperationsPerItem, CancellationToken cancellationToken)
     {
         if (a.Segments.Count > 0 && b.Segments.Count > 0)
         {
             var isSorted = Math.Min(a.Segments.Count, b.Segments.Count) >= MinCountToSort;
             var first = Tree.Create(a.Segments, points: [], isSorted);
             var second = Tree.Create(b.Segments, points: [], isSorted);
-            if (SegmentsIntersect(first, first.Root, second, second.Root))
+
+            // The bounds of long edges overlap although they are far from each other
+            var budget = a.HasUsualCoordinates && b.HasUsualCoordinates ? (long)maxOperationsPerItem * (a.Segments.Count + b.Segments.Count) : long.MaxValue;
+            if (SegmentsIntersect(first, first.Root, second, second.Root, ref budget, cancellationToken))
+                return true;
+
+            if (budget < 0 && SegmentsIntersect(a, b, cancellationToken))
                 return true;
         }
 
         return IsInside(a.Representatives, b.Polygons) || IsInside(b.Representatives, a.Polygons);
 
-        static bool IsInside(List<GeoPosition> positions, List<(GeoPolygon Polygon, GeoBounds Bounds)> polygons)
+        bool IsInside(List<GeoPosition> positions, List<(GeoPolygon Polygon, GeoBounds Bounds)> polygons)
         {
             foreach (var position in positions)
             {
                 foreach (var (polygon, bounds) in polygons)
                 {
+                    cancellationToken.ThrowIfCancellationRequested();
                     if (bounds.Contains(position) && polygon.Contains(position))
                         return true;
                 }
@@ -169,8 +187,17 @@ internal static class GeoDistance
         }
     }
 
-    private static bool SegmentsIntersect(Tree first, int firstIndex, Tree second, int secondIndex)
+    /// <summary>Finds an edge of a tree that crosses or touches an edge of another one, until the budget is below zero.</summary>
+    private static bool SegmentsIntersect(Tree first, int firstIndex, Tree second, int secondIndex, ref long budget, CancellationToken cancellationToken)
     {
+        if (--budget < 0)
+            return false;
+
+        if ((budget & 0xFFF) == 0)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+        }
+
         ref readonly var a = ref first.Nodes[firstIndex];
         ref readonly var b = ref second.Nodes[secondIndex];
         if (!(a.MinLongitude <= b.MaxLongitude && b.MinLongitude <= a.MaxLongitude && a.MinLatitude <= b.MaxLatitude && b.MinLatitude <= a.MaxLatitude))
@@ -184,9 +211,38 @@ internal static class GeoDistance
 
         // The largest box is cut in two
         if (b.IsLeaf || (!a.IsLeaf && a.Size >= b.Size))
-            return SegmentsIntersect(first, a.Left, second, secondIndex) || SegmentsIntersect(first, a.Right, second, secondIndex);
+        {
+            return SegmentsIntersect(first, a.Left, second, secondIndex, ref budget, cancellationToken)
+                || SegmentsIntersect(first, a.Right, second, secondIndex, ref budget, cancellationToken);
+        }
 
-        return SegmentsIntersect(first, firstIndex, second, b.Left) || SegmentsIntersect(first, firstIndex, second, b.Right);
+        return SegmentsIntersect(first, firstIndex, second, b.Left, ref budget, cancellationToken)
+            || SegmentsIntersect(first, firstIndex, second, b.Right, ref budget, cancellationToken);
+    }
+
+    /// <summary>Finds an edge of a geometry that crosses or touches an edge of another one, whatever the length of the edges.</summary>
+    private static bool SegmentsIntersect(Parts a, Parts b, CancellationToken cancellationToken)
+    {
+        Segment[] segments = [.. a.Segments, .. b.Segments];
+        var items = new SegmentPairFinder<IntersectionVisitor>.Item[segments.Length];
+        var magnitude = 1.0;
+        for (var i = 0; i < segments.Length; i++)
+        {
+            var (start, end) = segments[i];
+            items[i] = new(start.Longitude, start.Latitude, end.Longitude, end.Latitude, isSecondSet: i >= a.Segments.Count);
+            magnitude = Math.Max(magnitude, Math.Max(Math.Max(Math.Abs(start.Longitude), Math.Abs(start.Latitude)), Math.Max(Math.Abs(end.Longitude), Math.Abs(end.Latitude))));
+        }
+
+        // The reach is larger than the rounding errors of the test of a pair
+        return !new SegmentPairFinder<IntersectionVisitor>(items, magnitude * 1e-10, new IntersectionVisitor(segments), cancellationToken).Run();
+    }
+
+    /// <summary>Stops the search at the first pair of edges that cross or touch each other.</summary>
+    [StructLayout(LayoutKind.Auto)]
+    private readonly struct IntersectionVisitor(Segment[] segments) : ISegmentPairVisitor
+    {
+        public bool Visit(int first, int second, double left, double right) =>
+            !SegmentsIntersect(segments[first].Start, segments[first].End, segments[second].Start, segments[second].End);
     }
 
     private static bool SegmentsIntersect(GeoPosition p1, GeoPosition p2, GeoPosition q1, GeoPosition q2)
@@ -211,24 +267,68 @@ internal static class GeoDistance
     }
 
     /// <summary>Finds the nearest pair of two trees.</summary>
-    private sealed class Search
+    private sealed class Search(int maxOperationsPerItem, CancellationToken cancellationToken)
     {
         private Tree _vertices = null!;
         private Tree _targets = null!;
+        private long _operations;
+        private long _maxOperations;
 
         /// <summary>Gets the shortest distance found so far.</summary>
         public double Best { get; private set; } = double.PositiveInfinity;
 
+        private bool IsOverBudget => _operations > _maxOperations;
+
         /// <summary>Compares the vertices of a geometry to the points and edges of another one.</summary>
-        public void Run(Tree vertices, Tree targets)
+        public void Run(List<GeoPosition> vertices, List<Segment> segments, List<GeoPosition> points, bool isSorted)
         {
-            _vertices = vertices;
-            _targets = targets;
-            Visit(vertices.Root, targets.Root);
+            _vertices = Tree.Create(vertices, isSorted);
+            _targets = Tree.Create(segments, points, isSorted);
+            _operations = 0;
+            _maxOperations = (long)maxOperationsPerItem * (vertices.Count + segments.Count + points.Count);
+            Visit(_vertices.Root, _targets.Root);
+            if (!IsOverBudget)
+                return;
+
+            // The pairs that are left out are not nearer than the best distance: it is the same as with a search from the start
+            var edges = EdgeTree.Create(segments, points, cancellationToken);
+            for (var i = 0; i < vertices.Count; i++)
+            {
+                edges.Visit(this, _vertices.GetLeaf(i));
+            }
+        }
+
+        /// <summary>Compares a vertex to an edge, which can be a point.</summary>
+        public void VisitEdge(GeoPosition vertex, Segment segment)
+        {
+            CountOperations(OperationsPerPair);
+            var estimate = EstimateNearest(vertex, segment);
+            Best = Math.Min(Best, Geodesic.GetDistance(vertex, segment.At(estimate)));
+            if (segment.Start == segment.End)
+                return;
+
+            if (CanBeNearer(vertex, segment, 0, Geodesic.GetDistance(vertex, segment.Start), 1, Geodesic.GetDistance(vertex, segment.End), MaxBisections))
+            {
+                Best = Math.Min(Best, Refine(vertex, segment, estimate));
+            }
+        }
+
+        public void CountOperations(int count)
+        {
+            var previous = _operations;
+            _operations += count;
+            if ((previous ^ _operations) >= 1024)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+            }
         }
 
         private void Visit(int vertexIndex, int targetIndex)
         {
+            CountOperations(1);
+            if (IsOverBudget)
+                return;
+
             ref readonly var vertex = ref _vertices.Nodes[vertexIndex];
             ref readonly var target = ref _targets.Nodes[targetIndex];
             if (vertex.IsLeaf && target.IsLeaf)
@@ -276,17 +376,11 @@ internal static class GeoDistance
                 return;
             }
 
-            var segment = _targets.Segments[target.Item];
-            var estimate = EstimateNearest(vertex, segment);
-            Best = Math.Min(Best, Geodesic.GetDistance(vertex, segment.At(estimate)));
-            if (CanBeNearer(vertex, segment, 0, Geodesic.GetDistance(vertex, segment.Start), 1, Geodesic.GetDistance(vertex, segment.End), MaxBisections))
-            {
-                Best = Math.Min(Best, Refine(vertex, segment, estimate));
-            }
+            VisitEdge(vertex, _targets.Segments[target.Item]);
         }
 
         /// <summary>Gets a distance that is not more than the one between any two positions of two circles: the distance between their centers, less their radiuses.</summary>
-        private double GetLowerBound(in Node a, in Node b)
+        public double GetLowerBound(in Node a, in Node b)
         {
             var radius = a.Radius + b.Radius;
             var spherical = Node.GetSphericalDistance(a, b);
@@ -350,6 +444,9 @@ internal static class GeoDistance
 
         public int Root => Nodes.Length - 1;
 
+        /// <summary>Gets a vertex, in the order of the tree, and its circle.</summary>
+        public Leaf GetLeaf(int index) => new(Points[Nodes[index].Item], Nodes[index]);
+
         public IReadOnlyList<Segment> Segments { get; }
 
         public IReadOnlyList<GeoPosition> Points { get; }
@@ -373,6 +470,9 @@ internal static class GeoDistance
 
             return new Tree(segments, points, leaves);
         }
+
+        [StructLayout(LayoutKind.Auto)]
+        public readonly record struct Leaf(GeoPosition Position, Node Node);
     }
 
     /// <summary>A circle around an edge, a point, or the circles of two other nodes, and their bounds in degrees.</summary>
@@ -563,6 +663,9 @@ internal static class GeoDistance
         public List<GeoPosition> Representatives { get; } = [];
 
         public List<(GeoPolygon Polygon, GeoBounds Bounds)> Polygons { get; } = [];
+
+        /// <summary>Gets a value indicating whether the coordinates are finite and small enough to be compared with their usual precision.</summary>
+        public bool HasUsualCoordinates => Vertices.TrueForAll(position => Math.Abs(position.Longitude) <= PolygonCombiner.MaxCoordinate && Math.Abs(position.Latitude) <= PolygonCombiner.MaxCoordinate);
 
         private void AddLine(IReadOnlyList<GeoPosition> positions, bool closed)
         {

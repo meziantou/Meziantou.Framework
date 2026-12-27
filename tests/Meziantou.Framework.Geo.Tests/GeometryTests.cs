@@ -1866,6 +1866,7 @@ public sealed class GeometryTests
             () => polygon.Intersection(other, token),
             () => polygon.Difference(other, token),
             () => polygon.SplitAtAntimeridian(token),
+            () => polygon.Distance(other, token),
             () => polygon.Buffer(100, options: null, token),
         ];
         foreach (var operation in operations)
@@ -1912,6 +1913,44 @@ public sealed class GeometryTests
         var line = new GeoLineString(Enumerable.Range(0, Count).Select(i => new GeoPosition(i * 1e-4, i % 2)).ToArray());
         Assert.HasCount(Count, Assert.IsType<GeoLineString>(line.Simplify(1e-9, TestContext.Current.CancellationToken)).Positions);
         Assert.HasCount(2, Assert.IsType<GeoLineString>(line.Simplify(1, TestContext.Current.CancellationToken)).Positions);
+    }
+
+    [Fact]
+    public void Distance_ManyLongParallelEdges()
+    {
+        const int Count = 5_000;
+        var first = CreateLines(0);
+        var second = CreateLines(5e-7);
+        Assert.Equal(0.0389, first.Distance(second, TestContext.Current.CancellationToken)!.Value, 0.0001);
+
+        static GeoMultiLineString CreateLines(double offset) => new(Enumerable.Range(0, Count).Select(i => new GeoLineString([new(offset + (i * 1e-6), 0), new(offset + 10 + (i * 1e-6), 10)])));
+    }
+
+    [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Reproducible test data")]
+    public void Distance_TreesOfLongEdges_SameResult()
+    {
+        var random = new Random(5);
+        for (var i = 0; i < 300; i++)
+        {
+            var gap = Math.Pow(10, (random.NextDouble() * 4) - 3);
+            var first = CreateGeometry(random, 0, gap);
+            var second = CreateGeometry(random, 5 * gap, gap);
+            var expected = first.Distance(second)!.Value;
+            Assert.Equal(expected, GeoDistance.GetDistance(first, second, maxOperationsPerItem: 0, TestContext.Current.CancellationToken)!.Value, 1e-6);
+        }
+
+        // Nearly parallel edges, from much shorter to much longer than the distance between them, or points
+        static GeoGeometry CreateGeometry(Random random, double x, double gap)
+        {
+            var count = random.Next(1, 60);
+            var length = Math.Pow(10, (random.NextDouble() * 3) - 2);
+            if (random.Next(4) == 0)
+                return new GeoMultiPoint(Enumerable.Range(0, count).Select(i => new GeoPosition(x + (i * gap / 10), random.NextDouble())));
+
+            return new GeoMultiLineString(Enumerable.Range(0, count).Select(i => new GeoLineString(
+                [new(x + (i * gap / 10), 45), new(x + (i * gap / 10) + (random.NextDouble() * gap / 50), 45 + length)])));
+        }
     }
 
     [Theory]

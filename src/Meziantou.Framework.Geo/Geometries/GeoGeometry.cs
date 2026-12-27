@@ -253,10 +253,16 @@ public abstract class GeoGeometry
     /// of Vincenty, accurate to a millimeter, except for nearly antipodal positions, where it is the great-circle distance
     /// (within 0.5%). The nearest position of an edge is found to a fraction of a millimeter on edges of a few kilometers.
     /// </remarks>
-    public double? Distance(GeoGeometry other)
+    public double? Distance(GeoGeometry other) => Distance(other, CancellationToken.None);
+
+    /// <inheritdoc cref="Distance(GeoGeometry)" />
+    /// <param name="other">The other geometry.</param>
+    /// <param name="cancellationToken">A token to cancel the operation, whose time depends on the shape of the geometries.</param>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> is canceled.</exception>
+    public double? Distance(GeoGeometry other, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(other);
-        return GeoDistance.GetDistance(this, other);
+        return GeoDistance.GetDistance(this, other, cancellationToken);
     }
 
     /// <summary>Gets the area within a distance of the geometry, such as a zone around a position for a geofence or a corridor along a route.</summary>

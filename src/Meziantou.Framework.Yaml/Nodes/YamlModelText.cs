@@ -454,7 +454,7 @@ internal static class YamlModelText
 
     /// <summary>Writes the object as a YAML document.</summary>
     /// <remarks>
-    /// Unlike <c>ToString</c>, the text is not trimmed: the trailing line breaks of a "keep" block scalar and the
+    /// Unlike <c>ToString</c>, the text keeps its final line break: the trailing line breaks of a "keep" block scalar and the
     /// indentation of its content are part of the value.
     /// </remarks>
     public static string ToYaml(IYamlModelNode node)
@@ -462,6 +462,25 @@ internal static class YamlModelText
         var sb = new StringBuilder();
         WriteTo(node, new Emitter(new StringWriter(sb, CultureInfo.InvariantCulture)), suppressDocumentTags: true);
         return sb.ToString();
+    }
+
+    /// <summary>Gets the YAML text of a node without its final line break, for <c>ToString</c>.</summary>
+    /// <remarks>
+    /// Only the text of a "keep" block scalar ends with an empty line: its line breaks are part of the value, so all of them
+    /// stay. The other whitespaces, such as a no-break space, are characters of a value too.
+    /// </remarks>
+    public static string ToDisplayYaml(IYamlModelNode node)
+    {
+        var yaml = ToYaml(node);
+        var text = yaml.AsSpan();
+        if (text.EndsWith(Environment.NewLine, StringComparison.Ordinal))
+        {
+            text = text[..^Environment.NewLine.Length];
+            if (text.EndsWith(Environment.NewLine, StringComparison.Ordinal))
+                return yaml;
+        }
+
+        return text.TrimEnd(' ').ToString();
     }
 
     public static object? ToObject(IYamlModelNode node, Type type, YamlSerializerOptions? options)

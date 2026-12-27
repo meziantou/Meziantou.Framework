@@ -139,10 +139,10 @@ public class YamlStreamDocument : IYamlModelNode
         YamlModelText.WriteTo(this, emitter, suppressDocumentTags);
     }
 
-    /// <summary>Returns a string representation of the current instance.</summary>
+    /// <summary>Returns the YAML of the current instance, without its final line break unless it is part of the last value.</summary>
     public override string ToString()
     {
-        return YamlModelText.ToYaml(this).Trim();
+        return YamlModelText.ToDisplayYaml(this);
     }
 
     /// <summary>Converts the document to an instance of <typeparamref name="T"/>.</summary>

@@ -156,6 +156,30 @@ public sealed class MaxDepthTests
         Assert.NotNull(result);
     }
 
+    // Each '[' looks for the ':' of a key only as far as a key can go: without this limit, reading these texts takes minutes
+    [Theory]
+    [InlineData("[", "")]
+    [InlineData("[a,", "")]
+    [InlineData("[", "]")]
+    [InlineData("[\u00E9,", "]")]
+    public void Parser_NestedFlowSequences_TakeALinearTime(string start, string end)
+    {
+        const int Depth = 200_000;
+        var yaml = string.Concat(Enumerable.Repeat(start, Depth)) + string.Concat(Enumerable.Repeat(end, Depth));
+        var parser = Parser.CreateParser(new StringReader(yaml), Depth);
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        if (end.Length is 0)
+        {
+            Assert.ThrowsAny<YamlException>(() => Drain(parser));
+        }
+        else
+        {
+            Assert.HasCount(Depth, Drain(parser).OfType<Events.SequenceStart>());
+        }
+
+        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(60), $"The text is read in {stopwatch.Elapsed}");
+    }
+
     private static T RunOnSmallStack<T>(Func<T> func)
     {
         T result = default!;

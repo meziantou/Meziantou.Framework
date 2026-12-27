@@ -991,6 +991,71 @@ public sealed class HarEntryExtensionsTests
         Assert.False(requestWithoutCookies.Headers.Contains("Cookie"));
     }
 
+    [Theory]
+    [InlineData("a\r\nX-Other: b")]
+    [InlineData("a\nX-Other: b")]
+    [InlineData("a\rb")]
+    [InlineData("a\0b")]
+    [InlineData("a\r\n b")]
+    [InlineData("a\n")]
+    public async Task Convert_ValuesThatCannotBeAHeader_AreSkipped(string value)
+    {
+        var entry = new HarEntry
+        {
+            Request = new HarRequest
+            {
+                Method = "POST",
+                Url = "https://example.com/",
+                Headers =
+                [
+                    new HarHeader { Name = "Accept", Value = "*/*" },
+                    new HarHeader { Name = "Host", Value = value },
+                    new HarHeader { Name = "X-Value", Value = value },
+                    new HarHeader { Name = value, Value = "name" },
+                    new HarHeader { Name = "Content-Language", Value = value },
+                ],
+                Cookies = [new HarCookie { Name = "a", Value = value }, new HarCookie { Name = "b", Value = "2" }, new HarCookie { Name = value, Value = "3" }],
+                PostData = new HarPostData { MimeType = "text/plain;" + value, Text = value },
+            },
+            Response = new HarResponse
+            {
+                Status = 200,
+                Headers = [new HarHeader { Name = "X-Value", Value = value }, new HarHeader { Name = "Content-Type", Value = value }],
+                Cookies = [new HarCookie { Name = "a", Value = "1", Path = value }, new HarCookie { Name = "b", Value = "2", Domain = value }, new HarCookie { Name = "c", Value = "3" }],
+                Content = new HarContent { MimeType = "text/html", Text = value },
+            },
+        };
+
+        using var request = entry.ToHttpRequestMessage();
+        Assert.Equal(["Accept: */*", "Cookie: b=2"], GetHeaders(request.Headers));
+        Assert.Empty(GetHeaders(request.Content!.Headers));
+        Assert.Equal(value, await request.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+
+        using var response = entry.ToHttpResponseMessage();
+        Assert.Equal(["Set-Cookie: c=3"], GetHeaders(response.Headers));
+        Assert.Equal(["Content-Type: text/html"], GetHeaders(response.Content.Headers));
+        Assert.Equal(value, await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+
+        static string[] GetHeaders(System.Net.Http.Headers.HttpHeaders headers) => [.. headers.NonValidated.Select(header => $"{header.Key}: {header.Value}")];
+    }
+
+    [Fact]
+    public async Task ToHttpRequestMessage_MultipartText_KeepsItsLineBreaks()
+    {
+        const string Body = "--boundary\r\nContent-Disposition: form-data; name=\"a\"\r\n\r\nline 1\nline 2\r\n--boundary--\r\n";
+        var request = new HarRequest
+        {
+            Method = "POST",
+            Url = "https://example.com/",
+            Headers = [new HarHeader { Name = "Content-Type", Value = "multipart/form-data; boundary=boundary" }],
+            PostData = new HarPostData { MimeType = "multipart/form-data; boundary=boundary", Text = Body, Params = [new HarPostDataParameter { Name = "a", Value = "line 1\nline 2" }] },
+        };
+
+        using var message = request.ToHttpRequestMessage();
+        Assert.Equal("multipart/form-data; boundary=boundary", message.Content!.Headers.ContentType!.ToString());
+        Assert.Equal(Body, await message.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+    }
+
     private static HarDocument LoadChromeHar()
     {
         using var stream = typeof(HarEntryExtensionsTests).Assembly.GetManifestResourceStream("files/chrome-devtools.har")!;

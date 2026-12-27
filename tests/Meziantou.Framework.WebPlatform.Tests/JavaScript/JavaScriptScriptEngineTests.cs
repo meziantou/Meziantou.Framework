@@ -1598,13 +1598,17 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
     }
 
     [Theory]
-    [InlineData("deriveBits({ name: 'PBKDF2', hash: 'SHA-512', salt: new Uint8Array(1), iterations: 2147483647 }, await key('PBKDF2'), 512)")]
-    [InlineData("deriveBits({ name: 'Argon2id', nonce: new Uint8Array(16), parallelism: 1, memory: 1024, passes: 2147483647 }, await key('Argon2id'), 256)")]
-    [InlineData("generateKey({ name: 'RSA-PSS', hash: 'SHA-256', modulusLength: 16384, publicExponent: new Uint8Array([3]) }, true, ['sign'])")]
-    [InlineData("generateKey({ name: 'RSA-PSS', hash: 'SHA-256', modulusLength: 8192, publicExponent: new Uint8Array([1, 0, 1]) }, true, ['sign'])")]
-    public async Task Limits_WebCryptoOperation(string operation)
+    [InlineData("PBKDF2", "deriveBits({ name: 'PBKDF2', hash: 'SHA-512', salt: new Uint8Array(1), iterations: 2147483647 }, key, 512)")]
+    [InlineData("Argon2id", "deriveBits({ name: 'Argon2id', nonce: new Uint8Array(16), parallelism: 1, memory: 1024, passes: 2147483647 }, key, 256)")]
+    [InlineData(null, "generateKey({ name: 'RSA-PSS', hash: 'SHA-256', modulusLength: 16384, publicExponent: new Uint8Array([3]) }, true, ['sign'])")]
+    [InlineData(null, "generateKey({ name: 'RSA-PSS', hash: 'SHA-256', modulusLength: 8192, publicExponent: new Uint8Array([1, 0, 1]) }, true, ['sign'])")]
+    public async Task Limits_WebCryptoOperation(string? keyAlgorithm, string operation)
     {
-        const string Key = "const key = name => crypto.subtle.importKey(name === 'PBKDF2' ? 'raw' : 'raw-secret', new Uint8Array(8), name, false, ['deriveBits']);";
+        const string ImportKey = "const importKey = name => crypto.subtle.importKey(name === 'PBKDF2' ? 'raw' : 'raw-secret', new Uint8Array(8), name, false, ['deriveBits']);";
+
+        // The key is imported before the script tells that the operation starts: the import ends in another task, and the event
+        // loop could stop before this task. The operation would then start in the next run, which nothing cancels.
+        var awaitKey = keyAlgorithm is null ? "" : $"const key = await importKey('{keyAlgorithm}');";
         using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { Timeout = null });
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         using var context = _contexts.Create(new BrowsingContextOptions
@@ -1632,7 +1636,7 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
         // The timeout stops the operation, and the page goes on. It is only set for the operation: the other
         // scripts of the page, and the first evaluation of the ones of the Web Crypto API, can be long on a busy machine.
         var document = await context.NavigateAsync("https://example.com/", _ => "<p></p>", TestContext.Current.CancellationToken);
-        TestScriptEngines.Evaluate(engine, document.DefaultView!, $"{Key} setTimeout(async () => {{ setTimeout(() => {{ document.title += ' timer'; }}); document.title = 'started'; dispatchEvent(new Event('started')); await crypto.subtle.{operation}; document.title = 'ended'; }}, 100); key('PBKDF2').then(() => {{ document.title = 'loaded'; }})");
+        TestScriptEngines.Evaluate(engine, document.DefaultView!, $"{ImportKey} setTimeout(async () => {{ {awaitKey} setTimeout(() => {{ document.title += ' timer'; }}); document.title = 'started'; dispatchEvent(new Event('started')); await crypto.subtle.{operation}; document.title = 'ended'; }}, 100); importKey('PBKDF2').then(() => {{ document.title = 'loaded'; }})");
         await context.EventLoop.RunUntilIdleAsync(TestContext.Current.CancellationToken);
         Assert.Equal("loaded", document.Title);
         document.DefaultView!.AddEventListener("started", _ => engine.Engine.Options.Timeout = TimeSpan.FromSeconds(2));
@@ -1645,7 +1649,7 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
 
         // The token of the event loop stops it too: the operation fails
         document = await context.NavigateAsync("https://example.com/", _ => "<p></p>", TestContext.Current.CancellationToken);
-        TestScriptEngines.Evaluate(engine, document.DefaultView!, $"{Key} setTimeout(async () => {{ const started = () => {{ reportError('operation started'); return crypto.subtle; }}; try {{ await started().{operation}; }} catch (e) {{ document.title = e.name; }} }})");
+        TestScriptEngines.Evaluate(engine, document.DefaultView!, $"{ImportKey} setTimeout(async () => {{ {awaitKey} const started = () => {{ reportError('operation started'); return crypto.subtle; }}; try {{ await started().{operation}; }} catch (e) {{ document.title = e.name; }} }})");
         _clock.Advance(TimeSpan.FromMilliseconds(10));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => context.EventLoop.RunUntilIdleAsync(cancellation.Token));
         await context.EventLoop.RunUntilIdleAsync(TestContext.Current.CancellationToken);

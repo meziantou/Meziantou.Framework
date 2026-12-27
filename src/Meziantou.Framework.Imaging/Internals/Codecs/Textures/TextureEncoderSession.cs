@@ -94,7 +94,7 @@ internal abstract class TextureEncoderSession : ImageEncoderSession
         }
 
         var levels = _generateMipmaps ? TextureMipmaps.GetLevelCount(pixels.Width, pixels.Height) : 1;
-        _encoder = new TextureSurfaceEncoder(pixels, _target, levels, _thorough, _srgbFilter, Options.Configuration.MaxDegreeOfParallelism, Options.Scope);
+        _encoder = new TextureSurfaceEncoder(pixels, _target, levels, _thorough, _srgbFilter, Options.Configuration.EffectiveMaxDegreeOfParallelism, Options.Scope);
         _texture = new EncodedTexture(_target, pixels.Width, pixels.Height, levels, layerCount: 1, faceCount: 1, isArray: false);
         _step = Step.Encoding;
     }

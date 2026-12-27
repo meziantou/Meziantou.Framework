@@ -76,7 +76,7 @@ internal sealed class HeifFrameWriter : IDisposable
     public static void WriteFrame(ImageCodecContext context, DecodedFrameSink sink, HeifStructureParser structure, HeifPlanarImage color, HeifPlanarImage? alpha, Size codedSize, Rectangle crop)
     {
         using var writer = new HeifFrameWriter(context, structure, color.Format, alpha?.Format, codedSize, crop, sink.SourcePixelFormat);
-        writer.WriteRows(sink, color, alpha, 0, crop.Height, context.Configuration.MaxDegreeOfParallelism);
+        writer.WriteRows(sink, color, alpha, 0, crop.Height, context.Configuration.EffectiveMaxDegreeOfParallelism);
     }
 
     /// <summary>

@@ -67,6 +67,9 @@ internal sealed class CompositeFontDecoder : PdfFontDecoder
 
     public override bool IsVertical => _encoding.IsVertical;
 
+    /// <summary>Gets whether the CIDs are the codes of the Identity CMap, not those of a character collection: glyph identifiers for a TrueType font (9.7.4.2).</summary>
+    public bool HasIdentityCids => _encoding.IsIdentity && _collection is null;
+
     public override (uint Code, int Length) ReadCode(ReadOnlySpan<byte> data)
     {
         var (value, length) = _encoding.ReadCode(data);

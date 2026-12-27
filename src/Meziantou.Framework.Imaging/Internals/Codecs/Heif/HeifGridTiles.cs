@@ -31,7 +31,7 @@ internal static class HeifGridTiles
 
     /// <summary>Gets the number of workers that decode <paramref name="tileCount"/> tiles of a coded image (a region): one for an image that is one item.</summary>
     public static int GetWorkerCount(ImageCodecContext context, HeifCodedImage image, int tileCount)
-        => image.IsGrid ? GetWorkerCount(context.Configuration.MaxDegreeOfParallelism, image.TileSize, tileCount) : 1;
+        => image.IsGrid ? GetWorkerCount(context.Configuration.EffectiveMaxDegreeOfParallelism, image.TileSize, tileCount) : 1;
 
     /// <summary>
     /// Decodes the tiles of a grid and hands them to <paramref name="consume"/>, on the calling thread and in the order of the

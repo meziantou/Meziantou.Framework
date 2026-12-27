@@ -80,6 +80,9 @@ internal abstract class PdfFontDecoder
         if (font.GetName(PdfNames.Subtype) == PdfNames.Type0)
             return new CompositeFontDecoder(font, toUnicode, cache);
 
+        if (ChineseTrueTypeFont.TryGetFamily(font) is not null)
+            return new GbkFontDecoder(font, toUnicode);
+
         return new SimpleFontDecoder(font, toUnicode, cache);
     }
 

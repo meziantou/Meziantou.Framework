@@ -20,7 +20,7 @@ public abstract partial class Image
         frames ??= GetAllFrames();
         EnsureLinearLightDomain(transfer, frames, "convolution", "convolve");
         var format = KernelPixelFormat;
-        using var copy = new WorkingFrameCopy(format, _size, options.EdgeMode, RowBands.GetWorkerCount(_size, _configuration.MaxDegreeOfParallelism), transfer, rowDoublesPerWorker: 0, IgnoresKernelAlpha);
+        using var copy = new WorkingFrameCopy(format, _size, options.EdgeMode, RowBands.GetWorkerCount(_size, _configuration.EffectiveMaxDegreeOfParallelism), transfer, rowDoublesPerWorker: 0, IgnoresKernelAlpha);
         copy.Prepare(Owner);
         _metadata.RemoveStaleThumbnail();
         foreach (var frame in frames)
@@ -42,7 +42,7 @@ public abstract partial class Image
         frames ??= GetAllFrames();
         var format = KernelPixelFormat;
         var rowDoubles = BilateralFilterer.GetRowDoubles(_size.Width, PixelFormats.GetComponentCount(format));
-        using var copy = new WorkingFrameCopy(format, _size, edgeMode, RowBands.GetWorkerCount(_size, _configuration.MaxDegreeOfParallelism), transfer: 0, rowDoubles, IgnoresKernelAlpha);
+        using var copy = new WorkingFrameCopy(format, _size, edgeMode, RowBands.GetWorkerCount(_size, _configuration.EffectiveMaxDegreeOfParallelism), transfer: 0, rowDoubles, IgnoresKernelAlpha);
         copy.Prepare(Owner);
         _metadata.RemoveStaleThumbnail();
         foreach (var frame in frames)

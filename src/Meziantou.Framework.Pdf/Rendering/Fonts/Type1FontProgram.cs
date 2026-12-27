@@ -19,6 +19,7 @@ internal sealed class Type1FontProgram
     private const string TokenDelimiters = WhiteSpace + "/[]{}()<>%";
 
     private readonly Dictionary<string, byte[]> _charstrings = new(StringComparer.Ordinal);
+    private readonly List<string> _glyphNames = [];
     private readonly List<byte[]> _subroutines = [];
 
     private Type1FontProgram()
@@ -29,6 +30,12 @@ internal sealed class Type1FontProgram
 
     /// <summary>Gets the built-in encoding: the glyph name of each code, or <see langword="null"/> for the standard encoding.</summary>
     public string?[]? BuiltinEncoding { get; private set; }
+
+    /// <summary>
+    /// Gets the names of the glyphs in the order of the program, <c>.notdef</c> first: the CIDs of a composite font whose
+    /// program is a Type 1 font are the indexes of its glyphs, as other readers number them.
+    /// </summary>
+    public IReadOnlyList<string> GlyphNames => _glyphNames;
 
     public bool HasGlyph(string name) => _charstrings.ContainsKey(name);
 
@@ -324,7 +331,17 @@ internal sealed class Type1FontProgram
                 if (!TryReadInteger(data, ref position, out var length) || !TryReadBinary(data, ref position, length, out var binary))
                     continue;
 
-                _charstrings.TryAdd(name, DecryptCharstring(binary, lenIV));
+                if (_charstrings.TryAdd(name, DecryptCharstring(binary, lenIV)))
+                {
+                    _glyphNames.Add(name);
+                }
+            }
+
+            // The other readers exchange .notdef with the first glyph
+            var notdef = _glyphNames.IndexOf(".notdef");
+            if (notdef > 0)
+            {
+                (_glyphNames[0], _glyphNames[notdef]) = (_glyphNames[notdef], _glyphNames[0]);
             }
         }
     }

@@ -15,7 +15,7 @@ public abstract partial class Image
         Owner.EnsureCanModify("apply a row operation");
         cancellationToken.ThrowIfCancellationRequested();
         var format = PixelFormat;
-        var workers = RowBands.GetWorkerCount(_size, _configuration.MaxDegreeOfParallelism);
+        var workers = RowBands.GetWorkerCount(_size, _configuration.EffectiveMaxDegreeOfParallelism);
         using var scratch = RentWorkingRows(working, workers);
         _metadata.RemoveStaleThumbnail();
         foreach (var frame in GetAllFrames())
@@ -56,7 +56,7 @@ public abstract partial class Image
         Owner.EnsureCanModify("apply a neighborhood operation");
         cancellationToken.ThrowIfCancellationRequested();
         var format = PixelFormat;
-        var workers = RowBands.GetWorkerCount(_size, _configuration.MaxDegreeOfParallelism);
+        var workers = RowBands.GetWorkerCount(_size, _configuration.EffectiveMaxDegreeOfParallelism);
         var source = Owner.Allocate(_size.Width, _size.Height, PixelFormats.GetBytesPerPixel(working), options: null, AllocationKind.Temporary);
         try
         {

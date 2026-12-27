@@ -9,16 +9,27 @@ namespace Meziantou.Framework.WebPlatform.Media.Containers.Demuxing;
 /// </summary>
 internal sealed class Mp4Demuxer : MediaDemuxer
 {
+    /// <summary>The number of samples of the same size indexed whatever the length of the content received.</summary>
+    private const int MinIndexedSamples = 4096;
+
     private readonly Dictionary<uint, TrackState> _states = [];
     private long _position;
     private uint _movieTimescale = 1000;
     private bool _hasMovie;
+
+    // The tracks whose samples are not all indexed yet, and the content that the movie fragment at the position needs
+    private readonly List<PendingSamples> _pendingSamples = [];
+    private ulong _neededLength;
 
     public override string Container => "mp4";
 
     protected override void Parse()
     {
         var data = Content.Span;
+        IndexPendingSamples(data);
+        if (!IsContentComplete && (ulong)data.Length < _neededLength)
+            return;
+
         while (_position <= data.Length - 8)
         {
             var header = ReadBoxHeader(data, _position, data.Length);
@@ -63,8 +74,16 @@ internal sealed class Mp4Demuxer : MediaDemuxer
                 case "moof":
                     if (_hasMovie)
                     {
-                        if (!IsContentComplete && !HasReceivedTrackRuns(content))
-                            return;
+                        if (!IsContentComplete)
+                        {
+                            // The samples of the fragment follow the ones of the movie
+                            if (_pendingSamples.Count > 0)
+                                return;
+
+                            _neededLength = GetTrackRunsLength(content);
+                            if ((ulong)data.Length < _neededLength)
+                                return;
+                        }
 
                         ParseMovieFragment(content, _position);
                     }
@@ -456,6 +475,37 @@ internal sealed class Mp4Demuxer : MediaDemuxer
         return objectType >= 0 ? (objectType, null) : null;
     }
 
+    /// <summary>Indexes the samples of the tracks whose samples have more bytes than the content received when they were last indexed.</summary>
+    private void IndexPendingSamples(ReadOnlySpan<byte> data)
+    {
+        if (_pendingSamples.Count == 0)
+            return;
+
+        var firstEntry = PacketCount;
+        for (var i = _pendingSamples.Count - 1; i >= 0; i--)
+        {
+            var pending = _pendingSamples[i];
+            var received = data.Length / pending.SampleSize;
+            if (received > pending.State.IndexedSamples)
+            {
+                IndexSamples(data.Slice(pending.TableOffset, pending.TableLength), pending.State);
+            }
+
+            // A resource that ends before the samples that its table describes has the packets of the samples it holds
+            if (IsContentComplete || pending.State.IndexedSamples == pending.SampleCount)
+            {
+                _pendingSamples.RemoveAt(i);
+            }
+        }
+
+        SortPacketsByOffset(firstEntry);
+    }
+
+    /// <summary>
+    /// Indexes the samples of a track from its tables. A few bytes can describe millions of samples of the same size: while
+    /// the resource is not complete, only about twice the samples that its content can hold are indexed, and the next ones when
+    /// more content is received (<see cref="IndexPendingSamples"/>), so that the memory follows the size of the resource.
+    /// </summary>
     private void IndexSamples(ReadOnlySpan<byte> sampleTable, TrackState state)
     {
         var sizes = FindChild(sampleTable, "stsz");
@@ -477,10 +527,27 @@ internal sealed class Mp4Demuxer : MediaDemuxer
 
         // The tables must describe the samples they claim before they are expanded: the sizes, or their bytes in the file
         var count = (int)sampleCount;
-        if (sizes.Length >= 12)
+        var constantSize = sizes.Length >= 12 ? BinaryPrimitives.ReadUInt32BigEndian(sizes[4..]) : 0;
+        if (constantSize != 0)
         {
-            var constantSize = BinaryPrimitives.ReadUInt32BigEndian(sizes[4..]);
-            if (constantSize == 0 ? 12 + (4L * count) > sizes.Length : IsContentComplete && (long)constantSize * count > Content.Length)
+            var isPending = state.IndexedSamples > 0;
+            if ((long)constantSize * count > Content.Length)
+            {
+                if (IsContentComplete && !isPending)
+                    throw new InvalidDataException("The sample sizes are truncated");
+
+                var received = Content.Length / constantSize;
+                count = (int)Math.Min(count, IsContentComplete ? Math.Max(received, state.IndexedSamples) : Math.Max(received * 2, MinIndexedSamples));
+            }
+
+            if (count < sampleCount && !isPending && Content.Span.Overlaps(sampleTable, out var tableOffset))
+            {
+                _pendingSamples.Add(new PendingSamples(state, tableOffset, sampleTable.Length, constantSize, (int)sampleCount));
+            }
+        }
+        else if (sizes.Length >= 12)
+        {
+            if (12 + (4L * count) > sizes.Length)
                 throw new InvalidDataException("The sample sizes are truncated");
         }
         else if (compactSizes.Length < 12 || 12 + (((long)count * compactSizes[7]) + 7) / 8 > compactSizes.Length)
@@ -488,11 +555,10 @@ internal sealed class Mp4Demuxer : MediaDemuxer
             throw new InvalidDataException("The sample sizes are truncated");
         }
 
-        ChargeSamples(count);
+        ChargeSamples(count - state.IndexedSamples);
         var sampleSizes = new int[count];
         if (sizes.Length >= 12)
         {
-            var constantSize = BinaryPrimitives.ReadUInt32BigEndian(sizes[4..]);
             for (var i = 0; i < count; i++)
             {
                 var size = constantSize != 0 ? constantSize : (12 + (4 * i) + 4 <= sizes.Length ? BinaryPrimitives.ReadUInt32BigEndian(sizes[(12 + (4 * i))..]) : throw new InvalidDataException("The sample sizes are truncated"));
@@ -571,11 +637,16 @@ internal sealed class Mp4Demuxer : MediaDemuxer
         long decodeTime = 0;
         for (var i = 0; i < count; i++)
         {
-            var presentation = decodeTime + (compositions?[i] ?? 0) - state.MediaTime;
-            AddPacket(state.Id, sampleOffsets[i], sampleSizes[i], ToMicroseconds(presentation, state.Timescale) + state.EmptyDuration, ToMicroseconds(durations[i], state.Timescale), sync is null || sync.Contains((uint)(i + 1)));
+            if (i >= state.IndexedSamples)
+            {
+                var presentation = decodeTime + (compositions?[i] ?? 0) - state.MediaTime;
+                AddPacket(state.Id, sampleOffsets[i], sampleSizes[i], ToMicroseconds(presentation, state.Timescale) + state.EmptyDuration, ToMicroseconds(durations[i], state.Timescale), sync is null || sync.Contains((uint)(i + 1)));
+            }
+
             decodeTime += durations[i];
         }
 
+        state.IndexedSamples = count;
         state.NextDecodeTime = decodeTime;
     }
 
@@ -679,11 +750,12 @@ internal sealed class Mp4Demuxer : MediaDemuxer
     }
 
     /// <summary>
-    /// Returns whether the bytes received so far are at least the ones of the samples of each track run without sizes: a few
-    /// bytes can describe millions of samples of the default size, which are only indexed once the resource has the size they claim.
+    /// Returns the length of the content that the samples of the track runs without sizes need: a few bytes can describe
+    /// millions of samples of the default size, which are only indexed once the resource has the size they claim.
     /// </summary>
-    private bool HasReceivedTrackRuns(ReadOnlySpan<byte> fragment)
+    private ulong GetTrackRunsLength(ReadOnlySpan<byte> fragment)
     {
+        ulong result = 0;
         foreach (var child in ReadChildren(fragment))
         {
             if (child.Type != "traf")
@@ -702,16 +774,18 @@ internal sealed class Mp4Demuxer : MediaDemuxer
 
                 var run = trackFragment.Slice(box.Offset, box.Length);
                 var hasSizes = (BinaryPrimitives.ReadUInt32BigEndian(run) & 0x200) != 0;
-                if (!hasSizes && ExceedsContent(BinaryPrimitives.ReadUInt32BigEndian(run[4..]), defaultSize))
-                    return false;
+                if (!hasSizes)
+                {
+                    result = Math.Max(result, GetSamplesLength(BinaryPrimitives.ReadUInt32BigEndian(run[4..]), defaultSize));
+                }
             }
         }
 
-        return true;
+        return result;
     }
 
-    /// <summary>Whether samples of the same size (counted as 1 byte at least) have more bytes than the content.</summary>
-    private bool ExceedsContent(uint count, uint size) => count * (ulong)Math.Max(size, 1) > (ulong)Content.Length;
+    /// <summary>Returns the length of samples of the same size, counted as 1 byte at least.</summary>
+    private static ulong GetSamplesLength(uint count, uint size) => count * (ulong)Math.Max(size, 1);
 
     private long ParseTrackRun(ReadOnlySpan<byte> run, TrackState state, long baseOffset, ref long dataPosition, long decodeTime, uint defaultDuration, uint defaultSize, uint defaultFlags)
     {
@@ -750,7 +824,7 @@ internal sealed class Mp4Demuxer : MediaDemuxer
             throw new InvalidDataException("A track run has too many samples");
 
         // The samples of a run without sizes have the default size (at least 1 byte): the resource holds their data
-        if ((flags & 0x200) == 0 && ExceedsContent(count, defaultSize))
+        if ((flags & 0x200) == 0 && GetSamplesLength(count, defaultSize) > (ulong)Content.Length)
             throw new InvalidDataException("The samples of a track run are larger than the resource");
 
         ChargeSamples(count);
@@ -801,6 +875,9 @@ internal sealed class Mp4Demuxer : MediaDemuxer
 
     private static long ToMicroseconds(long value, uint timescale) => (long)Math.Round(value * 1_000_000.0 / timescale, MidpointRounding.AwayFromZero);
 
+    /// <summary>A track whose samples are not all indexed: its sample table is at <paramref name="TableOffset"/> in the content.</summary>
+    private sealed record PendingSamples(TrackState State, int TableOffset, int TableLength, uint SampleSize, int SampleCount);
+
     private sealed class TrackState(uint id, uint timescale)
     {
         public uint Id { get; } = id;
@@ -812,6 +889,9 @@ internal sealed class Mp4Demuxer : MediaDemuxer
 
         /// <summary>Gets or sets the duration of the empty edits before the media, in microseconds.</summary>
         public long EmptyDuration { get; set; }
+
+        /// <summary>Gets or sets the number of samples of the tables of the movie that are indexed.</summary>
+        public int IndexedSamples { get; set; }
 
         public long NextDecodeTime { get; set; }
 

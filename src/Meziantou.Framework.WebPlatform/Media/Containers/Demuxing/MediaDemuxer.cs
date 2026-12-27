@@ -45,7 +45,7 @@ internal enum MediaDemuxerReadStatus
 /// <summary>
 /// Reads the packets of the tracks of a media resource (MP4, WebM, Ogg, MP3, ADTS, FLAC, WAV) for the decoders of
 /// WebCodecs. The resource is downloaded progressively: <see cref="Update"/> gives the bytes received from the start of the
-/// resource, and the demuxer reads what it can. The demuxer indexes the packets in the order of the file; the read
+/// resource, and the demuxer reads what it can. The demuxer indexes the packets of each track in the order of the file; the read
 /// position moves on with <see cref="TryReadPacket"/> and <see cref="Seek"/>.
 /// </summary>
 /// <remarks>The demuxers read untrusted bytes: an invalid resource stops the demuxer (<see cref="Error"/>), never with an exception other than <see cref="InvalidDataException"/> inside the implementations.</remarks>
@@ -59,6 +59,7 @@ internal abstract class MediaDemuxer
 
     private readonly List<MediaDemuxedTrack> _tracks = [];
     private readonly List<Entry> _entries = [];
+    private readonly Dictionary<long, AvailablePackets> _availablePackets = [];
     private long _chargedSamples;
     private int _cursor;
 
@@ -205,10 +206,11 @@ internal abstract class MediaDemuxer
     /// </summary>
     internal long GetAvailableEnd(long trackId)
     {
-        long end = 0;
-        long? previousTimestamp = null;
-        foreach (var entry in _entries)
+        // The packets are read once: the bytes received later follow the ones of the previous calls
+        var (index, end, previousTimestamp) = _availablePackets.GetValueOrDefault(trackId);
+        for (; index < _entries.Count; index++)
         {
+            var entry = _entries[index];
             if (entry.TrackId != trackId)
                 continue;
 
@@ -221,6 +223,7 @@ internal abstract class MediaDemuxer
             previousTimestamp = entry.Timestamp;
         }
 
+        _availablePackets[trackId] = new AvailablePackets(index, end, previousTimestamp);
         return end;
     }
 
@@ -348,6 +351,10 @@ internal abstract class MediaDemuxer
         IsIndexComplete = true;
         HasTracks |= _tracks.Count > 0;
     }
+
+    /// <summary>The packets of a track whose bytes are received: the index of the first packet that is not read yet, the end of the packets and the timestamp of the last one.</summary>
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Auto)]
+    private readonly record struct AvailablePackets(int Index, long End, long? LastTimestamp);
 
     private readonly record struct Entry(long TrackId, long Offset, int Size, long Timestamp, long Duration, bool IsKey, ReadOnlyMemory<byte>? Data);
 }

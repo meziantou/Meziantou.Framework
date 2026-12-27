@@ -49,6 +49,8 @@ Notes:
 - The extension may contain dots (`Name.verified.g.cs`, `Name.actual.d.ts`): the `.verified.` and `.actual.` markers,
   not the last dot, separate the name from the extension.
 - `.actual` files are always written when a snapshot does not match.
+- The failure message shows a short unified diff of the text snapshots. Set `SnapshotSettings.ShowTextDiff` to `false`
+  when the snapshots contain data that must not be in the test log.
 - `.actual` files are deleted once they are no longer relevant: when the snapshot matches again, when the assertion no
   longer produces that snapshot, and after `Overwrite` or `OverwriteWithoutFailure` updated the verified file. A stale
   `.actual` file left by an earlier failed run can therefore never be approved over a correct snapshot.

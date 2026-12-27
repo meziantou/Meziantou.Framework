@@ -203,6 +203,119 @@ public static partial class TextDiffFuzzTargets
         }
     }
 
+    /// <summary>Formats an arbitrary unified diff, and checks the limits and the number of hidden changes.</summary>
+    [FuzzTarget("textdiff-unified-format")]
+    [FuzzSeedSource(nameof(GetFormatSeeds))]
+    [FuzzDictionary(nameof(PatchTokens))]
+    internal static void UnifiedFormat(byte flags, byte maxLines, byte maxLineLength, string patch)
+    {
+        IReadOnlyList<UnifiedDiffFile> files;
+        try
+        {
+            files = UnifiedDiff.Parse(patch);
+        }
+        catch (FormatException)
+        {
+            return;
+        }
+
+        const string Indentation = "\t> ";
+        const string Ellipsis = "…";
+        var options = new UnifiedDiffFormatOptions
+        {
+            Indentation = Indentation,
+            NewLine = "\n",
+            IncludeFileNames = (flags & 1) != 0,
+            EscapeControlCharacters = (flags & 2) != 0,
+            MaxLines = (flags & 4) != 0 ? maxLines : null,
+            MaxLineLength = (flags & 8) != 0 ? maxLineLength + 1 : null,
+        };
+        foreach (var file in files)
+        {
+            var text = UnifiedDiffFormatter.Format(file, new UnifiedDiffFormatOptions { NewLine = "\n" }).Text;
+            FuzzAssert.Equal(file.ToString(), text, "A diff formatted without limit is not the unified diff");
+
+            var result = UnifiedDiffFormatter.Format(file, options);
+            var lines = result.Text.Split('\n');
+            FuzzAssert.Equal("", lines[^1], "The text does not end with a new line");
+            lines = lines[..^1];
+            FuzzAssert.Equal(lines.Length, result.LineCount, "The number of lines is not the one of the text");
+            FuzzAssert.True(result.LineCount <= (options.MaxLines ?? int.MaxValue), "The text has too many lines");
+            FuzzAssert.True(lines.All(line => line.StartsWith(Indentation, StringComparison.Ordinal)), "A line is not indented");
+            if (options.EscapeControlCharacters)
+            {
+                FuzzAssert.False(result.Text.Any(c => c is not ('\t' or '\n') and (< ' ' or '\u007F')), "The text has a control character");
+            }
+
+            // Each line is compared with the one of the diff, up to the first line that is not written
+            var index = 0;
+            var hiddenChangeCount = 0;
+            if (lines.Length > 0 && options.IncludeFileNames)
+            {
+                FuzzAssert.True(lines[0].StartsWith(Indentation + "--- ", StringComparison.Ordinal) && lines[1].StartsWith(Indentation + "+++ ", StringComparison.Ordinal), "The file names are missing");
+                index = 2;
+            }
+
+            foreach (var hunk in file.Hunks)
+            {
+                if (index < lines.Length)
+                {
+                    FuzzAssert.Equal(Indentation + Escape(hunk.Header), lines[index++], "The header is not the one of the hunk");
+                    FuzzAssert.True(index < lines.Length || hunk.Lines.Count is 0, "A header is written without a line");
+                }
+
+                foreach (var line in hunk.Lines)
+                {
+                    if (index >= lines.Length)
+                    {
+                        hiddenChangeCount += line.Operation is TextDiffOperation.Equal ? 0 : 1;
+                        continue;
+                    }
+
+                    var written = lines[index++][Indentation.Length..];
+                    var expected = Escape(line.ToString().TrimEnd('\n'));
+                    FuzzAssert.Equal(expected[0], written[0], "The prefix is not the one of the operation");
+                    if (options.MaxLineLength is { } maxLength && expected.Length - 1 > maxLength)
+                    {
+                        FuzzAssert.True(written.Length - 1 <= maxLength + 2, "A line is too long");
+                        FuzzAssert.True(expected.Contains(written[1..].TrimStart(Ellipsis[0]).TrimEnd(Ellipsis[0]), StringComparison.Ordinal), "The text of a cut line is not in the line");
+                    }
+                    else if (written != expected)
+                    {
+                        // The other line of the change is longer: only the start is hidden
+                        FuzzAssert.True(options.MaxLineLength is not null && written.StartsWith(expected[0] + Ellipsis, StringComparison.Ordinal) && expected.EndsWith(written[2..], StringComparison.Ordinal), "A line is changed");
+                    }
+
+                    if (!line.Text.EndsWith("\n", StringComparison.Ordinal))
+                    {
+                        FuzzAssert.True(index < lines.Length && lines[index++] == Indentation + "\\ No newline at end of file", "The marker is missing");
+                    }
+                }
+            }
+
+            FuzzAssert.Equal(lines.Length, index, "The text has unexpected lines");
+            FuzzAssert.Equal(hiddenChangeCount, result.HiddenChangeCount, "The number of hidden changes is not valid");
+        }
+
+        string Escape(string value) => options.EscapeControlCharacters
+            ? string.Concat(value.Select(c => c is not '\t' and < ' ' ? (char)('\u2400' + c) : c is '\u007F' ? '\u2421' : c))
+            : value;
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetFormatSeeds()
+    {
+        byte index = 0;
+        foreach (var (name, data) in GetPatchSeeds())
+        {
+            var end = Array.IndexOf(data, TextSeparator);
+            yield return (name, [index, (byte)(index % 12), (byte)(index % 7), .. end < 0 ? data : data[..end]]);
+            index++;
+        }
+
+        yield return FuzzSeed.FromText("long lines", [15, 20, 10], "--- a\n+++ b\n@@ -1,2 +1,2 @@ Heading\n-0123456789abcdefghijklmnopqrstuvwxyz\n+0123456789abcdefghijKlmnopqrstuvwxyz\u0001\n \U0001F600\U0001F600\U0001F600\U0001F600\U0001F600\U0001F600\n");
+        yield return FuzzSeed.FromText("marker", [4, 3, 0], "--- a\n+++ b\n@@ -1 +1 @@\n-a\n\\ No newline at end of file\n+a\n");
+    }
+
     /// <summary>Merges three texts and checks the regions, and that a merge with an unchanged side takes the other side.</summary>
     [FuzzTarget("textdiff-merge")]
     [FuzzSeedSource(nameof(GetMergeSeeds))]
@@ -260,6 +373,8 @@ public static partial class TextDiffFuzzTargets
             var expectedHunk = expected.Hunks[i];
             var actualHunk = actual.Hunks[i];
             FuzzAssert.Equal(expectedHunk.ToString(), actualHunk.ToString(), "A hunk does not round trip");
+            FuzzAssert.Equal(expectedHunk.Header, actualHunk.Header, "The header of a hunk does not round trip");
+            FuzzAssert.True(expectedHunk.ToString().StartsWith(expectedHunk.Header + "\n", StringComparison.Ordinal), "A written hunk does not start with its header");
             FuzzAssert.Equal(expectedHunk.OldStart, actualHunk.OldStart, "OldStart does not round trip");
             FuzzAssert.Equal(expectedHunk.NewStart, actualHunk.NewStart, "NewStart does not round trip");
             FuzzAssert.Equal(expectedHunk.SectionHeading, actualHunk.SectionHeading, "SectionHeading does not round trip");

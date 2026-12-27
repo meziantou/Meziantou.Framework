@@ -66,6 +66,7 @@ var hunk = file.Hunks[0];
 Assert.Equal(1, hunk.OldStart);
 Assert.Equal(2, hunk.OldLineCount);
 Assert.Equal("Greetings", hunk.SectionHeading);
+Assert.Equal("@@ -1,2 +1,2 @@ Greetings", hunk.Header);
 Assert.Equal([TextDiffOperation.Equal, TextDiffOperation.Delete, TextDiffOperation.Insert], hunk.Lines.Select(line => line.Operation));
 Assert.Equal(["Hello\n", "World\n", "There\n"], hunk.Lines.Select(line => line.Text));
 
@@ -77,5 +78,6 @@ Assert.Equal("Hello\nThere\n", file.Apply("Hello\nWorld\n"));
 - [UnifiedDiffFile.Apply](cref:Meziantou.Framework.UnifiedDiffFile.Apply) applies one file of a multi-file patch; [UnifiedDiff.Apply](cref:Meziantou.Framework.UnifiedDiff.Apply) throws an `ArgumentException` when the patch does not hold exactly one file.
 - [OldStart](cref:Meziantou.Framework.UnifiedDiffHunk.OldStart) and [NewStart](cref:Meziantou.Framework.UnifiedDiffHunk.NewStart) are 1-based. For an empty range, they give the line before it, as in the `@@` line.
 - Each [UnifiedDiffLine](cref:Meziantou.Framework.UnifiedDiffLine) has an [Operation](cref:Meziantou.Framework.UnifiedDiffLine.Operation) ([Equal](cref:Meziantou.Framework.TextDiffOperation.Equal) for context) and a [Text](cref:Meziantou.Framework.UnifiedDiffLine.Text) that ends with `\n`, unless it is marked `\ No newline at end of file`.
+- [Header](cref:Meziantou.Framework.UnifiedDiffHunk.Header) is the `@@` line of a hunk, with its section heading. Use it to display the hunks in your own format.
 - `ToString` writes a file or a hunk back in the unified format. A name that contains a control character, such as a tab or a line feed, or that would be read as a quoted name is written between quotes, so it is read back as it was.
 - A malformed hunk throws a `FormatException` that gives the line number: an invalid `@@` line, a line with an unknown prefix, fewer lines than the header gives, or a new line after the one marked `\ No newline at end of file`. A patch with CRLF line terminators is read: the `\r` belongs to the lines of the hunks, as in the files it patches.

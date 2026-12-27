@@ -5,6 +5,7 @@
 //   Meziantou.Framework.FullPath
 //   Meziantou.Framework.HumanReadableSerializer
 //   Meziantou.Framework.LLMContext
+//   Meziantou.Framework.TextDiff
 //   System.IO.Hashing
 #nullable enable
 
@@ -217,6 +218,7 @@ namespace Meziantou.Framework.SnapshotTesting
         public System.Collections.Generic.IEnumerable<Meziantou.Framework.SnapshotTesting.MergeTool>? MergeTools { get => throw null; set { } }
         public System.Collections.Generic.IList<Meziantou.Framework.SnapshotTesting.Scrubber> Scrubbers { get => throw null; }
         public Meziantou.Framework.SnapshotTesting.SnapshotSerializerCollection Serializers { get => throw null; }
+        public bool ShowTextDiff { get => throw null; set { } }
         public Meziantou.Framework.SnapshotTesting.SnapshotNamingStrategy SnapshotNamingStrategy { get => throw null; set { } }
         public Meziantou.Framework.SnapshotTesting.SnapshotPathStrategy SnapshotPathStrategy { get => throw null; set { } }
         public Meziantou.Framework.SnapshotTesting.SnapshotUpdateStrategy SnapshotUpdateStrategy { get => throw null; set { } }

@@ -189,6 +189,52 @@ public static partial class SnapshotTestingFuzzTargets
     }
 
     /// <summary>
+    /// The input is two texts: the diff of the failure message is within its limits, and gives the actual text when it is
+    /// applied to the verified one, unless a note or an ellipsis says that it is not complete.
+    /// </summary>
+    [FuzzTarget("snapshot-text-diff")]
+    [FuzzSeedSource(nameof(GetTextDiffSeeds))]
+    [FuzzDictionary(nameof(TextTokens))]
+    [FuzzDictionary(nameof(Separators))]
+    internal static void Diff(byte lineBudget, ReadOnlySpan<byte> data)
+    {
+        var expected = new SnapshotData("txt", FuzzReader.ReadUntil(ref data, Separator).ToArray());
+        var actual = new SnapshotData("txt", data.ToArray());
+        if (TextSnapshotComparer.Instance.Equals(expected, actual))
+            return;
+
+        const string Indentation = "    ";
+        var sb = new StringBuilder();
+        var remainingLines = (int)lineBudget;
+        TextSnapshotDiffFormatter.Append(sb, Indentation, expected, actual, ref remainingLines);
+
+        var output = sb.ToString().Replace(Environment.NewLine, "\n", StringComparison.Ordinal);
+        FuzzAssert.True(output.EndsWith("\n", StringComparison.Ordinal), "The diff does not end with a new line.");
+        var lines = output[..^1].Split('\n');
+        FuzzAssert.True(lines.All(line => line.StartsWith(Indentation, StringComparison.Ordinal)), "A line is not indented.");
+        FuzzAssert.True(lines.All(line => line.Length <= Indentation.Length + 1 + TextSnapshotDiffFormatter.MaxLineLength + 2), "A line is too long.");
+        FuzzAssert.True(lines.All(line => line.All(c => c is '\t' || (c >= ' ' && c is not '\u007F'))), "A line has a control character.");
+        FuzzAssert.True(output.EnumerateRunes().All(rune => rune != Rune.ReplacementChar) || Encoding.UTF8.GetString(expected.Data).Contains('\uFFFD', StringComparison.Ordinal) || Encoding.UTF8.GetString(actual.Data).Contains('\uFFFD', StringComparison.Ordinal), "A surrogate pair is split.");
+
+        lines = [.. lines.Select(line => line[Indentation.Length..])];
+        var diffLines = lines.Where(line => !line.StartsWith(TextSnapshotDiffFormatter.NotePrefix, StringComparison.Ordinal)).ToArray();
+        var lineCount = diffLines.Count(line => line[0] is not '\\');
+        FuzzAssert.True(lineCount <= Math.Min((int)lineBudget, TextSnapshotDiffFormatter.MaxLinesPerFile), "The diff has too many lines.");
+        FuzzAssert.True(remainingLines >= 0 && lineCount <= lineBudget - remainingLines, "The number of remaining lines is not valid.");
+
+        var (oldText, newText) = TextSnapshotDiffFormatter.GetTexts(expected, actual);
+
+        // The lines of context after the last change are dropped without a note when there is no room for them
+        var isExact = lineCount < Math.Min((int)lineBudget, TextSnapshotDiffFormatter.MaxLinesPerFile) && !lines.Any(line => line.StartsWith(TextSnapshotDiffFormatter.NotePrefix + "the ", StringComparison.Ordinal)) && !HasReplacedText(oldText) && !HasReplacedText(newText);
+        if (isExact)
+        {
+            FuzzAssert.Equal(newText, UnifiedDiff.Apply(oldText, "--- a\n+++ b\n" + string.Join('\n', diffLines) + "\n"), "The diff does not give the actual text.");
+        }
+
+        static bool HasReplacedText(string text) => text.Split('\n').Any(line => line.Length >= TextSnapshotDiffFormatter.MaxLineLength || line.Any(c => c is not '\t' and (< ' ' or '\u007F')));
+    }
+
+    /// <summary>
     /// The input is a text to search, a text to scrub: the scrubbers give the result of a reference that creates a string per
     /// line, and return the same instance when they match nothing.
     /// </summary>
@@ -473,6 +519,25 @@ public static partial class SnapshotTestingFuzzTargets
         yield return ("last-line-ending", Join([], "a\n", "a"));
         yield return ("not-utf8", Join([], "a\ud800\nb", "a\udc00\nb"));
         yield return ("empty", []);
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetTextDiffSeeds()
+    {
+        yield return ("changed-line", Join([50], "Id: 1\nName: John\nRole: Admin", "Id: 1\nName: Jane\nRole: Admin"));
+        yield return ("line-endings", Join([50], "\uFEFFa\r\nb\rc", "a\nB\nc"));
+        yield return ("added-line", Join([50], "a", "a\nb"));
+        yield return ("last-line-ending", Join([50], "a", "a\n"));
+        yield return ("empty", Join([50], "", "a"));
+        yield return ("trailing-whitespace", Join([50], "a\nb\n", "a\nb \n"));
+        yield return ("control-characters", Join([50], "a\tb", "a\t\0\u001B\u007F"));
+        yield return ("two-hunks", Join([50], "1\n2\n3\n4\n5\n6\n7\n8\n9", "0\n2\n3\n4\n5\n6\n7\n8\n0"));
+        yield return ("small-budget", Join([3], "1\n2\n3\n4\n5\n6\n7\n8\n9", "0\n2\n3\n4\n5\n6\n7\n8\n0"));
+        yield return ("budget-without-last-context", Join([4], "\uFEFFa\r\nb\rc", "a\nB\nc"));
+        yield return ("no-budget", Join([0], "a", "b"));
+        yield return ("truncated", Join([255], string.Concat(Enumerable.Repeat("a\n", 100)), "b"));
+        yield return ("long-line", Join([50], new string('a', 300) + "1" + new string('b', 300), new string('a', 300) + "2" + new string('b', 300)));
+        yield return ("long-line-surrogates", Join([50], string.Concat(Enumerable.Repeat("\ud83d\ude00", 200)) + "1", string.Concat(Enumerable.Repeat("\ud83d\ude00", 200)) + "2"));
+        yield return ("not-utf8", [50, (byte)'a', 0x80, Separator, (byte)'a', 0x81]);
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetScrubberSeeds()

@@ -238,6 +238,34 @@ Assert.Equal("zero\none\n2\nthree\n", patched);
 
 `UnifiedDiff.Parse` reads every file of a patch, such as the output of `git diff`.
 
+`UnifiedDiffFormatter` writes a diff for a reader, such as in a log or an error message, with limits on its size:
+
+<!-- ref:../../tests/Meziantou.Framework.TextDiff.Tests/TextDiffTests.cs;region=TextDiff_FormatUnifiedDiff;format=md-fenced-code-block;dedent=true -->
+```csharp
+var diff = UnifiedDiff.Create("a\nb\nc\n", "A\nb\nC\nd\n");
+
+var result = UnifiedDiffFormatter.Format(diff, new UnifiedDiffFormatOptions
+{
+    Indentation = "  ",
+    NewLine = "\n",
+    IncludeFileNames = false,
+    MaxLines = 5,
+    MaxLineLength = 200,
+    EscapeControlCharacters = true,
+});
+
+Assert.Equal(
+    "  @@ -1,3 +1,4 @@\n" +
+    "  -a\n" +
+    "  +A\n" +
+    "   b\n" +
+    "  -c\n",
+    result.Text);
+Assert.Equal(5, result.LineCount);
+Assert.Equal(2, result.HiddenChangeCount); // "+C" and "+d"
+```
+<!-- endref -->
+
 ## Merge two versions of a text
 
 <!-- ref:../../tests/Meziantou.Framework.TextDiff.Tests/TextDiffTests.cs;region=TextMerge_Merge;format=md-fenced-code-block;dedent=true -->

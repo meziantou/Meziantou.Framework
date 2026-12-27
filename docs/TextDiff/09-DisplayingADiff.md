@@ -45,6 +45,52 @@ Assert.Equal(
 
 The result is a [UnifiedDiffFile](cref:Meziantou.Framework.UnifiedDiffFile): its hunks give the line numbers and the lines, and it applies to the old text. See [Patches](10-Patches.md).
 
+## Show a diff in a log or a message
+
+A diff can be too long for a log, and an invisible character can make it hard to read. [UnifiedDiffFormatter.Format](cref:Meziantou.Framework.UnifiedDiffFormatter.Format) writes a unified diff with limits, and tells what it does not show:
+
+<!-- ref:../../tests/Meziantou.Framework.TextDiff.Tests/TextDiffTests.cs;region=TextDiff_FormatUnifiedDiff;format=md-fenced-code-block;dedent=true -->
+```csharp
+var diff = UnifiedDiff.Create("a\nb\nc\n", "A\nb\nC\nd\n");
+
+var result = UnifiedDiffFormatter.Format(diff, new UnifiedDiffFormatOptions
+{
+    Indentation = "  ",
+    NewLine = "\n",
+    IncludeFileNames = false,
+    MaxLines = 5,
+    MaxLineLength = 200,
+    EscapeControlCharacters = true,
+});
+
+Assert.Equal(
+    "  @@ -1,3 +1,4 @@\n" +
+    "  -a\n" +
+    "  +A\n" +
+    "   b\n" +
+    "  -c\n",
+    result.Text);
+Assert.Equal(5, result.LineCount);
+Assert.Equal(2, result.HiddenChangeCount); // "+C" and "+d"
+```
+<!-- endref -->
+
+| Option | Default | Description |
+| --- | --- | --- |
+| [Indentation](cref:Meziantou.Framework.UnifiedDiffFormatOptions.Indentation) | Empty | The text at the start of each line |
+| [NewLine](cref:Meziantou.Framework.UnifiedDiffFormatOptions.NewLine) | `Environment.NewLine` | The text at the end of each line |
+| [IncludeFileNames](cref:Meziantou.Framework.UnifiedDiffFormatOptions.IncludeFileNames) | `true` | Writes the `---` and `+++` lines |
+| [MaxLines](cref:Meziantou.Framework.UnifiedDiffFormatOptions.MaxLines) | `null`: no limit | The maximum number of lines, headers included |
+| [MaxLineLength](cref:Meziantou.Framework.UnifiedDiffFormatOptions.MaxLineLength) | `null`: no limit | The maximum length of a line. `…` replaces the text that is not shown, and a changed line is cut shortly before its first difference |
+| [EscapeControlCharacters](cref:Meziantou.Framework.UnifiedDiffFormatOptions.EscapeControlCharacters) | `false` | Replaces the control characters, except the tab, with their visible pictures, such as `␀` |
+
+- [HiddenChangeCount](cref:Meziantou.Framework.UnifiedDiffFormatResult.HiddenChangeCount) is the number of changed lines that [MaxLines](cref:Meziantou.Framework.UnifiedDiffFormatOptions.MaxLines) removes. It is 0 when only lines of context are missing.
+- [HasTrailingWhitespaceOnlyChanges](cref:Meziantou.Framework.UnifiedDiffFormatResult.HasTrailingWhitespaceOnlyChanges) tells that two of the lines only differ by the white space at their end, so that you can add a note.
+- [LineCount](cref:Meziantou.Framework.UnifiedDiffFormatResult.LineCount) is the number of lines of the text. Use it to share a number of lines between several diffs.
+- To change the number of unchanged lines around each change, set [ContextLines](cref:Meziantou.Framework.UnifiedDiffOptions.ContextLines) when you create the diff.
+
+The text is for a reader: with these options, it may not apply as a patch. To write a patch, use `ToString`.
+
 ## Highlight the changed words
 
 A [hierarchical diff](06-HierarchicalDiffs.md) finds the changed lines, then the changed words inside them. This method writes the diff as HTML, with the deleted words in `<del>` elements and the inserted words in `<ins>` elements:

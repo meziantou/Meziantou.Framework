@@ -69,6 +69,7 @@ internal sealed class RasterizedItems : IEquatable<RasterizedItems>
                 hashCode.Add(layer.Opacity);
                 hashCode.Add(layer.BlendMode);
                 hashCode.Add(layer.Filters?.Length ?? 0);
+                hashCode.Add(layer.BackdropFilters?.Length ?? 0);
                 break;
 
             default:
@@ -93,7 +94,8 @@ internal sealed class RasterizedItems : IEquatable<RasterizedItems>
         {
             (DrawPathItem a, DrawPathItem b) => a.Paint == b.Paint && AreEqual(a.Path, b.Path),
             (ClipPathItem a, ClipPathItem b) => a.AntiAlias == b.AntiAlias && AreEqual(a.Path, b.Path),
-            (SaveLayerItem a, SaveLayerItem b) => a.Opacity.Equals(b.Opacity) && a.BlendMode == b.BlendMode && AreEqual(a.Filters, b.Filters),
+            (SaveLayerItem a, SaveLayerItem b) => AreEqual(a.Filters, b.Filters) && AreEqual(a.BackdropFilters, b.BackdropFilters)
+                && a with { Filters = null, BackdropFilters = null } == b with { Filters = null, BackdropFilters = null },
             _ => x == y,
         };
 

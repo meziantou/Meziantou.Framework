@@ -439,6 +439,19 @@ public sealed class PdfPrintTests : IDisposable
     }
 
     [Fact]
+    public void PrintToPdf_LayersWithOtherBackdrops_HaveTheirOwnImages()
+    {
+        // The two pages rasterize the same items at the same place, except the filter of the backdrop of a layer
+        var context = _pages.Load(PageStyle + CreatePage("invert(1)", "auto") + CreatePage("invert(0)", "page"));
+        var pdf = Reopen(context.PrintToPdf());
+        Assert.Equal(2, pdf.Pages.Count);
+        AssertRendersAsTheRasterizer(context, pdf);
+
+        static string CreatePage(string backdropFilter, string breakBefore)
+            => $"<div style='break-before: {breakBefore}; width: 60px; height: 60px; background: #fc0; filter: brightness(0.9)'><div style='width: 40px; height: 40px; backdrop-filter: {backdropFilter}'></div></div>";
+    }
+
+    [Fact]
     public void PrintToPdf_Canceled_Stops()
     {
         var context = _pages.Load(PageStyle + "<p>a</p>");

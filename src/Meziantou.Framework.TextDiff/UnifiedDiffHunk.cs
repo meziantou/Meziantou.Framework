@@ -40,10 +40,24 @@ public sealed class UnifiedDiffHunk
     /// </summary>
     public string? SectionHeading { get; }
 
+    /// <summary>
+    /// Gets the first line of the hunk in the unified format, without line terminator: the line numbers between <c>@@</c>,
+    /// followed by the <see cref="SectionHeading"/> if any, such as <c>@@ -1,3 +1,4 @@ Heading</c>.
+    /// </summary>
+    public string Header
+    {
+        get
+        {
+            var builder = new StringBuilder();
+            AppendHeaderTo(builder);
+            return builder.ToString();
+        }
+    }
+
     /// <summary>Gets the lines of the hunk, in order.</summary>
     public IReadOnlyList<UnifiedDiffLine> Lines { get; }
 
-    /// <summary>Returns the hunk in the unified format: its <c>@@</c> line followed by its lines.</summary>
+    /// <summary>Returns the hunk in the unified format: its <see cref="Header"/> followed by its lines.</summary>
     public override string ToString()
     {
         var builder = new StringBuilder();
@@ -53,16 +67,7 @@ public sealed class UnifiedDiffHunk
 
     internal void AppendTo(StringBuilder builder)
     {
-        builder.Append("@@ -");
-        AppendRange(builder, OldStart, OldLineCount);
-        builder.Append(" +");
-        AppendRange(builder, NewStart, NewLineCount);
-        builder.Append(" @@");
-        if (!string.IsNullOrEmpty(SectionHeading))
-        {
-            builder.Append(' ').Append(SectionHeading);
-        }
-
+        AppendHeaderTo(builder);
         builder.Append('\n');
         foreach (var line in Lines)
         {
@@ -71,6 +76,19 @@ public sealed class UnifiedDiffHunk
             {
                 builder.Append('\n').Append(UnifiedDiff.NoNewLineMarker).Append('\n');
             }
+        }
+    }
+
+    private void AppendHeaderTo(StringBuilder builder)
+    {
+        builder.Append("@@ -");
+        AppendRange(builder, OldStart, OldLineCount);
+        builder.Append(" +");
+        AppendRange(builder, NewStart, NewLineCount);
+        builder.Append(" @@");
+        if (!string.IsNullOrEmpty(SectionHeading))
+        {
+            builder.Append(' ').Append(SectionHeading);
         }
     }
 

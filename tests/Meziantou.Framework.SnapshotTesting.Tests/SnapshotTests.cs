@@ -1902,6 +1902,7 @@ public sealed partial class SnapshotTests
     [InlineData("a", "a\n", "@@ -1 +1 @@|-a|\\ No newline at end of file|+a")]
     [InlineData("a\nb\n", "a\nb \n", "@@ -1,2 +1,2 @@|  a|-b|+b |Note: some lines only differ by trailing whitespace, which is not visible above.")]
     [InlineData("a\tb", "a\t\0\u001B\u007F", "@@ -1 +1 @@|-a\tb|+a\t\u2400\u241B\u2421")]
+    [InlineData("a\u0085b\u2029c", "a\u2028b\u2029c", "@@ -1 +1 @@|-a\u0085b\u2029c|+a\u2028b\u2029c")]
     [InlineData("1\n2\n3\n4\n5\n6\n7\n8\n9", "0\n2\n3\n4\n5\n6\n7\n8\n0", "@@ -1,4 +1,4 @@|-1|+0|  2|  3|  4|@@ -6,4 +6,4 @@|  6|  7|  8|-9|+0")]
     public void Validate_ShowsTheDiffOfAChangedTextSnapshot(string verified, string actual, string expectedDiff)
     {
@@ -1996,13 +1997,13 @@ public sealed partial class SnapshotTests
     public void Validate_TextDiff_IsNotShown_WhenDisabled()
     {
         using var directory = TemporaryDirectory.Create();
-        File.WriteAllText(directory.GetFullPath("snapshot.verified.txt"), "old");
-        var settings = CreateDeterministicSnapshotSettings(directory, "new") with { ShowTextDiff = false };
+        File.WriteAllText(directory.GetFullPath("snapshot.verified.txt"), "verified-content");
+        var settings = CreateDeterministicSnapshotSettings(directory, "actual-content") with { ShowTextDiff = false };
 
         var exception = Assert.Throws<SnapshotAssertionException>(() => Snapshot.Validate("sample", settings));
 
         Assert.DoesNotContain("@@", exception.Message);
-        Assert.DoesNotContain("old", exception.Message);
+        Assert.DoesNotContain("verified-content", exception.Message);
         Assert.False(settings.Clone().ShowTextDiff);
     }
 
@@ -2033,7 +2034,7 @@ public sealed partial class SnapshotTests
 
         var exception = Assert.Throws<SnapshotAssertionException>(() => Snapshot.Validate("sample", CreateDeterministicSnapshotSettings(directory, actual)));
 
-        var lines = exception.Message.ReplaceLineEndings("\n").Split('\n');
+        var lines = exception.Message.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
         var start = Array.FindIndex(lines, line => line.StartsWith("    Actual: ", StringComparison.Ordinal)) + 1;
         var end = Array.IndexOf(lines, "", start);
         return [.. lines[start..end].Select(line =>

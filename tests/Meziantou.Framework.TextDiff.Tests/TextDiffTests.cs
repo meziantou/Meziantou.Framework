@@ -524,6 +524,7 @@ public sealed class TextDiffTests
         Assert.Equal(1, hunk.OldStart);
         Assert.Equal(2, hunk.OldLineCount);
         Assert.Equal("Greetings", hunk.SectionHeading);
+        Assert.Equal("@@ -1,2 +1,2 @@ Greetings", hunk.Header);
         Assert.Equal([TextDiffOperation.Equal, TextDiffOperation.Delete, TextDiffOperation.Insert], hunk.Lines.Select(line => line.Operation));
         Assert.Equal(["Hello\n", "World\n", "There\n"], hunk.Lines.Select(line => line.Text));
 
@@ -532,6 +533,19 @@ public sealed class TextDiffTests
 
         Assert.HasCount(1, files);
         Assert.Equal(patch[patch.IndexOf("---", StringComparison.Ordinal)..], file.ToString());
+    }
+
+    [Theory]
+    [InlineData("a\n", "b\n", "@@ -1 +1 @@")]
+    [InlineData("", "a\nb\n", "@@ -0,0 +1,2 @@")]
+    [InlineData("a\nb\n", "", "@@ -1,2 +0,0 @@")]
+    [InlineData("a\nb", "a\nc", "@@ -1,2 +1,2 @@")]
+    public void UnifiedDiff_HunkHeader(string oldText, string newText, string expected)
+    {
+        var hunk = Assert.Single(UnifiedDiff.Create(oldText, newText).Hunks);
+
+        Assert.Equal(expected, hunk.Header);
+        Assert.StartsWith(expected + "\n", hunk.ToString());
     }
 
     [Fact]

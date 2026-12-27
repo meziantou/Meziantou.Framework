@@ -69,7 +69,7 @@ internal static class TextSnapshotDiffFormatter
             var isVisible = lineCount + 1 < availableLines;
             if (isVisible)
             {
-                sb.Append(indentation).AppendLine(CultureInfo.InvariantCulture, $"@@ -{FormatRange(hunk.OldStart, hunk.OldLineCount)} +{FormatRange(hunk.NewStart, hunk.NewLineCount)} @@");
+                sb.Append(indentation).AppendLine(hunk.Header);
                 lineCount++;
             }
 
@@ -157,6 +157,8 @@ internal static class TextSnapshotDiffFormatter
             data = data[3..];
         }
 
+        // Not ReplaceLineEndings: it also replaces the form feed, U+0085, U+2028 and U+2029, which are differences for
+        // TextSnapshotComparer
         return Encoding.UTF8.GetString(data).Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
     }
 
@@ -238,12 +240,6 @@ internal static class TextSnapshotDiffFormatter
     {
         var trimmedDeletedLines = deletedLines.Select(static line => line.TrimEnd()).ToHashSet(StringComparer.Ordinal);
         return insertedLines.Any(line => !deletedLines.Contains(line) && trimmedDeletedLines.Contains(line.TrimEnd()));
-    }
-
-    // A count of 1 is omitted, as diff -u does
-    private static string FormatRange(int start, int count)
-    {
-        return count is 1 ? start.ToString(CultureInfo.InvariantCulture) : string.Create(CultureInfo.InvariantCulture, $"{start},{count}");
     }
 
     private static void AppendNote(StringBuilder sb, string indentation, string note)

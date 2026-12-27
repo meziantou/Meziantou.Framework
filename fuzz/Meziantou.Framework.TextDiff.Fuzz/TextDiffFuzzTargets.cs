@@ -260,6 +260,8 @@ public static partial class TextDiffFuzzTargets
             var expectedHunk = expected.Hunks[i];
             var actualHunk = actual.Hunks[i];
             FuzzAssert.Equal(expectedHunk.ToString(), actualHunk.ToString(), "A hunk does not round trip");
+            FuzzAssert.Equal(expectedHunk.Header, actualHunk.Header, "The header of a hunk does not round trip");
+            FuzzAssert.True(expectedHunk.ToString().StartsWith(expectedHunk.Header + "\n", StringComparison.Ordinal), "A written hunk does not start with its header");
             FuzzAssert.Equal(expectedHunk.OldStart, actualHunk.OldStart, "OldStart does not round trip");
             FuzzAssert.Equal(expectedHunk.NewStart, actualHunk.NewStart, "NewStart does not round trip");
             FuzzAssert.Equal(expectedHunk.SectionHeading, actualHunk.SectionHeading, "SectionHeading does not round trip");

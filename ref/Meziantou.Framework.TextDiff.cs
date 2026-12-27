@@ -174,6 +174,7 @@ namespace Meziantou.Framework
 
     public sealed class UnifiedDiffHunk
     {
+        public string Header { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.UnifiedDiffLine> Lines { get => throw null; }
         public int NewLineCount { get => throw null; }
         public int NewStart { get => throw null; }

@@ -10,6 +10,7 @@
     <!-- The test data of the GeoParquet specification, https://github.com/opengeospatial/geoparquet (Apache 2.0, see LICENSE.txt) -->
     <None Update="TestData/**" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../Meziantou.Framework.Geo.Tests/CountingStream.cs" Link="CountingStream.cs" />
+    <Compile Include="../../common/ThreadCpuStopwatch.cs" Link="ThreadCpuStopwatch.cs" />
   </ItemGroup>
 
   <ItemGroup>

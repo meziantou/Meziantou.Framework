@@ -11,13 +11,15 @@ internal sealed class ShapefileRingIndex
     private const int NodeSize = 16;
 
     private readonly IReadOnlyList<ShapefileRing> _rings;
+    private readonly ShapefileRingBudget _budget;
 
     // From the leaves (a ring each) to the root. The nodes of a level are the children of the ones of the next level.
     private readonly List<Node[]> _levels = [];
 
-    public ShapefileRingIndex(IReadOnlyList<ShapefileRing> rings)
+    public ShapefileRingIndex(IReadOnlyList<ShapefileRing> rings, ShapefileRingBudget budget)
     {
         _rings = rings;
+        _budget = budget;
         if (rings.Count is 0)
             return;
 
@@ -47,6 +49,7 @@ internal sealed class ShapefileRingIndex
 
         void Visit(int level, int first)
         {
+            _budget.Charge();
             var nodes = _levels[level];
             for (var i = first; i < Math.Min(first + NodeSize, nodes.Length); i++)
             {
@@ -58,7 +61,7 @@ internal sealed class ShapefileRingIndex
                 {
                     Visit(level - 1, i * NodeSize);
                 }
-                else if (_rings[node.MinIndex].Contains(inner, containsSameRing))
+                else if (_rings[node.MinIndex].Contains(inner, containsSameRing, _budget))
                 {
                     result = node.MinIndex;
                 }

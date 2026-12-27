@@ -122,7 +122,7 @@ static partial class StringExtensions
 
     private static string RemoveDiacriticsCore(string str)
     {
-        var normalizedString = str.Normalize(NormalizationForm.FormD);
+        var normalizedString = LinearNormalization.Normalize(str, NormalizationForm.FormD);
         var stringBuilder = new StringBuilder(normalizedString.Length);
 
         // InvariantMode doesn't support string normalization, so the decomposed characters are replaced using a table
@@ -148,7 +148,7 @@ static partial class StringExtensions
             }
         }
 
-        return stringBuilder.ToString().Normalize(NormalizationForm.FormC);
+        return LinearNormalization.Normalize(stringBuilder.ToString(), NormalizationForm.FormC);
     }
 
     /// <summary>Removes the trailing occurrence of a specified string from the current string.</summary>

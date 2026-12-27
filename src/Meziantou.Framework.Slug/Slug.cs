@@ -274,7 +274,7 @@ public static class Slug
             return false;
 
         Span<char> buffer = stackalloc char[CharacterBufferLength];
-        var composedLetter = character.TryNormalize(buffer, out _, NormalizationForm.FormC) ? buffer[0] : character.ToString().Normalize(NormalizationForm.FormC)[0];
+        var composedLetter = character.TryNormalize(buffer, out _, NormalizationForm.FormC) ? buffer[0] : LinearNormalization.Normalize(character.ToString(), NormalizationForm.FormC)[0];
         return composedLetter != character[0];
     }
 
@@ -314,6 +314,7 @@ public static class Slug
             if (text.IsNormalized(NormalizationForm.FormD))
                 return text;
 
+            text = LinearNormalization.OrderLongMarkRuns(text);
             if (text.Length <= MaxPooledTextLength)
             {
                 // Asking for the exact length first would decompose the text twice
@@ -338,6 +339,10 @@ public static class Slug
             if (slug.IsNormalized(NormalizationForm.FormC))
                 return slug.ToString();
 
+            // The marks of a long run are only in the wrong order when a custom Replace changed them
+            if (slug.Length > StackBufferLength)
+                return Normalize(slug.ToString(), NormalizationForm.FormC);
+
             Span<char> buffer = stackalloc char[StackBufferLength];
             if (slug.TryNormalize(buffer, out var charsWritten, NormalizationForm.FormC))
                 return buffer[..charsWritten].ToString();
@@ -355,7 +360,7 @@ public static class Slug
     {
         try
         {
-            return text.Normalize(normalizationForm);
+            return LinearNormalization.Normalize(text, normalizationForm);
         }
         catch (ArgumentException)
         {
@@ -363,7 +368,7 @@ public static class Slug
             // caller produces by cutting a string in the middle of a surrogate pair - and the code points the
             // normalizer treats as ill-formed. Substituting them costs nothing on the well-formed path, which
             // never reaches this handler, and lets arbitrary user text through instead of throwing.
-            return ReplaceIllFormedCharacters(text).Normalize(normalizationForm);
+            return LinearNormalization.Normalize(ReplaceIllFormedCharacters(text), normalizationForm);
         }
     }
 
@@ -423,10 +428,10 @@ public static class Slug
     {
         // GetNormalizedLength is not usable here: it only returns an estimate when .NET uses NLS instead of ICU
         Span<char> buffer = stackalloc char[CharacterBufferLength];
-        if (character.TryNormalize(buffer, out var charsWritten, NormalizationForm.FormC))
+        if (character.Length <= CharacterBufferLength && character.TryNormalize(buffer, out var charsWritten, NormalizationForm.FormC))
             return charsWritten;
 
-        return character.ToString().Normalize(NormalizationForm.FormC).Length;
+        return LinearNormalization.Normalize(character.ToString(), NormalizationForm.FormC).Length;
     }
 
     /// <summary>Determines whether the rune is one of the Hangul jamo a syllable decomposes into.</summary>

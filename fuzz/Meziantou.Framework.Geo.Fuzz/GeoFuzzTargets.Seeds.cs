@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Text;
 using Meziantou.Framework.Fuzzing;
 
@@ -112,6 +113,66 @@ public static partial class GeoFuzzTargets
             yield return (name + "-zip", [3, .. length, .. shp, .. dbf]);
             yield return (name + "-nodbf", [0, .. length, .. shp]);
         }
+
+        // Two rings with enough positions to be searched by blocks, one with a hole, and a ring around both
+        List<(double X, double Y)[]> rings =
+        [
+            Circle(0, 0, 10, 80, isClockwise: true),
+            Circle(1, 1, 2, 20, isClockwise: false),
+            Circle(30, 0, 10, 40, isClockwise: true),
+            Circle(15, 0, 60, 100, isClockwise: true),
+        ];
+        var polygon = CreatePolygonShapefile(rings);
+        yield return ("rings-with-many-positions", [0, (byte)polygon.Length, (byte)(polygon.Length >> 8), .. polygon]);
+
+        static (double X, double Y)[] Circle(double x, double y, double radius, int count, bool isClockwise)
+        {
+            var positions = new (double X, double Y)[count + 1];
+            for (var i = 0; i < positions.Length; i++)
+            {
+                var angle = Math.Tau * (i % count) / count * (isClockwise ? -1 : 1);
+                positions[i] = (x + (radius * Math.Cos(angle)), y + (radius * Math.Sin(angle)));
+            }
+
+            return positions;
+        }
+    }
+
+    // A file of a single polygon record. The boxes, which the reader does not use, are empty.
+    private static byte[] CreatePolygonShapefile(List<(double X, double Y)[]> rings)
+    {
+        const int PolygonType = 5;
+        var positionCount = rings.Sum(ring => ring.Length);
+        var contentLength = 44 + (4 * rings.Count) + (16 * positionCount);
+        var file = new byte[100 + 8 + contentLength];
+        BinaryPrimitives.WriteInt32BigEndian(file, 9994);
+        BinaryPrimitives.WriteInt32BigEndian(file.AsSpan(24), file.Length / 2);
+        BinaryPrimitives.WriteInt32LittleEndian(file.AsSpan(28), 1000);
+        BinaryPrimitives.WriteInt32LittleEndian(file.AsSpan(32), PolygonType);
+        BinaryPrimitives.WriteInt32BigEndian(file.AsSpan(100), 1);
+        BinaryPrimitives.WriteInt32BigEndian(file.AsSpan(104), contentLength / 2);
+
+        var content = file.AsSpan(108);
+        BinaryPrimitives.WriteInt32LittleEndian(content, PolygonType);
+        BinaryPrimitives.WriteInt32LittleEndian(content[36..], rings.Count);
+        BinaryPrimitives.WriteInt32LittleEndian(content[40..], positionCount);
+        var partOffset = 44;
+        var positionOffset = 44 + (4 * rings.Count);
+        var start = 0;
+        foreach (var ring in rings)
+        {
+            BinaryPrimitives.WriteInt32LittleEndian(content[partOffset..], start);
+            partOffset += 4;
+            start += ring.Length;
+            foreach (var (x, y) in ring)
+            {
+                BinaryPrimitives.WriteDoubleLittleEndian(content[positionOffset..], x);
+                BinaryPrimitives.WriteDoubleLittleEndian(content[(positionOffset + 8)..], y);
+                positionOffset += 16;
+            }
+        }
+
+        return file;
     }
 
     private static IEnumerable<string[]> GetWktTable()

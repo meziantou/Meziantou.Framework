@@ -17,6 +17,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="../../common/LinearNormalization.cs" Link="Internals/LinearNormalization.cs" />
     <Compile Include="../../common/Win32/Windows.Win32.Foundation.BOOL.g.cs" LinkBase="Win32" />
     <Compile Include="../../common/Win32/Windows.Win32.Foundation.CHAR.g.cs" LinkBase="Win32" />
     <Compile Include="../../common/Win32/Windows.Win32.Foundation.HANDLE.g.cs" LinkBase="Win32" />

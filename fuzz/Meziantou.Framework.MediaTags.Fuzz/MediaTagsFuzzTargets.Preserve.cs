@@ -59,6 +59,22 @@ public static partial class MediaTagsFuzzTargets
         FuzzAssert.Equal(artist, string.Join('\n', artists.Select(comment => comment[(comment.IndexOf('=', StringComparison.Ordinal) + 1)..])), "The changed artist does not replace the others");
 
         CheckVorbisFallbackNames(comments, file, read.Value);
+        CheckVorbisCommentBlocks(comments);
+    }
+
+    /// <summary>Checks that the comments are kept when each one is in its own block.</summary>
+    private static void CheckVorbisCommentBlocks(List<string> comments)
+    {
+        // The names that only apply without a main one are read at the end of their block
+        comments = [.. comments.Where(comment => !IsFallback(comment))];
+        var file = BuildFlac(comments, commentsPerBlock: 1);
+        var tags = MediaFile.ReadTags(new MemoryStream(file, writable: false), MediaFormat.Flac).Value;
+        tags.Title = "Changed";
+
+        var output = new MemoryStream();
+        var write = MediaFile.WriteTags(new MemoryStream(file, writable: false), output, tags, MediaFormat.Flac);
+        FuzzAssert.True(write.IsSuccess, $"The tags of several blocks cannot be written: {write.ErrorMessage}");
+        FuzzAssert.Equal(DescribeVorbisComments(comments), DescribeVorbisComments(ReadFlacComments(output.ToArray())), "Changing the title changes the other comments of several blocks");
     }
 
     /// <summary>Checks that the main names win over TOTALTRACKS, TOTALDISCS and YEAR, and that changing the properties leaves none of them with an old value.</summary>
@@ -100,9 +116,9 @@ public static partial class MediaTagsFuzzTargets
 
             return null;
         }
-
-        static bool IsFallback(string comment) => comment[..comment.IndexOf('=', StringComparison.Ordinal)].ToUpperInvariant() is "TOTALTRACKS" or "TOTALDISCS" or "YEAR";
     }
+
+    private static bool IsFallback(string comment) => comment[..comment.IndexOf('=', StringComparison.Ordinal)].ToUpperInvariant() is "TOTALTRACKS" or "TOTALDISCS" or "YEAR";
 
     /// <summary><c>version, date, genre</c>: the content of the date and genre frames of an ID3v2.3 or ID3v2.4 tag, separated by a new line.</summary>
     [FuzzTarget("mediatags-id3v2-values")]
@@ -342,11 +358,22 @@ public static partial class MediaTagsFuzzTargets
         return string.Join('\n', lines);
     }
 
-    /// <summary>Builds a FLAC file without audio: its STREAMINFO block and a block of the given comments.</summary>
-    private static byte[] BuildFlac(List<string> comments)
+    /// <summary>Builds a FLAC file without audio: its STREAMINFO block and the blocks of the given comments, a single one by default.</summary>
+    private static byte[] BuildFlac(List<string> comments, int commentsPerBlock = int.MaxValue)
     {
-        var block = BuildCommentBlock(comments);
-        return [.. "fLaC"u8, 0, 0, 0, 34, .. new byte[34], 0x84, (byte)(block.Length >> 16), (byte)(block.Length >> 8), (byte)block.Length, .. block];
+        var file = new List<byte>([.. "fLaC"u8, 0, 0, 0, 34, .. new byte[34]]);
+        var start = 0;
+        do
+        {
+            var count = Math.Min(commentsPerBlock, comments.Count - start);
+            var block = BuildCommentBlock(comments.GetRange(start, count));
+            start += count;
+            file.AddRange([(byte)(start == comments.Count ? 0x84 : 0x04), (byte)(block.Length >> 16), (byte)(block.Length >> 8), (byte)block.Length]);
+            file.AddRange(block);
+        }
+        while (start < comments.Count);
+
+        return [.. file];
     }
 
     private static byte[] BuildCommentBlock(List<string> comments)

@@ -1410,6 +1410,9 @@ public sealed class YamlReader : YamlReaderWriterBase
                     _fromSource = false;
                 }
 
+                if (!ReferenceReader.TryChargeScalar(anchoredScalar))
+                    throw new YamlException(SourceName, Start, End, $"Reading the YAML alias '*{alias}' exceeds the maximum alias expansion. Set {nameof(YamlSerializerOptions)}.{nameof(YamlSerializerOptions.MaxAliasExpansionNodeCount)} to allow more.");
+
                 TokenType = YamlTokenType.Scalar;
                 _scalarValue = anchoredScalar.Value;
                 ScalarStyle = anchoredScalar.Style;

@@ -132,7 +132,7 @@ public static class Shapefile
     /// <param name="zip">The archive. It is left open.</param>
     /// <param name="options">The options, or <see langword="null"/> for the defaults.</param>
     /// <returns>The features, in a collection named after the <c>.shp</c> file, without its extension.</returns>
-    /// <exception cref="FormatException">The archive is not valid, has no <c>.shp</c> file or several ones, or a file is not valid.</exception>
+    /// <exception cref="FormatException">The archive is not valid, has no <c>.shp</c> file or several ones, a file is not valid, or the files are larger than <see cref="ShapefileReaderOptions.MaxDocumentLength"/>.</exception>
     /// <exception cref="NotSupportedException"><see cref="ShapefileReaderOptions.TransformToWgs84"/> is set and the projection of the <c>.prj</c> file is not supported.</exception>
     public static GeoFeatureCollection ReadZip(Stream zip, ShapefileReaderOptions? options = null)
     {
@@ -146,7 +146,7 @@ public static class Shapefile
     /// <param name="options">The options, or <see langword="null"/> for the defaults.</param>
     /// <returns>The features, in a collection named after the <c>.shp</c> file, without its extension.</returns>
     /// <exception cref="ArgumentException">The archive has no <c>.shp</c> file of this name.</exception>
-    /// <exception cref="FormatException">The archive is not valid, or a file is not valid.</exception>
+    /// <exception cref="FormatException">The archive is not valid, a file is not valid, or the files are larger than <see cref="ShapefileReaderOptions.MaxDocumentLength"/>.</exception>
     /// <exception cref="NotSupportedException"><see cref="ShapefileReaderOptions.TransformToWgs84"/> is set and the projection of the <c>.prj</c> file is not supported.</exception>
     public static GeoFeatureCollection ReadZip(Stream zip, string layerName, ShapefileReaderOptions? options = null)
     {
@@ -195,7 +195,7 @@ public static class Shapefile
     /// <param name="cancellationToken">The token to cancel the reading.</param>
     /// <returns>The features, as <see cref="ReadZip(Stream, ShapefileReaderOptions?)"/> reads them.</returns>
     /// <exception cref="ArgumentException">The archive has no <c>.shp</c> file named <paramref name="layerName"/>.</exception>
-    /// <exception cref="FormatException">The archive is not valid, has no <c>.shp</c> file, or several ones and no <paramref name="layerName"/>, or a file is not valid.</exception>
+    /// <exception cref="FormatException">The archive is not valid, has no <c>.shp</c> file, or several ones and no <paramref name="layerName"/>, a file is not valid, or the files are larger than <see cref="ShapefileReaderOptions.MaxDocumentLength"/>.</exception>
     /// <exception cref="NotSupportedException"><see cref="ShapefileReaderOptions.TransformToWgs84"/> is set and the projection of the <c>.prj</c> file is not supported.</exception>
     public static IAsyncEnumerable<GeoFeature> ReadZipFeaturesAsync(Stream zip, string? layerName = null, ShapefileReaderOptions? options = null, CancellationToken cancellationToken = default)
     {
@@ -493,7 +493,8 @@ public static class Shapefile
 
             // Outside of the try block: an unsupported projection is a NotSupportedException, not an invalid archive
             var sourceSystem = GetSourceSystem(projection, options);
-            features = ReadFeaturesCoreAsync(shp, dbf, codePage, sourceSystem, options, cancellationToken).GetAsyncEnumerator(cancellationToken);
+            var budget = CreateBudget(options);
+            features = ReadFeaturesCoreAsync(Limit(shp, budget), dbf is null ? null : Limit(dbf, budget), codePage, sourceSystem, options, cancellationToken).GetAsyncEnumerator(cancellationToken);
 
             while (true)
             {
@@ -562,7 +563,10 @@ public static class Shapefile
 
             using var shp = shpEntry.Open();
             using var dbf = dbfEntry?.Open();
-            features = ReadFeatures(shp, dbf, codePage, options);
+            var budget = CreateBudget(options);
+            using var limitedShp = Limit(shp, budget);
+            using var limitedDbf = dbf is null ? null : Limit(dbf, budget);
+            features = ReadFeatures(limitedShp, limitedDbf, codePage, options);
             features.Name = shpEntry.Name[..^4];
         }
         catch (InvalidDataException ex)
@@ -577,6 +581,15 @@ public static class Shapefile
         // Outside of the try block: an unsupported projection is a NotSupportedException, not an invalid archive
         return SetCoordinateSystem(features, projection, options);
     }
+
+    // The limit of the files of an archive, which share it, or null when they have none
+    private static LengthBudget? CreateBudget(ShapefileReaderOptions? options)
+    {
+        var maxLength = options is null ? ShapefileReaderOptions.DefaultMaxDocumentLength : options.MaxDocumentLength;
+        return maxLength is { } length ? new LengthBudget(length, $"The .shp and .dbf files of the archive have more than {length} bytes.") : null;
+    }
+
+    private static Stream Limit(Stream stream, LengthBudget? budget) => budget is null ? stream : new MaxLengthStream(stream, budget);
 
     private static (ZipArchiveEntry Shp, ZipArchiveEntry? Dbf, ZipArchiveEntry? Cpg, ZipArchiveEntry? Prj) FindEntries(ZipArchive archive, string? layerName)
     {

@@ -36,7 +36,8 @@ public static partial class GeoFuzzTargets
     /// <c>chunk</c>, then the input of the shapefile target: <see cref="Shapefile.ReadFeaturesAsync(Stream, Stream?, ShapefileReaderOptions?, CancellationToken)"/>
     /// and <see cref="Shapefile.ReadZipFeaturesAsync"/> return the features that <see cref="Shapefile.Read(Stream, Stream?, ShapefileReaderOptions?)"/>
     /// and <see cref="Shapefile.ReadZip(Stream, ShapefileReaderOptions?)"/> return, from streams whose reads return at most
-    /// <c>1 + chunk % 64</c> bytes, and fail when they fail.
+    /// <c>1 + chunk % 64</c> bytes, and fail when they fail. The files of an archive are read with a limit of their length,
+    /// and are not with a limit of a byte.
     /// </summary>
     [FuzzTarget("geo-shapefile-stream")]
     [FuzzSeedSource(nameof(GetShapefileStreamSeeds))]
@@ -62,6 +63,16 @@ public static partial class GeoFuzzTargets
             var zip = Zip(shp, dbf);
             expected = Read(() => Shapefile.ReadZip(new MemoryStream(zip, writable: false), options));
             (actual, error) = ReadAll(() => Shapefile.ReadZipFeaturesAsync(new ShortReadStream(zip, chunkLength, canSeek: true), options: options));
+
+            // Nothing is read beyond the length of the files
+            options.MaxDocumentLength = shp.Length + (dbf?.Length ?? 0);
+            var limited = Read(() => Shapefile.ReadZip(new MemoryStream(zip, writable: false), options));
+            FuzzAssert.Equal(expected is null ? "null" : Describe(expected), limited is null ? "null" : Describe(limited), "Shapefile.ReadZip returns other features with a limit of the length of the files");
+
+            // A file has a header of more than a byte
+            options.MaxDocumentLength = 1;
+            FuzzAssert.True(Read(() => Shapefile.ReadZip(new MemoryStream(zip, writable: false), options)) is null, "Shapefile.ReadZip reads more than the limit");
+            FuzzAssert.True(ReadAll(() => Shapefile.ReadZipFeaturesAsync(new ShortReadStream(zip, chunkLength, canSeek: true), options: options)).Error is FormatException, "Shapefile.ReadZipFeaturesAsync reads more than the limit");
         }
 
         FuzzAssert.Equal(expected is null, error is not null, $"Shapefile.Read and Shapefile.ReadFeaturesAsync disagree on whether the files are valid: {error?.Message}");

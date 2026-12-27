@@ -2512,6 +2512,10 @@ public static class FontsFuzzTargets
         {
             yield return (name, [0, 1, 0x20, 0x00, .. table]);
         }
+
+        // A tuple variation without its own point numbers, and 200 shared ones in runs of 1 that it uses
+        byte[] manyRuns = [0, 1, 0, 0, 0x80, 1, 0, 14, 0, 104, 0x80, 0, 0x40, 0, 0x80, 200, .. new byte[400], 63, .. new byte[64], 63, .. new byte[64], 63, .. new byte[64], 7, .. new byte[8]];
+        yield return ("many-point-runs", [0, 1, 0x40, 0, .. manyRuns]);
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetBytecodeSeeds()

@@ -49,7 +49,7 @@ The features are kept whole: a feature that crosses the edge of the box is not c
 
 ## Read a file that you do not trust
 
-A file of a few hundred bytes can declare a billion rows without a value, or share a long value between all its rows. `ReadAsync` returns every feature, so its memory has no limit. `ReadFeaturesAsync` decodes a feature when you ask for it: read the file with it, and stop after the number of features your application accepts. The decompressed pages that the columns hold at the same time are limited to 64 times the size of the file, or 1 GB for a small file: more throws a `NotSupportedException`. The cancellation token is checked at each row.
+A file of a few hundred bytes can declare a billion rows without a value, or share a long value between all its rows. `ReadAsync` returns every feature, so its memory has no limit. `ReadFeaturesAsync` decodes a feature when you ask for it: read the file with it, and stop after the number of features your application accepts. The decompressed pages that the columns hold at the same time are limited to 64 times the size of the file, or 1 GB for a small file: more throws a `NotSupportedException`. The cancellation token is checked at each row. With [Bounds](cref:Meziantou.Framework.Geo.GeoParquetReaderOptions.Bounds), the rows outside of the box are read without returning a feature, so counting the features does not limit the number of rows that are read: also give a cancellation token with a timeout.
 
 ## What the reader keeps
 

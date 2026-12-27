@@ -556,10 +556,11 @@ internal sealed partial class PowerShellParser
     private PowerShellExpressionStatementSyntax CompleteExpressionStatement(ShellExpressionSyntax expression)
     {
         List<ShellSyntaxNode>? redirections = null;
+        var redirectedStreams = 0;
         while (true)
         {
             AccumulateInlineTrivia();
-            if (!TryParseRedirection(redirections, out var redirection))
+            if (!TryParseRedirection(ref redirectedStreams, out var redirection))
                 break;
 
             redirections ??= [];

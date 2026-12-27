@@ -208,22 +208,31 @@ namespace Meziantou.Framework.Geo
         public abstract Meziantou.Framework.Geo.GeoGeometryType Type { get; }
         internal GeoGeometry() { }
         public Meziantou.Framework.Geo.GeoGeometry? Buffer(double distance, Meziantou.Framework.Geo.GeoBufferOptions? options = null) => throw null;
+        public Meziantou.Framework.Geo.GeoGeometry? Buffer(double distance, Meziantou.Framework.Geo.GeoBufferOptions? options, System.Threading.CancellationToken cancellationToken) => throw null;
         public Meziantou.Framework.Geo.GeoGeometry? Clip(Meziantou.Framework.Geo.GeoBounds bounds) => throw null;
+        public Meziantou.Framework.Geo.GeoGeometry? Clip(Meziantou.Framework.Geo.GeoBounds bounds, System.Threading.CancellationToken cancellationToken) => throw null;
         public Meziantou.Framework.Geo.GeoGeometry? ConvexHull() => throw null;
         public Meziantou.Framework.Geo.GeoGeometry? Difference(Meziantou.Framework.Geo.GeoGeometry other) => throw null;
+        public Meziantou.Framework.Geo.GeoGeometry? Difference(Meziantou.Framework.Geo.GeoGeometry other, System.Threading.CancellationToken cancellationToken) => throw null;
         public double? Distance(Meziantou.Framework.Geo.GeoGeometry other) => throw null;
+        public double? Distance(Meziantou.Framework.Geo.GeoGeometry other, System.Threading.CancellationToken cancellationToken) => throw null;
         public System.Collections.Generic.IEnumerable<Meziantou.Framework.Geo.GeoLineString> GetBoundaryLines() => throw null;
         public Meziantou.Framework.Geo.GeoBounds? GetBounds() => throw null;
         public Meziantou.Framework.Geo.GeoBounds? GetBounds(Meziantou.Framework.Geo.GeoEdgeType edgeType) => throw null;
         public abstract System.Collections.Generic.IEnumerable<Meziantou.Framework.Geo.GeoPosition> GetPositions();
         public System.Collections.Generic.IEnumerable<Meziantou.Framework.Geo.GeoGeometry> GetSimpleGeometries() => throw null;
         public Meziantou.Framework.Geo.GeoGeometry? Intersection(Meziantou.Framework.Geo.GeoGeometry other) => throw null;
+        public Meziantou.Framework.Geo.GeoGeometry? Intersection(Meziantou.Framework.Geo.GeoGeometry other, System.Threading.CancellationToken cancellationToken) => throw null;
         public Meziantou.Framework.Geo.GeoGeometry MakeValid() => throw null;
+        public Meziantou.Framework.Geo.GeoGeometry MakeValid(System.Threading.CancellationToken cancellationToken) => throw null;
         public Meziantou.Framework.Geo.GeoGeometry? Simplify(double tolerance) => throw null;
+        public Meziantou.Framework.Geo.GeoGeometry? Simplify(double tolerance, System.Threading.CancellationToken cancellationToken) => throw null;
         public Meziantou.Framework.Geo.GeoGeometry SplitAtAntimeridian() => throw null;
+        public Meziantou.Framework.Geo.GeoGeometry SplitAtAntimeridian(System.Threading.CancellationToken cancellationToken) => throw null;
         public Meziantou.Framework.Geo.GeoGeometry Transform(System.Func<Meziantou.Framework.Geo.GeoPosition, Meziantou.Framework.Geo.GeoPosition> transform) => throw null;
         public Meziantou.Framework.Geo.GeoGeometry Transform(Meziantou.Framework.Geo.CoordinateReferenceSystem source, Meziantou.Framework.Geo.CoordinateReferenceSystem target) => throw null;
         public Meziantou.Framework.Geo.GeoGeometry? Union(Meziantou.Framework.Geo.GeoGeometry other) => throw null;
+        public Meziantou.Framework.Geo.GeoGeometry? Union(Meziantou.Framework.Geo.GeoGeometry other, System.Threading.CancellationToken cancellationToken) => throw null;
     }
 
     public sealed class GeoGeometryCollection : Meziantou.Framework.Geo.GeoGeometry
@@ -519,6 +528,7 @@ namespace Meziantou.Framework.Geo
     public sealed class ShapefileReaderOptions
     {
         public System.Text.Encoding? Encoding { get => throw null; set { } }
+        public long? MaxDocumentLength { get => throw null; set { } }
         public bool TransformToWgs84 { get => throw null; set { } }
     }
 

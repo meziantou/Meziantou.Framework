@@ -139,7 +139,7 @@ internal sealed class DnsQuicListener : BackgroundService, IAsyncDisposable
         }
     }
 
-    private System.Net.Quic.QuicListenerOptions CreateListenerOptions(Hosting.QuicListenerOptions listenerOptions, IPEndPoint endpoint)
+    internal System.Net.Quic.QuicListenerOptions CreateListenerOptions(Hosting.QuicListenerOptions listenerOptions, IPEndPoint endpoint)
     {
         var authenticationOptions = new SslServerAuthenticationOptions
         {
@@ -159,6 +159,9 @@ internal sealed class DnsQuicListener : BackgroundService, IAsyncDisposable
         return new System.Net.Quic.QuicListenerOptions
         {
             ListenEndPoint = endpoint,
+
+            // The default value (512) also counts the unfinished handshakes, which last until their timeout when the client stops answering
+            ListenBacklog = _options.MaxPendingQuicConnections,
             ApplicationProtocols = [new SslApplicationProtocol("doq")],
             ConnectionOptionsCallback = (_, _, _) => ValueTask.FromResult(new QuicServerConnectionOptions
             {

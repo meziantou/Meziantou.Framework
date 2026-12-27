@@ -171,6 +171,8 @@ Meziantou.Framework.DependencyScanning.Tool update --directory . --update-lock-f
 
 The parent folders are only searched up to the root of the Git repository that contains the scanned folder. When the scanned folder is not in a Git repository, the search stops at the scanned folder. So `--directory packages/app` updates the lock file at the root of the repository, but never runs a command outside of it.
 
+The tool searches `dotnet`, `npm` and `gh` only in the absolute folders of the `PATH` environment variable, never in the current folder.
+
 A command that fails or that is not installed is a failure: its output is written on the standard error, and the files stay updated.
 
 Only use this option on repositories you trust: `dotnet restore` evaluates the MSBuild targets of the projects, and `npm install` runs the install scripts of the dependencies. Both execute code from the repository.

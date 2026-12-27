@@ -125,17 +125,18 @@ internal sealed partial class TdsQueryEngineExecutor
                 }
 
                 var value = BuildScalar(rowConstructor.Values[i], noAliases, noRow, parameters, cteRoots, queryExecutionContext);
-                row[i] = ((Expression<Func<object?, object?>>)PrepareExpression(Expression.Lambda<Func<object?, object?>>(Expression.Convert(value, typeof(object)), noRow))).Compile();
+                row[i] = ((Expression<Func<object?, object?>>)PrepareExpression(Expression.Lambda<Func<object?, object?>>(Expression.Convert(value, typeof(object)), noRow), queryExecutionContext.CancellationToken)).Compile();
             }
 
             rows.Add(row);
         }
 
-        return _ =>
+        return cancellationToken =>
         {
             var values = new List<object?[]>(rows.Count);
             foreach (var row in rows)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 values.Add([.. row.Select(value => value is null ? DefaultColumnValue : value(null))]);
             }
 
@@ -213,7 +214,7 @@ internal sealed partial class TdsQueryEngineExecutor
             values.Add(Expression.Convert(value, typeof(object)));
         }
 
-        var newValuesExpression = (LambdaExpression)PrepareExpression(Expression.Lambda(Expression.NewArrayInit(typeof(object), values), rowParameter));
+        var newValuesExpression = (LambdaExpression)PrepareExpression(Expression.Lambda(Expression.NewArrayInit(typeof(object), values), rowParameter), queryExecutionContext.CancellationToken);
         var objectParameter = Expression.Parameter(typeof(object), "value");
         var computeValues = Expression.Lambda<Func<object, object?[]>>(
             Expression.Block(
@@ -231,6 +232,7 @@ internal sealed partial class TdsQueryEngineExecutor
             var newValues = new List<object?[]>(rows.Count);
             foreach (var row in rows)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 var rowValues = computeValues(row);
                 for (var i = 0; i < rowValues.Length; i++)
                 {
@@ -327,7 +329,7 @@ internal sealed partial class TdsQueryEngineExecutor
             rowsQuery = ApplyTop(rowsQuery, specification.TopSpecification, parameters);
         }
 
-        return new UpdateDeleteTarget(tableName, writer, source, PrepareQuery(rowsQuery));
+        return new UpdateDeleteTarget(tableName, writer, source, PrepareQuery(rowsQuery, queryExecutionContext.CancellationToken));
 
         Expression AccessRow(Expression row)
         {

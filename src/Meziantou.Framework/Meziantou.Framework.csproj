@@ -12,6 +12,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Meziantou.Framework.DependencyScanning.Tool" />
     <InternalsVisibleTo Include="Meziantou.Framework.Tests" />
   </ItemGroup>
 

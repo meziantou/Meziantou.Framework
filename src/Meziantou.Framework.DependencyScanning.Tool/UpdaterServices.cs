@@ -8,7 +8,7 @@ internal sealed class UpdaterServices
     /// <summary>Gets the time limit of a request, including the download of its body.</summary>
     public TimeSpan RequestTimeout { get; init; } = TimeSpan.FromSeconds(100);
 
-    public IProcessFactory ProcessFactory { get; init; } = ProcessWrapper.DefaultProcessFactory;
+    public IProcessFactory ProcessFactory { get; init; } = new PathProcessFactory(ProcessWrapper.DefaultProcessFactory);
 
     public TimeProvider TimeProvider { get; init; } = TimeProvider.System;
 }

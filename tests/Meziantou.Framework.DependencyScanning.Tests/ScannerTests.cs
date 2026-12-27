@@ -5419,7 +5419,38 @@ __metadata:
     }
 
     [Fact]
-    public async Task GitSubmodulesFromDependencies()
+    public Task GitSubmodulesFromDependencies() => GitSubmodulesFromDependenciesCore(directory => { });
+
+    [Fact(DisableParallelization = true)]
+    public async Task GitSubmodulesFromDependencies_GitProgramOfTheCurrentDirectory_IsNotUsed()
+    {
+        var currentDirectory = Environment.CurrentDirectory;
+        try
+        {
+            await GitSubmodulesFromDependenciesCore(directory =>
+            {
+                Environment.CurrentDirectory = directory;
+
+                // A program that is not git: its result is not the one of git
+                if (OperatingSystem.IsWindows())
+                {
+                    File.Copy(Path.Combine(Environment.SystemDirectory, "whoami.exe"), Path.Combine(directory, "git.exe"));
+                }
+                else
+                {
+                    var path = Path.Combine(directory, "git");
+                    File.WriteAllText(path, "#!/bin/sh\nexit 1\n");
+                    File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+                }
+            });
+        }
+        finally
+        {
+            Environment.CurrentDirectory = currentDirectory;
+        }
+    }
+
+    private async Task GitSubmodulesFromDependenciesCore(Action<string> beforeUpdate)
     {
         // Initialize remote repository
         await using var remote = TemporaryDirectory.Create();
@@ -5470,6 +5501,7 @@ __metadata:
         await ExecuteProcess("git", "commit -m updated-submodule-head", remote.FullPath);
         var updatedHead = (await ExecuteProcess("git", "rev-parse HEAD", remote.FullPath)).Trim();
 
+        beforeUpdate(_directory.FullPath);
         await dependency.UpdateVersionAsync(updatedHead);
 
         var submoduleHead = (await ExecuteProcess("git", "-C submodule_path rev-parse HEAD", _directory.FullPath)).Trim();

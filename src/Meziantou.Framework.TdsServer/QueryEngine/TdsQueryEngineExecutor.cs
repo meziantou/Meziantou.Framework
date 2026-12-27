@@ -31,12 +31,15 @@ internal sealed partial class TdsQueryEngineExecutor
             QueryContext = queryContext;
             QueryRoots = queryRoots;
             CancellationToken = cancellationToken;
+            XmlMethodContext = new XmlMethodContext(cancellationToken);
             ResolvedQueryRoots = new Dictionary<string, IQueryable>(StringComparer.OrdinalIgnoreCase);
         }
 
         public TdsQueryContext QueryContext { get; }
 
         public CancellationToken CancellationToken { get; }
+
+        public XmlMethodContext XmlMethodContext { get; }
 
         public IReadOnlyDictionary<string, TdsQueryRoot> QueryRoots { get; }
 
@@ -378,7 +381,7 @@ internal sealed partial class TdsQueryEngineExecutor
             }
         }
 
-        return PrepareQuery(query);
+        return PrepareQuery(query, queryExecutionContext.CancellationToken);
     }
 
     private IReadOnlyDictionary<string, TdsQueryRoot> BuildCteRoots(SqlQueryWithClause? withClause, int maxRecursion, IReadOnlyDictionary<string, TdsQueryParameter> parameters, QueryExecutionContext queryExecutionContext)
@@ -931,7 +934,8 @@ internal sealed partial class TdsQueryEngineExecutor
         var nodesCall = Expression.Call(
             typeof(TdsQueryEngineExecutor).GetMethod(nameof(XmlNodesCore), BindingFlags.NonPublic | BindingFlags.Static)!,
             Expression.Convert(xmlExpression, typeof(object)),
-            xqueryExpression);
+            xqueryExpression,
+            queryExecutionContext.XmlMethodContext.Capture());
 
         var xmlNodeParameter = Expression.Parameter(typeof(SqlXmlValue), "xmlNode");
         var rightProjection = Expression.MemberInit(
@@ -2263,7 +2267,8 @@ internal sealed partial class TdsQueryEngineExecutor
         return Expression.Call(
             typeof(TdsQueryEngineExecutor).GetMethod(nameof(XmlQueryCore), BindingFlags.NonPublic | BindingFlags.Static)!,
             Expression.Convert(xmlExpression, typeof(object)),
-            xqueryExpression);
+            xqueryExpression,
+            queryExecutionContext.XmlMethodContext.Capture());
     }
 
     private Expression BuildXmlValueMethod(SqlUserDefinedScalarFunctionCallExpression function, IReadOnlyDictionary<string, AliasBinding> aliases, ParameterExpression parameter, IReadOnlyDictionary<string, TdsQueryParameter> parameters, IReadOnlyDictionary<string, TdsQueryRoot> cteRoots, QueryExecutionContext queryExecutionContext, Expression xmlExpression)
@@ -2284,7 +2289,8 @@ internal sealed partial class TdsQueryEngineExecutor
             typeof(TdsQueryEngineExecutor).GetMethod(nameof(XmlValueCore), BindingFlags.NonPublic | BindingFlags.Static)!,
             Expression.Convert(xmlExpression, typeof(object)),
             xqueryExpression,
-            Expression.Constant(targetType, typeof(Type)));
+            Expression.Constant(targetType, typeof(Type)),
+            queryExecutionContext.XmlMethodContext.Capture());
 
         return targetType == typeof(SqlXmlValue) ? Expression.Convert(call, typeof(SqlXmlValue)) : Expression.Convert(call, targetType);
     }
@@ -2300,7 +2306,8 @@ internal sealed partial class TdsQueryEngineExecutor
         return Expression.Call(
             typeof(TdsQueryEngineExecutor).GetMethod(nameof(XmlExistCore), BindingFlags.NonPublic | BindingFlags.Static)!,
             Expression.Convert(xmlExpression, typeof(object)),
-            xqueryExpression);
+            xqueryExpression,
+            queryExecutionContext.XmlMethodContext.Capture());
     }
 
     private Expression BuildBuiltinScalarFunction(SqlBuiltinScalarFunctionCallExpression function, IReadOnlyDictionary<string, AliasBinding> aliases, ParameterExpression parameter, IReadOnlyDictionary<string, TdsQueryParameter> parameters, IReadOnlyDictionary<string, TdsQueryRoot> cteRoots, QueryExecutionContext queryExecutionContext)
@@ -2951,40 +2958,32 @@ internal sealed partial class TdsQueryEngineExecutor
         }
     }
 
-    private static SqlXmlValue? XmlQueryCore(object? value, string xquery)
+    private static SqlXmlValue? XmlQueryCore(object? value, string xquery, XmlMethodContext context)
     {
         if (!TryConvertToSqlXmlValue(value, schemaCollectionName: null, out var xmlValue, out var document) || xmlValue is null || document is null)
         {
             return null;
         }
 
-        var navigator = CreateXmlContextNavigator(document);
+        var navigator = CreateXmlContextNavigator(document, context.CancellationToken);
         var evaluation = EvaluateXPath(navigator, xquery);
         if (evaluation is XPathNodeIterator iterator)
         {
-            var fragments = new List<string>();
-            while (iterator.MoveNext())
-            {
-                var current = iterator.Current
-                    ?? throw new TdsQueryEngineException("xml.query returned an invalid sequence.");
-                fragments.Add(current.OuterXml);
-            }
-
-            return new SqlXmlValue(string.Concat(fragments), xmlValue.SchemaCollection);
+            return new SqlXmlValue(string.Concat(context.GetXml(iterator, xmlValue.Value.Length)), xmlValue.SchemaCollection);
         }
 
         var scalar = Convert.ToString(evaluation, CultureInfo.InvariantCulture) ?? string.Empty;
         return new SqlXmlValue(SecurityElement.Escape(scalar) ?? string.Empty, xmlValue.SchemaCollection);
     }
 
-    private static object XmlValueCore(object? value, string xquery, Type targetType)
+    private static object XmlValueCore(object? value, string xquery, Type targetType, XmlMethodContext context)
     {
         if (!TryConvertToSqlXmlValue(value, schemaCollectionName: null, out var xmlValue, out var document) || xmlValue is null || document is null)
         {
             throw new TdsQueryEngineException("xml.value cannot be evaluated on NULL.");
         }
 
-        var navigator = CreateXmlContextNavigator(document);
+        var navigator = CreateXmlContextNavigator(document, context.CancellationToken);
         var evaluation = EvaluateXPath(navigator, xquery);
         if (evaluation is XPathNodeIterator iterator)
         {
@@ -2998,7 +2997,7 @@ internal sealed partial class TdsQueryEngineExecutor
             var rawNodeValue = current.Value;
             if (targetType == typeof(SqlXmlValue))
             {
-                return new SqlXmlValue(current.OuterXml, xmlValue.SchemaCollection);
+                return new SqlXmlValue(XmlMethodContext.GetXml(current), xmlValue.SchemaCollection);
             }
 
             return ConvertValue(rawNodeValue, targetType)
@@ -3015,14 +3014,14 @@ internal sealed partial class TdsQueryEngineExecutor
             ?? throw new TdsQueryEngineException($"xml.value returned NULL for target type '{targetType.Name}'.");
     }
 
-    private static int? XmlExistCore(object? value, string xquery)
+    private static int? XmlExistCore(object? value, string xquery, XmlMethodContext context)
     {
         if (!TryConvertToSqlXmlValue(value, schemaCollectionName: null, out var xmlValue, out var document) || xmlValue is null || document is null)
         {
             return null;
         }
 
-        var navigator = CreateXmlContextNavigator(document);
+        var navigator = CreateXmlContextNavigator(document, context.CancellationToken);
         var evaluation = EvaluateXPath(navigator, xquery);
         if (evaluation is XPathNodeIterator iterator)
         {
@@ -3037,33 +3036,21 @@ internal sealed partial class TdsQueryEngineExecutor
         };
     }
 
-    private static IEnumerable<SqlXmlValue> XmlNodesCore(object? value, string xquery)
+    private static IEnumerable<SqlXmlValue> XmlNodesCore(object? value, string xquery, XmlMethodContext context)
     {
         if (!TryConvertToSqlXmlValue(value, schemaCollectionName: null, out var xmlValue, out var document) || xmlValue is null || document is null)
         {
             return [];
         }
 
-        var navigator = CreateXmlContextNavigator(document);
+        var navigator = CreateXmlContextNavigator(document, context.CancellationToken);
         var evaluation = EvaluateXPath(navigator, xquery);
         if (evaluation is not XPathNodeIterator iterator)
         {
             return [];
         }
 
-        var result = new List<SqlXmlValue>();
-        while (iterator.MoveNext())
-        {
-            var current = iterator.Current;
-            if (current is null)
-            {
-                continue;
-            }
-
-            result.Add(new SqlXmlValue(current.OuterXml, xmlValue.SchemaCollection));
-        }
-
-        return result;
+        return [.. context.GetXml(iterator, xmlValue.Value.Length).Select(xml => new SqlXmlValue(xml, xmlValue.SchemaCollection))];
     }
 
     private static bool TryConvertToSqlXmlValue(object? value, string? schemaCollectionName, out SqlXmlValue? xmlValue, out XDocument? document)
@@ -3140,7 +3127,15 @@ internal sealed partial class TdsQueryEngineExecutor
         try
         {
             using var reader = XmlReader.Create(new StringReader(xml), XmlReaderSettings);
-            return XDocument.Load(reader, LoadOptions.PreserveWhitespace);
+            var document = XDocument.Load(reader, LoadOptions.PreserveWhitespace);
+
+            // As SQL Server, a CDATA section is a text like another one
+            foreach (var parent in document.DescendantNodes().OfType<XCData>().Select(node => node.Parent!).Distinct().ToList())
+            {
+                parent.ReplaceNodes(parent.Nodes().Select(node => node is XCData cdata ? new XText(cdata.Value) : node));
+            }
+
+            return document;
         }
         catch (XmlException ex)
         {
@@ -3148,10 +3143,11 @@ internal sealed partial class TdsQueryEngineExecutor
         }
     }
 
-    private static XPathNavigator CreateXmlContextNavigator(XDocument document)
+    private static CancelableXPathNavigator CreateXmlContextNavigator(XDocument document, CancellationToken cancellationToken)
     {
-        return document.Root?.CreateNavigator()
+        var navigator = document.Root?.CreateNavigator()
             ?? throw new TdsQueryEngineException("Cannot evaluate XML query on an empty document.");
+        return new CancelableXPathNavigator(navigator, cancellationToken);
     }
 
     private static Type GetClrType(SqlDataTypeSpecification dataTypeSpec)

@@ -304,6 +304,40 @@ public class ExecutableFinderTests
         #endregion
     }
 
+    [Fact(DisableParallelization = true)]
+    public void GetFullExecutablePathFromAbsoluteDirectories_IgnoresTheEntriesThatDependOnTheCurrentDirectory()
+    {
+        var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        var currentDirectory = Path.Combine(root, "current");
+        var binDirectory = Path.Combine(root, "bin");
+        var previousDirectory = Environment.CurrentDirectory;
+        try
+        {
+            foreach (var directory in new[] { currentDirectory, Path.Combine(currentDirectory, "sub"), binDirectory })
+            {
+                Directory.CreateDirectory(directory);
+                var filePath = Path.Combine(directory, "tool.exe");
+                File.WriteAllBytes(filePath, []);
+                if (!OperatingSystem.IsWindows())
+                {
+                    File.SetUnixFileMode(filePath, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+                }
+            }
+
+            Environment.CurrentDirectory = currentDirectory;
+            var separator = Path.PathSeparator;
+            var relativeEntries = $"{separator}.{separator}sub{separator}{separator}";
+            Assert.Equal(Path.Combine(binDirectory, "tool.exe"), ExecutableFinder.GetFullExecutablePathFromAbsoluteDirectories("tool.exe", relativeEntries + binDirectory, DefaultPathExt));
+            Assert.Null(ExecutableFinder.GetFullExecutablePathFromAbsoluteDirectories("tool.exe", relativeEntries, DefaultPathExt));
+            Assert.Null(ExecutableFinder.GetFullExecutablePathFromAbsoluteDirectories("tool.exe", pathVariable: null, DefaultPathExt));
+        }
+        finally
+        {
+            Environment.CurrentDirectory = previousDirectory;
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     [Fact, RunIf(TestOperatingSystems.Linux | TestOperatingSystems.MacOS)]
     public void GetFullExecutablePathTests_Linux()
     {

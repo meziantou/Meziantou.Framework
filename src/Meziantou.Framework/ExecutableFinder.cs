@@ -24,9 +24,23 @@ static class ExecutableFinder
         return GetFullExecutablePath(executableName, workingDirectory, Environment.GetEnvironmentVariable("PATH"), Environment.GetEnvironmentVariable("PATHEXT"));
     }
 
+    /// <summary>
+    /// Searches for an executable in the absolute directories of the system PATH. An empty or relative entry depends on the
+    /// current directory, so it is ignored.
+    /// </summary>
+    internal static string? GetFullExecutablePathFromAbsoluteDirectories(string executableName)
+    {
+        return GetFullExecutablePathFromAbsoluteDirectories(executableName, Environment.GetEnvironmentVariable("PATH"), Environment.GetEnvironmentVariable("PATHEXT"));
+    }
+
+    internal static string? GetFullExecutablePathFromAbsoluteDirectories(string executableName, string? pathVariable, string? pathExtVariable)
+    {
+        var directories = SplitPathVariable(pathVariable, OperatingSystem.IsWindows()).Where(Path.IsPathFullyQualified);
+        return FindInDirectories(executableName, directories, pathExtVariable);
+    }
+
     internal static string? GetFullExecutablePath(string executableName, string? workingDirectory, string? pathVariable, string? pathExtVariable)
     {
-        var extensions = OperatingSystem.IsWindows() ? GetWindowsExecutableExtensions(pathExtVariable) : [];
         var path = SplitPathVariable(pathVariable, OperatingSystem.IsWindows());
 
         IEnumerable<string> searchPaths = path;
@@ -35,9 +49,15 @@ static class ExecutableFinder
             searchPaths = path.Prepend(workingDirectory);
         }
 
-        foreach (var searchPath in searchPaths)
+        return FindInDirectories(executableName, searchPaths, pathExtVariable);
+    }
+
+    private static string? FindInDirectories(string executableName, IEnumerable<string> directories, string? pathExtVariable)
+    {
+        var extensions = OperatingSystem.IsWindows() ? GetWindowsExecutableExtensions(pathExtVariable) : [];
+        foreach (var directory in directories)
         {
-            var result = TryFindInDirectory(executableName, searchPath, extensions);
+            var result = TryFindInDirectory(executableName, directory, extensions);
             if (result is not null)
                 return Path.GetFullPath(result);
         }

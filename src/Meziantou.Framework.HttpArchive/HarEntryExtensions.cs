@@ -70,6 +70,10 @@ public static class HarEntryExtensions
     /// The body is encoded with the charset of the content type. When .NET does not know this charset, or when it cannot
     /// represent the text, the body is encoded in UTF-8 and the charset of the <c>Content-Type</c> header is replaced.
     /// </para>
+    /// <para>
+    /// A header, a cookie or a MIME type that contains a carriage return, a line feed or a NUL character is skipped, as a
+    /// header whose name is not valid: it cannot be the value of one HTTP header.
+    /// </para>
     /// </remarks>
     /// <exception cref="InvalidOperationException">The request does not contain a method or a URL.</exception>
     /// <exception cref="ArgumentException">The method is empty, or contains only white space.</exception>
@@ -94,7 +98,7 @@ public static class HarEntryExtensions
         // Some tools record cookies only in the structured list, without the header that carried them.
         if (request.Cookies is { Count: > 0 } cookies && !message.Headers.Contains(CookieHeaderName) && BuildCookieHeader(cookies) is { Length: > 0 } cookieHeader)
         {
-            message.Headers.TryAddWithoutValidation(CookieHeaderName, cookieHeader);
+            TryAddHeader(message.Headers, CookieHeaderName, cookieHeader);
         }
 
         return message;
@@ -136,7 +140,7 @@ public static class HarEntryExtensions
     {
         foreach (var header in SkipNull(headers))
         {
-            if (header.Name is not { } name)
+            if (header.Name is not { } name || !IsValidHeaderValue(header.Value))
                 continue;
 
             if (!WireOnlyHeaderNames.Contains(name) && ContentHeaderNames.Contains(name))
@@ -150,8 +154,14 @@ public static class HarEntryExtensions
     /// <param name="response">The HAR response to convert.</param>
     /// <returns>An <see cref="HttpResponseMessage"/> representing the HAR response.</returns>
     /// <remarks>
+    /// <para>
     /// The text is encoded with the charset of the content type. When .NET does not know this charset, or when it cannot
     /// represent the text, the text is encoded in UTF-8 and the charset of the <c>Content-Type</c> header is replaced.
+    /// </para>
+    /// <para>
+    /// A header, a cookie or a MIME type that contains a carriage return, a line feed or a NUL character is skipped, as a
+    /// header whose name is not valid: it cannot be the value of one HTTP header.
+    /// </para>
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The status code is negative or greater than 999.</exception>
     /// <exception cref="FormatException">The reason phrase contains a new line.</exception>
@@ -172,7 +182,7 @@ public static class HarEntryExtensions
         {
             foreach (var cookie in SkipNull(cookies))
             {
-                message.Headers.TryAddWithoutValidation(SetCookieHeaderName, BuildSetCookieHeader(cookie));
+                TryAddHeader(message.Headers, SetCookieHeaderName, BuildSetCookieHeader(cookie));
             }
         }
 
@@ -184,6 +194,10 @@ public static class HarEntryExtensions
         var builder = new StringBuilder();
         foreach (var cookie in SkipNull(cookies))
         {
+            // Without this cookie, the header is still valid
+            if (!IsValidHeaderValue(cookie.Name) || !IsValidHeaderValue(cookie.Value))
+                continue;
+
             if (builder.Length > 0)
             {
                 builder.Append("; ");
@@ -301,14 +315,14 @@ public static class HarEntryExtensions
         }
     }
 
-    /// <summary>Copies the archived headers onto the message, except the entity headers. Headers without a name are skipped.</summary>
+    /// <summary>Copies the archived headers onto the message, except the entity headers. Headers without a name, or that are not valid, are skipped.</summary>
     private static void CopyMessageHeaders(List<HarHeader>? headers, HttpHeaders messageHeaders)
     {
         foreach (var header in SkipNull(headers))
         {
             if (header.Name is { } name && !ContentHeaderNames.Contains(name))
             {
-                messageHeaders.TryAddWithoutValidation(name, header.Value);
+                TryAddHeader(messageHeaders, name, header.Value);
             }
         }
     }
@@ -326,7 +340,7 @@ public static class HarEntryExtensions
             if (header.Name is not { } name || WireOnlyHeaderNames.Contains(name) || !ContentHeaderNames.Contains(name))
                 continue;
 
-            if (contentHeaders.TryAddWithoutValidation(name, header.Value))
+            if (TryAddHeader(contentHeaders, name, header.Value))
             {
                 hasContentType |= string.Equals(name, ContentTypeHeaderName, StringComparison.OrdinalIgnoreCase);
             }
@@ -334,9 +348,20 @@ public static class HarEntryExtensions
 
         if (!hasContentType && !string.IsNullOrEmpty(fallbackMimeType))
         {
-            contentHeaders.TryAddWithoutValidation(ContentTypeHeaderName, fallbackMimeType);
+            TryAddHeader(contentHeaders, ContentTypeHeaderName, fallbackMimeType);
         }
     }
+
+    /// <summary>
+    /// Adds a header, unless its name or its value cannot be sent. <see cref="HttpHeaders.TryAddWithoutValidation(string, string)"/>
+    /// checks the name only, and the line breaks of a value would start other headers.
+    /// </summary>
+    private static bool TryAddHeader(HttpHeaders headers, string name, string? value)
+    {
+        return IsValidHeaderValue(value) && headers.TryAddWithoutValidation(name, value);
+    }
+
+    private static bool IsValidHeaderValue(string? value) => value.AsSpan().IndexOfAny('\r', '\n', '\0') < 0;
 
     /// <summary>The lists read from an archive can hold <see langword="null"/>, whatever their annotations say.</summary>
     private static IEnumerable<T> SkipNull<T>(List<T>? items)

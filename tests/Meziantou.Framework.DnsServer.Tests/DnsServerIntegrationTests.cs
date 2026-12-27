@@ -1752,6 +1752,7 @@ public sealed class DnsServerIntegrationTests
         Assert.Throws<ArgumentOutOfRangeException>(() => options.MaxConcurrentQueriesPerConnection = -1);
         Assert.Throws<ArgumentOutOfRangeException>(() => options.MaxConcurrentUdpQueries = 0);
         Assert.Throws<ArgumentOutOfRangeException>(() => options.MaxConcurrentQuicConnections = 0);
+        Assert.Throws<ArgumentOutOfRangeException>(() => options.MaxPendingQuicConnections = 0);
         foreach (var value in new[] { TimeSpan.Zero, TimeSpan.FromSeconds(-1), TimeSpan.MaxValue })
         {
             Assert.Equal("value", Assert.Throws<ArgumentOutOfRangeException>(() => options.TcpIdleTimeout = value).ParamName);
@@ -2143,6 +2144,27 @@ public sealed class DnsServerIntegrationTests
         }
 
         Assert.Empty(loggerProvider.Logs.Errors);
+    }
+
+    [Theory]
+    [InlineData(null, 10_000)]
+    [InlineData(1, 1)]
+    [InlineData(20_000, 20_000)]
+    public async Task DoQ_PendingConnectionLimit_IsTheBacklogOfTheListener(int? limit, int expectedBacklog)
+    {
+        using var certificate = CreateSelfSignedCertificate();
+        var options = new DnsServerOptions();
+        options.AddQuicListener(port: 853, certificate, IPAddress.Loopback);
+        if (limit is not null)
+        {
+            options.MaxPendingQuicConnections = limit.Value;
+        }
+
+        var processor = new DnsRequestProcessor(new DnsRequestDelegateHolder(), options, NullLogger<DnsRequestProcessor>.Instance);
+        await using var listener = new DnsQuicListener(options, processor, NullLogger<DnsQuicListener>.Instance);
+#pragma warning disable CA1416 // The options do not need QUIC
+        Assert.Equal(expectedBacklog, listener.CreateListenerOptions(Assert.Single(options.QuicListeners), new IPEndPoint(IPAddress.Loopback, 853)).ListenBacklog);
+#pragma warning restore CA1416
     }
 
     [Fact]

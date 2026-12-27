@@ -1,18 +1,30 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
+using Meziantou.Framework;
 
 namespace Meziantou.FileReferencer;
 
 internal static class Git
 {
+    /// <summary>
+    /// Finds a program in the PATH. The name alone could also start a file of the current directory, which is the folder to
+    /// process.
+    /// </summary>
+    /// <exception cref="Win32Exception">The program is not in the PATH.</exception>
+    public static string FindExecutable(string name)
+    {
+        return ExecutableFinder.GetFullExecutablePathFromAbsoluteDirectories(OperatingSystem.IsWindows() ? name + ".exe" : name)
+            ?? throw new Win32Exception(2, $"Cannot find '{name}' in the PATH");
+    }
+
     /// <summary>Runs git and captures its output.</summary>
     /// <exception cref="Win32Exception">git is not available.</exception>
     public static async Task<GitResult> RunAsync(string workingDirectory, IEnumerable<string> arguments, CancellationToken cancellationToken)
     {
         var psi = new ProcessStartInfo
         {
-            FileName = "git",
+            FileName = FindExecutable("git"),
             WorkingDirectory = workingDirectory,
             RedirectStandardOutput = true,
             RedirectStandardError = true,

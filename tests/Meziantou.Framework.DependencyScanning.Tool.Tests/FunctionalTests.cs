@@ -2029,6 +2029,19 @@ public sealed class FunctionalTests
         Assert.HasCount(2, processes.Processes);
     }
 
+    [Fact]
+    public void PathProcessFactory_StartsTheProgramsOfThePathOnly()
+    {
+        var processes = new ProcessRecorder(exitCode: 0);
+        var factory = new PathProcessFactory(processes.Factory);
+        using var process = factory.Create(new ProcessStartInfo("dotnet"));
+        Assert.True(Path.IsPathFullyQualified(Assert.Single(processes.Processes).FileName));
+
+        var exception = Assert.Throws<Win32Exception>(() => factory.Create(new ProcessStartInfo("meziantou-missing-program")));
+        Assert.Contains("meziantou-missing-program", exception.Message);
+        Assert.HasCount(1, processes.Processes);
+    }
+
     [Theory]
     [InlineData("list")]
     [InlineData("update")]

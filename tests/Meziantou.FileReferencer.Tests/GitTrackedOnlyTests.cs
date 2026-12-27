@@ -138,6 +138,29 @@ public sealed class GitTrackedOnlyTests : IAsyncLifetime
         Assert.Equal("dummy", await ReadFileAsync(_directory.GetFullPath("LICENSE.txt")));
     }
 
+    [Fact(DisableParallelization = true)]
+    public async Task GitProgramOfTheCurrentDirectory_IsNotUsed()
+    {
+        RunGit("init", "--quiet");
+        CreateFile("ref.txt", "ref");
+        var path = CreateFile("tracked.cs", Reference);
+        RunGit("add", "tracked.cs");
+        CreateOtherGitProgram();
+
+        var currentDirectory = Environment.CurrentDirectory;
+        try
+        {
+            Environment.CurrentDirectory = _directory.FullPath;
+            Assert.Equal(0, Run(".", "--git-tracked-only"));
+        }
+        finally
+        {
+            Environment.CurrentDirectory = currentDirectory;
+        }
+
+        Assert.Equal(Normalize(UpdatedReference), await ReadFileAsync(path));
+    }
+
     [Fact]
     public async Task NotAGitRepository()
     {
@@ -147,6 +170,20 @@ public sealed class GitTrackedOnlyTests : IAsyncLifetime
         Assert.Equal(1, Run(_directory.FullPath, "--git-tracked-only"));
 
         Assert.Equal(Normalize(Reference), await ReadFileAsync(path));
+    }
+
+    /// <summary>Creates a program that is not git. When it runs, the commands do not give the result of git.</summary>
+    private void CreateOtherGitProgram()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            File.Copy(Path.Combine(Environment.SystemDirectory, "whoami.exe"), _directory.GetFullPath("git.exe"));
+            return;
+        }
+
+        var path = _directory.GetFullPath("git");
+        File.WriteAllText(path, "#!/bin/sh\nexit 1\n");
+        File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
     }
 
     private string CreateFile(string fileName, string content)

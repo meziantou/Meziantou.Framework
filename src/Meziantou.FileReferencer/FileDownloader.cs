@@ -123,17 +123,17 @@ internal sealed class FileDownloader
 
     private static async Task<string?> GetGitHubTokenAsync()
     {
-        var psi = new ProcessStartInfo
-        {
-            FileName = "gh",
-            Arguments = "auth token",
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-        };
         try
         {
+            var psi = new ProcessStartInfo
+            {
+                FileName = Git.FindExecutable("gh"),
+                Arguments = "auth token",
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            };
             using var process = Process.Start(psi);
             if (process is null)
                 return null;

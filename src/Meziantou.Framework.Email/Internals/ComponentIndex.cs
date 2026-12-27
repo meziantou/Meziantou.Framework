@@ -15,6 +15,7 @@ internal sealed class ComponentIndex<T>(TrackedList<CalendarComponent> component
     private readonly Dictionary<string, List<T>> _items = new(StringComparer.Ordinal);
     private bool _isTracked = true;
     private int _count;
+    private int _version;
     private int _componentsVersion;
     private int _propertiesVersion;
 
@@ -38,11 +39,22 @@ internal sealed class ComponentIndex<T>(TrackedList<CalendarComponent> component
         }
     }
 
+    /// <summary>Gets a number that changes when the index changes, or <see langword="null"/> when the changes of the components are not known.</summary>
+    public int? GetVersion()
+    {
+        lock (_lock)
+        {
+            Update();
+            return _isTracked ? _version : null;
+        }
+    }
+
     private void Update()
     {
         if (!_isTracked || _componentsVersion != components.Version || _propertiesVersion != _tracker.Version)
         {
             _items.Clear();
+            _version++;
             _isTracked = true;
             _count = 0;
             _componentsVersion = components.Version;
@@ -53,6 +65,7 @@ internal sealed class ComponentIndex<T>(TrackedList<CalendarComponent> component
         {
             if (components[_count] is T component)
             {
+                _version++;
                 Add(component);
             }
         }

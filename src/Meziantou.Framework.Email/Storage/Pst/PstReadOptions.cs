@@ -23,6 +23,9 @@ public sealed class PstReadOptions
     /// <summary>Gets or sets the maximum size, in bytes, of a property value or a structure the reader loads in memory. The default is 256 MB. Attachment contents read with <see cref="MapiAttachment.OpenRead"/> are not limited.</summary>
     public long MaxPropertySize { get; set; } = 256L * 1024 * 1024;
 
+    /// <summary>Gets or sets the maximum total size, in bytes, of the bodies and the attachments <see cref="EmailMessage.FromMapi"/> loads for an item, the ones of its embedded messages included. The default is 1 GB.</summary>
+    public long MaxItemContentSize { get; set; } = 1024L * 1024 * 1024;
+
     /// <summary>Gets or sets the maximum number of pages and blocks kept in memory. The default is 256.</summary>
     public int CacheSize { get; set; } = 256;
 

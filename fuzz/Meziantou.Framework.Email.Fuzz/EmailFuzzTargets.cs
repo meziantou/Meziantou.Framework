@@ -397,6 +397,7 @@ public static partial class EmailFuzzTargets
 
         yield return ("cyclic-subnodes", MalformedFiles.PstWithCyclicSubnodes());
         yield return ("shared-attachments", MalformedFiles.PstWithSharedAttachments(levels: 7));
+        yield return ("shared-content", MalformedFiles.PstWithSharedContent(count: 3, size: 10_000));
         yield return ("cyclic-folders", MalformedFiles.PstWithCyclicFolders());
         yield return ("shared-folder", MalformedFiles.PstWithSharedFolder());
     }

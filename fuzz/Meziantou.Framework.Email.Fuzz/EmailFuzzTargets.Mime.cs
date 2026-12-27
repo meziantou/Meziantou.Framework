@@ -244,6 +244,38 @@ public static partial class EmailFuzzTargets
         _ = MimeDate.Parse(text);
         CheckAddresses(text);
         _ = MimeContentDisposition.Parse(text).FileName;
+        CheckNames(text);
+    }
+
+    /// <summary>A name of a parameter, a type or an identifier is refused, or is read back: its text does not add another parameter.</summary>
+    private static void CheckNames(string text)
+    {
+        var contentType = new MimeContentType("application", "octet-stream");
+        try
+        {
+            contentType.Parameters[text] = "value";
+            var parameters = MimeContentType.Parse(contentType.ToString()).Parameters;
+            FuzzAssert.True(parameters.Count == 1 && parameters.TryGetValue(text, out var value) && value == "value", "The name of a parameter does not round trip");
+        }
+        catch (ArgumentException)
+        {
+        }
+
+        try
+        {
+            var disposition = MimeContentDisposition.Parse(new MimeContentDisposition(text) { FileName = "a" }.ToString());
+            FuzzAssert.Equal(text, disposition.Disposition, "A disposition does not round trip");
+            FuzzAssert.Equal("a", disposition.FileName, "The parameter of a disposition does not round trip");
+        }
+        catch (ArgumentException)
+        {
+        }
+
+        var part = new MimePart { ContentId = text };
+        var contentId = part.ContentId;
+        part.ContentId = contentId;
+        FuzzAssert.Equal(contentId, part.ContentId, "The identifier of a content does not round trip");
+        FuzzAssert.True(contentId?.AsSpan().ContainsAny('<', '>') is not true, "The identifier of a content has an angle bracket");
     }
 
     /// <summary>The addresses written and read again are the same, and a valid address is read the same with and without angle brackets.</summary>
@@ -450,6 +482,8 @@ public static partial class EmailFuzzTargets
         yield return FuzzSeed.FromText("address-quoted", "\"mallory@evil.example x\"@good.example");
         yield return FuzzSeed.FromText("address-comments", "a . \"b c\" (>) . d@example . com (work)");
         yield return FuzzSeed.FromText("address-literal", "user@[IPv6:2001:db8::1]");
+        yield return FuzzSeed.FromText("address-words", "a@good.example evil.example, b@good.example \"x\", c d@example.com");
+        yield return FuzzSeed.FromText("parameter-name", "name;x=\"y");
         yield return FuzzSeed.FromText("address-route", "<@a,@b:\"x:y\"@example.com>, john doe@example.com");
         yield return ("binary", Enumerable.Range(0, 256).Select(i => (byte)i).ToArray());
     }

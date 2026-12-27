@@ -58,6 +58,59 @@ internal static class MalformedFiles
         });
     }
 
+    /// <summary>A file whose message has attachments that refer to the same data.</summary>
+    public static byte[] PstWithSharedContent(int count, int size)
+    {
+        return UpdateSubnodeBlocks(WritePst(writer => writer.RootFolder.AddItem(CreateMessageWithAttachments(count, size))), (entries, _) =>
+        {
+            var first = -1;
+            for (var offset = 0; offset < entries.Length; offset += SubnodeEntrySize)
+            {
+                if ((entries[offset] & 0x1F) != (int)NidType.Attachment)
+                {
+                    continue;
+                }
+
+                if (first < 0)
+                {
+                    first = offset;
+                }
+                else
+                {
+                    entries.Slice(first + 8, 16).CopyTo(entries[(offset + 8)..]);
+                }
+            }
+        });
+    }
+
+    /// <summary>An .msg file whose attachments have the content of the first one: the entries of their streams have its first sector and its size.</summary>
+    public static byte[] MsgWithSharedContent(int count, int size)
+    {
+        const int StreamStartOffset = 116;
+        const int StreamStartAndSizeLength = 12;
+        var file = MsgFile.ToByteArray(CreateMessageWithAttachments(count, size));
+        var name = Encoding.Unicode.GetBytes("__substg1.0_37010102\0");
+        var entries = Enumerable.Range(4, (file.Length / DirectoryEntrySize) - 4).Select(i => i * DirectoryEntrySize).Where(offset => file.AsSpan(offset).StartsWith(name)).ToList();
+        var first = entries.Find(offset => BitConverter.ToInt32(file, offset + 120) == size);
+        foreach (var entry in entries)
+        {
+            file.AsSpan(first + StreamStartOffset, StreamStartAndSizeLength).CopyTo(file.AsSpan(entry + StreamStartOffset));
+        }
+
+        return file;
+    }
+
+    private static MapiMessageBuilder CreateMessageWithAttachments(int count, int size)
+    {
+        var message = new MapiMessageBuilder { Subject = "a" };
+        for (var i = 0; i < count; i++)
+        {
+            message.Attachments.Add(MapiAttachmentBuilder.FromContent("a", new byte[i == 0 ? size : 1]));
+        }
+
+        return message;
+    }
+
     /// <summary>A file with the folders A and A/B, where B has the subfolders of the parent of A.</summary>
     public static byte[] PstWithCyclicFolders()
     {

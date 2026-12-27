@@ -45,21 +45,25 @@ internal static class ContentLineReader
 
         // Whether the value of the current line is in quoted-printable, known once the value starts: the text appended after it cannot change it
         bool? isQuotedPrintable = null;
+        var valueStart = new ValueStartFinder();
         for (var i = 0; i < lines.Length; i++)
         {
             var line = lines[i] is [.., '\r'] ? lines[i][..^1] : lines[i];
 
             // The line after a soft line break can start with a white space of the text (RFC 2045 6.7)
-            if (hasCurrent && current.Length > 0 && current[^1] == '=' && (isQuotedPrintable ??= IsQuotedPrintableValue(current)) is true)
+            if (hasCurrent && current.Length > 0 && current[^1] == '=' && valueStart.Position >= 0 && (isQuotedPrintable ??= IsQuotedPrintableValue(current, valueStart.Position)) is true)
             {
                 current.Length--;
                 current.Append(line);
+
+                // The value has started: the text after its start is not searched
                 continue;
             }
 
             if (hasCurrent && line.Length > 0 && (line[0] == ' ' || line[0] == '\t'))
             {
                 var whiteSpace = isVCard21 ? 0 : 1;
+                valueStart.Read(line.AsSpan(whiteSpace), current.Length);
                 current.Append(line, whiteSpace, line.Length - whiteSpace);
                 continue;
             }
@@ -83,6 +87,8 @@ internal static class ContentLineReader
             current.Clear().Append(line);
             hasCurrent = true;
             isQuotedPrintable = null;
+            valueStart = new ValueStartFinder();
+            valueStart.Read(line, position: 0);
         }
 
         if (hasCurrent)
@@ -91,18 +97,13 @@ internal static class ContentLineReader
         }
     }
 
-    /// <summary>Gets whether the value of a line is in quoted-printable, or <see langword="null"/> when the value has not started yet (no colon).</summary>
-    private static bool? IsQuotedPrintableValue(StringBuilder line)
+    /// <summary>Gets whether the value of a line is in quoted-printable.</summary>
+    /// <param name="line">The line.</param>
+    /// <param name="colon">The position of the colon that starts the value.</param>
+    private static bool IsQuotedPrintableValue(StringBuilder line, int colon)
     {
         // Only the encoding that decodes the value makes "=" a soft line break, not a parameter whose value is QUOTED-PRINTABLE (X-A=QUOTED-PRINTABLE)
-        var text = line.ToString();
-        var colon = FindValueStart(text);
-        if (colon < 0)
-        {
-            return null;
-        }
-
-        return colon > 0 && IsQuotedPrintable(SplitParameters(text[..colon]).Skip(1).Select(ParseParameter));
+        return colon > 0 && IsQuotedPrintable(SplitParameters(line.ToString(0, colon)).Skip(1).Select(ParseParameter));
     }
 
     /// <summary>Gets whether the value of a line is in quoted-printable: its last encoding is <c>ENCODING=QUOTED-PRINTABLE</c> or <c>QUOTED-PRINTABLE</c> (vCard 2.1).</summary>
@@ -115,21 +116,42 @@ internal static class ContentLineReader
     /// <summary>Returns the position of the colon that starts the value: the first one outside a quoted parameter value.</summary>
     private static int FindValueStart(string line)
     {
-        var quoted = false;
-        for (var i = 0; i < line.Length; i++)
+        var finder = new ValueStartFinder();
+        finder.Read(line, position: 0);
+        return finder.Position;
+    }
+
+    /// <summary>Finds the colon that starts the value of a line that is read in several parts: each part is read once.</summary>
+    private struct ValueStartFinder()
+    {
+        private bool _quoted;
+
+        /// <summary>Gets the position of the colon, or -1 when it is not in the parts read so far.</summary>
+        public int Position { get; private set; } = -1;
+
+        /// <summary>Reads the next part of the line.</summary>
+        /// <param name="text">The part.</param>
+        /// <param name="position">The position of the part in the line.</param>
+        public void Read(ReadOnlySpan<char> text, int position)
         {
-            var c = line[i];
-            if (c == '"')
+            if (Position >= 0)
             {
-                quoted = !quoted;
+                return;
             }
-            else if (c == ':' && !quoted)
+
+            for (var i = 0; i < text.Length; i++)
             {
-                return i;
+                if (text[i] == '"')
+                {
+                    _quoted = !_quoted;
+                }
+                else if (text[i] == ':' && !_quoted)
+                {
+                    Position = position + i;
+                    return;
+                }
             }
         }
-
-        return -1;
     }
 
     private static ContentLine? TryParseLine(string line)

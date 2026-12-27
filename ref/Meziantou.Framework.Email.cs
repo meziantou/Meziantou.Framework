@@ -1586,6 +1586,7 @@ namespace Meziantou.Framework.Email.Storage
         public int MaxEmbeddedMessageCount { get => throw null; set { } }
         public int MaxEmbeddedMessageDepth { get => throw null; set { } }
         public int MaxFolderDepth { get => throw null; set { } }
+        public long MaxItemContentSize { get => throw null; set { } }
         public long MaxPropertySize { get => throw null; set { } }
         public int MaxTreeDepth { get => throw null; set { } }
         public bool VerifyChecksums { get => throw null; set { } }

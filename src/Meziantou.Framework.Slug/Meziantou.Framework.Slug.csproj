@@ -12,6 +12,7 @@
 
   <ItemGroup>
     <Compile Include="../Meziantou.Framework.ValueStringBuilder/ValueStringBuilder.cs" Link="Internals/ValueStringBuilder/ValueStringBuilder.cs" />
+    <Compile Include="../../common/LinearNormalization.cs" Link="Internals/LinearNormalization.cs" />
   </ItemGroup>
 
 </Project>

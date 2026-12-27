@@ -128,6 +128,17 @@ internal sealed class CounterStyleResolver
         }
     }
 
-    /// <summary>The marker string of a counter value (https://drafts.csswg.org/css-lists-3/#marker-string): the prefix of the style, the representation of the value, and the suffix of the style.</summary>
-    public string GenerateMarker(CounterStyle style, long value, WritingMode writingMode, Direction direction) => style.Prefix + Generate(style, value, writingMode, direction) + style.Suffix;
+    /// <summary>The marker string of a counter value (https://drafts.csswg.org/css-lists-3/#marker-string): the prefix of the style, the representation of the value, and the suffix of the style, cut after <see cref="GeneratedTextBudget.MaxLength"/> characters.</summary>
+    public string GenerateMarker(CounterStyle style, long value, WritingMode writingMode, Direction direction)
+    {
+        var representation = Generate(style, value, writingMode, direction);
+        if (style.Prefix.Length + (long)representation.Length + style.Suffix.Length <= GeneratedTextBudget.MaxLength)
+            return style.Prefix + representation + style.Suffix;
+
+        var builder = new StringBuilder();
+        _ = GeneratedTextBudget.TryAppend(builder, style.Prefix, GeneratedTextBudget.MaxLength)
+            && GeneratedTextBudget.TryAppend(builder, representation, GeneratedTextBudget.MaxLength)
+            && GeneratedTextBudget.TryAppend(builder, style.Suffix, GeneratedTextBudget.MaxLength);
+        return builder.ToString();
+    }
 }

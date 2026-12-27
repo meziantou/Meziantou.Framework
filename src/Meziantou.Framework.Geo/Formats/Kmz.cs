@@ -43,7 +43,7 @@ public static class Kmz
             if (options?.MaxDocumentLength is not { } maxLength)
                 return Kml.Read(entryStream);
 
-            using var limitedStream = new MaxLengthStream(entryStream, maxLength, $"The KML document of the KMZ archive has more than {maxLength} bytes.");
+            using var limitedStream = new MaxLengthStream(entryStream, new LengthBudget(maxLength, $"The KML document of the KMZ archive has more than {maxLength} bytes."));
             return Kml.Read(limitedStream);
         }
         catch (InvalidDataException ex)

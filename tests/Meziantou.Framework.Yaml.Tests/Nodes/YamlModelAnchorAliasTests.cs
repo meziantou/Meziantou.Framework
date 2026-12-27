@@ -313,4 +313,42 @@ field2: *data
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => new YamlSerializerOptions { MaxAliasExpansionNodeCount = -1 });
     }
+
+    [Theory]
+    [InlineData(255, 1)]
+    [InlineData(256, 2)]
+    [InlineData(1024, 5)]
+    public void Load_AliasToALongText_CountsForSeveralNodes(int length, int nodeCount)
+    {
+        const int AliasCount = 10;
+        var text = new string('x', length);
+        var yaml = $"- &a {text}\n" + string.Concat(Enumerable.Repeat("- *a\n", AliasCount));
+
+        var stream = YamlStream.Load(new StringReader(yaml), new YamlSerializerOptions { MaxAliasExpansionNodeCount = AliasCount * nodeCount });
+        Assert.All((YamlSequence)stream[0].Contents!, node => Assert.Equal(text, ((YamlValue)node!).Value));
+        Assert.Throws<YamlException>(() => YamlStream.Load(new StringReader(yaml), new YamlSerializerOptions { MaxAliasExpansionNodeCount = (AliasCount * nodeCount) - 1 }));
+
+        var nodes = (YamlSequence?)YamlSerializer.Deserialize<YamlNode>(yaml, new YamlSerializerOptions { MaxAliasExpansionNodeCount = AliasCount * nodeCount });
+        Assert.HasCount(AliasCount + 1, (IEnumerable<YamlNode?>)nodes!);
+        Assert.Throws<YamlException>(() => YamlSerializer.Deserialize<YamlNode>(yaml, new YamlSerializerOptions { MaxAliasExpansionNodeCount = (AliasCount * nodeCount) - 1 }));
+    }
+
+    [Fact]
+    public void Load_AliasToACollectionWithLongTexts_CountsForSeveralNodes()
+    {
+        // 3 nodes, and 2 more for the text of the value and for the tag
+        var yaml = $"- &a !{new string('t', 256)} {{k: {new string('x', 256)}}}\n- *a\n";
+
+        Assert.Single(YamlStream.Load(new StringReader(yaml), new YamlSerializerOptions { MaxAliasExpansionNodeCount = 5 }));
+        Assert.Throws<YamlException>(() => YamlStream.Load(new StringReader(yaml), new YamlSerializerOptions { MaxAliasExpansionNodeCount = 4 }));
+    }
+
+    [Fact]
+    public void Load_ManyAliasesToALongText_ExceedsTheDefaultLimit()
+    {
+        var yaml = "- &a " + new string('x', 80_000) + "\n" + string.Concat(Enumerable.Repeat("- *a\n", 4_000));
+
+        var exception = Assert.Throws<YamlException>(() => YamlStream.Load(new StringReader(yaml)));
+        Assert.Contains(nameof(YamlSerializerOptions.MaxAliasExpansionNodeCount), exception.Message, StringComparison.Ordinal);
+    }
 }

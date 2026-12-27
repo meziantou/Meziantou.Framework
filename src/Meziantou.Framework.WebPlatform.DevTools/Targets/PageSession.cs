@@ -117,9 +117,7 @@ internal sealed partial class PageSession(CdpConnection connection, string id, P
             {
                 result = await InvokeOnEngineThreadAsync(message.Method, message.Parameters).ConfigureAwait(true);
             }
-#pragma warning disable CA1031 // The errors of the commands are reported to the client
             catch (Exception ex)
-#pragma warning restore CA1031
             {
                 Connection.Fail(message, ex);
                 return;

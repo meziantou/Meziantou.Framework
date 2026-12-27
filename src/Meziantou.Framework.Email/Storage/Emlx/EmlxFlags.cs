@@ -2,9 +2,7 @@ namespace Meziantou.Framework.Email.Storage;
 
 /// <summary>The flags of a message of Apple Mail: the low bits of the <c>flags</c> property of an .emlx file. Apple does not document them; these are the bits other tools read.</summary>
 [Flags]
-#pragma warning disable CA1711 // The name of the type is the name of the concept
 public enum EmlxFlags
-#pragma warning restore CA1711
 {
     /// <summary>No flag.</summary>
     None = 0,

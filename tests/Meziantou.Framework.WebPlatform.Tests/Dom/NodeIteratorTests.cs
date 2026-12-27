@@ -118,7 +118,6 @@ public sealed class NodeIteratorTests
             Exception? exception = null;
             var thread = new Thread(() =>
             {
-#pragma warning disable CA1031 // The exception is rethrown by the test thread
                 try
                 {
                     action();
@@ -127,7 +126,6 @@ public sealed class NodeIteratorTests
                 {
                     exception = ex;
                 }
-#pragma warning restore CA1031
             });
             thread.Start();
             thread.Join();

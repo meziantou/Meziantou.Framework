@@ -64,7 +64,9 @@ public static partial class PdfFuzzTargets
 
     private static byte[] CreateSquareGlyph(int side) => [.. Shorts(1, 0, 0, side, side, 3, 0), 1, 1, 1, 1, .. Shorts(0, side, 0, -side, 0, 0, side, 0), 0, 0];
 
-    private static byte[] CreateProgram(byte[][] glyphs, int[] order, params (string Tag, byte[] Data)[] metrics)
+    private static byte[] CreateProgram(byte[][] glyphs, int[] order, params (string Tag, byte[] Data)[] metrics) => CreateProgram(glyphs, order, int.MaxValue, metrics);
+
+    private static byte[] CreateProgram(byte[][] glyphs, int[] order, int glyfLength, params (string Tag, byte[] Data)[] metrics)
     {
         var locations = new int[glyphs.Length + 1];
         var glyf = new List<byte>();
@@ -75,7 +77,7 @@ public static partial class PdfFuzzTargets
         }
 
         locations[^1] = glyf.Count / 2;
-        (string Tag, byte[] Data)[] tables = [("glyf", [.. glyf]), ("head", [.. new byte[18], .. Shorts(1000), .. new byte[34]]), ("loca", Shorts(locations)), ("maxp", Shorts(0, 1, glyphs.Length)), .. metrics];
+        (string Tag, byte[] Data)[] tables = [("glyf", [.. glyf.Take(glyfLength)]), ("head", [.. new byte[18], .. Shorts(1000), .. new byte[34]]), ("loca", Shorts(locations)), ("maxp", Shorts(0, 1, glyphs.Length)), .. metrics];
         var directory = new List<byte>(Shorts(0, 1, tables.Length, 0, 0, 0));
         var data = new List<byte>();
         foreach (var (tag, table) in tables)
@@ -94,6 +96,106 @@ public static partial class PdfFuzzTargets
         yield return ("reversed", [1, 99, 199, 49, 49]);
         yield return ("rotated", [6, 10, 20, 30, 40, 50, 60]);
         yield return ("rotated-reversed", [7, 10, 20, 30, 40, 50, 60]);
+    }
+
+    /// <summary>
+    /// The end of the glyphs of a TrueType program. The first byte is the number of bytes that the data lacks, and each other
+    /// byte the size of the square of a glyph: the glyphs whose data is there are drawn as they are, and one that lacks its
+    /// padding only is too.
+    /// </summary>
+    [FuzzTarget("pdf-truetype-truncated-glyphs", MaxLength = 256)]
+    [FuzzSeedSource(nameof(GetTruncatedGlyphSeeds))]
+    internal static void TrueTypeTruncatedGlyphs(byte missing, ReadOnlySpan<byte> sizes)
+    {
+        if (sizes.IsEmpty)
+            return;
+
+        // The two last bytes of each glyph are its padding
+        const int PaddingLength = 2;
+        var glyphs = new byte[sizes.Length][];
+        for (var i = 0; i < glyphs.Length; i++)
+        {
+            glyphs[i] = CreateSquareGlyph(sizes[i] + 1);
+        }
+
+        var length = Math.Max(0, (glyphs.Length * glyphs[0].Length) - missing);
+        using var cache = new RenderCache(new PdfRenderOptions { UseSystemFonts = false });
+        var program = TrueTypeFontProgram.Read(CreateProgram(glyphs, [.. Enumerable.Range(0, glyphs.Length)], length), cache);
+        for (var i = 0; i < glyphs.Length; i++)
+        {
+            try
+            {
+                var bounds = program.GetPath(i)?.GetTightBounds();
+                if (((i + 1) * glyphs[0].Length) - PaddingLength <= length)
+                {
+                    FuzzAssert.True(bounds is { } value && Math.Abs(value.Width - (sizes[i] + 1)) < 1e-6 && Math.Abs(value.Height - (sizes[i] + 1)) < 1e-6, $"The glyph {i} has the bounds {bounds}, not a side of {sizes[i] + 1}");
+                }
+            }
+            catch (Exception ex) when (RenderCache.IsContentError(ex) && ((i + 1) * glyphs[0].Length) - PaddingLength > length)
+            {
+                // The data of the glyph is truncated
+            }
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetTruncatedGlyphSeeds()
+    {
+        yield return ("complete", [0, 99, 199, 49]);
+        yield return ("padding", [2, 99, 199, 49]);
+        yield return ("odd", [1, 99, 199, 49]);
+        yield return ("last-glyph", [20, 99, 199, 49]);
+        yield return ("two-glyphs", [50, 99, 199, 49]);
+        yield return ("empty", [255, 99]);
+    }
+
+    /// <summary>
+    /// The CIDs of the codes of the predefined CMaps. The first byte is the CMap, and the data the text: the character of the
+    /// CID of a code in the collection of the font is the text of the code, and its width is the one of the CID.
+    /// </summary>
+    [FuzzTarget("pdf-predefined-cmap-cids", MaxLength = 256)]
+    [FuzzSeedSource(nameof(GetPredefinedCMapSeeds))]
+    internal static void PredefinedCMapCids(byte encoding, ReadOnlySpan<byte> text)
+    {
+        var (name, ordering) = FuzzReader.Pick(PredefinedEncodings, encoding);
+        var collection = new PdfDictionary { [PdfNames.Registry] = PdfString.FromText("Adobe"), [PdfNames.Ordering] = PdfString.FromText(ordering), [PdfName.Create("Supplement")] = PdfInteger.Get(0) };
+        var characters = CidCollection.TryGet(new PdfDictionary { [PdfNames.CIDSystemInfo] = collection })!;
+        var descendant = new PdfDictionary { [PdfNames.Subtype] = PdfName.Create("CIDFontType0"), [PdfNames.CIDSystemInfo] = collection, [PdfNames.DW] = PdfInteger.Get(1000), [PdfNames.W] = PdfArray.FromNumbers(1, 65535, 500) };
+        var font = new PdfDictionary { [PdfNames.Type] = PdfNames.Font, [PdfNames.Subtype] = PdfName.Create("Type0"), [PdfNames.Encoding] = PdfName.Create(name), [PdfNames.DescendantFonts] = new PdfArray(descendant) };
+        var decoder = (CompositeFontDecoder)PdfFontDecoder.Create(font, new DerivedObjectCache());
+        while (!text.IsEmpty)
+        {
+            var (code, length) = decoder.ReadCode(text);
+            FuzzAssert.True(length >= 1 && length <= 4, $"The code has {length} bytes");
+            var cid = decoder.GetCid(code);
+            FuzzAssert.Equal(cid == 0 ? 1 : 0.5, decoder.GetWidth(code), "The width of the code");
+
+            // In the collections, the half-width backslash and tilde of Japan and Korea are a yen sign and an overline, and the half-width space of GB1 is an en space
+            if (cid != 0 && decoder.GetText(code) is var expected && characters.GetText(cid) is { } character && (expected, character) is not (("\\", "\u00A5") or ("~", "\u203E") or (" ", "\u2002")))
+            {
+                FuzzAssert.Equal(expected, character, "The character of the CID of the code");
+            }
+
+            text = text[Math.Min(length, text.Length)..];
+        }
+    }
+
+    private static readonly (string Name, string Ordering)[] PredefinedEncodings =
+    [
+        ("90ms-RKSJ-H", "Japan1"), ("90msp-RKSJ-V", "Japan1"), ("EUC-H", "Japan1"), ("H", "Japan1"), ("UniJIS-UTF16-H", "Japan1"), ("UniJIS-UCS2-HW-H", "Japan1"),
+        ("GBK-EUC-H", "GB1"), ("GBKp-EUC-H", "GB1"), ("UniGB-UTF8-H", "GB1"), ("ETen-B5-H", "CNS1"), ("UniCNS-UTF32-H", "CNS1"), ("KSCms-UHC-H", "Korea1"), ("KSCms-UHC-HW-H", "Korea1"), ("UniAKR-UTF16-H", "KR"),
+    ];
+
+    private static IEnumerable<(string Name, byte[] Data)> GetPredefinedCMapSeeds()
+    {
+        yield return ("shift-jis", [0, 0x93, 0xFA, 0x96, 0x7B, 0x41, 0xB1]);
+        yield return ("shift-jis-proportional", [1, 0x93, 0xFA, 0x41, 0x7E]);
+        yield return ("euc", [2, 0xC6, 0xFC, 0x41]);
+        yield return ("utf-16", [4, 0x65, 0xE5, 0, 0x41, 0xD8, 0x40, 0xDC, 0x0B]);
+        yield return ("half-width", [5, 0, 0x20, 0, 0x7E]);
+        yield return ("gbk", [6, 0xD6, 0xD0, 0x41]);
+        yield return ("big5", [9, 0xA4, 0xA4, 0x41]);
+        yield return ("uhc", [12, 0xC7, 0xD1, 0x41]);
+        yield return ("korean", [13, 0xAC, 0]);
     }
 
     /// <summary>
@@ -342,8 +444,9 @@ public static partial class PdfFuzzTargets
         var bounds = AppearanceGenerator.GetBounds(annotation, rectangle);
         FuzzAssert.True(bounds.Left <= 0 && bounds.Bottom <= 0 && bounds.Right >= 100 && bounds.Top >= 100, $"The bounds {bounds} do not contain the rectangle");
 
-        // The points up to 1 point outside of the rectangle do not change it
-        var isInside = points.TrueForAll(value => value is >= -1 and <= 101);
+        // The quadrilaterals up to 1 point outside of the rectangle do not change it, nor do the lines, 1 point wide, that it contains
+        var margin = entry == "QuadPoints" ? -1 : 0.5;
+        var isInside = points.TrueForAll(value => value >= margin && value <= 100 - margin);
         FuzzAssert.Equal(isInside, bounds == rectangle, "Whether the rectangle is kept");
         for (var i = 0; i < points.Count && !isInside; i += 2)
         {

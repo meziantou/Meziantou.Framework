@@ -14,8 +14,11 @@ public sealed class PdfFontRequest
         IsSymbolic = isSymbolic;
     }
 
-    /// <summary>Gets whether the font is a Chinese font of Windows that the document names in Chinese (<see cref="Text.ChineseTrueTypeFont"/>).</summary>
-    internal bool IsChinese { get; init; }
+    /// <summary>
+    /// Gets the character collection of Adobe whose characters the font has (<c>GB1</c>, <c>CNS1</c>, <c>Japan1</c>,
+    /// <c>Korea1</c> or <c>KR</c>), or <see langword="null"/>: the fonts of the other scripts do not have them.
+    /// </summary>
+    internal string? CharacterCollection { get; init; }
 
     /// <summary>Gets the PostScript name of the font (<c>/BaseFont</c>), without the tag of a subset.</summary>
     public string Name { get; }

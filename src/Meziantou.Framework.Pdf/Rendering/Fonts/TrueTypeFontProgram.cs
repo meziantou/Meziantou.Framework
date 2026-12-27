@@ -53,6 +53,12 @@ internal sealed class TrueTypeFontProgram
             (_glyf, _loca) = OrderGlyphs();
             _longLocations = true;
         }
+        else if (GetLocation(GlyphCount) > _glyf.Length)
+        {
+            // The padding of the last glyph is not always in the table: the glyph ends with the data
+            _loca = LimitLocations();
+            _longLocations = true;
+        }
 
         // The horizontal metrics the reader places the outlines with: the left side bearing of the program, or the left of
         // the glyph when the program does not have it, so that the outline keeps its coordinates
@@ -179,6 +185,18 @@ internal sealed class TrueTypeFontProgram
         }
 
         return false;
+    }
+
+    /// <summary>Writes the locations of the glyphs, the ones after the data at its end.</summary>
+    private byte[] LimitLocations()
+    {
+        var loca = new byte[(GlyphCount + 1) * 4];
+        for (var i = 0; i <= GlyphCount; i++)
+        {
+            BinaryPrimitives.WriteUInt32BigEndian(loca.AsSpan(i * 4), (uint)Math.Min(GetLocation(i), _glyf.Length));
+        }
+
+        return loca;
     }
 
     /// <summary>

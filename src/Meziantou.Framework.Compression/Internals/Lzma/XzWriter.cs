@@ -25,7 +25,6 @@ internal sealed class XzWriter : CodecEncoderStream
     private readonly Lzma2ChunkEncoder? _encoder;
 
     /// <summary>The first filter of the current block, or the encoder without filters.</summary>
-    [SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "It is a filter, which EndBlock disposes, or the encoder")]
     private Stream? _block;
     private int _blockHeaderSize;
     private long _blockUncompressedSize;

@@ -57,9 +57,7 @@ internal sealed class PrefetchRecord
     /// <summary>The response of the last exchange of the redirect chain, once the prefetch is completed.</summary>
     public FetchResponse? Response { get; set; }
 
-#pragma warning disable CA2213 // The cancellation is not disposed, as the loader may still use its token
     public CancellationTokenSource Cancellation { get; } = new();
-#pragma warning restore CA2213
 
     /// <summary>The time the prefetch started.</summary>
     public long StartTime { get; set; }

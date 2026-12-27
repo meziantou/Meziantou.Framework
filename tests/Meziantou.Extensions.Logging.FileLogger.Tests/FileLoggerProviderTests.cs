@@ -12,8 +12,6 @@ using Microsoft.Extensions.Options;
 using Meziantou.Xunit;
 using Microsoft.Extensions.Time.Testing;
 
-#pragma warning disable CA1848 // Use the LoggerMessage delegates
-
 namespace Meziantou.Extensions.Logging.FileLogger.Tests;
 
 public sealed class FileLoggerProviderTests

@@ -33,7 +33,6 @@ public sealed class DefaultHttpRequestMatcher : IHttpRequestMatcher
     public bool MatchRequestBody { get; }
 
     /// <inheritdoc />
-    [SuppressMessage("Design", "CA1055:URI-like return values should not be strings")]
     public string ComputeFingerprint(HttpRecordingEntry entry)
     {
         ArgumentNullException.ThrowIfNull(entry);

@@ -151,9 +151,7 @@ internal sealed class WebTransportHostSession
         {
             connection = await loader.ConnectWebTransportAsync(request, _cancellation.Token).ConfigureAwait(false);
         }
-#pragma warning disable CA1031 // A failure of the loader is a failure of the session
         catch (Exception)
-#pragma warning restore CA1031
         {
         }
 
@@ -213,9 +211,7 @@ internal sealed class WebTransportHostSession
                 });
             }
         }
-#pragma warning disable CA1031 // The loop ends with the session
         catch (Exception)
-#pragma warning restore CA1031
         {
         }
     }
@@ -238,9 +234,7 @@ internal sealed class WebTransportHostSession
                 });
             }
         }
-#pragma warning disable CA1031 // The loop ends with the session
         catch (Exception)
-#pragma warning restore CA1031
         {
         }
     }
@@ -253,9 +247,7 @@ internal sealed class WebTransportHostSession
         {
             closeInfo = await connection.Closed.ConfigureAwait(false);
         }
-#pragma warning disable CA1031 // An abrupt end of the session
         catch (Exception)
-#pragma warning restore CA1031
         {
         }
 
@@ -283,9 +275,7 @@ internal sealed class WebTransportHostSession
         {
             await connection.Draining.WaitAsync(_cancellation.Token).ConfigureAwait(false);
         }
-#pragma warning disable CA1031 // The session ended before draining
         catch (Exception)
-#pragma warning restore CA1031
         {
             return;
         }
@@ -322,9 +312,7 @@ internal sealed class WebTransportHostSession
         {
             await connection.CloseAsync(closeCode, reason).ConfigureAwait(false);
         }
-#pragma warning disable CA1031 // The session is closed anyway
         catch (Exception)
-#pragma warning restore CA1031
         {
         }
 
@@ -371,9 +359,7 @@ internal sealed class WebTransportHostSession
         {
             error = "quota";
         }
-#pragma warning disable CA1031 // The session is closed
         catch (Exception)
-#pragma warning restore CA1031
         {
             error = "closed";
         }
@@ -416,9 +402,7 @@ internal sealed class WebTransportHostSession
         {
             await connection.SendDatagramAsync(datagram, _cancellation.Token).ConfigureAwait(false);
         }
-#pragma warning disable CA1031 // A datagram that cannot be sent is lost
         catch (Exception)
-#pragma warning restore CA1031
         {
             sent = false;
         }
@@ -447,9 +431,7 @@ internal sealed class WebTransportHostSession
         {
             statistics = await connection.GetStatisticsAsync(_cancellation.Token).ConfigureAwait(false);
         }
-#pragma warning disable CA1031 // The statistics are not available
         catch (Exception)
-#pragma warning restore CA1031
         {
         }
 
@@ -517,9 +499,7 @@ internal sealed class WebTransportHostSession
         {
             await connection.DisposeAsync().ConfigureAwait(false);
         }
-#pragma warning disable CA1031 // The connection is released anyway
         catch (Exception)
-#pragma warning restore CA1031
         {
         }
     }

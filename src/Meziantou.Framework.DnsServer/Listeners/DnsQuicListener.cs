@@ -139,7 +139,7 @@ internal sealed class DnsQuicListener : BackgroundService, IAsyncDisposable
         }
     }
 
-    private System.Net.Quic.QuicListenerOptions CreateListenerOptions(Hosting.QuicListenerOptions listenerOptions, IPEndPoint endpoint)
+    internal System.Net.Quic.QuicListenerOptions CreateListenerOptions(Hosting.QuicListenerOptions listenerOptions, IPEndPoint endpoint)
     {
         var authenticationOptions = new SslServerAuthenticationOptions
         {
@@ -159,6 +159,9 @@ internal sealed class DnsQuicListener : BackgroundService, IAsyncDisposable
         return new System.Net.Quic.QuicListenerOptions
         {
             ListenEndPoint = endpoint,
+
+            // The default value (512) also counts the unfinished handshakes, which last until their timeout when the client stops answering
+            ListenBacklog = _options.MaxPendingQuicConnections,
             ApplicationProtocols = [new SslApplicationProtocol("doq")],
             ConnectionOptionsCallback = (_, _, _) => ValueTask.FromResult(new QuicServerConnectionOptions
             {
@@ -263,9 +266,7 @@ internal sealed class DnsQuicListener : BackgroundService, IAsyncDisposable
 
                     _pendingRequests.Begin();
 
-#pragma warning disable CA2025 // The stream is disposed inside HandleStreamAsync
                     streams.Add(HandleStreamAsync(stream, connection.RemoteEndPoint, stoppingToken));
-#pragma warning restore CA2025
 
                     // HandleStreamAsync never throws, so completed entries carry nothing worth observing.
                     streams.RemoveAll(task => task.IsCompleted);

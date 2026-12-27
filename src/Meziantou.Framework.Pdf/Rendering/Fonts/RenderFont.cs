@@ -16,9 +16,15 @@ internal class RenderFont
 
     private readonly Dictionary<uint, VectorPath?> _paths = [];
     private readonly Func<uint, VectorPath?> _getGlyph;
+    private readonly Func<uint, double>? _getMissingWidth;
 
-    public RenderFont(PdfFontDecoder decoder, PdfMatrix fontMatrix, Func<uint, VectorPath?> getGlyph)
+    /// <param name="decoder">What the codes of the font are.</param>
+    /// <param name="fontMatrix">The matrix from the units of the glyphs to text space.</param>
+    /// <param name="getGlyph">Gets the outline of the glyph of a code.</param>
+    /// <param name="getMissingWidth">Gets the width of a code whose width the document does not give, in text space.</param>
+    public RenderFont(PdfFontDecoder decoder, PdfMatrix fontMatrix, Func<uint, VectorPath?> getGlyph, Func<uint, double>? getMissingWidth = null)
     {
+        _getMissingWidth = getMissingWidth;
         Decoder = decoder;
         FontMatrix = fontMatrix;
         _getGlyph = getGlyph;
@@ -33,6 +39,9 @@ internal class RenderFont
 
     /// <summary>Gets the glyph procedures of a Type 3 font, or <see langword="null"/>.</summary>
     public virtual Type3Glyphs? Type3 => null;
+
+    /// <summary>Gets the horizontal displacement of a code, in text space: the width of the document, else the one of the font that replaces it.</summary>
+    public double GetWidth(uint code) => _getMissingWidth is not null && !Decoder.HasWidth(code) ? _getMissingWidth(code) : Decoder.GetWidth(code);
 
     /// <summary>Gets the outline of the glyph of a code, in text space; <see langword="null"/> for a glyph without outline.</summary>
     public VectorPath? GetGlyphPath(uint code)

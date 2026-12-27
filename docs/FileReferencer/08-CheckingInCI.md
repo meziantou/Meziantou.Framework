@@ -23,7 +23,7 @@ Use `--git-tracked-only` to only process the files tracked by Git (committed or 
 Meziantou.FileReferencer . --git-tracked-only
 ````
 
-The files are listed using `git ls-files`, so `git` must be available. If a path is not in a Git repository, the tool reports an error and exits with a non-zero exit code. Files inside submodules are not processed, unless the path is inside the submodule.
+The files are listed using `git ls-files`, so `git` must be in a folder of the `PATH` environment variable. The relative folders of `PATH` and the current folder are not searched. If a path is not in a Git repository, the tool reports an error and exits with a non-zero exit code. Files inside submodules are not processed, unless the path is inside the submodule.
 
 ## Exclude files
 

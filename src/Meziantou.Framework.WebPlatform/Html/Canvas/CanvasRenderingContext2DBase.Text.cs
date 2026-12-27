@@ -10,6 +10,7 @@ using Meziantou.Framework.WebPlatform.Css.Syntax;
 using Meziantou.Framework.WebPlatform.Css.Values;
 using Meziantou.Framework.WebPlatform.Infra;
 using Meziantou.Framework.WebPlatform.Rendering;
+using Meziantou.Framework.WebPlatform.Scripting;
 using Meziantou.Framework.WebPlatform.Unicode;
 
 namespace Meziantou.Framework.WebPlatform.Dom;
@@ -443,6 +444,8 @@ public abstract partial class CanvasRenderingContext2DBase
     /// </summary>
     private CanvasTextLayout PrepareText(string text)
     {
+        // The glyphs of the layout, its clusters (a list that grows), and the arrays by character
+        RunningScript.EnsureCanAllocateArray<(char Prepared, CanvasTextGlyph Glyph, CanvasTextCluster Cluster, int Unit, double Pen)>(text.Length);
         // 1. The ASCII white space characters are spaces (and, as in the browsers, the null characters have no width)
         var prepared = string.Create(text.Length, text, static (span, source) =>
         {
@@ -546,6 +549,8 @@ public abstract partial class CanvasRenderingContext2DBase
                 var shaped = TextShaper.Shape(runText, fonts, options with { IsRightToLeft = run.IsRightToLeft });
                 var units = GetClusterUnits(runText, shaped.Glyphs);
                 var firstCluster = clusters.Count;
+                RunningScript.EnsureCanAllocateArray<(CanvasTextCluster Cluster, int Unit, double Pen)>(units.Count);
+                clusters.EnsureCapacity(clusters.Count + units.Count - 1);
                 for (var i = 0; i < units.Count - 1; i++)
                 {
                     clusters.Add(new CanvasTextCluster(MapIndex(run.Start + units[i]), MapIndex(run.Start + units[i + 1]), double.NaN, 0, run.IsRightToLeft, runIndex));

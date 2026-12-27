@@ -18,7 +18,6 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// payload is rewritten (or synthesized) from it and its pixel-dimension tags are reconciled with the canvas size.
 /// <see cref="ImageMetadata.SourceFormat"/> never influences the plan. Animation timing is not metadata and is not handled here.
 /// </summary>
-[SuppressMessage("Design", "MA0182:Unused internal type", Justification = "Shared codec infrastructure; consumed by the codecs and covered by unit tests.")]
 internal sealed class MetadataWritePlan
 {
     /// <summary>The largest XMP packet storable in one JPEG APP1 segment (65,533 payload bytes minus the 29-byte namespace header).</summary>

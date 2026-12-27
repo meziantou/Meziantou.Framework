@@ -114,10 +114,8 @@ public static class PooledMemoryStreamFuzzTargets
                     break;
 
                 case Operation.CopyToAsyncSelf:
-#pragma warning disable CA2025 // Wait only returns when the copy is completed
                     Wait(pooled.CopyToAsync(pooled));
                     Wait(reference.CopyToAsync(reference));
-#pragma warning restore CA2025
                     break;
 
                 case Operation.WriteToSelf:

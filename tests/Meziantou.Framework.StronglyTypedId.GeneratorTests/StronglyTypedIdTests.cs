@@ -1,5 +1,4 @@
 #pragma warning disable RS0030 // Do not use banned APIs
-#pragma warning disable IDE0250 // Make struct readonly
 #pragma warning disable MA0182 // Unused internal type
 using System.ComponentModel;
 using System.Net;
@@ -600,7 +599,6 @@ public sealed partial class StronglyTypedIdTests
         #endregion
     }
 
-#pragma warning disable xUnit1051 // Calls to methods which accept CancellationToken should use TestContext.Current.CancellationToken
     [Fact]
     public async Task Docs_AspNetCoreMinimalApi()
     {
@@ -648,7 +646,6 @@ public sealed partial class StronglyTypedIdTests
         }
         #endregion
     }
-#pragma warning restore xUnit1051
 
     public static TheoryData<Type, string, object> GetData()
     {
@@ -1187,9 +1184,7 @@ public sealed partial class StronglyTypedIdTests
     public void TestNullableClass()
     {
         IdClassInt32 value = IdClassInt32.FromInt32(42);
-#pragma warning disable MFAS0007 // Preserve the generated == operator validation
         Assert.False(value == null);
-#pragma warning restore MFAS0007
     }
 
     [Fact]

@@ -166,9 +166,7 @@ internal sealed class AnimationWorklet : Worklet
             var animator = definition.ClassConstructor.Construct([options, stateValue]);
             return new AnimatorInstance(globalScope, definition, animator, animation);
         }
-#pragma warning disable CA1031 // An exception of the constructor is reported: the animation has no animator instance
         catch (Exception ex)
-#pragma warning restore CA1031
         {
             definition.ClassConstructor.ReportException(ex);
             animation.IsAnimatorDropped = true;
@@ -195,9 +193,7 @@ internal sealed class AnimationWorklet : Worklet
                 instance.Definition.ClassConstructor.Invoke(instance.Definition.AnimateFunction, instance.Animator, [animation.CurrentTimeValue, instance.Effect]);
             }
         }
-#pragma warning disable CA1031 // An exception of the animate function is reported: the local times it set are ignored
         catch (Exception ex)
-#pragma warning restore CA1031
         {
             instance.Definition.ClassConstructor.ReportException(ex);
             instance.RevertLocalTimes();
@@ -232,9 +228,7 @@ internal sealed class AnimationWorklet : Worklet
                     var state = definition.ClassConstructor.Invoke(stateFunction, instance.Animator, []);
                     serializedState = definition.ClassConstructor.IsUndefined(state) ? null : new SerializedValue(engine.StructuredSerialize(source, state, []));
                 }
-#pragma warning disable CA1031 // "If any exception is thrown, [...] abort the following steps": the instance is removed
                 catch (Exception ex)
-#pragma warning restore CA1031
                 {
                     definition.ClassConstructor.ReportException(ex);
                     dropped = true;
@@ -313,9 +307,7 @@ public sealed class AnimationWorkletGlobalScope : WorkletGlobalScope
         {
             state = animatorCtor.GetPrototypeFunction("state");
         }
-#pragma warning disable CA1031 // The conversion fails when the prototype has no state function
         catch (Exception)
-#pragma warning restore CA1031
         {
             state = null;
         }

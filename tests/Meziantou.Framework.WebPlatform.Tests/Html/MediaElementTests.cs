@@ -1278,6 +1278,102 @@ public sealed class MediaElementTests : IDisposable
         Assert.Equal(HtmlMediaElement.HaveNothing, audio.ReadyState);
     }
 
+    /// <summary>A backend that counts the content it is given to open the resources, which it opens when they end with a line feed.</summary>
+    private sealed class CountingMediaBackend : MediaBackend
+    {
+        public long OpenedLength { get; private set; }
+
+        public MediaResource? LastResource { get; private set; }
+
+        public override MediaTypeSupport CanPlayType(string mimeType, IReadOnlyList<string> codecs) => MediaTypeSupport.Maybe;
+
+        public override MediaPlayer? CreatePlayer(MediaResource resource)
+        {
+            OpenedLength += resource.Content.Length;
+            LastResource = resource;
+            return resource.Content.Span.EndsWith("\n"u8) ? new FakeMediaPlayer(resource, "MEDIA duration=4 state=1") : null;
+        }
+    }
+
+    private const int LongStreamLength = 4 * 1024 * 1024;
+
+    /// <summary>Starts a stream of 4 MB received in chunks of 1 KB, whose metadata is not received.</summary>
+    private async Task<HtmlAudioElement> LoadLongStreamAsync(MediaBackend backend)
+    {
+        var document = Load("<audio></audio>", backend);
+        var audio = Media<HtmlAudioElement>(document);
+        audio.Src = "/stream";
+        Advance(0.1);
+        for (var length = _streamStart.Length; length < LongStreamLength; length += 1024)
+        {
+            await _stream!.Writer.WriteAsync(new byte[1024], TestContext.Current.CancellationToken);
+        }
+
+        return audio;
+    }
+
+    [Fact]
+    public async Task StreamedResponse_TheContentReadToOpenTheResourceIsBounded()
+    {
+        var backend = new CountingMediaBackend();
+        var audio = await LoadLongStreamAsync(backend);
+        _stream!.Writer.Complete();
+        await _contexts.EventLoop.RunUntilIdleAsync(TestContext.Current.CancellationToken);
+        Advance(0.1);
+
+        // The complete resource is always given to the backend
+        Assert.True(backend.LastResource!.IsComplete);
+        Assert.InRange(backend.LastResource.Content.Length, LongStreamLength, LongStreamLength + 1024);
+        Assert.Equal(MediaError.MediaErrSrcNotSupported, audio.Error!.Code);
+
+        // A file received at once is read once, and one read at each chunk would be read 2048 times
+        Assert.InRange(backend.OpenedLength, LongStreamLength, 16L * LongStreamLength);
+    }
+
+    [Fact]
+    public async Task StreamedResponse_TheMetadataDoesNotWaitForMoreData()
+    {
+        var backend = new CountingMediaBackend();
+        var audio = await LoadLongStreamAsync(backend);
+
+        // The last bytes received describe the metadata, and the server sends nothing more
+        foreach (var chunk in new[] { "a", "b", "\n" })
+        {
+            await _stream!.Writer.WriteAsync(Encoding.UTF8.GetBytes(chunk), TestContext.Current.CancellationToken);
+        }
+
+        for (var i = 0; i < 2000 && _stream!.Reader.Count > 0; i++)
+        {
+            await Task.Delay(5, TestContext.Current.CancellationToken);
+            _contexts.EventLoop.RunUntilIdle();
+        }
+
+        // The task of the last chunk can be queued from another thread
+        for (var i = 0; i < 20 && audio.ReadyState == HtmlMediaElement.HaveNothing; i++)
+        {
+            await Task.Delay(50, TestContext.Current.CancellationToken);
+            Advance(0.1);
+        }
+
+        Assert.Equal((HtmlMediaElement.HaveMetadata, 4d), (audio.ReadyState, audio.Duration));
+        Assert.False(backend.LastResource!.IsComplete);
+        Assert.Contains("loadedmetadata", TakeEvents());
+        _stream!.Writer.Complete();
+        await _contexts.EventLoop.RunUntilIdleAsync(TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task StreamedResponse_InterruptedAfterTheMetadata_IsANetworkError()
+    {
+        var audio = await LoadLongStreamAsync(new CountingMediaBackend());
+        await _stream!.Writer.WriteAsync("\n"u8.ToArray(), TestContext.Current.CancellationToken);
+        _stream.Writer.Complete(new IOException("The connection is closed"));
+        await _contexts.EventLoop.RunUntilIdleAsync(TestContext.Current.CancellationToken);
+        Advance(0.1);
+        Assert.Equal(MediaError.MediaErrNetwork, audio.Error!.Code);
+        Assert.Contains("loadedmetadata", TakeEvents());
+    }
+
     [Fact]
     public async Task MetadataBackend_StreamedResourceHasOnlyTheMetadataUntilItIsComplete()
     {

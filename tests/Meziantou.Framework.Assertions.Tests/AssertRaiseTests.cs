@@ -4,7 +4,6 @@ using AssertionsAssert = Meziantou.Framework.Assertions.Assert;
 
 namespace Meziantou.Framework.Assertions.Tests;
 
-[SuppressMessage("Design", "MA0046:The second parameter must be of type 'System.EventArgs' or a derived type", Justification = "TEventArgs is constrained to EventArgs.")]
 [SuppressMessage("Design", "MA0091:Sender parameter should be 'this' for instance events", Justification = "The tests intentionally verify the sender value captured by the assertion helpers.")]
 public sealed class AssertRaiseTests
 {

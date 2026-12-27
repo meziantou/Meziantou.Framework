@@ -1,4 +1,3 @@
-#pragma warning disable MA0048 // File name must match type name: the entry point of WebGPU and the adapters
 using System.Collections;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Scripting;

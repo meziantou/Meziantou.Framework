@@ -181,9 +181,7 @@ public sealed class ComputedStyleTests : IDisposable
                 var document = contexts.Create(new BrowsingContextOptions()).Navigate(_ => "<style>@layer " + name + " { div { color: red } } @layer a { div { color: green } }</style><div id=target></div>");
                 color = GetStyle(document, "#target").GetPropertyValue("color");
             }
-#pragma warning disable CA1031 // The exception is rethrown by the test thread
             catch (Exception ex)
-#pragma warning restore CA1031
             {
                 exception = ex;
             }

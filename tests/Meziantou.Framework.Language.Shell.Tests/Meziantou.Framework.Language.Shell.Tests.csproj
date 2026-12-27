@@ -6,6 +6,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="../../common/ThreadCpuStopwatch.cs" Link="ThreadCpuStopwatch.cs" />
     <EmbeddedResource Include="PowerShellReferenceCorpus.txt" LogicalName="PowerShellReferenceCorpus.txt" />
   </ItemGroup>
 

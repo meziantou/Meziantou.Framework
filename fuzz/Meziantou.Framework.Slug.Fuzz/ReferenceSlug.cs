@@ -3,8 +3,6 @@ using System.Text;
 
 namespace Meziantou.Framework.SlugFuzz;
 
-#pragma warning disable MFGS0001 // The library normalizes with the same API, so the comparison does not depend on ICU
-
 /// <summary>
 /// A reference implementation of <see cref="Slug.Create(string?, SlugOptions?)"/> that only uses strings: it splits the
 /// decomposed text into characters, and keeps the ones whose composed form fits in the maximum length.

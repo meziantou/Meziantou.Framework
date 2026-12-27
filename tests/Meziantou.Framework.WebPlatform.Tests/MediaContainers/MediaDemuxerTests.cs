@@ -77,6 +77,13 @@ public sealed class MediaDemuxerTests
             if (demuxer is not null)
             {
                 Assert.Null(demuxer.Error);
+
+                // The end of the packets received is the one of a demuxer that reads the same bytes at once
+                foreach (var track in demuxer.Tracks)
+                {
+                    Assert.Equal(MediaDemuxer.Create(received, isComplete)!.GetAvailableEnd(track.Id), demuxer.GetAvailableEnd(track.Id));
+                }
+
                 while (demuxer.TryReadPacket(out var packet) == MediaDemuxerReadStatus.Packet)
                 {
                     packets.Add(packet);
@@ -236,14 +243,124 @@ public sealed class MediaDemuxerTests
         Assert.Equal(count == 20 ? MediaDemuxerReadStatus.Packet : MediaDemuxerReadStatus.Error, demuxer.TryReadPacket(out var packet));
         Assert.Equal(count == 20 ? 100 : 0, packet.Data.Length);
 
-        static byte[] Box(string type, ReadOnlySpan<byte> content) => [.. UInt32((uint)content.Length + 8), .. System.Text.Encoding.ASCII.GetBytes(type), .. content];
+    }
 
-        static byte[] UInt32(uint value)
+    private static byte[] Box(string type, ReadOnlySpan<byte> content) => [.. UInt32((uint)content.Length + 8), .. System.Text.Encoding.ASCII.GetBytes(type), .. content];
+
+    private static byte[] UInt32(uint value)
+    {
+        var bytes = new byte[4];
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(bytes, value);
+        return bytes;
+    }
+
+    /// <summary>A progressive MP4 file of PCM audio: a movie box that describes the samples, of the same size, then their bytes.</summary>
+    private static byte[] CreatePcmMp4(uint sampleCount, uint sampleSize, byte[] samples)
+    {
+        var header = Create(chunkOffset: 0);
+        return [.. Create((uint)header.Length), .. samples];
+
+        byte[] Create(uint chunkOffset) =>
+        [
+            .. Box("ftyp", [.. "isom"u8, 0, 0, 2, 0]),
+            .. Box("moov",
+            [
+                .. Box("mvhd", [.. new byte[12], .. UInt32(1000), .. new byte[80]]),
+                .. Box("trak",
+                [
+                    .. Box("tkhd", [.. new byte[12], .. UInt32(1), .. new byte[68]]),
+                    .. Box("mdia",
+                    [
+                        .. Box("mdhd", [.. new byte[12], .. UInt32(8000), .. UInt32(sampleCount), .. new byte[4]]),
+                        .. Box("hdlr", [.. new byte[8], .. "soun"u8, .. new byte[13]]),
+                        .. Box("minf", Box("stbl",
+                        [
+                            .. Box("stsd", [.. UInt32(0), .. UInt32(1), .. Box("sowt", [.. new byte[16], 0, 1, 0, 16, .. new byte[4], .. UInt32(8000 << 16)])]),
+                            .. Box("stts", [.. UInt32(0), .. UInt32(1), .. UInt32(sampleCount), .. UInt32(1)]),
+                            .. Box("stsc", [.. UInt32(0), .. UInt32(1), .. UInt32(1), .. UInt32(sampleCount), .. UInt32(1)]),
+                            .. Box("stsz", [.. UInt32(0), .. UInt32(sampleSize), .. UInt32(sampleCount)]),
+                            .. Box("stco", [.. UInt32(0), .. UInt32(1), .. UInt32(chunkOffset)]),
+                        ])),
+                    ]),
+                ]),
+            ]),
+            .. UInt32((uint)samples.Length + 8), .. "mdat"u8,
+        ];
+    }
+
+    [Fact]
+    public void Demux_SamplesOfTheSameSize_AreIndexedAsTheirBytesAreReceived()
+    {
+        var samples = new byte[100_000];
+        for (var i = 0; i < samples.Length; i++)
         {
-            var bytes = new byte[4];
-            System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(bytes, value);
-            return bytes;
+            samples[i] = (byte)(i * 7);
         }
+
+        var file = CreatePcmMp4(sampleCount: 50_000, sampleSize: 2, samples);
+        var headerLength = file.Length - samples.Length;
+        var demuxer = MediaDemuxer.Create(file.AsMemory(0, headerLength), isComplete: false);
+        Assert.NotNull(demuxer);
+        Assert.True(demuxer.HasTracks);
+        Assert.Equal(6_250_000, demuxer.Duration);
+        Assert.InRange(demuxer.IndexedPacketCount, 1, 4096);
+
+        var packets = new List<MediaDemuxedPacket>();
+        for (var length = headerLength + 1001; length < file.Length; length += 1001)
+        {
+            demuxer.Update(file.AsMemory(0, length), isComplete: false);
+            packets.AddRange(ReadAll(demuxer));
+
+            // Every sample received can be read, and the index does not grow much faster than the content
+            Assert.Equal((length - headerLength) / 2, packets.Count);
+            Assert.InRange(demuxer.IndexedPacketCount, packets.Count, Math.Max(4096, length));
+            Assert.Equal(packets.Count * 125, demuxer.GetAvailableEnd(1));
+        }
+
+        demuxer.Update(file, isComplete: true);
+        packets.AddRange(ReadAll(demuxer));
+        Assert.Null(demuxer.Error);
+        Assert.Equal(MediaDemuxerReadStatus.EndOfStream, demuxer.TryReadPacket(out _));
+        Assert.Equal(samples, packets.SelectMany(packet => packet.Data.ToArray()));
+        Assert.Equal(Enumerable.Range(0, 50_000).Select(i => i * 125L), packets.Select(packet => packet.Timestamp));
+    }
+
+    [Theory]
+    [InlineData(1u)]
+    [InlineData((uint)int.MaxValue)]
+    public void Demux_SamplesOfTheSameSizeThatTheResourceDoesNotHave_AreNotIndexed(uint sampleSize)
+    {
+        var file = CreatePcmMp4(sampleCount: 4_190_000, sampleSize, samples: new byte[100]);
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        var demuxer = MediaDemuxer.Create(file.AsMemory(0, file.Length - 10), isComplete: false);
+        Assert.NotNull(demuxer);
+        Assert.True(demuxer.HasTracks);
+        demuxer.Update(file, isComplete: true);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocated, 0, 5 * 1024 * 1024);
+        Assert.InRange(demuxer.IndexedPacketCount, 1, 4096);
+        Assert.Equal(sampleSize == 1 ? 100 : 0, ReadAll(demuxer).Count);
+        Assert.Equal(MediaDemuxerReadStatus.EndOfStream, demuxer.TryReadPacket(out _));
+    }
+
+    [Theory]
+    [InlineData("flac.flac")]
+    [InlineData("mp3.mp3")]
+    public void Demux_ReceivedInSmallChunks_SearchesTheNextFrameOnce(string name)
+    {
+        // The header of a frame, or the end of the last one, followed by bytes without frame
+        var file = File.ReadAllBytes(FixturePath(name));
+        var frameStart = name is "flac.flac" ? file.AsSpan().IndexOf(ReadAll(MediaDemuxer.Create(file, isComplete: true)!)[0].Data.Span) + 32 : file.Length;
+        byte[] content = [.. file.AsSpan(0, frameStart), .. new byte[512 * 1024]];
+        var demuxer = Assert.IsType<AudioStreamDemuxer>(MediaDemuxer.Create(content.AsMemory(0, frameStart), isComplete: false));
+        for (var length = frameStart; length < content.Length; length += 256)
+        {
+            demuxer.Update(content.AsMemory(0, length), isComplete: false);
+        }
+
+        demuxer.Update(content, isComplete: true);
+        Assert.Null(demuxer.Error);
+        Assert.True(demuxer.IsIndexComplete);
+        Assert.InRange(demuxer.SearchedLength, 1024, 2 * content.Length);
     }
 
     [Fact]

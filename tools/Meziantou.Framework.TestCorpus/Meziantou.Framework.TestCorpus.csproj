@@ -9,6 +9,6 @@
     <IsPackable>false</IsPackable>
     <ValidateProjectTargets>false</ValidateProjectTargets>
     <!-- CA1054, CA1055, CA1056: the URLs of the repositories are what git accepts, which includes local paths -->
-    <NoWarn>$(NoWarn);CA1303;CA1515;CA2007;CA1031;CA1054;CA1055;CA1056</NoWarn>
+    <NoWarn>$(NoWarn);CA1054;CA1055;CA1056</NoWarn>
   </PropertyGroup>
 </Project>

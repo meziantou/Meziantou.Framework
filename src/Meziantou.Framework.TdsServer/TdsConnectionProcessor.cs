@@ -93,12 +93,8 @@ internal sealed partial class TdsConnectionProcessor : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(remoteEndPoint);
 
         // The client has a limited time to log in, so a client that connects and stalls does not hold the connection
-        var loginCancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, inputClosedToken, stopToken);
-        if (_options.LoginTimeout != Timeout.InfiniteTimeSpan)
-        {
-            loginCancellationTokenSource.CancelAfter(_options.LoginTimeout);
-        }
-
+        var loginTimeoutCancellationTokenSource = new CancellationTokenSource(_options.LoginTimeout, _options.TimeProvider);
+        var loginCancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource([cancellationToken, inputClosedToken, stopToken, loginTimeoutCancellationTokenSource.Token]);
         var loginCancellationToken = loginCancellationTokenSource.Token;
         var loginCompleted = false;
         try
@@ -121,6 +117,7 @@ internal sealed partial class TdsConnectionProcessor : IAsyncDisposable
 
             loginCompleted = true;
             loginCancellationTokenSource.Dispose();
+            loginTimeoutCancellationTokenSource.Dispose();
 
             if (connection.UsesMars)
             {
@@ -152,6 +149,7 @@ internal sealed partial class TdsConnectionProcessor : IAsyncDisposable
         finally
         {
             loginCancellationTokenSource.Dispose();
+            loginTimeoutCancellationTokenSource.Dispose();
             if (_sslStream is { } sslStream)
             {
                 _sslStream = null;

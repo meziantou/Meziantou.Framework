@@ -95,9 +95,7 @@ internal static class Program
         {
             return (file, cancellationToken) => UpdateResourcesAsync(file, error, _ => true, (htmlFile, attribute, url, path, content) =>
             {
-#pragma warning disable CA1308 // Normalize strings to uppercase
                 var hash = Convert.ToHexString(SHA512.HashData(content))[0..6].ToLowerInvariant();
-#pragma warning restore CA1308
                 attribute.Value = url.WithVersion(hash).ToString();
             }, cancellationToken);
         }

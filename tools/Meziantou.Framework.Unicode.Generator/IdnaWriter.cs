@@ -1,6 +1,4 @@
-#pragma warning disable MA0004 // Use Task.ConfigureAwait
 #pragma warning disable MA0047 // Declare types in namespaces
-#pragma warning disable MA0048 // File name must match type name
 using Meziantou.Framework;
 
 /// <summary>Writes the IDNA mapping table of Unicode IDNA Compatibility Processing (Unicode Technical Standard #46).</summary>

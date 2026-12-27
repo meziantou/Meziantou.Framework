@@ -4,7 +4,7 @@
     <RootNamespace>Meziantou.Framework.JavaScriptEngine</RootNamespace>
     <Description>An ECMAScript engine written in .NET: a parser, a bytecode compiler and an interpreter, validated by test262.</Description>
     <PackageTags>javascript, ecmascript, js, engine, interpreter</PackageTags>
-    <Version>1.0.22</Version>
+    <Version>1.0.23</Version>
     <IsAotCompatible>true</IsAotCompatible>
     <DisableDocumentationWarnings>false</DisableDocumentationWarnings>
   </PropertyGroup>
@@ -41,6 +41,7 @@
     <Using Include="Meziantou.Framework.JavaScriptEngine" />
   </ItemGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Meziantou.Framework.WebPlatform.JavaScript" />
     <InternalsVisibleTo Include="Meziantou.Framework.JavaScriptEngine.Tests" />
     <InternalsVisibleTo Include="Meziantou.Framework.JavaScriptEngine.Test262" />
     <InternalsVisibleTo Include="Meziantou.Framework.JavaScriptEngine.Benchmarks" />

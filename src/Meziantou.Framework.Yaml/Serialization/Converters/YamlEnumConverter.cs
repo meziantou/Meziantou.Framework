@@ -82,10 +82,6 @@ internal sealed class YamlEnumConverter<TEnum> : YamlConverter<TEnum>, IYamlEnum
     // The members of a combination of flags are written with their custom names
     private string FormatDefaultName(TEnum value) => _customFlagNames is null ? YamlScalar.FormatEnumName(value) : YamlScalar.FormatEnumFlags(value, _customFlagNames);
 
-    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage(
-        "Trimming",
-        "IL2090",
-        Justification = "Enum fields and their custom attributes are preserved for enum types used in serialization.")]
     private static void BuildCustomNameMaps(out Dictionary<TEnum, string>? valueToName, out Dictionary<string, TEnum>? nameToValue, out string? error)
     {
         valueToName = null;

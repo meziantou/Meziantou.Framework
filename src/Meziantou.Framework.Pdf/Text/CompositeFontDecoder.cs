@@ -14,7 +14,15 @@ internal sealed class CompositeFontDecoder : PdfFontDecoder
 {
     private static readonly uint[] LengthOffsets = [0, 0, 0x100, 0x10100, 0x1010100];
 
+    // The predefined CMaps whose ASCII codes are the half-width characters (ISO 32000-2, table 116), without the writing mode
+    private static readonly HashSet<string> HalfWidthEncodings = new(StringComparer.Ordinal)
+    {
+        "78-EUC", "78-RKSJ", "78ms-RKSJ", "90ms-RKSJ", "Add-RKSJ", "EUC", "Ext-RKSJ", "RKSJ", "UniJIS-UCS2-HW", "UniJISPro-UCS2-HW",
+        "GB-EUC", "GBK-EUC", "ETen-B5", "KSC-EUC", "KSC-Johab", "KSCms-UHC-HW",
+    };
+
     private readonly CMap _encoding;
+    private readonly bool _isHalfWidth;
     private readonly bool _keepsValues;
     private readonly CidCollection? _collection;
     private readonly CidMetrics<double>? _widths;
@@ -38,6 +46,8 @@ internal sealed class CompositeFontDecoder : PdfFontDecoder
             _ => null,
         };
         _encoding = encoding ?? CMap.Identity(vertical: font.GetName(PdfNames.Encoding)?.Value.EndsWith("-V", StringComparison.Ordinal) is true);
+
+        _isHalfWidth = font.GetName(PdfNames.Encoding)?.Value is { Length: > 2 } encodingName && HalfWidthEncodings.Contains(encodingName[..^2]);
 
         // The CIDs of an encoding that is not known are not those of the collection of the font
         _collection = encoding is not null && cidFont is not null ? CidCollection.TryGet(cidFont) : null;
@@ -76,23 +86,36 @@ internal sealed class CompositeFontDecoder : PdfFontDecoder
         return (_keepsValues ? value : unchecked(value + LengthOffsets[length]), length);
     }
 
-    /// <summary>Gets the CID of a code (9.7.6); 0 when the encoding does not map it.</summary>
+    /// <summary>Gets the CID of a code (9.7.6.2): the one of the encoding, else, for a predefined CMap, the one its character has in the collection of the font; 0 when there is none.</summary>
     public int GetCid(uint code)
     {
         var (value, length) = Split(code);
-        return _encoding.GetCid(value, length) ?? 0;
+        return GetCid(value, length) ?? 0;
+    }
+
+    private int? GetCid(uint value, int length)
+    {
+        if (_encoding.GetCid(value, length) is { } cid)
+            return cid;
+
+        // The CIDs of the predefined CMaps are not in the library: their codes are characters
+        if (_collection is null || _encoding.GetCharsetText(value, length) is not { Length: > 0 } text)
+            return null;
+
+        var character = char.ConvertToUtf32(text, 0);
+        return text.Length == (character > char.MaxValue ? 2 : 1) ? _collection.GetCid(character, _isHalfWidth) : null;
     }
 
     public override double GetWidth(uint code)
     {
         var (value, length) = Split(code);
-        return _encoding.GetCid(value, length) is { } cid && _widths is not null && _widths.TryGetValue(cid, out var width) ? width : _defaultWidth;
+        return GetCid(value, length) is { } cid && _widths is not null && _widths.TryGetValue(cid, out var width) ? width : _defaultWidth;
     }
 
     public override (double Advance, double OriginX, double OriginY) GetVerticalMetrics(uint code)
     {
         var (value, length) = Split(code);
-        var cid = _encoding.GetCid(value, length);
+        var cid = GetCid(value, length);
         if (cid is not null && _verticalMetrics is not null && _verticalMetrics.TryGetValue(cid.Value, out var metrics))
             return metrics;
 

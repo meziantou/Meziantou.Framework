@@ -216,7 +216,8 @@ public sealed class ImageConfiguration
     /// </para>
     /// <para>
     /// Keep the default in services that already process several images concurrently: the bound applies per operation, so
-    /// <c>n</c> concurrent operations may use up to <c>n</c> times this many threads.
+    /// <c>n</c> concurrent operations may use up to <c>n</c> times this many threads. The value is ignored on the browser
+    /// (WebAssembly), where the operations stay on the calling thread.
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is 0 or less than -1.</exception>
@@ -233,5 +234,15 @@ public sealed class ImageConfiguration
     } = 1;
 
     /// <summary>Gets the number of workers that <see cref="MaxDegreeOfParallelism"/> allows, at least 1: the operations read this value, never -1.</summary>
-    internal int EffectiveMaxDegreeOfParallelism => MaxDegreeOfParallelism is -1 ? Environment.ProcessorCount : MaxDegreeOfParallelism;
+    internal int EffectiveMaxDegreeOfParallelism
+    {
+        get
+        {
+            // A thread cannot wait for the other ones on the browser
+            if (OperatingSystem.IsBrowser())
+                return 1;
+
+            return MaxDegreeOfParallelism is -1 ? Environment.ProcessorCount : MaxDegreeOfParallelism;
+        }
+    }
 }

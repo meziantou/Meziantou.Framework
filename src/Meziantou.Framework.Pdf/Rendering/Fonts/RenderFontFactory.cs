@@ -65,9 +65,10 @@ internal static class RenderFontFactory
         }
 
         // Not embedded: the text of the codes in a font of the system
-        var request = CreateRequest(font, descriptor);
+        var collection = CidCollection.TryGet(descendant) is not null ? CidCollection.TryGetOrdering(descendant) : null;
+        var request = CreateRequest(font, descriptor, collection);
         var substitute = FontSubstitution.Resolve(request, cache);
-        var byText = substitute is { } value ? CreateSubstitute(decoder, value, code => decoder.GetText(code), cache) : null;
+        var byText = substitute is { } value ? CreateSubstitute(decoder, value, code => decoder.GetText(code), cache, widensGlyphs: collection is null) : null;
         if (descendant.GetName(PdfNames.Subtype)?.Value != "CIDFontType2" || !decoder.HasIdentityCids)
             return byText;
 
@@ -101,7 +102,7 @@ internal static class RenderFontFactory
     private static RenderFont? CreateGbk(PdfDictionary font, GbkFontDecoder decoder, RenderCache cache)
     {
         var request = CreateRequest(font, font.Get<PdfDictionary>(PdfNames.FontDescriptor));
-        request = new PdfFontRequest(ChineseTrueTypeFont.TryGetFamily(font)!, standardName: null, request.IsBold, request.IsItalic, request.IsFixedPitch, request.IsSerif, isSymbolic: false) { IsChinese = true };
+        request = new PdfFontRequest(ChineseTrueTypeFont.TryGetFamily(font)!, standardName: null, request.IsBold, request.IsItalic, request.IsFixedPitch, request.IsSerif, isSymbolic: false) { CharacterCollection = "GB1" };
         return FontSubstitution.Resolve(request, cache) is { } substitute ? CreateSubstitute(decoder, substitute, decoder.GetText, cache) : null;
     }
 
@@ -332,7 +333,7 @@ internal static class RenderFontFactory
         return null;
     }
 
-    private static PdfFontRequest CreateRequest(PdfDictionary font, PdfDictionary? descriptor)
+    private static PdfFontRequest CreateRequest(PdfDictionary font, PdfDictionary? descriptor, string? collection = null)
     {
         var baseFont = font.GetName(PdfNames.BaseFont)?.Value ?? "";
         var name = baseFont.Length > 7 && baseFont[6] == '+' ? baseFont[7..] : baseFont;
@@ -344,16 +345,17 @@ internal static class RenderFontFactory
         var isFixedPitch = (flags & FixedPitch) != 0 || standardName?.StartsWith("Courier", StringComparison.Ordinal) == true;
         var isSerif = (flags & Serif) != 0 || standardName?.StartsWith("Times", StringComparison.Ordinal) == true;
         var isSymbolic = standardName is "Symbol" or "ZapfDingbats";
-        return new PdfFontRequest(name, standardName, isBold, isItalic, isFixedPitch, isSerif, isSymbolic);
+        return new PdfFontRequest(name, standardName, isBold, isItalic, isFixedPitch, isSerif, isSymbolic) { CharacterCollection = collection };
     }
 
     /// <summary>
     /// A font that draws the characters of the codes with the glyphs of a font of the system, through its character map.
     /// The glyphs are scaled horizontally to the widths of the document, so that a replacement font of other metrics
     /// neither overlaps the glyphs nor leaves gaps between them (the widths place the glyphs, 9.2.4). The bundled font of a
-    /// standard font already has its widths: a document that gives others spaces the glyphs without changing them.
+    /// standard font already has its widths: a document that gives others spaces the glyphs without changing them. The
+    /// glyphs of a Chinese, Japanese or Korean font are not widened: its Latin letters often have the width of an em by default.
     /// </summary>
-    private static RenderFont CreateSubstitute(PdfFontDecoder decoder, FontSubstitute substitute, Func<uint, string?> text, RenderCache cache)
+    private static RenderFont CreateSubstitute(PdfFontDecoder decoder, FontSubstitute substitute, Func<uint, string?> text, RenderCache cache, bool widensGlyphs = true)
     {
         var face = substitute.Face;
         return CreateFromFace(decoder, face, code =>
@@ -364,12 +366,15 @@ internal static class RenderFontFactory
             var character = char.ConvertToUtf32(characters, 0);
             var glyph = face.MapCodePoint(character);
             return glyph == 0 && SymbolCharacters.GetEquivalent(character) is { } equivalent ? face.MapCodePoint(equivalent) : glyph;
-        }, fitsWidths: substitute.Source != FontSubstituteSource.Standard, cache);
+        }, fitsWidths: substitute.Source != FontSubstituteSource.Standard, cache, widensGlyphs);
     }
 
     /// <summary>A font that draws the codes with the glyphs of a font that is not in the document; the glyph 0 paints nothing.</summary>
-    private static RenderFont CreateFromFace(PdfFontDecoder decoder, FontFace face, Func<uint, int> getGlyph, bool fitsWidths, RenderCache cache)
+    private static RenderFont CreateFromFace(PdfFontDecoder decoder, FontFace face, Func<uint, int> getGlyph, bool fitsWidths, RenderCache cache, bool widensGlyphs = true)
     {
+        // The undefined codes of a standard font have the width of its space, as the .notdef glyphs of the fonts of Adobe
+        var standardName = StandardFontMetrics.GetStandardName(decoder.FontName ?? "");
+        var undefinedWidth = standardName is null ? null : StandardFontMetrics.GetWidth(StandardFontMetrics.Get(standardName), "space") / 1000;
         var scale = 1.0 / face.UnitsPerEm;
         var scratch = cache.CreateGlyphScratch(face.Data.Environment, "PDF substituted font");
         return new RenderFont(decoder, new PdfMatrix(scale, 0, 0, scale, 0, 0), code =>
@@ -386,8 +391,8 @@ internal static class RenderFontFactory
                 return path;
 
             var fit = GetWidthFit(decoder.GetWidth(code), face.GetAdvanceWidth(glyph) * scale);
-            return fit == 1 ? path : path.Transform(Meziantou.Framework.Imaging.AffineTransform.CreateScale(fit, 1));
-        });
+            return fit == 1 || (fit > 1 && !widensGlyphs) ? path : path.Transform(Meziantou.Framework.Imaging.AffineTransform.CreateScale(fit, 1));
+        }, code => undefinedWidth ?? (getGlyph(code) is var glyph && glyph >= 0 && glyph < face.GlyphCount ? face.GetAdvanceWidth(glyph) * scale : 0));
     }
 
     /// <summary>Gets the horizontal scale that gives a glyph of a replacement font the width of the document; 1 when one of the widths is unknown or they are too far apart to be the same glyph.</summary>

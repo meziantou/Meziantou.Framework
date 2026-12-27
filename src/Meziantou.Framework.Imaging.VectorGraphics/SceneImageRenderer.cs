@@ -39,7 +39,7 @@ public static class SceneImageRenderer
         if (!(width <= int.MaxValue) || !(height <= int.MaxValue))
             throw new ArgumentOutOfRangeException(nameof(options), "The output image dimensions are too large.");
 
-        var image = new Image<Rgba32>((int)width, (int)height, Colors.Transparent);
+        var image = new Image<Rgba32>((int)width, (int)height, Colors.Transparent, options.ImageConfiguration);
         try
         {
             image.Draw((scene, options), static (canvas, state) => SceneRenderer.Draw(canvas, state.scene, default, state.options));

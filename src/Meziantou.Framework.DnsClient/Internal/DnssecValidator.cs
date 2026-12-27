@@ -928,13 +928,11 @@ internal sealed class DnssecValidator
             // Cancellation is the caller's decision and must not be downgraded to a verdict.
             throw;
         }
-#pragma warning disable CA1031 // Any failure to fetch a chain record is an Indeterminate verdict, not an exception.
         catch (Exception ex)
         {
             _lastQueryFailure = $"The query for {DnssecCanonicalizer.ToDisplayName(name)} {type} failed: {ex.Message}";
             return null;
         }
-#pragma warning restore CA1031
     }
 
     private DnssecValidationIssue CreateQueryFailureIssue(string name, DnsQueryType type)

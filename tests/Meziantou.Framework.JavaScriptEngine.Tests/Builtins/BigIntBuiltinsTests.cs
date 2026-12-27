@@ -228,7 +228,6 @@ public sealed class BigIntBuiltinsTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Test data")]
     public void LargeArithmetic(bool interruptible)
     {
         using var cancellation = new CancellationTokenSource();

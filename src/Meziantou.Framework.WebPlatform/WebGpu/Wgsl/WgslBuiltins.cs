@@ -1,4 +1,3 @@
-#pragma warning disable MA0048 // File name must match type name: the built-in functions
 using System.Numerics;
 
 namespace Meziantou.Framework.WebPlatform.Wgsl;

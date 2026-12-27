@@ -6,6 +6,8 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using System.Xml;
+using System.Xml.Linq;
+using System.Xml.XPath;
 using Meziantou.Framework.Fuzzing;
 using Meziantou.Framework.Tds;
 using Meziantou.Framework.Tds.Handler;
@@ -116,6 +118,12 @@ public static partial class TdsServerFuzzTargets
     [
         .. StoredProcedureNames.Concat(["@id", "@name", "@limit", "@number", "@flag", "@real", "@amount", "@offset", "@text", "@data", "@dayOfWeek", "@a", "@b"]).Select(name => string.Concat(name.Select(c => $"{c}\0"))),
         .. ((string[])["FUZZ_TEXT(", "FUZZ_COALESCE(", "SELECT ", " FROM ", "customers", "orders", " WHERE ", "Id", "Name", " = @id", "@name"]).Select(text => string.Concat(text.Select(c => $"{c}\0"))),
+    ];
+
+    private static readonly string[] XmlMethodTokens =
+    [
+        "/", "//", "*", "@", ".", "..", "|", "[", "]", "[1]", "[last()]", "text()", "node()", "comment()", "processing-instruction()", "position()", "count(", "string(", "name()", "ancestor::", "descendant::", "following::", "preceding::", "following-sibling::", "preceding-sibling::", "namespace::", "parent::", "self::", " and ", " or ", "=", "'", "\0",
+        "<a>", "</a>", "<b/>", "<b>", "</b>", "<b c='1'>", " xmlns='urn:a'", " xmlns:p='urn:p'", "<p:a>", " xml:space='preserve'", "<!--", "-->", "<?a b?>", "<![CDATA[", "]]>", "&#xD;", "&#xA;", "&#9;", "&lt;", "&amp;", "&quot;", "\r\n", "  ",
     ];
 
     private static readonly char?[] LikeEscapeCharacters = [null, '!', '%', '_', '[', '\\'];
@@ -683,6 +691,94 @@ public static partial class TdsServerFuzzTargets
                 FuzzAssert.True(response.AsSpan().SequenceEqual(otherResponse), "The result must not depend on the query provider");
             }
         }
+    }
+
+    /// <summary>An XPath expression and an XML document, separated by a NUL byte. The methods must select the nodes that .NET selects, and keep their text.</summary>
+    [FuzzTarget("tds-xml-methods", MaxLength = 2 * 1024)]
+    [FuzzSeedSource(nameof(GetXmlMethodSeeds))]
+    [FuzzDictionary(nameof(XmlMethodTokens))]
+    internal static void XmlMethods(ReadOnlySpan<byte> data)
+    {
+        var path = FuzzText.Decode(FuzzReader.ReadUntil(ref data, 0));
+        var xml = FuzzText.Decode(data);
+        XElement root;
+        try
+        {
+            using var reader = XmlReader.Create(new StringReader(xml), new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit });
+            root = XDocument.Load(reader, LoadOptions.PreserveWhitespace).Root!;
+        }
+        catch (XmlException)
+        {
+            return;
+        }
+
+        var options = new TdsQueryEngineOptions();
+        options.AddQueryRoot("documents", _ => new[] { new XmlFuzzDocument(xml) }.AsQueryable());
+        var handler = TdsQueryEngine.CreateQueryHandler(options);
+
+        // Writing the document again must not change it
+        var rootText = GetSingleText(Execute("SELECT Payload.query('/*') AS X FROM documents"));
+        var writtenRoot = XElement.Parse(rootText, LoadOptions.PreserveWhitespace);
+        FuzzAssert.Equal(root.Value, writtenRoot.Value, "The text of the document must be kept");
+        FuzzAssert.Equal(root.DescendantsAndSelf().Count(), writtenRoot.DescendantsAndSelf().Count(), "The elements of the document must be kept");
+
+        List<XPathNavigator> expectedNodes = [];
+        try
+        {
+            if (root.CreateNavigator().Evaluate(path) is not XPathNodeIterator iterator)
+                return;
+
+            while (iterator.MoveNext())
+            {
+                expectedNodes.Add(iterator.Current!.Clone());
+            }
+        }
+        catch (XPathException)
+        {
+            return;
+        }
+
+        var sqlPath = path.Replace("'", "''", StringComparison.Ordinal);
+        var nodes = Execute($"SELECT n.Item AS X FROM documents CROSS APPLY Payload.nodes('{sqlPath}') AS n(Item)");
+        var query = Execute($"SELECT Payload.query('{sqlPath}') AS X FROM documents");
+        FuzzAssert.Equal(nodes.Error is null, query.Error is null, "nodes and query must accept the same expressions");
+        if (nodes.Error is not null)
+            return;
+
+        var rows = nodes.ResultSets[0].Rows;
+        FuzzAssert.Equal(expectedNodes.Count, rows.Count, "nodes must return the selected nodes");
+        FuzzAssert.Equal(string.Concat(rows.Select(row => row[0])), GetSingleText(query), "query must return the nodes that nodes returns");
+        for (var i = 0; i < rows.Count; i++)
+        {
+            if (expectedNodes[i].NodeType is XPathNodeType.Element)
+            {
+                FuzzAssert.Equal(expectedNodes[i].Value, XElement.Parse((string)rows[i][0]!, LoadOptions.PreserveWhitespace).Value, "The text of a node must be kept");
+            }
+        }
+
+        TdsQueryResult Execute(string commandText)
+        {
+            return handler(new TdsQueryContext { RemoteEndPoint = RemoteEndPoint, RequestType = TdsQueryRequestType.SqlBatch, CommandText = commandText }, CancellationToken.None).AsTask().GetAwaiter().GetResult();
+        }
+
+        static string GetSingleText(TdsQueryResult result)
+        {
+            FuzzAssert.True(result.Error is null, $"The query failed: {result.Error?.Message}");
+            return (string)result.ResultSets[0].Rows[0][0]!;
+        }
+    }
+
+    internal sealed record XmlFuzzDocument(string Payload);
+
+    private static IEnumerable<(string Name, byte[] Data)> GetXmlMethodSeeds()
+    {
+        yield return FuzzSeed.FromText("nested", "//a\0<a><a><a><b/></a></a></a>");
+        yield return FuzzSeed.FromText("whitespace", "/a/b\0<a>\n  <b> x </b>\r\n  <b>y&#xD;\nz&#9;</b>\n</a>");
+        yield return FuzzSeed.FromText("attributes", "/root/item[@id='2']/@id\0<root><item id='1'>A&amp;B</item><item id='2' name='a&#xA;b'/></root>");
+        yield return FuzzSeed.FromText("namespaces", "/*/*\0<p:a xmlns:p='urn:p' xmlns='urn:d'><p:b p:c='1'/><d/></p:a>");
+        yield return FuzzSeed.FromText("node-types", "/a/node()\0<a><b/><!--c--><?d e?>f<![CDATA[g<]]></a>");
+        yield return FuzzSeed.FromText("predicates", "//*[count(ancestor::*) > 1 or position() = last()][last()]/..\0<a><b><c/><c/></b><b/></a>");
+        yield return FuzzSeed.FromText("axes", "//c/preceding::*|//b/following-sibling::*|//c/namespace::*\0<a><b><c/></b><b><c/></b></a>");
     }
 
     /// <summary>

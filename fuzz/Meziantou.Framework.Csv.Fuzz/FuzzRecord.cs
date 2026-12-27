@@ -38,7 +38,6 @@ public sealed class FuzzRecord
 [StructLayout(LayoutKind.Auto)]
 public record struct FuzzDuplicateNames : ICsvOnSerializing, ICsvOnDeserializing, ICsvOnDeserialized
 {
-    [SuppressMessage("Design", "CA1051:Do not declare visible instance fields", Justification = "The record covers the fields")]
     public int Field;
 
     public int Value { get; set; }

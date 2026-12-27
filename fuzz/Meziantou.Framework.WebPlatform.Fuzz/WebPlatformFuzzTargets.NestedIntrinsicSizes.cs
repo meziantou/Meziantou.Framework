@@ -88,9 +88,7 @@ public static partial class WebPlatformFuzzTargets
                     rects.Add(engine.GetBorderBoxRect((Element)element));
                 }
             }
-#pragma warning disable CA1031 // The exception is rethrown by the thread of the fuzzer
             catch (Exception ex)
-#pragma warning restore CA1031
             {
                 exception = ExceptionDispatchInfo.Capture(ex);
             }

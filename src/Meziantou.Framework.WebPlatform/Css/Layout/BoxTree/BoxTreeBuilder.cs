@@ -52,6 +52,12 @@ internal sealed partial class BoxTreeBuilder
     /// <summary>The depth of nesting of the quotes (https://drafts.csswg.org/css-content-3/#quote-values), in the tree order of the generated content.</summary>
     private int _quoteDepth;
 
+    /// <summary>The length of the generated texts (see <see cref="BoxTree.GeneratedTextLength"/>).</summary>
+    private GeneratedTextBudget _generatedText;
+
+    /// <summary>The last value of the <c>content</c> property that was parsed (the pseudo-elements of a rule have the same one), and its component values.</summary>
+    private (string Content, List<CssComponentValue> Values, string Input)? _parsedContent;
+
     /// <summary>The depth of nesting of the quotes at the start of the contents of the size containers, when it is not 0 (see <see cref="RebuildContents"/>).</summary>
     private Dictionary<ContainerBox, int>? _containerQuoteDepths;
 
@@ -88,6 +94,7 @@ internal sealed partial class BoxTreeBuilder
             Counters = builder._counters,
             QuoteElements = builder._quoteElements,
             QuoteDocumentLanguage = root.NodeDocument.PragmaSetDefaultLanguage,
+            GeneratedTextLength = builder._generatedText.Used,
         };
 
         builder.RecordUnpatchableFeatures(tree);
@@ -118,6 +125,7 @@ internal sealed partial class BoxTreeBuilder
             _containIntrinsicSizeAutoBoxes = tree.ContainIntrinsicSizeAutoBoxes,
             _scrollControls = tree.ScrollControls,
         };
+        builder._generatedText.Used = GetGeneratedTextLengthWithoutContents(tree, box);
         if (root.NodeDocument.TopLayerElementsForRendering is { Count: > 0 } topLayer)
         {
             builder._deferredTopLayer = CreateDeferredTopLayer(topLayer, root);
@@ -199,7 +207,29 @@ internal sealed partial class BoxTreeBuilder
             tree.IsPatchable = false;
         }
 
+        tree.GeneratedTextLength = builder._generatedText.Used;
         builder.RecordUnpatchableFeatures(tree);
+    }
+
+    /// <summary>The length of the generated texts of a tree (see <see cref="BoxTree.GeneratedTextLength"/>) without the ones in a box, which is about to receive new children.</summary>
+    private static int GetGeneratedTextLengthWithoutContents(BoxTree tree, ContainerBox box)
+    {
+        var length = tree.GeneratedTextLength;
+        if (length == 0)
+            return 0;
+
+        for (ContainerBox? container = box; container is not null; container = ContainerBox.GetNextContainerInTreeOrder(container, box, skipDescendants: false))
+        {
+            foreach (var child in container.Children)
+            {
+                if (child is TextRun { Kind: TextRunKind.Generated } run)
+                {
+                    length -= GeneratedTextBudget.GetCountedLength(run.End - run.Start);
+                }
+            }
+        }
+
+        return Math.Max(0, length);
     }
 
     /// <summary>
@@ -216,9 +246,11 @@ internal sealed partial class BoxTreeBuilder
             return;
 
         List<Element>? firstLetterAncestors = null;
+        var generatedTextLength = GetGeneratedTextLengthWithoutContents(tree, videoBox);
         RemoveBoxes(tree.Boxes, videoBox, video, ref firstLetterAncestors);
         videoBox.DetachChildren();
         var builder = new BoxTreeBuilder(root, tree.Boxes);
+        builder._generatedText.Used = generatedTextLength;
         foreach (var item in items)
         {
             if (item.Region is null)
@@ -247,6 +279,7 @@ internal sealed partial class BoxTreeBuilder
             tree.IsPatchable = false;
         }
 
+        tree.GeneratedTextLength = builder._generatedText.Used;
         builder.RecordUnpatchableFeatures(tree);
     }
 
@@ -1555,6 +1588,11 @@ internal sealed partial class BoxTreeBuilder
         else if (GetMarkerString(element, style, originatingPseudoElement) is { Length: > 0 } text)
         {
             box = CreateMarkerBox(element, parent, style, name);
+            _text.Clear();
+            var isTruncated = !GeneratedTextBudget.TryAppend(_text, text, _generatedText.NextMaxLength);
+            _generatedText.Add(_text.Length, isTruncated);
+            text = isTruncated ? _text.ToString() : text;
+            _text.Clear();
             box.AppendChild(new TextRun(style, element, name, TextRunKind.Generated, node: null, text, 0, text.Length));
         }
         else
@@ -1626,12 +1664,23 @@ internal sealed partial class BoxTreeBuilder
     /// <summary>
     /// Appends the boxes of a content list (https://drafts.csswg.org/css-content-3/#content-values): the strings, the counters
     /// and the quotes are text runs, the images are replaced boxes; the alternative text (after the slash) is not rendered.
-    /// The attr() functions are substituted by the computed value.
+    /// The attr() functions are substituted by the computed value. The texts of the list are cut at the length of
+    /// <see cref="GeneratedTextBudget"/>; its images and the depth of its quotes do not change.
     /// </summary>
     private void AppendContent(ContainerBox parent, ComputedStyle style, Element element, string pseudoElement, string content)
     {
         _text.Clear();
-        var values = CssParser.ParseListOfComponentValues(content, out var input);
+        if (_parsedContent is not { } parsed || parsed.Content != content)
+        {
+            var componentValues = CssParser.ParseListOfComponentValues(content, out var parsedInput);
+            _parsedContent = parsed = (content, componentValues, parsedInput);
+        }
+
+        // The texts between the images of the list share the length of the text of a pseudo-element
+        var (_, values, input) = parsed;
+        var maxLength = _generatedText.NextMaxLength;
+        var flushedLength = 0;
+        var isTruncated = false;
         var soleImage = GetReplacementImage(style) is not null;
         var hasString = false;
         foreach (var value in values)
@@ -1642,26 +1691,27 @@ internal sealed partial class BoxTreeBuilder
                     break;
 
                 case CssPreservedToken { Type: CssTokenType.String } text:
-                    _text.Append(text.Value);
+                    isTruncated |= !GeneratedTextBudget.TryAppend(_text, text.Value, GetRemainingMaxLength());
                     hasString = true;
                     break;
 
                 case CssPreservedToken slash when slash.IsDelim('/'):
-                    FlushContentText(parent, style, element, pseudoElement);
+                    Flush();
+                    _generatedText.Add(flushedLength, isTruncated);
                     return;
 
                 case CssPreservedToken { Type: CssTokenType.Ident } keyword:
-                    AppendQuote(style, element, keyword.Value);
+                    isTruncated |= !TryAppendQuote(style, element, keyword.Value, GetRemainingMaxLength());
                     break;
 
                 case CssFunction function when InfraAscii.EqualsIgnoreAsciiCase(function.Name, "counter") || InfraAscii.EqualsIgnoreAsciiCase(function.Name, "counters"):
-                    _text.Append(GetCounterText(style, element, pseudoElement, function));
+                    isTruncated |= !TryAppendCounterText(style, element, pseudoElement, function, GetRemainingMaxLength());
                     break;
 
                 case CssPreservedToken { Type: CssTokenType.Url }:
                 case CssFunction imageFunction when IsImageFunction(imageFunction.Name):
                     // An <image>: url(), image-set(), the gradients...
-                    FlushContentText(parent, style, element, pseudoElement);
+                    Flush();
                     var image = input[value.Start..value.End];
                     parent.AppendChild(new ContainerBox(ContainerBoxKind.Replaced, soleImage && !HasNaturalDimensions(image) ? GetGeneratedImageStyle(style) : GetAnonymousStyle(style), Display.Inline, element, pseudoElement) { GeneratedImage = image });
                     break;
@@ -1677,7 +1727,17 @@ internal sealed partial class BoxTreeBuilder
             return;
         }
 
-        FlushContentText(parent, style, element, pseudoElement);
+        Flush();
+        _generatedText.Add(flushedLength, isTruncated);
+
+        // Nothing is shown after a text that was cut, even when a character is left (a surrogate pair is not split)
+        int GetRemainingMaxLength() => isTruncated ? 0 : maxLength - flushedLength;
+
+        void Flush()
+        {
+            flushedLength += _text.Length;
+            FlushContentText(parent, style, element, pseudoElement);
+        }
     }
 
     /// <summary>Whether a function is an &lt;image&gt; (https://drafts.csswg.org/css-images-4/#image-values, https://drafts.fxtf.org/filter-effects/#FilterCSSImageValue).</summary>
@@ -1700,28 +1760,28 @@ internal sealed partial class BoxTreeBuilder
     /// <summary>
     /// https://drafts.csswg.org/css-content-3/#quote-values: open-quote and close-quote are replaced by the quotes of the
     /// quotes property at the nesting level; no-open-quote and no-close-quote only change the level. A close-quote at the
-    /// level 0 is not rendered.
+    /// level 0 is not rendered. Returns false when the end of the quote is left out.
     /// </summary>
-    private void AppendQuote(ComputedStyle style, Element element, string keyword)
+    private bool TryAppendQuote(ComputedStyle style, Element element, string keyword, int maxLength)
     {
         (_quoteElements ??= new(ReferenceEqualityComparer.Instance)).Add(element);
         switch (InfraAscii.ToAsciiLowercase(keyword))
         {
             case "open-quote":
-                _text.Append(GetQuote(style, _quoteDepth, open: true));
                 _quoteDepth++;
-                break;
+                return GeneratedTextBudget.TryAppend(_text, GetQuote(style, _quoteDepth - 1, open: true), maxLength);
             case "no-open-quote":
                 _quoteDepth++;
                 break;
             case "close-quote" when _quoteDepth > 0:
                 _quoteDepth--;
-                _text.Append(GetQuote(style, _quoteDepth, open: false));
-                break;
+                return GeneratedTextBudget.TryAppend(_text, GetQuote(style, _quoteDepth, open: false), maxLength);
             case "no-close-quote" when _quoteDepth > 0:
                 _quoteDepth--;
                 break;
         }
+
+        return true;
     }
 
     /// <summary>
@@ -1767,19 +1827,22 @@ internal sealed partial class BoxTreeBuilder
         return strings[(pair * 2) + (open ? 0 : 1)];
     }
 
-    /// <summary>The text of a counter() or counters() function (https://drafts.csswg.org/css-lists-3/#counter-functions).</summary>
-    private string GetCounterText(ComputedStyle style, Element element, string pseudoElement, CssFunction function)
+    /// <summary>
+    /// Appends the text of a counter() or counters() function (https://drafts.csswg.org/css-lists-3/#counter-functions). Returns
+    /// false when the end of the text is left out.
+    /// </summary>
+    private bool TryAppendCounterText(ComputedStyle style, Element element, string pseudoElement, CssFunction function, int maxLength)
     {
         var isCounters = InfraAscii.EqualsIgnoreAsciiCase(function.Name, "counters");
         var arguments = ValueMatcher.SplitAtCommas(function.Value).ConvertAll(ValueMatcher.TrimWhitespace);
         if (arguments.Count == 0 || arguments[0] is not [CssPreservedToken { Type: CssTokenType.Ident } name])
-            return "";
+            return true;
 
         string? separator = null;
         if (isCounters)
         {
             if (arguments.Count < 2 || arguments[1] is not [CssPreservedToken { Type: CssTokenType.String } separatorToken])
-                return "";
+                return true;
 
             separator = separatorToken.Value;
         }
@@ -1789,8 +1852,8 @@ internal sealed partial class BoxTreeBuilder
         var styleIndex = isCounters ? 2 : 1;
         var counterStyle = (arguments.Count > styleIndex ? counters.ResolveCounterStyle(arguments[styleIndex], style, "content") : null) ?? CounterStyle.Decimal;
         return separator is not null
-            ? counters.GetCounters(element, pseudoElement, name.Value, separator, counterStyle, style)
-            : counters.GetCounter(element, pseudoElement, name.Value, counterStyle, style);
+            ? counters.TryAppendCounters(_text, element, pseudoElement, name.Value, separator, counterStyle, style, maxLength)
+            : GeneratedTextBudget.TryAppend(_text, counters.GetCounter(element, pseudoElement, name.Value, counterStyle, style), maxLength);
     }
 
     /// <summary>

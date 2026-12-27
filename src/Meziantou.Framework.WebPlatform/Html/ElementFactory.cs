@@ -82,9 +82,7 @@ internal static partial class ElementFactory
                 {
                     CustomElementReactions.Upgrade(builtIn, definition);
                 }
-#pragma warning disable CA1031 // "report the exception"
                 catch (Exception ex)
-#pragma warning restore CA1031
                 {
                     definition.Constructor.ReportException(ex, document);
                     builtIn.CustomElementState = CustomElementState.Failed;
@@ -141,9 +139,7 @@ internal static partial class ElementFactory
             result.CustomElementRegistry = registry;
             return result;
         }
-#pragma warning disable CA1031 // "report the exception"
         catch (Exception ex)
-#pragma warning restore CA1031
         {
             constructor.ReportException(ex, document);
             var failed = new HtmlUnknownElement(document, localName, prefix)

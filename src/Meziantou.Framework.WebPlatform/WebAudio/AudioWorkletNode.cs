@@ -270,9 +270,7 @@ public sealed class AudioWorkletNode : AudioNode
             _processCall = constructor.CreateProcessCall(instance);
             OnProcessingRequirementChanged();
         }
-#pragma warning disable CA1031 // An exception of the constructor of the processor is reported to the node
         catch (Exception ex)
-#pragma warning restore CA1031
         {
             _callableProcess = false;
             ReportProcessorError(globalScope, ex);
@@ -421,9 +419,7 @@ public sealed class AudioWorkletNode : AudioNode
         {
             active = call.Invoke();
         }
-#pragma warning disable CA1031 // An exception of process() is reported to the node, and the node outputs silence
         catch (Exception ex)
-#pragma warning restore CA1031
         {
             _callableProcess = false;
             ReportProcessorError(globalScope, ex);

@@ -1,8 +1,6 @@
 using Meziantou.Framework.Fuzzing;
 using Meziantou.Framework.WebPlatform.Dom;
 
-#pragma warning disable WEBPLATEXP0023 // The target exercises HTML-in-canvas, a proposal
-
 namespace Meziantou.Framework.WebPlatform.Fuzz;
 
 /// <summary>

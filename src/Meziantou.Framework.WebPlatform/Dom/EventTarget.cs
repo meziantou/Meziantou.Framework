@@ -1189,6 +1189,7 @@ internal static class EventDispatcher
             }
 
             var reportedExceptions = ReportedExceptionCount;
+            Exception? exception = null;
             try
             {
                 switch (listener.Callback)
@@ -1207,12 +1208,15 @@ internal static class EventDispatcher
                     @event.LegacyOutputDidListenersThrowFlag = true;
                 }
             }
-#pragma warning disable CA1031 // Exceptions thrown by listeners are reported and do not stop the dispatch
             catch (Exception ex)
-#pragma warning restore CA1031
+            {
+                exception = ex;
+            }
+
+            if (exception is not null)
             {
                 @event.LegacyOutputDidListenersThrowFlag = true;
-                Scripting.ScriptErrors.Report(ex, @event.CurrentTarget?.RelevantGlobal);
+                Scripting.ScriptErrors.Report(exception, @event.CurrentTarget?.RelevantGlobal);
             }
 
             if (listenerGlobal is not null)

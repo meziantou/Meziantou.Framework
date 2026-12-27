@@ -13,7 +13,8 @@ namespace Meziantou.Framework.InlineSnapshotTestingFuzz;
 /// The literal written for a value compiles, and gives back a value that the comparer considers equal. An update only
 /// changes the snapshot of the call that failed, whatever the edits that the other test processes made before, and doing it
 /// again changes nothing. A file that cannot be written back without a loss is rejected. The scrubbers that match no line,
-/// and the normalization of a normalized value, return the same text.
+/// and the normalization of a normalized value, return the same text. The failure message contains every changed line, and
+/// the lines it hides are the same in both texts.
 /// </summary>
 public static class InlineSnapshotFuzzTargets
 {
@@ -336,6 +337,94 @@ public static class InlineSnapshotFuzzTargets
                     yield return ($"{resource} {index++}", text);
             }
         }
+    }
+
+    /// <summary>The input is the snapshot, the received value. A form feed is replaced with a block of lines.</summary>
+    [FuzzTarget("inline-snapshot-message")]
+    [FuzzSeedSource(nameof(GetMessageSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Message(byte blockLength, string text)
+    {
+        var block = string.Concat(Enumerable.Range(0, blockLength & 63).Select(i => string.Create(CultureInfo.InvariantCulture, $"block{i}\n")));
+        var values = text.Split(Separator, 2);
+        var expected = Expand(values[0]);
+        var actual = Expand(values.Length > 1 ? values[1] : "");
+
+        var oldLines = GetLines(expected);
+        var newLines = GetLines(actual);
+        var message = InlineDiffAssertionMessageFormatter.Instance.FormatMessage(expected, actual).Replace(Environment.NewLine, "\n", StringComparison.Ordinal);
+
+        var lines = message.Split('\n')[4..]; // After the legend
+        var hasSections = lines[0].StartsWith("@@", StringComparison.Ordinal);
+        var oldIndex = 0;
+        var newIndex = 0;
+        var oldEnd = oldLines.Length;
+        var newEnd = newLines.Length;
+        foreach (var line in lines.TakeWhile(line => line.Length > 0))
+        {
+            if (line.StartsWith("@@", StringComparison.Ordinal))
+            {
+                var parts = line.Split(' ');
+                FuzzAssert.True(parts is ["@@", ['-', ..], ['+', ..], "@@"], $"The header is invalid: {line}");
+                var oldRange = Array.ConvertAll(parts[1][1..].Split(','), value => int.Parse(value, CultureInfo.InvariantCulture));
+                var newRange = Array.ConvertAll(parts[2][1..].Split(','), value => int.Parse(value, CultureInfo.InvariantCulture));
+                if (oldIndex > 0 || newIndex > 0)
+                {
+                    FuzzAssert.True(oldIndex == oldEnd && newIndex == newEnd, "The line counts of a section are not valid.");
+                }
+
+                AssertHiddenLinesAreUnchanged(oldRange[0] - 1, newRange[0] - 1);
+                oldEnd = oldIndex + oldRange[1];
+                newEnd = newIndex + newRange[1];
+                continue;
+            }
+
+            var content = line[2..];
+            switch (line[..2])
+            {
+                case "  ":
+                    FuzzAssert.Equal(oldLines[oldIndex++], content, "An unchanged line is not in the snapshot.");
+                    FuzzAssert.Equal(newLines[newIndex++], content, "An unchanged line is not in the received value.");
+                    break;
+
+                case "- ":
+                    FuzzAssert.Equal(oldLines[oldIndex++], content, "A deleted line is not in the snapshot.");
+                    break;
+
+                case "+ ":
+                    FuzzAssert.Equal(newLines[newIndex++], content, "An inserted line is not in the received value.");
+                    break;
+
+                default:
+                    FuzzAssert.True(false, $"The line has an invalid prefix: {FuzzText.Escape(line)}");
+                    break;
+            }
+        }
+
+        FuzzAssert.True(oldIndex == oldEnd && newIndex == newEnd, "The line counts of the last section are not valid.");
+        AssertHiddenLinesAreUnchanged(oldLines.Length, newLines.Length);
+        FuzzAssert.Equal(hasSections, message.Contains("\n\nNote: some unchanged lines are hidden.", StringComparison.Ordinal), "The note about the hidden lines is not consistent with the sections.");
+
+        void AssertHiddenLinesAreUnchanged(int oldStart, int newStart)
+        {
+            FuzzAssert.True(oldStart >= oldIndex && oldStart - oldIndex == newStart - newIndex, "The hidden lines are not the same in both texts.");
+            FuzzAssert.True(oldLines.AsSpan(oldIndex, oldStart - oldIndex).SequenceEqual(newLines.AsSpan(newIndex, newStart - newIndex)), "A hidden line is changed.");
+            (oldIndex, newIndex) = (oldStart, newStart);
+        }
+
+        string Expand(string value) => value.Replace("\f", block, StringComparison.Ordinal);
+        static string[] GetLines(string value) => [.. TextChunker.Lines.Chunk(value).Select(line => line.TrimEnd('\r', '\n'))];
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetMessageSeeds()
+    {
+        yield return FuzzSeed.FromText("short", [0], "a\nb\nc\0a\nB\nc");
+        yield return FuzzSeed.FromText("collapsed", [40], "a\n\fb\n\fc\0A\n\fb\ninserted\n\fC");
+        yield return FuzzSeed.FromText("change in the middle", [35], "\fold\n\f\0\fnew \n\f");
+        yield return FuzzSeed.FromText("deleted block", [31], "a\n\fb\n\f\0a\nb\n\f");
+        yield return FuzzSeed.FromText("same text", [50], "\f\0\f");
+        yield return FuzzSeed.FromText("empty", [50], "\0\f");
+        yield return FuzzSeed.FromText("line endings", [33], "a\r\n\fb\rc\u2028d\0a\n\fb\nc\u2029d");
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetTextSeeds() => GetTexts().Select(text => FuzzSeed.FromText(text.Name, text.Text));

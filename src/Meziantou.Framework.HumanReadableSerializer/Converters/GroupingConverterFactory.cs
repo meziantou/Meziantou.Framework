@@ -26,7 +26,6 @@ internal sealed class GroupingConverterFactory : HumanReadableConverterFactory
         return null;
     }
 
-    [SuppressMessage("Performance", "CA1812", Justification = "The class is instantiated using Activator.CreateInstance")]
     private sealed class GroupingConverter<TKey, TElement> : HumanReadableConverter<IGrouping<TKey, TElement>>
     {
         protected override void WriteValue(HumanReadableTextWriter writer, IGrouping<TKey, TElement>? value, HumanReadableSerializerOptions options)

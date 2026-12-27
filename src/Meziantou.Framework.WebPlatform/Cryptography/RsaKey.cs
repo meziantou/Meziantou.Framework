@@ -248,7 +248,8 @@ internal sealed class RsaKey
         if (P is not { } p || Q is not { } q || DP is not { } dp || DQ is not { } dq || QI is not { } qi)
             throw WebCryptoException.DataError("The RSA private key must have its CRT parameters");
 
-        if (p <= 1 || q <= 1 || p * q != N || d <= 0 || d >= N || dp != d % (p - 1) || dq != d % (q - 1) || qi <= 0 || qi >= p || (qi * q) % p != 1 || (E * dp) % (p - 1) != 1 || (E * dq) % (q - 1) != 1)
+        // The primes are factors of the modulus, whose length is limited: longer ones are refused before they are multiplied
+        if (p <= 1 || q <= 1 || p >= N || q >= N || p * q != N || d <= 0 || d >= N || dp != d % (p - 1) || dq != d % (q - 1) || qi <= 0 || qi >= p || (qi * q) % p != 1 || (E * dp) % (p - 1) != 1 || (E * dq) % (q - 1) != 1)
             throw WebCryptoException.DataError("The RSA private key is invalid");
     }
 

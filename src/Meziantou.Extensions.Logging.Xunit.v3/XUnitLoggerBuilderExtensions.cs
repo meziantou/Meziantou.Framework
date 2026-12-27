@@ -4,9 +4,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Xunit;
 
-#pragma warning disable IDE1006 // Naming Styles
 namespace Meziantou.Extensions.Logging.Xunit.v3;
-#pragma warning restore IDE1006 // Naming Styles
 
 /// <summary>Provides extension methods for <see cref="ILoggingBuilder"/> to add xUnit.net logging support.</summary>
 /// <example>

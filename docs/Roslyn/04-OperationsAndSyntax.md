@@ -20,6 +20,7 @@ var syntaxTree = CSharpSyntaxTree.ParseText("""
             value = 42;
             object fromLocal = value;
             object fromField = _field;
+            double converted = value;
         }
     }
     """);
@@ -36,12 +37,18 @@ Assert.Equal(SpecialType.System_Int32, initializers["fromLocal"].GetActualType(C
 // "_field" is a readonly field initialized to 3
 Assert.True(initializers["fromField"].TryGetConstantValue(out var fieldValue, CancellationToken.None));
 Assert.Equal(3, fieldValue);
+
+// The conversion from int to double is applied to the value of the local
+Assert.True(initializers["converted"].TryGetConstantValue(out var convertedValue, CancellationToken.None));
+Assert.Equal(42d, convertedValue);
 ```
 <!-- endref -->
 
 The analysis stays local and conservative. It follows a local within the member that declares it, and the initializer of a `private readonly` field or a `private` get-only property, which no other code can change. When the value may come from several places, it stops: `TryGetConstantValue` returns `false`, and `GetActualType` returns the declared type. This is the case after a write that may not run, such as one in a branch or on the right of `&&`, for a variable that a loop changes, such as its counter, after a `goto`, a deconstruction, or a `ref` or `out` argument, and when a reference to the variable exists (`ref var alias = ref value;`). Pass `useDataFlowAnalysis: false` to only unwrap the conversions.
 
 An implicit conversion that changes the value, such as `int` to `long` or a user-defined conversion, is not unwrapped: in `long value = 42;`, `value` is the `long` 42, not the `int` 42.
+
+`TryGetConstantValue` applies the implicit numeric conversions to the values it follows, so the result has the type of the conversion: when `int value = 3;` is passed to a `double` parameter, the value of the argument is the `double` 3. The conversions are applied in order, as some lose precision: `16777217` converted to `float`, then to `double`, is `16777216`. For the other conversions of a value that is not a constant expression, it returns `false`: the explicit, enum, user-defined and nullable (`int` to `long?`) conversions that change the value, and the conversions from or to `nint` and `nuint`, whose size depends on the platform.
 
 The initializer of an instance field or property of a struct is not followed, as `default(T)` does not run it. The one of a property with a `get` body, such as `private int Value { get => field + 1; } = 1;`, is not either.
 

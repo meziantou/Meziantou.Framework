@@ -2,9 +2,7 @@ namespace Meziantou.Framework.Email.Storage;
 
 /// <summary>The flags of a message in the summary of a folder of Thunderbird (the <c>flags</c> column, <c>nsMsgMessageFlags</c>).</summary>
 [Flags]
-#pragma warning disable CA1711 // The name of the type is the name of the concept
 public enum ThunderbirdMessageFlags
-#pragma warning restore CA1711
 {
     /// <summary>No flag.</summary>
     None = 0,

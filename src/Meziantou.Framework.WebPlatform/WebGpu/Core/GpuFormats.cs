@@ -1,4 +1,3 @@
-#pragma warning disable MA0048 // File name must match type name: the texture format table and its types
 namespace Meziantou.Framework.WebPlatform.WebGpu;
 
 internal enum GpuFormatKind

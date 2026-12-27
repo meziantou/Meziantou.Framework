@@ -1,4 +1,3 @@
-#pragma warning disable MA0048 // File name must match type name: the compute and the render pipelines
 using Meziantou.Framework.WebPlatform.Wgsl;
 
 namespace Meziantou.Framework.WebPlatform.WebGpu;

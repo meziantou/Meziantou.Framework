@@ -45,7 +45,7 @@ internal sealed class YamlModelLoadContext
         public long NodeCount { get; set; }
     }
 
-    // The number of nodes of a tree, and the number of nested collections of its deepest branch: 0 for a scalar
+    // The number of nodes of a tree, where a long text counts for several nodes, and the number of nested collections of its deepest branch: 0 for a scalar
     [StructLayout(LayoutKind.Auto)]
     private readonly record struct NodeSize(long Count, int Depth);
 
@@ -136,11 +136,13 @@ internal sealed class YamlModelLoadContext
         _budget.NodeCount += size.Count;
     }
 
+    private static int GetTextCost(YamlNode node) => YamlSerializerOptions.GetAliasExpansionTextCost((node as YamlValue)?.Value, node.Tag);
+
     /// <summary>Counts the nodes of a loaded node and its nested collections, using the size of the anchored nodes it contains.</summary>
     private NodeSize Measure(YamlNode element)
     {
         if (element is YamlValue)
-            return new NodeSize(Count: 1, Depth: 0);
+            return new NodeSize(Count: 1 + GetTextCost(element), Depth: 0);
 
         long count = 0;
         var depth = 0;
@@ -157,7 +159,7 @@ internal sealed class YamlModelLoadContext
                 continue;
             }
 
-            count++;
+            count += 1 + GetTextCost(current.Node);
             if (current.Node is YamlContainer)
             {
                 depth = Math.Max(depth, current.ParentCount + 1);

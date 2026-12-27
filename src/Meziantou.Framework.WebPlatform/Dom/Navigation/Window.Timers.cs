@@ -86,15 +86,19 @@ public partial class Window
                 if (!_animationFrameCallbacks.Remove(handle, out var callback))
                     continue;
 
+                Exception? exception = null;
                 try
                 {
                     callback(now);
                 }
-#pragma warning disable CA1031 // The exceptions of the callbacks are reported
                 catch (Exception ex)
-#pragma warning restore CA1031
                 {
-                    ScriptErrors.Report(ex, this);
+                    exception = ex;
+                }
+
+                if (exception is not null)
+                {
+                    ScriptErrors.Report(exception, this);
                 }
             }
         }

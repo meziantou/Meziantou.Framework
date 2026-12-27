@@ -1,4 +1,3 @@
-#pragma warning disable MA0048 // File name must match type name: the partial classes of navigator.gpu
 using Meziantou.Framework.WebPlatform.WebGpu;
 
 namespace Meziantou.Framework.WebPlatform.Dom;

@@ -110,6 +110,10 @@ The XML methods take XPath 1.0 expressions, not XQuery. Common paths such as `/r
 
 Typed XML casts validate against schema collections registered with `AddXmlSchemaCollection(name, xsd)` on the query engine options.
 
+The nodes that `.query()`, `.nodes()` and `.value()` return are written without indentation, and keep the whitespace of the document. The whitespace between the elements of the document is part of it, whereas SQL Server removes it by default when it converts a text to `xml`.
+
+A node contains its descendants, so an expression that selects all the levels of a deeply nested document, such as `//a`, can return much more text than the document has. The nodes that `.query()` and `.nodes()` select in a document can have 16 times its size. Beyond that, all the XML methods of a request can return 64 Mi (67,108,864) more characters, and the request then fails with an error.
+
 As in SQL Server, an `xml` value cannot be sorted: `ORDER BY` an `xml` value, such as a node of `nodes()`, returns error 305. Sort by a value extracted with `.value()` instead.
 
 ## Not supported

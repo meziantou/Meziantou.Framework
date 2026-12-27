@@ -108,7 +108,7 @@ internal sealed partial class ContentRenderer
             _cache.Charge(1);
             var (code, length) = font.Decoder.ReadCode(bytes);
             bytes = bytes[Math.Max(1, length)..];
-            var width = font.Decoder.GetWidth(code);
+            var width = font.GetWidth(code);
             var isSpace = length == 1 && code == 32;
 
             // The text rendering matrix: text space to device space; a vertical font places the glyph by its position vector

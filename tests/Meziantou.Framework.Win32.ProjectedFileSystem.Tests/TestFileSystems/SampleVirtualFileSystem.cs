@@ -30,7 +30,6 @@ internal sealed class SampleVirtualFileSystem : ProjectedFileSystemBase
         return ValueTask.FromResult<IEnumerable<ProjectedFileSystemEntry>>([]);
     }
 
-    [SuppressMessage("Style", "IDE0230:Use UTF-8 string literal", Justification = "")]
     protected override ValueTask<Stream?> OpenReadAsync(string path)
     {
         if (AreFileNamesEqual(path, "a"))

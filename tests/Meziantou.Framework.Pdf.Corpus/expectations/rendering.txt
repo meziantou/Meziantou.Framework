@@ -20,6 +20,7 @@ rendering/pdfjs/test/pdfs/issue11403_reduced.pdf#0: Different
 rendering/pdfjs/test/pdfs/issue12213.pdf#0: Different # antialiasing
 rendering/pdfjs/test/pdfs/issue12399_reduced.pdf#0: Different
 rendering/pdfjs/test/pdfs/issue13242.pdf#0: Different
+rendering/pdfjs/test/pdfs/issue13343.pdf#0: Different # PDFium does not draw the Japanese characters on Windows
 rendering/pdfjs/test/pdfs/issue13447.pdf#0: Different # PDFium does not draw the annotations outside of their rectangles, MuPDF does
 rendering/pdfjs/test/pdfs/issue13916.pdf#0: Different # antialiasing
 rendering/pdfjs/test/pdfs/issue14297.pdf#0: Different

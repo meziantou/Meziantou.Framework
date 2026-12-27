@@ -1,8 +1,5 @@
-#pragma warning disable CA1812 // Avoid uninstantiated internal classes
-#pragma warning disable MA0004 // Use Task.ConfigureAwait
 #pragma warning disable MA0047 // Declare types in namespaces
 #pragma warning disable MA0048 // File name must match type name
-#pragma warning disable CA1849 // Call async methods when in an async method
 #pragma warning disable MA0042 // Do not use blocking calls in an async method
 using System.ComponentModel;
 using System.Diagnostics;

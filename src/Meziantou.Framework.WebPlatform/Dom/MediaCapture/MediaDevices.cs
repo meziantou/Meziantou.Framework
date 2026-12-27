@@ -671,9 +671,7 @@ public sealed partial class MediaDevices : EventTarget
         {
             capture = backend.StartCapture(new MediaCaptureRequest(candidate.Device, MediaTrackConstrainableProperty.CreateSettings(candidate.Settings), clock));
         }
-#pragma warning disable CA1031 // A device that cannot be started fails the request with a NotReadableError
         catch (Exception)
-#pragma warning restore CA1031
         {
             return null;
         }

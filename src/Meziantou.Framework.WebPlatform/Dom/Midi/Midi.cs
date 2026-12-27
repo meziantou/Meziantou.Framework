@@ -823,9 +823,7 @@ public sealed class MidiOutput : MidiPort
 /// The MIDI state of a window: its <see cref="MidiAccess"/> objects, which get the connections, the disconnections and the
 /// messages of the <see cref="MidiProvider"/> in tasks. The ports are closed when the <c>midi</c> permission is revoked.
 /// </summary>
-#pragma warning disable CA1001 // The cancellation source is canceled when the window is destroyed, and the host may still observe its token: it is not disposed (it allocates no handle)
 internal sealed class GlobalMidi : IPermissionObserver
-#pragma warning restore CA1001
 {
     private const string PermissionName = "midi";
 

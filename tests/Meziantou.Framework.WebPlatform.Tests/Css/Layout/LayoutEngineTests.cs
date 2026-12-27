@@ -92,9 +92,7 @@ public sealed class LayoutEngineTests : IDisposable
                 contexts.EventLoop.RunUntilIdle();
                 action(document, contexts);
             }
-#pragma warning disable CA1031 // The exception is rethrown by the test thread
             catch (Exception ex)
-#pragma warning restore CA1031
             {
                 exception = ex;
             }
@@ -129,9 +127,7 @@ public sealed class LayoutEngineTests : IDisposable
                     var paddings = document.QuerySelectorAll("div").Select(node => engine.GetStyle((Element)node).GetComputedValue("padding-left"));
                     Assert.Equal(["4px"], paddings.Distinct(StringComparer.Ordinal));
                 }
-#pragma warning disable CA1031 // The exception is rethrown by the test thread
                 catch (Exception ex)
-#pragma warning restore CA1031
                 {
                     exception = ex;
                 }

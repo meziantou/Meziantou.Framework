@@ -66,9 +66,7 @@ internal static class ValueConverter
             result = converter.ConvertFromString(context: null, CultureInfo.InvariantCulture, value);
             return true;
         }
-#pragma warning disable CA1031 // Do not catch general exception types
         catch (Exception)
-#pragma warning restore CA1031
         {
             // TypeConverter reports invalid input by throwing, and the exception type is not part of its contract.
             // For instance BaseNumberConverter throws a plain Exception wrapping the original FormatException.
@@ -92,9 +90,7 @@ internal static class ValueConverter
             {
                 return converter.ConvertToString(context: null, CultureInfo.InvariantCulture, value);
             }
-#pragma warning disable CA1031 // Do not catch general exception types
             catch (Exception)
-#pragma warning restore CA1031
             {
                 // Fall back to ToString below
             }

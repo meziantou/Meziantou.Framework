@@ -514,6 +514,21 @@ internal static class QRDecodeFuzzTargets
             using var image = barcode.ToImage(new Barcode2DRenderOptions { ModuleSize = 2, QuietZoneModules = 2 });
             yield return CreateImageSeed($"image-2d-{name}", image);
         }
+
+        // Each cell looks like a bullseye of an Aztec symbol
+        using var checkerboard = new Image<Rgba32>(48, 48, Colors.White);
+        for (var y = 0; y < checkerboard.Height; y++)
+        {
+            for (var x = 0; x < checkerboard.Width; x++)
+            {
+                if (((x / 2) + (y / 2)) % 2 is 0)
+                {
+                    checkerboard.Frames[0][x, y] = Colors.Black;
+                }
+            }
+        }
+
+        yield return CreateImageSeed("image-2d-checkerboard", checkerboard);
     }
 
     [FuzzTarget("barcodes-read-2d-image", MaxLength = 16 * 1024)]

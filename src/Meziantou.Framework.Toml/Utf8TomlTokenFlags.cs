@@ -4,7 +4,6 @@ namespace Meziantou.Framework.Toml;
 /// Describes how the current token of a <see cref="Utf8TomlReader"/> is written.
 /// </summary>
 [Flags]
-#pragma warning disable CA1069 // The integer bases share no bit with the string styles, but they apply to different tokens
 public enum Utf8TomlTokenFlags : ushort
 {
     /// <summary>No flag.</summary>
@@ -49,4 +48,3 @@ public enum Utf8TomlTokenFlags : ushort
     /// <summary>The comment follows a value or a header on the same line.</summary>
     TrailingComment = 1 << 12,
 }
-#pragma warning restore CA1069

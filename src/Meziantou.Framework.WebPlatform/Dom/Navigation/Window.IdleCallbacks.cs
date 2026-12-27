@@ -153,9 +153,7 @@ public partial class Window
             eventLoop.CallbackOwnerWindow = callbackOwner;
             eventLoop.PerformMicrotaskCheckpoint();
         }
-#pragma warning disable CA1031 // The exceptions of the callbacks are reported
         catch (Exception ex)
-#pragma warning restore CA1031
         {
             ScriptErrors.Report(ex, this);
         }

@@ -1769,7 +1769,6 @@ public sealed class TextDiffTests
     // IgnoreCase tests
     [Theory]
     [MemberData(nameof(AllAlgorithms))]
-    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
     public void ComputeDiff_AllAlgorithms_IgnoreOptions_ReconstructsOldAndNewText(TextDiffAlgorithm algorithm)
     {
         var random = new Random(20260827);
@@ -2394,7 +2393,6 @@ public sealed class TextDiffTests
 
     [Theory]
     [MemberData(nameof(AllAlgorithms))]
-    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
     public void ComputeDiff_AllAlgorithms_DetectMoves_PairsEqualBlocks(TextDiffAlgorithm algorithm)
     {
         var random = new Random(42);
@@ -2692,7 +2690,6 @@ public sealed class TextDiffTests
 
     [Theory]
     [MemberData(nameof(AllAlgorithms))]
-    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
     public void TextMerge_AllAlgorithms_RandomizedInputs(TextDiffAlgorithm algorithm)
     {
         var random = new Random(7);

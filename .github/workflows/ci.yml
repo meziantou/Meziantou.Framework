@@ -337,8 +337,8 @@ jobs:
           )
 
           # The target frameworks of the split jobs, read from LatestTargetFrameworks in Directory.Build.props.
-          # A job runs "dotnet build/test --framework", and its delta build drops the projects that do not
-          # target that framework.
+          # A job builds with SelectedTargetFramework (Directory.Build.props), and its delta build drops the projects
+          # that do not target that framework.
           $output = @(dotnet msbuild eng/build.proj -getProperty:LatestTargetFrameworks)
           if ($LASTEXITCODE -ne 0) {
             throw "Cannot read LatestTargetFrameworks from eng/build.proj: $($output -join "`n")"
@@ -410,23 +410,10 @@ jobs:
 
           $ImagingGroupCount = 6
 
-          # Remaining expensive suites, ordered from slowest to fastest. They are dealt out before
-          # everything else, so this order is what keeps the shards balanced: see the assignment
-          # loop below. The durations come from the .trx files of a full-rebuild run, taking the
-          # slowest of the Linux and Windows legs for each project.
-          $HeavyProjects = @(
-            "tests/Meziantou.Framework.SnapshotTesting.PackageTests/Meziantou.Framework.SnapshotTesting.PackageTests.csproj"
-            "tests/Meziantou.Framework.StronglyTypedId.Tests/Meziantou.Framework.StronglyTypedId.Tests.csproj"
-            "tests/Meziantou.Framework.Roslyn.PackageTests/Meziantou.Framework.Roslyn.PackageTests.csproj"
-            "tests/Meziantou.Framework.EmbeddedConstantsGenerator.Tests/Meziantou.Framework.EmbeddedConstantsGenerator.Tests.csproj"
-            "tests/Meziantou.Framework.Yaml.Tests/Meziantou.Framework.Yaml.Tests.csproj"
-            "tests/Meziantou.Framework.Barcodes.Tests/Meziantou.Framework.Barcodes.Tests.csproj"
-            "tests/Meziantou.Framework.Roslyn.Tests/Meziantou.Framework.Roslyn.Tests.Roslyn5_6.csproj"
-            "tests/Meziantou.Framework.CommandLineTests/Meziantou.Framework.CommandLineTests.csproj"
-          )
-
-          $MaxShards = 2
-          $ProjectsPerShard = 15
+          # The other projects run in shards. Above this number of projects, there is one shard for each target framework
+          # instead of a single shard for all of them. Splitting by target framework rather than by project balances the
+          # shards without knowing the duration of each suite, as they run the same tests, and compiles each library once.
+          $MaxProjectsInSingleShard = 15
 
           # A change of a library runs the fuzz projects (fuzz/*.Fuzz) that reference it, usually one or two: they go to the
           # shards with the other tests. A change of a base library or of the fuzz host runs most of them, and they build
@@ -434,8 +421,8 @@ jobs:
           $MaxFuzzProjectsInShards = 15
 
           # Fail explicitly when a configured project is renamed or removed instead of silently
-          # ignoring it and unbalancing the shards.
-          foreach ($project in @($IsolatedProjects) + @($SplitByTargetFrameworkProjects) + @($DnsProjects) + @($ImagingProjects.Keys) + @($HeavyProjects)) {
+          # ignoring it and running it in a shard.
+          foreach ($project in @($IsolatedProjects) + @($SplitByTargetFrameworkProjects) + @($DnsProjects) + @($ImagingProjects.Keys)) {
             if (-not (Test-Path -LiteralPath $project)) {
               throw "Configured project does not exist: $project"
             }
@@ -539,38 +526,13 @@ jobs:
             }
 
             if ($rest.Count -gt 0) {
-              $shardCount = [int][Math]::Min($MaxShards, [Math]::Max(1, [Math]::Ceiling($rest.Count / $ProjectsPerShard)))
-              $shards = @(1..$shardCount | ForEach-Object { ,[System.Collections.Generic.List[string]]::new() })
-
-              # Deal the heavy projects out in boustrophedon order: the first pass walks the shards
-              # forwards, the next one backwards, so shard 1 gets ranks 1 and 4 while shard 2 gets
-              # ranks 2 and 3. Plain round-robin pairs rank 1 with rank 3 and rank 2 with rank 4,
-              # which is lopsided whenever the costs drop off sharply, as they do here.
-              $heavy = @($HeavyProjects | Where-Object { $rest -contains $_ })
-              for ($i = 0; $i -lt $heavy.Count; $i++) {
-                $position = $i % $shardCount
-                $isReversePass = [Math]::Floor($i / $shardCount) % 2 -eq 1
-                $index = $(if ($isReversePass) { $shardCount - 1 - $position } else { $position })
-                $shards[$index].Add($heavy[$i])
-              }
-
-              # Split the remaining projects into contiguous blocks of equal size
-              $remaining = @($rest | Where-Object { $heavy -notcontains $_ })
-              $minimumShardSize = [int][Math]::Floor($remaining.Count / $shardCount)
-              $shardCountWithExtraProject = $remaining.Count % $shardCount
-              $currentIndex = 0
-              for ($i = 0; $i -lt $shardCount; $i++) {
-                $shardSize = $minimumShardSize + $(if ($i -lt $shardCountWithExtraProject) { 1 } else { 0 })
-                for ($j = 0; $j -lt $shardSize; $j++) {
-                  $shards[$i].Add($remaining[$currentIndex])
-                  $currentIndex++
+              if ($rest.Count -gt $MaxProjectsInSingleShard) {
+                foreach ($framework in $TargetFrameworks) {
+                  $groups += [pscustomobject]@{ id = "shard-$framework"; projects = ($rest -join "`n"); framework = $framework; invariant = $invariant }
                 }
               }
-
-              for ($i = 0; $i -lt $shardCount; $i++) {
-                if ($shards[$i].Count -gt 0) {
-                  $groups += [pscustomobject]@{ id = "shard-$($i + 1)"; projects = ($shards[$i] -join "`n"); framework = ""; invariant = $invariant }
-                }
+              else {
+                $groups += [pscustomobject]@{ id = "shard"; projects = ($rest -join "`n"); framework = ""; invariant = $invariant }
               }
             }
 
@@ -679,9 +641,9 @@ jobs:
     env:
       RUNS_ON: ${{ matrix.runs-on }}
       ADDITIONAL_ARGUMENTS: ${{ case(matrix.test-group.invariant, '/p:InvariantGlobalization=true', '') }}
-      # A group split by target framework builds and tests only that one. --framework only sets TargetFramework, which
-      # project references replace with their own, so the libraries the tests reference still build all of theirs.
-      FRAMEWORK_ARGUMENTS: ${{ case(matrix.test-group.framework != '', format('--framework {0}', matrix.test-group.framework), '') }}
+      # A group split by target framework builds and tests only that one. Unlike --framework, the property also limits the
+      # libraries that the tests reference, see Directory.Build.props.
+      FRAMEWORK_ARGUMENTS: ${{ case(matrix.test-group.framework != '', format('/p:SelectedTargetFramework={0}', matrix.test-group.framework), '') }}
       TestResultsDirectory: ${{ github.workspace}}/TestResults
       MEZIANTOU_PUBLIC_API_TEST_CACHE_DIRECTORY: ${{ github.workspace}}/.cache/public-api-generator-tests
       EnableCodeCoverage: ${{ case(github.event_name == 'workflow_dispatch' && inputs.enable_code_coverage, 'true', 'false') }}
@@ -715,10 +677,9 @@ jobs:
           properties: |
             ${{ case(matrix.test-group.invariant, 'InvariantGlobalization=true', '') }}
             ${{ case(matrix.test-group.framework != '', format('SelectedTargetFramework={0}', matrix.test-group.framework), '') }}
-          # "dotnet build --framework" fails on a project that does not target that framework, so a
-          # group split by target framework drops those projects. SelectedTargetFramework is not
-          # TargetFramework, which would change the evaluation of the projects.
-          where: "'$(SelectedTargetFramework)' == '' OR $([System.String]::Copy(';$(TargetFrameworks);$(TargetFramework);').Contains(';$(SelectedTargetFramework);'))"
+          # The projects that only target the latest framework ignore SelectedTargetFramework, so the groups of
+          # the other target frameworks drop them. The WPF and Windows Forms tests target net11.0-windows.
+          where: "'$(SelectedTargetFramework)' == '' OR $([System.String]::Copy(';$(TargetFrameworks);$(TargetFramework);').Contains(';$(SelectedTargetFramework);')) OR $([System.String]::Copy(';$(TargetFrameworks);$(TargetFramework);').Contains(';$(SelectedTargetFramework)-windows;'))"
           # The projects of the group are the only candidates, so the generated project contains
           # exactly the projects computed by the compute_test_matrix job.
           include: ${{ matrix.test-group.projects }}

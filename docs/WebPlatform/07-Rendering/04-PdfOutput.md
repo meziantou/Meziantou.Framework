@@ -55,6 +55,8 @@ context.PrintToPdf(stream, new PrintOptions
 ```
 <!-- endref -->
 
+Pass a `CancellationToken` to stop the printing of a page that takes too long, for example `context.PrintToPdf(printOptions, options, cancellationToken)`: it throws an `OperationCanceledException`, and the document can be printed again.
+
 ## What the PDF contains
 
 - **Text** that can be selected, searched and extracted: the glyphs of the fonts the layout used, embedded as subsets, at the positions the layout computed. Each instance of a variable font (such as the bold of the bundled sans-serif font) is embedded as a static font. The text that is drawn as paths has an invisible text at its place, so it can be selected, searched and extracted too: the fonts whose license does not allow embedding, the color glyphs made of layers, the tall brackets and radicals of MathML, and the runs with a character the font does not have. The text of a transparent color has one as well.
@@ -86,7 +88,7 @@ context.PrintToPdf(stream, new PrintOptions
 
 ## What is drawn as an image
 
-PDF cannot draw everything that CSS can: the blurred shadows, the filters, the masks, the compositing operators other than the default one (source-over), the 3D transforms, the conic gradients and the color glyphs are drawn as images, at [RasterizationScale](cref:Meziantou.Framework.WebPlatform.PdfRendering.PdfPrintOptions.RasterizationScale) pixels per CSS pixel, in place. Such an image has the size of what is painted, not the size of the page. Their text is an invisible text at the same place, with its structure elements: it can be selected, searched, extracted and read.
+PDF cannot draw everything that CSS can: the blurred shadows, the filters, the masks, the compositing operators other than the default one (source-over), the 3D transforms, the conic gradients and the color glyphs are drawn as images, at [RasterizationScale](cref:Meziantou.Framework.WebPlatform.PdfRendering.PdfPrintOptions.RasterizationScale) pixels per CSS pixel, in place. Such an image has the size of what is painted, not the size of the page. Their text is an invisible text at the same place, with its structure elements: it can be selected, searched, extracted and read. What is drawn again at the same place with the same appearance, such as the shadow of a `position: fixed` box on each page, is embedded once.
 
 The other gradients are vector graphics. CSS interpolates their colors premultiplied by their alpha, which PDF cannot do: color stops are added between two colors with different alphas, so that the colors are the ones of the screenshots.
 

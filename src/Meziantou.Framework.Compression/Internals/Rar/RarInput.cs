@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 
 namespace Meziantou.Framework.Compression.Internals.Rar;
@@ -15,7 +14,6 @@ internal sealed class RarInput
     // The headers are small, and a seek usually moves to the next one, after the data of an entry
     private const int MinReadSize = 4 * 1024;
 
-    [SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "The input does not own the stream")]
     private readonly Stream _stream;
     private readonly bool _seekable;
     private byte[] _buffer;

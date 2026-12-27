@@ -113,7 +113,6 @@ internal sealed class WasiPathResolver : IDisposable
 
     /// <summary>Returns the entry of a canonical path of the file system, from its root, without following any link.</summary>
     /// <exception cref="WasiException">An entry before the last one does not exist (<see cref="WasiErrno.NoEntry"/>), is a symbolic link (<see cref="WasiErrno.NotCapable"/>), or is not a directory (<see cref="WasiErrno.NotDirectory"/>).</exception>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The resolver owns the directory")]
     public static WasiPathEntry OpenCanonicalPath(WasiFileSystem fileSystem, string path, WasmStore? store)
     {
         using var resolver = new WasiPathResolver(fileSystem.OpenRootDirectory(), ownsStart: true, baseDepth: 0, canLeaveStart: false, store);
@@ -153,7 +152,6 @@ internal sealed class WasiPathResolver : IDisposable
         using var entry = resolver.Resolve(pending, followFinalLink: true, trailingSlash: true);
     }
 
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The caller disposes the resolver")]
     private static WasiPathResolver Start(WasiDirectoryFd directory, WasmStore? store)
     {
         var start = directory.GetStart(store);

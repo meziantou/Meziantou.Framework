@@ -3,6 +3,7 @@ using Meziantou.Framework.WebPlatform.Css.Cascade;
 using Meziantou.Framework.WebPlatform.Css.Fonts;
 using Meziantou.Framework.WebPlatform.Css.Selectors;
 using Meziantou.Framework.WebPlatform.Infra;
+using Meziantou.Framework.WebPlatform.Scripting;
 using Meziantou.Framework.WebPlatform.Unicode;
 
 namespace Meziantou.Framework.WebPlatform.Css.Layout;
@@ -157,6 +158,7 @@ internal sealed partial class InlineLayoutAlgorithm
 
         ShapeItems();
         StoreItemsData();
+        _context.CountWork(LayoutContext.LineWork + _length);
     }
 
     private void CollectChildren(ContainerBox container)
@@ -1256,6 +1258,7 @@ internal sealed partial class InlineLayoutAlgorithm
     {
         if (_length == _text.Length)
         {
+            RunningScript.EnsureCanAllocateArray<(char Character, int Offset)>(_text.Length * 2L);
             Array.Resize(ref _text, _text.Length * 2);
             Array.Resize(ref _offsets, _text.Length);
         }
@@ -1284,6 +1287,7 @@ internal sealed partial class InlineLayoutAlgorithm
         if (length > _text.Length)
         {
             var capacity = Math.Max(length, _text.Length * 2);
+            RunningScript.EnsureCanAllocateArray<(char Character, int Offset)>(capacity);
             Array.Resize(ref _text, capacity);
             Array.Resize(ref _offsets, capacity);
         }

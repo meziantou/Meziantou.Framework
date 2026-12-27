@@ -16,7 +16,7 @@ public static partial class HttpArchiveFuzzTargets
 {
     private static readonly string[] Tokens =
     [
-        "{", "}", "[", "]", ":", ",", "null", "true", "false", "\"\"", "0", "-1", "1.0", "1e3", "1.5", "1e999", "9223372036854775807.0", "9223372036854775808", "2147483648", "\\u00e9", "\\ud800", "\\n", "\\\"",
+        "{", "}", "[", "]", ":", ",", "null", "true", "false", "\"\"", "0", "-1", "1.0", "1e3", "1.5", "1e999", "9223372036854775807.0", "9223372036854775808", "2147483648", "\\u00e9", "\\ud800", "\\n", "\\r", "\\u0000", "\\\"",
         "\"log\":", "\"version\":", "\"creator\":", "\"browser\":", "\"name\":", "\"pages\":", "\"startedDateTime\":", "\"id\":", "\"title\":", "\"pageTimings\":", "\"onContentLoad\":", "\"onLoad\":",
         "\"entries\":", "\"pageref\":", "\"time\":", "\"request\":", "\"response\":", "\"cache\":", "\"timings\":", "\"serverIPAddress\":", "\"connection\":", "\"comment\":",
         "\"method\":", "\"url\":", "\"httpVersion\":", "\"cookies\":", "\"headers\":", "\"queryString\":", "\"postData\":", "\"headersSize\":", "\"bodySize\":",
@@ -112,6 +112,18 @@ public static partial class HttpArchiveFuzzTargets
         DocumentComparer.CheckUnknownFields(sourceJson.RootElement, writtenJson.RootElement);
     }
 
+    /// <summary>Each value is sent on one line.</summary>
+    private static void CheckHeaderValues(System.Net.Http.Headers.HttpHeaders headers, HttpContent? content)
+    {
+        foreach (var header in headers.NonValidated.Concat(content is null ? [] : content.Headers.NonValidated))
+        {
+            foreach (var value in header.Value)
+            {
+                FuzzAssert.True(value.AsSpan().IndexOfAny('\r', '\n', '\0') < 0, "The value of a header contains a line break or a NUL character");
+            }
+        }
+    }
+
     [FuzzTarget("har-convert", MaxLength = 16 * 1024)]
     [FuzzSeedSource(nameof(GetDocumentSeeds))]
     [FuzzDictionary(nameof(Tokens))]
@@ -132,6 +144,7 @@ public static partial class HttpArchiveFuzzTargets
             {
                 using (request)
                 {
+                    CheckHeaderValues(request.Headers, request.Content);
                     CheckHeaders(request.Content, entry.Request!.Headers, entry.Request.PostData?.MimeType);
                     if (entry.Request.PostData?.Text is { } text)
                     {
@@ -145,6 +158,7 @@ public static partial class HttpArchiveFuzzTargets
                 using (response)
                 {
                     var content = entry.Response!.Content;
+                    CheckHeaderValues(response.Headers, response.Content);
                     CheckHeaders(response.Content, entry.Response.Headers, content?.MimeType);
                     if (content?.Text is { } text)
                     {
@@ -342,6 +356,7 @@ public static partial class HttpArchiveFuzzTargets
         yield return FuzzSeed.FromText("null", [0], "null");
         yield return FuzzSeed.FromText("byte-order-mark", [0], "\uFEFF{\"log\":null}");
         yield return FuzzSeed.FromText("null-items", [0], """{"log":{"pages":[null],"entries":[null,{"request":{"method":"GET","url":"https://example.com/","headers":[null],"cookies":[null],"queryString":[null],"postData":{"mimeType":"application/x-www-form-urlencoded","params":[null]}},"response":{"cookies":[null]}}]}}""");
+        yield return FuzzSeed.FromText("line-breaks-in-headers", [0], """{"log":{"entries":[{"request":{"method":"POST","url":"https://example.com/","headers":[{"name":"A","value":"1\r\nB: 2"},{"name":"Content-Language","value":"en\nB: 2"}],"cookies":[{"name":"a","value":"1\nB: 2"},{"name":"b\u0000","value":"2"},{"name":"c","value":"3"}],"postData":{"mimeType":"text/plain\r\nB: 2","text":"a\r\nb"}},"response":{"status":200,"headers":[{"name":"A","value":"1\rB: 2"}],"cookies":[{"name":"a","value":"1","path":"/\nB: 2"}],"content":{"mimeType":"text/plain\nB: 2","text":"a\nb"}}}]}}""");
         yield return FuzzSeed.FromText("duplicate-fields", [0], """{"log":{"a":1},"LOG":{"_a":1,"_a":{"b":[1.0,"\u00e9<"]},"_A":null,"entries":[]}}""");
         for (var i = 0; i < ContentTypes.Length; i++)
         {

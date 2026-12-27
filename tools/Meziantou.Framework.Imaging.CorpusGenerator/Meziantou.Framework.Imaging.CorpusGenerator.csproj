@@ -15,10 +15,9 @@
     <!--
       A transcription of reviewed fixture recipes rather than a product:
       MA0048 (one type per file): small records live next to the code that uses them;
-      MA0051 (method length): one builder method per fixture family, kept in the reviewed order;
       CA1032, MA0008, MA0009 (exception constructors, struct layout, regex timeouts): internal types, trusted inputs.
     -->
-    <NoWarn>$(NoWarn);MA0048;MA0051;CA1032;MA0008;MA0009</NoWarn>
+    <NoWarn>$(NoWarn);MA0048;CA1032;MA0008;MA0009</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
@@ -31,6 +30,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\..\common\CSharpByteLiteral.cs" Link="Infrastructure\CSharpByteLiteral.cs" />
     <Compile Include="..\..\src\Meziantou.Framework\ExecutableFinder.cs" Link="Infrastructure\ExecutableFinder.cs" />
     <!--
       The independent AVIF reader, the exact color converter and the file builder of the test harness: the generator

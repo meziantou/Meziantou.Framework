@@ -447,6 +447,29 @@ public sealed class GeoParquetTests
     }
 
     [Fact]
+    public async Task ReadFeaturesAsync_Bounds_MeasuresADictionaryGeometryOnce()
+    {
+        // The rows cost nothing next to the points of the line, so 100 times more of them do not take 100 times longer
+        var reference = await Measure(rowCount: 200);
+        var elapsed = await Measure(rowCount: 20_000);
+        Assert.True(elapsed < (10 * reference) + TimeSpan.FromMilliseconds(50), $"{elapsed} for 20,000 rows, {reference} for 200 rows");
+
+        using var stream = new MemoryStream(ParquetFileBuilder.LargeDictionaryGeometry(pointCount: 10, rowCount: 3));
+        var features = await GeoParquet.ReadAsync(stream, new GeoParquetReaderOptions { Bounds = new GeoBounds(1, 1, 2, 2) }, TestContext.Current.CancellationToken);
+        Assert.HasCount(3, features);
+        Assert.Same(features[0].Geometry, features[2].Geometry);
+
+        // The stream completes synchronously, on this thread
+        static async Task<TimeSpan> Measure(int rowCount)
+        {
+            using var stream = new MemoryStream(ParquetFileBuilder.LargeDictionaryGeometry(pointCount: 100_000, rowCount));
+            var stopwatch = ThreadCpuStopwatch.StartNew();
+            Assert.Empty(await GeoParquet.ReadAsync(stream, new GeoParquetReaderOptions { Bounds = new GeoBounds(10, 10, 20, 20) }, TestContext.Current.CancellationToken));
+            return stopwatch.Elapsed;
+        }
+    }
+
+    [Fact]
     public async Task ReadAsync_DictionaryOfBooleans_AllocatesLittle()
     {
         var data = ParquetFileBuilder.BooleanDictionary(length: 1_000_000);

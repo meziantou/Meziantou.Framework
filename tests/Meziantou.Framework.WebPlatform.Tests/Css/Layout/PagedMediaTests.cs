@@ -64,6 +64,46 @@ public sealed class PagedMediaTests : IDisposable
         Assert.Equal([(0, new PhysicalRect(0, 0, 300, 200)), (1, new PhysicalRect(0, 0, 300, 200)), (2, new PhysicalRect(0, 0, 300, 100))], GetPageRects(pages, document.GetElementById("a")!));
     }
 
+    [Fact]
+    public void MarginBoxes_LongGeneratedText_IsCut()
+    {
+        var text = new string('a', 100_000);
+        var document = Parse($$"""<style>@page { @top-left { font-size: 1px; content: '{{text}}' '{{text}}' } }</style><div style='height: 7600px'></div>""");
+        using var session = document.BeginPrint(Options);
+        var lengths = session.GetPages().Select(page => GetTextLength(Assert.Single(page.MarginBoxes!))).ToArray();
+        Assert.Equal(38, lengths.Length);
+        Assert.Equal(GeneratedTextBudget.MaxLength, lengths[0]);
+        Assert.Equal(GeneratedTextBudget.FreeLength, lengths[^1]);
+        Assert.Equal(GeneratedTextBudget.MaxTotalLength, lengths.Sum(length => length - GeneratedTextBudget.FreeLength));
+
+        static int GetTextLength(BoxFragment fragment)
+        {
+            var length = 0;
+            foreach (var child in fragment.Box.Children)
+            {
+                length += Assert.IsType<TextRun>(child).Text.Length;
+            }
+
+            return length;
+        }
+    }
+
+    [Fact]
+    public void MarginBoxes_GeneratedTextCutBeforeASurrogatePair_HasNoOtherText()
+    {
+        var text = new string('a', GeneratedTextBudget.MaxLength - 1);
+        var document = Parse($$"""<style>@page { @top-left { font-size: 1px; content: '{{text}}😀' 'b' } }</style>""");
+        using var session = document.BeginPrint(Options);
+        var box = Assert.Single(Assert.Single(session.GetPages()).MarginBoxes!).Box;
+        var generated = "";
+        foreach (var child in box.Children)
+        {
+            generated += Assert.IsType<TextRun>(child).Text.ToString();
+        }
+
+        Assert.Equal(text, generated);
+    }
+
     [Theory]
     // The margin at the end of the document, also collapsed with the margins of its ancestors
     [InlineData("<p id=a style='margin-bottom: 200px'>", 1)]

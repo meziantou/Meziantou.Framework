@@ -217,8 +217,24 @@ public sealed class DecodingMediaBackendTests
         Assert.Equal(26 * 960 - 312, decoded.Channels[0].Length);
     }
 
+    [Fact]
+    public void AudioDecoders_HaveTheMaximumSizeOfTheDecodedAudio()
+    {
+        var codecs = new FakeCodecs("opus");
+        var content = File.ReadAllBytes(MediaDemuxerTests.FixturePath("opus.ogg"));
+        var resource = new MediaResource("https://example.com/opus.ogg", contentType: null, content, isComplete: true, isVideoElement: false, _clock) { MaxDecodedAudioSize = 1234 };
+        using var player = new DecodingMediaBackend(codecs).CreatePlayer(resource);
+        Assert.NotNull(player);
+        Assert.Equal(1234, Assert.Single(codecs.AudioDecoders).MaxDecodedSize);
+
+        AudioDecoder.GetResult(AudioDecoder.DecodeInSteps(content, 48000, codecs, maxDecodedSize: 10_000_000, codecOwner: null));
+        Assert.Equal(10_000_000, codecs.AudioDecoders[^1].MaxDecodedSize);
+    }
+
     private sealed class FakeCodecs(params string[] codecs) : MediaCodecBackend
     {
+        public List<MediaAudioDecoder> AudioDecoders { get; } = [];
+
         public bool Fail { get; init; }
 
         public List<FakeVideoDecoder> VideoDecoders { get; } = [];
@@ -229,7 +245,15 @@ public sealed class DecodingMediaBackendTests
 
         public override bool IsConfigSupported(VideoDecoderConfig config) => IsSupported(config.Codec);
 
-        public override MediaAudioDecoder? CreateAudioDecoder(AudioDecoderConfig config) => IsSupported(config.Codec) ? new FakeAudioDecoder() : null;
+        public override MediaAudioDecoder? CreateAudioDecoder(AudioDecoderConfig config)
+        {
+            if (!IsSupported(config.Codec))
+                return null;
+
+            var decoder = new FakeAudioDecoder();
+            AudioDecoders.Add(decoder);
+            return decoder;
+        }
 
         public override MediaVideoDecoder? CreateVideoDecoder(VideoDecoderConfig config)
         {

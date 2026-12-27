@@ -1726,7 +1726,6 @@ public partial class CssStyleDeclaration : IReadOnlyList<string>
 /// <summary>https://drafts.csswg.org/cssom/#cssstyleproperties</summary>
 /// <seealso href="https://drafts.csswg.org/cssom/#cssstyleproperties"/>
 [IdlInterface("CSSStyleProperties", "https://drafts.csswg.org/cssom/#cssstyleproperties")]
-[System.Diagnostics.CodeAnalysis.SuppressMessage("Naming", "CA1708:Identifiers should differ by more than case", Justification = "Some CSS properties only differ by a dash (stroke-dash-corner and stroke-dashcorner)")]
 public sealed partial class CssStyleProperties : CssStyleDeclaration
 {
     internal CssStyleProperties(Element ownerNode)

@@ -1,6 +1,6 @@
 #pragma warning disable MA0047 // Declare types in namespaces
-#pragma warning disable MA0048 // File name must match type name
 using System.Text.RegularExpressions;
+using Meziantou.Framework;
 
 /// <summary>Writes the tables of a generated class as byte literals.</summary>
 /// <remarks>
@@ -25,11 +25,12 @@ internal sealed partial class TableResource
     /// <param name="declaration">The modifiers, the type and the name of the property, such as <c>private static ReadOnlySpan&lt;byte&gt; Table</c>.</param>
     /// <param name="bytes">The table.</param>
     /// <param name="indentation">The indentation of the members of the class.</param>
+    /// <param name="detectText"><see langword="true"/> to write a table of texts as a UTF-8 string literal. Most tables are numbers, and some of them look like a text.</param>
     /// <remarks>
     /// The getter is marked for aggressive inlining, so that a large method that reads many tables, such as the line
     /// breaking or the decomposition of the normalization, does not run out of inlining budget and call some of them.
     /// </remarks>
-    public string AddProperty(string declaration, ReadOnlySpan<byte> bytes, string indentation = "    ")
+    public string AddProperty(string declaration, byte[] bytes, string indentation = "    ", bool detectText = false)
     {
         var tableName = declaration[(declaration.LastIndexOf(' ', StringComparison.Ordinal) + 1)..];
         if (!_tableNames.Add(tableName))
@@ -40,33 +41,9 @@ internal sealed partial class TableResource
         sb.Append(indentation).Append(declaration).Append('\n');
         sb.Append(indentation).Append("{\n");
         sb.Append(indentation).Append("    [MethodImpl(MethodImplOptions.AggressiveInlining)]\n");
-        if (bytes.IsEmpty)
-        {
-            sb.Append(indentation).Append("    get => [];\n");
-        }
-        else
-        {
-            sb.Append(indentation).Append("    get =>\n");
-            sb.Append(indentation).Append("    [\n");
-            for (var offset = 0; offset < bytes.Length; offset += BytesPerLine)
-            {
-                sb.Append(indentation).Append("        ");
-                var line = bytes.Slice(offset, Math.Min(BytesPerLine, bytes.Length - offset));
-                for (var i = 0; i < line.Length; i++)
-                {
-                    if (i > 0)
-                    {
-                        sb.Append(' ');
-                    }
-
-                    sb.Append("0x").Append(line[i].ToString("X2", CultureInfo.InvariantCulture)).Append(',');
-                }
-
-                sb.Append('\n');
-            }
-
-            sb.Append(indentation).Append("    ];\n");
-        }
+        sb.Append(indentation).Append("    get =>");
+        CSharpByteLiteral.AppendExpression(sb, bytes, indentation + "    ", BytesPerLine, detectText);
+        sb.Append(";\n");
 
         sb.Append(indentation).Append('}');
         return sb.ToString();
@@ -87,6 +64,13 @@ internal sealed partial class TableResource
         var tables = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         foreach (Match match in TableRegex().Matches(source))
         {
+            var text = match.Groups["text"];
+            if (text.Success)
+            {
+                tables[match.Groups["name"].Value] = ReadUtf8Literals(text.Value);
+                continue;
+            }
+
             var bytes = new List<byte>();
             foreach (Match value in ByteRegex().Matches(match.Groups["data"].Value))
             {
@@ -99,8 +83,56 @@ internal sealed partial class TableResource
         return tables;
     }
 
-    [GeneratedRegex(@"ReadOnlySpan<byte> (?<name>\w+)\s*\{\s*\[MethodImpl\(MethodImplOptions\.AggressiveInlining\)\]\s*get =>\s*\[(?<data>[^\]]*)\];", RegexOptions.None, matchTimeoutMilliseconds: 10_000)]
+    // Reads the escape sequences that CSharpByteLiteral writes
+    private static byte[] ReadUtf8Literals(string literals)
+    {
+        var sb = new StringBuilder();
+        foreach (Match literal in Utf8LiteralRegex().Matches(literals))
+        {
+            var value = literal.Groups["value"].Value;
+            for (var i = 0; i < value.Length; i++)
+            {
+                if (value[i] is not '\\')
+                {
+                    sb.Append(value[i]);
+                    continue;
+                }
+
+                i++;
+                switch (value[i])
+                {
+                    case 'u':
+                        sb.Append((char)ushort.Parse(value.AsSpan(i + 1, 4), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture));
+                        i += 4;
+                        break;
+
+                    default:
+                        sb.Append(value[i] switch
+                        {
+                            '0' => '\0',
+                            'a' => '\a',
+                            'b' => '\b',
+                            'f' => '\f',
+                            'n' => '\n',
+                            'r' => '\r',
+                            't' => '\t',
+                            'v' => '\v',
+                            '"' or '\\' => value[i],
+                            _ => throw new InvalidOperationException("Unknown escape sequence: \\" + value[i]),
+                        });
+                        break;
+                }
+            }
+        }
+
+        return Encoding.UTF8.GetBytes(sb.ToString());
+    }
+
+    [GeneratedRegex(@"ReadOnlySpan<byte> (?<name>\w+)\s*\{\s*\[MethodImpl\(MethodImplOptions\.AggressiveInlining\)\]\s*get =>\s*(\[(?<data>[^\]]*)\]|(?<text>""(?>([^""\\\n]|\\.)*)""u8(\s*\+\s*""(?>([^""\\\n]|\\.)*)""u8)*));", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 10_000)]
     private static partial Regex TableRegex();
+
+    [GeneratedRegex(@"""(?<value>(?>([^""\\\n]|\\.)*))""u8", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 10_000)]
+    private static partial Regex Utf8LiteralRegex();
 
     [GeneratedRegex(@"0x(?<value>[0-9A-F]{2}),", RegexOptions.None, matchTimeoutMilliseconds: 10_000)]
     private static partial Regex ByteRegex();

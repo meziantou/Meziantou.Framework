@@ -185,7 +185,6 @@ public sealed class AsyncLock
     /// <remarks>Only the first disposal of a lease releases the lock. Disposing the same lease again, or disposing a
     /// copy of an already-disposed lease, does nothing instead of releasing an acquisition made in the meantime.</remarks>
     [StructLayout(LayoutKind.Auto)]
-    [SuppressMessage("Design", "CA1034:Nested types should not be visible", Justification = "Not meant to be used directly")]
     public readonly struct AsyncLockLease : IDisposable
     {
         private readonly AsyncLock? _parent;

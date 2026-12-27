@@ -293,6 +293,7 @@ internal sealed partial class InlineLayoutAlgorithm
                 position = new LinePosition(end.Item, end.Position);
                 lines.AfterForcedBreak = end.IsForced;
                 lines.LineCount++;
+                context.CountWork(LayoutContext.LineWork);
             }
 
             // The block container ends at the clamp point: the lines after it do not change its size nor its baselines
@@ -443,6 +444,7 @@ internal sealed partial class InlineLayoutAlgorithm
             position = new LinePosition(end.Item, end.Position);
             afterForcedBreak = end.IsForced;
             isFirstLine = false;
+            _context.CountWork(LayoutContext.LineWork);
         }
 
         // The min-content contribution of a float is its margin box (it is on a line of its own); the max-content one is added to

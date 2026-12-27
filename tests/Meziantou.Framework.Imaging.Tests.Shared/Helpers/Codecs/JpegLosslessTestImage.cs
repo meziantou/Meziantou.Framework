@@ -184,7 +184,6 @@ internal sealed class JpegLosslessTestImage
     public ushort ScaleToSixteenBits(int sample) => (ushort)Math.Floor((sample * 65535.0 / MaxSample) + 0.5);
 
     /// <summary>Encodes the image.</summary>
-    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
     public byte[] Encode(JpegLosslessTestOptions? options = null)
     {
         options ??= new JpegLosslessTestOptions();

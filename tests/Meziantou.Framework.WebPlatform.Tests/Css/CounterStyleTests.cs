@@ -770,4 +770,88 @@ public sealed partial class CounterStyleTests : IDisposable
         sheet.DeleteRule(1);
         Assert.Equal("B) ", Texts(document));
     }
+
+    /// <summary>The generated texts of the box tree of a document, in tree order.</summary>
+    private static List<string> GetGeneratedTexts(BoxTree tree)
+    {
+        var result = new List<string>();
+        for (ContainerBox? container = tree.Viewport; container is not null; container = ContainerBox.GetNextContainerInTreeOrder(container, tree.Viewport!, skipDescendants: false))
+        {
+            foreach (var child in container.Children)
+            {
+                if (child is TextRun { Kind: TextRunKind.Generated } run)
+                {
+                    result.Add(run.Text.ToString());
+                }
+            }
+        }
+
+        return result;
+    }
+
+    [Theory]
+    [InlineData("p::before { content: 'TEXT' 'b' }")]
+    [InlineData("p::before { content: attr(data-text) }")]
+    [InlineData("p::before { quotes: 'TEXT' '>'; content: open-quote }")]
+    [InlineData("p::before { counter-reset: a; content: counter(a, symbols(cyclic 'x')) 'TEXT' }")]
+    [InlineData("p { display: list-item; list-style: inside 'TEXT' }")]
+    public void GeneratedText_IsCutAtTheMaximumLength(string css)
+    {
+        // The last character of the shown text would be the first half of a surrogate pair
+        var text = new string('a', GeneratedTextBudget.MaxLength - 1) + "\U0001F600" + new string('b', 100_000);
+        var generated = Assert.Single(GetGeneratedTexts(BoxTree.Build(Parse("<style>" + css.Replace("TEXT", text, StringComparison.Ordinal) + "</style><p data-text='" + text + "'>"))));
+        Assert.True(generated.Length is GeneratedTextBudget.MaxLength or GeneratedTextBudget.MaxLength - 1, generated.Length.ToString(CultureInfo.InvariantCulture));
+        Assert.DoesNotContain('b', generated);
+        Assert.False(char.IsHighSurrogate(generated[^1]));
+    }
+
+    [Fact]
+    public void Counters_NestedElements_TextIsCutAtTheMaximumLength()
+    {
+        // The text of an element has the separator once per ancestor: 200 levels would be 20 million characters for the last one
+        const int Depth = 200;
+        var separator = new string('s', 1000);
+        var document = Parse($$"""<style>div { counter-reset: x 7 } div::before { content: counters(x, '{{separator}}') }</style>""" + string.Concat(Enumerable.Repeat("<div>", Depth)));
+        var texts = GetGeneratedTexts(BoxTree.Build(document));
+
+        Assert.Equal(Depth, texts.Count);
+        var remaining = GeneratedTextBudget.MaxTotalLength;
+        var expected = new StringBuilder();
+        for (var i = 0; i < texts.Count; i++)
+        {
+            if (expected.Length < GeneratedTextBudget.MaxLength)
+            {
+                expected.Append(i > 0 ? separator : "").Append('7');
+            }
+
+            var length = Math.Min(expected.Length, Math.Min(GeneratedTextBudget.MaxLength, GeneratedTextBudget.FreeLength + remaining));
+            Assert.Equal(expected.ToString(0, length), texts[i]);
+            remaining -= Math.Max(0, length - GeneratedTextBudget.FreeLength);
+        }
+
+        // The total of the layout is reached: the last texts have their first characters only
+        Assert.Equal(GeneratedTextBudget.FreeLength, texts[^1].Length);
+        Assert.Equal(0, remaining);
+    }
+
+    [Fact]
+    public void GeneratedText_LongListOfShortMarkers_IsNotCut()
+    {
+        var document = Parse("<ol style='list-style-position: inside; list-style-type: decimal'>" + string.Concat(Enumerable.Repeat("<li>", 5000)) + "</ol>");
+        var tree = BoxTree.Build(document);
+        Assert.Equal(Enumerable.Range(1, 5000).Select(i => string.Create(CultureInfo.InvariantCulture, $"{i}. ")), GetGeneratedTexts(tree));
+        Assert.Equal(0, tree.GeneratedTextLength);
+    }
+
+    [Theory]
+    [InlineData("system: numeric; symbols: LONG B", 4)]
+    [InlineData("system: alphabetic; symbols: LONG B", 3)]
+    [InlineData("system: cyclic; symbols: LONGLONG", 1)]
+    [InlineData("system: extends decimal; negative: LONGLONG", -1)]
+    public void Representation_LongerThanTheMaximumLength_UsesTheFallbackStyle(string descriptors, int value)
+    {
+        var symbol = new string('x', (GeneratedTextBudget.MaxLength / 2) + 1);
+        var document = Parse($$"""<style>@counter-style foo { {{descriptors.Replace("LONG", symbol, StringComparison.Ordinal)}}; fallback: lower-greek } p { counter-reset: a {{value}} } p::before { content: counter(a, foo) }</style><p>""");
+        Assert.Equal([CounterStyle.Predefined[value > 0 ? "lower-greek" : "decimal"].Generate(value, WritingMode.HorizontalTb, Direction.Ltr)!], GetGeneratedTexts(BoxTree.Build(document)).Select(text => text.Length > 10 ? text.Length.ToString(CultureInfo.InvariantCulture) : text));
+    }
 }

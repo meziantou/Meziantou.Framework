@@ -340,7 +340,6 @@ public static partial class CsvFuzzTargets
     [FuzzSeedSource(nameof(GetDetectSeparatorSeeds))]
     [FuzzDictionary(nameof(Tokens))]
     [FuzzDictionary(nameof(DetectSeparatorTokens))]
-    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "ReadUtf16 and ReadUtf8 dispose the readers")]
     internal static void DetectSeparator(byte dialect, byte chunks, string text)
     {
         char? quote = (dialect & 0x03) switch { 0 => '"', 1 => ',', 2 => ';', _ => null };
@@ -563,8 +562,6 @@ public static partial class CsvFuzzTargets
     /// </summary>
     [FuzzTarget("csv-duplicate-names")]
     [FuzzSeedSource(nameof(GetDuplicateNamesSeeds))]
-    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "The fuzz targets compare the reflection-based serializer with the generated one.")]
-    [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "The fuzz targets compare the reflection-based serializer with the generated one.")]
     internal static void DuplicateNames(byte flags, ReadOnlySpan<byte> data)
     {
         var includeFields = (flags & 0x04) != 0;
@@ -1327,8 +1324,6 @@ public static partial class CsvFuzzTargets
     [FuzzSeedSource(nameof(GetSerializerMetadataSeeds))]
     [FuzzDictionary(nameof(Tokens))]
     [FuzzDictionary(nameof(SerializerMetadataTokens))]
-    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "The fuzz targets compare the reflection-based serializer with the generated one.")]
-    [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "The fuzz targets compare the reflection-based serializer with the generated one.")]
     internal static void SerializerMetadata(byte flags, ReadOnlySpan<byte> data)
     {
         var converters = new List<CsvConverter>();
@@ -1479,8 +1474,6 @@ public static partial class CsvFuzzTargets
     [FuzzTarget("csv-serializer-roundtrip")]
     [FuzzSeedSource(nameof(GetSerializerRoundTripSeeds))]
     [FuzzDictionary(nameof(Tokens))]
-    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "The fuzz targets compare the reflection-based serializer with the generated one.")]
-    [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "The fuzz targets compare the reflection-based serializer with the generated one.")]
     internal static void SerializerRoundTrip(ReadOnlySpan<byte> data)
     {
         var records = new List<FuzzRecord>();
@@ -1525,7 +1518,6 @@ public static partial class CsvFuzzTargets
 
         CheckDeserializeOverloads(text, (byte)records.Count, typeInfo);
 
-        [SuppressMessage("Reliability", "CA2025:Do not pass 'IDisposable' instances into unawaited tasks", Justification = "The task completes before the writer is disposed")]
         static string SerializeToString(Func<TextWriter, Task> serialize)
         {
             using var textWriter = new StringWriter(CultureInfo.InvariantCulture);
@@ -1533,7 +1525,6 @@ public static partial class CsvFuzzTargets
             return textWriter.ToString();
         }
 
-        [SuppressMessage("Reliability", "CA2025:Do not pass 'IDisposable' instances into unawaited tasks", Justification = "The task completes before the stream is disposed")]
         static byte[] SerializeToBytes(Func<Stream, Task> serialize)
         {
             using var utf8Stream = new MemoryStream();
@@ -1564,7 +1555,6 @@ public static partial class CsvFuzzTargets
     /// <see cref="CsvSerializer.Deserialize{T}(TextReader, CsvTypeInfo{T})"/>, and the asynchronous enumeration returns the records of the enumeration
     /// before the exception.
     /// </summary>
-    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The readers and the streams over memory hold no resources")]
     private static void CheckDeserializeOverloads(string text, byte chunks, CsvTypeInfo<FuzzRecord> typeInfo)
     {
         var bytes = Encoding.UTF8.GetBytes(text);
@@ -1629,8 +1619,6 @@ public static partial class CsvFuzzTargets
     [FuzzTarget("csv-deserialize")]
     [FuzzSeedSource(nameof(GetDeserializeSeeds))]
     [FuzzDictionary(nameof(Tokens))]
-    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "The fuzz targets compare the reflection-based serializer with the generated one.")]
-    [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "The fuzz targets compare the reflection-based serializer with the generated one.")]
     internal static void Deserialize(string text)
     {
         var generated = TryDeserialize(() => CsvSerializer.Deserialize(text, FuzzCsvContext.Default.FuzzRecord));
@@ -1659,8 +1647,6 @@ public static partial class CsvFuzzTargets
     [FuzzTarget("csv-deserialize-options")]
     [FuzzSeedSource(nameof(GetDeserializeOptionsSeeds))]
     [FuzzDictionary(nameof(Tokens))]
-    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "The fuzz targets compare the reflection-based serializer with the generated one.")]
-    [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "The fuzz targets compare the reflection-based serializer with the generated one.")]
     internal static void DeserializeOptions(byte flags, string text)
     {
         // UTF-8 cannot represent a lone surrogate

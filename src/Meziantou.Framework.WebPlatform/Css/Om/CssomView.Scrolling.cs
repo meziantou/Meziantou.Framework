@@ -3,7 +3,6 @@ using Meziantou.Framework.WebPlatform.Css.Cascade;
 using Meziantou.Framework.WebPlatform.Css.Layout;
 
 // The parameters of the window operations are defined by the IDL, but the window does not move
-#pragma warning disable IDE0060 // Remove unused parameter
 
 namespace Meziantou.Framework.WebPlatform.Dom;
 

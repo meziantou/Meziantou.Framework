@@ -3,7 +3,7 @@ using System.Runtime.CompilerServices;
 
 namespace Meziantou.Framework.Assertions;
 
-#pragma warning disable CA1822, CA1852 // Formatter methods intentionally share an instance-based overridable shape.
+#pragma warning disable CA1822 // Formatter methods intentionally share an instance-based overridable shape.
 internal partial class AssertionFormatter
 {
     private const char CombiningLowLine = '̲';
@@ -2717,4 +2717,4 @@ internal partial class AssertionFormatter
         }
     }
 }
-#pragma warning restore CA1822, CA1852
+#pragma warning restore CA1822

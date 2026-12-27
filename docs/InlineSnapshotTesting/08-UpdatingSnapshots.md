@@ -25,6 +25,22 @@ Resolution guidance:
   - Re-run the test.
 ```
 
+When the difference is longer than 30 lines, the long runs of unchanged lines are hidden. Each remaining section starts with an `@@` line that gives its first line and its number of lines, in the snapshot (`-`) and in the received value (`+`), and keeps 3 unchanged lines around each change:
+
+```text
+@@ -47,7 +47,7 @@
+  Id: 12
+  FirstName: Gérald
+  Country: Canada
+- LastName: Barre
++ LastName: Barré
+  City: Montreal
+  Language: fr
+  IsActive: true
+```
+
+The changed lines are always shown in full. To format the difference another way, set [ErrorMessageFormatter](cref:Meziantou.Framework.InlineSnapshotTesting.InlineSnapshotSettings.ErrorMessageFormatter).
+
 When the snapshot cannot be updated in the source code, for instance because the file changed since the build, the message starts with the reason and what to do, followed by the difference.
 
 [InlineSnapshotSettings.SnapshotUpdateStrategy](cref:Meziantou.Framework.InlineSnapshotTesting.InlineSnapshotSettings.SnapshotUpdateStrategy) decides whether the library also updates the snapshot in your source code:

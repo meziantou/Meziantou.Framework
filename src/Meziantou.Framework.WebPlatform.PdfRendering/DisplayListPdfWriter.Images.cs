@@ -60,7 +60,8 @@ internal sealed partial class DisplayListPdfWriter
     /// <summary>
     /// Rasterizes items (a balanced sequence of the display list) in the CSS px of the page, at the rasterization scale of
     /// the document, and draws the image at their place: in the area of their bounds (in the coordinates of the items), or of
-    /// the clip when the bounds are not known. The image is cropped to the pixels that are not transparent.
+    /// the clip when the bounds are not known. The image is cropped to the pixels that are not transparent. The items that are
+    /// drawn again at the same place (e.g. a fixed box, on each page) use the same image.
     /// </summary>
     /// <param name="items">The items.</param>
     /// <param name="localBounds">The bounds of the items, or null when they are not known.</param>
@@ -82,7 +83,33 @@ internal sealed partial class DisplayListPdfWriter
         var pixelWidth = (int)Math.Max(1, Math.Ceiling((area.Right * scale) - Epsilon) - left);
         var pixelHeight = (int)Math.Max(1, Math.Ceiling((area.Bottom * scale) - Epsilon) - top);
 
+        var key = new RasterizedItems(items, _state.ToPage, (left, top, pixelWidth, pixelHeight));
+        if (!_owner.RasterizedImages.TryGetValue(key, out var rasterized))
+        {
+            rasterized = RasterizePixels(items, left, top, pixelWidth, pixelHeight);
+            _owner.RasterizedImages.Add(key, rasterized);
+        }
+
+        if (rasterized is not { } drawing)
+            return false;
+
+        var width = drawing.Image.Width / scale;
+        var height = drawing.Image.Height / scale;
+        left = (left + drawing.Left) / scale;
+        top = (top + drawing.Top) / scale;
+        mark?.Invoke();
+        _builder.SaveGraphicsState();
+        _builder.Transform(PdfGeometry.ToPdf(toItems));
+        _builder.DrawImage(drawing.Image, left, top + height, width, -height);
+        _builder.RestoreGraphicsState();
+        return true;
+    }
+
+    /// <summary>Rasterizes items in an area of the pixels of the page: returns the image of the painted pixels and its position in the area, or null when the items are transparent.</summary>
+    private RasterizedImage? RasterizePixels(IReadOnlyList<DisplayItem> items, double left, double top, int pixelWidth, int pixelHeight)
+    {
         // The items are drawn by a surface of the rendering backend, in its pixels
+        var scale = _owner.Options.RasterizationScale;
         var list = new DisplayItem[items.Count + 3];
         list[0] = SaveItem.Instance;
         list[1] = new TransformItem(DisplayMatrix.Translation(-left, -top).PreConcat(DisplayMatrix.Scale(scale, scale)).PreConcat(_state.ToPage));
@@ -94,26 +121,16 @@ internal sealed partial class DisplayListPdfWriter
         list[^1] = RestoreItem.Instance;
         using var surface = _owner.RasterizationBackend.CreateSurface(pixelWidth, pixelHeight, RenderingSurfaceOptions.Default);
         if (surface is null)
-            return false;
+            return null;
 
         surface.Draw(new DisplayList(list, new PhysicalSize(pixelWidth, pixelHeight)));
         var pixels = new byte[checked(pixelWidth * pixelHeight * 4)];
         surface.ReadPixels(0, 0, pixelWidth, pixelHeight, pixels);
         if (GetPaintedPixels(pixels, pixelWidth, pixelHeight) is not { } painted)
-            return false;
+            return null;
 
         using var bitmap = ImagingImage.ImportPixelBytes<Rgba32>(pixels.AsSpan(((painted.Top * pixelWidth) + painted.Left) * 4), painted.Width, painted.Height, pixelWidth * 4);
-        var image = PdfImage.FromImage(bitmap);
-        var width = painted.Width / scale;
-        var height = painted.Height / scale;
-        left = (left + painted.Left) / scale;
-        top = (top + painted.Top) / scale;
-        mark?.Invoke();
-        _builder.SaveGraphicsState();
-        _builder.Transform(PdfGeometry.ToPdf(toItems));
-        _builder.DrawImage(image, left, top + height, width, -height);
-        _builder.RestoreGraphicsState();
-        return true;
+        return new RasterizedImage(PdfImage.FromImage(bitmap), painted.Left, painted.Top);
     }
 
     /// <summary>

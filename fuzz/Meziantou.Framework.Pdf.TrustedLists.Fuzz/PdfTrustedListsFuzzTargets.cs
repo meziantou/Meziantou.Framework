@@ -118,10 +118,8 @@ public static class PdfTrustedListsFuzzTargets
         PdfTrustedList list;
         try
         {
-#pragma warning disable IL2026, IL3050 // The fuzz targets are not trimmed
             list = PdfTrustedLists.OpenSigned(new MemoryStream(bytes), [signer, ecdsaSigner]);
             var again = PdfTrustedLists.OpenSigned(new MemoryStream(bytes), [signer, ecdsaSigner]);
-#pragma warning restore IL2026, IL3050
             FuzzAssert.Equal(list.Services.Count, again.Services.Count, "A list read twice has other services");
         }
         catch (Exception ex) when (ex is CryptographicException or InvalidDataException)

@@ -184,9 +184,7 @@ public sealed record NetworkConnectionStatus
             {
                 return provider.GetStatus();
             }
-#pragma warning disable CA1031 // An error of the provider reports the default status
             catch (Exception)
-#pragma warning restore CA1031
             {
                 return Default;
             }
@@ -494,9 +492,7 @@ public sealed class GlobalPrivacyControlOptions
         {
             enabled = IsEnabledFor(context);
         }
-#pragma warning disable CA1031 // An error of the host callback sends no header
         catch (Exception)
-#pragma warning restore CA1031
         {
             return;
         }

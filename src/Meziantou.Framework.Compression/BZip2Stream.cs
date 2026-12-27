@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.IO.Compression;
 using Meziantou.Framework.Compression.Internals.BZip2;
 using Meziantou.Framework.Compression.Internals.IO;
@@ -44,7 +43,6 @@ public sealed class BZip2Stream : Stream
     // The data of a write are compressed in slices, so that the compressed data of a large write are not all in memory
     private const int WriteSliceLength = 1 << 18;
 
-    [SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "Disposed unless the stream stays open")]
     private readonly Stream _stream;
     private readonly bool _leaveOpen;
     private readonly BZip2DecoderStream? _decoder;

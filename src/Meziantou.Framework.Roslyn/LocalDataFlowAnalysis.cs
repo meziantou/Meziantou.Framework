@@ -90,19 +90,29 @@ internal static partial class LocalDataFlowAnalysis
     private static bool TryGetConstantValueCore(IOperation operation, bool useDataFlowAnalysis, out object? value, CancellationToken cancellationToken)
     {
         HashSet<ISymbol>? visitedSymbols = null;
+
+        // The target types of the numeric conversions to apply to the constant, from the outermost to the innermost
+        List<SpecialType>? numericConversions = null;
         while (true)
         {
             // The constant of a conversion is the converted value, such as 3L for the conversion of "long value = 3;"
             if (operation.ConstantValue.HasValue)
             {
                 value = operation.ConstantValue.Value;
-                return true;
+                return numericConversions is null || TryApplyNumericConversions(numericConversions, ref value);
             }
 
             if (operation is IConversionOperation conversion)
             {
-                if (!IsIdentityPreservingConversion(conversion))
+                if (IsImplicitNumericConversion(conversion))
+                {
+                    numericConversions ??= [];
+                    numericConversions.Add(conversion.Type!.SpecialType);
+                }
+                else if (!IsIdentityPreservingConversion(conversion))
+                {
                     break;
+                }
 
                 operation = conversion.Operand;
                 continue;
@@ -120,6 +130,97 @@ internal static partial class LocalDataFlowAnalysis
 
         value = null;
         return false;
+    }
+
+    /// <summary>
+    /// Indicates whether the operation is an implicit conversion between two numeric types whose size does not depend on the platform. Such a conversion never
+    /// overflows, but it can lose precision, such as the one from <see langword="int"/> to <see langword="float"/>.
+    /// </summary>
+    private static bool IsImplicitNumericConversion(IConversionOperation operation)
+    {
+        if (!operation.IsImplicit || operation.Language is not LanguageNames.CSharp)
+            return false;
+
+        // The type of the operand matters too: Roslyn represents the constants of type nint with an int
+        return operation.GetConversion() is { IsImplicit: true, IsNumeric: true } &&
+            IsFixedSizeNumericType(operation.Operand.Type) &&
+            IsFixedSizeNumericType(operation.Type);
+
+        static bool IsFixedSizeNumericType(ITypeSymbol? type)
+        {
+            return type?.SpecialType is
+                SpecialType.System_Char or
+                SpecialType.System_SByte or
+                SpecialType.System_Byte or
+                SpecialType.System_Int16 or
+                SpecialType.System_UInt16 or
+                SpecialType.System_Int32 or
+                SpecialType.System_UInt32 or
+                SpecialType.System_Int64 or
+                SpecialType.System_UInt64 or
+                SpecialType.System_Single or
+                SpecialType.System_Double or
+                SpecialType.System_Decimal;
+        }
+    }
+
+    /// <summary>Applies the conversions from the last one of the list to the first one. Each one can lose precision, so none can be skipped.</summary>
+    private static bool TryApplyNumericConversions(List<SpecialType> targetTypes, ref object? value)
+    {
+        for (var i = targetTypes.Count - 1; i >= 0; i--)
+        {
+            value = ConvertNumericValue(value, targetTypes[i]);
+            if (value is null)
+                return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>Applies an implicit numeric conversion, or returns <see langword="null"/> when there is no such conversion.</summary>
+    private static object? ConvertNumericValue(object? value, SpecialType targetType)
+    {
+        // The first conversion of each value does not lose anything
+        return value switch
+        {
+            sbyte number => ConvertSignedInteger(number, targetType),
+            short number => ConvertSignedInteger(number, targetType),
+            int number => ConvertSignedInteger(number, targetType),
+            long number => ConvertSignedInteger(number, targetType),
+            char number => ConvertUnsignedInteger(number, targetType),
+            byte number => ConvertUnsignedInteger(number, targetType),
+            ushort number => ConvertUnsignedInteger(number, targetType),
+            uint number => ConvertUnsignedInteger(number, targetType),
+            ulong number => ConvertUnsignedInteger(number, targetType),
+            float number when targetType is SpecialType.System_Double => (double)number,
+            _ => null,
+        };
+
+        // The casts to object prevent the switch expressions from converting all the values to a common type
+        static object? ConvertSignedInteger(long value, SpecialType targetType) => targetType switch
+        {
+            SpecialType.System_Int16 => (object)(short)value,
+            SpecialType.System_Int32 => (object)(int)value,
+            SpecialType.System_Int64 => (object)value,
+            SpecialType.System_Single => (object)(float)value,
+            SpecialType.System_Double => (object)(double)value,
+            SpecialType.System_Decimal => (object)(decimal)value,
+            _ => null,
+        };
+
+        static object? ConvertUnsignedInteger(ulong value, SpecialType targetType) => targetType switch
+        {
+            SpecialType.System_Int16 => (object)(short)value,
+            SpecialType.System_UInt16 => (object)(ushort)value,
+            SpecialType.System_Int32 => (object)(int)value,
+            SpecialType.System_UInt32 => (object)(uint)value,
+            SpecialType.System_Int64 => (object)(long)value,
+            SpecialType.System_UInt64 => (object)value,
+            SpecialType.System_Single => (object)(float)value,
+            SpecialType.System_Double => (object)(double)value,
+            SpecialType.System_Decimal => (object)(decimal)value,
+            _ => null,
+        };
     }
 
     private static IOperation UnwrapIdentityPreservingConversions(IOperation operation)

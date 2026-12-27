@@ -204,9 +204,7 @@ internal sealed class LayoutApiFormattingContext : FormattingContext
         {
             options = definition.ClassConstructor.ConvertToDictionary<IntrinsicSizesResultOptions>(value);
         }
-#pragma warning disable CA1031 // "If an exception is thrown, let box fallback to the flow layout"
         catch (Exception ex)
-#pragma warning restore CA1031
         {
             definition.ClassConstructor.ReportException(ex);
             return null;
@@ -335,9 +333,7 @@ internal sealed class LayoutApiFormattingContext : FormattingContext
 
             return result;
         }
-#pragma warning disable CA1031 // "If an exception is thrown, let box fallback to the flow layout"
         catch (Exception ex)
-#pragma warning restore CA1031
         {
             definition.ClassConstructor.ReportException(ex);
             return null;
@@ -474,9 +470,7 @@ internal sealed class LayoutApiFormattingContext : FormattingContext
             value = promise.Value;
             return true;
         }
-#pragma warning disable CA1031 // "If an exception is thrown the let box fallback to the flow layout"
         catch (Exception ex)
-#pragma warning restore CA1031
         {
             classConstructor.ReportException(ex);
             return false;
@@ -528,9 +522,7 @@ internal sealed class LayoutApiFormattingContext : FormattingContext
             var data = childApi?.ResultData is { } serialized ? apiContext.GlobalScope.DeserializeData(serialized) : null;
             task.Result = new LayoutFragment(apiContext, fragment, size.Inline, size.Block, data);
         }
-#pragma warning disable CA1031 // The exception rejects the promise of the task
         catch (Exception ex)
-#pragma warning restore CA1031
         {
             task.Exception = ex;
         }

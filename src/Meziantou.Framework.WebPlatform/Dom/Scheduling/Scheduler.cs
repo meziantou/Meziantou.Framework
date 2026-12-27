@@ -106,9 +106,7 @@ public sealed class Scheduler
                 {
                     result.TrySetResult(callback());
                 }
-#pragma warning disable CA1031 // The exception of the callback rejects the promise of the task
                 catch (Exception ex)
-#pragma warning restore CA1031
                 {
                     result.TrySetException(ex);
                 }

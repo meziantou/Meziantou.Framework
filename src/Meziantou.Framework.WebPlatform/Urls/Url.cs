@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Meziantou.Framework.WebPlatform.Dom.FileApi;
 using Meziantou.Framework.WebPlatform.Urls;
 
@@ -7,7 +6,6 @@ namespace Meziantou.Framework.WebPlatform.Dom;
 /// <summary>https://url.spec.whatwg.org/#url-class</summary>
 /// <seealso href="https://url.spec.whatwg.org/#url"/>
 [IdlInterface("URL", "https://url.spec.whatwg.org/#url")]
-[SuppressMessage("Naming", "CA1724:Type names should not match namespaces", Justification = "Name defined by the specification")]
 public sealed class Url
 {
     private UrlRecord _url;

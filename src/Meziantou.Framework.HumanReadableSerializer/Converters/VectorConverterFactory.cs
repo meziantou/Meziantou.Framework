@@ -30,7 +30,6 @@ internal sealed class VectorConverterFactory : HumanReadableConverterFactory
         };
     }
 
-    [SuppressMessage("Performance", "CA1812", Justification = "The class is instantiated using Activator.CreateInstance")]
     private sealed class VectorConverter<T> : HumanReadableConverter<Vector<T>>
     {
         protected override void WriteValue(HumanReadableTextWriter writer, Vector<T> value, HumanReadableSerializerOptions options)
@@ -41,7 +40,6 @@ internal sealed class VectorConverterFactory : HumanReadableConverterFactory
         }
     }
 
-    [SuppressMessage("Performance", "CA1812", Justification = "The class is instantiated using Activator.CreateInstance")]
     private sealed class Vector64Converter<T> : HumanReadableConverter<Vector64<T>>
     {
         protected override void WriteValue(HumanReadableTextWriter writer, Vector64<T> value, HumanReadableSerializerOptions options)
@@ -52,7 +50,6 @@ internal sealed class VectorConverterFactory : HumanReadableConverterFactory
         }
     }
 
-    [SuppressMessage("Performance", "CA1812", Justification = "The class is instantiated using Activator.CreateInstance")]
     private sealed class Vector128Converter<T> : HumanReadableConverter<Vector128<T>>
     {
         protected override void WriteValue(HumanReadableTextWriter writer, Vector128<T> value, HumanReadableSerializerOptions options)
@@ -63,7 +60,6 @@ internal sealed class VectorConverterFactory : HumanReadableConverterFactory
         }
     }
 
-    [SuppressMessage("Performance", "CA1812", Justification = "The class is instantiated using Activator.CreateInstance")]
     private sealed class Vector256Converter<T> : HumanReadableConverter<Vector256<T>>
     {
         protected override void WriteValue(HumanReadableTextWriter writer, Vector256<T> value, HumanReadableSerializerOptions options)
@@ -74,7 +70,6 @@ internal sealed class VectorConverterFactory : HumanReadableConverterFactory
         }
     }
 
-    [SuppressMessage("Performance", "CA1812", Justification = "The class is instantiated using Activator.CreateInstance")]
     private sealed class Vector512Converter<T> : HumanReadableConverter<Vector512<T>>
     {
         protected override void WriteValue(HumanReadableTextWriter writer, Vector512<T> value, HumanReadableSerializerOptions options)

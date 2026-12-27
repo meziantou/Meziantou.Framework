@@ -412,7 +412,6 @@ public sealed class NodeJsHost : IAsyncDisposable
 
     /// <summary>Stops the Node.js process. Pending calls fail with <see cref="ObjectDisposedException"/>.</summary>
     /// <remarks>When the host is already being disposed, this waits until the process is stopped.</remarks>
-    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "The exception is reported to all the callers")]
     public ValueTask DisposeAsync()
     {
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -675,7 +674,6 @@ public sealed class NodeJsHost : IAsyncDisposable
     }
 
     // Never throws, as an exception would crash the application. The callbacks never throw (see InvokeOutputCallback).
-    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "An exception thrown on a dedicated thread would crash the application")]
     private static void ReadOutput(StreamReader reader, Action<string> onLine, TaskCompletionSource completion)
     {
         try
@@ -699,7 +697,6 @@ public sealed class NodeJsHost : IAsyncDisposable
 #endif
 
     // An exception thrown by the callback would be rethrown on a thread pool thread by Process, which would crash the application
-    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "The callback is user code, and its exceptions must not crash the application")]
     private static void InvokeOutputCallback(Action<string>? callback, string line)
     {
         if (callback is null)
@@ -838,7 +835,6 @@ public sealed class NodeJsHost : IAsyncDisposable
     }
 
     /// <summary>Accepts the connections of the worker threads, when they start and each time they are restarted, until the host is terminated.</summary>
-    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "The exception is reported to the callers")]
     private async Task AcceptWorkersAsync(NodeJsEndpoint endpoint, string token)
     {
         var cancellationToken = _acceptCts.Token;
@@ -874,7 +870,6 @@ public sealed class NodeJsHost : IAsyncDisposable
     }
 
     /// <summary>Validates the handshake of a worker thread, then sends calls to it.</summary>
-    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Nothing observes the exception, and the main thread restarts the worker thread once its connection is closed")]
     private async Task AttachWorkerAsync(Stream stream, string token)
     {
         var channel = CreateChannel(stream, isMainChannel: false);
@@ -931,7 +926,6 @@ public sealed class NodeJsHost : IAsyncDisposable
     }
 
     /// <summary>Called by a channel once its connection is closed, or cannot be read anymore because of <paramref name="error"/>.</summary>
-    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "The exception is reported to the callers")]
     internal async Task OnChannelClosedAsync(NodeJsChannel channel, Exception? error)
     {
         try
@@ -1698,7 +1692,6 @@ public sealed class NodeJsHost : IAsyncDisposable
     }
 
     // Never throws, as an exception would crash the application: when the process exits before reading the script, the startup reports it
-    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "An exception thrown on a dedicated thread would crash the application")]
     private static void WriteBootstrapScript(StreamWriter standardInput)
     {
         try

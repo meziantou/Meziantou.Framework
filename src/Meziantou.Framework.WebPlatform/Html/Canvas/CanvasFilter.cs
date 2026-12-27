@@ -3,8 +3,6 @@ using Meziantou.Framework.WebPlatform.Css.Layout;
 using Meziantou.Framework.WebPlatform.Rendering;
 using Meziantou.Framework.WebPlatform.Scripting;
 
-#pragma warning disable WEBPLATEXP0021 // The members of the proposal use each other
-
 namespace Meziantou.Framework.WebPlatform.Dom;
 
 /// <summary>

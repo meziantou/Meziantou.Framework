@@ -98,6 +98,13 @@ internal sealed class BoxTree
     /// </summary>
     internal HashSet<Element>? QuoteElements { get; init; }
 
+    /// <summary>
+    /// The number of characters of the generated texts of the tree that count toward the total of a layout (see
+    /// <see cref="GeneratedTextBudget.MaxTotalLength"/>). A patch of the tree adds its texts without removing the ones it
+    /// replaces: the tree is built again when the total is reached.
+    /// </summary>
+    internal int GeneratedTextLength { get; set; }
+
     /// <summary>The language set by the <c>content-language</c> pragma when the tree was built: it gives the quotation marks of the elements without language.</summary>
     internal string? QuoteDocumentLanguage { get; init; }
 

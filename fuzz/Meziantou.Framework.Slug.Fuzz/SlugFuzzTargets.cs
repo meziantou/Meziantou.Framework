@@ -5,8 +5,6 @@ using Meziantou.Framework.Fuzzing;
 
 namespace Meziantou.Framework.SlugFuzz;
 
-#pragma warning disable MFGS0001 // Every text is normalized in invariant globalization mode, so the check passes without ICU
-
 /// <summary>
 /// <see cref="Slug.Create(string?, SlugOptions?)"/> accepts any text, returns the slug a reference implementation returns,
 /// composed (normalization form C) and no longer than the maximum length.
@@ -36,6 +34,7 @@ public static class SlugFuzzTargets
         string.Concat(Enumerable.Repeat("ᾂ", 100)), "e" + new string('́', 50) + "a", string.Concat(Enumerable.Repeat("été ", 100)),
         "\u0130stanbul ISPARTA", "I\u0323\u0307I\u0301\u0307\u0130\u0301\u0307", "\u0130\u0307 I\u0328\u0307!\u0307", "M\u0130LL\u00CE mill\u00EE",
         "I\u0331\u0307I\u0305\u0307I\u0327\u0328 i\u0331i\u0307i\u0327\u0328", "I" + new string('\u0323', 50) + "\u0307a",
+        "a" + string.Concat(Enumerable.Repeat("\u0301\u0327", 60)) + "b", "e" + string.Concat(Enumerable.Repeat("\u0344\u0323\u0F73", 40)),
     ];
 
     /// <summary>The input is a byte of flags, a byte that selects the maximum length and the separator, then the text.</summary>

@@ -31,6 +31,33 @@ public sealed class SceneRendererTests
         #endregion
     }
 
+    [Theory]
+    [InlineData(4)]
+    [InlineData(-1)]
+    public void MaxDegreeOfParallelism_DoesNotChangeThePixels(int maxDegreeOfParallelism)
+    {
+        var scene = new Scene(800, 600, "sans-serif") { Background = SceneColor.White };
+        scene.Root.Add(new SceneCircle(400, 300, 280) { Fill = new RadialGradientPaint(400, 300, 280, [new(0, (SceneColor)"#ff0000"), new(1, (SceneColor)"#0000ff")]), Stroke = SceneColor.Black, StrokeWidth = 5 });
+        scene.Root.Add(new SceneRectangle(50.5, 50.5, 600, 400) { Fill = new SceneColor(0, 128, 0, 100), CornerRadius = 40 });
+        scene.Root.Add(new SceneText(100, 200, "Hello", new SceneFont(60), SceneColor.Black));
+
+        using var expected = scene.ToImage();
+        using var actual = scene.ToImage(new SceneImageOptions { MaxDegreeOfParallelism = maxDegreeOfParallelism });
+        Assert.Equal(1, expected.Configuration.MaxDegreeOfParallelism);
+        Assert.Equal(maxDegreeOfParallelism, actual.Configuration.MaxDegreeOfParallelism);
+        var expectedPixels = new Rgba32[800 * 600];
+        var actualPixels = new Rgba32[800 * 600];
+        expected.Frames[0].CopyPixelDataTo(expectedPixels);
+        actual.Frames[0].CopyPixelDataTo(actualPixels);
+        Assert.Equal(expectedPixels.Length, expectedPixels.AsSpan().CommonPrefixLength(actualPixels));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-2)]
+    public void MaxDegreeOfParallelism_InvalidValue(int value)
+        => Assert.Throws<ArgumentOutOfRangeException>(() => new SceneImageOptions { MaxDegreeOfParallelism = value });
+
     [Fact]
     public void RectanglesAreFilledAndStroked()
     {

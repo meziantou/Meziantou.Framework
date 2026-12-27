@@ -571,9 +571,7 @@ public sealed class HtpasswdFile
 
     private static void ComputeMd5CryptDigest(ReadOnlySpan<byte> password, ReadOnlySpan<byte> salt, ReadOnlySpan<byte> prefix, Span<byte> final)
     {
-#pragma warning disable CA5351 // MD5 is required to support the htpasswd $apr1$ and $1$ formats
         using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.MD5);
-#pragma warning restore CA5351
 
         hasher.AppendData(password);
         hasher.AppendData(salt);

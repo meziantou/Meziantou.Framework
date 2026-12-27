@@ -20,7 +20,6 @@ internal sealed class FSharpOptionConverterFactory : HumanReadableConverterFacto
         return (HumanReadableConverter?)Activator.CreateInstance(typeof(FSharpOptionConverter<,>).MakeGenericType(typeToConvert, typeToConvert.GenericTypeArguments[0]));
     }
 
-    [SuppressMessage("Performance", "CA1812", Justification = "The class is instantiated using Activator.CreateInstance")]
     private sealed class FSharpOptionConverter<T, TOption> : HumanReadableConverter<T>
         where T : class
     {

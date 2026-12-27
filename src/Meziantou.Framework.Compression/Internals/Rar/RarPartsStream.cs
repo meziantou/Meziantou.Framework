@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Meziantou.Framework.Compression.Internals.IO;
 
 namespace Meziantou.Framework.Compression.Internals.Rar;
@@ -6,7 +5,6 @@ namespace Meziantou.Framework.Compression.Internals.Rar;
 /// <summary>The compressed data of an entry of a seekable RAR archive: its parts in the volumes, read one after the other.</summary>
 internal sealed class RarPartsStream : ReadOnlyStreamBase
 {
-    [SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "The archive owns the volumes")]
     private readonly IReadOnlyList<Stream> _volumes;
     private readonly RarEntryData _data;
     private int _nextPart;

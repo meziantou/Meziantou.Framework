@@ -386,9 +386,7 @@ public sealed class IdleDetector : EventTarget
             {
                 status = provider.GetStatus();
             }
-#pragma warning disable CA1031 // An error of the provider keeps the last state
             catch (Exception)
-#pragma warning restore CA1031
             {
                 return;
             }

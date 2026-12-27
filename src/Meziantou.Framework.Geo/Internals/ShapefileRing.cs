@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace Meziantou.Framework.Geo.Internals;
 
 /// <summary>A ring of a shapefile polygon, with what the search of the ring that contains it needs, computed once.</summary>
@@ -7,7 +9,7 @@ internal sealed class ShapefileRing
     // slightly, so the majority of a few vertices decides
     private const int SampleCount = 9;
 
-    // The number of edges, or of blocks of edges, under a node of the tree of the latitudes
+    // The number of edges, or of blocks of edges, under a node of the tree of the blocks
     private const int BlockSize = 16;
 
     // The distance from 1 to the next double
@@ -15,7 +17,7 @@ internal sealed class ShapefileRing
 
     private GeoPosition[]? _vertexSamples;
     private GeoPosition[]? _edgeSamples;
-    private (double Min, double Max)[][]? _latitudes;
+    private EdgeBlock[][]? _blocks;
 
     public ShapefileRing(GeoPosition[] positions)
     {
@@ -43,22 +45,31 @@ internal sealed class ShapefileRing
     /// <summary>Gets a value that indicates whether this ring contains another one, which may touch it.</summary>
     /// <param name="inner">The other ring.</param>
     /// <param name="containsSameRing">The result when the other ring follows the edges of this one.</param>
-    public bool Contains(ShapefileRing inner, bool containsSameRing)
+    /// <param name="budget">The limit of the work of the search.</param>
+    public bool Contains(ShapefileRing inner, bool containsSameRing, ShapefileRingBudget budget)
     {
         // A vertex on an edge does not tell the side of the ring. When they all are on the edges, the other ring is made
         // of chords of this one: the middles of its edges tell it.
-        return ContainsMajority(inner._vertexSamples ??= GetSamples(inner.Positions))
-            ?? ContainsMajority(inner._edgeSamples ??= GetSamples(GetMiddles(inner.Positions)))
+        return ContainsMajority(inner._vertexSamples ??= GetSamples(inner.Positions), budget)
+            ?? ContainsMajority(inner._edgeSamples ??= GetSamples(GetMiddles(inner.Positions)), budget)
             ?? containsSameRing;
     }
 
-    private bool? ContainsMajority(GeoPosition[] samples)
+    private bool? ContainsMajority(GeoPosition[] samples, ShapefileRingBudget budget)
     {
         var inside = 0;
         var outside = 0;
-        foreach (var sample in samples)
+        for (var i = 0; i < samples.Length; i++)
         {
-            switch (Locate(sample))
+            // The other samples cannot change the majority
+            var remaining = samples.Length - i;
+            if (inside > outside + remaining)
+                return true;
+
+            if (outside > inside + remaining)
+                return false;
+
+            switch (Locate(samples[i], budget))
             {
                 case Location.Inside:
                     inside++;
@@ -101,22 +112,36 @@ internal sealed class ShapefileRing
         }
     }
 
-    // Even-odd rule, as GeoPolygon.Contains, that only reads the edges at the latitude of the position
-    private Location Locate(GeoPosition position)
+    // Even-odd rule, as GeoPolygon.Contains, that only reads the edges around the position
+    private Location Locate(GeoPosition position, ShapefileRingBudget budget)
     {
-        var latitudes = _latitudes ??= CreateLatitudes(Positions);
+        // The edges of a single block are read: the caller already compared the boxes of the rings
+        var blocks = Positions.Length <= BlockSize ? [] : _blocks ??= CreateBlocks(Positions);
         var inside = false;
-        return Visit(latitudes.Length - 1, 0) ? Location.Edge : inside ? Location.Inside : Location.Outside;
+        return (blocks.Length is 0 ? VisitEdges(0) : Visit(blocks.Length - 1, 0)) ? Location.Edge : inside ? Location.Inside : Location.Outside;
 
         // Returns true when the position is on an edge
         bool Visit(int level, int first)
         {
-            var nodes = latitudes[level];
+            budget.Charge();
+            var nodes = blocks[level];
             var end = Math.Min(first + BlockSize, nodes.Length);
             for (var i = first; i < end; i++)
             {
-                if (!(nodes[i].Min <= position.Latitude && nodes[i].Max >= position.Latitude))
+                ref readonly var node = ref nodes[i];
+                if (!(node.South <= position.Latitude && node.North >= position.Latitude) || position.Longitude > node.East)
                     continue;
+
+                if (position.Longitude < node.West)
+                {
+                    // Every edge is at the east of the position, so the ones that cross its latitude are counted. They are
+                    // consecutive: their number is odd when the first position and the last one are not on the same side.
+                    var firstEdge = i * GetEdgeCount(level);
+                    var lastEdge = Math.Min(firstEdge + GetEdgeCount(level), Positions.Length) - 1;
+                    var start = Positions[firstEdge is 0 ? Positions.Length - 1 : firstEdge - 1];
+                    inside ^= (start.Latitude > position.Latitude) != (Positions[lastEdge].Latitude > position.Latitude);
+                    continue;
+                }
 
                 if (level > 0 ? Visit(level - 1, i * BlockSize) : VisitEdges(i * BlockSize))
                     return true;
@@ -127,6 +152,7 @@ internal sealed class ShapefileRing
 
         bool VisitEdges(int first)
         {
+            budget.Charge();
             var end = Math.Min(first + BlockSize, Positions.Length);
             for (var i = first; i < end; i++)
             {
@@ -161,37 +187,36 @@ internal sealed class ShapefileRing
         return Math.Abs(cross) <= 4 * MachineEpsilon * magnitude * (Math.Abs(dx) + dy);
     }
 
-    /// <summary>Gets the ranges of the latitudes of the blocks of consecutive edges, then of the blocks of these blocks, up to a single block. The edge <c>i</c> ends at the position <c>i</c>.</summary>
-    private static (double Min, double Max)[][] CreateLatitudes(GeoPosition[] ring)
+    /// <summary>Gets the blocks of consecutive edges, then the blocks of these blocks, up to a single node. The edge <c>i</c> ends at the position <c>i</c>.</summary>
+    private static EdgeBlock[][] CreateBlocks(GeoPosition[] ring)
     {
-        var levels = new List<(double Min, double Max)[]>();
-        var level = new (double Min, double Max)[(ring.Length + BlockSize - 1) / BlockSize];
+        var levels = new List<EdgeBlock[]>();
+        var level = new EdgeBlock[(ring.Length + BlockSize - 1) / BlockSize];
         for (var i = 0; i < level.Length; i++)
         {
-            var range = EmptyRange;
-            for (var j = i * BlockSize; j < Math.Min((i + 1) * BlockSize, ring.Length); j++)
+            var first = i * BlockSize;
+            var block = EdgeBlock.Empty.Extend(ring[first is 0 ? ring.Length - 1 : first - 1]);
+            for (var j = first; j < Math.Min(first + BlockSize, ring.Length); j++)
             {
-                range = Extend(range, ring[j].Latitude, ring[j].Latitude);
-                var previous = ring[j == 0 ? ring.Length - 1 : j - 1].Latitude;
-                range = Extend(range, previous, previous);
+                block = block.Extend(ring[j]);
             }
 
-            level[i] = range;
+            level[i] = block.WithMargin();
         }
 
         levels.Add(level);
         while (level.Length > BlockSize)
         {
-            var parent = new (double Min, double Max)[(level.Length + BlockSize - 1) / BlockSize];
+            var parent = new EdgeBlock[(level.Length + BlockSize - 1) / BlockSize];
             for (var i = 0; i < parent.Length; i++)
             {
-                var range = EmptyRange;
-                for (var j = i * BlockSize; j < Math.Min((i + 1) * BlockSize, level.Length); j++)
+                var block = level[i * BlockSize];
+                for (var j = (i * BlockSize) + 1; j < Math.Min((i + 1) * BlockSize, level.Length); j++)
                 {
-                    range = Extend(range, level[j].Min, level[j].Max);
+                    block = block.Union(level[j]);
                 }
 
-                parent[i] = range;
+                parent[i] = block;
             }
 
             levels.Add(parent);
@@ -201,8 +226,39 @@ internal sealed class ShapefileRing
         return [.. levels];
     }
 
-    private static (double Min, double Max) EmptyRange => (double.PositiveInfinity, double.NegativeInfinity);
+    // The number of edges under a node of a level
+    private static int GetEdgeCount(int level) => (int)Math.Min(1L << (4 * (level + 1)), int.MaxValue / 2);
 
-    // The comparisons ignore the NaN values: the edges that have one do not cross any latitude
-    private static (double Min, double Max) Extend((double Min, double Max) range, double min, double max) => (min < range.Min ? min : range.Min, max > range.Max ? max : range.Max);
+    /// <summary>
+    /// The box of consecutive edges. The comparisons ignore the NaN latitudes, as the edges that have one do not cross any
+    /// latitude.
+    /// </summary>
+    [StructLayout(LayoutKind.Auto)]
+    private readonly record struct EdgeBlock(double West, double South, double East, double North)
+    {
+        // Beyond it, the computation of the position of an edge at a latitude can overflow
+        private const double MaxCoordinate = 1e100;
+
+        public static EdgeBlock Empty => new(double.PositiveInfinity, double.PositiveInfinity, double.NegativeInfinity, double.NegativeInfinity);
+
+        public EdgeBlock Extend(GeoPosition position)
+        {
+            var (longitude, latitude) = (position.Longitude, position.Latitude);
+            var hasLongitude = Math.Abs(longitude) <= MaxCoordinate && Math.Abs(latitude) <= MaxCoordinate;
+            return new(
+                Math.Min(West, hasLongitude ? longitude : double.NegativeInfinity),
+                latitude < South ? latitude : South,
+                Math.Max(East, hasLongitude ? longitude : double.PositiveInfinity),
+                latitude > North ? latitude : North);
+        }
+
+        // The longitude of an edge at a latitude is computed: it can be out of the edge, by the rounding of the computation
+        public EdgeBlock WithMargin()
+        {
+            var margin = 16 * MachineEpsilon * Math.Max(Math.Abs(West), Math.Abs(East));
+            return this with { West = West - margin, East = East + margin };
+        }
+
+        public EdgeBlock Union(EdgeBlock other) => new(Math.Min(West, other.West), Math.Min(South, other.South), Math.Max(East, other.East), Math.Max(North, other.North));
+    }
 }

@@ -1,3 +1,4 @@
+using Meziantou.Framework.WebPlatform.Scripting;
 using Meziantou.Framework.WebPlatform.Unicode;
 
 namespace Meziantou.Framework.WebPlatform.Css.Layout;
@@ -114,6 +115,7 @@ internal sealed partial class InlineLayoutAlgorithm
         if (!_measuring || _needsBidi || HasRuby || _hasRubyAnnotations || _hasPercentageEdges)
             return;
 
+        RunningScript.EnsureCanAllocateArray<(char Character, int Offset)>(_length);
         var items = new InlineItem[_items.Count];
         var hasAtomicsOrFloats = false;
         for (var i = 0; i < items.Length; i++)

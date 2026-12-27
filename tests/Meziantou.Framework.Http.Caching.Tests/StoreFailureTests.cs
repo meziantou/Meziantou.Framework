@@ -119,7 +119,6 @@ public sealed class StoreFailureTests
     {
         public int Count { get; private set; }
 
-        [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "Ownership is transferred to the caller")]
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Count++;

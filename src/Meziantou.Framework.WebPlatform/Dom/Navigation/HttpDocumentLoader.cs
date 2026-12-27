@@ -131,9 +131,7 @@ internal sealed class HttpDocumentLoader(HttpClient httpClient, long maxResponse
                 message.Headers.TryAddWithoutValidation("Cookie", cookies);
             }
 
-#pragma warning disable CA2000 // The response of an event stream is disposed when its body is read (see ResponseChunks)
             HttpResponseMessage? response = await httpClient.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
-#pragma warning restore CA2000
             try
             {
                 if (request.IncludeCredentials && response.Headers.NonValidated.TryGetValues("Set-Cookie", out var setCookies))
@@ -367,9 +365,7 @@ internal sealed class HttpDocumentLoader(HttpClient httpClient, long maxResponse
             message.Headers.TryAddWithoutValidation("Cookie", cookies);
         }
 
-#pragma warning disable CA2000 // The response of a 101 status owns the connection, which is disposed by the library
         var response = await httpClient.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
-#pragma warning restore CA2000
         try
         {
             if (response.Headers.NonValidated.TryGetValues("Set-Cookie", out var setCookies))

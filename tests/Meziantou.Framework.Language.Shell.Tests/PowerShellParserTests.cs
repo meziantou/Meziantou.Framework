@@ -1364,4 +1364,41 @@ public sealed class PowerShellParserTests
 
         return (ShellExpressionSyntax)Assert.IsType<PowerShellExpressionStatementSyntax>(Assert.Single(tree.GetRoot().Statements.Statements)).Expression;
     }
+
+    [Theory]
+    [InlineData("echo a > b > c", 1)]
+    [InlineData("echo a > b 1> c", 1)]
+    [InlineData("echo a 1> b >> c 1> d", 2)]
+    [InlineData("echo a 2> b 3> c > d *> e", 0)]
+    [InlineData("echo a *> b *> c", 1)]
+    [InlineData("echo a 2>&1 2> b", 1)]
+    [InlineData("echo a > b; echo a > b", 0)]
+    [InlineData("$x > b 2> c 2> d", 1)]
+    public void StreamsRedirectedSeveralTimes(string text, int expectedCount)
+    {
+        var diagnostics = ShellSyntaxTree.ParseText(text, ShellDialect.PowerShell).GetDiagnostics();
+        Assert.Equal(expectedCount, diagnostics.Count(diagnostic => diagnostic.Message == "The stream is already redirected."));
+    }
+
+    // Four times the input takes about four times the time when linear, and sixteen times when quadratic.
+    [Theory]
+    [InlineData("<")]
+    [InlineData("2>a ")]
+    public void ManyRedirections_AreParsedInLinearTime(string unit)
+    {
+        Measure(1_000);
+        var small = Measure(5_000);
+        var large = Measure(20_000);
+        Assert.True(large < (8 * small) + TimeSpan.FromMilliseconds(200), $"5,000 repetitions took {small}, 20,000 repetitions took {large}");
+
+        TimeSpan Measure(int count)
+        {
+            var text = string.Concat(Enumerable.Repeat(unit, count)) + new string('>', count);
+            var stopwatch = ThreadCpuStopwatch.StartNew();
+            var tree = ShellSyntaxTree.ParseText(text, ShellDialect.PowerShell);
+            var elapsed = stopwatch.Elapsed;
+            Assert.Equal(text, tree.GetRoot().ToFullString());
+            return elapsed;
+        }
+    }
 }

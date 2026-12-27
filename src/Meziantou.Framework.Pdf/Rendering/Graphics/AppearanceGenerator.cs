@@ -122,9 +122,10 @@ internal static class AppearanceGenerator
                 break;
         }
 
-        // The points can be on the edges of the rectangle, once rounded
-        const double Tolerance = 1;
-        if (!(left <= right) || (left >= rectangle.Left - Tolerance && right <= rectangle.Right + Tolerance && bottom >= rectangle.Bottom - Tolerance && top <= rectangle.Top + Tolerance))
+        // The quadrilaterals can be on the edges of the rectangle, once rounded; half of the width of a line is around its points
+        var isLine = annotation.GetName(PdfNames.Subtype)?.Value is "Line" or "Polygon" or "PolyLine" or "Ink";
+        var tolerance = isLine ? -BorderWidth(annotation) / 2 : 1;
+        if (!(left <= right) || (left >= rectangle.Left - tolerance && right <= rectangle.Right + tolerance && bottom >= rectangle.Bottom - tolerance && top <= rectangle.Top + tolerance))
             return rectangle;
 
         // The width of the line and its endings (AppendLineEndings) are around the points

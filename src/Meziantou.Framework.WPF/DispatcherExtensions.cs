@@ -22,7 +22,6 @@ public static class DispatcherExtensions
     /// Instances must be obtained from <see cref="SwitchToDispatcherThread(Dispatcher)"/>. A default-initialized value
     /// has no dispatcher to switch to and throws <see cref="InvalidOperationException"/> when awaited.
     /// </remarks>
-    [SuppressMessage("Design", "CA1034:Nested types should not be visible", Justification = "<Pending>")]
     public readonly struct SwitchToUiAwaitable : INotifyCompletion
     {
         // Nullable even though the constructor never receives null: the type is a public struct, so

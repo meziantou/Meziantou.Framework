@@ -293,7 +293,6 @@ internal sealed class Lzma2BlockCompressor : IDisposable
         }
     }
 
-    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The block disposes its input")]
     private void FilterInput(Lzma2Block block)
     {
         var filtered = new SegmentedBuffer();

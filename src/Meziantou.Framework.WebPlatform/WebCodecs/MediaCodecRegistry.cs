@@ -68,9 +68,7 @@ internal sealed class MediaCodecRegistry
 
                 Release(codec);
             }
-#pragma warning disable CA1031 // A codec that fails to be released does not prevent the release of the other resources of the global object
             catch (Exception)
-#pragma warning restore CA1031
             {
             }
         }

@@ -601,20 +601,39 @@ internal sealed partial class PosixParser
     /// <param name="allowsBlanks">Whether the blanks and the operators are part of the subscript instead of ending the word.</param>
     private int FindSubscriptEnd(int position, bool allowsBlanks)
     {
+        // A scan also answers for the brackets it goes through.
+        var ends = _region.SubscriptEnds;
+        if (ends.TryGetValue((position, allowsBlanks), out var end))
+            return end;
+
+        end = FindSubscriptEnd(position, allowsBlanks, out var openBrackets);
+        foreach (var bracket in openBrackets)
+        {
+            ends[(bracket, allowsBlanks)] = -1;
+        }
+
+        return end;
+    }
+
+    /// <param name="position">The position of the <c>[</c>.</param>
+    /// <param name="allowsBlanks">Whether the blanks and the operators are part of the subscript instead of ending the word.</param>
+    /// <param name="openBrackets">The positions of the brackets that are not closed where the scan stopped.</param>
+    private int FindSubscriptEnd(int position, bool allowsBlanks, out Stack<int> openBrackets)
+    {
         var text = _lexer.Text;
-        var depth = 0;
+        openBrackets = new Stack<int>();
         var scan = position;
         while (scan < text.Length)
         {
             var current = text[scan];
             if (current == '[')
             {
-                depth++;
+                openBrackets.Push(scan);
             }
             else if (current == ']')
             {
-                depth--;
-                if (depth == 0)
+                _region.SubscriptEnds[(openBrackets.Pop(), allowsBlanks)] = scan + 1;
+                if (openBrackets.Count is 0)
                     return scan + 1;
             }
             else if (!allowsBlanks && PosixLexer.IsWordBoundary(current) && current is not '(' and not ')')
@@ -1124,7 +1143,7 @@ internal sealed partial class PosixParser
         {
             // `**` matches across directory separators, so it is one glob rather than two.
             kind = SyntaxKind.AsteriskAsteriskToken;
-            _lexer.Position += 2;
+            _lexer.Advance(2);
         }
         else
         {

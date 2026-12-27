@@ -1,5 +1,4 @@
 #pragma warning disable MA0047 // Declare types in namespaces
-#pragma warning disable MA0048 // File name must match type name
 using System.Numerics;
 using System.Text.RegularExpressions;
 using Meziantou.Framework;
@@ -125,7 +124,7 @@ internal static partial class UnicodeCharacterInfosWriter
             sb.Append('\n');
             foreach (var name in tableNames)
             {
-                sb.Append(resource.AddProperty($"private static ReadOnlySpan<byte> {name}", tables[name])).Append('\n');
+                sb.Append(resource.AddProperty($"private static ReadOnlySpan<byte> {name}", tables[name], detectText: name is "NameRangeText" or "NameWordText" or "Strings")).Append('\n');
             }
         }
 

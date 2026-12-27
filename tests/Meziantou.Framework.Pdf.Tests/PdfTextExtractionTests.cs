@@ -667,6 +667,35 @@ public sealed class PdfTextExtractionTests
         Assert.DoesNotContain("0CD4", Encoding.Latin1.GetString(redacted.GetContentData()), StringComparison.OrdinalIgnoreCase);
     }
 
+    [Theory]
+    [InlineData("90ms-RKSJ-H", "Japan1", new byte[] { (byte)'A' }, 264)]
+    [InlineData("90msp-RKSJ-H", "Japan1", new byte[] { (byte)'A' }, 34)]
+    [InlineData("90ms-RKSJ-V", "Japan1", new byte[] { 0x93, 0xFA }, 3284)]
+    [InlineData("UniJIS-UTF16-H", "Japan1", new byte[] { 0, (byte)'A' }, 34)]
+    [InlineData("UniJIS-UCS2-HW-H", "Japan1", new byte[] { 0, (byte)'A' }, 264)]
+    [InlineData("UniJIS-UTF16-H", "Japan1", new byte[] { 0x65, 0xE5 }, 3284)]
+    [InlineData("GBK-EUC-H", "GB1", new byte[] { (byte)'A' }, 846)]
+    [InlineData("GBK-EUC-H", "GB1", new byte[] { (byte)' ' }, 7716)]
+    [InlineData("ETen-B5-H", "CNS1", new byte[] { (byte)'A' }, 13681)]
+    [InlineData("KSCms-UHC-HW-H", "Korea1", new byte[] { (byte)'A' }, 8127)]
+    [InlineData("GBKp-EUC-H", "GB1", new byte[] { (byte)'A' }, 34)]
+    [InlineData("UniKS-UCS2-H", "Korea1", new byte[] { 0xAC, 0x00 }, 1086)]
+    [InlineData("90ms-RKSJ-H", "Identity", new byte[] { (byte)'A' }, 0)]
+    public void ThePredefinedCMapsGiveTheCidsOfTheirCharacters(string encoding, string ordering, byte[] bytes, int expected)
+    {
+        var width = string.Create(CultureInfo.InvariantCulture, $"/W [{expected} [250]] /W2 [{expected} [-700 100 800]]");
+        var document = OpenComposite("", "/Encoding /" + encoding, width, ordering: ordering);
+        var font = document.Pages[0].Resources!.Get<PdfDictionary>(PdfNames.Font)!.Get<PdfDictionary>(PdfName.Create("F1"))!;
+        var decoder = (CompositeFontDecoder)PdfFontDecoder.Create(font, new DerivedObjectCache());
+
+        var (code, length) = decoder.ReadCode(bytes);
+
+        Assert.Equal(bytes.Length, length);
+        Assert.Equal(expected, decoder.GetCid(code));
+        Assert.Equal(expected != 0 ? 0.25 : 1, decoder.GetWidth(code));
+        Assert.Equal(expected != 0 ? -0.7 : -1, decoder.GetVerticalMetrics(code).Advance);
+    }
+
     [Fact]
     public void PredefinedCMapsSplitMixedLengthCodes()
     {

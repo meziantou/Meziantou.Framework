@@ -350,8 +350,6 @@ internal sealed class PageJSRuntime : JSRuntime
     /// <param name="methodIdentifier">The identifier of the <see cref="JSInvokableAttribute"/> method.</param>
     /// <param name="description">Describes the call in the error of a wait that times out.</param>
     /// <param name="arguments">The arguments.</param>
-    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "The arguments are the ones of the components of Blazor")]
-    [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "The arguments are the ones of the components of Blazor")]
     public void InvokeDotNet(object reference, string methodIdentifier, string description, params object?[] arguments)
     {
         using var json = JsonDocument.Parse(JsonSerializer.Serialize(reference, reference.GetType(), JsonSerializerOptions));

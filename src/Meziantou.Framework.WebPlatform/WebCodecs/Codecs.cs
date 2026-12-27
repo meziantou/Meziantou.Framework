@@ -62,7 +62,17 @@ public sealed class AudioDecoder : EventTarget
         _keyChunkRequired = true;
         var clone = WebCodecsConfigs.Clone(config);
         var backend = _engine.Backend;
-        _engine.Configure(() => backend?.IsConfigSupported(clone) == true ? backend.CreateAudioDecoder(clone) : null, implementation => Output(implementation.Flush()));
+        var maxDecodedSize = _engine.Global?.Options.MaxDecodedAudioSize;
+        _engine.Configure(() =>
+        {
+            var decoder = backend?.IsConfigSupported(clone) == true ? backend.CreateAudioDecoder(clone) : null;
+            if (decoder is not null && maxDecodedSize is { } size)
+            {
+                decoder.MaxDecodedSize = size;
+            }
+
+            return decoder;
+        }, implementation => Output(implementation.Flush()));
     }
 
     /// <summary>Decodes a chunk (https://w3c.github.io/webcodecs/#dom-audiodecoder-decode).</summary>

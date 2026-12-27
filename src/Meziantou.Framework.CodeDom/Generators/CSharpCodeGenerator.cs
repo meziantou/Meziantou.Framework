@@ -1181,7 +1181,6 @@ public partial class CSharpCodeGenerator
         };
     }
 
-    [SuppressMessage("Style", "IDE0066:Convert switch statement to expression", Justification = "Better readability")]
     protected virtual bool IsPrefixOperator(UnaryOperator op)
     {
         switch (op)

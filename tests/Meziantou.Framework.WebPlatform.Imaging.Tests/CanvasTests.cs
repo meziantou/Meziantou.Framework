@@ -1219,19 +1219,20 @@ public sealed class CanvasTests : IDisposable
 
     // The drawings are done by the call that reads the pixels: the limits of the script stop them
     [Theory]
-    [InlineData("context.filter = 'blur(500px)'; for (let i = 0; i < 10; i++) context.fillRect(100, 100, 1800, 1800); context.filter = 'none'")]
+    [InlineData("context.filter = 'blur(500px)'; for (let i = 0; i < 100; i++) context.fillRect(100, 100, 1800, 1800); context.filter = 'none'")]
     [InlineData("context.setLineDash([0.01, 0.01]); context.lineWidth = 5; for (let i = 0; i < 200; i++) context.strokeRect(100, 100, 1800, 1800)")]
     public void Drawings_StopAtTheTimeoutOfTheScript(string script)
     {
         Exception? termination = null;
-        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { Timeout = TimeSpan.FromSeconds(2) });
-        var page = _pages.Load("<canvas id=c width=2000 height=2000></canvas><script>addEventListener('error', () => {}); const context = document.getElementById('c').getContext('2d'); " + script + "; context.fillRect(0, 0, 10, 10); document.title = 'started'; context.getImageData(0, 0, 1, 1); document.title = 'done'</script>", scriptEngine: engine, unhandledScriptError: error => termination = error.TerminationException);
+        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { Timeout = TimeSpan.FromSeconds(2), MemoryLimit = null });
+        var page = _pages.Load("<canvas id=c width=2000 height=2000></canvas><script>addEventListener('error', () => {}); const context = document.getElementById('c').getContext('2d'); " + script + "; context.fillStyle = 'red'; context.fillRect(0, 0, 10, 10); document.title = 'started'; context.getImageData(0, 0, 1, 1); document.title = 'done'</script>", scriptEngine: engine, unhandledScriptError: error => termination = error.TerminationException);
         Assert.Equal("started", page.Document!.Title);
         Assert.Equal(JsTerminationReason.Timeout, Assert.IsType<JsTerminationException>(termination).Reason);
 
-        // The last drawing was not done, and the canvas can still be used
+        // The last drawing was not done, and the canvas can still be used. The drawings done before the timeout are kept:
+        // a fast machine has time for some of the blurred rectangles, whose black shade reaches this pixel.
         var context = (CanvasRenderingContext2D)((HtmlCanvasElement)page.Document.GetElementById("c")!).GetContext("2d")!;
-        Assert.Equal([0, 0, 0, 0], GetPixel(context, 5, 5));
+        Assert.Equal(0, GetPixel(context, 5, 5)[0]);
         context.FillStyle = "rgb(0, 128, 0)";
         context.FillRect(0, 0, 10, 10);
         Assert.Equal([0, 128, 0, 255], GetPixel(context, 5, 5));

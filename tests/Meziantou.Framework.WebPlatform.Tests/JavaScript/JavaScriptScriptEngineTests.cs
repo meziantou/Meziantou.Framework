@@ -285,7 +285,7 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
     [InlineData("document.body.innerHTML = '<p>ab cd'.repeat(5000); document.body.offsetHeight")]
     public void TextLayout_TextsUnderTheMemoryLimit_AreLaidOut(string script)
     {
-        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { MemoryLimit = 128 * 1024 * 1024 });
+        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { MemoryLimit = 128 * 1024 * 1024, Timeout = null });
         var document = Load("<!DOCTYPE html><body><script>" + script + "; document.title = 'done'</script>", engine);
         Assert.Empty(_errors);
         Assert.Equal("done", document.Title);

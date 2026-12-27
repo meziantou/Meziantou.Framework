@@ -125,7 +125,7 @@ internal static class RenderFontFactory
         switch (program)
         {
             case Type1FontProgram type1:
-                return new RenderFont(decoder, type1.FontMatrix, code => names(code) is { } name ? type1.GetPath(name, cache) ?? type1.GetPath(".notdef", cache) : null);
+                return new RenderFont(decoder, type1.FontMatrix, code => names(code) is { } name ? type1.GetPath(type1.HasGlyph(name) ? name : ".notdef", cache) : null);
 
             case CffFontProgram cff:
                 return new RenderFont(decoder, cff.FontMatrix, code =>
@@ -140,7 +140,7 @@ internal static class RenderFontFactory
                 });
 
             case TrueTypeFontProgram trueType:
-                return new RenderFont(decoder, trueType.FontMatrix, code => trueType.GetPath(GetTrueTypeGlyph(trueType, code, names(code), font, flags)));
+                return new RenderFont(decoder, trueType.FontMatrix, code => trueType.GetPath(GetTrueTypeGlyph(trueType, code, names(code), decoder.GetText(code), font, flags)));
         }
 
         // Not embedded: a font of the system, the glyphs found by the characters of their names
@@ -163,7 +163,7 @@ internal static class RenderFontFactory
     /// Selects the glyph of a code of a simple TrueType font (9.6.5.4): through the (3,1) subtable by the character of the
     /// glyph name, or through the (3,0) and (1,0) subtables by the code; <see cref="NoGlyph"/> when nothing is painted.
     /// </summary>
-    private static int GetTrueTypeGlyph(TrueTypeFontProgram program, uint code, string? name, PdfDictionary font, int flags)
+    private static int GetTrueTypeGlyph(TrueTypeFontProgram program, uint code, string? name, string? characters, PdfDictionary font, int flags)
     {
         var hasEncoding = font.GetResolved(PdfNames.Encoding) is not null;
         var isSymbolic = (flags & Symbolic) != 0;
@@ -211,8 +211,9 @@ internal static class RenderFontFactory
         if (!program.HasCmap(3, 1) && !program.HasCmap(3, 0) && !program.HasCmap(1, 0))
             return (int)code;
 
-        // The glyph 0 (.notdef) is often a box: it shows that a character is missing, which a space does not need
-        return name is "space" or "nbspace" || (name is null && code == ' ') ? NoGlyph : 0;
+        // The glyph 0 (.notdef) is often a box: it shows that a character is missing, which a space does not need. The code of
+        // a space can be another character, though, whose glyph some subsets write as the glyph 0
+        return string.IsNullOrWhiteSpace(characters) && (name is "space" or "nbspace" || (name is null && code == ' ')) ? NoGlyph : 0;
     }
 
     private static bool TryGetGlyphOfName(string name, out int glyph)

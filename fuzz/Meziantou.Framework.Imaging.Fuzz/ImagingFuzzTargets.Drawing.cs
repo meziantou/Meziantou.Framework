@@ -662,7 +662,7 @@ public static partial class ImagingFuzzTargets
                     var left = input.NextDouble() * sprite.Width;
                     var top = input.NextDouble() * sprite.Height;
                     var region = new RectangleD(left, top, input.NextDouble() * (sprite.Width - left), input.NextDouble() * (sprite.Height - top));
-                    canvas.DrawImage(sprite, region, CreateDrawingRectangle(input, canvas), (ImageSampling)input.Next(4), CreateDrawingOpacity(input));
+                    canvas.DrawImage(sprite, region, CreateDrawingRectangle(input, canvas), (ImageSampling)input.Next(5), CreateDrawingOpacity(input));
                     break;
                 }
 

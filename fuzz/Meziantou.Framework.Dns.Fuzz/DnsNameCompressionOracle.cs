@@ -23,14 +23,15 @@ internal sealed class DnsNameCompressionOracle
     public IReadOnlyDictionary<string, int> NameOffsets => _nameOffsets;
 
     /// <summary>Returns the suffixes of <paramref name="name"/> that <see cref="WriteDomainName"/> looks up, from the longest.</summary>
-    public static IEnumerable<string> GetSuffixes(string name)
+    /// <remarks>The suffixes are slices of the name: a copy of each one would be quadratic in the length of the name.</remarks>
+    public static IEnumerable<ReadOnlyMemory<char>> GetSuffixes(string name)
     {
-        var remaining = name.EndsWith('.', StringComparison.Ordinal) ? name[..^1] : name;
+        var remaining = name.EndsWith('.', StringComparison.Ordinal) ? name.AsMemory(0, name.Length - 1) : name.AsMemory();
         while (remaining.Length > 0)
         {
             yield return remaining;
-            var separatorIndex = remaining.IndexOf('.', StringComparison.Ordinal);
-            remaining = separatorIndex < 0 ? "" : remaining[(separatorIndex + 1)..];
+            var separatorIndex = remaining.Span.IndexOf('.');
+            remaining = separatorIndex < 0 ? default : remaining[(separatorIndex + 1)..];
         }
     }
 

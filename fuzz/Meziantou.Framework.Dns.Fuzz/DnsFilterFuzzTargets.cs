@@ -257,7 +257,8 @@ public static class DnsFilterFuzzTargets
 
     /// <summary>
     /// A regular expression, a NUL character, then a name. Whatever the expression, which comes from a third party, one evaluation
-    /// takes a bounded time, and a rule that exceeds the limit is reported and not evaluated again.
+    /// takes a bounded time, and a rule that exceeds the limit is reported, does not match, and is not evaluated again. A line
+    /// break in the expression starts another rule, which can match the name when the first one is disabled.
     /// </summary>
     [FuzzTarget("dns-filter-regex")]
     [FuzzSeedSource(nameof(GetRegexSeeds))]
@@ -281,12 +282,13 @@ public static class DnsFilterFuzzTargets
         if (disabledRules.Count is 0)
             return;
 
-        FuzzAssert.False(result.IsMatched, "A rule that exceeds the limit must not match");
+        FuzzAssert.False(result.MatchingRule is not null && disabledRules.Contains(result.MatchingRule), "A rule that exceeds the limit must not match");
         FuzzAssert.True(disabledRules.All(ruleSet.Rules.Contains), "Only the rules of the engine can be disabled");
         stopwatch.Restart();
         for (var i = 0; i < 100; i++)
         {
-            _ = engine.Evaluate(name);
+            var again = engine.Evaluate(name);
+            FuzzAssert.False(again.MatchingRule is not null && disabledRules.Contains(again.MatchingRule), "A disabled rule must not match");
         }
 
         FuzzAssert.True(stopwatch.Elapsed < evaluationLimit * 2, $"A disabled rule must not be evaluated again: {FuzzAssert.Format(pattern)}");

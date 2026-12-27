@@ -235,8 +235,9 @@ internal static class DnsServerFuzzTargets
                 {
                     foreach (var (key, offset) in oracle.NameOffsets)
                     {
-                        var expected = string.Equals(key, suffix, StringComparison.OrdinalIgnoreCase);
-                        FuzzAssert.Equal(expected, writer.NameEquals(offset, key.EndsWith('.', StringComparison.Ordinal), suffix), $"Comparing {FuzzAssert.Format(suffix)} with the suffix {FuzzAssert.Format(key)} written at {offset}");
+                        // Not Equal, which formats its message on every call: a long name has thousands of suffixes
+                        var expected = suffix.Span.Equals(key, StringComparison.OrdinalIgnoreCase);
+                        FuzzAssert.True(expected == writer.NameEquals(offset, key.EndsWith('.', StringComparison.Ordinal), suffix.Span), $"Comparing {FuzzAssert.Format(suffix.ToString())} with the suffix {FuzzAssert.Format(key)} written at {offset} must return {expected}");
                     }
                 }
 

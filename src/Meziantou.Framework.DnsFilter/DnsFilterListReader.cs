@@ -594,11 +594,12 @@ public static class DnsFilterListReader
     /// <remarks>
     /// Returns <see langword="null"/> unless the prefix is genuinely mandatory: a top-level
     /// alternation means an input could match a different branch, and a quantifier means the last
-    /// character is optional, so both end the prefix (or discard it entirely).
+    /// character is optional, so both end the prefix (or discard it entirely). The expression is
+    /// known to be valid, and has no comment: the '#' of a line is removed with the text after it.
     /// </remarks>
     internal static string? GetRegexLiteralPrefix(string source)
     {
-        if (HasTopLevelAlternation(source))
+        if (MayHaveTopLevelAlternation(source))
             return null;
 
         var index = source.StartsWith('^', StringComparison.Ordinal) ? 1 : 0;
@@ -638,8 +639,15 @@ public static class DnsFilterListReader
         return builder.Length >= 3 ? builder.ToString().ToLowerInvariant() : null;
     }
 
-    private static bool HasTopLevelAlternation(string source)
+    /// <summary>
+    /// Returns whether an alternation is outside of any group, or may be: a character class that contains
+    /// a <c>[</c> can have a nested class (<c>[a-z-[aeiou]]</c>), which is not parsed.
+    /// </summary>
+    private static bool MayHaveTopLevelAlternation(string source)
     {
+        if (!source.Contains('|', StringComparison.Ordinal))
+            return false;
+
         var depth = 0;
         var inClass = false;
 
@@ -648,12 +656,16 @@ public static class DnsFilterListReader
             var c = source[i];
             if (c is '\\')
             {
-                i++;
+                // The character after '\c' is part of the escape, whatever it is: '\c[' is the escape character
+                i += i + 1 < source.Length && source[i + 1] is 'c' ? 2 : 1;
                 continue;
             }
 
             if (inClass)
             {
+                if (c is '[')
+                    return true;
+
                 if (c is ']')
                 {
                     inClass = false;
@@ -664,7 +676,21 @@ public static class DnsFilterListReader
 
             switch (c)
             {
-                case '[': inClass = true; break;
+                case '[':
+                    inClass = true;
+                    if (i + 1 < source.Length && source[i + 1] is '^')
+                    {
+                        i++;
+                    }
+
+                    // A ']' that comes first is a character of the class, not its end: '[](]' and '[^](]'
+                    if (i + 1 < source.Length && source[i + 1] is ']')
+                    {
+                        i++;
+                    }
+
+                    break;
+
                 case '(': depth++; break;
                 case ')': depth--; break;
                 case '|' when depth <= 0: return true;

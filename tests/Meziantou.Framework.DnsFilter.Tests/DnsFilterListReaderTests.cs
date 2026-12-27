@@ -756,6 +756,17 @@ public sealed class DnsFilterListReaderTests
     [InlineData(@"^(a|c)\.[0-9a-f]{56}\.com$", null)]
     [InlineData("^ab", null)]
     [InlineData("^abcd*e", "abc")]
+    [InlineData("^abc(d|e)", "abc")]
+    [InlineData("^abc[|]", "abc")]
+    [InlineData("^abc[]|]", "abc")]
+    [InlineData("^abc[^]|]", "abc")]
+    [InlineData("abc[](]|def", null)]
+    [InlineData("abc[^](]|def", null)]
+    [InlineData(@"abc[\](]|def", null)]
+    [InlineData(@"abc[\c](]|def", null)]
+    [InlineData("abc[a-z-[](]]|def", null)]
+    [InlineData(@"abc\c[|def", null)]
+    [InlineData(@"abc\c\|def", null)]
     public void GetRegexLiteralPrefix_ExtractsOnlyMandatoryPrefixes(string source, string? expected)
     {
         Assert.Equal(expected, DnsFilterListReader.GetRegexLiteralPrefix(source));
@@ -765,8 +776,8 @@ public sealed class DnsFilterListReaderTests
     public void GetRegexLiteralPrefix_NeverRejectsANameTheRegexWouldMatch()
     {
         // The prefilter is only sound if every string the regex matches contains the literal.
-        string[] sources = [@"^139\.45\.197\.2(4[0-9]|5[0-4])", @"^ads\.example\.com$", "^abcd*e"];
-        string[] samples = ["139.45.197.244", "ads.example.com", "abce", "abcddde", "nope.example.org"];
+        string[] sources = [@"^139\.45\.197\.2(4[0-9]|5[0-4])", @"^ads\.example\.com$", "^abcd*e", "abc[](]|nope", "abc[^](]|nope", @"abc[\c](]|nope", "abc[a-z-[](]]|nope", @"abc\c[|nope", @"abc\c\|nope"];
+        string[] samples = ["139.45.197.244", "ads.example.com", "abc", "abce", "abcddde", "nope.example.org"];
 
         foreach (var source in sources)
         {

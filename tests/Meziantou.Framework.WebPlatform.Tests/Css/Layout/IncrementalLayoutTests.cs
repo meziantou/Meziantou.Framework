@@ -458,6 +458,33 @@ public sealed class IncrementalLayoutTests : IDisposable
         AssertIncremental(document, () => Find(document, "#d").ClassList.Add("h"));
     }
 
+    [Fact]
+    public void GeneratedText_LimitOfTheLayoutReachedByAChange_TreeIsBuiltAgain()
+    {
+        // 40 texts of 60,000 characters: the last ones are cut because of the total length of the texts of the layout, so
+        // what they show depends on the texts of the other elements
+        var text = new string('a', 60_000);
+        var document = Parse($"<style>b {{ display: block; height: 10px; overflow: hidden; font-size: 1px }} .g::before {{ content: '{text}' }}</style><div>" + string.Concat(Enumerable.Range(0, 40).Select(i => $"<b id=e{i} class={(i < 34 ? "g" : "n")}></b>")) + "</div>");
+        AssertIncremental(document, () => Find(document, "#e34").ClassList.Add("h"));
+        for (var i = 34; i < 40; i++)
+        {
+            Find(document, "#e" + i.ToString(System.Globalization.CultureInfo.InvariantCulture)).ClassList.Add("g");
+        }
+
+        AssertIncremental(document, () => Find(document, "#e39").ClassList.Add("h"), patched: false);
+        AssertIncremental(document, () => Find(document, "#e0").ClassList.Remove("g"), patched: false);
+        AssertIncremental(document, () =>
+        {
+            for (var i = 1; i < 10; i++)
+            {
+                Find(document, "#e" + i.ToString(System.Globalization.CultureInfo.InvariantCulture)).ClassList.Remove("g");
+            }
+        }, patched: false);
+
+        // The texts are shorter than the total again
+        AssertIncremental(document, () => Find(document, "#e1").ClassList.Add("h"));
+    }
+
     /// <summary>Applies a change with the verification of each incremental layout (see <see cref="LayoutEngine.VerifyIncrementalLayout"/> and <see cref="AssertIncremental"/>).</summary>
     private static void AssertVerified(Document document, Action change, bool? patched = true)
     {

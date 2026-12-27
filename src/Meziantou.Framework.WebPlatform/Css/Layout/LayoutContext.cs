@@ -103,6 +103,11 @@ internal sealed class LayoutContext
         return opportunity;
     }
 
+    private GeneratedTextBudget _marginBoxText;
+
+    /// <summary>The length of the texts generated in the margin boxes of the pages of the pass (see <see cref="GeneratedTextBudget"/>).</summary>
+    internal ref GeneratedTextBudget MarginBoxText => ref _marginBoxText;
+
     /// <summary>The number of lines laid out in the current layout of the viewport to balance the lines next to floats (<c>text-wrap-style: balance</c>).</summary>
     internal int BalancedLineLayoutCount { get; set; }
 

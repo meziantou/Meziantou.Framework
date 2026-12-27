@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text;
+using Meziantou.Framework.WebPlatform.Css.Layout;
 using Meziantou.Framework.WebPlatform.Css.Syntax;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Html;
@@ -94,12 +95,29 @@ internal sealed class CssCounters
     public string GetCounter(Element element, string? pseudoElement, string name, CounterStyle counterStyle, ComputedStyle style)
         => CounterStyles.Generate(counterStyle, GetCounterValue(element, pseudoElement, name), style.Layout.WritingMode, style.Layout.Direction);
 
-    /// <summary>https://drafts.csswg.org/css-lists-3/#funcdef-counters: the representations of the values of all the counters of the name, outermost first.</summary>
-    public string GetCounters(Element element, string? pseudoElement, string name, string separator, CounterStyle counterStyle, ComputedStyle style)
+    /// <summary>
+    /// https://drafts.csswg.org/css-lists-3/#funcdef-counters: appends the representations of the values of all the counters of the
+    /// name, outermost first, until the builder has <paramref name="maxLength"/> characters (the text of each level of nesting
+    /// repeats the separator). Returns false when the end of the text is left out.
+    /// </summary>
+    public bool TryAppendCounters(StringBuilder builder, Element element, string? pseudoElement, string name, string separator, CounterStyle counterStyle, ComputedStyle style, int maxLength)
     {
         var (writingMode, direction) = (style.Layout.WritingMode, style.Layout.Direction);
-        var values = GetCounters(element, pseudoElement).Where(c => c.Name == name).Select(c => CounterStyles.Generate(counterStyle, c.Value, writingMode, direction)).ToList();
-        return values.Count == 0 ? CounterStyles.Generate(counterStyle, 0, writingMode, direction) : string.Join(separator, values);
+        var isFirst = true;
+        foreach (var counter in GetCounters(element, pseudoElement))
+        {
+            if (counter.Name != name)
+                continue;
+
+            if (!isFirst && !GeneratedTextBudget.TryAppend(builder, separator, maxLength))
+                return false;
+
+            isFirst = false;
+            if (!GeneratedTextBudget.TryAppend(builder, CounterStyles.Generate(counterStyle, counter.Value, writingMode, direction), maxLength))
+                return false;
+        }
+
+        return !isFirst || GeneratedTextBudget.TryAppend(builder, CounterStyles.Generate(counterStyle, 0, writingMode, direction), maxLength);
     }
 
     /// <summary>

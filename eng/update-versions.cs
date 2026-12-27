@@ -339,7 +339,19 @@ if (updated)
         RunProcess("git", ["config", "--global", "user.email", "git@meziantou.net"]);
         RunProcess("git", ["config", "--global", "user.name", "meziantou"]);
         RunProcess("git", ["add", "."]);
-        RunProcess("git", ["commit", "-m", $"Bump package versions\n\n{summary}"]);
+
+        // The summary lists every commit of every package, so the message can be longer than the maximum length of an argument
+        // of a process (128 KiB on Linux): git reads it from a file, which is outside the repository so that it is not committed
+        var messageFile = Path.Combine(Path.GetTempPath(), $"bump-versions-{Guid.NewGuid():N}.txt");
+        try
+        {
+            File.WriteAllText(messageFile, $"Bump package versions\n\n{summary}");
+            RunProcess("git", ["commit", "--file", messageFile]);
+        }
+        finally
+        {
+            File.Delete(messageFile);
+        }
     }
 }
 else

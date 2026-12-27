@@ -659,7 +659,9 @@ comes later, `PdfSigner.PrepareSignature` returns the data to sign and a state t
 embeds (`IsValid`), and reports the PAdES level of each signature (`Level`) and its weak algorithms
 (`WeakAlgorithms`). With `PdfSignatureVerificationOptions`, it also builds the chain of the signer to the trusted roots
 at the time of the time stamp of the signature, and checks the revocation of its certificates offline with the OCSP
-responses and the revocation lists of the document (`IsTrusted`, `ChainStatus`, `RevocationStatus`). Check
+responses and the revocation lists of the document (`IsTrusted`, `ChainStatus`, `RevocationStatus`). A certificate whose
+usages do not allow the signature of a document (a certificate for servers only, for example) is not trusted. A document
+time stamp (`IsDocumentTimestamp`) proves a date, not the agreement of a person: do not take it for a signature. Check
 `CoversWholeDocument` too: a signature that does not cover the whole file was followed by incremental updates, which
 `Modifications` lists.
 

@@ -1645,6 +1645,60 @@ public sealed class PdfFilterTests
         Assert.HasCount(AggregateCount, decoder.GetGlobals()!.Results[1].Symbols!);
     }
 
+    [Fact]
+    public void Jbig2HuffmanTablesAreCharged()
+    {
+        // Tables segments of 65,000 lines, whose codes have 17 bits: a few bytes once compressed
+        const int Count = 65_000;
+        var table = Jbig2TablesSegmentData(prefixLength: 17, Count);
+        var decoder = new Filters.Jbig2.Jbig2Decoder(PdfReadOptions.DefaultMaxDecodedStreamLength);
+        decoder.DecodeSegments(Segment(0, 53, [], table));
+        Assert.InRange(decoder.Budget.Memory, 16L * Count, 20L * Count);
+        Assert.InRange(decoder.Budget.Work, 17L * Count, 32L * Count);
+
+        // The tables are kept until the end of the image: 200 of them are more memory and work than the limits allow
+        byte[] stream = [.. Segment(0, 48, [], PageInformation(8, 8, flags: 0)), .. Enumerable.Range(1, 200).SelectMany(i => Segment((uint)i, 53, [], table))];
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Throws<PdfResourceLimitException>(() => Jbig2Filter.Decode(stream, parameters: null, PdfReadOptions.DefaultMaxDecodedStreamLength));
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 200_000_000);
+        decoder = new Filters.Jbig2.Jbig2Decoder(2_500_000);
+        Assert.Throws<PdfResourceLimitException>(() => decoder.DecodeSegments(stream));
+        Assert.InRange(decoder.Budget.Memory, 2_500_000, 4_000_000);
+
+        // The lines without code are work, not memory
+        decoder = new Filters.Jbig2.Jbig2Decoder(PdfReadOptions.DefaultMaxDecodedStreamLength);
+        decoder.DecodeSegments(Segment(0, 53, [], Jbig2TablesSegmentData(prefixLength: 0, Count)));
+        Assert.InRange(decoder.Budget.Memory, 0, 1000);
+        Assert.InRange(decoder.Budget.Work, Count, 32L * Count);
+
+        static byte[] Jbig2TablesSegmentData(int prefixLength, int count)
+        {
+            // Prefix lengths on 5 bits and range lengths on 1 bit, for the values 0 to count - 1; the lines of the lower and upper ranges have no code
+            var line = Convert.ToString(prefixLength, 2).PadLeft(5, '0') + "0";
+            return [4 << 1, .. BigEndian(0), .. BigEndian((uint)count), .. BitString(string.Concat(Enumerable.Repeat(line, count)), "00000", "00000")];
+        }
+    }
+
+    [Fact]
+    public void Jbig2SymbolIdentifierTablesAreCharged()
+    {
+        // The code 0 is the length 10, for each of the 1,000 symbols
+        const int Count = 1000;
+        var data = BitString(string.Concat(Enumerable.Range(0, 35).Select(i => i == 10 ? "0001" : "0000")), new string('0', Count));
+        var budget = new Filters.Jbig2.Jbig2Budget(PdfReadOptions.DefaultMaxDecodedStreamLength);
+        var table = Filters.Jbig2.Jbig2HuffmanTable.ReadSymbolIdTable(new Filters.Jbig2.Jbig2BitReader(data, 0, data.Length), Count, budget);
+
+        Assert.InRange(budget.Memory, 16 * Count, 20 * Count);
+        Assert.InRange(budget.Work, 10 * Count, 12 * Count);
+        foreach (var id in new[] { 0, 1, 500, 999 })
+        {
+            var code = BitString(Convert.ToString(id, 2).PadLeft(10, '0'));
+            Assert.Equal(id, table.Decode(new Filters.Jbig2.Jbig2BitReader(code, 0, code.Length)));
+        }
+
+        Assert.Throws<PdfResourceLimitException>(() => Filters.Jbig2.Jbig2HuffmanTable.ReadSymbolIdTable(new Filters.Jbig2.Jbig2BitReader(data, 0, data.Length), Count, new Filters.Jbig2.Jbig2Budget(10_000)));
+    }
+
     /// <summary>A symbol of 8 x 8 pixels, 1 for black.</summary>
     private static readonly byte[] Jbig2Glyph = [0x3C, 0x42, 0x99, 0xA1, 0xA1, 0x99, 0x42, 0x3C];
 

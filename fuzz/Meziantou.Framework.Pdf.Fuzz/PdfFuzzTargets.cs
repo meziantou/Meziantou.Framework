@@ -3089,8 +3089,9 @@ public static partial class PdfFuzzTargets
     /// <summary>
     /// The input is three scripts (the keystroke script of A, the calculation script of B, a document-level script),
     /// separated by NUL characters. A session with tight limits runs them on a form with each type of field, some under a
-    /// parent: no exception of the host escapes, the failures of the scripts are diagnostics, and each field that changed is one change, which gives its
-    /// last value.
+    /// parent: no exception of the host escapes, the failures of the scripts are diagnostics, whose number and length are
+    /// bounded, the scripts of an operation stay within its budget, and each field that changed is one change, which gives
+    /// its last value.
     /// </summary>
     [FuzzTarget("pdf-form-scripts")]
     [FuzzSeedSource(nameof(GetFormScriptSeeds))]
@@ -3118,12 +3119,13 @@ public static partial class PdfFuzzTargets
         {
             document.Catalog[Objects.PdfName.Create("Names")] = new Objects.PdfDictionary
             {
-                [Objects.PdfName.Create("JavaScript")] = new Objects.PdfDictionary { [Objects.PdfName.Create("Names")] = new Objects.PdfArray(Objects.PdfString.FromText("init"), Script(parts[2])) },
+                [Objects.PdfName.Create("JavaScript")] = new Objects.PdfDictionary { [Objects.PdfName.Create("Names")] = new Objects.PdfArray(Objects.PdfString.FromText("init"), Script(parts[2]), Objects.PdfString.FromText("next"), Script(parts[^1])) },
             };
         }
 
-        var options = new JavaScript.PdfFormScriptOptions { Timeout = TimeSpan.FromMilliseconds(250), MaxStatements = 20_000, MemoryLimit = 8 * 1024 * 1024, RecursionLimit = 100 };
+        var options = new JavaScript.PdfFormScriptOptions { Timeout = TimeSpan.FromMilliseconds(250), MaxStatements = 20_000, MemoryLimit = 8 * 1024 * 1024, MaxOperationStatements = 50_000, OperationMemoryLimit = 16 * 1024 * 1024, RecursionLimit = 100 };
         using var session = JavaScript.PdfInteractiveFormScriptExtensions.CreateScriptSession(document.Form, options);
+        CheckDiagnostics(session.InitializationDiagnostics);
         var result = session.SetValue("A", "12");
         FuzzAssert.True(result.IsAccepted || result.Changes.All(change => change.Field.FullName != "A"), "A rejected value changed the field");
         CheckChanges(result);
@@ -3132,8 +3134,15 @@ public static partial class PdfFuzzTargets
         CheckChanges(session.Recalculate());
         FuzzAssert.Equal(string.Join(",", fieldNames), string.Join(",", PdfDocument.Open(document.ToByteArray()).Form.GetFields().Select(field => field.FullName)), "The form lost fields");
 
+        static void CheckDiagnostics(IReadOnlyList<JavaScript.PdfFormScriptDiagnostic> diagnostics)
+        {
+            FuzzAssert.True(diagnostics.Count <= 1001 && diagnostics.All(diagnostic => diagnostic.Message.Length <= 4097), "The diagnostics are not bounded");
+            FuzzAssert.True(diagnostics.Count(diagnostic => diagnostic.Message.StartsWith("The scripts of the operation exceeded", StringComparison.Ordinal)) <= 1, "Scripts ran after the end of the budget of the operation");
+        }
+
         static void CheckChanges(JavaScript.PdfFormScriptResult result)
         {
+            CheckDiagnostics(result.Diagnostics);
             var dictionaries = new HashSet<Objects.PdfDictionary>(ReferenceEqualityComparer.Instance);
             foreach (var change in result.Changes)
             {
@@ -3157,6 +3166,8 @@ public static partial class PdfFuzzTargets
         yield return FuzzSeed.FromText("custom", "event.value = event.value + '0';\0event.value = this.getField('A').value * rate;\0var rate = 3;");
         yield return FuzzSeed.FromText("reject", "event.rc = false; app.alert('no');\0this.submitForm(); app.launchURL('x');");
         yield return FuzzSeed.FromText("limits", "while (true) {}\0function f() { return f(); } f();\0throw new Error('x');");
+        yield return FuzzSeed.FromText("operation-limits", "for (var i = 0; i < 15000; i++) { }\0new Uint8Array(6000000);\0(this.k = this.k || []).push(new Uint8Array(6000000));");
+        yield return FuzzSeed.FromText("diagnostics", "for (var i = 0; i < 600; i++) { app.alert('a'); }\0app.alert('x'.repeat(5000)); app.alert('\ud83d\ude00'.repeat(3000));\0throw new Error('y'.repeat(5000));");
         yield return FuzzSeed.FromText("assignments", "for (var i = 0; i < 5; i++) { this.getField('B').value = i; }\0for (var i = 0; i < 5; i++) { this.getField('A').value = i; this.getField('B').value = 'b' + i; } event.value = 'x';");
         yield return FuzzSeed.FromText("dates", "AFDate_KeystrokeEx('yyyy-mm-dd');\0event.value = util.printd('mmmm d, yyyy', util.scand('yyyy-mm-dd', '2026-03-01')) + util.printf('%,0.2f', 1234.5);");
         yield return FuzzSeed.FromText("buttons", "this.getField('Check').checkThisBox(0, event.value === '12'); this.getField('Radio').checkThisBox(1, true);\0event.value = this.getField('Check').isBoxChecked(0) + ',' + this.getField('Radio').value;");

@@ -1921,6 +1921,39 @@ public sealed class JsEngineTests
         }
     }
 
+    [Fact]
+    public void ExecutionScope_CountsWhatItUses()
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        realm.Execute("function run(max) { for (let i = 0; i < max; i++) { } } run(10);");
+
+        var scope = engine.EnterExecutionScope();
+        Assert.Equal(0, scope.StatementCount);
+        realm.Execute("run(100)");
+        var first = scope.StatementCount;
+        Assert.InRange(first, 100, 110);
+        realm.Execute("run(100); var data = new Uint8Array(1000000);");
+        Assert.InRange(scope.StatementCount, first + 100, first + 120);
+        Assert.InRange(scope.AllocatedBytes, 1_000_000, 50_000_000);
+        scope.Dispose();
+
+        // The totals of a scope that ended do not change, and the next scope starts from zero
+        var (statements, bytes) = (scope.StatementCount, scope.AllocatedBytes);
+        realm.Execute("run(100); data = new Uint8Array(1000000);");
+        Assert.Equal(statements, scope.StatementCount);
+        Assert.Equal(bytes, scope.AllocatedBytes);
+        using var next = engine.EnterExecutionScope();
+        Assert.Equal(0, next.StatementCount);
+
+        // The count is the one the limit applies to
+        Assert.Throws<JsTerminationException>(() =>
+        {
+            using var limited = engine.EnterExecutionScope(new JsExecutionLimits { MaxStatements = first - 1 });
+            realm.Execute("run(100)");
+        });
+    }
+
     // The timeout requests a check: a script whose operations are slow does not run 1,024 of them after the timeout. Each
     // script has fewer interrupt points than that and would complete in 10 seconds.
     [Fact]

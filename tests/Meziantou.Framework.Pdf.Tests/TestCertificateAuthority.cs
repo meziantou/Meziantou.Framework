@@ -97,12 +97,27 @@ internal sealed class TestCertificateAuthority : HttpMessageHandler
     /// <summary>Gets the <c>CertID</c> of the last OCSP request.</summary>
     public (string HashAlgorithm, byte[] IssuerNameHash, byte[] IssuerKeyHash, byte[] SerialNumber)? LastOcspCertificateId { get; private set; }
 
-    /// <summary>Creates a signer of the intermediate authority, with its private key.</summary>
-    public X509Certificate2 CreateSigner(string name, byte serialNumber, string[] ocspAddresses, string[] crlAddresses)
+    /// <summary>Creates a signer of the intermediate authority, with its private key. It has no key usage extension for <see cref="X509KeyUsageFlags.None"/>, and no extended one without purposes.</summary>
+    public X509Certificate2 CreateSigner(string name, byte serialNumber, string[] ocspAddresses, string[] crlAddresses, X509KeyUsageFlags keyUsages = X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.NonRepudiation, string[]? purposes = null)
     {
         using var key = RSA.Create(2048);
         var request = new CertificateRequest(name, key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
-        request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.NonRepudiation, critical: true));
+        if (keyUsages != X509KeyUsageFlags.None)
+        {
+            request.CertificateExtensions.Add(new X509KeyUsageExtension(keyUsages, critical: true));
+        }
+
+        if (purposes is not null)
+        {
+            var oids = new OidCollection();
+            foreach (var purpose in purposes)
+            {
+                oids.Add(new Oid(purpose));
+            }
+
+            request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(oids, critical: false));
+        }
+
         request.CertificateExtensions.Add(X509AuthorityKeyIdentifierExtension.CreateFromCertificate(Intermediate, includeKeyIdentifier: true, includeIssuerAndSerial: false));
         request.CertificateExtensions.Add(new X509AuthorityInformationAccessExtension(ocspAddresses, [IntermediateUri.AbsoluteUri]));
         request.CertificateExtensions.Add(CertificateRevocationListBuilder.BuildCrlDistributionPointExtension(crlAddresses));

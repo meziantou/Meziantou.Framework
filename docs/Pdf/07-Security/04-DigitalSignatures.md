@@ -282,6 +282,10 @@ public static bool IsSignedByTrustedSigner(byte[] file, X509Certificate2 trusted
 {
     foreach (var signature in PdfSignatureVerifier.Verify(file))
     {
+        // A document time stamp proves a date, not the agreement of a person
+        if (signature.IsDocumentTimestamp)
+            continue;
+
         // Intact and cryptographically valid, and nothing was appended to the file after it
         if (!signature.IsValid || !signature.CoversWholeDocument || signature.Certificate is null)
             continue;
@@ -311,7 +315,7 @@ public static bool IsSignedByTrustedSigner(byte[] file, X509Certificate2 trusted
 | [Certificate](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.Certificate), [Certificates](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.Certificates) | The certificate of the signer, and the certificates the signature embeds |
 | [SigningTime](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.SigningTime), [TimestampTime](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.TimestampTime) | The time the signer claims, and the time a time stamp proves |
 | [Reason](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.Reason), `Location`, [ContactInfo](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.ContactInfo), [SignerName](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.SignerName), [FieldName](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.FieldName) | The information of the signature |
-| [SubFilter](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.SubFilter), [IsDocumentTimestamp](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.IsDocumentTimestamp) | The format: `ETSI.CAdES.detached`, `adbe.pkcs7.detached`, `adbe.pkcs7.sha1`, or `ETSI.RFC3161` for a document time stamp |
+| [SubFilter](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.SubFilter), [IsDocumentTimestamp](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.IsDocumentTimestamp) | The format: `ETSI.CAdES.detached`, `adbe.pkcs7.detached`, `adbe.pkcs7.sha1`, or `ETSI.RFC3161` for a document time stamp, which is not the signature of a person (see [Tell the signatures from the document time stamps](#tell-the-signatures-from-the-document-time-stamps)) |
 | [Level](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.Level) | The PAdES baseline level the signature reaches: B-B, B-T, B-LT, B-LTA, or `None` for the other formats, the document time stamps and the signatures that are not valid |
 | [WeakAlgorithms](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.WeakAlgorithms), [HasWeakAlgorithms](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.HasWeakAlgorithms) | The weak algorithms of the signature and of its time stamps: MD5 and SHA-1 digests, RSA keys of fewer than 2048 bits, elliptic curve keys of fewer than 256 bits |
 | [IsTrusted](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.IsTrusted), [ChainStatus](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.ChainStatus), [RevocationStatus](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.RevocationStatus), [IsTimestampTrusted](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.IsTimestampTrusted), [ValidationTime](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.ValidationTime) | The trust of the signer and of the time stamp authority, with [PdfSignatureVerificationOptions](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureVerificationOptions) only (see [Check the trust](#check-the-trust)) |
@@ -332,6 +336,12 @@ public static bool IsSignedByTrustedSigner(byte[] file, X509Certificate2 trusted
 
 The signatures of other tools are verified as well, in the formats above, with or without signed attributes, and RSA signatures with PKCS #1 v1.5 or PSS padding.
 
+### Tell the signatures from the document time stamps
+
+A document time stamp is in the result of [Verify](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureVerifier.Verify) as a signature is, with [IsDocumentTimestamp](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.IsDocumentTimestamp) set. It proves that the document existed at a date, as the time stamp authority attests it. It does not prove that a person agrees with the document: a time stamp authority stamps what it is sent, without reading it, and anybody can ask for a time stamp.
+
+A document that nobody signed can have a document time stamp that is valid, that covers the whole document, and that is trusted when the root of its authority is one of the trusted roots. Test [IsDocumentTimestamp](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.IsDocumentTimestamp) before you accept a document as signed, as the examples of this page do.
+
 ### Check the trust
 
 With [PdfSignatureVerificationOptions](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureVerificationOptions), [Verify](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureVerifier.Verify) also builds the chain of the certificate of each signer to the trusted roots, and checks the revocation of its certificates:
@@ -343,18 +353,20 @@ With [PdfSignatureVerificationOptions](cref:Meziantou.Framework.Pdf.Signing.PdfS
 var verificationOptions = new PdfSignatureVerificationOptions();
 verificationOptions.TrustedRoots.Add(trustedRoot);
 verificationOptions.TrustedRoots.Add(timestampRoot);
-var signature = PdfSignatureVerifier.Verify(file, options: null, verificationOptions).Single();
 
-// Without a certification, IsValid accepts every change made after the signature: the validation data and the time
-// stamps are the only ones accepted here
-var isUnchanged = signature.CoversWholeDocument || signature.Modifications.All(modification => modification.Kind is PdfModificationKind.ValidationData or PdfModificationKind.DocumentTimestamp);
-var isTrusted = signature.IsValid && isUnchanged && signature.IsTrusted == true && signature.RevocationStatus == PdfRevocationStatus.Good;
+// A document time stamp proves a date, not the agreement of a person: a document can have one without being signed
+var signature = PdfSignatureVerifier.Verify(file, options: null, verificationOptions).SingleOrDefault(item => !item.IsDocumentTimestamp);
+var isTrusted = signature is not null && signature.IsValid && signature.IsTrusted == true && signature.RevocationStatus == PdfRevocationStatus.Good
+
+    // Without a certification, IsValid accepts every change made after the signature: the validation data and the
+    // time stamps are the only ones accepted here
+    && (signature.CoversWholeDocument || signature.Modifications.All(modification => modification.Kind is PdfModificationKind.ValidationData or PdfModificationKind.DocumentTimestamp));
 ```
 <!-- endref -->
 
 | [PdfSignatureVerificationOptions](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureVerificationOptions) | Default | Sets |
 | --- | --- | --- |
-| [TrustedRoots](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureVerificationOptions.TrustedRoots) | Empty | The trusted root certificates |
+| [TrustedRoots](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureVerificationOptions.TrustedRoots) | Empty | The trusted root certificates, of the signers and of the time stamp authorities |
 | [TrustMode](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureVerificationOptions.TrustMode) | `CustomRootTrust` | `CustomRootTrust` trusts the roots of [TrustedRoots](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureVerificationOptions.TrustedRoots) only, `System` the roots of the system |
 | [ExtraCertificates](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureVerificationOptions.ExtraCertificates) | Empty | Intermediate certificates the document does not embed |
 | [TrustServiceProviders](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureVerificationOptions.TrustServiceProviders) | Empty | The trust services, such as the [EU trusted lists](06-TrustedLists.md), whose certificates are trust anchors |
@@ -362,8 +374,10 @@ var isTrusted = signature.IsValid && isUnchanged && signature.IsTrusted == true 
 | [VerificationTime](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureVerificationOptions.VerificationTime) | Now | The time the signatures without a trusted time stamp are checked at |
 
 - The chain of a signer is built from the certificates the signature embeds, those of the document security store and those of the options. It is checked at the time of the time stamp of the signature when the time stamp is valid and its authority is trusted ([IsTimestampTrusted](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.IsTimestampTrusted)), so that a signature stays valid after its certificate expires, and at [VerificationTime](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureVerificationOptions.VerificationTime) otherwise. A document time stamp is checked at its own time. [ValidationTime](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.ValidationTime) tells which time was used. Add the roots of the time stamp authorities to [TrustedRoots](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureVerificationOptions.TrustedRoots) too.
+- [TrustedRoots](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureVerificationOptions.TrustedRoots) is one list for the signers and the time stamp authorities: a root added for the time stamps is trusted for the signers too, so a signer whose certificate comes from this root is trusted. When this matters, also check the issuer of [Certificate](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.Certificate).
+- The usages of the certificate of a signer must allow the signature of a document. When the certificate has a key usage, it must have `digitalSignature` or `nonRepudiation`. When it has an extended key usage, it must have `anyExtendedKeyUsage`, or a purpose other than `serverAuth`, `clientAuth`, `timeStamping` and `OCSPSigning`, such as the protection of emails, the signature of documents or a purpose of its authority; a certificate that has `clientAuth` only, as those of some identity cards, is accepted. Otherwise, [IsTrusted](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.IsTrusted) is `false` and [ChainStatus](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.ChainStatus) has `NotValidForUsage`. The certificate of a time stamp authority must have the `timeStamping` purpose: a time stamp is not valid without it.
 - The revocation is checked offline by default, with the OCSP responses and the revocation lists of the document security store and of the `adbe-revocationInfoArchival` attribute of the signature: a response or a list counts when its signature is valid (an OCSP response signed by the issuer of the certificate or by a responder it delegated), and when it was issued after the validation time or is valid until after it. [RevocationStatus](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.RevocationStatus) is `Revoked` when a certificate of the chain is revoked at the validation time, `Good` when every certificate but the root is covered, and `Unknown` otherwise.
-- [IsTrusted](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.IsTrusted) is `true` when the chain is built to a trusted root without error ([ChainStatus](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.ChainStatus) is `NoError`) and no certificate of the chain is revoked. It does not require revocation evidence, and says nothing about the signature itself, nor about what was added after it: check [IsValid](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.IsValid) too, [CoversWholeDocument](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.CoversWholeDocument) or [Modifications](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.Modifications), and [RevocationStatus](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.RevocationStatus) when the application requires evidence of the revocation status.
+- [IsTrusted](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.IsTrusted) is `true` when the chain is built to a trusted root without error and the usages of the certificate allow the signature of a document ([ChainStatus](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.ChainStatus) is `NoError`) and no certificate of the chain is revoked. It does not require revocation evidence, and says nothing about the signature itself, nor about what was added after it, nor whether it is the signature of a person: check [IsValid](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.IsValid) and [IsDocumentTimestamp](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.IsDocumentTimestamp) too, [CoversWholeDocument](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.CoversWholeDocument) or [Modifications](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.Modifications), and [RevocationStatus](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.RevocationStatus) when the application requires evidence of the revocation status.
 - [IsValid](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.IsValid) does not depend on the trust: it means the same with and without verification options.
 - With [TrustServiceProviders](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureVerificationOptions.TrustServiceProviders), the first provider that knows a service for the certificate of the signer gives [TrustService](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.TrustService): its status at the validation time, and whether it is qualified. The certificates of a service that is granted are trust anchors of the chain, as [TrustedRoots](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureVerificationOptions.TrustedRoots). See [Trusted lists](06-TrustedLists.md).
 

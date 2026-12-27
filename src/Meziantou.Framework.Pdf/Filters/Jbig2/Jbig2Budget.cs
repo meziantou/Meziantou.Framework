@@ -2,13 +2,15 @@ namespace Meziantou.Framework.Pdf.Filters.Jbig2;
 
 /// <summary>
 /// Bounds the work of a JBIG2 stream: the bytes of its bitmaps (the page, the symbols, the patterns, the intermediate
-/// regions) and of the objects that hold them, the pixels it decodes and the bytes it places. A few bytes of data can declare huge bitmaps and many instances.
+/// regions), of the objects that hold them and of the lines of its Huffman tables, the pixels it decodes, the bytes it places
+/// and the codes of the tables it builds. A few bytes of data can declare huge bitmaps, many instances and long tables.
 /// </summary>
 /// <remarks>
 /// <para>
 /// The arithmetic decoder decodes any number of decisions past the end of its data (files strip the trailing bytes it
 /// would read as 1 bits), so a few bytes can code a huge region: the work is bounded instead, a pixel decoded being one
-/// unit and a byte placed one unit.
+/// unit and a byte placed one unit. A line of a Huffman table is as many units as the bits it is read from and the bits of
+/// its code.
 /// </para>
 /// <para>
 /// A page needs about one unit per pixel for each region that covers it: decoded, placed, refined. The work of a stream
@@ -20,7 +22,7 @@ namespace Meziantou.Framework.Pdf.Filters.Jbig2;
 /// stream is decoded, for the limit of the page.
 /// </para>
 /// </remarks>
-/// <param name="maxMemory">The limit of the bytes of the bitmaps.</param>
+/// <param name="maxMemory">The limit of the bytes of the bitmaps and of the Huffman tables.</param>
 /// <param name="chargeWork">What counts the work of all the streams, or <see langword="null"/>. It can throw to stop the decoding.</param>
 internal sealed class Jbig2Budget(long maxMemory, Action<long>? chargeWork = null)
 {
@@ -39,7 +41,7 @@ internal sealed class Jbig2Budget(long maxMemory, Action<long>? chargeWork = nul
     private long _pendingWork;
     private long _pageArea;
 
-    /// <summary>Gets the memory charged: the bytes of the bitmaps.</summary>
+    /// <summary>Gets the memory charged: the bytes of the bitmaps and of the Huffman tables.</summary>
     public long Memory => _memory;
 
     /// <summary>Gets the work charged.</summary>
@@ -49,7 +51,7 @@ internal sealed class Jbig2Budget(long maxMemory, Action<long>? chargeWork = nul
     {
         _memory += bytes;
         if (bytes < 0 || _memory > maxMemory)
-            throw new PdfResourceLimitException($"The JBIG2 bitmaps are larger than the limit of {maxMemory} bytes");
+            throw new PdfResourceLimitException($"The JBIG2 bitmaps and tables are larger than the limit of {maxMemory} bytes");
     }
 
     /// <summary>Charges the work of a bitmap: its pixels, and one more per row, so that rows of no pixel are work too.</summary>

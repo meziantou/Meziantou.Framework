@@ -139,6 +139,9 @@ builder.AddDnsServer(options =>
     // How many DNS over QUIC connections may be open at once.
     options.MaxConcurrentQuicConnections = 10_000;
 
+    // How many DNS over QUIC connections each listener may have in progress, such as unfinished handshakes.
+    options.MaxPendingQuicConnections = 10_000;
+
     // How many queries one connection may have in flight at once.
     options.MaxConcurrentQueriesPerConnection = 16;
 });

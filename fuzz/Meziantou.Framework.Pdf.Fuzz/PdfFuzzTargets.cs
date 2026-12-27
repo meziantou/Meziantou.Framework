@@ -145,7 +145,7 @@ public static partial class PdfFuzzTargets
 
     private static readonly string[] RedactionTokens =
     [
-        "BT", "ET", "Tj", "TJ", "'", "\"", "Tc", "Tw", "Tz", "TL", "Ts", "Tr", "Tf", "Td", "TD", "Tm", "T*", "/F1", "/F2", "/Im1", "/Fm1", "/Fm2", "/Fm3", "Do", "q", "Q", "cm", "re", "m", "l", "c", "h", "f", "S", "W", "n", "w", "M",
+        "BT", "ET", "Tj", "TJ", "'", "\"", "Tc", "Tw", "Tz", "TL", "Ts", "Tr", "Tf", "Td", "TD", "Tm", "T*", "/F1", "/F2", "/F3", "/Im1", "/Fm1", "/Fm2", "/Fm3", "Do", "q", "Q", "cm", "re", "m", "l", "c", "h", "f", "S", "W", "n", "w", "M",
         "/Span", "BDC", "EMC", "BI", "ID", "EI", "sh", "/Sh1", "-6", "1000", "0", "(SECRET)", "[(S) 600 (E)]",
     ];
 
@@ -2169,7 +2169,9 @@ public static partial class PdfFuzzTargets
             [PdfName.Create("Widths")] = PdfArray.FromNumbers([500]),
             [PdfNames.Resources] = new PdfDictionary(),
         });
-        var fonts = new PdfDictionary { [PdfName.Create("F1")] = font, [PdfName.Create("F2")] = type3 };
+        // A font that is not a standard one, without widths: the position of what follows its glyphs is not known
+        var noWidths = document.Objects.Add(new PdfDictionary { [PdfNames.Type] = PdfNames.Font, [PdfNames.Subtype] = PdfNames.TrueType, [PdfNames.BaseFont] = PdfName.Create("Custom"), [PdfNames.Encoding] = PdfName.Create("WinAnsiEncoding") });
+        var fonts = new PdfDictionary { [PdfName.Create("F1")] = font, [PdfName.Create("F2")] = type3, [PdfName.Create("F3")] = noWidths };
         var form = document.Objects.Add(new PdfStream(
             new PdfDictionary
             {
@@ -2244,6 +2246,9 @@ public static partial class PdfFuzzTargets
             "BT /F1 10 Tf 10 100 Td (ab) Tj (secret) Tj [(re) 100 (t)] TJ (z) Tj 0 -14 Td (next) Tj ET",
             "/Fm3 Do /Fm3 Do /Fm2 Do /Fm2 Do q 50 0 0 50 20 20 cm /Im1 Do /Im1 Do Q",
             "0 0 200 200 re 40 40 100 100 re f* 0 1 -1 0 200 0 cm 30 30 100 100 re f",
+            "BT /F3 10 Tf 5 100 Td (Public SECRET) Tj /F1 10 Tf (next) Tj 0 40 Td (kept) Tj ET",
+            "BT /F1 10 Tf 5 60 Td (ab) Tj /F3 12 Tf 2 Tc [(c) -900 (d)] TJ -100 Tz (left) Tj T* (line) ' ET",
+            "BT /F3 10 Tf 0 1 -1 0 40 5 Tm (up) Tj 0.7 0.7 -0.7 0.7 0 0 Tm (diagonal) Tj 7 Tr (clip) Tj ET 0 0 200 200 re f",
         ];
         return seeds.Select((seed, index) => FuzzSeed.FromText(string.Create(CultureInfo.InvariantCulture, $"redaction-{index}"), seed));
     }

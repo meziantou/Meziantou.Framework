@@ -2283,6 +2283,72 @@ public sealed class PdfPageTests
         }
     }
 
+    // F2 is a font that is not a standard one, without widths: a reader shows its glyphs with the widths of the font it has
+    private static PdfDocument CreateRedactionDocumentWithoutWidths(string content)
+    {
+        var document = CreateRedactionDocument(content);
+        document.Pages[0].Resources!.Get<PdfDictionary>(PdfNames.Font)![PdfName.Create("F2")] = new PdfDictionary
+        {
+            [PdfNames.Type] = PdfNames.Font,
+            [PdfNames.Subtype] = PdfNames.TrueType,
+            [PdfNames.BaseFont] = PdfName.Create("Custom"),
+            [PdfNames.Encoding] = PdfName.Create("WinAnsiEncoding"),
+        };
+        return document;
+    }
+
+    [Theory]
+    [InlineData("BT /F2 20 Tf 10 100 Td (Public SECRET) Tj ET", 75, 90, 190, 125, "")]
+    [InlineData("BT /F2 20 Tf 10 100 Td (Public SECRET) Tj ET", 0, 90, 9, 125, "Public SECRET")] // Before the text
+    [InlineData("BT /F2 20 Tf 10 100 Td (Public SECRET) Tj ET", 75, 50, 190, 90, "Public SECRET")] // Another line
+    [InlineData("BT /F2 20 Tf 10 100 Td (Public) Tj 0 -40 Td (Line) Tj ET", 75, 90, 190, 125, "Line")] // The next line has a position
+    [InlineData("BT /F2 20 Tf 10 100 Td (Public) Tj 1 0 0 1 10 60 Tm (Line) Tj ET", 75, 90, 190, 125, "Line")]
+    [InlineData("BT /F2 20 Tf 10 100 Td (A) Tj ET BT /F1 20 Tf 10 60 Td (Line) Tj ET", 75, 90, 190, 125, "Line")]
+    [InlineData("BT /F2 20 Tf 10 100 Td (A) Tj /F1 20 Tf (SECRET) Tj ET", 150, 90, 190, 125, "")] // What follows has no known position either
+    [InlineData("BT /F1 20 Tf 10 100 Td (B) Tj /F2 20 Tf (SECRET) Tj ET", 150, 90, 190, 125, "B")] // What precedes has one
+    [InlineData("BT /F2 20 Tf 100 100 Td [(A) -5000 (B)] TJ ET", 101, 90, 105, 125, "")] // Without the first glyph, B would move
+    [InlineData("BT /F2 20 Tf -100 Tz 190 100 Td (SECRET) Tj ET", 10, 90, 50, 125, "")] // Toward the left
+    [InlineData("BT /F2 20 Tf -100 Tz 100 100 Td (SECRET) Tj ET", 120, 90, 190, 125, "SECRET")]
+    [InlineData("BT /F2 20 Tf 0 1 -1 0 100 10 Tm (SECRET) Tj ET", 80, 150, 105, 190, "")] // Upward
+    [InlineData("BT /F2 20 Tf 0 1 -1 0 100 10 Tm (SECRET) Tj ET", 120, 150, 190, 190, "SECRET")]
+    [InlineData("BT /F2 10 Tf 0.7 0.7 -0.7 0.7 10 10 Tm (SECRET) Tj ET", 150, 150, 160, 160, "")] // On the diagonal
+    [InlineData("BT /F2 10 Tf 0.7 0.7 -0.7 0.7 10 10 Tm (SECRET) Tj ET", 150, 50, 190, 90, "SECRET")] // Next to it
+    public void Redact_ATextWithoutWidthsIsRemovedWhereItCanBe(string content, double left, double bottom, double right, double top, string expected)
+    {
+        var document = CreateRedactionDocumentWithoutWidths(content);
+
+        document.Pages[0].Redact([new PdfRectangle(left, bottom, right, top)], new PdfRedactionOptions { FillColor = null });
+
+        Assert.Equal(expected, PdfDocument.Open(document.ToByteArray()).Pages[0].ExtractText().Trim());
+    }
+
+    [Fact]
+    public void RedactText_ATextWithoutWidthsIsRemovedWithItsLine()
+    {
+        var document = CreateRedactionDocumentWithoutWidths("BT /F2 20 Tf 10 100 Td (Public SECRET) Tj 0 -40 Td (Line) Tj ET");
+
+        var result = document.RedactText("SECRET", redactionOptions: new PdfRedactionOptions { FillColor = null });
+
+        Assert.Equal(1, result.MatchCount);
+        Assert.Equal("Line", PdfDocument.Open(document.ToByteArray()).Pages[0].ExtractText().Trim());
+    }
+
+    [Theory]
+    [InlineData("Custom", 0, 16.67)] // The widths of Helvetica, Times and Courier
+    [InlineData("Custom-Bold", 0, 17.22)]
+    [InlineData("Custom", 2, 17.22)]
+    [InlineData("CustomMono", 0, 16)]
+    [InlineData("Custom", 1, 16)]
+    public void AFontWithoutWidthsHasThoseOfASimilarStandardFont(string name, int flags, double expected)
+    {
+        var document = CreateRedactionDocumentWithoutWidths("BT /F2 10 Tf 10 100 Td (AB) Tj ET");
+        var font = document.Pages[0].Resources!.Get<PdfDictionary>(PdfNames.Font)!.Get<PdfDictionary>(PdfName.Create("F2"))!;
+        font[PdfNames.BaseFont] = PdfName.Create(name);
+        font[PdfNames.FontDescriptor] = new PdfDictionary { [PdfNames.Flags] = PdfInteger.Get(flags) };
+
+        Assert.Equal(expected, FindGlyph(document.Pages[0], "B").Origin.X, tolerance: 0.01);
+    }
+
     [Fact]
     public void Redact_TheCopiesDoNotHaveANameThatTheContentUses()
     {

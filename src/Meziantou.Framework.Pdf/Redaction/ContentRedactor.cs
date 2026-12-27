@@ -160,6 +160,27 @@ internal sealed class ContentRedactor : IDisposable
 
     internal static bool Intersects(PdfRectangle box, PdfRectangle area) => box.Left < area.Right && box.Right > area.Left && box.Bottom < area.Top && box.Top > area.Bottom;
 
+    /// <summary>Indicates whether a box that moves along a vector, backward, forward or both, touches an area at some point.</summary>
+    internal static bool IntersectsAlong(PdfRectangle box, PdfRectangle area, double x, double y, bool backward, bool forward)
+    {
+        // The distances where the box touches the area horizontally, then vertically
+        var low = backward ? double.NegativeInfinity : 0;
+        var high = forward ? double.PositiveInfinity : 0;
+        return Restrict(box.Left, box.Right, area.Left, area.Right, x) && Restrict(box.Bottom, box.Top, area.Bottom, area.Top, y);
+
+        bool Restrict(double boxLow, double boxHigh, double areaLow, double areaHigh, double speed)
+        {
+            if (speed == 0)
+                return boxLow < areaHigh && boxHigh > areaLow;
+
+            var first = (areaLow - boxHigh) / speed;
+            var last = (areaHigh - boxLow) / speed;
+            low = Math.Max(low, Math.Min(first, last));
+            high = Math.Min(high, Math.Max(first, last));
+            return low < high;
+        }
+    }
+
     private static bool IntersectsAny(PdfRectangle box, PdfRectangle[] areas)
     {
         foreach (var area in areas)
@@ -257,6 +278,15 @@ internal sealed class ContentRedactor : IDisposable
         public PdfMatrix TextMatrix { get; set; } = PdfMatrix.Identity;
 
         public PdfMatrix LineMatrix { get; set; } = PdfMatrix.Identity;
+
+        // The widths of glyphs shown since the start of the line are not known: the text can be farther than the text matrix
+        // says, toward the positive or the negative x of the text space
+        public bool CanBeAfter { get; set; }
+
+        public bool CanBeBefore { get; set; }
+
+        // A glyph whose width is not known was removed: nothing can replace its displacement, so the rest of the line is removed
+        public bool IsRestOfLineRemoved { get; set; }
 
         public double CharacterSpacing { get; set; }
 
@@ -490,8 +520,8 @@ internal sealed class ContentRedactor : IDisposable
                     break;
                 case "BT":
                     DropTrailingDisplacements();
-                    _state.TextMatrix = PdfMatrix.Identity;
                     _state.LineMatrix = PdfMatrix.Identity;
+                    StartLine();
                     break;
                 case "ET":
                     // The text matrix stays until the next BT: readers show a text outside a text object with it
@@ -531,8 +561,8 @@ internal sealed class ContentRedactor : IDisposable
                     break;
                 case "Tm" when operands.Count >= 6:
                     DropTrailingDisplacements();
-                    _state.TextMatrix = ReadOperandMatrix(operands);
-                    _state.LineMatrix = _state.TextMatrix;
+                    _state.LineMatrix = ReadOperandMatrix(operands);
+                    StartLine();
                     break;
                 case "T*":
                     MoveText(0, -_state.Leading);
@@ -616,7 +646,16 @@ internal sealed class ContentRedactor : IDisposable
         {
             DropTrailingDisplacements();
             _state.LineMatrix = PdfMatrix.CreateTranslation(x, y) * _state.LineMatrix;
+            StartLine();
+        }
+
+        /// <summary>Moves to the start of the line, whose position does not depend on the glyphs shown before.</summary>
+        private void StartLine()
+        {
             _state.TextMatrix = _state.LineMatrix;
+            _state.CanBeAfter = false;
+            _state.CanBeBefore = false;
+            _state.IsRestOfLineRemoved = false;
         }
 
         // Paths
@@ -1337,6 +1376,7 @@ internal sealed class ContentRedactor : IDisposable
                 double advanceY;
                 double low;
                 double high;
+                var isWidthKnown = vertical || font.IsWidthKnown(code);
                 if (vertical)
                 {
                     var (verticalAdvance, originX, _) = font.GetVerticalMetrics(code);
@@ -1347,16 +1387,22 @@ internal sealed class ContentRedactor : IDisposable
                 }
                 else
                 {
-                    advanceX = ((font.GetWidth(code) * _state.FontSize) + spacing) * _state.HorizontalScaling;
+                    // A width that is not known is 0 here: the glyph and what follows are there, or farther
+                    advanceX = (((isWidthKnown ? font.GetWidth(code) : 0) * _state.FontSize) + spacing) * _state.HorizontalScaling;
                     advanceY = 0;
                     low = font.Descent;
                     high = font.Ascent;
+                    if (!isWidthKnown)
+                    {
+                        _state.CanBeAfter |= _state.FontSize * _state.HorizontalScaling > 0;
+                        _state.CanBeBefore |= _state.FontSize * _state.HorizontalScaling < 0;
+                    }
                 }
 
                 var (startX, startY) = matrix.Transform(x, y + _state.Rise);
                 var (advanceVectorX, advanceVectorY) = matrix.TransformVector(advanceX, advanceY);
                 var bounds = TextExtractor.GetBounds(startX, startY, advanceVectorX, advanceVectorY, acrossX, acrossY, low, high);
-                if (_owner.IntersectsText(bounds) || (!_isClippedOut && IsPaintedInAreas(font, code, x, y)))
+                if (_state.IsRestOfLineRemoved || CanTouchAreas(bounds) || (!_isClippedOut && IsPaintedInAreas(font, code, x, y)))
                 {
                     if (position > keptStart)
                     {
@@ -1371,6 +1417,7 @@ internal sealed class ContentRedactor : IDisposable
                     removedAny = true;
                     _owner._result.RemovedGlyphCount++;
                     _lostClippingGlyphs = _lostClippingGlyphs || IsClippingGlyph(code);
+                    _state.IsRestOfLineRemoved |= !isWidthKnown;
                 }
                 else
                 {
@@ -1401,7 +1448,7 @@ internal sealed class ContentRedactor : IDisposable
         /// <param name="y">The displacement of the glyph from the text matrix, in text space.</param>
         private bool IsPaintedInAreas(PdfFontDecoder font, uint code, double x, double y)
         {
-            var width = font.GetWidth(code);
+            var width = font.IsVertical || font.IsWidthKnown(code) ? font.GetWidth(code) : 0;
             var (_, originX, originY) = font.IsVertical ? font.GetVerticalMetrics(code) : default;
 
             // The text rendering matrix (9.4.4), without the transformation matrix: the pen strokes the glyph in user space
@@ -1432,13 +1479,32 @@ internal sealed class ContentRedactor : IDisposable
 
             // The miters reach that far only at the sharp corners: the stroke itself tells
             return _owner._glyphBounds.GetStrokeBounds(dictionary, code, rendering, Math.Max(lineWidth, GetHairlineWidth()), _state.MiterLimit) is not { } strokeBounds
-                || _owner.IntersectsText(Transform(_state.Ctm, strokeBounds));
+                || CanTouchAreas(Transform(_state.Ctm, strokeBounds));
 
             bool Touches(PdfRectangle rectangle, double expansion)
             {
                 var user = Transform(rendering, rectangle);
-                return _owner.IntersectsText(Transform(_state.Ctm, new PdfRectangle(user.Left - expansion, user.Bottom - expansion, user.Right + expansion, user.Top + expansion)));
+                return CanTouchAreas(Transform(_state.Ctm, new PdfRectangle(user.Left - expansion, user.Bottom - expansion, user.Right + expansion, user.Top + expansion)));
             }
+        }
+
+        /// <summary>Indicates whether a box of the current line, in default user space, touches an area where it is, or farther on the line when its position is not known.</summary>
+        private bool CanTouchAreas(PdfRectangle box)
+        {
+            if (_owner.IntersectsText(box))
+                return true;
+
+            if (!_state.CanBeAfter && !_state.CanBeBefore)
+                return false;
+
+            var (x, y) = (_state.TextMatrix * _state.Ctm).TransformVector(1, 0);
+            foreach (var area in _owner._textAreas)
+            {
+                if (IntersectsAlong(box, area, x, y, _state.CanBeBefore, _state.CanBeAfter))
+                    return true;
+            }
+
+            return false;
         }
 
         /// <summary>Gets the width of the thinnest line, in user space: a line narrower than a pixel is one pixel wide, about a point.</summary>

@@ -8,6 +8,27 @@ namespace Meziantou.Framework;
 /// </remarks>
 /// <example>
 /// <code xmlns:ref="urn:meziantou:file-referencer" ref:source="../../tests/Meziantou.Framework.TextDiff.Tests/TextDiffTests.cs" ref:region="TextDiff_FormatUnifiedDiff" ref:dedent="true">
+/// var diff = UnifiedDiff.Create("a\nb\nc\n", "A\nb\nC\nd\n");
+///
+/// var result = UnifiedDiffFormatter.Format(diff, new UnifiedDiffFormatOptions
+/// {
+///     Indentation = "  ",
+///     NewLine = "\n",
+///     IncludeFileNames = false,
+///     MaxLines = 5,
+///     MaxLineLength = 200,
+///     EscapeControlCharacters = true,
+/// });
+///
+/// Assert.Equal(
+///     "  @@ -1,3 +1,4 @@\n" +
+///     "  -a\n" +
+///     "  +A\n" +
+///     "   b\n" +
+///     "  -c\n",
+///     result.Text);
+/// Assert.Equal(5, result.LineCount);
+/// Assert.Equal(2, result.HiddenChangeCount); // "+C" and "+d"
 /// </code>
 /// </example>
 public static class UnifiedDiffFormatter

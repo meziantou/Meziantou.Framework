@@ -9,6 +9,13 @@ namespace Meziantou.Framework.WebPlatform.Imaging.Tests;
 /// </summary>
 internal static class ScreenshotAssert
 {
+    /// <summary>Asserts that two images have the same size and the same pixels (the colors of the transparent pixels too).</summary>
+    public static void SamePixels(Image<Rgba32> expected, Image<Rgba32> actual)
+    {
+        Assert.Equal((expected.Width, expected.Height), (actual.Width, actual.Height));
+        Assert.Equal(GetPixels(expected), GetPixels(actual));
+    }
+
     /// <summary>
     /// Asserts that a screenshot matches its expected PNG: same size, and at most <paramref name="maxDifferentPixels"/> pixels
     /// whose components (not premultiplied) differ by more than <paramref name="maxChannelDifference"/> (antialiasing may differ

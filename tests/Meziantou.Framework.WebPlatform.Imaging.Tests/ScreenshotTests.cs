@@ -218,6 +218,35 @@ public sealed class ScreenshotTests : IDisposable
         Assert.Equal(Colors.Lime, decoded.GetPixel(12, 7));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Png_HasThePixelsOfTheScreenshot(bool omitBackground)
+    {
+        var context = _pages.Load("""
+            <style>body { margin: 0; font: 20px sans-serif } div { width: 150px; height: 40px }</style>
+            <div style="background: linear-gradient(to right, red, rgba(0, 0, 255, 0.3))">Text</div>
+            <div style="background: rgba(0, 128, 0, 0.5); border-radius: 20px"></div>
+            """, width: 201, height: 99);
+        var options = new ScreenshotOptions { OmitBackground = omitBackground };
+        using var expected = context.TakeScreenshot(options);
+        Assert.Equal(omitBackground ? 0 : 255, expected.GetPixel(200, 98).A);
+
+        var png = context.TakeScreenshotAsPng(options);
+        using var actual = Image.Load<Rgba32>(png);
+        ScreenshotAssert.SamePixels(expected, actual);
+
+        // 8 bits per channel with alpha, and no metadata: the pixels without tag are sRGB
+        Assert.Equal((8, 6), (png[24], png[25]));
+        var chunks = new List<string>();
+        for (var position = 8; position < png.Length; position += System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(position)) + 12)
+        {
+            chunks.Add(System.Text.Encoding.ASCII.GetString(png, position + 4, 4));
+        }
+
+        Assert.Equal(["IHDR", "IDAT", "IEND"], chunks.Distinct(StringComparer.Ordinal));
+    }
+
     [Fact]
     public void Element_OutsideOfTheViewport()
     {

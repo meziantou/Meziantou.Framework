@@ -1606,7 +1606,7 @@ public sealed class ScreenshotTests : IDisposable
         static long GetLimit(int threads)
         {
             var configuration = new ImagingRenderingBackend(new ImagingRenderingBackendOptions { MaxDegreeOfParallelism = threads }).CreateDrawingConfiguration(2000, 1000, Limit);
-            Assert.Equal(threads is -1 ? Environment.ProcessorCount : threads, configuration.MaxDegreeOfParallelism);
+            Assert.Equal(threads, configuration.MaxDegreeOfParallelism);
             return configuration.Limits.MaxLiveAllocationBytes;
         }
     }

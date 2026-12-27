@@ -65,8 +65,7 @@ public sealed class ImagingRenderingBackend : RenderingBackend
     /// </param>
     internal Meziantou.Framework.Imaging.ImageConfiguration CreateDrawingConfiguration(int width, int height, long maxLiveAllocationBytes)
     {
-        // A thread cannot wait for the other ones on the browser
-        var threads = OperatingSystem.IsBrowser() ? 1 : Options.MaxDegreeOfParallelism is -1 ? Environment.ProcessorCount : Options.MaxDegreeOfParallelism;
+        var threads = Options.ImageConfiguration.EffectiveMaxDegreeOfParallelism;
         if (threads > 1)
         {
             // The layer of a filter can be larger than the bitmap
@@ -75,7 +74,7 @@ public sealed class ImagingRenderingBackend : RenderingBackend
             maxLiveAllocationBytes += usedThreads * (MaxThreadBytes + (MaxThreadBytesPerColumn * width));
         }
 
-        return ImagingImageDecoder.CreateConfiguration(maxLiveAllocationBytes, threads);
+        return ImagingImageDecoder.CreateConfiguration(maxLiveAllocationBytes, Options.MaxDegreeOfParallelism);
     }
 
     /// <inheritdoc/>

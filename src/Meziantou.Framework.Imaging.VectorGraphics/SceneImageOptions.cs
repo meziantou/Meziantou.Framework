@@ -41,15 +41,12 @@ public sealed class SceneImageOptions
     /// <exception cref="ArgumentOutOfRangeException">The value is 0 or less than -1.</exception>
     public int MaxDegreeOfParallelism
     {
-        get;
-        set
-        {
-            if (value is 0 or < -1)
-                throw new ArgumentOutOfRangeException(nameof(value), value, "The maximum degree of parallelism must be -1 or a positive number.");
+        get => ImageConfiguration.MaxDegreeOfParallelism;
+        set => ImageConfiguration = new ImageConfiguration { MaxDegreeOfParallelism = value };
+    }
 
-            field = value;
-        }
-    } = 1;
+    /// <summary>The configuration that holds, and validates, <see cref="MaxDegreeOfParallelism"/>.</summary>
+    internal ImageConfiguration ImageConfiguration { get; private set; } = ImageConfiguration.Default;
 
     /// <summary>
     /// Gets or sets the fonts of the texts, or <see langword="null"/> to use <see cref="Font"/>, <see cref="BoldFont"/>,

@@ -31,13 +31,10 @@ public sealed class ImagingRenderingBackendOptions
     /// <exception cref="ArgumentOutOfRangeException">The value is 0 or less than -1.</exception>
     public int MaxDegreeOfParallelism
     {
-        get;
-        init
-        {
-            if (value is 0 or < -1)
-                throw new ArgumentOutOfRangeException(nameof(value), value, "The maximum degree of parallelism must be -1 or a positive number.");
+        get => ImageConfiguration.MaxDegreeOfParallelism;
+        init => ImageConfiguration = new Meziantou.Framework.Imaging.ImageConfiguration { MaxDegreeOfParallelism = value };
+    }
 
-            field = value;
-        }
-    } = 1;
+    /// <summary>The configuration that holds, and validates, <see cref="MaxDegreeOfParallelism"/>.</summary>
+    internal Meziantou.Framework.Imaging.ImageConfiguration ImageConfiguration { get; private set; } = Meziantou.Framework.Imaging.ImageConfiguration.Default;
 }

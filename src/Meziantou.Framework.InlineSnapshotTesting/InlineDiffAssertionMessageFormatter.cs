@@ -13,6 +13,10 @@ internal sealed class InlineDiffAssertionMessageFormatter : AssertionMessageForm
     /// <summary>The number of lines from which a run of unchanged lines is hidden: an <c>@@</c> line replaces it.</summary>
     internal const int MinHiddenLineCount = 5;
 
+    private const char UnchangedPrefix = ' ';
+    private const char DeletedPrefix = '-';
+    private const char InsertedPrefix = '+';
+
     private InlineDiffAssertionMessageFormatter()
     {
     }
@@ -40,7 +44,19 @@ internal sealed class InlineDiffAssertionMessageFormatter : AssertionMessageForm
         var entries = result.Entries;
         HashSet<string>? deletedLines = null;
         HashSet<string>? insertedLines = null;
-        var hiddenLines = GetHiddenLines(entries);
+        var prefixes = new char[entries.Count];
+        for (var i = 0; i < prefixes.Length; i++)
+        {
+            prefixes[i] = entries[i].Operation switch
+            {
+                TextDiffOperation.Equal => UnchangedPrefix,
+                TextDiffOperation.Delete => DeletedPrefix,
+                TextDiffOperation.Insert => InsertedPrefix,
+                _ => throw new InvalidOperationException($"Unexpected operation: {entries[i].Operation}"),
+            };
+        }
+
+        var hiddenLines = GetHiddenLines(prefixes);
         var oldLineNumber = 1;
         var newLineNumber = 1;
         for (var i = 0; i < entries.Count; i++)
@@ -58,20 +74,12 @@ internal sealed class InlineDiffAssertionMessageFormatter : AssertionMessageForm
 
                 if (i is 0 || hiddenLines[i - 1])
                 {
-                    AppendSectionHeader(sb, entries, hiddenLines, i, oldLineNumber, newLineNumber);
+                    AppendSectionHeader(sb, prefixes, hiddenLines, i, oldLineNumber, newLineNumber);
                 }
 
-                oldLineNumber += entry.Operation is TextDiffOperation.Insert ? 0 : 1;
-                newLineNumber += entry.Operation is TextDiffOperation.Delete ? 0 : 1;
+                oldLineNumber += prefixes[i] is InsertedPrefix ? 0 : 1;
+                newLineNumber += prefixes[i] is DeletedPrefix ? 0 : 1;
             }
-
-            var prefix = entry.Operation switch
-            {
-                TextDiffOperation.Equal => "  ",
-                TextDiffOperation.Delete => "- ",
-                TextDiffOperation.Insert => "+ ",
-                _ => throw new InvalidOperationException($"Unexpected operation: {entry.Operation}"),
-            };
 
             // Trim the trailing newline included by TextChunker.Lines
             var text = entry.Text.TrimEnd('\r', '\n');
@@ -86,7 +94,7 @@ internal sealed class InlineDiffAssertionMessageFormatter : AssertionMessageForm
                     break;
             }
 
-            sb.Append(prefix).AppendLine(text);
+            sb.Append(prefixes[i]).Append(' ').AppendLine(text);
         }
 
         sb.Length -= Environment.NewLine.Length;
@@ -112,33 +120,33 @@ internal sealed class InlineDiffAssertionMessageFormatter : AssertionMessageForm
     /// the message may be the only place where the received value is available, whereas the unchanged lines are in the
     /// source code of the test.
     /// </summary>
-    private static bool[]? GetHiddenLines(IReadOnlyList<TextDiffEntry> entries)
+    private static bool[]? GetHiddenLines(ReadOnlySpan<char> prefixes)
     {
-        if (entries.Count <= MaxFullDiffLineCount || entries.All(entry => entry.Operation is TextDiffOperation.Equal))
+        if (prefixes.Length <= MaxFullDiffLineCount || !prefixes.ContainsAnyExcept(UnchangedPrefix))
             return null;
 
         bool[]? result = null;
         var index = 0;
-        while (index < entries.Count)
+        while (index < prefixes.Length)
         {
-            if (entries[index].Operation is not TextDiffOperation.Equal)
+            if (prefixes[index] is not UnchangedPrefix)
             {
                 index++;
                 continue;
             }
 
             var start = index;
-            while (index < entries.Count && entries[index].Operation is TextDiffOperation.Equal)
+            while (index < prefixes.Length && prefixes[index] is UnchangedPrefix)
             {
                 index++;
             }
 
             // There is no change to give context to before the first line and after the last one
             var hiddenStart = start is 0 ? 0 : start + ContextLineCount;
-            var hiddenEnd = index == entries.Count ? index : index - ContextLineCount;
+            var hiddenEnd = index == prefixes.Length ? index : index - ContextLineCount;
             if (hiddenEnd - hiddenStart >= MinHiddenLineCount)
             {
-                result ??= new bool[entries.Count];
+                result ??= new bool[prefixes.Length];
                 result.AsSpan(hiddenStart, hiddenEnd - hiddenStart).Fill(true);
             }
         }
@@ -146,14 +154,14 @@ internal sealed class InlineDiffAssertionMessageFormatter : AssertionMessageForm
         return result;
     }
 
-    private static void AppendSectionHeader(StringBuilder sb, IReadOnlyList<TextDiffEntry> entries, bool[] hiddenLines, int index, int oldLineNumber, int newLineNumber)
+    private static void AppendSectionHeader(StringBuilder sb, ReadOnlySpan<char> prefixes, bool[] hiddenLines, int index, int oldLineNumber, int newLineNumber)
     {
         var oldLineCount = 0;
         var newLineCount = 0;
-        for (var i = index; i < entries.Count && !hiddenLines[i]; i++)
+        for (var i = index; i < prefixes.Length && !hiddenLines[i]; i++)
         {
-            oldLineCount += entries[i].Operation is TextDiffOperation.Insert ? 0 : 1;
-            newLineCount += entries[i].Operation is TextDiffOperation.Delete ? 0 : 1;
+            oldLineCount += prefixes[i] is InsertedPrefix ? 0 : 1;
+            newLineCount += prefixes[i] is DeletedPrefix ? 0 : 1;
         }
 
         sb.AppendLine(CultureInfo.InvariantCulture, $"@@ -{oldLineNumber},{oldLineCount} +{newLineNumber},{newLineCount} @@");

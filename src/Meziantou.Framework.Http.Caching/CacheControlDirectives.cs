@@ -7,7 +7,8 @@ namespace Meziantou.Framework.Http.Caching;
 /// <remarks>
 /// <see cref="CacheControlHeaderValue"/> rejects the whole header when a single directive is invalid, which loses a valid
 /// <c>no-store</c> or <c>private</c> next to it. This parser reads the raw values one directive at a time, so that an invalid
-/// directive only affects itself. When a directive is repeated, the most restrictive value applies.
+/// directive only affects itself. The restrictions that an invalid directive names apply: <c>no-store;</c> prevents storing the
+/// response. When a directive is repeated, the most restrictive value applies.
 /// </remarks>
 internal sealed class CacheControlDirectives
 {
@@ -20,6 +21,7 @@ internal sealed class CacheControlDirectives
     private bool _hasUnqualifiedPrivate;
     private bool _hasElement;
     private bool _hasReadableDirective;
+    private bool _hasReadableMustRevalidate;
 
     private CacheControlDirectives()
     {
@@ -61,6 +63,12 @@ internal sealed class CacheControlDirectives
 
     /// <summary>Gets a value indicating whether the header has directives, but none that can be read: what the sender asked for is unknown.</summary>
     public bool IsUnreadable => !_hasReadableDirective;
+
+    /// <summary>
+    /// Gets a value indicating whether a shared cache can store the response to a request with an <c>Authorization</c> header (RFC
+    /// 9111 Section 3.5).
+    /// </summary>
+    public bool AllowsStoringAuthorizedResponse => Public || SharedMaxAge is not null || _hasReadableMustRevalidate;
 
     /// <summary>Reads the <c>Cache-Control</c> header, or returns <see langword="null"/> when it is missing or empty.</summary>
     public static CacheControlDirectives? Parse(HttpHeaders headers)
@@ -134,7 +142,10 @@ internal sealed class CacheControlDirectives
         var separator = directive.IndexOf('=');
         var name = separator < 0 ? directive : TrimWhitespace(directive[..separator]);
         if (!IsToken(name))
+        {
+            ApplyRestrictions(directive);
             return;
+        }
 
         // The argument is null when the directive has none, and invalid when it is neither a token nor a quoted string.
         // RFC 9111 Section 5.2: both forms ought to be accepted, whatever the one the directive is documented with.
@@ -159,6 +170,46 @@ internal sealed class CacheControlDirectives
 
         _hasReadableDirective |= hasValidArgument;
         ApplyDirective(name, argument, hasArgument: separator >= 0);
+        if (!hasValidArgument)
+        {
+            ApplyRestrictions(directive[separator..]);
+        }
+    }
+
+    /// <summary>
+    /// Applies the directives that restrict the cache and that a text that is not a directive names, such as <c>private;</c>,
+    /// <c>max-age=60; no-store</c> or <c>max-age=60 no-store</c>.
+    /// </summary>
+    private void ApplyRestrictions(ReadOnlySpan<char> value)
+    {
+        while (!value.IsEmpty)
+        {
+            var length = value.IndexOfAnyExcept(TokenCharacters);
+            var token = length < 0 ? value : value[..length];
+            if (Is(token, "no-store"))
+            {
+                NoStore = true;
+            }
+            else if (Is(token, "no-cache"))
+            {
+                NoCache = true;
+            }
+            else if (Is(token, "private"))
+            {
+                Private = true;
+                _hasUnqualifiedPrivate = true;
+            }
+            else if (Is(token, "must-revalidate"))
+            {
+                MustRevalidate = true;
+            }
+            else if (Is(token, "proxy-revalidate"))
+            {
+                ProxyRevalidate = true;
+            }
+
+            value = length < 0 ? [] : value[(length + 1)..];
+        }
     }
 
     // The directives that restrict the cache apply whatever their argument, even when none is defined for them. The ones that
@@ -190,6 +241,7 @@ internal sealed class CacheControlDirectives
         else if (Is(name, "must-revalidate"))
         {
             MustRevalidate = true;
+            _hasReadableMustRevalidate = true;
         }
         else if (Is(name, "proxy-revalidate"))
         {

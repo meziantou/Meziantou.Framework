@@ -14,7 +14,7 @@ public static partial class HttpCachingFuzzTargets
 
     /// <summary>
     /// The input is the lines of a <c>Cache-Control</c> header. Parsing never throws; the directives that restrict the cache are
-    /// found whatever the other ones are, as a search by regular expression finds them; adding <c>no-store</c> to any header is
+    /// found whatever the other ones are, as a search by regular expression finds them, malformed ones included; adding <c>no-store</c> to any header is
     /// seen; and a header without a repeated directive or an unclosed quote that .NET can parse has the same directives as
     /// <see cref="CacheControlHeaderValue"/>.
     /// </summary>
@@ -25,10 +25,10 @@ public static partial class HttpCachingFuzzTargets
     {
         var lines = text.Replace("\r", "", StringComparison.Ordinal).Replace("\0", "", StringComparison.Ordinal).Split('\n');
         var directives = ParseCacheControl(lines);
-        FuzzAssert.Equal(HasCacheControlDirective(lines, "no-store"), directives?.NoStore is true, "no-store");
-        FuzzAssert.Equal(HasCacheControlDirective(lines, "no-cache"), directives?.NoCache is true, "no-cache");
-        FuzzAssert.Equal(HasCacheControlDirective(lines, "private"), directives?.Private is true, "private");
-        FuzzAssert.Equal(HasCacheControlDirective(lines, "must-revalidate"), directives?.MustRevalidate is true, "must-revalidate");
+        CheckRestriction(lines, "no-store", directives?.NoStore is true);
+        CheckRestriction(lines, "no-cache", directives?.NoCache is true);
+        CheckRestriction(lines, "private", directives?.Private is true);
+        CheckRestriction(lines, "must-revalidate", directives?.MustRevalidate is true);
         FuzzAssert.Equal(HasCacheControlDirective(lines, "max-age"), directives?.MaxAge is not null, "max-age");
         if (directives is not null)
         {
@@ -39,6 +39,8 @@ public static partial class HttpCachingFuzzTargets
             }
         }
 
+        FuzzAssert.True(ParseCacheControl([.. lines, "no-store;"])?.NoStore is true, "A malformed no-store directive is not found");
+        FuzzAssert.True(ParseCacheControl([.. lines, "max-age=60; private"]) is { Private: true, IsUnqualifiedPrivate: true }, "A private directive in a malformed one is not found");
         FuzzAssert.True(ParseCacheControl([lines[0] + ", no-store"])?.NoStore is true, "A no-store directive added at the end of the line is not found");
         FuzzAssert.True(ParseCacheControl([.. lines, "no-store"])?.NoStore is true, "A no-store directive added on another line is not found");
 
@@ -69,6 +71,13 @@ public static partial class HttpCachingFuzzTargets
                 FuzzAssert.Equal(string.Join(',', expected.PrivateHeaders), string.Join(',', directives?.PrivateHeaders ?? []), "The fields of private differ from .NET");
             }
         }
+    }
+
+    /// <summary>Checks a directive that restricts the cache: it applies when it is in the list, and only when the header has its name.</summary>
+    private static void CheckRestriction(string[] lines, string name, bool actual)
+    {
+        FuzzAssert.True(actual || !HasCacheControlDirective(lines, name), $"The directive {name} is not found");
+        FuzzAssert.True(!actual || lines.Any(line => Regex.IsMatch(line, $@"(?<![!#$%&'*+\-.^_`|~0-9A-Za-z]){Regex.Escape(name)}(?![!#$%&'*+\-.^_`|~0-9A-Za-z])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, Timeout.InfiniteTimeSpan)), $"The directive {name} is not in the header");
     }
 
     private static CacheControlDirectives? ParseCacheControl(string[] lines)
@@ -120,6 +129,7 @@ public static partial class HttpCachingFuzzTargets
             "max-age=60", "no-store, max-age=-1", "no-store, max-age=", "no-store, max-age=0.5", "no-store, max-age=\"0\"", "private, no-store, max-age=99999999999", "no-store, private=x-user",
             "max-age=2147483648", "private=\"Set-Cookie, X-User\", max-age=60", "public, s-maxage=10, must-revalidate, proxy-revalidate, no-transform", "max-age=60, immutable, stale-if-error=600",
             "max-stale, min-fresh=5, only-if-cached", "max-stale=60, no-cache", "no-cache=\"Set-Cookie\"", "private=\"a, no-store", "x=\"a, no-store\\\"", "x=\"\\\", no-store\", no-cache", "max-age=60\nno-store", "max-age=60, max-age=5", ",, ,no-store,", "?", "",
+            "public, max-age=60, no-store;", "max-age=60; private", "max-age=60 no-store", "max-age=60, \"no-store\"", "max-age=60, x=\"no-store, private\"", "must-revalidate;",
         ];
         for (var i = 0; i < seeds.Length; i++)
         {

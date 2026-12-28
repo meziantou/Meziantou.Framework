@@ -6,6 +6,16 @@ internal sealed class GeoSystem : CoordinateSystem
     // The largest step between two intermediate points of a curved meridian or parallel, in degrees, as in d3-geo
     private const double Precision = 2.5;
 
+    // The size under which the projected positions are a single point, in radii of the Earth: the scale that fits a smaller
+    // region to the frame overflows
+    private const double MinSize = 1e-12;
+
+    /// <summary>
+    /// The largest longitude, in degrees, that has a position. The longitudes out of the range of the world are drawn where
+    /// the projection puts them, but the coordinates of the largest ones overflow, in the projection or once scaled.
+    /// </summary>
+    public const double MaxLongitude = 1e100;
+
     private readonly double _scale;
     private readonly double _translateX;
     private readonly double _translateY;
@@ -29,18 +39,18 @@ internal sealed class GeoSystem : CoordinateSystem
         var width = bounds.MaxX - bounds.MinX;
         var height = bounds.MaxY - bounds.MinY;
         double scale;
-        if (width > 0 && height > 0)
-        {
-            scale = Math.Min(frame.Width / width, frame.Height / height);
-        }
-        else if (width > 0 || height > 0)
-        {
-            scale = (width > 0 ? frame.Width : frame.Height) / Math.Max(width, height);
-        }
-        else
+        if (Math.Max(width, height) < MinSize)
         {
             // A single point: a region of 10 degrees around it
             scale = Math.Min(frame.Width, frame.Height) / (Math.PI / 18);
+        }
+        else if (width > 0 && height > 0)
+        {
+            scale = Math.Min(frame.Width / width, frame.Height / height);
+        }
+        else
+        {
+            scale = (width > 0 ? frame.Width : frame.Height) / Math.Max(width, height);
         }
 
         var translateX = frame.CenterX - (scale * (bounds.MinX + bounds.MaxX) / 2);

@@ -36,6 +36,9 @@ internal sealed class ResolvedContinuousScale : ResolvedScale
 
     public ChannelKind Kind { get; }
 
+    /// <summary>Gets the largest magnitude of the values that have a position.</summary>
+    public double MaxMagnitude { get; init; } = double.PositiveInfinity;
+
     public double DomainStart { get; private set; }
 
     public double DomainEnd { get; private set; }
@@ -59,7 +62,7 @@ internal sealed class ResolvedContinuousScale : ResolvedScale
 
     public double MapNumber(double value)
     {
-        if (double.IsNaN(value))
+        if (double.IsNaN(value) || Math.Abs(value) > MaxMagnitude)
             return double.NaN;
 
         // A value whose transform is infinite (0 on a power scale with a negative exponent, a huge value raised to a

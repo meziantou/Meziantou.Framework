@@ -1123,6 +1123,64 @@ public sealed class StatisticalChartTests
         }
     }
 
+    [Theory]
+    [InlineData(-1e308)]
+    [InlineData(5e307)]
+    [InlineData(1e200)]
+    [InlineData(1e80)]
+    [InlineData(1e-310)]
+    public void Marks_LongitudesFarOutOfRangeOnAMap(double longitude)
+    {
+        // The position of a longitude whose projection overflows was infinite, and a huge one that projects, or two that
+        // almost have the same position, made the scale of the map overflow
+        GeoProjection[] projections = [new EquirectangularProjection(), new MercatorProjection(), new EqualEarthProjection(), new AlbersProjection(), new AzimuthalEquidistantProjection()];
+        foreach (var projection in projections)
+        {
+            foreach (var rows in (double[][])[[longitude], [longitude, 0], [longitude, 0, 1, 2, 3], [longitude, -longitude]])
+            {
+                Mark[] marks =
+                [
+                    new RuleXMark<double>(rows, x => x),
+                    new RuleYMark<double>(rows, _ => 0) { X1 = x => x, X2 = _ => 1 },
+                    new DotMark<double>(rows, x => x, _ => 0),
+                    new TextMark<double>(rows, _ => "text", x => x, _ => 0),
+                    new AnnotationMark<double>(rows, x => x, _ => 0, _ => "text"),
+                    new TickMark<double>(rows, x => x),
+                    new LineMark<double>(rows, x => x, _ => 0) { MarkerRadius = 2 },
+                    new AreaMark<double>(rows, x => x, _ => 1),
+                    new BarMark<double>(rows, x => x, _ => 1),
+                    new RectMark<double>(rows) { X1 = x => x, X2 = _ => 1, Y1 = _ => 0, Y2 = _ => 1 },
+                    new BoxMark<double>(rows, x => x, x => x),
+                    new ViolinMark<double>(rows, x => x, x => x),
+                    new RidgelineMark<double>(rows, x => x, _ => "a"),
+                    new ContourMark<double>(rows, x => x, _ => 0),
+                    new HexbinMark<double>(rows, x => x, _ => 0),
+                    new CandlestickMark<double>(rows, x => x, _ => 0, _ => 3, _ => 1, _ => 2),
+                    new GeoMark<double>(rows, x => new GeoPoint(new GeoPosition(x, 0))),
+                ];
+                foreach (var mark in marks)
+                {
+                    var plot = new Plot { Coordinates = new GeoCoordinates { Projection = projection, GraticuleStep = 30 } };
+                    plot.Add(mark);
+                    AssertFiniteScene(plot);
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void Marks_ALongitudeFarOutOfRangeDoesNotChangeTheMap()
+    {
+        Assert.Equal(CreateSvg([10, 20]), CreateSvg([10, -1e308, 20, 5e307]));
+
+        static string CreateSvg(double[] longitudes)
+        {
+            var plot = new Plot { Coordinates = new GeoCoordinates { Projection = new EqualEarthProjection(), GraticuleStep = 10 } };
+            plot.Add(new RuleXMark<double>(longitudes, x => x) { Y1 = _ => 0, Y2 = _ => 10 });
+            return plot.ToSvg();
+        }
+    }
+
     [Fact]
     public void GeoMarkOptions()
     {

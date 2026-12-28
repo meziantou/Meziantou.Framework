@@ -2929,6 +2929,9 @@ public sealed partial class InlineSnapshotTests(ITestOutputHelper testOutputHelp
             </Project>
             """);
 
+        // The package references have no version: they come from the file of the repository
+        CreateTextFile("Directory.Packages.props", ReadResource("Meziantou.Framework.InlineSnapshotTesting.Tests.Directory.Packages.props"));
+
         testOutputHelper.WriteLine("Project:\n" + File.ReadAllText(projectPath));
 
         CreateTextFile("globals.cs", """
@@ -3009,15 +3012,20 @@ public sealed partial class InlineSnapshotTests(ITestOutputHelper testOutputHelp
 
         static string GetPackageReferences()
         {
-            var names = typeof(InlineSnapshotTests).Assembly.GetManifestResourceNames();
-            using var stream = typeof(InlineSnapshotTests).Assembly.GetManifestResourceStream("Meziantou.Framework.InlineSnapshotTesting.Tests.Meziantou.Framework.InlineSnapshotTesting.csproj");
-            Assert.NotNull(stream);
-            var doc = XDocument.Load(stream);
+            var doc = XDocument.Parse(ReadResource("Meziantou.Framework.InlineSnapshotTesting.Tests.Meziantou.Framework.InlineSnapshotTesting.csproj"));
             Assert.NotNull(doc.Root);
             var items = doc.Root.Descendants("PackageReference");
 
             var packages = items.Where(item => item.Parent?.Attribute("Condition") is null).ToList();
             return string.Join('\n', packages.Select(item => item.ToString()));
+        }
+
+        static string ReadResource(string name)
+        {
+            using var stream = typeof(InlineSnapshotTests).Assembly.GetManifestResourceStream(name);
+            Assert.NotNull(stream);
+            using var reader = new StreamReader(stream);
+            return reader.ReadToEnd();
         }
 
         async Task ExecuteDotNet(string command, int? expectedExitCode = null)

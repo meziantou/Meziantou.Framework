@@ -12,5 +12,6 @@
 
   <ItemGroup>
     <EmbeddedResource Include="../../src/Meziantou.Framework.InlineSnapshotTesting/Meziantou.Framework.InlineSnapshotTesting.csproj" Visible="False" />
+    <EmbeddedResource Include="../../Directory.Packages.props" Visible="False" />
   </ItemGroup>
 </Project>

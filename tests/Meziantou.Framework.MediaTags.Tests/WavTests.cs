@@ -193,6 +193,14 @@ public sealed class WavTests
     }
 
     [Fact]
+    public void ReadTags_ATrackNumberOfZeroIsNotAPositionWithATotal()
+    {
+        var tags = ReadWav(BuildWav(8, ("LIST", InfoList(("ITRK", "0/12")))));
+        Assert.Null(tags.TrackNumber);
+        Assert.Equal(12, tags.TrackTotal);
+    }
+
+    [Fact]
     public void ReadTags_InfoTrackNumberWithATotal()
     {
         var tags = ReadWav(BuildWav(8, ("LIST", InfoList(("ITRK", "3/12")))));

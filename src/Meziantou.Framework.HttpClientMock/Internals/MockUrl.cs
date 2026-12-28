@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Microsoft.AspNetCore.Http;
 
 namespace Meziantou.Framework.Internals;
@@ -39,12 +40,16 @@ internal sealed record MockUrl(OriginMetadata? Origin, string RouteTemplate, str
 
     private static MockUrl ParseAbsolute(string url, Uri uri)
     {
+        if (!IsValidHost(uri))
+            throw new ArgumentException($"The host of the URL '{url}' is invalid", nameof(url));
+
         // The Uri class escapes the braces, so the route parameters must be read from the original text
         var (pathAndQuery, routeParts) = ReplaceBraces(GetPathAndQuery(url));
 
         // The path must be the one the server gets for a request to this URL, so it is normalized (dot segments,
-        // escaped characters) by the Uri class, then decoded by the method the test server uses
-        var normalizedUri = new Uri("http://localhost" + pathAndQuery);
+        // escaped characters) by the Uri class, then decoded by the method the test server uses. The result of .NET 10 also
+        // depends on the characters of the authority, so the URL is only parsed again when it has route parameters.
+        var normalizedUri = routeParts.Count is 0 ? uri : new Uri("http://localhost" + pathAndQuery);
 
         PathString path;
         try
@@ -88,6 +93,24 @@ internal sealed record MockUrl(OriginMetadata? Origin, string RouteTemplate, str
         return new(OriginMetadata.Create(uri), template.ToString(), queryIndex < 0 ? null : normalizedUri.PathAndQuery[queryIndex..]);
     }
 
+    [SuppressMessage("Globalization", "MFGS0001:The code depends on ICU", Justification = "Without ICU, the Uri class does not map the character to a bracket for the requests either")]
+    private static bool IsValidHost(Uri uri)
+    {
+        if (uri.HostNameType is UriHostNameType.IPv6)
+            return true;
+
+        try
+        {
+            // The Uri class normalizes some characters of a host to a bracket, which is only valid around an IPv6 address
+            return !uri.IdnHost.Contains(']', StringComparison.Ordinal);
+        }
+        catch (UriFormatException)
+        {
+            // Some of the hosts that the Uri class accepts are not valid IDN names
+            return false;
+        }
+    }
+
     /// <summary>Gets the original text of the path and of the query string. It starts with <c>/</c>, even when the URL has no path.</summary>
     private static string GetPathAndQuery(string url)
     {
@@ -95,9 +118,8 @@ internal sealed record MockUrl(OriginMetadata? Origin, string RouteTemplate, str
         var length = url.AsSpan(authorityIndex).IndexOfAny('/', '?');
         var authority = length < 0 ? url.AsSpan(authorityIndex) : url.AsSpan(authorityIndex, length);
 
-        // The Uri class of .NET 10 reads "http://[::1]a" as "http://[::1]/a"
-        var host = authority[(authority.LastIndexOf('@') + 1)..];
-        if (host.StartsWith('[') && host[(host.IndexOf(']') + 1)..] is [not ':', ..])
+        // The Uri class of .NET 10 reads "http://[::1]a" as "http://[::1]/a", and "http://@[::1]@b" as "http://@[::1]/@b"
+        if (HasTextAfterBrackets(authority))
             throw new ArgumentException($"The host of the URL '{url}' is invalid", nameof(url));
 
         if (length < 0)
@@ -105,6 +127,21 @@ internal sealed record MockUrl(OriginMetadata? Origin, string RouteTemplate, str
 
         var pathIndex = authorityIndex + length;
         return "/" + (url[pathIndex] is '?' ? url[pathIndex..] : url[(pathIndex + 1)..]);
+
+        static bool HasTextAfterBrackets(ReadOnlySpan<char> value)
+        {
+            while (true)
+            {
+                if (value.StartsWith('[') && value[(value.IndexOf(']') + 1)..] is [not ':', ..])
+                    return true;
+
+                var separatorIndex = value.IndexOf('@');
+                if (separatorIndex < 0)
+                    return false;
+
+                value = value[(separatorIndex + 1)..];
+            }
+        }
     }
 
     /// <summary>

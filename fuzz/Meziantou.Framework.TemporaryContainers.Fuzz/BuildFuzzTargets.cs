@@ -38,7 +38,8 @@ public static partial class BuildFuzzTargets
         DockerIgnore? ignore = null;
         try
         {
-            ignore = DockerIgnore.Parse(content, alwaysIncludedPaths: []);
+            // Reading the file removes the byte order mark
+            ignore = DockerIgnore.Parse(content is ['\uFEFF', ..] ? content[1..] : content, alwaysIncludedPaths: []);
         }
         catch (ContainerRuntimeException)
         {

@@ -130,9 +130,10 @@ internal static class ApeTagFields
                 if (!TagFieldMapping.TryParseNumberPair(value, out var trackNumber, out var trackTotal))
                     return false;
 
-                // Each part fills what a tag read first does not set, such as the total of an ID3v2 TRCK frame without one.
+                // Each part fills what a tag read first does not set, such as the total of an ID3v2 TRCK frame without one. With
+                // a total, a number of 0 is not a position.
                 tags.TrackTotal ??= trackTotal;
-                tags.TrackNumber ??= TagFieldMapping.GetPosition(trackNumber, tags.TrackTotal);
+                tags.TrackNumber = TagFieldMapping.GetPosition(tags.TrackNumber, tags.TrackTotal) ?? TagFieldMapping.GetPosition(trackNumber, tags.TrackTotal);
 
                 return true;
 
@@ -141,7 +142,7 @@ internal static class ApeTagFields
                     return false;
 
                 tags.DiscTotal ??= discTotal;
-                tags.DiscNumber ??= TagFieldMapping.GetPosition(discNumber, tags.DiscTotal);
+                tags.DiscNumber = TagFieldMapping.GetPosition(tags.DiscNumber, tags.DiscTotal) ?? TagFieldMapping.GetPosition(discNumber, tags.DiscTotal);
 
                 return true;
 

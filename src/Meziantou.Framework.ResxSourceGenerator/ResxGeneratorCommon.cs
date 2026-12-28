@@ -297,7 +297,9 @@ internal static class ResxGeneratorCommon
         if (TryGetFullDirectoryPath(projectDir) is not string fullProjectDir)
             return null;
 
-        var fullResourcePath = EnsureEndSeparator(Path.GetDirectoryName(Path.GetFullPath(resourcePath))!);
+        // A path that is the root of the drive has no directory
+        var fullPath = Path.GetFullPath(resourcePath);
+        var fullResourcePath = EnsureEndSeparator(Path.GetDirectoryName(fullPath) ?? fullPath);
 
         if (fullProjectDir == fullResourcePath)
             return rootNamespace;

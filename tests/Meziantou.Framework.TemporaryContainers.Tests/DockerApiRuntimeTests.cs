@@ -601,6 +601,20 @@ public sealed class DockerApiRuntimeTests
         Assert.False(ignore.IsExcluded("file1.txt"));
     }
 
+    [Theory]
+    [InlineData("\uFEFFbin", true)]
+    [InlineData("\uFEFF\uFEFFbin", false)]
+    public async Task DockerIgnore_OneByteOrderMarkIsRemoved(string content, bool excluded)
+    {
+        await using var context = TemporaryDirectory.Create();
+        await File.WriteAllTextAsync(context.FullPath / ".dockerignore", content, XunitCancellationToken);
+
+        var ignore = await DockerIgnore.LoadAsync(context.FullPath, context.FullPath / "Dockerfile", "Dockerfile", XunitCancellationToken);
+
+        Assert.NotNull(ignore);
+        Assert.Equal(excluded, ignore.IsExcluded("bin"));
+    }
+
     [Fact]
     public void DockerIgnore_TheLastMatchingPatternWins()
     {

@@ -6018,6 +6018,18 @@ public sealed class TdsQueryEngineTests
     }
 
     [Theory]
+    [InlineData("<xmlns:a />")]
+    [InlineData("<a><xmlns:b>text</xmlns:b></a>")]
+    public async Task QueryEngine_XmlMethods_ReservedPrefix_IsAnError(string xml)
+    {
+        var queryEngineOptions = CreateQueryEngineOptions();
+        queryEngineOptions.AddQueryRoot("documents", context => new[] { new XmlDocumentRow(1, xml) }.AsQueryable());
+
+        var result = await ExecuteSqlBatchAsync(queryEngineOptions, "SELECT Payload.query('/*') AS X FROM documents");
+        Assert.Contains("The XML value could not be parsed", result.Error?.Message);
+    }
+
+    [Theory]
     [InlineData("SELECT Payload.query('//a') AS X FROM documents")]
     [InlineData("SELECT d.Id FROM documents d CROSS APPLY d.Payload.nodes('//a') AS n(Item)")]
     [SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "The SQL query comes from the test data and is not user-controlled.")]

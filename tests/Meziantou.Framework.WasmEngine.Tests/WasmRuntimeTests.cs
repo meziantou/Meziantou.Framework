@@ -1180,6 +1180,26 @@ public sealed class WasmRuntimeTests
     }
 
     [Fact]
+    public void CodeCache_KeepsTheLocalsOfTheExceptions()
+    {
+        // The compiler adds a local of the type of the last one: they are a single run of locals in the cache too
+        var bytes = WasmRuntime.WatToWasm("""
+            (module (tag $e)
+              (func (export "run") (local exnref)
+                (try (do (throw $e)) (catch_all (nop)))))
+            """);
+        using var runtime = new WasmRuntime();
+        var compiled = (ManagedModule)runtime.Compile(bytes);
+        var cache = compiled.CreateCodeCache();
+
+        using var otherRuntime = new WasmRuntime();
+        var loaded = (ManagedModule)otherRuntime.Compile(bytes, cache);
+        Assert.True(loaded.IsLoadedFromCodeCache);
+        Assert.Equal(cache, loaded.CreateCodeCache());
+        Assert.Equal(compiled.EstimatedMemorySize, loaded.EstimatedMemorySize);
+    }
+
+    [Fact]
     public void CodeCache_DecodesTheFunctionsWhenTheyAreUsed()
     {
         var bytes = WasmRuntime.WatToWasm(CodeCacheModule);

@@ -97,7 +97,17 @@ internal readonly struct LocalTypes
     }
 
     /// <summary>Returns these locals followed by <paramref name="count"/> locals of a type.</summary>
-    public LocalTypes Append(ValType type, int count) => count == 0 ? this : new(_parameters, [.. _runs, new LocalRun(type, Length + count)]);
+    public LocalTypes Append(ValType type, int count)
+    {
+        if (count == 0)
+            return this;
+
+        // The runs are the ones that AddRun makes when the locals are read from a code cache
+        var runs = new List<LocalRun>(_runs);
+        var length = Length;
+        AddRun(runs, ref length, type, count);
+        return new(_parameters, [.. runs]);
+    }
 
     /// <summary>Adds a run of <paramref name="count"/> locals to a list of runs, whose last one ends at <paramref name="length"/>.</summary>
     public static void AddRun(List<LocalRun> runs, ref int length, ValType type, int count)

@@ -427,13 +427,9 @@ internal sealed class JsTypedArray : JsObject, IArrayIteratorSource
         if (!TryGetLength(out var length) || length == 0)
             return ordinaryKeys;
 
-        CountOwnPropertyKeys((long)length + ordinaryKeys.Count);
+        EnsureCanAllocatePropertyKeys((long)length + ordinaryKeys.Count);
         var keys = new List<PropertyKey>(length + ordinaryKeys.Count);
-        for (var i = 0; i < length; i++)
-        {
-            keys.Add(new PropertyKey((uint)i));
-        }
-
+        AddIndexKeys(keys, length);
         keys.AddRange(ordinaryKeys);
         return keys;
     }

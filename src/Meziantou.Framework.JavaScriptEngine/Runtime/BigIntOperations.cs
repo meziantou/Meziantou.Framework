@@ -280,6 +280,9 @@ internal static class BigIntOperations
         if (y.IsZero)
             return ThrowHelper.ThrowRangeError<BigInteger>("Division by zero");
 
+        if (BigIntAlgorithms.ShouldSplitDivision(x, y))
+            return BigIntAlgorithms.DivRem(x, y, out _);
+
         CountDivisionWork(x, y);
         return BigInteger.Divide(x, y);
     }
@@ -290,11 +293,17 @@ internal static class BigIntOperations
         if (d.IsZero)
             return ThrowHelper.ThrowRangeError<BigInteger>("Division by zero");
 
+        if (BigIntAlgorithms.ShouldSplitDivision(n, d))
+        {
+            _ = BigIntAlgorithms.DivRem(n, d, out var remainder);
+            return remainder;
+        }
+
         CountDivisionWork(n, d);
         return BigInteger.Remainder(n, d);
     }
 
-    /// <summary>Counts the work of a division, before it: the division of the runtime cannot be interrupted.</summary>
+    /// <summary>Counts the work of a division, before it: the division of the runtime cannot be interrupted, and a division that is not split takes at most about 100 ms, unless no limit applies.</summary>
     private static void CountDivisionWork(in BigInteger x, in BigInteger y)
     {
         var dividendBits = (long)x.GetBitLength();

@@ -139,6 +139,8 @@ public static class MarkdownCostFuzzTargets
             (2, 0, "+---+\n\u00A7| a |\n+---+\n"),
             (2, 0, "\u00A7[^1]\n\u00A7\n[^1]: \u00A7a\n"),
             (3, 0, "\u00A7> [!NOTE]\n> a\n\n"),
+            (2, 0, "|a|b|\n|-|-|\nx{.a}\n"),
+            (2, 0, "|a|b|\n|-|-|{.a}\nx\n"),
         ];
         return documents.Select((document, i) => FuzzSeed.FromText($"growth-{i + 1}", [document.Options, document.Nesting], document.Parts));
     }

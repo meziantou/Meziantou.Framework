@@ -70,11 +70,8 @@ internal static class RadialBlurrer
         var scales = spin ? null : CreateScales(amount, maxSampleCount);
         for (var y = start; y < end; y++)
         {
-            if ((y - start) % ProcessingKernels.RowsPerCancellationCheck == 0)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-            }
-
+            // The time of a row grows with the number of samples of its pixels
+            cancellationToken.ThrowIfCancellationRequested();
             var dy = y + 0.5 - centerY;
             for (var x = 0; x < width; x++)
             {

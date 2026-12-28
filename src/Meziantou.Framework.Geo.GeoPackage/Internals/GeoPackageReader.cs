@@ -8,6 +8,13 @@ namespace Meziantou.Framework.Geo.Internals;
 [SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "The table and column names come from the GeoPackage tables and are quoted by Quote; the values are parameters")]
 internal static class GeoPackageReader
 {
+    /// <summary>
+    /// The largest depth of an expression, and of nested views and subqueries. SQLite merges the views and the subqueries that
+    /// a query reads in one query, whose expressions can be as deep as the product of the two, and walks them recursively:
+    /// from about 3,200 levels, the preparation of the query does not end or overflows the stack.
+    /// </summary>
+    private const int MaxExpressionDepth = 50;
+
     // The forms of ISO 8601 that the tools write. The parser of .NET completes a text that has no date with the current one.
     private static readonly string[] DateTimeFormats =
     [
@@ -25,11 +32,22 @@ internal static class GeoPackageReader
         using var command = connection.CreateCommand();
         command.CommandText = "PRAGMA trusted_schema = OFF";
         command.ExecuteNonQuery();
+
+        // SQLite parses the whole schema for its first query: with the limit set after it, only the views that a query reads are limited
+        command.CommandText = "SELECT 1 FROM sqlite_master LIMIT 1";
+        command.ExecuteNonQuery();
+        raw.sqlite3_limit(connection.Handle, raw.SQLITE_LIMIT_EXPR_DEPTH, MaxExpressionDepth);
+
+        // A virtual table can read a view too, such as an FTS5 table with an external content
+        if (options is { AllowViews: false })
+        {
+            raw.sqlite3_db_config(connection.Handle, raw.SQLITE_DBCONFIG_ENABLE_VIEW, 0, out _);
+        }
     }
 
     public static List<string> GetTables(SqliteConnection connection)
     {
-        if (GetObjectType(connection, "gpkg_contents") is not "table")
+        if (GetObjectKind(connection, "gpkg_contents") is not ObjectKind.Table)
             throw new FormatException("The database is not a GeoPackage: it has no gpkg_contents table.");
 
         var tables = new List<string>();
@@ -65,10 +83,19 @@ internal static class GeoPackageReader
                 ?? throw new ArgumentException($"The GeoPackage has no feature table named '{tableName}'; it has: {string.Join(", ", tables)}.", nameof(tableName));
         }
 
-        if (options is { AllowViews: false } && GetObjectType(connection, table) is "view")
-            throw new FormatException($"The feature table '{table}' is a view.");
+        var allowViews = options is not { AllowViews: false };
+        if (!allowViews)
+        {
+            switch (GetObjectKind(connection, table))
+            {
+                case ObjectKind.View:
+                    throw new FormatException($"The feature table '{table}' is a view.");
+                case ObjectKind.RTree or ObjectKind.VirtualTable:
+                    throw new FormatException($"The feature table '{table}' is a virtual table, which can read a view.");
+            }
+        }
 
-        if (GetObjectType(connection, "gpkg_geometry_columns") is not "table")
+        if (GetObjectKind(connection, "gpkg_geometry_columns") is not ObjectKind.Table)
             throw new FormatException("The database is not a GeoPackage: it has no gpkg_geometry_columns table.");
 
         string geometryColumn;
@@ -114,7 +141,7 @@ internal static class GeoPackageReader
         var select = "SELECT " + header + ", " + Quote(geometryColumn) + ", " + (primaryKey is null ? "NULL" : Quote(primaryKey)) + string.Concat(columns.Select(column => ", " + Quote(column.Name))) + " FROM " + Quote(table);
         var rtree = "rtree_" + table + "_" + geometryColumn;
         var query = connection.CreateCommand();
-        if (bounds is { } box && primaryKey is not null && GetObjectType(connection, rtree) is "table")
+        if (bounds is { } box && primaryKey is not null && GetObjectKind(connection, rtree) is { } kind && (kind is ObjectKind.RTree || (allowViews && kind is not ObjectKind.View)))
         {
             // The R-tree stores 32-bit floats, rounded outward: the features whose bounds intersect the box are kept, maybe a few more
             // The R-tree is searched once per interval of longitudes: it does not use a condition with an OR
@@ -188,14 +215,34 @@ internal static class GeoPackageReader
         }
     }
 
-    /// <summary>Gets <c>table</c> or <c>view</c>, or <see langword="null"/> when there is none. SQLite ignores the case of the names.</summary>
-    private static string? GetObjectType(SqliteConnection connection, string name)
+    /// <summary>Gets the kind of a table or a view, or <see langword="null"/> when there is none. SQLite ignores the case of the names.</summary>
+    private static ObjectKind? GetObjectKind(SqliteConnection connection, string name)
     {
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT type FROM sqlite_master WHERE name = $name COLLATE NOCASE AND type IN ('table', 'view')";
+        command.CommandText = "SELECT type, sql FROM sqlite_master WHERE name = $name COLLATE NOCASE AND type IN ('table', 'view')";
         command.Parameters.AddWithValue("$name", name);
-        return command.ExecuteScalar() as string;
+        using var reader = command.ExecuteReader();
+        if (!reader.Read())
+            return null;
+
+        if (reader.GetString(0) is "view")
+            return ObjectKind.View;
+
+        // SQLite writes the start of the statement itself, and keeps the text that follows the name
+        var sql = reader.IsDBNull(1) ? "" : reader.GetString(1);
+        if (!sql.StartsWith("CREATE VIRTUAL TABLE", StringComparison.OrdinalIgnoreCase))
+            return ObjectKind.Table;
+
+        return sql.Contains(" USING rtree", StringComparison.OrdinalIgnoreCase) ? ObjectKind.RTree : ObjectKind.VirtualTable;
     }
 
     private static string Quote(string identifier) => "\"" + identifier.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
+
+    private enum ObjectKind
+    {
+        Table,
+        View,
+        RTree,
+        VirtualTable,
+    }
 }

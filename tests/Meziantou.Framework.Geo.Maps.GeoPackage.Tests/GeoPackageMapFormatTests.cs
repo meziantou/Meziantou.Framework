@@ -395,6 +395,25 @@ public sealed class GeoPackageMapFormatTests : IDisposable
     }
 
     [Fact]
+    public void Open_ContentsReadFromView()
+    {
+        // The FTS5 table reads its rows from a view
+        var path = Path.Combine(_directory, "Region.gpkg");
+        using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString()))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = """
+                CREATE VIEW v AS SELECT 1 AS id, 'cities' AS table_name, 'features' AS data_type;
+                CREATE VIRTUAL TABLE gpkg_contents USING fts5(table_name, data_type, content='v', content_rowid='id');
+                """;
+            command.ExecuteNonQuery();
+        }
+
+        Assert.Throws<FormatException>(() => GeoPackageMapFormat.Instance.Open(path));
+    }
+
+    [Fact]
     public void Open_InvalidFile()
     {
         var path = Path.Combine(_directory, "Invalid.gpkg");

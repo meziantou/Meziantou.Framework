@@ -1,4 +1,6 @@
 using System.Buffers.Binary;
+using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using Meziantou.Framework.Fuzzing;
 using Meziantou.Framework.Geo;
 using Microsoft.Data.Sqlite;
@@ -29,7 +31,7 @@ public static class GeoPackageFuzzTargets
     /// <summary>
     /// <c>data</c>: a GeoPackage file. <see cref="GeoPackage.GetTables(string)"/> and <see cref="GeoPackage.Read(string, string?, GeoPackageReaderOptions?)"/>
     /// reject an invalid file with a <see cref="FormatException"/>, and <see cref="GeoPackage.ReadFeaturesAsync(string, string?, GeoPackageReaderOptions?, CancellationToken)"/>
-    /// returns the features of <c>Read</c>, or fails when it fails.
+    /// returns the features of <c>Read</c>, or fails when it fails. Without the views, a table is rejected or gives the same features.
     /// </summary>
     [FuzzTarget("geo-geopackage", MaxLength = 256 * 1024)]
     [FuzzSeedSource(nameof(GetFileSeeds))]
@@ -66,6 +68,14 @@ public static class GeoPackageFuzzTargets
                 FuzzAssert.Equal(table, expected.Name, "The collection is not named after its table");
                 Exercise(expected);
                 FuzzAssert.Equal(Describe(expected), Describe(actual), "GeoPackage.ReadFeaturesAsync returns other features than GeoPackage.Read");
+            }
+
+            // Without the views, a table is rejected or gives the same features
+            var (tableFeatures, tableError) = ReadAll(() => GeoPackage.ReadFeaturesAsync(FilePath, table, new GeoPackageReaderOptions { AllowViews = false }));
+            if (tableError is null)
+            {
+                FuzzAssert.True(expected is not null, $"A read without the views accepts the table '{table}', which GeoPackage.Read rejects");
+                FuzzAssert.Equal(Describe(actual), Describe(tableFeatures), "A read without the views returns other features");
             }
         }
     }
@@ -167,6 +177,41 @@ public static class GeoPackageFuzzTargets
         foreach (var (name, data) in GetTestFiles())
         {
             yield return (name, data);
+        }
+
+        yield return ("view", CreateFile("CREATE TABLE t(fid INTEGER PRIMARY KEY, geom BLOB, name TEXT); INSERT INTO t VALUES (1, NULL, 'a'); CREATE VIEW layer AS SELECT fid, geom, name || 'b' AS name FROM t;"));
+        yield return ("nested-views", CreateFile($"""
+            CREATE VIEW v0 AS SELECT 1 AS fid, NULL AS geom;
+            {string.Concat(Enumerable.Range(1, 60).Select(i => string.Create(CultureInfo.InvariantCulture, $"CREATE VIEW v{i} AS SELECT {string.Concat(Enumerable.Repeat("-(", 300))}fid{new string(')', 300)} AS fid, geom FROM v{i - 1};")))}
+            CREATE VIEW layer AS SELECT * FROM v60;
+            """));
+        yield return ("full-text-search-of-a-view", CreateFile("CREATE VIEW v AS SELECT 1 AS id, NULL AS geom, 'a' AS name; CREATE VIRTUAL TABLE layer USING fts5(geom, name, content='v', content_rowid='id');"));
+    }
+
+    [SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "The schemas are constants of the seeds")]
+    private static byte[] CreateFile(string schema)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"meziantou-geopackage-fuzz-{Guid.NewGuid():N}.gpkg");
+        try
+        {
+            using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString()))
+            {
+                connection.Open();
+                using var command = connection.CreateCommand();
+                command.CommandText = """
+                    CREATE TABLE gpkg_contents (table_name TEXT, data_type TEXT);
+                    CREATE TABLE gpkg_geometry_columns (table_name TEXT, column_name TEXT);
+                    INSERT INTO gpkg_contents VALUES ('layer', 'features');
+                    INSERT INTO gpkg_geometry_columns VALUES ('layer', 'geom');
+                    """ + schema;
+                command.ExecuteNonQuery();
+            }
+
+            return File.ReadAllBytes(path);
+        }
+        finally
+        {
+            File.Delete(path);
         }
     }
 

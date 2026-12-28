@@ -974,6 +974,7 @@ public static partial class WebPlatformFuzzTargets
             for (var i = 0u; i < snapshot.SnapshotLength; i++)
             {
                 FuzzAssert.True(ReferenceEquals(snapshot.SnapshotItem(i), iterator.IterateNext()), "The iterator and the snapshot return the same nodes");
+                FuzzAssert.True(i == 0 || snapshot.SnapshotItem(i) is not { } node || snapshot.SnapshotItem(i - 1) is not { } previous || (node.CompareDocumentPosition(previous) & Node.DocumentPositionPreceding) != 0, "The snapshot is in document order");
             }
 
             FuzzAssert.True(snapshot.SnapshotItem(snapshot.SnapshotLength) is null, "The snapshot has no node past its length");

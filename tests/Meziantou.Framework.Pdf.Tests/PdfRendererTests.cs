@@ -1774,6 +1774,25 @@ public sealed class PdfRendererTests
         }
     }
 
+    [Theory]
+    [InlineData(2, 10_000, true)]
+    [InlineData(10, 10_000, false)]
+    [InlineData(10, 100_000, true)]
+    public void TheClippingPathsAreOperationsOfEachSmallPainting(int clipCount, long maxOperations, bool isValid)
+    {
+        var clips = string.Concat(Enumerable.Range(0, clipCount).Select(i => string.Create(CultureInfo.InvariantCulture, $"{i} 0 m 0 200 200 200 200 0 c W n ")));
+        var document = OpenHandWritten(clips + string.Concat(Enumerable.Repeat("90 90 1 1 re f ", 1000)), "<< >>");
+        var options = new PdfRenderOptions { UseSystemFonts = false, MaxOperations = maxOperations };
+        if (isValid)
+        {
+            PdfRenderer.RenderPage(document.Pages[0], options).Dispose();
+        }
+        else
+        {
+            Assert.Throws<PdfResourceLimitException>(() => PdfRenderer.RenderPage(document.Pages[0], options));
+        }
+    }
+
     [Fact]
     public void TheWorkOfAVisibilityExpressionIsChargedToThePage()
     {

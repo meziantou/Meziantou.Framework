@@ -41,6 +41,9 @@ internal sealed partial class ContentRenderer
     // The clipping paths a page usually has: the ones of the page and of a figure
     private const int FreeClipDepth = 2;
 
+    // The rows of the device that a clipping path is read on, for each painting
+    private const int ClipRowsPerOperation = 256;
+
     // The coverage of a clipping path
     private const int ClipWeight = 2;
 
@@ -52,10 +55,10 @@ internal sealed partial class ContentRenderer
         var clipDepth = _state.Clip?.Depth ?? 0;
         weight += clipDepth * ClipWeight;
 
-        // The clipping paths are read again for each painting, even a small one
+        // The clipping paths are read again for each painting, even a small one, and take longer on a larger device
         if (clipDepth > FreeClipDepth)
         {
-            _cache.Charge(clipDepth);
+            _cache.Charge(clipDepth * (1L + ((long)DeviceSize.Height / ClipRowsPerOperation)));
         }
 
         // The operators already count the small paintings, such as the glyphs of a text

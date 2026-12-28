@@ -241,6 +241,8 @@ Assert.Equal(90, point.Angle, 1e-9); // Down: the y axis points down
 ```
 <!-- endref -->
 
+The curves are measured by their chords, within 1/100 of a pixel. The measure of a path keeps about 262,144 chords: the curves of a path that needs more are measured with fewer chords, so less precisely.
+
 ## Markers
 
 A [SceneMarker](cref:Meziantou.Framework.VectorGraphics.SceneMarker) is a drawing placed on the vertices of a path or a line, such as an arrowhead: [MarkerStart](cref:Meziantou.Framework.VectorGraphics.ScenePath.MarkerStart) on the first vertex, [MarkerEnd](cref:Meziantou.Framework.VectorGraphics.ScenePath.MarkerEnd) on the last one, and [MarkerMid](cref:Meziantou.Framework.VectorGraphics.ScenePath.MarkerMid) on the others. Its point ([RefX](cref:Meziantou.Framework.VectorGraphics.SceneMarker.RefX), [RefY](cref:Meziantou.Framework.VectorGraphics.SceneMarker.RefY)) is on the vertex, it is turned to the direction of the path, and it is scaled by the width of the stroke unless its [Units](cref:Meziantou.Framework.VectorGraphics.SceneMarker.Units) are the coordinates of the shape:

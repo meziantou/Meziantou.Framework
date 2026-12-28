@@ -25,7 +25,7 @@ public sealed class PathData
 
     /// <summary>Gets the length of the path: the lengths of its subpaths, without the moves between them.</summary>
     /// <returns>The length.</returns>
-    /// <remarks>The curves and the arcs are measured by their chords, within 1/100 of a pixel. A segment with a coordinate that is not finite has no length.</remarks>
+    /// <remarks>The curves and the arcs are measured by their chords, within 1/100 of a pixel. The curves of a path that needs more than 262,144 chords are measured with fewer chords, 16 at least for a curve that needs more. A segment with a coordinate that is not finite has no length.</remarks>
     public double GetLength() => Measure.Length;
 
     /// <summary>Gets the point at a distance along the path, and the direction of the path there, as SVG <c>getPointAtLength</c>.</summary>

@@ -4,12 +4,16 @@ namespace Meziantou.Framework.VectorGraphics;
 
 /// <summary>
 /// The length of a path and its points at a distance: the path is flattened into line segments, its curves within
-/// 1/100 of a pixel. The subpaths are measured one after the other; the moves between them have no length.
+/// 1/100 of a pixel, or less precisely when the path has too many segments. The subpaths are measured one after the other; the moves between them have no length.
 /// </summary>
 internal sealed class PathMeasure
 {
     private const double Tolerance = 0.01;
     private const int MaxDepth = 12;
+
+    // The segments are kept with the path. The curves of a path that has more segments are divided less, into 16 segments at least.
+    private const int MaxSegments = 256 * 1024;
+    private const int MinDepth = 4;
 
     private readonly List<Segment> _segments = [];
 
@@ -24,10 +28,31 @@ internal sealed class PathMeasure
             _firstPoint = path.Commands[0].Kind is PathCommandKind.MoveTo ? (path.Commands[0].X, path.Commands[0].Y) : (0, 0);
         }
 
+        // Each level removed divides the number of segments of the most divided curves by two
+        var commands = path.ToCubicCurves().Commands;
+        for (var maxDepth = MaxDepth; !TryMeasure(commands, maxDepth); maxDepth--)
+        {
+            _segments.Clear();
+            Length = 0;
+        }
+
+        // The path is immutable: its measure is kept as long as it is
+        if (_segments.Capacity > MaxSegments)
+        {
+            _segments.TrimExcess();
+        }
+    }
+
+    // Returns false when the path has more than MaxSegments segments and its curves can be divided less
+    private bool TryMeasure(IReadOnlyList<PathCommand> commands, int maxDepth)
+    {
         var (x, y) = (0.0, 0.0);
         var (startX, startY) = (0.0, 0.0);
-        foreach (var command in path.ToCubicCurves().Commands)
+        foreach (var command in commands)
         {
+            if (_segments.Count > MaxSegments && maxDepth > MinDepth)
+                return false;
+
             switch (command.Kind)
             {
                 case PathCommandKind.MoveTo:
@@ -41,7 +66,7 @@ internal sealed class PathMeasure
                     break;
 
                 case PathCommandKind.CubicTo:
-                    AddCubic(x, y, command.X1, command.Y1, command.X2, command.Y2, command.X, command.Y, depth: 0);
+                    AddCubic(x, y, command.X1, command.Y1, command.X2, command.Y2, command.X, command.Y, maxDepth);
                     (x, y) = (command.X, command.Y);
                     break;
 
@@ -51,6 +76,8 @@ internal sealed class PathMeasure
                     break;
             }
         }
+
+        return _segments.Count <= MaxSegments || maxDepth <= MinDepth;
     }
 
     /// <summary>Gets the length of the path.</summary>
@@ -103,9 +130,9 @@ internal sealed class PathMeasure
     private static double Angle(double dx, double dy) => Math.Atan2(dy, dx) * 180 / Math.PI;
 
     // A curve is split in halves until its control points are on its chord, within the tolerance
-    private void AddCubic(double x0, double y0, double x1, double y1, double x2, double y2, double x3, double y3, int depth)
+    private void AddCubic(double x0, double y0, double x1, double y1, double x2, double y2, double x3, double y3, int remainingDepth)
     {
-        if (depth >= MaxDepth || IsFlat(x0, y0, x1, y1, x2, y2, x3, y3))
+        if (remainingDepth <= 0 || IsFlat(x0, y0, x1, y1, x2, y2, x3, y3))
         {
             // The tangents at the ends of the curve: toward the first control point that is not on the end
             double? startAngle = (x1, y1) != (x0, y0) ? Angle(x1 - x0, y1 - y0) : (x2, y2) != (x0, y0) ? Angle(x2 - x0, y2 - y0) : null;
@@ -128,8 +155,8 @@ internal sealed class PathMeasure
         var (dx, dy) = ((ax + bx) / 2, (ay + by) / 2);
         var (ex, ey) = ((bx + cx) / 2, (by + cy) / 2);
         var (mx, my) = ((dx + ex) / 2, (dy + ey) / 2);
-        AddCubic(x0, y0, ax, ay, dx, dy, mx, my, depth + 1);
-        AddCubic(mx, my, ex, ey, cx, cy, x3, y3, depth + 1);
+        AddCubic(x0, y0, ax, ay, dx, dy, mx, my, remainingDepth - 1);
+        AddCubic(mx, my, ex, ey, cx, cy, x3, y3, remainingDepth - 1);
     }
 
     // A curve is flat when its control points are on its chord, within the tolerance, and between its ends: control

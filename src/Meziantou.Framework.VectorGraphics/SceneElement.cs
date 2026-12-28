@@ -85,6 +85,7 @@ public abstract class SceneElement
     /// in an <c>a</c> element, the PDF output adds a link over what it draws (absolute addresses only), and an image
     /// ignores it.
     /// </summary>
+    /// <remarks>The address is written as is, whatever its scheme: in an SVG that is inline in a page, a <c>javascript:</c> address runs a script. Check the addresses that do not come from the application.</remarks>
     public string? Hyperlink { get; set; }
 
     /// <summary>Gets or sets the opacity of the element, from 0 to 1.</summary>

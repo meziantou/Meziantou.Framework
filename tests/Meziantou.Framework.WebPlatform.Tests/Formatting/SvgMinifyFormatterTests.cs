@@ -781,4 +781,25 @@ public sealed class SvgMinifyFormatterTests
         Assert.Equal(new XmlSerializer().SerializeToString(document), document.ToXml());
         Assert.Equal(new XmlSerializer().SerializeToString(document), document.ToXml(XmlFormatter.Default));
     }
+
+    [Fact(DisableParallelization = true)]
+    public void Minify_NestedGroupsWithThePresentationAttributeOfTheirParent_TakesALinearTime()
+    {
+        const int Count = 16_000;
+        var document = Parse($"<svg {Ns}>" + string.Concat(Enumerable.Repeat("<g fill=\"red\" stroke=\"none\"><rect width=\"1\"/>", Count)) + string.Concat(Enumerable.Repeat("</g>", Count)) + "</svg>");
+        var result = CpuTimeBudget.Run("Minifying nested groups", TimeSpan.FromSeconds(6), () => document.ToXml(new SvgMinifyFormatter()));
+        Assert.Equal(1, result.Split("fill=").Length - 1);
+    }
+
+    [Theory]
+    [InlineData("<g fill=\"red\"><g fill=\"red\"><path fill=\"red\" d=\"M0 0\"/></g></g>", 1)]
+    [InlineData("<g fill=\"red\"><g fill=\"blue\"><path fill=\"red\" d=\"M0 0\"/></g></g>", 3)]
+    [InlineData("<g fill=\"red\"><g fill=\"red\"><g fill=\"blue\"><path fill=\"blue\" d=\"M0 0\"/></g></g></g>", 2)]
+    [InlineData("<g fill=\"red\"><g fill=\"inherit\"><path fill=\"red\" d=\"M0 0\"/></g></g>", 1)]
+    [InlineData("<g fill=\"red\"><g fill=\"red\" id=\"a\"><path fill=\"red\" d=\"M0 0\"/></g></g>", 2)]
+    [InlineData("<style fill=\"red\" opacity=\"1\">a{}<g fill=\"red\" opacity=\"1\"/></style>", 1)]
+    public void Minify_InheritedValueOfARemovedAttribute(string content, int expectedCount)
+    {
+        Assert.Equal(expectedCount, Minify($"<svg {Ns}>{content}</svg>").Split("fill=").Length - 1);
+    }
 }

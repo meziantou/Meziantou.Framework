@@ -216,6 +216,7 @@ internal sealed unsafe class ManagedMemory : WasmMemory
         }
         else if (useNativeMemory && byteLength > 0 && !Info.IsReadByHost)
         {
+            store.Options.NativeMemoryAllocating?.Invoke((long)byteLength);
             var native = AllocateNativeMemory(byteLength);
             GC.AddMemoryPressure((long)byteLength);
             _nativeCapacity = byteLength;
@@ -365,6 +366,19 @@ internal sealed unsafe class ManagedMemory : WasmMemory
         var newLength = length + (delta * WasmMemoryType.PageSize);
         if (!_allotment.TryGrow((long)(newLength - length)))
             return -1;
+
+        if (_data is null)
+        {
+            try
+            {
+                Store?.Options.NativeMemoryAllocating?.Invoke((long)(newLength - length));
+            }
+            catch
+            {
+                _allotment.Remove((long)(newLength - length));
+                throw;
+            }
+        }
 
         try
         {

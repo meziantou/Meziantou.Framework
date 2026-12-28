@@ -125,6 +125,14 @@ public sealed class WasmStoreOptions
     public WasmSharedMemoryAllocator? SharedMemoryAllocator { get; init; }
 
     /// <summary>
+    /// Gets the action called before a memory uses more native memory, when a module is instantiated and by <c>memory.grow</c>,
+    /// with the number of bytes that it adds. The host counts them, or throws to refuse them: the exception is thrown by the
+    /// instantiation or by the running code. The bytes of the other memories are .NET arrays, or the ones of
+    /// <see cref="SharedMemoryAllocator"/>.
+    /// </summary>
+    internal Action<long>? NativeMemoryAllocating { get; init; }
+
+    /// <summary>
     /// Gets the maximum number of elements of a table: a table that would be larger cannot grow (<c>table.grow</c> returns
     /// -1). The default is 10,000,000, the limit of the JavaScript API of WebAssembly.
     /// </summary>

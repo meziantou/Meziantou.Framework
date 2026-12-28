@@ -283,6 +283,8 @@ internal sealed class AdapterStore : WasmStore
         _store = runtime.Runtime.CreateStore(new Engine.WasmStoreOptions
         {
             CheckInterrupt = host.CheckInterrupt,
+            NativeMemoryAllocating = host.CountNativeMemory,
+            MaxTotalMemorySize = runtime.MaxTotalMemorySize,
             SharedMemoryAllocator = (byteLength, capacity) => new AdapterSharedMemoryBlock(host.CreateSharedMemoryBytes(byteLength, capacity)),
         });
     }

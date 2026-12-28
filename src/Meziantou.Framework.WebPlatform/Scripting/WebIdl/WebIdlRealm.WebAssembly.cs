@@ -30,7 +30,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
     internal WasmModule CompileWasmBytes(byte[] bytes) => WebAssemblyRuntime!.Compile(bytes, StorageKey.GetSitePartition(GlobalScope.EnvironmentDocument));
 
     /// <summary>The WebAssembly state of the agent: its store and its object caches.</summary>
-    internal WebAssemblyAgentState<TValue> WebAssemblyState => Agent.WebAssemblyState ??= new(WebAssemblyRuntime!.CreateStore(new WebAssemblyHost(Agent.Host, CreateWasmSharedMemoryBytes)));
+    internal WebAssemblyAgentState<TValue> WebAssemblyState => Agent.WebAssemblyState ??= new(WebAssemblyRuntime!.CreateStore(new WebAssemblyHost(Agent.Host, GlobalScope.ScriptEngine, CreateWasmSharedMemoryBytes)));
 
     /// <summary>Defines the WebAssembly namespace in the global object ([Exposed=*]).</summary>
     private void DefineWebAssemblyGlobal()
@@ -351,18 +351,40 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
 
         GlobalScope.QueueGlobalTask(() =>
         {
-            TValue instance;
+            TValue? instance = null;
+            Exception? error = null;
             try
             {
-                instance = Run(() => GetWrapper(InstantiateWasmModule(moduleObject, imports)));
+                // No script is running: the call of a function starts an entry into JavaScript, whose limits (the timeout, the
+                // memory) apply to the start function and to the memories of the module
+                Run(() => Adapter.Call(Adapter.CreateFunction("", 0, (_, _) =>
+                {
+                    try
+                    {
+                        instance = GetWrapper(InstantiateWasmModule(moduleObject, imports));
+                    }
+                    catch (Exception ex) when (Adapter.TryGetThrownValue(ex, out TValue? _) || ex is WasmCompileException or WasmLinkException or WasmTrapException or WasmThrowException or WasmTypeMismatchException or WasmAllocationException)
+                    {
+                        error = ex;
+                    }
+
+                    return Adapter.Undefined;
+                }), Adapter.Undefined, []));
             }
-            catch (Exception ex) when (Adapter.TryGetThrownValue(ex, out TValue? _) || ex is WasmCompileException or WasmLinkException or WasmTrapException or WasmThrowException or WasmTypeMismatchException or WasmAllocationException)
+            catch (Exception ex) when (Adapter.IsTerminationException(ex))
             {
-                onError(ToJsError(ToWasmJsException(ex)));
+                // The promise is not settled: the page does not continue the script that exceeded its limits
+                Agent.Host.ReportException(GlobalScope, ex);
                 return;
             }
 
-            onSuccess(instance);
+            if (error is not null)
+            {
+                onError(ToJsError(ToWasmJsException(error)));
+                return;
+            }
+
+            onSuccess(instance!);
         });
     }
 

@@ -8,8 +8,13 @@ namespace Meziantou.Extensions.Logging;
 /// <summary>A <see cref="FileFormatter"/> that writes one human-readable line per log entry.</summary>
 public sealed class SimpleFileFormatter : FileFormatter
 {
-    // The characters of char.IsControl, and the backslash that starts the escape sequences
-    private static readonly SearchValues<char> EscapedCharacters = SearchValues.Create([.. Enumerable.Range(0, 0x20).Concat(Enumerable.Range(0x7F, 0x21)).Select(c => (char)c), '\\']);
+    // The characters of char.IsControl, the line and paragraph separators, which some viewers show as line breaks, the bidirectional embeddings,
+    // overrides and isolates, which change the order of the text that follows them, and the backslash that starts the escape sequences
+    private static readonly SearchValues<char> EscapedCharacters = SearchValues.Create(
+    [
+        .. Enumerable.Range(0, 0x20).Concat(Enumerable.Range(0x7F, 0x21)).Concat(Enumerable.Range(0x2028, 7)).Concat(Enumerable.Range(0x2066, 4)).Select(c => (char)c),
+        '\\',
+    ]);
 
     /// <summary>Gets a shared instance of the <see cref="SimpleFileFormatter"/> class.</summary>
     public static SimpleFileFormatter Instance { get; } = new();

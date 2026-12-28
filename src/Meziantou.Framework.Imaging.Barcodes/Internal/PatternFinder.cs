@@ -17,7 +17,6 @@ internal static class PatternFinder
         var modules = ratios.Sum();
         var centers = new List<PatternCenter>();
         var grid = new CenterGrid();
-        Span<int> counts = stackalloc int[5];
         var buffer = new int[image.RunBufferLength];
         for (var y = 0; y < image.Height; y++)
         {
@@ -32,11 +31,7 @@ internal static class PatternFinder
                 if ((i & 1) is 0 || i < 5)
                     continue;
 
-                for (var k = 0; k < 5; k++)
-                {
-                    counts[k] = runs[i - 4 + k];
-                }
-
+                var counts = runs.Slice(i - 4, 5);
                 if (!MatchesRatios(counts, ratios, modules))
                     continue;
 
@@ -66,8 +61,10 @@ internal static class PatternFinder
         if (total < modules)
             return false;
 
+        // The center is the widest run of the pattern, and the one that rejects the most runs
         var moduleSize = total / (double)modules;
-        for (var k = 0; k < 5; k++)
+        ReadOnlySpan<int> order = [2, 0, 1, 3, 4];
+        foreach (var k in order)
         {
             var expected = ratios[k] * moduleSize;
             if (Math.Abs(counts[k] - expected) > Math.Max(0.5, ratios[k] is 1 ? moduleSize * 0.6 : moduleSize * 1.5))

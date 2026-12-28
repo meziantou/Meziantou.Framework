@@ -1104,6 +1104,18 @@ public sealed class DnsMessageEncoderTests
         Assert.Throws<DnsProtocolException>(() => DnsMessageEncoder.DecodeQuery(message.ToArray()));
     }
 
+    [Theory]
+    [InlineData(new byte[] { })]
+    [InlineData(new byte[] { 3, (byte)'f', (byte)'o', (byte)'o' })]
+    public void Decode_NameWithoutItsRootLabel_ThrowsDnsProtocolException(byte[] recordData)
+    {
+        byte[] message = [0x12, 0x34, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x05, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, (byte)recordData.Length, .. recordData, 0x00];
+
+        // The byte after the record data would complete the name
+        var exception = Assert.Throws<DnsProtocolException>(() => DnsMessageEncoder.DecodeQuery(message));
+        Assert.Contains("while reading a domain name", exception.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Decode_TxtStringLongerThanRecordData_ThrowsDnsProtocolException()
     {

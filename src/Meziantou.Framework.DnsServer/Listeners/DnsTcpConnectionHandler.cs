@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Buffers.Binary;
 using System.IO.Pipelines;
+using System.Net.Sockets;
 using Meziantou.Framework.DnsServer.Handler;
 using Meziantou.Framework.DnsServer.Hosting;
 using Meziantou.Framework.DnsServer.Protocol.Wire;
@@ -42,59 +43,125 @@ internal sealed class DnsTcpConnectionHandler : ConnectionHandler
         // Disposed once every in-flight query has finished using it.
         using var state = new ConnectionState(connection, _options);
         var pending = new List<Task>();
+        CancellationTokenRegistration stopRegistration = default;
 
         try
         {
             while (true)
             {
-                var result = await input.ReadAsync(state.IdleToken).ConfigureAwait(false);
-                var buffer = result.Buffer;
+                // Cap how many queries one connection can have running at once. The wait only depends on the handlers:
+                // a client that does not read its responses is disconnected, which completes its queries.
+                await WaitForSlotAsync(input, state).ConfigureAwait(false);
 
-                while (TryReadDnsMessage(ref buffer, out var messageBytes))
+                byte[]? messageBytes = null;
+                try
                 {
-                    // Cap how many queries one connection can have running at once. The wait only depends on the handlers:
-                    // a client that does not read its responses is disconnected, which completes its queries. The token is
-                    // canceled as soon as a write times out: ConnectionClosed is only canceled some time after the connection
-                    // is aborted, and the queries already received would run in between.
-                    await state.Slots.WaitAsync(state.WriteTimeout.Token).ConfigureAwait(false);
-
-                    state.BeginQuery();
-                    pending.Add(HandleMessageAsync(messageBytes, protocol, state));
+                    messageBytes = await ReadDnsMessageAsync(input, state.IdleToken).ConfigureAwait(false);
+                }
+                finally
+                {
+                    if (messageBytes is null)
+                    {
+                        state.Slots.Release();
+                    }
                 }
 
-                input.AdvanceTo(buffer.Start, buffer.End);
+                if (messageBytes is null)
+                    break;
+
+                state.BeginQuery();
+                pending.Add(HandleMessageAsync(messageBytes, protocol, state));
 
                 // HandleMessageAsync never throws, so completed entries carry nothing worth observing.
                 pending.RemoveAll(task => task.IsCompleted);
+            }
 
-                if (result.IsCompleted)
-                    break;
+            // The client sends no other query, but it can still read the responses (RFC 1035 4.2.2): the queries in progress
+            // go on. Nothing tells when such a connection is aborted, so they stop with the server.
+            if (connection.Features.Get<IConnectionLifetimeNotificationFeature>() is { } lifetimeNotification)
+            {
+                stopRegistration = lifetimeNotification.ConnectionClosedRequested.UnsafeRegister(static state => ((ConnectionState)state!).SetConnectionLost(), state);
             }
         }
-        catch (OperationCanceledException) when (connection.ConnectionClosed.IsCancellationRequested)
+        catch (OperationCanceledException) when (state.Stopped.IsCancellationRequested)
         {
-            // Expected during shutdown
+            // The connection is lost, or the client does not read its responses: WriteResponseAsync logs it
         }
         catch (OperationCanceledException) when (state.IdleToken.IsCancellationRequested)
         {
             _logger.LogDebug("Closing an idle DNS connection from {RemoteEndPoint} after {IdleTimeout}", connection.RemoteEndPoint, _options.TcpIdleTimeout);
         }
-        catch (OperationCanceledException) when (state.WriteTimeout.IsCancellationRequested)
-        {
-            // The client does not read its responses: WriteResponseAsync logs it
-        }
         catch (Exception ex) when (ex is IOException or OperationCanceledException)
         {
-            // The client reset the connection. Any client can do it, so it must not fill the logs.
+            // The client reset the connection, or the server is stopping. Any client can do it, so it must not fill the logs.
             _logger.LogDebug(ex, "The TCP DNS connection from {RemoteEndPoint} was closed unexpectedly", connection.RemoteEndPoint);
+            state.SetConnectionLost();
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error handling TCP DNS connection from {RemoteEndPoint}", connection.RemoteEndPoint);
+            state.SetConnectionLost();
         }
 
         // Let the in-flight queries finish writing before the transport goes away.
         await Task.WhenAll(pending).ConfigureAwait(false);
+        await stopRegistration.DisposeAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>Waits until one more query can run.</summary>
+    /// <exception cref="OperationCanceledException">Nothing more can be written to the connection.</exception>
+    /// <exception cref="IOException">The connection is lost.</exception>
+    private static async ValueTask WaitForSlotAsync(PipeReader input, ConnectionState state)
+    {
+        if (state.Slots.Wait(0, state.Stopped))
+            return;
+
+        var connectionClosed = state.Connection.ConnectionClosed;
+        if (!connectionClosed.IsCancellationRequested)
+        {
+            using var waitSource = CancellationTokenSource.CreateLinkedTokenSource(state.Stopped, connectionClosed);
+            try
+            {
+                await state.Slots.WaitAsync(waitSource.Token).ConfigureAwait(false);
+                return;
+            }
+            catch (OperationCanceledException) when (connectionClosed.IsCancellationRequested && !state.Stopped.IsCancellationRequested)
+            {
+                // ConnectionClosed is also canceled when the client only closes its side of the connection. When the
+                // connection is lost, the read throws.
+                if (input.TryRead(out var result))
+                {
+                    input.AdvanceTo(result.Buffer.Start);
+                }
+
+                if (state.IsSocketDisconnected)
+                {
+                    state.SetConnectionLost();
+                }
+            }
+        }
+
+        await state.Slots.WaitAsync(state.Stopped).ConfigureAwait(false);
+    }
+
+    /// <summary>Reads the next message, or returns <see langword="null"/> when the client sends no other one.</summary>
+    private static async ValueTask<byte[]?> ReadDnsMessageAsync(PipeReader input, CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            var result = await input.ReadAsync(cancellationToken).ConfigureAwait(false);
+            var buffer = result.Buffer;
+            if (TryReadDnsMessage(ref buffer, out var messageBytes))
+            {
+                // The rest of the buffer is not examined, so the next read returns it at once
+                input.AdvanceTo(buffer.Start);
+                return messageBytes;
+            }
+
+            input.AdvanceTo(buffer.Start, buffer.End);
+            if (result.IsCompleted)
+                return null;
+        }
     }
 
     private static bool TryReadDnsMessage(ref ReadOnlySequence<byte> buffer, out byte[] messageBytes)
@@ -125,15 +192,15 @@ internal sealed class DnsTcpConnectionHandler : ConnectionHandler
         var connection = state.Connection;
         try
         {
-            var responseBytes = await _processor.ProcessAsync(messageBytes, protocol, connection.RemoteEndPoint!, DnsMessageEncoder.MaxMessageSize, connection.ConnectionClosed).ConfigureAwait(false);
+            var responseBytes = await _processor.ProcessAsync(messageBytes, protocol, connection.RemoteEndPoint!, DnsMessageEncoder.MaxMessageSize, state.Stopped).ConfigureAwait(false);
             if (responseBytes is null)
                 return;
 
             await WriteResponseAsync(responseBytes, state).ConfigureAwait(false);
         }
-        catch (OperationCanceledException) when (connection.ConnectionClosed.IsCancellationRequested)
+        catch (OperationCanceledException) when (state.Stopped.IsCancellationRequested)
         {
-            // Expected during shutdown
+            // Expected when the connection is lost, and during shutdown
         }
         catch (ObjectDisposedException)
         {
@@ -156,11 +223,11 @@ internal sealed class DnsTcpConnectionHandler : ConnectionHandler
         var output = connection.Transport.Output;
 
         // Responses may complete out of order (RFC 7766 6.2.1.1), so one writer at a time.
-        await state.WriteLock.WaitAsync(connection.ConnectionClosed).ConfigureAwait(false);
+        await state.WriteLock.WaitAsync(state.Stopped).ConfigureAwait(false);
         try
         {
             // The previous write reached the time limit: nothing can be written after a part of a response
-            if (state.WriteTimeout.IsCancellationRequested)
+            if (state.Stopped.IsCancellationRequested)
             {
                 connection.Abort();
                 return;
@@ -177,16 +244,23 @@ internal sealed class DnsTcpConnectionHandler : ConnectionHandler
                 remaining = remaining[part.Length..];
                 output.Write(part.Span);
 
-                state.WriteTimeout.CancelAfter(_options.TcpIdleTimeout);
-                var result = await output.FlushAsync(state.WriteTimeout.Token).ConfigureAwait(false);
-                state.WriteTimeout.CancelAfter(Timeout.InfiniteTimeSpan);
+                state.SetWriteTimeout(_options.TcpIdleTimeout);
+                var result = await output.FlushAsync(state.Stopped).ConfigureAwait(false);
+                state.SetWriteTimeout(Timeout.InfiniteTimeSpan);
 
-                // The transport stopped reading the responses: the connection is closed
-                if (remaining.IsEmpty || result.IsCompleted)
+                // The transport stopped reading the responses: the connection is lost. Over TLS, the result does not tell it.
+                // The queries already received must not run: there can be thousands of them.
+                if (result.IsCompleted || state.IsSocketDisconnected)
+                {
+                    state.SetConnectionLost();
+                    break;
+                }
+
+                if (remaining.IsEmpty)
                     break;
             }
         }
-        catch (OperationCanceledException) when (!connection.ConnectionClosed.IsCancellationRequested && state.WriteTimeout.IsCancellationRequested)
+        catch (OperationCanceledException) when (state.Stopped.IsCancellationRequested && !state.IsConnectionLost)
         {
             // A part of the response may have been sent, so the connection cannot be used anymore. Aborting it also
             // releases the queries that wait for the lock.
@@ -196,6 +270,10 @@ internal sealed class DnsTcpConnectionHandler : ConnectionHandler
         catch (Exception ex) when (ex is IOException or ConnectionAbortedException)
         {
             _logger.LogDebug(ex, "The TCP DNS connection from {RemoteEndPoint} was closed before the response was sent", connection.RemoteEndPoint);
+            state.SetConnectionLost();
+
+            // Over TLS, Kestrel would write the rest of the response again when it closes the connection, and log the failure as an error
+            await output.CompleteAsync(ex).ConfigureAwait(false);
         }
         finally
         {
@@ -209,33 +287,55 @@ internal sealed class DnsTcpConnectionHandler : ConnectionHandler
         private readonly Lock _lock = new();
         private readonly CancellationTokenSource _idleTimeoutSource;
         private readonly TimeSpan _idleTimeout;
+        private readonly CancellationTokenSource _stoppedSource = new();
+        private readonly Socket? _socket;
         private int _activeQueries;
+        private volatile bool _isConnectionLost;
 
         public ConnectionState(ConnectionContext connection, DnsServerOptions options)
         {
             Connection = connection;
             _idleTimeout = options.TcpIdleTimeout;
-            _idleTimeoutSource = CancellationTokenSource.CreateLinkedTokenSource(connection.ConnectionClosed);
-            _idleTimeoutSource.CancelAfter(_idleTimeout);
-            WriteTimeout = CancellationTokenSource.CreateLinkedTokenSource(connection.ConnectionClosed);
+            _idleTimeoutSource = new CancellationTokenSource(_idleTimeout);
+            _socket = connection.Features.Get<IConnectionSocketFeature>()?.Socket;
             WriteLock = new SemaphoreSlim(1, 1);
             Slots = new SemaphoreSlim(options.MaxConcurrentQueriesPerConnection);
         }
 
         public ConnectionContext Connection { get; }
 
-        /// <summary>Canceled when the connection is closed, or when it is idle for too long.</summary>
+        /// <summary>Canceled when the connection is idle for too long.</summary>
         public CancellationToken IdleToken => _idleTimeoutSource.Token;
 
         /// <summary>
-        /// Limits the time of a write. Only the owner of <see cref="WriteLock"/> changes the limit. Once it is canceled, nothing
-        /// more can be written.
+        /// Canceled as soon as nothing more can be written: the connection is lost, or a write reached its time limit.
+        /// <c>ConnectionContext.ConnectionClosed</c> cannot replace it. It is only canceled some time after the connection
+        /// is lost, and the queries already received would run in between. It is also canceled when the client closes its side of
+        /// the connection after its last query, while it still reads the responses.
         /// </summary>
-        public CancellationTokenSource WriteTimeout { get; }
+        public CancellationToken Stopped => _stoppedSource.Token;
+
+        /// <summary>Gets whether <see cref="Stopped"/> was canceled by <see cref="SetConnectionLost"/>, and not by the time limit of a write.</summary>
+        public bool IsConnectionLost => _isConnectionLost;
+
+        /// <summary>Gets whether the last operation of the socket failed. It is <see langword="false"/> when the transport has no socket.</summary>
+        public bool IsSocketDisconnected => _socket is { Connected: false };
 
         public SemaphoreSlim WriteLock { get; }
 
         public SemaphoreSlim Slots { get; }
+
+        /// <summary>Limits the time of a write. Only the owner of <see cref="WriteLock"/> changes the limit.</summary>
+        public void SetWriteTimeout(TimeSpan timeout) => _stoppedSource.CancelAfter(timeout);
+
+        public void SetConnectionLost()
+        {
+            _isConnectionLost = true;
+
+            // The token is canceled when the method returns; the callbacks of the handlers run on the thread pool, and their
+            // exceptions do not matter here.
+            _ = _stoppedSource.CancelAsync();
+        }
 
         /// <summary>Stops the idle clock: a connection is not idle while the client waits for a response (RFC 7766 3).</summary>
         public void BeginQuery()
@@ -267,7 +367,7 @@ internal sealed class DnsTcpConnectionHandler : ConnectionHandler
         public void Dispose()
         {
             _idleTimeoutSource.Dispose();
-            WriteTimeout.Dispose();
+            _stoppedSource.Dispose();
             WriteLock.Dispose();
             Slots.Dispose();
         }

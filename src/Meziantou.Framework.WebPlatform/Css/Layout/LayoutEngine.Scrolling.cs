@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Meziantou.Framework.WebPlatform.Css.Cascade;
 using Meziantou.Framework.WebPlatform.Dom;
 
 namespace Meziantou.Framework.WebPlatform.Css.Layout;
@@ -116,6 +117,22 @@ internal sealed partial class LayoutEngine
             QueueScrollEvent(state);
             QueueScrollEndEvent(state);
         }
+    }
+
+    /// <summary>
+    /// Whether the document is in a container that is not being rendered (e.g. an iframe whose ancestor is
+    /// <c>display: none</c>), or nested in the document of one: it has no boxes, and the scroll position of its viewport is kept
+    /// until the container is rendered again, as in the browsers (WPT iframe-display-none-preserves-content-scroll-offset.tentative.html).
+    /// </summary>
+    public bool IsInNonRenderedContainer()
+    {
+        for (var container = _document.BrowsingContext?.Container; container is not null; container = container.NodeDocument.BrowsingContext?.Container)
+        {
+            if (!ComputedStyleDeclarations.IsBeingRendered(container))
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary>

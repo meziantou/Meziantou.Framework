@@ -542,4 +542,19 @@ public sealed class CustomizableSelectTests : IDisposable
         Assert.Equal("four", select.Value);
         Assert.Equal(1u, select.SelectedOptions.Length);
     }
+
+    [Fact]
+    public void SelectedContent_InsertingAnother_UpdatesAllOfThem()
+    {
+        var document = Load("<select><button><selectedcontent></selectedcontent></button><option>one</option></select>");
+        var select = Select(document);
+        var first = select.QuerySelector("selectedcontent")!;
+        Assert.Equal("one", first.InnerHtml);
+
+        first.TextContent = "changed";
+        var second = document.CreateElement("selectedcontent");
+        first.After(second);
+        Assert.Equal("one", first.InnerHtml);
+        Assert.Equal("one", second.InnerHtml);
+    }
 }

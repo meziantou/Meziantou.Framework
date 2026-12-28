@@ -1011,6 +1011,9 @@ public partial class HtmlSelectedContentElement
     /// <summary>https://html.spec.whatwg.org/multipage/form-elements.html#selectedcontent-disabled</summary>
     internal bool Disabled { get; private set; }
 
+    /// <summary>The most selectedcontent elements of a select that are all updated when another one is inserted.</summary>
+    private const int MaxUpdatedSelectedContents = 100;
+
     // The select returned by the last disabledness recalculation
     private HtmlSelectElement? _nearestSelectAncestor;
 
@@ -1093,7 +1096,16 @@ public partial class HtmlSelectedContentElement
             return;
         }
 
-        Update(select);
+        // Every selectedcontent element of the select is updated, not only the inserted one: the parser clears the contents
+        // that it inserted in the previous ones (WPT selectedcontent-clone-timing.html). Inserting many elements must not take a
+        // quadratic time: the previous ones are not updated above a number that no page needs.
+        if (select.SelectedContentCount > MaxUpdatedSelectedContents)
+        {
+            Update(select);
+            return;
+        }
+
+        select.UpdateDescendantSelectedContentElements();
     }
 
     /// <summary>The removing steps: removing an ancestor select may enable the element (WPT selectedcontent-nested-select.html).</summary>

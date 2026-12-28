@@ -898,14 +898,16 @@ internal sealed partial class InlineLayoutAlgorithm
         }
 
         // As in the browsers, a button without baseline (it has no in-flow line box, or it has layout containment) gets one
-        // synthesized from its content box instead of its margin box (WPT css/css-contain/contain-layout-button-001.tentative.html)
-        if (baseline is null && boxBlockStart == lineOver && !_block.Style.Layout.HasCentralDominantBaseline && box is { PseudoElement: null, Element: { } buttonElement } && buttonElement.IsHtml(TagId.Button))
+        // synthesized from its content box instead of its margin box (WPT css/css-contain/contain-layout-button-001.tentative.html),
+        // but its central and math baselines are halfway between its margin edges
+        // (https://drafts.csswg.org/css-inline-3/#baseline-synthesis-box, https://github.com/w3c/csswg-drafts/issues/15105)
+        var alignment = GetAlignmentBaseline(style, parentMetrics);
+        if (baseline is null && alignment is not (AlignmentBaseline.Central or AlignmentBaseline.Mathematical) && boxBlockStart == lineOver && !_block.Style.Layout.HasCentralDominantBaseline && box is { PseudoElement: null, Element: { } buttonElement } && buttonElement.IsHtml(TagId.Button))
         {
             baseline = size.Block - fragment.Border.Get(WritingDirection.Opposite(lineOver)) - fragment.Padding.Get(WritingDirection.Opposite(lineOver));
         }
 
         // The distance of the alignment baseline from the line-over margin edge
-        var alignment = GetAlignmentBaseline(style, parentMetrics);
         node.Metrics = GetMetrics(style);
         double ascent;
         if (baseline is { } value)

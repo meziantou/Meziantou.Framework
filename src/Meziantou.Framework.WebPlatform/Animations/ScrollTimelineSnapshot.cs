@@ -76,8 +76,12 @@ internal sealed record ScrollTimelineSnapshot
         // The subject's start edge coincides with the start edge of the visibility range, its end edge with the end edge
         var subjectStartAtViewStart = EdgeOffsets?.StartAtViewStart ?? SubjectStart - ViewStart;
         var subjectEndAtViewEnd = EdgeOffsets?.EndAtViewEnd ?? SubjectStart + SubjectSize - ViewEnd;
-        var containStart = Math.Min(subjectStartAtViewStart, subjectEndAtViewEnd);
-        var containEnd = Math.Max(subjectStartAtViewStart, subjectEndAtViewEnd);
+
+        // The contain range starts at the earliest position at which an edge coincides and ends at the latest one, while the
+        // crossing ranges end at the earliest one (entry) and start at the latest one (exit): they differ
+        // when the subject sticks there
+        var containStart = Math.Min(EdgeOffsets?.FirstStartAtViewStart ?? subjectStartAtViewStart, subjectEndAtViewEnd);
+        var containEnd = Math.Max(subjectStartAtViewStart, EdgeOffsets?.LastEndAtViewEnd ?? subjectEndAtViewEnd);
         return name switch
         {
             TimelineRangeName.Contain => (containStart, containEnd),
@@ -121,7 +125,9 @@ internal sealed record ScrollTimelineSnapshot
 /// edges of its visibility range (the subject moves with the scroll position when it is sticky positioned).
 /// </summary>
 /// <param name="StartAtViewEnd">The start edge of the subject reaches the end edge of the range: the start of the cover range.</param>
-/// <param name="EndAtViewEnd">The end edge of the subject reaches the end edge of the range.</param>
-/// <param name="StartAtViewStart">The start edge of the subject reaches the start edge of the range.</param>
+/// <param name="EndAtViewEnd">The end edge of the subject reaches the end edge of the range (the first offset, when the subject sticks there).</param>
+/// <param name="LastEndAtViewEnd">The last offset at which the end edge of the subject is at the end edge of the range.</param>
+/// <param name="FirstStartAtViewStart">The first offset at which the start edge of the subject is at the start edge of the range.</param>
+/// <param name="StartAtViewStart">The start edge of the subject leaves the start edge of the range (the last offset, when the subject sticks there).</param>
 /// <param name="EndAtViewStart">The end edge of the subject reaches the start edge of the range: the end of the cover range.</param>
-internal sealed record ViewTimelineEdgeOffsets(double StartAtViewEnd, double EndAtViewEnd, double StartAtViewStart, double EndAtViewStart);
+internal sealed record ViewTimelineEdgeOffsets(double StartAtViewEnd, double EndAtViewEnd, double LastEndAtViewEnd, double FirstStartAtViewStart, double StartAtViewStart, double EndAtViewStart);

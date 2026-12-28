@@ -9,17 +9,17 @@ description: "The results of the web-platform-tests of scroll-animations, and wh
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 1,097 | 1,114 | 0 | 98% |
+| [Stable](#stable-tests) | 1,100 | 1,114 | 0 | 99% |
 | [Tentative](#tentative-tests) | 1,012 | 1,157 | 0 | 87% |
 | [Reftests](#reftests) | 34 | 39 | 0 | 87% |
 | [Crash tests](#crash-tests) | 23 | 23 | 0 | 100% |
-| **All** | **2,166** | **2,333** | **0** | **93%** |
+| **All** | **2,169** | **2,333** | **0** | **93%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 3 (0 passed by two browsers or more)
+- **BUG**: 2 (0 passed by two browsers or more)
 - **TEST BUG**: 2 (1 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 49 (1 passed by two browsers or more)
 - **OUT OF SCOPE**: 1 (0 passed by two browsers or more)
@@ -154,7 +154,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`view-timelines/get-keyframes-with-timeline-offset.html`](https://wpt.fyi/results/scroll-animations/view-timelines/get-keyframes-with-timeline-offset.html) | Pass | 6 / 6 | CFS |  |  |
 | [`view-timelines/inline-subject.html`](https://wpt.fyi/results/scroll-animations/view-timelines/inline-subject.html) | Pass | 1 / 1 | CFS |  |  |
 | [`view-timelines/intermediate-transform.html`](https://wpt.fyi/results/scroll-animations/view-timelines/intermediate-transform.html) | Pass | 1 / 1 | CFS |  |  |
-| [`view-timelines/sticky/view-timeline-sticky-contain-stuck-interval.html`](https://wpt.fyi/results/scroll-animations/view-timelines/sticky/view-timeline-sticky-contain-stuck-interval.html) | Fail | 3 / 6 |  | BUG | the ranges of a view timeline whose `contain` boundaries are inside of the intervals where the sticky subject is stuck: the offsets of the `contain`, `entry` and `exit` ranges are not the expected ones |
+| [`view-timelines/sticky/view-timeline-sticky-contain-stuck-interval.html`](https://wpt.fyi/results/scroll-animations/view-timelines/sticky/view-timeline-sticky-contain-stuck-interval.html) | Pass | 6 / 6 |  |  |  |
 | [`view-timelines/sticky/view-timeline-sticky-containing-block-clamp.html`](https://wpt.fyi/results/scroll-animations/view-timelines/sticky/view-timeline-sticky-containing-block-clamp.html) | Pass | 1 / 1 | CFS |  |  |
 | [`view-timelines/sticky/view-timeline-sticky-inset.html`](https://wpt.fyi/results/scroll-animations/view-timelines/sticky/view-timeline-sticky-inset.html) | Pass | 12 / 12 |  |  |  |
 | [`view-timelines/sticky/view-timeline-sticky-offscreen-1.html`](https://wpt.fyi/results/scroll-animations/view-timelines/sticky/view-timeline-sticky-offscreen-1.html) | Pass | 1 / 1 | CFS |  |  |

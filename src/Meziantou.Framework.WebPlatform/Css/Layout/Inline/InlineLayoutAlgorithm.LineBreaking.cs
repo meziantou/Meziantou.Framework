@@ -525,11 +525,25 @@ internal sealed partial class InlineLayoutAlgorithm
             if (opportunity == LineBreakOpportunity.None)
                 return false;
 
-            var isHyphen = opportunity is LineBreakOpportunity.Hyphen or LineBreakOpportunity.AutoHyphen;
+            var allowsEmergency = opportunity == LineBreakOpportunity.AutoHyphenOrEmergency && !displaces && !_ignoresEmergencyBreaks;
+            var isHyphen = opportunity is LineBreakOpportunity.Hyphen or LineBreakOpportunity.AutoHyphen or LineBreakOpportunity.AutoHyphenOrEmergency;
             if (isHyphen && (!_lineAllowsHyphens
                 || (opportunity == LineBreakOpportunity.Hyphen ? !IsHyphenationAllowed(position, GetOpportunityStyle(index)) : mode != IntrinsicSizeMode.MinContent && !IsAutomaticHyphenationAllowed(position, start.Position))))
             {
-                return false;
+                if (!allowsEmergency)
+                    return false;
+
+                // The word is not hyphenated there, but it may be broken without a hyphen
+                opportunity = LineBreakOpportunity.Emergency;
+                isHyphen = false;
+            }
+
+            // overflow-wrap: anywhere: the min-content size does not include the hyphen (as for the other characters of the word)
+            if (isHyphen && allowsEmergency && mode == IntrinsicSizeMode.MinContent
+                && (GetLineBreakOptions(GetOpportunityStyle(index)).OverflowWrap == OverflowWrapMode.Anywhere || GetBreakOptionsBefore(position).OverflowWrap == OverflowWrapMode.Anywhere))
+            {
+                opportunity = LineBreakOpportunity.Emergency;
+                isHyphen = false;
             }
 
             var breakItem = pendingItem >= 0 ? pendingItem : index;
@@ -547,6 +561,20 @@ internal sealed partial class InlineLayoutAlgorithm
 
             // The hyphen has the style of the text before it: the current item when the opportunity is inside it
             var hyphenItem = Items[index].Kind == InlineItemKind.Text && position > Items[index].Start ? index : lastTextItem;
+            var emergencyEnd = default(BreakCandidate);
+            if (isHyphen && allowsEmergency && mode != IntrinsicSizeMode.MinContent)
+            {
+                // https://drafts.csswg.org/css-text-4/#overflow-wrap-property: the break without hyphen, taken when no hyphenation
+                // opportunity fits (its edges are the ones of a line that is not hyphenated)
+                var emergencyEdge = GetLineEndSpacing(lastContent, lastContentItem, position, isHyphenated: false, isLastLine: false);
+                var emergencyWidth = breakWidth - lineEdge.Unconditional + emergencyEdge.Unconditional;
+                emergencyEnd = new BreakCandidate { Item = breakItem, Position = position, Width = emergencyWidth, Exists = true };
+                if (emergencyWidth + emergencyEdge.Conditional <= availableSize)
+                {
+                    emergency = emergencyEnd;
+                }
+            }
+
             if (isHyphen && hyphenItem >= 0)
             {
                 breakWidth += MeasureHyphenationBreak(hyphenItem, position, isFirstLine);
@@ -609,7 +637,7 @@ internal sealed partial class InlineLayoutAlgorithm
             }
 
             // The content does not fit: break at the last opportunity that fits, or here
-            end = best.Exists || HasAvoided() || phrase.Exists || emergency.Exists || DisplacesAll(fitWidth) ? ToFallbackEnd() : ToLineEnd(candidate);
+            end = best.Exists || HasAvoided() || phrase.Exists || emergency.Exists || DisplacesAll(fitWidth) ? ToFallbackEnd() : ToLineEnd(emergencyEnd.Exists ? emergencyEnd : candidate);
             return true;
         }
 

@@ -459,7 +459,10 @@ internal sealed partial class HtmlTreeBuilder
                     return;
             }
 
-            if (!ContentPatching.Prepare(scope, template, _contentPatchingMarkers ??= new(), removeContent: false))
+            // A template that is a customized built-in element (its is attribute names a definition of its registry) does not
+            // patch the content (WPT template-for-namespace-customized-builtin.html)
+            var isCustomizedBuiltIn = template.IsValue is { } isValue && CustomElementRegistry.LookUpDefinition(template.CustomElementRegistry, Namespaces.Html, "template", isValue) is not null;
+            if (isCustomizedBuiltIn || !ContentPatching.Prepare(scope, template, _contentPatchingMarkers ??= new(), removeContent: false))
             {
                 PopCurrentNode();
                 ActiveTemplate.Current = (new ActiveTemplate(template), "abort");

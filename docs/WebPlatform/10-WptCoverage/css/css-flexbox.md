@@ -11,15 +11,14 @@ description: "The results of the web-platform-tests of css/css-flexbox, and why 
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 4,822 | 4,823 | 0 | 99.9% |
 | [Tentative](#tentative-tests) | 123 | 123 | 0 | 100% |
-| [Reftests](#reftests) | 1,026 | 1,031 | 0 | 99.5% |
+| [Reftests](#reftests) | 1,027 | 1,031 | 0 | 99.6% |
 | [Crash tests](#crash-tests) | 29 | 29 | 0 | 100% |
-| **All** | **6,000** | **6,006** | **0** | **99.9%** |
+| **All** | **6,001** | **6,006** | **0** | **99.9%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 1 (0 passed by two browsers or more)
 - **TEST BUG**: 5 (0 passed by two browsers or more)
 
 ## Stable tests
@@ -582,7 +581,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`baseline-synthesis-002.html`](https://wpt.fyi/results/css/css-flexbox/baseline-synthesis-002.html) | Pass | 1 / 1 | CFS |  |  |
 | [`baseline-synthesis-003.html`](https://wpt.fyi/results/css/css-flexbox/baseline-synthesis-003.html) | Pass | 1 / 1 | CFS |  |  |
 | [`baseline-synthesis-004.html`](https://wpt.fyi/results/css/css-flexbox/baseline-synthesis-004.html) | Pass | 1 / 1 | CFS |  |  |
-| [`baseline-synthesis-sideways-lr-line-under.html`](https://wpt.fyi/results/css/css-flexbox/baseline-synthesis-sideways-lr-line-under.html) | Fail | 0 / 1 |  | BUG | the baseline synthesized for a `writing-mode: sideways-lr` flex item is on the wrong side of the item: its line-under edge is its block-end edge |
+| [`baseline-synthesis-sideways-lr-line-under.html`](https://wpt.fyi/results/css/css-flexbox/baseline-synthesis-sideways-lr-line-under.html) | Pass | 1 / 1 |  |  |  |
 | [`baseline-synthesis-vert-lr-line-under.html`](https://wpt.fyi/results/css/css-flexbox/baseline-synthesis-vert-lr-line-under.html) | Pass | 1 / 1 | CFS |  |  |
 | [`break-nested-float-in-flex-item-001-print.html`](https://wpt.fyi/results/css/css-flexbox/break-nested-float-in-flex-item-001-print.html) | Pass | 1 / 1 | CFS? |  |  |
 | [`break-nested-float-in-flex-item-002-print.html`](https://wpt.fyi/results/css/css-flexbox/break-nested-float-in-flex-item-002-print.html) | Pass | 1 / 1 | CFS? |  |  |

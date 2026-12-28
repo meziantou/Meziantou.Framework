@@ -1103,10 +1103,11 @@ internal sealed partial class HtmlTreeBuilder
         }
 
 
-        // Custom element constructors run synchronously, except for the fragment parsing algorithm (but when streaming)
+        // Custom element constructors run synchronously, except for the fragment parsing algorithm: the elements are upgraded by
+        // the custom element reactions
         var isCustomElement = registry is { HasAnyDefinition: true } && CustomElementRegistry.LookUpDefinition(registry, @namespace, token.Name, isValue) is not null;
         _hasCustomElements |= isCustomElement;
-        var willExecuteScript = (ContextElement is null || IsStreaming) && isCustomElement;
+        var willExecuteScript = ContextElement is null && isCustomElement;
         var scope = default(CEReactionsScope);
         // The parser's Document differs from the document of the element when the intended parent was moved to another document
         var otherParserDocument = ReferenceEquals(_document, document) ? null : _document;

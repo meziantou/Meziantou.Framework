@@ -55,10 +55,15 @@ writer.Close();
   `Abort()` stops the parser: the rest of the input is not parsed, the `script` elements that have not run yet never
   run, and an abort requested by a script or a reaction that the parser runs takes effect after the current token (the
   DOM is not changed any more).
-- The elements are created in the node document of the target, and the custom element constructors run synchronously,
-  as for the document parser. The sanitizer is applied while parsing, with a copy of the
-  configuration taken when the method is called; the elements that it removes are created in an inert document, so
-  neither they nor their descendants have side effects (e.g. an image fetch).
+- When the document of the target is destroyed (e.g. its `iframe` is removed or navigated), the parser is aborted and the
+  stream is errored with an `InvalidStateError`, even when the target was adopted by another document after the stream
+  started. The streaming methods throw an `InvalidStateError` on a node of a destroyed document.
+- The elements are created in the node document of the target. The custom element constructors do not run when the
+  parser creates the elements, contrary to the document parser: they run with the custom element reactions, once the
+  element is inserted. A `<template>` that is a customized built-in element (`is`) does not patch the content. The
+  sanitizer is applied while parsing, with a copy of the configuration taken when the method is called; the elements
+  that it removes are created in an inert document, so neither they nor their descendants have side effects (e.g. an
+  image fetch).
 - The scripts run only with `RunScripts`: the streamed scripts (HTML or SVG) are parser-inserted scripts, as the scripts
   of the document parser. An inline script runs when its end tag is parsed; an external classic script without `async`
   or `defer` pauses the parser until it is fetched, then runs from a task (`Write()` does not wait for it: the chunks

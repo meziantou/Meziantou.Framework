@@ -10,16 +10,16 @@ description: "The results of the web-platform-tests of dom, and why the tests th
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 66,069 | 66,306 | 0 | 99.6% |
-| [Tentative](#tentative-tests) | 574 | 785 | 0 | 73% |
+| [Tentative](#tentative-tests) | 579 | 785 | 0 | 74% |
 | [Reftests](#reftests) | 5 | 5 | 0 | 100% |
 | [Crash tests](#crash-tests) | 50 | 51 | 0 | 98% |
-| **All** | **66,698** | **67,147** | **0** | **99%** |
+| **All** | **66,703** | **67,147** | **0** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 5 (0 passed by two browsers or more)
+- **BUG**: 4 (0 passed by two browsers or more)
 - **TEST BUG**: 9 (0 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 20 (0 passed by two browsers or more)
 - **OUT OF SCOPE**: 1 (0 passed by two browsers or more)
@@ -758,7 +758,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`events/Event-dispatch-click.tentative.html`](https://wpt.fyi/results/dom/events/Event-dispatch-click.tentative.html) | Pass | 6 / 6 | F |  |  |
 | [`events/scrolling/scrollend-event-fired-after-sequence-of-scrolls.tentative.html`](https://wpt.fyi/results/dom/events/scrolling/scrollend-event-fired-after-sequence-of-scrolls.tentative.html) | Pass | 2 / 2 | CS |  |  |
 | [`events/scrolling/scrollend-event-not-fired-after-removing-scroller.tentative.html`](https://wpt.fyi/results/dom/events/scrolling/scrollend-event-not-fired-after-removing-scroller.tentative.html) | Pass | 3 / 3 | CF |  |  |
-| [`nodes/moveBefore/moveBefore-into-disconnecting-subtree-iframe.tentative.html`](https://wpt.fyi/results/dom/nodes/moveBefore/moveBefore-into-disconnecting-subtree-iframe.tentative.html) | Error | 0 / 5 |  | BUG | `moveBefore()` during the removal of the subtree that contains the new parent (from an event handler of an iframe that is destroyed) throws a `HierarchyRequestError`: the new parent is already disconnected |
+| [`nodes/moveBefore/moveBefore-into-disconnecting-subtree-iframe.tentative.html`](https://wpt.fyi/results/dom/nodes/moveBefore/moveBefore-into-disconnecting-subtree-iframe.tentative.html) | Pass | 5 / 5 |  |  |  |
 | [`observable/tentative/crashtests/observable-gc.any.js`](https://wpt.fyi/results/dom/observable/tentative/crashtests/observable-gc.any.js) | Pass | 16 / 16 | C |  |  |
 | [`observable/tentative/crashtests/observable-takeUntil-toArray.any.js`](https://wpt.fyi/results/dom/observable/tentative/crashtests/observable-takeUntil-toArray.any.js) | Pass | 2 / 2 | C |  |  |
 | [`observable/tentative/idlharness.html`](https://wpt.fyi/results/dom/observable/tentative/idlharness.html) | Pass | 36 / 36 | C |  |  |

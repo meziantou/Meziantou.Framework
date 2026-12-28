@@ -695,6 +695,15 @@ public sealed class HardeningTests
         Assert.Equal(0, select.SelectedIndex);
     }
 
+    [Fact(DisableParallelization = true)]
+    public void Html_ManySelectedContents_AreParsedInLinearTime()
+    {
+        const int Count = 50_000;
+        var html = "<select><option>a</option><button>" + string.Concat(Enumerable.Repeat("<selectedcontent></selectedcontent>", Count)) + "</button></select>";
+        var document = CpuTimeBudget.Run("Parsing many selectedcontent elements", TimeSpan.FromSeconds(10), () => HtmlDocumentParser.ParseDocument(html));
+        Assert.Equal((uint)Count, document.GetElementsByTagName("selectedcontent").Length);
+    }
+
     // The clone of the option into the selectedcontent contains a selected option, which is an option of the select
     private const string SelectedContentCloningASelectedOption = "<select><button><selectedcontent></selectedcontent></button><option>X<span><option selected>Y</option></span></option></select>";
 

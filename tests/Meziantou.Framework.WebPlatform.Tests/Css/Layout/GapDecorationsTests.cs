@@ -312,4 +312,18 @@ public sealed class GapDecorationsTests : IDisposable
         var columns = GetDecorations(document)[0].Where(rect => rect.Width == 6).ToList();
         Assert.Equal([Rect(107, 0, 6, 100 + extension), Rect(107, 120 - extension, 6, 100 + extension)], columns);
     }
+
+    [Fact]
+    public void Flex_TheRowRuleBreaksAtTheColumnGapsInTheOrderOfTheirPositions()
+    {
+        // The negative margin moves the third item before the first one: the second column gap (40px to 60px) is before the
+        // first one (180px to 200px)
+        var document = Parse("""
+            <style>#c > div { flex: none; width: 60px; height: 50px }</style>
+            <div id=c style='display: flex; flex-wrap: wrap; gap: 20px; width: 260px; row-rule: 6px solid; row-rule-break: intersection; row-rule-inset-junction: 50%'>
+              <div style='margin-left: 120px'></div><div style='margin-right: -220px'></div><div></div><div style='width: 260px'></div>
+            </div>
+            """);
+        Assert.Equal([Rect(0, 57, 30, 6), Rect(70, 57, 100, 6), Rect(210, 57, 50, 6)], GetDecorations(document).SelectMany(rects => rects));
+    }
 }

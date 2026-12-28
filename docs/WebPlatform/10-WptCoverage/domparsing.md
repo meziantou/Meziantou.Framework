@@ -9,18 +9,18 @@ description: "The results of the web-platform-tests of domparsing, and why the t
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 3,789 | 3,813 | 0 | 99% |
+| [Stable](#stable-tests) | 3,801 | 3,813 | 0 | 99.6% |
 | [Tentative](#tentative-tests) | 58 | 102 | 0 | 57% |
 | Reftests | 0 | 0 | 0 | – |
 | [Crash tests](#crash-tests) | 3 | 3 | 0 | 100% |
-| **All** | **3,850** | **3,918** | **0** | **98%** |
+| **All** | **3,862** | **3,918** | **0** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 2 (0 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 5 (0 passed by two browsers or more)
+- **TEST BUG**: 4 (0 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 2 (0 passed by two browsers or more)
 
 ## Stable tests
 
@@ -86,13 +86,13 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`stream-html-abort-unblocks-rendering.html`](https://wpt.fyi/results/domparsing/stream-html-abort-unblocks-rendering.html) | Pass | 1 / 1 | C |  |  |
 | [`stream-html-custom-element-sanitizer.html`](https://wpt.fyi/results/domparsing/stream-html-custom-element-sanitizer.html) | Pass | 122 / 122 | C |  |  |
 | [`stream-html-custom-element.html`](https://wpt.fyi/results/domparsing/stream-html-custom-element.html) | Pass | 59 / 59 | C |  |  |
-| [`stream-html-defer-async-script.html`](https://wpt.fyi/results/domparsing/stream-html-defer-async-script.html) | Fail | 15 / 16 | C | NOT IMPLEMENTED | the steps that destroy a document do not stop its active streaming HTML parsers (https://html.spec.whatwg.org/multipage/document-lifecycle.html#destroy-a-document): the stream of an iframe that is removed or navigated is not errored with an `InvalidStateError` |
+| [`stream-html-defer-async-script.html`](https://wpt.fyi/results/domparsing/stream-html-defer-async-script.html) | Fail | 15 / 16 | C | TEST BUG | 1 subtest: the test expects `writer.close()` on an errored stream to reject with the error of the stream; WritableStreamClose rejects with a `TypeError` (https://streams.spec.whatwg.org/#writable-stream-close), as `streams/writable-streams/close.any.js` expects |
 | [`stream-html-disconnected-target-scripts.html`](https://wpt.fyi/results/domparsing/stream-html-disconnected-target-scripts.html) | Pass | 4 / 4 | C |  |  |
 | [`stream-html-element.html`](https://wpt.fyi/results/domparsing/stream-html-element.html) | Pass | 28 / 28 | C |  |  |
 | [`stream-html-live-document.html`](https://wpt.fyi/results/domparsing/stream-html-live-document.html) | Pass | 9 / 9 | C |  |  |
-| [`stream-html-parser-blocking-script.html`](https://wpt.fyi/results/domparsing/stream-html-parser-blocking-script.html) | Fail | 29 / 40 | C | NOT IMPLEMENTED | the steps that destroy a document do not stop its active streaming HTML parsers (https://html.spec.whatwg.org/multipage/document-lifecycle.html#destroy-a-document): the stream of an iframe that is removed or navigated is not errored with an `InvalidStateError`, and the streaming methods do not throw on an element of a destroyed document |
+| [`stream-html-parser-blocking-script.html`](https://wpt.fyi/results/domparsing/stream-html-parser-blocking-script.html) | Fail | 35 / 40 | C | TEST BUG | 5 subtests: the test expects `writer.close()` on an errored stream to reject with the error of the stream; WritableStreamClose rejects with a `TypeError` (https://streams.spec.whatwg.org/#writable-stream-close), as `streams/writable-streams/close.any.js` expects |
 | [`stream-html-pending-text.html`](https://wpt.fyi/results/domparsing/stream-html-pending-text.html) | Fail | 25 / 26 | none | NOT IMPLEMENTED | 22 of 26 subtests: the coalescing of the parser's text insertions (whatwg/html#13199): the streaming parser appends a chunk of text to the existing Text node without DOM's "replace data", so no `characterData` MutationRecord is queued |
-| [`stream-html-reentrancy-customized-builtin.html`](https://wpt.fyi/results/domparsing/stream-html-reentrancy-customized-builtin.html) | Fail | 10 / 16 |  | NOT IMPLEMENTED | the upgrade of a customized built-in `template` element by the backup element queue (at a microtask checkpoint) when it is streamed: the streaming parser runs the custom element constructors synchronously when it creates the elements, so the constructor runs before the declarative shadow root is attached or before the content of `<template for>` is patched (the proposal creates the elements of a fragment parser without running their constructor, whatwg/html#12758) |
+| [`stream-html-reentrancy-customized-builtin.html`](https://wpt.fyi/results/domparsing/stream-html-reentrancy-customized-builtin.html) | Pass | 16 / 16 |  |  |  |
 | [`stream-html-reentrancy.html`](https://wpt.fyi/results/domparsing/stream-html-reentrancy.html) | Pass | 24 / 24 | none |  |  |
 | [`stream-html-run-scripts-option.html`](https://wpt.fyi/results/domparsing/stream-html-run-scripts-option.html) | Pass | 30 / 30 | C |  |  |
 | [`stream-html-sanitizer-safe.html`](https://wpt.fyi/results/domparsing/stream-html-sanitizer-safe.html) | Pass | 30 / 30 | C |  |  |

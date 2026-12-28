@@ -348,10 +348,7 @@
     "total": 1
   },
   "svg/animations/backwards-seek-resets-dynamic-begin-times.html": {
-    "total": 1,
-    "failures": {
-      "Backwards timeline seeks reset dynamic begin instance times": "FAIL"
-    }
+    "total": 1
   },
   "svg/animations/begin-attribute-mutation.html": {
     "total": 1

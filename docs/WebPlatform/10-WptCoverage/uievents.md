@@ -9,17 +9,16 @@ description: "The results of the web-platform-tests of uievents, and why the tes
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 456 | 457 | 0 | 99.7% |
+| [Stable](#stable-tests) | 457 | 457 | 0 | 100% |
 | [Tentative](#tentative-tests) | 34 | 48 | 0 | 71% |
 | Reftests | 0 | 0 | 0 | – |
 | [Crash tests](#crash-tests) | 1 | 1 | 0 | 100% |
-| **All** | **491** | **506** | **0** | **97%** |
+| **All** | **492** | **506** | **0** | **97%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 1 (0 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 3 (0 passed by two browsers or more)
 
 ## Stable tests
@@ -36,7 +35,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`constructors/event-getmodifierstate.html`](https://wpt.fyi/results/uievents/constructors/event-getmodifierstate.html) | Pass | 16 / 16 | CFS |  |  |
 | [`constructors/inputevent-constructor.html`](https://wpt.fyi/results/uievents/constructors/inputevent-constructor.html) | Pass | 7 / 7 | CFS |  |  |
 | [`focusevents/blur-relatedTarget.html`](https://wpt.fyi/results/uievents/focusevents/blur-relatedTarget.html) | Pass | 2 / 2 | CFS |  |  |
-| [`focusevents/focus-relatedTarget-detached.html`](https://wpt.fyi/results/uievents/focusevents/focus-relatedTarget-detached.html) | Fail | 3 / 4 |  | BUG | the `relatedTarget` of the `focus` event is the element that lost the focus even when its `blur` listener moved it to a document that has no browsing context; the test expects null |
+| [`focusevents/focus-relatedTarget-detached.html`](https://wpt.fyi/results/uievents/focusevents/focus-relatedTarget-detached.html) | Pass | 4 / 4 |  |  |  |
 | [`getModifierState.html`](https://wpt.fyi/results/uievents/getModifierState.html) | Pass | 7 / 7 | CFS |  |  |
 | [`historical.html`](https://wpt.fyi/results/uievents/historical.html) | Pass | 2 / 2 | CFS |  |  |
 | [`idlharness.window.js`](https://wpt.fyi/results/uievents/idlharness.window.js) | Pass | 163 / 163 | CFS |  |  |

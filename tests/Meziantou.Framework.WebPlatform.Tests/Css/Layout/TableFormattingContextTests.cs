@@ -608,4 +608,18 @@ public sealed class TableFormattingContextTests : IDisposable
         var document = Parse("<div id=s style='overflow: auto; height: 100px'><div style='display: table; position: relative; overflow: clip; width: 50px; height: 50px'><div style='position: absolute; width: 10px; height: 1000px'></div></div></div>");
         Assert.Equal(100, document.GetElementById("s")!.ScrollHeight);
     }
+
+    [Theory]
+    [InlineData("min-width: fit-content(120px)", 120)]
+    [InlineData("min-width: fit-content(120px); max-width: max-content", 120)]
+    [InlineData("min-width: fit-content(120px); max-width: min-content", 120)]
+    [InlineData("min-width: fit-content(20px); max-width: max-content", 50)]
+    [InlineData("min-width: fit-content(500px); max-width: max-content", 150)]
+    public void Cell_MinWidthFitContentFunction(string style, double width)
+    {
+        // The min-content width of the cell is 50px and its max-content width is 150px
+        const string Item = "<span style='display: inline-block; width: 50px; height: 10px'></span>";
+        var document = Parse($"<table style='width: 0; font-size: 0'><tr><td id=d style='{style}'>{Item} {Item} {Item}</td></tr></table>");
+        Assert.Equal(width, GetRect(document, "d").Width);
+    }
 }

@@ -188,7 +188,7 @@ internal sealed partial class InlineLayoutAlgorithm
     {
         item = -1;
         style = null;
-        if (!_opportunitiesComputed || start.Position <= 0 || start.Position >= _length || _opportunities[start.Position] is not (LineBreakOpportunity.Hyphen or LineBreakOpportunity.AutoHyphen))
+        if (!_opportunitiesComputed || start.Position <= 0 || start.Position >= _length || _opportunities[start.Position] is not (LineBreakOpportunity.Hyphen or LineBreakOpportunity.AutoHyphen or LineBreakOpportunity.AutoHyphenOrEmergency))
             return default;
 
         // (the style of the text before the break)

@@ -11,15 +11,15 @@ description: "The results of the web-platform-tests of css/css-inline, and why t
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 789 | 797 | 0 | 99% |
 | [Tentative](#tentative-tests) | 70 | 72 | 0 | 97% |
-| [Reftests](#reftests) | 381 | 391 | 0 | 97% |
+| [Reftests](#reftests) | 382 | 391 | 0 | 98% |
 | [Crash tests](#crash-tests) | 8 | 8 | 0 | 100% |
-| **All** | **1,248** | **1,268** | **0** | **98%** |
+| **All** | **1,249** | **1,268** | **0** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 2 (0 passed by two browsers or more)
+- **BUG**: 1 (0 passed by two browsers or more)
 - **TEST BUG**: 5 (0 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 5 (1 passed by two browsers or more)
 
@@ -100,7 +100,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`alignment-baseline/alignment-baseline-atomic-inline-001.html`](https://wpt.fyi/results/css/css-inline/alignment-baseline/alignment-baseline-atomic-inline-001.html) | Pass | 1 / 1 | F |  |  |
 | [`alignment-baseline/alignment-baseline-button-001.html`](https://wpt.fyi/results/css/css-inline/alignment-baseline/alignment-baseline-button-001.html) | Pass | 1 / 1 |  |  |  |
 | [`alignment-baseline/alignment-baseline-button-002.html`](https://wpt.fyi/results/css/css-inline/alignment-baseline/alignment-baseline-button-002.html) | Pass | 1 / 1 |  |  |  |
-| [`alignment-baseline/alignment-baseline-button-003.html`](https://wpt.fyi/results/css/css-inline/alignment-baseline/alignment-baseline-button-003.html) | Fail | 0 / 1 |  | BUG | `alignment-baseline: central` on a button: the central baseline is not synthesized halfway between its margin edges |
+| [`alignment-baseline/alignment-baseline-button-003.html`](https://wpt.fyi/results/css/css-inline/alignment-baseline/alignment-baseline-button-003.html) | Pass | 1 / 1 |  |  |  |
 | [`alignment-baseline/alignment-baseline-flex-item-export-001.html`](https://wpt.fyi/results/css/css-inline/alignment-baseline/alignment-baseline-flex-item-export-001.html) | Pass | 9 / 9 | CFS |  |  |
 | [`alignment-baseline/alignment-baseline-horizontal-001.html`](https://wpt.fyi/results/css/css-inline/alignment-baseline/alignment-baseline-horizontal-001.html) | Fail | 8 / 9 | C | NOT IMPLEMENTED | `alignment-baseline: middle` on an inline box aligns the midpoint of its layout bounds with the x-middle baseline of its parent (the CSS 2 `vertical-align: middle`, kept as in the browsers that apply the property to CSS boxes: Firefox fails the test too, Chrome ignores `alignment-baseline` on CSS boxes) instead of aligning the x-middle baselines of the two boxes (css-inline-3): a box with the font and the size of its parent (200px/1 BaselineDiagnostic) is moved down by 30px instead of staying on the line. Aligning the x-middle baselines of the inline boxes (css-inline-3, where `vertical-align: middle` is a shorthand for `alignment-baseline: middle`) makes the `middle` variants of alignment-baseline-horizontal-001/002 and alignment-baseline-vertical-rl-001 pass, but breaks the interoperable tests of the CSS 2 `vertical-align: middle` (the midpoint of the box on the x-middle baseline of the parent): css/css-writing-modes/vertical-alignment-vrl-022/024/026, vlr-023/025/027, srl-040, slr-041 and css/CSS2/linebox/vertical-align-sub-001/super-001; the two values have the same computed value, so the library keeps the behavior of the browsers (Chrome ignores `alignment-baseline` on CSS boxes, Firefox fails the `middle` variants too) |
 | [`alignment-baseline/alignment-baseline-horizontal-002.html`](https://wpt.fyi/results/css/css-inline/alignment-baseline/alignment-baseline-horizontal-002.html) | Fail | 8 / 9 | none | NOT IMPLEMENTED | `alignment-baseline: middle` on an inline box aligns the midpoint of its layout bounds with the x-middle baseline of its parent (the CSS 2 `vertical-align: middle`, as in the browsers) instead of aligning the x-middle baselines of the two boxes (css-inline-3): the 100px box is 15px too low in the 200px parent (the image is right: the middle of its margin box is its synthesized x-middle baseline); the `middle` variant fails in every browser. Aligning the x-middle baselines of the inline boxes (css-inline-3, where `vertical-align: middle` is a shorthand for `alignment-baseline: middle`) makes the `middle` variants of alignment-baseline-horizontal-001/002 and alignment-baseline-vertical-rl-001 pass, but breaks the interoperable tests of the CSS 2 `vertical-align: middle` (the midpoint of the box on the x-middle baseline of the parent): css/css-writing-modes/vertical-alignment-vrl-022/024/026, vlr-023/025/027, srl-040, slr-041 and css/CSS2/linebox/vertical-align-sub-001/super-001; the two values have the same computed value, so the library keeps the behavior of the browsers (Chrome ignores `alignment-baseline` on CSS boxes, Firefox fails the `middle` variants too) |

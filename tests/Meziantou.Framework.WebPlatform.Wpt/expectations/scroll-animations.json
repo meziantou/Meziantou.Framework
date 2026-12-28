@@ -1052,12 +1052,7 @@
     "reftest": "FAIL"
   },
   "scroll-animations/view-timelines/sticky/view-timeline-sticky-contain-stuck-interval.html": {
-    "total": 6,
-    "failures": {
-      "View timeline target > viewport, with both contain boundaries inside stuck intervals: contain.": "FAIL",
-      "View timeline target > viewport, with both contain boundaries inside stuck intervals: entry.": "FAIL",
-      "View timeline target > viewport, with both contain boundaries inside stuck intervals: exit.": "FAIL"
-    }
+    "total": 6
   },
   "scroll-animations/view-timelines/sticky/view-timeline-sticky-containing-block-clamp.html": {
     "total": 1

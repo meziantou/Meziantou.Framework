@@ -9,17 +9,17 @@ description: "The results of the web-platform-tests of svg, and why the tests th
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 15,954 | 15,981 | 0 | 99.8% |
+| [Stable](#stable-tests) | 15,955 | 15,981 | 0 | 99.8% |
 | [Tentative](#tentative-tests) | 126 | 129 | 0 | 98% |
 | [Reftests](#reftests) | 740 | 781 | 0 | 95% |
 | [Crash tests](#crash-tests) | 58 | 58 | 0 | 100% |
-| **All** | **16,878** | **16,949** | **0** | **99.5%** |
+| **All** | **16,879** | **16,949** | **0** | **99.5%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 6 (0 passed by two browsers or more)
+- **BUG**: 5 (0 passed by two browsers or more)
 - **TEST BUG**: 15 (0 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 27 (0 passed by two browsers or more)
 - **TEST RUNNER**: 5 (4 passed by two browsers or more)
@@ -111,7 +111,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`animations/attribute-value-unaffected-by-animation-001.html`](https://wpt.fyi/results/svg/animations/attribute-value-unaffected-by-animation-001.html) | Pass | 1 / 1 | CFS |  |  |
 | [`animations/attribute-value-unaffected-by-animation-002.html`](https://wpt.fyi/results/svg/animations/attribute-value-unaffected-by-animation-002.html) | Pass | 1 / 1 | CFS |  |  |
 | [`animations/attributeTypes.html`](https://wpt.fyi/results/svg/animations/attributeTypes.html) | Pass | 1 / 1 | CFS |  |  |
-| [`animations/backwards-seek-resets-dynamic-begin-times.html`](https://wpt.fyi/results/svg/animations/backwards-seek-resets-dynamic-begin-times.html) | Fail | 0 / 1 |  | BUG | with the instance times added by `beginElement()` and the seeks of a paused timeline, `getStartTime()` throws (the element has no current interval) where the test expects an interval |
+| [`animations/backwards-seek-resets-dynamic-begin-times.html`](https://wpt.fyi/results/svg/animations/backwards-seek-resets-dynamic-begin-times.html) | Pass | 1 / 1 |  |  |  |
 | [`animations/begin-attribute-mutation.html`](https://wpt.fyi/results/svg/animations/begin-attribute-mutation.html) | Pass | 1 / 1 | CFS |  |  |
 | [`animations/begin-end-accesskey-not-event-name.html`](https://wpt.fyi/results/svg/animations/begin-end-accesskey-not-event-name.html) | Pass | 7 / 7 | F |  |  |
 | [`animations/begin-event.svg`](https://wpt.fyi/results/svg/animations/begin-event.svg) | Pass | 1 / 1 | CFS |  |  |

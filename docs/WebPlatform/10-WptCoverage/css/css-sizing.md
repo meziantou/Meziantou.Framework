@@ -9,19 +9,18 @@ description: "The results of the web-platform-tests of css/css-sizing, and why t
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 6,474 | 6,481 | 0 | 99.8% |
+| [Stable](#stable-tests) | 6,480 | 6,481 | 0 | 99.9% |
 | [Tentative](#tentative-tests) | 289 | 289 | 0 | 100% |
 | [Reftests](#reftests) | 614 | 618 | 0 | 99% |
 | [Crash tests](#crash-tests) | 8 | 8 | 0 | 100% |
-| **All** | **7,385** | **7,396** | **0** | **99.8%** |
+| **All** | **7,391** | **7,396** | **0** | **99.9%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 3 (0 passed by two browsers or more)
+- **BUG**: 2 (0 passed by two browsers or more)
 - **TEST BUG**: 2 (0 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 1 (0 passed by two browsers or more)
 - **REQUIRES**: 1 (1 passed by two browsers or more)
   - `media`: 1
 
@@ -61,7 +60,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`aspect-ratio/box-sizing-dimensions.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/box-sizing-dimensions.html) | Pass | 8 / 8 | CFS |  |  |
 | [`aspect-ratio/box-sizing-squashed.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/box-sizing-squashed.html) | Pass | 16 / 16 | CFS |  |  |
 | [`aspect-ratio/button-display-table-cell.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/button-display-table-cell.html) | Pass | 1 / 1 | CFS |  |  |
-| [`aspect-ratio/flex-aspect-ratio-border-box-transferred-size.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-border-box-transferred-size.html) | Fail | 0 / 2 |  | BUG | the flex base size transferred through `aspect-ratio` by a `box-sizing: border-box` flex item is not floored by its borders and padding (a content size of zero), so the item gets a part of the free space that is too large or too small |
+| [`aspect-ratio/flex-aspect-ratio-border-box-transferred-size.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-border-box-transferred-size.html) | Pass | 2 / 2 |  |  |  |
 | [`aspect-ratio/flex-aspect-ratio-orthogonal-percentage-child.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-orthogonal-percentage-child.html) | Pass | 4 / 4 | CFS |  |  |
 | [`aspect-ratio/flex-aspect-ratio-row-percentage-height-child.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-row-percentage-height-child.html) | Pass | 1 / 1 | CFS |  |  |
 | [`aspect-ratio/flex-aspect-ratio-shrink-to-fit-ancestor-relayout.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-shrink-to-fit-ancestor-relayout.html) | Pass | 8 / 8 | CFS |  |  |
@@ -119,7 +118,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`contain-intrinsic-size/parsing/contain-intrinsic-size-invalid.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/parsing/contain-intrinsic-size-invalid.html) | Pass | 40 / 40 | CFS |  |  |
 | [`contain-intrinsic-size/parsing/contain-intrinsic-size-valid.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/parsing/contain-intrinsic-size-valid.html) | Pass | 27 / 27 | CFS |  |  |
 | [`fieldset-intrinsic-size-percent.html`](https://wpt.fyi/results/css/css-sizing/fieldset-intrinsic-size-percent.html) | Pass | 12 / 12 | CFS |  |  |
-| [`fit-content-length-percentage-table-cell-min-width.html`](https://wpt.fyi/results/css/css-sizing/fit-content-length-percentage-table-cell-min-width.html) | Fail | 1 / 5 |  | NOT IMPLEMENTED | `min-width: fit-content(<length-percentage>)` on a table cell: the cell gets its min-content width |
+| [`fit-content-length-percentage-table-cell-min-width.html`](https://wpt.fyi/results/css/css-sizing/fit-content-length-percentage-table-cell-min-width.html) | Pass | 5 / 5 |  |  |  |
 | [`fit-content-percentage-padding.html`](https://wpt.fyi/results/css/css-sizing/fit-content-percentage-padding.html) | Pass | 3 / 3 | CFS |  |  |
 | [`form-control-in-inline-content-intrinsic-size-001.html`](https://wpt.fyi/results/css/css-sizing/form-control-in-inline-content-intrinsic-size-001.html) | Pass | 9 / 9 | S |  |  |
 | [`image-min-max-content-intrinsic-size-change-009.html`](https://wpt.fyi/results/css/css-sizing/image-min-max-content-intrinsic-size-change-009.html) | Pass | 8 / 8 | CS |  |  |

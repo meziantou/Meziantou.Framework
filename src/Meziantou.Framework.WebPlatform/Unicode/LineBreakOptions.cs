@@ -36,6 +36,12 @@ internal enum LineBreakOpportunity : byte
     /// </summary>
     AutoHyphen,
 
+    /// <summary>
+    /// <see cref="AutoHyphen"/> at a position that is also an <see cref="Emergency"/> opportunity: when the content before it
+    /// fits on the line without the hyphen only, the line may break there without a hyphen if there is no other opportunity.
+    /// </summary>
+    AutoHyphenOrEmergency,
+
     /// <summary>A forced line break, after a hard line break character (UAX #14 rules LB4 and LB5).</summary>
     Mandatory,
 }

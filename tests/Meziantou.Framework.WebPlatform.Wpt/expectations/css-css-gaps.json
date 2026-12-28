@@ -348,7 +348,7 @@
     "reftest": "PASS"
   },
   "css/css-gaps/flex/flex-gap-decorations-negative-margin-junction-inset.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-gaps/flex/flex-gap-decorations-overlap-join-wrap-reverse.html": {
     "reftest": "PASS"

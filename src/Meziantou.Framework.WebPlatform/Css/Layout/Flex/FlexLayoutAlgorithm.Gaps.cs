@@ -75,7 +75,7 @@ internal sealed partial class FlexLayoutAlgorithm
             {
                 Center = crossOffset + ((lines[i].End + lines[i + 1].Start) / 2),
                 Size = Math.Max(0, lines[i + 1].Start - lines[i].End),
-                Intersections = CreateLineGapIntersections(lines[i].Gaps, lines[i + 1].Gaps, mainOffset),
+                Intersections = CreateLineGapIntersections(SortByPosition(lines[i].Gaps), SortByPosition(lines[i + 1].Gaps), mainOffset),
                 ValueIndex = _properties.IsCrossReverse ? lineGaps.Length - 1 - i : i,
                 ValueCount = lineGaps.Length,
                 IsMain = true,
@@ -114,6 +114,18 @@ internal sealed partial class FlexLayoutAlgorithm
             ColumnGaps = _isRow ? [.. itemGaps] : lineGaps,
             RowGaps = _isRow ? lineGaps : [.. itemGaps],
         };
+    }
+
+    /// <summary>Returns the gaps of a line in the order of their positions, which is not the order of the items when a negative margin moves an item before the previous ones.</summary>
+    private static ItemGap[] SortByPosition(ItemGap[] gaps)
+    {
+        for (var i = 1; i < gaps.Length; i++)
+        {
+            if (gaps[i].Center < gaps[i - 1].Center)
+                return [.. gaps.OrderBy(gap => gap.Center)];
+        }
+
+        return gaps;
     }
 
     /// <summary>

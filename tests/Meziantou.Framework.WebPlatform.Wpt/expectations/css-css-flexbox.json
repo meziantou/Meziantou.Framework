@@ -825,7 +825,7 @@
     "reftest": "PASS"
   },
   "css/css-flexbox/baseline-synthesis-sideways-lr-line-under.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-flexbox/baseline-synthesis-vert-lr-line-under.html": {
     "reftest": "PASS"

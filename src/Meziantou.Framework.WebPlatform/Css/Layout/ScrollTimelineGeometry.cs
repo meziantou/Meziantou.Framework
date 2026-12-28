@@ -401,6 +401,8 @@ internal static class ScrollTimelineGeometry
         return new ViewTimelineEdgeOffsets(
             StartAtViewEnd: Solve(0, viewEnd, passes: false),
             EndAtViewEnd: Solve(subjectSize, viewEnd, passes: false),
+            LastEndAtViewEnd: Solve(subjectSize, viewEnd, passes: true),
+            FirstStartAtViewStart: Solve(0, viewStart, passes: false),
             StartAtViewStart: Solve(0, viewStart, passes: true),
             EndAtViewStart: Solve(subjectSize, viewStart, passes: true));
     }

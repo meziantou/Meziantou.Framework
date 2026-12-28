@@ -1276,7 +1276,7 @@ public partial class Window
         if (BrowsingContext is null || document.LayoutEngineOrNull is not { } engine)
             return null;
 
-        return engine.EnsureLayout() is null ? null : engine.ViewportScrollState;
+        return engine.EnsureLayout() is null && !engine.IsInNonRenderedContainer() ? null : engine.ViewportScrollState;
     }
 
     /// <summary>

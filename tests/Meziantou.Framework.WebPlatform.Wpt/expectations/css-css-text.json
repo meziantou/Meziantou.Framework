@@ -2472,13 +2472,7 @@
     "reftest": "PASS"
   },
   "css/css-text/overflow-wrap/overflow-wrap-hyphens-001.html": {
-    "total": 8,
-    "failures": {
-      "overflow-wrap: anywhere, font-size: 20px, \"chemosynthetic\" does not overflow its box": "FAIL",
-      "overflow-wrap: anywhere, font-size: 20px, \"predatory\" does not overflow its box": "FAIL",
-      "overflow-wrap: break-word, font-size: 20px, \"chemosynthetic\" does not overflow its box": "FAIL",
-      "overflow-wrap: break-word, font-size: 20px, \"predatory\" does not overflow its box": "FAIL"
-    }
+    "total": 8
   },
   "css/css-text/overflow-wrap/overflow-wrap-min-content-size-001.html": {
     "reftest": "PASS"

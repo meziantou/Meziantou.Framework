@@ -699,7 +699,7 @@ public abstract partial class Node
         using var ceReactions = CEReactionsScope.Enter();
 
         // The child navigables are unloaded before the checks, as their event handlers may change the tree (see RemoveCore)
-        BrowsingContext.UnloadRemovedChildNavigables(child);
+        BrowsingContext.UnloadChildNavigablesOfRemovedSubtree(child);
         EnsurePreInsertValidity(node, child, childToExclude: child);
         var referenceChild = child._nextSibling;
         if (ReferenceEquals(referenceChild, node))
@@ -755,7 +755,7 @@ public abstract partial class Node
         using var ceReactions = CEReactionsScope.Enter();
 
         // The child navigables are unloaded before the children are listed, as their event handlers may change the tree (see RemoveCore)
-        BrowsingContext.UnloadRemovedChildNavigables(this, descendantsOnly: true);
+        BrowsingContext.UnloadChildNavigablesOfRemovedSubtree(this, descendantsOnly: true);
 
         // The lists are not created for a node without children (e.g. textContent set on a new element), and the list of the
         // added node only when the mutation record is queued
@@ -831,7 +831,7 @@ public abstract partial class Node
 
         // The documents of the removed child navigables are unloaded before the node is removed, as in the browsers: the
         // node is not removed when their event handlers removed or moved it
-        BrowsingContext.UnloadRemovedChildNavigables(node);
+        BrowsingContext.UnloadChildNavigablesOfRemovedSubtree(node);
         if (!ReferenceEquals(node._parent, this))
             return;
 
@@ -981,28 +981,18 @@ public abstract partial class Node
     /// <summary>https://dom.spec.whatwg.org/#move</summary>
     internal void Move(Node node, Node? child)
     {
-        var newParent = this;
-        if (!ReferenceEquals(newParent.GetShadowIncludingRoot(), node.GetShadowIncludingRoot()))
-            throw DomException.HierarchyRequest("The node and the new parent must be in the same tree");
+        EnsureMoveValidity(node, child);
 
-        if (node.IsHostIncludingInclusiveAncestorOf(newParent))
-            throw DomException.HierarchyRequest("The node is an ancestor of the new parent");
-
-        if (child is not null && !ReferenceEquals(child._parent, newParent))
-            throw DomException.NotFound("The reference child is not a child of the new parent");
-
-        if (node is not (Element or CharacterData))
-            throw DomException.HierarchyRequest("Only elements and character data nodes can be moved");
-
-        if (node is Text && newParent is Document)
-            throw DomException.HierarchyRequest("A document cannot contain Text nodes");
-
-        if (newParent is Document && node is Element &&
-            (newParent.HasChildOfTypeExcluding<Element>(excluded: null) || child is DocumentType || (child is not null && child.IsDocumentTypeFollowing())))
+        // An event handler moves the node into a subtree that is about to be removed: its child navigables are unloaded now, as
+        // the ones of the subtree, and the handlers of their events may change the tree (WPT
+        // dom/nodes/moveBefore/moveBefore-into-disconnecting-subtree-iframe.tentative.html)
+        if (BrowsingContext.IsInDisconnectingSubtree(this))
         {
-            throw DomException.HierarchyRequest("A document can have only one element child, after the doctype");
+            BrowsingContext.UnloadChildNavigablesOfRemovedSubtree(node);
+            EnsureMoveValidity(node, child);
         }
 
+        var newParent = this;
         using var scope = CEReactionsScope.Enter();
         var oldParent = node._parent!;
         var document = NodeDocument;
@@ -1090,6 +1080,32 @@ public abstract partial class Node
         }
 
         NodeDocument.EventLoop?.OnOperationCompleted();
+    }
+
+    /// <summary>The checks of https://dom.spec.whatwg.org/#move.</summary>
+    private void EnsureMoveValidity(Node node, Node? child)
+    {
+        var newParent = this;
+        if (!ReferenceEquals(newParent.GetShadowIncludingRoot(), node.GetShadowIncludingRoot()))
+            throw DomException.HierarchyRequest("The node and the new parent must be in the same tree");
+
+        if (node.IsHostIncludingInclusiveAncestorOf(newParent))
+            throw DomException.HierarchyRequest("The node is an ancestor of the new parent");
+
+        if (child is not null && !ReferenceEquals(child._parent, newParent))
+            throw DomException.NotFound("The reference child is not a child of the new parent");
+
+        if (node is not (Element or CharacterData))
+            throw DomException.HierarchyRequest("Only elements and character data nodes can be moved");
+
+        if (node is Text && newParent is Document)
+            throw DomException.HierarchyRequest("A document cannot contain Text nodes");
+
+        if (newParent is Document && node is Element &&
+            (newParent.HasChildOfTypeExcluding<Element>(excluded: null) || child is DocumentType || (child is not null && child.IsDocumentTypeFollowing())))
+        {
+            throw DomException.HierarchyRequest("A document can have only one element child, after the doctype");
+        }
     }
 
     /// <summary>The insertion steps (https://dom.spec.whatwg.org/#concept-node-insert-ext).</summary>

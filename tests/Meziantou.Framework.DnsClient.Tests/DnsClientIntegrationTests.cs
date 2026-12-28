@@ -1366,7 +1366,8 @@ public sealed class DnsClientIntegrationTests
         });
         using var client = new DnsClient(server.Address, DnsClientProtocol.Tcp);
 
-        var responses = await Task.WhenAll(Enumerable.Range(0, 10).Select(i => client.QueryAsync(i.ToString(CultureInfo.InvariantCulture) + ".example.com", DnsQueryType.A, XunitCancellationToken)));
+        // Two queries with the same random identifier would not share the connection
+        var responses = await Task.WhenAll(Enumerable.Range(0, 10).Select(i => client.SendAsync(CreateQuery(i.ToString(CultureInfo.InvariantCulture) + ".example.com", id: (ushort)i), XunitCancellationToken)));
 
         Assert.Equal(Enumerable.Range(0, 10).Select(i => new IPAddress([192, 0, 2, (byte)i])), responses.Select(GetAddress));
         Assert.Equal(1, server.ConnectionCount);
@@ -1385,7 +1386,8 @@ public sealed class DnsClientIntegrationTests
         using var client = new DnsClient(transport, DnsClientProtocol.Tls, options: null);
 
         await client.QueryAsync("1.example.com", DnsQueryType.A, XunitCancellationToken);
-        var responses = await Task.WhenAll(Enumerable.Range(0, 10).Select(i => client.QueryAsync(i.ToString(CultureInfo.InvariantCulture) + ".example.com", DnsQueryType.A, XunitCancellationToken)));
+        // Two queries with the same random identifier would not share the connection
+        var responses = await Task.WhenAll(Enumerable.Range(0, 10).Select(i => client.SendAsync(CreateQuery(i.ToString(CultureInfo.InvariantCulture) + ".example.com", id: (ushort)i), XunitCancellationToken)));
 
         Assert.Equal(Enumerable.Range(0, 10).Select(i => new IPAddress([192, 0, 2, (byte)i])), responses.Select(GetAddress));
         Assert.Equal(1, server.ConnectionCount);

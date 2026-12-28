@@ -1,6 +1,7 @@
 using Meziantou.AspNetCore.Components.Tests.TestComponents;
 using Meziantou.AspNetCore.Testing;
 using Meziantou.AspNetCore.Testing.Components;
+using Meziantou.Xunit;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.JSInterop;
 
@@ -31,6 +32,7 @@ public sealed class TimeZoneServiceTests
     [InlineData("Europe///Paris", "Europe/Paris")]
     [InlineData("Europe/Unknown", null)]
     [InlineData(null, null)]
+    [SkipIf(TestOperatingSystems.Windows, TestGlobalizationMode.Invariant)] // Windows converts the IANA identifiers with ICU
     public async Task TheConsecutiveSlashesOfTheIdentifierAreIgnored(string? id, string? expectedId)
     {
         // Another identifier would be another time zone, which stays in memory

@@ -105,6 +105,12 @@ internal sealed class RegExpProgram
     /// </summary>
     public int[] GroupProperties { get; }
 
+    /// <summary>
+    /// Gets whether the pattern is empty (<c>(?:)</c>): it matches the empty string at every position, and has no group. The
+    /// groups of <c>(a){0}</c> have no code either, but they are captures (undefined) of the match.
+    /// </summary>
+    internal bool IsEmpty => GroupCount == 0 && Code is [RegExpOpCode.Match];
+
     internal int[] Code { get; }
 
     internal RegExpCharClass[] Classes { get; }
@@ -167,6 +173,15 @@ internal sealed class RegExpProgram
     {
         input.GetSegment(out var text, out var offset);
         return Exec(text, offset, input.Length, lastIndex, sticky, engine, destination);
+    }
+
+    /// <summary>
+    /// <see cref="Exec(string, int, bool, JsEngine?, int[])"/> with a runner that the caller rented for several matches
+    /// (<see cref="RegExpRunner.Rent"/>): no code of the script can run until the caller returns it.
+    /// </summary>
+    internal int[]? Exec(RegExpRunner runner, string input, int lastIndex, bool sticky, JsEngine? engine, int[]? destination)
+    {
+        return runner.Exec(this, input, 0, input.Length, lastIndex, sticky, engine, destination);
     }
 
     private int[]? Exec(string inputText, int inputOffset, int inputLength, int lastIndex, bool sticky, JsEngine? engine, int[]? destination)

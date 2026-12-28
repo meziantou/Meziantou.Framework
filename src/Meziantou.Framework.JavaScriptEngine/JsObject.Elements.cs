@@ -388,6 +388,36 @@ public partial class JsObject
     }
 
     /// <summary>
+    /// Stores the strings of one character of a text as the dense elements of an object that has none yet, as
+    /// <see cref="InitializeDenseElements(ReadOnlySpan{JsValue})"/> does, without an intermediate array.
+    /// </summary>
+    internal void InitializeDenseCharacters(ReadOnlySpan<char> characters)
+    {
+        // The strings that are not shared are allocated: the limits are checked between the parts of a long text
+        const int CharactersPerPart = 1024;
+
+        if (characters.IsEmpty)
+            return;
+
+        var length = characters.Length;
+        var cells = AllocateStorage<CellSlot>(GetInitialStorageLength(length, elementSize: 8), elementSize: 8);
+        for (var start = 0; start < length; start += CharactersPerPart)
+        {
+            var end = Math.Min(start + CharactersPerPart, length);
+            JsEngine.CountCurrentWork(end - start);
+            for (var i = start; i < end; i++)
+            {
+                cells[i] = new CellSlot(JsString.Create(characters[i]));
+            }
+        }
+
+        _elements = cells;
+        _elementKind = ElementKind.Reference;
+        FillDenseHoles(length, StorageLength - length);
+        _denseCount = length;
+    }
+
+    /// <summary>
     /// Deletes the elements of the property table whose index is at least <paramref name="start"/>, from the last one: returns
     /// the index of the first one that is not configurable (the deletion stops), or -1. No code runs.
     /// </summary>

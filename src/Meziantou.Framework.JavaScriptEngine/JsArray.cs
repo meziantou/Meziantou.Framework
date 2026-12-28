@@ -82,6 +82,15 @@ public sealed class JsArray : JsObject
         return array;
     }
 
+    /// <summary>Creates an array whose elements are the strings of one UTF-16 code unit of a text.</summary>
+    internal static JsArray CreateFromCharacters(JsRealm realm, ReadOnlySpan<char> characters)
+    {
+        var array = new JsArray(realm.Intrinsics.ArrayPrototype);
+        array.InitializeDenseCharacters(characters);
+        array._length = (uint)characters.Length;
+        return array;
+    }
+
     /// <summary>
     /// CreateDataProperty(A, index, value) when the array is extensible and all its indices are in the dense elements
     /// (they are writable, enumerable and configurable): false when the general algorithm must be used.

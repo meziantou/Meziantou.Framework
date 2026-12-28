@@ -29,8 +29,9 @@ public sealed record StorageOptions
 
     /// <summary>
     /// Gets the quota of the storage of an origin, in bytes (https://storage.spec.whatwg.org/#storage-quota): the quota that
-    /// <see cref="StorageManager.Estimate"/> reports, enforced by the origin private file system (a write that makes the
-    /// usage of the file systems of the origin and of its storage buckets exceed it fails with a <c>QuotaExceededError</c>).
+    /// <see cref="StorageManager.Estimate"/> reports, enforced by the origin private file system (a write, a new
+    /// entry or a longer name that makes the usage of the file systems of the origin and of its storage buckets exceed it
+    /// fails with a <c>QuotaExceededError</c>).
     /// The other storage endpoints have their
     /// own limits (e.g. <see cref="StorageShed.Quota"/>). The default is <see cref="DefaultQuota"/>.
     /// </summary>

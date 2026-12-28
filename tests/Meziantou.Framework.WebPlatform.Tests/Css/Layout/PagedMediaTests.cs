@@ -4,6 +4,7 @@ using Meziantou.Framework.WebPlatform.Css.Layout;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Rendering;
 using Microsoft.Extensions.Time.Testing;
+using Meziantou.Framework.WebPlatform.Scripting;
 
 namespace Meziantou.Framework.WebPlatform.Tests.Css.Layout;
 
@@ -51,6 +52,25 @@ public sealed class PagedMediaTests : IDisposable
                 Collect(child, offset, index);
             }
         }
+    }
+
+    [Fact]
+    public void Paint_Canceled_Stops()
+    {
+        using var context = new BrowsingContext();
+        var document = context.Navigate("https://example.com/", _ => "<!DOCTYPE html><body style='margin: 0'><div style='height: 3000px'></div>");
+        using var session = document.BeginPrint(PrintOptions.Default);
+
+        // The pages are laid out before the operation is canceled: the painting of the pages checks it by itself
+        Assert.True(session.GetPages().Count > 1);
+        using var source = new CancellationTokenSource();
+        using (RunningScript.EnterHostOperation(source.Token))
+        {
+            source.Cancel();
+            Assert.Throws<OperationCanceledException>(() => session.Paint());
+        }
+
+        Assert.Equal(session.GetPages().Count, session.Paint().Count);
     }
 
     [Fact]

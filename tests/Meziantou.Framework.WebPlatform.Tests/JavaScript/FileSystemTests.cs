@@ -457,6 +457,38 @@ public sealed class FileSystemTests : IDisposable
     }
 
     [Fact]
+    public async Task Quota_CountsTheNamesOfTheEntries()
+    {
+        var document = Load("", scripting: false, storage: new StorageOptions { Quota = 10_000 });
+        var root = await Run(Storage(document).GetDirectory());
+        var create = new FileSystemGetFileOptions { Create = true };
+        var file = await Run(root.GetFileHandle(new string('a', 3000), create));
+        Assert.InRange((await Run(Storage(document).Estimate())).Usage!.Value, 6000ul, 7000ul);
+
+        // The entries that would exceed the quota are not created
+        await Assert.ThrowsAsync<QuotaExceededError>(() => Run(root.GetFileHandle(new string('b', 3000), create)));
+        await Assert.ThrowsAsync<QuotaExceededError>(() => Run(root.GetDirectoryHandle(new string('b', 3000), new FileSystemGetDirectoryOptions { Create = true })));
+        await Assert.ThrowsAsync<DomException>(() => Run(root.GetFileHandle(new string('b', 3000))));
+
+        // A longer name counts too, a shorter one frees the difference
+        await Assert.ThrowsAsync<QuotaExceededError>(() => Run(file.Move(new string('c', 6000))));
+        Assert.Equal(new string('a', 3000), file.Name);
+        await Run(file.Move("short"));
+        Assert.InRange((await Run(Storage(document).Estimate())).Usage!.Value, 1ul, 1000ul);
+        var directory = await Run(root.GetDirectoryHandle("directory", new FileSystemGetDirectoryOptions { Create = true }));
+        await Assert.ThrowsAsync<QuotaExceededError>(() => Run(directory.Move(new string('d', 6000))));
+        await Run(directory.Move(new string('d', 3000)));
+        await Run(root.RemoveEntry(new string('d', 3000)));
+
+        // The name of a replaced file is counted once
+        await Run(root.GetFileHandle(new string('e', 4500), create));
+        await Run(file.Move(new string('e', 4500)));
+        Assert.InRange((await Run(Storage(document).Estimate())).Usage!.Value, 9000ul, 10_000ul);
+        await Run(root.RemoveEntry(new string('e', 4500)));
+        Assert.Equal(0ul, (await Run(Storage(document).Estimate())).Usage);
+    }
+
+    [Fact]
     public void Backend_RemovesDeeplyNestedDirectories()
     {
         const string Origin = "https://example.com";
@@ -475,14 +507,16 @@ public sealed class FileSystemTests : IDisposable
             Assert.True(backend.MoveDirectory(Origin, ["parent"], ["chain"]));
         }
 
-        Assert.Equal(64 * (Depth + 2) + 4, backend.GetUsage(Origin));
+        // "keep", "file" and the directories of the chain: "chain" at each level
+        const int NameSize = (4 + 4 + (5 * Depth)) * sizeof(char);
+        Assert.Equal((64 * (Depth + 2)) + NameSize + 4, backend.GetUsage(Origin));
 
         var removed = false;
         var thread = new Thread(() => removed = backend.RemoveEntry(Origin, ["chain"]), 256 * 1024);
         thread.Start();
         thread.Join();
         Assert.True(removed);
-        Assert.Equal(64, backend.GetUsage(Origin));
+        Assert.Equal(64 + (4 * sizeof(char)), backend.GetUsage(Origin));
     }
 
     [Fact]

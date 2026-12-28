@@ -32,7 +32,7 @@ public static class PdfPrintExtensions
     /// <param name="printOptions">The page size and the default margins, or null for <see cref="PrintOptions.Default"/>.</param>
     /// <param name="options">The options of the PDF document, or null for <see cref="PdfPrintOptions.Default"/>.</param>
     /// <returns>The PDF document, with one page per printed page. Save it with <see cref="PdfDocument.Save(Stream, PdfSaveOptions?)"/>.</returns>
-    /// <exception cref="InvalidOperationException">The document is not rendered, or it is already being printed.</exception>
+    /// <exception cref="InvalidOperationException">The document is not rendered, it is already being printed, or it has more pages than <see cref="PrintOptions.MaxPages"/>.</exception>
     public static PdfDocument PrintToPdf(this BrowsingContext browsingContext, PrintOptions? printOptions = null, PdfPrintOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(browsingContext);
@@ -58,7 +58,7 @@ public static class PdfPrintExtensions
     /// <param name="printOptions">The page size and the default margins, or null for <see cref="PrintOptions.Default"/>.</param>
     /// <param name="options">The options of the PDF document, or null for <see cref="PdfPrintOptions.Default"/>.</param>
     /// <returns>The PDF document, with one page per printed page. Save it with <see cref="PdfDocument.Save(Stream, PdfSaveOptions?)"/>.</returns>
-    /// <exception cref="InvalidOperationException">The document is not rendered (it has no browsing context), or it is already being printed.</exception>
+    /// <exception cref="InvalidOperationException">The document is not rendered (it has no browsing context), it is already being printed, or it has more pages than <see cref="PrintOptions.MaxPages"/>.</exception>
     public static PdfDocument PrintToPdf(this Document document, PrintOptions? printOptions = null, PdfPrintOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(document);
@@ -116,7 +116,7 @@ public static class PdfPrintExtensions
     /// <param name="destination">The stream the PDF file is written to.</param>
     /// <param name="printOptions">The page size and the default margins, or null for <see cref="PrintOptions.Default"/>.</param>
     /// <param name="options">The options of the PDF document, or null for <see cref="PdfPrintOptions.Default"/>.</param>
-    /// <exception cref="InvalidOperationException">The document is not rendered, it is already being printed, or it does not meet the requirements of the conformance of <paramref name="options"/>.</exception>
+    /// <exception cref="InvalidOperationException">The document is not rendered, it is already being printed, it has more pages than <see cref="PrintOptions.MaxPages"/>, or it does not meet the requirements of the conformance of <paramref name="options"/>.</exception>
     public static void PrintToPdf(this BrowsingContext browsingContext, Stream destination, PrintOptions? printOptions = null, PdfPrintOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(browsingContext);
@@ -142,7 +142,7 @@ public static class PdfPrintExtensions
     /// <param name="destination">The stream the PDF file is written to.</param>
     /// <param name="printOptions">The page size and the default margins, or null for <see cref="PrintOptions.Default"/>.</param>
     /// <param name="options">The options of the PDF document, or null for <see cref="PdfPrintOptions.Default"/>.</param>
-    /// <exception cref="InvalidOperationException">The document is not rendered, it is already being printed, or it does not meet the requirements of the conformance of <paramref name="options"/>.</exception>
+    /// <exception cref="InvalidOperationException">The document is not rendered, it is already being printed, it has more pages than <see cref="PrintOptions.MaxPages"/>, or it does not meet the requirements of the conformance of <paramref name="options"/>.</exception>
     public static void PrintToPdf(this Document document, Stream destination, PrintOptions? printOptions = null, PdfPrintOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(destination);

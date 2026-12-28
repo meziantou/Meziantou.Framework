@@ -8,7 +8,7 @@ namespace Meziantou.Framework.WebPlatform.Dom;
 /// </summary>
 public sealed class InMemoryFileSystemBackend : FileSystemBackend
 {
-    // The bytes that an entry counts for in the usage, besides the content of the files
+    // The bytes that an entry counts for in the usage, besides its name and the content of the files
     private const int EntryOverhead = 64;
 
     private readonly Lock _lock = new();
@@ -69,7 +69,7 @@ public sealed class InMemoryFileSystemBackend : FileSystemBackend
             if (!parent.Entries.TryAdd(path[^1], node))
                 return false;
 
-            AddUsage(origin, EntryOverhead);
+            AddUsage(origin, EntryOverhead + GetNameSize(path[^1]));
             return true;
         }
     }
@@ -93,7 +93,7 @@ public sealed class InMemoryFileSystemBackend : FileSystemBackend
             if (FindParent(origin, path, create: false) is not { } parent || !parent.Entries.Remove(path[^1], out var node))
                 return false;
 
-            AddUsage(origin, -GetSize(node));
+            AddUsage(origin, -(GetNameSize(path[^1]) + GetSize(node)));
             return true;
         }
     }
@@ -123,11 +123,12 @@ public sealed class InMemoryFileSystemBackend : FileSystemBackend
                 if (existing is not FileNode)
                     return false;
 
-                AddUsage(origin, -GetSize(existing));
+                AddUsage(origin, -(GetNameSize(newPath[^1]) + GetSize(existing)));
             }
 
             parent.Entries.Remove(path[^1]);
             newParent.Entries[newPath[^1]] = file;
+            AddUsage(origin, GetNameSize(newPath[^1]) - GetNameSize(path[^1]));
             return true;
         }
     }
@@ -154,6 +155,7 @@ public sealed class InMemoryFileSystemBackend : FileSystemBackend
                 return false;
 
             parent.Entries.Remove(path[^1]);
+            AddUsage(origin, GetNameSize(newPath[^1]) - GetNameSize(path[^1]));
             return true;
         }
     }
@@ -309,7 +311,9 @@ public sealed class InMemoryFileSystemBackend : FileSystemBackend
 
     private void AddUsage(string origin, long delta) => _usages[origin] = Math.Max(0, _usages.GetValueOrDefault(origin) + delta);
 
-    // Uses an explicit stack, so that deeply nested directories do not overflow the call stack
+    internal static long GetNameSize(string name) => (long)name.Length * sizeof(char);
+
+    // The size of an entry without its name. Uses an explicit stack, so that deeply nested directories do not overflow the call stack
     private static long GetSize(Node node)
     {
         if (node is FileNode file)
@@ -321,8 +325,9 @@ public sealed class InMemoryFileSystemBackend : FileSystemBackend
         while (directories.TryPop(out var directory))
         {
             size += EntryOverhead;
-            foreach (var child in directory.Entries.Values)
+            foreach (var (name, child) in directory.Entries)
             {
+                size += GetNameSize(name);
                 if (child is DirectoryNode childDirectory)
                 {
                     directories.Push(childDirectory);

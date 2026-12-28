@@ -189,10 +189,10 @@ internal sealed partial class DisplayListRasterizer
                 if (_filterColorSpace is { } filterColorSpace)
                 {
                     var matrix = _matrix;
-                    return new D.ImagePrimitive(canvas => new DisplayListRasterizer(_backend, filterColorSpace).Draw(canvas, content, matrix)) { Subregion = subregion, ColorSpace = colorSpace };
+                    return new D.ImagePrimitive(canvas => new DisplayListRasterizer(_backend, filterColorSpace, patternDepth: _patternDepth).Draw(canvas, content, matrix)) { Subregion = subregion, ColorSpace = colorSpace };
                 }
 
-                return new D.ImagePrimitive(canvas => DrawNested(canvas, content, _matrix)) { Subregion = subregion, ColorSpace = colorSpace };
+                return new D.ImagePrimitive(canvas => DrawNested(canvas, content, _matrix, _patternDepth)) { Subregion = subregion, ColorSpace = colorSpace };
             }
 
             case FloodPrimitive flood:

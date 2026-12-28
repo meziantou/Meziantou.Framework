@@ -187,6 +187,54 @@ public static partial class WebPlatformFuzzTargets
         }
     }
 
+    private static readonly Lazy<RsaKey> PssKey = new(() =>
+    {
+        var components = GetRsaKeyComponents();
+        return RsaKey.Create(components[0], components[1], components[2], components[3], components[4], components[5], components[6], components[7]);
+    });
+
+    /// <summary>
+    /// Signs a message with RSA-PSS and a salt of any length: the operation succeeds when the hash and the salt fit in the key,
+    /// and the signature is valid for this length only. No length makes the verification fail with an exception.
+    /// </summary>
+    [FuzzTarget("webplatform-rsa-pss", MaxLength = 64)]
+    [FuzzSeedSource(nameof(GetRsaPssSeeds))]
+    public static void RsaPssTarget(byte options, int saltLength, ReadOnlySpan<byte> message)
+    {
+        var (hash, hashLength) = (options % 3) switch
+        {
+            0 => ("SHA-1", 20),
+            1 => ("SHA-256", 32),
+            _ => ("SHA-512", 64),
+        };
+
+        // The modulus of 1128 bits (141 bytes) gives an encoded message of 141 bytes
+        var key = PssKey.Value;
+        var encodedLength = (key.Length + 6) / 8;
+        var maxSaltLength = encodedLength - hashLength - 2;
+        FuzzAssert.False(key.VerifyPss(hash, message, new byte[141], saltLength), "A signature of zeros is valid");
+        FuzzAssert.False(key.VerifyPss(hash, message, key.SignPss(hash, message, 0), saltLength is 0 ? 1 : saltLength), "The signature is valid for another salt length");
+        try
+        {
+            var signature = key.SignPss(hash, message, saltLength);
+            FuzzAssert.True(saltLength >= 0 && saltLength <= maxSaltLength, "A salt that does not fit in the key is accepted");
+            FuzzAssert.True(key.VerifyPss(hash, message, signature, saltLength), "The signature is not valid");
+        }
+        catch (WebCryptoException exception) when (exception.Name is "OperationError")
+        {
+            FuzzAssert.False(saltLength >= 0 && saltLength <= maxSaltLength, "A salt that fits in the key is refused");
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetRsaPssSeeds()
+    {
+        int[] saltLengths = [0, 20, 75, 76, 119, 120, -1, int.MaxValue, int.MaxValue - 65];
+        for (var i = 0; i < saltLengths.Length; i++)
+        {
+            yield return ("rsa-pss-" + i.ToString(CultureInfo.InvariantCulture), [(byte)(i % 3), .. BitConverter.GetBytes(saltLengths[i]), 1, 2, 3]);
+        }
+    }
+
     // The components (n, e, d, p, q, dp, dq, qi) of the key of the primes 2^607 - 1 and 2^521 - 1
     private static byte[][] GetRsaKeyComponents()
     {

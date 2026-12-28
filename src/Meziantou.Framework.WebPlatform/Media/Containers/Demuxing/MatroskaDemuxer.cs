@@ -467,6 +467,10 @@ internal sealed class MatroskaDemuxer : MediaDemuxer
         var result = new List<(int, int)>(count);
         foreach (var size in sizes)
         {
+            // As in libwebm: a few bytes would else give 256 packets
+            if (size == 0)
+                throw new InvalidDataException("A laced block has an empty frame");
+
             result.Add((position, size));
             position += size;
         }

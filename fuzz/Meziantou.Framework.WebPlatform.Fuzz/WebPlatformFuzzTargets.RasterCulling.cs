@@ -20,7 +20,7 @@ public static partial class WebPlatformFuzzTargets
         "outline: 6px solid", "box-shadow: 0 50px 10px 5px blue", "text-shadow: 0 40px 6px green", "-webkit-text-stroke: 3px", "filter: blur(4px)",
         "filter: drop-shadow(0 -100px 2px red)", "backdrop-filter: invert(1)", "mix-blend-mode: multiply", "opacity: 0.5", "clip-path: circle(40%)",
         "transform: rotate(30deg)", "transform: scale(3)", "transform: perspective(100px) rotateX(60deg)", "transform-origin: top", "writing-mode: vertical-rl",
-        "text-combine-upright: all", "font-family: serif", "corner-shape: superellipse(-1.5)", "corner-shape: squircle scoop notch bevel", "superellipse(-100)", "superellipse(0.5)", "clip-path: polygon(round 12px, 0 0, 100% 0, 50% 100%)", "path('M 0 0 A 30 20 15 1 1 40 40 Z')", "-1000px", "1000px", "200px", "50%", "Ég",
+        "text-combine-upright: all", "font-family: serif", "corner-shape: superellipse(-1.5)", "corner-shape: squircle scoop notch bevel", "superellipse(-100)", "superellipse(0.5)", "clip-path: polygon(round 12px, 0 0, 100% 0, 50% 100%)", "path('M 0 0 A 30 20 15 1 1 40 40 Z')", "<pattern id=p width=10 height=10 patternUnits=userSpaceOnUse>", "fill='url(#p)'", "-1000px", "1000px", "200px", "50%", "Ég",
     ];
 
     /// <summary>
@@ -138,6 +138,10 @@ public static partial class WebPlatformFuzzTargets
         yield return CreateRasterCullingSeed("all-top", flags: 0, scrollTop: 0, scrollLeft: 0, document);
         yield return CreateRasterCullingSeed("all-middle", flags: 1, scrollTop: 37, scrollLeft: 25, document);
         yield return CreateRasterCullingSeed("all-bottom", flags: 0, scrollTop: 80, scrollLeft: 120, document);
+
+        // The patterns that are nested too deeply are not painted
+        var patterns = string.Concat(Enumerable.Range(1, 10).Select(static index => $"<pattern id=p{index} width=10 height=10 patternUnits=userSpaceOnUse><rect width=10 height=5 fill=blue /><rect y=5 width=10 height=5 fill='{(index == 10 ? "lime" : $"url(#p{index + 1})")}' /></pattern>"));
+        yield return CreateRasterCullingSeed("nested-patterns", flags: 0, scrollTop: 0, scrollLeft: 0, $"<svg width=60 height=60>{patterns}<rect width=60 height=60 fill='url(#p1)' /></svg>");
 
         static (string Name, byte[] Data) CreateRasterCullingSeed(string name, byte flags, byte scrollTop, byte scrollLeft, string html) => (name, (byte[])[flags, scrollTop, scrollLeft, .. Encoding.UTF8.GetBytes(html)]);
     }

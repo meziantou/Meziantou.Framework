@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+
 namespace Meziantou.Framework.WebPlatform.Dom;
 
 /// <summary>
@@ -9,6 +11,9 @@ public sealed class InMemoryCacheStorageBackend : CacheStorageBackend
 {
     // The fixed size counted for each cache
     private const int CacheOverhead = 128;
+
+    // The largest size added to the opaque responses, the one of Chromium
+    private const int MaxOpaqueResponsePadding = 14_431 * 1024;
 
     private readonly Lock _lock = new();
     private readonly Dictionary<string, OrderedDictionary<string, List<CacheEntry>>> _origins = new(StringComparer.Ordinal);
@@ -107,6 +112,7 @@ public sealed class InMemoryCacheStorageBackend : CacheStorageBackend
         {
             var entries = GetCache(origin, name);
             var removed = removedEntryIds.ToHashSet();
+            var added = addedEntries.Select(entry => new CacheEntry { Request = entry.Request, Response = entry.Response, Padding = GetPadding(entry.Response) }).ToArray();
             long delta = 0;
             foreach (var entry in entries)
             {
@@ -116,7 +122,7 @@ public sealed class InMemoryCacheStorageBackend : CacheStorageBackend
                 }
             }
 
-            foreach (var entry in addedEntries)
+            foreach (var entry in added)
             {
                 delta += GetEntrySize(entry);
             }
@@ -124,9 +130,9 @@ public sealed class InMemoryCacheStorageBackend : CacheStorageBackend
             // The batch is atomic: it is rejected before any change
             CheckQuota(origin, delta);
             entries.RemoveAll(entry => removed.Contains(entry.Id));
-            foreach (var entry in addedEntries)
+            foreach (var entry in added)
             {
-                entries.Add(new CacheEntry { Id = _nextId++, Request = entry.Request, Response = entry.Response });
+                entries.Add(new CacheEntry { Id = _nextId++, Request = entry.Request, Response = entry.Response, Padding = entry.Padding });
             }
 
             AddUsage(origin, delta);
@@ -135,7 +141,8 @@ public sealed class InMemoryCacheStorageBackend : CacheStorageBackend
 
     /// <summary>
     /// Returns the number of bytes used by the caches of an origin: the bodies of the responses, the URLs and the headers,
-    /// and a fixed size per cache.
+    /// and a fixed size per cache. As in the browsers, a random size is added to each opaque response when it is stored (at most
+    /// 1/512 of <see cref="Quota"/>, and 14 MiB), so that the usage does not give the size of a response that the scripts cannot read.
     /// </summary>
     /// <param name="origin">The serialization of the origin.</param>
     public override long GetUsage(string origin)
@@ -168,8 +175,12 @@ public sealed class InMemoryCacheStorageBackend : CacheStorageBackend
 
     private static long GetCacheSize(string name) => CacheOverhead + (name.Length * sizeof(char));
 
+    /// <summary>Returns the size added to an opaque response: a new one for each entry, kept until the entry is removed.</summary>
+    private int GetPadding(CachedResponse response)
+        => response.Type is "opaque" or "opaqueredirect" ? RandomNumberGenerator.GetInt32((int)Math.Min(MaxOpaqueResponsePadding, Quota / 512) + 1) : 0;
+
     private static long GetEntrySize(CacheEntry entry)
-        => entry.Request.Url.Length + GetSize(entry.Request.Headers) + GetSize(entry.Response.Headers) + (entry.Response.Body?.Length ?? 0);
+        => entry.Padding + entry.Request.Url.Length + GetSize(entry.Request.Headers) + GetSize(entry.Response.Headers) + (entry.Response.Body?.Length ?? 0);
 
     private static long GetSize(IReadOnlyList<KeyValuePair<string, string>> headers)
     {

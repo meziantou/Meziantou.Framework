@@ -1,3 +1,4 @@
+using Meziantou.Framework.JavaScriptEngine;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.JavaScript;
 using Meziantou.Framework.WebPlatform.Scripting;
@@ -936,6 +937,10 @@ public sealed class WebAssemblyTests : IDisposable
         {
         }
 
+        public void CountNativeMemory(long byteCount)
+        {
+        }
+
         public WasmSharedMemoryBytes CreateSharedMemoryBytes(ulong byteLength, ulong capacity) => throw new WasmAllocationException("The host cannot create a shared memory");
     }
 
@@ -1004,6 +1009,43 @@ public sealed class WebAssemblyTests : IDisposable
         Assert.Equal("object", await RunAsync("async () => typeof WebAssembly"));
     }
 
+    [Theory]
+    [InlineData("WebAssembly.instantiate(bytes)")]
+    [InlineData("WebAssembly.instantiate(new WebAssembly.Module(bytes))")]
+    public async Task Timeout_InterruptsTheStartFunctionOfAnAsynchronousInstantiation(string script)
+    {
+        var bytes = Wasm("""(module (func $loop (loop $l (br $l))) (start $loop))""");
+        using var test = new WebAssemblyTests(new TestScriptEngineOptions { Timeout = TimeSpan.FromMilliseconds(500) });
+        var context = test._contexts.Create(new BrowsingContextOptions
+        {
+            ScriptEngine = test._engine,
+            WebAssemblyRuntime = Runtime,
+            UnhandledScriptError = (_, error) =>
+            {
+                lock (test._errors)
+                {
+                    test._errors.Add(error);
+                }
+            },
+        });
+
+        var document = context.Navigate("https://example.com/", _ => $"<script>const bytes = {bytes}; {script}.finally(() => document.title = 'settled');</script>");
+        while (true)
+        {
+            await test._contexts.EventLoop.RunUntilIdleAsync(TestContext.Current.CancellationToken);
+            lock (test._errors)
+            {
+                if (test._errors.Count > 0)
+                    break;
+            }
+
+            await Task.Delay(1, TestContext.Current.CancellationToken);
+        }
+
+        Assert.Equal(JsTerminationReason.Timeout, Assert.IsType<JsTerminationException>(Assert.Single(test._errors).TerminationException).Reason);
+        Assert.Equal("", document.Title);
+    }
+
     [Fact]
     public async Task Timeout_InterruptsAnInfiniteLoop()
     {
@@ -1020,6 +1062,71 @@ public sealed class WebAssemblyTests : IDisposable
         await test._contexts.EventLoop.RunUntilIdleAsync(TestContext.Current.CancellationToken);
         Assert.Single(test._errors);
         Assert.Equal("after", document.Title);
+    }
+
+    /// <summary>The memories that a module does not export are native memory, which the .NET counters do not measure.</summary>
+    [Theory]
+    [InlineData("""(module (memory 2048))""", "new WebAssembly.Instance(module)")]
+    [InlineData("""(module (memory (export "m") 2048))""", "new WebAssembly.Instance(module)")]
+    [InlineData("""(module (memory 320))""", "globalThis.instances = Array.from({ length: 10 }, () => new WebAssembly.Instance(module))")]
+    [InlineData("""(module (memory 320))""", "await Promise.resolve(); for (let i = 0; i < 10; i++) new WebAssembly.Instance(module)")]
+    [InlineData("""(module (memory 2048))""", "await WebAssembly.instantiate(module)")]
+    [InlineData("""(module (memory 1) (func (export "f") (drop (memory.grow (i32.const 2048)))))""", "new WebAssembly.Instance(module).exports.f()")]
+    [InlineData("""(module (memory 1) (func (export "f") (loop $l (br_if $l (i32.ne (memory.grow (i32.const 1)) (i32.const -1))))))""", "new WebAssembly.Instance(module).exports.f()")]
+    public async Task MemoryLimit_CountsTheMemoriesOfTheModules(string text, string script)
+    {
+        using var test = new WebAssemblyTests(new TestScriptEngineOptions { MemoryLimit = 64 * 1024 * 1024 });
+        var context = test._contexts.Create(new BrowsingContextOptions
+        {
+            ScriptEngine = test._engine,
+            WebAssemblyRuntime = Runtime,
+            UnhandledScriptError = (_, error) => test._errors.Add(error),
+        });
+
+        var document = context.Navigate("https://example.com/", _ => $$"""
+            <script>
+              (async () => {
+                const module = new WebAssembly.Module({{Wasm(text)}});
+                document.title = 'before';
+                {{script}};
+                document.title = 'done';
+              })().catch(e => document.title = 'caught ' + e);
+            </script>
+            <script>document.documentElement.id = 'after';</script>
+            """);
+        await test._contexts.EventLoop.RunUntilIdleAsync(TestContext.Current.CancellationToken);
+        var error = Assert.Single(test._errors);
+        Assert.Equal(JsTerminationReason.MemoryLimit, Assert.IsType<JsTerminationException>(error.TerminationException ?? error.Error).Reason);
+        Assert.NotEqual("done", document.Title);
+        Assert.Equal("after", document.DocumentElement!.Id);
+    }
+
+    [Fact]
+    public async Task MemoryLimit_AllowsTheMemoriesBelowIt()
+    {
+        using var test = new WebAssemblyTests(new TestScriptEngineOptions { MemoryLimit = 64 * 1024 * 1024 });
+        var bytes = Wasm("""(module (memory 160) (func (export "f") (result i32) (drop (memory.grow (i32.const 320))) (memory.grow (i32.const 0))))""");
+        Assert.Equal("480", await test.RunAsync($"async () => new WebAssembly.Instance(new WebAssembly.Module({bytes})).exports.f()"));
+    }
+
+    [Fact]
+    public async Task MaxTotalMemorySize_LimitsAllTheMemoriesOfThePage()
+    {
+        using var runtime = new WasmWebAssemblyRuntime { MaxTotalMemorySize = 10 * 65536 };
+        var bytes = Wasm("""(module (memory 4) (func (export "f") (param i32) (result i32) (memory.grow (local.get 0))))""");
+        Assert.Equal("4 -1 RangeError RangeError", await RunAsync($$"""
+            async () => {
+              const module = new WebAssembly.Module({{bytes}});
+              const instance = new WebAssembly.Instance(module);
+              const result = [instance.exports.f(4), instance.exports.f(4)];
+              for (const action of [() => new WebAssembly.Instance(module), () => new WebAssembly.Memory({ initial: 4 })]) {
+                try { action(); result.push('no error'); } catch (e) { result.push(e.name); }
+              }
+
+              return result.join(' ');
+            }
+            """, runtime: runtime));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new WasmWebAssemblyRuntime { MaxTotalMemorySize = -1 });
     }
 
     [Fact]
@@ -1067,6 +1174,10 @@ public sealed class WebAssemblyTests : IDisposable
     private sealed class NoInterruptHost : IWasmHost
     {
         public void CheckInterrupt()
+        {
+        }
+
+        public void CountNativeMemory(long byteCount)
         {
         }
 

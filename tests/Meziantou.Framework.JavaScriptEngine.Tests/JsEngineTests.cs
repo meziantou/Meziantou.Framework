@@ -3999,6 +3999,23 @@ public sealed class JsEngineTests
         Assert.Null(sourceMap);
     }
 
+    [Theory]
+    [InlineData(1024, false)]
+    [InlineData(1023, true)]
+    public void SourceMaps_TotalLengthOfTheSources(int rootLength, bool isValid)
+    {
+        // 16,384 sources, each one with its root and the separator: 16 Mi characters at most, in a map or in all its sections
+        var root = new string('r', rootLength - 1);
+        var map = $$"""{"version":3,"sourceRoot":"{{root}}","sources":[{{string.Join(',', Enumerable.Repeat("\"a\"", 8192))}}],"mappings":""}""";
+        var json = $$"""{"version":3,"sections":[{"offset":{"line":0,"column":0},"map":{{map}}},{"offset":{"line":1,"column":0},"map":{{map}}}]}""";
+
+        Assert.Equal(isValid, JsSourceMap.TryParse(json, url: null, out var sourceMap));
+        if (isValid)
+        {
+            Assert.Equal([root + "/a"], sourceMap!.Sources);
+        }
+    }
+
     [Fact]
     public void SourceMaps_UnpairedSurrogateIsNotValid()
     {

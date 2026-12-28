@@ -69,6 +69,23 @@ public sealed class WasmWebAssemblyRuntime : WebAssemblyRuntime, IDisposable
     public Engine.WasmRuntime Runtime { get; }
 
     /// <summary>
+    /// Gets the maximum size, in bytes, of all the memories of an agent (a page with the frames that share its thread, or a
+    /// worker): see <see cref="Engine.WasmStoreOptions.MaxTotalMemorySize"/>. The default is 16 GiB. Beyond it,
+    /// <c>memory.grow</c> returns -1, and the instantiation of a module and <c>new WebAssembly.Memory()</c> throw a
+    /// <c>RangeError</c>. The memory limit of the script engine applies too, to what each script allocates.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
+    public long MaxTotalMemorySize
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            field = value;
+        }
+    } = 16L * 1024 * 1024 * 1024;
+
+    /// <summary>
     /// Gets the maximum total size of the binaries of the modules that the runtime keeps, in bytes. The default is
     /// <see cref="DefaultModuleCacheCapacity"/>; 0 disables the cache. A module compiled again from the same bytes is the
     /// compiled module of the cache, and the least recently used modules are removed when the total size exceeds the

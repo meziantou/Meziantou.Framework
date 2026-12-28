@@ -5042,6 +5042,50 @@ public sealed class WasmRuntimeTests
         int Grow(string name, int delta) => instance.GetFunction(name)!.Call(WasmValue.FromI32(delta))[0].I32;
     }
 
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    public void Store_NativeMemoryAllocating_IsCalledBeforeTheMemoriesGrow(int threshold)
+    {
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = threshold });
+        var allocations = new List<long>();
+        using var store = runtime.CreateStore(new WasmStoreOptions
+        {
+            MaxTotalMemorySize = 20 * 65536,
+            NativeMemoryAllocating = byteCount =>
+            {
+                if (byteCount >= 10 * 65536)
+                    throw new InvalidOperationException("refused");
+
+                allocations.Add(byteCount);
+            },
+        });
+
+        var instance = store.Instantiate(runtime.Compile(WasmRuntime.WatToWasm("""
+            (module
+              (memory 5)
+              (func (export "grow") (param i32) (result i32) (memory.grow (local.get 0)))
+              (func (export "size") (result i32) (memory.size)))
+            """)));
+        Assert.Equal(5, Call("grow", 0));
+        Assert.Equal(5, Call("grow", 3));
+
+        // The growths that the limit of the store refuses do not call the action
+        Assert.Equal(-1, Call("grow", 13));
+        Assert.Equal([5 * 65536, 3 * 65536], allocations);
+
+        // The refused bytes do not count in the limit of the store
+        Assert.Throws<InvalidOperationException>(() => Call("grow", 12));
+        Assert.Throws<InvalidOperationException>(() => Call("grow", 12));
+        Assert.Equal(8, Call("size"));
+        Assert.Equal(8, Call("grow", 9));
+        Assert.Equal(17, Call("grow", 3));
+        Assert.Throws<InvalidOperationException>(() => runtime.CreateStore(new WasmStoreOptions { NativeMemoryAllocating = _ => throw new InvalidOperationException("refused") })
+            .Instantiate(runtime.Compile(WasmRuntime.WatToWasm("(module (memory 1))"))));
+
+        int Call(string name, params int[] arguments) => instance.GetFunction(name)!.Call([.. arguments.Select(WasmValue.FromI32)])[0].I32;
+    }
+
     /// <summary>The unused instances, memories and tables do not count.</summary>
     [Fact]
     public void Store_LimitsOfTheStore_CountTheObjectsThatAreUsed()

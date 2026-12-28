@@ -197,11 +197,18 @@ public sealed class FileSystemFileHandle : FileSystemHandle
                 if (Run(() => Backend.GetEntryKind(Origin, newPath[..^1])) != FileSystemHandleKind.Directory)
                     throw DomException.NotFound("The destination directory does not exist");
 
-                if (Run(() => Backend.GetEntryKind(Origin, newPath)) == FileSystemHandleKind.Directory)
+                var existing = Run(() => Backend.GetEntryKind(Origin, newPath));
+                if (existing == FileSystemHandleKind.Directory)
                     throw new DomException("The destination is a directory", "TypeMismatchError");
 
                 if (Coordinator.IsLocked(Origin, Path) || Coordinator.IsLocked(Origin, newPath))
                     throw DomException.NoModificationAllowed("The file is locked by a writable stream or by an access handle");
+
+                // The name of a file that is replaced already counts for the quota
+                if (existing is null)
+                {
+                    CheckRenameQuota(name);
+                }
 
                 if (!Run(() => Backend.MoveFile(Origin, Path, newPath)))
                     throw DomException.InvalidState("The file could not be moved");

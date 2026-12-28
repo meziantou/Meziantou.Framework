@@ -19,7 +19,7 @@ public partial class Document
     /// are: the document is not styled nor laid out again when the printing ends, and no transition starts.
     /// </summary>
     /// <exception cref="InvalidOperationException">The document is already being printed.</exception>
-    /// <exception cref="ArgumentException">The scale or the page ranges of the options are invalid.</exception>
+    /// <exception cref="ArgumentException">The scale, the page ranges or the maximum number of pages of the options are invalid.</exception>
     internal PrintSession BeginPrint(PrintOptions options)
     {
         if (PrintSession is not null)
@@ -27,6 +27,9 @@ public partial class Document
 
         if (!(options.Scale is >= 0.1 and <= 2))
             throw new ArgumentException("The scale must be between 0.1 and 2.", nameof(options));
+
+        if (options.MaxPages is <= 0)
+            throw new ArgumentException("The maximum number of pages must be positive.", nameof(options));
 
         // (the page ranges are validated before the printing starts)
         _ = PrintSession.ParsePageRanges(options.PageRanges);

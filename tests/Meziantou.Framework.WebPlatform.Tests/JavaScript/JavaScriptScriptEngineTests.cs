@@ -1690,6 +1690,31 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
         Assert.Empty(_errors);
     }
 
+    /// <summary>As in Chromium and Firefox, although the steps of the specification only refer to NIST SP 800-38D, whose IVs are not empty.</summary>
+    [Fact]
+    public void WebCrypto_AesGcm_RefusesAnEmptyIV()
+    {
+        var document = Load("""
+            <script>
+              (async () => {
+                const results = [];
+                const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 128 }, true, ['encrypt', 'decrypt', 'wrapKey']);
+                for (const length of [0, 1, 12, 16]) {
+                  const algorithm = { name: 'AES-GCM', iv: new Uint8Array(length) };
+                  const ciphertext = await crypto.subtle.encrypt(algorithm, key, new Uint8Array(3)).catch(e => { results.push(e.name); return new Uint8Array(19); });
+                  results.push(await crypto.subtle.decrypt(algorithm, key, ciphertext).then(r => r.byteLength, e => e.name));
+                }
+
+                results.push(await crypto.subtle.wrapKey('raw', key, key, { name: 'AES-GCM', iv: new Uint8Array() }).catch(e => e.name));
+                document.title = results.join();
+              })().catch(e => { document.title = String(e); });
+            </script>
+            """);
+        _contexts.EventLoop.RunUntilIdle();
+        Assert.Equal("OperationError,OperationError,3,3,3,OperationError", document.Title);
+        Assert.Empty(_errors);
+    }
+
     [Fact]
     public async Task Limits_RsaKeyGeneration_TheAbandonedOnesOnlyDelayTheirPage()
     {

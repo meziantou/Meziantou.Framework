@@ -41,7 +41,7 @@ public static class ImagingPrintExtensions
     /// <param name="printOptions">The page size and the default margins, or null for <see cref="PrintOptions.Default"/>.</param>
     /// <param name="options">The options of the images (the device pixel ratio, the omission of the white paper), or null for the default options.</param>
     /// <returns>One image per page, of the size of its page box in device pixels. The caller owns them.</returns>
-    /// <exception cref="InvalidOperationException">The document is not rendered (it has no browsing context), or it is already being printed.</exception>
+    /// <exception cref="InvalidOperationException">The document is not rendered (it has no browsing context), it is already being printed, or it has more pages than <see cref="PrintOptions.MaxPages"/>.</exception>
     /// <exception cref="ImageResourceLimitException">A page has more than 268,435,456 pixels, or the drawing of a row of pixels needs more than 512 MiB of memory.</exception>
     public static IReadOnlyList<Image<Rgba32>> RenderPages(this Document document, PrintOptions? printOptions = null, ScreenshotOptions? options = null)
     {
@@ -85,7 +85,7 @@ public static class ImagingPrintExtensions
     /// <param name="printOptions">The page size and the default margins, or null for <see cref="PrintOptions.Default"/>.</param>
     /// <param name="options">The options of the images (the device pixel ratio, the omission of the white paper), or null for the default options.</param>
     /// <returns>One image per page, of the size of its page box in device pixels. The caller owns them.</returns>
-    /// <exception cref="InvalidOperationException">The document is not rendered (it has no browsing context), or it is already being printed.</exception>
+    /// <exception cref="InvalidOperationException">The document is not rendered (it has no browsing context), it is already being printed, or it has more pages than <see cref="PrintOptions.MaxPages"/>.</exception>
     public static IEnumerable<Image<Rgba32>> EnumeratePages(this Document document, PrintOptions? printOptions = null, ScreenshotOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(document);

@@ -43,6 +43,39 @@ public sealed class MlDsaTests
         "b87c7309902f86da63d3a2e9bc251f22194a5051556b7784858d96a0a3a7b2c7d1d4204363656d70717b8e97b8cbcddffd1d1f232a3e474b5a68888a959fa0abbdbfc0ccd9edf1171d29618b94aada00" +
         "000000000000000000000000000000001221373f";
 
+    /// <summary>Decompose (FIPS 204, algorithm 36) of every coefficient, against the definition with a division.</summary>
+    [Theory]
+    [InlineData((8380417 - 1) / 88)]
+    [InlineData((8380417 - 1) / 32)]
+    public void Decompose_OfEveryCoefficient_IsTheOneOfTheSpecification(int gamma2)
+    {
+        const int Q = 8380417;
+        var differences = 0;
+        for (var value = 0; value < Q; value++)
+        {
+            var expectedLow = value % (2 * gamma2);
+            if (expectedLow > gamma2)
+            {
+                expectedLow -= 2 * gamma2;
+            }
+
+            var expectedHigh = (value - expectedLow) / (2 * gamma2);
+            if (value - expectedLow == Q - 1)
+            {
+                expectedHigh = 0;
+                expectedLow--;
+            }
+
+            var high = MlDsa.Decompose(value, gamma2, out var low);
+            if (high != expectedHigh || low != expectedLow)
+            {
+                differences++;
+            }
+        }
+
+        Assert.Equal(0, differences);
+    }
+
     // The raw seeds and the SHA3-256 of the raw public keys of WPT WebCryptoAPI/import_export/ML-DSA_importKey_fixtures.js
     public static TheoryData<int, string, string> KeyGenVectors => new()
     {

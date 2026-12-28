@@ -31,12 +31,18 @@ Assert.Equal("<p>Hello</p>", page.Body!.InnerHtml);
 
 | Methods | Sanitized |
 | --- | --- |
-| [Element.SetHtml](cref:Meziantou.Framework.WebPlatform.Dom.Element.SetHtml), [Document.ParseHtml](cref:Meziantou.Framework.WebPlatform.Dom.Document.ParseHtml) | Always: the elements and attributes that can run scripts are removed, whatever the configuration. This includes every event handler attribute the library runs, such as `onbegin`, `onend` and `onrepeat` on the SVG animation elements |
+| [Element.SetHtml](cref:Meziantou.Framework.WebPlatform.Dom.Element.SetHtml), [Document.ParseHtml](cref:Meziantou.Framework.WebPlatform.Dom.Document.ParseHtml) | Always: the elements and attributes that can run scripts are removed, whatever the configuration. This includes every event handler attribute the library runs, such as `onbegin`, `onend` and `onrepeat` on the SVG animation elements, but not the ones that only other browsers run (see [below](#use-the-result-in-another-browser)) |
 | [BeforeHtml](cref:Meziantou.Framework.WebPlatform.Dom.Element.BeforeHtml), [AfterHtml](cref:Meziantou.Framework.WebPlatform.Dom.Element.AfterHtml), [ReplaceWithHtml](cref:Meziantou.Framework.WebPlatform.Dom.Element.ReplaceWithHtml), [AppendHtml](cref:Meziantou.Framework.WebPlatform.Dom.Element.AppendHtml)... | The same, for the positional insertions |
 | [Element.SetHtmlUnsafe](cref:Meziantou.Framework.WebPlatform.Dom.Element.SetHtmlUnsafe), [Document.ParseHtmlUnsafe](cref:Meziantou.Framework.WebPlatform.Dom.Document.ParseHtmlUnsafe) and the `...HtmlUnsafe` methods | Only by the configuration they are given |
 | [InnerHtml](cref:Meziantou.Framework.WebPlatform.Dom.Element.InnerHtml), [OuterHtml](cref:Meziantou.Framework.WebPlatform.Dom.Element.OuterHtml), [InsertAdjacentHtml](cref:Meziantou.Framework.WebPlatform.Dom.Element.InsertAdjacentHtml) | Never: for trusted markup only |
 
 The default configuration is a list of allowed elements and attributes. It removes the `script` elements, the event handler attributes (`onclick`...), the `javascript:` URLs, the `iframe` elements and the comments. `class`, `id` and the `data-*` attributes are not in the list either: give a configuration to keep them.
+
+## Use the result in another browser
+
+As the specification says, the methods that always sanitize remove the event handler attributes that the browser itself supports: here, the ones of the library. Other browsers have more of them, such as `ontouchstart` or `onfocusin`. A configuration that lists the allowed attributes ([Attributes](cref:Meziantou.Framework.WebPlatform.Dom.SanitizerConfig.Attributes)), as the default one, removes them too. A configuration that only lists what to remove ([RemoveElements](cref:Meziantou.Framework.WebPlatform.Dom.SanitizerConfig.RemoveElements), [RemoveAttributes](cref:Meziantou.Framework.WebPlatform.Dom.SanitizerConfig.RemoveAttributes)) keeps them: do not use one for a markup that you send to another browser.
+
+The result is a tree, and its markup can give another tree when it is parsed again. To sanitize a string that another browser parses, use the [HtmlSanitizer](../../HtmlSanitizer/01-Introduction.md) library.
 
 ## Configure the sanitizer
 

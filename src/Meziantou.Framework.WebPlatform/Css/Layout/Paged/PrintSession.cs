@@ -2,6 +2,7 @@ using Meziantou.Framework.WebPlatform.Css.Cascade;
 using Meziantou.Framework.WebPlatform.Css.Om;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Rendering;
+using Meziantou.Framework.WebPlatform.Scripting;
 
 namespace Meziantou.Framework.WebPlatform.Css.Layout;
 
@@ -104,6 +105,7 @@ internal sealed class PrintSession : IDisposable
         var result = new PrintedPage[pages.Count];
         for (var i = 0; i < pages.Count; i++)
         {
+            RunningScript.CheckInterrupt();
             var geometry = pages[i].Geometry;
             var size = geometry.PageSize;
             var displayList = _layoutEngine!.PaintPage(pages[i], paper);

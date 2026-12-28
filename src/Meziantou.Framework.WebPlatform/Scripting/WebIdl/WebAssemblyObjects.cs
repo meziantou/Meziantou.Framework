@@ -171,9 +171,19 @@ internal sealed class WebAssemblyModuleRecord
 }
 
 /// <summary>The services of the store of an agent: the interruptions of the script engine, and the bytes of the shared memories.</summary>
-internal sealed class WebAssemblyHost(IWebIdlHost host, Func<ulong, ulong, WasmSharedMemoryBytes> createSharedMemoryBytes) : IWasmHost
+internal sealed class WebAssemblyHost(IWebIdlHost host, ScriptEngine? engine, Func<ulong, ulong, WasmSharedMemoryBytes> createSharedMemoryBytes) : IWasmHost
 {
     public void CheckInterrupt() => host.CheckInterrupt();
+
+    public void CountNativeMemory(long byteCount)
+    {
+        // The tasks that instantiate a module (WebAssembly.instantiate) have the limits of a script, but no script on the stack
+        if (engine is not null)
+        {
+            engine.EnsureCanAllocate(byteCount);
+            engine.CurrentThreadAllocatedBytes += byteCount;
+        }
+    }
 
     public WasmSharedMemoryBytes CreateSharedMemoryBytes(ulong byteLength, ulong capacity) => createSharedMemoryBytes(byteLength, capacity);
 }

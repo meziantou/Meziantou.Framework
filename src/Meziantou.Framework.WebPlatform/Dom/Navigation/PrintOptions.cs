@@ -73,6 +73,15 @@ public sealed record PrintOptions
     public string? PageRanges { get; init; }
 
     /// <summary>
+    /// Gets or sets the maximum number of pages of the document, before <see cref="PageRanges"/> selects some of them: the
+    /// printing of a document that has more pages throws an <see cref="InvalidOperationException"/>, before the pages are
+    /// painted. The elements whose <c>position</c> is <c>fixed</c> and the table headers are drawn on each page, so a small document
+    /// with a tall element can take a lot of time and memory to print. The default is null: no document is refused, but at
+    /// most about 10,000 pages are printed, and the content after them is cut.
+    /// </summary>
+    public int? MaxPages { get; init; }
+
+    /// <summary>
     /// Gets or sets whether the header and the footer templates (<see cref="HeaderTemplate"/>, <see cref="FooterTemplate"/>)
     /// are printed in the top and bottom margins of the pages (as the <c>displayHeaderFooter</c> option of the PDF of
     /// Playwright). The default is false.

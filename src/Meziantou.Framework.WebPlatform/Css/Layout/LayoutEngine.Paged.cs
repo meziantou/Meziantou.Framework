@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.InteropServices;
 using Meziantou.Framework.WebPlatform.Css.Cascade;
 using Meziantou.Framework.WebPlatform.Dom;
@@ -197,9 +198,11 @@ internal sealed partial class LayoutEngine
         }
 
         // https://drafts.csswg.org/css-page-3/#margin-boxes: the page-margin boxes, once the number of pages is known
+        var interruptCheck = Scripting.RunningScript.InterruptCheck;
         var counters = new PageCounters(_document.DocumentElement is { } root ? styleEngine.GetStyle(root) : null);
         for (var i = 0; i < pages.Count; i++)
         {
+            interruptCheck?.Invoke();
             pages[i].MarginBoxes = PageMarginBoxes.Layout(context, pages[i], selections[i], pages.Count, counters.Next(pages[i].Geometry.Style), _printSession!.Options.SafePrintableInset);
         }
 
@@ -1108,9 +1111,15 @@ internal sealed partial class LayoutEngine
                 return new BoxFragment(viewport, areaSize, default, default, default, builder.Build(areaSize));
             }
 
+            // (before the content of the pages is created: the fixed boxes and the table headers are copied to each page)
+            if (_printSession!.Options.MaxPages is { } maxPages && pages.Count + segmentEnd > maxPages)
+                throw new InvalidOperationException($"The document has more than {maxPages.ToString(CultureInfo.InvariantCulture)} pages.");
+
             contentIndex = 0;
+            var interruptCheck = Scripting.RunningScript.InterruptCheck;
             for (var sequenceIndex = 0; sequenceIndex < segmentEnd; sequenceIndex++)
             {
+                interruptCheck?.Invoke();
                 var (_, selection, hasContent) = sequence[sequenceIndex];
                 var geometry = GetPageGeometry(geometries, selection);
                 var areaSize = geometry.LayoutAreaSize;

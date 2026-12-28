@@ -59,7 +59,8 @@ public abstract class CacheStorageBackend
 
     /// <summary>
     /// Returns an estimation of the number of bytes used by the caches of an origin (<c>navigator.storage.estimate()</c>).
-    /// The default is 0: the usage is not reported.
+    /// The default is 0: the usage is not reported. The scripts of the origin can read the usage: add a random size to each opaque
+    /// response (see <see cref="CachedResponse.Type"/>), as the browsers do, so that it does not give the size of a response they cannot read.
     /// </summary>
     /// <param name="origin">The serialization of the origin.</param>
     public virtual long GetUsage(string origin) => 0;
@@ -76,6 +77,9 @@ public sealed class CacheEntry
 
     /// <summary>Gets the response.</summary>
     public required CachedResponse Response { get; init; }
+
+    /// <summary>Gets the size added to the size of the entry in the usage of <see cref="InMemoryCacheStorageBackend"/>.</summary>
+    internal int Padding { get; init; }
 }
 
 /// <summary>A request of a cache entry (https://fetch.spec.whatwg.org/#concept-request).</summary>

@@ -12,6 +12,7 @@ namespace Meziantou.Framework.WebPlatform.Wasm
     {
         public const long DefaultModuleCacheCapacity = 16777216L;
         public const long DefaultModuleCacheMemoryCapacity = 536870912L;
+        public long MaxTotalMemorySize { get => throw null; init { } }
         public long ModuleCacheCapacity { get => throw null; init { } }
         public long ModuleCacheMemoryCapacity { get => throw null; init { } }
         public Meziantou.Framework.WasmEngine.WasmRuntime Runtime { get => throw null; }

@@ -43,6 +43,13 @@ internal interface IWasmHost
     void CheckInterrupt();
 
     /// <summary>
+    /// Called before a memory uses more native memory, when a module is instantiated and by <c>memory.grow</c>: the bytes count
+    /// in the memory limit of the running script. Throws when they exceed it.
+    /// </summary>
+    /// <param name="byteCount">The number of bytes that the memory adds.</param>
+    void CountNativeMemory(long byteCount);
+
+    /// <summary>
     /// Creates the bytes of a shared memory (a growable shared data block of the script engine, so that the
     /// <c>SharedArrayBuffer</c> objects of the memory share them). It is called by the store while it creates a shared memory.
     /// </summary>

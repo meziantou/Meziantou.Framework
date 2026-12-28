@@ -1,7 +1,9 @@
 using System.Buffers.Binary;
+using System.Security.Cryptography;
 using Meziantou.Framework.Imaging.Internals;
 using Meziantou.Framework.Imaging.Metadata;
 using Meziantou.Framework.Imaging.TestHarness.Adapters;
+using Meziantou.Framework.Imaging.TestHarness.Fixtures;
 
 namespace Meziantou.Framework.Imaging.Tests;
 
@@ -12,6 +14,27 @@ namespace Meziantou.Framework.Imaging.Tests;
 /// </summary>
 public sealed class JpegXlDecoderTests
 {
+    /// <summary>The samples of these files are close to the middle of two levels: the last bit of a constant of the color transform changes them.</summary>
+    [Theory]
+    [InlineData("lossy-rgb16.jxl", "054643B0BC062B5CA6232E503A702113CA5B062F2E6C92A12CAB02CF81A79B57")]
+    [InlineData("lossy-lf-frame.jxl", "0CA0C55E07B9383223AF3DEE2E4B0A15591192F2F9FA9B9E5B115D3131320F53")]
+    [InlineData("lossy-no-filters.jxl", "4D77E33A6AD8F0C4BE2BCA1CCCB27ECF40D043026F53990577E64C1C54CF3B12")]
+    [InlineData("lossy-rgb8-smooth.jxl", "A5855B5426E748C4485C0FDEAADCA795F3360A42B13745AE8716DE8888CB081E")]
+    public void ALossyImageHasTheSamePixelsOnEveryPlatform(string fileName, string expectedHash)
+    {
+        using var image = Image.Load(File.ReadAllBytes(FixtureRoot.GetDirectory() / "jxl" / fileName));
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        image.Frames[0].ProcessPixelBytes(pixels =>
+        {
+            for (var y = 0; y < pixels.Height; y++)
+            {
+                hash.AppendData(pixels.GetRowSpan(y));
+            }
+        });
+
+        Assert.Equal(expectedHash, Convert.ToHexString(hash.GetHashAndReset()));
+    }
+
     public static TheoryData<string, int, int, PixelFormat, ImageColorModel, int, bool> Headers => new()
     {
         { nameof(JpegXlTestFiles.Rgb), 5, 3, PixelFormat.Rgb24, ImageColorModel.Rgb, 8, false },

@@ -46,7 +46,8 @@ internal sealed class JpegXlOutputColor
         transform.OpsinBias.CopyTo(_bias, 0);
         for (var i = 0; i < 3; i++)
         {
-            _biasRoot[i] = MathF.Cbrt(_bias[i]);
+            // The cube root in single precision is not the same on every platform
+            _biasRoot[i] = (float)Math.Cbrt(_bias[i]);
         }
 
         Span<double> matrix = stackalloc double[9];

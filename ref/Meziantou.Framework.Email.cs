@@ -289,8 +289,10 @@ namespace Meziantou.Framework.Email
         public string? DigestAlgorithm { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<string> EmailAddresses { get => throw null; }
         public string? Error { get => throw null; }
+        public bool HasWeakAlgorithms { get => throw null; }
         public bool IsValid { get => throw null; }
         public System.DateTimeOffset? SigningTime { get => throw null; }
+        public System.Collections.Generic.IReadOnlyList<string> WeakAlgorithms { get => throw null; }
         internal SmimeSignature() { }
         public bool MatchesAddress(Meziantou.Framework.Email.MailboxAddress address) => throw null;
     }

@@ -1,4 +1,6 @@
 using System.Formats.Asn1;
+using System.Globalization;
+using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 
 namespace Meziantou.Framework.Email;
@@ -9,12 +11,13 @@ public sealed class SmimeSignature
     private const string SubjectAlternativeNameOid = "2.5.29.17";
     private const string EmailAddressOid = "1.2.840.113549.1.9.1";
 
-    internal SmimeSignature(X509Certificate2? certificate, DateTimeOffset? signingTime, string? digestAlgorithm, string? error)
+    internal SmimeSignature(X509Certificate2? certificate, DateTimeOffset? signingTime, string? digestAlgorithm, string? signatureAlgorithm, string? error)
     {
         Certificate = certificate;
         SigningTime = signingTime;
         DigestAlgorithm = digestAlgorithm;
         Error = error;
+        WeakAlgorithms = GetWeakAlgorithms(digestAlgorithm, signatureAlgorithm, certificate);
     }
 
     /// <summary>Gets the certificate of the signer, or <see langword="null"/> when the signature does not include it and it is not in the store given to the verification.</summary>
@@ -25,6 +28,16 @@ public sealed class SmimeSignature
 
     /// <summary>Gets the identifier (OID) of the digest algorithm of the signature, such as <c>2.16.840.1.101.3.4.2.1</c> for SHA-256.</summary>
     public string? DigestAlgorithm { get; }
+
+    /// <summary>
+    /// Gets the weak algorithms of the signature: the MD5 and SHA-1 digests, the RSA keys of fewer than 2048 bits and the elliptic
+    /// curve keys of fewer than 256 bits. A signature with a weak algorithm can be valid, but somebody else may be able to make one
+    /// for another content.
+    /// </summary>
+    public IReadOnlyList<string> WeakAlgorithms { get; }
+
+    /// <summary>Gets a value indicating whether the signature uses a weak algorithm (<see cref="WeakAlgorithms"/>).</summary>
+    public bool HasWeakAlgorithms => WeakAlgorithms.Count > 0;
 
     /// <summary>
     /// Gets the email addresses of the certificate of the signer: the ones of its subject alternative name, then the ones of its
@@ -54,6 +67,54 @@ public sealed class SmimeSignature
 
     /// <summary>Gets the reason the signature is not valid, or <see langword="null"/> when it is valid.</summary>
     public string? Error { get; }
+
+    private static List<string> GetWeakAlgorithms(string? digestAlgorithm, string? signatureAlgorithm, X509Certificate2? certificate)
+    {
+        var result = new List<string>();
+        switch (digestAlgorithm)
+        {
+            case "1.2.840.113549.2.5":
+                result.Add("MD5 digest");
+                break;
+            case "1.3.14.3.2.26":
+                result.Add("SHA-1 digest");
+                break;
+        }
+
+        switch (signatureAlgorithm)
+        {
+            // md5WithRSAEncryption
+            case "1.2.840.113549.1.1.4":
+                result.Add("MD5 signature algorithm");
+                break;
+
+            // sha1WithRSAEncryption, ecdsa-with-SHA1, dsa-with-sha1
+            case "1.2.840.113549.1.1.5" or "1.2.840.10045.4.1" or "1.2.840.10040.4.3":
+                result.Add("SHA-1 signature algorithm");
+                break;
+        }
+
+        try
+        {
+            using var rsa = certificate?.GetRSAPublicKey();
+            if (rsa?.KeySize < 2048)
+            {
+                result.Add(string.Create(CultureInfo.InvariantCulture, $"RSA key of {rsa.KeySize} bits"));
+            }
+
+            using var ecdsa = certificate?.GetECDsaPublicKey();
+            if (ecdsa?.KeySize < 256)
+            {
+                result.Add(string.Create(CultureInfo.InvariantCulture, $"Elliptic curve key of {ecdsa.KeySize} bits"));
+            }
+        }
+        catch (Exception ex) when (ex is CryptographicException or ArgumentException or NotSupportedException or AsnContentException)
+        {
+            // The key of a malformed certificate cannot be read
+        }
+
+        return result;
+    }
 
     private static List<string> GetEmailAddresses(X509Certificate2 certificate)
     {

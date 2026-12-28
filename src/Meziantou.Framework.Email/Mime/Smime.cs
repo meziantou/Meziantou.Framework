@@ -137,7 +137,11 @@ public static class Smime
         }
     }
 
-    /// <summary>Decrypts an encrypted entity with the certificate of one of its recipients, and returns the entity it contains, which can be signed too.</summary>
+    /// <summary>
+    /// Decrypts an encrypted entity with the certificate of one of its recipients, and returns the entity it contains, which can be
+    /// signed too. The encryption hides the content but does not protect it from changes: only a signature of the decrypted entity,
+    /// checked with <see cref="Verify(MimeEntity, bool, X509Certificate2Collection?, MimeReadOptions?)"/>, tells who wrote it and that it was not modified.
+    /// </summary>
     /// <param name="entity">An encrypted entity (see <see cref="GetFormat"/>).</param>
     /// <param name="certificates">Certificates with their private key; the certificates of the store of the current user are used too.</param>
     /// <param name="options">The options to read the decrypted entity, or <see langword="null"/> for the default options.</param>
@@ -251,7 +255,7 @@ public static class Smime
             // The details of a malformed signature are not known
             var certificate = TryGet(() => signer.Certificate) ?? TryGet(() => FindCertificate(signer, extraStore));
             var signingTime = TryGet(() => GetSigningTime(signer));
-            result.Add(new SmimeSignature(certificate, signingTime, TryGet(() => signer.DigestAlgorithm.Value), error));
+            result.Add(new SmimeSignature(certificate, signingTime, TryGet(() => signer.DigestAlgorithm.Value), TryGet(() => signer.SignatureAlgorithm.Value), error));
         }
 
         return result;

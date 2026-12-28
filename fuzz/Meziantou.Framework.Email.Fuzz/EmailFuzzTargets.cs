@@ -409,6 +409,10 @@ public static partial class EmailFuzzTargets
         yield return ("ansi-cyclic", [0, 2, 0, 0, .. "Inbox"u8, 0, 1, 1, .. "Hello"u8, 0, .. "Body"u8, 0]);
         yield return ("ansi-cyrillic", [0, 0, 0, 0, 0xCF, 0xE0, 0xEF, 0xEA, 0xE0, 0, 1, 1, 0xCF, 0xF0, 0xE8, 0xE2, 0xE5, 0xF2, 0, 0xEC, 0xE8, 0xF0, 0, 2, 1, 0xD4, 0xE0, 0xE9, 0xEB, 0, 1, 2, 3, 0xFF, 3, 1, 0xC1, 0xEE, 0xE1, 0]);
         yield return ("4k", [2, 0, 1, 0, .. "Hello"u8, 0, .. "Body"u8, 0]);
+
+        // Attachments that are larger than an item of a heap, and that start as a heap of a property context or of a table context
+        yield return ("attachment-property-context", [1, 1, 2, 0, .. "File"u8, 0, 1, 2, 0xEC, 0xBC, .. new byte[3800], 0xFF]);
+        yield return ("attachment-table-context", [1, 1, 2, 0, .. "File"u8, 0, 1, 2, 0xEC, 0x7C, .. new byte[3800], 0xFF]);
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetLzfuSeeds()

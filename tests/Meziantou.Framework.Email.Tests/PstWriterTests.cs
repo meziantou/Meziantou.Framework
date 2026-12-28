@@ -590,6 +590,26 @@ public sealed class PstWriterTests
         Assert.Throws<ArgumentException>(() => TnefFile.ToByteArray(message));
     }
 
+    // The second byte is the signature of a property context or of a table context
+    [Theory]
+    [InlineData(PstFormat.Unicode, 0xBC)]
+    [InlineData(PstFormat.Unicode, 0x7C)]
+    [InlineData(PstFormat.Ansi, 0xBC)]
+    [InlineData(PstFormat.Ansi, 0x7C)]
+    public void Validate_AttachmentWithTheBytesOfAHeap(PstFormat format, byte signature)
+    {
+        var content = new byte[20_000];
+        content.AsSpan().Fill(0x81);
+        content[2] = 0xEC;
+        content[3] = signature;
+        var message = new MapiMessageBuilder { Subject = "Message" };
+        message.Attachments.Add(MapiAttachmentBuilder.FromContent("file.bin", content));
+
+        using var file = PstFile.Open(Write(new PstWriterOptions { Format = format }, writer => writer.RootFolder.AddItem(message)));
+        Assert.Empty(file.Validate());
+        Assert.Equal(content, file.Store.IpmSubtree!.EnumerateItems().Single().Attachments.Single().GetContent());
+    }
+
     private static byte[] Write(PstWriterOptions options, Action<PstWriter> write)
     {
         using var stream = new MemoryStream();

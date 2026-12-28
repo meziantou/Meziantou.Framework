@@ -82,6 +82,43 @@ public sealed class MboxTests
         Assert.Equal(messages[0].Date, copies[0].Date?.ToOffset(messages[0].Date!.Value.Offset));
     }
 
+    public static TheoryData<string, MboxFormat> MalformedHeaders
+    {
+        get
+        {
+            var data = new TheoryData<string, MboxFormat>();
+            foreach (var format in Enum.GetValues<MboxFormat>())
+            {
+                // A line with a carriage return only, a line that starts with "From " in the headers, and Content-Length headers that the reader reads
+                data.Add("Subject: a\r\n\r\r\nX: y\r\n\r\nbody\r\nFrom c Thu Jan  1 00:00:00 2026\r\nSubject: b\r\n\r\nhi\r\n", format);
+                data.Add("Subject: a\r\n\r\r\r\nbody\r\nFrom c Thu Jan  1 00:00:00 2026\r\nSubject: b\r\n\r\nhi\r\n", format);
+                data.Add("Subject: a\r\nFrom c Thu Jan  1 00:00:00 2026\r\nSubject: b\r\n\r\nhi\r\n", format);
+                data.Add("Subject: a\nFrom c", format);
+                data.Add("Subject: a\n\u00A0Content-Length: 1\n\nbody\nFrom c\n", format);
+                data.Add("Subject: a\nContent-Length\u0085: 1\n\nbody\nFrom c\n", format);
+            }
+
+            return data;
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(MalformedHeaders))]
+    public void Write_MalformedHeaders_ReadsTheSameMessages(string content, MboxFormat format)
+    {
+        using var stream = new MemoryStream();
+        using (var writer = new MboxWriter(stream, format, leaveOpen: true))
+        {
+            writer.Write(Encoding.Latin1.GetBytes(content), "alice@example.com", DateTimeOffset.UnixEpoch);
+            writer.Write("Subject: second\r\n\r\nok\r\n"u8, "alice@example.com", DateTimeOffset.UnixEpoch);
+        }
+
+        stream.Position = 0;
+        var messages = MboxReader.ReadMessages(stream, new MboxReadOptions { Format = format }).ToList();
+        Assert.Equal(["a", "second"], messages.Select(message => message.Message.Subject));
+        Assert.EndsWith("\n\nok\n", Encoding.Latin1.GetString(messages[1].Content.Span), StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(MboxFormat.Mboxo)]
     [InlineData(MboxFormat.Mboxrd)]

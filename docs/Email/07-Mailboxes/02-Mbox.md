@@ -29,13 +29,15 @@ The variants of the format differ in how a line of a message that starts with `F
 | `Mboxrd` (default) | The next `From ` line | `>` before the lines that start with `From ` after any number of `>`: reversible |
 | `Mboxo` | The next `From ` line | `>` before the lines that start with `From `: a line that started with `>From ` reads as `From ` |
 | `Mboxcl` | The `Content-Length` header | As `Mboxo` |
-| `Mboxcl2` | The `Content-Length` header | None |
+| `Mboxcl2` | The `Content-Length` header | None in the body |
 
 A message without a `Content-Length` header ends at the next `From ` line in the last two variants. The blank line before the `From ` line of the next message is not part of the message. [MessageOptions](cref:Meziantou.Framework.Email.Storage.MboxReadOptions.MessageOptions) limits the size of a message: a larger message throws an [EmailResourceLimitException](cref:Meziantou.Framework.Email.EmailResourceLimitException), before its body is read when its `Content-Length` header gives a larger size. A UTF-8 byte order mark at the start of the file is skipped. A file that does not start with a `From ` line then throws an [InvalidEmailDataException](cref:Meziantou.Framework.Email.InvalidEmailDataException).
 
 ## Write a file
 
 [MboxWriter](cref:Meziantou.Framework.Email.Storage.MboxWriter) writes messages at the end of a file or of a stream: the `From ` line, the message with its lines escaped as the variant requires (and its `Content-Length` header for `Mboxcl` and `Mboxcl2`), then a blank line. The lines end with LF.
+
+The `Content-Length` header only covers the body of a message. In `Mboxcl2`, the writer adds `>` before a line that starts with `From ` in the headers of a malformed message, and the reader keeps it: without it, the line would start another message.
 
 <!-- ref:../../../tests/Meziantou.Framework.Email.Tests/MboxTests.cs;region=MboxWriter_Write;format=md-fenced-code-block;dedent=true -->
 ```csharp

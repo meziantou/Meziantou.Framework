@@ -146,7 +146,7 @@ internal static class PstValidator
         private readonly PstContext _context;
         private readonly List<PstValidationIssue> _issues;
         private readonly int _maxDepth;
-        private readonly HashSet<(ulong BidData, ulong BidSub)> _nodes = [];
+        private readonly HashSet<(ulong BidData, ulong BidSub, bool IsValue)> _nodes = [];
         private readonly HashSet<ulong> _subnodeBlocks = [];
         private readonly HashSet<ulong> _path = [];
         private readonly HashSet<ulong> _cyclicBlocks = [];
@@ -179,7 +179,9 @@ internal static class PstValidator
                 return;
             }
 
-            if (!_nodes.Add((node.BidData & ~1UL, bidSub)))
+            // The value of a property and the rows of a table can start with any bytes, such as the ones of a heap
+            var isValue = node.NidType is NidType.Ltp;
+            if (!_nodes.Add((node.BidData & ~1UL, bidSub, isValue)))
             {
                 return;
             }
@@ -202,14 +204,18 @@ internal static class PstValidator
                 _path.Remove(bidSub);
             }
 
-            ValidateContent(_context, node);
+            // The blocks of a value are read too: they must exist
+            var data = node.ReadDataBlocks();
+            if (!isValue)
+            {
+                ValidateContent(_context, node, data);
+            }
         }
     }
 
     /// <summary>Checks the structures of the LTP layer of a node: a heap, and a property or a table context.</summary>
-    private static void ValidateContent(PstContext context, NdbNode node)
+    private static void ValidateContent(PstContext context, NdbNode node, byte[][] data)
     {
-        var data = node.ReadDataBlocks();
         if (data.Length == 0 || data[0].Length < 4 || data[0][2] != HeapOnNode.Signature)
         {
             return;

@@ -363,6 +363,71 @@ public sealed class MediaDemuxerTests
         Assert.InRange(demuxer.SearchedLength, 1024, 2 * content.Length);
     }
 
+    [Theory]
+    [InlineData(new byte[] { 0x82, 0 }, 1)] // Xiph
+    [InlineData(new byte[] { 0x82, 1, 0, 0xFC }, 2)]
+    [InlineData(new byte[] { 0x82, 1, 1, 0xFC }, 2)]
+    [InlineData(new byte[] { 0x84, 0xFF }, 256)] // Fixed size
+    [InlineData(new byte[] { 0x86, 1, 0x80, 0xFC }, 2)] // EBML
+    public void Demux_LaceWithAnEmptyFrame_IsAnError(byte[] block, int frameCount)
+    {
+        var demuxer = MediaDemuxer.Create(CreateWebM([0x80, 0xFC], block), isComplete: true)!;
+
+        // The block before the lace is read, and the lace adds no packet
+        var packets = new List<MediaDemuxedPacket>();
+        while (demuxer.TryReadPacket(out var packet) is MediaDemuxerReadStatus.Packet)
+        {
+            packets.Add(packet);
+        }
+
+        Assert.NotNull(demuxer.Error);
+        Assert.True(packets.Count <= 1, $"{packets.Count} packets are read from a lace of {frameCount} frames");
+    }
+
+    [Theory]
+    [InlineData(new byte[] { 0x82, 1, 1, 0xFC, 0xFD })]
+    [InlineData(new byte[] { 0x84, 1, 0xFC, 0xFD })]
+    [InlineData(new byte[] { 0x86, 1, 0x81, 0xFC, 0xFD })]
+    public void Demux_Lace_GivesItsFrames(byte[] block)
+    {
+        var demuxer = MediaDemuxer.Create(CreateWebM(block), isComplete: true)!;
+
+        var packets = ReadAll(demuxer);
+
+        Assert.Null(demuxer.Error);
+        Assert.Equal([0xFC, 0xFD], packets.Select(packet => (int)Assert.Single(packet.Data.ToArray())));
+    }
+
+    /// <summary>A WebM file whose audio track has a simple block per element of <paramref name="blocks"/> (the flags of the block, then its content).</summary>
+    private static byte[] CreateWebM(params ReadOnlySpan<byte[]> blocks)
+    {
+        var cluster = new List<byte>(Element([0xE7], [0]));
+        foreach (var block in blocks)
+        {
+            cluster.AddRange(Element([0xA3], [0x81, 0, 0, .. block]));
+        }
+
+        return
+        [
+            .. Element([0x1A, 0x45, 0xDF, 0xA3], Element([0x42, 0x82], "webm"u8)),
+            .. Element([0x18, 0x53, 0x80, 0x67],
+            [
+                .. Element([0x16, 0x54, 0xAE, 0x6B], Element([0xAE],
+                [
+                    .. Element([0xD7], [1]),
+                    .. Element([0x73, 0xC5], [1]),
+                    .. Element([0x83], [2]),
+                    .. Element([0x86], "A_OPUS"u8),
+                    .. Element([0xE1], [.. Element([0x9F], [1]), .. Element([0xB5], [0x47, 0x3B, 0x80, 0])]),
+                ])),
+                .. Element([0x1F, 0x43, 0xB6, 0x75], [.. cluster]),
+            ]),
+        ];
+
+        // The size is written on 4 bytes
+        static byte[] Element(ReadOnlySpan<byte> id, ReadOnlySpan<byte> content) => [.. id, (byte)(0x10 | (content.Length >> 24)), (byte)(content.Length >> 16), (byte)(content.Length >> 8), (byte)content.Length, .. content];
+    }
+
     [Fact]
     public void Demux_Wav()
     {

@@ -38,6 +38,11 @@ public static partial class WebPlatformFuzzTargets
         FuzzAssert.True(demuxer.Tracks.Count <= MediaDemuxer.MaxTracks, "The demuxer has too many tracks");
         var packets = ReadAllPackets(demuxer);
         FuzzAssert.True(packets.Count <= MediaDemuxer.MaxPackets, "The demuxer has too many packets");
+        if (demuxer.Container is "webm")
+        {
+            FuzzAssert.True(packets.Count <= bytes.Length, $"{packets.Count} packets are read from {bytes.Length} bytes");
+        }
+
         foreach (var packet in packets)
         {
             FuzzAssert.True(demuxer.Tracks.Any(track => track.Id == packet.TrackId && track.Codec.Length > 0), $"The packet of the track {packet.TrackId} has no track with a codec");
@@ -226,6 +231,8 @@ public static partial class WebPlatformFuzzTargets
     {
         yield return ("mp4-constant-sample-size", CreatePcmMp4(sampleCount: 6000, sampleSize: 2, new byte[12000]));
         yield return ("mp4-constant-sample-size-truncated", CreatePcmMp4(sampleCount: 4_190_000, sampleSize: 1, new byte[100]));
+        yield return ("webm-laces", CreateWebM([0x80, 0xFC], [0x82, 1, 1, 0xFC, 0xFD], [0x84, 1, 0xFC, 0xFD], [0x86, 1, 0x81, 0xFC, 0xFD]));
+        yield return ("webm-empty-laces", CreateWebM([0x84, 0xFF], [0x82, 1, 0, 0xFC]));
         foreach (var seed in GetSeeds("media-demuxer"))
         {
             yield return seed;
@@ -245,6 +252,36 @@ public static partial class WebPlatformFuzzTargets
             yield return (name + "-small-chunks", [0, 0, .. data]);
             yield return (name + "-large-chunks", [0xE7, 0x03, .. data]);
         }
+    }
+
+    /// <summary>A WebM file whose audio track has a simple block per element of <paramref name="blocks"/> (the flags of the block, then its content).</summary>
+    private static byte[] CreateWebM(params ReadOnlySpan<byte[]> blocks)
+    {
+        var cluster = new List<byte>(Element([0xE7], [0]));
+        foreach (var block in blocks)
+        {
+            cluster.AddRange(Element([0xA3], [0x81, 0, 0, .. block]));
+        }
+
+        return
+        [
+            .. Element([0x1A, 0x45, 0xDF, 0xA3], Element([0x42, 0x82], "webm"u8)),
+            .. Element([0x18, 0x53, 0x80, 0x67],
+            [
+                .. Element([0x16, 0x54, 0xAE, 0x6B], Element([0xAE],
+                [
+                    .. Element([0xD7], [1]),
+                    .. Element([0x73, 0xC5], [1]),
+                    .. Element([0x83], [2]),
+                    .. Element([0x86], "A_OPUS"u8),
+                    .. Element([0xE1], [.. Element([0x9F], [1]), .. Element([0xB5], [0x47, 0x3B, 0x80, 0])]),
+                ])),
+                .. Element([0x1F, 0x43, 0xB6, 0x75], [.. cluster]),
+            ]),
+        ];
+
+        // The size is written on 4 bytes
+        static byte[] Element(ReadOnlySpan<byte> id, ReadOnlySpan<byte> content) => [.. id, (byte)(0x10 | (content.Length >> 24)), (byte)(content.Length >> 16), (byte)(content.Length >> 8), (byte)content.Length, .. content];
     }
 
     /// <summary>An MP4 file of PCM audio whose samples have the same size: a movie box, then the bytes of the samples.</summary>

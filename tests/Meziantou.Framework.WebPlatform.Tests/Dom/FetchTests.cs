@@ -2,6 +2,7 @@ extern alias MeziantouFramework;
 
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Threading.Channels;
@@ -1230,6 +1231,64 @@ public sealed class FetchTests : IDisposable
         await WaitUntilAsync(() => body.IsReleased || _loader.IsCanceled("/body"), () => "The body is not released");
         Assert.True(document.IsFullyActive);
     }
+
+    [Fact]
+    public void CorsPreflightCache_KeepsTheMostRecentNames()
+    {
+        var cache = new CorsPreflightCache();
+        var now = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        var expires = now.AddHours(1);
+        for (var i = 0; i < 20_000; i++)
+        {
+            cache.Add(CreateRequest(i), ["PUT"], ["x-a"], expires);
+        }
+
+        Assert.Equal(CorsPreflightCache.MaxNames, cache.NameCount);
+        Assert.False(cache.HasMethod(CreateRequest(0), "PUT", now));
+        Assert.True(cache.HasMethod(CreateRequest(19_999), "PUT", now));
+        Assert.True(cache.HasHeaderNames(CreateRequest(19_999), ["X-A"], now));
+
+        // The next names of a URL are not cached
+        cache.Add(CreateRequest(0), [], [.. Enumerable.Range(0, 5_000).Select(i => "x-" + i.ToString(CultureInfo.InvariantCulture))], expires);
+        Assert.InRange(cache.NameCount, 0, CorsPreflightCache.MaxNames);
+        Assert.True(cache.HasHeaderNames(CreateRequest(0), ["x-0", "x-" + (CorsPreflightCache.MaxNamesPerUrl - 1).ToString(CultureInfo.InvariantCulture)], now));
+        Assert.False(cache.HasHeaderNames(CreateRequest(0), ["x-0", "x-" + CorsPreflightCache.MaxNamesPerUrl.ToString(CultureInfo.InvariantCulture)], now));
+
+        for (var i = 0; i < 20_000; i++)
+        {
+            cache.Clear(CreateRequest(i));
+        }
+
+        Assert.Equal(0, cache.NameCount);
+    }
+
+    [Fact]
+    public void CorsPreflightCache_MatchesTheRequest()
+    {
+        var cache = new CorsPreflightCache();
+        var now = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        cache.Add(CreateRequest(0), ["PUT", "*"], ["x-a", "*"], now.AddMinutes(1));
+        cache.Add(CreateRequest(0, FetchCredentialsMode.Include), ["*"], ["*"], now.AddMinutes(1));
+
+        Assert.True(cache.HasMethod(CreateRequest(0), "DELETE", now));
+        Assert.True(cache.HasHeaderNames(CreateRequest(0), ["x-b"], now));
+        Assert.False(cache.HasHeaderNames(CreateRequest(0), ["authorization"], now));
+        Assert.False(cache.HasMethod(CreateRequest(0, FetchCredentialsMode.Include), "DELETE", now));
+        Assert.False(cache.HasHeaderNames(CreateRequest(0, FetchCredentialsMode.Include), ["x-b"], now));
+        Assert.False(cache.HasMethod(CreateRequest(1), "PUT", now));
+        Assert.False(cache.HasMethod(CreateRequest(0), "PUT", now.AddMinutes(1)));
+
+        // The entry is renewed, and removed for the two credentials modes
+        cache.Add(CreateRequest(0), ["PUT"], [], now.AddMinutes(5));
+        Assert.True(cache.HasMethod(CreateRequest(0), "PUT", now.AddMinutes(2)));
+        Assert.False(cache.HasMethod(CreateRequest(0), "DELETE", now.AddMinutes(2)));
+        cache.Clear(CreateRequest(0));
+        Assert.False(cache.HasMethod(CreateRequest(0), "PUT", now));
+        Assert.Equal(0, cache.NameCount);
+    }
+
+    private static FetchRequest CreateRequest(int index, FetchCredentialsMode credentialsMode = FetchCredentialsMode.SameOrigin)
+        => new(WebPlatform.Urls.UrlParser.Parse("https://other.example/" + index.ToString(CultureInfo.InvariantCulture), baseUrl: null)!) { Origin = "https://example.com", CredentialsMode = credentialsMode };
 
     [Fact]
     public async Task CorsPreflight_DoesNotWaitForItsBody()

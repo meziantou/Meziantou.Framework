@@ -2163,6 +2163,32 @@ public sealed class FileConversionToolTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
+    public async Task Epub_StyleSheetsThatAreTooLargeAreNotLoaded()
+    {
+        await using var temp = TemporaryDirectory.Create();
+        var large = new byte[20 * 1024 * 1024];
+        large.AsSpan().Fill((byte)' ');
+        "h1{display:none}"u8.CopyTo(large);
+        const string Head = """<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Page</title>""";
+        var input = await WriteFileAsync(temp, "book.epub", TestFiles.CreateEpub(
+        [
+            ("chapter1.xhtml", Head + """<link rel="stylesheet" href="large1.css"/><link rel="stylesheet" href="large2.css"/><link rel="stylesheet" href="large2.css?1"/><link rel="stylesheet" href="small.css"/></head><body><h1>First</h1><h2>Second</h2><h3>Third</h3></body></html>"""),
+            ("chapter2.xhtml", Head + """<link rel="stylesheet" href="large2.css"/></head><body><h1>First</h1><h2>Second</h2></body></html>"""),
+        ],
+        [("large1.css", large), ("large2.css", [.. "h2{display:none}"u8, .. large.AsSpan(16)]), ("small.css", "h3{display:none}"u8.ToArray())]));
+
+        var (exitCode, console) = await RunAsync(input, "-o", temp.GetFullPath("out.pdf"));
+
+        // The limit is the one of a document: the second document loads the style sheet that the first one does not
+        Assert.Equal(0, exitCode);
+        Assert.Contains("the style sheet 'OEBPS/large2.css' is not loaded", console.Error);
+        Assert.DoesNotContain("large1.css", console.Error);
+        Assert.DoesNotContain("small.css", console.Error);
+        var pages = PdfDocument.Open(File.ReadAllBytes(temp.GetFullPath("out.pdf"))).Pages.Select(page => page.ExtractText().Trim()).ToList();
+        Assert.Equal(["Second", "First"], pages);
+    }
+
+    [Fact]
     public async Task Epub_DocumentsThatAreNotWellFormedAreReadAsHtml()
     {
         await using var temp = TemporaryDirectory.Create();

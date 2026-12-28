@@ -17,12 +17,14 @@ internal static class ArchiveFiles
     public static byte[] ReadEntry(ArchiveEntry entry, int maxLength = ZipFiles.MaxEntryLength)
     {
         using var stream = entry.Open();
-        return ReadBounded(stream, entry.FullName, entry.Length, maxLength);
+        return TryReadBounded(stream, entry.Length, maxLength) ?? throw CreateTooLargeException(entry.FullName, maxLength);
     }
 
-    /// <summary>Reads a stream up to a limit: the length an archive declares is not trusted.</summary>
-    /// <exception cref="InvalidDataException">The stream is longer than <paramref name="maxLength"/>.</exception>
-    public static byte[] ReadBounded(Stream stream, string name, long declaredLength, int maxLength)
+    /// <summary>Creates the exception of an entry that is larger than a limit.</summary>
+    public static InvalidDataException CreateTooLargeException(string name, int maxLength) => new($"The entry '{name}' of the archive is larger than {maxLength.ToString(CultureInfo.InvariantCulture)} bytes");
+
+    /// <summary>Reads a stream up to a limit, or returns null when the stream is longer: the length an archive declares is not trusted.</summary>
+    public static byte[]? TryReadBounded(Stream stream, long declaredLength, int maxLength)
     {
         using var buffer = new MemoryStream(capacity: (int)Math.Clamp(declaredLength, 0, 1024 * 1024));
         var chunk = new byte[81920];
@@ -30,7 +32,7 @@ internal static class ArchiveFiles
         while ((read = stream.Read(chunk)) > 0)
         {
             if (buffer.Length + read > maxLength)
-                throw new InvalidDataException($"The entry '{name}' of the archive is larger than {maxLength.ToString(CultureInfo.InvariantCulture)} bytes");
+                return null;
 
             buffer.Write(chunk, 0, read);
         }

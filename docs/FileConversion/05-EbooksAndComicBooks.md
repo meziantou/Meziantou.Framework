@@ -23,7 +23,7 @@ The book is read on its own: the tool loads its style sheets, images and fonts f
 
 In a PDF document, a link to another chapter goes to its page, and the headings of the book are the bookmarks.
 
-A document of the book that is not valid XML is read as HTML, so that its text is still converted, and a document of the reading order that is missing is skipped: the tool prints a warning in both cases. A book protected by DRM cannot be read: the tool reports an error.
+A document of the book that is not valid XML is read as HTML, so that its text is still converted, and a document of the reading order that is missing is skipped: the tool prints a warning in both cases. A file of the book cannot be larger than 256 MiB once decompressed. The style sheets that a document of the book loads cannot be larger than 32 MiB together, and all the files that it loads 1 GiB: the tool prints a warning, and lays out the document without the files over these limits. A book protected by DRM cannot be read: the tool reports an error.
 
 ## Books whose pages are images
 

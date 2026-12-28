@@ -235,6 +235,8 @@ public static partial class EmailFuzzTargets
 
             var contentType = new MimeContentType("application", "octet-stream") { Name = text };
             FuzzAssert.Equal(text, MimeContentType.Parse(contentType.ToString()).Name, "A parameter does not round trip");
+            var multipartType = new MimeContentType("multipart", "mixed") { Boundary = text };
+            FuzzAssert.Equal(text, MimeContentType.Parse(multipartType.ToString()).Boundary, "A boundary does not round trip");
 
             var address = new MailboxAddress(text, "user@example.com");
             FuzzAssert.Equal(text.Length == 0 ? null : text, MailboxAddress.Parse(address.ToHeaderValue())?.Name, "A display name does not round trip");
@@ -451,6 +453,7 @@ public static partial class EmailFuzzTargets
         yield return FuzzSeed.FromText("byte-order-mark", "\uFEFFSubject: Hello\r\n\r\nText");
         yield return FuzzSeed.FromText("byte-order-mark-mbox", "\uFEFFFrom - Thu Jan  1 00:00:00 2026\nSubject: Hello\n\nText\n");
         yield return FuzzSeed.FromText("empty-preamble", "Subject: x\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n\r\n--b\r\n\r\nhi\r\n--b--\r\n");
+        yield return FuzzSeed.FromText("encoded-word-boundary", "Content-Type: multipart/mixed; boundary=\"=?utf-8?q?b?=\"\r\n\r\n--b\r\n\r\npreamble\r\n--=?utf-8?q?b?=\r\nContent-Transfer-Encoding: =?utf-8?q?base64?=\r\n\r\naGVsbG8=\r\n--=?utf-8?q?b?=--\r\n");
         yield return FuzzSeed.FromText("content-type-first", "Content-Type: text/plain\r\nSubject: x\r\n\r\nhi\r\n");
         yield return FuzzSeed.FromText("embedded-8bit", "Content-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: message/rfc822\r\nContent-Transfer-Encoding: 8bit\r\n\r\nSubject: y\r\n\r\ncaf\u00E9\r\n--b--\r\n");
         yield return FuzzSeed.FromText("embedded-with-delimiter", "Content-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: message/rfc822\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nSubject: y\r\n\r\n=2D-b\r\nhidden\r\n--b--\r\n");

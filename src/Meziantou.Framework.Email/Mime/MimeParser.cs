@@ -79,7 +79,7 @@ internal static class MimeParser
         }
         else if ((contentType.IsMimeType("message", "rfc822") || contentType.IsMimeType("message", "global")) && depth < context.Options.MaxDepth)
         {
-            var encoding = headers.Find(header => header.Name.Equals("Content-Transfer-Encoding", StringComparison.OrdinalIgnoreCase))?.Value.Trim().ToLowerInvariant();
+            var encoding = headers.Find(header => header.Name.Equals("Content-Transfer-Encoding", StringComparison.OrdinalIgnoreCase))?.TransferEncoding;
             var messageContent = encoding switch
             {
                 "base64" => MimeEncoding.DecodeBase64(content.Span),

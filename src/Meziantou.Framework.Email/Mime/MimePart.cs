@@ -23,7 +23,7 @@ public sealed class MimePart : MimeEntity
     /// <summary>Gets or sets the transfer encoding of the content, such as <c>base64</c>, <c>quoted-printable</c> or <c>7bit</c>.</summary>
     public string? ContentTransferEncoding
     {
-        get => Headers["Content-Transfer-Encoding"]?.Trim().ToLowerInvariant();
+        get => Headers.Find("Content-Transfer-Encoding")?.TransferEncoding;
         set
         {
             // The content must be encoded again with the new encoding

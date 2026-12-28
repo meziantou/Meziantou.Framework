@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Net;
+using System.Net.Sockets;
 using System.Text.RegularExpressions;
 using Meziantou.Framework.DnsFilter;
 using Meziantou.Framework.Fuzzing;
@@ -12,7 +13,7 @@ namespace Meziantou.Framework.DnsFuzz;
 /// queried names against them: parsing never throws and reports each line it skips, and the engine never throws and
 /// returns the rule a naive evaluation of every rule would pick.
 /// </summary>
-public static class DnsFilterFuzzTargets
+public static partial class DnsFilterFuzzTargets
 {
     private const int MaxQueries = 16;
     private const int MaxReferenceRules = 64;
@@ -489,6 +490,9 @@ public static class DnsFilterFuzzTargets
         }
     }
 
+    [GeneratedRegex(@"(?<address>[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+)/[0-9]+", RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 10_000)]
+    private static partial Regex ClientNetworkRegex();
+
     private static void CheckRule(DnsFilterRule rule, DnsFilterListFormat format)
     {
         FuzzAssert.True(rule.Action is DnsFilterAction.Block or DnsFilterAction.Allow, $"Unexpected rule action {rule.Action}");
@@ -505,6 +509,17 @@ public static class DnsFilterFuzzTargets
         if (rule.Options?.PatternSuffix is { } suffix)
         {
             FuzzAssert.True(DnsDomainName.TryNormalize(suffix, out var normalized) && normalized == suffix, $"The pattern suffix {FuzzAssert.Format(suffix)} is not normalized");
+        }
+
+        foreach (var spec in rule.Options?.ClientSpecs ?? [])
+        {
+            // An IPv6 network can be the IPv4-mapped form of an IPv4 network
+            if (spec.Network is { BaseAddress.AddressFamily: AddressFamily.InterNetwork } network && !rule.OriginalText.Contains(':', StringComparison.Ordinal))
+            {
+                FuzzAssert.True(
+                    ClientNetworkRegex().Matches(rule.OriginalText).Any(match => IPAddress.TryParse(match.Groups["address"].Value, out var address) && address.ToString() == match.Groups["address"].Value && IPNetwork.TryParse(match.Value, out var expected) && expected.Equals(network)),
+                    $"The rule {FuzzAssert.Format(rule.OriginalText)} holds the network {network}, which is not in its text");
+            }
         }
 
         FuzzAssert.True(rule.AllowedDnsTypes is null || rule.AllowedDnsTypes.Count > 0, "An empty $dnstype would match nothing");

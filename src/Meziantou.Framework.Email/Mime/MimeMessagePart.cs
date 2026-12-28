@@ -24,7 +24,7 @@ public sealed class MimeMessagePart : MimeEntity
     /// <summary>Gets or sets the message.</summary>
     public MimeMessage Message { get; set; }
 
-    private string? TransferEncoding => Headers["Content-Transfer-Encoding"]?.Trim().ToLowerInvariant();
+    private string? TransferEncoding => Headers.Find("Content-Transfer-Encoding")?.TransferEncoding;
 
     private protected override bool IsContentUnchanged => ReferenceEquals(Message, _sourceMessage) && Message.IsUnchanged && (!AreHeadersChanged || TransferEncoding == _sourceEncoding);
 

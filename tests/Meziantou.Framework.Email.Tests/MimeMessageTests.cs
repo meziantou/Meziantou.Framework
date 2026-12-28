@@ -439,6 +439,58 @@ public sealed class MimeMessageTests
         Assert.EndsWith("Hello\r\n" + expected, written, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("=?utf-8?q?abc?=")]
+    [InlineData("=?utf-8?B?YWJj?=")]
+    [InlineData("x =?utf-8?q?abc?= y")]
+    public void Load_BoundaryWithAnEncodedWord_IsReadAsWritten(string boundary)
+    {
+        // RFC 2047, section 5: an encoded word is not decoded in a parameter. The delimiters have the text of the parameter
+        var text = $"Content-Type: multipart/mixed; boundary=\"{boundary}\"\r\n\r\n--abc\r\n\r\nPreamble\r\n--{boundary}\r\n\r\nHello\r\n--{boundary}\r\nContent-Type: application/octet-stream; name=\"=?utf-8?q?caf=C3=A9?=.bin\"\r\n\r\nData\r\n--{boundary}--\r\n";
+        var message = MimeMessage.Load(Encoding.ASCII.GetBytes(text));
+
+        var multipart = Assert.IsType<MimeMultipart>(message.Body);
+        Assert.Equal(boundary, multipart.ContentType.Boundary);
+        Assert.HasCount(2, multipart.Parts);
+        Assert.Equal("Hello", message.TextBody);
+        Assert.Equal("caf\u00e9.bin", Assert.IsType<MimePart>(multipart.Parts[1]).FileName);
+
+        multipart.Parts[0].ContentId = "text";
+        var copy = Assert.IsType<MimeMultipart>(MimeMessage.Load(message.ToByteArray()).Body);
+        Assert.Equal(boundary, copy.ContentType.Boundary);
+        Assert.HasCount(2, copy.Parts);
+    }
+
+    [Fact]
+    public void ToString_BoundaryWithAnEncodedWord_IsWrittenAsTheDelimiters()
+    {
+        var contentType = new MimeContentType("multipart", "mixed") { Boundary = "=?utf-8?q?abc?=" };
+
+        Assert.Equal("multipart/mixed; boundary=\"=?utf-8?q?abc?=\"", contentType.ToString());
+        Assert.Equal(contentType.Boundary, MimeContentType.Parse(contentType.ToString()).Boundary);
+    }
+
+    [Theory]
+    [InlineData("text/plain")]
+    [InlineData("message/rfc822")]
+    public void Load_ContentTransferEncodingWithAnEncodedWord_IsNotApplied(string mimeType)
+    {
+        // "Subject: x" in base64
+        const string Content = "U3ViamVjdDogeA==";
+        var entity = MimeMessage.Load(Encoding.ASCII.GetBytes($"Content-Type: {mimeType}\r\nContent-Transfer-Encoding: =?utf-8?q?base64?=\r\n\r\n{Content}")).Body;
+
+        if (entity is MimeMessagePart part)
+        {
+            Assert.Null(part.Message.Subject);
+        }
+        else
+        {
+            var text = Assert.IsType<MimePart>(entity);
+            Assert.Equal("=?utf-8?q?base64?=", text.ContentTransferEncoding);
+            Assert.Equal(Content, text.GetText());
+        }
+    }
+
     [Fact]
     public void WriteTo_NonAsciiBoundary_WritesDelimitersAsRead()
     {

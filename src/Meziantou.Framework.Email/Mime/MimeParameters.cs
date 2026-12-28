@@ -6,7 +6,7 @@ namespace Meziantou.Framework.Email.Internals;
 /// <summary>Parses and formats the parameters of Content-Type and Content-Disposition ([RFC 2045] 5.1, [RFC 2231]).</summary>
 internal static class MimeParameters
 {
-    /// <summary>Parses the parameters that follow the value, after the first ';', in the order in which their names first appear. Continuations and charsets ([RFC 2231]) are resolved, and encoded words ([RFC 2047]) are decoded.</summary>
+    /// <summary>Parses the parameters that follow the value, after the first ';', in the order in which their names first appear. Continuations and charsets ([RFC 2231]) are resolved, and encoded words ([RFC 2047]) are decoded, except in a boundary.</summary>
     public static Dictionary<string, string> Parse(ref MimeTokenizer tokenizer)
     {
         var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -77,7 +77,9 @@ internal static class MimeParameters
         {
             if (!sections.ContainsKey(name))
             {
-                result[name] = MimeEncoding.DecodeHeaderValue(value);
+                // Encoded words are not allowed in parameters (RFC 2047, section 5), but common in file names. The delimiters of a
+                // multipart have the text of the boundary as it is written
+                result[name] = IsBoundary(name) ? value : MimeEncoding.DecodeHeaderValue(value);
             }
         }
 
@@ -88,6 +90,8 @@ internal static class MimeParameters
 
         return result;
     }
+
+    private static bool IsBoundary(string name) => name.Equals("boundary", StringComparison.OrdinalIgnoreCase);
 
     private static string Combine(SortedDictionary<int, (string Value, bool Encoded)> parts)
     {
@@ -156,8 +160,9 @@ internal static class MimeParameters
         foreach (var (name, value) in parameters)
         {
             builder.Append("; ");
-            // A value that looks like an encoded word is encoded too, as readers decode encoded words in parameters
-            if (MimeEncoding.IsPrintableAscii(value) && !value.Contains("=?", StringComparison.Ordinal) && MimeTokenizer.Quote(value) is var quoted && !MimeEncoding.HasLongWord(quoted))
+            // A value that looks like an encoded word is encoded too, as readers decode encoded words in parameters. A boundary is
+            // written as in the delimiters
+            if (MimeEncoding.IsPrintableAscii(value) && (IsBoundary(name) || !value.Contains("=?", StringComparison.Ordinal)) && MimeTokenizer.Quote(value) is var quoted && !MimeEncoding.HasLongWord(quoted))
             {
                 builder.Append(name).Append('=').Append(quoted);
                 continue;

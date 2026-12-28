@@ -15,6 +15,10 @@ internal static class PdfImageExtractor
     // The work of a page, as for the text extraction and the redaction: four bytes of content, or an operator
     private const long MaxOperations = 200_000_000;
 
+    // Forms can paint other forms several times each, so a few of them are painted billions of times. Painting one costs more
+    // than an operator, even when it is empty
+    private const int FormCost = 100;
+
     public static List<PdfImageOccurrence> Extract(PdfPage page) => Extract(page, page.GetContentData());
 
     /// <summary>Finds the images that the decoded content of a page paints.</summary>
@@ -22,13 +26,14 @@ internal static class PdfImageExtractor
     {
         var result = new ImageList();
         var forms = new HashSet<PdfStream>(ReferenceEqualityComparer.Instance);
+        var formData = new Dictionary<PdfStream, byte[]>(ReferenceEqualityComparer.Instance);
         var operation = -1;
         var work = 0L;
-        Run(page, content, page.Resources, PdfMatrix.Identity, forms, depth: 0, result, ref operation, ref work);
+        Run(page, content, page.Resources, PdfMatrix.Identity, forms, formData, depth: 0, result, ref operation, ref work);
         return result.Occurrences;
     }
 
-    private static void Run(PdfPage page, ReadOnlyMemory<byte> content, PdfDictionary? resources, PdfMatrix initial, HashSet<PdfStream> forms, int depth, ImageList result, ref int operation, ref long work)
+    private static void Run(PdfPage page, ReadOnlyMemory<byte> content, PdfDictionary? resources, PdfMatrix initial, HashSet<PdfStream> forms, Dictionary<PdfStream, byte[]> formData, int depth, ImageList result, ref int operation, ref long work)
     {
         Charge(ref work, (content.Length / 4) + 1);
         var reader = new ContentStreamReader(content);
@@ -58,8 +63,8 @@ internal static class PdfImageExtractor
                     var values = operands[^6..];
                     ctm = new PdfMatrix(Number(values[0]), Number(values[1]), Number(values[2]), Number(values[3]), Number(values[4]), Number(values[5])) * ctm;
                     break;
-                case "BI" when operands.Length == 2 && operands[0].Object is PdfDictionary inline && operands[1].Object is PdfString data:
-                    result.Add(PdfImageOccurrence.FromInline(page, ctm, inline, data.Bytes, resources).WithOperation(operation));
+                case "BI" when operands.Length == 2 && operands[0].Object is PdfDictionary inline && operands[1].Object is PdfString inlineData:
+                    result.Add(PdfImageOccurrence.FromInline(page, ctm, inline, inlineData.Bytes, resources).WithOperation(operation));
                     break;
                 case "Do" when operands.Length >= 1 && reader.TryGetName(operands[^1], out var xobjectName):
                     var value = resources?.Get<PdfDictionary>(PdfNames.XObject)?[xobjectName];
@@ -80,7 +85,14 @@ internal static class PdfImageExtractor
                         var matrix = stream.Dictionary.Get<PdfArray>(PdfNames.Matrix) is { Count: 6 } array
                             ? new PdfMatrix(array.GetNumber(0), array.GetNumber(1), array.GetNumber(2), array.GetNumber(3), array.GetNumber(4), array.GetNumber(5))
                             : PdfMatrix.Identity;
-                        Run(page, stream.GetDecodedData(), stream.Dictionary.Get<PdfDictionary>(PdfNames.Resources) ?? resources, matrix * ctm, forms, depth + 1, result, ref operation, ref work);
+                        Charge(ref work, FormCost);
+                        if (!formData.TryGetValue(stream, out var data))
+                        {
+                            data = stream.GetDecodedData();
+                            formData.Add(stream, data);
+                        }
+
+                        Run(page, data, stream.Dictionary.Get<PdfDictionary>(PdfNames.Resources) ?? resources, matrix * ctm, forms, formData, depth + 1, result, ref operation, ref work);
                         forms.Remove(stream);
                     }
 

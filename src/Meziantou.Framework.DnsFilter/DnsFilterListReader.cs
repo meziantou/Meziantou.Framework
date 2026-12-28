@@ -1239,7 +1239,8 @@ public static class DnsFilterListReader
             if (token.Contains('/', StringComparison.Ordinal))
             {
                 // A value that looks like a CIDR but does not parse is a mistake, not a client name.
-                if (!IPNetwork.TryParse(token, out var network))
+                // IPNetwork also accepts the abbreviated and octal forms of an IPv4 address ("10/8" is 0.0.0.0/8)
+                if (!TryParseIPAddress(token[..token.IndexOf('/', StringComparison.Ordinal)], out _) || !IPNetwork.TryParse(token, out var network))
                     return null;
 
                 if (network.BaseAddress.IsIPv4MappedToIPv6 && network.PrefixLength >= 96)

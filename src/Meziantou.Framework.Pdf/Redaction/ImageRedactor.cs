@@ -136,13 +136,30 @@ internal static class ImageRedactor
             maxY = Math.Max(maxY, y);
         }
 
-        left = Clamp(Math.Floor(minX), width);
-        right = Clamp(Math.Ceiling(maxX), width);
-        top = Clamp(Math.Floor(minY), height);
-        bottom = Clamp(Math.Ceiling(maxY), height);
+        // All the pixels are erased when the coordinates of the area are not known
+        WidenRoundedRange(ref minX, ref maxX);
+        WidenRoundedRange(ref minY, ref maxY);
+        left = Clamp(Math.Floor(minX), width, unknown: 0);
+        right = Clamp(Math.Ceiling(maxX), width, unknown: width);
+        top = Clamp(Math.Floor(minY), height, unknown: 0);
+        bottom = Clamp(Math.Ceiling(maxY), height, unknown: height);
         return left < right && top < bottom;
 
-        static int Clamp(double value, int max) => double.IsNaN(value) ? 0 : (int)Math.Clamp(value, 0, max);
+        static int Clamp(double value, int max, int unknown) => double.IsNaN(value) ? unknown : (int)Math.Clamp(value, 0, max);
+    }
+
+    /// <summary>
+    /// Widens the range of an area in the pixel grid of an image so large that the area is a tiny part of a pixel: its ends can
+    /// be rounded to the same edge between two pixels, and the range would have no pixel.
+    /// </summary>
+    private static void WidenRoundedRange(ref double min, ref double max)
+    {
+        const double Precision = 1e-9;
+        if (max - min < Precision)
+        {
+            min -= Precision;
+            max += Precision;
+        }
     }
 
     /// <summary>
@@ -184,6 +201,7 @@ internal static class ImageRedactor
         if (double.IsNaN(minX) || double.IsNaN(maxX))
             return (boxLeft, boxRight);
 
+        WidenRoundedRange(ref minX, ref maxX);
         var left = (int)Math.Clamp(Math.Floor(minX), boxLeft, boxRight);
         var right = (int)Math.Clamp(Math.Ceiling(maxX), boxLeft, boxRight);
         return (left, right);

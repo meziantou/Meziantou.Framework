@@ -17,25 +17,46 @@ namespace Meziantou.Framework.Pdf.Layout;
 /// <param name="Width">The width of the text.</param>
 /// <param name="Level">The embedding level of the text (UAX #9), or <see langword="null"/> when the whole paragraph is written from left to right.</param>
 /// <param name="Shaped">The glyphs of the text, kept so that the text is not shaped again when it is drawn, or <see langword="null"/> for a standard font.</param>
+/// <param name="ActualText">The replacement text of a text shown with a standard font, or <see langword="null"/>; the glyphs of a shaped text know whether they need one.</param>
 [StructLayout(LayoutKind.Auto)]
-internal readonly record struct FlowFragment(string Text, string ShownText, PdfFont Font, double Size, PdfColor Color, Uri? Link, int RunIndex, double Width, byte? Level, ShapedText? Shaped)
+internal readonly record struct FlowFragment(string Text, string ShownText, PdfFont Font, double Size, PdfColor Color, Uri? Link, int RunIndex, double Width, byte? Level, ShapedText? Shaped, string? ActualText)
 {
     /// <summary>Measures a text of one direction.</summary>
     public static FlowFragment Create(string text, PdfFont font, double size, PdfColor color, Uri? link, int runIndex, byte? level)
     {
         bool? rightToLeft = level is { } value ? value % 2 == 1 : null;
+
+        // A reader guesses the direction of a paragraph that has both, and can read a bracket as its mirror (UAX #9, rule
+        // L4): the replacement text keeps it
+        var hasMirroredCharacter = level is not null && HasMirroredCharacter(text);
         if (font is EmbeddedPdfFont embedded)
         {
             var shaped = embedded.Shape(text, rightToLeft);
-            return new FlowFragment(text, text, font, size, color, link, runIndex, PdfFont.ScaleWidth(embedded.GetWidth(shaped), size), level, shaped);
+            if (hasMirroredCharacter && !shaped.NeedsActualText)
+            {
+                shaped = shaped with { NeedsActualText = true };
+            }
+
+            return new FlowFragment(text, text, font, size, color, link, runIndex, PdfFont.ScaleWidth(embedded.GetWidth(shaped), size), level, shaped, ActualText: null);
         }
 
         var shownText = rightToLeft is true ? GetVisualText(text, font) : text;
-        return new FlowFragment(text, shownText, font, size, color, link, runIndex, font.GetTextWidth(shownText, size), level, Shaped: null);
+        return new FlowFragment(text, shownText, font, size, color, link, runIndex, font.GetTextWidth(shownText, size), level, Shaped: null, hasMirroredCharacter ? text : null);
     }
 
     /// <summary>Gets another part of the line in the style of the fragment.</summary>
     public FlowFragment WithText(string text) => Create(text, Font, Size, Color, Link, RunIndex, Level);
+
+    private static bool HasMirroredCharacter(string text)
+    {
+        foreach (var rune in text.EnumerateRunes())
+        {
+            if (UnicodeProperties.IsBidiMirrored(rune.Value))
+                return true;
+        }
+
+        return false;
+    }
 
     // A standard font shows its characters from left to right: those of a right-to-left text (the punctuation, as the font
     // has no right-to-left letter) are reversed, and mirrored (UAX #9, rules L2 and L4)

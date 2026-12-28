@@ -94,7 +94,7 @@ It then reports:
 
 Source files are mapped to URLs as the debuggers do: the most specific path of the Source Link data wins, paths are compared without case sensitivity, and special characters are escaped in the URL.
 
-The rule downloads every source file that Source Link maps to a URL, up to 8 at the same time. A file that several assemblies of the package share, such as the assemblies of its target frameworks, is downloaded once. Exclude `119` or `120` to skip these downloads.
+The rule downloads every source file that Source Link maps to a URL, up to 8 at the same time. A file that several assemblies of the package share, such as the assemblies of its target frameworks, is downloaded once. When the server is temporarily unavailable (HTTP status codes `408`, `429` and `5xx`, or a connection failure), the download is retried for about one minute. When the server is still unavailable after that, the other files of this server are no longer retried this way. Set [OnlyValidateOneSourceFile](cref:Meziantou.Framework.NuGetPackageValidation.NuGetPackageValidationOptions.OnlyValidateOneSourceFile) to download [one file for each assembly](05-ConfiguringValidation.md#download-fewer-source-files) instead of all of them. Exclude `119` or `120` to skip these downloads.
 
 ### TagsMustBeSet
 

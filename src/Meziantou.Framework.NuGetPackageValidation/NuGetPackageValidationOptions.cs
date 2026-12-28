@@ -34,6 +34,13 @@ public sealed class NuGetPackageValidationOptions
     /// <summary>Gets or sets an optional action to configure HTTP requests made during validation, such as adding authentication headers.</summary>
     public Action<HttpRequestMessage>? ConfigureRequest { get; set; }
 
+    /// <summary>Gets or sets a value indicating whether the <see cref="NuGetPackageValidationRules.Symbols"/> rule downloads only one source file for each assembly, instead of all of them.
+    /// The files of an assembly usually come from the same commit of the same repository, so when one is accessible, the others usually are too. The default value is <see langword="false"/>.</summary>
+    public bool OnlyValidateOneSourceFile { get; set; }
+
     /// <summary>Gets or sets the client that sends the HTTP requests made during validation. Tests set it to simulate network failures.</summary>
     internal HttpClient? HttpClient { get; set; }
+
+    /// <summary>Gets or sets the delays before each new download of a source file whose server is temporarily unavailable. Tests set it to avoid waiting.</summary>
+    internal IReadOnlyList<TimeSpan> SourceFileRetryDelays { get; set; } = [TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(30)];
 }

@@ -82,6 +82,10 @@ public sealed class NuGetPackageValidationContext : IDisposable
         }
     }
 
+    internal bool OnlyValidateOneSourceFile => _options.OnlyValidateOneSourceFile;
+
+    internal IReadOnlyList<TimeSpan> SourceFileRetryDelays => _options.SourceFileRetryDelays;
+
     internal IReadOnlyCollection<NuGetPackageValidationError> Errors
     {
         get

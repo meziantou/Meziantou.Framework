@@ -88,14 +88,14 @@ if (nupkgFiles.Length == 0)
     throw new InvalidOperationException("No NuGet packages found to validate");
 }
 
-RunProcess("dotnet", ["tool", "update", "Meziantou.Framework.NuGetPackageValidation.Tool", "--global", "--no-cache", "--add-source", nugetDirectory]);
-
-var validateArgs = new[] { "meziantou.validate-nuget-package" }
+// Run the tool from the sources: the version on nuget.org may not have the options used here
+var toolProjectPath = rootPath / "src" / "Meziantou.Framework.NuGetPackageValidation.Tool" / "Meziantou.Framework.NuGetPackageValidation.Tool.csproj";
+var validateArgs = new string[] { "run", "--project", toolProjectPath, "--configuration", "Release", "--framework", $"net{Environment.Version.Major}.0", "--" }
     .Concat(nupkgFiles)
-    .Concat(["--excluded-rules", "ReadmeMustBeSet,TagsMustBeSet", "--excluded-rule-ids", "52", $"--github-token={githubToken}", "--only-report-errors"])
+    .Concat(["--only-validate-one-source-file", "--excluded-rules", "ReadmeMustBeSet,TagsMustBeSet", "--excluded-rule-ids", "52", $"--github-token={githubToken}", "--only-report-errors"])
     .ToArray();
 
-var exitCode = RunProcessWithExitCode(validateArgs[0], validateArgs[1..]);
+var exitCode = RunProcessWithExitCode("dotnet", validateArgs);
 if (exitCode != 0)
 {
     return 1;
@@ -124,25 +124,6 @@ static string RunAndCapture(string fileName, string[] arguments)
     }
 
     return output;
-}
-
-static void RunProcess(string fileName, string[] arguments)
-{
-    var psi = new ProcessStartInfo(fileName)
-    {
-        UseShellExecute = false,
-    };
-    foreach (var arg in arguments)
-    {
-        psi.ArgumentList.Add(arg);
-    }
-
-    using var process = Process.Start(psi)!;
-    process.WaitForExit();
-    if (process.ExitCode != 0)
-    {
-        throw new InvalidOperationException($"Process '{fileName} {string.Join(' ', arguments)}' exited with code {process.ExitCode}");
-    }
 }
 
 static int RunProcessWithExitCode(string fileName, string[] arguments)

@@ -52,6 +52,12 @@ Assert.Equal(21, Assert.Single(result.Errors).ErrorCode); // LicenseNotSet
 - An excluded code is never reported, including codes `1` and `2` for a missing or unreadable package.
 - The rule still runs. To skip its work, remove the rule instead. The exception is the [Symbols](cref:Meziantou.Framework.NuGetPackageValidation.NuGetPackageValidationRules.Symbols) rule: excluding `119` (UrlIsNotAccessible) or `120` (FileHashIsNotValid) skips the download of the source files.
 
+## Download fewer source files
+
+The [Symbols](cref:Meziantou.Framework.NuGetPackageValidation.NuGetPackageValidationRules.Symbols) rule downloads every source file of each assembly, which takes many requests for a large package. The files of an assembly usually come from the same commit of the same repository, so when one is accessible, the others usually are too. Set [OnlyValidateOneSourceFile](cref:Meziantou.Framework.NuGetPackageValidation.NuGetPackageValidationOptions.OnlyValidateOneSourceFile) to `true` to download only the first file that Source Link maps to a valid URL, for each assembly.
+
+The rule then misses a problem that affects only some files, such as a generated file that is not committed. The checks that do not need the network, such as the deterministic paths, still apply to every file.
+
 ## Symbol servers
 
 When the symbols of an assembly are neither in the package nor in the `.snupkg` file next to it, the [Symbols](cref:Meziantou.Framework.NuGetPackageValidation.NuGetPackageValidationRules.Symbols) rule asks the symbol servers of [SymbolServers](cref:Meziantou.Framework.NuGetPackageValidation.NuGetPackageValidationOptions.SymbolServers), in order. The default servers are the Microsoft and the nuget.org symbol servers. Clear the list to only accept the symbols that the packages contain, or add the server where you publish your symbols:

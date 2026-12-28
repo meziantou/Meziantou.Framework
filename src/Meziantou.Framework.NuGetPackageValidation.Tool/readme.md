@@ -47,6 +47,7 @@ Options:
   --github-token <github-token>            GitHub token to authenticate requests (default: the value of the GH_TOKEN environment variable)
   --only-report-errors                     Only report errors on the output
   --max-parallelism <max-parallelism>      Maximum number of packages to validate concurrently (default: number of processors)
+  --only-validate-one-source-file          Download only one source file for each assembly to validate the symbols, instead of all of them
   -?, -h, --help                           Show help and usage information
   --version                                Show version information
 ```

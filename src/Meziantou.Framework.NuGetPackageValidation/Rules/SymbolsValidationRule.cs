@@ -257,6 +257,8 @@ internal sealed partial class SymbolsValidationRule : NuGetPackageValidationRule
                 if (!document.IsEmbedded && TryCreateAbsoluteUri(document.Url, out var uri))
                 {
                     downloads[i] = downloader.DownloadAsync(uri);
+                    if (context.OnlyValidateOneSourceFile)
+                        break;
                 }
             }
 
@@ -287,7 +289,12 @@ internal sealed partial class SymbolsValidationRule : NuGetPackageValidationRule
 
             if (downloads[i] is not { } download)
             {
-                context.ReportError(ErrorCodes.UrlIsNotAccessible, $"Source file '{document.Url}' is not a valid uri", fileName: assembly);
+                // The file is not downloaded when another file of the assembly is enough
+                if (!TryCreateAbsoluteUri(document.Url, out _))
+                {
+                    context.ReportError(ErrorCodes.UrlIsNotAccessible, $"Source file '{document.Url}' is not a valid uri", fileName: assembly);
+                }
+
                 continue;
             }
 

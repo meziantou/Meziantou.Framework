@@ -35,6 +35,7 @@ internal static partial class Program
         var githubTokenOptions = new Option<string?>("--github-token") { Description = $"GitHub token to authenticate requests (default: the value of the {GitHubTokenEnvironmentVariable} environment variable)" };
         var onlyReportErrorsOptions = new Option<bool>("--only-report-errors") { Description = "Only report errors on the output" };
         var maxParallelismOptions = new Option<int?>("--max-parallelism") { Description = "Maximum number of packages to validate concurrently (default: number of processors)" };
+        var onlyValidateOneSourceFileOptions = new Option<bool>("--only-validate-one-source-file") { Description = "Download only one source file for each assembly to validate the symbols, instead of all of them" };
         maxParallelismOptions.Validators.Add(result =>
         {
             if (result.GetValueOrDefault<int?>() is <= 0)
@@ -49,6 +50,7 @@ internal static partial class Program
         rootCommand.Options.Add(githubTokenOptions);
         rootCommand.Options.Add(onlyReportErrorsOptions);
         rootCommand.Options.Add(maxParallelismOptions);
+        rootCommand.Options.Add(onlyValidateOneSourceFileOptions);
         rootCommand.SetAction(async (parseResult, cancellationToken) =>
         {
             var paths = parseResult.GetValue(pathsArgument);
@@ -59,7 +61,10 @@ internal static partial class Program
             }
 
             var onlyReportErrors = parseResult.GetValue(onlyReportErrorsOptions);
-            var options = new NuGetPackageValidationOptions();
+            var options = new NuGetPackageValidationOptions
+            {
+                OnlyValidateOneSourceFile = parseResult.GetValue(onlyValidateOneSourceFileOptions),
+            };
 
             var includedRules = parseResult.GetValue(rulesOptions);
             if (includedRules is null || includedRules.Length == 0)

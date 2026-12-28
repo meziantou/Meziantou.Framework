@@ -33,6 +33,12 @@ public sealed class NuGetPackageValidatorTests
     private static async Task<NuGetPackageValidationResult> ValidateAsync(FullPath packagePath, int[]? excludedRuleIds, HttpClient? httpClient, params NuGetPackageValidationRule[] rules)
     {
         var options = new NuGetPackageValidationOptions { HttpClient = httpClient };
+        if (httpClient is not null)
+        {
+            // The servers are simulated, so there is nothing to wait for
+            options.SourceFileRetryDelays = [TimeSpan.Zero, TimeSpan.Zero, TimeSpan.Zero];
+        }
+
         options.Rules.AddRange(rules);
 
         if (excludedRuleIds is not null)
@@ -1176,6 +1182,100 @@ public sealed class NuGetPackageValidatorTests
         AssertNoErrors(result);
         Assert.HasCount(22, requests);
         Assert.HasCount(22, requests.Distinct());
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.ServiceUnavailable)]
+    [InlineData(HttpStatusCode.TooManyRequests)]
+    [InlineData(HttpStatusCode.RequestTimeout)]
+    // The connection fails
+    [InlineData(null)]
+    public async Task Validate_Symbols_SourceFileIsDownloadedAgainAfterATransientError(HttpStatusCode? statusCode)
+    {
+        var (assembly, _) = new TestAssembly { SourceLink = """{ "documents": { "/_/*": "https://h/*" } }""", Documents = [TestAssembly.Document.Create("/_/a.cs", "a")] }.Build();
+        var requestCount = 0;
+        using var httpClient = CreateHttpClient((_, _) =>
+        {
+            if (Interlocked.Increment(ref requestCount) == 4)
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("a") });
+
+            return statusCode is { } value
+                ? Task.FromResult(new HttpResponseMessage(value))
+                : throw new HttpRequestException("Connection refused");
+        });
+
+        var result = await ValidateContentAsync(TestAssembly.CreatePackage("", ("lib/net8.0/a.dll", assembly)), httpClient, symbolPackage: null, NuGetPackageValidationRules.Symbols);
+        AssertNoErrors(result);
+        Assert.Equal(4, requestCount);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Validate_Symbols_OnlyValidateOneSourceFile(bool onlyValidateOneSourceFile)
+    {
+        const string SourceLink = """{ "documents": { "/_/invalid/*": "not-a-uri/*", "/_/*": "https://h/*" } }""";
+        var (first, _) = new TestAssembly
+        {
+            SourceLink = SourceLink,
+            Documents =
+            [
+                TestAssembly.Document.Create("C:/src/not-mapped.cs", "a"),
+                TestAssembly.Document.Create("/_/a.cs", "a"),
+                TestAssembly.Document.Create("/_/b.cs", "b"),
+                TestAssembly.Document.Create("/_/invalid/c.cs", "c"),
+            ],
+        }.Build();
+        var (second, _) = new TestAssembly { SourceLink = SourceLink, Documents = [TestAssembly.Document.Create("/_/d.cs", "d"), TestAssembly.Document.Create("/_/e.cs", "e")] }.Build();
+
+        using var temporaryDirectory = TemporaryDirectory.Create();
+        var packagePath = temporaryDirectory / "package.nupkg";
+        await File.WriteAllBytesAsync(packagePath, TestAssembly.CreatePackage("", ("lib/net8.0/a.dll", first), ("lib/net9.0/a.dll", second)), XunitCancellationToken);
+
+        var requests = new ConcurrentQueue<Uri>();
+        using var httpClient = CreateHttpClient(requests, _ => null);
+        var options = new NuGetPackageValidationOptions { HttpClient = httpClient, OnlyValidateOneSourceFile = onlyValidateOneSourceFile };
+        options.Rules.Add(NuGetPackageValidationRules.Symbols);
+        var result = await NuGetPackageValidator.ValidateAsync(packagePath, options, XunitCancellationToken);
+
+        // The checks that do not need the network still apply to all the files
+        string[] missingFiles = onlyValidateOneSourceFile ? ["/a.cs", "/d.cs"] : ["/a.cs", "/b.cs", "/d.cs", "/e.cs"];
+        Assert.Equal(missingFiles, requests.Select(uri => uri.AbsolutePath).Order(StringComparer.Ordinal));
+        Assert.HasCount(missingFiles.Length, result.Errors.Where(error => error.Message.Contains("(HTTP status code = 404)", StringComparison.Ordinal)));
+        Assert.Single(result.Errors, error => error.Message.Contains("is not a valid uri", StringComparison.Ordinal));
+        Assert.Single(result.Errors, error => error.ErrorCode == ErrorCodes.NonDeterministic);
+        Assert.Single(result.Errors, error => error.ErrorCode == ErrorCodes.SourceFileNotAccessible);
+    }
+
+    [Fact]
+    public async Task Validate_Symbols_MissingSourceFileIsNotDownloadedAgain()
+    {
+        var (assembly, _) = new TestAssembly { SourceLink = """{ "documents": { "/_/*": "https://h/*" } }""", Documents = [TestAssembly.Document.Create("/_/a.cs", "a")] }.Build();
+        var requests = new ConcurrentQueue<Uri>();
+        using var httpClient = CreateHttpClient(requests, _ => null);
+        var result = await ValidateContentAsync(TestAssembly.CreatePackage("", ("lib/net8.0/a.dll", assembly)), httpClient, symbolPackage: null, NuGetPackageValidationRules.Symbols);
+        Assert.Equal(ErrorCodes.UrlIsNotAccessible, Assert.Single(result.Errors).ErrorCode);
+        Assert.Single(requests);
+    }
+
+    [Fact]
+    public async Task Validate_Symbols_UnavailableServerIsNotRetriedForEachSourceFile()
+    {
+        // The assemblies are validated one after the other, so the server is known to be unavailable when the second one is validated
+        const string SourceLink = """{ "documents": { "/_/*": "https://h/*" } }""";
+        var (first, _) = new TestAssembly { SourceLink = SourceLink, Documents = [TestAssembly.Document.Create("/_/first.cs", "a")] }.Build();
+        var (second, _) = new TestAssembly { SourceLink = SourceLink, Documents = [.. Enumerable.Range(0, 20).Select(i => TestAssembly.Document.Create($"/_/{i}.cs", "a"))] }.Build();
+        var requests = new ConcurrentQueue<Uri>();
+        using var httpClient = CreateHttpClient((request, _) =>
+        {
+            requests.Enqueue(request.RequestUri!);
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
+        });
+
+        var result = await ValidateContentAsync(TestAssembly.CreatePackage("", ("lib/net8.0/a.dll", first), ("lib/net9.0/a.dll", second)), httpClient, symbolPackage: null, NuGetPackageValidationRules.Symbols);
+        Assert.HasCount(21, result.Errors);
+        Assert.All(result.Errors, error => Assert.Contains("(HTTP status code = 503)", error.Message, StringComparison.Ordinal));
+        Assert.HasCount(4 + 20, requests);
     }
 
     [Fact]

@@ -47,6 +47,14 @@ public sealed class NugetPackageValidateToolTests(ITestOutputHelper testOutputHe
     }
 
     [Fact]
+    public async Task OnlyValidateOneSourceFile()
+    {
+        var result = await RunValidation("Packages/Debug.1.0.0.nupkg", "--rules", "AssembliesMustBeOptimized", "--only-validate-one-source-file");
+        Assert.Equal(1, result.ExitCode);
+        Assert.Equal(81, Assert.Single(result.ValidationResult!.Errors).ErrorCode);
+    }
+
+    [Fact]
     public async Task TestPackage_Multiple()
     {
         var path1 = FullPath.FromPath("Packages/Debug.1.0.0.nupkg");

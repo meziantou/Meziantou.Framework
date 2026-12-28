@@ -347,6 +347,10 @@ internal sealed partial class ContentRenderer
         else
         {
             space = transform;
+            if (_state.DashArray.Length > 0 && !PaintsNothing)
+            {
+                ChargeDashes(path, transform, GetStrokeMargin(transform));
+            }
         }
 
         Paint(

@@ -185,8 +185,10 @@ public sealed class PdfRenderOptions
 
     /// <summary>
     /// Gets or initializes the work a page may do: the operators of its content and of the forms, patterns and glyphs
-    /// it paints, a content stream being able to paint the others many times.
+    /// it paints, a content stream being able to paint the others many times, the pixels that the paintings change, and the
+    /// dashes of the lines. The default is 50,000,000.
     /// </summary>
+    /// <remarks>The pixels depend on the resolution (<see cref="Dpi"/>): a page rendered at 600 dpi does more work than at 96 dpi.</remarks>
     public long MaxOperations
     {
         get;

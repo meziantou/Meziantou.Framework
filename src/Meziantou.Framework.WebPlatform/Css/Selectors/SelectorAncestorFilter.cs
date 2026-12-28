@@ -1,5 +1,6 @@
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Html;
+using Meziantou.Framework.WebPlatform.Infra;
 
 namespace Meziantou.Framework.WebPlatform.Css.Selectors;
 
@@ -13,6 +14,9 @@ internal sealed class SelectorHints
     /// <summary>The maximum number of ancestor hashes of a selector (as in Blink and WebKit).</summary>
     public const int MaxAncestorHashes = 4;
 
+    /// <summary>The hints of the selector lists whose subjects have no common key: they reject no element.</summary>
+    private static readonly SelectorHints None = new();
+
     private SelectorHints()
     {
     }
@@ -20,7 +24,7 @@ internal sealed class SelectorHints
     /// <summary>Whether the selector never matches an element (it has a pseudo-element).</summary>
     public bool NeverMatches { get; private init; }
 
-    /// <summary>The local name of a type selector of the subject, or null.</summary>
+    /// <summary>The local name of a type selector of the subject (also the one that <c>:is()</c> or <c>:where()</c> requires, see <see cref="CreateForSubjects"/>), or null.</summary>
     public string? SubjectLocalName { get; private init; }
 
     /// <summary>The ASCII lowercase <see cref="SubjectLocalName"/>, for the HTML elements of an HTML document.</summary>
@@ -76,13 +80,20 @@ internal sealed class SelectorHints
                     break;
                 case AttributeSelector:
                     break;
+                case PseudoClassSelector { Kind: PseudoClass.Is or PseudoClass.Where, Argument: { } argument }:
+                    isSimpleCompound = false;
+                    var argumentHints = argument.SubjectHints;
+                    localName ??= argumentHints.SubjectLocalName;
+                    id ??= argumentHints.SubjectId;
+                    className ??= argumentHints.SubjectClass;
+                    break;
                 default:
                     isSimpleCompound = false;
                     break;
             }
         }
 
-        var lowercaseLocalName = localName is null ? null : Infra.InfraAscii.ToAsciiLowercase(localName);
+        var lowercaseLocalName = localName is null ? null : InfraAscii.ToAsciiLowercase(localName);
         var hasDescendantAncestorHashes = false;
         var ancestorHashes = selector.RelativeCombinator is null ? GetAncestorHashes(selector, out hasDescendantAncestorHashes) : [];
         return new SelectorHints
@@ -95,6 +106,48 @@ internal sealed class SelectorHints
             IsSimpleCompound = isSimpleCompound,
             AncestorHashes = ancestorHashes,
             HasDescendantAncestorHashes = hasDescendantAncestorHashes,
+        };
+    }
+
+    /// <summary>
+    /// Returns whether <see cref="Rejects"/> can check the IDs and the classes of the elements of a document: they are compared
+    /// ASCII case-insensitively in quirks mode, and the classes of the selectors are the animated value of the class attribute.
+    /// </summary>
+    public static bool CanCheckIdAndClass(Document document) => document.Mode != DocumentMode.Quirks && document.SmilOrNull is null;
+
+    /// <summary>
+    /// Returns the hints of the elements that match a selector list, the argument of <c>:is()</c> or <c>:where()</c>: the local
+    /// name, the ID and the class that the subjects of all its selectors must have (e.g. "div" for <c>:is(.a div, .b > div)</c>).
+    /// The namespaces are ignored: the selector is matched against the elements that the hints do not reject. A featureless
+    /// shadow host has no such feature: no selector with a key matches it.
+    /// </summary>
+    public static SelectorHints CreateForSubjects(SelectorList selectors)
+    {
+        // The lists nested in the subjects are read by recursion
+        if (selectors.Selectors.IsEmpty || !StackGuard.HasSufficientStack)
+            return None;
+
+        var first = selectors.Selectors[0].Hints;
+        var (localName, id, className) = (first.SubjectLocalName, first.SubjectId, first.SubjectClass);
+        foreach (var selector in selectors.Selectors.AsSpan()[1..])
+        {
+            var hints = selector.Hints;
+            localName = localName == hints.SubjectLocalName ? localName : null;
+            id = id == hints.SubjectId ? id : null;
+            className = className == hints.SubjectClass ? className : null;
+        }
+
+        if (localName is null && id is null && className is null)
+            return None;
+
+        var lowercaseLocalName = localName is null ? null : InfraAscii.ToAsciiLowercase(localName);
+        return new SelectorHints
+        {
+            SubjectLocalName = localName,
+            SubjectLowercaseLocalName = lowercaseLocalName,
+            SubjectTagId = lowercaseLocalName is null ? TagId.Unknown : TagNames.GetTagId(lowercaseLocalName),
+            SubjectId = id,
+            SubjectClass = className,
         };
     }
 

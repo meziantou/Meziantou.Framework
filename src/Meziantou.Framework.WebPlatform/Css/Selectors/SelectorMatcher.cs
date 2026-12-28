@@ -62,6 +62,17 @@ internal readonly record struct SelectorContext(Node? ScopingRoot, Element? Shad
     /// </summary>
     public Element? VisitedLink { get; init; }
 
+    /// <summary>Whether the context is the same as another one: the nodes are compared by reference, which costs less than the generated equality.</summary>
+    public bool IsSame(in SelectorContext other)
+        => ReferenceEquals(ScopingRoot, other.ScopingRoot)
+            && ReferenceEquals(ShadowHost, other.ShadowHost)
+            && ReferenceEquals(UseInstanceRoot, other.UseInstanceRoot)
+            && ReferenceEquals(VisitedLink, other.VisitedLink)
+            && InRelationalPseudoClass == other.InRelationalPseudoClass
+            && ScopesTreeRoot == other.ScopesTreeRoot
+            && MatchesPseudoElementState == other.MatchesPseudoElementState
+            && PseudoElement == other.PseudoElement;
+
     /// <summary>
     /// Returns the context of the DOM APIs (matches(), querySelector()...): in a shadow tree, the shadow host is in the tree
     /// (https://drafts.csswg.org/css-shadow-1/#host-element-in-tree), so that :host matches it.
@@ -81,19 +92,13 @@ internal static class SelectorMatcher
         "scrolling", "selected", "shape", "target", "text", "type", "valign", "valuetype", "vlink",
     }.ToFrozenSet(StringComparer.Ordinal);
 
-    /// <summary>
-    /// The number of matches running on this thread: the results of the nested selector lists (see
-    /// <see cref="MatchesListOnce"/>) are valid until the outermost one returns.
-    /// </summary>
+    /// <summary>The number of matches running on this thread, nested in each other: the outermost one releases the state of <see cref="s_nestedLists"/>.</summary>
     [ThreadStatic]
     private static int s_matchDepth;
 
-    /// <summary>The results of the nested selector lists matched during the outermost match running on this thread (see <see cref="MatchesListOnce"/>).</summary>
+    /// <summary>The state of the matching of the nested selector lists during the outermost match running on this thread (see <see cref="MatchesListOnce"/>).</summary>
     [ThreadStatic]
-    private static Dictionary<(SelectorList Selectors, Element Element, SelectorContext Context), bool>? s_nestedListResults;
-
-    /// <summary>The number of results above which the dictionary of the results is released at the end of the outermost match, instead of being cleared.</summary>
-    private const int MaxRetainedNestedListResults = 1024;
+    private static NestedListState? s_nestedLists;
 
     /// <summary>https://drafts.csswg.org/selectors-4/#match-a-selector-against-an-element</summary>
     public static bool Matches(SelectorList selectors, Element element, in SelectorContext context)
@@ -145,16 +150,9 @@ internal static class SelectorMatcher
 
     private static void ExitMatch()
     {
-        if (--s_matchDepth == 0 && s_nestedListResults is { Count: > 0 } results)
+        if (--s_matchDepth == 0 && s_nestedLists is { MatchCount: > 0 } state)
         {
-            if (results.Count > MaxRetainedNestedListResults)
-            {
-                s_nestedListResults = null;
-            }
-            else
-            {
-                results.Clear();
-            }
+            state.OnOutermostMatchCompleted();
         }
     }
 
@@ -173,8 +171,29 @@ internal static class SelectorMatcher
         return false;
     }
 
-    // The results of the nested selector lists are remembered on the new thread too
-    private static bool MatchesListOnNewStack(SelectorList selectors, Element element, SelectorContext context) => StackGuard.RunOnNewStack(() => Matches(selectors, element, context));
+    private static bool MatchesListOnNewStack(SelectorList selectors, Element element, SelectorContext context) => RunOnNewStack(() => MatchesList(selectors, element, context));
+
+    /// <summary>
+    /// Continues the running match on a new stack, with the thread-static state of the current thread, which waits: the results
+    /// already known are used, and the new ones are kept.
+    /// </summary>
+    private static T RunOnNewStack<T>(Func<T> function)
+    {
+        var depth = s_matchDepth;
+        var nestedLists = s_nestedLists ??= new NestedListState();
+        var cache = SelectorMatchingCache.Current;
+        return StackGuard.RunOnNewStack(() =>
+        {
+            // (the outermost match completes on the first thread: the depth never goes back to 0 on this one)
+            s_matchDepth = depth;
+            s_nestedLists = nestedLists;
+            if (cache is null)
+                return function();
+
+            using var scope = SelectorMatchingCache.Use(cache);
+            return function();
+        });
+    }
 
     private static bool MatchesComplexCore(ComplexSelector selector, Element element, in SelectorContext context)
     {
@@ -187,10 +206,13 @@ internal static class SelectorMatcher
     /// <summary>
     /// Matches the selector list argument of a pseudo-class. When matching the list matches the argument of another pseudo-class
     /// against several elements (e.g. <c>:is(:is(i div) div)</c>, see <see cref="SelectorList.MatchesNestedListsRepeatedly"/>),
-    /// its results are remembered: the work is otherwise multiplied at each level.
+    /// its results may be remembered: the work is otherwise multiplied at each level. The ones of the innermost list (<c>i div</c>)
+    /// too, but not when it is not nested in another one (<c>:is(i div)</c>).
     /// </summary>
     private static bool MatchesArgument(SelectorList argument, Element element, in SelectorContext context)
-        => argument.MatchesNestedListsRepeatedly ? MatchesListOnce(argument, element, context) : MatchesList(argument, element, context);
+        => argument.MatchesNestedListsRepeatedly || (argument.TriesSeveralElements && s_nestedLists is { MatchCount: > 0 })
+            ? MatchesListOnce(argument, element, context)
+            : MatchesList(argument, element, context);
 
     /// <summary>
     /// Matches the parent selector of a nesting selector, the selector of the parent style rule (https://drafts.csswg.org/css-nesting/#nest-selector).
@@ -201,32 +223,99 @@ internal static class SelectorMatcher
         => nesting.ParentContainsNestingSelector ? MatchesListOnce(parent, element, context) : MatchesArgument(parent, element, context);
 
     /// <summary>
-    /// Matches a selector list, and remembers the result until the outermost match returns: neither the tree nor the state of
-    /// the elements changes meanwhile.
+    /// Matches a selector list, and remembers the result when the outermost match already matched many nested lists (see
+    /// <see cref="NestedListState"/>): the results are the ones of the query or of the style engine that matches the elements, or
+    /// else they are released when the outermost match returns. Neither the tree nor the state of the elements changes meanwhile.
     /// </summary>
     private static bool MatchesListOnce(SelectorList selectors, Element element, in SelectorContext context)
     {
-        var key = (selectors, element, context);
-        if (s_nestedListResults is { } results && results.TryGetValue(key, out var result))
+        var state = s_nestedLists ??= new NestedListState();
+        var results = state.OnMatchingList();
+        if (results is null)
+        {
+            var result = MatchesList(selectors, element, context);
+
+            // The results may be remembered since a list nested in this one was matched
+            state.Results?.Set(selectors, element, context, result);
             return result;
-
-        s_matchDepth++;
-        try
-        {
-            result = MatchesList(selectors, element, context);
-        }
-        finally
-        {
-            ExitMatch();
         }
 
-        // Outside of an outer match, the results are released
-        if (s_matchDepth > 0)
+        // Most elements are rejected without a lookup, nor a result to keep
+        var document = element.NodeDocument;
+        if (selectors.SubjectHints.Rejects(element, document.IsHtmlDocument, SelectorHints.CanCheckIdAndClass(document)))
+            return false;
+
+        if (results.TryGet(selectors, element, context, out var knownResult))
+            return knownResult;
+
+        knownResult = MatchesList(selectors, element, context);
+        results.Set(selectors, element, context, knownResult);
+        return knownResult;
+    }
+
+    /// <summary>
+    /// The state of the matching of the nested selector lists during the outermost match of a thread. Remembering a result
+    /// costs as much as matching a short selector, and most matches only match a few nested lists: the results are remembered
+    /// from the <see cref="MaxForgottenMatchCount"/>-th list matched, which bounds the work done again. The other matches of the
+    /// same query (or style engine) then use and complete these results from the start.
+    /// </summary>
+    private sealed class NestedListState
+    {
+        /// <summary>The number of nested lists that a match matches before it remembers their results.</summary>
+        private const int MaxForgottenMatchCount = 16;
+
+        /// <summary>The number of results above which they are released at the end of the outermost match, instead of being kept for the next one of the thread.</summary>
+        private const int MaxRetainedResultCount = 1024;
+
+        /// <summary>The results of the matches that are not in a query, reused by the next ones once cleared.</summary>
+        private NestedListResults? _ownResults;
+
+        /// <summary>The number of nested lists matched, until their results are remembered.</summary>
+        public int MatchCount { get; private set; }
+
+        /// <summary>The results remembered, or null when none is.</summary>
+        public NestedListResults? Results { get; private set; }
+
+        /// <summary>Counts a nested list about to be matched, and returns the results when they are remembered.</summary>
+        public NestedListResults? OnMatchingList()
         {
-            (s_nestedListResults ??= [])[key] = result;
+            if (Results is { } results)
+                return results;
+
+            MatchCount++;
+            if (MatchCount == 1)
+            {
+                Results = SelectorMatchingCache.CurrentNestedListResults;
+            }
+            else if (MatchCount > MaxForgottenMatchCount)
+            {
+                Results = SelectorMatchingCache.Current is { } cache ? cache.GetOrCreateNestedListResults() : _ownResults ??= new NestedListResults();
+            }
+
+            return Results;
         }
 
-        return result;
+        public void OnOutermostMatchCompleted()
+        {
+            MatchCount = 0;
+            if (Results is not { } results)
+                return;
+
+            Results = null;
+            if (!ReferenceEquals(results, _ownResults))
+            {
+                // (the results of a query are released with its cache)
+                SelectorMatchingCache.ReleaseLargeNestedListResults(results);
+            }
+            else if (results.Count > MaxRetainedResultCount)
+            {
+                _ownResults = null;
+            }
+            else
+            {
+                results.Clear();
+            }
+        }
     }
 
     /// <summary>
@@ -238,21 +327,29 @@ internal static class SelectorMatcher
     {
         var context = new SelectorContext(part.GetRoot());
         var afterPart = false;
-        foreach (var simple in selector.Compounds[^1].Selectors)
+        s_matchDepth++;
+        try
         {
-            // The pseudo-classes that follow a pseudo-element of the part (e.g. :hover in ::part(label)::before:hover) are
-            // matched against the part, like the ones that follow a pseudo-element are matched against its originating element
-            if (simple is PseudoElementSelector pseudoElement)
+            foreach (var simple in selector.Compounds[^1].Selectors)
             {
-                afterPart |= pseudoElement.Name == "part";
-                continue;
+                // The pseudo-classes that follow a pseudo-element of the part (e.g. :hover in ::part(label)::before:hover) are
+                // matched against the part, like the ones that follow a pseudo-element are matched against its originating element
+                if (simple is PseudoElementSelector pseudoElement)
+                {
+                    afterPart |= pseudoElement.Name == "part";
+                    continue;
+                }
+
+                if (afterPart && !MatchesSimple(simple, part, context))
+                    return false;
             }
 
-            if (afterPart && !MatchesSimple(simple, part, context))
-                return false;
+            return true;
         }
-
-        return true;
+        finally
+        {
+            ExitMatch();
+        }
     }
 
     /// <summary>
@@ -305,19 +402,7 @@ internal static class SelectorMatcher
     private const int StackCheckInterval = 32;
 
     private static MatchResult MatchFromOnNewStack(ComplexSelector selector, int index, Node node, SelectorContext context, Element? anchor)
-        => StackGuard.RunOnNewStack(() =>
-        {
-            // The results of the nested selector lists are remembered on the new thread too
-            s_matchDepth++;
-            try
-            {
-                return MatchFrom(selector, index, node, context, anchor);
-            }
-            finally
-            {
-                ExitMatch();
-            }
-        });
+        => RunOnNewStack(() => MatchFrom(selector, index, node, context, anchor));
 
     /// <summary>Returns the parent of a node for the combinators: the shadow host is the parent of its shadow root in the context of the shadow tree.</summary>
     private static Element? GetParentElement(Node node, in SelectorContext context)

@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Meziantou.Framework.WebPlatform.Dom;
 
@@ -7,7 +8,8 @@ namespace Meziantou.Framework.WebPlatform.Css.Selectors;
 /// The results that the elements matched by a query (querySelector(), querySelectorAll()) or styled by a <see cref="Cascade.StyleEngine"/>
 /// share, so that they are not computed again for each element: the selectors that depend on the siblings of an element
 /// (<c>:nth-child(An+B of S)</c>, <c>:has()</c> with a subsequent-sibling combinator, the subsequent-sibling combinator), the
-/// descendants searched by <c>:has()</c>, and the auto directionality of <c>:dir()</c>. Without them, matching the children of a
+/// descendants searched by <c>:has()</c>, the selector lists nested in <c>:is()</c>, <c>:where()</c> and <c>:not()</c>, and the
+/// auto directionality of <c>:dir()</c>. Without them, matching the children of a
 /// large parent (or the descendants of an anchor of <c>:has()</c> or of a <c>dir=auto</c> element) is quadratic. They are valid while the tree and the states of the elements do not change: a query does
 /// not change them, and the style engine starts with an empty cache after a change (see <see cref="Use"/>).
 /// </summary>
@@ -29,6 +31,7 @@ internal sealed class SelectorMatchingCache
     private readonly Dictionary<(Node Parent, ComplexSelector Selector, int Index), (SelectorContext Context, SubsequentSiblingResults? Results)> _subsequentSiblings = [];
     private readonly Dictionary<ComplexSelector, (SelectorContext Context, HasDescendantResults Results)> _hasDescendants = [];
     private readonly Dictionary<Element, bool?> _autoDirectionalities = [];
+    private NestedListResults? _nestedListResults;
 
     /// <summary>The cache of the query or of the style engine that matches elements on this thread (allocated when it is first used), or null.</summary>
     public static SelectorMatchingCache? Current => s_isActive ? s_current ??= new SelectorMatchingCache() : null;
@@ -40,7 +43,7 @@ internal sealed class SelectorMatchingCache
     public static SelectorMatchingCache? GetCurrent(in SelectorContext context) => context.VisitedLink is null ? Current : null;
 
     /// <summary>Whether the cache has no result.</summary>
-    public bool IsEmpty => _nthOfCounts.Count == 0 && _lastHasSiblingAnchors.Count == 0 && _subsequentSiblings.Count == 0 && _hasDescendants.Count == 0 && _autoDirectionalities.Count == 0;
+    public bool IsEmpty => _nthOfCounts.Count == 0 && _lastHasSiblingAnchors.Count == 0 && _subsequentSiblings.Count == 0 && _hasDescendants.Count == 0 && _autoDirectionalities.Count == 0 && _nestedListResults is null;
 
     /// <summary>Returns the number of element children matching the selector list of <c>:nth-child(An+B of S)</c> before each element child (and all of them, at the end), or null when it is not known.</summary>
     public int[]? GetNthOfCounts(Node parent, SelectorList filter, in SelectorContext context) =>
@@ -86,6 +89,25 @@ internal sealed class SelectorMatchingCache
     /// <summary>The auto directionality of the elements (https://html.spec.whatwg.org/multipage/dom.html#auto-directionality).</summary>
     public Dictionary<Element, bool?> AutoDirectionalities => _autoDirectionalities;
 
+    /// <summary>The results of the nested selector lists that the cache of this thread already has, or null when there is none (the cache is not allocated).</summary>
+    public static NestedListResults? CurrentNestedListResults => s_isActive ? s_current?._nestedListResults : null;
+
+    /// <summary>Returns the results of the nested selector lists, whatever their context: they are kept from the first match that needs them (see <see cref="SelectorMatcher"/>).</summary>
+    public NestedListResults GetOrCreateNestedListResults() => _nestedListResults ??= new NestedListResults();
+
+    /// <summary>
+    /// Releases the results of the nested selector lists of the cache of this thread when there are too many of them: a style
+    /// engine keeps its cache until the next change of the document. It is called between two matches: a match never loses the
+    /// results that keep it from doing the same work again.
+    /// </summary>
+    public static void ReleaseLargeNestedListResults(NestedListResults results)
+    {
+        if (results.IsLarge && s_current is { } cache && ReferenceEquals(cache._nestedListResults, results))
+        {
+            cache._nestedListResults = null;
+        }
+    }
+
     /// <summary>Starts caching the results for the query run on this thread, in a new cache; returns false when a query is already running (its cache is used).</summary>
     public static bool Enter()
     {
@@ -123,6 +145,75 @@ internal sealed class SelectorMatchingCache
             s_isActive = wasActive;
             s_current = previous;
         }
+    }
+}
+
+/// <summary>
+/// The results of the selector lists nested in pseudo-classes, by list, element and context. A match uses a few contexts (e.g.
+/// the one of the argument of <c>:has()</c>), shared by most of the matches: each one is stored once, and the results refer to its index.
+/// </summary>
+internal sealed class NestedListResults
+{
+    /// <summary>About 5 MB. Only many levels nested in each other matched against a deep tree have so many results: computing them again for each element is quadratic, so the limit is high.</summary>
+    private const int MaxResultCount = 128 * 1024;
+
+    private const int MaxContextCount = 16;
+
+    private readonly Dictionary<Key, bool> _results = [];
+    private readonly List<SelectorContext> _contexts = [];
+
+    /// <summary>The index of the last context used.</summary>
+    private int _contextIndex;
+
+    public int Count => _results.Count;
+
+    /// <summary>Whether there are too many results to keep them after the outermost match: too much memory, or too many contexts to find one quickly (e.g. the scoping roots of a <c>@scope</c> rule).</summary>
+    public bool IsLarge => _results.Count > MaxResultCount || _contexts.Count > MaxContextCount;
+
+    public bool TryGet(SelectorList selectors, Element element, in SelectorContext context, out bool result) => _results.TryGetValue(new Key(selectors, element, GetContextIndex(context)), out result);
+
+    public void Set(SelectorList selectors, Element element, in SelectorContext context, bool result) => _results[new Key(selectors, element, GetContextIndex(context))] = result;
+
+    public void Clear()
+    {
+        _results.Clear();
+        _contexts.Clear();
+        _contextIndex = 0;
+    }
+
+    private int GetContextIndex(in SelectorContext context)
+    {
+        var contexts = CollectionsMarshal.AsSpan(_contexts);
+        if (_contextIndex < contexts.Length && contexts[_contextIndex].IsSame(context))
+            return _contextIndex;
+
+        for (var i = 0; i < contexts.Length; i++)
+        {
+            if (contexts[i].IsSame(context))
+            {
+                _contextIndex = i;
+                return i;
+            }
+        }
+
+        _contexts.Add(context);
+        _contextIndex = contexts.Length;
+        return _contextIndex;
+    }
+
+    /// <summary>The list and the element are compared by reference.</summary>
+    [StructLayout(LayoutKind.Auto)]
+    private readonly struct Key(SelectorList selectors, Element element, int contextIndex) : IEquatable<Key>
+    {
+        private readonly SelectorList _selectors = selectors;
+        private readonly Element _element = element;
+        private readonly int _contextIndex = contextIndex;
+
+        public bool Equals(Key other) => ReferenceEquals(_element, other._element) && ReferenceEquals(_selectors, other._selectors) && _contextIndex == other._contextIndex;
+
+        public override bool Equals([NotNullWhen(true)] object? obj) => obj is Key other && Equals(other);
+
+        public override int GetHashCode() => unchecked((((RuntimeHelpers.GetHashCode(_selectors) * 31) + _contextIndex) * 397) ^ RuntimeHelpers.GetHashCode(_element));
     }
 }
 

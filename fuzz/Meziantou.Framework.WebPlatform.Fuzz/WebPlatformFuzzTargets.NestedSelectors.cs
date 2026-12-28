@@ -91,6 +91,30 @@ public static partial class WebPlatformFuzzTargets
             }
         }
 
+        // Nothing matches the innermost list (:is(:is(.a div) div)) until the class of an element changes: all the ancestors are tried at each level
+        foreach (var levels in new[] { 2, 3, 6 })
+        {
+            var data = new List<byte> { 36 };
+            for (var i = 0; i < 36; i++)
+            {
+                data.AddRange([(byte)i, 0, 0]);
+            }
+
+            for (var i = 0; i < levels; i++)
+            {
+                data.AddRange([0, 1, 1, 0, 0]);
+            }
+
+            data.AddRange([0, 0, 0, 4]);
+            for (var i = 0; i < levels; i++)
+            {
+                data.AddRange([0, 0, 0]);
+            }
+
+            data.AddRange([4, 4, 20]);
+            yield return ($"nested-selectors-missing-{levels.ToString(CultureInfo.InvariantCulture)}", [.. data]);
+        }
+
         yield return ("nested-selectors-siblings", [30, .. Enumerable.Range(0, 90).Select(i => (byte)(i % 3 == 0 ? i / 9 : i)), .. Enumerable.Range(0, 60).Select(i => (byte)(i * 7))]);
     }
 

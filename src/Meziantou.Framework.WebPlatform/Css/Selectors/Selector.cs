@@ -129,40 +129,62 @@ public sealed class SelectorList
     /// <summary>
     /// Whether matching the list against an element may match the selector list argument of a pseudo-class against several
     /// elements: the pseudo-class is in a selector with a combinator, or it matches its argument against the siblings, the
-    /// ancestors or the descendants of the element. The matcher remembers the results of such a list (see <see cref="SelectorMatcher"/>).
+    /// ancestors or the descendants of the element. The matcher may remember the results of such a list (see <see cref="SelectorMatcher"/>).
     /// </summary>
-    internal bool MatchesNestedListsRepeatedly
+    internal bool MatchesNestedListsRepeatedly => MatchingTraits.HasFlag(SelectorListTraits.MatchesNestedListsRepeatedly);
+
+    /// <summary>
+    /// Whether matching the list against an element may try all its ancestors or siblings: a selector has a descendant or a
+    /// subsequent-sibling combinator. The matcher may remember the results of such a list when it is nested in a list that
+    /// <see cref="MatchesNestedListsRepeatedly"/>.
+    /// </summary>
+    internal bool TriesSeveralElements => MatchingTraits.HasFlag(SelectorListTraits.TriesSeveralElements);
+
+    private SelectorListTraits MatchingTraits => _matchingTraits != SelectorListTraits.None ? _matchingTraits : _matchingTraits = ComputeMatchingTraits();
+
+    private SelectorListTraits _matchingTraits;
+
+    private SelectorListTraits ComputeMatchingTraits()
     {
-        get
-        {
-            if (_matchesNestedListsRepeatedly == 0)
-            {
-                _matchesNestedListsRepeatedly = ComputeMatchesNestedListsRepeatedly() ? (byte)1 : (byte)2;
-            }
-
-            return _matchesNestedListsRepeatedly == 1;
-        }
-    }
-
-    // 0: not computed, 1: true, 2: false
-    private byte _matchesNestedListsRepeatedly;
-
-    private bool ComputeMatchesNestedListsRepeatedly()
-    {
+        var result = SelectorListTraits.Computed;
         foreach (var selector in Selectors)
         {
+            foreach (var combinator in selector.Combinators)
+            {
+                if (combinator is Combinator.Descendant or Combinator.SubsequentSibling)
+                {
+                    result |= SelectorListTraits.TriesSeveralElements;
+                }
+            }
+
             foreach (var compound in selector.Compounds)
             {
                 foreach (var simple in compound.Selectors)
                 {
                     if (simple is PseudoClassSelector { Argument: not null } pseudoClass && (selector.Combinators.Length > 0 || pseudoClass.Kind is not (PseudoClass.Is or PseudoClass.Where or PseudoClass.Not or PseudoClass.HostFunction)))
-                        return true;
+                    {
+                        result |= SelectorListTraits.MatchesNestedListsRepeatedly;
+                    }
                 }
             }
         }
 
-        return false;
+        return result;
     }
+
+    [Flags]
+    private enum SelectorListTraits : byte
+    {
+        None = 0,
+        Computed = 1,
+        MatchesNestedListsRepeatedly = 2,
+        TriesSeveralElements = 4,
+    }
+
+    /// <summary>The key that the subjects of all the selectors of the list have (see <see cref="SelectorHints.CreateForSubjects"/>), computed on first use.</summary>
+    internal SelectorHints SubjectHints => _subjectHints ??= SelectorHints.CreateForSubjects(this);
+
+    private SelectorHints? _subjectHints;
 
     /// <summary>
     /// Returns whether the list, or the selector list argument of one of its pseudo-classes or pseudo-elements, has invalid

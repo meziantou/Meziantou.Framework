@@ -39,7 +39,8 @@ internal static class DnsClientFuzzTargets
     /// name is a valid presentation-format name that encodes back to a wire name that decodes to the same text. The
     /// canonical order of these names (<c>DnsNameComparer</c>) is a total order that agrees with its equality. Reusing the
     /// names reached by a compression pointer (<c>DnsNameCache</c>) changes neither the message nor the error. The octets of
-    /// the text records are the ones of their RDATA, and their strings are these octets decoded as UTF-8.
+    /// the text records are the ones of their RDATA, and their strings are these octets decoded as UTF-8. The records that end
+    /// with a name have the end of this name.
     /// </summary>
     [FuzzTarget("dns-client-response")]
     [FuzzSeedSource(nameof(DnsSeeds.GetResponseSeeds), MemberType = typeof(DnsSeeds))]
@@ -91,6 +92,7 @@ internal static class DnsClientFuzzTargets
             FuzzAssert.Equal(expectedTimeToLive, record.TimeToLive, "The TTL must be reduced by the age of the response, except for OPT");
             FuzzAssert.Equal(preserveRawRecordData ? record.DataLength : 0, record.RawData.Length, "The raw data must be the RDATA of the record");
             CheckTextOctets(record, preserveRawRecordData);
+            CheckNameEnd(record, preserveRawRecordData);
         }
 
         if (age is 0)
@@ -123,6 +125,15 @@ internal static class DnsClientFuzzTargets
         CheckComparer(names, wireNames);
     }
 
+    /// <summary>Checks that the name at the end of a record ends with the root label or with a compression pointer.</summary>
+    private static void CheckNameEnd(DnsRecord record, bool hasRawData)
+    {
+        if (!hasRawData || record is not (DnsCnameRecord or DnsNsRecord or DnsPtrRecord or DnsDnameRecord or DnsMxRecord or DnsSrvRecord or DnsNaptrRecord or DnsRpRecord))
+            return;
+
+        FuzzAssert.True(record.RawData is [.., 0] or [.., >= 0xC0, _], $"The data of a {record.RecordType} record must end with the end of a name");
+    }
+
     /// <summary>Checks that the text records keep every octet of their RDATA, and that their strings are decoded from them.</summary>
     private static void CheckTextOctets(DnsRecord record, bool hasRawData)
     {
@@ -145,7 +156,7 @@ internal static class DnsClientFuzzTargets
         FuzzAssert.Equal(value.ExpectedText, value.Text, "The strings of a record must be its octets decoded as UTF-8");
         if (hasRawData)
         {
-            // The replacement name follows the strings of a NAPTR record, and the parser ignores the end of a HINFO record
+            // The replacement name follows the strings of a NAPTR record
             FuzzAssert.True(record.RawData.AsSpan(value.Offset).StartsWith(value.Data), "The octets of a record must be the ones of its RDATA");
         }
 
@@ -411,6 +422,22 @@ internal static class DnsClientFuzzTargets
                 FuzzAssert.True(isProvenByOneZone || zoneQueries > 0, "The records of one zone must prove a Secure negative response");
             }
 
+            // An answer without a CNAME or DNAME chain also answers a query for ANY
+            if (response.Answers.Count > 0 && response.Questions[0] is { Type: not DnsQueryType.ANY } typedQuestion
+                && response.Answers.All(record => (record.RecordType == typedQuestion.Type || record is DnsRrsigRecord) && DnssecCanonicalizer.CompareCanonicalNames(record.Name, typedQuestion.Name) is 0))
+            {
+                messages[0] = new DnsResponseMessage(response.Header)
+                {
+                    Questions = [new DnsQuestion(typedQuestion.Name, DnsQueryType.ANY, typedQuestion.QueryClass)],
+                    Answers = response.Answers,
+                    Authorities = response.Authorities,
+                    AdditionalRecords = response.AdditionalRecords,
+                };
+
+                var anyStatus = Validate(messages, [DnssecSigningKey.TrustAnchor], now).Status;
+                FuzzAssert.True(anyStatus is DnssecValidationStatus.Secure, $"The Secure answer of a query for a type must be Secure for ANY, but the status is {anyStatus}");
+            }
+
             // A Secure verdict rests on the signatures of the response: without them, it cannot be Secure
             messages[0] = new DnsResponseMessage(response.Header)
             {
@@ -452,7 +479,7 @@ internal static class DnsClientFuzzTargets
             // RFC 4592 section 4.7: an NSEC record synthesized from a wildcard never proves a negative answer. Without an
             // answer of the question type, the response rests on its NSEC and NSEC3 records: signed as the expansion of a
             // wildcard, they no longer prove anything.
-            if (!response.Answers.Any(record => record.RecordType == question.Type) && SignDenialAsWildcard(response) is { } wildcardDenial)
+            if (!response.Answers.Any(record => record.RecordType == question.Type || question.Type is DnsQueryType.ANY) && SignDenialAsWildcard(response) is { } wildcardDenial)
             {
                 messages[0] = wildcardDenial;
                 var wildcardResult = Validate(messages, [DnssecSigningKey.TrustAnchor], now);
@@ -728,7 +755,7 @@ internal static class DnsClientFuzzTargets
             {
                 var signatures = GetSignatures(response.Answers, ownerName, question.Type);
                 return signatures.Length > 0 && signatures.All(signature =>
-                    signature.Labels < DnssecCanonicalizer.CountLabels(ownerName) && DnssecCanonicalizer.NormalizeName(signature.SignerName).Length > 0);
+                    signature.Labels < DnssecCanonicalizer.CountRrsigLabels(ownerName) && DnssecCanonicalizer.NormalizeName(signature.SignerName).Length > 0);
             });
         if (!hasWildcardAnswer)
             return null;

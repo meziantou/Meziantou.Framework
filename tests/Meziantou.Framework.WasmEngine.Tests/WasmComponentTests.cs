@@ -2757,6 +2757,42 @@ public sealed class WasmComponentTests
     }
 
     [Fact]
+    public void Streams_OverlappingOperationsOfTheHost_AreRefused()
+    {
+        using var runtime = new WasmRuntime();
+        using var store = runtime.CreateStore();
+        var instance = store.InstantiateComponent(runtime.CompileComponent(WasmRuntime.WatToWasm("(component)")));
+        instance.Run(async () =>
+        {
+            using var writer = ComponentStreamWriter.Create(ComponentValueType.U8, out var readable);
+            using var reader = readable.AsStreamReader();
+            var write = writer.WriteAsync(new byte[] { 1, 2, 3 }).AsTask();
+            await Assert.ThrowsAsync<InvalidOperationException>(() => writer.WriteAsync(new byte[] { 4 }).AsTask());
+            await Assert.ThrowsAsync<InvalidOperationException>(() => writer.WriteAsync([ComponentValue.FromU8(4)]).AsTask());
+            Assert.False(write.IsCompleted);
+
+            // The refused operations do not change the stream
+            Assert.Equal([1, 2], (await reader.ReadAsync(2)).Select(value => value.AsU8()));
+            Assert.Equal([3], (await reader.ReadAsync(2)).Select(value => value.AsU8()));
+            Assert.Equal(3, await write);
+
+            var read = reader.ReadAsync(2).AsTask();
+            await Assert.ThrowsAsync<InvalidOperationException>(() => reader.ReadAsync(2).AsTask());
+            await Assert.ThrowsAsync<InvalidOperationException>(() => reader.ReadAsync(new byte[2]).AsTask());
+            Assert.Equal(2, await writer.WriteAsync(new byte[] { 5, 6 }));
+            Assert.Equal([5, 6], (await read).Select(value => value.AsU8()));
+
+            var futureWriter = ComponentFutureWriter.Create(ComponentValueType.U8, out var future);
+            using var futureReader = future.AsFutureReader();
+            var futureRead = futureReader.ReadAsync().AsTask();
+            await Assert.ThrowsAsync<InvalidOperationException>(() => futureReader.ReadAsync().AsTask());
+            futureWriter.Write(ComponentValue.FromU8(7));
+            Assert.Equal(7, (await futureRead)!.Value.AsU8());
+            return 0;
+        });
+    }
+
+    [Fact]
     public void Streams_CancellationOnAnotherThread_RunsOnTheThreadOfTheStore()
     {
         using var runtime = new WasmRuntime();

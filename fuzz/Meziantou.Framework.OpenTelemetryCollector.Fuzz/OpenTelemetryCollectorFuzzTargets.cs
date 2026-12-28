@@ -30,7 +30,7 @@ public static class OpenTelemetryCollectorFuzzTargets
         "\"traceId\"", "\"trace_id\"", "\"spanId\"", "\"span_id\"", "\"parentSpanId\"", "\"parent_span_id\"", "\"trace\\u0049d\"",
         "\"5B8EFFF798038103D269B633813FC60C\"", "\"5b8efff798038103d269b633813fc60c\"", "\"EEE19B7EC3C1B174\"", "\"W47/95gDgQPSabYzgT/GDA==\"",
         "\"resourceSpans\"", "\"scopeSpans\"", "\"spans\"", "\"resourceLogs\"", "\"scopeLogs\"", "\"logRecords\"", "\"resourceMetrics\"", "\"scopeMetrics\"", "\"metrics\"",
-        "\"name\"", "\"kind\"", "\"attributes\"", "\"key\"", "\"value\"", "\"stringValue\"", "\"intValue\"", "\"body\"", "\"exemplars\"", "\"dataPoints\"", "\"gauge\"",
+        "\"name\"", "\"kind\"", "\"attributes\"", "\"key\"", "\"value\"", "\"stringValue\"", "\"intValue\"", "\"arrayValue\"", "\"kvlistValue\"", "\"bytesValue\"", "\"values\"", "\"body\"", "\"exemplars\"", "\"dataPoints\"", "\"gauge\"",
     ];
 
     private static readonly string[] JsonSeeds =
@@ -46,6 +46,7 @@ public static class OpenTelemetryCollectorFuzzTargets
         """{"resourceSpans":[{"scopeSpans":[{"spans":[{"name":"\ud800"}]}]}]}""",
         """{"resourceSpans":[{"scopeSpans":[{"spans":[{"kind":2.5,"droppedAttributesCount":1e400,"status":{"code":-0}}]}]}]}""",
         """{"resourceLogs":[{"scopeLogs":[{"logRecords":[{"body":{"stringValue":"from-json"},"traceId":"5B8EFFF798038103D269B633813FC60C","spanId":"EEE19B7EC3C1B174","severityNumber":"SEVERITY_NUMBER_INFO"}]}]}]}""",
+        """{"resourceLogs":[{"scopeLogs":[{"logRecords":[{"body":{"kvlistValue":{"values":[{"key":"traceId","value":{"arrayValue":{"values":[{"bytesValue":"AQID"},{"stringValue":"a"}]}}}]}}}]}]}]}""",
         """{"resourceMetrics":[{"scopeMetrics":[{"metrics":[{"name":"m","gauge":{"dataPoints":[{"asInt":"42","exemplars":[{"traceId":"5B8EFFF798038103D269B633813FC60C","spanId":"EEE19B7EC3C1B174"}]}]}}]}]}]}""",
         """ { "resourceSpans" : [ { "scopeSpans" : [ { "spans" : [ { "traceId" : "5B8EFFF798038103D269B633813FC60C" } ] } ] } ] } """,
         """{"resourceSpans":["5B8EFFF798038103D269B633813FC60C"]}""",

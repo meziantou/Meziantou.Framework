@@ -385,6 +385,20 @@ public sealed class CredentialManagerTests
         Assert.Equal("applicationName", ex.ParamName);
     }
 
+    [Theory]
+    [InlineData("\0")]
+    [InlineData("name\0suffix")]
+    public void CredentialManager_NullCharacter_IsRefused(string value)
+    {
+        Assert.Equal("applicationName", Assert.Throws<ArgumentException>(() => CredentialManager.ReadCredential(value)).ParamName);
+        Assert.Equal("applicationName", Assert.Throws<ArgumentException>(() => CredentialManager.DeleteCredential(value)).ParamName);
+        Assert.Equal("applicationName", Assert.Throws<ArgumentException>(() => CredentialManager.TryDeleteCredential(value)).ParamName);
+        Assert.Equal("filter", Assert.Throws<ArgumentException>(() => CredentialManager.EnumerateCredentials(value)).ParamName);
+        Assert.Equal("applicationName", Assert.Throws<ArgumentException>(() => CredentialManager.WriteCredential(value, "John", "Doe", CredentialPersistence.Session)).ParamName);
+        Assert.Equal("userName", Assert.Throws<ArgumentException>(() => CredentialManager.WriteCredential("name", value, "Doe", CredentialPersistence.Session)).ParamName);
+        Assert.Equal("comment", Assert.Throws<ArgumentException>(() => CredentialManager.WriteCredential("name", "John", "Doe", value, CredentialPersistence.Session)).ParamName);
+    }
+
     [Fact, RunIf(TestOperatingSystems.Windows)]
     public void CredentialManager_LimitComment_TooLong()
     {

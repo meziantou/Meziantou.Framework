@@ -397,7 +397,14 @@ internal sealed class DnsProxyHandler
                     continue;
                 }
 
-                if (IsUpstreamFailure(result.Response!))
+                // The client already asked again over TCP: the upstream cannot send the whole answer. RFC 2181 section 9: a
+                // truncated answer must not be used, as it looks like a name without the missing records.
+                if (result.Response!.Header.IsTruncated)
+                {
+                    continue;
+                }
+
+                if (IsUpstreamFailure(result.Response))
                 {
                     lastUnhealthyResult = result;
                     continue;
@@ -426,7 +433,7 @@ internal sealed class DnsProxyHandler
             or Meziantou.Framework.DnsClient.Response.DnsResponseCode.Refused;
     }
 
-    private static async Task<ForwardResult> QueryUpstreamAsync(IUpstreamDnsClient upstream, DnsQuestion question, DnsEdnsOptions? queryEdnsOptions, bool checkingDisabled, CancellationToken cancellationToken)
+    private async Task<ForwardResult> QueryUpstreamAsync(IUpstreamDnsClient upstream, DnsQuestion question, DnsEdnsOptions? queryEdnsOptions, bool checkingDisabled, CancellationToken cancellationToken)
     {
         var startTimestamp = Stopwatch.GetTimestamp();
         try
@@ -460,6 +467,12 @@ internal sealed class DnsProxyHandler
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
+            return ForwardResult.Failure();
+        }
+        catch (TimeoutException)
+        {
+            // The clients choose the names, and each name can have its own silent servers: a timeout must not fill the logs
+            _logger.LogDebug("The upstream {Upstream} did not answer in time", upstream.DisplayName);
             return ForwardResult.Failure();
         }
         catch (Meziantou.Framework.DnsClient.DnsProtocolException)

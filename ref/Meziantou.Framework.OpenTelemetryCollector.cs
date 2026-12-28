@@ -706,11 +706,16 @@ namespace OpenTelemetry.Proto.Common.V1
     [System.Diagnostics.DebuggerDisplay("{ToString(),nq}")]
     public sealed class AnyValue : Google.Protobuf.IBufferMessage, Google.Protobuf.IDeepCloneable<OpenTelemetry.Proto.Common.V1.AnyValue>, Google.Protobuf.IMessage, Google.Protobuf.IMessage<OpenTelemetry.Proto.Common.V1.AnyValue>, System.IEquatable<OpenTelemetry.Proto.Common.V1.AnyValue>
     {
+        public const int ArrayValueFieldNumber = 5;
         public const int BoolValueFieldNumber = 2;
-        public const int BytesValueFieldNumber = 5;
+        public const int BytesValueFieldNumber = 7;
         public const int DoubleValueFieldNumber = 4;
         public const int IntValueFieldNumber = 3;
+        public const int KvlistValueFieldNumber = 6;
         public const int StringValueFieldNumber = 1;
+        #nullable disable
+        public OpenTelemetry.Proto.Common.V1.ArrayValue ArrayValue { get => throw null; set { } }
+        #nullable restore
         public bool BoolValue { get => throw null; set { } }
         #nullable disable
         public Google.Protobuf.ByteString BytesValue { get => throw null; set { } }
@@ -728,6 +733,9 @@ namespace OpenTelemetry.Proto.Common.V1
         public bool HasIntValue { get => throw null; }
         public bool HasStringValue { get => throw null; }
         public long IntValue { get => throw null; set { } }
+        #nullable disable
+        public OpenTelemetry.Proto.Common.V1.KeyValueList KvlistValue { get => throw null; set { } }
+        #nullable restore
         #nullable disable
         public static Google.Protobuf.MessageParser<OpenTelemetry.Proto.Common.V1.AnyValue> Parser { get => throw null; }
         #nullable restore
@@ -777,8 +785,57 @@ namespace OpenTelemetry.Proto.Common.V1
             BoolValue = 2,
             IntValue = 3,
             DoubleValue = 4,
-            BytesValue = 5,
+            ArrayValue = 5,
+            KvlistValue = 6,
+            BytesValue = 7,
         }
+    }
+
+    [System.Diagnostics.DebuggerDisplay("{ToString(),nq}")]
+    public sealed class ArrayValue : Google.Protobuf.IBufferMessage, Google.Protobuf.IDeepCloneable<OpenTelemetry.Proto.Common.V1.ArrayValue>, Google.Protobuf.IMessage, Google.Protobuf.IMessage<OpenTelemetry.Proto.Common.V1.ArrayValue>, System.IEquatable<OpenTelemetry.Proto.Common.V1.ArrayValue>
+    {
+        public const int ValuesFieldNumber = 1;
+        #nullable disable
+        public static Google.Protobuf.Reflection.MessageDescriptor Descriptor { get => throw null; }
+        #nullable restore
+        #nullable disable
+        Google.Protobuf.Reflection.MessageDescriptor Google.Protobuf.IMessage.Descriptor { get => throw null; }
+        #nullable restore
+        #nullable disable
+        public static Google.Protobuf.MessageParser<OpenTelemetry.Proto.Common.V1.ArrayValue> Parser { get => throw null; }
+        #nullable restore
+        #nullable disable
+        public Google.Protobuf.Collections.RepeatedField<OpenTelemetry.Proto.Common.V1.AnyValue> Values { get => throw null; }
+        #nullable restore
+        public ArrayValue() { }
+        #nullable disable
+        public ArrayValue(OpenTelemetry.Proto.Common.V1.ArrayValue other) { }
+        #nullable restore
+        public int CalculateSize() => throw null;
+        #nullable disable
+        public OpenTelemetry.Proto.Common.V1.ArrayValue Clone() => throw null;
+        #nullable restore
+        #nullable disable
+        public bool Equals(OpenTelemetry.Proto.Common.V1.ArrayValue other) => throw null;
+        #nullable restore
+        #nullable disable
+        public override bool Equals(object other) => throw null;
+        #nullable restore
+        public override int GetHashCode() => throw null;
+        void Google.Protobuf.IBufferMessage.InternalMergeFrom(ref Google.Protobuf.ParseContext input) { }
+        void Google.Protobuf.IBufferMessage.InternalWriteTo(ref Google.Protobuf.WriteContext output) { }
+        #nullable disable
+        public void MergeFrom(Google.Protobuf.CodedInputStream input) { }
+        #nullable restore
+        #nullable disable
+        public void MergeFrom(OpenTelemetry.Proto.Common.V1.ArrayValue other) { }
+        #nullable restore
+        #nullable disable
+        public override string ToString() => throw null;
+        #nullable restore
+        #nullable disable
+        public void WriteTo(Google.Protobuf.CodedOutputStream output) { }
+        #nullable restore
     }
 
     public static class CommonReflection
@@ -885,6 +942,53 @@ namespace OpenTelemetry.Proto.Common.V1
         #nullable restore
         #nullable disable
         public void MergeFrom(OpenTelemetry.Proto.Common.V1.KeyValue other) { }
+        #nullable restore
+        #nullable disable
+        public override string ToString() => throw null;
+        #nullable restore
+        #nullable disable
+        public void WriteTo(Google.Protobuf.CodedOutputStream output) { }
+        #nullable restore
+    }
+
+    [System.Diagnostics.DebuggerDisplay("{ToString(),nq}")]
+    public sealed class KeyValueList : Google.Protobuf.IBufferMessage, Google.Protobuf.IDeepCloneable<OpenTelemetry.Proto.Common.V1.KeyValueList>, Google.Protobuf.IMessage, Google.Protobuf.IMessage<OpenTelemetry.Proto.Common.V1.KeyValueList>, System.IEquatable<OpenTelemetry.Proto.Common.V1.KeyValueList>
+    {
+        public const int ValuesFieldNumber = 1;
+        #nullable disable
+        public static Google.Protobuf.Reflection.MessageDescriptor Descriptor { get => throw null; }
+        #nullable restore
+        #nullable disable
+        Google.Protobuf.Reflection.MessageDescriptor Google.Protobuf.IMessage.Descriptor { get => throw null; }
+        #nullable restore
+        #nullable disable
+        public static Google.Protobuf.MessageParser<OpenTelemetry.Proto.Common.V1.KeyValueList> Parser { get => throw null; }
+        #nullable restore
+        #nullable disable
+        public Google.Protobuf.Collections.RepeatedField<OpenTelemetry.Proto.Common.V1.KeyValue> Values { get => throw null; }
+        #nullable restore
+        public KeyValueList() { }
+        #nullable disable
+        public KeyValueList(OpenTelemetry.Proto.Common.V1.KeyValueList other) { }
+        #nullable restore
+        public int CalculateSize() => throw null;
+        #nullable disable
+        public OpenTelemetry.Proto.Common.V1.KeyValueList Clone() => throw null;
+        #nullable restore
+        #nullable disable
+        public bool Equals(OpenTelemetry.Proto.Common.V1.KeyValueList other) => throw null;
+        #nullable restore
+        #nullable disable
+        public override bool Equals(object other) => throw null;
+        #nullable restore
+        public override int GetHashCode() => throw null;
+        void Google.Protobuf.IBufferMessage.InternalMergeFrom(ref Google.Protobuf.ParseContext input) { }
+        void Google.Protobuf.IBufferMessage.InternalWriteTo(ref Google.Protobuf.WriteContext output) { }
+        #nullable disable
+        public void MergeFrom(Google.Protobuf.CodedInputStream input) { }
+        #nullable restore
+        #nullable disable
+        public void MergeFrom(OpenTelemetry.Proto.Common.V1.KeyValueList other) { }
         #nullable restore
         #nullable disable
         public override string ToString() => throw null;

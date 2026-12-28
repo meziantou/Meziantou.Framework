@@ -1,4 +1,5 @@
 using TestUtilities;
+using System.Buffers;
 using System.Buffers.Binary;
 using System.Diagnostics;
 using System.IO.Pipelines;
@@ -17,6 +18,7 @@ using Meziantou.Framework.DnsServer.Protocol.Records;
 using Meziantou.Framework.DnsServer.Protocol.Wire;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Connections;
+using Microsoft.AspNetCore.Connections.Features;
 using Microsoft.AspNetCore.Hosting;
 using Meziantou.Framework.DnsServer.Listeners;
 using Microsoft.Extensions.DependencyInjection;
@@ -2002,6 +2004,211 @@ public sealed class DnsServerIntegrationTests
 
         public override void Abort(ConnectionAbortedException abortReason) => IsAborted = true;
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Tcp_ClientThatClosesItsSideAfterItsQueries_GetsTheResponses(bool isTls)
+    {
+        const int QueryCount = 200;
+        using var certificate = CreateSelfSignedCertificate();
+        var port = 0;
+        await using var app = await StartServerAsync(() =>
+        {
+            port = GetAvailableTcpPort();
+            return CreateServer(
+                options =>
+                {
+                    if (isTls)
+                    {
+                        options.AddTlsListener(port, certificate, IPAddress.Loopback);
+                    }
+                    else
+                    {
+                        options.AddTcpListener(port, IPAddress.Loopback);
+                    }
+                },
+                async (context, cancellationToken) =>
+                {
+                    await Task.Delay(10, cancellationToken);
+                    return context.CreateResponse();
+                });
+        });
+
+        using var client = new TcpClient();
+        await client.ConnectAsync(IPAddress.Loopback, port, XunitCancellationToken);
+        Stream stream = client.GetStream();
+        if (isTls)
+        {
+#pragma warning disable CA5359 // The certificate of the test is self-signed
+            var sslStream = new SslStream(stream, leaveInnerStreamOpen: false, (_, _, _, _) => true);
+#pragma warning restore CA5359
+            await sslStream.AuthenticateAsClientAsync("localhost");
+            stream = sslStream;
+        }
+
+        await using var disposeStream = stream;
+        var query = PrefixWithLength(CreateQueryBytes("example.com", DnsQueryType.A));
+        for (var i = 0; i < QueryCount; i++)
+        {
+            await stream.WriteAsync(query, XunitCancellationToken);
+        }
+
+        client.Client.Shutdown(SocketShutdown.Send);
+        Assert.Equal(QueryCount, await CountLengthPrefixedMessagesAsync(stream));
+    }
+
+    [Fact]
+    public async Task Tcp_ClientThatClosesItsSide_DoesNotCancelTheHandlers()
+    {
+        const int QueryCount = 5;
+        var startedCount = 0;
+        using var release = new SemaphoreSlim(0);
+        using var connectionClosed = new CancellationTokenSource();
+        var input = new Pipe();
+        var output = new Pipe();
+        await using var connection = CreateConnection(input, output, connectionClosed.Token);
+        var handler = CreateTcpConnectionHandler(maxConcurrentQueries: 2, async (context, cancellationToken) =>
+        {
+            Interlocked.Increment(ref startedCount);
+            await release.WaitAsync(cancellationToken);
+            return context.CreateResponse();
+        });
+
+        await WriteQueriesAsync(input.Writer, QueryCount);
+        await input.Writer.CompleteAsync();
+        var task = handler.OnConnectedAsync(connection);
+        await WaitUntilAsync(() => Volatile.Read(ref startedCount) is 2);
+
+        // Kestrel cancels the token when it reads the end of the stream of the client
+        await connectionClosed.CancelAsync();
+        release.Release(QueryCount);
+        await task.WaitAsync(TimeSpan.FromSeconds(30), XunitCancellationToken);
+        await output.Writer.CompleteAsync();
+
+        Assert.False(connection.IsAborted);
+        Assert.Equal(QueryCount, startedCount);
+        Assert.Equal(QueryCount, await CountLengthPrefixedMessagesAsync(output.Reader.AsStream()));
+    }
+
+    [Theory]
+    [InlineData(1, 2)] // The connection handler waits for the next query
+    [InlineData(5, 2)] // The connection handler waits for the end of a query
+    public async Task Tcp_ClientThatResetsItsConnection_CancelsTheHandlers(int queryCount, int maxConcurrentQueries)
+    {
+        var startedCount = 0;
+        var canceledCount = 0;
+        using var connectionClosed = new CancellationTokenSource();
+        var input = new Pipe();
+        await using var connection = CreateConnection(input, new Pipe(), connectionClosed.Token);
+        var handler = CreateTcpConnectionHandler(maxConcurrentQueries, async (context, cancellationToken) =>
+        {
+            Interlocked.Increment(ref startedCount);
+            try
+            {
+                await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+                Interlocked.Increment(ref canceledCount);
+                throw;
+            }
+
+            return context.CreateResponse();
+        });
+
+        await WriteQueriesAsync(input.Writer, queryCount);
+        var task = handler.OnConnectedAsync(connection);
+        var expectedCount = Math.Min(queryCount, maxConcurrentQueries);
+        await WaitUntilAsync(() => Volatile.Read(ref startedCount) == expectedCount);
+
+        await input.Writer.CompleteAsync(new ConnectionResetException("The connection was reset"));
+        await connectionClosed.CancelAsync();
+        await task.WaitAsync(TimeSpan.FromSeconds(30), XunitCancellationToken);
+        Assert.Equal(expectedCount, startedCount);
+        Assert.Equal(expectedCount, canceledCount);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // The writes of DNS over TLS do not tell that the connection is lost
+    public async Task Tcp_ClientThatIsGone_StopsTheQueriesAlreadyReceived(bool isTls)
+    {
+        const int MaxConcurrentQueries = 10;
+        var handlerCount = 0;
+        var input = new Pipe();
+        var output = new Pipe();
+        using var disconnectedSocket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+
+        // ConnectionClosed is never canceled: it can happen long after the client is gone
+        await using var connection = CreateConnection(input, output, CancellationToken.None);
+        if (isTls)
+        {
+            connection.Features.Set<IConnectionSocketFeature>(new ConnectionSocketFeature(disconnectedSocket));
+        }
+        else
+        {
+            await output.Reader.CompleteAsync();
+        }
+
+        var handler = CreateTcpConnectionHandler(MaxConcurrentQueries, async (context, cancellationToken) =>
+        {
+            Interlocked.Increment(ref handlerCount);
+            await Task.Yield();
+            return context.CreateResponse();
+        });
+
+        await WriteQueriesAsync(input.Writer, count: 1000);
+        await input.Writer.CompleteAsync();
+        await handler.OnConnectedAsync(connection).WaitAsync(TimeSpan.FromSeconds(30), XunitCancellationToken);
+        Assert.InRange(handlerCount, 1, MaxConcurrentQueries + 1);
+    }
+
+    private static DnsTcpConnectionHandler CreateTcpConnectionHandler(int maxConcurrentQueries, DnsRequestDelegate handler)
+    {
+        var holder = new DnsRequestDelegateHolder();
+        holder.SetHandler(handler);
+        var options = new DnsServerOptions { MaxConcurrentQueriesPerConnection = maxConcurrentQueries };
+        var processor = new DnsRequestProcessor(holder, options, NullLogger<DnsRequestProcessor>.Instance);
+        return new DnsTcpConnectionHandler(processor, options, NullLogger<DnsTcpConnectionHandler>.Instance);
+    }
+
+    private static NeverClosedConnectionContext CreateConnection(Pipe input, Pipe output, CancellationToken connectionClosed)
+    {
+        return new NeverClosedConnectionContext
+        {
+            Transport = new DuplexPipe(input.Reader, output.Writer),
+            RemoteEndPoint = new IPEndPoint(IPAddress.Loopback, 12345),
+            ConnectionClosed = connectionClosed,
+        };
+    }
+
+    private static async Task WriteQueriesAsync(PipeWriter writer, int count)
+    {
+        var query = PrefixWithLength(CreateQueryBytes("example.com", DnsQueryType.A));
+        for (var i = 0; i < count; i++)
+        {
+            writer.Write(query);
+        }
+
+        await writer.FlushAsync(XunitCancellationToken);
+    }
+
+    /// <summary>Reads the messages until the end of the stream.</summary>
+    private static async Task<int> CountLengthPrefixedMessagesAsync(Stream stream)
+    {
+        var count = 0;
+        var lengthPrefix = new byte[2];
+        while (await stream.ReadAtLeastAsync(lengthPrefix, 2, throwOnEndOfStream: false, XunitCancellationToken) is 2)
+        {
+            await stream.ReadExactlyAsync(new byte[BinaryPrimitives.ReadUInt16BigEndian(lengthPrefix)], XunitCancellationToken);
+            count++;
+        }
+
+        return count;
+    }
+
+    private sealed record ConnectionSocketFeature(Socket Socket) : IConnectionSocketFeature;
 
     [Fact]
     public async Task Tcp_SlowClientThatKeepsReading_GetsTheResponses()

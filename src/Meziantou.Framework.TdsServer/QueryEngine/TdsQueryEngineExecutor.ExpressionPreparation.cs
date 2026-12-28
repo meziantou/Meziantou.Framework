@@ -56,6 +56,7 @@ internal sealed partial class TdsQueryEngineExecutor
         collector.Visit(expression);
         if (!collector.IsLinqToObjects)
         {
+            expression = EngineExpressions.ReplaceWithTranslatableNodes(expression);
             new BoundedExpressionVisitor().Visit(expression);
             return expression;
         }

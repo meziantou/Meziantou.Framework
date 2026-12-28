@@ -133,6 +133,42 @@ public abstract class CacheStorageBackendTests : IDisposable
 
 public sealed class InMemoryCacheStorageBackendTests : CacheStorageBackendTests
 {
+    [Fact]
+    public void Usage_OfTheOpaqueResponses_IsPadded()
+    {
+        const string PageOrigin = "https://example.com";
+        var backend = new InMemoryCacheStorageBackend();
+        backend.CreateCache(PageOrigin, "v1");
+        var empty = backend.GetUsage(PageOrigin);
+
+        // The size of the entries is known: a basic response has its own size, and each opaque response has another padding
+        var basic = AddAndGetSize("basic");
+        Assert.Equal("https://example.com/a".Length + 1000, basic);
+        var sizes = Enumerable.Range(0, 8).Select(_ => AddAndGetSize("opaque")).ToArray();
+        Assert.All(sizes, size => Assert.True(size >= basic && size <= basic + (backend.Quota / 512)));
+        Assert.True(sizes.Distinct().Count() > 1);
+
+        // The padding of an entry does not change: removing the entries gives back the usage of the empty cache
+        Assert.Equal(empty + basic + sizes.Sum(), backend.GetUsage(PageOrigin));
+        backend.ApplyBatch(PageOrigin, "v1", [.. backend.GetEntries(PageOrigin, "v1", urlWithoutQuery: null).Select(entry => entry.Id)], []);
+        Assert.Equal(empty, backend.GetUsage(PageOrigin));
+
+        AddAndGetSize("opaque");
+        Assert.True(backend.DeleteCache(PageOrigin, "v1"));
+        Assert.Equal(0, backend.GetUsage(PageOrigin));
+
+        long AddAndGetSize(string type)
+        {
+            var usage = backend.GetUsage(PageOrigin);
+            backend.ApplyBatch(PageOrigin, "v1", [], [new CacheEntry
+            {
+                Request = new CachedRequest { Url = "https://example.com/a" },
+                Response = new CachedResponse { Type = type, Body = new byte[1000] },
+            }]);
+            return backend.GetUsage(PageOrigin) - usage;
+        }
+    }
+
     private readonly InMemoryCacheStorageBackend _backend = new();
 
     protected override CacheStorageBackend CreateBackend() => _backend;

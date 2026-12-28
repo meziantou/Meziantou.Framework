@@ -4496,7 +4496,8 @@ and the workers (including the service workers) of the secure contexts:
   `CachedResponse` with its body, in insertion order): `GetCacheNames`, `CreateCache`, `DeleteCache`, `GetEntries`
   (optionally filtered by the URL of the request without query, an indexable column) and `ApplyBatch` (removes entries by
   id and appends new entries, atomically). The status, the headers and the body of an opaque response are the ones of its
-  internal response (the scripts only see the filtered response), so that a service worker can give it to a page. The methods are called from the threads of the windows and the workers: an
+  internal response (the scripts only see the filtered response), so that a service worker can give it to a page. The scripts can read
+  the usage that `GetUsage` returns: add a random size to each opaque response, as the default backend. The methods are called from the threads of the windows and the workers: an
   implementation must be thread-safe.
 
   ```csharp
@@ -4612,7 +4613,9 @@ await foreach (var (name, handle) in root.GetEntriesAsync()) { /* name, handle.K
   released when the document is unloaded or the worker ends. As in the browsers, a locked file, or a directory that
   contains one, is not removed nor replaced (`NoModificationAllowedError`).
 - **Quota.** A write that makes the usage of the file system of the origin (`FileSystemBackend.GetUsage`, plus the
-  buffer of the stream) exceed `StorageOptions.Quota` is rejected with a `QuotaExceededError`.
+  buffer of the stream) exceed `StorageOptions.Quota` is rejected with a `QuotaExceededError`. The names of the files and
+  of the directories count too: creating an entry, or moving one to a longer name, is rejected when its name (2 bytes per
+  UTF-16 code unit) does not fit.
 - **Serialization.** The handles are serializable: `postMessage()` to the windows and the workers of the origin,
   `structuredClone()`, and IndexedDB (the stored locator is resolved in the file system of the global object that reads
   it). A handle received by another origin fires `messageerror` (a `DataCloneError`).

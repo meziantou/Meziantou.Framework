@@ -115,6 +115,16 @@ public abstract class FileSystemHandle : IStructuredSerializable
     /// </summary>
     internal static bool IsValidFileName(string name) => name.Length > 0 && name is not ("." or "..") && !name.AsSpan().ContainsAny('/', '\\');
 
+    /// <summary>Throws a <see cref="QuotaExceededError"/> when the quota of the storage has no room for a longer name of the entry.</summary>
+    private protected void CheckRenameQuota(string newName)
+    {
+        var additionalBytes = InMemoryFileSystemBackend.GetNameSize(newName) - InMemoryFileSystemBackend.GetNameSize(Name);
+        if (additionalBytes > 0)
+        {
+            StorageManager.CheckQuota(Global, Backend, Origin, additionalBytes);
+        }
+    }
+
     /// <summary>Runs an operation of the backend: its I/O errors reject the promise with an <c>InvalidStateError</c>.</summary>
     internal static T Run<T>(Func<T> operation)
     {
@@ -310,6 +320,7 @@ public sealed class FileSystemDirectoryHandle : FileSystemHandle
                 if (Coordinator.IsLocked(Origin, Path))
                     throw DomException.NoModificationAllowed("A file of the directory is locked by a writable stream or by an access handle");
 
+                CheckRenameQuota(name);
                 if (!Run(() => Backend.MoveDirectory(Origin, Path, newPath)))
                     throw DomException.InvalidState("The directory could not be moved");
 
@@ -362,8 +373,8 @@ public sealed class FileSystemDirectoryHandle : FileSystemHandle
                 if (!create)
                     throw DomException.NotFound("The entry does not exist");
 
-                // The entry counts for the quota of the storage
-                StorageManager.CheckQuota(Global, Backend, Origin, additionalBytes: 0);
+                // The entry and its name count for the quota of the storage
+                StorageManager.CheckQuota(Global, Backend, Origin, InMemoryFileSystemBackend.GetNameSize(name));
                 var time = CurrentTime;
                 if (!Run(() => Backend.CreateEntry(Origin, childPath, kind, time)))
                     throw DomException.InvalidState("The entry could not be created");

@@ -2022,6 +2022,22 @@ public sealed class PdfContentBuilderTests
         do
         {
             Assert.HasCountLessThan(10, texts);
+    [Theory]
+    [InlineData(new[] { 0.25, 0.5 }, new[] { 0.25, 0.5 })]
+    [InlineData(new[] { 0.3, 0.300000001, 0.300000002, 0.7 }, new[] { 0.3, 0.300001, 0.300002, 0.7 })]
+    [InlineData(new[] { 0.000000001, 0.5, 0.9999999, 0.99999999 }, new[] { 0.000001, 0.5, 0.999998, 0.999999 })]
+    public void TheBoundsOfTheFunctionsIncreaseInTheFile(double[] positions, double[] expected)
+    {
+        var function = PdfFunction.Gradient([(0, PdfColor.Black), .. positions.Select(position => (position, PdfColor.White)), (1, PdfColor.Black)]);
+        var document = new PdfDocument();
+        document.Pages.Add(PdfSize.A4).CreateContentBuilder().PaintShading(PdfShading.Axial(PdfDeviceColorSpace.Gray, 0, 0, 100, 0, function));
+
+        var shadings = PdfDocument.Open(document.ToByteArray()).Pages[0].Resources!.Get<PdfDictionary>(PdfName.Create("Shading"))!;
+        var bounds = shadings.Get<PdfDictionary>(Assert.Single(shadings.Keys))!.Get<PdfDictionary>(PdfName.Create("Function"))!.Get<PdfArray>(PdfName.Create("Bounds"))!;
+
+        Assert.Equal(expected, bounds.Select(item => ((PdfNumber)item).DoubleValue));
+    }
+
             var page = document.Pages.Add(PdfSize.A4);
             var builder = page.CreateContentBuilder();
             result = builder.DrawTable(table, new PdfRectangle(0, 0, 200, 12), result);

@@ -231,7 +231,7 @@ internal static class AnchorPositioning
             {
                 styleEngine.InvalidateQueryContainerDescendants(container);
                 LayoutResultCache.SetPositionedBoxStyle(context, box, baseStyle);
-                engine.BoxTree?.RebuildContents(box);
+                context.RebuildContents(box);
                 chosen = layout.Try(option, hypothetical: false);
             }
         }

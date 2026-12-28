@@ -371,7 +371,7 @@ with their kind, style and display (the fixups of their parent give the same box
 
 - The root of a rebuilt subtree is the changed element or its nearest ancestor whose boxes can be built alone: an HTML element
   whose principal box is one box of the element (not an inline box, which its block container splits around its block-level
-  descendants, nor a run-in box, nor a box of the top layer) and whose parent box keeps it as it is (not a ruby container, a
+  descendants, nor a run-in box, nor a box of the top layer: its parent contains it, see below) and whose parent box keeps it as it is (not a ruby container, a
   MathML box nor a run-in box, whose fixups change the display of their children; not a layout API container). The new
   boxes must be one box of the same kind, display and positioning, so that the fixups of the parent box (the anonymous
   boxes around the inline-level boxes, the table fixup...) are the same; otherwise the parent element is the root. The
@@ -398,7 +398,10 @@ with their kind, style and display (the fixups of their parent give the same box
   the ones of the previous boxes, or when a new element or pseudo-element reads the counters (its marker, `counter()`).
 - The depth of the quotes continues from the previous content: the patch fails when the rebuilt subtrees contain quotes, or
   contained some (`BoxTree.QuoteElements`), or a size container of a document that uses quotes.
-- The trees that use run-in boxes, `::first-letter` boxes, scroll navigation controls, the top layer, view transitions, shadow trees, or counter operations on pseudo-elements without box
+- The boxes of the elements of the top layer are children of the viewport (`BoxTree.TopLayer`): the tree is built again when the top
+  layer changes, or when a rebuilt subtree contains one of these elements. The changes of the other elements, and of the contents of
+  an open dialog or popover, patch the tree.
+- The trees that use run-in boxes, `::first-letter` boxes, scroll navigation controls, the pickers, view transitions, shadow trees, or counter operations on pseudo-elements without box
   are built again (`BoxTree.IsPatchable`), as are the changes that are not known element by element (the style sheets, the
   environment, the fonts, the changes of the state of the form controls...) and `SetNeedsLayout(rebuildBoxTree: true)`.
 - The styles that the tree derives from the computed styles (the anonymous boxes, the symbols of the markers, the fieldset
@@ -451,6 +454,10 @@ the output that the geometry APIs, the observers and the painting read.
   ([Resize observers](#resize-observers-csslayoutresizeobservationscs), [Intersection observers](#intersection-observers-csslayoutintersectiongeometrycs)).
   The layout step never runs for a document whose geometry was never read and that has no resize or intersection observer
   nor lazy element (`LayoutEngine.RequestRenderingUpdates()` registers a document without computing its layout).
+- The limits of the running script (its timeout, its cancellation), or the token of a screenshot or of a printing, stop the
+  computation of the styles, the layout passes and the search of the page breaks (`RunningScript.CheckInterrupt`, called once per
+  amount of work: a number of computed styles, or of boxes, floats, tracks and glyphs, see `LayoutContext.CountWork`). The styles
+  computed so far are kept, a layout pass that is stopped is discarded, and the next read computes what remains.
 - A geometry read during a layout pass returns the tree being computed (no re-entrancy).
 - The layout suspends the checks of the style versions while it runs (`StyleEngine.SuspendUpdates`): it reads the styles of
   one version. Otherwise, a change of a version (e.g. `Document.StyleSheetsVersion`) in the middle of the box tree
@@ -4400,8 +4407,10 @@ that are 0, the default alignment of `position-area`, the center of the default 
   `anchors-valid`/`anchors-visible`; `position-area` computes to its short logical keywords (`CssPropertyRules.ComputePositionArea`).
   `@position-try` rules (`CssPositionTryRule`, `CSSPositionTryDescriptors`: the accepted @position-try properties, no `!important`)
   cascade like `@keyframes` (`StyleEngine.FindPositionTry`, tree-scoped).
-- **Target anchor element** (`AnchorQuery`): the anchor names are indexed once per pass (`LayoutContext.AnchorNameIndex`, the
-  principal boxes with `anchor-name` in box tree order); a name looks up the nearest ancestor (flat tree) with the name, else the last
+- **Target anchor element** (`AnchorQuery`): the anchor names are indexed once per pass (`AnchorNameIndex`, the
+  principal boxes with `anchor-name` in box tree order; only the ones in the element that scopes the name and in the containing block of
+  the box are read, so that a list of items with their own `anchor-scope` does not read the anchors of the other items; the index
+  is updated when the layout builds the contents of a container again, see `AnchorNameIndex.TryUpdate`); a name looks up the nearest ancestor (flat tree) with the name, else the last
   one, among the anchors whose name loosely matches (the tree of the `anchor-name` declaration is the tree of the reference or an
   ancestor tree), in scope (`anchor-scope` of an inclusive ancestor of the anchor: the box must be a descendant; and the nearest
   ancestor of the box whose `anchor-scope` scopes the name, declared in the tree of the reference, must contain the anchor: "limits

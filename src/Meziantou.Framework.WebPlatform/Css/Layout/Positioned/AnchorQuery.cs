@@ -89,6 +89,176 @@ internal sealed class AnchorBox
     }
 }
 
+/// <summary>The anchor elements of a document (see <see cref="AnchorQuery"/>).</summary>
+internal sealed class AnchorNameIndex
+{
+    /// <summary>The names of the anchor elements in tree order, with their index in the candidates of each name.</summary>
+    private readonly List<(AnchorCandidates Candidates, int Index)[]> _anchors = [];
+
+    /// <summary>The containers whose contents were built again since the index was updated.</summary>
+    private readonly List<ContainerBox> _rebuiltContainers = [];
+
+    /// <summary>The anchor elements by anchor name.</summary>
+    public Dictionary<string, AnchorCandidates> Names { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The positions, among all the anchor elements in tree order, of the first anchor element in the subtree of a box and of the
+    /// one after the last (the box included): the boxes without anchor element are not in the dictionary.
+    /// </summary>
+    public Dictionary<ContainerBox, (int Start, int End)> Descendants { get; } = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>Creates the index of the boxes of a tree.</summary>
+    public static AnchorNameIndex Create(ContainerBox viewport)
+    {
+        var index = new AnchorNameIndex();
+        foreach (var box in index.ReadAnchors(viewport, start: 0))
+        {
+            var names = box.Style.Layout.Anchor.AnchorNames!;
+            var anchor = new List<(AnchorCandidates Candidates, int Index)>(names.Length);
+            foreach (var name in names)
+            {
+                if (!index.Names.TryGetValue(name.Name, out var candidates))
+                {
+                    candidates = new AnchorCandidates(name.Name);
+                    index.Names.Add(name.Name, candidates);
+                }
+
+                if (candidates.Boxes.Count == 0 || !ReferenceEquals(candidates.Boxes[^1], box))
+                {
+                    candidates.Boxes.Add(box);
+                    candidates.Positions.Add(index._anchors.Count);
+                }
+
+                anchor.Add((candidates, candidates.Boxes.Count - 1));
+            }
+
+            index._anchors.Add([.. anchor]);
+        }
+
+        return index;
+    }
+
+    /// <summary>Called when the layout built the contents of a container again (see <see cref="BoxTree.RebuildContents"/>).</summary>
+    public void OnContentsRebuilt(ContainerBox container) => _rebuiltContainers.Add(container);
+
+    /// <summary>
+    /// Replaces the anchor elements of the containers whose contents were built again. Returns false when their names are not the ones
+    /// of the previous contents: the index must be created again. (Many containers may be built again by a layout, usually with the
+    /// same anchor elements: only their contents are read.)
+    /// </summary>
+    public bool TryUpdate(Func<ContainerBox, string, Element?> getScope)
+    {
+        foreach (var container in _rebuiltContainers)
+        {
+            var isIndexed = Descendants.TryGetValue(container, out var range);
+            var boxes = ReadAnchors(container, range.Start);
+            if (boxes.Count != range.End - range.Start || (!isIndexed && boxes.Count != 0))
+                return false;
+
+            for (var i = 0; i < boxes.Count; i++)
+            {
+                var anchor = _anchors[range.Start + i];
+                var names = boxes[i].Style.Layout.Anchor.AnchorNames!;
+                if (names.Length != anchor.Length)
+                    return false;
+
+                for (var j = 0; j < names.Length; j++)
+                {
+                    if (!string.Equals(names[j].Name, anchor[j].Candidates.Name, StringComparison.Ordinal))
+                        return false;
+                }
+
+                foreach (var (candidates, index) in anchor)
+                {
+                    if (candidates.Scopes is not null && !ReferenceEquals(candidates.Scopes[index], getScope(boxes[i], candidates.Name)))
+                    {
+                        candidates.ResetScopes();
+                    }
+
+                    candidates.Boxes[index] = boxes[i];
+                }
+            }
+        }
+
+        _rebuiltContainers.Clear();
+        return true;
+    }
+
+    /// <summary>Returns the anchor elements of the subtree of a box in tree order, and sets the ranges of its boxes in <see cref="Descendants"/>.</summary>
+    private List<ContainerBox> ReadAnchors(ContainerBox root, int start)
+    {
+        // The boxes are read in tree order: starts has the number of anchor elements before each box that contains the current one
+        var result = new List<ContainerBox>();
+        var starts = new Stack<int>();
+        var box = root;
+        while (true)
+        {
+            starts.Push(start + result.Count);
+            if (box.Element is not null && box.Kind != ContainerBoxKind.TableGrid && box.PreviousContinuation is null && box.Style.Layout.MayHaveAnchorName
+                && box.Style.Layout.Anchor.AnchorNames is not null)
+            {
+                result.Add(box);
+            }
+
+            var next = GetContainerBox(box.FirstChild);
+            while (next is null)
+            {
+                if (starts.Pop() is var first && first != start + result.Count)
+                {
+                    Descendants[box] = (first, start + result.Count);
+                }
+
+                if (ReferenceEquals(box, root) || box.Parent is not { } parent)
+                    return result;
+
+                next = GetContainerBox(box.NextSibling);
+                box = parent;
+            }
+
+            box = next;
+        }
+
+        static ContainerBox? GetContainerBox(LayoutBox? box)
+        {
+            while (box is not null and not ContainerBox)
+            {
+                box = box.NextSibling;
+            }
+
+            return (ContainerBox?)box;
+        }
+    }
+}
+
+/// <summary>The anchor elements with an anchor name, in tree order (see <see cref="AnchorQuery"/>).</summary>
+internal sealed class AnchorCandidates(string name)
+{
+    /// <summary>The anchor name.</summary>
+    public string Name { get; } = name;
+
+    /// <summary>The principal boxes of the anchor elements, in tree order.</summary>
+    public List<ContainerBox> Boxes { get; } = [];
+
+    /// <summary>The position of each box of <see cref="Boxes"/> among all the anchor elements (see <see cref="AnchorNameIndex.Descendants"/>).</summary>
+    public List<int> Positions { get; } = [];
+
+    /// <summary>The indices in <see cref="Boxes"/> of the anchor elements whose name is scoped by <c>anchor-scope</c>, by the element that scopes it; null until the first search.</summary>
+    public Dictionary<Element, List<int>>? ByScope { get; set; }
+
+    /// <summary>The indices in <see cref="Boxes"/> of the anchor elements whose name is not scoped, or null when there is none.</summary>
+    public List<int>? Unscoped { get; set; }
+
+    /// <summary>The element that scopes the name of each box of <see cref="Boxes"/>, or null for the ones whose name is not scoped; null until the first search.</summary>
+    public Element?[]? Scopes { get; set; }
+
+    public void ResetScopes()
+    {
+        ByScope = null;
+        Unscoped = null;
+        Scopes = null;
+    }
+}
+
 /// <summary>
 /// Finds the anchor elements of an absolutely positioned box while its containing block lays it out (https://drafts.csswg.org/css-anchor-position-1/#target):
 /// the target anchor element of an anchor specifier (the acceptable anchor elements with the name, the nearest ancestor first, else
@@ -202,24 +372,121 @@ internal sealed class AnchorQuery
         if (_namedAnchors.TryGetValue(name, out var result))
             return result;
 
-        if (GetAnchorNameIndex().GetValueOrDefault(name.Name) is { } candidates)
+        // (the index must not be updated during the search)
+        var index = GetAnchorNameIndex();
+        if (index.Names.GetValueOrDefault(name.Name) is { } candidates)
         {
-            for (var i = candidates.Count - 1; i >= 0; i--)
-            {
-                if (IsTarget(candidates[i], name))
-                {
-                    result = candidates[i];
-                    break;
-                }
-            }
+            result = FindTarget(candidates, name);
         }
 
         _namedAnchors[name] = result;
         return result;
     }
 
-    private bool IsTarget(ContainerBox candidate, TreeScopedName name)
-        => HasName(candidate, name) && IsAcceptableAnchor(candidate) && IsInScope(candidate, name.Name) && IsLookupInScope(candidate, name) && GetAnchorBox(candidate) is not null;
+    /// <summary>
+    /// Returns the last anchor element in tree order that has a name, that is acceptable for the box and that <c>anchor-scope</c>
+    /// lets the box reference, or null (https://drafts.csswg.org/css-anchor-position-1/#anchor-scope).
+    /// </summary>
+    /// <remarks>
+    /// An anchor element is in scope for the box when the nearest inclusive ancestor of the anchor whose <c>anchor-scope</c> scopes
+    /// the name (its scope, see <see cref="GetScope"/>) is an ancestor of the box in the flat tree, or when it has no scope. And
+    /// <c>anchor-scope</c> "limits descendants to only match these anchor names to anchor elements within this subtree": the nearest
+    /// ancestor of the box whose <c>anchor-scope</c> scopes the name must contain the anchor element. The scoped names are strictly
+    /// matched tree-scoped names: the lookups are only limited for the names referenced from the same tree (e.g. an
+    /// <c>anchor-scope</c> declared in a <c>::part()</c> rule scopes the names that the styles of the outer tree reference, also
+    /// from the slotted elements). So the scope of the target is one of the ancestors of the box up to the one that limits the
+    /// lookup, and only the anchor elements of these scopes are read: a name is often declared by many elements, each one in its own scope.
+    /// </remarks>
+    private ContainerBox? FindTarget(AnchorCandidates candidates, TreeScopedName name)
+    {
+        candidates.ByScope ??= GroupByScope(candidates.Boxes, name.Name);
+        List<int>? single = null;
+        List<List<int>>? others = null;
+        var isLimited = false;
+        for (var current = GetParentElement(); current is not null; current = HtmlElement.GetFlatTreeParent(current) as Element)
+        {
+            if (!ScopesName(_context.Document.GetStyleEngine().GetStyle(current), name.Name, out var tree))
+                continue;
+
+            if (candidates.ByScope.TryGetValue(current, out var scoped))
+            {
+                Add(scoped);
+            }
+
+            if (ReferenceEquals(tree, name.Scope))
+            {
+                isLimited = true;
+                break;
+            }
+        }
+
+        if (!isLimited && candidates.Unscoped is { } unscoped)
+        {
+            Add(unscoped);
+        }
+
+        if (single is null)
+            return null;
+
+        if (others is not null)
+        {
+            // (the boxes are read in the reverse tree order, whatever their scope)
+            single = [.. single];
+            foreach (var other in others)
+            {
+                single.AddRange(other);
+            }
+
+            single.Sort();
+        }
+
+        var (first, end) = GetAcceptableRange(candidates, single);
+        for (var i = end - 1; i >= first; i--)
+        {
+            _context.Engine.AnchorCandidateReadCount++;
+            var candidate = candidates.Boxes[single[i]];
+            if (HasName(candidate, name) && IsAcceptableAnchor(candidate) && GetAnchorBox(candidate) is not null)
+                return candidate;
+        }
+
+        return null;
+
+        void Add(List<int> indices)
+        {
+            if (single is null)
+            {
+                single = indices;
+            }
+            else
+            {
+                (others ??= []).Add(indices);
+            }
+        }
+
+        Dictionary<Element, List<int>> GroupByScope(List<ContainerBox> boxes, string anchorName)
+        {
+            var result = new Dictionary<Element, List<int>>(ReferenceEqualityComparer.Instance);
+            candidates.Scopes = new Element?[boxes.Count];
+            for (var i = 0; i < boxes.Count; i++)
+            {
+                List<int>? indices;
+                if (GetScope(boxes[i], anchorName) is { } scope)
+                {
+                    candidates.Scopes[i] = scope;
+                    ref var entry = ref CollectionsMarshal.GetValueRefOrAddDefault(result, scope, out _);
+                    indices = entry ??= [];
+                }
+                else
+                {
+                    indices = candidates.Unscoped ??= [];
+                }
+
+                indices.Add(i);
+            }
+
+            return result;
+        }
+    }
 
     /// <summary>Returns the parent element of the box in the flat tree, or the originating element of a pseudo-element.</summary>
     private Element? GetParentElement() => Box.Element is { } element ? Box.PseudoElement is not null ? element : HtmlElement.GetFlatTreeParent(element) as Element : null;
@@ -240,68 +507,73 @@ internal sealed class AnchorQuery
     }
 
     /// <summary>
-    /// Returns whether an anchor element is in scope for the box (https://drafts.csswg.org/css-anchor-position-1/#anchor-scope): the
-    /// nearest inclusive ancestor of the anchor whose <c>anchor-scope</c> scopes the name limits the name to its descendants.
+    /// Returns the range of the indices of candidates that contains the acceptable anchor elements of the box: they are descendants of
+    /// its containing block (see <see cref="IsAcceptableAnchor"/>). The parts of a containing block that is an inline box may be in
+    /// different subtrees: all the candidates are then read.
     /// </summary>
-    private bool IsInScope(ContainerBox anchor, string name)
+    private (int Start, int End) GetAcceptableRange(AnchorCandidates candidates, List<int> indices)
     {
-        if (anchor.Element is not { } element)
-            return false;
+        var containingBlock = _candidate.ContainingBlock;
+        if (containingBlock.Kind == ContainerBoxKind.Viewport || containingBlock.IsInlineBox)
+            return (0, indices.Count);
 
-        var styleEngine = _context.Document.GetStyleEngine();
-        for (Element? current = element; current is not null; current = HtmlElement.GetFlatTreeParent(current) as Element)
+        if (!GetAnchorNameIndex().Descendants.TryGetValue(containingBlock, out var range))
+            return (0, 0);
+
+        return (Find(range.Start), Find(range.End));
+
+        // The first candidate at a position or after it
+        int Find(int position)
         {
-            var style = ReferenceEquals(current, element) ? anchor.Style : styleEngine.GetStyle(current);
-            if (!style.MayHaveCascadedValue("anchor-scope"))
-                continue;
+            var low = 0;
+            var high = indices.Count;
+            while (low < high)
+            {
+                var middle = (low + high) >>> 1;
+                if (candidates.Positions[indices[middle]] < position)
+                {
+                    low = middle + 1;
+                }
+                else
+                {
+                    high = middle;
+                }
+            }
 
-            var anchorStyle = style.Layout.Anchor;
-            if (!anchorStyle.AnchorScopeAll && (anchorStyle.AnchorScope is not { } scoped || Array.IndexOf(scoped, name) < 0))
-                continue;
-
-            // The names are in scope for the descendants of the element (and of its pseudo-elements) in the flat tree
-            return Box.Element is { } positioned && (ReferenceEquals(positioned, current) ? Box.PseudoElement is not null : IsFlatTreeAncestor(current, positioned));
+            return low;
         }
-
-        return true;
     }
 
     /// <summary>
-    /// Returns whether the lookup of a name by the box can match an anchor element (https://drafts.csswg.org/css-anchor-position-1/#anchor-scope:
-    /// <c>anchor-scope</c> "limits descendants to only match these anchor names to anchor elements within this subtree"): the nearest
-    /// ancestor of the box (in the flat tree, the originating element of a pseudo-element) whose <c>anchor-scope</c> scopes the name
-    /// must contain the anchor element. The scoped names are strictly matched tree-scoped names: they only scope the names
-    /// referenced from the same tree (e.g. an <c>anchor-scope</c> declared in a <c>::part()</c> rule scopes the names that the styles
-    /// of the outer tree reference, also from the slotted elements).
+    /// Returns the nearest inclusive ancestor of an anchor element whose <c>anchor-scope</c> scopes a name
+    /// (https://drafts.csswg.org/css-anchor-position-1/#anchor-scope), or null: the name is in scope for the descendants of this
+    /// element (and of its pseudo-elements) in the flat tree.
     /// </summary>
-    private bool IsLookupInScope(ContainerBox anchor, TreeScopedName name)
+    private Element? GetScope(ContainerBox anchor, string name)
     {
         var styleEngine = _context.Document.GetStyleEngine();
-        for (var current = GetParentElement(); current is not null; current = HtmlElement.GetFlatTreeParent(current) as Element)
+        for (var current = anchor.Element; current is not null; current = HtmlElement.GetFlatTreeParent(current) as Element)
         {
-            var style = styleEngine.GetStyle(current);
-            if (!style.MayHaveCascadedValue("anchor-scope"))
-                continue;
-
-            var anchorStyle = style.Layout.Anchor;
-            if ((!anchorStyle.AnchorScopeAll && (anchorStyle.AnchorScope is not { } scoped || Array.IndexOf(scoped, name.Name) < 0)) || !ReferenceEquals(anchorStyle.AnchorScopeTree, name.Scope))
-                continue;
-
-            return anchor.Element is { } element && (ReferenceEquals(element, current) || IsFlatTreeAncestor(current, element));
+            if (ScopesName(ReferenceEquals(current, anchor.Element) ? anchor.Style : styleEngine.GetStyle(current), name, out _))
+                return current;
         }
 
-        return true;
+        return null;
     }
 
-    private static bool IsFlatTreeAncestor(Element ancestor, Element element)
+    /// <summary>Returns whether the <c>anchor-scope</c> of a style scopes a name.</summary>
+    /// <param name="style">The style.</param>
+    /// <param name="name">The name.</param>
+    /// <param name="tree">The tree of the names of the declaration.</param>
+    private static bool ScopesName(ComputedStyle style, string name, out Node? tree)
     {
-        for (var current = HtmlElement.GetFlatTreeParent(element); current is not null; current = HtmlElement.GetFlatTreeParent(current))
-        {
-            if (ReferenceEquals(current, ancestor))
-                return true;
-        }
+        tree = null;
+        if (!style.MayHaveCascadedValue("anchor-scope"))
+            return false;
 
-        return false;
+        var anchor = style.Layout.Anchor;
+        tree = anchor.AnchorScopeTree;
+        return anchor.AnchorScopeAll || (anchor.AnchorScope is { } scoped && Array.IndexOf(scoped, name) >= 0);
     }
 
     /// <summary>
@@ -377,48 +649,14 @@ internal sealed class AnchorQuery
 
     /// <summary>
     /// Returns the anchor elements by anchor name, in tree order (the principal boxes whose element has <c>anchor-name</c>), built once
-    /// per layout pass.
+    /// per layout pass, and updated when the pass builds the contents of a container again.
     /// </summary>
-    private Dictionary<string, List<ContainerBox>> GetAnchorNameIndex()
+    private AnchorNameIndex GetAnchorNameIndex()
     {
-        if (_context.AnchorNameIndex is { } index)
+        if (_context.AnchorNameIndex is { } index && index.TryUpdate(GetScope))
             return index;
 
-        index = new Dictionary<string, List<ContainerBox>>(StringComparer.Ordinal);
-        if (_context.Engine.BoxTree?.Viewport is { } viewport)
-        {
-            var stack = new Stack<ContainerBox>();
-            stack.Push(viewport);
-            while (stack.TryPop(out var box))
-            {
-                if (box.Element is not null && box.Kind != ContainerBoxKind.TableGrid && box.PreviousContinuation is null && box.Style.Layout.MayHaveAnchorName
-                    && box.Style.Layout.Anchor.AnchorNames is { } names)
-                {
-                    foreach (var name in names)
-                    {
-                        if (!index.TryGetValue(name.Name, out var list))
-                        {
-                            list = [];
-                            index.Add(name.Name, list);
-                        }
-
-                        if (list.Count == 0 || !ReferenceEquals(list[^1], box))
-                        {
-                            list.Add(box);
-                        }
-                    }
-                }
-
-                for (var child = box.LastChild; child is not null; child = child.PreviousSibling)
-                {
-                    if (child is ContainerBox container)
-                    {
-                        stack.Push(container);
-                    }
-                }
-            }
-        }
-
+        index = _context.Engine.BoxTree?.Viewport is { } viewport ? AnchorNameIndex.Create(viewport) : new AnchorNameIndex();
         _context.AnchorNameIndex = index;
         return index;
     }

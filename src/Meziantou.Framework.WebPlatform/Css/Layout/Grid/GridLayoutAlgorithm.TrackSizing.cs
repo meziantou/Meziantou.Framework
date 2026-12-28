@@ -121,8 +121,10 @@ internal sealed partial class GridLayoutAlgorithm
     }
 
     /// <summary>Returns whether an item spans a flexible track.</summary>
-    private static bool SpansFlexibleTrack(GridSizingItem item, GridTrack[] tracks)
+    private bool SpansFlexibleTrack(GridSizingItem item, GridTrack[] tracks)
     {
+        // (the items can span all the tracks: their product is not bounded by the size of the document)
+        _context.CountWork(item.End - item.Start);
         for (var i = item.Start; i < item.End; i++)
         {
             if (tracks[i].IsFlexible)
@@ -339,6 +341,7 @@ internal sealed partial class GridLayoutAlgorithm
     /// </summary>
     private void DistributeExtraSpace(GridAxis axis, GridTrack[] tracks, List<GridSizingItem> items, bool growthLimits, Func<GridTrack, bool> isAffected, GridContributionKind kind, bool flexible)
     {
+        _context.CountWork(tracks.Length);
         foreach (var track in tracks)
         {
             track.PlannedIncrease = double.NaN;
@@ -351,6 +354,7 @@ internal sealed partial class GridLayoutAlgorithm
             affected.Clear();
             var start = item.Start;
             var end = item.End;
+            _context.CountWork(end - start);
 
             // "Find the space to distribute: Subtract the affected size of every spanned track (not just the affected tracks) from
             // the item's size contribution, flooring it at zero. (For infinite growth limits, substitute the track's base size.)"

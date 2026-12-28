@@ -59,6 +59,9 @@ internal sealed class LayoutContext
     /// <summary>The work of a line box or of an inline formatting context, without its text (see <see cref="CountWork"/>).</summary>
     internal const int LineWork = 32;
 
+    /// <summary>The work of the layout of a box, without its contents (see <see cref="CountWork"/>).</summary>
+    internal const int BoxWork = 64;
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     private void CheckInterrupt()
     {
@@ -401,7 +404,26 @@ internal sealed class LayoutContext
     /// The anchor elements by anchor name (https://drafts.csswg.org/css-anchor-position-1/#name), built by the first anchor query of
     /// the pass (see <see cref="AnchorQuery"/>).
     /// </summary>
-    internal Dictionary<string, List<ContainerBox>>? AnchorNameIndex { get; set; }
+    internal AnchorNameIndex? AnchorNameIndex { get; set; }
+
+    /// <summary>
+    /// Builds again the boxes of the contents of a container whose descendants were styled again (see <see cref="BoxTree.RebuildContents"/>),
+    /// and updates the data of the pass that refer to them.
+    /// </summary>
+    internal void RebuildContents(ContainerBox box)
+    {
+        if (Engine.BoxTree is not { } boxTree)
+            return;
+
+        if (boxTree.RebuildContents(box))
+        {
+            AnchorNameIndex?.OnContentsRebuilt(box);
+        }
+        else
+        {
+            AnchorNameIndex = null;
+        }
+    }
 
     /// <summary>
     /// The boxes of the lists of the absolutely positioned boxes laid out by a containing block (see <see cref="AnchorQuery"/>),
@@ -659,6 +681,7 @@ internal sealed class LayoutContext
             return LayoutBoxOnNewStack(box, space);
 
         Engine.BoxLayoutCount++;
+        CountWork(BoxWork);
         var cacheState = LayoutResultCache.BeginLayout(this, box, space);
         var stateBeforeBox = space.BlockFormattingContext?.Save();
         var fragment = FormattingContext.For(box).Layout(this, box, space);
@@ -963,7 +986,7 @@ internal sealed class LayoutContext
             return;
 
         styleEngine.InvalidateQueryContainerDescendants(element);
-        Engine.BoxTree?.RebuildContents(box);
+        RebuildContents(box);
     }
 }
 

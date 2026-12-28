@@ -4152,4 +4152,16 @@ public sealed class PagedMediaTests : IDisposable
             }
         }
     }
+
+    [Fact]
+    public void PageStarts_ReadEachBoxOnce()
+    {
+        const int Count = 300;
+        var document = Parse("<style>h1, section { break-before: page } section { page: s } p { margin: 0 }</style>" + string.Concat(Enumerable.Repeat("<h1>a</h1><p>b</p><section><div><p>c</p><p>d</p></div></section>", Count)));
+        using var session = document.BeginPrint(Options);
+        var pages = session.GetPages();
+        Assert.Equal(2 * Count, pages.Count);
+        Assert.InRange(document.GetLayoutEngine().PageStartReadCount, Count, 50 * Count);
+        Assert.Equal(["", "s", "", "s"], pages.Take(4).Select(static page => page.Name));
+    }
 }

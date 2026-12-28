@@ -3128,17 +3128,83 @@ public sealed class PdfSignerTests
     }
 
     [Theory]
-    [InlineData(PdfRevocationStatus.Good, X509ChainStatusFlags.Revoked, PdfRevocationStatus.Revoked)]
-    [InlineData(PdfRevocationStatus.Good, X509ChainStatusFlags.Revoked | X509ChainStatusFlags.OfflineRevocation, PdfRevocationStatus.Revoked)]
-    [InlineData(PdfRevocationStatus.Good, X509ChainStatusFlags.RevocationStatusUnknown, PdfRevocationStatus.Good)]
-    [InlineData(PdfRevocationStatus.Good, X509ChainStatusFlags.NoError, PdfRevocationStatus.Good)]
-    [InlineData(PdfRevocationStatus.Revoked, X509ChainStatusFlags.NoError, PdfRevocationStatus.Revoked)]
-    [InlineData(PdfRevocationStatus.Unknown, X509ChainStatusFlags.Revoked, PdfRevocationStatus.Revoked)]
-    [InlineData(PdfRevocationStatus.Unknown, X509ChainStatusFlags.NoError, PdfRevocationStatus.Good)]
-    [InlineData(PdfRevocationStatus.Unknown, X509ChainStatusFlags.RevocationStatusUnknown, PdfRevocationStatus.Unknown)]
-    [InlineData(PdfRevocationStatus.Unknown, X509ChainStatusFlags.OfflineRevocation, PdfRevocationStatus.Unknown)]
-    public void ARevocationOfTheOnlineCheckReplacesTheStatusOfTheDocument(PdfRevocationStatus status, X509ChainStatusFlags online, PdfRevocationStatus expected)
-        => Assert.Equal(expected, SignatureTrustEvaluator.AddOnlineStatus(status, online));
+    [InlineData(PdfRevocationStatus.Good, false, X509ChainStatusFlags.Revoked, PdfRevocationStatus.Revoked)]
+    [InlineData(PdfRevocationStatus.Good, false, X509ChainStatusFlags.Revoked | X509ChainStatusFlags.OfflineRevocation, PdfRevocationStatus.Revoked)]
+    [InlineData(PdfRevocationStatus.Good, false, X509ChainStatusFlags.RevocationStatusUnknown, PdfRevocationStatus.Good)]
+    [InlineData(PdfRevocationStatus.Good, false, X509ChainStatusFlags.NoError, PdfRevocationStatus.Good)]
+    [InlineData(PdfRevocationStatus.Good, true, X509ChainStatusFlags.Revoked, PdfRevocationStatus.Good)]
+    [InlineData(PdfRevocationStatus.Good, true, X509ChainStatusFlags.Revoked | X509ChainStatusFlags.OfflineRevocation, PdfRevocationStatus.Good)]
+    [InlineData(PdfRevocationStatus.Good, true, X509ChainStatusFlags.NoError, PdfRevocationStatus.Good)]
+    [InlineData(PdfRevocationStatus.Revoked, false, X509ChainStatusFlags.NoError, PdfRevocationStatus.Revoked)]
+    [InlineData(PdfRevocationStatus.Unknown, false, X509ChainStatusFlags.Revoked, PdfRevocationStatus.Revoked)]
+    [InlineData(PdfRevocationStatus.Unknown, false, X509ChainStatusFlags.NoError, PdfRevocationStatus.Good)]
+    [InlineData(PdfRevocationStatus.Unknown, false, X509ChainStatusFlags.RevocationStatusUnknown, PdfRevocationStatus.Unknown)]
+    [InlineData(PdfRevocationStatus.Unknown, false, X509ChainStatusFlags.OfflineRevocation, PdfRevocationStatus.Unknown)]
+    public void ARevocationOfTheOnlineCheckReplacesTheStatusThatTheDocumentDoesNotProve(PdfRevocationStatus status, bool isProven, X509ChainStatusFlags online, PdfRevocationStatus expected)
+        => Assert.Equal(expected, SignatureTrustEvaluator.AddOnlineStatus(new CertificateRevocation(status, isProven), online).Status);
+
+    [Fact]
+    public void TheRevocationsOfTheOnlineCheckAreTheOnesOfTheirCertificates()
+    {
+        const X509ChainStatusFlags Revoked = X509ChainStatusFlags.Revoked;
+        const X509ChainStatusFlags Unknown = X509ChainStatusFlags.RevocationStatusUnknown;
+        var signer = new CertificateRevocation(PdfRevocationStatus.Good, IsProven: true);
+        var authority = new CertificateRevocation(PdfRevocationStatus.Unknown);
+        var root = new CertificateRevocation(PdfRevocationStatus.Good);
+
+        // The signer was revoked after the validation time, and the document has no evidence for the authority
+        Check([Revoked, X509ChainStatusFlags.NoError, X509ChainStatusFlags.NoError], Revoked, isChainRevoked: false, PdfRevocationStatus.Good, PdfRevocationStatus.Good, PdfRevocationStatus.Good);
+        Check([Revoked, Unknown, X509ChainStatusFlags.NoError], Revoked | Unknown, isChainRevoked: false, PdfRevocationStatus.Good, PdfRevocationStatus.Unknown, PdfRevocationStatus.Good);
+        Check([X509ChainStatusFlags.NoError, Revoked, X509ChainStatusFlags.NoError], Revoked, isChainRevoked: false, PdfRevocationStatus.Good, PdfRevocationStatus.Revoked, PdfRevocationStatus.Good);
+        Check([X509ChainStatusFlags.NoError, X509ChainStatusFlags.NoError, Revoked], Revoked, isChainRevoked: false, PdfRevocationStatus.Good, PdfRevocationStatus.Good, PdfRevocationStatus.Revoked);
+
+        // The certificate that is revoked is not known, or it is not one of the chain
+        Check([X509ChainStatusFlags.NoError, X509ChainStatusFlags.NoError, X509ChainStatusFlags.NoError], Revoked, isChainRevoked: true, PdfRevocationStatus.Good, PdfRevocationStatus.Good, PdfRevocationStatus.Good);
+        Check([X509ChainStatusFlags.NoError, null, null], Revoked, isChainRevoked: true, PdfRevocationStatus.Good, PdfRevocationStatus.Unknown, PdfRevocationStatus.Good);
+        Check([X509ChainStatusFlags.NoError, null, null], X509ChainStatusFlags.NoError, isChainRevoked: false, PdfRevocationStatus.Good, PdfRevocationStatus.Unknown, PdfRevocationStatus.Good);
+
+        void Check(X509ChainStatusFlags?[] online, X509ChainStatusFlags chain, bool isChainRevoked, params PdfRevocationStatus[] expected)
+        {
+            CertificateRevocation[] statuses = [signer, authority, root];
+            Assert.Equal(isChainRevoked, SignatureTrustEvaluator.AddOnlineStatuses(statuses, online, chain));
+            Assert.Equal(expected, statuses.Select(status => status.Status));
+        }
+    }
+
+    [Theory]
+    [InlineData(-3, -2, false)] // Before the revocation
+    [InlineData(-3, 0, false)]
+    [InlineData(-3, -3, true)]
+    [InlineData(-3, -4, true)]
+    [InlineData(0, -2, true)] // Issued after the revocation, which is after the validation time
+    public async Task EvidenceIssuedAtOrAfterTheValidationTimeProvesThatACertificateWasNotRevoked(int issuedHours, int validationHours, bool isProven)
+    {
+        var now = new DateTimeOffset(DateTimeOffset.UtcNow.Ticks / TimeSpan.TicksPerSecond * TimeSpan.TicksPerSecond, TimeSpan.Zero);
+        var issued = now.AddHours(issuedHours);
+        using var pki = new TestCertificateAuthority { OcspTime = issued, SignerRevoked = issuedHours == 0 };
+        var list = CertificateRevocationListData.TryRead(pki.CreateIntermediateCrl(issued, now.AddDays(7), issuedHours == 0 ? [pki.Signer] : []))!;
+        var oldList = CertificateRevocationListData.TryRead(pki.CreateIntermediateCrl(now.AddHours(-20), now.AddDays(7)))!;
+        using var httpClient = new HttpClient(pki, disposeHandler: false);
+        var options = new PdfValidationDataOptions { DownloadMissingData = true, HttpClient = httpClient };
+        options.Certificates.Add(pki.Root);
+        var file = await PdfSigner.AddValidationDataAsync(PdfDocument.Open(PdfSigner.Sign(CreateDocument(), new PdfSignatureOptions(pki.Signer))), options, XunitCancellationToken);
+        var responses = PdfSignatureVerifier.GetValidationData(file).OcspResponses.Select(data => OcspResponseData.TryRead(data)!).ToList();
+        Assert.NotEmpty(responses);
+
+        var time = now.AddHours(validationHours);
+        var expected = new CertificateRevocation(PdfRevocationStatus.Good, isProven);
+        using var evaluator = new SignatureTrustEvaluator(new PdfSignatureVerificationOptions(), new PdfValidationData());
+        Assert.Equal(expected, GetStatus([list], []));
+        Assert.Equal(expected, GetStatus([oldList, list], []));
+        Assert.Equal(expected, GetStatus([list, oldList], []));
+        Assert.Equal(expected, GetStatus([], responses));
+        Assert.Equal(expected, GetStatus([oldList], responses));
+        Assert.Equal(new CertificateRevocation(PdfRevocationStatus.Good), GetStatus([oldList], []));
+        Assert.Equal(new CertificateRevocation(PdfRevocationStatus.Unknown), GetStatus([], []));
+
+        CertificateRevocation GetStatus(List<CertificateRevocationListData> lists, List<OcspResponseData> ocsps)
+            => evaluator.GetRevocationStatus(pki.Signer, pki.Intermediate, time, new SignatureTrustEvaluator.Evidence([pki.Responder], lists, ocsps));
+    }
 
     [Fact]
     public void TheTimeOfTheOnlineChecksIsShared()

@@ -118,28 +118,24 @@ internal sealed class SignatureTrustEvaluator : IDisposable
         }
 
         var elements = chain.ChainElements.Select(element => element.Certificate).ToList();
-        var statuses = new PdfRevocationStatus[elements.Count];
+        var statuses = new CertificateRevocation[elements.Count];
         var needsOnlineCheck = false;
         for (var i = 0; i < elements.Count; i++)
         {
             // A root, or a trust anchor of a trust service: its trust is not checked with revocation data
             if (IsSelfIssued(elements[i]) || (i == elements.Count - 1 && anchors.Any(anchor => anchor.RawData.AsSpan().SequenceEqual(elements[i].RawData))))
             {
-                statuses[i] = PdfRevocationStatus.Good;
+                statuses[i] = new(PdfRevocationStatus.Good);
                 continue;
             }
 
-            statuses[i] = i + 1 < elements.Count ? GetRevocationStatus(elements[i], elements[i + 1], time, evidence) : PdfRevocationStatus.Unknown;
-            needsOnlineCheck |= statuses[i] == PdfRevocationStatus.Unknown;
+            statuses[i] = i + 1 < elements.Count ? GetRevocationStatus(elements[i], elements[i + 1], time, evidence) : new(PdfRevocationStatus.Unknown);
+            needsOnlineCheck |= statuses[i].Status == PdfRevocationStatus.Unknown;
         }
 
-        if (needsOnlineCheck && _options.CheckRevocationOnline)
-        {
-            CheckOnline(certificate, time, evidence, anchors, elements, statuses, cancellationToken);
-        }
-
-        var revocation = statuses.Contains(PdfRevocationStatus.Revoked) ? PdfRevocationStatus.Revoked
-            : statuses.Length > 0 && statuses.All(item => item == PdfRevocationStatus.Good) ? PdfRevocationStatus.Good
+        var isChainRevoked = needsOnlineCheck && _options.CheckRevocationOnline && CheckOnline(certificate, time, evidence, anchors, elements, statuses, cancellationToken);
+        var revocation = isChainRevoked || Array.Exists(statuses, item => item.Status == PdfRevocationStatus.Revoked) ? PdfRevocationStatus.Revoked
+            : statuses.Length > 0 && Array.TrueForAll(statuses, item => item.Status == PdfRevocationStatus.Good) ? PdfRevocationStatus.Good
             : PdfRevocationStatus.Unknown;
         return (status, built && status == X509ChainStatusFlags.NoError && revocation != PdfRevocationStatus.Revoked, revocation, trustService);
     }
@@ -203,38 +199,66 @@ internal sealed class SignatureTrustEvaluator : IDisposable
     }
 
     /// <summary>
-    /// The revocation status of the certificates the evidence of the document does not cover, as the online checks of the
-    /// system give it. The system checks the whole chain: a certificate it reports as revoked is revoked, whatever the
-    /// evidence of the document, which can be older than the revocation.
+    /// Adds the revocation status that the online checks of the system give to the one of the evidence of the document. The
+    /// system checks the whole chain, and not only the certificates that the evidence does not cover.
     /// </summary>
-    private void CheckOnline(X509Certificate2 certificate, DateTimeOffset time, Evidence evidence, IReadOnlyList<X509Certificate2> anchors, List<X509Certificate2> elements, PdfRevocationStatus[] statuses, CancellationToken cancellationToken)
+    /// <returns>Whether the chain is revoked, without a certificate of <paramref name="elements"/> that is reported as revoked.</returns>
+    private bool CheckOnline(X509Certificate2 certificate, DateTimeOffset time, Evidence evidence, IReadOnlyList<X509Certificate2> anchors, List<X509Certificate2> elements, CertificateRevocation[] statuses, CancellationToken cancellationToken)
     {
         using var chain = CreateChain(time, evidence.Certificates, anchors);
         if (!TryBuildOnline(chain, certificate, elements, X509RevocationMode.Online, out _, cancellationToken))
-            return;
+            return false;
 
-        for (var i = 0; i < Math.Min(chain.ChainElements.Count, statuses.Length); i++)
+        // The system can build another chain: the status of a certificate is only for this certificate
+        var online = new X509ChainStatusFlags?[elements.Count];
+        foreach (var element in chain.ChainElements)
         {
-            var flags = X509ChainStatusFlags.NoError;
-            foreach (var item in chain.ChainElements[i].ChainElementStatus)
+            var index = elements.FindIndex(item => item.RawDataMemory.Span.SequenceEqual(element.Certificate.RawDataMemory.Span));
+            if (index >= 0)
             {
-                flags |= item.Status;
+                online[index] = GetFlags(element.ChainElementStatus);
             }
-
-            statuses[i] = AddOnlineStatus(statuses[i], flags);
         }
+
+        return AddOnlineStatuses(statuses, online, GetFlags(chain.ChainStatus));
+
+        static X509ChainStatusFlags GetFlags(X509ChainStatus[] items) => items.Aggregate(X509ChainStatusFlags.NoError, (flags, item) => flags | item.Status);
     }
 
-    /// <summary>The revocation status of a certificate, from the one the evidence of the document gives and the one of the online check.</summary>
-    internal static PdfRevocationStatus AddOnlineStatus(PdfRevocationStatus status, X509ChainStatusFlags online)
+    /// <summary>Adds the statuses of an online check to the ones that the evidence of the document gives.</summary>
+    /// <param name="statuses">The status of each certificate of the chain.</param>
+    /// <param name="online">What the online check reports for each certificate; <see langword="null"/> for a certificate it did not check.</param>
+    /// <param name="chain">What the online check reports for the whole chain.</param>
+    /// <returns>Whether the check reports a revocation without the certificate that is revoked: nothing says that this certificate was good at the validation time.</returns>
+    internal static bool AddOnlineStatuses(Span<CertificateRevocation> statuses, ReadOnlySpan<X509ChainStatusFlags?> online, X509ChainStatusFlags chain)
+    {
+        var isRevocationFound = false;
+        for (var i = 0; i < statuses.Length; i++)
+        {
+            if (online[i] is { } flags)
+            {
+                statuses[i] = AddOnlineStatus(statuses[i], flags);
+                isRevocationFound |= flags.HasFlag(X509ChainStatusFlags.Revoked);
+            }
+        }
+
+        return chain.HasFlag(X509ChainStatusFlags.Revoked) && !isRevocationFound;
+    }
+
+    /// <summary>
+    /// The revocation status of a certificate, from the one the evidence of the document gives and the one of the online
+    /// check. A certificate that the check reports as revoked is revoked, unless the evidence proves that it was not at the
+    /// validation time: depending on the system, a later revocation is reported too.
+    /// </summary>
+    internal static CertificateRevocation AddOnlineStatus(CertificateRevocation revocation, X509ChainStatusFlags online)
     {
         if (online.HasFlag(X509ChainStatusFlags.Revoked))
-            return PdfRevocationStatus.Revoked;
+            return revocation is { Status: PdfRevocationStatus.Good, IsProven: true } ? revocation : new(PdfRevocationStatus.Revoked);
 
-        if (status != PdfRevocationStatus.Unknown)
-            return status;
+        if (revocation.Status != PdfRevocationStatus.Unknown)
+            return revocation;
 
-        return (online & (X509ChainStatusFlags.RevocationStatusUnknown | X509ChainStatusFlags.OfflineRevocation)) != X509ChainStatusFlags.NoError ? PdfRevocationStatus.Unknown : PdfRevocationStatus.Good;
+        return new((online & (X509ChainStatusFlags.RevocationStatusUnknown | X509ChainStatusFlags.OfflineRevocation)) != X509ChainStatusFlags.NoError ? PdfRevocationStatus.Unknown : PdfRevocationStatus.Good);
     }
 
     /// <summary>
@@ -328,9 +352,10 @@ internal sealed class SignatureTrustEvaluator : IDisposable
     /// responder or a revocation list of its issuer revokes it at or before the time, good when one covers the time
     /// without revoking it (a response or a list issued after the time, or whose next update is after it).
     /// </summary>
-    private PdfRevocationStatus GetRevocationStatus(X509Certificate2 certificate, X509Certificate2 issuer, DateTimeOffset time, Evidence evidence)
+    internal CertificateRevocation GetRevocationStatus(X509Certificate2 certificate, X509Certificate2 issuer, DateTimeOffset time, Evidence evidence)
     {
         var isGood = false;
+        var isProven = false;
         var serialNumber = certificate.SerialNumberBytes;
         var issuerDigest = Convert.ToHexString(SHA256.HashData(issuer.RawDataMemory.Span));
         foreach (var ocsp in evidence.OcspResponses)
@@ -341,9 +366,14 @@ internal sealed class SignatureTrustEvaluator : IDisposable
                     continue;
 
                 if (status == PdfRevocationStatus.Revoked)
-                    return PdfRevocationStatus.Revoked;
+                    return new(PdfRevocationStatus.Revoked);
 
-                isGood = isGood || !IsRevokedResponder(ocsp, responder, issuer, time, _now, evidence.CertificateRevocationLists, crl => IsSignedBy(crl, issuer, issuerDigest));
+                var isProof = response.ThisUpdate >= time;
+                if ((isGood && (isProven || !isProof)) || IsRevokedResponder(ocsp, responder, issuer, time, _now, evidence.CertificateRevocationLists, crl => IsSignedBy(crl, issuer, issuerDigest)))
+                    continue;
+
+                isGood = true;
+                isProven |= isProof;
             }
         }
 
@@ -353,12 +383,13 @@ internal sealed class SignatureTrustEvaluator : IDisposable
                 continue;
 
             if (status == PdfRevocationStatus.Revoked)
-                return PdfRevocationStatus.Revoked;
+                return new(PdfRevocationStatus.Revoked);
 
             isGood = true;
+            isProven |= crl.ThisUpdate >= time;
         }
 
-        return isGood ? PdfRevocationStatus.Good : PdfRevocationStatus.Unknown;
+        return new(isGood ? PdfRevocationStatus.Good : PdfRevocationStatus.Unknown, isProven);
     }
 
     /// <summary>Whether the key of the issuer signed a revocation list, checked once for all the certificates and the signatures.</summary>
@@ -557,7 +588,7 @@ internal sealed class SignatureTrustEvaluator : IDisposable
         }
     }
 
-    private sealed record Evidence(List<X509Certificate2> Certificates, List<CertificateRevocationListData> CertificateRevocationLists, List<OcspResponseData> OcspResponses)
+    internal sealed record Evidence(List<X509Certificate2> Certificates, List<CertificateRevocationListData> CertificateRevocationLists, List<OcspResponseData> OcspResponses)
     {
         /// <summary>Gets the responders that are a certificate of the signature only.</summary>
         public Dictionary<(OcspResponseData Ocsp, string Issuer), X509Certificate2?> Responders { get; } = [];

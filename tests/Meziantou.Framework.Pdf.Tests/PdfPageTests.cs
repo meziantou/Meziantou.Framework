@@ -1271,6 +1271,9 @@ public sealed class PdfPageTests
         Assert.Equal(new string('z', 100_000), new PdfPageLabel(PdfPageLabelStyle.LowercaseLetters, startNumber: 2_600_000).GetLabel(0));
         Assert.Throws<PdfResourceLimitException>(() => new PdfPageLabel(PdfPageLabelStyle.UppercaseLetters, startNumber: 2_600_000).GetLabel(1));
         Assert.Throws<PdfResourceLimitException>(() => new PdfPageLabel(PdfPageLabelStyle.LowercaseLetters, startNumber: int.MaxValue).GetLabel(int.MaxValue));
+        Assert.Equal(new string('m', 99_000) + "xlix", new PdfPageLabel(PdfPageLabelStyle.LowercaseRoman, startNumber: 99_000_049).GetLabel(0));
+        Assert.Throws<PdfResourceLimitException>(() => new PdfPageLabel(PdfPageLabelStyle.LowercaseRoman, startNumber: 100_000_000).GetLabel(0));
+        Assert.Throws<PdfResourceLimitException>(() => new PdfPageLabel(PdfPageLabelStyle.UppercaseRoman, startNumber: int.MaxValue).GetLabel(int.MaxValue));
     }
 
     [Fact]
@@ -3041,9 +3044,6 @@ public sealed class PdfPageTests
     }
 
     [Theory]
-    [InlineData(50, -5, 10, 100, 20, 10, 30, 40, 50, 80)]
-
-    [Theory]
     [InlineData("200 0 0 1000000000000000000 0 0", 1)]
     [InlineData("200 0 0 10000000000000000000 0 0", 1)]
     [InlineData("200 0 0 10000000000000000000 0 -5000000000000000000", 2)]
@@ -3060,6 +3060,9 @@ public sealed class PdfPageTests
         Assert.Equal(erasedRows, Enumerable.Range(0, 2).Count(y => image.Frames[0][0, y].A == 0));
         Assert.True(Enumerable.Range(0, 2).All(y => image.Frames[0][1, y].A == 255));
     }
+
+    [Theory]
+    [InlineData(50, -5, 10, 100, 20, 10, 30, 40, 50, 80)]
 
     // The sides of the area cross the boundaries of the rows on whole pixels every 3 rows (x = column + 10 - row / 3,
     // y = 30 - row), and its top and bottom are boundaries of rows

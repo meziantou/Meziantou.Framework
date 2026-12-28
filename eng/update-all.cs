@@ -2244,7 +2244,7 @@ static Dictionary<FullPath, (bool IsExecutable, ToolCommand Command)> EvaluateTo
             new XElement("MSBuild",
                 new XAttribute("Projects", "@(ToolProject)"),
                 new XAttribute("Targets", "UpdateAllGetRunInfo"),
-                new XAttribute("Properties", $"TargetFramework={EscapeMSBuild(targetFramework)};CustomAfterMicrosoftCommonTargets={EscapeMSBuild(targetsPath)}"),
+                new XAttribute("Properties", $"TargetFramework={EscapeMSBuild(targetFramework)};CustomAfterMicrosoftCommonTargets={EscapeMSBuild(targetsPath)};ArtifactsPath={EscapeMSBuild(GetToolsArtifactsPath(rootPath))}"),
                 new XElement("Output", new XAttribute("TaskParameter", "TargetOutputs"), new XAttribute("ItemName", "RunInfo")))));
     File.WriteAllText(projectPath, evaluationProject.ToString() + "\n");
 
@@ -2264,7 +2264,7 @@ static Dictionary<FullPath, (bool IsExecutable, ToolCommand Command)> EvaluateTo
         var runCommand = GetMetadata("RunCommand");
         var command = runCommand is not "" && GetMetadata("RunArguments") is "" && GetMetadata("RunWorkingDirectory") is ""
             ? new ToolCommand(runCommand, [])
-            : new ToolCommand("dotnet", ["run", "--no-build", "--project", csproj, "--framework", targetFramework, "--"]);
+            : new ToolCommand("dotnet", ["run", "--no-build", "--project", csproj, "--framework", targetFramework, $"-p:ArtifactsPath={GetToolsArtifactsPath(rootPath)}", "--"]);
         evaluations[csproj] = (isExecutable, command);
     }
 
@@ -2290,6 +2290,9 @@ static Dictionary<FullPath, (bool IsExecutable, ToolCommand Command)> EvaluateTo
     }
 }
 
+// The bin and obj folders of the tools run by the steps, apart from the ones of the regular builds
+static FullPath GetToolsArtifactsPath(FullPath rootPath) => rootPath / "artifacts" / "update-all";
+
 // 'dotnet build' takes a single project, so the projects are listed in a temporary solution. Building them together lets
 // MSBuild build their shared dependencies once, instead of several builds racing on the same files.
 static void BuildProjects(FullPath rootPath, IReadOnlyCollection<FullPath> projects, string targetFramework)
@@ -2305,10 +2308,12 @@ static void BuildProjects(FullPath rootPath, IReadOnlyCollection<FullPath> proje
         .Select(path => new XElement("Project", new XAttribute("Path", path))));
     File.WriteAllText(solutionPath, solution.ToString() + "\n");
 
-    // Use the same properties as a regular build: otherwise each build recompiles the dependencies shared with the other
-    // builds, including Meziantou.Framework.FullPath that this script references, which recompiles this script at its next start.
+    // The steps only run the tools, and the analyzers take most of the compilation time, so the build does not run them (the
+    // source generators still run). The outputs go to their own folder: a build without the analyzers makes the next regular
+    // build of all its projects, even the ones that were up to date, compile again to run them (*.BuildWithSkipAnalyzers). This
+    // includes Meziantou.Framework.FullPath, that this script references, which recompiles this script at its next start.
     // -mt (MSBuild multithreaded mode) builds the projects on threads of one process; it does not change the outputs.
-    string[] buildArgs = ["build", solutionPath, "--framework", targetFramework, "-mt"];
+    string[] buildArgs = ["build", solutionPath, "--framework", targetFramework, "-mt", "-p:RunAnalyzers=false", $"-p:ArtifactsPath={GetToolsArtifactsPath(rootPath)}"];
     TimeSpan[] retryDelays = [TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(15)];
     // A build uses all the processors, in MSBuild and in the compiler server, so it takes a slot of the builds instead of the processes
     _ = RunProcessAndCaptureOutput("dotnet", buildArgs, timeout: TimeSpan.FromMinutes(15), retryDelays: retryDelays, semaphore: MachineWideLimits.Builds);

@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Collections.Immutable;
 using System.Data;
 using System.Reflection.Metadata;
@@ -38,20 +39,20 @@ internal sealed partial class SymbolsValidationRule : NuGetPackageValidationRule
             var itemExtension = Path.GetExtension(item);
             if (string.Equals(itemExtension, ".dll", StringComparison.OrdinalIgnoreCase) || string.Equals(itemExtension, ".exe", StringComparison.OrdinalIgnoreCase))
             {
-                // Check if this is a .NET assembly
-                if (!await IsDotNetMainAssembly(context, item).ConfigureAwait(false))
-                    continue;
-
                 // Symbols can be embedded, in a pdb file next to the dll, or in a snupkg file, or from a symbol server
                 var pdbPath = Path.ChangeExtension(item, ".pdb");
-                Stream? dllStream = null;
+                MemoryStream? dllStream = null;
                 Stream? pdbStream = null;
                 PEReader? peReader = null;
                 MetadataReaderProvider? metadataReaderProvider = null;
                 List<string>? symbolServerErrors = null;
                 try
                 {
-                    dllStream = await ReadPackageFileAsync(context.Package, item, context.CancellationToken).ConfigureAwait(false);
+                    dllStream = await ReadAssemblyAsync(context, item).ConfigureAwait(false);
+                    if (!IsDotNetMainAssembly(context, item, dllStream))
+                        continue;
+
+                    dllStream.Seek(0, SeekOrigin.Begin);
                     peReader = new PEReader(dllStream);
                     ImmutableArray<DebugDirectoryEntry> entries;
                     DebugDirectoryEntry codeViewEntry;
@@ -71,9 +72,12 @@ internal sealed partial class SymbolsValidationRule : NuGetPackageValidationRule
                     }
 
                     // Try to load embedded pdb
+                    var entry = entries.Where(de => de.Type == DebugDirectoryEntryType.EmbeddedPortablePdb).ToArray();
+                    if (entry.Length > 0 && GetEmbeddedPdbSize(dllStream, entry[0]) > context.MaxFileSize)
+                        throw CreateTooLargeException($"The symbol file embedded in '{item}'", context.MaxFileSize);
+
                     try
                     {
-                        var entry = entries.Where(de => de.Type == DebugDirectoryEntryType.EmbeddedPortablePdb).ToArray();
                         if (entry.Length > 0)
                         {
                             metadataReaderProvider = peReader.ReadEmbeddedPortablePdbDebugDirectoryData(entry[0]);
@@ -86,12 +90,12 @@ internal sealed partial class SymbolsValidationRule : NuGetPackageValidationRule
                     // load pdb next to the file if a portable pdb is expected
                     if (metadataReaderProvider is null && codeViewEntry.DataSize != 0)
                     {
-                        pdbStream = await TryReadPackageFileAsync(context.Package, pdbPath, context.CancellationToken).ConfigureAwait(false);
+                        pdbStream = await TryReadPackageFileAsync(context, context.Package, pdbPath).ConfigureAwait(false);
 
                         // load pdb from the symbol package
                         if (pdbStream is null && context.SymbolPackage is not null)
                         {
-                            pdbStream = await TryReadPackageFileAsync(context.SymbolPackage, pdbPath, context.CancellationToken).ConfigureAwait(false);
+                            pdbStream = await TryReadPackageFileAsync(context, context.SymbolPackage, pdbPath).ConfigureAwait(false);
                         }
 
                         if (pdbStream is not null)
@@ -125,7 +129,7 @@ internal sealed partial class SymbolsValidationRule : NuGetPackageValidationRule
                                         using var response = await context.SendHttpRequestAsync(request, context.CancellationToken).ConfigureAwait(false);
                                         if (response.IsSuccessStatusCode)
                                         {
-                                            metadataReaderProvider = await ReadSymbolServerResponseAsync(response, context.CancellationToken).ConfigureAwait(false);
+                                            metadataReaderProvider = await ReadSymbolServerResponseAsync(response, context.MaxFileSize, context.CancellationToken).ConfigureAwait(false);
                                             break;
                                         }
                                     }
@@ -315,11 +319,17 @@ internal sealed partial class SymbolsValidationRule : NuGetPackageValidationRule
     }
 
     /// <summary>Reads the portable PDB that a symbol server returns.</summary>
-    /// <exception cref="InvalidDataException">The response is not a portable PDB, or its content is corrupted.</exception>
-    private static async Task<MetadataReaderProvider> ReadSymbolServerResponseAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    /// <exception cref="InvalidDataException">The response is not a portable PDB, its content is corrupted, or it is larger than <paramref name="maxSize"/>.</exception>
+    private static async Task<MetadataReaderProvider> ReadSymbolServerResponseAsync(HttpResponseMessage response, int maxSize, CancellationToken cancellationToken)
     {
         using var content = new MemoryStream();
-        await response.Content.CopyToAsync(content, cancellationToken).ConfigureAwait(false);
+        var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        await using (stream.ConfigureAwait(false))
+        {
+            if (!await TryCopyToAsync(stream, content, maxSize, cancellationToken).ConfigureAwait(false))
+                throw CreateTooLargeException("The response", maxSize);
+        }
+
         content.Seek(0, SeekOrigin.Begin);
 
         MetadataReaderProvider? provider = null;
@@ -369,13 +379,12 @@ internal sealed partial class SymbolsValidationRule : NuGetPackageValidationRule
 
     /// <summary>Indicates whether a file is a .NET assembly that is not a satellite assembly. An executable file that is corrupted is
     /// reported, as it can be an assembly.</summary>
-    private static async Task<bool> IsDotNetMainAssembly(NuGetPackageValidationContext context, string fileName)
+    private static bool IsDotNetMainAssembly(NuGetPackageValidationContext context, string fileName, MemoryStream stream)
     {
-        using var stream = await ReadPackageFileAsync(context.Package, fileName, context.CancellationToken).ConfigureAwait(false);
         var isExecutableFile = stream.GetBuffer().AsSpan(0, (int)stream.Length).StartsWith("MZ"u8);
         try
         {
-            using var peReader = new PEReader(stream);
+            using var peReader = new PEReader(stream, PEStreamOptions.LeaveOpen);
             if (!peReader.HasMetadata)
                 return false; // File does not have CLI metadata.
 
@@ -391,6 +400,18 @@ internal sealed partial class SymbolsValidationRule : NuGetPackageValidationRule
 
             return false;
         }
+    }
+
+    /// <summary>Gets the size of the symbol file that an assembly embeds, once it is decompressed, or 0 when the data is not valid.</summary>
+    private static uint GetEmbeddedPdbSize(MemoryStream assembly, DebugDirectoryEntry entry)
+    {
+        // https://github.com/dotnet/runtime/blob/main/docs/design/specs/PE-COFF.md#embedded-portable-pdb-debug-directory-entry-type-17
+        var content = assembly.GetBuffer().AsSpan(0, (int)assembly.Length);
+        if (entry.DataPointer < 0 || entry.DataPointer > content.Length)
+            return 0;
+
+        var data = content[entry.DataPointer..];
+        return data.StartsWith("MPDB"u8) && data.Length >= 8 ? BinaryPrimitives.ReadUInt32LittleEndian(data[4..]) : 0;
     }
 
     /// <summary>Reads everything that the rule checks in a symbol file.</summary>

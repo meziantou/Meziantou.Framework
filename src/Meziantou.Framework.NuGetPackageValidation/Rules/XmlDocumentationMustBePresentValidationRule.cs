@@ -25,7 +25,7 @@ internal sealed class XmlDocumentationMustBePresentValidationRule : NuGetPackage
 
     private static async Task<bool> IsDotNetLibrary(NuGetPackageValidationContext context, string fileName)
     {
-        using var stream = await ReadPackageFileAsync(context.Package, fileName, context.CancellationToken).ConfigureAwait(false);
+        using var stream = await ReadAssemblyAsync(context, fileName).ConfigureAwait(false);
         try
         {
             using var peReader = new PEReader(stream);

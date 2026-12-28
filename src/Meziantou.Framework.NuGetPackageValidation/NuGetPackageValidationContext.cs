@@ -84,6 +84,8 @@ public sealed class NuGetPackageValidationContext : IDisposable
 
     internal int? MaxSourceFilesPerAssembly => _options.MaxSourceFilesPerAssembly;
 
+    internal int MaxFileSize => _options.MaxFileSize;
+
     internal IReadOnlyList<TimeSpan> SourceFileRetryDelays => _options.SourceFileRetryDelays;
 
     internal IReadOnlyCollection<NuGetPackageValidationError> Errors

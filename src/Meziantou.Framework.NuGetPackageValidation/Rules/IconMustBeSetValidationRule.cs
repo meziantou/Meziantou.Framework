@@ -29,7 +29,7 @@ internal sealed class IconMustBeSetValidationRule : NuGetPackageValidationRule
         else
         {
             // A small package can contain a huge icon, so do not read more than what the checks need
-            using var stream = await ReadPackageFileAsync(context.Package, realPath, context.CancellationToken, maxLength: MaxAllowedSize + 1).ConfigureAwait(false);
+            using var stream = await ReadStartOfPackageFileAsync(context.Package, realPath, MaxAllowedSize + 1, context.CancellationToken).ConfigureAwait(false);
             var content = stream.GetBuffer().AsMemory(0, (int)stream.Length);
             var extension = Path.GetExtension(icon);
             if (string.Equals(extension, ".png", StringComparison.OrdinalIgnoreCase))

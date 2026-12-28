@@ -51,6 +51,19 @@ public sealed class NuGetPackageValidationOptions
         }
     }
 
+    /// <summary>Gets or sets the maximum size, in bytes, of a file that the rules read: an assembly or a symbol file of the package, once it is decompressed, the answer of a symbol server, and a source file.
+    /// A larger file is reported as an error. The native libraries of the package can be larger, as the rules only read their headers. The default value is 256 MB (268,435,456 bytes).</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is negative or zero.</exception>
+    public int MaxFileSize
+    {
+        get;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value);
+            field = value;
+        }
+    } = 256 * 1024 * 1024;
+
     /// <summary>Gets or sets the client that sends the HTTP requests made during validation. Tests set it to simulate network failures.</summary>
     internal HttpClient? HttpClient { get; set; }
 

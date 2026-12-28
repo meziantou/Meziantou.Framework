@@ -58,6 +58,16 @@ The [Symbols](cref:Meziantou.Framework.NuGetPackageValidation.NuGetPackageValida
 
 With a limit, the rule can miss a problem that affects only some files, such as a generated file that is not committed. The checks that do not need the network, such as the deterministic paths, still apply to every file.
 
+## Limit the size of the files
+
+The rules read the assemblies and the symbol files in memory. [MaxFileSize](cref:Meziantou.Framework.NuGetPackageValidation.NuGetPackageValidationOptions.MaxFileSize) is the maximum size, in bytes, of each file they read. The default value is 256 MB (268,435,456 bytes); for comparison, nuget.org only accepts packages of 250 MB or less. The limit applies to:
+
+- an assembly or a symbol file of the package, once it is decompressed. The error is `2` (InvalidPackage), and the rule that reads the file stops.
+- the answer of a symbol server. The next server is used.
+- a source file. The error is `119` (UrlIsNotAccessible).
+
+The native libraries of a package can be larger than the limit: the rules only read their headers. Set a lower limit when you validate the packages of other people.
+
 ## Symbol servers
 
 When the symbols of an assembly are neither in the package nor in the `.snupkg` file next to it, the [Symbols](cref:Meziantou.Framework.NuGetPackageValidation.NuGetPackageValidationRules.Symbols) rule asks the symbol servers of [SymbolServers](cref:Meziantou.Framework.NuGetPackageValidation.NuGetPackageValidationOptions.SymbolServers), in order. The default servers are the Microsoft and the nuget.org symbol servers. Clear the list to only accept the symbols that the packages contain, or add the server where you publish your symbols:

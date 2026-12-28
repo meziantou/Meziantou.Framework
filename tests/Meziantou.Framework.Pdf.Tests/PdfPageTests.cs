@@ -429,6 +429,27 @@ public sealed class PdfPageTests
     }
 
     [Fact]
+    public void RemovingAPageKeepsThePageTreeThatIsAlsoTheNameTreeOfTheDestinations()
+    {
+        var document = PdfDocument.Open(new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R /Names << /Dests 2 0 R >> >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 /MediaBox [0 0 100 100] /Names [(A) [3 0 R /Fit] (B) [4 0 R /Fit]] >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R >>")
+            .Add(4, "<< /Type /Page /Parent 2 0 R >>")
+            .Add(5, "<< /Type /Page /Parent 2 0 R >>")
+            .ToArray());
+
+        document.Pages.RemoveAt(0);
+
+        var read = PdfDocument.Open(document.ToByteArray());
+        Assert.False(read.IsRepaired);
+        Assert.Equal(2, read.Pages.Count);
+        var names = read.Catalog.Get<PdfDictionary>(PdfNames.Names)!.Get<PdfDictionary>(PdfNames.Dests)!.Get<PdfArray>(PdfNames.Names)!;
+        Assert.Equal("B", Assert.IsType<PdfString>(names[0]).ToText());
+        Assert.Same(read.Pages[0].Dictionary, Assert.IsType<PdfArray>(names.GetResolved(1)).GetResolved(0));
+    }
+
+    [Fact]
     public void RemovingAPageRemovesItsBeadsFromTheArticleThreads()
     {
         var document = PdfDocument.Open(new HandWrittenPdf()

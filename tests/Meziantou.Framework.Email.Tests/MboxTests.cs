@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 
@@ -549,6 +550,43 @@ public sealed class MboxTests
         Assert.Equal("other", document.Rows[0]["a"]);
         Assert.All(document.Rows.Skip(1), row => Assert.Same(document.Rows[0]["b"], row["a"]));
         Assert.Equal(value, document.Rows[0]["b"]);
+    }
+
+    [Fact]
+    public void Mork_LongNames()
+    {
+        // The scope and the column have 400,000 characters each, and 40,000 rows use them: their hash codes are computed once
+        var rows = string.Concat(Enumerable.Range(1, 40_000).Select(i => string.Create(CultureInfo.InvariantCulture, $"[{i:X}:^80(^81=v)]")));
+        var data = Encoding.ASCII.GetBytes("// <!-- <mdb:mork:z v=\"1.4\"/> -->\n< <(a=c)> (80=" + new string('s', 400_000) + ")(81=" + new string('c', 400_000) + ")>\n" + rows);
+        var stopwatch = Stopwatch.StartNew();
+        var document = MorkDocument.Load(data);
+        using var stream = new MemoryStream();
+        document.Save(stream);
+        stopwatch.Stop();
+
+        Assert.HasCount(40_000, document.Rows);
+        Assert.HasCount(40_000, MorkDocument.Load(stream.ToArray()).Rows);
+        Assert.InRange(stopwatch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(5));
+    }
+
+    [Fact]
+    public void Mork_SaveWritesTheRepeatedValuesOnce()
+    {
+        var value = "(é) " + new string('x', 50_000);
+        var document = new MorkDocument();
+        for (var i = 1; i <= 2000; i++)
+        {
+            var row = document.GetOrAddRow("scope", i.ToString("X", CultureInfo.InvariantCulture));
+            row["a"] = value;
+            row["b"] = "short";
+        }
+
+        document.GetOrAddRow("scope", "1")["c"] = "a long value that only one cell of the database has";
+        using var stream = new MemoryStream();
+        document.Save(stream);
+
+        Assert.InRange(stream.Length, 0, 200_000);
+        Assert.Equal(Describe(document), Describe(MorkDocument.Load(stream.ToArray())));
     }
 
     [Fact]

@@ -1,3 +1,5 @@
+using Meziantou.Framework.Email.Internals;
+
 namespace Meziantou.Framework.Email.Storage;
 
 /// <summary>A row of a Mork database: its cells, by column name.</summary>
@@ -16,7 +18,7 @@ public sealed class MorkRow
     public string Id { get; }
 
     /// <summary>Gets the cells of the row: the values by column name.</summary>
-    public IDictionary<string, string> Cells { get; } = new Dictionary<string, string>(StringComparer.Ordinal);
+    public IDictionary<string, string> Cells { get; } = new Dictionary<string, string>(MorkNameComparer.Instance);
 
     /// <summary>Gets or sets the value of a cell, or <see langword="null"/> when the row has no cell in the column.</summary>
     /// <param name="column">The name of the column.</param>

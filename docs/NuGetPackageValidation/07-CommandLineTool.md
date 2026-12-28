@@ -80,7 +80,7 @@ meziantou.validate-nuget-package MyLibrary.1.0.0.nupkg --excluded-rule-ids 52,11
 
 Excluding `119` or `120` also skips the download of the source files of the symbols. See [Ignore some errors](05-ConfiguringValidation.md#ignore-some-errors).
 
-To keep the check but send fewer requests, `--only-validate-one-source-file` downloads one source file for each assembly instead of all of them. See [Download fewer source files](05-ConfiguringValidation.md#download-fewer-source-files).
+To keep the check but send fewer requests, `--max-source-files-per-assembly 1` downloads one source file for each assembly instead of all of them. See [Download fewer source files](05-ConfiguringValidation.md#download-fewer-source-files).
 
 ## Authenticate the requests
 
@@ -105,6 +105,6 @@ The token is only sent to `raw.githubusercontent.com` and its subdomains, over `
 | `--github-token <token>` | The token to send to `raw.githubusercontent.com`. Default: the `GH_TOKEN` environment variable |
 | `--only-report-errors` | Only write the packages that have errors |
 | `--max-parallelism <n>` | The maximum number of packages validated at the same time. Must be greater than 0 |
-| `--only-validate-one-source-file` | Download one source file for each assembly to validate the symbols, instead of all of them |
+| `--max-source-files-per-assembly <n>` | The maximum number of source files downloaded for each assembly to validate the symbols. `0` downloads none, and all the files are downloaded by default |
 
 `meziantou.validate-nuget-package --help` shows the same list with the names of all the rules.

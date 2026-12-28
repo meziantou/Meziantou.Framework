@@ -48,7 +48,7 @@ Some rules send HTTP requests:
 The other rules only read the package. On a build agent without internet access, or to avoid failures caused by a remote server:
 
 - Exclude `52` to stop requiring the project and repository URLs to answer.
-- Use `--only-validate-one-source-file` to download one source file for each assembly instead of all of them.
+- Use `--max-source-files-per-assembly 1` to download one source file for each assembly instead of all of them.
 - Exclude `119` or `120` to skip the download of the source files.
 - Embed the symbols, or publish a `.snupkg` file next to the package, so that the symbol servers are not queried. In code, you can also clear [SymbolServers](cref:Meziantou.Framework.NuGetPackageValidation.NuGetPackageValidationOptions.SymbolServers). See [Symbol servers](05-ConfiguringValidation.md#symbol-servers).
 

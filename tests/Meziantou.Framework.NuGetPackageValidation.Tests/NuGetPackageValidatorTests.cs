@@ -1210,9 +1210,12 @@ public sealed class NuGetPackageValidatorTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Validate_Symbols_OnlyValidateOneSourceFile(bool onlyValidateOneSourceFile)
+    [InlineData(null, new[] { "/a.cs", "/b.cs", "/d.cs", "/e.cs", "/f.cs" })]
+    [InlineData(0, new string[0])]
+    [InlineData(1, new[] { "/a.cs", "/d.cs" })]
+    [InlineData(2, new[] { "/a.cs", "/b.cs", "/d.cs", "/e.cs" })]
+    [InlineData(10, new[] { "/a.cs", "/b.cs", "/d.cs", "/e.cs", "/f.cs" })]
+    public async Task Validate_Symbols_MaxSourceFilesPerAssembly(int? maxSourceFilesPerAssembly, string[] missingFiles)
     {
         const string SourceLink = """{ "documents": { "/_/invalid/*": "not-a-uri/*", "/_/*": "https://h/*" } }""";
         var (first, _) = new TestAssembly
@@ -1226,7 +1229,7 @@ public sealed class NuGetPackageValidatorTests
                 TestAssembly.Document.Create("/_/invalid/c.cs", "c"),
             ],
         }.Build();
-        var (second, _) = new TestAssembly { SourceLink = SourceLink, Documents = [TestAssembly.Document.Create("/_/d.cs", "d"), TestAssembly.Document.Create("/_/e.cs", "e")] }.Build();
+        var (second, _) = new TestAssembly { SourceLink = SourceLink, Documents = [TestAssembly.Document.Create("/_/d.cs", "d"), TestAssembly.Document.Create("/_/e.cs", "e"), TestAssembly.Document.Create("/_/f.cs", "f")] }.Build();
 
         using var temporaryDirectory = TemporaryDirectory.Create();
         var packagePath = temporaryDirectory / "package.nupkg";
@@ -1234,17 +1237,24 @@ public sealed class NuGetPackageValidatorTests
 
         var requests = new ConcurrentQueue<Uri>();
         using var httpClient = CreateHttpClient(requests, _ => null);
-        var options = new NuGetPackageValidationOptions { HttpClient = httpClient, OnlyValidateOneSourceFile = onlyValidateOneSourceFile };
+        var options = new NuGetPackageValidationOptions { HttpClient = httpClient, MaxSourceFilesPerAssembly = maxSourceFilesPerAssembly };
         options.Rules.Add(NuGetPackageValidationRules.Symbols);
         var result = await NuGetPackageValidator.ValidateAsync(packagePath, options, XunitCancellationToken);
 
         // The checks that do not need the network still apply to all the files
-        string[] missingFiles = onlyValidateOneSourceFile ? ["/a.cs", "/d.cs"] : ["/a.cs", "/b.cs", "/d.cs", "/e.cs"];
         Assert.Equal(missingFiles, requests.Select(uri => uri.AbsolutePath).Order(StringComparer.Ordinal));
         Assert.HasCount(missingFiles.Length, result.Errors.Where(error => error.Message.Contains("(HTTP status code = 404)", StringComparison.Ordinal)));
         Assert.Single(result.Errors, error => error.Message.Contains("is not a valid uri", StringComparison.Ordinal));
         Assert.Single(result.Errors, error => error.ErrorCode == ErrorCodes.NonDeterministic);
         Assert.Single(result.Errors, error => error.ErrorCode == ErrorCodes.SourceFileNotAccessible);
+    }
+
+    [Fact]
+    public void MaxSourceFilesPerAssembly_NegativeValue()
+    {
+        var options = new NuGetPackageValidationOptions();
+        Assert.Throws<ArgumentOutOfRangeException>(() => options.MaxSourceFilesPerAssembly = -1);
+        Assert.Null(options.MaxSourceFilesPerAssembly);
     }
 
     [Fact]

@@ -92,7 +92,7 @@ if (nupkgFiles.Length == 0)
 var toolProjectPath = rootPath / "src" / "Meziantou.Framework.NuGetPackageValidation.Tool" / "Meziantou.Framework.NuGetPackageValidation.Tool.csproj";
 var validateArgs = new string[] { "run", "--project", toolProjectPath, "--configuration", "Release", "--framework", $"net{Environment.Version.Major}.0", "--" }
     .Concat(nupkgFiles)
-    .Concat(["--only-validate-one-source-file", "--excluded-rules", "ReadmeMustBeSet,TagsMustBeSet", "--excluded-rule-ids", "52", $"--github-token={githubToken}", "--only-report-errors"])
+    .Concat(["--max-source-files-per-assembly", "1", "--excluded-rules", "ReadmeMustBeSet,TagsMustBeSet", "--excluded-rule-ids", "52", $"--github-token={githubToken}", "--only-report-errors"])
     .ToArray();
 
 var exitCode = RunProcessWithExitCode("dotnet", validateArgs);

@@ -54,9 +54,9 @@ Assert.Equal(21, Assert.Single(result.Errors).ErrorCode); // LicenseNotSet
 
 ## Download fewer source files
 
-The [Symbols](cref:Meziantou.Framework.NuGetPackageValidation.NuGetPackageValidationRules.Symbols) rule downloads every source file of each assembly, which takes many requests for a large package. The files of an assembly usually come from the same commit of the same repository, so when one is accessible, the others usually are too. Set [OnlyValidateOneSourceFile](cref:Meziantou.Framework.NuGetPackageValidation.NuGetPackageValidationOptions.OnlyValidateOneSourceFile) to `true` to download only the first file that Source Link maps to a valid URL, for each assembly.
+The [Symbols](cref:Meziantou.Framework.NuGetPackageValidation.NuGetPackageValidationRules.Symbols) rule downloads every source file of each assembly, which takes many requests for a large package. The files of an assembly usually come from the same commit of the same repository, so when one is accessible, the others usually are too. Set [MaxSourceFilesPerAssembly](cref:Meziantou.Framework.NuGetPackageValidation.NuGetPackageValidationOptions.MaxSourceFilesPerAssembly) to limit the downloads to the first files of each assembly that Source Link maps to a valid URL: `1` checks a single file, `0` downloads nothing, and `null`, the default value, downloads all the files.
 
-The rule then misses a problem that affects only some files, such as a generated file that is not committed. The checks that do not need the network, such as the deterministic paths, still apply to every file.
+With a limit, the rule can miss a problem that affects only some files, such as a generated file that is not committed. The checks that do not need the network, such as the deterministic paths, still apply to every file.
 
 ## Symbol servers
 

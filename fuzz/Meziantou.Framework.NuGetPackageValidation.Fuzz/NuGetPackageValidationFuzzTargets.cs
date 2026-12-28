@@ -174,7 +174,7 @@ public static class NuGetPackageValidationFuzzTargets
 
         // Downloading fewer source files reports fewer errors, but no other error
         var remainingErrors = errors.Select(error => error.ToString()).ToList();
-        foreach (var error in ValidateOnce(package, symbolPackage, symbolServerContent, onlyValidateOneSourceFile: true))
+        foreach (var error in ValidateOnce(package, symbolPackage, symbolServerContent, maxSourceFilesPerAssembly: 1))
         {
             FuzzAssert.True(remainingErrors.Remove(error.ToString()), "Validating one source file gives an error that validating all of them does not give");
         }
@@ -184,11 +184,11 @@ public static class NuGetPackageValidationFuzzTargets
         static string Format(IReadOnlyCollection<NuGetPackageValidationError> errors) => string.Join('\n', errors.Select(error => error.ToString()));
     }
 
-    private static IReadOnlyCollection<NuGetPackageValidationError> ValidateOnce(byte[] package, byte[]? symbolPackage, byte[]? symbolServerContent, bool onlyValidateOneSourceFile = false)
+    private static IReadOnlyCollection<NuGetPackageValidationError> ValidateOnce(byte[] package, byte[]? symbolPackage, byte[]? symbolServerContent, int? maxSourceFilesPerAssembly = null)
     {
         using var handler = new OfflineHandler(symbolServerContent);
         using var httpClient = new HttpClient(handler, disposeHandler: false);
-        var options = new NuGetPackageValidationOptions { HttpClient = httpClient, OnlyValidateOneSourceFile = onlyValidateOneSourceFile };
+        var options = new NuGetPackageValidationOptions { HttpClient = httpClient, MaxSourceFilesPerAssembly = maxSourceFilesPerAssembly };
         foreach (var rule in NuGetPackageValidationRules.Default)
         {
             options.Rules.Add(rule);

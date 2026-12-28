@@ -35,7 +35,14 @@ internal static partial class Program
         var githubTokenOptions = new Option<string?>("--github-token") { Description = $"GitHub token to authenticate requests (default: the value of the {GitHubTokenEnvironmentVariable} environment variable)" };
         var onlyReportErrorsOptions = new Option<bool>("--only-report-errors") { Description = "Only report errors on the output" };
         var maxParallelismOptions = new Option<int?>("--max-parallelism") { Description = "Maximum number of packages to validate concurrently (default: number of processors)" };
-        var onlyValidateOneSourceFileOptions = new Option<bool>("--only-validate-one-source-file") { Description = "Download only one source file for each assembly to validate the symbols, instead of all of them" };
+        var maxSourceFilesPerAssemblyOptions = new Option<int?>("--max-source-files-per-assembly") { Description = "Maximum number of source files to download for each assembly to validate the symbols (default: all the files)" };
+        maxSourceFilesPerAssemblyOptions.Validators.Add(result =>
+        {
+            if (result.GetValueOrDefault<int?>() is < 0)
+            {
+                result.AddError("--max-source-files-per-assembly must be greater than or equal to 0");
+            }
+        });
         maxParallelismOptions.Validators.Add(result =>
         {
             if (result.GetValueOrDefault<int?>() is <= 0)
@@ -50,7 +57,7 @@ internal static partial class Program
         rootCommand.Options.Add(githubTokenOptions);
         rootCommand.Options.Add(onlyReportErrorsOptions);
         rootCommand.Options.Add(maxParallelismOptions);
-        rootCommand.Options.Add(onlyValidateOneSourceFileOptions);
+        rootCommand.Options.Add(maxSourceFilesPerAssemblyOptions);
         rootCommand.SetAction(async (parseResult, cancellationToken) =>
         {
             var paths = parseResult.GetValue(pathsArgument);
@@ -63,7 +70,7 @@ internal static partial class Program
             var onlyReportErrors = parseResult.GetValue(onlyReportErrorsOptions);
             var options = new NuGetPackageValidationOptions
             {
-                OnlyValidateOneSourceFile = parseResult.GetValue(onlyValidateOneSourceFileOptions),
+                MaxSourceFilesPerAssembly = parseResult.GetValue(maxSourceFilesPerAssemblyOptions),
             };
 
             var includedRules = parseResult.GetValue(rulesOptions);

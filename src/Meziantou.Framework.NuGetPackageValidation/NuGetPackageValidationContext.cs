@@ -82,7 +82,7 @@ public sealed class NuGetPackageValidationContext : IDisposable
         }
     }
 
-    internal bool OnlyValidateOneSourceFile => _options.OnlyValidateOneSourceFile;
+    internal int? MaxSourceFilesPerAssembly => _options.MaxSourceFilesPerAssembly;
 
     internal IReadOnlyList<TimeSpan> SourceFileRetryDelays => _options.SourceFileRetryDelays;
 

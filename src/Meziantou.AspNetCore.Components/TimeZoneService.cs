@@ -1,3 +1,4 @@
+using Meziantou.Framework;
 using Microsoft.JSInterop;
 
 namespace Meziantou.AspNetCore.Components;
@@ -89,7 +90,7 @@ public sealed class TimeZoneService : IAsyncDisposable
         if (id is not null)
         {
             // The identifier is stable for the lifetime of the scope, unlike an offset, so it is safe to cache
-            TimeZoneInfo.TryFindSystemTimeZoneById(id, out _timeZone);
+            TimeZoneInfo.TryFindSystemTimeZoneById(TimeZoneIdentifier.Normalize(id), out _timeZone);
         }
 
         _timeZoneResolved = true;

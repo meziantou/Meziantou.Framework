@@ -218,6 +218,9 @@ public static partial class SchedulingFuzzTargets
     {
         var actual = InternetCalendarParser.TimeZoneResolver.ResolveWithoutDefinitions(text);
         FuzzAssert.Equal(FindReferenceTimeZone(text)?.Id, actual?.Id, $"The time zone of {FuzzAssert.Format(text)} differs");
+        FuzzAssert.False(actual?.Id.Contains("//", StringComparison.Ordinal) is true, $"The time zone of {FuzzAssert.Format(text)} has an identifier with consecutive slashes");
+        var other = InternetCalendarParser.TimeZoneResolver.ResolveWithoutDefinitions(text.Replace("/", "///", StringComparison.Ordinal));
+        FuzzAssert.True(ReferenceEquals(actual, other), $"The time zone of {FuzzAssert.Format(text)} depends on the number of slashes");
 
         static TimeZoneInfo? FindReferenceTimeZone(string id)
         {
@@ -592,7 +595,7 @@ public static partial class SchedulingFuzzTargets
 
     private static IEnumerable<(string Name, byte[] Data)> GetTimeZoneIdSeeds()
     {
-        var ids = new HashSet<string>(StringComparer.Ordinal) { "/a/b/c/d/e/UTC", "/Europe/Paris", "/a//UTC/", "///", "/a/1/UTC", "/a/Eastern Standard Time" };
+        var ids = new HashSet<string>(StringComparer.Ordinal) { "/a/b/c/d/e/UTC", "/Europe/Paris", "/a//UTC/", "America///Argentina//Buenos_Aires", "///", "/a/1/UTC", "/a/Eastern Standard Time" };
         foreach (var calendar in GetCalendarSeedTexts())
         {
             foreach (Match match in TimeZoneIdRegex().Matches(calendar))

@@ -14,6 +14,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="../../common/TimeZoneIdentifier.cs" Link="TimeZoneIdentifier.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="Meziantou.Framework.Scheduling.Fuzz" />
   </ItemGroup>
 

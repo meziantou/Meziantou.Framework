@@ -2,6 +2,7 @@ using Meziantou.AspNetCore.Components.Tests.TestComponents;
 using Meziantou.AspNetCore.Testing;
 using Meziantou.AspNetCore.Testing.Components;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.JSInterop;
 
 namespace Meziantou.AspNetCore.Components.Tests;
 
@@ -24,4 +25,32 @@ public sealed class TimeZoneServiceTests
         Assert.Equal(TimeZoneInfo.FindSystemTimeZoneById(timeZoneId!).GetUtcOffset(instant).ToString(), page.Find("#offset").TextContent);
         Assert.Empty(host.ScriptErrors);
     }
+
+    [Theory]
+    [InlineData("Europe/Paris", "Europe/Paris")]
+    [InlineData("Europe///Paris", "Europe/Paris")]
+    [InlineData("Europe/Unknown", null)]
+    [InlineData(null, null)]
+    public async Task TheConsecutiveSlashesOfTheIdentifierAreIgnored(string? id, string? expectedId)
+    {
+        // Another identifier would be another time zone, which stays in memory
+        await using var browser = new FakeBrowser(id);
+        await using var service = new TimeZoneService(browser);
+        var timeZone = await service.GetTimeZoneAsync();
+        Assert.Equal(expectedId, timeZone?.Id);
+        Assert.Same(expectedId is null ? null : TimeZoneInfo.FindSystemTimeZoneById(expectedId), timeZone);
+    }
+
+#pragma warning disable BL0016 // The parameters of the tests are not trimmed
+    private sealed class FakeBrowser(string? timeZoneId) : IJSRuntime, IJSObjectReference
+    {
+        public ValueTask<TValue> InvokeAsync<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.PublicFields | DynamicallyAccessedMemberTypes.PublicProperties)] TValue>(string identifier, object?[]? args)
+            => InvokeAsync<TValue>(identifier, CancellationToken.None, args);
+
+        public ValueTask<TValue> InvokeAsync<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.PublicFields | DynamicallyAccessedMemberTypes.PublicProperties)] TValue>(string identifier, CancellationToken cancellationToken, object?[]? args)
+            => ValueTask.FromResult((TValue)(identifier is "import" ? this : (object?)timeZoneId)!);
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+#pragma warning restore BL0016
 }

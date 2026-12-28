@@ -67,6 +67,74 @@ public static class ImagingVectorGraphicsFuzzTargets
         AssertEqual(first, second);
     }
 
+    /// <summary>
+    /// Clipping paths and masks nested in each other, of rectangles on whole pixels, show the pixels that are in a rectangle
+    /// of each level. The input is a byte of options, then three bytes for each rectangle of the levels: its position, its
+    /// size and flags (the next level cuts it, with a clipping path or a mask; the level ends after it).
+    /// </summary>
+    [FuzzTarget("imaging-vectorgraphics-nested-clips")]
+    [FuzzSeedSource(nameof(GetNestedClipsSeeds))]
+    internal static void NestedClipsTarget(byte options, ReadOnlySpan<byte> data)
+    {
+        var levels = new List<List<(int X, int Y, int Width, int Height, int Cut)>> { new() };
+        while (data.Length >= 3 && levels.Sum(level => level.Count) < 16)
+        {
+            var (position, size, flags) = (FuzzReader.ReadByte(ref data), FuzzReader.ReadByte(ref data), FuzzReader.ReadByte(ref data));
+            levels[^1].Add((position & 15, position >> 4, 1 + (size & 15), 1 + (size >> 4), flags & 3));
+            if ((flags & 4) != 0 && levels.Count < 5)
+            {
+                levels.Add([]);
+            }
+        }
+
+        // From the last level to the first one
+        var scene = new Scene(Size, Size, "sans-serif");
+        var visible = new bool[Size * Size];
+        Array.Fill(visible, true);
+        SceneGroup? next = null;
+        for (var i = levels.Count - 1; i >= 0; i--)
+        {
+            var group = i == 0 ? scene.Root : new SceneGroup();
+            var levelVisible = new bool[visible.Length];
+            foreach (var (x, y, width, height, cut) in levels[i])
+            {
+                // A mask is not a part of the silhouette that a clipping path has
+                var usesMasks = (options & 1) != 0;
+                var rectangle = new SceneRectangle(x, y, width, height) { Fill = SceneColor.White };
+                if (next is not null && cut != 0)
+                {
+                    if (usesMasks)
+                    {
+                        rectangle.Mask = new SceneMask { Mode = cut == 1 ? SceneMaskMode.Alpha : SceneMaskMode.Luminance };
+                        rectangle.Mask.Content.Add(next);
+                    }
+                    else
+                    {
+                        rectangle.ClippingPath = new SceneClipPath();
+                        rectangle.ClippingPath.Content.Add(next);
+                    }
+                }
+
+                group.Add(rectangle);
+                for (var row = y; row < y + height; row++)
+                {
+                    for (var column = x; column < x + width; column++)
+                    {
+                        levelVisible[(row * Size) + column] |= next is null || cut == 0 || visible[(row * Size) + column];
+                    }
+                }
+            }
+
+            (visible, next) = (levelVisible, group);
+        }
+
+        using var image = Draw([scene], new SceneImageOptions());
+        for (var i = 0; i < visible.Length; i++)
+        {
+            FuzzAssert.Equal((byte)(visible[i] ? 255 : 0), image.Frames[0][i % Size, i / Size].A, $"The alpha of the pixel ({i % Size}, {i / Size})");
+        }
+    }
+
     private static void AssertEqual(Image<Rgba32> expected, Image<Rgba32> actual)
     {
         for (var y = 0; y < expected.Height; y++)
@@ -168,6 +236,14 @@ public static class ImagingVectorGraphicsFuzzTargets
         yield return ("dashes", [0, .. Enumerable.Range(0, Dashes.Length).SelectMany(i => new byte[] { 0xA2, (byte)i, 2, (byte)(0x10 * i) })]);
         yield return ("gradients", [0, .. Enumerable.Range(0, Gradients.Length).SelectMany(i => new byte[] { 0x20, (byte)(0x80 | i), 6, (byte)(0x11 * i) })]);
         yield return ("far", [0, .. Enumerable.Range(0, 4 * Far.Length).SelectMany(i => new byte[] { (byte)(0x20 | (i % 4)), 0, 2, (byte)(0xE0 | (i / 4)) })]);
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetNestedClipsSeeds()
+    {
+        // Two rectangles at each level, each cut by the next level
+        byte[] levels = [0x11, 0xAA, 1, 0x55, 0x77, 6, 0x22, 0x66, 1, 0x44, 0x99, 6, 0x33, 0x55, 1, 0x64, 0x35, 6, 0x00, 0xCC, 1];
+        yield return ("clipping-paths", [0, .. levels]);
+        yield return ("masks", [1, .. levels]);
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetFeaturesSeeds()

@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Reading list of the library</title>
+<style>
+  /* The reading list of a library, in one page, in columns that are filled one after the other: the columns are as tall as the rest of the page,
+     as when the list continues in the next page, and the whole text fits in the first one
+     (found by the fuzz target webplatform-paged-float-lines) */
+  @page { size: 640px 300px; margin: 20px }
+  body { margin: 0; font-size: 12px; line-height: 16px; orphans: 1; widows: 1 }
+  h1 { margin: 0 0 8px; font-size: 16px; line-height: 24px }
+  .columns { columns: 2; column-gap: 0; column-fill: auto }
+  .hours { float: right; width: 90px; line-height: 17px }
+  p { margin: 0 0 8px }
+</style>
+</head>
+<body>
+<h1>Reading list</h1>
+<div class="columns">
+<div class="hours">
+Monday, 9 to 5<br>
+Tuesday, 9 to 5<br>
+Friday, 9 to 1
+</div>
+<p>The library lends these books for three weeks, and every reader may keep four of them at the same time.</p>
+<p>Ask at the desk for the large print editions, for the audio books, and for the books of the other libraries of the county.</p>
+<p>The reading group meets on the first Thursday of the month in the small room. New members are welcome, no booking is needed.</p>
+</div>
+</body>
+</html>

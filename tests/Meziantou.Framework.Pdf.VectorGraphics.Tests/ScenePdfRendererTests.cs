@@ -914,6 +914,21 @@ public sealed class ScenePdfRendererTests
     }
 
     [Fact]
+    public void TheHardStopsOfARepeatedGradientHaveDifferentBounds()
+    {
+        var scene = new Scene(200, 40, "sans-serif");
+        scene.Root.Add(new SceneRectangle(0, 0, 188, 40) { Fill = new LinearGradientPaint(0, 0, 47, 0, [new(0.3, (SceneColor)"#00ff00"), new(0.3, SceneColor.Black)]) { Spread = SceneGradientSpread.Repeat } });
+
+        var content = Encoding.Latin1.GetString(scene.ToPdf().ToByteArray(new PdfSaveOptions { CompressStreams = false, UseObjectStreams = false }));
+
+        var start = content.IndexOf("/Bounds", StringComparison.Ordinal);
+        var bounds = content[start..].Split('[', ']')[1].Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(value => double.Parse(value, CultureInfo.InvariantCulture)).ToArray();
+        Assert.HasCountGreaterThan(8, bounds);
+        Assert.Equal(bounds.Distinct().Order(), bounds);
+        Assert.True(bounds[0] > 0 && bounds[^1] < 1);
+    }
+
+    [Fact]
     public void GradientStopsAfterTheEndOfTheGradient()
     {
         // The last stop gives the color beyond the circle, even when it has the offset of the stop before it

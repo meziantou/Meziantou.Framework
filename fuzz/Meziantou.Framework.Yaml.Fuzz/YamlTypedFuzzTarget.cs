@@ -118,6 +118,12 @@ internal static class YamlTypedFuzzTarget
 
         AssertUtf8(written, YamlSerializer.SerializeToUtf8Bytes(reflection.Value, options), "SerializeToUtf8Bytes");
         AssertUtf8(YamlSerializer.Serialize(generated.Value, context), YamlSerializer.SerializeToUtf8Bytes(generated.Value, context), "SerializeToUtf8Bytes with the generated metadata");
+        using (var writer = new StringWriter { NewLine = "\r\n" })
+        {
+            YamlSerializer.Serialize(writer, reflection.Value, options);
+            FuzzAssert.Equal(written.Replace("\n", "\r\n", StringComparison.Ordinal), writer.ToString(), "The new line of the writer changes more than the line breaks");
+        }
+
         using (var stream = new MemoryStream())
         {
             YamlSerializer.Serialize(stream, reflection.Value, options);
@@ -370,6 +376,8 @@ internal static class YamlTypedFuzzTarget
             "CreatedAt: 2024-01-01T00:00:00.0000000+02:00\n",
             "CreatedAt: 2024-01-01\n",
             "Enabled: True\nRatio: -0\nPrice: 1e3\n",
+            "Shape: !square\nAnimal: !dog\nVehicle: !bike\nPlugin: !audio\nName: n\n",
+            "Shapes: [!square , !unknown , !square ~]\nAnimal: !puppy\nPlugin: &a !audio\n",
             "Name: null\nTags: null\nChild: ~\n",
             "Unknown: 1\nName: n\n",
             "Metadata: {a: 1, a: 2}\n",

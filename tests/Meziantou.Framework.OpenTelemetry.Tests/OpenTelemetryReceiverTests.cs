@@ -189,6 +189,39 @@ public sealed class OpenTelemetryReceiverTests
         Assert.NotSame(payload, item.Request);
     }
 
+    [Theory]
+    [InlineData("0A0161", AnyValue.ValueOneofCase.StringValue, """{ "stringValue": "a" }""")]
+    [InlineData("1001", AnyValue.ValueOneofCase.BoolValue, """{ "boolValue": true }""")]
+    [InlineData("182A", AnyValue.ValueOneofCase.IntValue, """{ "intValue": "42" }""")]
+    [InlineData("21000000000000F83F", AnyValue.ValueOneofCase.DoubleValue, """{ "doubleValue": 1.5 }""")]
+    [InlineData("2A0A0A030A01610A030A0162", AnyValue.ValueOneofCase.ArrayValue, """{ "arrayValue": { "values": [ { "stringValue": "a" }, { "stringValue": "b" } ] } }""")]
+    [InlineData("32090A070A016B1202182A", AnyValue.ValueOneofCase.KvlistValue, """{ "kvlistValue": { "values": [ { "key": "k", "value": { "intValue": "42" } } ] } }""")]
+    [InlineData("3A03010203", AnyValue.ValueOneofCase.BytesValue, """{ "bytesValue": "AQID" }""")]
+    public async Task Http_LogsEndpoint_ReadsTheAnyValueOfTheOtlpSpecification(string encodedValue, AnyValue.ValueOneofCase expectedCase, string expectedJson)
+    {
+        await using var app = await TestApplication.CreateAsync();
+
+        // The field numbers are the ones of opentelemetry-proto: ResourceLogs = 1, ScopeLogs = 2, LogRecord = 2, Body = 5
+        var payload = EncodeField(1, EncodeField(2, EncodeField(2, EncodeField(5, Convert.FromHexString(encodedValue)))));
+        using var content = new ByteArrayContent(payload);
+        content.Headers.ContentType = new MediaTypeHeaderValue("application/x-protobuf");
+        using var response = await app.HttpClient.PostAsync("/v1/logs", content, XunitCancellationToken);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        using var jsonResponse = await PostJsonAsync(app.HttpClient, "/v1/logs", $$"""{"resourceLogs":[{"scopeLogs":[{"logRecords":[{"body":{{expectedJson}}}]}]}]}""");
+        Assert.Equal(HttpStatusCode.OK, jsonResponse.StatusCode);
+
+        Assert.HasCount(2, app.Receiver.Logs);
+        foreach (var item in app.Receiver.Logs.Cast<OpenTelemetryLogsItem>())
+        {
+            var body = item.Request.ResourceLogs[0].ScopeLogs[0].LogRecords[0].Body;
+            Assert.Equal(expectedCase, body.ValueCase);
+            Assert.Equal(expectedJson, body.ToString());
+        }
+
+        static byte[] EncodeField(int number, byte[] value) => [(byte)((number << 3) | 2), (byte)value.Length, .. value];
+    }
+
     [Fact]
     public async Task Http_UnsupportedContentType_Returns415()
     {

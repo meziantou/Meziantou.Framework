@@ -160,6 +160,27 @@ internal sealed class ContentRedactor : IDisposable
 
     internal static bool Intersects(PdfRectangle box, PdfRectangle area) => box.Left < area.Right && box.Right > area.Left && box.Bottom < area.Top && box.Top > area.Bottom;
 
+    /// <summary>Indicates whether a box that moves along a vector, backward, forward or both, touches an area at some point.</summary>
+    internal static bool IntersectsAlong(PdfRectangle box, PdfRectangle area, double x, double y, bool backward, bool forward)
+    {
+        // The distances where the box touches the area horizontally, then vertically
+        var low = backward ? double.NegativeInfinity : 0;
+        var high = forward ? double.PositiveInfinity : 0;
+        return Restrict(box.Left, box.Right, area.Left, area.Right, x) && Restrict(box.Bottom, box.Top, area.Bottom, area.Top, y);
+
+        bool Restrict(double boxLow, double boxHigh, double areaLow, double areaHigh, double speed)
+        {
+            if (speed == 0)
+                return boxLow < areaHigh && boxHigh > areaLow;
+
+            var first = (areaLow - boxHigh) / speed;
+            var last = (areaHigh - boxLow) / speed;
+            low = Math.Max(low, Math.Min(first, last));
+            high = Math.Min(high, Math.Max(first, last));
+            return low < high;
+        }
+    }
+
     private static bool IntersectsAny(PdfRectangle box, PdfRectangle[] areas)
     {
         foreach (var area in areas)
@@ -257,6 +278,15 @@ internal sealed class ContentRedactor : IDisposable
         public PdfMatrix TextMatrix { get; set; } = PdfMatrix.Identity;
 
         public PdfMatrix LineMatrix { get; set; } = PdfMatrix.Identity;
+
+        // The widths of glyphs shown since the start of the line are not known: the text can be farther than the text matrix
+        // says, toward the positive or the negative x of the text space
+        public bool CanBeAfter { get; set; }
+
+        public bool CanBeBefore { get; set; }
+
+        // A glyph whose width is not known was removed: nothing can replace its displacement, so the rest of the line is removed
+        public bool IsRestOfLineRemoved { get; set; }
 
         public double CharacterSpacing { get; set; }
 
@@ -362,11 +392,14 @@ internal sealed class ContentRedactor : IDisposable
         // A path that no operator painted was removed: the next one is, and the clipping path of one of them becomes empty
         private bool _lostPath;
         private bool _lostPathClips;
-        private string? _pendingClip;
 
-        // A path that no operator painted was written: some readers keep it, and add it to the next path they find
-        private bool _hasOpenPath;
-        private bool _openPathClips;
+        // The path of the new content that no operator painted: some readers add it to the next one, and paint both with the
+        // state and the transformation matrix that the painting operator finds. A path that the redaction writes would end it
+        private readonly List<Subpath> _unpaintedSubpaths = [];
+        private PdfMatrix _unpaintedPathMatrix;
+        private bool _unpaintedPathClips;
+        private bool _unpaintedPathMoved;
+        private string? _pendingClip;
         private int _nextName = 1;
 
         // The parts of the text being shown, kept for the next text
@@ -453,9 +486,7 @@ internal sealed class ContentRedactor : IDisposable
             if (!IsStateOperator(name))
             {
                 RemoveUnpaintedPath();
-                _hasOpenPath |= _subpaths.Count > 0 || _pendingClip is not null;
-                _openPathClips |= _pendingClip is not null;
-                FlushUnpaintedPath();
+                KeepUnpaintedPath();
             }
 
             switch (name)
@@ -489,8 +520,8 @@ internal sealed class ContentRedactor : IDisposable
                     break;
                 case "BT":
                     DropTrailingDisplacements();
-                    _state.TextMatrix = PdfMatrix.Identity;
                     _state.LineMatrix = PdfMatrix.Identity;
+                    StartLine();
                     break;
                 case "ET":
                     // The text matrix stays until the next BT: readers show a text outside a text object with it
@@ -530,8 +561,8 @@ internal sealed class ContentRedactor : IDisposable
                     break;
                 case "Tm" when operands.Count >= 6:
                     DropTrailingDisplacements();
-                    _state.TextMatrix = ReadOperandMatrix(operands);
-                    _state.LineMatrix = _state.TextMatrix;
+                    _state.LineMatrix = ReadOperandMatrix(operands);
+                    StartLine();
                     break;
                 case "T*":
                     MoveText(0, -_state.Leading);
@@ -615,7 +646,16 @@ internal sealed class ContentRedactor : IDisposable
         {
             DropTrailingDisplacements();
             _state.LineMatrix = PdfMatrix.CreateTranslation(x, y) * _state.LineMatrix;
+            StartLine();
+        }
+
+        /// <summary>Moves to the start of the line, whose position does not depend on the glyphs shown before.</summary>
+        private void StartLine()
+        {
             _state.TextMatrix = _state.LineMatrix;
+            _state.CanBeAfter = false;
+            _state.CanBeBefore = false;
+            _state.IsRestOfLineRemoved = false;
         }
 
         // Paths
@@ -665,7 +705,8 @@ internal sealed class ContentRedactor : IDisposable
 
             if (_current is null)
             {
-                _current = new Subpath { StartX = _currentX, StartY = _currentY, HasNoStart = !_hasCurrentPoint };
+                // Some readers start the segment from the end of the path that no operator painted
+                _current = new Subpath { StartX = _currentX, StartY = _currentY, HasNoStart = !_hasCurrentPoint, HasUnknownPoints = !_hasCurrentPoint && _unpaintedSubpaths.Count > 0 && name != "h" };
                 _current.AddPoint(ctm, _currentX, _currentY);
                 _subpaths.Add(_current);
             }
@@ -717,27 +758,6 @@ internal sealed class ContentRedactor : IDisposable
             ClearPath();
         }
 
-        /// <summary>
-        /// Ends the path written that no operator painted, before a path is added to the content: the readers that keep it would
-        /// add it to that one, and would not add it to the next path of the content. That next path is removed, as when the path
-        /// touches the areas (<see cref="RemoveUnpaintedPath"/>).
-        /// </summary>
-        private void EndOpenPath()
-        {
-            if (!_hasOpenPath)
-                return;
-
-            // The path can clip: the clipping region is restored
-            Emit("q");
-            Emit("n");
-            Emit("Q");
-            MarkRemoval();
-            _lostPath = true;
-            _lostPathClips |= _openPathClips;
-            _hasOpenPath = false;
-            _openPathClips = false;
-        }
-
         private void FlushUnpaintedPath()
         {
             if (_subpaths.Count == 0 && _pendingClip is null)
@@ -764,6 +784,66 @@ internal sealed class ContentRedactor : IDisposable
             _pendingClip = null;
         }
 
+        private bool HasUnpaintedPath => _unpaintedSubpaths.Count > 0 || _unpaintedPathClips;
+
+        /// <summary>Writes a path that an operator ends before it is painted, and that touches no area where it is.</summary>
+        private void KeepUnpaintedPath()
+        {
+            if (_subpaths.Count > 0)
+            {
+                _unpaintedPathMoved |= _unpaintedSubpaths.Count > 0 && !HasSameBits(_unpaintedPathMatrix, _state.Ctm);
+                _unpaintedPathMatrix = _state.Ctm;
+                _unpaintedSubpaths.AddRange(_subpaths);
+            }
+
+            _unpaintedPathClips |= _pendingClip is not null;
+            FlushUnpaintedPath();
+        }
+
+        /// <summary>Indicates whether the path that no operator painted can paint in the areas with the matrix and the pen of the operator that paints it.</summary>
+        private bool IsUnpaintedPathInAreas(double expansion)
+        {
+            return _unpaintedSubpaths.Count > 0
+                && (_unpaintedPathMoved || !HasSameBits(_unpaintedPathMatrix, _state.Ctm) || _unpaintedSubpaths.Exists(subpath => subpath.HasPoints && _owner.IntersectsGraphics(subpath.GetBounds(expansion))));
+        }
+
+        private void ClearUnpaintedPath()
+        {
+            _unpaintedSubpaths.Clear();
+            _unpaintedPathClips = false;
+            _unpaintedPathMoved = false;
+        }
+
+        /// <summary>
+        /// Ends the path that no operator painted, before the redaction writes a path of its own: the next path is removed, as
+        /// it would not paint, nor clip to, the same shape without this one.
+        /// </summary>
+        private void EndUnpaintedPath()
+        {
+            if (!HasUnpaintedPath)
+                return;
+
+            Emit("n");
+            _lostPath = true;
+            _lostPathClips |= _unpaintedPathClips;
+            ClearUnpaintedPath();
+        }
+
+        /// <summary>Removes the path being painted, a part of which was removed before. The clipping path it makes is empty.</summary>
+        private void RemoveLostPath()
+        {
+            EndUnpaintedPath();
+            _owner._result.RemovedPathCount += _subpaths.Count;
+            if (_lostPathClips || _pendingClip is not null)
+            {
+                EmitClip([], "W");
+            }
+
+            _lostPath = false;
+            _lostPathClips = false;
+            ClearPath();
+        }
+
         private void PaintPath(string paint)
         {
             if (_lostPath)
@@ -772,18 +852,14 @@ internal sealed class ContentRedactor : IDisposable
                 return;
             }
 
-            // The bounds of a path written before, which the readers may add to this one, are not known
-            if (_pendingClip is not null && !_hasOpenPath)
+            if (_pendingClip is not null)
             {
                 IntersectClip();
             }
 
             if (_isClippedOut)
             {
-                FlushUnpaintedPath();
-                Emit(paint);
-                _hasOpenPath = false;
-                _openPathClips = false;
+                EmitPathAsIs(paint);
                 return;
             }
 
@@ -791,7 +867,7 @@ internal sealed class ContentRedactor : IDisposable
             var expansion = stroke ? GetStrokeExpansion() : 0;
             var removed = new bool[_subpaths.Count];
             var removedCount = 0;
-            var crosses = false;
+            var crosses = IsUnpaintedPathInAreas(expansion);
             for (var i = 0; i < _subpaths.Count; i++)
             {
                 var subpath = _subpaths[i];
@@ -823,23 +899,19 @@ internal sealed class ContentRedactor : IDisposable
             var clip = crosses && paint != "n";
             if (removedCount == 0 && !clip)
             {
-                FlushUnpaintedPath();
-                Emit(paint);
-                _hasOpenPath = false;
-                _openPathClips = false;
-                return;
-            }
-
-            if (_hasOpenPath)
-            {
-                EndOpenPath();
-                RemoveLostPath();
+                EmitPathAsIs(paint);
                 return;
             }
 
             // A path that loses subpaths or is clipped loses content: the replacement text of its sequence could tell what
-            _owner._result.RemovedPathCount += removedCount;
             MarkRemoval();
+            if (HasUnpaintedPath)
+            {
+                RemoveLostPath();
+                return;
+            }
+
+            _owner._result.RemovedPathCount += removedCount;
 
             Changed = true;
             var kept = new List<Subpath>(_subpaths.Count - removedCount);
@@ -891,18 +963,11 @@ internal sealed class ContentRedactor : IDisposable
             ClearPath();
         }
 
-        /// <summary>Removes the path that an operator paints after a path that was removed: its clipping path becomes empty.</summary>
-        private void RemoveLostPath()
+        private void EmitPathAsIs(string paint)
         {
-            _owner._result.RemovedPathCount += _subpaths.Count;
-            if (_lostPathClips || _pendingClip is not null)
-            {
-                EmitClip([], "W");
-            }
-
-            _lostPath = false;
-            _lostPathClips = false;
-            ClearPath();
+            FlushUnpaintedPath();
+            Emit(paint);
+            ClearUnpaintedPath();
         }
 
         /// <summary>
@@ -911,7 +976,7 @@ internal sealed class ContentRedactor : IDisposable
         /// </summary>
         private void IntersectClip()
         {
-            if (_subpaths.Count == 0 || _subpaths.Exists(subpath => subpath.HasUnknownPoints || !subpath.HasPoints))
+            if (_subpaths.Count == 0 || _unpaintedSubpaths.Count > 0 || _subpaths.Exists(subpath => subpath.HasUnknownPoints || !subpath.HasPoints))
                 return;
 
             var left = _subpaths.Min(subpath => subpath.Left);
@@ -951,7 +1016,6 @@ internal sealed class ContentRedactor : IDisposable
             if ((_state.Clip is { } region && _owner.IsInsideOneArea(region)) || !_state.Ctm.TryInvert(out _))
                 return;
 
-            EndOpenPath();
             Emit("q");
             _owner.SelectTouchedAreas(_state.Clip);
             EmitExclusionClip();
@@ -966,6 +1030,7 @@ internal sealed class ContentRedactor : IDisposable
         /// </summary>
         private void EmitClip(List<Subpath> kept, string clip)
         {
+            EndUnpaintedPath();
             if (!kept.Exists(subpath => subpath.HasPoints && !subpath.HasNoStart))
             {
                 Emit("re", PdfInteger.Get(0), PdfInteger.Get(0), PdfInteger.Get(0), PdfInteger.Get(0));
@@ -1003,6 +1068,7 @@ internal sealed class ContentRedactor : IDisposable
             if (!_state.Ctm.TryInvert(out var inverse))
                 return;
 
+            EndUnpaintedPath();
             if (!HasSameBits(_owner._exclusionClipMatrix, inverse))
             {
                 _owner._exclusionClips.AsSpan().Clear();
@@ -1261,14 +1327,15 @@ internal sealed class ContentRedactor : IDisposable
         }
 
         /// <summary>
-        /// Ends the clipping path of a text object. Readers do not clip to a text object without a glyph that has an outline
-        /// (9.3.6): the one that loses all of them would show what was hidden around them, so the clipping path becomes empty.
+        /// Ends the clipping path of a text object. Some readers do not clip to a text object without a glyph that has an
+        /// outline (9.3.6), and most of them clip to one that has only blank glyphs, whose clipping path is empty: the text
+        /// object that loses all its glyphs of one of these kinds would show what was hidden around them, so the clipping path
+        /// becomes empty.
         /// </summary>
         private void EndTextClip()
         {
             if (_lostClippingGlyphs && !_hasClippingGlyph)
             {
-                EndOpenPath();
                 EmitClip([], "W");
             }
 
@@ -1311,6 +1378,7 @@ internal sealed class ContentRedactor : IDisposable
                 double advanceY;
                 double low;
                 double high;
+                var isWidthKnown = vertical || font.IsWidthKnown(code);
                 if (vertical)
                 {
                     var (verticalAdvance, originX, _) = font.GetVerticalMetrics(code);
@@ -1321,16 +1389,22 @@ internal sealed class ContentRedactor : IDisposable
                 }
                 else
                 {
-                    advanceX = ((font.GetWidth(code) * _state.FontSize) + spacing) * _state.HorizontalScaling;
+                    // A width that is not known is 0 here: the glyph and what follows are there, or farther
+                    advanceX = (((isWidthKnown ? font.GetWidth(code) : 0) * _state.FontSize) + spacing) * _state.HorizontalScaling;
                     advanceY = 0;
                     low = font.Descent;
                     high = font.Ascent;
+                    if (!isWidthKnown)
+                    {
+                        _state.CanBeAfter |= _state.FontSize * _state.HorizontalScaling > 0;
+                        _state.CanBeBefore |= _state.FontSize * _state.HorizontalScaling < 0;
+                    }
                 }
 
                 var (startX, startY) = matrix.Transform(x, y + _state.Rise);
                 var (advanceVectorX, advanceVectorY) = matrix.TransformVector(advanceX, advanceY);
                 var bounds = TextExtractor.GetBounds(startX, startY, advanceVectorX, advanceVectorY, acrossX, acrossY, low, high);
-                if (_owner.IntersectsText(bounds) || (!_isClippedOut && IsPaintedInAreas(font, code, x, y)))
+                if (_state.IsRestOfLineRemoved || CanTouchAreas(bounds) || (!_isClippedOut && IsPaintedInAreas(font, code, x, y)))
                 {
                     if (position > keptStart)
                     {
@@ -1344,7 +1418,8 @@ internal sealed class ContentRedactor : IDisposable
                     keptStart = position + length;
                     removedAny = true;
                     _owner._result.RemovedGlyphCount++;
-                    _lostClippingGlyphs = _lostClippingGlyphs || IsClippingGlyph(code);
+                    _lostClippingGlyphs |= _state.TextRenderingMode >= 4;
+                    _state.IsRestOfLineRemoved |= !isWidthKnown;
                 }
                 else
                 {
@@ -1375,7 +1450,7 @@ internal sealed class ContentRedactor : IDisposable
         /// <param name="y">The displacement of the glyph from the text matrix, in text space.</param>
         private bool IsPaintedInAreas(PdfFontDecoder font, uint code, double x, double y)
         {
-            var width = font.GetWidth(code);
+            var width = font.IsVertical || font.IsWidthKnown(code) ? font.GetWidth(code) : 0;
             var (_, originX, originY) = font.IsVertical ? font.GetVerticalMetrics(code) : default;
 
             // The text rendering matrix (9.4.4), without the transformation matrix: the pen strokes the glyph in user space
@@ -1406,13 +1481,32 @@ internal sealed class ContentRedactor : IDisposable
 
             // The miters reach that far only at the sharp corners: the stroke itself tells
             return _owner._glyphBounds.GetStrokeBounds(dictionary, code, rendering, Math.Max(lineWidth, GetHairlineWidth()), _state.MiterLimit) is not { } strokeBounds
-                || _owner.IntersectsText(Transform(_state.Ctm, strokeBounds));
+                || CanTouchAreas(Transform(_state.Ctm, strokeBounds));
 
             bool Touches(PdfRectangle rectangle, double expansion)
             {
                 var user = Transform(rendering, rectangle);
-                return _owner.IntersectsText(Transform(_state.Ctm, new PdfRectangle(user.Left - expansion, user.Bottom - expansion, user.Right + expansion, user.Top + expansion)));
+                return CanTouchAreas(Transform(_state.Ctm, new PdfRectangle(user.Left - expansion, user.Bottom - expansion, user.Right + expansion, user.Top + expansion)));
             }
+        }
+
+        /// <summary>Indicates whether a box of the current line, in default user space, touches an area where it is, or farther on the line when its position is not known.</summary>
+        private bool CanTouchAreas(PdfRectangle box)
+        {
+            if (_owner.IntersectsText(box))
+                return true;
+
+            if (!_state.CanBeAfter && !_state.CanBeBefore)
+                return false;
+
+            var (x, y) = (_state.TextMatrix * _state.Ctm).TransformVector(1, 0);
+            foreach (var area in _owner._textAreas)
+            {
+                if (IntersectsAlong(box, area, x, y, _state.CanBeBefore, _state.CanBeAfter))
+                    return true;
+            }
+
+            return false;
         }
 
         /// <summary>Gets the width of the thinnest line, in user space: a line narrower than a pixel is one pixel wide, about a point.</summary>

@@ -49,6 +49,9 @@ internal sealed partial class CodeGenerator
 
         public Label FinallyLabel { get; init; }
 
+        /// <summary>Gets the number of values on the stack at <see cref="FinallyLabel"/>.</summary>
+        public int FinallyStackDepth { get; init; }
+
         public List<(ControlScope? Target, bool IsContinue, int Id)> Jumps { get; } = [];
     }
 
@@ -159,9 +162,18 @@ internal sealed partial class CodeGenerator
             else if (control.Kind == ControlKind.Finally)
             {
                 _builder.Emit(OpCode.StoreLocal, control.ValueRegister);
+
+                // A yield can return in the middle of an expression, whose operands are on the stack: f(1, yield)
+                var depth = _builder.StackDepth;
+                while (_builder.StackDepth > control.FinallyStackDepth)
+                {
+                    _builder.Emit(OpCode.Pop);
+                }
+
                 _builder.EmitPushNumber(CompletionReturn);
                 _builder.Emit(OpCode.StoreLocal, control.TypeRegister);
                 _builder.EmitJump(OpCode.Jump, control.FinallyLabel);
+                _builder.StackDepth = depth;
                 _scope = savedScope;
                 return;
             }
@@ -914,11 +926,12 @@ internal sealed partial class CodeGenerator
 
         if (iterationScope is not null && HasUsingDeclarations(iterationScope, out _))
         {
+            // The binding consumes the value of the iteration
             EmitWithDisposal(iterationScope, () =>
             {
                 EmitForInOfBinding(forOf, forOf.Left);
                 EmitStatement(forOf.Body, labels: null);
-            });
+            }, consumedValues: 1);
         }
         else
         {
@@ -1003,6 +1016,7 @@ internal sealed partial class CodeGenerator
                 TypeRegister = _function.AllocateRegister(),
                 ValueRegister = _function.AllocateRegister(),
                 FinallyLabel = finallyLabel,
+                FinallyStackDepth = depth,
             };
 
             _control = finallyControl;

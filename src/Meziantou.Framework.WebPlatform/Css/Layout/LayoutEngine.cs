@@ -90,6 +90,18 @@ internal sealed partial class LayoutEngine
     /// <summary>The number of vertices and rows of the float areas read by the lines (see <see cref="LayoutContext.ShapeWork"/>), for the tests.</summary>
     internal long ShapeReadCount { get; set; }
 
+    /// <summary>The number of anchor elements with the name of an anchor query read to find its target (see <see cref="AnchorQuery"/>), for the tests.</summary>
+    internal long AnchorCandidateReadCount { get; set; }
+
+    /// <summary>The number of break candidates and of unbreakable intervals read to balance the columns (see <see cref="ColumnBreaker"/>), for the tests.</summary>
+    internal long ColumnCandidateReadCount { get; set; }
+
+    /// <summary>The number of boxes read to find the contents that start the pages (see <see cref="FindPageStart"/>), for the tests.</summary>
+    internal long PageStartReadCount { get; set; }
+
+    /// <summary>The number of fragments read to find the texts next to the decorated ones when the document is painted (see <see cref="Painter"/>), for the tests.</summary>
+    internal long DecorationSiblingReadCount { get; set; }
+
     /// <summary>The number of layouts of the viewport box: a pass lays it out again when its scrollbars change (see <see cref="LayoutViewport(LayoutContext, ContainerBox)"/>), for the tests.</summary>
     internal int ViewportLayoutCount { get; private set; }
 
@@ -709,6 +721,13 @@ internal sealed partial class LayoutEngine
             foreach (var element in stale)
             {
                 _containerSizes.Remove(element);
+
+                // The styles of the descendants of a container that is no longer rendered queried its last size: they are computed
+                // again without it, as the ones of a container that was never laid out
+                if (element.IsConnected && _boxTree?.GetPrincipalBox(element) is null && _document.GetStyleEngine() is var styleEngine && styleEngine.IsQueriedWithAnotherSize(element, width: null, height: null))
+                {
+                    styleEngine.InvalidateQueryContainerDescendants(element);
+                }
             }
         }
     }

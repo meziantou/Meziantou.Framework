@@ -1,14 +1,18 @@
+using System.Buffers;
 using System.Buffers.Binary;
 using System.Buffers.Text;
 using System.Globalization;
+using System.IO.Pipelines;
 using System.Net;
 using Meziantou.Framework.DnsServer.Handler;
 using Meziantou.Framework.DnsServer.Hosting;
+using Meziantou.Framework.DnsServer.Listeners;
 using Meziantou.Framework.DnsServer.Protocol;
 using Meziantou.Framework.DnsServer.Protocol.Records;
 using Meziantou.Framework.DnsServer.Protocol.Wire;
 using Meziantou.Framework.Fuzzing;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Connections;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
@@ -418,6 +422,90 @@ internal static class DnsServerFuzzTargets
             FuzzAssert.Equal(query.Questions.Count * 2, decoded.Answers.Count, "The response must hold the answers of the handler");
         }
     }
+
+    /// <summary>
+    /// The first byte is the size of the segments the server reads and the second one has the state of the client; the rest is
+    /// what a TCP client sends before it closes its side of the connection: messages, each prefixed with its length. When the
+    /// client reads the responses, each complete query gets the response of the request processor, in any order. When it is
+    /// gone, the queries that did not start are dropped.
+    /// </summary>
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "DefaultConnectionContext.Abort cancels its token source from the thread pool, which fails once the connection is disposed")]
+    [FuzzTarget("dns-server-tcp")]
+    [FuzzSeedSource(nameof(DnsSeeds.GetTcpSeeds), MemberType = typeof(DnsSeeds))]
+    [FuzzDictionary(nameof(DnsSeeds.WireTokens), MemberType = typeof(DnsSeeds))]
+    public static void Tcp(byte segmentSize, byte flags, ReadOnlySpan<byte> data)
+    {
+        const int MaxConcurrentQueries = 3;
+        var isGone = (flags & 1) is not 0;
+        var isAsynchronous = (flags & 2) is not 0;
+        var handlerCount = 0;
+        var holder = new DnsRequestDelegateHolder();
+        holder.SetHandler(async (context, _) =>
+        {
+            Interlocked.Increment(ref handlerCount);
+            if (isAsynchronous)
+            {
+                await Task.Yield();
+            }
+
+            return context.CreateResponse();
+        });
+        var options = new DnsServerOptions { MaxConcurrentQueriesPerConnection = MaxConcurrentQueries };
+        var processor = new DnsRequestProcessor(holder, options, NullLogger<DnsRequestProcessor>.Instance);
+
+        var expectedResponses = new List<string>();
+        var remaining = data;
+        while (remaining.Length >= 2 && BinaryPrimitives.ReadUInt16BigEndian(remaining) is var length && length <= remaining.Length - 2)
+        {
+            var response = processor.ProcessAsync(remaining.Slice(2, length).ToArray(), DnsServerProtocol.Tcp, RemoteEndPoint, DnsMessageEncoder.MaxMessageSize, CancellationToken.None).AsTask().GetAwaiter().GetResult();
+            if (response is not null)
+            {
+                expectedResponses.Add(Convert.ToHexString(response));
+            }
+
+            remaining = remaining[(2 + length)..];
+        }
+
+        handlerCount = 0;
+        var input = new MemoryStream(data.ToArray());
+        var output = new Pipe(new PipeOptions(pauseWriterThreshold: 0));
+        if (isGone)
+        {
+            output.Reader.Complete();
+        }
+
+        // Kestrel cancels ConnectionClosed when it reads the end of the stream of the client
+        var connection = new DefaultConnectionContext
+        {
+            Transport = new DuplexPipe(PipeReader.Create(input, new StreamPipeReaderOptions(bufferSize: segmentSize + 1, minimumReadSize: 1)), output.Writer),
+            RemoteEndPoint = RemoteEndPoint,
+            ConnectionClosed = new CancellationToken(canceled: true),
+        };
+        var handler = new DnsTcpConnectionHandler(processor, options, NullLogger<DnsTcpConnectionHandler>.Instance);
+        handler.OnConnectedAsync(connection).WaitAsync(TimeSpan.FromSeconds(30)).GetAwaiter().GetResult();
+        if (isGone)
+        {
+            FuzzAssert.True(handlerCount <= (isAsynchronous ? expectedResponses.Count : 1), $"{handlerCount} queries ran, but the first response shows that the client is gone");
+            return;
+        }
+
+        output.Writer.Complete();
+        var responses = new List<string>();
+        var result = output.Reader.ReadAsync().AsTask().GetAwaiter().GetResult();
+        var written = result.Buffer.ToArray().AsSpan();
+        while (!written.IsEmpty)
+        {
+            var length = BinaryPrimitives.ReadUInt16BigEndian(written);
+            responses.Add(Convert.ToHexString(written.Slice(2, length)));
+            written = written[(2 + length)..];
+        }
+
+        expectedResponses.Sort(StringComparer.Ordinal);
+        responses.Sort(StringComparer.Ordinal);
+        FuzzAssert.Equal(string.Join('\n', expectedResponses), string.Join('\n', responses), "Each complete query must get its response");
+    }
+
+    private sealed record DuplexPipe(PipeReader Input, PipeWriter Output) : IDuplexPipe;
 
     /// <summary>
     /// The first byte selects the request (bits 0-2: a POST with a DNS content type, another content type or none, a GET

@@ -95,6 +95,7 @@ internal sealed partial class BoxTreeBuilder
             QuoteElements = builder._quoteElements,
             QuoteDocumentLanguage = root.NodeDocument.PragmaSetDefaultLanguage,
             GeneratedTextLength = builder._generatedText.Used,
+            TopLayer = [.. document.TopLayerElementsForRendering ?? []],
         };
 
         builder.RecordUnpatchableFeatures(tree);
@@ -114,10 +115,10 @@ internal sealed partial class BoxTreeBuilder
     /// The counters are computed again from the new styles; the quotes continue from the depth at the start of the contents of
     /// the container.
     /// </remarks>
-    public static void RebuildContents(BoxTree tree, ContainerBox box)
+    public static bool RebuildContents(BoxTree tree, ContainerBox box)
     {
         if (box.Element is not { } element || box.PseudoElement is not null || box.Kind != ContainerBoxKind.Normal || element.NodeDocument.DocumentElement is not { } root)
-            return;
+            return true;
 
         var builder = new BoxTreeBuilder(root, tree.Boxes)
         {
@@ -207,8 +208,16 @@ internal sealed partial class BoxTreeBuilder
             tree.IsPatchable = false;
         }
 
+        // (the boxes of the elements of the top layer in the container are not all built again)
+        if (builder._reachedTopLayer is not null)
+        {
+            tree.IsPatchable = false;
+        }
+
         tree.GeneratedTextLength = builder._generatedText.Used;
         builder.RecordUnpatchableFeatures(tree);
+
+        return builder._reachedTopLayer is null;
     }
 
     /// <summary>The length of the generated texts of a tree (see <see cref="BoxTree.GeneratedTextLength"/>) without the ones in a box, which is about to receive new children.</summary>

@@ -71,57 +71,41 @@ public static partial class PdfFuzzTargets
     }
 
     /// <summary>
-    /// Gets a value indicating whether a node of the page tree, other than a page, is also in the name tree of the destinations,
-    /// in the form fields or in the parent tree of the structure: they have the same kids, so removing a page changes the other
-    /// tree, and the result depends on the order of the changes. Such a node can also lose its kids, and be read back as a page.
+    /// Indicates whether a page, or another node of the page tree, is also in the name tree of the destinations or in the
+    /// fields of the form: these trees have the same <c>/Kids</c> entry, so the removal of a page changes the other tree, and
+    /// the result depends on the order of the removals.
     /// </summary>
     private static bool SharesPageTreeNodes(PdfDocument document)
     {
         // The parents that the pages give can be wrong: the nodes are found from the root
-        var catalog = document.Catalog;
-        var pages = new HashSet<PdfDictionary>(document.Pages.Select(page => page.Dictionary), ReferenceEqualityComparer.Instance);
-        var pageNodes = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
-        var nodes = new Stack<PdfDictionary>();
-        Push(catalog.Get<PdfDictionary>(PdfNames.Pages));
-        while (nodes.TryPop(out var node))
+        var pageNodes = GetNodes(document.Pages.Select(page => page.Dictionary).Append(document.Catalog.Get<PdfDictionary>(PdfNames.Pages)));
+        var fields = document.Catalog.Get<PdfDictionary>(PdfNames.AcroForm)?.Get<PdfArray>(PdfName.Create("Fields"));
+        return GetNodes(GetDictionaries(fields).Append(document.Catalog.Get<PdfDictionary>(PdfNames.Names)?.Get<PdfDictionary>(PdfNames.Dests))).Overlaps(pageNodes);
+
+        static HashSet<PdfDictionary> GetNodes(IEnumerable<PdfDictionary?> roots)
         {
-            if (!pages.Contains(node) && pageNodes.Add(node))
+            var result = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
+            var nodes = new Stack<PdfDictionary?>(roots);
+            while (nodes.TryPop(out var node))
             {
-                PushAll(node.Get<PdfArray>(PdfNames.Kids));
+                if (node is null || !result.Add(node))
+                    continue;
+
+                foreach (var kid in GetDictionaries(node.Get<PdfArray>(PdfNames.Kids)))
+                {
+                    nodes.Push(kid);
+                }
             }
+
+            return result;
         }
 
-
-        var visited = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
-        Push(catalog.Get<PdfDictionary>(PdfNames.Names)?.Get<PdfDictionary>(PdfNames.Dests));
-        Push(catalog.Get<PdfDictionary>(PdfNames.StructTreeRoot)?.Get<PdfDictionary>(PdfName.Create("ParentTree")));
-        PushAll(catalog.Get<PdfDictionary>(PdfName.Create("AcroForm"))?.Get<PdfArray>(PdfName.Create("Fields")));
-        while (nodes.TryPop(out var node))
+        static IEnumerable<PdfDictionary> GetDictionaries(PdfArray? array)
         {
-            if (!visited.Add(node))
-                continue;
-
-            if (pageNodes.Contains(node))
-                return true;
-
-            PushAll(node.Get<PdfArray>(PdfNames.Kids));
-        }
-
-        return false;
-
-        void Push(PdfDictionary? node)
-        {
-            if (node is not null)
+            for (var i = 0; i < array?.Count; i++)
             {
-                nodes.Push(node);
-            }
-        }
-
-        void PushAll(PdfArray? items)
-        {
-            for (var i = 0; i < items?.Count; i++)
-            {
-                Push(items.GetResolved(i) as PdfDictionary);
+                if (array.GetResolved(i) is PdfDictionary dictionary)
+                    yield return dictionary;
             }
         }
     }
@@ -136,15 +120,11 @@ public static partial class PdfFuzzTargets
     [FuzzDictionary(nameof(RemovePagesTokens))]
     internal static void RemovePages(byte mask, ReadOnlySpan<byte> data)
     {
-        // A name that the file does not have
-        var removedText = "FuzzRemoved";
-        while (data.IndexOf(Encoding.ASCII.GetBytes(removedText)) >= 0)
-        {
-            removedText += "X";
-        }
-
-        var removedName = PdfName.Create(removedText);
+        // The mark of the pages to remove. It depends on the input, so that the input cannot have it
         var file = data.ToArray();
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(file));
+        var removedName = PdfName.Create("FuzzRemoved" + hash);
+        var annotationName = PdfName.Create("FuzzAnnotation" + hash);
         try
         {
             var together = Open();
@@ -163,12 +143,15 @@ public static partial class PdfFuzzTargets
                 alone.Pages.RemoveAt(alone.Pages.IndexOf(page));
             }
 
-            var sharesNodes = SharesPageTreeNodes(Open());
-            FuzzAssert.True(sharesNodes || saved.AsSpan().SequenceEqual(alone.ToByteArray()), "Removing the pages together does not give the file that removing them one by one gives");
-
+            // An annotation of a removed page that something else keeps loses its destination only when the page it goes to is
+            // removed before its own page
             var read = PdfDocument.Open(saved, ReadOptions);
+            FuzzAssert.True(
+                saved.AsSpan().SequenceEqual(alone.ToByteArray()) || SharesPageTreeNodes(Open()) || read.Objects.GetReferences().Any(reference => reference.Resolve() is PdfDictionary dictionary && dictionary.ContainsKey(annotationName)),
+                "Removing the pages together does not give the file that removing them one by one gives");
+
             FuzzAssert.False(read.IsRepaired, "The document is repaired when it is read");
-            FuzzAssert.True(sharesNodes || count == read.Pages.Count, $"The saved document has {read.Pages.Count} pages instead of {count}");
+            FuzzAssert.Equal(count, read.Pages.Count, "The saved document does not have the pages left");
             foreach (var reference in read.Objects.GetReferences())
             {
                 FuzzAssert.False(reference.Resolve() is PdfDictionary dictionary && dictionary.ContainsKey(removedName), "A removed page is in the saved document");
@@ -188,6 +171,16 @@ public static partial class PdfFuzzTargets
             foreach (var page in GetRemoved(document))
             {
                 page.Dictionary[removedName] = PdfInteger.Get(1);
+                if (page.Dictionary.Get<PdfArray>(PdfNames.Annots) is not { } annotations)
+                    continue;
+
+                for (var i = 0; i < annotations.Count; i++)
+                {
+                    if (annotations.GetResolved(i) is PdfDictionary annotation)
+                    {
+                        annotation[annotationName] = PdfInteger.Get(1);
+                    }
+                }
             }
 
             return document;
@@ -400,7 +393,7 @@ public static partial class PdfFuzzTargets
 
     private static IEnumerable<(string Name, byte[] Data)> GetRealNumberSeeds()
     {
-        double[] values = [0, -0.0, 0.5, 0.1, 4e-7, -4e-7, 1d / 2048, 595.276, 1e20, 123456.12345678, double.Epsilon, double.MaxValue, double.MinValue, 2.2250738585072014E-308, 1e-6, 0.0000005, 9007199254740993];
+        double[] values = [0, -0.0, 0.5, 0.1, 4e-7, -4e-7, 1d / 2048, 595.276, 1e20, 123456.12345678, double.Epsilon, double.MaxValue, double.MinValue, 2.2250738585072014E-308, 1e-6, 0.0000005, 9007199254740993, 1d / (1 << 25), 4.1045368012983762E-289];
         var data = new byte[values.Length * sizeof(double)];
         for (var i = 0; i < values.Length; i++)
         {

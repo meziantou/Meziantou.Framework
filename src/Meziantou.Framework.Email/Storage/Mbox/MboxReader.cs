@@ -234,7 +234,7 @@ public static class MboxReader
         foreach (var line in text.Split('\n'))
         {
             var colon = line.IndexOf(':', StringComparison.Ordinal);
-            if (colon > 0 && line.AsSpan(0, colon).Trim().Equals("Content-Length", StringComparison.OrdinalIgnoreCase)
+            if (colon > 0 && IsContentLengthName(line.AsSpan(0, colon))
                 && long.TryParse(line.AsSpan(colon + 1).Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var value))
             {
                 return value;
@@ -243,6 +243,9 @@ public static class MboxReader
 
         return null;
     }
+
+    /// <summary>Gets whether the name of a header, with the characters of ISO-8859-1, is <c>Content-Length</c>. The reader and the writer must agree on it.</summary>
+    internal static bool IsContentLengthName(ReadOnlySpan<char> name) => name.Trim().Equals("Content-Length", StringComparison.OrdinalIgnoreCase);
 
     private static void WriteUnescaped(MemoryStream content, ReadOnlySpan<byte> line, MboxFormat format)
     {
@@ -277,7 +280,8 @@ public static class MboxReader
         return rest.StartsWith(FromPrefix);
     }
 
-    private static bool IsBlank(ReadOnlySpan<byte> line) => line.TrimEnd("\r\n"u8).IsEmpty;
+    /// <summary>Gets whether a line ends the headers, or is between two messages: it has no character other than its line break and carriage returns.</summary>
+    internal static bool IsBlank(ReadOnlySpan<byte> line) => line.TrimEnd("\r\n"u8).IsEmpty;
 
     private static string DecodeFromLine(ReadOnlySpan<byte> line) => Encoding.Latin1.GetString(line.TrimEnd("\r\n"u8));
 }

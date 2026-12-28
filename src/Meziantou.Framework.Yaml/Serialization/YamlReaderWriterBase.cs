@@ -277,6 +277,7 @@ public abstract class YamlReaderWriterBase
             None,
             Object,
             Union,
+            FSharpUnion,
         }
 
         /// <summary>Gets the converter of a type, which is a reflection-based one for an object or a union only when reflection is enabled.</summary>
@@ -300,6 +301,7 @@ public abstract class YamlReaderWriterBase
             var converterType = contractKind switch
             {
                 ContractKind.Union => typeof(YamlCSharpUnionConverter<>).MakeGenericType(typeToConvert),
+                ContractKind.FSharpUnion => typeof(YamlFSharpUnionConverter<>).MakeGenericType(typeToConvert),
                 _ => typeof(YamlObjectConverter<>).MakeGenericType(typeToConvert),
             };
 
@@ -530,6 +532,27 @@ public abstract class YamlReaderWriterBase
             if (YamlCSharpUnionConverter<object>.CanConvertUnionType(typeToConvert))
             {
                 contractKind = ContractKind.Union;
+                return null;
+            }
+
+            if (YamlFSharpTypes.IsOption(typeToConvert))
+            {
+                var converterType = typeof(YamlFSharpOptionConverter<,>).MakeGenericType(typeToConvert, typeToConvert.GetGenericArguments()[0]);
+                return (YamlConverter)Activator.CreateInstance(converterType, BindingFlags.DoNotWrapExceptions, binder: null, args: null, culture: null)!;
+            }
+
+            if (YamlFSharpTypes.GetListFactory(typeToConvert) is { } listFactory)
+            {
+                var converterType = typeof(YamlReadOnlyCollectionConverter<,>).MakeGenericType(typeToConvert, typeToConvert.GetGenericArguments()[0]);
+                return (YamlConverter)Activator.CreateInstance(converterType, listFactory)!;
+            }
+
+            if (YamlFSharpTypes.IsUnion(typeToConvert, out _, out var isPrivateUnion))
+            {
+                if (isPrivateUnion)
+                    throw new NotSupportedException($"Type '{typeToConvert}' is not supported: the cases of this F# union are not public. Use a custom converter.");
+
+                contractKind = ContractKind.FSharpUnion;
                 return null;
             }
 
@@ -773,7 +796,30 @@ public abstract class YamlReaderWriterBase
                 return (YamlConverter)Activator.CreateInstance(converterType)!;
             }
 
-            if (GetUnsupportedTypeReason(typeToConvert) is { } reason)
+            var unsupportedReason = GetUnsupportedTypeReason(typeToConvert);
+            if (unsupportedReason is null && typeof(IEnumerable).IsAssignableFrom(typeToConvert))
+            {
+                if (YamlReadOnlyCollectionShape.TryGetDictionary(typeToConvert, out var readOnlyKeyType, out var readOnlyValueType, out var constructor))
+                {
+                    var converterType = readOnlyKeyType == typeof(string)
+                        ? typeof(YamlReadOnlyDictionaryConverter<,>).MakeGenericType(typeToConvert, readOnlyValueType)
+                        : typeof(YamlReadOnlyDictionaryConverter<,,>).MakeGenericType(typeToConvert, readOnlyKeyType, readOnlyValueType);
+                    return (YamlConverter)Activator.CreateInstance(converterType, [constructor])!;
+                }
+
+                if (YamlReadOnlyCollectionShape.TryGetSequence(typeToConvert, out var readOnlyElementType, out constructor))
+                {
+                    var converterType = typeof(YamlReadOnlyCollectionConverter<,>).MakeGenericType(typeToConvert, readOnlyElementType);
+                    return (YamlConverter)Activator.CreateInstance(converterType, [constructor])!;
+                }
+
+                if (!YamlReadOnlyCollectionShape.IsSerializedAsObject(typeToConvert, contentConstructor: null))
+                {
+                    unsupportedReason = YamlReadOnlyCollectionShape.UnsupportedReason;
+                }
+            }
+
+            if (unsupportedReason is { } reason)
             {
                 throw new NotSupportedException($"Type '{typeToConvert}' is not supported: {reason}");
             }

@@ -318,9 +318,13 @@ The engine returns SQL Server-style errors instead of throwing:
 | --- | --- |
 | 229 | The authorization callback denied access. |
 | 515 | `NULL` assigned to a column that does not allow it, by an `INSERT` or an `UPDATE`. |
+| 517 | `DATEADD` or `EOMONTH` gives a date that does not exist. |
 | 530 | A recursive common table expression ran more recursion levels than `MAXRECURSION` allows. |
+| 535 | The result of `DATEDIFF` does not fit an `int`. |
+| 536, 537 | `RIGHT`, or `LEFT` and `SUBSTRING`, with a negative length. |
+| 3623 | A mathematical function with an argument outside of its domain, such as `SQRT(-1)`. |
+| 8115 | Arithmetic overflow, such as the sum of two `int` that does not fit an `int`. |
 | 8134 | Division by zero. |
-| 8115 | Arithmetic overflow. |
 | 50004 | Any other error: a syntax error, an unsupported statement, an unknown table, column or procedure, a missing parameter, incomplete parameters. |
 
 Invalid statements return the number SQL Server uses when the engine models the error, for instance 207 for an unknown column in an `INSERT` or 252 for a recursive common table expression without `UNION ALL`. The message of the error describes the problem. Arithmetic and conversion exceptions thrown while the rows of a SQL query are read become these errors too. The message does not contain the value nor the message of the exception, which may hold data: the server logs the exception at the `Debug` level. Other exceptions thrown by your query roots, delegates or provider become the error 50002 of the server. See [Returning results](06-ReturningResults.md#errors-sent-by-the-server).

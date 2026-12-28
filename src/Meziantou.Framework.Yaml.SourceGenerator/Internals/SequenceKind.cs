@@ -25,4 +25,7 @@ internal enum SequenceKind
 
     /// <summary>A value type whose default value, which has no array, is written as null.</summary>
     ArraySegment,
+
+    /// <summary>A custom collection, or the list or the set of F#, created from its elements or only written.</summary>
+    ReadOnlyCollection,
 }

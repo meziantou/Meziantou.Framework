@@ -94,5 +94,5 @@ public sealed class PdfTrustedList : IPdfTrustServiceProvider
 
     internal byte[] GetData() => _data;
 
-    internal static PdfTrustedList Read(byte[] data) => TrustedListReader.Read(data, TrustedListSignature.Load(data));
+    internal static PdfTrustedList Read(byte[] data) => TrustedListReader.Read(data);
 }

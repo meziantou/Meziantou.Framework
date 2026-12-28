@@ -423,7 +423,7 @@ internal sealed class FlowLayout
                     area.Add(new LinkCommand(link, new PdfRectangle(positions[i], baseline - descent, positions[i] + fragment.Width, baseline + fragment.Size), uri, -1, fragment.Text));
                 }
 
-                area.Add(new TextCommand(target, fragment.ShownText, fragment.Font, fragment.Size, fragment.Color, positions[i], baseline, fragment.Shaped));
+                area.Add(new TextCommand(target, fragment.ShownText, fragment.Font, fragment.Size, fragment.Color, positions[i], baseline, fragment.Shaped, fragment.ActualText));
             }
         }
     }
@@ -466,7 +466,7 @@ internal sealed class FlowLayout
             for (var j = 0; j < positions.Length; j++)
             {
                 var fragment = line.Fragments[j];
-                Insert(area, new TextCommand(labelNode, fragment.ShownText, fragment.Font, fragment.Size, fragment.Color, positions[j], bodyTop - line.Ascent, fragment.Shaped), bodyPage, bodyIndex + j);
+                Insert(area, new TextCommand(labelNode, fragment.ShownText, fragment.Font, fragment.Size, fragment.Color, positions[j], bodyTop - line.Ascent, fragment.Shaped, fragment.ActualText), bodyPage, bodyIndex + j);
             }
         }
 
@@ -1219,7 +1219,7 @@ internal sealed class FlowLayout
             {
                 case TextCommand text:
                     builder.SetFillColor(text.Color);
-                    TextCommand.Draw(builder, text.Text, text.Font, text.Size, text.X, text.Y, text.Shaped);
+                    TextCommand.Draw(builder, text.Text, text.Font, text.Size, text.X, text.Y, text.Shaped, text.ActualText);
                     break;
                 case LineCommand line:
                     builder.SetStrokeColor(line.Color).SetLineWidth(line.Width).MoveTo(line.X1, line.Y1).LineTo(line.X2, line.Y2).Stroke();
@@ -1277,7 +1277,7 @@ internal sealed class FlowLayout
             for (var i = 0; i < positions.Length; i++)
             {
                 var fragment = line.Fragments[i];
-                TextCommand.Draw(builder, fragment.ShownText, fragment.Font, fragment.Size, positions[i], y, fragment.Shaped);
+                TextCommand.Draw(builder, fragment.ShownText, fragment.Font, fragment.Size, positions[i], y, fragment.Shaped, fragment.ActualText);
             }
             if (tagged)
             {

@@ -45,6 +45,10 @@ internal sealed class InlineParser
     // Whether attributes are valid from each position of the subject, computed at the first {
     private byte[]? _attributesOutcomes;
     private int _attributesOutcomesStart;
+
+    // The outcomes of the last scan for a pipe table that has attributes, up to the end of its paragraph: the lines after a table
+    // are scanned again for another table, up to the same end
+    private (string Text, int Start, int End, byte[] Outcomes)? _pipeTableAttributesOutcomes;
     private long _abbreviationExpansion;
 
     // The labels of the abbreviations, made again when a definition is added
@@ -1165,21 +1169,23 @@ internal sealed class InlineParser
             return null;
         }
 
-        // The generic attributes of the row are for the table: Markdig does not add them to the inlines
-        // The copies of the line start at the line, which is at lineStart in them: the text of a subject can be the whole source
+        // The generic attributes of the row are for the table: Markdig does not add them to the inlines. Attributes can span lines:
+        // the row ends at the first line ending that is not in attributes.
         var lineStart = delimiters[lineBreakIndex].End;
-        char[]? withoutAttributes = null;
-        char[]? columnsText = null;
-        var blanker = new PipeTableScanner.AttributesBlanker();
+        var lineEnd = -1;
+        var hasAttributes = false;
+        var attributesEnd = lineStart;
         for (var node = delimiters[lineBreakIndex].Next; node is not null && node.Kind is not (SyntaxKind.LineEndingToken or SyntaxKind.HardLineBreakToken); node = node.Next)
         {
             if (node.Kind == SyntaxKind.GenericAttributes)
             {
-                // The text of the row must be the one of a delimiter row, and the columns are read after the attributes
-                withoutAttributes ??= _text.ToCharArray(lineStart, _end - lineStart);
-                withoutAttributes.AsSpan(node.Start - lineStart, node.End - node.Start).Fill(' ');
-                (columnsText ??= _text.ToCharArray(lineStart, _end - lineStart)).AsSpan(node.Start - lineStart, node.End - node.Start).Fill(' ');
-                blanker.Blank(columnsText, node.Start - lineStart, node.End - lineStart);
+                if (lineEnd < 0 && _text.AsSpan(attributesEnd, node.Start - attributesEnd).IndexOf('\n') is >= 0 and var lineLength)
+                {
+                    lineEnd = attributesEnd + lineLength;
+                }
+
+                hasAttributes = true;
+                attributesEnd = node.End;
             }
             else if (node.Kind is not (SyntaxKind.PipeToken or SyntaxKind.TextToken or SyntaxKind.EscapedCharacterToken) || (node.Kind == SyntaxKind.TextToken && node.IsDelimiterRun))
             {
@@ -1187,10 +1193,12 @@ internal sealed class InlineParser
             }
         }
 
-        // Attributes can span lines: the row ends at the first line ending that is not in attributes
-        var (text, textOffset) = withoutAttributes is null ? (_text, 0) : (new string(withoutAttributes), lineStart);
-        var lineEnd = text.AsSpan(lineStart - textOffset, _end - lineStart).IndexOf('\n') is >= 0 and var length ? lineStart + length : _end;
-        if (!PipeTableScanner.IsDelimiterRowText(text, lineStart - textOffset, lineEnd - textOffset))
+        if (lineEnd < 0)
+        {
+            lineEnd = _text.AsSpan(attributesEnd, _end - attributesEnd).IndexOf('\n') is >= 0 and var length ? attributesEnd + length : _end;
+        }
+
+        if (!hasAttributes && !PipeTableScanner.IsDelimiterRowText(_text, lineStart, lineEnd))
         {
             return null;
         }
@@ -1205,11 +1213,28 @@ internal sealed class InlineParser
 
         var hasLineEnd = index < count;
         var columnsEnd = hasLineEnd ? delimiters[index].Start : lineEnd;
+        if (!hasAttributes)
+        {
+            return PipeTableScanner.ReadColumns(_text, lineStart, columnsEnd, pipes, hasLineEnd);
+        }
 
-        // The copies are made together: without attributes, the columns are read in the text
-        return columnsText is null
-            ? PipeTableScanner.ReadColumns(_text, lineStart, columnsEnd, pipes, hasLineEnd)
-            : PipeTableScanner.ReadColumns(new string(columnsText), 0, columnsEnd - lineStart, pipes.ConvertAll(pipe => pipe - lineStart), hasLineEnd);
+        // The text of the row must be the one of a delimiter row, and the columns are read after the attributes. The copies only
+        // have the row, which is at lineStart in the text: the text of a subject can be the whole source.
+        var withoutAttributes = _text.ToCharArray(lineStart, Math.Max(attributesEnd, Math.Max(lineEnd, columnsEnd)) - lineStart);
+        var columnsText = withoutAttributes.AsSpan().ToArray();
+        var blanker = new PipeTableScanner.AttributesBlanker();
+        for (var node = delimiters[lineBreakIndex].Next; node is not null && node.Kind is not (SyntaxKind.LineEndingToken or SyntaxKind.HardLineBreakToken); node = node.Next)
+        {
+            if (node.Kind == SyntaxKind.GenericAttributes)
+            {
+                withoutAttributes.AsSpan(node.Start - lineStart, node.End - node.Start).Fill(' ');
+                blanker.Blank(columnsText, node.Start - lineStart, node.End - lineStart);
+            }
+        }
+
+        return PipeTableScanner.IsDelimiterRowText(new string(withoutAttributes), 0, lineEnd - lineStart)
+            ? PipeTableScanner.ReadColumns(new string(columnsText), 0, columnsEnd - lineStart, pipes.ConvertAll(pipe => pipe - lineStart), hasLineEnd)
+            : null;
     }
 
     private void Begin(Subject subject, int start, int end, bool trimEnd)
@@ -3042,8 +3067,20 @@ internal sealed class InlineParser
     {
         if (_attributesOutcomes is null)
         {
-            _attributesOutcomesStart = _pos;
-            _attributesOutcomes = AttributesScanner.ComputeOutcomes(_text, _pos, _end);
+            if (_scanningPipeTable && _pipeTableAttributesOutcomes is { } known && ReferenceEquals(known.Text, _text) && known.End == _end && known.Start <= _pos)
+            {
+                _attributesOutcomesStart = known.Start;
+                _attributesOutcomes = known.Outcomes;
+            }
+            else
+            {
+                _attributesOutcomesStart = _pos;
+                _attributesOutcomes = AttributesScanner.ComputeOutcomes(_text, _pos, _end);
+                if (_scanningPipeTable)
+                {
+                    _pipeTableAttributesOutcomes = (_text, _pos, _end, _attributesOutcomes);
+                }
+            }
         }
 
         if (!AttributesScanner.IsValid(_attributesOutcomes, _attributesOutcomesStart, _pos) || AttributesScanner.TryParse(_text, _pos, _end, out _, _textStart) is not (>= 0 and var end))

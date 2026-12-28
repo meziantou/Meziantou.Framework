@@ -475,6 +475,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         }
 
         var derivedTypeMappings = ValidateDerivedTypeMappings(model, diagnostics);
+        model.SourceGenerationOptions.DerivedTypeMappings = derivedTypeMappings;
         var resolvedTypes = ExpandSerializableTypes(
             knownTypes,
             model.SerializableTypes.Select(static item => item.TypeSymbol).ToImmutableArray(),
@@ -519,7 +520,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
                 continue;
             }
 
-            if (TryGetCSharpUnionCases(knownTypes, named, out _))
+            if (TryGetCSharpUnionCases(knownTypes, named, out _) || TryGetFSharpOptionValueType(named, out _))
             {
                 continue;
             }
@@ -893,6 +894,10 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
             {
                 reason = GetUnsupportedElementTypeReason(elementType, indexByType, model, compilation);
             }
+            else if (reason is null && TryGetFSharpOptionValueType(type, out var optionValueType))
+            {
+                reason = GetUnsupportedElementTypeReason(optionValueType, indexByType, model, compilation);
+            }
             else if (reason is null && TryGetKeyValuePairTypes(model.KnownTypes, type, out keyType, out valueType))
             {
                 reason = GetUnsupportedElementTypeReason(keyType, indexByType, model, compilation) ?? GetUnsupportedElementTypeReason(valueType, indexByType, model, compilation);
@@ -990,6 +995,21 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         if ((IsNonGenericEnumerableInterface(named) || named.AllInterfaces.Any(IsNonGenericEnumerableInterface)) && IsDeclaredInSystemNamespace(named))
         {
             return "this collection type is not supported. Use a supported collection such as List<T>, Dictionary<TKey, TValue>, or an array.";
+        }
+
+        if (IsFSharpUnion(named))
+        {
+            return "a discriminated union of F# is only supported by the reflection-based serializer. Register a converter.";
+        }
+
+        if (TryGetFSharpOptionValueType(named, out var optionValueType) && CanOptionValueBeNull(optionValueType))
+        {
+            return "an option whose value can be null cannot be told apart from 'None'. Use a custom converter.";
+        }
+
+        if (IsEnumerableWithLostContent(knownTypes, named))
+        {
+            return "it is enumerable, but it is not a supported collection and none of its members can be read back, so its elements would be lost. Implement a single IEnumerable<T>, use a supported collection, or register a converter.";
         }
 
         return null;
@@ -1599,6 +1619,16 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
             yield break;
         }
 
+        if (TryGetFSharpOptionValueType(type, out var optionValueType))
+        {
+            if (ShouldGenerateTransitiveType(knownTypes, GetNullableUnderlyingType(optionValueType), contextMappings, sourceGenerationOptions, compilation))
+            {
+                yield return GetNullableUnderlyingType(optionValueType);
+            }
+
+            yield break;
+        }
+
         if (TryGetKeyValuePairTypes(knownTypes, type, out var pairKeyType, out var pairValueType))
         {
             if (ShouldGenerateTransitiveType(knownTypes, GetNullableUnderlyingType(pairKeyType), contextMappings, sourceGenerationOptions, compilation))
@@ -1683,7 +1713,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
             yield break;
         }
 
-        if (TryGetSequenceElementType(knownTypes, memberType, out var sequenceElementType, out _))
+        if (TryGetSequenceElementType(knownTypes, memberType, out var sequenceElementType, out var sequenceKind) && sequenceKind is not SequenceKind.ReadOnlyCollection)
         {
             if (ShouldGenerateTransitiveType(knownTypes, GetNullableUnderlyingType(sequenceElementType), contextMappings, sourceGenerationOptions, compilation))
             {
@@ -1693,7 +1723,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
             yield break;
         }
 
-        if (TryGetDictionaryTypes(knownTypes, memberType, out var dictionaryKeyType, out var dictionaryValueType, out _))
+        if (TryGetDictionaryTypes(knownTypes, memberType, out var dictionaryKeyType, out var dictionaryValueType, out var dictionaryKind) && dictionaryKind is not DictionaryKind.ReadOnlyDictionary)
         {
             if (IsSupportedDictionaryKeyType(knownTypes, dictionaryKeyType) &&
                 ShouldGenerateTransitiveType(knownTypes, GetNullableUnderlyingType(dictionaryValueType), contextMappings, sourceGenerationOptions, compilation))
@@ -1901,6 +1931,12 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
             return true;
         }
 
+        if (TryGetReadOnlyCollectionElementType(knownTypes, type, out elementType, out _))
+        {
+            kind = SequenceKind.ReadOnlyCollection;
+            return true;
+        }
+
         elementType = null!;
         kind = default;
         return false;
@@ -2025,6 +2061,12 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
             return true;
         }
 
+        if (TryGetReadOnlyDictionaryTypes(knownTypes, type, out keyType, out valueType, out _))
+        {
+            kind = DictionaryKind.ReadOnlyDictionary;
+            return true;
+        }
+
         keyType = null!;
         valueType = null!;
         kind = default;
@@ -2107,6 +2149,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         {
             DictionaryKind.MutableDictionary => "((" + dictionaryType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) + ")dictionary)",
             DictionaryKind.FrozenDictionary => "global::System.Collections.Frozen.FrozenDictionary.ToFrozenDictionary(dictionary, dictionary.Comparer)",
+            DictionaryKind.ReadOnlyDictionary => GetReadOnlyDictionaryCreationExpression(knownTypes, dictionaryType),
             _ => "dictionary",
         };
     }
@@ -3802,6 +3845,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         if (TryGetArrayElementType(type, out _) ||
             TryGetSequenceElementType(knownTypes, type, out _, out _) ||
             TryGetDictionaryTypes(knownTypes, type, out _, out _, out _) ||
+            TryGetFSharpOptionValueType(type, out _) ||
             TryGetKeyValuePairTypes(knownTypes, type, out _, out _))
         {
             return ImmutableArray<ISymbol>.Empty;

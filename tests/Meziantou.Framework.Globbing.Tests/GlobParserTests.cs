@@ -448,6 +448,46 @@ public class GlobParserTests
         }
     }
 
+    // Each wildcard and each literal moved the parts after it: 1,000,000 characters took more than 30 seconds of CPU time
+    [Fact]
+    public void ManyWildcardsInASegment_AreParsedInLinearTime()
+    {
+        var pattern = string.Concat(Enumerable.Repeat("*a", 500_000));
+        var stopwatch = ThreadCpuStopwatch.StartNew();
+        Assert.True(Glob.TryParse(pattern, GlobDialect.Standard, GlobOptions.None, out _));
+        var elapsed = stopwatch.Elapsed;
+        Assert.True(elapsed < TimeSpan.FromSeconds(10), $"Parsing {pattern.Length} characters took {elapsed} of CPU time");
+    }
+
+    // The literal was copied for each character set that it ends with: 100,000 characters allocated 1 to 2 GB
+    [Theory]
+    [InlineData("[a][b]")]
+    [InlineData("a[b]")]
+    public void ManyCharacterSetsInASegment_AreParsedInLinearMemory(string text)
+    {
+        var pattern = string.Concat(Enumerable.Repeat(text, 100_000 / text.Length));
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        var glob = Glob.Parse(pattern, GlobDialect.Standard);
+        allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+        Assert.True(allocated < 200_000_000, $"Parsing {pattern.Length} characters allocates {allocated} bytes");
+        Assert.True(glob.IsMatch(string.Concat(Enumerable.Repeat("ab", 100_000 / text.Length))));
+        Assert.False(glob.IsMatch(string.Concat(Enumerable.Repeat("ab", (100_000 / text.Length) - 1))));
+    }
+
+    [Theory]
+    [InlineData("a[b]c[d]*[e]f", "abcdxef", true)]
+    [InlineData("a[b]c[d]*[e]f", "abcdxe", false)]
+    [InlineData("*a[b]*c[d]*", "xabxcdx", true)]
+    [InlineData("*a[b]*c[d]*", "xabxdcx", false)]
+    [InlineData("[a]?[b][c]", "axbc", true)]
+    [InlineData("[a]?[b][c]", "axcb", false)]
+    [InlineData("?[a][b]*[c]*[d][e]", "xabcde", true)]
+    [InlineData("?[a][b]*[c]*[d][e]", "xabde", false)]
+    public void LiteralsAndCharacterSetsAroundWildcards(string pattern, string path, bool expected)
+    {
+        Assert.Equal(expected, Glob.Parse(pattern, GlobDialect.Standard).IsMatch(path));
+    }
+
     [Theory]
     [InlineData("[[a]", "[a", false)]
     [InlineData("[[a]", "[", true)]

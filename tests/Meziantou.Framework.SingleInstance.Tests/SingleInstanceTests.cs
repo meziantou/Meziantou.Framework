@@ -362,6 +362,23 @@ public sealed class SingleInstanceTests
     }
 
     [Fact]
+    public async Task TestSingleInstance_NotifyFirstInstanceReturnsFalseWhenThereAreTooManyArguments()
+    {
+        using var singleInstance = new SingleInstance(Guid.NewGuid()) { ClientConnectionTimeout = TimeSpan.FromSeconds(30) };
+        var received = new TaskCompletionSource<SingleInstanceEventArgs>(TaskCreationOptions.RunContinuationsAsynchronously);
+        singleInstance.NewInstance += (sender, e) => received.TrySetResult(e);
+        Assert.True(singleInstance.StartApplication());
+
+        var args = Enumerable.Repeat("a", 65_537).ToArray();
+        Assert.False(singleInstance.NotifyFirstInstance(args));
+
+        // The maximum is received
+        Assert.True(singleInstance.NotifyFirstInstance(args[1..]));
+        var eventArgs = await received.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.Equal(args[1..], eventArgs.Arguments);
+    }
+
+    [Fact]
     public async Task TestSingleInstance_StartApplicationFailsWhenTheServerCannotBeCreated()
     {
         var applicationId = Guid.NewGuid();

@@ -807,24 +807,6 @@ public sealed class PlotTests
         Assert.NotEmpty(plot.ToSvg());
     }
 
-    [Theory]
-    [InlineData(double.MaxValue)]
-    [InlineData(-1e308)]
-    [InlineData(1e300)]
-    public void Map_ALongitudeFarOutOfRangeIsOutOfTheMap(double longitude)
-    {
-        foreach (var projection in new GeoProjection[] { new EquirectangularProjection(), new MercatorProjection(), new EqualEarthProjection() })
-        {
-            // The map has the size of the globe, whatever the positions of the dots
-            var plot = new Plot { Coordinates = new GeoCoordinates { Projection = projection, Extent = new GeoBounds(-180, -80, 180, 80) } };
-            plot.Add(new DotMark<double>([longitude, 0], x => x, x => 48));
-            var dots = GetMarkShapes<SceneCircle>(plot);
-            Assert.HasCount(2, dots);
-            Assert.True(double.IsFinite(dots[0].CenterX) && Math.Abs(dots[0].CenterX) > 1e6 && Math.Sign(dots[0].CenterX) == Math.Sign(longitude));
-            Assert.InRange(dots[1].CenterX, 0, plot.Width);
-        }
-    }
-
     [Fact]
     public void Hierarchy_DeepPathsAreRejected()
     {

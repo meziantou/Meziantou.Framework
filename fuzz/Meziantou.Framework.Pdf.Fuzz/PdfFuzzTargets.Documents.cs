@@ -7,6 +7,7 @@ using Meziantou.Framework.Pdf.Objects;
 using Meziantou.Framework.Pdf.Rendering;
 using Meziantou.Framework.Pdf.Rendering.Functions;
 using Meziantou.Framework.Pdf.Signing;
+using Meziantou.Framework.Pdf.Writing;
 
 namespace Meziantou.Framework.Pdf.Fuzz;
 
@@ -605,6 +606,18 @@ public static partial class PdfFuzzTargets
             }
 
             FuzzAssert.Equal(isOrdered, created, "The stops of a gradient are not checked");
+
+            // Stops closer than the decimals of the file, as the ones of the hard stops of a gradient
+            (double Position, PdfColor Color)[] stops = [(0, PdfColor.Black), .. numbers.Select(number => Math.Min(1, ((number & 12) / 12d) + ((number & 3) * 1e-7))).Order().Select(position => (position, PdfColor.White)), (1, PdfColor.Black)];
+            var shading = (PdfDictionary)PdfShading.Axial(PdfDeviceColorSpace.Gray, 0, 0, 1, 0, PdfFunction.Gradient(stops)).GetReference(document).Resolve();
+            var previous = 0d;
+            foreach (var bound in shading.Get<PdfDictionary>(PdfName.Create("Function"))!.Get<PdfArray>(PdfName.Create("Bounds"))!.Append(PdfInteger.Get(1)))
+            {
+                var written = double.Parse(PdfNumberFormatter.Format(((PdfNumber)bound).DoubleValue), CultureInfo.InvariantCulture);
+                FuzzAssert.True(written > previous, "The bounds of a function do not increase in the file");
+                previous = written;
+            }
+
             try
             {
                 _ = PdfShading.LatticeMesh(PdfDeviceColorSpace.Gray, numbers[0], []);
@@ -689,6 +702,7 @@ public static partial class PdfFuzzTargets
         yield return ("smallest", [254, 1]);
         yield return ("small-dashes", [30, 30]);
         yield return ("odd", [1, 30, 48]);
+        yield return ("hard-stops", [0, 4, 4, 5, 6, 8, 12, 12, 13]);
     }
 
     /// <summary>

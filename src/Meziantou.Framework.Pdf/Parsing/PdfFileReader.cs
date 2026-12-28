@@ -475,6 +475,38 @@ internal sealed class PdfFileReader : IPdfObjectLoader
         return section;
     }
 
+    /// <summary>
+    /// Gets the end of the first token at an offset from the start of the file, when what is there reads as an object of a
+    /// number, or as a cross-reference section when <paramref name="objectNumber"/> is <see langword="null"/>. An offset is
+    /// read from the start of the file first: an update whose offsets count from the header must not have such an offset.
+    /// </summary>
+    public long? GetEndOfTokenMistakenFor(int? objectNumber, long offset)
+    {
+        if (offset < 0 || offset >= _input.Length)
+            return null;
+
+        try
+        {
+            return Parse<long?>(offset, _input.Length, parser =>
+            {
+                var lexer = parser.Lexer;
+                var first = lexer.Next();
+                var end = (parser.Window?.Offset ?? 0) + first.End;
+                if (objectNumber is null && lexer.IsKeyword(first, "xref"u8))
+                    return end;
+
+                if (first.Kind != PdfTokenKind.Integer || (objectNumber is { } number && first.IntegerValue != number))
+                    return null;
+
+                return lexer.Next().Kind == PdfTokenKind.Integer && lexer.IsKeyword(lexer.Next(), "obj"u8) ? end : null;
+            });
+        }
+        catch (InvalidPdfContentException)
+        {
+            return null;
+        }
+    }
+
     private XrefSection? TryReadSection(long offset)
     {
         if (offset < 0 || offset >= _input.Length)

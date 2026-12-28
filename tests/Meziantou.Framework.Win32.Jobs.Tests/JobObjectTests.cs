@@ -678,4 +678,15 @@ public class JobObjectTests
         job.AssignProcess(process);
         Assert.True(job.IsAssignedToProcess(process));
     }
+
+    [Theory]
+    [InlineData("\0")]
+    [InlineData("name\0suffix")]
+    public void Name_NullCharacter_IsRefused(string name)
+    {
+        Assert.Equal("name", Assert.Throws<ArgumentException>(() => new JobObject(name)).ParamName);
+        Assert.Equal("name", Assert.Throws<ArgumentException>(() => new JobObject(name, inheritHandle: true)).ParamName);
+        Assert.Equal("name", Assert.Throws<ArgumentException>(() => JobObject.Open(JobObjectAccessRights.Query, inherited: false, name)).ParamName);
+        Assert.Equal("name", Assert.Throws<ArgumentException>(() => JobObject.TryOpen(JobObjectAccessRights.Query, inherited: false, name, out _)).ParamName);
+    }
 }

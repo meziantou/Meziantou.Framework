@@ -3,6 +3,7 @@ using Meziantou.Framework.WebPlatform.Animations;
 using Meziantou.Framework.WebPlatform.Css.Cascade;
 using Meziantou.Framework.WebPlatform.Css.Om;
 using Meziantou.Framework.WebPlatform.Dom;
+using Meziantou.Framework.WebPlatform.Scripting;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Meziantou.Framework.WebPlatform.Tests.Css;
@@ -1835,5 +1836,191 @@ public sealed class StyleInvalidationTests : IDisposable
         Assert.Equal("rgb(150, 150, 150)", Get(document, "#div", "--c"));
         ((HtmlElement)Find(document, "#outer")).Style.SetProperty("color", "rgb(50, 50, 50)");
         Assert.Equal("rgb(125, 125, 125)", Get(document, "#div", "--c"));
+    }
+
+    [Fact]
+    public void QueryContainers_AContainerThatIsNoLongerRendered_HasNoSize()
+    {
+        var document = Parse("<style>.c { container-type: inline-size } b { color: red } @container (width > 50px) { b { color: green } }</style><div id=d><div id=c class=c><b id=b></b></div></div><input id=i>");
+        var style = document.DefaultView!.GetComputedStyle(document.GetElementById("b")!);
+        var container = document.GetElementById("c")!;
+        Assert.Equal("rgb(0, 128, 0)", style.GetPropertyValue("color"));
+
+        // (the children of an input element are not rendered)
+        document.GetElementById("i")!.AppendChild(container);
+        Assert.Equal("rgb(255, 0, 0)", style.GetPropertyValue("color"));
+        document.GetElementById("d")!.AppendChild(container);
+        Assert.Equal("rgb(0, 128, 0)", style.GetPropertyValue("color"));
+    }
+
+    [Fact]
+    public void QueryContainers_TheStylesOfOtherContainersAreNotRead()
+    {
+        // The size of each container is known one after the other: the styles of its descendants are computed again, and only them
+        const int Count = 1000;
+        var document = Parse("<style>p { container-type: inline-size } @container (width > 1px) { i { color: green } }</style>" + string.Concat(Enumerable.Repeat("<p><i>a</i></p>", Count)));
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        _ = document.Body!.GetBoundingClientRect();
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocated, 0, 100_000_000);
+        Assert.Equal(Green, Get(document, "p:last-child i", "color"));
+    }
+
+    [Theory]
+    [InlineData("li:has(+ .x) { color: green }")]
+    [InlineData("li:has(~ .x) { color: green }")]
+    [InlineData("li:has(~ .x) i { color: green }")]
+    [InlineData("li + .x { color: green }")]
+    [InlineData("li ~ .x i { color: green }")]
+    [InlineData("ul:has(li + .x) + p { color: green }")]
+    [InlineData("li:nth-last-child(2) { color: green }")]
+    public void ChangesOfSiblings_AddEachSiblingOnce(string rule)
+    {
+        const int Count = 500;
+        var document = Parse($"<style>{rule}</style><ul>" + string.Concat(Enumerable.Repeat("<li><i>a</i></li>", Count)) + "</ul><p></p>");
+        var engine = document.GetStyleEngine();
+        _ = ComputeAll(document);
+        var previous = StyleEngine.VerifyInvalidations;
+        StyleEngine.VerifyInvalidations = true;
+        try
+        {
+            // An inserted element, then a change of all the elements
+            var list = Find(document, "ul");
+            var element = document.CreateElement("li");
+            element.ClassName = "x";
+            list.InsertBefore(element, list.Children[Count / 2]);
+            var count = engine.InvalidationScopeElementCount;
+            _ = ComputeAll(document);
+            Assert.InRange(engine.InvalidationScopeElementCount - count, 0, 8 * Count);
+
+            foreach (var child in list.Children)
+            {
+                child.ClassList.Toggle("x");
+            }
+
+            count = engine.InvalidationScopeElementCount;
+            _ = ComputeAll(document);
+            Assert.InRange(engine.InvalidationScopeElementCount - count, 0, 8 * Count);
+        }
+        finally
+        {
+            StyleEngine.VerifyInvalidations = previous;
+        }
+    }
+
+    [Fact]
+    public void PseudoElementRules_OfTheShadowTrees_AreTheOnesOfTheConnectedTrees()
+    {
+        var document = Parse("<div id=a></div><div id=b></div><p id=c>text</p>");
+        _ = ComputeAll(document);
+        var first = Find(document, "#a").AttachShadow(new ShadowRootInit { Mode = ShadowRootMode.Open });
+        var second = Find(document, "#b").AttachShadow(new ShadowRootInit { Mode = ShadowRootMode.Open });
+        first.InnerHtml = "<style>i::before { content: 'a'; color: green }</style><i>x</i>";
+        second.InnerHtml = "<i>x</i>";
+        Assert.Equal("\"a\"", GetBefore(first));
+        Assert.Equal("none", GetBefore(second));
+
+        // The rules move from one tree to the other, then the trees are removed and inserted again
+        second.InsertBefore(first.FirstChild!, second.FirstChild);
+        Assert.Equal("none", GetBefore(first));
+        Assert.Equal("\"a\"", GetBefore(second));
+        var host = Find(document, "#b");
+        host.Remove();
+        Assert.Equal("none", GetBefore(first));
+        document.Body!.Append(host);
+        Assert.Equal("\"a\"", GetBefore(second));
+
+        static string GetBefore(ShadowRoot root)
+        {
+            var element = root.QuerySelector("i")!;
+            return root.NodeDocument.DefaultView!.GetComputedStyle(element, "::before").GetPropertyValue("content");
+        }
+    }
+
+    [Fact]
+    public void ScopedRules_DoNotAllocateForTheElementsOutOfTheirScope()
+    {
+        const int Count = 400;
+        var document = Parse("<style>" + string.Concat(Enumerable.Range(0, Count).Select(static i => $"@scope (.a{i.ToString(CultureInfo.InvariantCulture)}) {{ p {{ color: green }} }}")) + "</style>" + string.Concat(Enumerable.Repeat("<p>a</p>", Count)) + "<div class=a7><p id=p>a</p></div>");
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        _ = ComputeAll(document);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocated, 0, 15_000_000);
+        Assert.Equal(Green, Get(document, "#p", "color"));
+    }
+
+    [Theory]
+    [InlineData("<style>.on p { color: green }</style>")]
+    [InlineData("<style>.on > div:has(+ div) p, .on > :last-child p { color: green }</style>")]
+    [InlineData("<style>p { color: red } .on p { color: green } .on p::before { content: 'a' }</style>")]
+    public void InterruptedUpdate_TheNextOneComputesTheSameStyles(string style)
+    {
+        var document = Parse(style + string.Concat(Enumerable.Repeat("<div><p>a</p></div>", 30)));
+        var engine = document.GetStyleEngine();
+        foreach (var on in new[] { false, true, false, true })
+        {
+            document.Body!.ClassName = on ? "on" : "off";
+            engine.StylesBeforeInterruptCheck = 0;
+            Assert.True(Interrupt(() => ComputeAll(document)));
+
+            // (the styles computed by an interrupted update are kept: the last updates may end)
+            for (var count = 1; count < 60; count += 7)
+            {
+                engine.StylesBeforeInterruptCheck = count;
+                _ = Interrupt(() => ComputeAll(document));
+            }
+
+            engine.StylesBeforeInterruptCheck = 0;
+            Assert.Equal(on ? 30 : 0, ComputeAll(document).Count(static entry => entry.Key is HtmlParagraphElement && entry.Value.GetComputedValue("color") == Green));
+        }
+    }
+
+    [Fact]
+    public void InterruptedUpdate_TheAnimationsStartAtTheNextOne()
+    {
+        var document = Parse("<style>@keyframes k { to { opacity: 0 } } .on p { animation: k 1s linear both }</style>" + string.Concat(Enumerable.Repeat("<p>a</p>", 40)));
+        document.FlushAnimationStyles();
+        document.Body!.ClassName = "on";
+        document.GetStyleEngine().StylesBeforeInterruptCheck = 20;
+        Assert.True(Interrupt(document.FlushAnimationStyles));
+        document.FlushAnimationStyles();
+        Assert.Equal(40, document.GetAnimations().Count);
+    }
+
+    /// <summary>Runs an operation of the host that is canceled: it stops at its first check. Returns false when it ends before.</summary>
+    private static bool Interrupt(Action action)
+    {
+        using var source = new CancellationTokenSource();
+        using (RunningScript.EnterHostOperation(source.Token))
+        {
+            source.Cancel();
+            try
+            {
+                action();
+                return false;
+            }
+            catch (OperationCanceledException)
+            {
+                return true;
+            }
+        }
+    }
+
+    [Fact]
+    public void TextOfALabel_OnlyRestylesTheLabel()
+    {
+        var document = Parse("<style>label:empty + p { color: green } input:hover { color: red }</style><label id=a>text</label><p id=b></p><label id=c><input id=d></label><p id=e></p>");
+        var engine = document.GetStyleEngine();
+        var before = ComputeAll(document);
+        var count = engine.FullInvalidationCount;
+        ((Text)Find(document, "#a").FirstChild!).Data = "changed";
+        Find(document, "#c").Append(document.CreateTextNode("text"));
+        Assert.Empty(Restyled(document, before));
+        Find(document, "#a").TextContent = "";
+        Assert.Equal(Green, Get(document, "#b", "color"));
+        Assert.Equal(count, engine.FullInvalidationCount);
+
+        // (the labeled control changes)
+        Find(document, "#a").Append(Find(document, "#d"));
+        _ = ComputeAll(document);
+        Assert.Equal(count + 1, engine.FullInvalidationCount);
     }
 }

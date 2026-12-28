@@ -418,6 +418,23 @@ public sealed class PdfFlowDocumentTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheBracketsOfALineOfMixedDirectionsAreNotReadAsTheirMirror(bool embedded)
+    {
+        // The line has more Hebrew letters than Latin ones: a reader takes its paragraph for a right-to-left one
+        var hebrew = PdfFont.Load(TestHarness.RepositoryPaths.Fonts / "noto-sans-hebrew" / "NotoSansHebrew-Regular.ttf");
+        var latin = embedded ? PdfFont.Load(TestHarness.RepositoryPaths.Fonts / "noto-sans" / "NotoSans-Regular.subset.ttf") : PdfFont.GetStandardFont(PdfStandardFont.Helvetica);
+        var options = new PdfFlowOptions { Font = latin, FallbackFonts = [hebrew], PageSize = new PdfSize(300, 200), MarginLeft = 20, MarginRight = 20, Tagged = false };
+
+        var page = PdfDocument.Open(new PdfFlowDocument(options).Paragraph("a) \u05E9\u05DC\u05D5\u05DD").Build().ToByteArray()).Pages[0];
+
+        var text = page.ExtractText();
+        Assert.Contains("a)", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("(", text, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData(PdfTextAlignment.Left)]
     [InlineData(PdfTextAlignment.Center)]
     [InlineData(PdfTextAlignment.Right)]

@@ -281,6 +281,53 @@ public static class YamlFuzzTargets
         }
     }
 
+    /// <summary>
+    /// The bytes of the input are read as they are, so they can be invalid UTF-8. The validation of whole runs of text reads
+    /// the same tokens, and reports the same errors at the same positions, as the validation of the characters one by one.
+    /// An input that is read is valid UTF-8.
+    /// </summary>
+    [FuzzTarget("yaml-utf8-reader-bytes")]
+    [FuzzSeedSource(nameof(GetUtf8ReaderBytesSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    [FuzzDictionary(nameof(InvalidSequences))]
+    [FuzzDictionary(nameof(NonAsciiTextTokens))]
+    internal static void Utf8ReaderBytes(ReadOnlySpan<byte> data)
+    {
+        var utf8 = data.ToArray();
+        foreach (var chunkSize in (int[])[0, 1 + (data.Length % 13)])
+        {
+            var tokens = ReadUtf8ReaderTokens(utf8, chunkSize, generalPathOnly: false);
+            FuzzAssert.Equal(ReadUtf8ReaderTokens(utf8, chunkSize, generalPathOnly: true), tokens, $"The fast paths and the general path read different tokens (parts of {chunkSize} bytes)");
+            FuzzAssert.True(tokens.Contains("error: ", StringComparison.Ordinal) || System.Text.Unicode.Utf8.IsValid(utf8), "An input that is not valid UTF-8 is read");
+        }
+    }
+
+    // Invalid UTF-8, and the characters that are not printable
+    private static readonly byte[][] InvalidSequences =
+    [
+        [0x80], [0xC0, 0x80], [0xC3], [0xE2, 0x82], [0xED, 0xA0, 0x80], [0xF0, 0x9F, 0x98], [0xF4, 0x90, 0x80, 0x80], [0xFF], [0x01], [0x7F],
+        [0xC2, 0x80], [0xC2, 0x85], [0xC2, 0x9F], [0xEF, 0xBB, 0xBF], [0xEF, 0xBF, 0xBE], [0xEF, 0xBF, 0xBF],
+    ];
+
+    private static readonly string[] NonAsciiTextTokens = ["\u65E5\u672C\u8A9E\u65E5\u672C\u8A9E", "\u00E9\u00E8\u00E0\u00E7\u00F9"];
+
+    private static IEnumerable<(string Name, byte[] Data)> GetUtf8ReaderBytesSeeds()
+    {
+        foreach (var seed in GetSeeds())
+        {
+            yield return seed;
+        }
+
+        var text = Encoding.UTF8.GetBytes(string.Concat(Enumerable.Repeat("\u65E5\u00E9 a", 8)));
+        foreach (var (id, prefix, suffix) in ((string, string, string)[])[("double-quoted", "a: \"", "\"\n"), ("single-quoted", "a: '", "'\n"), ("plain", "a: ", "\n"), ("flow", "[", "]\n"), ("block", "|\n  ", "\n"), ("comment", "# ", "\na\n"), ("anchor", "&", " a\n")])
+        {
+            for (var i = 0; i < InvalidSequences.Length; i++)
+            {
+                yield return (id + "-" + i.ToString(CultureInfo.InvariantCulture), [.. Encoding.UTF8.GetBytes(prefix), .. text, .. InvalidSequences[i], .. text, .. Encoding.UTF8.GetBytes(suffix)]);
+            }
+        }
+    }
+
     // The limits accept an input that reaches them, and reject one that exceeds them by one, whole or read by a few bytes
     private static void CheckInputLimits(byte[] utf8, int nodeCount)
     {

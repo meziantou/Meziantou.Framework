@@ -6,9 +6,15 @@ internal sealed class GeoSystem : CoordinateSystem
     // The largest step between two intermediate points of a curved meridian or parallel, in degrees, as in d3-geo
     private const double Precision = 2.5;
 
-    // The largest longitude and latitude that are projected: a position far out of range stays out of the map, instead of
-    // having infinite coordinates, or none, which a document cannot hold
-    private const double MaxPosition = 1e200;
+    // The size under which the projected positions are a single point, in radii of the Earth: the scale that fits a smaller
+    // region to the frame overflows
+    private const double MinSize = 1e-12;
+
+    /// <summary>
+    /// The largest longitude, in degrees, that has a position. The longitudes out of the range of the world are drawn where
+    /// the projection puts them, but the coordinates of the largest ones overflow, in the projection or once scaled.
+    /// </summary>
+    public const double MaxLongitude = 1e100;
 
     private readonly double _scale;
     private readonly double _translateX;
@@ -33,18 +39,18 @@ internal sealed class GeoSystem : CoordinateSystem
         var width = bounds.MaxX - bounds.MinX;
         var height = bounds.MaxY - bounds.MinY;
         double scale;
-        if (width > 0 && height > 0)
-        {
-            scale = Math.Min(frame.Width / width, frame.Height / height);
-        }
-        else if (width > 0 || height > 0)
-        {
-            scale = (width > 0 ? frame.Width : frame.Height) / Math.Max(width, height);
-        }
-        else
+        if (Math.Max(width, height) < MinSize)
         {
             // A single point: a region of 10 degrees around it
             scale = Math.Min(frame.Width, frame.Height) / (Math.PI / 18);
+        }
+        else if (width > 0 && height > 0)
+        {
+            scale = Math.Min(frame.Width / width, frame.Height / height);
+        }
+        else
+        {
+            scale = (width > 0 ? frame.Width : frame.Height) / Math.Max(width, height);
         }
 
         var translateX = frame.CenterX - (scale * (bounds.MinX + bounds.MaxX) / 2);
@@ -85,9 +91,6 @@ internal sealed class GeoSystem : CoordinateSystem
     /// <summary>Adds the positions of a meridian or a parallel segment, from its start to its end, with intermediate points where the projection curves it.</summary>
     public static void AddSegment(GeoProjection projection, List<GeoPosition> positions, double longitude1, double latitude1, double longitude2, double latitude2)
     {
-        // The difference of two of the largest numbers is infinite
-        longitude1 = Math.Clamp(longitude1, -MaxPosition, MaxPosition);
-        longitude2 = Math.Clamp(longitude2, -MaxPosition, MaxPosition);
         var straight = longitude1 == longitude2 ? projection.HasStraightMeridians : latitude1 == latitude2 && projection.HasStraightParallels;
 
         // Valid positions are at most a full turn apart: a segment between positions out of range gets as many points as a full turn
@@ -102,7 +105,7 @@ internal sealed class GeoSystem : CoordinateSystem
 
     public override (double X, double Y) Project(double x, double y)
     {
-        var (px, py) = Projection.Project(Math.Clamp(x, -MaxPosition, MaxPosition), Math.Clamp(y, -MaxPosition, MaxPosition));
+        var (px, py) = Projection.Project(x, y);
         return (_translateX + (_scale * px), _translateY - (_scale * py));
     }
 

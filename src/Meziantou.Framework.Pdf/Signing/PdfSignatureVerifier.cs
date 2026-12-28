@@ -33,7 +33,7 @@ public static class PdfSignatureVerifier
     public static IReadOnlyList<PdfSignatureInfo> Verify(byte[] file, PdfReadOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(file);
-        return VerifyCore(file, options, verificationOptions: null);
+        return VerifyCore(file, options, verificationOptions: null, CancellationToken.None);
     }
 
     /// <summary>
@@ -48,20 +48,40 @@ public static class PdfSignatureVerifier
     /// <exception cref="InvalidPdfContentException">The data is not a PDF document.</exception>
     /// <exception cref="PdfPasswordException">The document is encrypted, and the password of the options does not open it.</exception>
     public static IReadOnlyList<PdfSignatureInfo> Verify(byte[] file, PdfReadOptions? options, PdfSignatureVerificationOptions verificationOptions)
+        => Verify(file, options, verificationOptions, CancellationToken.None);
+
+    /// <summary>
+    /// Checks the signatures of a file, and whether their signers are trusted, as
+    /// <see cref="Verify(byte[], PdfReadOptions?, PdfSignatureVerificationOptions)"/> does, with a cancellation token.
+    /// </summary>
+    /// <param name="file">The file.</param>
+    /// <param name="options">The options to read the file with, such as the password of an encrypted file.</param>
+    /// <param name="verificationOptions">The trust anchors and the revocation checks.</param>
+    /// <param name="cancellationToken">
+    /// The token to monitor for cancellation requests. It is checked between the signatures and between the online checks:
+    /// an online check of the system cannot be interrupted, and ends within <see cref="PdfSignatureVerificationOptions.OnlineTimeout"/>.
+    /// </param>
+    /// <returns>The signatures, in the order of the fields of the interactive form, with <see cref="PdfSignatureInfo.IsTrusted"/>, <see cref="PdfSignatureInfo.ChainStatus"/> and <see cref="PdfSignatureInfo.RevocationStatus"/>.</returns>
+    /// <exception cref="InvalidPdfContentException">The data is not a PDF document.</exception>
+    /// <exception cref="PdfPasswordException">The document is encrypted, and the password of the options does not open it.</exception>
+    /// <exception cref="OperationCanceledException">The token is canceled.</exception>
+    public static IReadOnlyList<PdfSignatureInfo> Verify(byte[] file, PdfReadOptions? options, PdfSignatureVerificationOptions verificationOptions, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(file);
         ArgumentNullException.ThrowIfNull(verificationOptions);
-        return VerifyCore(file, options, verificationOptions);
+        return VerifyCore(file, options, verificationOptions, cancellationToken);
     }
 
-    private static List<PdfSignatureInfo> VerifyCore(byte[] file, PdfReadOptions? options, PdfSignatureVerificationOptions? verificationOptions)
+    private static List<PdfSignatureInfo> VerifyCore(byte[] file, PdfReadOptions? options, PdfSignatureVerificationOptions? verificationOptions, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var context = new VerificationContext(file, options, PdfDocument.Open(file, options));
         var result = new List<PdfSignatureInfo>();
         foreach (var field in PdfSignatureFields.GetFields(context.Document))
         {
             if (field.Type == "Sig" && field.Field.GetResolved(PdfSignatureFields.ValueName) is PdfDictionary signature)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 result.Add(Check(context, field, signature));
             }
         }
@@ -72,7 +92,8 @@ public static class PdfSignatureVerifier
             using var evaluator = new SignatureTrustEvaluator(verificationOptions, CreateValidationData(context.StoreData));
             foreach (var info in result)
             {
-                evaluator.Evaluate(info);
+                cancellationToken.ThrowIfCancellationRequested();
+                evaluator.Evaluate(info, cancellationToken);
             }
         }
 
@@ -656,8 +677,9 @@ public static class PdfSignatureVerifier
             signer.CheckSignature(verifySignatureOnly: true);
             return true;
         }
-        catch (CryptographicException)
+        catch (Exception ex) when (ex is CryptographicException or ArgumentException)
         {
+            // .NET reports some malformed public keys as an invalid argument on macOS
             return false;
         }
     }
@@ -736,7 +758,7 @@ public static class PdfSignatureVerifier
 
         try
         {
-            using (var rsa = certificate.GetRSAPublicKey())
+            using (var rsa = X509Signature.OpenRSAPublicKey(certificate))
             {
                 if (rsa is not null && rsa.KeySize < 2048)
                 {
@@ -744,7 +766,7 @@ public static class PdfSignatureVerifier
                 }
             }
 
-            using (var ecdsa = certificate.GetECDsaPublicKey())
+            using (var ecdsa = X509Signature.OpenECDsaPublicKey(certificate))
             {
                 if (ecdsa is not null && ecdsa.KeySize < 256)
                 {

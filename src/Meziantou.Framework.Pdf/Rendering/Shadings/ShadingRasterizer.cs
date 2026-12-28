@@ -160,7 +160,7 @@ internal static class ShadingRasterizer
             // A triangle costs the pixels of its bounds, which the next triangle pays for
             cache.Charge(4);
             var pixels = context.FillTriangle(triangle, painter);
-            cache.Charge(pixels / 64);
+            cache.Charge(pixels / (painter.ConvertsEachPixel ? 32 : 64));
         }
 
         context.Paint(painter);
@@ -459,6 +459,9 @@ internal static class ShadingRasterizer
 
         /// <summary>Gets whether the pixels are converted in batches (<see cref="Add"/>), or one at a time (<see cref="GetColor"/>).</summary>
         public bool IsBatched => _isBatched;
+
+        /// <summary>Gets whether the color of each pixel is converted alone, which takes longer.</summary>
+        public bool ConvertsEachPixel => !_isBatched && _lookup is null;
 
         /// <summary>Gets the components of the color of the next pixel, to set before <see cref="Add"/> or <see cref="GetColor"/>.</summary>
         public Span<double> GetNextValues() => _components.AsSpan(_count * _colorCount, _colorCount);

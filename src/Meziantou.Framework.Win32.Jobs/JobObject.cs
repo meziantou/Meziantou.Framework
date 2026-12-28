@@ -70,6 +70,7 @@ public sealed class JobObject : IDisposable
     /// Initializes a new instance of the <see cref="JobObject"/> class.
     /// </summary>
     /// <param name="name">The job object name. May be null.</param>
+    /// <exception cref="ArgumentException"><paramref name="name"/> contains a null character.</exception>
     public JobObject(string? name)
         : this(name, inheritHandle: false)
     {
@@ -84,8 +85,10 @@ public sealed class JobObject : IDisposable
     /// When <paramref name="name"/> matches a job object that already exists, this attaches to that job
     /// object instead of creating a new one. Inspect <see cref="CreatedNew"/> to tell the two apart.
     /// </remarks>
+    /// <exception cref="ArgumentException"><paramref name="name"/> contains a null character.</exception>
     public JobObject(string? name, bool inheritHandle)
     {
+        ThrowIfInvalidName(name);
         unsafe
         {
             var atts = new Windows.Win32.Security.SECURITY_ATTRIBUTES
@@ -112,9 +115,12 @@ public sealed class JobObject : IDisposable
     /// <param name="inherited">If this value is true, processes created by this process will inherit the handle. Otherwise, the processes do not inherit this handle.</param>
     /// <param name="name">The name of the job object to be opened.</param>
     /// <returns>A <see cref="JobObject"/> instance representing the opened job object.</returns>
+    /// <exception cref="ArgumentException"><paramref name="name"/> contains a null character.</exception>
     /// <exception cref="Win32Exception">The job object could not be opened.</exception>
     public static JobObject Open(JobObjectAccessRights desiredAccess, bool inherited, string name)
     {
+        ThrowIfInvalidName(name);
+
         var handle = Windows.Win32.PInvoke.OpenJobObject((uint)desiredAccess, inherited, name);
         if (handle.IsInvalid)
         {
@@ -132,9 +138,12 @@ public sealed class JobObject : IDisposable
     /// <param name="name">The name of the job object to be opened.</param>
     /// <param name="jobObject">When this method returns, contains the opened job object if the operation succeeded, or null if the job object was not found.</param>
     /// <returns><see langword="true"/> if the job object was successfully opened; otherwise, <see langword="false"/>.</returns>
+    /// <exception cref="ArgumentException"><paramref name="name"/> contains a null character.</exception>
     /// <exception cref="Win32Exception">An error occurred while attempting to open the job object (other than the job object not being found).</exception>
     public static bool TryOpen(JobObjectAccessRights desiredAccess, bool inherited, string name, [NotNullWhen(true)] out JobObject? jobObject)
     {
+        ThrowIfInvalidName(name);
+
         var handle = Windows.Win32.PInvoke.OpenJobObject((uint)desiredAccess, inherited, name);
         if (handle.IsInvalid)
         {
@@ -151,6 +160,13 @@ public sealed class JobObject : IDisposable
 
         jobObject = new JobObject(handle);
         return true;
+    }
+
+    // Windows reads the name up to its first null character, which can be the name of another job object
+    private static void ThrowIfInvalidName(string? name)
+    {
+        if (name is not null && name.Contains('\0', StringComparison.Ordinal))
+            throw new ArgumentException("The name contains a null character", nameof(name));
     }
 
     public void Dispose() => _jobHandle.Dispose();

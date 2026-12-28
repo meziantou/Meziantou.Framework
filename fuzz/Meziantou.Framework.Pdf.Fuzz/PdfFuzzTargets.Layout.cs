@@ -477,8 +477,7 @@ public static partial class PdfFuzzTargets
         }
 
         // The hyphens at the ends of the lines are not in the text, the zero width spaces are not shown, and a control character
-        // has no text in WinAnsiEncoding. The brackets of a right-to-left text are drawn mirrored: a bracket and its mirror are
-        // the same character. A format character that the font has no glyph for is not drawn
+        // has no text in WinAnsiEncoding. A format character that the font has no glyph for is not drawn
         private static void Count(Dictionary<char, int> characters, string text, int value)
         {
             for (var i = 0; i < text.Length; i++)
@@ -486,8 +485,7 @@ public static partial class PdfFuzzTargets
                 var c = text[i];
                 if (!char.IsWhiteSpace(c) && !char.IsControl(c) && char.GetUnicodeCategory(text, i) is not UnicodeCategory.Format && c is not '-')
                 {
-                    var key = UnicodeProperties.TryGetBidiMirroringGlyph(c, out var mirrored) && mirrored < c ? (char)mirrored : c;
-                    characters[key] = characters.GetValueOrDefault(key) + value;
+                    characters[c] = characters.GetValueOrDefault(c) + value;
                 }
             }
         }

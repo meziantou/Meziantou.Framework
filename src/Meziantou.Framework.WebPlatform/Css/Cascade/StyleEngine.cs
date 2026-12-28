@@ -44,6 +44,13 @@ internal sealed partial class StyleEngine
     private readonly Document _document;
     private readonly MediaEnvironment? _environmentOverride;
     private readonly Dictionary<Node, TreeStyles> _trees = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>The number of trees of <see cref="_trees"/> with a rule for a pseudo-element: the elements that the rules of the shadow trees may style do not read all the trees.</summary>
+    private readonly Dictionary<string, int> _treePseudoElements = new(StringComparer.Ordinal);
+
+    /// <summary>The number of trees of <see cref="_trees"/> with a rule that declares an animation or a transition property for a pseudo-element.</summary>
+    private readonly Dictionary<string, int> _treeAnimatedPseudoElements = new(StringComparer.Ordinal);
+
     private static readonly Dictionary<string, CascadedValue> EmptyCascadedValues = new(StringComparer.Ordinal);
 
     private Dictionary<(Element Element, string? PseudoElement), ComputedStyle> _styles = [];
@@ -667,25 +674,7 @@ internal sealed partial class StyleEngine
 
         // An element that the rules of a shadow tree may style (see MayHavePseudoElementRules): the candidate rules are not
         // checked, only whether a tree has a rule for the pseudo-element (the style of the element is computed: so are its trees)
-        foreach (var tree in _trees.Values)
-        {
-            var rules = tree.Rules;
-            if (rules.MayHaveRulesFor(pseudoElement) || HasRule(rules.HostRules, pseudoElement) || HasRule(rules.SlottedRules, pseudoElement) || HasRule(rules.PartRules, pseudoElement))
-                return true;
-        }
-
-        return false;
-
-        static bool HasRule(List<CascadeRule> rules, string pseudoElement)
-        {
-            foreach (var rule in rules)
-            {
-                if (string.Equals(rule.PseudoElement, pseudoElement, StringComparison.Ordinal))
-                    return true;
-            }
-
-            return false;
-        }
+        return _treePseudoElements.ContainsKey(pseudoElement);
     }
 
     /// <summary>
@@ -1275,7 +1264,45 @@ internal sealed partial class StyleEngine
         return GetTreeStyles(root).Rules.ReferencesExternalResources;
     }
 
+    /// <summary>The number of styles computed between two checks of the limits of the running script (see <see cref="CountStyleWork"/>).</summary>
+    private const int StylesPerInterruptCheck = 16;
+
+    /// <summary>The number of styles to compute before the next check (internal for the tests).</summary>
+    internal int StylesBeforeInterruptCheck { get; set; } = StylesPerInterruptCheck;
+
+    /// <summary>The number of computations of styles that run: a style may need others (e.g. the ones of the query containers).</summary>
+    private int _computeStyleDepth;
+
+    /// <summary>
+    /// Counts a style to compute or to check, and checks the limits of the running script and the token of the operation of the host
+    /// periodically (see <see cref="Scripting.RunningScript"/>): the styles of a document are computed by one operation, whatever its
+    /// number of elements and of rules. Only the start of a computation that is not nested in another one is interrupted: no
+    /// style is partially updated.
+    /// </summary>
+    private void CountStyleWork()
+    {
+        if (--StylesBeforeInterruptCheck < 0 && _computeStyleDepth == 0 && ComputingProperties.IsEmpty)
+        {
+            StylesBeforeInterruptCheck = StylesPerInterruptCheck;
+            Scripting.RunningScript.CheckInterrupt();
+        }
+    }
+
     private ComputedStyle ComputeStyle(Element element, string? pseudoElement)
+    {
+        CountStyleWork();
+        _computeStyleDepth++;
+        try
+        {
+            return ComputeStyleCore(element, pseudoElement);
+        }
+        finally
+        {
+            _computeStyleDepth--;
+        }
+    }
+
+    private ComputedStyle ComputeStyleCore(Element element, string? pseudoElement)
     {
         var parent = pseudoElement is not null ? GetPseudoElementParentStyle(element, pseudoElement) : GetInheritanceParent(element) is { } parentElement ? _styles.GetValueOrDefault((parentElement, null)) ?? GetStyle(parentElement) : null;
 
@@ -1836,8 +1863,25 @@ internal sealed partial class StyleEngine
         var targetElement = Selectors.HtmlElementStates.GetTargetElement(_document);
         var targetChanged = !ReferenceEquals(targetElement, _targetElement);
         _targetElement = targetElement;
-        if (!globalChange && invalidations is not null && TryInvalidateElements(invalidations, domChanged, targetChanged))
-            return;
+        if (!globalChange && invalidations is not null)
+        {
+            var completed = false;
+            try
+            {
+                var invalidated = TryInvalidateElements(invalidations, domChanged, targetChanged);
+                completed = true;
+                if (invalidated)
+                    return;
+            }
+            finally
+            {
+                // The update was interrupted (see CountStyleWork), and its changes are consumed: the next one invalidates all the styles
+                if (!completed)
+                {
+                    _styleVersion = -1;
+                }
+            }
+        }
 
         FullInvalidationCount++;
         AddFullBoxTreeChange();
@@ -2100,13 +2144,26 @@ internal sealed partial class StyleEngine
         AddBoxTreeChange(container);
         ResourceChanges.Add(container, subtree: true);
         FloatSiblings = null;
-        var subtree = new Dictionary<Element, bool>(ReferenceEqualityComparer.Instance) { [container] = true };
-        var keys = new List<(Element Element, string? PseudoElement)>();
-        foreach (var key in _styles.Keys)
+
+        // Only the subtree is read: the first layout of a document discards the styles of the contents of each of its containers
+        var elements = GetFlatTreeSubtree(container);
+        var keys = new List<(Element Element, string? PseudoElement)>(elements.Count);
+        foreach (var element in elements)
         {
-            if (ReferenceEquals(key.Element, container) ? key.PseudoElement is not null : IsInSubtree(subtree, key.Element))
+            if (!ReferenceEquals(element, container) && _styles.ContainsKey((element, null)))
             {
-                keys.Add(key);
+                keys.Add((element, null));
+            }
+
+            if (_pseudoElementStyleNames.TryGetValue(element, out var names))
+            {
+                foreach (var name in names)
+                {
+                    if (_styles.ContainsKey((element, name)))
+                    {
+                        keys.Add((element, name));
+                    }
+                }
             }
         }
 
@@ -2147,70 +2204,73 @@ internal sealed partial class StyleEngine
             }
         }
 
-        if (_queriedContainerSizes is { Count: > 0 } queried)
+        foreach (var element in elements)
         {
-            List<Element>? removed = null;
-            foreach (var element in queried.Keys)
+            _queriedContainerSizes?.Remove(element);
+            _queriedAnchoredFallbacks?.Remove(element);
+        }
+    }
+
+    /// <summary>
+    /// Returns an element and its descendants in the flat tree: the elements whose styles inherit from it (see
+    /// <see cref="GetInheritanceParent"/>), with the elements of the user agent shadow trees and the WebVTT node objects.
+    /// </summary>
+    private List<Element> GetFlatTreeSubtree(Element root)
+    {
+        var elements = new List<Element> { root };
+        for (var i = 0; i < elements.Count; i++)
+        {
+            var element = elements[i];
+            for (var child = element.AttachedShadowRoot?.FirstElementChild; child is not null; child = child.NextElementSibling)
             {
-                if (!ReferenceEquals(element, container) && IsInSubtree(subtree, element))
+                elements.Add(child);
+            }
+
+            if (element is HtmlSlotElement slot)
+            {
+                foreach (var node in slot.AssignedNodesList)
                 {
-                    (removed ??= []).Add(element);
+                    if (node is Element assigned)
+                    {
+                        elements.Add(assigned);
+                    }
                 }
             }
 
-            if (removed is not null)
+            for (var child = element.FirstElementChild; child is not null; child = child.NextElementSibling)
             {
-                foreach (var element in removed)
+                if (ReferenceEquals(GetInheritanceParent(child), element))
                 {
-                    queried.Remove(element);
+                    elements.Add(child);
                 }
             }
         }
 
-        _queriedContainerSizes?.Remove(container);
-        if (_queriedAnchoredFallbacks is { Count: > 0 } queriedFallbacks)
+        // (a media element does not reference the WebVTT objects that inherit from it)
+        if (_hasWebVttStyles)
         {
-            List<Element>? removed = null;
-            foreach (var element in queriedFallbacks.Keys)
+            var subtree = new HashSet<Element>(elements, ReferenceEqualityComparer.Instance);
+            foreach (var (element, _) in _styles.Keys)
             {
-                if (ReferenceEquals(element, container) || IsInSubtree(subtree, element))
-                {
-                    (removed ??= []).Add(element);
-                }
-            }
+                if (element is not WebVtt.WebVttElement)
+                    continue;
 
-            if (removed is not null)
-            {
-                foreach (var element in removed)
+                for (Element? ancestor = element; ancestor is not null; ancestor = GetInheritanceParent(ancestor))
                 {
-                    queriedFallbacks.Remove(element);
+                    if (subtree.Contains(ancestor))
+                    {
+                        if (subtree.Add(element))
+                        {
+                            elements.Add(element);
+                        }
+
+                        break;
+                    }
                 }
             }
         }
 
-        // Whether an element is a descendant of the container in the flat tree, memoized for its ancestors
-        static bool IsInSubtree(Dictionary<Element, bool> subtree, Element element)
-        {
-            List<Element>? chain = null;
-            var result = false;
-            for (Element? current = element; current is not null; current = GetInheritanceParent(current))
-            {
-                if (subtree.TryGetValue(current, out result))
-                    break;
-
-                (chain ??= []).Add(current);
-            }
-
-            if (chain is not null)
-            {
-                foreach (var item in chain)
-                {
-                    subtree[item] = result;
-                }
-            }
-
-            return result;
-        }
+        return elements;
     }
 
     /// <summary>
@@ -2495,6 +2555,7 @@ internal sealed partial class StyleEngine
 
         // (the styles are computed for one version, see GetStyle)
         _updatesSuspended++;
+        var completed = false;
         try
         {
             var pseudoElements = new List<string>(3);
@@ -2549,11 +2610,20 @@ internal sealed partial class StyleEngine
                     node = descend && node.FirstChild is { } firstChild ? firstChild : node.GetNextInTreeOrderSkippingChildren(_document);
                 }
             }
+
+            completed = true;
         }
         finally
         {
             _updatesSuspended--;
             ClearRecalculation();
+
+            // The computation was interrupted (see CountStyleWork): the next update of the animations computes the styles of all the elements
+            if (!completed)
+            {
+                _animationStylesComputed = false;
+                _animationFlushVersion = (-1, -1, -1, null);
+            }
         }
 
         // The ::backdrop pseudo-elements of the top layer (an element that is being closed is still in the top layer)
@@ -2609,13 +2679,7 @@ internal sealed partial class StyleEngine
         if (_document.AnimationsOrNull is not null)
             return true;
 
-        foreach (var tree in _trees.Values)
-        {
-            if (tree.Rules.DeclaresAnimationsFor(pseudoElement))
-                return true;
-        }
-
-        return false;
+        return _treeAnimatedPseudoElements.ContainsKey(pseudoElement);
     }
 
     /// <summary>
@@ -2628,13 +2692,7 @@ internal sealed partial class StyleEngine
         if (!_document.HasShadowRoots || (element.GetRoot() is Dom.Document && element.AttachedShadowRoot is null && element.Slottable?.AssignedSlot is null))
             return GetTreeStyles(_document).Rules.MayHaveAnimationRulesFor(element, pseudoElement);
 
-        foreach (var tree in _trees.Values)
-        {
-            if (tree.Rules.DeclaresAnimationsFor(pseudoElement))
-                return true;
-        }
-
-        return false;
+        return _treeAnimatedPseudoElements.ContainsKey(pseudoElement);
     }
 
     /// <summary>
@@ -2656,7 +2714,7 @@ internal sealed partial class StyleEngine
         {
             foreach (var root in removed)
             {
-                _trees.Remove(root);
+                SetTreeStyles(root, null);
             }
         }
     }
@@ -2935,6 +2993,36 @@ internal sealed partial class StyleEngine
         public required int Depth { get; init; }
     }
 
+    /// <summary>Replaces (or removes, when it is null) the rules of a tree, and counts the trees by pseudo-element of their rules.</summary>
+    private void SetTreeStyles(Node root, TreeStyles? styles)
+    {
+        if (_trees.Remove(root, out var previous))
+        {
+            Count(_treePseudoElements, previous.Rules.PseudoElements, -1);
+            Count(_treeAnimatedPseudoElements, previous.Rules.AnimatedPseudoElements, -1);
+        }
+
+        if (styles is not null)
+        {
+            _trees.Add(root, styles);
+            Count(_treePseudoElements, styles.Rules.PseudoElements, 1);
+            Count(_treeAnimatedPseudoElements, styles.Rules.AnimatedPseudoElements, 1);
+        }
+
+        static void Count(Dictionary<string, int> counts, IReadOnlyCollection<string> pseudoElements, int change)
+        {
+            foreach (var pseudoElement in pseudoElements)
+            {
+                ref var count = ref CollectionsMarshal.GetValueRefOrAddDefault(counts, pseudoElement, out _);
+                count += change;
+                if (count == 0)
+                {
+                    counts.Remove(pseudoElement);
+                }
+            }
+        }
+    }
+
     private TreeStyles GetTreeStyles(Node root)
     {
         // The style sheets of a tree are collected again only when the DOM changed: this method is called for each element
@@ -3001,7 +3089,7 @@ internal sealed partial class StyleEngine
             Depth = GetDepth(root),
         };
 
-        _trees[root] = styles;
+        SetTreeStyles(root, styles);
         if (root is not Dom.Document && styles.Rules.DeclaresAnimations)
         {
             _shadowTreesDeclareAnimations = true;
@@ -4337,7 +4425,7 @@ internal sealed partial class StyleEngine
     {
         // The scoping roots of the nested @scope rules are memoized during the matching of a rule: without memoization, the
         // number of selector matches is exponential in the nesting depth
-        var ownsCache = s_scopeStartCache is null;
+        var ownsCache = scope.Parent is not null && s_scopeStartCache is null;
         if (ownsCache)
         {
             s_scopeStartCache = [];
@@ -4345,7 +4433,7 @@ internal sealed partial class StyleEngine
 
         try
         {
-            foreach (var (root, proximity) in GetScopingRoots(scope, element, context))
+            foreach (var (root, proximity) in new ScopingRoots(scope, element, context))
             {
                 if (rule.ScopeRelative && ReferenceEquals(root, element))
                     continue;
@@ -4369,29 +4457,40 @@ internal sealed partial class StyleEngine
     [ThreadStatic]
     private static Dictionary<(CascadeScope Scope, Element Candidate, SelectorContext Context), bool>? s_scopeStartCache;
 
-    /// <summary>Returns the scoping roots of the scope that contain the element in their scope, the closest first.</summary>
-    private static IEnumerable<(Node Root, int Proximity)> GetScopingRoots(CascadeScope scope, Element element, SelectorContext context)
+    /// <summary>The scoping roots of a scope that contain an element in their scope, the closest first (a value type: each scoped rule enumerates them for each element).</summary>
+    [StructLayout(LayoutKind.Auto)]
+    private struct ScopingRoots(CascadeScope scope, Element element, SelectorContext context)
     {
-        var proximity = 0;
-        for (Node? node = element; node is not null; node = GetScopeParent(node, context))
+        private Node? _next = element;
+        private int _nextProximity;
+
+        public (Node Root, int Proximity) Current { get; private set; }
+
+        public readonly ScopingRoots GetEnumerator() => this;
+
+        public bool MoveNext()
         {
-            bool isRoot;
+            while (_next is { } node)
+            {
+                var proximity = _nextProximity++;
+                _next = GetScopeParent(node, context);
+                if (IsScopingRoot(node) && IsInScope(scope, element, node, context))
+                {
+                    Current = (node, proximity);
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private readonly bool IsScopingRoot(Node node)
+        {
             if (scope.Start is { } start)
-            {
-                isRoot = node is Element candidate && MatchesScopeStart(scope, start, candidate, context);
-            }
-            else
-            {
-                // The implicit scoping root of a nested @scope rule is in the scope of the enclosing @scope rule
-                isRoot = ReferenceEquals(node, scope.ImplicitRoot) && (scope.Parent is null || (node is Element implicitRoot && GetScopingRoots(scope.Parent, implicitRoot, context).Any()));
-            }
+                return node is Element candidate && MatchesScopeStart(scope, start, candidate, context);
 
-            if (isRoot && IsInScope(scope, element, node, context))
-            {
-                yield return (node, proximity);
-            }
-
-            proximity++;
+            // The implicit scoping root of a nested @scope rule is in the scope of the enclosing @scope rule
+            return ReferenceEquals(node, scope.ImplicitRoot) && (scope.Parent is null || (node is Element implicitRoot && new ScopingRoots(scope.Parent, implicitRoot, context).MoveNext()));
         }
     }
 
@@ -4424,7 +4523,7 @@ internal sealed partial class StyleEngine
     private static bool MatchesNestedScopeStart(CascadeScope scope, SelectorList start, Element candidate, SelectorContext context)
     {
         // The scoping roots of a nested @scope rule are in the scope of the enclosing @scope rule
-        foreach (var (parentRoot, _) in GetScopingRoots(scope.Parent!, candidate, context))
+        foreach (var (parentRoot, _) in new ScopingRoots(scope.Parent!, candidate, context))
         {
             if (SelectorMatcher.Matches(start, candidate, context with { ScopingRoot = parentRoot, ScopesTreeRoot = parentRoot is not Element }))
                 return true;

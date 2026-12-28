@@ -672,7 +672,7 @@ public sealed class DnsProxyHandlerTests
     public async Task FailedUpstreamQuery_IsLoggedWithTheUpstreamAndNotKept()
     {
         var isFailing = true;
-        using var proxy = await InMemoryProxy.CreateAsync(query => isFailing ? throw new TimeoutException() : CreateUpstreamResponse(query));
+        using var proxy = await InMemoryProxy.CreateAsync(query => isFailing ? throw new SocketException((int)SocketError.NetworkUnreachable) : CreateUpstreamResponse(query));
 
         Assert.Equal(DnsResponseCode.ServerFailure, (await proxy.QueryAsync("example.com")).ResponseCode);
         Assert.Contains(proxy.Logger.Messages, message => message.Contains("In memory", StringComparison.Ordinal));
@@ -680,6 +680,62 @@ public sealed class DnsProxyHandlerTests
         isFailing = false;
         Assert.Equal(DnsResponseCode.NoError, (await proxy.QueryAsync("example.com")).ResponseCode);
         Assert.HasCount(2, proxy.UpstreamQueries);
+    }
+
+    [Fact]
+    public async Task UpstreamTimeout_IsLoggedWithoutTheException()
+    {
+        using var proxy = await InMemoryProxy.CreateAsync(_ => throw new TimeoutException("The query timed out"));
+
+        Assert.Equal(DnsResponseCode.ServerFailure, (await proxy.QueryAsync("example.com")).ResponseCode);
+        Assert.Equal("The upstream In memory did not answer in time", Assert.Single(proxy.Logger.Messages));
+        Assert.Equal("UpstreamFailure", Assert.Single(proxy.History.GetSnapshot()).Result);
+    }
+
+    [Fact]
+    public async Task TruncatedUpstreamAnswer_IsAFailureAndNotKept()
+    {
+        var isTruncated = true;
+        using var proxy = await InMemoryProxy.CreateAsync(query =>
+        {
+            var response = CreateUpstreamResponse(query);
+            response.IsTruncated = isTruncated;
+            if (!isTruncated)
+            {
+                response.Answers.Add(CreateRecord(query, DnsQueryType.A, new DnsARecordData { Address = IPAddress.Loopback }));
+            }
+
+            return response;
+        });
+
+        var answer = await proxy.QueryAsync("example.com");
+        Assert.Equal(DnsResponseCode.ServerFailure, answer.ResponseCode);
+        Assert.Equal("UpstreamFailure", Assert.Single(proxy.History.GetSnapshot()).Result);
+
+        isTruncated = false;
+        answer = await proxy.QueryAsync("example.com");
+        Assert.Equal(DnsResponseCode.NoError, answer.ResponseCode);
+        Assert.Single(answer.Answers);
+        Assert.HasCount(2, proxy.UpstreamQueries);
+    }
+
+    [Fact]
+    public async Task TruncatedUpstreamAnswer_TriesTheNextUpstream()
+    {
+        var queryCount = 0;
+        using var proxy = await InMemoryProxy.CreateAsync(query =>
+        {
+            var response = CreateUpstreamResponse(query, CreateRecord(query, DnsQueryType.A, new DnsARecordData { Address = IPAddress.Loopback }));
+            response.IsTruncated = queryCount++ is 0;
+            return response;
+        });
+        proxy.UpstreamCount = 2;
+
+        var answer = await proxy.QueryAsync("example.com");
+        Assert.Equal(DnsResponseCode.NoError, answer.ResponseCode);
+        Assert.False(answer.IsTruncated);
+        Assert.Single(answer.Answers);
+        Assert.Equal(2, queryCount);
     }
 
     private static DnsMessage AnswerWithAnAliasOfTheTracker(DnsQueryMessage query)
@@ -969,7 +1025,9 @@ public sealed class DnsProxyHandlerTests
             return await _handler.HandleAsync(new DnsRequestContext(query, DnsServerProtocol.Udp, new IPEndPoint(IPAddress.Loopback, 12345)), cancellationToken);
         }
 
-        public IReadOnlyList<IUpstreamDnsClient> GetUpstreams() => [this];
+        public int UpstreamCount { get; set; } = 1;
+
+        public IReadOnlyList<IUpstreamDnsClient> GetUpstreams() => [.. Enumerable.Repeat(this, UpstreamCount)];
 
         public async Task<DnsResponseMessage> SendAsync(DnsQueryMessage query, CancellationToken cancellationToken)
         {

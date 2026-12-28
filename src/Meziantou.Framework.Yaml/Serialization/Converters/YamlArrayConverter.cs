@@ -16,6 +16,12 @@ internal sealed class YamlArrayConverter<TElement> : YamlConverter<TElement[]?>
             throw new YamlException(reader.SourceName, reader.Start, reader.End, "Aliases are not supported when deserializing into an array unless ReferenceHandling is Preserve.");
         }
 
+        if (typeof(TElement) == typeof(byte) && YamlScalar.TryGetBinary(reader, out var bytes))
+        {
+            reader.Read();
+            return (TElement[])(object)bytes;
+        }
+
         if (reader.TokenType == YamlTokenType.Scalar && YamlScalar.IsNull(reader))
         {
             reader.Read();

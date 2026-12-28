@@ -35,6 +35,13 @@ public ref struct Utf8YamlReader
     private static readonly SearchValues<byte> SingleQuotedScanStops = SearchValues.Create([.. "'\r\n"u8, .. ValidatedBytes(quoted: true)]);
     private static readonly SearchValues<byte> LineScanStops = SearchValues.Create([.. "\r\n"u8, .. ValidatedBytes(quoted: false)]);
     private static readonly SearchValues<byte> NameScanStops = SearchValues.Create([.. " \t\r\n,[]{}"u8, .. ValidatedBytes(quoted: false)]);
+    // The same stops without the bytes of the non-ASCII characters: they end the text that ValidateCharacters validates at once
+    private static readonly SearchValues<byte> BlockPlainTextStops = SearchValues.Create([.. ":#\r\n"u8, .. ValidatedControlCharacters(quoted: false)]);
+    private static readonly SearchValues<byte> FlowPlainTextStops = SearchValues.Create([.. ":#\r\n,[]{}"u8, .. ValidatedControlCharacters(quoted: false)]);
+    private static readonly SearchValues<byte> DoubleQuotedTextStops = SearchValues.Create([.. "\"\\\r\n"u8, .. ValidatedControlCharacters(quoted: true)]);
+    private static readonly SearchValues<byte> SingleQuotedTextStops = SearchValues.Create([.. "'\r\n"u8, .. ValidatedControlCharacters(quoted: true)]);
+    private static readonly SearchValues<byte> LineTextStops = SearchValues.Create([.. "\r\n"u8, .. ValidatedControlCharacters(quoted: false)]);
+    private static readonly SearchValues<byte> NameTextStops = SearchValues.Create([.. " \t\r\n,[]{}"u8, .. ValidatedControlCharacters(quoted: false)]);
     // ns-word-char: a letter, a digit or '-', not '_'
     private static readonly SearchValues<byte> WordCharacters = SearchValues.Create("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-"u8);
     private static readonly SearchValues<byte> TagCharacters =SearchValues.Create("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_#;/?:@&=+$.~*'()%"u8);
@@ -179,8 +186,9 @@ public ref struct Utf8YamlReader
             RestoreState(in state);
 
             // The state shares the entries of a deep stack. The caller reads the block again from the same state after an
-            // incomplete token, so the reader must not change them.
-            if (stopsAtIncompleteToken && _stackOverflow is not null)
+            // incomplete token, so the reader must not change them. The final block has no incomplete token: copying the stack
+            // for each batch of tokens would make deeply nested documents take a quadratic time.
+            if (stopsAtIncompleteToken && !isFinalBlock && _stackOverflow is not null)
             {
                 _stackOverflow = (int[])_stackOverflow.Clone();
             }
@@ -486,7 +494,8 @@ public ref struct Utf8YamlReader
 
     /// <summary>
     /// Gets or sets a value indicating whether every node is read by the general path, without the fast paths of the
-    /// common nodes of block collections, which must read the same tokens and report the same errors.
+    /// common nodes of block collections, and validates the non-ASCII characters one by one. The fast paths and the
+    /// validation of whole runs of text must read the same tokens and report the same errors.
     /// </summary>
     internal bool GeneralPathOnly
     {
@@ -2298,6 +2307,7 @@ public ref struct Utf8YamlReader
     {
         var buffer = _buffer;
         var end = start;
+        var validatedCharacters = 0;
         while (true)
         {
             var index = buffer[end..].IndexOfAny(NameScanStops);
@@ -2312,7 +2322,7 @@ public ref struct Utf8YamlReader
             if (IsBlankOrBreak(c) || IsFlowIndicator(c))
                 break;
 
-            end += ValidateCharacter(end, quoted: false);
+            end += ValidateCharacters(end, NameTextStops, quoted: false, ref validatedCharacters);
         }
 
         if (end == start)
@@ -2638,6 +2648,7 @@ public ref struct Utf8YamlReader
         var stops = flow ? FlowPlainScanStops : BlockPlainScanStops;
         var p = start;
         PlainStop stop;
+        var validatedCharacters = 0;
         while (true)
         {
             var index = buffer[p..].IndexOfAny(stops);
@@ -2687,7 +2698,7 @@ public ref struct Utf8YamlReader
                 break;
             }
 
-            p += ValidateCharacter(p, quoted: false);
+            p += ValidateCharacters(p, flow ? FlowPlainTextStops : BlockPlainTextStops, quoted: false, ref validatedCharacters);
         }
 
         stopPosition = p;
@@ -2804,6 +2815,7 @@ public ref struct Utf8YamlReader
         var p = start + 1;
         var raw = true;
         var multiLine = false;
+        var validatedCharacters = 0;
         while (true)
         {
             var index = buffer[p..].IndexOfAny(DoubleQuotedScanStops);
@@ -2817,7 +2829,7 @@ public ref struct Utf8YamlReader
 
             if (c is not ((byte)'\\' or (byte)'\r' or (byte)'\n'))
             {
-                p += ValidateCharacter(p, quoted: true);
+                p += ValidateCharacters(p, DoubleQuotedTextStops, quoted: true, ref validatedCharacters);
                 continue;
             }
 
@@ -2857,6 +2869,7 @@ public ref struct Utf8YamlReader
         var p = start + 1;
         var raw = true;
         var multiLine = false;
+        var validatedCharacters = 0;
         while (true)
         {
             var index = buffer[p..].IndexOfAny(SingleQuotedScanStops);
@@ -2878,7 +2891,7 @@ public ref struct Utf8YamlReader
 
             if (buffer[p] is not ((byte)'\r' or (byte)'\n'))
             {
-                p += ValidateCharacter(p, quoted: true);
+                p += ValidateCharacters(p, SingleQuotedTextStops, quoted: true, ref validatedCharacters);
                 continue;
             }
 
@@ -3324,18 +3337,87 @@ public ref struct Utf8YamlReader
     }
 
     // The control characters other than tab and line breaks, DEL outside quoted scalars, and the bytes of the non-ASCII characters
-    private static byte[] ValidatedBytes(bool quoted)
+    private static byte[] ValidatedBytes(bool quoted) => [.. ValidatedControlCharacters(quoted), .. Enumerable.Range(0x80, 0x80).Select(b => (byte)b)];
+
+    private static byte[] ValidatedControlCharacters(bool quoted)
     {
         var result = new List<byte>();
-        for (var b = 0; b < 256; b++)
+        for (var b = 0; b < 0x80; b++)
         {
-            if ((b < 0x20 && b is not ('\t' or '\r' or '\n')) || (b == 0x7F && !quoted) || b >= 0x80)
+            if ((b < 0x20 && b is not ('\t' or '\r' or '\n')) || (b == 0x7F && !quoted))
             {
                 result.Add((byte)b);
             }
         }
 
         return [.. result];
+    }
+
+    // Validates the text that starts at pos with a byte of ValidatedBytes, and returns the length of the validated text. A
+    // non-ASCII character is validated with the text that follows it, up to the next byte of textStops: the bytes of the
+    // scan stops of the caller that are ASCII. This is slower than validating the characters one by one when the text has only
+    // a few of them, so the first ones of a scan are validated one by one: validatedCharacters, 0 at the start of the scan,
+    // counts them.
+    private readonly int ValidateCharacters(int pos, SearchValues<byte> textStops, bool quoted, ref int validatedCharacters, bool isComment = false)
+    {
+        if (validatedCharacters < 4 || _generalPathOnly || _buffer[pos] < 0x80)
+        {
+            validatedCharacters++;
+            return ValidateCharacter(pos, quoted, isComment);
+        }
+
+        var text = _buffer[pos..];
+        var length = text.IndexOfAny(textStops);
+        if (length >= 0)
+        {
+            text = text[..length];
+        }
+
+        // The texts between the stops are short: the next characters are validated one by one again
+        if (text.Length < 16)
+        {
+            validatedCharacters = 0;
+        }
+
+        if (System.Text.Unicode.Utf8.IsValid(text) && (quoted || !ContainsNonPrintableCharacter(text, isComment)))
+            return text.Length;
+
+        // Reports the error at the position of the first character that is not valid
+        var end = pos + text.Length;
+        var p = pos;
+        while (p < end)
+        {
+            p += _buffer[p] < 0x80 ? 1 : ValidateCharacter(p, quoted, isComment);
+        }
+
+        return text.Length;
+    }
+
+    // Whether valid UTF-8 text contains a non-ASCII character that ValidateCharacter rejects outside quoted scalars
+    private static bool ContainsNonPrintableCharacter(ReadOnlySpan<byte> text, bool isComment)
+    {
+        while (true)
+        {
+            // U+0080 to U+009F are encoded as C2 80 to C2 9F, U+FEFF as EF BB BF, U+FFFE as EF BF BE and U+FFFF as EF BF BF
+            var index = text.IndexOfAny((byte)0xC2, (byte)0xEF);
+            if (index < 0)
+                return false;
+
+            if (text[index] == 0xC2)
+            {
+                if (text[index + 1] is < 0xA0 and not 0x85)
+                    return true;
+
+                text = text[(index + 2)..];
+            }
+            else
+            {
+                if (text[index + 1] == 0xBF ? text[index + 2] >= 0xBE : (text[index + 1] == 0xBB && text[index + 2] == 0xBF && !isComment))
+                    return true;
+
+                text = text[(index + 3)..];
+            }
+        }
     }
 
     // Validates the character at pos, a byte of ValidatedBytes, and returns its length. Every character must be valid
@@ -3367,6 +3449,7 @@ public ref struct Utf8YamlReader
     {
         var buffer = _buffer;
         var p = start;
+        var validatedCharacters = 0;
         while (true)
         {
             var index = buffer[p..].IndexOfAny(LineScanStops);
@@ -3377,7 +3460,7 @@ public ref struct Utf8YamlReader
             if (buffer[p] is (byte)'\r' or (byte)'\n')
                 return p;
 
-            p += ValidateCharacter(p, quoted: false, isComment);
+            p += ValidateCharacters(p, LineTextStops, quoted: false, ref validatedCharacters, isComment);
         }
     }
 

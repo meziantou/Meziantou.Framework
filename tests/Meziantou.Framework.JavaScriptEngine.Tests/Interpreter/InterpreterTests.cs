@@ -66,6 +66,39 @@ public sealed class InterpreterTests
         Assert.Equal(expected, Run(code));
     }
 
+    // return() resumes a yield that is in the middle of an expression, whose operands are on the stack
+    [Theory]
+    [InlineData("function f(...a) { return a.join(); } function* g() { try { f(yield 1); } finally { r.push(f(1, 2, 3, 4)); } } var r = []; var i = g(); i.next(); JSON.stringify(i.return(5)) + ';' + r.join()", "{\"value\":5,\"done\":true};1,2,3,4")]
+    [InlineData("function* g() { let n = 0; while (n < 100) { n++; try { [1, 2, yield n]; } finally { continue; } } } var i = g(); var r = i.next(); while (!r.done) r = i.return(5); JSON.stringify(r)", "{\"done\":true}")]
+    [InlineData("var r = []; function f(...a) { r.push(a.join()); } function* g() { try { f(1, yield 2); } finally { f(3, 4, 5); } } for (const y of g()) break; r.join('|')", "3,4,5")]
+    [InlineData("var r = []; function* inner() { try { yield 1; } finally { r.push('i'); } } function* g() { try { [1, 2, 3, yield* inner()]; } finally { r.push([4, 5, 6, 7].join()); } } var i = g(); i.next(); r.push(JSON.stringify(i.return(8))); r.join('|')", "i|4,5,6,7|{\"value\":8,\"done\":true}")]
+    [InlineData("var r = []; var inner = { [Symbol.iterator]() { return this; }, next() { return { value: 1, done: false }; } }; function* g() { try { [1, 2, 3, yield* inner]; } finally { r.push([4, 5, 6, 7].join()); } } var i = g(); i.next(); r.push(JSON.stringify(i.return(8))); r.join('|')", "4,5,6,7|{\"value\":8,\"done\":true}")]
+    [InlineData("var r = []; function* g() { try { for (const x of [1, 2]) { [x, x, x, yield x]; } } finally { r.push([4, 5, 6, 7].join()); } } var i = g(); i.next(); r.push(JSON.stringify(i.return(8))); r.join('|')", "4,5,6,7|{\"value\":8,\"done\":true}")]
+    [InlineData("var r = []; function* g() { try { try { [1, 2, `${yield 1}`]; } finally { r.push([1, 2, 3, 4].join()); } } finally { r.push([5, 6, 7, 8, 9].join()); } } var i = g(); i.next(); r.push(JSON.stringify(i.return(8))); r.join('|')", "1,2,3,4|5,6,7,8,9|{\"value\":8,\"done\":true}")]
+    [InlineData("var r = []; function* g() { a: { try { [1, 2, yield 1]; } finally { break a; } } r.push('after'); return [yield 2, 3].join(); } var i = g(); i.next(); r.push(JSON.stringify(i.return(8)), JSON.stringify(i.next(9))); r.join('|')", "after|{\"value\":2,\"done\":false}|{\"value\":\"9,3\",\"done\":true}")]
+    [InlineData("var r = []; function* g() { { using a = { [Symbol.dispose]() { r.push([1, 2, 3, 4].join()); } }; [1, 2, 3, yield 1]; } } var i = g(); i.next(); r.push(JSON.stringify(i.return(8))); r.join('|')", "1,2,3,4|{\"value\":8,\"done\":true}")]
+    [InlineData("var r = []; function* g() { try { [1, 2, yield 1]; } finally { r.push([yield 2, 4, 5, 6].join()); } } var i = g(); i.next(); r.push(JSON.stringify(i.return(8)), JSON.stringify(i.next(3))); r.join('|')", "3,4,5,6|{\"value\":2,\"done\":false}|{\"value\":8,\"done\":true}")]
+    [InlineData("var r = []; function* g() { try { for (using a of [{ [Symbol.dispose]() { r.push([1, 2, 3].join()); } }]) { [1, 2, 3, yield 1]; } } finally { r.push([4, 5, 6, 7].join()); } } var i = g(); i.next(); r.push(JSON.stringify(i.return(8))); r.join('|')", "1,2,3|4,5,6,7|{\"value\":8,\"done\":true}")]
+    public void Evaluate_GeneratorReturnInAnExpression_RunsTheFinallyBlocks(string code, string expected)
+    {
+        Assert.Equal(expected, Run(code));
+    }
+
+    [Theory]
+    [InlineData("var r = []; async function* g() { try { [1, 2, yield 1]; } finally { r.push([3, await 4, 5, 6].join()); } } var i = g(); i.next(); i.return(8).then(v => r.push(JSON.stringify(v))); globalThis.r = r;", "3,4,5,6|{\"value\":8,\"done\":true}")]
+    [InlineData("var r = []; async function* inner() { try { yield 1; } finally { r.push('i'); } } async function* g() { try { [1, 2, yield* inner()]; } finally { r.push([3, await 4, 5, 6].join()); } } var i = g(); i.next(); i.return(8).then(v => r.push(JSON.stringify(v))); globalThis.r = r;", "i|3,4,5,6|{\"value\":8,\"done\":true}")]
+    public void Evaluate_AsyncGeneratorReturnInAnExpression_RunsTheFinallyBlocks(string code, string expected)
+    {
+        foreach (var options in new[] { new JsEngineOptions { EnableCompilation = false }, new JsEngineOptions { CompilationThreshold = 1 } })
+        {
+            using var engine = new JsEngine(options);
+            var realm = engine.CreateRealm();
+            realm.Execute(code);
+            engine.RunJobs();
+            Assert.Equal(expected, realm.Execute("r.join('|')").AsString());
+        }
+    }
+
     [Theory]
     [InlineData("function f() { return [...arguments].join(); } var a = [1, 2, 3]; f(...a) + ';' + f(0, ...a, 4, ...'xy')", "1,2,3;0,1,2,3,4,x,y")]
     [InlineData("function f() { return arguments.length + ':' + [...arguments].join(); } f(...[1, , 3])", "3:1,,3")]

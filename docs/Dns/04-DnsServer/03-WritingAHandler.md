@@ -139,7 +139,7 @@ DnsRequestDelegate handler = async (context, cancellationToken) =>
 
 ## Cancellation and concurrency
 
-The `CancellationToken` is canceled when the application stops; for TCP and DNS over TLS, also when the client closes the connection, and for DNS over HTTPS when the HTTP request is aborted. Pass it to the asynchronous calls of the handler.
+The `CancellationToken` is canceled when the application stops; for TCP and DNS over TLS, also when the connection is lost or when the client does not read its responses, and for DNS over HTTPS when the HTTP request is aborted. Pass it to the asynchronous calls of the handler. A TCP client can close its side of the connection after its last query and still read the responses (RFC 1035 section 4.2.2), so the token is not canceled at that time: when the client is gone, the server knows it once it writes the first response.
 
 The handler is called concurrently: for every UDP datagram as it arrives, and for up to [MaxConcurrentQueriesPerConnection](cref:Meziantou.Framework.DnsServer.Hosting.DnsServerOptions.MaxConcurrentQueriesPerConnection) queries at once on each TCP, TLS or QUIC connection. On a connection, responses are sent as they complete, so they can come back in another order than the queries, as RFC 7766 allows. Make the handler thread-safe.
 

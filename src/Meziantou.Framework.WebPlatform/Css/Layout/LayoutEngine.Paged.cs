@@ -4090,15 +4090,18 @@ internal sealed partial class LayoutEngine
     /// be on the other side (https://drafts.csswg.org/css-break-3/#valdef-break-before-left). The first page is a right page
     /// when the pages progress from left to right, unless the content starts with a forced break to a side.
     /// </summary>
-    private static List<(ContentPage Content, PageSelection Selection, bool HasContent)> GetPageSequence(PageBreakRules rules, Fragment[] children, PhysicalSize stripSize, WritingDirection writingDirection, List<FragmentainerBreak> breaks, BoxFragment? rootFragment, bool rightToLeft, double segmentStart, PageSelection? previousPage)
+    private List<(ContentPage Content, PageSelection Selection, bool HasContent)> GetPageSequence(PageBreakRules rules, Fragment[] children, PhysicalSize stripSize, WritingDirection writingDirection, List<FragmentainerBreak> breaks, BoxFragment? rootFragment, bool rightToLeft, double segmentStart, PageSelection? previousPage)
     {
         var result = new List<(ContentPage, PageSelection, bool)>(breaks.Count + 1);
+        var cursor = new PageStartCursor();
+        var interruptCheck = Scripting.RunningScript.InterruptCheck;
         for (var i = 0; i <= breaks.Count; i++)
         {
+            interruptCheck?.Invoke();
             var start = i == 0 ? segmentStart : breaks[i - 1].Position;
             var (name, side) = i == 0 && rootFragment is not null && previousPage is null
                 ? (rules.GetStartPageValue(rootFragment), GetLeadingSide(rootFragment))
-                : FindPageStart(rules, children, stripSize, writingDirection, start);
+                : FindPageStart(rules, children, stripSize, writingDirection, start, cursor);
             var content = new ContentPage(start, name, side);
             bool isLeft;
             if (result.Count == 0 && previousPage is null)
@@ -4143,19 +4146,28 @@ internal sealed partial class LayoutEngine
     /// box that starts at or after the position, and the forced break to a side between it and the box before it (or the used
     /// page value of the box that the position breaks, without side).
     /// </summary>
-    private static (string Name, BreakBetween Side) FindPageStart(PageBreakRules rules, ReadOnlySpan<Fragment> children, PhysicalSize parentSize, WritingDirection writingDirection, double position, BoxFragment? parent = null, double parentTop = 0)
+    /// <remarks>
+    /// The children that a search passes are before the position: the search of a position after it starts from the child where the
+    /// previous one stopped (see <paramref name="cursor"/>), so the searches of all the pages read each child once.
+    /// </remarks>
+    private (string Name, BreakBetween Side) FindPageStart(PageBreakRules rules, ReadOnlySpan<Fragment> children, PhysicalSize parentSize, WritingDirection writingDirection, double position, PageStartCursor? cursor = null)
     {
         const double Epsilon = 0.01;
+        BoxFragment? parent = null;
+        var parentTop = 0d;
+        cursor?.MoveTo(position);
+        var depth = 0;
 
         // (the boxes that the position breaks are entered with a loop: a recursion into deeply nested boxes would overflow the stack)
         while (true)
         {
-            BoxFragment? previous = null;
+            var (i, previous) = cursor is null ? (0, null) : cursor.Get(depth, parent);
             BoxFragment? next = null;
             var nextTop = 0d;
             var inFlowCount = parent is null ? children.Length : Math.Min(parent.InFlowChildCount, children.Length);
-            for (var i = 0; i < inFlowCount; i++)
+            for (; i < inFlowCount; i++)
             {
+                PageStartReadCount++;
                 var child = children[i];
                 if (child is BoxFragment { Box.IsOutOfFlow: true } or BoxFragment { Box.IsOutsideMarker: true })
                     continue;
@@ -4163,6 +4175,7 @@ internal sealed partial class LayoutEngine
                 var (top, bottom, _) = FragmentationFlow.GetBlockRange(child, parentSize, writingDirection, parentTop);
                 if (top >= position - Epsilon)
                 {
+                    cursor?.Set(depth, i, previous);
                     if (child is not BoxFragment box || box.Box.IsInlineBox || box.Box.IsAtomicInline)
                         break;
 
@@ -4190,14 +4203,57 @@ internal sealed partial class LayoutEngine
                 previous = child as BoxFragment;
             }
 
+            cursor?.Set(depth, i, previous);
             if (next is null)
                 return (parent is null ? "" : rules.GetUsedPageValue(parent.Box), BreakBetween.Auto);
+
+            depth++;
 
             children = next.ChildrenSpan;
             parentSize = next.Size;
             parent = next;
             parentTop = nextTop;
         }
+    }
+
+    /// <summary>
+    /// The children where the searches of the starts of the pages stopped, by depth (see <see cref="FindPageStart"/>): the ones before
+    /// them end before the positions searched so far.
+    /// </summary>
+    private sealed class PageStartCursor
+    {
+        private readonly List<(BoxFragment? Parent, int Index, BoxFragment? Previous)> _levels = [];
+        private double _position = double.NegativeInfinity;
+
+        /// <summary>Starts the search of a position: the children are read again when it is before the previous one.</summary>
+        public void MoveTo(double position)
+        {
+            if (!(position >= _position))
+            {
+                _levels.Clear();
+            }
+
+            _position = position;
+        }
+
+        /// <summary>Returns the index of the first child to read in a box, and the in-flow box before it.</summary>
+        public (int Index, BoxFragment? Previous) Get(int depth, BoxFragment? parent)
+        {
+            if (depth < _levels.Count)
+            {
+                var level = _levels[depth];
+                if (ReferenceEquals(level.Parent, parent))
+                    return (level.Index, level.Previous);
+
+                _levels.RemoveRange(depth, _levels.Count - depth);
+            }
+
+            _levels.Add((parent, 0, null));
+            return (0, null);
+        }
+
+        /// <summary>Records the child where the search stopped in a box.</summary>
+        public void Set(int depth, int index, BoxFragment? previous) => _levels[depth] = (_levels[depth].Parent, index, previous);
     }
 
     /// <summary>Returns the forced break to a side that starts the content of a box (its break-before value and the ones of its first children).</summary>

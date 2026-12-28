@@ -31,7 +31,7 @@ The proxy logs to the console, with the logging configuration of ASP.NET Core (t
 - `Rejected the download of the filter list`: the server returned something else than a list, with the reason; the last good version is used.
 - The number of skipped lines of a list, with examples.
 - The filter rules that are disabled because their regular expression takes too long to evaluate a name. They are logged when the lists are refreshed.
-- `A query to the upstream ... failed unexpectedly`: this upstream timed out or failed; the next one was tried.
+- `A query to the upstream ... failed unexpectedly`: this upstream failed; the next one was tried. A timeout is only logged at the `Debug` level, as `The upstream ... did not answer in time`: the query history shows the queries that no upstream answered as `UpstreamFailure`.
 - `Skipping invalid allowed client network`, and the warnings about invalid custom records.
 - The fallback of a DNS over QUIC upstream to DNS over HTTPS, and of an HTTP/3 upstream to HTTP/2, when QUIC is not supported.
 - `The server ... does not answer over HTTP/3`: the proxy uses HTTP/2 for this upstream. The network probably blocks UDP on port 443.

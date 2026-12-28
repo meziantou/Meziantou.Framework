@@ -853,4 +853,43 @@ public sealed class AnchorPositioningTests : IDisposable
         var rect = GetRect(document, "target");
         Assert.Equal((50, 100), (rect.X, rect.Y));
     }
+
+    [Theory]
+    [InlineData("b { anchor-name: --a } @container (width > 50px) { b { width: 30px } }")]
+    [InlineData("b { anchor-name: --a } @container (width > 50px) { b { width: 30px } .r { anchor-scope: --a } }")]
+    [InlineData("@container (width > 50px) { b { width: 30px; anchor-name: --a } }")]
+    public void AnchorName_InAContainerStyledAgainWithItsSize_IsFound(string rules)
+    {
+        // The first card looks up its anchor before the layout builds the contents of the next ones again
+        var document = Parse($$"""
+            <style>
+            .r { position: relative; width: 100px } .f { float: left; clear: left; min-width: 100px } .c { container-type: inline-size } b { display: block; width: 10px; height: 5px }
+            i { position: absolute; position-anchor: --a; left: anchor(right, 77px); width: 1px; height: 1px }
+            {{rules}}
+            </style>
+            <div class=r><u style="display: block; width: 20px; height: 5px; anchor-name: --a"></u><i id=t0></i></div>
+            <div class=f><div class=c><div class=r><b></b><i id=t1></i></div></div></div>
+            <div class=f><div class=c><div class=r><b></b><i id=t2></i></div></div></div>
+            """);
+        Assert.Equal([20d, 30d, 30d], new[] { "t0", "t1", "t2" }.Select(id => document.GetElementById(id)!.GetBoundingClientRect().Left - document.Body!.GetBoundingClientRect().Left));
+    }
+
+    [Theory]
+    [InlineData(".r { anchor-scope: --a } .r b { anchor-name: --a }")]
+    [InlineData(".r { anchor-scope: all; position: relative } .r b { anchor-name: --a }")]
+    [InlineData(".r { position: relative } .r b { anchor-name: --a }")]
+    [InlineData(".r { contain: layout } .r b { anchor-name: --a, --b }")]
+    public void AnchorName_UsedByManyElements_OnlyReadsTheAnchorsOfTheScope(string rules)
+    {
+        const int Count = 300;
+        var document = Parse($"<style>.r {{ height: 20px }} {rules} .r b {{ display: block; height: 7px }} .r i {{ position: absolute; position-anchor: --a; top: anchor(bottom) }}</style>" + string.Concat(Enumerable.Repeat("<div class=r><b></b><i>t</i></div>", Count)));
+        var engine = document.GetLayoutEngine();
+        engine.EnsureLayout();
+        Assert.InRange(engine.AnchorCandidateReadCount, 1, 10 * Count);
+        var boxes = document.QuerySelectorAll("i").Cast<Element>().ToArray();
+        for (var i = 0; i < Count; i++)
+        {
+            Assert.Equal((i * 20) + 7, boxes[i].GetBoundingClientRect().Y);
+        }
+    }
 }

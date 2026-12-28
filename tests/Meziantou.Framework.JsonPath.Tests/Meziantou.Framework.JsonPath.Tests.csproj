@@ -6,6 +6,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="../../common/ThreadCpuStopwatch.cs" Link="ThreadCpuStopwatch.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="../../src/Meziantou.Framework.JsonPath/Meziantou.Framework.JsonPath.csproj" />
     <ProjectReference Include="../../src/Meziantou.Framework/Meziantou.Framework.csproj" />
     <ProjectReference Include="../Meziantou.Framework.JsonPath.ExternalNavigator/Meziantou.Framework.JsonPath.ExternalNavigator.csproj" />

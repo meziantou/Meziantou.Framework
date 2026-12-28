@@ -557,6 +557,62 @@ public sealed class Utf8YamlReaderTests
         }
     }
 
+    public static TheoryData<string, string> NonAsciiContexts() => new()
+    {
+        { "a: \"", "\"\n" },
+        { "a: '", "'\n" },
+        { "a: ", "\n" },
+        { "[", "]\n" },
+        { "a: |\n  ", "\n" },
+        { "# ", "\na: b\n" },
+        { "- &", " a\n" },
+    };
+
+    // The invalid sequences and the characters that are not printable, after a text long enough to be validated at once
+    [Theory]
+    [MemberData(nameof(NonAsciiContexts))]
+    public void Read_NonAsciiText_IsValidatedLikeSingleCharacters(string prefix, string suffix)
+    {
+        byte[][] characters =
+        [
+            [0x80], [0xBF], [0xC0, 0x80], [0xC3], [0xE2, 0x82], [0xED, 0xA0, 0x80], [0xF0, 0x9F, 0x98], [0xF4, 0x90, 0x80, 0x80], [0xFF],
+            [0x01], [0x7F], [.. "\u0080"u8], [.. "\u0084"u8], [.. "\u0085"u8], [.. "\u0086"u8], [.. "\u009F"u8], [.. "\u00A0"u8],
+            [.. "\uFEFF"u8], [.. "\uFEFE"u8], [.. "\uFFFD"u8], [.. "\uFFFE"u8], [.. "\uFFFF"u8], [.. "\uFF21"u8], [.. "\u2028"u8], [.. "\U0001FFFE"u8],
+            [(byte)'"'], [(byte)'\''], [(byte)'\\', (byte)'x'], [(byte)':'], [(byte)','], [(byte)'#'], [(byte)'\n'],
+        ];
+
+        foreach (var text in (string[])["\u65E5", "\u00E9", "abcdefgh\u00E9", "\U0001F680 ", "\u00A0\uFF0C"])
+        {
+            foreach (var count in (int[])[0, 1, 3, 4, 5, 6, 40])
+            {
+                var start = Encoding.UTF8.GetBytes(prefix + string.Concat(Enumerable.Repeat(text, count)));
+                var end = Encoding.UTF8.GetBytes(string.Concat(Enumerable.Repeat(text, 8)) + suffix);
+                foreach (var character in characters)
+                {
+                    AssertFastPathsReadTheSameTokens([.. start, .. character, .. end], [0, 7]);
+
+                    // The first error is the one that is reported
+                    AssertFastPathsReadTheSameTokens([.. start, .. character, .. end, 0xFF, 0x01], [0]);
+                    AssertFastPathsReadTheSameTokens([.. start, .. character], [0]);
+                }
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("a: \"", "\"")]
+    [InlineData("a: '", "'")]
+    [InlineData("a: ", "\n")]
+    [InlineData("# ", "\n")]
+    public void Read_InvalidUtf8AfterNonAsciiText_ReportsItsPosition(string prefix, string suffix)
+    {
+        var start = prefix + new string('\u65E5', 100);
+        byte[] utf8 = [.. Encoding.UTF8.GetBytes(start), 0xE2, 0x82, .. Encoding.UTF8.GetBytes(new string('\u65E5', 10)), 0xFF, 0x01, .. Encoding.UTF8.GetBytes(suffix)];
+        var exception = Assert.Throws<SyntaxErrorException>(() => ReadEvents(utf8));
+        Assert.Contains("Invalid UTF-8 sequence", exception.Message);
+        Assert.Equal(start.Length, exception.Start.Column);
+    }
+
     private static string[] GetVariants(string yaml) =>
     [
         yaml,
@@ -899,6 +955,29 @@ public sealed class Utf8YamlReaderTests
         using var document = YamlDocument.Parse(utf8);
         Assert.Equal(YamlElementKind.Sequence, document.Root.Kind);
         Assert.Null(CheckTokenCoverage(utf8));
+    }
+
+    // The closing bracket is indented more than the parent block collection too (YAML 1.2.2 §7.4), although other parsers
+    // accept it at the indentation of the parent
+    [Theory]
+    [InlineData("a: [\n  1\n]\n")]
+    [InlineData("a: {\n  b: 1\n}\nc: 2\n")]
+    [InlineData("- [\n  1\n]\n")]
+    [InlineData("a:\n  b: [\n    1\n  ]\n")]
+    [InlineData("a: [\n1\n]\n")]
+    [InlineData("a: [\n1]\n")]
+    [InlineData("a: [\n  1\n, 2]\n")]
+    [InlineData("a: [\n  1,\n[2]\n]\n")]
+    [InlineData("a: {\nb: 1\n}\n")]
+    [InlineData("a: {\n  b\n: 1\n}\n")]
+    [InlineData("a: [\n  1\n\t]\n")]
+    [InlineData("a:\n  b: [\n    1\n]\n")]
+    [InlineData("- a: [\n    1\n]\n")]
+    [InlineData("a: [\n  1\n] b\n")]
+    [InlineData("a: 1\n[\n  2\n]: 3\n")]
+    public void Read_FlowCollectionContentThatIsNotIndented_Throws(string yaml)
+    {
+        Assert.ThrowsAny<YamlException>(() => ReadEvents(Encoding.UTF8.GetBytes(yaml)));
     }
 
     [Theory]

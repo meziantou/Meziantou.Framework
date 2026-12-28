@@ -346,6 +346,15 @@ public static partial class JavaScriptEngineFuzzTargets
                         }
                     }
 
+                    // \p{Lu} is a short form of \p{gc=Lu}
+                    if (re.unicode || re.unicodeSets) {
+                        const longPattern = pattern.replace(/\\(?:([pP])\{(L|LC|Lu|Ll|Lt|Lm|Lo|M|N|P|S|Z|C)\}|[^])/g, (text, escape, category) => category ? `\\${escape}{gc=${category}}` : text);
+                        if (longPattern !== pattern) {
+                            const longMatch = new RegExp(longPattern, flags).exec(subject);
+                            check(match === null ? longMatch === null : longMatch !== null && sameMatch(match, longMatch), "a category does not match as its long form");
+                        }
+                    }
+
                     re.lastIndex = 0;
                     check(re.test(subject) === (match !== null), "test does not agree with exec");
                     re.lastIndex = 1;
@@ -829,6 +838,10 @@ public static partial class JavaScriptEngineFuzzTargets
 
     private static readonly (string Pattern, string Flags, string Subject)[] RegExpShortcutSeeds =
     [
+        ("[^\\p{Lu}]", "iv", "cC1"),
+        ("\\P{Ll}+", "iv", "aB1"),
+        ("[\\p{Lu}&&[^c]]", "iv", "cCd"),
+        ("[[a-z]--\\p{L}]|\\p{Lt}", "iv", "a\u01C5"),
         ("^(?:|a|aab){2}(?=$|b)", "", "aab"),
         ("^(?:|(a)){3}$", "", "a"),
         ("^(?:(a)|){2}\\1b", "", "aab"),

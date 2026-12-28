@@ -757,7 +757,7 @@ public class YamlSerializerApiTests
     public void TextReaderWriterOverloadsSupportExplicitTypeInfo()
     {
         var typeInfo = new StringTypeInfo(new YamlSerializerOptions());
-        using var writer = new System.IO.StringWriter();
+        using var writer = new System.IO.StringWriter { NewLine = "\n" };
 
         YamlSerializer.Serialize(writer, (object)"hello", typeInfo);
         using var reader = new System.IO.StringReader(writer.ToString());
@@ -893,7 +893,7 @@ public class YamlSerializerApiTests
         };
 
         var yaml = YamlSerializer.Serialize(value);
-        using var stringWriter = new StringWriter();
+        using var stringWriter = new StringWriter { NewLine = "\n" };
         YamlSerializer.Serialize(stringWriter, value);
         using var stream = new MemoryStream();
         YamlSerializer.Serialize(stream, value);
@@ -943,6 +943,58 @@ public class YamlSerializerApiTests
         Assert.Equal(values, YamlSerializer.Deserialize<List<string>>(expectedFlow));
     }
 
+    [Theory]
+    [InlineData(YamlReferenceHandling.None)]
+    [InlineData(YamlReferenceHandling.Preserve)]
+    [InlineData(YamlReferenceHandling.PreserveMinimal)]
+    public void Serialize_EndsTheLinesWithTheNewLineOfTheWriter(YamlReferenceHandling referenceHandling)
+    {
+        var options = new YamlSerializerOptions { ReferenceHandling = referenceHandling, ScalarStylePreferences = new() { StringStyle = ScalarStyle.Literal } };
+        var value = new Dictionary<string, string> { ["a"] = "line 1\n\nline 2\n", ["b"] = new string('x', 5000) + "\ny\r", ["c"] = "" };
+        var yaml = YamlSerializer.Serialize(value, options);
+        Assert.False(yaml.Contains('\r', StringComparison.Ordinal));
+
+        using var writer = new StringWriter { NewLine = "\r\n" };
+        YamlSerializer.Serialize(writer, value, options);
+
+        Assert.Equal(yaml.Replace("\n", "\r\n", StringComparison.Ordinal), writer.ToString());
+        Assert.Equal(value, YamlSerializer.Deserialize<Dictionary<string, string>>(writer.ToString(), options));
+    }
+
+    [Fact]
+    public void Serialize_NewLineExample()
+    {
+        #region YamlSerializer_NewLine
+        using var writer = new StringWriter { NewLine = "\r\n" };
+        YamlSerializer.Serialize(writer, new[] { 1, 2 });
+
+        Assert.Equal("- 1\r\n- 2\r\n", writer.ToString());
+        #endregion
+    }
+
+    [Fact]
+    public void Serialize_IndentedTextWriter_IndentsEveryLine()
+    {
+        using var buffer = new StringWriter { NewLine = "\n" };
+        using var writer = new System.CodeDom.Compiler.IndentedTextWriter(buffer, "  ") { Indent = 1 };
+        YamlSerializer.Serialize(writer, new Dictionary<string, int[]> { ["a"] = [1, 2] });
+
+        Assert.Equal("  a:\n    - 1\n    - 2\n", buffer.ToString());
+    }
+
+    [Fact]
+    public void YamlWriter_EndsTheLinesWithTheNewLineOfTheWriter()
+    {
+        using var buffer = new StringWriter { NewLine = "\r\n" };
+        var writer = new YamlWriter(buffer);
+        writer.WriteStartSequence();
+        writer.WriteScalar(1);
+        writer.WriteScalar(2);
+        writer.WriteEndSequence();
+
+        Assert.Equal("- 1\r\n- 2", buffer.ToString());
+    }
+
     // The text is buffered while it is written: what was written before an error still reaches the writer or the stream
     [Fact]
     public void Serialize_WritesTheTextBeforeAnErrorToTheWriter()
@@ -950,7 +1002,7 @@ public class YamlSerializerApiTests
         var options = new YamlSerializerOptions { Converters = [new FailingValueConverter()] };
         List<FailingValue> values = [new("a"), new("b"), new("fail"), new("c")];
 
-        using var writer = new StringWriter();
+        using var writer = new StringWriter { NewLine = "\n" };
         var exception = Assert.Throws<InvalidOperationException>(() => YamlSerializer.Serialize(writer, values, options));
 
         Assert.Equal("Cannot write 'fail'", exception.Message);

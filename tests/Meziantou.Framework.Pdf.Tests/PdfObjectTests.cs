@@ -180,6 +180,15 @@ public sealed class PdfObjectTests
             Check(value, buffer);
         }
 
+        // The general format of .NET 10 is wrong for some powers of two, such as 2^-25
+        for (var exponent = -1074; exponent < 1024; exponent++)
+        {
+            var power = Math.ScaleB(1, exponent);
+            Check(power, buffer);
+            Check(-Math.BitDecrement(power), buffer);
+            Check(Math.BitIncrement(power), buffer);
+        }
+
         for (var i = 0; i < 100_000; i++)
         {
             var value = i % 2 == 0 ? BitConverter.Int64BitsToDouble(random.NextInt64()) : (random.NextDouble() - 0.5) * Math.Pow(10, random.Next(-12, 12));

@@ -12,4 +12,7 @@ internal enum DictionaryKind
 
     /// <summary><c>FrozenDictionary&lt;TKey, TValue&gt;</c>, read as a <c>Dictionary&lt;TKey, TValue&gt;</c> that is then frozen.</summary>
     FrozenDictionary,
+
+    /// <summary>A custom dictionary, or the map of F#, read as a <c>Dictionary&lt;TKey, TValue&gt;</c> from which it is then created, or only written.</summary>
+    ReadOnlyDictionary,
 }

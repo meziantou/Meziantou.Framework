@@ -69,16 +69,38 @@ internal static class X509Signature
         {
             if (algorithm.StartsWith("1.2.840.10045.", StringComparison.Ordinal))
             {
-                using var ecdsa = signer.GetECDsaPublicKey();
+                using var ecdsa = OpenECDsaPublicKey(signer);
                 return ecdsa?.VerifyData(data, signature, hashAlgorithm, DSASignatureFormat.Rfc3279DerSequence) ?? false;
             }
 
-            using var rsa = signer.GetRSAPublicKey();
+            using var rsa = OpenRSAPublicKey(signer);
             return rsa?.VerifyData(data, signature, hashAlgorithm, algorithm == RsaPssOid ? RSASignaturePadding.Pss : RSASignaturePadding.Pkcs1) ?? false;
         }
         catch (CryptographicException)
         {
             return false;
+        }
+    }
+
+    /// <summary>Opens the RSA public key of a certificate; <see langword="null"/> when its key is not an RSA key.</summary>
+    /// <exception cref="CryptographicException">The key is malformed.</exception>
+    public static RSA? OpenRSAPublicKey(X509Certificate2 certificate) => OpenPublicKey(certificate, RSACertificateExtensions.GetRSAPublicKey);
+
+    /// <summary>Opens the ECDSA public key of a certificate; <see langword="null"/> when its key is not an ECDSA key.</summary>
+    /// <exception cref="CryptographicException">The key is malformed.</exception>
+    public static ECDsa? OpenECDsaPublicKey(X509Certificate2 certificate) => OpenPublicKey(certificate, ECDsaCertificateExtensions.GetECDsaPublicKey);
+
+    private static T? OpenPublicKey<T>(X509Certificate2 certificate, Func<X509Certificate2, T?> open)
+        where T : AsymmetricAlgorithm
+    {
+        try
+        {
+            return open(certificate);
+        }
+        catch (ArgumentException ex)
+        {
+            // macOS opens some malformed keys as an invalid handle, which .NET reports as an invalid argument
+            throw new CryptographicException("The public key of the certificate cannot be opened", ex);
         }
     }
 

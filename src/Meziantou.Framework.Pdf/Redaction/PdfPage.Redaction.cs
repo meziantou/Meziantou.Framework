@@ -29,6 +29,10 @@ public sealed partial class PdfPage
     /// form that no page paints anymore get the redacted copy.
     /// </para>
     /// <para>
+    /// A font that is not a standard one and gives no widths does not tell where its glyphs are: its text, and what follows it
+    /// on the line, are removed when an area touches the line after the start of the text.
+    /// </para>
+    /// <para>
     /// The removed content is no longer referenced by the page, so a full save (<see cref="PdfDocument.Save(Stream, PdfSaveOptions?)"/>)
     /// does not write it. The document cannot be saved incrementally anymore: the original bytes an incremental update
     /// keeps contain what was removed.

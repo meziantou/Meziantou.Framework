@@ -69,12 +69,19 @@ internal static class PdfPageReferenceRemover
             }
         }
 
-        if (catalog.Get<PdfDictionary>(PdfNames.Names)?.Get<PdfDictionary>(PdfNames.Dests) is { } tree)
+        if (catalog.Get<PdfDictionary>(PdfNames.Names) is { } names && names.Get<PdfDictionary>(PdfNames.Dests) is { } tree)
         {
             var entries = PdfNameTree.GetEntries(tree);
             var kept = entries.Where(entry => !TargetsPage(entry.Value, removed, depth: 0)).ToList();
             if (kept.Count != entries.Count)
             {
+                // The two trees have the same /Kids entry: an invalid file can have a node in both, which keeps its pages
+                if (removed.Contains(tree) || IsInPageTree(catalog, tree))
+                {
+                    tree = [];
+                    names[PdfNames.Dests] = document.Objects.Add(tree);
+                }
+
                 PdfNameTree.SetEntries(tree, kept);
             }
         }
@@ -91,6 +98,35 @@ internal static class PdfPageReferenceRemover
             documentPages.Remove(page.Dictionary);
             PdfInteractiveForm.RemovePage(document, page, documentPages);
         }
+    }
+
+    /// <summary>Indicates whether a dictionary is a node of the page tree.</summary>
+    private static bool IsInPageTree(PdfDictionary catalog, PdfDictionary dictionary)
+    {
+        if (catalog.Get<PdfDictionary>(PdfNames.Pages) is not { } root)
+            return false;
+
+        var visited = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance) { root };
+        var nodes = new Stack<PdfDictionary>();
+        nodes.Push(root);
+        while (nodes.TryPop(out var node))
+        {
+            if (ReferenceEquals(node, dictionary))
+                return true;
+
+            if (node.Get<PdfArray>(PdfNames.Kids) is not { } kids)
+                continue;
+
+            for (var i = 0; i < kids.Count; i++)
+            {
+                if (kids.GetResolved(i) is PdfDictionary kid && visited.Add(kid))
+                {
+                    nodes.Push(kid);
+                }
+            }
+        }
+
+        return false;
     }
 
     /// <summary>Indicates whether a reference points to one of the pages.</summary>

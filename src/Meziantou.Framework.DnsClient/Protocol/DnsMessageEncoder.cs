@@ -289,6 +289,8 @@ internal static class DnsMessageEncoder
         // cannot reach into the following record and silently desynchronize the rest of the message.
         var rdataReader = reader.ReadWindow(rdLength);
         var record = ParseRecord(ref rdataReader, type, rdLength);
+        if (rdataReader.Remaining > 0)
+            throw new DnsProtocolException($"The data of the {type} record has {rdataReader.Remaining} bytes after its last field.");
 
         record.Name = name;
         record.RecordType = type;

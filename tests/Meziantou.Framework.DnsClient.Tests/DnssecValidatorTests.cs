@@ -194,16 +194,21 @@ public sealed class DnssecValidatorTests
         Assert.Contains(result.Issues, issue => issue.Code is DnssecValidationIssueCode.InvalidData);
     }
 
-    // Inputs of the dns-client-dnssec and dns-client-dnssec-signed fuzz targets: the current time (4 bytes), the length of
-    // the response (2 bytes), then the response. Their DNAME records rewrite a name into a longer one forever.
+    // From inputs of the dns-client-dnssec and dns-client-dnssec-signed fuzz targets. The DNAME record of the root rewrites
+    // a name into a longer one forever.
     [Theory]
-    [InlineData("6955b900012e42428190000100040000000105616c696f00000e010000000027000000000100000603577777c012c00c00760000050d0300000e1069570a80692c67800000010001c00c0005000100000e01000000002760000000010000000000000000002700000000")]
-    [InlineData("6955b90011263d428190000100040000000105616c69000000000000000000050001000000000000000000000000002200000000ffff0000004000000000000027000000000000000201c00c002e000100000e10005f00010d0300000e1069570a80695467803039076578616d706c00296503636f6d00000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303234363931333537383a3b3c3d3e3f000029100000008000000000c94242819000010002000000010000300001000030000100000e1000440101030d0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021222324252627287f2a2b2c2d2e2f303132333435363778393a3b3c3d3e3f4000002e000100000e10005300300d0000000e1069570a8069546703636f6d00803039000f10111213131415161718191a1b1c1d1e1f20212223242526252800000000000000000000000022")]
-    public async Task ValidateAsync_FuzzedDnameChainCompletes(string hex)
+    [InlineData(@"ali\000o", "Www.a")]
+    [InlineData("ali", @"\192.a\000b\.c.0123456789012345678901234567890123456789012345678901234567890")]
+    public async Task ValidateAsync_FuzzedDnameChainCompletes(string questionName, string dnameTarget)
     {
-        var input = Convert.FromHexString(hex);
-        var now = DateTimeOffset.FromUnixTimeSeconds(BinaryPrimitives.ReadUInt32BigEndian(input));
-        var response = DnsMessageEncoder.DecodeResponse(input.AsSpan(6), preserveRawRecordData: true);
+        var now = DateTimeOffset.FromUnixTimeSeconds(0x6955b900);
+        var response = CreateMessage(
+            questionName,
+            DnsQueryType.A,
+            [
+                CreateRecord(new DnsDnameRecord { Target = dnameTarget }, ".", DnsQueryType.DNAME),
+                CreateRecord(new DnsCnameRecord { CanonicalName = "." }, "other", DnsQueryType.CNAME),
+            ]);
         var validator = new DnssecValidator(
             (_, _) => throw new DnsProtocolException("The test has no response for this query."),
             DnssecTrustAnchors.Root,
@@ -1134,6 +1139,101 @@ public sealed class DnssecValidatorTests
         var result = await zones.CreateValidator().ValidateAsync(CreateMessage("ent.example", type, [], zones.SignEach("example", CreateNsec(owner, next, types)), responseCode), XunitCancellationToken);
 
         Assert.Equal(expectedStatus, result.Status);
+    }
+
+    [Fact]
+    public async Task ValidateAsync_SecureWhenTheQuestionIsTheNameOfAWildcard()
+    {
+        using var zones = new SignedZones(".", "example");
+
+        // The Labels field of the signature does not count the * label (RFC 4034 section 3.1.3), but the record is not expanded
+        var result = await zones.CreateValidator().ValidateAsync(zones.CreateSignedAddressResponse("*.w.example", "example"), XunitCancellationToken);
+        Assert.Empty(result.Issues);
+        Assert.Equal(DnssecValidationStatus.Secure, result.Status);
+
+        // The expansion of the wildcard, even to a name that starts with *, needs the proof that the name does not exist
+        foreach (var name in new[] { "a.w.example", "*.a.w.example" })
+        {
+            var wildcard = zones.CreateSignedAddressResponse("*.w.example", "example");
+            var response = CreateMessage(name, DnsQueryType.A, [.. wildcard.Answers]);
+            foreach (var record in response.Answers)
+            {
+                record.Name = name;
+            }
+
+            result = await zones.CreateValidator().ValidateAsync(response, XunitCancellationToken);
+            Assert.Equal(DnssecValidationStatus.Bogus, result.Status);
+            Assert.Equal(DnssecValidationIssueCode.InvalidDenialProof, Assert.Single(result.Issues).Code);
+        }
+    }
+
+    [Fact]
+    public async Task ValidateAsync_AnyQuestion_ValidatesEveryRrsetOfTheName()
+    {
+        using var zones = new SignedZones(".", "example");
+        DnsRecord[] records =
+        [
+            .. zones.SignEach("example", CreateAddress("www.example")),
+            .. zones.SignEach("example", CreateNsec("www.example", "z.example", [DnsQueryType.A, DnsQueryType.NSEC, DnsQueryType.RRSIG])),
+        ];
+
+        var result = await ValidateAnyAsync("www.example", records);
+        Assert.Empty(result.Issues);
+        Assert.Equal(DnssecValidationStatus.Secure, result.Status);
+
+        // One RRset without its signature
+        result = await ValidateAnyAsync("www.example", records[..3]);
+        Assert.Equal(DnssecValidationStatus.Bogus, result.Status);
+        Assert.Equal(DnssecValidationIssueCode.MissingRrsig, Assert.Single(result.Issues).Code);
+
+        // An RRset of another name does not answer the question
+        result = await ValidateAnyAsync("www.example", [.. records, .. zones.SignEach("example", CreateAddress("other.example"))]);
+        Assert.Equal(DnssecValidationStatus.Bogus, result.Status);
+        Assert.Equal(DnssecValidationIssueCode.InvalidData, Assert.Single(result.Issues).Code);
+
+        // A CNAME answers the question by itself
+        var cname = CreateRecord(new DnsCnameRecord { CanonicalName = "www.example" }, "alias.example", DnsQueryType.CNAME);
+        result = await ValidateAnyAsync("alias.example", zones.SignEach("example", cname));
+        Assert.Equal(DnssecValidationStatus.Secure, result.Status);
+
+        // The CNAME that a server synthesizes from a DNAME is not signed
+        var dname = CreateRecord(new DnsDnameRecord { Target = "example" }, "d.example", DnsQueryType.DNAME);
+        cname = CreateRecord(new DnsCnameRecord { CanonicalName = "www.example" }, "www.d.example", DnsQueryType.CNAME);
+        result = await ValidateAnyAsync("www.d.example", [.. zones.SignEach("example", dname), cname, .. records]);
+        Assert.Equal(DnssecValidationStatus.Secure, result.Status);
+
+        Task<DnssecValidationResult> ValidateAnyAsync(string name, DnsRecord[] answers) => zones.CreateValidator().ValidateAsync(CreateMessage(name, DnsQueryType.ANY, answers), XunitCancellationToken);
+    }
+
+    [Fact]
+    public async Task ValidateAsync_AnyQuestion_UnsignedZoneIsInsecure()
+    {
+        using var zones = new SignedZones(".");
+        zones.SetResponse(CreateMessage("unsigned", DnsQueryType.DS, [], zones.SignEach(".", CreateNsec("unsigned", "z", [DnsQueryType.NS, DnsQueryType.NSEC, DnsQueryType.RRSIG]))));
+
+        var result = await zones.CreateValidator().ValidateAsync(CreateMessage("www.unsigned", DnsQueryType.ANY, [CreateAddress("www.unsigned")]), XunitCancellationToken);
+
+        Assert.Equal(DnssecValidationStatus.Insecure, result.Status);
+    }
+
+    [Fact]
+    public async Task ValidateAsync_AnyQuestion_ANameWithRecordsDoesNotProveTheirAbsence()
+    {
+        using var zones = new SignedZones(".", "example");
+        var nsec = zones.SignEach("example", CreateNsec("www.example", "z.example", [DnsQueryType.A, DnsQueryType.NSEC, DnsQueryType.RRSIG]));
+
+        var result = await zones.CreateValidator().ValidateAsync(CreateMessage("www.example", DnsQueryType.ANY, [], nsec), XunitCancellationToken);
+        Assert.Equal(DnssecValidationStatus.Bogus, result.Status);
+        Assert.Equal(DnssecValidationIssueCode.InvalidDenialProof, Assert.Single(result.Issues).Code);
+
+        // An empty non-terminal has no record
+        var emptyNonTerminal = zones.SignEach("example", CreateNsec("example", "a.ent.example", [DnsQueryType.SOA, DnsQueryType.NS, DnsQueryType.NSEC, DnsQueryType.RRSIG]));
+        result = await zones.CreateValidator().ValidateAsync(CreateMessage("ent.example", DnsQueryType.ANY, [], emptyNonTerminal), XunitCancellationToken);
+        Assert.Equal(DnssecValidationStatus.Secure, result.Status);
+
+        var nsec3 = zones.SignEach("example", CreateNsec3("example", HashNsec3("ent.example"), Increment(HashNsec3("ent.example")), flags: 0, []));
+        result = await zones.CreateValidator().ValidateAsync(CreateMessage("ent.example", DnsQueryType.ANY, [], nsec3), XunitCancellationToken);
+        Assert.Equal(DnssecValidationStatus.Secure, result.Status);
     }
 
     [Fact]

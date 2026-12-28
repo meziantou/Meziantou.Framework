@@ -55,7 +55,7 @@ context.PrintToPdf(stream, new PrintOptions
 ```
 <!-- endref -->
 
-Pass a `CancellationToken` to stop the printing of a page that takes too long, for example `context.PrintToPdf(printOptions, options, cancellationToken)`: it throws an `OperationCanceledException`, and the document can be printed again.
+Pass a `CancellationToken` to stop the printing of a page that takes too long, for example `context.PrintToPdf(printOptions, options, cancellationToken)`: it throws an `OperationCanceledException`, and the document can be printed again. [PrintOptions.MaxPages](cref:Meziantou.Framework.WebPlatform.Dom.PrintOptions.MaxPages) refuses the documents that have too many pages.
 
 ## What the PDF contains
 

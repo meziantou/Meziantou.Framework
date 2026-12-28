@@ -14294,6 +14294,7 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public double MarginLeft { get => throw null; init { } }
         public double MarginRight { get => throw null; init { } }
         public double MarginTop { get => throw null; init { } }
+        public int? MaxPages { get => throw null; init { } }
         public double PageHeight { get => throw null; init { } }
         public string? PageRanges { get => throw null; init { } }
         public double PageWidth { get => throw null; init { } }

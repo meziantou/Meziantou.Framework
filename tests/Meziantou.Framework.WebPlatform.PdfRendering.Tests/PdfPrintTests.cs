@@ -755,6 +755,23 @@ public sealed class PdfPrintTests : IDisposable
     }
 
     [Fact]
+    public void PrintToPdf_MaxPages()
+    {
+        // Three pages, the first one with a fixed box that is repeated on the others
+        var context = _pages.Load(PageStyle + "<body style='margin: 0'><div style='position: fixed'>x</div><div style='height: 400px'></div>");
+
+        var exception = Assert.Throws<InvalidOperationException>(() => context.PrintToPdf(new PrintOptions { MaxPages = 2 }));
+        Assert.Contains("more than 2 pages", exception.Message, StringComparison.Ordinal);
+
+        // The pages are counted before the ranges select some of them
+        Assert.Throws<InvalidOperationException>(() => context.PrintToPdf(new PrintOptions { MaxPages = 2, PageRanges = "1" }));
+
+        Assert.Equal(3, context.PrintToPdf(new PrintOptions { MaxPages = 3 }).Pages.Count);
+        Assert.Equal(3, context.PrintToPdf().Pages.Count);
+        Assert.Throws<ArgumentException>(() => context.PrintToPdf(new PrintOptions { MaxPages = 0 }));
+    }
+
+    [Fact]
     public void PrintToPdf_HeadingsAreTheOutline()
     {
         var context = _pages.Load(PageStyle + "<h1>One</h1><h2>One.A</h2><h2>One.B</h2><h1>Two</h1><h3>Two.A.1</h3>");

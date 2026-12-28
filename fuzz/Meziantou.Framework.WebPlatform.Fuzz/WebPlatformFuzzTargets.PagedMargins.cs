@@ -69,7 +69,23 @@ public static partial class WebPlatformFuzzTargets
         using var context = new BrowsingContext();
         var document = context.Navigate("https://example.com/", _ => markup.ToString());
         context.EventLoop.RunUntilIdle();
-        using var session = document.BeginPrint(new PrintOptions { PageWidth = 200, PageHeight = height, MarginTop = 0, MarginRight = 0, MarginBottom = 0, MarginLeft = 0 });
+        if (page > 0)
+        {
+            using var limitedSession = document.BeginPrint(new PrintOptions { PageWidth = 200, PageHeight = height, MarginTop = 0, MarginRight = 0, MarginBottom = 0, MarginLeft = 0, MaxPages = page });
+            var isRefused = false;
+            try
+            {
+                limitedSession.GetPages();
+            }
+            catch (InvalidOperationException)
+            {
+                isRefused = true;
+            }
+
+            FuzzAssert.True(isRefused, $"the {page + 1} pages are not refused by a maximum of {page} pages of {height}px: {markup}");
+        }
+
+        using var session = document.BeginPrint(new PrintOptions { PageWidth = 200, PageHeight = height, MarginTop = 0, MarginRight = 0, MarginBottom = 0, MarginLeft = 0, MaxPages = page + 1 });
         var pages = session.GetPages();
         FuzzAssert.Equal(page + 1, pages.Count, $"the number of pages of {height}px: {markup}");
 

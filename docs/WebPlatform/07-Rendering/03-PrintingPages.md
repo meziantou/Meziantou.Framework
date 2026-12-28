@@ -69,10 +69,13 @@ var pages = context.RenderPages();
 | [PrintBackground](cref:Meziantou.Framework.WebPlatform.Dom.PrintOptions.PrintBackground) | true | Prints the backgrounds; when false, as in a browser, the backgrounds are not printed unless `print-color-adjust: exact` |
 | [PreferCssPageSize](cref:Meziantou.Framework.WebPlatform.Dom.PrintOptions.PreferCssPageSize) | true | Uses the `size` of the `@page` rules; when false, the pages are printed on the paper of [PageWidth](cref:Meziantou.Framework.WebPlatform.Dom.PrintOptions.PageWidth) x [PageHeight](cref:Meziantou.Framework.WebPlatform.Dom.PrintOptions.PageHeight) |
 | [PageRanges](cref:Meziantou.Framework.WebPlatform.Dom.PrintOptions.PageRanges) | all | The pages to print, such as `1-5, 8, 11-` |
+| [MaxPages](cref:Meziantou.Framework.WebPlatform.Dom.PrintOptions.MaxPages) | no limit | The maximum number of pages of the document: the printing of a longer document throws an `InvalidOperationException` |
 | [DisplayHeaderFooter](cref:Meziantou.Framework.WebPlatform.Dom.PrintOptions.DisplayHeaderFooter), [HeaderTemplate](cref:Meziantou.Framework.WebPlatform.Dom.PrintOptions.HeaderTemplate), [FooterTemplate](cref:Meziantou.Framework.WebPlatform.Dom.PrintOptions.FooterTemplate) | none | HTML printed in the margins of each page, as in Chromium |
 
 The margins, [PrintBackground](cref:Meziantou.Framework.WebPlatform.Dom.PrintOptions.PrintBackground) and [PreferCssPageSize](cref:Meziantou.Framework.WebPlatform.Dom.PrintOptions.PreferCssPageSize) have other defaults than `page.pdf()` of Playwright: set the margins to 0 and the two others to false to print as Playwright does.
 
 The header and footer templates are small documents of their own, as wide as the page: the elements of class `date`, `title`, `url`, `pageNumber` and `totalPages` get the date, the title and the URL of the document, the number of the page and the number of pages. Their scripts do not run.
+
+Without [MaxPages](cref:Meziantou.Framework.WebPlatform.Dom.PrintOptions.MaxPages), at most about 10,000 pages are printed. The elements whose `position` is `fixed` and the headers of the tables are drawn on each page, so a small document with a very tall element can take a lot of time and memory: set the option when you print documents that you do not control.
 
 To get a PDF document instead of images, see [PDF output](04-PdfOutput.md).

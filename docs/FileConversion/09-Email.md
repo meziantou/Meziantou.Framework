@@ -26,7 +26,7 @@ The first command writes the folder `archive.mbox`, the second the Outlook data 
 | EMLX | `.emlx` | Yes | Yes | An Apple Mail message |
 | TNEF | `.tnef` | Yes | Yes | A TNEF stream (`winmail.dat`) |
 
-The format of an input is detected from its content: a `winmail.dat` file is read as TNEF. A folder is a mailbox: a Maildir folder when it has the `cur`, `new` and `tmp` folders, and a folder of mbox files otherwise. Only the conversions to a mailbox or to message files read a folder.
+The format of an input is detected from its content: a `winmail.dat` file is read as TNEF. A folder is a mailbox: a Maildir folder when it has the `cur`, `new` and `tmp` folders, and a folder of mbox files otherwise. Only the conversions to a mailbox or to message files read a folder. The symbolic links of a Maildir folder to something outside this folder are skipped.
 
 ## Mailboxes
 

@@ -846,7 +846,7 @@ public sealed class PdfContentBuilderTests
         allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
 
         Assert.True(allocated < 200_000_000, $"{allocated} bytes allocated");
-        Assert.True(lines.Count > 1);
+        Assert.HasCountGreaterThan(1, lines);
         for (var i = 0; i < lines.Count - 1; i++)
         {
             Assert.True(font.GetTextWidth(lines[i].Text, 10) <= width);

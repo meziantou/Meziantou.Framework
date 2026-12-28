@@ -3058,7 +3058,7 @@ public sealed class PdfPageTests
         Assert.Equal(1, result.RedactedImageCount);
         using var image = PdfDocument.Open(document.ToByteArray()).Pages[0].GetImages()[0].Decode()!;
         Assert.Equal(erasedRows, Enumerable.Range(0, 2).Count(y => image.Frames[0][0, y].A == 0));
-        Assert.True(Enumerable.Range(0, 2).All(y => image.Frames[0][1, y].A == 255));
+        Assert.All(Enumerable.Range(0, 2), y => image.Frames[0][1, y].A == 255);
     }
 
     [Theory]

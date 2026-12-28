@@ -922,8 +922,8 @@ public sealed class ScenePdfRendererTests
         var content = Encoding.Latin1.GetString(scene.ToPdf().ToByteArray(new PdfSaveOptions { CompressStreams = false, UseObjectStreams = false }));
 
         var start = content.IndexOf("/Bounds", StringComparison.Ordinal);
-        var bounds = content[(content.IndexOf('[', start) + 1)..content.IndexOf(']', start)].Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(value => double.Parse(value, CultureInfo.InvariantCulture)).ToArray();
-        Assert.True(bounds.Length > 8);
+        var bounds = content[start..].Split('[', ']')[1].Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(value => double.Parse(value, CultureInfo.InvariantCulture)).ToArray();
+        Assert.HasCountGreaterThan(8, bounds);
         Assert.Equal(bounds.Distinct().Order(), bounds);
         Assert.True(bounds[0] > 0 && bounds[^1] < 1);
     }

@@ -525,7 +525,7 @@ public sealed class PdfPrintTests : IDisposable
         var content = System.Text.Encoding.Latin1.GetString(context.PrintToPdf().ToByteArray(new PdfSaveOptions { CompressStreams = false, UseObjectStreams = false }));
 
         var start = content.IndexOf("/Bounds", StringComparison.Ordinal);
-        var bounds = content[(content.IndexOf('[', start) + 1)..content.IndexOf(']', start)].Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(value => double.Parse(value, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+        var bounds = content[start..].Split('[', ']')[1].Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(value => double.Parse(value, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
         Assert.True(bounds.Length >= 2);
         Assert.Equal(bounds.Distinct().Order(), bounds);
         AssertColorsOfTheRasterizer(context, tolerance: 3);

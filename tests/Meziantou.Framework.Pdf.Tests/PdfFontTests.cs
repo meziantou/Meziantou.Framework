@@ -850,7 +850,7 @@ public sealed class PdfFontTests
         BinaryPrimitives.WriteInt16BigEndian(tables[FontTags.Head].AsSpan(50), 1);
         var font = PdfFont.Load(FontSubsetter.WriteSfnt(0x00010000, tables));
         var text = string.Concat(Enumerable.Range('a', 26).Where(letter => face.MapCodePoint(letter) is > 0 and var glyph && glyph % 2 == 0).Select(letter => (char)letter));
-        Assert.True(text.Length > 2);
+        Assert.HasCountGreaterThan(2, text);
         var document = new PdfDocument();
         var page = document.Pages.Add(PdfSize.A4);
         page.CreateContentBuilder().DrawText(text, font, 12, 50, 500);

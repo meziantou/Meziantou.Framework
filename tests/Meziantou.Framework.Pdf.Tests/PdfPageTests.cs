@@ -2211,6 +2211,23 @@ public sealed class PdfPageTests
     }
 
     [Theory]
+    [InlineData("50 0 0 5e19 0 0", 1)]
+    [InlineData("5e19 0 0 200 0 0", 1)]
+    [InlineData("50 0 1 5e19 0 0", 1)]
+    [InlineData("5e19 5e18 -5e18 5e19 0 0", 1)]
+    [InlineData("50 0 0 5e19 100 0", 0)] // Next to the area
+    public void Redact_AnImageMuchLargerThanThePageLosesItsPixels(string matrix, int expected)
+    {
+        // The area is a part of the last row or of the first column that the coordinates of the pixels cannot describe
+        var values = string.Join(' ', matrix.Split(' ').Select(value => double.Parse(value, CultureInfo.InvariantCulture).ToString("F0", CultureInfo.InvariantCulture)));
+        var document = CreateRedactionDocument("q " + values + " cm BI /W 2 /H 2 /CS /G /BPC 8 /F /AHx ID 00000000> EI Q");
+
+        var result = document.Pages[0].Redact([new PdfRectangle(20, 20, 60, 120)], new PdfRedactionOptions { FillColor = null });
+
+        Assert.Equal(expected, result.RedactedImageCount);
+    }
+
+    [Theory]
     [InlineData("q BT 7 Tr /F1 24 Tf 20 100 Td (SECRET) Tj ET 1 0 0 rg 0 0 200 200 re f Q")]
     [InlineData("q BT 7 Tr /F1 24 Tf 20 100 Td (SEC) Tj [(RE) 10 (T)] TJ ( ) Tj ET 1 0 0 rg 0 0 200 200 re f Q")]
     [InlineData("q BT 4 Tr 1 1 1 rg /F1 24 Tf 20 100 Td (SECRET) Tj 3 Tr (kept) Tj ET 1 0 0 rg 0 0 200 200 re f Q")]

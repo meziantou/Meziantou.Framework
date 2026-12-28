@@ -8,10 +8,14 @@ namespace Meziantou.Framework.Http.Caching;
 /// </summary>
 /// <remarks>
 /// A tracker belongs to a store, so that all the handlers of the process that share the store cooperate. It only remembers
-/// the invalidations that a request still in progress can conflict with.
+/// the invalidations that a request still in progress can conflict with, up to a maximum. Above it, the tracker forgets them,
+/// and the requests in progress do not store their response: they may conflict with a forgotten invalidation.
 /// </remarks>
-internal sealed class CacheInvalidationTracker
+internal sealed class CacheInvalidationTracker(int maximumInvalidationCount = CacheInvalidationTracker.DefaultMaximumInvalidationCount)
 {
+    /// <summary>An unsafe request usually invalidates 4 keys.</summary>
+    internal const int DefaultMaximumInvalidationCount = 10_000;
+
     private static readonly ConditionalWeakTable<IHttpCacheStore, CacheInvalidationTracker> Trackers = [];
 
     private readonly Lock _lock = new();
@@ -28,6 +32,9 @@ internal sealed class CacheInvalidationTracker
     private readonly Dictionary<string, List<TaskCompletionSource>> _writes = new(StringComparer.Ordinal);
 
     private long _sequence;
+
+    /// <summary>The value of <see cref="_sequence"/> when the invalidations were last forgotten. The operations that started before cannot write.</summary>
+    private long _forgottenSequence;
 
     /// <summary>Gets the number of invalidations the tracker remembers.</summary>
     internal int InvalidationCount
@@ -83,6 +90,13 @@ internal sealed class CacheInvalidationTracker
                     }
                 }
             }
+
+            if (_invalidations.Count > maximumInvalidationCount)
+            {
+                _invalidations.Clear();
+                _invalidatedKeys.Clear();
+                _forgottenSequence = _sequence;
+            }
         }
 
         if (pendingWrites is not null)
@@ -95,6 +109,9 @@ internal sealed class CacheInvalidationTracker
     {
         lock (_lock)
         {
+            if (operation.Value < _forgottenSequence)
+                return null;
+
             if (_invalidatedKeys.TryGetValue(key, out var invalidation) && invalidation > operation.Value)
                 return null;
 

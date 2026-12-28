@@ -15,13 +15,13 @@ internal sealed class UrlVariationConfig
     public static UrlVariationConfig Default { get; } = new(noVaryParams: [], varyParams: null, varyOnKeyOrder: true);
 
     // Section 4: exactly one of the two lists is the wildcard, which is represented by null.
-    private readonly string[]? _noVaryParams;
-    private readonly string[]? _varyParams;
+    private readonly HashSet<string>? _noVaryParams;
+    private readonly HashSet<string>? _varyParams;
 
     private UrlVariationConfig(string[]? noVaryParams, string[]? varyParams, bool varyOnKeyOrder)
     {
-        _noVaryParams = noVaryParams;
-        _varyParams = varyParams;
+        _noVaryParams = noVaryParams?.ToHashSet(StringComparer.Ordinal);
+        _varyParams = varyParams?.ToHashSet(StringComparer.Ordinal);
         VaryOnKeyOrder = varyOnKeyOrder;
     }
 
@@ -29,7 +29,7 @@ internal sealed class UrlVariationConfig
     public bool VaryOnKeyOrder { get; }
 
     /// <summary>Gets a value indicating whether the config leaves the standard URL comparison untouched.</summary>
-    public bool IsDefault => VaryOnKeyOrder && _varyParams is null && _noVaryParams!.Length is 0;
+    public bool IsDefault => VaryOnKeyOrder && _varyParams is null && _noVaryParams!.Count is 0;
 
     /// <summary>Parses a <c>No-Vary-Search</c> header value (Section 5.1).</summary>
     /// <remarks>
@@ -117,7 +117,7 @@ internal sealed class UrlVariationConfig
         {
             AppendKeys(builder, "except", _varyParams);
         }
-        else if (_noVaryParams!.Length > 0)
+        else if (_noVaryParams!.Count > 0)
         {
             AppendKeys(builder, "params", _noVaryParams);
         }
@@ -137,11 +137,11 @@ internal sealed class UrlVariationConfig
         var parameters = ParseQuery(query);
         if (_noVaryParams is not null)
         {
-            parameters.RemoveAll(parameter => Array.IndexOf(_noVaryParams, parameter.Key) >= 0);
+            parameters.RemoveAll(parameter => _noVaryParams.Contains(parameter.Key));
         }
         else
         {
-            parameters.RemoveAll(parameter => Array.IndexOf(_varyParams!, parameter.Key) < 0);
+            parameters.RemoveAll(parameter => !_varyParams!.Contains(parameter.Key));
         }
 
         // Section 6: sorting is by key in code unit order, and must be stable so that repeated keys keep
@@ -162,7 +162,7 @@ internal sealed class UrlVariationConfig
         return builder.ToString();
     }
 
-    private static void AppendKeys(StringBuilder builder, string name, string[] keys)
+    private static void AppendKeys(StringBuilder builder, string name, HashSet<string> keys)
     {
         if (builder.Length > 0)
         {
@@ -172,7 +172,7 @@ internal sealed class UrlVariationConfig
         builder.Append(name).Append("=(");
 
         var first = true;
-        foreach (var key in keys.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
+        foreach (var key in keys.Order(StringComparer.Ordinal))
         {
             if (!first)
             {

@@ -763,4 +763,42 @@ public sealed class UnsafeMethodInvalidationTests
 
         Assert.Empty(await store.GetEntriesAsync("GET http://example.com/resource", XunitCancellationToken));
     }
+
+    [Fact]
+    public async Task WhenThereAreTooManyInvalidationsThenTheRequestsInProgressAreNotStored()
+    {
+        var tracker = new CacheInvalidationTracker(maximumInvalidationCount: 100);
+        using var first = tracker.BeginOperation();
+        for (var i = 0; i < 100; i++)
+        {
+            await tracker.InvalidateAsync([$"key{i}"], CancellationToken.None);
+        }
+
+        Assert.Equal(100, tracker.InvalidationCount);
+        Assert.False(await WriteAsync(first, "key0"));
+        Assert.True(await WriteAsync(first, "other"));
+
+        await tracker.InvalidateAsync(["key100"], CancellationToken.None);
+        Assert.Equal(0, tracker.InvalidationCount);
+        Assert.False(await WriteAsync(first, "key0"));
+        Assert.False(await WriteAsync(first, "other"));
+
+        // The operations that start later only conflict with the later invalidations
+        using var second = tracker.BeginOperation();
+        await tracker.InvalidateAsync(["key1"], CancellationToken.None);
+        Assert.Equal(1, tracker.InvalidationCount);
+        Assert.True(await WriteAsync(second, "key0"));
+        Assert.False(await WriteAsync(second, "key1"));
+
+        static async Task<bool> WriteAsync(CacheInvalidationTracker.Operation operation, string key)
+        {
+            var isWritten = false;
+            await operation.WriteAsync(key, () =>
+            {
+                isWritten = true;
+                return ValueTask.CompletedTask;
+            });
+            return isWritten;
+        }
+    }
 }

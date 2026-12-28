@@ -64,17 +64,22 @@ internal sealed class HttpCache
         // The match is decided on the persisted entry: building a CacheEntry deserializes the response to
         // check that it is valid, and most candidates are about to be rejected.
         List<HttpCachePersistenceEntry> candidates = [];
+        var matcher = new CacheEntryMatcher(uri, request);
         foreach (var persistedEntry in persistedEntries)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
+            // The entry can come from a cache with other options, or from a version that did not check them
+            if (persistedEntry.SecondaryKeyHeaders is not null && VariesOnUnknownCredentials(request, persistedEntry.SecondaryKeyHeaders.Keys))
+                continue;
+
             // Check secondary key (Vary headers) match
-            if (!MatchesSecondaryKey(persistedEntry, request))
+            if (!matcher.MatchesSecondaryKey(persistedEntry))
                 continue;
 
             // draft-ietf-httpbis-no-vary-search Section 6: the entries stored under this key were kept for
             // other queries of the same path, and only answer requests for an equivalent URL.
-            if (matchQuery && !MatchesQuery(persistedEntry, uri))
+            if (matchQuery && !matcher.MatchesQuery(persistedEntry))
                 continue;
 
             candidates.Add(persistedEntry);
@@ -89,26 +94,6 @@ internal sealed class HttpCache
         }
 
         return candidates;
-    }
-
-    private bool MatchesSecondaryKey(HttpCachePersistenceEntry entry, HttpRequestMessage request)
-    {
-        // The entry can come from a cache with other options, or from a version that did not check them
-        if (entry.SecondaryKeyHeaders is not null && VariesOnUnknownCredentials(request, entry.SecondaryKeyHeaders.Keys))
-            return false;
-
-        return CacheEntrySecondaryKey.Create(entry.SecondaryKeyMatchNone, entry.SecondaryKeyHeaders).MatchRequest(request);
-    }
-
-    private static bool MatchesQuery(HttpCachePersistenceEntry entry, Uri uri)
-    {
-        // An entry whose config is the default one does not belong to the query-independent key, and never
-        // matches. Only the queries remain to be compared: the rest of the URL is part of the storage key.
-        if (entry.NoVarySearch is null)
-            return false;
-
-        var query = UrlVariationConfig.Parse(entry.NoVarySearch).NormalizeQuery(uri.Query);
-        return string.Equals(query, entry.NormalizedQuery, StringComparison.Ordinal);
     }
 
     /// <summary>Stores the response when it can be, and replaces its content with an equivalent one when it reads it.</summary>

@@ -43,4 +43,6 @@ The cache only sees the requests sent through it. A resource changed by another 
 
 A `GET` or `HEAD` request sent before the invalidation can complete after it, with a response the server generated before the change. The cache returns that response to its caller, but does not store it, so the next request reads the new version from the server. The same applies to a revalidation: the stored response is not written back.
 
+The cache remembers the invalidations until the requests that were in progress complete. When there are more than about 2,500 of them, for instance because a server does not answer a request while the application sends many others, the cache forgets them, and does not store the responses of the requests in progress, whatever their URL.
+
 This works across the handlers of the process that use the same [IHttpCacheStore](cref:Meziantou.Framework.Http.Caching.IHttpCacheStore) instance, such as the ones `IHttpClientFactory` creates. It does not work across processes, nor across different instances of a store that use the same database.

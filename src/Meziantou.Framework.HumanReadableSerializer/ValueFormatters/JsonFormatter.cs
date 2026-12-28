@@ -90,11 +90,9 @@ public sealed class JsonFormatter : ValueFormatter
             if (currentNode is JsonObject jsonObject)
             {
                 var properties = jsonObject.AsEnumerable().OrderBy(prop => prop.Key, StringComparer.Ordinal).ToArray();
-                foreach (var property in properties)
-                {
-                    jsonObject.Remove(property.Key);
-                }
 
+                // Removing the properties one by one moves the next ones each time
+                jsonObject.Clear();
                 foreach (var property in properties)
                 {
                     jsonObject.Add(property.Key, property.Value);

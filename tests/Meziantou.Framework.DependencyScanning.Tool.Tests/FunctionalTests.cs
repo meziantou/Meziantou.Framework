@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Net;
+using System.Net.Sockets;
 using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -1131,12 +1132,36 @@ public sealed class FunctionalTests
     [InlineData("<https://api.github.com/repositories/1/tags?page=1>; rel=\"prev\", <https://api.github.com/repositories/1/tags?page=1>; rel=\"first\"", null)]
     public void LinkHeader_TryGetNextPageUri(string headerValue, string? expected)
     {
+        var requestUri = headerValue.Contains("api.github.com", StringComparison.Ordinal) ? "https://api.github.com/repos/a/b/tags" : "https://registry-1.docker.io/v2/library/nginx/tags/list";
         using var response = new HttpResponseMessage();
         response.Headers.TryAddWithoutValidation("Link", headerValue);
 
-        var result = LinkHeader.TryGetNextPageUri(response, new Uri("https://registry-1.docker.io/v2/library/nginx/tags/list"));
+        var result = LinkHeader.TryGetNextPageUri(response, new Uri(requestUri));
 
         Assert.Equal(expected, result?.ToString());
+    }
+
+    [Theory]
+    [InlineData("https://other.example.com/v2/app/tags/list?last=1")]
+    [InlineData("http://registry.example.com/v2/app/tags/list?last=1")]
+    [InlineData("https://registry.example.com:8443/v2/app/tags/list?last=1")]
+    public void LinkHeader_TryGetNextPageUri_AnotherServer(string nextPage)
+    {
+        using var response = new HttpResponseMessage();
+        response.Headers.TryAddWithoutValidation("Link", $"<{nextPage}>; rel=\"next\"");
+
+        Assert.Throws<HttpRequestException>(() => LinkHeader.TryGetNextPageUri(response, new Uri("https://registry.example.com/v2/app/tags/list")));
+    }
+
+    [Fact]
+    public void LinkHeader_TryGetNextPageUri_ServerOfARedirection()
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "https://mirror.example.com/v2/app/tags/list");
+        using var response = new HttpResponseMessage { RequestMessage = request };
+        response.Headers.TryAddWithoutValidation("Link", "<https://mirror.example.com/v2/app/tags/list?last=1>; rel=\"next\"");
+
+        var result = LinkHeader.TryGetNextPageUri(response, new Uri("https://registry.example.com/v2/app/tags/list"));
+        Assert.Equal("https://mirror.example.com/v2/app/tags/list?last=1", result?.ToString());
     }
 
     [Fact]
@@ -1422,6 +1447,141 @@ public sealed class FunctionalTests
     }
 
     [Theory]
+    [InlineData("registry.example.com", "https://auth.example.com/token")]
+    [InlineData("registry.example.com", "https://unknown.example.com/token")]
+    // The token service is on the same host as the private registry
+    [InlineData("10.0.0.5", "https://10.0.0.5:5001/token")]
+    [InlineData("localhost", "https://localhost:5001/token")]
+    [InlineData("private.example.com", "https://private.example.com/service/token")]
+    // ... or on another host of the same network
+    [InlineData("private.example.com", "https://auth.private.example.com/token")]
+    [InlineData("localhost", "https://127.0.0.1:5001/token")]
+    [InlineData("localhost", "https://10.0.0.6/token")]
+    [InlineData("private.example.com", "https://auth.example.com/token")]
+    public async Task DockerImage_TokenService(string registryName, string realm)
+    {
+        var (exitCode, content, requests, error) = await UpdateImageWithTokenServiceAsync(registryName, realm);
+
+        Assert.Equal(0, exitCode);
+        Assert.Equal($"FROM {registryName}/app:1.1", content);
+        Assert.HasCount(3, requests);
+        Assert.Equal("", error.Trim());
+    }
+
+    [Theory]
+    [InlineData("registry.example.com", "http://auth.example.com/token", "must use 'https'")]
+    [InlineData("registry.example.com", "http://registry.example.com/token", "must use 'https'")]
+    [InlineData("10.0.0.5", "http://10.0.0.5:5001/token", "must use 'https'")]
+    [InlineData("registry.example.com", "ftp://auth.example.com/token", "must use 'https'")]
+    [InlineData("registry.example.com", "https://127.0.0.1/token", "on the local machine or network")]
+    [InlineData("registry.example.com", "https://2130706433/token", "on the local machine or network")]
+    [InlineData("registry.example.com", "https://0.0.0.0/token", "on the local machine or network")]
+    [InlineData("registry.example.com", "https://[::1]/token", "on the local machine or network")]
+    [InlineData("registry.example.com", "https://[::ffff:10.0.0.6]/token", "on the local machine or network")]
+    [InlineData("registry.example.com", "https://[fd00::1]/token", "on the local machine or network")]
+    [InlineData("registry.example.com", "https://localhost/token", "on the local machine or network")]
+    [InlineData("registry.example.com", "https://192.168.1.1/token", "on the local machine or network")]
+    [InlineData("registry.example.com", "https://172.16.0.1/token", "on the local machine or network")]
+    [InlineData("registry.example.com", "https://auth.private.example.com/token", "on the local machine or network")]
+    [InlineData("registry.example.com", "https://mixed.example.com/token", "on the local machine or network")]
+    [InlineData("mixed.example.com", "https://auth.private.example.com/token", "on the local machine or network")]
+    [InlineData("unknown.example.com", "https://auth.private.example.com/token", "on the local machine or network")]
+    [InlineData("private.example.com", "https://127.0.0.1/token", "on the local machine or network")]
+    [InlineData("private.example.com", "https://169.254.169.254/token", "on the local machine or network")]
+    public async Task DockerImage_TokenServiceIsNotRequested(string registryName, string realm, string expectedMessage)
+    {
+        var (exitCode, content, requests, error) = await UpdateImageWithTokenServiceAsync(registryName, realm);
+
+        Assert.Equal(1, exitCode);
+        Assert.Equal($"FROM {registryName}/app:1.0", content);
+        Assert.Single(requests);
+        Assert.Contains(expectedMessage, error);
+    }
+
+    private async Task<(int ExitCode, string Content, List<Uri> Requests, string Error)> UpdateImageWithTokenServiceAsync(string registryName, string realm)
+    {
+        await using var tempDir = TemporaryDirectory.Create();
+        var dockerfile = await tempDir.CreateTextFileAsync("Dockerfile", $"FROM {registryName}/app:1.0", XunitCancellationToken);
+        using var registry = new FakeHttpMessageHandler(request =>
+        {
+            if (request.RequestUri!.AbsolutePath.EndsWith("/token", StringComparison.Ordinal))
+                return Json("""{ "token": "fake-token" }""");
+
+            if (request.Headers.Authorization is not null)
+                return Json("""{ "tags": ["1.0", "1.1"] }""");
+
+            var challenge = new HttpResponseMessage(HttpStatusCode.Unauthorized);
+            challenge.Headers.WwwAuthenticate.ParseAdd($"Bearer realm=\"{realm}\"");
+            return challenge;
+        });
+
+        var (exitCode, console) = await RunAsync(CreateServices(registry), "update", "--directory", tempDir.FullPath);
+        return (exitCode, await File.ReadAllTextAsync(dockerfile, XunitCancellationToken), registry.Requests, console.Error);
+    }
+
+    [Fact]
+    public async Task RegistryTokenService_InvalidHost()
+    {
+        // A Unicode label cannot start with the prefix of the encoded ones
+        var tokenUri = new Uri("https://xn--é.example.com/token");
+        Assert.Throws<UriFormatException>(() => tokenUri.IdnHost);
+        await Assert.ThrowsAsync<HttpRequestException>(() => RegistryTokenService.ValidateAsync(new Uri("https://registry.example.com/"), tokenUri, static (host, _) => ResolveFakeHost(host), XunitCancellationToken));
+    }
+
+    [Theory]
+    [InlineData("http://10.0.0.5:5001/token", true)]
+    [InlineData("https://10.0.0.5:5001/token", true)]
+    [InlineData("http://10.0.0.6/token", true)]
+    [InlineData("http://auth.example.com/token", true)]
+    [InlineData("http://127.0.0.1/token", false)]
+    public async Task RegistryTokenService_HttpRegistry(string tokenUri, bool isValid)
+    {
+        var validation = RegistryTokenService.ValidateAsync(new Uri("http://10.0.0.5:5000/v2/app/tags/list"), new Uri(tokenUri), static (host, _) => ResolveFakeHost(host), XunitCancellationToken);
+        if (isValid)
+        {
+            await validation;
+        }
+        else
+        {
+            await Assert.ThrowsAsync<HttpRequestException>(() => validation);
+        }
+    }
+
+    [Theory]
+    [InlineData("Dockerfile", "FROM registry.example.com/app:1.0")]
+    [InlineData("package.json", """{ "dependencies": { "a": "1.0.0" } }""")]
+    [InlineData("global.json", """{ "sdk": { "version": "8.0.100" } }""")]
+    [InlineData(".github/workflows/a.yml", "jobs:\n  a:\n    steps:\n      - uses: a/b@v1")]
+    public async Task ResponseIsTooLarge(string fileName, string content)
+    {
+        await using var tempDir = TemporaryDirectory.Create();
+        await tempDir.CreateTextFileAsync(fileName, content, XunitCancellationToken);
+
+        // 100 GB: the test ends because the response is not read after the limit
+        using var body = new RepeatStream((byte)' ', 100_000_000_000);
+        using var registry = new FakeHttpMessageHandler(_ => new HttpResponseMessage { Content = new StreamContent(body) });
+        var (exitCode, console) = await RunAsync(CreateServices(registry, maxResponseLength: 1_000_000), "update", "--directory", tempDir.FullPath);
+
+        Assert.Equal(1, exitCode);
+        Assert.Contains("The response is larger than 1000000 bytes", console.Error);
+        Assert.True(body.Position < 20_000_000);
+    }
+
+    [Fact]
+    public async Task ResponseHasTheMaximumLength()
+    {
+        const string Response = """{ "tags": ["1.0", "1.1"] }""";
+        await using var tempDir = TemporaryDirectory.Create();
+        var dockerfile = await tempDir.CreateTextFileAsync("Dockerfile", "FROM registry.example.com/app:1.0", XunitCancellationToken);
+
+        using var registry = new FakeHttpMessageHandler(static _ => Json(Response));
+        var (exitCode, _) = await RunAsync(CreateServices(registry, Response.Length), "update", "--directory", tempDir.FullPath);
+
+        Assert.Equal(0, exitCode);
+        Assert.Equal("FROM registry.example.com/app:1.1", await File.ReadAllTextAsync(dockerfile, XunitCancellationToken));
+    }
+
+    [Theory]
     [InlineData("""{ "1.0.0": {}, "1.1.0": {}, "9.0.0": { "deprecated": "Published by mistake" } }""", "1.1.0", "^1.0.0", "^1.1.0")]
     [InlineData("""{ "1.0.0": {}, "1.1.0": {}, "9.0.0": { "deprecated": true } }""", null, "^1.0.0", "^1.1.0")]
     [InlineData("""{ "1.0.0": {}, "1.1.0": {}, "9.0.0": { "deprecated": "" } }""", null, "^1.0.0", "^9.0.0")]
@@ -1560,7 +1720,7 @@ public sealed class FunctionalTests
 
         using var httpClient = new HttpClient();
         using var request = new HttpRequestMessage(HttpMethod.Get, server.Url);
-        var client = new RegistryHttpClient(httpClient, Timeout.InfiniteTimeSpan);
+        var client = new RegistryHttpClient(httpClient, Timeout.InfiniteTimeSpan, maxResponseLength: 1000);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.SendAsync(request, static (response, cancellationToken) => response.Content.ReadAsStringAsync(cancellationToken), cancellationTokenSource.Token));
     }
 
@@ -2119,10 +2279,23 @@ public sealed class FunctionalTests
         return (exitCode, console);
     }
 
-    private static UpdaterServices CreateServices(HttpMessageHandler handler) => new()
+    private static UpdaterServices CreateServices(HttpMessageHandler handler, long? maxResponseLength = null) => new()
     {
         HttpClient = new HttpClient(handler, disposeHandler: false),
+        MaxResponseLength = maxResponseLength ?? new UpdaterServices().MaxResponseLength,
+        ResolveHost = static (host, _) => ResolveFakeHost(host),
         TimeProvider = new FakeTimeProvider(new DateTimeOffset(2026, 6, 3, 0, 0, 0, TimeSpan.Zero)),
+    };
+
+    /// <summary>Gives the addresses of the host names of the tests, without the network. The unknown names are public.</summary>
+    private static Task<IPAddress[]> ResolveFakeHost(string host) => host switch
+    {
+        "localhost" => Task.FromResult<IPAddress[]>([IPAddress.Loopback, IPAddress.IPv6Loopback]),
+        "private.example.com" => Task.FromResult<IPAddress[]>([IPAddress.Parse("10.0.0.5")]),
+        "auth.private.example.com" => Task.FromResult<IPAddress[]>([IPAddress.Parse("10.0.0.6")]),
+        "mixed.example.com" => Task.FromResult<IPAddress[]>([IPAddress.Parse("10.0.0.5"), IPAddress.Parse("203.0.113.1")]),
+        "unknown.example.com" => Task.FromException<IPAddress[]>(new SocketException((int)SocketError.HostNotFound)),
+        _ => Task.FromResult<IPAddress[]>([IPAddress.Parse("203.0.113.1")]),
     };
 
     private static HttpResponseMessage Json(string content) => new() { Content = new StringContent(content) };
@@ -2164,6 +2337,30 @@ public sealed class FunctionalTests
             Requests.Add(request.RequestUri!);
             return Task.FromResult(Responses.TryGetValue(request.RequestUri!.AbsolutePath, out var response) ? response() : send(request));
         }
+    }
+
+    private sealed class RepeatStream(byte value, long length) : Stream
+    {
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get; set; }
+
+        public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
+
+        public override int Read(Span<byte> buffer)
+        {
+            var read = (int)Math.Min(buffer.Length, length - Position);
+            buffer[..read].Fill(value);
+            Position += read;
+            return read;
+        }
+
+        public override void Flush() => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 
     private sealed class RegistryServer : IAsyncDisposable

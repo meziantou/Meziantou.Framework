@@ -7,7 +7,7 @@ internal sealed class UpdaterContext
     {
         Services = services ?? new UpdaterServices();
         Diagnostics = diagnostics;
-        HttpClient = new RegistryHttpClient(Services.HttpClient, Services.RequestTimeout);
+        HttpClient = new RegistryHttpClient(Services.HttpClient, Services.RequestTimeout, Services.MaxResponseLength);
     }
 
     public UpdaterServices Services { get; }

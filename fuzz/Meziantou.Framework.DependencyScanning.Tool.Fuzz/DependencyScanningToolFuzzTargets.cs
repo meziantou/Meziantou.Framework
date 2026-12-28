@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.Sockets;
 using System.Text;
 using Meziantou.Framework.Fuzzing;
 using NuGet.Configuration;
@@ -31,6 +33,14 @@ public static class DependencyScanningToolFuzzTargets
         SemanticVersioningStrategy.Strict,
         SemanticVersioningStrategy.PrefixAllowed,
     ];
+
+    private static string[] TokenServiceTokens =>
+    [
+        "\n", "http://", "https://", "/token", ":5000", ":443", "@", "[", "]", "::1", "::ffff:", "fe80::1", "fd00::1", "2001:db8::1", "127.0.0.1", "10.0.0.1", "172.16.0.1", "192.168.0.1", "169.254.169.254", "0.0.0.0", "203.0.113.1",
+        "0x7f000001", "2130706433", "127.1", "localhost", "example.com", "EXAMPLE.com",
+    ];
+
+    private static string[] LinkTokens => ["\n", "<", ">", ";", ",", " rel=\"next\"", " rel=next", "rel=\"last\"", "https://", "http://", "example.com", "//", "/", "?last=a", "@", ":443", ":80", ":8443", "\\"];
 
     private static string[] NpmrcTokens =>
     [
@@ -147,6 +157,114 @@ public static class DependencyScanningToolFuzzTargets
         }
     }
 
+    /// <summary>
+    /// The first line is the URL of a registry, the second one the URL of its token service. The names of the hosts are
+    /// unknown. A token service that is accepted uses https when the registry does, and is not on the local machine or
+    /// network when the registry is on a public address.
+    /// </summary>
+    [FuzzTarget("registry-token-service")]
+    [FuzzSeedSource(nameof(GetTokenServiceSeeds))]
+    [FuzzDictionary(nameof(TokenServiceTokens))]
+    internal static void ValidateTokenService(ReadOnlySpan<byte> data)
+    {
+        if (!Uri.TryCreate(FuzzText.Decode(FuzzReader.ReadUntil(ref data, (byte)'\n')), UriKind.Absolute, out var registry) || registry.Scheme is not ("http" or "https"))
+            return;
+
+        if (!Uri.TryCreate(FuzzText.Decode(data), UriKind.Absolute, out var tokenService))
+            return;
+
+        bool isAccepted;
+        try
+        {
+            // The names are not resolved: the task is always completed
+            RegistryTokenService.ValidateAsync(registry, tokenService, static (_, _) => throw new SocketException((int)SocketError.HostNotFound), CancellationToken.None).GetAwaiter().GetResult();
+            isAccepted = true;
+        }
+        catch (HttpRequestException)
+        {
+            isAccepted = false;
+        }
+
+        if (GetHost(registry) is not { } registryHost || GetHost(tokenService) is not { } tokenServiceHost)
+        {
+            FuzzAssert.False(isAccepted, $"The token service {FuzzAssert.Format(tokenService.OriginalString)} is accepted for {FuzzAssert.Format(registry.OriginalString)}, whereas a host is not valid");
+            return;
+        }
+
+        var isSameHost = registryHost.Equals(tokenServiceHost, StringComparison.OrdinalIgnoreCase);
+        if (isAccepted)
+        {
+            FuzzAssert.True(tokenService.Scheme is "https" || (tokenService.Scheme is "http" && registry.Scheme is "http"), $"The token service {FuzzAssert.Format(tokenService.OriginalString)} is accepted for {FuzzAssert.Format(registry.OriginalString)}");
+            FuzzAssert.True(isSameHost || IsLocal(tokenService) is not true || IsLocal(registry) is true, $"The local token service {FuzzAssert.Format(tokenService.OriginalString)} is accepted for {FuzzAssert.Format(registry.OriginalString)}");
+        }
+        else if (tokenService.Scheme is "https")
+        {
+            FuzzAssert.False(isSameHost || IsLocal(tokenService) is not true, $"The token service {FuzzAssert.Format(tokenService.OriginalString)} is refused for {FuzzAssert.Format(registry.OriginalString)}");
+        }
+
+        // Null when the host is a name
+        static bool? IsLocal(Uri uri)
+        {
+            if (!IPAddress.TryParse(GetHost(uri), out var address))
+                return null;
+
+            if (address.IsIPv4MappedToIPv6)
+            {
+                address = address.MapToIPv4();
+            }
+
+            return LocalNetworks.Any(network => network.Contains(address));
+        }
+    }
+
+    /// <summary>Gets the host of a URL, or null when it is not valid.</summary>
+    private static string? GetHost(Uri uri)
+    {
+        try
+        {
+            return uri.IdnHost;
+        }
+        catch (UriFormatException)
+        {
+            return null;
+        }
+    }
+
+    private static readonly IPNetwork[] LocalNetworks =
+    [
+        .. new[] { "0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16", "172.16.0.0/12", "192.168.0.0/16", "::/127", "fc00::/7", "fe80::/10", "fec0::/10" }.Select(IPNetwork.Parse),
+    ];
+
+    /// <summary>The first line is the URL of a request, the rest is the Link header of its response. The next page is on the server of the request.</summary>
+    [FuzzTarget("link-header")]
+    [FuzzSeedSource(nameof(GetLinkSeeds))]
+    [FuzzDictionary(nameof(LinkTokens))]
+    internal static void ReadLinkHeader(ReadOnlySpan<byte> data)
+    {
+        if (!Uri.TryCreate(FuzzText.Decode(FuzzReader.ReadUntil(ref data, (byte)'\n')), UriKind.Absolute, out var requestUri) || requestUri.Scheme is not ("http" or "https"))
+            return;
+
+        using var response = new HttpResponseMessage();
+        if (!response.Headers.TryAddWithoutValidation("Link", FuzzText.Decode(data)))
+            return;
+
+        Uri? nextPage;
+        try
+        {
+            nextPage = LinkHeader.TryGetNextPageUri(response, requestUri);
+        }
+        catch (HttpRequestException)
+        {
+            // The next page is on another server
+            return;
+        }
+
+        if (nextPage is not null)
+        {
+            FuzzAssert.Equal((requestUri.Scheme, GetHost(requestUri), requestUri.Port), (nextPage.Scheme, GetHost(nextPage), nextPage.Port), "The next page is on another server");
+        }
+    }
+
     private static void CheckNoSecret(string? value)
     {
         FuzzAssert.True(value is null || !value.Contains(SecretValue, StringComparison.OrdinalIgnoreCase), $"The value of a variable that is not allowed is in {FuzzAssert.Format(value)}");
@@ -206,6 +324,38 @@ public static class DependencyScanningToolFuzzTargets
         Environment.SetEnvironmentVariable(SecretVariable, SecretValue);
         Environment.SetEnvironmentVariable("NuGetPackageSourceCredentials_" + SecretSource, "Username=user;Password=" + SecretValue);
         return new ConfigurationFilePolicy(FullPath.Empty, [AllowedVariable]);
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetTokenServiceSeeds()
+    {
+        string[] inputs =
+        [
+            "https://registry.example.com/\nhttps://auth.example.com/token",
+            "https://registry.example.com/\nhttps://169.254.169.254/token",
+            "https://registry.example.com/\nhttp://registry.example.com/token",
+            "http://10.0.0.1:5000/\nhttp://10.0.0.1:5001/token",
+            "https://10.0.0.1/\nhttps://10.0.0.2/token",
+            "https://203.0.113.1/\nhttps://127.0.0.1/token",
+            "https://203.0.113.1/\nhttps://[::ffff:10.0.0.1]/token",
+            "https://203.0.113.1/\nhttps://2130706433/token",
+            "https://[fd00::1]/\nhttps://[fe80::1]/token",
+        ];
+
+        return inputs.Select((input, index) => ("token-service-" + index, Encoding.UTF8.GetBytes(input)));
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetLinkSeeds()
+    {
+        string[] inputs =
+        [
+            "https://registry.example.com/v2/app/tags/list\n</v2/app/tags/list?last=a&n=100>; rel=\"next\"",
+            "https://api.example.com/tags?page=1\n<https://api.example.com/tags?page=3>; rel=\"last\", <https://api.example.com/tags?page=2>; rel=\"next\"",
+            "https://registry.example.com/v2/app/tags/list\n<https://other.example.com/v2/app/tags/list?last=a>; rel=next",
+            "https://registry.example.com/v2/app/tags/list\n<//other.example.com/tags>; rel=next",
+            "https://registry.example.com/v2/app/tags/list\n<http://registry.example.com/tags>; rel=next",
+        ];
+
+        return inputs.Select((input, index) => ("link-" + index, Encoding.UTF8.GetBytes(input)));
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetNpmrcSeeds()

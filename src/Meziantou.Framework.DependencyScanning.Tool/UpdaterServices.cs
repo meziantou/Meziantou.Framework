@@ -1,3 +1,5 @@
+using System.Net;
+
 namespace Meziantou.Framework.DependencyScanning.Tool;
 
 /// <summary>The services of the environment that the updaters use, so that the tests can replace them.</summary>
@@ -7,6 +9,12 @@ internal sealed class UpdaterServices
 
     /// <summary>Gets the time limit of a request, including the download of its body.</summary>
     public TimeSpan RequestTimeout { get; init; } = TimeSpan.FromSeconds(100);
+
+    /// <summary>Gets the maximum length of a response, once it is decompressed. The largest packages of the npm registry take about 80 MB.</summary>
+    public long MaxResponseLength { get; init; } = 256 * 1024 * 1024;
+
+    /// <summary>Gets the function that finds the addresses of a host.</summary>
+    public Func<string, CancellationToken, Task<IPAddress[]>> ResolveHost { get; init; } = Dns.GetHostAddressesAsync;
 
     public IProcessFactory ProcessFactory { get; init; } = new PathProcessFactory(ProcessWrapper.DefaultProcessFactory);
 

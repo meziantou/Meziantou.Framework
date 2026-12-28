@@ -65,6 +65,7 @@ public sealed class TdsServer : IDisposable
 
         cancellationToken.ThrowIfCancellationRequested();
         _cts = new CancellationTokenSource();
+        _options.AddTlsCertificateReference();
         var listenerOptions = _options.TcpListeners.Count > 0
             ? _options.TcpListeners
             : [new TdsTcpListenerOptions { BindAddress = IPAddress.Loopback, Port = 1433 }];
@@ -89,6 +90,7 @@ public sealed class TdsServer : IDisposable
         {
             // The start is all-or-nothing: the caller has no reason to dispose a server whose start threw, and can start it again.
             StopListeners();
+            _options.ReleaseTlsCertificate();
             _cts.Dispose();
             _cts = null;
             throw;
@@ -122,7 +124,11 @@ public sealed class TdsServer : IDisposable
         finally
         {
             StopListeners();
-            _cts?.Dispose();
+            if (_cts is not null)
+            {
+                _options.ReleaseTlsCertificate();
+                _cts.Dispose();
+            }
         }
     }
 
@@ -228,6 +234,8 @@ public sealed class TdsServer : IDisposable
 
     private async Task ProcessClientAsync(TcpClient client, CancellationToken cancellationToken)
     {
+        // The connection can outlive the server
+        _options.AddTlsCertificateReference();
         try
         {
             // Leave the accept loop before reading, which may complete synchronously
@@ -259,6 +267,7 @@ public sealed class TdsServer : IDisposable
         }
         finally
         {
+            _options.ReleaseTlsCertificate();
             Interlocked.Decrement(ref _connectionCount);
         }
     }

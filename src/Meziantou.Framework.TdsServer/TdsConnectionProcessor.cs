@@ -698,6 +698,12 @@ internal sealed partial class TdsConnectionProcessor : IAsyncDisposable
             }
 
             var queryContext = TdsQueryRequestParser.Parse(packet, _connectionId, remoteEndPoint, userContext, request.TransactionId);
+            if (queryContext.HasTooManyParameters)
+            {
+                // The error of SQL Server
+                return (CreateErrorResponse(8003, $"The incoming request has too many parameters. The server supports a maximum of {TdsQueryRequestParser.MaxParameterCount} parameters. Reduce the number of parameters and resend the request.", payloadSizePerPacket), null, null);
+            }
+
             if (await TryExecuteBulkCopyCommandAsync(queryContext, request, payloadSizePerPacket, cancellationToken).ConfigureAwait(false) is { } bulkCopyResponse)
             {
                 return (bulkCopyResponse, null, null);

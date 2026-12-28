@@ -14,6 +14,7 @@ The library implements the protocol of SQL Server, not a database. This page lis
 ## Protocol
 
 - **SQL batches, RPC calls, bulk loads and local transactions only.** Other request types return the error 50001 "Unsupported packet type".
+- **An RPC request has at most 2,100 parameters**, as with SQL Server, including the ones of `sp_executesql` itself. A request with more gets the error 8003.
 - **No distributed transactions** (`System.Transactions`, MSDTC): their requests return the error 50001. See [Transactions](05-HandlingQueries.md#transactions).
 - **Bulk loads are received batch by batch**: a batch of `SqlBulkCopy` cannot be larger than `MaxMessageSize`, and decimal columns are declared `decimal(38, 10)` unless they set their scale. See [Bulk loads](11-BulkLoads.md).
 - **A response is built in memory before it is sent**, and cannot exceed about 2 GB, unless its rows are [streamed](06-ReturningResults.md#stream-rows).

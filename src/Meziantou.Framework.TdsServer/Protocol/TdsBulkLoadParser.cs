@@ -34,7 +34,8 @@ internal static class TdsBulkLoadParser
                     columns = ReadColumnMetadata(payload, ref position, userTypeLength: protocol.IsTds72OrLater ? 4 : 2);
                     break;
 
-                case RowToken when columns is not null:
+                // A row without columns is a single byte, and holds nothing to load
+                case RowToken when columns is { Length: > 0 }:
                     rows.Add(ReadRow(payload, ref position, columns));
                     break;
 

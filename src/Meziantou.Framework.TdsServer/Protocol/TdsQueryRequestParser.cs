@@ -9,6 +9,9 @@ internal static class TdsQueryRequestParser
 {
     private static readonly DateTime SqlEpoch = new(1900, 1, 1, 0, 0, 0, DateTimeKind.Unspecified);
 
+    /// <summary>The largest number of parameters of an RPC request, the one of SQL Server.</summary>
+    internal const int MaxParameterCount = 2100;
+
     /// <summary>The largest day count that <see cref="DateTime"/> and <see cref="DateOnly"/> can represent.</summary>
     /// <remarks>
     /// Temporal values carry a 24-bit day count, which reaches far beyond year 9999. A value out of range has to
@@ -62,6 +65,7 @@ internal static class TdsQueryRequestParser
             ProcedureName = request.ProcedureName,
             Parameters = request.Parameters,
             HasCompleteParameters = request.HasCompleteParameters,
+            HasTooManyParameters = request.HasTooManyParameters,
             UserContext = userContext,
             TransactionId = transactionId,
         };
@@ -120,8 +124,16 @@ internal static class TdsQueryRequestParser
 
         var parameters = new List<TdsQueryParameter>();
         var hasCompleteParameters = true;
+        var hasTooManyParameters = false;
         while (position < payload.Length)
         {
+            if (parameters.Count == MaxParameterCount)
+            {
+                hasCompleteParameters = false;
+                hasTooManyParameters = true;
+                break;
+            }
+
             var parameter = TryParseParameter(payload, ref position);
             if (parameter is null)
             {
@@ -139,6 +151,7 @@ internal static class TdsQueryRequestParser
             ProcedureName = procedureName,
             Parameters = parameters,
             HasCompleteParameters = hasCompleteParameters,
+            HasTooManyParameters = hasTooManyParameters,
         };
     }
 

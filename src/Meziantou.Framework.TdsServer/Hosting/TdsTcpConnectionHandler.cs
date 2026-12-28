@@ -5,12 +5,13 @@ using Microsoft.Extensions.Logging;
 
 namespace Meziantou.Framework.Tds.Hosting;
 
-internal sealed class TdsTcpConnectionHandler : ConnectionHandler
+internal sealed class TdsTcpConnectionHandler : ConnectionHandler, IDisposable
 {
     private readonly TdsServerOptions _options;
     private readonly TdsAuthenticationDelegateHolder _authenticationDelegateHolder;
     private readonly TdsQueryDelegateHolder _queryDelegateHolder;
     private readonly ILogger<TdsTcpConnectionHandler> _logger;
+    private int _disposed;
 
     public TdsTcpConnectionHandler(
         TdsServerOptions options,
@@ -23,10 +24,33 @@ internal sealed class TdsTcpConnectionHandler : ConnectionHandler
         _queryDelegateHolder = queryDelegateHolder;
         _logger = logger;
 
+        options.AddTlsCertificateReference();
         TdsServer.WarnWhenEncryptionIsUnavailable(options, logger);
     }
 
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) == 0)
+        {
+            _options.ReleaseTlsCertificate();
+        }
+    }
+
     public override async Task OnConnectedAsync(ConnectionContext connection)
+    {
+        // An aborted connection can outlive the handler
+        _options.AddTlsCertificateReference();
+        try
+        {
+            await ProcessConnectionAsync(connection).ConfigureAwait(false);
+        }
+        finally
+        {
+            _options.ReleaseTlsCertificate();
+        }
+    }
+
+    private async Task ProcessConnectionAsync(ConnectionContext connection)
     {
         var processor = new TdsConnectionProcessor(_options, _authenticationDelegateHolder.Handler, _queryDelegateHolder.Handler, _logger, connection.ConnectionId);
 

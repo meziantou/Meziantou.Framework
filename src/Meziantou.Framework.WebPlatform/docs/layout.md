@@ -1547,9 +1547,11 @@ formatting context (`ExclusionSpace`, owned by `BlockFormattingContextState`).
   box has no inline size, `ExclusionSpace.GetFloatEdges`, or is outside of it) do not change its layout: its negative margins
   make it wider than the containing block. A box moved down has clearance. A box whose inline size does not depend on the
   space (a length or a percentage) skips the opportunities that are too narrow for it without being laid out in them.
-- **Index of the floats** (`ExclusionIndex`): once an exclusion space with at least 16 floats was searched a few times, the
-  floats are indexed by their block position, so finding the floats of a band does not read all of them. The floats read one
-  by one give the same result (the fuzz target `webplatform-exclusion-index` compares them).
+- **Index of the floats** (`ExclusionIndexList`): the floats are indexed by their block position (`ExclusionIndex`), by groups in
+  the order of their addition, so finding the floats of a band does not read all of them. A float that is added is read alone until
+  there are enough of them for a group, and the groups of similar sizes are merged: the cost of placing many floats one after the
+  other is not the square of their number. The floats read one by one give the same result (the fuzz target
+  `webplatform-exclusion-index` compares them).
 - **Line boxes** ([§9.5](https://drafts.csswg.org/css2/#floats), `InlineLayoutAlgorithm.LayoutLine`): a line is broken in the
   space at its position; once its height is known, the floats that intrude into the band of the line shorten it too (it is
   laid out again in the narrower space). "If a shortened line box is too small to contain any content, then the line box is

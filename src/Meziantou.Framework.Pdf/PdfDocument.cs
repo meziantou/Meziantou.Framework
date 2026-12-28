@@ -524,6 +524,7 @@ public sealed partial class PdfDocument
     /// <param name="stream">The stream to write to. It is not closed.</param>
     /// <param name="options">The options, or <see langword="null"/> for <see cref="PdfSaveOptions.Default"/>.</param>
     /// <remarks>The file is written to the stream as it is serialized, through a buffer of bounded size: when the save fails, the stream may contain the beginning of the file.</remarks>
+    /// <exception cref="Meziantou.Framework.Fonts.InvalidFontException">The glyphs of an embedded font that the document shows cannot be written: the font file is malformed, which <see cref="PdfFont.Load(ReadOnlySpan{byte}, int)"/> did not find. The next saves fail too.</exception>
     /// <exception cref="PdfResourceLimitException">An object of the file the document was read from that was not used yet exceeds a limit of <see cref="PdfReadOptions"/>: the save reads it.</exception>
     public void Save(Stream stream, PdfSaveOptions? options = null)
     {
@@ -540,6 +541,7 @@ public sealed partial class PdfDocument
     /// existing file is kept: its content is unchanged when the file cannot be opened for writing, and incomplete otherwise.
     /// To replace a file only when the save succeeds, save to another file, then move it.
     /// </remarks>
+    /// <exception cref="Meziantou.Framework.Fonts.InvalidFontException">The glyphs of an embedded font that the document shows cannot be written: the font file is malformed, which <see cref="PdfFont.Load(ReadOnlySpan{byte}, int)"/> did not find. The next saves fail too.</exception>
     /// <exception cref="PdfResourceLimitException">An object of the file the document was read from that was not used yet exceeds a limit of <see cref="PdfReadOptions"/>: the save reads it.</exception>
     public void Save(string path, PdfSaveOptions? options = null)
     {
@@ -572,6 +574,7 @@ public sealed partial class PdfDocument
     /// with <see cref="OpenSeekable"/> that was not loaded is read from the stream of the document when it is written.
     /// </remarks>
     /// <exception cref="OperationCanceledException">The save was canceled.</exception>
+    /// <exception cref="Meziantou.Framework.Fonts.InvalidFontException">The glyphs of an embedded font that the document shows cannot be written: the font file is malformed, which <see cref="PdfFont.Load(ReadOnlySpan{byte}, int)"/> did not find. The next saves fail too.</exception>
     /// <exception cref="PdfResourceLimitException">An object of the file the document was read from that was not used yet exceeds a limit of <see cref="PdfReadOptions"/>: the save reads it.</exception>
     public async Task SaveAsync(Stream stream, PdfSaveOptions? options = null, CancellationToken cancellationToken = default)
     {
@@ -583,6 +586,7 @@ public sealed partial class PdfDocument
     /// <summary>Writes the whole document to an array.</summary>
     /// <param name="options">The options, or <see langword="null"/> for <see cref="PdfSaveOptions.Default"/>.</param>
     /// <returns>The content of the file.</returns>
+    /// <exception cref="Meziantou.Framework.Fonts.InvalidFontException">The glyphs of an embedded font that the document shows cannot be written: the font file is malformed, which <see cref="PdfFont.Load(ReadOnlySpan{byte}, int)"/> did not find. The next saves fail too.</exception>
     /// <exception cref="PdfResourceLimitException">An object of the file the document was read from that was not used yet exceeds a limit of <see cref="PdfReadOptions"/>: the save reads it.</exception>
     public byte[] ToByteArray(PdfSaveOptions? options = null) => SaveToSegments(options, incremental: false, CancellationToken.None).ToArray();
 

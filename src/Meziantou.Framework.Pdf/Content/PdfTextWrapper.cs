@@ -28,6 +28,9 @@ internal static class PdfTextWrapper
     // The first prefix of a candidate line that is measured before the whole line: the next ones are twice as long
     private const int MinPrefixLength = 32;
 
+    // The most the forms of the characters at the end of a text change its width, in font sizes
+    private const int NarrowMargin = 4;
+
     /// <summary>A line: the text to show (without the spaces around it, with a hyphen when a word is broken), the position of its first character in the text, and whether it ends a paragraph.</summary>
     internal readonly record struct Line(string Text, int Start, bool EndsParagraph);
 
@@ -646,12 +649,93 @@ internal static class PdfTextWrapper
                 if (length == span.Length)
                     break;
 
-                // The soft hyphens are removed from the lines: the characters around them can be a surrogate pair or a cluster
-                if (length >= _nextPrefixLength && span[length - 1] != SoftHyphen && span[length] != SoftHyphen && !char.IsHighSurrogate(span[length - 1]))
+                if (length >= _nextPrefixLength && !char.IsHighSurrogate(span[length - 1]) && IsClusterEnd(span, length))
                     return start + length;
             }
 
             return -1;
+        }
+
+        // The soft hyphens are removed from the lines: the characters around them can be a surrogate pair or a cluster. A
+        // mark or a format character can depend on more than the character next to it: the text is not cut there
+        private static bool IsClusterEnd(ReadOnlySpan<char> span, int position)
+        {
+            if (span[position - 1] != SoftHyphen && span[position] != SoftHyphen)
+                return true;
+
+            var before = span[..position].TrimEnd(SoftHyphen);
+            var after = span[position..].TrimStart(SoftHyphen);
+            if (before.IsEmpty || after.IsEmpty || !IsBase(before[^1]) || !IsBase(after[0]))
+                return false;
+
+            Span<char> characters = [before[^1], after[0]];
+            foreach (var cluster in Unicode.EnumerateGraphemeClusters(characters))
+                return cluster.End.GetOffset(characters.Length) == 1;
+
+            return false;
+
+            static bool IsBase(char c) => char.IsLetterOrDigit(c) || char.IsPunctuation(c);
+        }
+
+        // The end of a run of grapheme clusters that is narrower than the width by more than the ends of a text change its
+        // width, or -1: the shorter runs fit too, and are not measured. A line can have many more clusters than a page shows
+        private int GetNarrowEnd(int start, int end)
+        {
+            if (!_usePrefixes || !HasGlyphs(end))
+                return -1;
+
+            var limit = width - (NarrowMargin * fontSize);
+            var ends = new List<int>();
+            var result = -1;
+            var measured = 0;
+            var nextCount = MinPrefixLength;
+            var span = text.AsSpan(start, end - start);
+            foreach (var cluster in Unicode.EnumerateGraphemeClusters(span))
+            {
+                ends.Add(start + cluster.End.GetOffset(span.Length));
+                if (ends.Count < nextCount)
+                    continue;
+
+                if (!IsNarrow(ends[^1]))
+                    break;
+
+                (result, measured) = (ends[^1], ends.Count);
+                nextCount = (int)Math.Min(2L * nextCount, int.MaxValue);
+            }
+
+            if (ends.Count <= MinPrefixLength)
+                return result;
+
+            var low = measured;
+            var high = ends.Count;
+            while (low < high)
+            {
+                var middle = low + ((high - low) / 2);
+                if (IsNarrow(ends[middle]))
+                {
+                    result = ends[middle];
+                    low = middle + 1;
+                }
+                else
+                {
+                    high = middle;
+                }
+            }
+
+            return result;
+
+            bool IsNarrow(int prefixEnd)
+            {
+                try
+                {
+                    return font.GetTextWidth(GetLineText(text, start, prefixEnd, hyphenAtSoftHyphen: false, _hasZeroWidthSpace), fontSize) <= limit;
+                }
+                catch (Exception ex) when (ex is ArgumentException or FontException)
+                {
+                    // The errors are those of the runs that are measured
+                    return false;
+                }
+            }
         }
 
         // The end of the longest run of grapheme clusters from the start that fits, at least one cluster
@@ -662,9 +746,16 @@ internal static class PdfTextWrapper
             var trimmedStart = _characterWidths?.TrimStart(start, end) ?? start;
             var trimmedEnd = start;
             var position = start;
+            var narrowEnd = GetNarrowEnd(start, end);
             foreach (var cluster in Unicode.EnumerateGraphemeClusters(span))
             {
                 var clusterEnd = start + cluster.End.GetOffset(span.Length);
+                if (clusterEnd <= narrowEnd)
+                {
+                    result = clusterEnd;
+                    continue;
+                }
+
                 if (_characterWidths is not null)
                 {
                     for (; position < clusterEnd; position++)

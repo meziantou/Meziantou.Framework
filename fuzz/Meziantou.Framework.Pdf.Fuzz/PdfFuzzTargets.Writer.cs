@@ -393,7 +393,7 @@ public static partial class PdfFuzzTargets
 
     private static IEnumerable<(string Name, byte[] Data)> GetRealNumberSeeds()
     {
-        double[] values = [0, -0.0, 0.5, 0.1, 4e-7, -4e-7, 1d / 2048, 595.276, 1e20, 123456.12345678, double.Epsilon, double.MaxValue, double.MinValue, 2.2250738585072014E-308, 1e-6, 0.0000005, 9007199254740993];
+        double[] values = [0, -0.0, 0.5, 0.1, 4e-7, -4e-7, 1d / 2048, 595.276, 1e20, 123456.12345678, double.Epsilon, double.MaxValue, double.MinValue, 2.2250738585072014E-308, 1e-6, 0.0000005, 9007199254740993, 1d / (1 << 25), 4.1045368012983762E-289];
         var data = new byte[values.Length * sizeof(double)];
         for (var i = 0; i < values.Length; i++)
         {

@@ -226,8 +226,9 @@ internal sealed class ValidationDataCollector : IDisposable
                 certificate.Dispose();
                 return true;
             }
-            catch (CryptographicException)
+            catch (Exception ex) when (ex is CryptographicException or ArgumentException)
             {
+                // .NET reports some malformed public keys as an invalid argument on macOS
                 return false;
             }
         }
@@ -430,7 +431,7 @@ internal sealed class ValidationDataCollector : IDisposable
             if (Covers(crl, certificate))
             {
                 result.AddCertificateRevocationList(crl.Data);
-                isComplete = isComplete || isExpired || GivesStatus(crl, certificate, issuer, time);
+                isComplete = isComplete || (isExpired && crl.Content?.IsAbout(certificate) == true) || GivesStatus(crl, certificate, issuer, time);
             }
         }
 
@@ -511,16 +512,34 @@ internal sealed class ValidationDataCollector : IDisposable
     }
 
     /// <summary>Whether the verification can find the status of a certificate at a time in an OCSP response that covers it (<see cref="SignatureTrustEvaluator"/>).</summary>
-    private static bool GivesStatus(OcspEntry ocsp, X509Certificate2 certificate, X509Certificate2? issuer, DateTimeOffset time)
+    private bool GivesStatus(OcspEntry ocsp, X509Certificate2 certificate, X509Certificate2? issuer, DateTimeOffset time)
     {
         var serialNumber = certificate.SerialNumberBytes;
-        return ocsp.Content is { } data
-            && data.Responses.Exists(response => response.SerialNumber.AsSpan().SequenceEqual(serialNumber.Span) && response.GetStatus(time) != PdfRevocationStatus.Unknown && (issuer is null || response.IdentifiesIssuer(issuer)));
+        if (ocsp.Content is not { } data)
+            return false;
+
+        foreach (var response in data.Responses)
+        {
+            if (!response.SerialNumber.AsSpan().SequenceEqual(serialNumber.Span) || response.GetStatus(certificate, time, _now) is var status && status == PdfRevocationStatus.Unknown || (issuer is not null && !response.IdentifiesIssuer(issuer)))
+                continue;
+
+            if (issuer is null)
+                return true;
+
+            // The certificates of the responder are in the pool
+            if (_certificates.Append(issuer).FirstOrDefault(candidate => SignatureTrustEvaluator.IsAuthorized(data, issuer, candidate)) is not { } responder)
+                continue;
+
+            if (status == PdfRevocationStatus.Revoked || !SignatureTrustEvaluator.IsRevokedResponder(data, responder, issuer, time, _now, _crls.Select(crl => crl.Content).OfType<CertificateRevocationListData>(), crl => crl.IsSignedBy(issuer)))
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary>Whether the verification can find the status of a certificate at a time in a revocation list of its issuer (<see cref="SignatureTrustEvaluator"/>).</summary>
-    private static bool GivesStatus(CrlEntry crl, X509Certificate2 certificate, X509Certificate2? issuer, DateTimeOffset time)
-        => crl.Content is { } data && data.GetStatus(certificate.SerialNumberBytes.Span, time) != PdfRevocationStatus.Unknown && (issuer is null || data.IsSignedBy(issuer));
+    private bool GivesStatus(CrlEntry crl, X509Certificate2 certificate, X509Certificate2? issuer, DateTimeOffset time)
+        => crl.Content is { } data && data.GetStatus(certificate, time, _now) != PdfRevocationStatus.Unknown && (issuer is null || data.IsSignedBy(issuer));
 
     /// <summary>Whether a revocation list is one of the issuer of the certificate.</summary>
     private static bool Covers(CrlEntry crl, X509Certificate2 certificate) => crl.Issuer is not null && crl.Issuer.AsSpan().SequenceEqual(certificate.IssuerName.RawData);

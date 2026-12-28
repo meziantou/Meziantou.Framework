@@ -44,7 +44,37 @@ public sealed class PdfSignatureVerificationOptions
     /// checked online by the system, and the missing certificates downloaded. The default is <see langword="false"/>:
     /// the verification is offline.
     /// </summary>
+    /// <remarks>
+    /// The addresses come from the certificates of the signatures, which the author of the document chooses, also when the
+    /// signer is not trusted: the system contacts them (HTTP, and LDAP on Windows) without an <see cref="HttpClient"/> to
+    /// restrict them. The system checks the whole chain: a certificate it reports as revoked is
+    /// <see cref="PdfRevocationStatus.Revoked"/>, even when the data of the document says that it is good. When the data of
+    /// the document covers every certificate, nothing is checked online.
+    /// </remarks>
     public bool CheckRevocationOnline { get; init; }
+
+    /// <summary>
+    /// Gets the maximum time the online checks of <see cref="CheckRevocationOnline"/> take for all the signatures of a
+    /// document. The default is one minute; <see cref="Timeout.InfiniteTimeSpan"/> sets no maximum.
+    /// </summary>
+    /// <remarks>
+    /// The time that is left is shared between the addresses of a chain, up to 15 seconds for each of them. The certificates
+    /// that are not checked in this time have the status <see cref="PdfRevocationStatus.Unknown"/>.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not positive, nor <see cref="Timeout.InfiniteTimeSpan"/>.</exception>
+    public TimeSpan OnlineTimeout
+    {
+        get;
+        init
+        {
+            if (value != Timeout.InfiniteTimeSpan)
+            {
+                ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(value, TimeSpan.Zero);
+            }
+
+            field = value;
+        }
+    } = TimeSpan.FromMinutes(1);
 
     /// <summary>Gets the time the signatures without a trusted time stamp are checked at; <see langword="null"/> (the default) for the current time.</summary>
     public DateTimeOffset? VerificationTime { get; init; }

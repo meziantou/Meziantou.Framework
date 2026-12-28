@@ -9,6 +9,12 @@ namespace Meziantou.Framework.Pdf.Signing;
 internal sealed class OcspResponseData
 {
     private const string OcspBasicOid = "1.3.6.1.5.5.7.48.1.1";
+    private const string NonceOid = "1.3.6.1.5.5.7.48.1.2";
+    private const string CrlReferencesOid = "1.3.6.1.5.5.7.48.1.3";
+    private const string ArchiveCutoffOid = "1.3.6.1.5.5.7.48.1.6";
+    private const string ExtendedRevokeOid = "1.3.6.1.5.5.7.48.1.9";
+
+    private static readonly Asn1Tag ExtensionsTag = new(TagClass.ContextSpecific, 1, isConstructed: true);
 
     private OcspResponseData()
     {
@@ -84,9 +90,10 @@ internal sealed class OcspResponseData
 
             result.ProducedAt = tbs.ReadGeneralizedTime();
             var responses = tbs.ReadSequence();
+            var hasUnknownExtension = tbs.HasData && !ReadExtensions(tbs, out _);
             while (responses.HasData)
             {
-                result.Responses.Add(ReadSingleResponse(responses.ReadSequence()));
+                result.Responses.Add(ReadSingleResponse(responses.ReadSequence(), hasUnknownExtension));
             }
 
             return result;
@@ -97,7 +104,7 @@ internal sealed class OcspResponseData
         }
     }
 
-    private static OcspSingleResponseData ReadSingleResponse(AsnReader response)
+    private static OcspSingleResponseData ReadSingleResponse(AsnReader response, bool hasUnknownExtension)
     {
         // CertID ::= SEQUENCE { hashAlgorithm, issuerNameHash OCTET STRING, issuerKeyHash OCTET STRING, serialNumber INTEGER }
         var certificateId = response.ReadSequence();
@@ -134,6 +141,34 @@ internal sealed class OcspResponseData
             nextUpdate = response.ReadSequence(new Asn1Tag(TagClass.ContextSpecific, 0)).ReadGeneralizedTime();
         }
 
-        return new OcspSingleResponseData(algorithm, nameHash, keyHash, serialNumber, status, revocationTime, thisUpdate, nextUpdate);
+        // singleExtensions [1] EXPLICIT Extensions OPTIONAL
+        DateTimeOffset? archiveCutoff = null;
+        if (response.HasData && !ReadExtensions(response, out archiveCutoff))
+        {
+            hasUnknownExtension = true;
+        }
+
+        return new OcspSingleResponseData(algorithm, nameHash, keyHash, serialNumber, status, revocationTime, thisUpdate, nextUpdate, archiveCutoff, hasUnknownExtension);
+    }
+
+    /// <summary>Reads <c>[1] EXPLICIT Extensions</c>; <see langword="false"/> when the data is something else, or has a critical extension that is not known.</summary>
+    private static bool ReadExtensions(AsnReader reader, out DateTimeOffset? archiveCutoff)
+    {
+        archiveCutoff = null;
+        if (!reader.PeekTag().HasSameClassAndValue(ExtensionsTag))
+            return false;
+
+        DateTimeOffset? cutoff = null;
+        var result = RevocationReader.ReadExtensions(reader.ReadSequence(ExtensionsTag), (id, value) =>
+        {
+            if (id == ArchiveCutoffOid)
+            {
+                cutoff = value.ReadGeneralizedTime();
+            }
+
+            return id is NonceOid or CrlReferencesOid or ArchiveCutoffOid or ExtendedRevokeOid;
+        });
+        archiveCutoff = cutoff;
+        return result;
     }
 }

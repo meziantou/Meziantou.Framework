@@ -105,7 +105,7 @@ public static class PdfTrustedLists
     {
         var document = TrustedListSignature.Load(data);
         TrustedListSignature.Verify(document, certificates, digests);
-        return TrustedListReader.Read(data, document);
+        return TrustedListReader.Read(data);
     }
 
     internal static byte[] ReadAll(Stream stream, int maxSize = TrustedListReader.MaxListSize)

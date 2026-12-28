@@ -762,6 +762,33 @@ public sealed class PdfTrustedListTests
         Assert.Equal(["FR"], loaded.Lists.Select(list => list.Territory));
     }
 
+    [Theory]
+    [InlineData("nested")]
+    [InlineData("attributes")]
+    [InlineData("nested-attributes")]
+    public void AListWithTooManyLevelsOrAttributesIsRefused(string shape)
+    {
+        static string Attributes(int start, int count) => string.Concat(Enumerable.Range(start, count).Select(i => $" xmlns:n{i}=\"urn:n{i}\""));
+        Func<int, string> create = shape switch
+        {
+            "nested" => count => string.Concat(Enumerable.Repeat("<z>", count)) + string.Concat(Enumerable.Repeat("</z>", count)),
+            "attributes" => count => $"<z{Attributes(0, count)}/>",
+            _ => count => $"<z{Attributes(0, count / 2)}><z{Attributes(count / 2, count - (count / 2))}/></z>",
+        };
+        using var signer = CreateCertificate("FR list signer", authority: false);
+        
+        // The checks of the signatures of .NET have a lower limit of levels
+        var accepted = Sign(Insert(shape == "nested" ? 40 : 200), signer);
+        var refused = Encoding.UTF8.GetBytes(Insert(1001));
+
+        Assert.Equal("FR", PdfTrustedLists.OpenSigned(new MemoryStream(accepted), [signer]).Territory);
+        Assert.Equal("FR", PdfTrustedList.Load(new MemoryStream(accepted)).Territory);
+        Assert.Throws<InvalidDataException>(() => PdfTrustedLists.OpenSigned(new MemoryStream(refused), [signer]));
+        Assert.Throws<InvalidDataException>(() => PdfTrustedList.Load(new MemoryStream(refused)));
+
+        string Insert(int count) => CreateList("FR", []).Replace("</tsl:TrustServiceStatusList>", create(count) + "</tsl:TrustServiceStatusList>", StringComparison.Ordinal);
+    }
+
     [Fact]
     public void AListIsSavedAndLoaded()
     {

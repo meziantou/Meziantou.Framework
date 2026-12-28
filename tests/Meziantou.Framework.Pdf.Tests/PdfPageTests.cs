@@ -1292,6 +1292,9 @@ public sealed class PdfPageTests
         Assert.Equal(new string('z', 100_000), new PdfPageLabel(PdfPageLabelStyle.LowercaseLetters, startNumber: 2_600_000).GetLabel(0));
         Assert.Throws<PdfResourceLimitException>(() => new PdfPageLabel(PdfPageLabelStyle.UppercaseLetters, startNumber: 2_600_000).GetLabel(1));
         Assert.Throws<PdfResourceLimitException>(() => new PdfPageLabel(PdfPageLabelStyle.LowercaseLetters, startNumber: int.MaxValue).GetLabel(int.MaxValue));
+        Assert.Equal(new string('m', 99_000) + "xlix", new PdfPageLabel(PdfPageLabelStyle.LowercaseRoman, startNumber: 99_000_049).GetLabel(0));
+        Assert.Throws<PdfResourceLimitException>(() => new PdfPageLabel(PdfPageLabelStyle.LowercaseRoman, startNumber: 100_000_000).GetLabel(0));
+        Assert.Throws<PdfResourceLimitException>(() => new PdfPageLabel(PdfPageLabelStyle.UppercaseRoman, startNumber: int.MaxValue).GetLabel(int.MaxValue));
     }
 
     [Fact]
@@ -3175,6 +3178,24 @@ public sealed class PdfPageTests
         }
 
         Assert.True(erased is > 100 and < 170, $"{erased} pixels erased");
+    }
+
+    [Theory]
+    [InlineData("200 0 0 1000000000000000000 0 0", 1)]
+    [InlineData("200 0 0 10000000000000000000 0 0", 1)]
+    [InlineData("200 0 0 10000000000000000000 0 -5000000000000000000", 2)]
+    [InlineData("200 0 0 -10000000000000000000 0 5000000000000000000", 2)]
+    public void Redact_ErasesThePixelUnderAnAreaThatIsLessThanThePrecisionOfItsPosition(string matrix, int erasedRows)
+    {
+        // The area is on the first column of the image. Its top and its bottom are at the same position in the rows
+        var document = CreateRedactionDocument($"q {matrix} cm BI /W 2 /H 2 /CS /G /BPC 8 /F /AHx ID 10203040> EI Q");
+
+        var result = document.Pages[0].Redact([new PdfRectangle(20, 50, 60, 150)], new PdfRedactionOptions { FillColor = null });
+
+        Assert.Equal(1, result.RedactedImageCount);
+        using var image = PdfDocument.Open(document.ToByteArray()).Pages[0].GetImages()[0].Decode()!;
+        Assert.Equal(erasedRows, Enumerable.Range(0, 2).Count(y => image.Frames[0][0, y].A == 0));
+        Assert.All(Enumerable.Range(0, 2), y => image.Frames[0][1, y].A == 255);
     }
 
     [Theory]

@@ -114,7 +114,7 @@ internal static class CmsSignature
         {
             if (request.SignatureAlgorithm == PdfSignatureAlgorithm.Ecdsa)
             {
-                using var ecdsa = request.Certificate.GetECDsaPublicKey()!;
+                using var ecdsa = X509Signature.OpenECDsaPublicKey(request.Certificate)!;
                 var fieldLength = (ecdsa.KeySize + 7) / 8;
                 if (signature.Length == 2 * fieldLength && ecdsa.VerifyData(data, signature, request.HashAlgorithm, DSASignatureFormat.IeeeP1363FixedFieldConcatenation))
                     return EncodeEcdsaSignature(signature);
@@ -124,7 +124,7 @@ internal static class CmsSignature
             }
             else
             {
-                using var rsa = request.Certificate.GetRSAPublicKey()!;
+                using var rsa = X509Signature.OpenRSAPublicKey(request.Certificate)!;
                 if (rsa.VerifyData(data, signature, request.HashAlgorithm, request.RsaSignaturePadding!))
                     return signature.ToArray();
             }
@@ -344,13 +344,13 @@ internal static class CmsSignature
             switch (signer.SignatureAlgorithm)
             {
                 case EcPublicKeyOid or "1.2.840.10045.4.1" or "1.2.840.10045.4.3.2" or "1.2.840.10045.4.3.3" or "1.2.840.10045.4.3.4":
-                    using (var ecdsa = certificate.GetECDsaPublicKey())
+                    using (var ecdsa = X509Signature.OpenECDsaPublicKey(certificate))
                     {
                         return ecdsa?.VerifyData(signer.SignedAttributes, signer.Signature, hashAlgorithm, DSASignatureFormat.Rfc3279DerSequence) ?? false;
                     }
 
                 default:
-                    using (var rsa = certificate.GetRSAPublicKey())
+                    using (var rsa = X509Signature.OpenRSAPublicKey(certificate))
                     {
                         var padding = signer.SignatureAlgorithm == X509Signature.RsaPssOid ? RSASignaturePadding.Pss : RSASignaturePadding.Pkcs1;
                         return rsa?.VerifyData(signer.SignedAttributes, signer.Signature, hashAlgorithm, padding) ?? false;

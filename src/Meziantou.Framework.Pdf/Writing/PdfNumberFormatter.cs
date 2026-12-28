@@ -52,6 +52,11 @@ internal static class PdfNumberFormatter
         if (!value.TryFormat(text, out var length, default, CultureInfo.InvariantCulture))
             throw new InvalidOperationException("The buffer is too small");
 
+        // .NET 10 gives a few powers of two, such as 2^-25, a text that is read as the previous double: the 17 digits of the
+        // value are always enough
+        if (double.Parse(text[..length], NumberStyles.Float, CultureInfo.InvariantCulture) != value && !value.TryFormat(text, out length, "G17", CultureInfo.InvariantCulture))
+            throw new InvalidOperationException("The buffer is too small");
+
         text = text[..length];
         var exponentIndex = text.IndexOf((byte)'E');
         if (exponentIndex < 0)

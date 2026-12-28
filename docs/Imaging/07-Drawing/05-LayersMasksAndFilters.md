@@ -268,7 +268,7 @@ public static void DrawBlendModes(string outputPath)
 | [Difference](cref:Meziantou.Framework.Imaging.Drawing.BlendMode.Difference), [Exclusion](cref:Meziantou.Framework.Imaging.Drawing.BlendMode.Exclusion) | Invert |
 | [Hue](cref:Meziantou.Framework.Imaging.Drawing.BlendMode.Hue), [Saturation](cref:Meziantou.Framework.Imaging.Drawing.BlendMode.Saturation), [Color](cref:Meziantou.Framework.Imaging.Drawing.BlendMode.Color), [Luminosity](cref:Meziantou.Framework.Imaging.Drawing.BlendMode.Luminosity) | Take some of the three from the paint and the rest from the pixel: [Color](cref:Meziantou.Framework.Imaging.Drawing.BlendMode.Color) tints a gray image |
 
-These are the blend modes of CSS and of image editors, with the formulas of the W3C. A paint keeps its own color on a transparent pixel, since there is nothing to mix it with. `canvas.Layer` takes a blend mode too, to mix a whole drawing at once.
+These are the blend modes of CSS and of image editors, with the formulas of the W3C. A paint keeps its own color on a transparent pixel, since there is nothing to mix it with. On a floating-point image, a luminosity above 1 or below 0, such as the one of a sum of two colors, leaves no room for a hue: the last four modes give a gray of this luminosity. `canvas.Layer` takes a blend mode too, to mix a whole drawing at once.
 
 ## Erase and combine with compositing operators
 

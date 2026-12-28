@@ -156,7 +156,9 @@ public sealed class MaxDepthTests
         Assert.NotNull(result);
     }
 
-    // Each '[' looks for the ':' of a key only as far as a key can go: without this limit, reading these texts takes minutes
+    // Each '[' looks for the ':' of a key only as far as a key can go, and the stack is not copied for each batch of tokens.
+    // The same text split into less nested documents is the reference, so the result does not depend on the speed of the
+    // machine: a quadratic time or memory is about 10 times the one of the reference.
     [Theory]
     [InlineData("[", "")]
     [InlineData("[a,", "")]
@@ -164,20 +166,65 @@ public sealed class MaxDepthTests
     [InlineData("[\u00E9,", "]")]
     public void Parser_NestedFlowSequences_TakeALinearTime(string start, string end)
     {
-        const int Depth = 200_000;
-        var yaml = string.Concat(Enumerable.Repeat(start, Depth)) + string.Concat(Enumerable.Repeat(end, Depth));
-        var parser = Parser.CreateParser(new StringReader(yaml), Depth);
-        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
-        if (end.Length is 0)
+        const int Depth = 100_000;
+        const int DocumentCount = 10;
+        const int MaxAttempts = 5;
+        var deepYaml = CreateYaml(Depth);
+        var referenceYaml = CreateYaml(Depth / DocumentCount);
+
+        // The other tests that run at the same time can slow down a measure: the fastest ones are compared
+        var deepElapsed = TimeSpan.MaxValue;
+        var referenceElapsed = TimeSpan.MaxValue;
+        for (var attempt = 1; ; attempt++)
         {
-            Assert.ThrowsAny<YamlException>(() => Drain(parser));
-        }
-        else
-        {
-            Assert.HasCount(Depth, Drain(parser).OfType<Events.SequenceStart>());
+            var reference = Measure(referenceYaml, Depth / DocumentCount, DocumentCount);
+            var deep = Measure(deepYaml, Depth, count: 1);
+
+            Assert.True(deep.AllocatedBytes < reference.AllocatedBytes * 3, $"Allocated {deep.AllocatedBytes} bytes, and {reference.AllocatedBytes} bytes for the less nested documents");
+            deepElapsed = deep.Elapsed < deepElapsed ? deep.Elapsed : deepElapsed;
+            referenceElapsed = reference.Elapsed < referenceElapsed ? reference.Elapsed : referenceElapsed;
+            if (deepElapsed < referenceElapsed * 4)
+                break;
+
+            Assert.True(attempt < MaxAttempts, $"The text is read in {deepElapsed}, and in {referenceElapsed} for the less nested documents");
         }
 
-        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(60), $"The text is read in {stopwatch.Elapsed}");
+        string CreateYaml(int depth) => string.Concat(Enumerable.Repeat(start, depth)) + string.Concat(Enumerable.Repeat(end, depth));
+
+        (TimeSpan Elapsed, long AllocatedBytes) Measure(string yaml, int depth, int count)
+        {
+            var allocatedBytes = GC.GetAllocatedBytesForCurrentThread();
+            var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+            for (var i = 0; i < count; i++)
+            {
+                var parser = Parser.CreateParser(new StringReader(yaml), depth);
+                if (end.Length is 0)
+                {
+                    Assert.ThrowsAny<YamlException>(() => Drain(parser));
+                }
+                else
+                {
+                    Assert.HasCount(depth, Drain(parser).OfType<Events.SequenceStart>());
+                }
+            }
+
+            return (stopwatch.Elapsed, GC.GetAllocatedBytesForCurrentThread() - allocatedBytes);
+        }
+    }
+
+    [Fact]
+    public void Parser_NestedFlowSequences_ReportTheSameErrorWhenReadAgain()
+    {
+        // The error is at each position of a batch of tokens, with a stack that is longer than the inline one
+        for (var depth = 1; depth <= 200; depth++)
+        {
+            var parser = Parser.CreateParser(new StringReader(new string('[', depth) + "a}"), depth);
+            var exception = Assert.ThrowsAny<YamlException>(() => Drain(parser));
+            var secondException = Assert.ThrowsAny<YamlException>(() => parser.MoveNext());
+
+            Assert.Equal(exception.Message, secondException.Message);
+            Assert.Equal(exception.Start, secondException.Start);
+        }
     }
 
     private static T RunOnSmallStack<T>(Func<T> func)

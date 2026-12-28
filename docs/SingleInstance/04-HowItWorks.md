@@ -21,7 +21,7 @@ Calling [StartApplication](cref:Meziantou.Framework.SingleInstance.StartApplicat
 | Windows | The logon session of the user: the mutex and the pipe are created in the `Local\` namespace, and the pipe name includes the session id |
 | Linux, macOS | The user: the names include a hash of the user name, so other users of the machine get their own instance |
 
-On every operating system, the pipe only accepts connections from processes of the same user.
+On every operating system, the pipe only accepts connections from processes of the same user. On Windows, the first instance never joins a pipe that another program created with the same name, because it would have the access rights of this program: [StartApplication](cref:Meziantou.Framework.SingleInstance.StartApplication) waits up to one second for the pipe to be released, then throws an `IOException`.
 
 ## Location of the socket
 

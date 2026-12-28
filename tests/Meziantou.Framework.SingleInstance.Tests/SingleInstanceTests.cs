@@ -409,6 +409,47 @@ public sealed class SingleInstanceTests
 
     [Fact]
     [RunIf(TestOperatingSystems.Windows)]
+    public void TestSingleInstance_StartApplicationDoesNotJoinThePipeOfAnotherProgram()
+    {
+        using var singleInstance = new SingleInstance(Guid.NewGuid());
+
+        // The pipe accepts other servers, so only the first one can choose its access rights
+        using (new NamedPipeServerStream(singleInstance.PipeNames[0], PipeDirection.In, NamedPipeServerStream.MaxAllowedServerInstances, PipeTransmissionMode.Byte, PipeOptions.Asynchronous))
+        {
+            Assert.Throws<IOException>(() => _ = singleInstance.StartApplication());
+        }
+
+        Assert.True(singleInstance.StartApplication());
+        Assert.True(singleInstance.NotifyFirstInstance(["a"]));
+    }
+
+    [Fact]
+    public async Task TestSingleInstance_AnotherInstanceCanStartWhileAClientClosesItsConnection()
+    {
+        var applicationId = Guid.NewGuid();
+        var firstInstance = new SingleInstance(applicationId);
+        Assert.True(firstInstance.StartApplication());
+
+        await using var client = new NamedPipeClientStream(".", firstInstance.PipeNames[0], PipeDirection.Out);
+        await client.ConnectAsync(30_000);
+        await client.WriteAsync(new byte[] { 1 });
+        firstInstance.Dispose();
+
+        // On Windows, the pipe exists until the client is closed
+        var closeClient = Task.Run(async () =>
+        {
+            await Task.Delay(100);
+            await client.DisposeAsync();
+        });
+
+        using var secondInstance = new SingleInstance(applicationId);
+        Assert.True(secondInstance.StartApplication());
+        Assert.True(secondInstance.NotifyFirstInstance(["a"]));
+        await closeClient;
+    }
+
+    [Fact]
+    [RunIf(TestOperatingSystems.Windows)]
     [SupportedOSPlatform("windows")]
     public void TestSingleInstance_StartApplicationDoesNotChangeTheExceptionsOfTheMutex()
     {

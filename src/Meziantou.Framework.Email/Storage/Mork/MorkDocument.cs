@@ -17,10 +17,15 @@ public sealed class MorkDocument
 {
     private const int MaxSize = 512 * 1024 * 1024;
 
+    // The values longer than this that several cells have are written once, in a dictionary
+    private const int MaxRepeatedLength = 32;
+
     private readonly List<MorkTable> _tables = [];
     private readonly List<MorkRow> _rows = [];
-    private readonly Dictionary<(string Scope, string Id), MorkTable> _tablesById = [];
-    private readonly Dictionary<(string Scope, string Id), MorkRow> _rowsById = [];
+
+    // By scope, then by identifier
+    private readonly Dictionary<string, Dictionary<string, MorkTable>> _tablesById = new(MorkNameComparer.Instance);
+    private readonly Dictionary<string, Dictionary<string, MorkRow>> _rowsById = new(MorkNameComparer.Instance);
 
     /// <summary>Gets the tables, in the order of the file.</summary>
     public IReadOnlyList<MorkTable> Tables => _tables;
@@ -75,11 +80,12 @@ public sealed class MorkDocument
     public MorkTable GetOrAddTable(string scope, string id, string? kind = null)
     {
         ArgumentNullException.ThrowIfNull(scope);
-        var key = (scope, NormalizeId(id));
-        if (!_tablesById.TryGetValue(key, out var table))
+        id = NormalizeId(id);
+        var tables = GetOrAddScope(_tablesById, scope);
+        if (!tables.TryGetValue(id, out var table))
         {
-            table = new MorkTable(scope, key.Item2);
-            _tablesById.Add(key, table);
+            table = new MorkTable(scope, id);
+            tables.Add(id, table);
             _tables.Add(table);
         }
 
@@ -98,23 +104,36 @@ public sealed class MorkDocument
     public MorkRow GetOrAddRow(string scope, string id)
     {
         ArgumentNullException.ThrowIfNull(scope);
-        var key = (scope, NormalizeId(id));
-        if (!_rowsById.TryGetValue(key, out var row))
+        id = NormalizeId(id);
+        var rows = GetOrAddScope(_rowsById, scope);
+        if (!rows.TryGetValue(id, out var row))
         {
-            row = new MorkRow(scope, key.Item2);
-            _rowsById.Add(key, row);
+            row = new MorkRow(scope, id);
+            rows.Add(id, row);
             _rows.Add(row);
         }
 
         return row;
     }
 
-    /// <summary>Writes the database: a dictionary of the names of the columns and of the scopes, then the tables and the rows that are in no table.</summary>
+    private static Dictionary<string, T> GetOrAddScope<T>(Dictionary<string, Dictionary<string, T>> scopes, string scope)
+    {
+        if (!scopes.TryGetValue(scope, out var items))
+        {
+            items = new Dictionary<string, T>(StringComparer.Ordinal);
+            scopes.Add(scope, items);
+        }
+
+        return items;
+    }
+
+    /// <summary>Writes the database: a dictionary of the names of the columns and of the scopes, one of the long values that several cells have, then the tables and the rows that are in no table.</summary>
     /// <param name="stream">The stream.</param>
     public void Save(Stream stream)
     {
         ArgumentNullException.ThrowIfNull(stream);
-        var names = new Dictionary<string, int>(StringComparer.Ordinal);
+        var names = new Dictionary<string, int>(MorkNameComparer.Instance);
+        var values = GetRepeatedValues();
         int Name(string name)
         {
             if (!names.TryGetValue(name, out var id))
@@ -140,7 +159,7 @@ public sealed class MorkDocument
             foreach (var row in table.Rows)
             {
                 inTables.Add(row);
-                AppendRow(body, row, Name);
+                AppendRow(body, row, Name, values);
             }
 
             body.Append("}\n");
@@ -150,7 +169,7 @@ public sealed class MorkDocument
         {
             if (!inTables.Contains(row))
             {
-                AppendRow(body, row, Name);
+                AppendRow(body, row, Name, values);
             }
         }
 
@@ -161,6 +180,17 @@ public sealed class MorkDocument
         }
 
         header.Append(">\n");
+        if (values.Count > 0)
+        {
+            header.Append("<\n");
+            foreach (var (value, id) in values)
+            {
+                header.Append("  (").Append(Hex(id)).Append('=').Append(Escape(value)).Append(")\n");
+            }
+
+            header.Append(">\n");
+        }
+
         stream.Write(Encoding.ASCII.GetBytes(header.ToString()));
         stream.Write(Encoding.ASCII.GetBytes(body.ToString()));
     }
@@ -172,6 +202,25 @@ public sealed class MorkDocument
         ArgumentNullException.ThrowIfNull(path);
         using var stream = File.Create(path);
         Save(stream);
+    }
+
+    /// <summary>Gets the long values that several cells have, and the identifier of each one in the dictionary of the values.</summary>
+    private Dictionary<string, int> GetRepeatedValues()
+    {
+        var found = new HashSet<string>(MorkNameComparer.Instance);
+        var result = new Dictionary<string, int>(MorkNameComparer.Instance);
+        foreach (var row in _rows.Concat(_tables.SelectMany(table => table.Rows)).Distinct())
+        {
+            foreach (var value in row.Cells.Values)
+            {
+                if (value.Length > MaxRepeatedLength && !found.Add(value))
+                {
+                    result.TryAdd(value, 0x80 + result.Count);
+                }
+            }
+        }
+
+        return result;
     }
 
     internal static string NormalizeId(string id)
@@ -188,12 +237,20 @@ public sealed class MorkDocument
         return id.ToUpperInvariant();
     }
 
-    private static void AppendRow(StringBuilder body, MorkRow row, Func<string, int> name)
+    private static void AppendRow(StringBuilder body, MorkRow row, Func<string, int> name, Dictionary<string, int> values)
     {
         body.Append("  [").Append(row.Id).Append(":^").Append(Hex(name(row.Scope)));
         foreach (var (column, value) in row.Cells)
         {
-            body.Append("(^").Append(Hex(name(column))).Append('=').Append(Escape(value)).Append(')');
+            body.Append("(^").Append(Hex(name(column)));
+            if (values.TryGetValue(value, out var id))
+            {
+                body.Append('^').Append(Hex(id)).Append(')');
+            }
+            else
+            {
+                body.Append('=').Append(Escape(value)).Append(')');
+            }
         }
 
         body.Append("]\n");

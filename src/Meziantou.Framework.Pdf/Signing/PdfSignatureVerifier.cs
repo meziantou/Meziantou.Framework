@@ -747,7 +747,32 @@ public static class PdfSignatureVerifier
                 break;
         }
 
+        // The signature of the token has algorithms of its own
+        if (token.AsSignedCms().SignerInfos is [var signer, ..])
+        {
+            switch (GetWeakDigest(signer.DigestAlgorithm.Value, signer.SignatureAlgorithm.Value))
+            {
+                case "MD5":
+                    info.AddWeakAlgorithm("MD5 signature of a time stamp");
+                    break;
+                case "SHA-1":
+                    info.AddWeakAlgorithm("SHA-1 signature of a time stamp");
+                    break;
+            }
+        }
+
         AddWeakKey(info, certificate);
+    }
+
+    /// <summary>Gets the weak digest a signer uses, for the content or for the signature.</summary>
+    private static string? GetWeakDigest(string? digestAlgorithm, string? signatureAlgorithm)
+    {
+        return (digestAlgorithm, signatureAlgorithm) switch
+        {
+            (Md5Oid, _) or (_, "1.2.840.113549.1.1.2" or "1.2.840.113549.1.1.4") => "MD5",
+            (Sha1Oid, _) or (_, "1.2.840.113549.1.1.5" or "1.2.840.10045.4.1" or "1.2.840.10040.4.3") => "SHA-1",
+            _ => null,
+        };
     }
 
     /// <summary>The RSA keys of fewer than 2048 bits, and the elliptic curve keys of fewer than 256 bits.</summary>

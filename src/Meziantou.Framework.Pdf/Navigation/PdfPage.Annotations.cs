@@ -50,8 +50,10 @@ public sealed partial class PdfPage
                 continue;
 
             var appearance = AppearanceDrawer.GetNormalAppearance(annotation.Dictionary);
-            if (appearance is null && AppearanceGenerator.Generate(this, annotation.Dictionary, annotation.Rectangle, includeIcons: true) is { } generated)
+            var bounds = appearance is null ? AppearanceGenerator.GetBounds(annotation.Dictionary, annotation.Rectangle) : default;
+            if (appearance is null && AppearanceGenerator.Generate(this, annotation.Dictionary, bounds, includeIcons: true) is { } generated)
             {
+                AppearanceGenerator.SetBounds(annotation.Dictionary, annotation.Rectangle, bounds);
                 appearance = Document.Objects.Add(AnnotationOpacity.Apply(Document, annotation.Dictionary, generated));
             }
 

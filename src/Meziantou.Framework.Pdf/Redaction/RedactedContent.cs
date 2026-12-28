@@ -27,20 +27,29 @@ internal sealed class RedactedContent(byte[] data, List<(PdfName Category, PdfNa
     private HashSet<(PdfName Category, PdfName Name)> Used => used;
 
     /// <summary>
-    /// Replaces the XObjects of the resources that lost content elsewhere, and the property lists of the sequences that did:
-    /// the content does not use them, but the resources it shares with other contents would keep the originals in the file.
-    /// Without effect when what the content uses is not known.
+    /// Removes the XObjects of the resources that the content does not paint, and the property lists of the sequences that lost
+    /// content elsewhere: nothing shows them, but the resources would keep them in the file. Without effect when what the
+    /// content uses is not known.
     /// </summary>
-    public void ReplaceSources(PdfDictionary? resources, PdfRedactionResult result, Dictionary<PdfDictionary, PdfDictionary> properties)
+    /// <param name="resources">The resources of the content.</param>
+    /// <param name="result">What the redaction removed.</param>
+    /// <param name="properties">The property lists of the sequences that lost content, and their copies.</param>
+    /// <param name="keepsXObjects">Whether the XObjects that lost no content stay, as something else can use the resources.</param>
+    /// <param name="onRemoved">Called with the forms and the images removed: the structure of the document does not need them for this content.</param>
+    public void ReplaceUnused(PdfDictionary? resources, PdfRedactionResult result, Dictionary<PdfDictionary, PdfDictionary> properties, bool keepsXObjects, Action<PdfStream> onRemoved)
     {
         if (replaced is null)
             return;
 
         foreach (var (name, value) in resources?.Get<PdfDictionary>(PdfNames.XObject) ?? [])
         {
-            if (!used.Contains((PdfNames.XObject, name)) && result.IsSource(value))
+            if (!used.Contains((PdfNames.XObject, name)) && (!keepsXObjects || result.IsSource(value)))
             {
                 replaced.Add((PdfNames.XObject, name));
+                if (PdfReference.ResolveIfReference(value) is PdfStream stream)
+                {
+                    onRemoved(stream);
+                }
             }
         }
 

@@ -54,6 +54,24 @@ public sealed class SmimeTests
     }
 
     [Fact]
+    public void WeakAlgorithms()
+    {
+        var signature = Smime.Verify(Sign(CreateBody("Hello"), Alice), verifySignatureOnly: true).Signatures.Single();
+        Assert.False(signature.HasWeakAlgorithms);
+        Assert.Empty(signature.WeakAlgorithms);
+
+        using var key = RSA.Create(1024);
+        var now = DateTimeOffset.UtcNow;
+        using var certificate = new CertificateRequest("CN=Weak signer", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1).CreateSelfSigned(now.AddDays(-1), now.AddYears(1));
+        var cms = new SignedCms(new ContentInfo(ToEntityBytes(CreateBody("Hello"))), detached: false);
+        cms.ComputeSignature(new CmsSigner(certificate) { DigestAlgorithm = new Oid("1.3.14.3.2.26") });
+        signature = Smime.Verify(CreatePkcs7Mime("signed-data", cms.Encode()), verifySignatureOnly: true).Signatures.Single();
+        Assert.True(signature.IsValid, signature.Error);
+        Assert.True(signature.HasWeakAlgorithms);
+        Assert.Equal(["SHA-1 digest", "RSA key of 1024 bits"], signature.WeakAlgorithms);
+    }
+
+    [Fact]
     public void ClearSigned_Modified()
     {
         var bytes = ToBytes(Sign(CreateBody("Pay 100 EUR"), Alice));

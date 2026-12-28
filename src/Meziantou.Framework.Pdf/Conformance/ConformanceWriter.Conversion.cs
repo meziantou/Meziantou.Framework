@@ -427,8 +427,13 @@ internal static partial class ConformanceWriter
                 if (part == 1 || subtype is "Popup" or "Link" || (part == 4 && subtype == "Projection") || HasNoSize(dictionary))
                     continue;
 
-                if (PdfRectangle.TryRead(dictionary.Get<PdfArray>(PdfNames.Rect), out var rectangle) && AppearanceGenerator.Generate(page, dictionary, rectangle) is { } appearance)
+                // The rectangle of an annotation that does not rotate with its page places it: it stays as it is
+                var hasRectangle = PdfRectangle.TryRead(dictionary.Get<PdfArray>(PdfNames.Rect), out var rectangle);
+                var keepsRectangle = (dictionary.GetInteger(PdfNames.F, 0) & (long)PdfAnnotationFlags.NoRotate) != 0;
+                var bounds = keepsRectangle ? rectangle : AppearanceGenerator.GetBounds(dictionary, rectangle);
+                if (hasRectangle && AppearanceGenerator.Generate(page, dictionary, bounds) is { } appearance)
                 {
+                    AppearanceGenerator.SetBounds(dictionary, rectangle, bounds);
                     dictionary[AppearanceName] = new PdfDictionary { [PdfNames.N] = document.Objects.Add(AnnotationOpacity.Apply(document, dictionary, appearance)) };
                     change($"Generated the appearance of the {subtype} annotations that had none");
                 }

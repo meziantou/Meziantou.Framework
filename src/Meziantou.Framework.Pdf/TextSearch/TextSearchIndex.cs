@@ -239,9 +239,15 @@ internal sealed class TextSearchIndex : IDisposable
             }
             else
             {
-                foreach (var box in required)
+                foreach (var glyph in segment)
                 {
-                    areas.Add(Inflate(Shrink(box, [box], obstacles)));
+                    if (IsBlank(glyph))
+                        continue;
+
+                    // The redaction finds the text whose widths are not known along its line, from the starts of its
+                    // glyphs: an area in a corner of the rectangle of a glyph can be out of the line
+                    var box = glyph.Bounds;
+                    areas.Add(Inflate(Shrink(box, glyph.IsWidthKnown ? [box] : [box, glyph.StartBounds], obstacles)));
                     boxes.Add(Inflate(box));
                 }
             }

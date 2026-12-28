@@ -75,6 +75,10 @@ Assert.Equal("Hello", ((MimePart)signed.Content).GetText());
 
 [EmailAddresses](cref:Meziantou.Framework.Email.SmimeSignature.EmailAddresses) are the addresses of the certificate: the ones of its subject alternative name, then the ones of its subject.
 
+### Weak algorithms
+
+A signature made with an old algorithm can be valid. [WeakAlgorithms](cref:Meziantou.Framework.Email.SmimeSignature.WeakAlgorithms) lists the MD5 and SHA-1 digests, the RSA keys of fewer than 2048 bits and the elliptic curve keys of fewer than 256 bits, and [HasWeakAlgorithms](cref:Meziantou.Framework.Email.SmimeSignature.HasWeakAlgorithms) tells whether there is one: decide whether to accept such a signature.
+
 ### Line breaks
 
 A clear-signed content is checked on the bytes it was read from, with the white space the signature covers, such as the white space after the boundary delimiters of a multipart. A content modified after it was read is not valid any more. A message stored with LF line breaks, such as in an mbox file, is checked in its canonical form too, with CRLF line breaks.
@@ -82,6 +86,8 @@ A clear-signed content is checked on the bytes it was read from, with the white 
 ## Decrypt a message
 
 [Decrypt](cref:Meziantou.Framework.Email.Smime.Decrypt) decrypts an encrypted entity with the certificate of one of its recipients, which has its private key; the certificates of the store of the current user are tried too. The decrypted entity is often signed: check it with [Verify](cref:Meziantou.Framework.Email.Smime.Verify). To read a decrypted message as a message, set it as the body: `message.Body = Smime.Decrypt(message.Body, certificates)`.
+
+The encryption hides the content, but does not protect it from changes: somebody who has the encrypted message can modify parts of it without the key, and nothing tells it when the message is decrypted. Only a signature of the decrypted entity tells who wrote it and that it was not modified. Do not load the remote images or follow the links of a decrypted content that is not signed: a modified message can use them to send its text to somebody else.
 
 A malformed content throws an [InvalidEmailDataException](cref:Meziantou.Framework.Email.InvalidEmailDataException), and a content that none of the certificates can decrypt a `CryptographicException`.
 

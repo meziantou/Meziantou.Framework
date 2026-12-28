@@ -49,4 +49,22 @@ public sealed class PdfTextGlyph
 
     /// <summary>Gets the index of the operator of the content of the page that shows the glyph: the text operator, or the <c>Do</c> of the form that contains it.</summary>
     internal int OperationIndex { get; init; } = -1;
+
+    /// <summary>Gets a value indicating whether the font of the glyph gives its width: the end of the glyph is estimated otherwise.</summary>
+    internal bool IsWidthKnown { get; init; } = true;
+
+    /// <summary>Gets the smallest rectangle that contains the start of the box of the glyph: the box it has without a width, for a glyph whose width is not known.</summary>
+    internal PdfRectangle StartBounds
+    {
+        get
+        {
+            // The rectangle of the box is its start moved by the displacement of the glyph
+            var (x, y) = (End.X - Origin.X, End.Y - Origin.Y);
+            var left = Bounds.Left - Math.Min(0, x);
+            var right = Bounds.Right - Math.Max(0, x);
+            var bottom = Bounds.Bottom - Math.Min(0, y);
+            var top = Bounds.Top - Math.Max(0, y);
+            return new PdfRectangle(left, bottom, Math.Max(left, right), Math.Max(bottom, top));
+        }
+    }
 }

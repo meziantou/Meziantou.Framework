@@ -145,6 +145,15 @@ internal static class AppearanceGenerator
         }
     }
 
+    /// <summary>Gives an annotation the rectangle its appearance was generated in (<see cref="GetBounds"/>), as the readers fit the appearance to the rectangle.</summary>
+    public static void SetBounds(PdfDictionary annotation, PdfRectangle rectangle, PdfRectangle bounds)
+    {
+        if (bounds != rectangle)
+        {
+            annotation[PdfNames.Rect] = PdfArray.FromNumbers(bounds.Left, bounds.Bottom, bounds.Right, bounds.Top);
+        }
+    }
+
     /// <summary>Indicates whether a widget annotation gets a new appearance even if it has one: the interactive form asks for it (12.7.3, <c>/NeedAppearances</c>), and it is a field whose appearance this class generates.</summary>
     public static bool NeedsAppearance(PdfPage page, PdfDictionary annotation)
     {

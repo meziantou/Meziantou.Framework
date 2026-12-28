@@ -2355,6 +2355,21 @@ public sealed class PdfPageTests
     }
 
     [Theory]
+    [InlineData("0.98 0.17 -0.17 0.98")]
+    [InlineData("0.98 -0.17 0.17 0.98")]
+    [InlineData("-0.7 0.7 -0.7 -0.7")]
+    public void RedactText_ARotatedTextWithoutWidthsOverAnotherText(string rotation)
+    {
+        // The areas are made smaller at the glyphs of the other text, which starts at the same place
+        var document = CreateRedactionDocumentWithoutWidths("q " + rotation + " 100 100 cm BT /F2 11 Tf (This report.) Tj ET BT /F2 11 Tf (Val) Tj ET Q");
+
+        var result = document.RedactText("Val", redactionOptions: new PdfRedactionOptions { FillColor = null });
+
+        Assert.Equal(1, result.MatchCount);
+        Assert.Empty(PdfDocument.Open(document.ToByteArray()).FindText("Val"));
+    }
+
+    [Theory]
     [InlineData("Custom", 0, 16.67)] // The widths of Helvetica, Times and Courier
     [InlineData("Custom-Bold", 0, 17.22)]
     [InlineData("Custom", 2, 17.22)]
@@ -3087,6 +3102,61 @@ public sealed class PdfPageTests
         Assert.False(properties.ContainsKey(PdfName.Create("P1")));
         Assert.True(properties.ContainsKey(PdfName.Create("P2")));
         Assert.DoesNotContain("hidden", Encoding.Latin1.GetString(read.Pages[0].GetContentData()));
+    }
+
+    [Theory]
+    [InlineData("/Span << /Contents (SECRET) /Private [(SECRET)] >> BDC BT /F1 10 Tf 10 10 Td (x) Tj ET EMC", "")]
+    [InlineData("/Span /P1 BDC BT /F1 10 Tf 10 10 Td (x) Tj ET EMC", "/Properties << /P1 << /Private (SECRET) >> >>")]
+    [InlineData("BT /F1 10 Tf 10 10 Td (x) Tj ET /Point << /Value (SECRET) >> DP", "")]
+    [InlineData("BT /F1 10 Tf 10 10 Td (x) Tj ET /Point /P1 DP", "/Properties << /P1 << /Private (SECRET) >> >>")]
+    [InlineData("BT /F1 10 Tf 10 10 Td (x) Tj ET BX (SECRET) foo EX", "")]
+    [InlineData("BT /F1 10 Tf 10 10 Td (x) Tj ET (SECRET) q [(SECRET)] Q", "")]
+    [InlineData("BT /F1 10 Tf 10 10 Td (x) Tj ET", "/XObject << /X1 << /Type /XObject /Subtype /Form /BBox [0 0 1 1] >> /X2 6 0 R >>")]
+    [InlineData("/X2 Do", "/XObject << /X2 7 0 R >>")]
+    public void Redact_RemovesTheStringsThatNothingShows(string content, string resources)
+    {
+        var document = CreateRedactionDocument(
+            content + " BT /F1 10 Tf 10 150 Td (kept) Tj ET",
+            resources,
+            HandWrittenPdf.Stream("BT /F1 10 Tf 10 10 Td (SECRET) Tj ET", " /Type /XObject /Subtype /Form /BBox [0 0 100 100]"),
+            HandWrittenPdf.Stream("BT /F1 10 Tf 10 10 Td (x) Tj ET", " /Type /XObject /Subtype /Form /BBox [0 0 100 100] /Name (SECRET) /LastModified (SECRET) /Private (SECRET) /Resources << /Font << /F1 4 0 R >> >>"));
+        document.Pages[0].Dictionary[PdfName.Create("AF")] = new PdfArray(new PdfDictionary { [PdfNames.Type] = PdfName.Create("Filespec"), [PdfNames.F] = PdfString.FromText("SECRET") });
+
+        document.Pages[0].Redact([new PdfRectangle(0, 0, 100, 100)], new PdfRedactionOptions { FillColor = null });
+
+        var data = document.ToByteArray(new PdfSaveOptions { CompressStreams = false, UseObjectStreams = false });
+        Assert.DoesNotContain("SECRET", Encoding.Latin1.GetString(data));
+        Assert.Equal("kept", PdfDocument.Open(data).Pages[0].ExtractText().Trim());
+    }
+
+    [Fact]
+    public void Redact_KeepsWhatIsNotRemoved()
+    {
+        // The structure of the sequence that loses content, the point of another content, and the form that an appearance paints with the resources of the page
+        var document = CreateRedactionDocument(
+            "/Span << /MCID 3 /Lang (en) /Private (hidden) >> BDC BT /F1 10 Tf 10 10 Td (x) Tj ET EMC /OC /G1 BDC BT /F1 10 Tf 10 10 Td (y) Tj ET EMC /Fm2 Do",
+            "/Properties << /G1 8 0 R >> /XObject << /Fm1 6 0 R /Fm2 6 0 R /Appearance 7 0 R >>",
+            HandWrittenPdf.Stream("/Point << /Value (point) >> DP BT /F1 10 Tf 10 150 Td (kept) Tj ET", " /Type /XObject /Subtype /Form /BBox [0 0 200 200]"),
+            HandWrittenPdf.Stream("/Fm1 Do", " /Type /XObject /Subtype /Form /BBox [0 0 200 200]"),
+            "<< /Type /OCG /Name (Layer) >>");
+        document.Pages[0].Dictionary[PdfNames.Annots] = new PdfArray(new PdfDictionary
+        {
+            [PdfNames.Type] = PdfName.Create("Annot"),
+            [PdfNames.Subtype] = PdfName.Create("Stamp"),
+            [PdfNames.Rect] = PdfArray.FromNumbers(0, 100, 200, 200),
+            [PdfName.Create("AP")] = new PdfDictionary { [PdfNames.N] = document.Pages[0].Resources!.Get<PdfDictionary>(PdfNames.XObject)![PdfName.Create("Appearance")]! },
+        });
+
+        document.Pages[0].Redact([new PdfRectangle(0, 0, 100, 50)], new PdfRedactionOptions { FillColor = null });
+
+        var page = PdfDocument.Open(document.ToByteArray()).Pages[0];
+        var content = Encoding.Latin1.GetString(page.GetContentData());
+        Assert.Contains("/MCID 3", content);
+        Assert.Contains("/Lang", content);
+        Assert.DoesNotContain("hidden", content);
+        Assert.Equal("OCG", page.Resources!.Get<PdfDictionary>(PdfNames.Properties)!.Get<PdfDictionary>(PdfName.Create("G1"))!.GetName(PdfNames.Type)?.Value);
+        Assert.Equal("kept", page.ExtractText().Trim());
+        Assert.True(page.Resources!.Get<PdfDictionary>(PdfNames.XObject)!.ContainsKey(PdfName.Create("Fm1")));
     }
 
     [Fact]

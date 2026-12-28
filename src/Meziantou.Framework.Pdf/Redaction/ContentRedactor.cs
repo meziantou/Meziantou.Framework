@@ -33,12 +33,29 @@ internal sealed class ContentRedactor : IDisposable
     // The operators a copy of a form costs, besides its content and its XObjects: a new object, its dictionaries and its data
     internal const int FormCopyCost = 2_000;
 
-    private static readonly PdfName AssociatedFiles = PdfName.Create("AF");
     private static readonly PdfName MarkedContentAssociatedFiles = PdfName.Create("MCAF");
 
-    // What the dictionary of a form says of its content for the applications: the private data of the producer, the metadata,
-    // the files it was made from, and the page of another file or the OPI image it stands for
-    private static readonly PdfName[] FormDescriptionKeys = [PdfName.Create("PieceInfo"), PdfNames.Metadata, PdfName.Create("OPI"), PdfName.Create("Ref"), AssociatedFiles];
+    // The entries of a form that its copies keep: what paints it and gives its place in the document. The others describe its
+    // content for the applications: its name, the private data of the producer, the metadata, the files it was made from, the
+    // page of another file or the OPI image it stands for
+    private static readonly HashSet<PdfName> FormKeys =
+    [
+        PdfNames.Type, PdfNames.Subtype, PdfNames.BBox, PdfNames.Matrix, PdfNames.Resources,
+        PdfName.Create("FormType"), PdfName.Create("Group"), PdfName.Create("OC"), PdfName.Create("StructParent"), PdfName.Create("StructParents"),
+        PdfName.Create("Measure"), PdfName.Create("PtData"),
+    ];
+
+    // The entries of the property list of a sequence that lost content which stay: its structure element, its language, and the
+    // kind and the place of an artifact (14.8.2.2)
+    private static readonly HashSet<PdfName> PropertyKeys = [PdfName.Create("MCID"), PdfNames.Type, PdfNames.Subtype, PdfNames.BBox, PdfName.Create("Lang"), PdfName.Create("Attached")];
+
+    // The operators of the contents (annex A), except the texts, the inline images and the marked content, which have operands of their own
+    private static readonly HashSet<string> Operators = new(StringComparer.Ordinal)
+    {
+        "b", "B", "b*", "B*", "BT", "BX", "c", "cm", "CS", "cs", "d", "d0", "d1", "Do", "EMC", "ET", "EX", "f", "F", "f*", "G", "g", "gs", "h", "i", "j", "J", "K", "k",
+        "l", "m", "M", "n", "q", "Q", "re", "RG", "rg", "ri", "s", "S", "SC", "sc", "SCN", "scn", "sh", "T*", "Tc", "Td", "TD", "Tf", "TL", "Tm", "Tr", "Ts", "Tw", "Tz",
+        "v", "w", "W", "W*", "y",
+    };
 
     private readonly PdfDocument _document;
 
@@ -98,6 +115,8 @@ internal sealed class ContentRedactor : IDisposable
 
     public void Dispose() => _renderCache.EndPage();
 
+    private void RemoveUnused(PdfStream source) => AddReplacement(source, copy: null);
+
     private void AddReplacement(PdfStream source, PdfReference? copy)
     {
         if (!_replacements.TryGetValue(source, out var other) || other is null)
@@ -124,13 +143,16 @@ internal sealed class ContentRedactor : IDisposable
 
         foreach (var (copyContent, copyResources) in _copies)
         {
-            copyContent.ReplaceSources(copyResources, _result, _properties);
+            copyContent.ReplaceUnused(copyResources, _result, _properties, keepsXObjects: false, RemoveUnused);
             copyContent.ApplyTo(copyResources);
         }
 
-        result!.ReplaceSources(resources, _result, _properties);
+        result!.ReplaceUnused(resources, _result, _properties, KeepsUnusedXObjects, RemoveUnused);
         return result;
     }
+
+    /// <summary>Gets a value indicating whether the forms and the images that the content does not paint stay in its resources, as something else can use them.</summary>
+    public bool KeepsUnusedXObjects { get; init; }
 
     /// <summary>Gets the number of <c>q</c> operators of the content that no <c>Q</c> ends.</summary>
     public int UnclosedSaveCount { get; private set; }
@@ -1646,10 +1668,13 @@ internal sealed class ContentRedactor : IDisposable
             if (!_owner._formCopies.TryGet(form, formResources, content, out var reference))
             {
                 _owner.Charge(FormCopyCost + (content.Data.Length / 4) + (formResources?.Get<PdfDictionary>(PdfNames.XObject)?.Count ?? 0));
-                var dictionary = form.Dictionary.CloneShallow();
-                foreach (var key in FormDescriptionKeys)
+                var dictionary = new PdfDictionary();
+                foreach (var (key, value) in form.Dictionary)
                 {
-                    dictionary.Remove(key);
+                    if (FormKeys.Contains(key))
+                    {
+                        dictionary[key] = value;
+                    }
                 }
 
                 var resources = CloneResources(formResources);
@@ -1839,6 +1864,11 @@ internal sealed class ContentRedactor : IDisposable
         public RedactedContent Build()
         {
             RemoveReplacementTexts();
+            if (Changed)
+            {
+                RemoveUnusedOperands();
+            }
+
             RenameAddedResources();
             var writer = new PdfByteWriter(4096);
             var used = new HashSet<(PdfName Category, PdfName Name)>(_usedByForms);
@@ -1913,8 +1943,69 @@ internal sealed class ContentRedactor : IDisposable
         }
 
         /// <summary>
-        /// Removes the replacement texts, alternate descriptions and expansions (14.9), and the associated files (14.13.5), of
-        /// the marked-content sequences that lost content: they could tell what was removed.
+        /// Removes what the operators do not use, which the applications can read and nothing shows: the property lists of the
+        /// marked-content points (14.6), the operands of the operators that do not exist (7.8.2, BX and EX), and the strings of the
+        /// operators that take none. A string is replaced by a null, so that the operands the readers use have the same place.
+        /// </summary>
+        private void RemoveUnusedOperands()
+        {
+            _owner.Charge(_ops.Count);
+            for (var i = 0; i < _ops.Count; i++)
+            {
+                var op = _ops[i];
+                switch (op.Name)
+                {
+                    case null or "BI" or "BMC" or "BDC" or "MP":
+                        break;
+
+                    case "DP":
+                        if (op.Operands is [_, PdfName properties, ..])
+                        {
+                            _replaced.Add((PdfNames.Properties, properties));
+                        }
+
+                        _ops[i] = new ContentOp("MP", op.Operands is [PdfName tag, ..] ? [tag] : []);
+                        break;
+
+                    case "Tj" or "TJ" or "'" or "\"":
+                        // The readers show the last operand
+                        RemoveStrings(i, op.Operands.Length - 1);
+                        break;
+
+                    case var name when Operators.Contains(name):
+                        RemoveStrings(i, op.Operands.Length);
+                        break;
+
+                    default:
+                        _ops[i] = op with { Operands = [] };
+                        break;
+                }
+            }
+
+            void RemoveStrings(int index, int count)
+            {
+                var operands = _ops[index].Operands;
+                for (var i = 0; i < count; i++)
+                {
+                    if (operands[i] is PdfString or PdfDictionary || (operands[i] is PdfArray array && !array.All(item => item is PdfNumber)))
+                    {
+                        if (ReferenceEquals(operands, _ops[index].Operands))
+                        {
+                            operands = (PdfObject[])operands.Clone();
+                        }
+
+                        operands[i] = PdfNull.Instance;
+                    }
+                }
+
+                _ops[index] = _ops[index] with { Operands = operands };
+            }
+        }
+
+        /// <summary>
+        /// Removes what describes the content of the marked-content sequences that lost some: their replacement texts, alternate
+        /// descriptions and expansions (14.9), their associated files (14.13.5) and the private entries of the applications. An
+        /// optional content group is not a description: it keeps its other entries.
         /// </summary>
         private void RemoveReplacementTexts()
         {
@@ -1931,18 +2022,28 @@ internal sealed class ContentRedactor : IDisposable
                     PdfName name => _resources?.Get<PdfDictionary>(PdfNames.Properties)?.Get<PdfDictionary>(name),
                     _ => null,
                 };
-                if (properties is null || !(properties.ContainsKey(PdfNames.ActualText) || properties.ContainsKey(PdfNames.Alt) || properties.ContainsKey(E) || properties.ContainsKey(MarkedContentAssociatedFiles)))
+                if (properties is null)
+                    continue;
+
+                var isOptionalContent = properties.GetName(PdfNames.Type)?.Value is "OCG" or "OCMD";
+                if (properties.Keys.All(IsKept))
                     continue;
 
                 if (!_owner._properties.TryGetValue(properties, out var copy))
                 {
-                    copy = properties.CloneShallow();
-                    copy.Remove(PdfNames.ActualText);
-                    copy.Remove(PdfNames.Alt);
-                    copy.Remove(E);
-                    copy.Remove(MarkedContentAssociatedFiles);
+                    copy = new PdfDictionary();
+                    foreach (var (key, value) in properties)
+                    {
+                        if (IsKept(key))
+                        {
+                            copy[key] = value;
+                        }
+                    }
+
                     _owner._properties.Add(properties, copy);
                 }
+
+                bool IsKept(PdfName key) => isOptionalContent ? key != PdfNames.ActualText && key != PdfNames.Alt && key != E && key != MarkedContentAssociatedFiles : PropertyKeys.Contains(key);
 
                 PdfObject replacement = copy;
                 if (operand is PdfName propertyName)

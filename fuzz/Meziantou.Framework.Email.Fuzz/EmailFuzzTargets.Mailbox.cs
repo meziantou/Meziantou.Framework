@@ -33,7 +33,11 @@ public static partial class EmailFuzzTargets
 
     private static IEnumerable<(string Name, byte[] Data)> GetMailboxEmlxSeeds() => GetMailboxSeeds(".emlx", prefix: false);
 
-    private static IEnumerable<(string Name, byte[] Data)> GetMailboxMsfSeeds() => GetMailboxSeeds(".msf", prefix: false);
+    private static IEnumerable<(string Name, byte[] Data)> GetMailboxMsfSeeds() =>
+    [
+        .. GetMailboxSeeds(".msf", prefix: false),
+        FuzzSeed.FromText("repeated-values", "// <!-- <mdb:mork:z v=\"1.4\"/> -->\n< <(a=c)> (80=scope)(81=column)>\n<(80=a value of more than thirty characters \\) $C3$A9)>\n{1:^80 {(k=kind)} [1:^80(^81^80)] [2:^80(^81^80)(b=short)] }\n[3:^80(^81^80)(80=a value that only one cell of the rows has)]"),
+    ];
 
     [FuzzTarget("mbox-read")]
     [FuzzSeedSource(nameof(GetMailboxMboxSeeds))]

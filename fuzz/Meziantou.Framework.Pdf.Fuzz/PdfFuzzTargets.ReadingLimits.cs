@@ -209,7 +209,7 @@ public static partial class PdfFuzzTargets
 
         var content = new PdfStream();
         content.SetData((byte[])[.. Encoding.ASCII.GetBytes("% " + Marker + " "), .. data], compressible: false);
-        if (type.Length > 1 && type != "/Metadata" && !type.Contains('\0', StringComparison.Ordinal))
+        if (type.Length > 1 && type[1..] != "Metadata" && !type.Contains('\0', StringComparison.Ordinal))
         {
             content.Dictionary[PdfNames.Type] = PdfName.Create(type[1..]);
         }

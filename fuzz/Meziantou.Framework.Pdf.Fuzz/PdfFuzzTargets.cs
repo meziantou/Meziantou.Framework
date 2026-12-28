@@ -146,7 +146,7 @@ public static partial class PdfFuzzTargets
     private static readonly string[] RedactionTokens =
     [
         "BT", "ET", "Tj", "TJ", "'", "\"", "Tc", "Tw", "Tz", "TL", "Ts", "Tr", "Tf", "Td", "TD", "Tm", "T*", "/F1", "/F2", "/F3", "/Im1", "/Fm1", "/Fm2", "/Fm3", "Do", "q", "Q", "cm", "re", "m", "l", "c", "h", "f", "S", "W", "n", "w", "M",
-        "/Span", "BDC", "EMC", "BI", "ID", "EI", "sh", "/Sh1", "-6", "1000", "0", "(SECRET)", "[(S) 600 (E)]",
+        "/Span", "BDC", "EMC", "BI", "ID", "EI", "sh", "/Sh1", "-6", "1000", "0", "(SECRET)", "[(S) 600 (E)]", "DP", "BX", "EX", "<< /V (SECRET) >>",
     ];
 
     // The standard fonts, then the embedded fonts
@@ -2132,6 +2132,19 @@ public static partial class PdfFuzzTargets
                 }
             }
 
+            // A content that changes loses what no reader shows: the properties of the marked-content points, and the strings
+            // and the dictionaries of the operators that take none
+            if (result.RemovedGlyphCount > 0)
+            {
+                var reader = new ContentStreamReader(read.Pages[0].GetContentData());
+                var operands = new List<PdfObject>();
+                while (reader.TryRead(operands, out var name))
+                {
+                    FuzzAssert.False(name == "DP", "The properties of a marked-content point stay");
+                    FuzzAssert.False(name is not ("Tj" or "TJ" or "'" or "\"" or "BI" or "BMC" or "BDC" or "MP") && operands.Exists(operand => operand is PdfString or PdfDictionary), $"The operator '{name}' keeps an operand that it does not use");
+                }
+            }
+
             foreach (var reference in result.FindRetainedResources())
             {
                 FuzzAssert.True(reference.Resolve() is PdfStream, "A retained resource is not a stream");
@@ -2249,6 +2262,7 @@ public static partial class PdfFuzzTargets
             "BT /F3 10 Tf 5 100 Td (Public SECRET) Tj /F1 10 Tf (next) Tj 0 40 Td (kept) Tj ET",
             "BT /F1 10 Tf 5 60 Td (ab) Tj /F3 12 Tf 2 Tc [(c) -900 (d)] TJ -100 Tz (left) Tj T* (line) ' ET",
             "BT /F3 10 Tf 0 1 -1 0 40 5 Tm (up) Tj 0.7 0.7 -0.7 0.7 0 0 Tm (diagonal) Tj 7 Tr (clip) Tj ET 0 0 200 200 re f",
+            "/Span << /MCID 1 /Private (SECRET) >> BDC BT /F1 10 Tf 30 100 Td (a) Tj ET EMC /Point << /V (SECRET) >> DP /Point /P1 DP BX (SECRET) << /V 1 >> foo EX (SECRET) q [(SECRET) 1] Q",
         ];
         return seeds.Select((seed, index) => FuzzSeed.FromText(string.Create(CultureInfo.InvariantCulture, $"redaction-{index}"), seed));
     }

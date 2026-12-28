@@ -910,6 +910,42 @@ public sealed class PdfDocumentTests
         Assert.True(pixel.R == 255 && pixel.G is >= 126 and <= 129 && pixel.B == pixel.G, $"({pixel.R}, {pixel.G}, {pixel.B})");
     }
 
+    [Theory]
+    [InlineData("/Subtype /PolyLine /Vertices [50 50 60 50 5] /LE [/None /Slash]", true)]
+    [InlineData("/Subtype /PolyLine /Vertices [50 50 60 50 5] /LE [/None /Slash]", false)]
+    [InlineData("/Subtype /Line /L [50 50 90 90]", true)]
+    [InlineData("/Subtype /Line /L [50 50 90 90]", false)]
+    public void TheGeneratedAppearanceOfALineAtTheEdgeOfItsRectangleIsNotClipped(string entries, bool flatten)
+    {
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Annots [4 0 R] >>")
+            .Add(4, "<< /Type /Annot /F 4 /Rect [50 50 90 90] /C [1 0 0] /BS << /W 6 >> " + entries + " >>")
+            .ToArray();
+        var document = PdfDocument.Open(file);
+        if (flatten)
+        {
+            Assert.Equal(1, document.Pages[0].FlattenAnnotations());
+        }
+        else
+        {
+            var result = document.ConvertToPdfA(PdfAConformance.PdfA2B);
+            Assert.True(result.Succeeded, string.Join(Environment.NewLine, result.Violations));
+        }
+
+        var options = new PdfRenderOptions { Dpi = 72, UseSystemFonts = false };
+        using var before = PdfDocument.Open(file).Pages[0].Render(options);
+        using var after = PdfDocument.Open(document.ToByteArray()).Pages[0].Render(options);
+        for (var y = 0; y < before.Height; y++)
+        {
+            for (var x = 0; x < before.Width; x++)
+            {
+                Assert.Equal(before.Frames[0][x, y], after.Frames[0][x, y]);
+            }
+        }
+    }
+
     [Fact]
     public void ConvertToPdfA_KeepsThePositionsOfTheGlyphs()
     {

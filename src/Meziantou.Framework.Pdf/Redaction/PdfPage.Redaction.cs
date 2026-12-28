@@ -8,8 +8,8 @@ public sealed partial class PdfPage
     private static readonly PdfName PieceInfo = PdfName.Create("PieceInfo");
 
     // What can show the page before its redaction: its thumbnail, the private data of the producer (for some drawing
-    // applications, an editable copy of the artwork) and its metadata
-    private static readonly PdfName[] DescriptionKeys = [PdfName.Create("Thumb"), PieceInfo, PdfNames.Metadata];
+    // applications, an editable copy of the artwork), its metadata and the files it was made from
+    private static readonly PdfName[] DescriptionKeys = [PdfName.Create("Thumb"), PieceInfo, PdfNames.Metadata, PdfName.Create("AF")];
 
     /// <summary>
     /// Removes what the page shows in areas: the content is rewritten without the glyphs whose box or outline touches an area
@@ -23,9 +23,10 @@ public sealed partial class PdfPage
     /// <returns>What was removed.</returns>
     /// <remarks>
     /// <para>
-    /// The thumbnail of the page, its metadata and the private data of the application that made it (<c>/Thumb</c>,
-    /// <c>/Metadata</c>, <c>/PieceInfo</c>) can show what is removed: the page loses them, as do the redacted copies of the
-    /// forms, and the catalog loses its <c>/PieceInfo</c>. The elements of the structure tree whose content is an image or a
+    /// The thumbnail of the page, its metadata, its associated files and the private data of the application that made it
+    /// (<c>/Thumb</c>, <c>/Metadata</c>, <c>/AF</c>, <c>/PieceInfo</c>) can show what is removed: the page loses them, as do the
+    /// redacted copies of the forms, and the catalog loses its <c>/PieceInfo</c>. The forms and the images that a content that
+    /// changes does not paint are removed from its resources, and so are the strings that none of its operators uses. The elements of the structure tree whose content is an image or a
     /// form that no page paints anymore get the redacted copy.
     /// </para>
     /// <para>
@@ -43,8 +44,8 @@ public sealed partial class PdfPage
     /// A form XObject that loses content or an image the areas touch is replaced on this page by a redacted copy, so that the
     /// other pages that paint it are unchanged. The text and the pixels a form clips out of its bounding box are removed
     /// too, as they can be extracted; the paths of a form whose bounding box touches no area are not changed. A redacted image is stored again in sRGB (as JPEG when it was JPEG), with the erased pixels
-    /// transparent. The replacement texts, alternate descriptions and expansions of the marked-content sequences that lose
-    /// content are removed. The content of patterns, soft masks, Type 3 glyphs and the appearances of the annotations that
+    /// transparent. The marked-content sequences that lose content lose their replacement texts, alternate descriptions,
+    /// expansions and private properties. The content of patterns, soft masks, Type 3 glyphs and the appearances of the annotations that
     /// are kept is not changed.
     /// </para>
     /// <para>
@@ -103,7 +104,7 @@ public sealed partial class PdfPage
         byte[]? balancedData;
         int unclosedSaveCount;
         IReadOnlyDictionary<PdfStream, PdfReference?> replacements;
-        using (var redactor = new ContentRedactor(Document, list, graphicsList, world, result, batch.RenderCache))
+        using (var redactor = new ContentRedactor(Document, list, graphicsList, world, result, batch.RenderCache) { KeepsUnusedXObjects = HasAppearanceWithoutResources() })
         {
             content = redactor.Redact(GetContentData(), Resources, PdfMatrix.Identity, depth: 0);
             balancedData = redactor.BalancedData;
@@ -211,6 +212,33 @@ public sealed partial class PdfPage
             value.CopyTo(destination);
             destination = destination[value.Length..];
         }
+    }
+
+    /// <summary>Indicates whether an annotation has an appearance without resources, which can use those of the page.</summary>
+    private bool HasAppearanceWithoutResources()
+    {
+        if (Dictionary.Get<PdfArray>(PdfNames.Annots) is not { } annotations)
+            return false;
+
+        for (var i = 0; i < annotations.Count; i++)
+        {
+            if ((annotations.GetResolved(i) as PdfDictionary)?.Get<PdfDictionary>(AnnotationNames.AP) is not { } appearances)
+                continue;
+
+            foreach (var key in appearances.Keys)
+            {
+                switch (appearances.GetResolved(key))
+                {
+                    case PdfStream stream when UsesOtherResources(stream):
+                    case PdfDictionary states when states.Keys.Any(state => states.GetResolved(state) is PdfStream stream && UsesOtherResources(stream)):
+                        return true;
+                }
+            }
+        }
+
+        return false;
+
+        static bool UsesOtherResources(PdfStream stream) => stream.Dictionary.Get<PdfDictionary>(PdfNames.Resources) is null;
     }
 
     /// <summary>Finds the annotations whose rectangle touches an area, and the pop-up annotations of those.</summary>

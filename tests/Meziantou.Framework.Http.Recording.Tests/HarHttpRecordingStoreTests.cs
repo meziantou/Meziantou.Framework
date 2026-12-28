@@ -838,4 +838,24 @@ public sealed class HarHttpRecordingStoreTests
 
         return output.ToArray();
     }
+
+    [Fact]
+    public async Task LoadAsync_HeaderWithManyValues_KeepsThemInOrder()
+    {
+        const int ValueCount = 20_000;
+        using var temporaryFile = TemporaryFile.Create("headers.har");
+        var headers = string.Join(',', Enumerable.Range(0, ValueCount).Select(i => $$"""{"name":"{{(i % 2 is 0 ? "Set-Cookie" : "set-cookie")}}","value":"{{i}}"}""").Prepend("""{"name":"Server","value":"a"}"""));
+        await File.WriteAllTextAsync(temporaryFile, $$$"""
+            {"log":{"version":"1.2","creator":{"name":"test","version":"1"},"entries":[{"startedDateTime":"2025-06-15T10:30:00Z","time":1,"request":{"method":"GET","url":"https://example.com/","httpVersion":"HTTP/1.1","headers":[]},"response":{"status":200,"statusText":"","httpVersion":"HTTP/1.1","headers":[{{{headers}}}]}}]}}
+            """);
+
+        var allocatedBefore = GC.GetTotalAllocatedBytes();
+        var entry = Assert.Single(await new HarHttpRecordingStore(temporaryFile).LoadAsync(CancellationToken.None));
+
+        // Copying the previous values for each value allocates 1.5 GB. The limit leaves room for the tests that run at the same time.
+        Assert.InRange(GC.GetTotalAllocatedBytes() - allocatedBefore, 0L, 500_000_000L);
+        Assert.NotNull(entry.ResponseHeaders);
+        Assert.Equal(["Server", "Set-Cookie"], entry.ResponseHeaders.Keys);
+        Assert.Equal(Enumerable.Range(0, ValueCount).Select(i => i.ToString(CultureInfo.InvariantCulture)), entry.ResponseHeaders["SET-COOKIE"]);
+    }
 }

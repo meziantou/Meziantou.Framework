@@ -311,18 +311,23 @@ public sealed class HarHttpRecordingStore : IHttpRecordingStore
         if (headers is null || headers.Count is 0)
             return null;
 
-        var result = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
+        var values = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
         foreach (var header in headers)
         {
             // The list can contain null, whatever its annotation says
             if (header?.Name is not { Length: > 0 } name)
                 continue;
 
-            var value = header.Value ?? "";
-            result[name] = result.TryGetValue(name, out var existing) ? [.. existing, value] : [value];
+            if (!values.TryGetValue(name, out var headerValues))
+            {
+                headerValues = [];
+                values.Add(name, headerValues);
+            }
+
+            headerValues.Add(header.Value ?? "");
         }
 
-        return result.Count is 0 ? null : result;
+        return values.Count is 0 ? null : values.ToDictionary(header => header.Key, header => header.Value.ToArray(), StringComparer.OrdinalIgnoreCase);
     }
 
     private static HarEntry ConvertToHarEntry(HttpRecordingEntry entry)

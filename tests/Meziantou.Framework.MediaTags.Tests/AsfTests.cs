@@ -383,7 +383,7 @@ public sealed class AsfTests
     }
 
     private static byte[] AddAttributes(byte[] file, params (string Name, string Value)[] attributes)
-        => AddToHeaderExtension(file, CreateObject(MetadataLibrary, [(byte)attributes.Length, 0, .. attributes.SelectMany(attribute => CreateMetadataRecord(0, 0, attribute.Name, attribute.Value))]));
+        => AddToHeaderExtension(file, CreateObject(MetadataLibrary, [(byte)attributes.Length, (byte)(attributes.Length >> 8), .. attributes.SelectMany(attribute => CreateMetadataRecord(0, 0, attribute.Name, attribute.Value))]));
 
     [Fact]
     public void WriteTags_RepeatedAttributes_AreKeptUnlessTheFieldChanges()
@@ -437,6 +437,31 @@ public sealed class AsfTests
             Assert.Equal("x", tags.CustomFields["Custom"]);
             Assert.Equal(3, tags.TrackNumber);
         }
+    }
+
+    [Fact]
+    public void WriteTags_ManyRepeatedAttributes_AreKeptUnlessTheirFieldChanges()
+    {
+        const int Count = 20_000;
+        var attributes = new (string Name, string Value)[Count * 2];
+        for (var i = 0; i < Count; i++)
+        {
+            var name = "k" + i.ToString(CultureInfo.InvariantCulture);
+            attributes[i] = (name, "first");
+            attributes[Count + i] = (name.ToUpperInvariant(), "second");
+        }
+
+        var source = AddAttributes(ReadTestFile("basic.wma"), attributes);
+        var tags = Read(source);
+        tags.CustomFields["k5"] = "changed";
+        var file = Write(source, tags);
+        Assert.Equal(["second"], ReadAttributeValues(file, "K0"));
+        Assert.Equal(["second"], ReadAttributeValues(file, "K19999"));
+        Assert.Empty(ReadAttributeValues(file, "K5"));
+        tags = Read(file);
+        Assert.Equal(Count, tags.CustomFields.Count(field => field.Key.StartsWith("k", StringComparison.Ordinal)));
+        Assert.Equal("first", tags.CustomFields["k0"]);
+        Assert.Equal("changed", tags.CustomFields["k5"]);
     }
 
     [Fact]

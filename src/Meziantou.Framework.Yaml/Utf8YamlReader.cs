@@ -186,8 +186,9 @@ public ref struct Utf8YamlReader
             RestoreState(in state);
 
             // The state shares the entries of a deep stack. The caller reads the block again from the same state after an
-            // incomplete token, so the reader must not change them.
-            if (stopsAtIncompleteToken && _stackOverflow is not null)
+            // incomplete token, so the reader must not change them. The final block has no incomplete token: copying the stack
+            // for each batch of tokens would make deeply nested documents take a quadratic time.
+            if (stopsAtIncompleteToken && !isFinalBlock && _stackOverflow is not null)
             {
                 _stackOverflow = (int[])_stackOverflow.Clone();
             }

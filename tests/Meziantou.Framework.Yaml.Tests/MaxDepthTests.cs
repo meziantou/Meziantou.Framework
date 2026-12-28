@@ -181,6 +181,58 @@ public sealed class MaxDepthTests
         Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(20), $"The text is read in {stopwatch.Elapsed}");
     }
 
+    // The stack of the nested collections is not copied for each batch of tokens. The same text split into less nested
+    // documents is the reference: a quadratic memory is several times the one of the reference.
+    [Theory]
+    [InlineData("[", "")]
+    [InlineData("[a,", "")]
+    [InlineData("[", "]")]
+    [InlineData("[\u00E9,", "]")]
+    public void Parser_NestedFlowSequences_AllocateALinearMemory(string start, string end)
+    {
+        const int Depth = 100_000;
+        const int DocumentCount = 10;
+        var reference = GetAllocatedBytes(Depth / DocumentCount, DocumentCount);
+        var allocatedBytes = GetAllocatedBytes(Depth, count: 1);
+
+        Assert.True(allocatedBytes < reference * 3, $"Allocated {allocatedBytes} bytes, and {reference} bytes for the less nested documents");
+
+        long GetAllocatedBytes(int depth, int count)
+        {
+            var yaml = string.Concat(Enumerable.Repeat(start, depth)) + string.Concat(Enumerable.Repeat(end, depth));
+            var initialAllocatedBytes = GC.GetAllocatedBytesForCurrentThread();
+            for (var i = 0; i < count; i++)
+            {
+                var parser = Parser.CreateParser(new StringReader(yaml), depth);
+                if (end.Length is 0)
+                {
+                    Assert.ThrowsAny<YamlException>(() => Drain(parser));
+                }
+                else
+                {
+                    Assert.HasCount(depth, Drain(parser).OfType<Events.SequenceStart>());
+                }
+            }
+
+            return GC.GetAllocatedBytesForCurrentThread() - initialAllocatedBytes;
+        }
+    }
+
+    [Fact]
+    public void Parser_NestedFlowSequences_ReportTheSameErrorWhenReadAgain()
+    {
+        // The error is at each position of a batch of tokens, with a stack that is longer than the inline one
+        for (var depth = 1; depth <= 200; depth++)
+        {
+            var parser = Parser.CreateParser(new StringReader(new string('[', depth) + "a}"), depth);
+            var exception = Assert.ThrowsAny<YamlException>(() => Drain(parser));
+            var secondException = Assert.ThrowsAny<YamlException>(() => parser.MoveNext());
+
+            Assert.Equal(exception.Message, secondException.Message);
+            Assert.Equal(exception.Start, secondException.Start);
+        }
+    }
+
     private static T RunOnSmallStack<T>(Func<T> func)
     {
         T result = default!;

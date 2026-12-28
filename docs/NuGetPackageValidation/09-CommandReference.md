@@ -31,5 +31,6 @@ Validate a NuGet package
 | `--github-token <github-token>` | GitHub token to authenticate requests (default: the value of the GH\_TOKEN environment variable) |
 | `--only-report-errors` | Only report errors on the output |
 | `--max-parallelism <max-parallelism>` | Maximum number of packages to validate concurrently (default: number of processors) |
+| `--max-source-files-per-assembly <max-source-files-per-assembly>` | Maximum number of source files to download for each assembly to validate the symbols (default: all the files) |
 | `-?`, `-h`, `--help` | Show help and usage information |
 | `--version` | Show version information |

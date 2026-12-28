@@ -48,7 +48,8 @@ Some rules send HTTP requests:
 The other rules only read the package. On a build agent without internet access, or to avoid failures caused by a remote server:
 
 - Exclude `52` to stop requiring the project and repository URLs to answer.
+- Use `--max-source-files-per-assembly 1` to download one source file for each assembly instead of all of them.
 - Exclude `119` or `120` to skip the download of the source files.
 - Embed the symbols, or publish a `.snupkg` file next to the package, so that the symbol servers are not queried. In code, you can also clear [SymbolServers](cref:Meziantou.Framework.NuGetPackageValidation.NuGetPackageValidationOptions.SymbolServers). See [Symbol servers](05-ConfiguringValidation.md#symbol-servers).
 
-An error on a remote server is reported as an error of the package (`52`, `91`, `111` or `119`), not as a failure of the tool, so a temporary outage fails the validation. Rerun the step, or exclude the codes of the checks your build does not need.
+An error on a remote server is reported as an error of the package (`52`, `91`, `111` or `119`), not as a failure of the tool, so an outage fails the validation. Short outages are retried: for a few seconds for all the requests, and for about one minute for the source files. When the outage lasts longer, rerun the step, or exclude the codes of the checks your build does not need.

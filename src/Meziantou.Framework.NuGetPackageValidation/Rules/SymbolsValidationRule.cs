@@ -251,12 +251,14 @@ internal sealed partial class SymbolsValidationRule : NuGetPackageValidationRule
         var downloads = new Task<SourceFileDownloader.SourceFile>?[symbols.Documents.Count];
         if (downloadFiles)
         {
-            for (var i = 0; i < downloads.Length; i++)
+            var remainingDownloads = context.MaxSourceFilesPerAssembly ?? int.MaxValue;
+            for (var i = 0; i < downloads.Length && remainingDownloads > 0; i++)
             {
                 var document = symbols.Documents[i];
                 if (!document.IsEmbedded && TryCreateAbsoluteUri(document.Url, out var uri))
                 {
                     downloads[i] = downloader.DownloadAsync(uri);
+                    remainingDownloads--;
                 }
             }
 
@@ -287,7 +289,12 @@ internal sealed partial class SymbolsValidationRule : NuGetPackageValidationRule
 
             if (downloads[i] is not { } download)
             {
-                context.ReportError(ErrorCodes.UrlIsNotAccessible, $"Source file '{document.Url}' is not a valid uri", fileName: assembly);
+                // The file is not downloaded when the maximum number of files is reached
+                if (!TryCreateAbsoluteUri(document.Url, out _))
+                {
+                    context.ReportError(ErrorCodes.UrlIsNotAccessible, $"Source file '{document.Url}' is not a valid uri", fileName: assembly);
+                }
+
                 continue;
             }
 

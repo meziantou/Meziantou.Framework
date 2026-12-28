@@ -36,6 +36,7 @@ namespace Meziantou.Framework.NuGetPackageValidation
         public System.Action<System.Net.Http.HttpRequestMessage>? ConfigureRequest { get => throw null; set { } }
         public static Meziantou.Framework.NuGetPackageValidation.NuGetPackageValidationOptions Default { get => throw null; }
         public System.Collections.Generic.ICollection<int> ExcludedRuleIds { get => throw null; }
+        public int? MaxSourceFilesPerAssembly { get => throw null; set { } }
         public System.Collections.Generic.ICollection<Meziantou.Framework.NuGetPackageValidation.NuGetPackageValidationRule> Rules { get => throw null; }
         public System.Collections.Generic.IList<string> SymbolServers { get => throw null; }
     }

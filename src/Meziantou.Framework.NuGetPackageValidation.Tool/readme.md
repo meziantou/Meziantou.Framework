@@ -41,13 +41,14 @@ Arguments:
   <package-path>  Paths to the NuGet packages to validate
 
 Options:
-  --rules <rules>                          Available rules: AssembliesMustBeOptimized, AuthorMustBeSet, DescriptionMustBeSet, IconMustBeSet, LicenseMustBeSet, PackageIdAvailableOnNuGetOrg, ProjectUrlMustBeSet, ReadmeMustBeSet, RepositoryMustBeSet, RepositoryBranchMustBeSet, Symbols, TagsMustBeSet, XmlDocumentationMustBePresent
-  --excluded-rules <excluded-rules>        Available rules: AssembliesMustBeOptimized, AuthorMustBeSet, DescriptionMustBeSet, IconMustBeSet, LicenseMustBeSet, PackageIdAvailableOnNuGetOrg, ProjectUrlMustBeSet, ReadmeMustBeSet, RepositoryMustBeSet, RepositoryBranchMustBeSet, Symbols, TagsMustBeSet, XmlDocumentationMustBePresent
-  --excluded-rule-ids <excluded-rule-ids>  List of rule ids to exclude from analysis
-  --github-token <github-token>            GitHub token to authenticate requests (default: the value of the GH_TOKEN environment variable)
-  --only-report-errors                     Only report errors on the output
-  --max-parallelism <max-parallelism>      Maximum number of packages to validate concurrently (default: number of processors)
-  -?, -h, --help                           Show help and usage information
-  --version                                Show version information
+  --rules <rules>                                                  Available rules: AssembliesMustBeOptimized, AuthorMustBeSet, DescriptionMustBeSet, IconMustBeSet, LicenseMustBeSet, PackageIdAvailableOnNuGetOrg, ProjectUrlMustBeSet, ReadmeMustBeSet, RepositoryMustBeSet, RepositoryBranchMustBeSet, Symbols, TagsMustBeSet, XmlDocumentationMustBePresent
+  --excluded-rules <excluded-rules>                                Available rules: AssembliesMustBeOptimized, AuthorMustBeSet, DescriptionMustBeSet, IconMustBeSet, LicenseMustBeSet, PackageIdAvailableOnNuGetOrg, ProjectUrlMustBeSet, ReadmeMustBeSet, RepositoryMustBeSet, RepositoryBranchMustBeSet, Symbols, TagsMustBeSet, XmlDocumentationMustBePresent
+  --excluded-rule-ids <excluded-rule-ids>                          List of rule ids to exclude from analysis
+  --github-token <github-token>                                    GitHub token to authenticate requests (default: the value of the GH_TOKEN environment variable)
+  --only-report-errors                                             Only report errors on the output
+  --max-parallelism <max-parallelism>                              Maximum number of packages to validate concurrently (default: number of processors)
+  --max-source-files-per-assembly <max-source-files-per-assembly>  Maximum number of source files to download for each assembly to validate the symbols (default: all the files)
+  -?, -h, --help                                                   Show help and usage information
+  --version                                                        Show version information
 ```
 <!-- help -->

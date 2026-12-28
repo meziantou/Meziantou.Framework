@@ -1,3 +1,6 @@
+using System.Collections.Concurrent;
+using System.Net;
+
 namespace Meziantou.Framework.NuGetPackageValidation.Rules;
 
 /// <summary>Downloads the source files of a package. The assemblies of a package share most of their source files,
@@ -8,6 +11,9 @@ internal sealed class SourceFileDownloader(NuGetPackageValidationContext context
 
     private readonly SemaphoreSlim _semaphore = new(MaxConcurrentDownloads);
     private readonly Dictionary<string, Task<SourceFile>> _files = new(StringComparer.Ordinal);
+
+    /// <summary>The servers that were still unavailable after all the retries. The other files of these servers are not retried, so an outage does not add the delays to each file.</summary>
+    private readonly ConcurrentDictionary<string, bool> _unavailableServers = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Starts to download a file, or returns the download already started for this URL. The task only fails when the validation is canceled.</summary>
     public Task<SourceFile> DownloadAsync(Uri uri)
@@ -26,13 +32,45 @@ internal sealed class SourceFileDownloader(NuGetPackageValidationContext context
         await _semaphore.WaitAsync(context.CancellationToken).ConfigureAwait(false);
         try
         {
+            // The shared HttpClient already retries, but only for a few seconds. A server can refuse some requests for longer.
+            // The semaphore is not released during the delays, to send fewer requests to a server that is overloaded.
+            foreach (var delay in context.SourceFileRetryDelays)
+            {
+                var (file, isTransientError) = await SendAsync(uri).ConfigureAwait(false);
+                if (!isTransientError || _unavailableServers.ContainsKey(uri.Authority))
+                    return file;
+
+                await Task.Delay(delay, context.CancellationToken).ConfigureAwait(false);
+            }
+
+            var (lastFile, isUnavailable) = await SendAsync(uri).ConfigureAwait(false);
+            if (isUnavailable)
+            {
+                _unavailableServers.TryAdd(uri.Authority, true);
+            }
+
+            return lastFile;
+        }
+        finally
+        {
+            _semaphore.Release();
+        }
+    }
+
+    private async Task<(SourceFile File, bool IsTransientError)> SendAsync(Uri uri)
+    {
+        try
+        {
             using var request = new HttpRequestMessage(HttpMethod.Get, uri);
             using var response = await context.SendHttpRequestAsync(request, context.CancellationToken).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
-                return new SourceFile(Hashes: null, string.Create(CultureInfo.InvariantCulture, $" (HTTP status code = {(int)response.StatusCode})"));
+            {
+                var isTransientError = response.StatusCode is >= HttpStatusCode.InternalServerError or HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests;
+                return (new SourceFile(Hashes: null, string.Create(CultureInfo.InvariantCulture, $" (HTTP status code = {(int)response.StatusCode})")), isTransientError);
+            }
 
             var content = await response.Content.ReadAsByteArrayAsync(context.CancellationToken).ConfigureAwait(false);
-            return new SourceFile(new SourceFileHashes(content), Error: null);
+            return (new SourceFile(new SourceFileHashes(content), Error: null), IsTransientError: false);
         }
         catch (OperationCanceledException) when (context.CancellationToken.IsCancellationRequested)
         {
@@ -40,11 +78,7 @@ internal sealed class SourceFileDownloader(NuGetPackageValidationContext context
         }
         catch (Exception ex)
         {
-            return new SourceFile(Hashes: null, ": " + ex.Message);
-        }
-        finally
-        {
-            _semaphore.Release();
+            return (new SourceFile(Hashes: null, ": " + ex.Message), ex is HttpRequestException or IOException);
         }
     }
 

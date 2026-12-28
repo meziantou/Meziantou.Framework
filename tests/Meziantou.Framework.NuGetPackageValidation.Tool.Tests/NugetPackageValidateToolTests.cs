@@ -47,6 +47,23 @@ public sealed class NugetPackageValidateToolTests(ITestOutputHelper testOutputHe
     }
 
     [Fact]
+    public async Task MaxSourceFilesPerAssembly()
+    {
+        var result = await RunValidation("Packages/Debug.1.0.0.nupkg", "--rules", "AssembliesMustBeOptimized", "--max-source-files-per-assembly", "1");
+        Assert.Equal(1, result.ExitCode);
+        Assert.Equal(81, Assert.Single(result.ValidationResult!.Errors).ErrorCode);
+    }
+
+    [Fact]
+    public async Task MaxSourceFilesPerAssembly_NegativeValue()
+    {
+        var result = await RunValidation("Packages/Debug.1.0.0.nupkg", "--max-source-files-per-assembly", "-1");
+        Assert.Equal(1, result.ExitCode);
+        Assert.Null(result.ValidationResult);
+        Assert.Contains("--max-source-files-per-assembly must be greater than or equal to 0", result.StdError, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task TestPackage_Multiple()
     {
         var path1 = FullPath.FromPath("Packages/Debug.1.0.0.nupkg");

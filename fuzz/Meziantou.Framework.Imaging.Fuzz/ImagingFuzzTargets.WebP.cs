@@ -183,6 +183,49 @@ public static partial class ImagingFuzzTargets
         static double SumOfSquares(int[] values) => values.Sum(value => (double)value * value);
     }
 
+    /// <summary>
+    /// The entropy coder of the lossy WebP images. The input is the number of bytes to remove from the end of the partition,
+    /// then a probability and a value (low bit) for each boolean. The complete partition gives the booleans back and is not
+    /// taken for a truncated one; a truncated one gives the same booleans as long as no byte past its end is counted.
+    /// </summary>
+    [FuzzTarget("imaging-webp-booleans")]
+    [FuzzSeedSource(nameof(GetWebPBooleansSeeds))]
+    internal static void WebPBooleansTarget(byte removed, ReadOnlySpan<byte> data)
+    {
+        using var encoder = new Vp8BoolEncoder(AllocationScope.Create(ImageConfiguration.Default, nameof(WebPBooleansTarget)));
+        var count = data.Length / 2;
+        for (var i = 0; i < count; i++)
+        {
+            encoder.WriteBool(Math.Max((byte)1, data[2 * i]), (data[(2 * i) + 1] & 1) != 0);
+        }
+
+        encoder.Flush();
+        var partition = encoder.WrittenMemory.ToArray();
+        var decoder = new Vp8BoolDecoder(partition, 0, partition.Length);
+        for (var i = 0; i < count; i++)
+        {
+            FuzzAssert.Equal((data[(2 * i) + 1] & 1) != 0, decoder.ReadBool(Math.Max((byte)1, data[2 * i])), $"The boolean {i} differs");
+        }
+
+        FuzzAssert.True(decoder.OverrunBytes <= Vp8Decoder.MaxOverrunBytes, $"The complete partition is taken for a truncated one: {decoder.OverrunBytes} bytes past its end");
+
+        // What follows the partition in the buffer is not read
+        partition.AsSpan(Math.Max(0, partition.Length - removed)).Fill(0xFF);
+        var truncated = new Vp8BoolDecoder(partition, 0, Math.Max(0, partition.Length - removed));
+        for (var i = 0; i < count && truncated.OverrunBytes == 0; i++)
+        {
+            FuzzAssert.Equal((data[(2 * i) + 1] & 1) != 0, truncated.ReadBool(Math.Max((byte)1, data[2 * i])), $"The boolean {i} of the truncated partition differs");
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetWebPBooleansSeeds()
+    {
+        yield return ("empty", [0]);
+        yield return ("complete", [0, .. Enumerable.Range(0, 80).SelectMany(i => new[] { (byte)(i * 37), (byte)(i * i % 5) })]);
+        yield return ("one-byte-less", [1, .. Enumerable.Range(0, 80).SelectMany(i => new[] { (byte)(i * 37), (byte)(i * i % 5) })]);
+        yield return ("unlikely-values", [2, .. Enumerable.Range(0, 60).SelectMany(i => new byte[] { 255, 1, 1, 0 })]);
+    }
+
     private static IEnumerable<(string Name, byte[] Data)> GetWebPTrellisSeeds()
     {
         yield return ("empty", []);

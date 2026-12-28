@@ -451,33 +451,21 @@ public sealed class BorderShapeTests : IDisposable
     }
 
     [Theory]
-    [InlineData("inset", "#002c00")]
-    [InlineData("outset", "#00d400")]
-    public void Painting_InsetOrOutsetOutlineIsOneShadeAlongTheShape(string style, string shade)
+    [InlineData("inset")]
+    [InlineData("outset")]
+    [InlineData("groove")]
+    [InlineData("ridge")]
+    public void Painting_OutlineOfA3DStyleIsSolid(string style)
     {
-        // The sides of a shape cannot be told apart: the whole outline has the darker shade (inset) or the lighter one (outset)
-        var document = Parse("<div style='margin: 50px; width: 100px; height: 100px; border-shape: circle(50px at 50px 50px); outline: 10px " + style + " rgb(0, 128, 0)'></div>");
-        var dump = document.GetDisplayList()!.Dump();
-        Assert.Contains("draw-ring (40, 40, 120x120) radii=60,60,60,60 - (50, 50, 100x100) radii=50,50,50,50 fill " + shade, dump, StringComparison.Ordinal);
-        Assert.DoesNotContain(style == "inset" ? "#00d400" : "#002c00", dump, StringComparison.Ordinal);
+        // The sides of a shape cannot be told apart
+        Assert.Contains("draw-ring (40, 40, 120x120) radii=60,60,60,60 - (50, 50, 100x100) radii=50,50,50,50 fill #008000", GetDump("circle(50px at 50px 50px)", style), StringComparison.Ordinal);
+        Assert.Equal(GetDump("circle(50px at 50px 50px)", "solid"), GetDump("circle(50px at 50px 50px)", style));
 
         // As for the other shapes
-        document = Parse("<div style='margin: 50px; width: 100px; height: 100px; border-shape: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); outline: 10px " + style + " rgb(0, 128, 0)'></div>");
-        dump = document.GetDisplayList()!.Dump();
-        Assert.Contains("fill " + shade, dump, StringComparison.Ordinal);
-        Assert.DoesNotContain(style == "inset" ? "#00d400" : "#002c00", dump, StringComparison.Ordinal);
-    }
+        Assert.Equal(GetDump("polygon(50% 0, 100% 50%, 50% 100%, 0 50%)", "solid"), GetDump("polygon(50% 0, 100% 50%, 50% 100%, 0 50%)", style));
 
-    [Theory]
-    [InlineData("groove", "#002c00", "#00d400")]
-    [InlineData("ridge", "#00d400", "#002c00")]
-    public void Painting_GrooveOrRidgeOutlineIsTwoBandsAlongTheShape(string style, string outerShade, string innerShade)
-    {
-        // The outer half and the inner half of the outline, each of one shade all around the shape
-        var document = Parse("<div style='margin: 50px; width: 100px; height: 100px; border-shape: circle(50px at 50px 50px); outline: 10px " + style + " rgb(0, 128, 0)'></div>");
-        var dump = document.GetDisplayList()!.Dump();
-        Assert.Contains("draw-ring (40, 40, 120x120) radii=60,60,60,60 - (45, 45, 110x110) radii=55,55,55,55 fill " + outerShade, dump, StringComparison.Ordinal);
-        Assert.Contains("draw-ring (45, 45, 110x110) radii=55,55,55,55 - (50, 50, 100x100) radii=50,50,50,50 fill " + innerShade, dump, StringComparison.Ordinal);
+        string GetDump(string shape, string style)
+            => Parse("<div style='margin: 50px; width: 100px; height: 100px; border-shape: " + shape + "; outline: 10px " + style + " rgb(0, 128, 0)'></div>").GetDisplayList()!.Dump();
     }
 
     [Fact]

@@ -3295,6 +3295,15 @@ internal static partial class WebIdlBindings<TAdapter, TValue> where TAdapter : 
             case global::Meziantou.Framework.WebPlatform.Dom.TextTrackMode enumDom_TextTrackMode:
                 result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_TextTrackMode(enumDom_TextTrackMode));
                 return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.ToolAudience enumDom_ToolAudience:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_ToolAudience(enumDom_ToolAudience));
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.ToolEffect enumDom_ToolEffect:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_ToolEffect(enumDom_ToolEffect));
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.ToolOutputTrust enumDom_ToolOutputTrust:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_ToolOutputTrust(enumDom_ToolOutputTrust));
+                return true;
             case global::Meziantou.Framework.WebPlatform.Dom.TouchType enumDom_TouchType:
                 result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_TouchType(enumDom_TouchType));
                 return true;

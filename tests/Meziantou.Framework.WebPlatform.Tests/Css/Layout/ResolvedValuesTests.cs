@@ -111,7 +111,20 @@ public sealed class ResolvedValuesTests : IDisposable
         var document = Parse("<div id=t style='height: 20px; padding: 10px; transform-origin: 50% 100%'></div><div id=c style='height: 20px; padding: 10px; transform-box: content-box; transform-origin: 50% 100%'></div><span id=i style='transform-origin: 50% 100%'>X</span>");
         Assert.Equal("400px 40px", Get(document, "t", "transform-origin"));
         Assert.Equal("390px 20px", Get(document, "c", "transform-origin"));
-        Assert.Equal("50% 100%", Get(document, "i", "transform-origin")); // Not transformable
+    }
+
+    [Fact]
+    public void TransformOrigin_OfElementsThatAreNotTransformable_IsZero()
+    {
+        var document = Parse("<style>span, svg * { transform-origin: 50% 100% }</style><span id=i>X</span><span id=p style='transform-origin: 1px 2px'>X</span><span id=b style='display: inline-block; width: 20px; height: 10px'></span><svg width=100 height=50><filter id=f></filter><text><tspan id=s>X</tspan><a id=a>X</a></text><g id=g><rect id=r width=20 height=10 /></g></svg>");
+        Assert.Equal("0px 0px", Get(document, "i", "transform-origin"));
+        Assert.Equal("1px 2px", Get(document, "p", "transform-origin")); // No percentage to resolve
+        Assert.Equal("10px 10px", Get(document, "b", "transform-origin"));
+        Assert.Equal("0px 0px", Get(document, "f", "transform-origin"));
+        Assert.Equal("0px 0px", Get(document, "s", "transform-origin"));
+        Assert.Equal("0px 0px", Get(document, "a", "transform-origin"));
+        Assert.NotEqual("0px 0px", Get(document, "g", "transform-origin"));
+        Assert.NotEqual("0px 0px", Get(document, "r", "transform-origin"));
     }
 
     [Fact]

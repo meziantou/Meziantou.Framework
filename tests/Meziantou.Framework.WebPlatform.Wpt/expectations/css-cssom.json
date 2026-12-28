@@ -906,10 +906,7 @@
     "total": 4
   },
   "css/cssom/stylesheet-load-error-origin-clean.html": {
-    "total": 9,
-    "failures": {
-      "Same-origin with wrong MIME type is not origin-clean": "FAIL"
-    }
+    "total": 9
   },
   "css/cssom/stylesheet-replacedata-dynamic.html": {
     "reftest": "PASS"

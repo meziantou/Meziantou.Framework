@@ -2,35 +2,118 @@ using System.Diagnostics.CodeAnalysis;
 
 namespace Meziantou.Framework.WebPlatform.Dom;
 
+/// <summary>The effect of the execution of a tool (https://webmachinelearning.github.io/webmcp/#enumdef-tooleffect).</summary>
+/// <seealso href="https://webmachinelearning.github.io/webmcp/#enumdef-tooleffect"/>
+[IdlInterface("ToolEffect", "https://webmachinelearning.github.io/webmcp/#enumdef-tooleffect")]
+public enum ToolEffect
+{
+    /// <summary>The author of the tool gave no hint.</summary>
+    /// <seealso href="https://webmachinelearning.github.io/webmcp/#dom-tooleffect-unknown"/>
+    [IdlMember("unknown", "https://webmachinelearning.github.io/webmcp/#dom-tooleffect-unknown")]
+    Unknown,
+
+    /// <summary>The tool does not modify any state and only reads data.</summary>
+    /// <seealso href="https://webmachinelearning.github.io/webmcp/#dom-tooleffect-none"/>
+    [IdlMember("none", "https://webmachinelearning.github.io/webmcp/#dom-tooleffect-none")]
+    None,
+
+    /// <summary>The tool modifies a state.</summary>
+    /// <seealso href="https://webmachinelearning.github.io/webmcp/#dom-tooleffect-modifies"/>
+    [IdlMember("modifies", "https://webmachinelearning.github.io/webmcp/#dom-tooleffect-modifies")]
+    Modifies,
+
+    /// <summary>The execution of the tool has significant, real-world or non-reversible consequences (e.g. a payment).</summary>
+    /// <seealso href="https://webmachinelearning.github.io/webmcp/#dom-tooleffect-consequential"/>
+    [IdlMember("consequential", "https://webmachinelearning.github.io/webmcp/#dom-tooleffect-consequential")]
+    Consequential,
+}
+
+/// <summary>Whether the output of a tool can be trusted (https://webmachinelearning.github.io/webmcp/#enumdef-tooloutputtrust).</summary>
+/// <seealso href="https://webmachinelearning.github.io/webmcp/#enumdef-tooloutputtrust"/>
+[IdlInterface("ToolOutputTrust", "https://webmachinelearning.github.io/webmcp/#enumdef-tooloutputtrust")]
+public enum ToolOutputTrust
+{
+    /// <summary>The author of the tool gave no hint.</summary>
+    /// <seealso href="https://webmachinelearning.github.io/webmcp/#dom-tooloutputtrust-unknown"/>
+    [IdlMember("unknown", "https://webmachinelearning.github.io/webmcp/#dom-tooloutputtrust-unknown")]
+    Unknown,
+
+    /// <summary>The author of the tool trusts the data of the output.</summary>
+    /// <seealso href="https://webmachinelearning.github.io/webmcp/#dom-tooloutputtrust-trusted"/>
+    [IdlMember("trusted", "https://webmachinelearning.github.io/webmcp/#dom-tooloutputtrust-trusted")]
+    Trusted,
+
+    /// <summary>The output contains data that the author of the tool does not trust (e.g. the comments of the users).</summary>
+    /// <seealso href="https://webmachinelearning.github.io/webmcp/#dom-tooloutputtrust-untrusted"/>
+    [IdlMember("untrusted", "https://webmachinelearning.github.io/webmcp/#dom-tooloutputtrust-untrusted")]
+    Untrusted,
+}
+
+/// <summary>The audience of a tool (https://webmachinelearning.github.io/webmcp/#enumdef-toolaudience).</summary>
+/// <seealso href="https://webmachinelearning.github.io/webmcp/#enumdef-toolaudience"/>
+[IdlInterface("ToolAudience", "https://webmachinelearning.github.io/webmcp/#enumdef-toolaudience")]
+public enum ToolAudience
+{
+    /// <summary>The author of the tool gave no hint.</summary>
+    /// <seealso href="https://webmachinelearning.github.io/webmcp/#dom-toolaudience-unknown"/>
+    [IdlMember("unknown", "https://webmachinelearning.github.io/webmcp/#dom-toolaudience-unknown")]
+    Unknown,
+
+    /// <summary>The tool is intended for the end users.</summary>
+    /// <seealso href="https://webmachinelearning.github.io/webmcp/#dom-toolaudience-user"/>
+    [IdlMember("user", "https://webmachinelearning.github.io/webmcp/#dom-toolaudience-user")]
+    User,
+
+    /// <summary>The tool is intended for debugging and developer tooling rather than for the end users.</summary>
+    /// <seealso href="https://webmachinelearning.github.io/webmcp/#dom-toolaudience-developer"/>
+    [IdlMember("developer", "https://webmachinelearning.github.io/webmcp/#dom-toolaudience-developer")]
+    Developer,
+}
+
 /// <summary>The hints that describe the behavior of a tool (https://webmachinelearning.github.io/webmcp/#dictdef-toolannotations).</summary>
 /// <seealso href="https://webmachinelearning.github.io/webmcp/#dictdef-toolannotations"/>
 [IdlInterface("ToolAnnotations", "https://webmachinelearning.github.io/webmcp/#dictdef-toolannotations")]
 public sealed class ToolAnnotations
 {
-    /// <summary>Gets whether the tool does not modify any state and only reads data.</summary>
-    /// <seealso href="https://webmachinelearning.github.io/webmcp/#dom-toolannotations-readonlyhint"/>
-    [IdlMember("readOnlyHint", "https://webmachinelearning.github.io/webmcp/#dom-toolannotations-readonlyhint")]
-    public bool ReadOnlyHint { get; init; }
+    /// <summary>Gets the effect of the execution of the tool.</summary>
+    /// <seealso href="https://webmachinelearning.github.io/webmcp/#dom-toolannotations-effecthint"/>
+    [IdlMember("effectHint", "https://webmachinelearning.github.io/webmcp/#dom-toolannotations-effecthint")]
+    public ToolEffect EffectHint { get; init; }
 
-    /// <summary>Gets whether the output of the tool contains data that the author of the tool does not trust.</summary>
-    /// <seealso href="https://webmachinelearning.github.io/webmcp/#dom-toolannotations-untrustedcontenthint"/>
-    [IdlMember("untrustedContentHint", "https://webmachinelearning.github.io/webmcp/#dom-toolannotations-untrustedcontenthint")]
-    public bool UntrustedContentHint { get; init; }
+    /// <summary>Gets whether the output of the tool can be trusted.</summary>
+    /// <seealso href="https://webmachinelearning.github.io/webmcp/#dom-toolannotations-outputtrusthint"/>
+    [IdlMember("outputTrustHint", "https://webmachinelearning.github.io/webmcp/#dom-toolannotations-outputtrusthint")]
+    public ToolOutputTrust OutputTrustHint { get; init; }
 
-    /// <summary>Gets whether executing the tool has significant, real-world or non-reversible consequences (e.g. a payment).</summary>
-    /// <seealso href="https://webmachinelearning.github.io/webmcp/#dom-toolannotations-consequentialhint"/>
-    [IdlMember("consequentialHint", "https://webmachinelearning.github.io/webmcp/#dom-toolannotations-consequentialhint")]
-    public bool ConsequentialHint { get; init; }
-
-    /// <summary>Gets whether the tool is intended for debugging and developer tooling rather than for the end users.</summary>
-    /// <seealso href="https://webmachinelearning.github.io/webmcp/#dom-toolannotations-debugging"/>
-    [IdlMember("debugging", "https://webmachinelearning.github.io/webmcp/#dom-toolannotations-debugging")]
-    public bool Debugging { get; init; }
+    /// <summary>Gets the audience of the tool.</summary>
+    /// <seealso href="https://webmachinelearning.github.io/webmcp/#dom-toolannotations-audiencehint"/>
+    [IdlMember("audienceHint", "https://webmachinelearning.github.io/webmcp/#dom-toolannotations-audiencehint")]
+    public ToolAudience AudienceHint { get; init; }
 
     /// <summary>The JSON object of the annotations: the members are in the order of their conversion to a JavaScript value (lexicographic order).</summary>
-    internal string ToJson() => $$"""{"consequentialHint":{{ToJson(ConsequentialHint)}},"debugging":{{ToJson(Debugging)}},"readOnlyHint":{{ToJson(ReadOnlyHint)}},"untrustedContentHint":{{ToJson(UntrustedContentHint)}}}""";
+    internal string ToJson() => $$"""{"audienceHint":"{{ToIdl(AudienceHint)}}","effectHint":"{{ToIdl(EffectHint)}}","outputTrustHint":"{{ToIdl(OutputTrustHint)}}"}""";
 
-    private static string ToJson(bool value) => value ? "true" : "false";
+    private static string ToIdl(ToolEffect value) => value switch
+    {
+        ToolEffect.None => "none",
+        ToolEffect.Modifies => "modifies",
+        ToolEffect.Consequential => "consequential",
+        _ => "unknown",
+    };
+
+    private static string ToIdl(ToolOutputTrust value) => value switch
+    {
+        ToolOutputTrust.Trusted => "trusted",
+        ToolOutputTrust.Untrusted => "untrusted",
+        _ => "unknown",
+    };
+
+    private static string ToIdl(ToolAudience value) => value switch
+    {
+        ToolAudience.User => "user",
+        ToolAudience.Developer => "developer",
+        _ => "unknown",
+    };
 }
 
 /// <summary>The options given to the <see cref="ToolExecuteCallback"/> of a tool (https://webmachinelearning.github.io/webmcp/#dictdef-toolexecutecallbackoptions).</summary>
@@ -125,6 +208,7 @@ public sealed class ModelContextRegisterToolOptions
 
 /// <summary>The options of <see cref="ModelContext.GetTools"/> (https://webmachinelearning.github.io/webmcp/#dictdef-modelcontextgettooloptions).</summary>
 /// <seealso href="https://webmachinelearning.github.io/webmcp/#dictdef-modelcontextgettooloptions"/>
+[Experimental(ExperimentalApis.ModelContextTools, UrlFormat = ExperimentalApis.UrlFormat)]
 [IdlInterface("ModelContextGetToolOptions", "https://webmachinelearning.github.io/webmcp/#dictdef-modelcontextgettooloptions")]
 public sealed class ModelContextGetToolOptions
 {
@@ -151,6 +235,7 @@ public sealed class ModelContextExecuteToolOptions
 
 /// <summary>The initialization dictionary of a <see cref="ToolActivatedEvent"/> (https://webmachinelearning.github.io/webmcp/#dictdef-toolactivatedeventinit).</summary>
 /// <seealso href="https://webmachinelearning.github.io/webmcp/#dictdef-toolactivatedeventinit"/>
+[Experimental(ExperimentalApis.ModelContextTools, UrlFormat = ExperimentalApis.UrlFormat)]
 [IdlInterface("ToolActivatedEventInit", "https://webmachinelearning.github.io/webmcp/#dictdef-toolactivatedeventinit")]
 public sealed class ToolActivatedEventInit : EventInit
 {
@@ -165,6 +250,7 @@ public sealed class ToolActivatedEventInit : EventInit
 /// callback is invoked (https://webmachinelearning.github.io/webmcp/#tool-activated-event).
 /// </summary>
 /// <seealso href="https://webmachinelearning.github.io/webmcp/#toolactivatedevent"/>
+[Experimental(ExperimentalApis.ModelContextTools, UrlFormat = ExperimentalApis.UrlFormat)]
 [IdlInterface("ToolActivatedEvent", "https://webmachinelearning.github.io/webmcp/#toolactivatedevent")]
 public sealed class ToolActivatedEvent : Event
 {
@@ -185,6 +271,7 @@ public sealed class ToolActivatedEvent : Event
 
 /// <summary>The initialization dictionary of a <see cref="ToolCancelEvent"/> (https://webmachinelearning.github.io/webmcp/#dictdef-toolcanceleventinit).</summary>
 /// <seealso href="https://webmachinelearning.github.io/webmcp/#dictdef-toolcanceleventinit"/>
+[Experimental(ExperimentalApis.ModelContextTools, UrlFormat = ExperimentalApis.UrlFormat)]
 [IdlInterface("ToolCancelEventInit", "https://webmachinelearning.github.io/webmcp/#dictdef-toolcanceleventinit")]
 public sealed class ToolCancelEventInit : EventInit
 {
@@ -199,6 +286,7 @@ public sealed class ToolCancelEventInit : EventInit
 /// tool is canceled (https://webmachinelearning.github.io/webmcp/#tool-cancel-event).
 /// </summary>
 /// <seealso href="https://webmachinelearning.github.io/webmcp/#toolcancelevent"/>
+[Experimental(ExperimentalApis.ModelContextTools, UrlFormat = ExperimentalApis.UrlFormat)]
 [IdlInterface("ToolCancelEvent", "https://webmachinelearning.github.io/webmcp/#toolcancelevent")]
 public sealed class ToolCancelEvent : Event
 {

@@ -15,6 +15,7 @@
 #pragma warning disable WEBPLATEXP0025 // The conversions use the experimental Web IDL interfaces
 #pragma warning disable WEBPLATEXP0027 // The conversions use the experimental Web IDL interfaces
 #pragma warning disable WEBPLATEXP0030 // The conversions use the experimental Web IDL interfaces
+#pragma warning disable WEBPLATEXP0039 // The conversions use the experimental Web IDL interfaces
 
 namespace Meziantou.Framework.WebPlatform.Scripting.Generated;
 
@@ -858,6 +859,12 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
     internal static readonly string[] Enum_TextTrackKind_Values = new[] { "subtitles", "captions", "descriptions", "chapters", "metadata" };
 
     internal static readonly string[] Enum_TextTrackMode_Values = new[] { "disabled", "hidden", "showing" };
+
+    internal static readonly string[] Enum_ToolAudience_Values = new[] { "unknown", "user", "developer" };
+
+    internal static readonly string[] Enum_ToolEffect_Values = new[] { "unknown", "none", "modifies", "consequential" };
+
+    internal static readonly string[] Enum_ToolOutputTrust_Values = new[] { "unknown", "trusted", "untrusted" };
 
     internal static readonly string[] Enum_TouchType_Values = new[] { "direct", "stylus" };
 
@@ -5511,10 +5518,9 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
     internal static TValue FromDictionary_Dom_ToolAnnotations(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.Dom.ToolAnnotations value)
     {
         var result = r.CreateObject();
-        r.SetMember(result, "consequentialHint", r.FromBoolean(value.ConsequentialHint));
-        r.SetMember(result, "debugging", r.FromBoolean(value.Debugging));
-        r.SetMember(result, "readOnlyHint", r.FromBoolean(value.ReadOnlyHint));
-        r.SetMember(result, "untrustedContentHint", r.FromBoolean(value.UntrustedContentHint));
+        r.SetMember(result, "audienceHint", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_ToolAudience(value.AudienceHint)));
+        r.SetMember(result, "effectHint", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_ToolEffect(value.EffectHint)));
+        r.SetMember(result, "outputTrustHint", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_ToolOutputTrust(value.OutputTrustHint)));
         return result;
     }
 
@@ -8784,6 +8790,31 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         global::Meziantou.Framework.WebPlatform.Dom.TextTrackMode.Disabled => "disabled",
         global::Meziantou.Framework.WebPlatform.Dom.TextTrackMode.Hidden => "hidden",
         global::Meziantou.Framework.WebPlatform.Dom.TextTrackMode.Showing => "showing",
+        _ => value.ToString(),
+    };
+
+    internal static string FromEnum_Dom_ToolAudience(global::Meziantou.Framework.WebPlatform.Dom.ToolAudience value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.Dom.ToolAudience.Unknown => "unknown",
+        global::Meziantou.Framework.WebPlatform.Dom.ToolAudience.User => "user",
+        global::Meziantou.Framework.WebPlatform.Dom.ToolAudience.Developer => "developer",
+        _ => value.ToString(),
+    };
+
+    internal static string FromEnum_Dom_ToolEffect(global::Meziantou.Framework.WebPlatform.Dom.ToolEffect value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.Dom.ToolEffect.Unknown => "unknown",
+        global::Meziantou.Framework.WebPlatform.Dom.ToolEffect.None => "none",
+        global::Meziantou.Framework.WebPlatform.Dom.ToolEffect.Modifies => "modifies",
+        global::Meziantou.Framework.WebPlatform.Dom.ToolEffect.Consequential => "consequential",
+        _ => value.ToString(),
+    };
+
+    internal static string FromEnum_Dom_ToolOutputTrust(global::Meziantou.Framework.WebPlatform.Dom.ToolOutputTrust value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.Dom.ToolOutputTrust.Unknown => "unknown",
+        global::Meziantou.Framework.WebPlatform.Dom.ToolOutputTrust.Trusted => "trusted",
+        global::Meziantou.Framework.WebPlatform.Dom.ToolOutputTrust.Untrusted => "untrusted",
         _ => value.ToString(),
     };
 
@@ -17961,20 +17992,17 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
     internal static global::Meziantou.Framework.WebPlatform.Dom.ToolAnnotations ToDictionary_Dom_ToolAnnotations(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
     {
         r.CheckDictionary(value, "ToolAnnotations");
-        var m0_value = r.GetDictionaryMember(value, "consequentialHint");
-        var m0 = r.Adapter.IsUndefined(m0_value) ? (bool)false : r.ToBoolean(m0_value);
-        var m1_value = r.GetDictionaryMember(value, "debugging");
-        var m1 = r.Adapter.IsUndefined(m1_value) ? (bool)false : r.ToBoolean(m1_value);
-        var m2_value = r.GetDictionaryMember(value, "readOnlyHint");
-        var m2 = r.Adapter.IsUndefined(m2_value) ? (bool)false : r.ToBoolean(m2_value);
-        var m3_value = r.GetDictionaryMember(value, "untrustedContentHint");
-        var m3 = r.Adapter.IsUndefined(m3_value) ? (bool)false : r.ToBoolean(m3_value);
+        var m0_value = r.GetDictionaryMember(value, "audienceHint");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (string)"unknown" : r.ToEnumerationValue(m0_value, "ToolAudience", WebIdlHelpers<TAdapter, TValue>.Enum_ToolAudience_Values);
+        var m1_value = r.GetDictionaryMember(value, "effectHint");
+        var m1 = r.Adapter.IsUndefined(m1_value) ? (string)"unknown" : r.ToEnumerationValue(m1_value, "ToolEffect", WebIdlHelpers<TAdapter, TValue>.Enum_ToolEffect_Values);
+        var m2_value = r.GetDictionaryMember(value, "outputTrustHint");
+        var m2 = r.Adapter.IsUndefined(m2_value) ? (string)"unknown" : r.ToEnumerationValue(m2_value, "ToolOutputTrust", WebIdlHelpers<TAdapter, TValue>.Enum_ToolOutputTrust_Values);
         return new global::Meziantou.Framework.WebPlatform.Dom.ToolAnnotations
         {
-            ConsequentialHint = m0,
-            Debugging = m1,
-            ReadOnlyHint = m2,
-            UntrustedContentHint = m3,
+            AudienceHint = WebIdlHelpers<TAdapter, TValue>.ToEnum_Dom_ToolAudience(m0),
+            EffectHint = WebIdlHelpers<TAdapter, TValue>.ToEnum_Dom_ToolEffect(m1),
+            OutputTrustHint = WebIdlHelpers<TAdapter, TValue>.ToEnum_Dom_ToolOutputTrust(m2),
         };
     }
 
@@ -22417,6 +22445,31 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         "disabled" => global::Meziantou.Framework.WebPlatform.Dom.TextTrackMode.Disabled,
         "hidden" => global::Meziantou.Framework.WebPlatform.Dom.TextTrackMode.Hidden,
         "showing" => global::Meziantou.Framework.WebPlatform.Dom.TextTrackMode.Showing,
+        _ => throw new global::System.ArgumentException("Invalid enumeration value", nameof(value)),
+    };
+
+    internal static global::Meziantou.Framework.WebPlatform.Dom.ToolAudience ToEnum_Dom_ToolAudience(string value) => value switch
+    {
+        "unknown" => global::Meziantou.Framework.WebPlatform.Dom.ToolAudience.Unknown,
+        "user" => global::Meziantou.Framework.WebPlatform.Dom.ToolAudience.User,
+        "developer" => global::Meziantou.Framework.WebPlatform.Dom.ToolAudience.Developer,
+        _ => throw new global::System.ArgumentException("Invalid enumeration value", nameof(value)),
+    };
+
+    internal static global::Meziantou.Framework.WebPlatform.Dom.ToolEffect ToEnum_Dom_ToolEffect(string value) => value switch
+    {
+        "unknown" => global::Meziantou.Framework.WebPlatform.Dom.ToolEffect.Unknown,
+        "none" => global::Meziantou.Framework.WebPlatform.Dom.ToolEffect.None,
+        "modifies" => global::Meziantou.Framework.WebPlatform.Dom.ToolEffect.Modifies,
+        "consequential" => global::Meziantou.Framework.WebPlatform.Dom.ToolEffect.Consequential,
+        _ => throw new global::System.ArgumentException("Invalid enumeration value", nameof(value)),
+    };
+
+    internal static global::Meziantou.Framework.WebPlatform.Dom.ToolOutputTrust ToEnum_Dom_ToolOutputTrust(string value) => value switch
+    {
+        "unknown" => global::Meziantou.Framework.WebPlatform.Dom.ToolOutputTrust.Unknown,
+        "trusted" => global::Meziantou.Framework.WebPlatform.Dom.ToolOutputTrust.Trusted,
+        "untrusted" => global::Meziantou.Framework.WebPlatform.Dom.ToolOutputTrust.Untrusted,
         _ => throw new global::System.ArgumentException("Invalid enumeration value", nameof(value)),
     };
 

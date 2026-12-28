@@ -2773,13 +2773,19 @@ internal sealed partial class IdlModel
 
     /// <summary>
     /// The API of WebMCP (https://webmachinelearning.github.io/webmcp/) that Chromium implements and that the web-platform-tests of
-    /// webmcp test, but that the IDL of webref does not have: the <c>toolsReady</c> attribute of a pull request, and the
-    /// registration and the execution of the tools with ModelContext, which the specification moved to ToolManager
-    /// (<c>window.toolManager</c>) and to <c>Tool.execute()</c>:
+    /// webmcp test, but that the IDL of webref does not have: the <c>toolsReady</c> attribute of a pull request, and
+    /// <c>document.modelContext</c> with its events, which the specification replaced with ToolManager
+    /// (<c>window.toolManager</c>), <c>ToolSource</c> and <c>Tool.execute()</c>:
     /// <code>
-    /// partial interface ModelContext {
+    /// partial interface Document {
+    ///   [SecureContext, SameObject] readonly attribute ModelContext modelContext;
+    /// };
+    /// [Exposed=Window, SecureContext]
+    /// interface ModelContext : EventTarget {
     ///   readonly attribute boolean toolsReady;  // webmachinelearning/webmcp#373
     ///
+    ///   Promise&lt;sequence&lt;Tool&gt;&gt; getTools(optional ModelContextGetToolOptions options = {});
+    ///   attribute EventHandler ontoolchange;
     ///   Promise&lt;undefined&gt; registerTool(ModelContextTool tool, optional ModelContextRegisterToolOptions options = {});
     ///   undefined waitForToolsUntil(Promise&lt;any&gt; promise);
     ///   Promise&lt;DOMString&gt; executeTool(Tool tool, optional object inputObject, optional ModelContextExecuteToolOptions options = {});
@@ -2797,33 +2803,48 @@ internal sealed partial class IdlModel
     /// };
     /// dictionary ModelContextRegisterToolOptions { sequence&lt;USVString&gt; exposedTo = []; AbortSignal signal; };
     /// dictionary ModelContextExecuteToolOptions { AbortSignal signal; };
+    /// dictionary ModelContextGetToolOptions { sequence&lt;USVString&gt; fromOrigins; };
+    /// [Exposed=Window, SecureContext]
+    /// interface ToolActivatedEvent : Event {
+    ///   constructor(DOMString type, optional ToolActivatedEventInit eventInitDict = {});
+    ///   readonly attribute DOMString toolName;
+    /// };
+    /// dictionary ToolActivatedEventInit : EventInit { DOMString toolName = ""; };
+    /// // ToolCancelEvent and ToolCancelEventInit are the same
     /// </code>
     /// </summary>
     private static void AddWebMcpModelContextTools(IdlModel model)
     {
-        if (!model.Definitions.TryGetValue("ModelContext", out var modelContext))
+        if (!model.Definitions.TryGetValue("Tool", out var tool) || !model.Definitions.TryGetValue("Document", out var document) || model.Definitions.ContainsKey("ModelContext"))
             return;
 
         const string Experimental = "ModelContextTools";
         const string SpecUrl = "https://webmachinelearning.github.io/webmcp/";
-        var source = modelContext.Source;
-        if (!modelContext.Members.Exists(m => m.Name == "toolsReady"))
+        var source = tool.Source;
+        var modelContext = AddInterface("ModelContext", "EventTarget");
+        document.Members.Add(new IdlMember
         {
-            modelContext.Members.Add(new IdlMember
-            {
-                Kind = IdlMemberKind.Attribute,
-                Name = "toolsReady",
-                Type = new IdlType { Name = "boolean" },
-                Readonly = true,
-                Source = source,
-                DeclaringDefinition = modelContext.Name,
-                Href = "https://pr-preview.s3.amazonaws.com/webmachinelearning/webmcp/pull/373.html#dom-modelcontext-toolsready",
-                ExperimentalApi = "WebMcpToolReadiness",
-            });
-        }
-
-        if (modelContext.Members.Exists(m => m.Name == "registerTool"))
-            return;
+            Kind = IdlMemberKind.Attribute,
+            Name = "modelContext",
+            Type = new IdlType { Name = "ModelContext" },
+            Readonly = true,
+            ExtAttrs = [new IdlExtendedAttribute { Name = "SecureContext" }, new IdlExtendedAttribute { Name = "SameObject" }],
+            Source = source,
+            DeclaringDefinition = document.Name,
+            Href = SpecUrl + "#dom-document-modelcontext",
+            ExperimentalApi = Experimental,
+        });
+        modelContext.Members.Add(new IdlMember
+        {
+            Kind = IdlMemberKind.Attribute,
+            Name = "toolsReady",
+            Type = new IdlType { Name = "boolean" },
+            Readonly = true,
+            Source = source,
+            DeclaringDefinition = modelContext.Name,
+            Href = "https://pr-preview.s3.amazonaws.com/webmachinelearning/webmcp/pull/373.html#dom-modelcontext-toolsready",
+            ExperimentalApi = "WebMcpToolReadiness",
+        });
 
         using var emptyDictionary = JsonDocument.Parse("""{ "type": "dictionary" }""");
         using var emptySequence = JsonDocument.Parse("""{ "type": "sequence", "value": [] }""");
@@ -2865,18 +2886,66 @@ internal sealed partial class IdlModel
             DeclaringDefinition = declaring,
             Href = MemberHref(declaring, name),
         };
-        void AddDictionary(string name, List<IdlMember> members)
+        void AddDictionary(string name, List<IdlMember> members, string? inheritance = null)
         {
             model.Definitions[name] = new IdlDefinition
             {
                 Name = name,
                 Kind = IdlDefinitionKind.Dictionary,
+                Inheritance = inheritance,
                 Members = members,
                 Href = SpecUrl + "#dictdef-" + name.ToLowerInvariant(),
                 Source = source,
                 SpecUrl = SpecUrl,
                 ExperimentalApi = Experimental,
             };
+        }
+        IdlDefinition AddInterface(string name, string inheritance)
+        {
+            var definition = new IdlDefinition
+            {
+                Name = name,
+                Kind = IdlDefinitionKind.Interface,
+                Inheritance = inheritance,
+                ExtAttrs = [new IdlExtendedAttribute { Name = "Exposed", Value = "Window" }, new IdlExtendedAttribute { Name = "SecureContext" }],
+                Href = SpecUrl + "#" + name.ToLowerInvariant(),
+                Source = source,
+                SpecUrl = SpecUrl,
+                ExperimentalApi = Experimental,
+            };
+            model.Definitions[name] = definition;
+            return definition;
+        }
+        void AddToolEvent(string name)
+        {
+            var initName = name + "Init";
+            var definition = AddInterface(name, "Event");
+            definition.Members.Add(new IdlMember
+            {
+                Kind = IdlMemberKind.Constructor,
+                Arguments =
+                [
+                    new IdlArgument { Name = "type", Type = Type("DOMString") },
+                    new IdlArgument { Name = "eventInitDict", Type = Type(initName), Optional = true, Default = emptyDictionaryDefault },
+                ],
+                Source = source,
+                DeclaringDefinition = name,
+                Href = MemberHref(name, name),
+                ExperimentalApi = Experimental,
+            });
+            definition.Members.Add(new IdlMember
+            {
+                Kind = IdlMemberKind.Attribute,
+                Name = "toolName",
+                Type = Type("DOMString"),
+                Readonly = true,
+                Source = source,
+                DeclaringDefinition = name,
+                Href = MemberHref(name, "toolName"),
+                ExperimentalApi = Experimental,
+            });
+            using var emptyString = JsonDocument.Parse("""{ "type": "string", "value": "" }""");
+            AddDictionary(initName, [Field(initName, "toolName", Type("DOMString"), defaultValue: emptyString.RootElement.Clone())], "EventInit");
         }
 
         AddDictionary("ModelContextTool",
@@ -2896,6 +2965,12 @@ internal sealed partial class IdlModel
         ]);
         AddDictionary("ModelContextExecuteToolOptions", [Field("ModelContextExecuteToolOptions", "signal", Type("AbortSignal"))]);
 
+        AddDictionary("ModelContextGetToolOptions", [Field("ModelContextGetToolOptions", "fromOrigins", SequenceOf("USVString"))]);
+        AddToolEvent("ToolActivatedEvent");
+        AddToolEvent("ToolCancelEvent");
+
+        modelContext.Members.Add(Operation("getTools", new IdlType { Generic = "Promise", Subtypes = [SequenceOf("Tool")] }, [Options("ModelContextGetToolOptions")]));
+        modelContext.Members.Add(EventHandler("ontoolchange"));
         modelContext.Members.Add(Operation("registerTool", Promise("undefined"), [new IdlArgument { Name = "tool", Type = Type("ModelContextTool") }, Options("ModelContextRegisterToolOptions")]));
         modelContext.Members.Add(Operation("waitForToolsUntil", Type("undefined"), [new IdlArgument { Name = "promise", Type = Promise("any") }]));
         modelContext.Members.Add(Operation("executeTool", Promise("DOMString"),

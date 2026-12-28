@@ -50,12 +50,7 @@
     "total": 1
   },
   "webmcp/imperative/executeTool-caller-navigate-abort.https.html": {
-    "harness": "ERROR",
-    "total": 4,
-    "failures": {
-      "executeTool() aborts target signal and fires toolcancel when the invoker document (cross-origin) navigates away": "FAIL",
-      "executeTool() aborts target signal and fires toolcancel when the invoker frame (cross-origin) is detached from the DOM": "FAIL"
-    }
+    "total": 4
   },
   "webmcp/imperative/executeTool-detach-toolactivated.https.html": {
     "total": 2
@@ -82,41 +77,27 @@
     "crashtest": "PASS"
   },
   "webmcp/imperative/executeTool-signal-cross-origin.https.html": {
-    "harness": "TIMEOUT",
-    "total": 3,
-    "failures": {
-      "caller abort in cross-origin iframe propagates to options.signal in parent document tool": "NOTRUN",
-      "caller abort in parent document propagates to options.signal in cross-origin iframe tool": "TIMEOUT",
-      "other frame aborting an AbortController passed to executeTool() cancels target execution and fires toolcancel": "NOTRUN"
-    }
+    "total": 3
   },
   "webmcp/imperative/executeTool-target-detachment.https.html": {
-    "harness": "TIMEOUT",
-    "total": 4,
-    "failures": {
-      "executeTool() abort cleanly handles synchronous frame detachment inside options.signal abort listener": "NOTRUN",
-      "executeTool() rejects cleanly when tool callback synchronously detaches its own frame": "NOTRUN",
-      "executeTool() rejects when target frame is detached before execution": "TIMEOUT",
-      "executeTool() rejects when target frame is detached mid-execution": "NOTRUN"
-    }
+    "total": 4
   },
   "webmcp/imperative/executeTool-target-navigation.https.html": {
     "total": 1
   },
   "webmcp/imperative/executeTool-tool-execution-error-cross-origin.tentative.https.html": {
-    "harness": "TIMEOUT",
     "total": 10,
     "failures": {
-      "a cross-origin caller does not get the stacks of the tool's Errors": "NOTRUN",
-      "a cross-origin tool rejecting with a DOMException": "NOTRUN",
-      "a cross-origin tool rejecting with a TypeError": "NOTRUN",
-      "a cross-origin tool rejecting with a non-cloneable value": "NOTRUN",
-      "a cross-origin tool rejecting with a plain object": "NOTRUN",
-      "a cross-origin tool rejecting with a string": "NOTRUN",
-      "a cross-origin tool rejecting with a value containing a Blob": "NOTRUN",
-      "a cross-origin tool rejecting with a value containing a FileSystemHandle": "NOTRUN",
-      "a cross-origin tool rejecting with an Error": "TIMEOUT",
-      "a cross-origin tool rejecting with an Error that has a cause": "NOTRUN"
+      "a cross-origin caller does not get the stacks of the tool's Errors": "FAIL",
+      "a cross-origin tool rejecting with a DOMException": "FAIL",
+      "a cross-origin tool rejecting with a TypeError": "FAIL",
+      "a cross-origin tool rejecting with a non-cloneable value": "FAIL",
+      "a cross-origin tool rejecting with a plain object": "FAIL",
+      "a cross-origin tool rejecting with a string": "FAIL",
+      "a cross-origin tool rejecting with a value containing a Blob": "FAIL",
+      "a cross-origin tool rejecting with a value containing a FileSystemHandle": "FAIL",
+      "a cross-origin tool rejecting with an Error": "FAIL",
+      "a cross-origin tool rejecting with an Error that has a cause": "FAIL"
     }
   },
   "webmcp/imperative/executeTool-tool-execution-error-detach-crash.https.html": {
@@ -157,24 +138,16 @@
     "total": 1
   },
   "webmcp/imperative/exposedTo-cross-origin-child.https.html": {
-    "harness": "TIMEOUT",
     "total": 4,
     "failures": {
-      "Cross-origin child exposes tool to parent": "NOTRUN",
-      "Iframe exposes tool to origin that is neither its own nor its parent's": "NOTRUN",
-      "Parent exposes tool to cross-origin child": "TIMEOUT",
-      "Parent exposes tool to origin that is neither its own nor its iframe's": "NOTRUN"
+      "Cross-origin child exposes tool to parent": "FAIL",
+      "Iframe exposes tool to origin that is neither its own nor its parent's": "FAIL",
+      "Parent exposes tool to cross-origin child": "FAIL",
+      "Parent exposes tool to origin that is neither its own nor its iframe's": "FAIL"
     }
   },
   "webmcp/imperative/exposedTo-defaults-cross-origin.https.html": {
-    "harness": "TIMEOUT",
-    "total": 4,
-    "failures": {
-      "Cross-origin iframe tool with default exposure is not visible to parent": "NOTRUN",
-      "Cross-origin iframe tool with empty exposedTo array is not visible to parent": "NOTRUN",
-      "Parent tool with empty exposedTo array is not visible to cross-origin iframe": "NOTRUN",
-      "Parent tool with no exposedTo array is not visible to cross-origin iframe": "TIMEOUT"
-    }
+    "total": 4
   },
   "webmcp/imperative/exposedTo-defaults-same-origin.https.html": {
     "total": 4,
@@ -192,28 +165,13 @@
     }
   },
   "webmcp/imperative/exposedTo-multiple-children.https.html": {
-    "total": 1,
-    "failures": {
-      "Multi-origin setup with mixed exposure lists": "FAIL"
-    }
+    "total": 1
   },
   "webmcp/imperative/exposedTo-window-open.https.html": {
-    "harness": "TIMEOUT",
-    "total": 1,
-    "failures": {
-      "Tools are scoped to a frame tree, and are not exposed across opener boundaries.": "TIMEOUT"
-    }
+    "total": 1
   },
   "webmcp/imperative/getTools-filtering.https.html": {
-    "harness": "TIMEOUT",
-    "total": 2,
-    "failures": {
-      "getTools() correctly filters returned tools by fromOrigins origins while preserving same-origin tools": "TIMEOUT",
-      "getTools() rejects with SecurityError if an insecure origin is supplied in fromOrigins": "NOTRUN"
-    }
-  },
-  "webmcp/imperative/getTools-imperative-annotations.https.html": {
-    "total": 4
+    "total": 2
   },
   "webmcp/imperative/getTools-imperative-annotations.tentative.https.html": {
     "total": 16,
@@ -242,8 +200,7 @@
   "webmcp/imperative/getTools-inactive-document.https.html": {
     "total": 2,
     "failures": {
-      "getTools() called during pagehide when entering BFCache resolves to []": "FAIL",
-      "getTools() skips a removed cross-site iframe while unloading": "FAIL"
+      "getTools() called during pagehide when entering BFCache resolves to []": "FAIL"
     }
   },
   "webmcp/imperative/getTools.https.html": {
@@ -287,16 +244,9 @@
     "total": 5,
     "failures": {
       "A document inside a sandboxed (opaque) iframe can execute its own tool": "FAIL",
-      "A document with a different opaque origin cannot obtain or execute the tool": "FAIL",
       "An opaque origin document can register and execute its own tools": "FAIL",
       "An opaque-origin srcdoc child can register and execute its own tool": "FAIL",
       "Two Documents sharing a copied opaque origin can see and execute each other's tools": "FAIL"
-    }
-  },
-  "webmcp/imperative/permissions-policy.https.html": {
-    "total": 8,
-    "failures": {
-      "resumeTool() throws NotAllowedError in iframe when permissions policy is disabled": "FAIL"
     }
   },
   "webmcp/imperative/register-tool-input-schema-registers-same-name.https.html": {
@@ -326,9 +276,6 @@
   "webmcp/imperative/register_tool_toolchange.https.html": {
     "total": 1
   },
-  "webmcp/imperative/register_tool_with_empty_annotation.https.html": {
-    "total": 1
-  },
   "webmcp/imperative/register_tool_with_schema.https.html": {
     "total": 4
   },
@@ -351,12 +298,6 @@
     "failures": {
       "A ToolManager can be first accessed after the window is detached.": "FAIL",
       "A detached window keeps returning its document's ToolManager.": "FAIL"
-    }
-  },
-  "webmcp/imperative/tool-manager-events.tentative.https.html": {
-    "total": 1,
-    "failures": {
-      "toolactivated and toolcancel fire on window.toolManager": "FAIL"
     }
   },
   "webmcp/imperative/tool-manager-register-tool.tentative.https.html": {
@@ -384,21 +325,14 @@
     "total": 1
   },
   "webmcp/imperative/tool-source-inactive-document.https.html": {
-    "harness": "TIMEOUT",
-    "total": 4,
-    "failures": {
-      "Cross-site registering frame is removed": "NOTRUN",
-      "Cross-site registering frame navigates within its own site": "TIMEOUT"
-    }
+    "total": 4
   },
   "webmcp/imperative/unregister-during-executeTool.https.html": {
-    "harness": "TIMEOUT",
     "total": 4,
     "failures": {
-      "Pending executeTool() Promise resolves successfully when target same-document tool is unregistered mid-execution": "NOTRUN",
-      "Pending executeTool() Promise resolves successfully when the target cross-origin tool is unregistered mid-execution": "TIMEOUT",
-      "executeTool() cancellation propagates to options.signal even when tool synchronously unregistered itself inside execute()": "NOTRUN",
-      "unregistering both outer and inner imperative tools during re-entrant executeTool() allows in-flight executions to settle": "NOTRUN"
+      "Pending executeTool() Promise resolves successfully when target same-document tool is unregistered mid-execution": "FAIL",
+      "Pending executeTool() Promise resolves successfully when the target cross-origin tool is unregistered mid-execution": "FAIL",
+      "unregistering both outer and inner imperative tools during re-entrant executeTool() allows in-flight executions to settle": "FAIL"
     }
   },
   "webmcp/imperative/wait-for-tools-until-detach-crash.https.html": {

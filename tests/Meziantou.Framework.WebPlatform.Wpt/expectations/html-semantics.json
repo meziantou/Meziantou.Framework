@@ -198,17 +198,7 @@
     "reftest": "PASS"
   },
   "html/semantics/document-metadata/the-link-element/stylesheet-should-use-the-extracted-mime-type.tentative.html": {
-    "total": 15,
-    "failures": {
-      "A stylesheet with Content-Type [\"*/*\"] should apply": "FAIL",
-      "A stylesheet with Content-Type [\"text/css;x=\\\",text/plain\\\"\"] should apply": "FAIL",
-      "A stylesheet with combined Content-Type [\"text/css\",\"*/*\"] should apply": "FAIL",
-      "A stylesheet with combined Content-Type [\"text/css\",\"x\"] should apply": "FAIL",
-      "A stylesheet with combined Content-Type [\"text/plain\",\"text/css\"] should apply": "FAIL",
-      "A stylesheet with separate Content-Type [\"text/css\",\"*/*\"] should apply": "FAIL",
-      "A stylesheet with separate Content-Type [\"text/css\",\"x\"] should apply": "FAIL",
-      "A stylesheet with separate Content-Type [\"text/plain\",\"text/css\"] should apply": "FAIL"
-    }
+    "total": 15
   },
   "html/semantics/document-metadata/the-link-element/stylesheet-with-base.html": {
     "reftest": "PASS"
@@ -6098,13 +6088,6 @@
   "html/semantics/forms/the-select-element/customizable-select/selectedcontent-movebefore.html": {
     "total": 1
   },
-  "html/semantics/forms/the-select-element/customizable-select/selectedcontent-mutations.html": {
-    "total": 8,
-    "failures": {
-      "MutationObserver records during parsing of <select> with <selectedcontent>: test3": "FAIL",
-      "MutationObserver records during parsing of <select> with <selectedcontent>: test6": "FAIL"
-    }
-  },
   "html/semantics/forms/the-select-element/customizable-select/selectedcontent-nested-select.html": {
     "total": 2
   },
@@ -7124,10 +7107,7 @@
     "total": 1
   },
   "html/semantics/interactive-elements/the-dialog-element/showmodal-iframe-removed-in-beforetoggle.tentative.html": {
-    "total": 1,
-    "failures": {
-      "showModal() should not open a dialog if beforetoggle makes its document no longer fully active": "FAIL"
-    }
+    "total": 1
   },
   "html/semantics/interactive-elements/the-dialog-element/showmodal-in-shadow-crash.html": {
     "crashtest": "PASS"

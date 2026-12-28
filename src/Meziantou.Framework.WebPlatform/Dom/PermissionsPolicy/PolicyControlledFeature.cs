@@ -139,8 +139,11 @@ internal sealed partial class PolicyControlledFeature
 
     public static PolicyControlledFeature SyncXhr { get; } = new("sync-xhr", isAllowedForAllByDefault: true);
 
-    /// <summary>https://webmachinelearning.github.io/webmcp/#permissions-policy: its default allowlist is 'self'.</summary>
-    public static PolicyControlledFeature Tools { get; } = new("tools", isAllowedForAllByDefault: false);
+    /// <summary>
+    /// https://webmachinelearning.github.io/webmcp/#permissions-policy: the feature that lets the browser agent (the application) see
+    /// the tools of a document. Its default allowlist is 'self'.
+    /// </summary>
+    public static PolicyControlledFeature ToolComposition { get; } = new("tool-composition", isAllowedForAllByDefault: false);
 
     public static PolicyControlledFeature Unload { get; } = new("unload", isAllowedForAllByDefault: true);
 
@@ -215,7 +218,7 @@ internal sealed partial class PolicyControlledFeature
         SpeakerSelection,
         StorageAccess,
         SyncXhr,
-        Tools,
+        ToolComposition,
         Unload,
         new("usb", isAllowedForAllByDefault: false),
         WebShare,

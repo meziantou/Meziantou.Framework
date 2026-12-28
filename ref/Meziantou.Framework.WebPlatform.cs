@@ -5914,6 +5914,7 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public string LinkColor { get => throw null; set { } }
         public Meziantou.Framework.WebPlatform.Dom.HtmlCollection Links { get => throw null; }
         public Meziantou.Framework.WebPlatform.Dom.Location? Location { get => throw null; }
+        [System.Diagnostics.CodeAnalysis.Experimental("WEBPLATEXP0039", UrlFormat = "https://github.com/meziantou/Meziantou.Framework/blob/main/src/Meziantou.Framework.WebPlatform/docs/experimental-apis.md#{0}")]
         public Meziantou.Framework.WebPlatform.Dom.ModelContext ModelContext { get => throw null; }
         public override string NodeName { get => throw null; }
         public override ushort NodeType { get => throw null; }
@@ -11951,6 +11952,7 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public bool Disconnect(Meziantou.Framework.WebPlatform.Dom.MidiHostPort port) => throw null;
     }
 
+    [System.Diagnostics.CodeAnalysis.Experimental("WEBPLATEXP0039", UrlFormat = "https://github.com/meziantou/Meziantou.Framework/blob/main/src/Meziantou.Framework.WebPlatform/docs/experimental-apis.md#{0}")]
     public sealed class ModelContext : Meziantou.Framework.WebPlatform.Dom.EventTarget
     {
         [System.Diagnostics.CodeAnalysis.Experimental("WEBPLATEXP0039", UrlFormat = "https://github.com/meziantou/Meziantou.Framework/blob/main/src/Meziantou.Framework.WebPlatform/docs/experimental-apis.md#{0}")]
@@ -11976,6 +11978,7 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public Meziantou.Framework.WebPlatform.Dom.AbortSignal? Signal { get => throw null; init { } }
     }
 
+    [System.Diagnostics.CodeAnalysis.Experimental("WEBPLATEXP0039", UrlFormat = "https://github.com/meziantou/Meziantou.Framework/blob/main/src/Meziantou.Framework.WebPlatform/docs/experimental-apis.md#{0}")]
     public sealed class ModelContextGetToolOptions
     {
         public System.Collections.Generic.IReadOnlyList<string>? FromOrigins { get => throw null; init { } }
@@ -13464,8 +13467,11 @@ namespace Meziantou.Framework.WebPlatform.Dom
     {
         public bool Cancelable { get => throw null; }
         public ulong InteractionId { get => throw null; }
+        public double PaintTime { get => throw null; }
+        public double? PresentationTime { get => throw null; }
         public double ProcessingEnd { get => throw null; }
         public double ProcessingStart { get => throw null; }
+        public double RenderTime { get => throw null; }
         public Meziantou.Framework.WebPlatform.Dom.Node? Target { get => throw null; }
         public string TargetSelector { get => throw null; }
         internal PerformanceEventTiming() { }
@@ -18797,12 +18803,14 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public override string ToString() => throw null;
     }
 
+    [System.Diagnostics.CodeAnalysis.Experimental("WEBPLATEXP0039", UrlFormat = "https://github.com/meziantou/Meziantou.Framework/blob/main/src/Meziantou.Framework.WebPlatform/docs/experimental-apis.md#{0}")]
     public sealed class ToolActivatedEvent : Meziantou.Framework.WebPlatform.Dom.Event
     {
         public string ToolName { get => throw null; }
         public ToolActivatedEvent(string type, Meziantou.Framework.WebPlatform.Dom.ToolActivatedEventInit? eventInitDict = null) : base(default(string), default(Meziantou.Framework.WebPlatform.Dom.EventInit)) { }
     }
 
+    [System.Diagnostics.CodeAnalysis.Experimental("WEBPLATEXP0039", UrlFormat = "https://github.com/meziantou/Meziantou.Framework/blob/main/src/Meziantou.Framework.WebPlatform/docs/experimental-apis.md#{0}")]
     public sealed class ToolActivatedEventInit : Meziantou.Framework.WebPlatform.Dom.EventInit
     {
         public string ToolName { get => throw null; init { } }
@@ -18810,21 +18818,37 @@ namespace Meziantou.Framework.WebPlatform.Dom
 
     public sealed class ToolAnnotations
     {
-        public bool ConsequentialHint { get => throw null; init { } }
-        public bool Debugging { get => throw null; init { } }
-        public bool ReadOnlyHint { get => throw null; init { } }
-        public bool UntrustedContentHint { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.Dom.ToolAudience AudienceHint { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.Dom.ToolEffect EffectHint { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.Dom.ToolOutputTrust OutputTrustHint { get => throw null; init { } }
     }
 
+    public enum ToolAudience
+    {
+        Unknown = 0,
+        User = 1,
+        Developer = 2,
+    }
+
+    [System.Diagnostics.CodeAnalysis.Experimental("WEBPLATEXP0039", UrlFormat = "https://github.com/meziantou/Meziantou.Framework/blob/main/src/Meziantou.Framework.WebPlatform/docs/experimental-apis.md#{0}")]
     public sealed class ToolCancelEvent : Meziantou.Framework.WebPlatform.Dom.Event
     {
         public string ToolName { get => throw null; }
         public ToolCancelEvent(string type, Meziantou.Framework.WebPlatform.Dom.ToolCancelEventInit? eventInitDict = null) : base(default(string), default(Meziantou.Framework.WebPlatform.Dom.EventInit)) { }
     }
 
+    [System.Diagnostics.CodeAnalysis.Experimental("WEBPLATEXP0039", UrlFormat = "https://github.com/meziantou/Meziantou.Framework/blob/main/src/Meziantou.Framework.WebPlatform/docs/experimental-apis.md#{0}")]
     public sealed class ToolCancelEventInit : Meziantou.Framework.WebPlatform.Dom.EventInit
     {
         public string ToolName { get => throw null; init { } }
+    }
+
+    public enum ToolEffect
+    {
+        Unknown = 0,
+        None = 1,
+        Modifies = 2,
+        Consequential = 3,
     }
 
     public delegate System.Threading.Tasks.Task<object?> ToolExecuteCallback(object inputObject, Meziantou.Framework.WebPlatform.Dom.ToolExecuteCallbackOptions options);
@@ -18832,6 +18856,13 @@ namespace Meziantou.Framework.WebPlatform.Dom
     public sealed class ToolExecuteCallbackOptions
     {
         public required Meziantou.Framework.WebPlatform.Dom.AbortSignal Signal { get => throw null; init { } }
+    }
+
+    public enum ToolOutputTrust
+    {
+        Unknown = 0,
+        Trusted = 1,
+        Untrusted = 2,
     }
 
     public sealed class Touch

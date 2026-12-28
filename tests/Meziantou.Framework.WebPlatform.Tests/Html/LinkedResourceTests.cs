@@ -83,15 +83,9 @@ public sealed class LinkedResourceTests : IDisposable
         var sheet = ((HtmlLinkElement)document.QuerySelector("link")!).Sheet;
         Assert.Same(sheet, Assert.Single(document.StyleSheets));
         Assert.Equal("https://example.com/" + href, sheet!.Href);
-        if (href.Contains("missing", StringComparison.Ordinal))
-        {
-            // The rules of the style sheet of a network error cannot be accessed
-            Assert.Equal("SecurityError", Assert.Throws<DomException>(() => sheet.CssRules).Name);
-        }
-        else
-        {
-            Assert.Empty(sheet.CssRules);
-        }
+
+        // The rules of a style sheet that failed to load cannot be accessed
+        Assert.Equal("SecurityError", Assert.Throws<DomException>(() => sheet.CssRules).Name);
     }
 
     [Fact]

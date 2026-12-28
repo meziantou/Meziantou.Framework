@@ -772,7 +772,8 @@ public partial class HtmlDialogElement
         if (!FireEvent(new ToggleEvent("beforetoggle", new ToggleEventInit { Cancelable = true, OldState = "closed", NewState = "open", Source = source })))
             return;
 
-        if (HasAttributeWithLocalName("open") || !IsConnected || IsPopoverShowing)
+        // The event listeners may have opened or removed the dialog, or removed the iframe of its document (https://github.com/whatwg/html/pull/13138)
+        if (HasAttributeWithLocalName("open") || !NodeDocument.IsFullyActive || !IsConnected || IsPopoverShowing)
             return;
 
         QueueDialogToggleEventTask("closed", "open", source);

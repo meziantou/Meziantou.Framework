@@ -1167,10 +1167,7 @@
     "total": 2
   },
   "css/css-position/sticky/position-sticky-single-axis-basic.html": {
-    "total": 2,
-    "failures": {
-      "Constraints apply independently across nested single-axis scrollers": "FAIL"
-    }
+    "total": 2
   },
   "css/css-position/sticky/position-sticky-single-axis-dynamic-axis-change-crash.html": {
     "crashtest": "PASS"

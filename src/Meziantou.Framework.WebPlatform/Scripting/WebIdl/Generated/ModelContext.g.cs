@@ -4,6 +4,8 @@
 // </auto-generated>
 #nullable enable
 
+#pragma warning disable WEBPLATEXP0039 // The binding exposes the experimental Web IDL interface
+
 namespace Meziantou.Framework.WebPlatform.Scripting.Generated;
 
 internal static class Binding_ModelContext<TAdapter, TValue> where TAdapter : struct, global::Meziantou.Framework.WebPlatform.Scripting.IJsAdapter<TValue> where TValue : class
@@ -19,11 +21,11 @@ internal static class Binding_ModelContext<TAdapter, TValue> where TAdapter : st
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_ontoolchange(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) => r.GetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "toolchange");
-    private static void Set_ontoolchange(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) => r.SetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "toolchange", v, isOnBeforeUnloadEventHandler: false);
     #pragma warning disable WEBPLATEXP0018 // The binding exposes the experimental Web IDL member
     private static TValue Get_toolsReady(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ModelContext>(t, Binding); return r.FromBoolean(o.ToolsReady); }
     #pragma warning restore WEBPLATEXP0018
+    private static TValue Get_ontoolchange(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) => r.GetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "toolchange");
+    private static void Set_ontoolchange(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) => r.SetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "toolchange", v, isOnBeforeUnloadEventHandler: false);
     private static TValue Get_ontoolactivated(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) => r.GetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "toolactivated");
     private static void Set_ontoolactivated(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) => r.SetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "toolactivated", v, isOnBeforeUnloadEventHandler: false);
     private static TValue Get_ontoolcancel(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) => r.GetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "toolcancel");
@@ -66,8 +68,8 @@ internal static class Binding_ModelContext<TAdapter, TValue> where TAdapter : st
     #pragma warning restore WEBPLATEXP0039
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
-        r.DefineAttribute(instanceTarget, "ontoolchange", Get_ontoolchange, Set_ontoolchange);
         r.DefineAttribute(instanceTarget, "toolsReady", Get_toolsReady, null);
+        r.DefineAttribute(instanceTarget, "ontoolchange", Get_ontoolchange, Set_ontoolchange);
         r.DefineAttribute(instanceTarget, "ontoolactivated", Get_ontoolactivated, Set_ontoolactivated);
         r.DefineAttribute(instanceTarget, "ontoolcancel", Get_ontoolcancel, Set_ontoolcancel);
         r.DefineOperation(instanceTarget, "getTools", 0, Op_getTools, returnsPromise: true);

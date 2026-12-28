@@ -216,13 +216,7 @@
     "total": 9
   },
   "css/css-conditional/at-supports-named-feature-002.html": {
-    "total": 4,
-    "failures": {
-      "@supports named-feature( single-axis-scroll-container ) should be true": "FAIL",
-      "@supports named-feature(single-axis-scroll-container) should be true": "FAIL",
-      "@supports not named-feature(single-axis-scroll-container) should be false": "FAIL",
-      "CSS.supports() agrees with @supports": "FAIL"
-    }
+    "total": 4
   },
   "css/css-conditional/at-supports-namespace-001.html": {
     "reftest": "PASS"

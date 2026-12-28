@@ -101,6 +101,33 @@ public sealed class EventTimingTests : IDisposable
     }
 
     [Fact]
+    public void PaintTime_IsTheTimeOfTheRenderingUpdateThatPaintedTheChangesOfTheEvent()
+    {
+        var document = Load("<div id=a></div>");
+        var entries = Observe(document, durationThreshold: 16);
+
+        // Nothing changed: the event ends with its processing
+        var target = document.GetElementById("a")!;
+        Block(document, "keydown", 20);
+        Key(target, "keydown", "a", 65);
+        RunFrame();
+        var keyDown = Single(entries, "keydown");
+        Assert.Equal(0, keyDown.PaintTime);
+        Assert.Equal(0, keyDown.RenderTime);
+        Assert.Null(keyDown.PresentationTime);
+
+        entries.Clear();
+        AlignToFrame(document);
+        document.AddEventListener("keydown", _ => target.SetAttribute("style", "background: green"));
+        Key(target, "keydown", "b", 66);
+        RunFrame();
+        keyDown = Single(entries, "keydown");
+        Assert.True(keyDown.PaintTime >= keyDown.ProcessingEnd);
+        Assert.Equal(keyDown.PaintTime, keyDown.RenderTime);
+        Assert.Null(keyDown.PresentationTime);
+    }
+
+    [Fact]
     public void DurationThreshold_DefaultsTo104_AndIsAtLeast16()
     {
         var document = Load("<div id=a></div>");

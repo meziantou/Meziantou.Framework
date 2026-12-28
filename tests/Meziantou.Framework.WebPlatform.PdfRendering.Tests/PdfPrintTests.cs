@@ -925,6 +925,42 @@ public sealed class PdfPrintTests : IDisposable
         static string GetSpan(PdfStructureElement cell, string name) => cell.GetAttribute("Table", name) is PdfInteger value ? value.Value.ToString(CultureInfo.InvariantCulture) : "1";
     }
 
+    // The structure of a table has at most the number of columns of the layout, so the time of a row does not grow with the spans of the table
+    [Fact(DisableParallelization = true)]
+    public void PrintToPdf_ManyCellsWithSpans_TakesALinearTime()
+    {
+        var context = _pages.Load(PageStyle + "<table>" + string.Concat(Enumerable.Repeat("<tr><td colspan=1000 rowspan=65534>a", 4_000)) + "</table>");
+
+        var pdf = WebPlatform.Tests.CpuTimeBudget.Run("Printing the table", TimeSpan.FromSeconds(6), () => context.PrintToPdf());
+
+        Assert.Equal(4_000, Descendants(pdf.StructureTree.Elements).Count(element => element.Type is "TR"));
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void PrintToPdf_ManyLinksWithoutTarget_TakesALinearTime()
+    {
+        var context = _pages.Load(PageStyle + "<a name=y>y</a> <a name=y>z</a> <a href='#y'>first</a> " + string.Concat(Enumerable.Repeat("<a href='#x'>a</a> ", 40_000)));
+
+        var pdf = WebPlatform.Tests.CpuTimeBudget.Run("Printing the links", TimeSpan.FromSeconds(8), () => context.PrintToPdf());
+
+        Assert.Equal("first", Assert.Single(pdf.Pages.SelectMany(page => page.Annotations).OfType<PdfLinkAnnotation>(), link => link.Destination is not null).Contents);
+    }
+
+    [Theory]
+    [InlineData("a", 3_000, 3_000)]
+    [InlineData("a", 10_000, 4_096)]
+    [InlineData("\U0001F600", 5_000, 4_096)]
+    [InlineData("\U0001F600aaa", 5_000, 4_095)]
+    public void PrintToPdf_LongLink_HasTheStartOfItsName(string text, int count, int expectedLength)
+    {
+        var name = string.Concat(Enumerable.Repeat(text, count));
+        var context = _pages.Load(PageStyle + $"<a href='https://example.com/' aria-label='{name}'>x</a>");
+
+        var pdf = Reopen(context.PrintToPdf());
+
+        Assert.Equal(name[..expectedLength], Assert.Single(pdf.Pages[0].Annotations.OfType<PdfLinkAnnotation>()).Contents);
+    }
+
     [Theory]
     [InlineData("p::before { content: 'X' / 'Warning' }", "Span:Warning")]
     [InlineData("p::after { content: 'X' / 'Warning'; text-shadow: 1px 1px red; text-decoration: underline }", "Span:Warning")]

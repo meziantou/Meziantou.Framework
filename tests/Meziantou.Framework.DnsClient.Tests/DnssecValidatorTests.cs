@@ -2980,7 +2980,7 @@ public sealed class DnssecValidatorTests
     private static DnsResponseMessage CreateMessage(
         string questionName,
         DnsQueryType questionType,
-        IReadOnlyList<DnsRecord> answers,
+        DnsRecord[] answers,
         DnsRecord[]? authorities = null,
         DnsResponseCode responseCode = DnsResponseCode.NoError)
     {
@@ -2993,7 +2993,7 @@ public sealed class DnssecValidatorTests
             RecursionAvailable = true,
             ResponseCode = responseCode,
             QuestionCount = 1,
-            AnswerCount = (ushort)answers.Count,
+            AnswerCount = (ushort)answers.Length,
             AuthorityCount = (ushort)authorities.Length,
         };
 

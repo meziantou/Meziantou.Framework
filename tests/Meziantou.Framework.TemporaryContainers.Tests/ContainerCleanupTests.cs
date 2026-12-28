@@ -212,6 +212,25 @@ public sealed class ContainerCleanupTests
         Assert.True(ShouldRemove(resource, new ContainerCleanupOptions()));
     }
 
+    [Theory]
+    [InlineData(long.MaxValue)]
+    [InlineData(long.MinValue)]
+    [InlineData(253402300800000)] // The first millisecond of the year 10000
+    [InlineData(-62135596800001)] // The last millisecond before the year 1
+    public void ShouldRemove_ReadsATimeOutOfRangeAsUnknown(long time)
+    {
+        var labels = CreateResource(DeadRun).Labels.ToDictionary(static pair => pair.Key, static pair => pair.Value, StringComparer.Ordinal);
+        labels[ResourceLabels.CreatedAt] = time.ToString(CultureInfo.InvariantCulture);
+        var resource = new ManagedResource("id", labels);
+        Assert.False(ShouldRemove(resource, new ContainerCleanupOptions { MinimumAge = TimeSpan.FromSeconds(1) }, DateTimeOffset.UtcNow.AddHours(2)));
+        Assert.True(ShouldRemove(resource, new ContainerCleanupOptions()));
+
+        // The process is running, and may be the owner
+        labels[ResourceLabels.ProcessStartTime] = labels[ResourceLabels.CreatedAt];
+        labels.Remove(ResourceLabels.ProcessStartTicks);
+        Assert.False(ShouldRemove(resource, new ContainerCleanupOptions()));
+    }
+
     [Fact]
     public void ContainersOfTheCurrentRunCarryTheSessionLabels()
     {

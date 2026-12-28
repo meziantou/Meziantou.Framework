@@ -5,11 +5,17 @@ using System.Diagnostics.CodeAnalysis;
 namespace Meziantou.Framework.TemporaryContainers.Internals;
 
 /// <summary>Reads the frames of a stream multiplexed by the Docker daemon: each payload is prefixed by an 8-byte header whose first byte is the stream and whose last four bytes are the big-endian payload length.</summary>
-/// <remarks>The payload buffer is pooled and reused for every frame, so <see cref="CurrentPayload"/> is valid until the next call to <see cref="ReadFrameAsync"/>.</remarks>
+/// <remarks>
+/// The payload buffer is pooled and reused for every frame, so <see cref="CurrentPayload"/> is valid until the next call to <see cref="ReadFrameAsync"/>.
+/// A header can announce 2 GB, so a payload longer than the buffer can become is read in several parts.
+/// </remarks>
 internal sealed class DockerMultiplexedStreamReader : IDisposable
 {
     private const int HeaderLength = 8;
     private const int InitialPayloadCapacity = 4096;
+
+    /// <summary>The daemon sends frames of 32 KB at most.</summary>
+    private const int MaxPayloadPartLength = 1024 * 1024;
 
     // An error is a message: more than this is not one
     private const int MaxErrorLength = 64 * 1024;
@@ -19,24 +25,35 @@ internal sealed class DockerMultiplexedStreamReader : IDisposable
     private readonly byte[] _header = new byte[HeaderLength];
     private byte[] _payload = ArrayPool<byte>.Shared.Rent(InitialPayloadCapacity);
     private int _payloadLength;
+    private int _remainingPayloadLength;
 
     public DockerMultiplexedStreamReader(Stream stream) => _stream = stream;
 
     /// <summary>Gets the stream the current frame was written to.</summary>
     public LogStream CurrentStream { get; private set; }
 
-    /// <summary>Gets the payload of the current frame.</summary>
+    /// <summary>Gets a value indicating whether the current payload follows the previous one in the same frame.</summary>
+    public bool IsContinuation { get; private set; }
+
+    /// <summary>Gets the payload of the current frame, or a part of it when it is long.</summary>
     public ReadOnlySpan<byte> CurrentPayload => _payload.AsSpan(0, _payloadLength);
 
     /// <summary>Gets the payload of the current frame, to write it to a stream asynchronously.</summary>
     public ReadOnlyMemory<byte> CurrentPayloadMemory => _payload.AsMemory(0, _payloadLength);
 
-    /// <summary>Reads the next frame that has a payload.</summary>
+    /// <summary>Reads the next frame that has a payload, or the next part of the payload of the current frame.</summary>
     /// <returns><see langword="false"/> when the stream ended between two frames.</returns>
     /// <exception cref="EndOfStreamException">The stream ended in the middle of a frame.</exception>
     /// <exception cref="ContainerRuntimeException">The stream is not multiplexed, or the daemon reported an error in it.</exception>
     public async ValueTask<bool> ReadFrameAsync(CancellationToken cancellationToken)
     {
+        IsContinuation = _remainingPayloadLength > 0;
+        if (IsContinuation)
+        {
+            await ReadPayloadPartAsync(cancellationToken).ConfigureAwait(false);
+            return true;
+        }
+
         while (true)
         {
             if (!await FillHeaderAsync(cancellationToken).ConfigureAwait(false))
@@ -62,9 +79,17 @@ internal sealed class DockerMultiplexedStreamReader : IDisposable
                 _ => LogStream.Stdout,
             };
 
-            await ReadPayloadAsync(payloadLength, cancellationToken).ConfigureAwait(false);
+            _remainingPayloadLength = payloadLength;
+            await ReadPayloadPartAsync(cancellationToken).ConfigureAwait(false);
             return true;
         }
+    }
+
+    private async ValueTask ReadPayloadPartAsync(CancellationToken cancellationToken)
+    {
+        var length = Math.Min(_remainingPayloadLength, MaxPayloadPartLength);
+        await ReadPayloadAsync(length, cancellationToken).ConfigureAwait(false);
+        _remainingPayloadLength -= length;
     }
 
     private async ValueTask<bool> FillHeaderAsync(CancellationToken cancellationToken)

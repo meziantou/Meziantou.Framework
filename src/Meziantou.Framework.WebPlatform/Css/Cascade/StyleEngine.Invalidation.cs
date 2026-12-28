@@ -289,6 +289,9 @@ internal sealed partial class StyleEngine
         GetUserAgentRuleSet(_document, _environment!).HasPseudoElementRulesByAttribute(name) || PresentationalHintRuleSet.Value.HasPseudoElementRulesByAttribute(name)
         || GetTreeStyles(_document).Rules.HasPseudoElementRulesByAttribute(name);
 
+    /// <summary>The number of siblings read for the changes of the children of their parent (for the tests).</summary>
+    internal long InvalidationSiblingCount { get; private set; }
+
     /// <summary>
     /// The features of the rules that apply to the elements of the document: the user agent, the presentational hints and the style
     /// sheets of the document and of its shadow trees. The rules of a tree apply to its elements, and also to its host, to the
@@ -967,15 +970,42 @@ internal sealed partial class StyleEngine
             return scope;
         }
 
-        private InvalidationScope GetSiblingsScope(Element element)
+        /// <summary>The scopes of the changes of the children of the parent that <see cref="CollectChildren"/> visits.</summary>
+        private readonly List<StyleInvalidationFeatures.FeatureScopes> _siblingsScopes = [];
+
+        /// <summary>Collects the elements affected by a change of their siblings. The children are only read when a rule may match one of them: a document changed step by step would read them for each step.</summary>
+        private bool CollectSiblings(Node parent)
         {
-            var scope = InvalidationScope.None;
+            _siblingsScopes.Clear();
             foreach (var features in _features)
             {
-                scope |= features.GetSiblingsScope(element);
+                features.AddSiblingsScopes(parent as Element, _siblingsScopes);
             }
 
-            return scope;
+            if (_siblingsScopes.Count == 0 && !_usesTreeCountingFunctions)
+                return true;
+
+            for (var sibling = GetFirstElementChild(parent); sibling is not null; sibling = sibling.NextElementSibling)
+            {
+                engine.InvalidationSiblingCount++;
+                var scope = InvalidationScope.None;
+                foreach (var scopes in _siblingsScopes)
+                {
+                    scope |= scopes.GetScope(sibling);
+                }
+
+                if (!Apply(scope, sibling))
+                    return false;
+
+                // sibling-index() and sibling-count() depend on the position of the element (also in the keyframes of its animations)
+                if (_usesTreeCountingFunctions)
+                {
+                    _checks.Add(sibling);
+                    _forced.Add(sibling);
+                }
+            }
+
+            return true;
         }
 
         private bool CollectAttribute(StyleInvalidation change)
@@ -1320,23 +1350,7 @@ internal sealed partial class StyleEngine
             if (autoRoot is not null && !CollectHas(parent, GetScope(static features => features.Has)))
                 return false;
 
-            if (elementChanged)
-            {
-                for (var sibling = GetFirstElementChild(parent); sibling is not null; sibling = sibling.NextElementSibling)
-                {
-                    if (!Apply(GetSiblingsScope(sibling), sibling))
-                        return false;
-
-                    // sibling-index() and sibling-count() depend on the position of the element (also in the keyframes of its animations)
-                    if (_usesTreeCountingFunctions)
-                    {
-                        _checks.Add(sibling);
-                        _forced.Add(sibling);
-                    }
-                }
-            }
-
-            return true;
+            return !elementChanged || CollectSiblings(parent);
         }
 
         private static Element? GetFirstElementChild(Node parent) => parent is ShadowRoot shadowRoot ? shadowRoot.FirstElementChild : (parent as Element)?.FirstElementChild;

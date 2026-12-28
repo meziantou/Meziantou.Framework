@@ -1836,4 +1836,92 @@ public sealed class StyleInvalidationTests : IDisposable
         ((HtmlElement)Find(document, "#outer")).Style.SetProperty("color", "rgb(50, 50, 50)");
         Assert.Equal("rgb(125, 125, 125)", Get(document, "#div", "--c"));
     }
+
+    // The rules whose right part depends on the siblings and that require a feature of the parent only read the children of
+    // the parents that have the feature
+    [Theory]
+    [InlineData("ul > :first-child { color: green }", "<ul id=p><li id=a></li></ul>", 1)]
+    [InlineData("ul > :first-child { color: green }", "<ol id=p><li id=a></li></ol>", 0)]
+    [InlineData(".x > p:last-child { color: green }", "<div id=p class=x><p id=a></p></div>", 1)]
+    [InlineData(".x > p:last-child { color: green }", "<div id=p class=y><p id=a></p></div>", 0)]
+    [InlineData("#p > p + p { color: green }", "<div id=p><p id=a></p></div>", 1)]
+    [InlineData(":is(ul, ol) > :nth-child(2) { color: green }", "<ul id=p><li id=a></li></ul>", 1)]
+    [InlineData(":first-child { color: green }", "<div id=p><p id=a></p></div>", 1)]
+    [InlineData("div:has(> p + p) > p { color: green }", "<div id=p><p id=a></p></div>", 0)]
+    public void ChildChange_ReadsTheSiblingsThatARuleMayMatch(string rule, string content, int minSiblings)
+    {
+        var document = Parse("<style>" + rule + "</style>" + content);
+        var parent = Find(document, "#p");
+        var engine = document.GetStyleEngine();
+        _ = ComputeAll(document);
+        var siblings = engine.InvalidationSiblingCount;
+        parent.InsertBefore(document.CreateElement(parent.LocalName == "div" ? "p" : "li"), parent.FirstChild);
+        AssertSameAsNewStyles(document);
+        parent.AppendChild(document.CreateElement(parent.LocalName == "div" ? "p" : "li"));
+        AssertSameAsNewStyles(document);
+        parent.FirstElementChild!.Remove();
+        AssertSameAsNewStyles(document);
+        Assert.InRange(engine.InvalidationSiblingCount - siblings, minSiblings, minSiblings == 0 && !rule.Contains(":has", StringComparison.Ordinal) ? 0 : 20);
+    }
+
+    [Fact]
+    public void StyleSheetInAnInsertedSubtree_IsApplied()
+    {
+        var document = Parse("<div id=a></div><div id=b></div>");
+        Assert.Equal("rgb(0, 0, 0)", Get(document, "#a", "color"));
+        Assert.Equal(0u, document.StyleSheets.Length);
+
+        // The owner is a descendant of the inserted element
+        var wrapper = document.CreateElement("div");
+        wrapper.InnerHtml = "<p><style>#a { color: green }</style></p>";
+        Find(document, "#b").AppendChild(wrapper);
+        Assert.Equal(Green, Get(document, "#a", "color"));
+        Assert.Equal(1u, document.StyleSheets.Length);
+
+        // The other changes do not search the style sheets again
+        var count = document.StyleSheetOwnersCollectionCount;
+        Find(document, "#b").AppendChild(document.CreateElement("p"));
+        Assert.Equal(Green, Get(document, "#a", "color"));
+        Assert.Equal(1u, document.StyleSheets.Length);
+        Assert.Equal(count, document.StyleSheetOwnersCollectionCount);
+
+        // The order of the style sheets follows the tree
+        var first = document.CreateElement("style");
+        first.TextContent = "#a { color: red }";
+        document.Body!.InsertBefore(first, document.Body.FirstChild);
+        Assert.Equal(2u, document.StyleSheets.Length);
+        Assert.Same(first, document.StyleSheets[0]!.OwnerNode);
+        Assert.Equal(Green, Get(document, "#a", "color"));
+
+        wrapper.Remove();
+        Assert.Equal(1u, document.StyleSheets.Length);
+        Assert.Equal("rgb(255, 0, 0)", Get(document, "#a", "color"));
+
+        // In a shadow tree, whose host moves to another document and comes back
+        var host = Find(document, "#b");
+        var shadow = host.AttachShadow(new ShadowRootInit { Mode = ShadowRootMode.Open });
+        shadow.InnerHtml = "<i>x</i>";
+        Assert.Equal(0u, shadow.StyleSheets.Length);
+        shadow.AppendChild(wrapper);
+        Assert.Equal(1u, shadow.StyleSheets.Length);
+        Parse("<p>").Body!.AppendChild(host);
+        Assert.Equal(1u, shadow.StyleSheets.Length);
+        wrapper.Remove();
+        Assert.Equal(0u, shadow.StyleSheets.Length);
+
+        // The tree changes while its host is not connected: the element has no style sheet until it is
+        host.Remove();
+        shadow.AppendChild(wrapper);
+        Assert.Equal(0u, shadow.StyleSheets.Length);
+        document.Body.AppendChild(host);
+        Assert.Equal(1u, shadow.StyleSheets.Length);
+        host.Remove();
+        wrapper.Remove();
+        document.Body.AppendChild(host);
+        Assert.Equal(0u, shadow.StyleSheets.Length);
+        host.Remove();
+        shadow.AppendChild(wrapper);
+        document.Body.AppendChild(host);
+        Assert.Equal(1u, shadow.StyleSheets.Length);
+    }
 }

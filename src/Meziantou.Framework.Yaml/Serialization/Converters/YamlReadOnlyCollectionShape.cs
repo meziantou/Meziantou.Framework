@@ -145,7 +145,8 @@ internal static class YamlReadOnlyCollectionShape
             properties = properties.Concat(type.GetInterfaces().SelectMany(static interfaceType => interfaceType.GetProperties(Flags)));
         }
 
-        return properties;
+        // The properties of a ref struct type are not members, see YamlObjectConverter
+        return properties.Where(static property => !property.PropertyType.IsByRefLike);
     }
 
     private static bool IsIgnored(Type type, MemberInfo member)

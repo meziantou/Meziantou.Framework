@@ -957,6 +957,29 @@ public sealed class Utf8YamlReaderTests
         Assert.Null(CheckTokenCoverage(utf8));
     }
 
+    // The closing bracket is indented more than the parent block collection too (YAML 1.2.2 §7.4), although other parsers
+    // accept it at the indentation of the parent
+    [Theory]
+    [InlineData("a: [\n  1\n]\n")]
+    [InlineData("a: {\n  b: 1\n}\nc: 2\n")]
+    [InlineData("- [\n  1\n]\n")]
+    [InlineData("a:\n  b: [\n    1\n  ]\n")]
+    [InlineData("a: [\n1\n]\n")]
+    [InlineData("a: [\n1]\n")]
+    [InlineData("a: [\n  1\n, 2]\n")]
+    [InlineData("a: [\n  1,\n[2]\n]\n")]
+    [InlineData("a: {\nb: 1\n}\n")]
+    [InlineData("a: {\n  b\n: 1\n}\n")]
+    [InlineData("a: [\n  1\n\t]\n")]
+    [InlineData("a:\n  b: [\n    1\n]\n")]
+    [InlineData("- a: [\n    1\n]\n")]
+    [InlineData("a: [\n  1\n] b\n")]
+    [InlineData("a: 1\n[\n  2\n]: 3\n")]
+    public void Read_FlowCollectionContentThatIsNotIndented_Throws(string yaml)
+    {
+        Assert.ThrowsAny<YamlException>(() => ReadEvents(Encoding.UTF8.GetBytes(yaml)));
+    }
+
     [Theory]
     [InlineData("# comment \uFEFF\na: b\n", "+STR\n+DOC\n+MAP\n=VAL :a\n=VAL :b\n-MAP\n-DOC\n-STR")]
     [InlineData("%FOO \uFEFF\n--- a\n", "+STR\n+DOC ---\n=VAL :a\n-DOC\n-STR")]

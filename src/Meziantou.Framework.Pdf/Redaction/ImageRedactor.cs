@@ -40,7 +40,8 @@ internal static class ImageRedactor
         foreach (var area in areas)
         {
             GetPixelCorners(area, inverse, width, height, corners);
-            if (!TryGetPixelBounds(corners, width, height, out var left, out var top, out var right, out var bottom))
+            var hasSize = area.Left < area.Right && area.Bottom < area.Top;
+            if (!TryGetPixelBounds(corners, width, height, hasSize, out var left, out var top, out var right, out var bottom, out var isPoint))
                 continue;
 
             // An image painted without rotation or skew: the box of the area is the pixels it touches. Otherwise, the
@@ -53,7 +54,7 @@ internal static class ImageRedactor
                 ReadOnlySpan<(double X, double Y)> parallelogram = [c0, c1, c2, c3];
                 for (var y = top; y < bottom; y++)
                 {
-                    var (rowLeft, rowRight) = axisAligned ? (left, right) : GetRowPixels(parallelogram, y, left, right);
+                    var (rowLeft, rowRight) = axisAligned || isPoint ? (left, right) : GetRowPixels(parallelogram, y, left, right);
                     if (rowLeft < rowRight)
                     {
                         rows.GetRowSpan(y)[rowLeft..rowRight].Clear();
@@ -122,7 +123,16 @@ internal static class ImageRedactor
     }
 
     /// <summary>Gets the pixels whose cell touches an area: the bounding box of the area in the pixel grid of the image.</summary>
-    private static bool TryGetPixelBounds(ReadOnlySpan<(double X, double Y)> corners, int width, int height, out int left, out int top, out int right, out int bottom)
+    /// <param name="corners">The corners of the area in the pixel grid.</param>
+    /// <param name="width">The width of the image.</param>
+    /// <param name="height">The height of the image.</param>
+    /// <param name="hasSize">Whether the area has a width and a height on the page.</param>
+    /// <param name="left">The first column.</param>
+    /// <param name="top">The first row.</param>
+    /// <param name="right">The end of the columns.</param>
+    /// <param name="bottom">The end of the rows.</param>
+    /// <param name="isPoint">Whether the area is less than the precision of a position in the image, in a direction: the pixels are those on both sides of the position.</param>
+    private static bool TryGetPixelBounds(ReadOnlySpan<(double X, double Y)> corners, int width, int height, bool hasSize, out int left, out int top, out int right, out int bottom, out bool isPoint)
     {
         var minX = double.PositiveInfinity;
         var maxX = double.NegativeInfinity;
@@ -136,13 +146,30 @@ internal static class ImageRedactor
             maxY = Math.Max(maxY, y);
         }
 
-        left = Clamp(Math.Floor(minX), width);
-        right = Clamp(Math.Ceiling(maxX), width);
-        top = Clamp(Math.Floor(minY), height);
-        bottom = Clamp(Math.Ceiling(maxY), height);
+        (left, right, var isPointX) = GetRange(minX, maxX, width, hasSize);
+        (top, bottom, var isPointY) = GetRange(minY, maxY, height, hasSize);
+        isPoint = isPointX || isPointY;
         return left < right && top < bottom;
 
-        static int Clamp(double value, int max) => double.IsNaN(value) ? 0 : (int)Math.Clamp(value, 0, max);
+        static (int Start, int End, bool IsPoint) GetRange(double min, double max, int size, bool hasSize)
+        {
+            // The place of the area in the image is not known
+            if (double.IsNaN(min) || double.IsNaN(max))
+                return (0, size, true);
+
+            var start = Math.Floor(min);
+            var end = Math.Ceiling(max);
+
+            // The image is so much larger than the area that both sides of the area are at the same position, between two pixels
+            var isPoint = hasSize && start == end;
+            if (isPoint)
+            {
+                start--;
+                end++;
+            }
+
+            return ((int)Math.Clamp(start, 0, size), (int)Math.Clamp(end, 0, size), isPoint);
+        }
     }
 
     /// <summary>

@@ -3043,6 +3043,24 @@ public sealed class PdfPageTests
     [Theory]
     [InlineData(50, -5, 10, 100, 20, 10, 30, 40, 50, 80)]
 
+    [Theory]
+    [InlineData("200 0 0 1000000000000000000 0 0", 1)]
+    [InlineData("200 0 0 10000000000000000000 0 0", 1)]
+    [InlineData("200 0 0 10000000000000000000 0 -5000000000000000000", 2)]
+    [InlineData("200 0 0 -10000000000000000000 0 5000000000000000000", 2)]
+    public void Redact_ErasesThePixelUnderAnAreaThatIsLessThanThePrecisionOfItsPosition(string matrix, int erasedRows)
+    {
+        // The area is on the first column of the image. Its top and its bottom are at the same position in the rows
+        var document = CreateRedactionDocument($"q {matrix} cm BI /W 2 /H 2 /CS /G /BPC 8 /F /AHx ID 10203040> EI Q");
+
+        var result = document.Pages[0].Redact([new PdfRectangle(20, 50, 60, 150)], new PdfRedactionOptions { FillColor = null });
+
+        Assert.Equal(1, result.RedactedImageCount);
+        using var image = PdfDocument.Open(document.ToByteArray()).Pages[0].GetImages()[0].Decode()!;
+        Assert.Equal(erasedRows, Enumerable.Range(0, 2).Count(y => image.Frames[0][0, y].A == 0));
+        Assert.True(Enumerable.Range(0, 2).All(y => image.Frames[0][1, y].A == 255));
+    }
+
     // The sides of the area cross the boundaries of the rows on whole pixels every 3 rows (x = column + 10 - row / 3,
     // y = 30 - row), and its top and bottom are boundaries of rows
     [InlineData(40, 0, 10, 30, 0, 0, 15, 6, 31, 21)]

@@ -134,6 +134,7 @@ Assert.Equal(0, paris.Distance(park));
 - It is `null` when one of the geometries is empty. The altitudes are ignored.
 - The distance is measured on the WGS 84 ellipsoid, as GPS devices do, with the formulas of Vincenty: it is accurate to a millimeter, except between nearly antipodal positions, where it is the great-circle distance (within 0.5%). Use [GeoPosition.GetDistance](cref:Meziantou.Framework.Geo.GeoPosition.GetDistance) for a faster distance on a sphere between two positions.
 - The edges are straight lines in degrees, as for the other operations: the nearest position of an edge is a position of that straight line, and the inside of a polygon is the inside as tested by [GeoPolygon.Contains](cref:Meziantou.Framework.Geo.GeoPolygon.Contains).
+- The longitudes of the lines and polygons must be between -100,000 and 100,000. Other ones, such as coordinates in meters, throw an `InvalidOperationException`, or an `ArgumentException` for the geometry given to the method: convert them to degrees with [Transform](cref:Meziantou.Framework.Geo.GeoGeometry.Transform) first.
 
 ## Buffers
 

@@ -1946,6 +1946,20 @@ public sealed class GeometryTests
     }
 
     [Fact]
+    public void Distance_LongitudesOutOfRange()
+    {
+        var line = new GeoLineString([new(0, 0), new(1, 1)]);
+        var far = new GeoLineString([new(-1e6, 40), new(1e6, 41)]);
+        Assert.Throws<InvalidOperationException>(() => far.Distance(line));
+        Assert.Throws<ArgumentException>(() => line.Distance(far));
+        Assert.Throws<InvalidOperationException>(() => new GeoPolygon([[new(0, 0), new(1, 0), new(1e6, 1), new(0, 0)]]).Distance(line));
+
+        // Only the edges depend on the range, and the largest longitude is in it
+        Assert.Equal(new GeoPoint(new(0, 10)).Distance(line)!.Value, new GeoPoint(new(360_000, 10)).Distance(line)!.Value, 0.001);
+        Assert.NotNull(line.Distance(new GeoLineString([new(-100_000, 40), new(100_000, 41)])));
+    }
+
+    [Fact]
     public void Distance_ManyLongParallelEdges()
     {
         const int Count = 5_000;

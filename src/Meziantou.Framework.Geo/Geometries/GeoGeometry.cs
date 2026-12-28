@@ -247,6 +247,8 @@ public abstract class GeoGeometry
     /// The distance, in meters: 0 when the geometries meet, such as a point inside a polygon or two lines that cross.
     /// <see langword="null"/> when one of the geometries is empty. The altitudes are ignored.
     /// </returns>
+    /// <exception cref="InvalidOperationException">A longitude of a line or a polygon of this geometry is not between -100,000 and 100,000, such as coordinates in meters.</exception>
+    /// <exception cref="ArgumentException">A longitude of a line or a polygon of <paramref name="other"/> is not between -100,000 and 100,000.</exception>
     /// <remarks>
     /// The edges are straight in degrees, as for the other operations, and the inside of the polygons is the inside as
     /// tested by <see cref="GeoPolygon.Contains(GeoPosition)"/>. The distance between the nearest positions is computed with the formulas

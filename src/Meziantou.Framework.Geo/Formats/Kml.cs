@@ -3,6 +3,7 @@ using System.Text;
 using System.Xml;
 using System.Xml.Linq;
 using Meziantou.Framework.Geo.Internals;
+using Meziantou.Framework.Pdf.Metadata;
 
 namespace Meziantou.Framework.Geo;
 
@@ -33,7 +34,8 @@ namespace Meziantou.Framework.Geo;
 /// all 0: its positions have no altitude, as a <c>gx:coord</c> must have one. The styles, the time primitives of the placemarks, the <c>Model</c> geometries, the overlays and the network links
 /// are ignored, and nothing is downloaded. The elements are matched by their local name, so KML 2.0, 2.1 and 2.2 and
 /// the Google extensions are read. A document type definition is rejected and no external entity is resolved. The folders
-/// and the <c>MultiGeometry</c> elements nested more than 100 levels deep are rejected.
+/// and the <c>MultiGeometry</c> elements nested more than 100 levels deep are rejected, and
+/// the other elements nested more than 512 levels deep.
 /// </para>
 /// <para>
 /// The writer writes a KML 2.2 <c>Document</c>, named after <see cref="GeoFeatureCollection.Name"/>, with a
@@ -59,6 +61,10 @@ public static class Kml
     // The containers and the multi-geometries can nest: limit the depth so a hostile document cannot overflow the stack.
     // The other formats have the same limit for their collections, and a multi-geometry can be in the last one.
     private const int MaxDepth = 100;
+
+    // The time to load a document grows with the square of the depth of its elements, and their text is read recursively. The
+    // deepest folders with the deepest multi-geometries have about 200 levels.
+    private const int MaxElementDepth = 512;
 
     // The path of a folder repeats the names of its parents, so many folders in one with a long name can describe a huge
     // text in a small document. The paths of an ordinary document are much shorter than this on average.
@@ -155,7 +161,7 @@ public static class Kml
         XDocument document;
         try
         {
-            document = XDocument.Load(reader);
+            document = DepthLimitedXmlReader.Load(reader, MaxElementDepth);
         }
         catch (XmlException ex)
         {

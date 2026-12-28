@@ -340,15 +340,6 @@ public sealed class DnsProxyOptionsTests
     }
 
     [Fact]
-    public void ClientAccessPolicy_IgnoresInvalidNetworks()
-    {
-        var policy = CreateAccessPolicy("not-an-address", "192.168.1.0/24");
-
-        Assert.True(policy.IsAllowed(IPAddress.Parse("192.168.1.42")));
-        Assert.False(policy.IsAllowed(IPAddress.Parse("192.168.2.42")));
-    }
-
-    [Fact]
     public void ApplyDefaults_DoesNotAddToCollectionsThatConfigurationAlreadyProvided()
     {
         // Configuration binding appends to a pre-populated collection, so the defaults must only fill empty ones.
@@ -515,11 +506,43 @@ public sealed class DnsProxyOptionsTests
         Assert.Contains("a..example", Assert.Single(logger.Messages));
     }
 
+    [Theory]
+    [InlineData("not-a-network")]
+    [InlineData("192.168.1.0/33")]
+    [InlineData("192.168.1.0/")]
+    [InlineData("10/8")]
+    [InlineData("10.1/16")]
+    [InlineData("010.0.0.0/8")]
+    [InlineData("0x0a.0.0.0/8")]
+    [InlineData("192.168.1")]
+    [InlineData("010.0.0.1")]
+    [InlineData("2001:db8::/129")]
+    public void ClientAccessPolicy_InvalidNetwork_Throws(string network)
+    {
+        // The proxy does not start: without the network, it would refuse its clients, or allow all of them when the list is empty
+        var exception = Assert.Throws<InvalidOperationException>(() => CreateAccessPolicy("192.0.2.0/24", network));
+
+        Assert.Contains($"'{network}'", exception.Message);
+    }
+
+    [Theory]
+    [InlineData(" 10.0.0.0/8 ", "10.1.2.3")]
+    [InlineData("10.1.2.3", "10.1.2.3")]
+    [InlineData("::ffff:10.1.2.3", "10.1.2.3")]
+    [InlineData("2001:DB8::/32", "2001:db8::1")]
+    [InlineData("2001:0db8:0::1", "2001:db8::1")]
+    public void ClientAccessPolicy_ValidNetwork_AllowsItsClients(string network, string client)
+    {
+        var policy = CreateAccessPolicy("", network);
+
+        Assert.True(policy.HasRestrictions);
+        Assert.True(policy.IsAllowed(IPAddress.Parse(client)));
+        Assert.False(policy.IsAllowed(IPAddress.Parse("192.0.2.1")));
+    }
+
     private static ClientAccessPolicy CreateAccessPolicy(params string[] allowedClientNetworks)
     {
-        return new ClientAccessPolicy(
-            Options.Create(new DnsProxyOptions { AllowedClientNetworks = [.. allowedClientNetworks] }),
-            NullLogger<ClientAccessPolicy>.Instance);
+        return new ClientAccessPolicy(Options.Create(new DnsProxyOptions { AllowedClientNetworks = [.. allowedClientNetworks] }));
     }
 
     private static CustomDnsRecordProvider CreateCustomDnsRecordProvider(params CustomDnsRecordOption[] customRecords)

@@ -257,7 +257,7 @@ public static class DnsProxyFuzzTargets
         private static readonly FilterEngineProvider FilterEngineProvider = CreateFilterEngineProvider();
         private static readonly CustomDnsRecordProvider CustomRecords = new(Options, NullLogger<CustomDnsRecordProvider>.Instance);
         private static readonly ClientRateLimiter RateLimiter = new(Options);
-        private static readonly ClientAccessPolicy AccessPolicy = new(Options, NullLogger<ClientAccessPolicy>.Instance);
+        private static readonly ClientAccessPolicy AccessPolicy = new(Options);
         private static readonly IPEndPoint Client = new(IPAddress.Loopback, 12345);
 
         private readonly byte[] _answer;

@@ -25,6 +25,7 @@ internal sealed class DnsProxyOptions
     /// <summary>
     /// The client networks allowed to query the proxy, in CIDR notation (for instance <c>192.168.1.0/24</c>). A bare address is
     /// treated as a single host. When empty, every client that can reach a listener is allowed. Loopback clients are always allowed.
+    /// The proxy does not start when an entry is invalid.
     /// </summary>
     public List<string> AllowedClientNetworks { get; set; } = [];
 

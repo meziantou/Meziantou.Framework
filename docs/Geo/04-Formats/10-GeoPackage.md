@@ -67,10 +67,11 @@ The features are kept whole: a feature that crosses the edge of the box is not c
 The schema of a SQLite database is code: a feature table can be a view, a query that SQLite runs as it is read. A file of a few kilobytes can compute gigabytes of data, or never return. For the files it opens, the reader limits this:
 
 - A value or a row larger than [MaxValueLength](cref:Meziantou.Framework.Geo.GeoPackageReaderOptions.MaxValueLength), 64 MB by default, throws a `FormatException`.
-- The schema of the file cannot call the functions of SQLite that have side effects (`PRAGMA trusted_schema = OFF`), and the tables of the format, such as `gpkg_contents`, cannot be views.
+- The schema of the file cannot call the functions of SQLite that have side effects (`PRAGMA trusted_schema = OFF`), and the tables of the format, such as `gpkg_contents`, cannot be views or virtual tables.
+- An expression of a view that is read cannot have more than 50 nested levels, and views and subqueries cannot be nested more than 50 levels deep: SQLite merges them in one expression, and cannot process one that is too deep. Such a file throws a `FormatException`. A chain of `AND`, `OR` or `||` has one level per operator.
 - Canceling the token of [ReadFeaturesAsync](cref:Meziantou.Framework.Geo.GeoPackage.ReadFeaturesAsync) stops the query that is running.
 
-The number of rows and the duration of a read are not limited. Set [AllowViews](cref:Meziantou.Framework.Geo.GeoPackageReaderOptions.AllowViews) to `false` to reject the feature tables that are views, or use `ReadFeaturesAsync` with a token that is canceled after a time, and stop after a number of features.
+The number of rows and the duration of a read are not limited. Set [AllowViews](cref:Meziantou.Framework.Geo.GeoPackageReaderOptions.AllowViews) to `false` to reject the feature tables that are views, and the ones that are virtual tables, such as the full-text search tables, because they can read a view. Or use `ReadFeaturesAsync` with a token that is canceled after a time, and stop after a number of features. SQLite does not check the token while it prepares a query, which can be long when views use the column of another view several times.
 
 When you give an open `SqliteConnection`, its settings are yours: set `PRAGMA trusted_schema` and the limits of SQLite before you call the reader. With a token, `ReadFeaturesAsync` uses the progress handler of the connection (`sqlite3_progress_handler`), and removes the one it had.
 

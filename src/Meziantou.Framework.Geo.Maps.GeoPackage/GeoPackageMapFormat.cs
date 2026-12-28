@@ -126,6 +126,9 @@ public sealed class GeoPackageMapFormat : MapFormat
         {
             // The file may not be trusted, and its schema is code
             raw.sqlite3_limit(connection.Handle, raw.SQLITE_LIMIT_LENGTH, MaxValueLength);
+
+            // A map has no views; a virtual table, such as an FTS5 table with an external content, can read one
+            raw.sqlite3_db_config(connection.Handle, raw.SQLITE_DBCONFIG_ENABLE_VIEW, 0, out _);
             using var command = connection.CreateCommand();
             command.CommandText = "PRAGMA trusted_schema = OFF";
             command.ExecuteNonQuery();

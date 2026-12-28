@@ -127,6 +127,50 @@ public sealed class SmoothingTests
         }
     }
 
+    [Theory]
+    [InlineData("bilateral")]
+    [InlineData("convolve")]
+    [InlineData("spin")]
+    public void ACanceledFilterStopsBeforeTheEndOfItsFirstRows(string name)
+    {
+        // The rows take much longer than the time before the cancellation. The other filters check the token every 64 rows,
+        // which would be only once in this image, before the first row.
+        using var image = new Image<Rgba32>(16_000, 64, new ImageConfiguration { MaxDegreeOfParallelism = 1 });
+        for (var x = 0; x < image.Width; x++)
+        {
+            for (var y = 0; y < image.Height; y++)
+            {
+                image.Frames[0][x, y] = GetPixel(x, y);
+            }
+        }
+
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(200));
+        var exception = Assert.ThrowsAny<OperationCanceledException>(() =>
+        {
+            switch (name)
+            {
+                case "bilateral":
+                    image.BilateralFilter(radius: 20, spatialSigma: 10, rangeSigma: 0.1, cancellationToken: cancellation.Token);
+                    break;
+                case "convolve":
+                    image.Convolve(new ConvolutionOptions(new ConvolutionKernel(61, 61, [.. Enumerable.Range(0, 61 * 61).Select(i => (i * i % 7) / 10_000.0)])), cancellation.Token);
+                    break;
+                default:
+                    image.RadialBlur(new RadialBlurOptions(RadialBlurKind.Spin, new PointD(8_000, 32), 90) { MaxSampleCount = 256 }, cancellation.Token);
+                    break;
+            }
+        });
+        Assert.Equal(cancellation.Token, exception.CancellationToken);
+
+        // The rows are written in place, the last one at the end
+        for (var x = 0; x < image.Width; x++)
+        {
+            Assert.Equal(GetPixel(x, 63), image.Frames[0][x, 63]);
+        }
+
+        static Rgba32 GetPixel(int x, int y) => new((byte)((x * 7) + (y * 13)), (byte)(x * x / 5), (byte)(y * 37), 255);
+    }
+
     #region BilateralFilter_SmoothNoiseKeepEdges
     [Fact]
     public void BilateralFilter_SmoothNoiseKeepEdges()

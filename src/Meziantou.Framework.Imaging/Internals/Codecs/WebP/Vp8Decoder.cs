@@ -49,8 +49,12 @@ internal sealed class Vp8Decoder : IDisposable
     /// <summary>The length of the key-frame header before the first partition: 3-byte frame tag, start code, dimensions.</summary>
     public const int FrameHeaderLength = 10;
 
-    /// <summary>The number of zero bytes a partition may be read past its end: the decoder's two-byte window looks ahead of the arithmetic decoder.</summary>
-    public const int MaxOverrunBytes = 2;
+    /// <summary>
+    /// The number of zero bytes a partition may be read past its end. A decision compares the 8 bits of its window, which must
+    /// be in the partition, and then consumes up to 7 bits: the second byte the decoder holds is the only one that may follow
+    /// the end.
+    /// </summary>
+    public const int MaxOverrunBytes = 1;
 
     /// <summary>The number of macroblock rows decoded between two moves of the window of <see cref="Open"/>.</summary>
     public const int WindowMacroblockRows = 8;

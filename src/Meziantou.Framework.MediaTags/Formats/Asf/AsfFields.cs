@@ -460,9 +460,11 @@ internal static class AsfFields
 
         if (tags.AsfRepeatedAttributes is { } repeatedAttributes)
         {
+            // Each one is written from another property or custom field, so their names are distinct
+            var repeatedByName = repeatedAttributes.ToDictionary(repeated => repeated.Written.Name, StringComparer.OrdinalIgnoreCase);
             foreach (var written in EnumerateWritten(contentDescription, result))
             {
-                if (repeatedAttributes.Find(repeated => repeated.IsUnchanged(written)) is { } repeated)
+                if (repeatedByName.TryGetValue(written.Name, out var repeated) && repeated.IsUnchanged(written))
                     libraryAttributes.AddRange(repeated.Others);
             }
         }

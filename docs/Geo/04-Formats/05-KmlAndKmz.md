@@ -54,7 +54,7 @@ using (var stream = File.OpenRead("trip.kmz"))
 - The styles, the time spans and time stamps of the placemarks, the 3D models, the overlays and the network links are ignored: nothing is downloaded.
 - A KMZ file is read from its `doc.kml` entry, or else its first `.kml` entry. The other files are ignored.
 
-A document whose folders or `MultiGeometry` elements are nested more than 100 levels deep throws a `FormatException`.
+A document whose folders or `MultiGeometry` elements are nested more than 100 levels deep, or any elements more than 512 levels deep, throws a `FormatException`.
 
 ## Read a KMZ file from an untrusted source
 

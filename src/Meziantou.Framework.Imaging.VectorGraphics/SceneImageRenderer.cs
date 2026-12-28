@@ -17,6 +17,7 @@ public static class SceneImageRenderer
     /// <returns>A single-frame image. The caller owns it and must dispose it.</returns>
     /// <exception cref="ArgumentOutOfRangeException">The image is too large.</exception>
     /// <exception cref="InsufficientExecutionStackException">The groups of the scene are nested too deep for the stack of the thread.</exception>
+    /// <exception cref="InvalidOperationException">The clipping paths and the masks nested in the ones of an element draw more than 20,000 elements.</exception>
     public static Image<Rgba32> ToImage(this ISceneSource source, SceneImageOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(source);
@@ -30,6 +31,7 @@ public static class SceneImageRenderer
     /// <returns>A single-frame image. The caller owns it and must dispose it.</returns>
     /// <exception cref="ArgumentOutOfRangeException">The image is too large.</exception>
     /// <exception cref="InsufficientExecutionStackException">The groups of the scene are nested too deep for the stack of the thread.</exception>
+    /// <exception cref="InvalidOperationException">The clipping paths and the masks nested in the ones of an element draw more than 20,000 elements.</exception>
     public static Image<Rgba32> ToImage(this Scene scene, SceneImageOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(scene);
@@ -84,6 +86,7 @@ public static class SceneImageRenderer
     /// <param name="options">The options, or <see langword="null"/> for the defaults.</param>
     /// <returns>The rectangle the drawing covers.</returns>
     /// <exception cref="InsufficientExecutionStackException">The groups of the scene are nested too deep for the stack of the thread.</exception>
+    /// <exception cref="InvalidOperationException">The clipping paths and the masks nested in the ones of an element draw more than 20,000 elements.</exception>
     public static RectangleD DrawScene(this DrawingCanvas canvas, ISceneSource source, PointD position, SceneImageOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(source);
@@ -99,6 +102,7 @@ public static class SceneImageRenderer
     /// <param name="options">The options, or <see langword="null"/> for the defaults.</param>
     /// <returns>The rectangle the drawing covers.</returns>
     /// <exception cref="InsufficientExecutionStackException">The groups of the scene are nested too deep for the stack of the thread.</exception>
+    /// <exception cref="InvalidOperationException">The clipping paths and the masks nested in the ones of an element draw more than 20,000 elements.</exception>
     public static RectangleD DrawScene(this DrawingCanvas canvas, Scene scene, PointD position, SceneImageOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(scene);

@@ -57,7 +57,7 @@ Some features cannot be written to a GeoPackage file, and [Write](cref:Meziantou
 
 A catalog lists the files whose extension is `.gpkg`. Where the names of the files are case-sensitive, such as on Linux, it does not list a file named `France.GPKG`: rename it.
 
-The files are opened as [files from an untrusted source](../Geo/04-Formats/10-GeoPackage.md#read-a-file-from-an-untrusted-source): a layer that is a view, or that has a value larger than 64 MB, throws a `FormatException`.
+The files are opened as [files from an untrusted source](../Geo/04-Formats/10-GeoPackage.md#read-a-file-from-an-untrusted-source): a layer that is a view or reads one, or that has a value larger than 64 MB, throws a `FormatException`.
 
 The layers are read by the GeoPackage reader of `Meziantou.Framework.Geo.GeoPackage`, which the package depends on: see [GeoPackage](../Geo/04-Formats/10-GeoPackage.md) to read the other GeoPackage files, such as the ones GDAL writes.
 

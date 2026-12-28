@@ -3,6 +3,9 @@ namespace Meziantou.Framework.Charts;
 /// <summary>The grid of small charts of a plot: a column per facet of x and a row per facet of y, or the facets of x wrapped in rows.</summary>
 internal sealed class FacetGrid
 {
+    /// <summary>The largest number of small charts of a grid that has facets of x and of y, which has a chart for every pair of them.</summary>
+    internal const int MaxGridCells = 10_000;
+
     private FacetGrid(int columns, int rows, IReadOnlyList<FacetCell> cells, bool wraps, bool hasRowLabels)
     {
         Columns = columns;
@@ -51,6 +54,9 @@ internal sealed class FacetGrid
 
         var columnCount = Math.Max(1, xKeys.Count);
         var rowCount = Math.Max(1, yKeys.Count);
+        if (xKeys.Count > 0 && yKeys.Count > 0 && (long)columnCount * rowCount > MaxGridCells)
+            throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture, $"The plot has too many facets: {columnCount} values of FacetX and {rowCount} values of FacetY, more than {MaxGridCells} small charts. Use fewer values, or set the domains of the facets."));
+
         for (var row = 0; row < rowCount; row++)
         {
             for (var column = 0; column < columnCount; column++)

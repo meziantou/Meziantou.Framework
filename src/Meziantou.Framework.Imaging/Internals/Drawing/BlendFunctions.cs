@@ -133,6 +133,15 @@ internal static class BlendFunctions
 
             // The color is brought back between 0 and 1, around its luminosity.
             var l = Luminosity(color);
+
+            // A luminosity out of this range, which only the floating-point formats have, leaves no room for the other
+            // components: they are all equal to it, as they are at the ends of the range
+            if (l is < 0 or > 1)
+            {
+                color.Fill(l);
+                return;
+            }
+
             var min = Math.Min(color[0], Math.Min(color[1], color[2]));
             var max = Math.Max(color[0], Math.Max(color[1], color[2]));
             for (var i = 0; i < 3; i++)

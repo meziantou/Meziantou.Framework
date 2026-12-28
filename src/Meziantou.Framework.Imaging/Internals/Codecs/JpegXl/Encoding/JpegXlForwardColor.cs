@@ -32,7 +32,8 @@ internal sealed class JpegXlForwardColor : IDisposable
         header.TransformData.OpsinBias.CopyTo(_bias, 0);
         for (var i = 0; i < 3; i++)
         {
-            _biasRoot[i] = MathF.Cbrt(_bias[i]);
+            // The cube root in single precision is not the same on every platform
+            _biasRoot[i] = (float)Math.Cbrt(_bias[i]);
         }
 
         // From the cone responses to linear samples, as the decoder computes it; inverted here

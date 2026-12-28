@@ -1059,6 +1059,7 @@ public static class FontsFuzzTargets
             CheckLineMetrics(face);
             ShapeFace(face, characters, settings, compareWithCache: (flags & 0x08) != 0);
             CheckLayoutFeatures(face, script);
+            CheckPlacedMarks(face);
             if ((flags & 0x80) != 0 && face.Axes.Length > 0 && TryGetInstance(face, InstanceOfMaximums) is { } instance)
             {
                 ShapeFace(instance, characters, settings, compareWithCache: (flags & 0x08) != 0);
@@ -1685,6 +1686,33 @@ public static class FontsFuzzTargets
         }
 
         return new ShapingOutcome(Error: null, glyphs, positions);
+    }
+
+    /// <summary>A font without positioning tables gets its marks placed on their letters: they do not move the pen, whatever the classes of the glyphs of the font.</summary>
+    private static void CheckPlacedMarks(FontFace face)
+    {
+        if (face.TryGetTable(FontTags.Gpos, out _) || face.TryGetTable(FontTags.Kerx, out _) || face.TryGetTable(FontTags.Morx, out _))
+            return;
+
+        foreach (var mark in (ReadOnlySpan<char>)['\u0301', '\u0323', '\u0345'])
+        {
+            var buffer = new GlyphBuffer(face.Data.Limits);
+            TextShaper.AddText(buffer, "x" + mark + "x");
+            try
+            {
+                TextShaper.Shape(buffer, face, UnicodeScript.Latin, languages: [], isRightToLeft: false, []);
+            }
+            catch (FontException)
+            {
+                return;
+            }
+
+            // The font may substitute the glyphs
+            if (buffer.Length == 3 && buffer.Info[1].CodePoint == mark)
+            {
+                FuzzAssert.Equal((0, 0), (buffer.Positions[1].XAdvance, buffer.Positions[1].YAdvance), $"The advance of the mark {(int)mark:X4}");
+            }
+        }
     }
 
     private static void CheckShapedGlyphs(FontFace face, string text, ShapingSettings settings, ShapingOutcome outcome)

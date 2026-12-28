@@ -1380,16 +1380,12 @@ public sealed class PowerShellParserTests
         Assert.Equal(expectedCount, diagnostics.Count(diagnostic => diagnostic.Message == "The stream is already redirected."));
     }
 
-    // Four times the input takes about four times the time when linear, and sixteen times when quadratic.
     [Theory]
     [InlineData("<")]
     [InlineData("2>a ")]
     public void ManyRedirections_AreParsedInLinearTime(string unit)
     {
-        Measure(1_000);
-        var small = Measure(5_000);
-        var large = Measure(20_000);
-        Assert.True(large < (8 * small) + TimeSpan.FromMilliseconds(200), $"5,000 repetitions took {small}, 20,000 repetitions took {large}");
+        Assert.True(ThreadCpuStopwatch.IsLinear(Measure, 5_000, TimeSpan.FromMilliseconds(200), out var message), message);
 
         TimeSpan Measure(int count)
         {

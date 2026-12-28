@@ -1161,11 +1161,7 @@ public class AvatarGeneratorTests
     [Fact]
     public void CreateSvg_LongRunOfMarks_IsLinear()
     {
-        // Four times the input takes about four times the time when linear, and sixteen times when quadratic
-        Measure(1_000);
-        var small = Measure(25_000);
-        var large = Measure(100_000);
-        Assert.True(large < (8 * small) + TimeSpan.FromMilliseconds(100), $"25,000 marks took {small}, 100,000 marks took {large}");
+        Assert.True(ThreadCpuStopwatch.IsLinear(Measure, 25_000, TimeSpan.FromMilliseconds(100), out var message), message);
 
         static TimeSpan Measure(int count)
         {

@@ -125,11 +125,18 @@ public sealed class XmlFormatter : ValueFormatter
             }
         }
 
+        // XNode.Remove looks for the node from the first one of its parent, so the other nodes are added again instead
         static void RemoveWhitespace(XContainer container)
         {
-            foreach (var text in container.Nodes().OfType<XText>().Where(IsFormattingWhitespace).ToArray())
+            var nodes = container.Nodes().ToArray();
+            var remainingNodes = Array.FindAll(nodes, node => node is not XText text || !IsFormattingWhitespace(text));
+            if (remainingNodes.Length == nodes.Length)
+                return;
+
+            container.RemoveNodes();
+            foreach (var node in remainingNodes)
             {
-                text.Remove();
+                container.Add(node);
             }
         }
 

@@ -165,4 +165,18 @@ public sealed class HttpXmlSerializerTests : SerializerTestsBase
     {
         public override void Format(HumanReadableTextWriter writer, string? value, HumanReadableSerializerOptions options) => writer.WriteValue(value!.ToUpperInvariant());
     }
+
+    // Each white space was looked for from the first node: 1,000,000 characters took more than a minute of CPU time
+    [Fact]
+    public void Indented_ManyElementsSeparatedByWhitespace()
+    {
+        const int Count = 200_000;
+        using var writer = new HumanReadableTextWriter(IndentedAndNonOrderedOptions);
+        var xml = "<r>" + string.Concat(Enumerable.Repeat("\n<a/>", Count)) + "\n</r>";
+        var stopwatch = ThreadCpuStopwatch.StartNew();
+        writer.WriteFormattedValue("application/xml", xml);
+        var elapsed = stopwatch.Elapsed;
+        Assert.True(elapsed < TimeSpan.FromSeconds(10), $"Formatting {xml.Length} characters took {elapsed} of CPU time");
+        Assert.Equal("<r>\n" + string.Concat(Enumerable.Repeat("  <a />\n", Count)) + "</r>", writer.ToString()!.ReplaceLineEndings("\n"));
+    }
 }

@@ -21,6 +21,9 @@ public sealed class MimeHeader
     /// <summary>Gets the value with its encoded words decoded. It is on one line: the line breaks an encoded word can contain are replaced by spaces.</summary>
     public string Value => MimeEncoding.DecodeHeaderValue(RawValue).ReplaceLineEndings(" ");
 
+    /// <summary>Gets the value of a Content-Transfer-Encoding header in lowercase. It is a token, in which encoded words are not decoded ([RFC 2047] 5).</summary>
+    internal string TransferEncoding => RawValue.ReplaceLineEndings(" ").Trim().ToLowerInvariant();
+
     /// <summary>The bytes of the header as read, line breaks included, so that writing a message that was read keeps it unchanged.</summary>
     internal byte[]? RawBytes { get; }
 

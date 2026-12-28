@@ -3477,6 +3477,46 @@ public sealed class PdfPageTests
         Assert.Equal(Count - 1, images[^1].Ordinal);
     }
 
+    [Theory]
+    [InlineData(10, false)]
+    [InlineData(10, true)]
+    [InlineData(22, false)]
+    [InlineData(22, true)]
+    public void GetImages_FormsThatPaintTheNextOneTwice(int depth, bool isCycle)
+    {
+        // The forms are painted 2^depth times: their number is bounded, even when they paint no image
+        var objects = new List<string>();
+        for (var i = 1; i < depth; i++)
+        {
+            objects.Add(HandWrittenPdf.Stream("/X Do /X Do", $" /Type /XObject /Subtype /Form /BBox [0 0 9 9] /Resources << /XObject << /X {6 + i} 0 R >> >>"));
+        }
+
+        objects.Add(HandWrittenPdf.Stream("/X Do", $" /Type /XObject /Subtype /Form /BBox [0 0 9 9] /Resources << /XObject << {(isCycle ? "/X 6 0 R" : "")} >> >>"));
+        var page = CreateRedactionDocument("/X Do", "/XObject << /X 6 0 R >>", [.. objects]).Pages[0];
+
+        if (depth is 10)
+        {
+            Assert.Empty(page.GetImages());
+        }
+        else
+        {
+            Assert.Throws<PdfResourceLimitException>(() => page.GetImages());
+        }
+    }
+
+    [Fact]
+    public void GetImages_ManyFormsOfAPage()
+    {
+        const int Count = 200_000;
+        var page = CreateRedactionDocument(
+            string.Concat(Enumerable.Repeat("/X Do\n", Count)) + "/Im1 Do",
+            "/XObject << /X 6 0 R /Im1 7 0 R >>",
+            HandWrittenPdf.Stream("0 0 9 9 re f", " /Type /XObject /Subtype /Form /BBox [0 0 9 9]"),
+            HandWrittenPdf.Stream("FF", " /Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /ASCIIHexDecode")).Pages[0];
+
+        Assert.Equal(Count, Assert.Single(page.GetImages()).OperationIndex);
+    }
+
     [Fact]
     public void GetImages_ReadsTheLastOperandsAsTheRenderer()
     {

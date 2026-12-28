@@ -3010,6 +3010,95 @@ public sealed class PdfSignerTests
         }
     }
 
+    // An authority that renews its key issues a certificate with its own name, signed by its old key: it is not a root
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    public void TheRevocationOfASelfIssuedIntermediateCertificateIsChecked(bool isSelfIssued, bool hasKeyIdentifiers)
+    {
+        using var pki = new TestCertificateAuthority(hasSelfIssuedIntermediate: isSelfIssued, hasKeyIdentifiers: hasKeyIdentifiers);
+        var signOptions = new PdfSignatureOptions(pki.Signer);
+        signOptions.Certificates.Add(pki.Intermediate);
+        var signed = PdfSigner.Sign(CreateDocument(), signOptions);
+        var intermediateCrl = pki.IntermediateCrl;
+
+        var signature = Verify(pki, AddValidationData(pki, signed, intermediateCrl, pki.RootCrl));
+        Assert.Equal(PdfRevocationStatus.Good, signature.RevocationStatus);
+        Assert.True(signature.IsTrusted);
+        Assert.True(HasValidationData(intermediateCrl, pki.RootCrl));
+
+        // Nothing gives the status of the intermediate certificate
+        signature = Verify(pki, AddValidationData(pki, signed, intermediateCrl));
+        Assert.Equal(PdfRevocationStatus.Unknown, signature.RevocationStatus);
+        Assert.True(signature.IsTrusted);
+
+        signature = Verify(pki, AddValidationData(pki, signed, intermediateCrl, pki.CreateRootCrlWithRevokedIntermediate()));
+        Assert.Equal(PdfRevocationStatus.Revoked, signature.RevocationStatus);
+        Assert.False(signature.IsTrusted);
+
+        Assert.False(HasValidationData());
+
+        bool HasValidationData(params byte[][] crls)
+        {
+            using var collector = new ValidationDataCollector();
+            collector.AddCertificate(pki.Root);
+            foreach (var crl in crls)
+            {
+                collector.AddCertificateRevocationList(crl);
+            }
+
+            return collector.HasValidationData(signature.Contents);
+        }
+    }
+
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    public async Task TheRevocationDataOfASelfIssuedIntermediateCertificateIsDownloaded(bool isSelfIssued, bool hasKeyIdentifiers)
+    {
+        using var pki = new TestCertificateAuthority(hasSelfIssuedIntermediate: isSelfIssued, hasKeyIdentifiers: hasKeyIdentifiers);
+        var signOptions = new PdfSignatureOptions(pki.Signer);
+        signOptions.Certificates.Add(pki.Intermediate);
+        var signed = PdfSigner.Sign(CreateDocument(), signOptions);
+        using var httpClient = new HttpClient(pki, disposeHandler: false);
+        foreach (var isRevoked in new[] { false, true })
+        {
+            if (isRevoked)
+            {
+                pki.RootCrl = pki.CreateRootCrlWithRevokedIntermediate();
+            }
+
+            pki.Requests.Clear();
+            var options = new PdfValidationDataOptions { DownloadMissingData = true, HttpClient = httpClient };
+            options.Certificates.Add(pki.Root);
+            var signature = Verify(pki, await PdfSigner.AddValidationDataAsync(PdfDocument.Open(signed), options, XunitCancellationToken));
+            Assert.Contains("GET " + TestCertificateAuthority.RootCrlUri.AbsoluteUri, pki.Requests);
+            Assert.Equal(isRevoked ? PdfRevocationStatus.Revoked : PdfRevocationStatus.Good, signature.RevocationStatus);
+            Assert.Equal(!isRevoked, signature.IsTrusted);
+        }
+    }
+
+    private static byte[] AddValidationData(TestCertificateAuthority pki, byte[] signed, params byte[][] crls)
+    {
+        var options = new PdfValidationDataOptions();
+        options.Certificates.Add(pki.Root);
+        foreach (var crl in crls)
+        {
+            options.CertificateRevocationLists.Add(crl);
+        }
+
+        return PdfSigner.AddValidationData(PdfDocument.Open(signed), options);
+    }
+
+    private static PdfSignatureInfo Verify(TestCertificateAuthority pki, byte[] file)
+    {
+        var options = new PdfSignatureVerificationOptions();
+        options.TrustedRoots.Add(pki.Root);
+        return PdfSignatureVerifier.Verify(file, options: null, options).Single();
+    }
+
     /// <summary>An <c>issuingDistributionPoint</c> whose name is the one of the issuer: the certificates without distribution points have it (RFC 5280, 6.3.3).</summary>
     private static byte[] CreateIssuerDistributionPoint(X509Certificate2 issuer)
     {

@@ -122,8 +122,10 @@ internal sealed class SignatureTrustEvaluator : IDisposable
         var needsOnlineCheck = false;
         for (var i = 0; i < elements.Count; i++)
         {
-            // A root, or a trust anchor of a trust service: its trust is not checked with revocation data
-            if (IsSelfIssued(elements[i]) || (i == elements.Count - 1 && anchors.Any(anchor => anchor.RawData.AsSpan().SequenceEqual(elements[i].RawData))))
+            // A root, or a trust anchor of a trust service: its trust is not checked with revocation data. Only the last
+            // certificate can be one: an authority that renews its key also issues certificates with its own name, which are
+            // signed by its other key (RFC 5280, 3.2)
+            if (i == elements.Count - 1 && ((IsSelfIssued(elements[i]) && !status.HasFlag(X509ChainStatusFlags.PartialChain)) || anchors.Any(anchor => anchor.RawData.AsSpan().SequenceEqual(elements[i].RawData))))
             {
                 statuses[i] = new(PdfRevocationStatus.Good);
                 continue;

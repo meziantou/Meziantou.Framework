@@ -23,7 +23,8 @@ internal sealed class TestCertificateAuthority : HttpMessageHandler
     private readonly X509Certificate2 _rootWithKey;
     private readonly X509Certificate2 _intermediateWithKey;
 
-    public TestCertificateAuthority(bool hasMalformedResponderUsage = false)
+    /// <summary>Creates the authorities. The name of a self-issued intermediate authority is the one of the root, as when an authority renews its key.</summary>
+    public TestCertificateAuthority(bool hasMalformedResponderUsage = false, bool hasSelfIssuedIntermediate = false, bool hasKeyIdentifiers = true)
     {
         var now = DateTimeOffset.UtcNow;
         var notBefore = now.AddDays(-1);
@@ -34,9 +35,13 @@ internal sealed class TestCertificateAuthority : HttpMessageHandler
         _rootWithKey = rootRequest.CreateSelfSigned(notBefore, notAfter);
         Root = X509CertificateLoader.LoadCertificate(_rootWithKey.RawData);
 
-        var intermediateRequest = new CertificateRequest("CN=Test intermediate, O=Meziantou", _intermediateKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        var intermediateRequest = new CertificateRequest(hasSelfIssuedIntermediate ? "CN=Test root, O=Meziantou" : "CN=Test intermediate, O=Meziantou", _intermediateKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         AddAuthorityExtensions(intermediateRequest);
-        intermediateRequest.CertificateExtensions.Add(X509AuthorityKeyIdentifierExtension.CreateFromCertificate(_rootWithKey, includeKeyIdentifier: true, includeIssuerAndSerial: false));
+        if (hasKeyIdentifiers)
+        {
+            intermediateRequest.CertificateExtensions.Add(X509AuthorityKeyIdentifierExtension.CreateFromCertificate(_rootWithKey, includeKeyIdentifier: true, includeIssuerAndSerial: false));
+        }
+
         intermediateRequest.CertificateExtensions.Add(CertificateRevocationListBuilder.BuildCrlDistributionPointExtension([RootCrlUri.AbsoluteUri]));
         Intermediate = intermediateRequest.Create(_rootWithKey, notBefore, notAfter, [2]);
         _intermediateWithKey = Intermediate.CopyWithPrivateKey(_intermediateKey);
@@ -66,7 +71,8 @@ internal sealed class TestCertificateAuthority : HttpMessageHandler
     /// <summary>Gets the signer, with its private key.</summary>
     public X509Certificate2 Signer { get; }
 
-    public byte[] RootCrl { get; }
+    /// <summary>Gets or sets the revocation list of the root.</summary>
+    public byte[] RootCrl { get; set; }
 
     /// <summary>Gets or sets the revocation list of the intermediate authority.</summary>
     public byte[] IntermediateCrl { get; set; }
@@ -129,6 +135,15 @@ internal sealed class TestCertificateAuthority : HttpMessageHandler
         request.CertificateExtensions.Add(CertificateRevocationListBuilder.BuildCrlDistributionPointExtension(crlAddresses));
         using var certificate = request.Create(_intermediateWithKey, new DateTimeOffset(Intermediate.NotBefore), notAfter ?? new DateTimeOffset(Intermediate.NotAfter), [serialNumber]);
         return certificate.CopyWithPrivateKey(key);
+    }
+
+    /// <summary>Creates a revocation list of the root that revokes the intermediate authority.</summary>
+    public byte[] CreateRootCrlWithRevokedIntermediate()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var builder = new CertificateRevocationListBuilder();
+        builder.AddEntry(Intermediate.SerialNumberBytes.Span, RevocationTime, X509RevocationReason.KeyCompromise);
+        return builder.Build(_rootWithKey, new BigInteger(4), now.AddDays(7), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1, now);
     }
 
     /// <summary>Creates a revocation list of the intermediate authority.</summary>

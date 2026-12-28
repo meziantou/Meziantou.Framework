@@ -3290,7 +3290,8 @@ documents (see [Paged media](#paged-media-csslayoutpaged-layoutenginepagedcs)).
   - In each outer fragmentainer, a row of columns is as tall as the block size that remains (less what remains of the block
     size of the inner container when it is definite): its content is balanced in it when it ends there (or the columns are
     filled, with `column-fill: auto`), else the row has `column-count` columns of that block size and the content continues in
-    a row of the next outer fragmentainer. The last row of a container whose definite block size ends in the outer
+    a row of the next outer fragmentainer. The columns of a container that ends in its first outer fragmentainer may not be the ones of
+    the strip (`column-fill: auto`): the boxes around the container then have new fragments too (`FragmentSlicer`). The last row of a container whose definite block size ends in the outer
     fragmentainer has overflow columns (also the row where the content box of a container whose block size is not definite
     reaches its `max-height`). A block size that the parent imposes on a container whose block size is `auto` (a stretched
     flex or grid item, a table cell, `ContentArea.IsBlockSizeImposed`) is the size of its content laid out without

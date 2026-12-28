@@ -3868,6 +3868,22 @@ public sealed class PagedMediaTests : IDisposable
         Assert.EndsWith(expected, GetLineRanges(session.GetPages()), StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("t0-3", "t0-3@0:0,0")]
+    [InlineData("<div><p>t0-3</p></div>", "t0-3@0:0,0")]
+    [InlineData("<div class=r>f0-4</div><div class=r style='padding-top: 1px'>g0-7</div><p></p><div class=r>u0-4</div><div class=r>v0-0</div><p>t0-1</p>", "f0-4@0:140,0 g0-6@0:80,1 g7-7@0:340,0 t0-1@0:0,0 u0-4@0:20,0 v0-0@0:20,50")]
+    public void Pages_ColumnsFilledSequentiallyThatEndInTheFirstPageAreAsTallAsThePage(string html, string expected)
+    {
+        // The columns are the ones of a container that continues in the next page, not balanced columns: no box is broken by the page,
+        // but the fragments of the container and of the boxes around it are not the ones of the layout without pages
+        var document = Parse($$"""
+            <style>body { orphans: 1; widows: 1 } .r { float: right; width: 60px } p { margin: 0 }</style>
+            <div><div style="columns: 2; column-gap: 0; column-fill: auto">{{ExpandLineRanges(html)}}</div></div>
+            """);
+        using var session = document.BeginPrint(new PrintOptions { PageWidth = 400, PageHeight = 80, MarginTop = 0, MarginRight = 0, MarginBottom = 0, MarginLeft = 0 });
+        Assert.Equal(expected, GetLineRanges(session.GetPages()));
+    }
+
     [Fact]
     public void Pages_FloatNotAlignedWithTheTextIsNotRepeatedInAPageOfAnotherWidth()
     {

@@ -15,4 +15,7 @@ internal enum EncodingMode
 
     /// <summary>FNC1 in second position: the data follows an industry standard, which an application indicator identifies.</summary>
     Fnc1Second = 9,
+
+    /// <summary>The Chinese characters of the GB 2312 character set (GB/T 18284), in standard QR codes only.</summary>
+    Hanzi = 13,
 }

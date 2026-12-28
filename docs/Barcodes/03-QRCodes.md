@@ -198,6 +198,8 @@ To control how the data is encoded, pass the segments to [Create](cref:Meziantou
 | [QRCodeSegment.CreateKanji](cref:Meziantou.Framework.Barcodes.QRCodeSegment.CreateKanji) | Kanji and kana that every reader decodes the same way |
 | [QRCodeSegment.CreateEci](cref:Meziantou.Framework.Barcodes.QRCodeSegment.CreateEci) | An ECI designator: the encoding of the byte segments that follow it |
 
+The decoder also reads the segments in the [Hanzi](cref:Meziantou.Framework.Barcodes.QRCodeSegmentMode.Hanzi) mode of the Chinese standard GB/T 18284, but a code cannot be created with them.
+
 Choose the segments yourself to mix bytes in several encodings, each after its ECI designator, to put digits or uppercase letters of binary data in their own mode, or to split a non-ASCII text that has an ECI designator your own way:
 
 <!-- ref:../../tests/Meziantou.Framework.Barcodes.Tests/QRCodeTests.cs;region=QRCode_Segments;format=md-fenced-code-block;dedent=true -->

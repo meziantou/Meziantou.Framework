@@ -1793,6 +1793,56 @@ public class QRCodeTests
         Assert.Equal(assignmentNumber, result.Segments[0].EciAssignmentNumber);
     }
 
+    [Fact]
+    public void Decode_Hanzi()
+    {
+        // GB/T 18284: the mode indicator 13, the subset 1 (GB 2312), then the characters on 13 bits
+        var result = QRCodeDecoder.Decode(CreateHanziSymbol(subset: 1, GetHanziValue(0xB0A1), GetHanziValue(0xC4E3), GetHanziValue(0xBAC3), GetHanziValue(0xA3AC)));
+
+        Assert.Equal("\u554A\u4F60\u597D\uFF0C", result.Text);
+        var segment = Assert.Single(result.Segments);
+        Assert.Equal(QRCodeSegmentMode.Hanzi, segment.Mode);
+        Assert.Equal(result.Text, segment.Text);
+        Assert.Throws<InvalidOperationException>(() => QRCode.Create(result.Segments));
+    }
+
+    [Fact]
+    public void Decode_Hanzi_Invalid()
+    {
+        Assert.Throws<FormatException>(() => QRCodeDecoder.Decode(CreateHanziSymbol(subset: 2, GetHanziValue(0xC4E3))));
+
+        // 0xFBC0 is not a character of GB 2312
+        Assert.Throws<FormatException>(() => QRCodeDecoder.Decode(CreateHanziSymbol(subset: 1, 0x1FFF)));
+    }
+
+    private static int GetHanziValue(int gb2312)
+    {
+        var value = gb2312 - (gb2312 < 0xB0A1 ? 0xA1A1 : 0xA6A1);
+        return ((value >> 8) * 0x60) + (value & 0xFF);
+    }
+
+    private static bool[,] CreateHanziSymbol(int subset, params int[] values)
+    {
+        const int Version = 2;
+        const int MaskPattern = 3;
+        var buffer = new BitBuffer();
+        buffer.Append(13, 4);
+        buffer.Append(subset, 4);
+        buffer.Append(values.Length, 8);
+        foreach (var value in values)
+        {
+            buffer.Append(value, 13);
+        }
+
+        var data = new byte[QRCodeVersion.GetDataCodewords(Version, ErrorCorrectionLevel.M)];
+        buffer.ToByteArray().CopyTo(data, 0);
+        var builder = new MatrixBuilder(Version);
+        builder.PlaceFunctionPatternsAndData(ErrorCorrectionEncoder.AddErrorCorrection(data, Version, ErrorCorrectionLevel.M));
+        builder.ApplyMask(MaskPattern);
+        builder.PlaceFormatInfo(ErrorCorrectionLevel.M, MaskPattern);
+        return builder.Modules;
+    }
+
     // The error correction accepts a nearly empty symbol in both orientations: it is read in the one without errors only
     [Fact]
     public void Decode_UnsupportedData_IsNotReadMirrored()

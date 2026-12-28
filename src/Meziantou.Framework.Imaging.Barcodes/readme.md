@@ -103,7 +103,7 @@ Assert.Equal(new Rgba32(0x00, 0x33, 0x66), label.Frames[0][20 + 18, 50]); // the
 
 ## Reading codes from images
 
-`ReadQRCodes` finds and decodes the QR codes, Micro QR codes and rMQR codes of an image, `ReadBarcodes2D` its Data Matrix, PDF417 and Aztec symbols, and `ReadBarcodes` its linear barcodes: generated, printed or scanned codes, which can be rotated, scaled or in mild perspective.
+`ReadQRCodes` finds and decodes the QR codes, Micro QR codes and rMQR codes of an image, `ReadBarcodes2D` its Data Matrix, PDF417 and Aztec symbols, and `ReadBarcodes` its linear barcodes: generated, printed or scanned codes, which can be rotated, scaled or in perspective. The QR codes can also be on a curved or wrinkled surface, or in a noisy or slightly out-of-focus photograph.
 
 <!-- ref:../../tests/Meziantou.Framework.Imaging.Barcodes.Tests/ImageRendererTests.cs;region=ImagingBarcodes_ReadQRCodes;format=md-fenced-code-block;dedent=true -->
 ```csharp

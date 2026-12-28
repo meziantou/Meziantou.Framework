@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace Meziantou.Framework.JavaScriptEngine.Intl;
 
 /// <summary>
@@ -7,6 +9,9 @@ namespace Meziantou.Framework.JavaScriptEngine.Intl;
 /// </summary>
 internal sealed class CollationTable
 {
+    /// <summary>Replaces, in the code points, a combining mark that a discontiguous contraction consumed.</summary>
+    private const int ConsumedMark = -1;
+
     public CollationTable(CollationMap? tailored, HashSet<int>? suppressedContractions)
     {
         Root = RootCollation.Instance;
@@ -26,15 +31,26 @@ internal sealed class CollationTable
     /// Appends the collation elements of code points in NFD to a buffer (grown when needed) and returns the new count.
     /// The code points are modified when a discontiguous contraction consumes a combining mark.
     /// </summary>
+    /// <remarks>
+    /// The time is linear in the number of code points: the marks of a run are grouped by combining class, because a
+    /// discontiguous contraction only considers the first mark of each class that is not consumed (the other ones are
+    /// blocked), and a consumed mark is replaced with <see cref="ConsumedMark"/> instead of moving the next code points.
+    /// </remarks>
     public int GetElements(Span<int> codePoints, ref ulong[] output, int outputCount, bool numeric)
     {
         var rootMap = Root.Map;
         var tailored = Tailored;
-        var length = codePoints.Length;
+        var marks = default(MarkRun);
         var i = 0;
-        while (i < length)
+        while (i < codePoints.Length)
         {
             var c = codePoints[i];
+            if (c == ConsumedMark)
+            {
+                i++;
+                continue;
+            }
+
             if (outputCount + CollationMap.CountMask + 2 > output.Length)
             {
                 Array.Resize(ref output, Math.Max(output.Length * 2, outputCount + 64));
@@ -48,15 +64,15 @@ internal sealed class CollationTable
                 var digit = Root.GetDigitValue(c);
                 if (digit >= 0)
                 {
-                    i = AppendNumber(codePoints[..length], i, ref output, ref outputCount);
+                    i = AppendNumber(codePoints, i, ref output, ref outputCount);
                     continue;
                 }
             }
 
-            if ((tailoredEntry & CollationMap.PrefixFlag) != 0 && TryMatchPrefix(tailored!, codePoints[..length], i, out var prefixElements, out var prefixMatchLength))
+            if ((tailoredEntry & CollationMap.PrefixFlag) != 0 && TryMatchPrefix(tailored!, codePoints, i, out var prefixElements, out var prefixMatchEnd))
             {
                 outputCount = Append(prefixElements, output, outputCount);
-                i += prefixMatchLength;
+                i = prefixMatchEnd;
                 continue;
             }
 
@@ -64,10 +80,10 @@ internal sealed class CollationTable
             var hasRootContractions = (rootEntry & CollationMap.ContractionFlag) != 0 && (SuppressedContractions is null || !SuppressedContractions.Contains(c));
             if (hasTailoredContractions || hasRootContractions)
             {
-                if (TryMatchContraction(codePoints, ref length, i, hasTailoredContractions, hasRootContractions, out var matchLength, out var contraction))
+                if (TryMatchContraction(codePoints, i, hasTailoredContractions, hasRootContractions, ref marks, out var matchEnd, out var contraction))
                 {
                     outputCount = Append(contraction, output, outputCount);
-                    i += matchLength;
+                    i = matchEnd;
                     continue;
                 }
             }
@@ -97,24 +113,64 @@ internal sealed class CollationTable
         return outputCount + elements.Length;
     }
 
-    private static bool TryMatchPrefix(CollationMap map, ReadOnlySpan<int> codePoints, int index, out ReadOnlySpan<ulong> elements, out int matchLength)
+    private static bool TryMatchPrefix(CollationMap map, ReadOnlySpan<int> codePoints, int index, out ReadOnlySpan<ulong> elements, out int matchEnd)
     {
         foreach (var mapping in map.GetPrefixMappings(codePoints[index]))
         {
-            var prefix = mapping.Prefix;
-            var suffix = mapping.Suffix;
-            if (prefix.Length <= index && codePoints.Slice(index - prefix.Length, prefix.Length).SequenceEqual(prefix) &&
-                index + 1 + suffix.Length <= codePoints.Length && codePoints.Slice(index + 1, suffix.Length).SequenceEqual(suffix))
+            if (EndsWith(codePoints[..index], mapping.Prefix) && TryMatchNext(codePoints, index + 1, mapping.Suffix, out matchEnd))
             {
                 elements = map.GetElements(mapping.Offset, mapping.Count);
-                matchLength = 1 + suffix.Length;
                 return true;
             }
         }
 
         elements = default;
-        matchLength = 0;
+        matchEnd = 0;
         return false;
+    }
+
+    /// <summary>Gets whether the code points that are not consumed end with a value.</summary>
+    private static bool EndsWith(ReadOnlySpan<int> codePoints, ReadOnlySpan<int> value)
+    {
+        var position = codePoints.Length - 1;
+        for (var i = value.Length - 1; i >= 0; i--, position--)
+        {
+            while (position >= 0 && codePoints[position] == ConsumedMark)
+            {
+                position--;
+            }
+
+            if (position < 0 || codePoints[position] != value[i])
+                return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>Gets whether the code points that are not consumed, from an index, start with a value, and the index after it.</summary>
+    private static bool TryMatchNext(ReadOnlySpan<int> codePoints, int index, ReadOnlySpan<int> value, out int end)
+    {
+        end = index;
+        foreach (var codePoint in value)
+        {
+            end = SkipConsumedMarks(codePoints, end);
+            if (end == codePoints.Length || codePoints[end] != codePoint)
+                return false;
+
+            end++;
+        }
+
+        return true;
+    }
+
+    private static int SkipConsumedMarks(ReadOnlySpan<int> codePoints, int index)
+    {
+        while (index < codePoints.Length && codePoints[index] == ConsumedMark)
+        {
+            index++;
+        }
+
+        return index;
     }
 
     private bool TryGetContraction(scoped ReadOnlySpan<int> key, bool tailored, bool root, out ReadOnlySpan<ulong> elements)
@@ -129,74 +185,97 @@ internal sealed class CollationTable
         return false;
     }
 
-    private bool TryMatchContraction(Span<int> codePoints, ref int length, int index, bool tailored, bool root, out int matchLength, out ReadOnlySpan<ulong> elements)
+    private bool IsContinuation(int codePoint, bool tailored, bool root) => (tailored && Tailored!.IsContinuation(codePoint)) || (root && Root.Map.IsContinuation(codePoint));
+
+    private bool TryMatchContraction(Span<int> codePoints, int index, bool tailored, bool root, ref MarkRun marks, out int matchEnd, out ReadOnlySpan<ulong> elements)
     {
-        matchLength = 1;
+        matchEnd = index + 1;
         elements = default;
 
         // Quick check: the next code point, or one of the following non-starters, must continue a contraction
-        var continues = false;
-        for (var next = index + 1; next < length; next++)
+        var next = SkipConsumedMarks(codePoints, index + 1);
+        if (next == codePoints.Length)
+            return false;
+
+        if (!IsContinuation(codePoints[next], tailored, root))
         {
-            var codePoint = codePoints[next];
-            if ((tailored && Tailored!.IsContinuation(codePoint)) || (root && Root.Map.IsContinuation(codePoint)))
+            marks.MoveTo(codePoints, next);
+            var continues = false;
+            foreach (ref readonly var group in marks.Groups)
             {
-                continues = true;
-                break;
+                var position = Math.Max(group.Start, next);
+                if (position < group.End && IsContinuation(codePoints[position], tailored, root))
+                {
+                    continues = true;
+                    break;
+                }
             }
 
-            if (codePoint < 0x300 || UnicodeProperties.GetCanonicalCombiningClass(codePoint) == 0)
-                break;
+            if (!continues)
+                return false;
         }
-
-        if (!continues)
-            return false;
 
         var maxLength = Math.Max(tailored ? Tailored!.MaxContractionLength : 1, root ? Root.Map.MaxContractionLength : 1);
         Span<int> key = stackalloc int[maxLength + 8];
+        Span<int> ends = stackalloc int[maxLength + 1];
         var found = false;
 
         // S2.1: the longest contiguous match
-        for (var candidate = Math.Min(maxLength, length - index); candidate >= 2; candidate--)
+        key[0] = codePoints[index];
+        ends[1] = index + 1;
+        var available = 1;
+        while (available < maxLength && (next = SkipConsumedMarks(codePoints, ends[available])) < codePoints.Length)
         {
-            if (TryGetContraction(codePoints.Slice(index, candidate), tailored, root, out var contraction))
+            key[available++] = codePoints[next];
+            ends[available] = next + 1;
+        }
+
+        var keyLength = 1;
+        for (var candidate = available; candidate >= 2; candidate--)
+        {
+            if (TryGetContraction(key[..candidate], tailored, root, out var contraction))
             {
                 elements = contraction;
-                matchLength = candidate;
+                keyLength = candidate;
+                matchEnd = ends[candidate];
                 found = true;
                 break;
             }
         }
 
         // S2.1.1-S2.1.3: the unblocked non-starters that extend the match (discontiguous contractions)
-        var keyLength = matchLength;
-        codePoints.Slice(index, matchLength).CopyTo(key);
-        var position = index + matchLength;
+        next = SkipConsumedMarks(codePoints, matchEnd);
+        marks.MoveTo(codePoints, next);
         var lastSkippedCombiningClass = -1;
-        while (position < length && keyLength < key.Length)
+        foreach (ref var group in marks.Groups)
         {
-            var next = codePoints[position];
-            var combiningClass = next < 0x300 ? 0 : UnicodeProperties.GetCanonicalCombiningClass(next);
-            if (combiningClass == 0)
-                break;
+            var position = Math.Max(group.Start, next);
+            if (position >= group.End)
+                continue;
 
-            if (combiningClass > lastSkippedCombiningClass)
+            // Once a mark is skipped, the next ones of its combining class are blocked
+            while (group.CombiningClass > lastSkippedCombiningClass && position < group.End && keyLength < key.Length)
             {
-                key[keyLength] = next;
-                if (TryGetContraction(key[..(keyLength + 1)], tailored, root, out var contraction))
-                {
-                    // The code point is consumed by the contraction
-                    elements = contraction;
-                    found = true;
-                    keyLength++;
-                    codePoints[(position + 1)..length].CopyTo(codePoints[position..]);
-                    length--;
-                    continue;
-                }
+                key[keyLength] = codePoints[position];
+                if (!TryGetContraction(key[..(keyLength + 1)], tailored, root, out var contraction))
+                    break;
+
+                // The code point is consumed by the contraction
+                elements = contraction;
+                found = true;
+                keyLength++;
+                codePoints[position] = ConsumedMark;
+                position++;
+                group.Start = position;
             }
 
-            lastSkippedCombiningClass = combiningClass;
-            position++;
+            if (keyLength == key.Length)
+                break;
+
+            if (position < group.End)
+            {
+                lastSkippedCombiningClass = group.CombiningClass;
+            }
         }
 
         return found;
@@ -237,5 +316,63 @@ internal sealed class CollationTable
         }
 
         return end;
+    }
+
+    /// <summary>The marks of a combining class, next to each other: those that are not consumed are from <see cref="Start"/> to <see cref="End"/>.</summary>
+    [StructLayout(LayoutKind.Auto)]
+    private struct MarkGroup
+    {
+        public int Start;
+        public int End;
+        public int CombiningClass;
+    }
+
+    /// <summary>The run of combining marks that was read last, grouped by combining class (the marks of a string in NFD are sorted by class).</summary>
+    [StructLayout(LayoutKind.Auto)]
+    private struct MarkRun
+    {
+        private MarkGroup[]? _groups;
+        private int _count;
+        private int _end;
+
+        /// <summary>Gets the groups of the run.</summary>
+        public readonly Span<MarkGroup> Groups => _groups.AsSpan(0, _count);
+
+        /// <summary>
+        /// Moves to the run that contains the mark at an index: the run has no groups when there is no mark at the index. The
+        /// index never decreases while the elements of a string are computed.
+        /// </summary>
+        public void MoveTo(ReadOnlySpan<int> codePoints, int index)
+        {
+            if (index < _end)
+                return;
+
+            _count = 0;
+            _end = index;
+            for (; _end < codePoints.Length; _end++)
+            {
+                var codePoint = codePoints[_end];
+                var combiningClass = codePoint < 0x300 ? 0 : UnicodeProperties.GetCanonicalCombiningClass(codePoint);
+                if (combiningClass == 0)
+                    return;
+
+                if (_count > 0 && _groups![_count - 1].CombiningClass == combiningClass)
+                {
+                    _groups[_count - 1].End = _end + 1;
+                    continue;
+                }
+
+                if (_groups is null)
+                {
+                    _groups = new MarkGroup[4];
+                }
+                else if (_count == _groups.Length)
+                {
+                    Array.Resize(ref _groups, _count * 2);
+                }
+
+                _groups[_count++] = new MarkGroup { Start = _end, End = _end + 1, CombiningClass = combiningClass };
+            }
+        }
     }
 }

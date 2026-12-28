@@ -23,6 +23,10 @@ internal sealed partial class DisplayListRasterizer
     private readonly bool _antiAliasEnabled;
     private readonly bool _floatTarget;
     private readonly bool _wideTarget;
+
+    /// <summary>The number of patterns whose tiles contain the items (see <see cref="MaxPatternDepth"/>).</summary>
+    private readonly int _patternDepth;
+
     private DisplayList _list = DisplayList.Empty;
     private int _index;
 
@@ -45,13 +49,15 @@ internal sealed partial class DisplayListRasterizer
     /// <param name="colorSpace">The color space of the pixels of the bitmap.</param>
     /// <param name="floatTarget">Whether solid paints retain floating-point components.</param>
     /// <param name="wideTarget">Whether the bitmap has components of more than 8 bits.</param>
-    public DisplayListRasterizer(ImagingRenderingBackend backend, RenderingColorSpace colorSpace, bool floatTarget = false, bool wideTarget = true)
+    /// <param name="patternDepth">The number of patterns whose tiles contain the display list.</param>
+    public DisplayListRasterizer(ImagingRenderingBackend backend, RenderingColorSpace colorSpace, bool floatTarget = false, bool wideTarget = true, int patternDepth = 0)
     {
         _backend = backend;
         _colorSpace = colorSpace;
         _antiAliasEnabled = backend.Options.AntiAlias;
         _floatTarget = floatTarget;
         _wideTarget = wideTarget;
+        _patternDepth = patternDepth;
     }
 
     /// <summary>
@@ -129,7 +135,7 @@ internal sealed partial class DisplayListRasterizer
     }
 
     /// <summary>Draws a display list in a new state of the walker (a pattern, an image of a filter).</summary>
-    private void DrawNested(D.DrawingCanvas canvas, DisplayList displayList, DisplayMatrix matrix) => new DisplayListRasterizer(_backend, _colorSpace, wideTarget: _wideTarget).Draw(canvas, displayList, matrix);
+    private void DrawNested(D.DrawingCanvas canvas, DisplayList displayList, DisplayMatrix matrix, int patternDepth) => new DisplayListRasterizer(_backend, _colorSpace, wideTarget: _wideTarget, patternDepth: patternDepth).Draw(canvas, displayList, matrix);
 
     /// <summary>
     /// Draws the items of the current scope, up to the restore that ends it (which is consumed) or to the end of the display

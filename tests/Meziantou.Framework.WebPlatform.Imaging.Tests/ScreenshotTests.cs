@@ -1072,6 +1072,26 @@ public sealed class ScreenshotTests : IDisposable
     }
 
     [Theory]
+    [InlineData(1, true)]
+    [InlineData(8, true)]
+    [InlineData(9, false)]
+    [InlineData(20, false)]
+    public void Svg_NestedPatterns(int count, bool isLastPainted)
+    {
+        // The bottom half of each pattern is filled with the next one: a pattern that is nested too deeply is not painted
+        var patterns = string.Concat(Enumerable.Range(1, count).Select(index => $"""
+            <pattern id=p{index} width=10 height=10 patternUnits=userSpaceOnUse>
+              <rect width=10 height=5 fill=blue /><rect y=5 width=10 height=5 fill="{(index == count ? "lime" : $"url(#p{index + 1})")}" />
+            </pattern>
+            """));
+        var context = _pages.Load($"""<body style="margin: 0"><svg width=40 height=40 style="display: block">{patterns}<rect width=40 height=40 fill="url(#p1)" /></svg>""", width: 40, height: 40);
+
+        using var screenshot = context.TakeScreenshot();
+        Assert.Equal(Colors.Blue, screenshot.GetPixel(12, 12));
+        Assert.Equal(isLastPainted ? Colors.Lime : Colors.White, screenshot.GetPixel(12, 17));
+    }
+
+    [Theory]
     [InlineData("xlink:href", "/icons/sprite.svg#copy", "https://example.com/")]
     [InlineData("href", "/icons/sprite.svg#copy", "https://example.com/")]
     [InlineData("xlink:href", "#copy", "https://example.com/")]

@@ -11,6 +11,9 @@ internal sealed partial class DisplayListRasterizer
     /// <summary>The number of stops added between two stops whose alphas differ, for the gradients interpolated without premultiplied alpha.</summary>
     private const int StraightAlphaSteps = 16;
 
+    /// <summary>The number of patterns that can be drawn inside each other, as in the drawing API, which throws for the next one: it is not painted.</summary>
+    private const int MaxPatternDepth = 8;
+
     /// <summary>
     /// Creates the brush of a paint, or returns null when nothing is painted (e.g. an image shader whose image cannot be
     /// decoded). The alpha of the color of a paint with a shader is the opacity of the shader.
@@ -29,7 +32,7 @@ internal sealed partial class DisplayListRasterizer
         var opacity = float.IsNaN(paint.Color.A) ? 0 : Math.Clamp(paint.Color.A, 0, 1);
         try
         {
-            return CreateShaderBrush(shader, opacity, composite, blend);
+            return CreateShaderBrush(shader, opacity, _patternDepth, composite, blend);
         }
         catch (ArgumentException)
         {
@@ -38,8 +41,16 @@ internal sealed partial class DisplayListRasterizer
         }
     }
 
-    private D.Brush? CreateShaderBrush(DisplayShader shader, double opacity, D.CompositeMode composite = D.CompositeMode.SourceOver, D.BlendMode blend = D.BlendMode.Normal)
+    /// <param name="shader">The shader.</param>
+    /// <param name="opacity">The opacity of the shader.</param>
+    /// <param name="patternDepth">The number of patterns whose tiles the brush is painted in.</param>
+    /// <param name="composite">The composite mode of the brush.</param>
+    /// <param name="blend">The blend mode of the brush.</param>
+    private D.Brush? CreateShaderBrush(DisplayShader shader, double opacity, int patternDepth, D.CompositeMode composite = D.CompositeMode.SourceOver, D.BlendMode blend = D.BlendMode.Normal)
     {
+        if (patternDepth >= MaxPatternDepth && shader is TiledShader or DisplayListShader or FilteredShader)
+            return null;
+
         var transform = shader.LocalTransform is { Matrix3d: null } local ? PathConversions.ToAffine(local) : AffineTransform.Identity;
         switch (shader)
         {
@@ -107,7 +118,7 @@ internal sealed partial class DisplayListRasterizer
                     region = new Meziantou.Framework.Imaging.Rectangle(left, top, right - left, bottom - top);
                 }
 
-                if (imageShader.ScalesTiles && region is null && (imageShader.SpreadX == SpreadMode.Repeat || imageShader.SpreadY == SpreadMode.Repeat)
+                if (imageShader.ScalesTiles && patternDepth < MaxPatternDepth && region is null && (imageShader.SpreadX == SpreadMode.Repeat || imageShader.SpreadY == SpreadMode.Repeat)
                     && (deviceScaleX != 1 || deviceScaleY != 1) && IsWholeNumber(image.Width * deviceScaleX) && IsWholeNumber(image.Height * deviceScaleY))
                 {
                     // The tiles of a scaled image that cover whole pixels: the image scaled alone (its edges are interpolated with
@@ -144,11 +155,11 @@ internal sealed partial class DisplayListRasterizer
                     return null;
 
                 var content = tiled.Content;
-                if (content is not DisplayListShader { LocalTransform: null } && CreateShaderBrush(content, 1) is null)
+                if (content is not DisplayListShader { LocalTransform: null } && CreateShaderBrush(content, 1, patternDepth + 1) is null)
                     return null;
 
                 var tileSize = tiled.TileSize;
-                return CreatePattern(new RectangleD(0, 0, width, height), Math.Max(0, PathConversions.Clamp(tiled.Spacing.Width)), Math.Max(0, PathConversions.Clamp(tiled.Spacing.Height)), ToWrapMode(tiled.SpreadX), ToWrapMode(tiled.SpreadY), transform, canvas => DrawTile(canvas, content, tileSize), opacity, composite, blend);
+                return CreatePattern(new RectangleD(0, 0, width, height), Math.Max(0, PathConversions.Clamp(tiled.Spacing.Width)), Math.Max(0, PathConversions.Clamp(tiled.Spacing.Height)), ToWrapMode(tiled.SpreadX), ToWrapMode(tiled.SpreadY), transform, canvas => DrawTile(canvas, content, tileSize, patternDepth + 1), opacity, composite, blend);
             }
 
             case DisplayListShader list:
@@ -158,7 +169,7 @@ internal sealed partial class DisplayListRasterizer
                     return null;
 
                 var content = list.Content;
-                return CreatePattern(new RectangleD(0, 0, list.Size.Width, list.Size.Height), 0, 0, D.ImageWrapMode.Transparent, D.ImageWrapMode.Transparent, transform, canvas => DrawNested(canvas, content, DisplayMatrix.Identity), opacity, composite, blend, list.IsCanvasRecording);
+                return CreatePattern(new RectangleD(0, 0, list.Size.Width, list.Size.Height), 0, 0, D.ImageWrapMode.Transparent, D.ImageWrapMode.Transparent, transform, canvas => DrawNested(canvas, content, DisplayMatrix.Identity, patternDepth + 1), opacity, composite, blend, list.IsCanvasRecording);
             }
 
             case FilteredShader filtered:
@@ -167,7 +178,7 @@ internal sealed partial class DisplayListRasterizer
                 if (!IsTileSize(filtered.Size.Width) || !IsTileSize(filtered.Size.Height))
                     return null;
 
-                var content = CreateShaderBrush(filtered.Content, 1);
+                var content = CreateShaderBrush(filtered.Content, 1, patternDepth + 1);
                 if (content is null)
                     return null;
 
@@ -213,16 +224,16 @@ internal sealed partial class DisplayListRasterizer
         };
 
     /// <summary>Draws the content of a tile of a pattern.</summary>
-    private void DrawTile(D.DrawingCanvas canvas, DisplayShader content, Css.Layout.PhysicalSize tileSize)
+    private void DrawTile(D.DrawingCanvas canvas, DisplayShader content, Css.Layout.PhysicalSize tileSize, int patternDepth)
     {
         if (content is DisplayListShader { LocalTransform: null } list && list.Size == tileSize)
         {
             // A display list (an SVG image, an SVG pattern) is drawn in the tile directly
-            DrawNested(canvas, list.Content, DisplayMatrix.Identity);
+            DrawNested(canvas, list.Content, DisplayMatrix.Identity, patternDepth);
             return;
         }
 
-        if (CreateShaderBrush(content, 1) is { } brush)
+        if (CreateShaderBrush(content, 1, patternDepth) is { } brush)
         {
             canvas.FillRectangle(brush, new RectangleD(0, 0, tileSize.Width, tileSize.Height));
         }

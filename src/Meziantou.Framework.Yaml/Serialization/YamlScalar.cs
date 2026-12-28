@@ -256,6 +256,10 @@ public static class YamlScalar
     /// </summary>
     /// <param name="value">The culture name to parse. An empty name resolves to <see cref="CultureInfo.InvariantCulture"/>.</param>
     /// <param name="result">The parsed culture.</param>
+    /// <remarks>
+    /// The .NET runtime also creates cultures for names that no culture has, such as <c>en-x-1</c>, and keeps each one until the process ends.
+    /// Compare the name with the names that the application supports when it comes from someone else.
+    /// </remarks>
     public static bool TryParseCultureInfo(string? value, [NotNullWhen(true)] out CultureInfo? result)
     {
         if (value is null)

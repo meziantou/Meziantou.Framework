@@ -496,6 +496,10 @@ public class DefaultConverter : IConverter
     /// <param name="provider">An object that provides culture-specific formatting information.</param>
     /// <param name="value">When this method returns, contains the CultureInfo instance if conversion succeeded.</param>
     /// <returns><see langword="true"/> if the conversion succeeded; otherwise, <see langword="false"/>.</returns>
+    /// <remarks>
+    /// The .NET runtime also creates cultures for names that no culture has, such as <c>en-x-1</c>, and keeps each one until the process ends.
+    /// Compare the name with the names that the application supports when it comes from someone else.
+    /// </remarks>
     protected virtual bool TryConvert(object? input, IFormatProvider? provider, out CultureInfo? value)
     {
         if (input is null)

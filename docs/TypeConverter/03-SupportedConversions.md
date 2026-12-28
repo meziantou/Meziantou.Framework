@@ -64,7 +64,7 @@ Assert.Equal("3.5", ConvertUtilities.ChangeType<string?>(3.5, defaultValue: null
 | `DateTimeOffset` | Strings parsed with the format provider, and `DateTime` values. The result is the same instant: a `DateTime` whose `Kind` is `Unspecified` is a local time |
 | `TimeSpan` | Strings parsed with the format provider, and `TimeOnly` values |
 | `Guid` | A GUID string, or a 16-byte array |
-| `CultureInfo` | A culture name such as `fr-FR`. A number is a culture identifier (LCID), supported on Windows only |
+| `CultureInfo` | A culture name such as `fr-FR`. A number is a culture identifier (LCID), supported on Windows only. The .NET runtime keeps each culture it creates until the process ends, and it creates one for many names that no culture has, such as `en-x-1`. When the text comes from someone else, compare it with the names that the application supports before the conversion |
 | `string` | Any value, formatted with the format provider. The text of a date has the seconds, but not the fractions of a second; the time is omitted when it is midnight. A `CultureInfo` gives its name, and a byte array is encoded as Base64 by default |
 | `byte[]` | A Base64 or hexadecimal (`0x…`) string, or the binary representation of a number, `bool`, `char`, `DateTime`, `decimal`, `Guid`, `TimeSpan` or `DateTimeOffset`. The bytes of a `DateTimeOffset` are the ones of its date and time, without the offset |
 

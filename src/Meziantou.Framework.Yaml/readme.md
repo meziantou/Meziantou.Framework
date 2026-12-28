@@ -143,8 +143,14 @@ When a stream contains several documents, `YamlSerializer.Deserialize` binds the
 Every value type in the table also works as its `Nullable<T>` counterpart. Any type implementing a single
 `IDictionary<TKey, TValue>` and exposing a parameterless constructor (`SortedDictionary<,>`, `ConcurrentDictionary<,>`,
 a class deriving from `Dictionary<,>`, …) is treated as a dictionary. Any other type implementing a single
-`ICollection<T>` and exposing a parameterless constructor is treated as a collection. Anything else is serialized as a
-mapping of its properties, using the object contract described below.
+`ICollection<T>` and exposing a parameterless constructor is treated as a collection. A custom read-only collection, which
+implements a single `IReadOnlyDictionary<TKey, TValue>` or `IEnumerable<T>` and whose members cannot be read back, is
+written as a mapping or a sequence, and read with its public constructor that accepts the content. Anything else is
+serialized as a mapping of its properties, using the object contract described below.
+
+The types of F# are supported too: `list`, `Set` and `Map` as collections, `option` and `voption` as the value or null, and,
+with the reflection-based serializer only, the discriminated unions as the name of the case (`Red`) or a mapping from the
+name to the fields (`Circle: 1.5`).
 
 A dictionary key is written as a scalar, so its type must be `string`, `object`, an enum, or one of the scalar types of
 the table. A key of any other type, which could not be read back, throws a `NotSupportedException` (the source generator

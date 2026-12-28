@@ -39,11 +39,44 @@ A few details of the scalar types:
 
 Besides the types of the table, a type that implements a single `IDictionary<TKey, TValue>` and has a public parameterless constructor, such as `SortedDictionary<,>` or `ConcurrentDictionary<,>`, is handled as a dictionary. A type that implements a single `ICollection<T>` and has a public parameterless constructor is handled as a collection.
 
+A custom read-only collection is handled too: a type that implements a single `IReadOnlyDictionary<TKey, TValue>` or `IDictionary<TKey, TValue>` is written as a mapping, and a type that implements a single `IEnumerable<T>` as a sequence. To be read back, it needs a public constructor whose only parameter receives the content: `IEnumerable<T>`, `IReadOnlyCollection<T>`, `IReadOnlyList<T>`, `ICollection<T>`, `IList<T>`, `List<T>` or `T[]` for a sequence, and `IReadOnlyDictionary<TKey, TValue>`, `IDictionary<TKey, TValue>`, `Dictionary<TKey, TValue>` or `IEnumerable<KeyValuePair<TKey, TValue>>` for a dictionary. Without such a constructor, reading it throws a `NotSupportedException`.
+
+<!-- ref:../../../tests/Meziantou.Framework.Yaml.Tests/Serialization/YamlCollectionConverterTests.cs;region=YamlSerializer_CustomCollection;format=md-fenced-code-block;dedent=true -->
+```csharp
+// internal sealed class CustomList(IEnumerable<int> values) : IReadOnlyList<int>
+var yaml = YamlSerializer.Serialize(new CustomList([1, 2]));
+Assert.Equal("- 1\n- 2\n", yaml);
+
+var list = YamlSerializer.Deserialize<CustomList>(yaml);
+Assert.Equal([1, 2], list!);
+```
+<!-- endref -->
+
+An enumerable type is still written as an [object](#objects) when its members can be read back: it has a member with a public setter or marked with [\[YamlInclude\]](cref:Meziantou.Framework.Yaml.Serialization.YamlIncludeAttribute), its constructor parameters match its properties, or it is [polymorphic](08-Polymorphism.md). Its elements are then not written. An enumerable type that is neither a collection nor such an object, such as one that only implements the non-generic `IEnumerable`, throws a `NotSupportedException`.
+
 A stack is written from its top and read back in the same order.
 
 A dictionary key is written as a scalar, so its type must be `string`, `object`, an enum, or one of the scalar types of the table. Another key type throws a `NotSupportedException`, unless a [custom converter](07-CustomConverters.md) handles it: the converter then writes and reads the keys, and must write a scalar. A source-generated context does not support these key types. A custom converter registered for a supported key type converts the values of the dictionary, not its keys.
 
 The other collections of .NET, such as `ArrayList`, `Hashtable` or `ReadOnlyCollection<>`, and the types that cannot be serialized, such as `Type`, delegates, `Range`, `Index` and `IAsyncEnumerable<>`, throw a `NotSupportedException` instead of being written as a mapping of their properties that could not be read back. A [custom converter](07-CustomConverters.md) can handle them. The source generator reports them at build time.
+
+## F# types
+
+The records, the tuples and the arrays of F# are handled like the ones of C#. The other types of F# have their own representation:
+
+| Type | Representation |
+| --- | --- |
+| `list`, `Set` | a sequence |
+| `Map` | a mapping |
+| `option`, `voption` | null for `None`, or the value itself for `Some` |
+| Discriminated union, case without field | the name of the case: `Red` |
+| Discriminated union, case with one field | a mapping from the name of the case to the value: `Circle: 1.5` |
+| Discriminated union, case with several fields | a mapping from the name of the case to its fields: `Rectangle: {width: 1.0, length: 2.0}` |
+
+- `Some null` and an option of an option throw a `NotSupportedException`, because they would be read back as `None`.
+- The fields of a union follow the [naming policy](04-MembersAndNames.md) and have the names `Item1`, `Item2`… when the case does not name them. The names of the cases are written as is. All the fields must be present in the YAML.
+- A union whose cases are private throws a `NotSupportedException`: use a [custom converter](07-CustomConverters.md).
+- A [source-generated context](../04-SourceGeneration.md) supports the collections and the options, but not the discriminated unions, which it reports at build time.
 
 ## Untyped values
 

@@ -21,6 +21,7 @@
     <ProjectReference Include="..\..\src\Meziantou.Framework.ProcessWrapper\Meziantou.Framework.ProcessWrapper.csproj" />
     <ProjectReference Include="..\..\src\Meziantou.Framework.TemporaryDirectory\Meziantou.Framework.TemporaryDirectory.csproj" />
     <ProjectReference Include="..\..\src\Meziantou.Framework.Yaml\Meziantou.Framework.Yaml.csproj" />
+    <ProjectReference Include="..\Meziantou.Framework.Yaml.FSharp.Tests\Meziantou.Framework.Yaml.FSharp.Tests.fsproj" />
     <ProjectReference Include="..\Meziantou.Framework.Yaml.FeatureSwitchSmoke\Meziantou.Framework.Yaml.FeatureSwitchSmoke.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
 
     <ProjectReference Include="..\..\src\Meziantou.Framework.Yaml.SourceGenerator\Meziantou.Framework.Yaml.SourceGenerator.csproj"

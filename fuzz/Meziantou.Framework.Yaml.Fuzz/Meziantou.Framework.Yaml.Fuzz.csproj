@@ -12,6 +12,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The types of F#, which the serializer recognizes by name -->
+    <PackageReference Include="FSharp.Core" Version="11.0.102" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\Meziantou.Framework.Fuzzing\Meziantou.Framework.Fuzzing.csproj" />
     <ProjectReference Include="..\..\src\Meziantou.Framework.Yaml\Meziantou.Framework.Yaml.csproj" />
     <!-- The source generator of the package, for the target that compares the generated metadata with reflection -->

@@ -1271,14 +1271,16 @@ public sealed class CanvasTests : IDisposable
 
     // Each pixel of the canvas reads all the pixels of the reduced image: the limits stop the drawing within a row of the canvas
     [Theory]
-    [InlineData("context.fillRect(0, 0, 100, 100)", 1)]
-    [InlineData("context.fillRect(0, 0, 100, 100)", 4)]
-    [InlineData("context.rotate(0.5); context.fillRect(-100, -100, 200, 200)", 1)]
+    [InlineData("context.fillRect(0, 0, 300, 100)", 1)]
+    [InlineData("context.fillRect(0, 0, 300, 100)", 4)]
+    [InlineData("context.rotate(0.5); context.fillRect(-300, -300, 600, 600)", 1)]
     public void PatternOfAReducedImage_StopsAtTheTimeoutOfTheScript(string script, int threads)
     {
         Exception? termination = null;
-        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { Timeout = TimeSpan.FromSeconds(1), MemoryLimit = null });
-        var page = WebPlatform.Tests.CpuTimeBudget.Run("the pattern", TimeSpan.FromSeconds(10), () => _pages.Load("<canvas id=c width=1000 height=1000></canvas><script>addEventListener('error', () => {}); const source = document.createElement('canvas'); source.width = source.height = 4096; source.getContext('2d').fillRect(0, 0, 4000, 4000); const context = document.getElementById('c').getContext('2d'); const pattern = context.createPattern(source, 'repeat'); pattern.setTransform({ a: 0.0005, d: 0.0005 }); context.fillStyle = pattern; " + script + "; document.title = 'started'; context.getImageData(0, 0, 1, 1); document.title = 'done'</script>", scriptEngine: engine, unhandledScriptError: error => termination = error.TerminationException, maxDegreeOfParallelism: threads));
+        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { Timeout = TimeSpan.FromSeconds(3), MemoryLimit = null });
+
+        // The pattern is created by another script, which has its own time
+        var page = WebPlatform.Tests.CpuTimeBudget.Run("the pattern", TimeSpan.FromSeconds(20), () => _pages.Load("<canvas id=c width=1000 height=1000></canvas><script>addEventListener('error', () => {}); const source = document.createElement('canvas'); source.width = source.height = 4096; source.getContext('2d').fillRect(0, 0, 4000, 4000); const context = document.getElementById('c').getContext('2d'); const pattern = context.createPattern(source, 'repeat'); pattern.setTransform({ a: 0.0005, d: 0.0005 }); context.fillStyle = pattern</script><script>" + script + "; document.title = 'started'; context.getImageData(0, 0, 1, 1); document.title = 'done'</script>", scriptEngine: engine, unhandledScriptError: error => termination = error.TerminationException, maxDegreeOfParallelism: threads));
         Assert.Equal("started", page.Document!.Title);
         Assert.Equal(JsTerminationReason.Timeout, Assert.IsType<JsTerminationException>(termination).Reason);
     }

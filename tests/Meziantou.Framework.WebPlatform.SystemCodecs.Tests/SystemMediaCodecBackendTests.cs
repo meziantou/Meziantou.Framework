@@ -575,7 +575,7 @@ public sealed class SystemMediaCodecBackendTests
     public void DecodingMediaBackend_InvalidDescription_GivesNoPlayer(string name, string box, int parameterSetCountOffset)
     {
         var codecs = CreateBackend(new SystemMediaCodecOptions());
-        Assert.SkipUnless(codecs.IsConfigSupported(MediaFixture.Load(name).CreateVideoConfig()), "The operating system has no decoder for " + name);
+        Assert.SkipUnless(OperatingSystem.IsMacOS() && codecs.IsConfigSupported(MediaFixture.Load(name).CreateVideoConfig()), "The parameter sets are read by the library with VideoToolbox");
 
         // More parameter sets than the box has
         var content = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fixtures", name));

@@ -7,7 +7,7 @@ internal static class NotificationMessage
 
     // Upper bound on the number of arguments accepted from the pipe. The message is
     // sender-controlled, so the count is validated before allocating from it.
-    private const int MaxArgumentCount = 64 * 1024;
+    public const int MaxArgumentCount = 64 * 1024;
 
     public static byte[] Create(int processId, string[] args)
     {

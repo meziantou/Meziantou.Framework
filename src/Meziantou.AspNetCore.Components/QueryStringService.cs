@@ -196,14 +196,7 @@ public sealed class QueryStringService
 
         // Compute the new URL
         var newUri = uri.GetComponents(UriComponents.Scheme | UriComponents.Host | UriComponents.Port | UriComponents.Path | UriComponents.Fragment, UriFormat.UriEscaped);
-        foreach (var parameter in parameters)
-        {
-            foreach (var value in parameter.Value)
-            {
-                newUri = QueryHelpers.AddQueryString(newUri, parameter.Key, value);
-            }
-        }
-
+        newUri = QueryHelpers.AddQueryString(newUri, parameters.SelectMany(parameter => parameter.Value, (parameter, value) => KeyValuePair.Create(parameter.Key, value)));
         _navigationManager.NavigateTo(newUri);
     }
 

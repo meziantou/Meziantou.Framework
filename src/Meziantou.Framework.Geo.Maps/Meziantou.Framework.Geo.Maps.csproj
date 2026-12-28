@@ -5,7 +5,7 @@
     <!-- Meziantou.Framework.Geo.Maps.Tool embeds the assembly built for MinimumTargetFramework, even in a build for another target framework -->
     <TargetFrameworks Condition="'$(SelectedTargetFramework)' != '' AND '$(SelectedTargetFramework)' != '$(MinimumTargetFramework)'">$(LatestTargetFrameworks);$(MinimumTargetFramework)</TargetFrameworks>
     <RootNamespace>Meziantou.Framework.Geo.Maps</RootNamespace>
-    <Version>1.0.13</Version>
+    <Version>1.0.14</Version>
     <Description>Loads offline map bundles: the borders, states and provinces, cities, rivers, lakes, coastlines, land, ocean, seas and physical regions of a region, stored as folders of FlatGeobuf or GeoJSON layers, or in other formats such as GeoPackage.</Description>
     <PackageTags>geo;gis;map;maps;offline;borders;countries;cities;flatgeobuf;geojson;openstreetmap;natural-earth</PackageTags>
 

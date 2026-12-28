@@ -38,6 +38,9 @@ public sealed class SingleInstance(Guid applicationId) : IDisposable
 
     private static readonly TimeSpan PipeSearchDelay = TimeSpan.FromMilliseconds(10);
 
+    // Enough for the clients of the previous first instance to close their connection
+    private static readonly TimeSpan PipeReleaseTimeout = TimeSpan.FromSeconds(1);
+
     // The message is written even when the connection used all of the timeout, or when the timeout is zero
     private static readonly TimeSpan MinimumWriteTimeout = TimeSpan.FromMilliseconds(100);
 
@@ -177,7 +180,7 @@ public sealed class SingleInstance(Guid applicationId) : IDisposable
         {
             try
             {
-                var server = CreateServer(pipeName);
+                var server = CreateFirstServer(pipeName);
                 _serverPipeName = pipeName;
                 return server;
             }
@@ -191,24 +194,50 @@ public sealed class SingleInstance(Guid applicationId) : IDisposable
         throw new IOException("Cannot listen for the notifications of the other instances: " + (exception?.Message ?? "the path of the socket is too long."), exception);
     }
 
+    private NamedPipeServerStream CreateFirstServer(string pipeName)
+    {
+        var startTimestamp = Stopwatch.GetTimestamp();
+        while (true)
+        {
+            try
+            {
+                return CreateServer(pipeName);
+            }
+            catch (UnauthorizedAccessException) when (OperatingSystem.IsWindows() && Stopwatch.GetElapsedTime(startTimestamp) < PipeReleaseTimeout)
+            {
+                // Windows keeps the pipe of the previous first instance until its last client closes the connection
+                Thread.Sleep(PipeSearchDelay);
+            }
+        }
+    }
+
     /// <summary>Creates a server that clients can connect to. The caller must hold <see cref="_lock"/>.</summary>
     private NamedPipeServerStream CreateServer(string pipeName)
     {
         // Message mode is a Windows concept. Byte mode is enough on both: a client opens a connection, writes exactly
         // one message, and closes it, so the end of the message is the end of the stream.
         var transmissionMode = PipeTransmissionMode.Byte;
+
+        // On Windows, waiting on a pipe that is not asynchronous blocks a thread, and closing the pipe does not stop the wait
+        var options = PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly;
         if (OperatingSystem.IsWindows())
         {
             transmissionMode = PipeTransmissionMode.Message;
+
+            // All the servers of a pipe have the access rights of the first one. Without this option, the server would join a
+            // pipe that another program created with the same name, and ignore CurrentUserOnly.
+            if (_servers.Count is 0)
+            {
+                options |= PipeOptions.FirstPipeInstance;
+            }
         }
 
-        // On Windows, waiting on a pipe that is not asynchronous blocks a thread, and closing the pipe does not stop the wait
         var server = new NamedPipeServerStream(
                 pipeName,
                 PipeDirection.In,
                 NamedPipeServerStream.MaxAllowedServerInstances,
                 transmissionMode,
-                PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+                options);
         _servers.Add(server);
         return server;
     }

@@ -1,8 +1,8 @@
 namespace Meziantou.Framework.DependencyScanning.Tool;
 
-internal sealed class RegistryHttpClient(HttpClient httpClient, TimeSpan timeout)
+internal sealed class RegistryHttpClient(HttpClient httpClient, TimeSpan timeout, long maxResponseLength)
 {
-    /// <summary>Sends a request and reads its response, with a time limit for both.</summary>
+    /// <summary>Sends a request and reads its response, with a time limit for both and a limit on the length of the response.</summary>
     /// <exception cref="TimeoutException">The response is not complete at the end of the time limit.</exception>
     public async Task<T> SendAsync<T>(HttpRequestMessage request, Func<HttpResponseMessage, CancellationToken, Task<T>> readResponse, CancellationToken cancellationToken)
     {
@@ -15,6 +15,7 @@ internal sealed class RegistryHttpClient(HttpClient httpClient, TimeSpan timeout
         try
         {
             using var response = await httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeoutSource.Token).ConfigureAwait(false);
+            response.Content = new LimitedHttpContent(response.Content, maxResponseLength);
             return await readResponse(response, timeoutSource.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)

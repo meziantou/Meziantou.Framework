@@ -28,7 +28,15 @@ internal static class ZipFiles
     /// <summary>Reads the decompressed content of an entry.</summary>
     /// <exception cref="InvalidDataException">The entry is larger than <paramref name="maxLength"/>, its data is not valid, or it is encrypted (the container of an EPUB book cannot be encrypted).</exception>
     public static byte[] ReadEntry(ZipArchiveEntry entry, int maxLength = MaxEntryLength)
+        => TryReadEntry(entry, maxLength) ?? throw ArchiveFiles.CreateTooLargeException(entry.FullName, maxLength);
+
+    /// <summary>Reads the decompressed content of an entry, or returns null when it is larger than <paramref name="maxLength"/>.</summary>
+    /// <exception cref="InvalidDataException">The data of the entry is not valid, or it is encrypted (the container of an EPUB book cannot be encrypted).</exception>
+    public static byte[]? TryReadEntry(ZipArchiveEntry entry, int maxLength)
     {
+        if (entry.Length > maxLength)
+            return null;
+
         Stream stream;
         try
         {
@@ -41,7 +49,7 @@ internal static class ZipFiles
 
         using (stream)
         {
-            return ArchiveFiles.ReadBounded(stream, entry.FullName, entry.Length, maxLength);
+            return ArchiveFiles.TryReadBounded(stream, entry.Length, maxLength);
         }
     }
 }

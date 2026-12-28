@@ -8,7 +8,7 @@ Each error has a numeric code. Use it to [ignore an error](05-ConfiguringValidat
 | Code | Name | Reported by |
 | --- | --- | --- |
 | 1 | FileNotFound | The validator: the package file does not exist |
-| 2 | InvalidPackage | The validator: the file cannot be read as a NuGet package, its nuspec is missing or not valid, or one of its files is corrupted |
+| 2 | InvalidPackage | The validator: the file cannot be read as a NuGet package, its nuspec is missing or not valid, one of its files is corrupted, or one of its assemblies or symbol files is larger than [the maximum size](05-ConfiguringValidation.md#limit-the-size-of-the-files) |
 | 3 | ValidationFailed | The [command-line tool](07-CommandLineTool.md): the validation of the package failed with an unexpected exception |
 | 11 | AuthorNotSet | AuthorMustBeSet |
 | 12 | DefaultAuthorSet | AuthorMustBeSet |

@@ -185,7 +185,7 @@ logger.LogInformation("User said: {Text}", "hello\n[2020-01-01 00:00:00.000] [CR
 ```
 <!-- endref -->
 
-Set `EscapeControlCharacters` to `true` to write `\n`, `\r`, `\t` and the other control characters as escape sequences, in the messages, the scopes, the exceptions, the categories and the event names, so an entry always spans a single line. The stack traces are then written on a single line, which is harder to read. `JsonFileFormatter` is not affected, as the JSON writer already escapes the control characters.
+Set `EscapeControlCharacters` to `true` to write `\n`, `\r`, `\t` and the other control characters as escape sequences, as well as the Unicode line separators and the characters that change the order of the text, in the messages, the scopes, the exceptions, the categories and the event names, so an entry always spans a single line. The stack traces are then written on a single line, which is harder to read. `JsonFileFormatter` is not affected, as the JSON writer already escapes the control characters.
 
 ## Reliability
 

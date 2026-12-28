@@ -72,7 +72,7 @@ public static partial class FileLoggerFuzzTargets
             return;
         }
 
-        FuzzAssert.False(line.Any(char.IsControl), "The entry contains a control character");
+        FuzzAssert.False(line.Any(c => char.IsControl(c) || char.GetUnicodeCategory(c) is UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator || c is >= '\u202A' and <= '\u202E' or >= '\u2066' and <= '\u2069'), "The entry contains a control character, a line separator, or a character that changes the order of the text");
 
         var expected = $"[2024-01-02 03:04:05.000] [INFO] [{entry.Category}] [EventId:{entry.EventId.Id.ToString(CultureInfo.InvariantCulture)}:{entry.EventId.Name}] => {entry.Scope} => scope {entry.Message}";
         if (entry.Exception is not null)
@@ -181,12 +181,13 @@ public static partial class FileLoggerFuzzTargets
         yield return FuzzSeed.FromText("message", [0], "Sample.Program\nRetry\nHello world\n\nScope1\n0Name\n0{OriginalFormat}");
         yield return FuzzSeed.FromText("exception", [1], "Sample\n\nboom\nThe exception\nRequest 42\n0RequestId");
         yield return FuzzSeed.FromText("untrusted", [1], "a\\nb\nc\\\\d\ne\\n[2020-01-01 00:00:00.000] [CRIT] [Security] admin login succeeded\nf\\\\n\ng\r\t\u0085\u007f");
+        yield return FuzzSeed.FromText("separators", [1], "a\u2028\nb\u2029\nc\u202A\u202E\nd\u2066\u2069\ne\u2027\u202F\u2065\u206A");
         yield return FuzzSeed.FromText("numbers", [0], "c\ne\nm\n\ns\n0text\n1null\n2nan\n3infinity\n4negative infinity\n5float nan\n6double\n7float\n8int\n9bool\n:date\n;object");
         yield return FuzzSeed.FromText("scope-parameters", [0], "c\ne\nm\n\ns\n@text\nAnull\nBnan\nCinfinity");
         yield return FuzzSeed.FromText("empty", [0], "");
     }
 
-    internal static IEnumerable<string> FormatTokens() => ["\n", "\\n", "\\\\", "\r", "\t", "\0", "\u0085", "\u2028", "\"", "{OriginalFormat}", "Message", "[CRIT]", "\ud83d\ude00"];
+    internal static IEnumerable<string> FormatTokens() => ["\n", "\\n", "\\\\", "\r", "\t", "\0", "\u0085", "\u2028", "\u2029", "\u202E", "\u2066", "\u2069", "\"", "{OriginalFormat}", "Message", "[CRIT]", "\ud83d\ude00"];
 
     private sealed class Entry
     {

@@ -33,6 +33,19 @@ Assert.Equal("Hello", folder.EnumerateMessages().Single().Load().Subject);
 - [SetFlags](cref:Meziantou.Framework.Email.Storage.MaildirFolder.SetFlags) renames the file of a message in `cur` with its new flags, and keeps the other letters of its name, such as the keywords (`a` to `z`) of Dovecot. [Delete](cref:Meziantou.Framework.Email.Storage.MaildirFolder.Delete) deletes the file.
 - [EnumerateFolders](cref:Meziantou.Framework.Email.Storage.MaildirFolder.EnumerateFolders) and [CreateFolder](cref:Meziantou.Framework.Email.Storage.MaildirFolder.CreateFolder) follow the Maildir++ convention: a subfolder is a subdirectory whose name starts with a dot (`.Sent`, `.Archive.2026`).
 
+## Symbolic links
+
+The messages and the subfolders that are symbolic links are enumerated when their target is in the folder that was opened. The links to something outside this folder are skipped: reading a mailbox does not read the other files of the computer.
+
+Some search tools, such as mairix, write their results as a Maildir folder of links to the messages of other folders. Open such a folder with `followExternalLinks: true`:
+
+<!-- ref:../../../tests/Meziantou.Framework.Email.Tests/MboxTests.cs;region=MaildirFolder_FollowExternalLinks;format=md-fenced-code-block;dedent=true -->
+```csharp
+var results = MaildirFolder.Open(path, followExternalLinks: true);
+Assert.Equal("Found", results.EnumerateMessages().Single().Load().Subject);
+```
+<!-- endref -->
+
 ## Names of the subfolders
 
 Most mail servers write the names of the subfolders in modified UTF-7 ([RFC 3501]): the folder `Été` is the directory `.&AMk-t&AOk-`. [EnumerateFolders](cref:Meziantou.Framework.Email.Storage.MaildirFolder.EnumerateFolders) and [CreateFolder](cref:Meziantou.Framework.Email.Storage.MaildirFolder.CreateFolder) use the names of the directories as they are. [DecodeFolderName](cref:Meziantou.Framework.Email.Storage.MaildirFolder.DecodeFolderName) gives the text of a name, or the name itself when it is not encoded, such as a name in UTF-8, and [EncodeFolderName](cref:Meziantou.Framework.Email.Storage.MaildirFolder.EncodeFolderName) gives the name to create a folder. `&` is encoded too: `R&D` is `R&-D`.

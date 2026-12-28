@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.IO.Compression;
 using System.Net;
+using System.Reflection.PortableExecutable;
 using System.Security.Cryptography;
 using System.Text;
 using Meziantou.Framework.NuGetPackageValidation.Rules;
@@ -1387,6 +1388,184 @@ public sealed class NuGetPackageValidatorTests
 #pragma warning restore CA5350
         Assert.True(hashes.MatchSha256(SHA256.HashData(compiledBytes)));
         Assert.False(hashes.MatchSha256(SHA256.HashData([.. compiledBytes, 0])));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(32 * 1024)]
+    public async Task SourceFileHashes_LineEndingsAreNormalizedInTheBlocksOfAStream(int bufferSize)
+    {
+        foreach (var content in new[] { "", "a", "\r", "\n", "\r\n", "\r\r\n", "a\r", "a\rb\r\nc\nd\r", "\r\r\r\n\n\n\r\na" })
+        {
+            using var stream = new MemoryStream(Encoding.UTF8.GetBytes(content));
+            var hashes = await SourceFileHashes.ComputeAsync(stream, maxSize: 100, XunitCancellationToken, bufferSize);
+
+            var lf = content.Replace("\r\n", "\n", StringComparison.Ordinal);
+            Assert.True(hashes.MatchSha256(SHA256.HashData(Encoding.UTF8.GetBytes(content))));
+            Assert.True(hashes.MatchSha256(SHA256.HashData(Encoding.UTF8.GetBytes(lf))));
+            Assert.True(hashes.MatchSha256(SHA256.HashData(Encoding.UTF8.GetBytes(lf.Replace("\n", "\r\n", StringComparison.Ordinal)))));
+        }
+    }
+
+    [Theory]
+    [InlineData(100_000, false)]
+    [InlineData(100_001, true)]
+    public async Task MaxFileSize_Assembly(int size, bool expectedError)
+    {
+        var (assembly, _) = new TestAssembly().Build();
+        Array.Resize(ref assembly, size);
+        var package = TestAssembly.CreatePackage("", ("lib/net8.0/a.dll", assembly), ("lib/net8.0/a.xml", []));
+
+        // Each rule reports the same error
+        var options = CreateMaxFileSizeOptions(100_000, httpClient: null, NuGetPackageValidationRules.Symbols, NuGetPackageValidationRules.AssembliesMustBeOptimized);
+        var result = await ValidateContentAsync(package, options);
+        Assert.Equal(expectedError ? ["2: NuGet package 'stream' cannot be read: The file 'lib/net8.0/a.dll' is larger than the maximum size of 100000 bytes"] : [], result.Errors.Select(item => $"{item.ErrorCode}: {item.Message}"));
+
+        package = TestAssembly.CreatePackage("", ("lib/net8.0/a.dll", assembly));
+        result = await ValidateContentAsync(package, CreateMaxFileSizeOptions(100_000, httpClient: null, NuGetPackageValidationRules.XmlDocumentationMustBePresent));
+        Assert.Equal(expectedError ? ErrorCodes.InvalidPackage : ErrorCodes.XmlDocumentationNotFound, Assert.Single(result.Errors).ErrorCode);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task MaxFileSize_FileThatIsNotADotNetAssembly(bool isExecutableFile)
+    {
+        var (content, _) = new TestAssembly().Build();
+        if (isExecutableFile)
+        {
+            // Without the size of the .NET header, the file is a native library
+            var headers = new PEHeaders(new MemoryStream(content));
+            content.AsSpan(headers.PEHeaderStartOffset + (headers.PEHeader!.Magic is PEMagic.PE32Plus ? 224 : 208), 8).Clear();
+        }
+        else
+        {
+            content.AsSpan().Clear();
+        }
+
+        Array.Resize(ref content, 1_000_000);
+        var package = TestAssembly.CreatePackage("", ("lib/net8.0/a.dll", content), ("runtimes/win-x64/native/a.dll", content));
+        var options = CreateMaxFileSizeOptions(100_000, httpClient: null, NuGetPackageValidationRules.Symbols, NuGetPackageValidationRules.AssembliesMustBeOptimized, NuGetPackageValidationRules.XmlDocumentationMustBePresent);
+        AssertNoErrors(await ValidateContentAsync(package, options));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task MaxFileSize_SymbolFile(bool isInSymbolPackage)
+    {
+        var (assembly, pdb) = new TestAssembly { EmbedPdb = false }.Build();
+        Array.Resize(ref pdb, 100_001);
+        var package = isInSymbolPackage ? TestAssembly.CreatePackage("", ("lib/net8.0/a.dll", assembly)) : TestAssembly.CreatePackage("", ("lib/net8.0/a.dll", assembly), ("lib/net8.0/a.pdb", pdb));
+        var symbolPackage = isInSymbolPackage ? TestAssembly.CreatePackage("", ("lib/net8.0/a.pdb", pdb)) : null;
+
+        var result = await ValidateContentAsync(package, CreateMaxFileSizeOptions(100_000, httpClient: null, NuGetPackageValidationRules.Symbols), symbolPackage);
+        var error = Assert.Single(result.Errors);
+        Assert.Equal(ErrorCodes.InvalidPackage, error.ErrorCode);
+        Assert.Contains("The file 'lib/net8.0/a.pdb' is larger than the maximum size of 100000 bytes", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task MaxFileSize_EmbeddedSymbolFile()
+    {
+        var (assembly, _) = new TestAssembly().Build();
+        BinaryPrimitives.WriteInt32LittleEndian(assembly.AsSpan(assembly.AsSpan().LastIndexOf("MPDB"u8) + 4), 100_001);
+        var package = TestAssembly.CreatePackage("", ("lib/net8.0/a.dll", assembly));
+
+        var result = await ValidateContentAsync(package, CreateMaxFileSizeOptions(100_000, httpClient: null, NuGetPackageValidationRules.Symbols));
+        Assert.Contains("The symbol file embedded in 'lib/net8.0/a.dll' is larger than the maximum size of 100000 bytes", Assert.Single(result.Errors).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task MaxFileSize_SymbolServer()
+    {
+        var (assembly, _) = new TestAssembly { EmbedPdb = false }.Build();
+        var package = TestAssembly.CreatePackage("", ("lib/net8.0/a.dll", assembly));
+        var body = new ConcurrentQueue<ZeroStream>();
+        using var httpClient = CreateHttpClient((_, _) => Task.FromResult(CreateZeroResponse(body)));
+
+        var result = await ValidateContentAsync(package, CreateMaxFileSizeOptions(100_000, httpClient, NuGetPackageValidationRules.Symbols));
+        var error = Assert.Single(result.Errors);
+        Assert.Equal(ErrorCodes.SymbolsNotFound, error.ErrorCode);
+        Assert.Contains("The response is larger than the maximum size of 100000 bytes", error.Message, StringComparison.Ordinal);
+        Assert.HasCount(2, body);
+        Assert.All(body, stream => Assert.True(stream.Position < 1_000_000));
+    }
+
+    [Fact]
+    public async Task MaxFileSize_SourceFile()
+    {
+        var (assembly, _) = new TestAssembly { SourceLink = """{ "documents": { "/_/*": "https://h/*" } }""", Documents = [TestAssembly.Document.Create("/_/a.cs", "a")] }.Build();
+        var package = TestAssembly.CreatePackage("", ("lib/net8.0/a.dll", assembly));
+        var body = new ConcurrentQueue<ZeroStream>();
+        using var httpClient = CreateHttpClient((_, _) => Task.FromResult(CreateZeroResponse(body)));
+
+        var result = await ValidateContentAsync(package, CreateMaxFileSizeOptions(100_000, httpClient, NuGetPackageValidationRules.Symbols));
+        var error = Assert.Single(result.Errors);
+        Assert.Equal(ErrorCodes.UrlIsNotAccessible, error.ErrorCode);
+        Assert.Contains("The response is larger than the maximum size of 100000 bytes", error.Message, StringComparison.Ordinal);
+        Assert.True(Assert.Single(body).Position < 1_000_000);
+    }
+
+    [Fact]
+    public void MaxFileSize_InvalidValue()
+    {
+        var options = new NuGetPackageValidationOptions();
+        Assert.Throws<ArgumentOutOfRangeException>(() => options.MaxFileSize = 0);
+        Assert.Throws<ArgumentOutOfRangeException>(() => options.MaxFileSize = -1);
+        Assert.Equal(256 * 1024 * 1024, options.MaxFileSize);
+    }
+
+    private static NuGetPackageValidationOptions CreateMaxFileSizeOptions(int maxFileSize, HttpClient? httpClient, params ReadOnlySpan<NuGetPackageValidationRule> rules)
+    {
+        var options = new NuGetPackageValidationOptions { HttpClient = httpClient, MaxFileSize = maxFileSize };
+        foreach (var rule in rules)
+        {
+            options.Rules.Add(rule);
+        }
+
+        return options;
+    }
+
+    private static async Task<NuGetPackageValidationResult> ValidateContentAsync(byte[] package, NuGetPackageValidationOptions options, byte[]? symbolPackage = null)
+    {
+        using var stream = new MemoryStream(package);
+        using var symbolStream = symbolPackage is null ? null : new MemoryStream(symbolPackage);
+        return await NuGetPackageValidator.ValidateAsync(stream, symbolStream, options, XunitCancellationToken);
+    }
+
+    private static HttpResponseMessage CreateZeroResponse(ConcurrentQueue<ZeroStream> streams)
+    {
+        // 100 GB: the test ends because the response is not read after the limit
+        var stream = new ZeroStream(100_000_000_000);
+        streams.Enqueue(stream);
+        return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(stream) };
+    }
+
+    private sealed class ZeroStream(long length) : Stream
+    {
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get; set; }
+
+        public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
+
+        public override int Read(Span<byte> buffer)
+        {
+            var read = (int)Math.Min(buffer.Length, length - Position);
+            buffer[..read].Clear();
+            Position += read;
+            return read;
+        }
+
+        public override void Flush() => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 
     [Fact]

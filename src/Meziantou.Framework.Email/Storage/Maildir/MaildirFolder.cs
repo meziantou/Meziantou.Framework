@@ -29,9 +29,13 @@ public sealed class MaildirFolder
 {
     private static long s_counter;
 
-    private MaildirFolder(string path)
+    // The directory of the mailbox, whose links are followed inside it only: the folder that was opened or created. Null when all the links are followed.
+    private readonly string? _mailboxPath;
+
+    private MaildirFolder(string path, string? mailboxPath)
     {
         FullPath = path;
+        _mailboxPath = mailboxPath;
     }
 
     /// <summary>Gets the path of the directory of the folder.</summary>
@@ -62,7 +66,15 @@ public sealed class MaildirFolder
     /// <param name="path">The path of the directory.</param>
     /// <returns>The folder.</returns>
     /// <exception cref="DirectoryNotFoundException">The directory does not exist, or has no <c>cur</c> or <c>new</c> subdirectory.</exception>
-    public static MaildirFolder Open(string path)
+    /// <remarks>The messages and the subfolders that are symbolic links to something outside the directory are not enumerated. Use <see cref="Open(string, bool)"/> to enumerate them.</remarks>
+    public static MaildirFolder Open(string path) => Open(path, followExternalLinks: false);
+
+    /// <summary>Opens a folder.</summary>
+    /// <param name="path">The path of the directory.</param>
+    /// <param name="followExternalLinks"><see langword="true"/> to also enumerate the messages and the subfolders that are symbolic links to something outside the directory, such as the results of a search tool that links to the messages of other folders.</param>
+    /// <returns>The folder.</returns>
+    /// <exception cref="DirectoryNotFoundException">The directory does not exist, or has no <c>cur</c> or <c>new</c> subdirectory.</exception>
+    public static MaildirFolder Open(string path, bool followExternalLinks)
     {
         ArgumentNullException.ThrowIfNull(path);
         if (!Directory.Exists(Path.Combine(path, "cur")) || !Directory.Exists(Path.Combine(path, "new")))
@@ -70,7 +82,8 @@ public sealed class MaildirFolder
             throw new DirectoryNotFoundException($"The directory '{path}' is not a Maildir folder: it has no 'cur' and 'new' subdirectories.");
         }
 
-        return new MaildirFolder(Path.GetFullPath(path));
+        path = Path.GetFullPath(path);
+        return new MaildirFolder(path, followExternalLinks ? null : path);
     }
 
     /// <summary>Creates a folder, or opens it when it exists.</summary>
@@ -79,24 +92,30 @@ public sealed class MaildirFolder
     public static MaildirFolder Create(string path)
     {
         ArgumentNullException.ThrowIfNull(path);
+        path = Path.GetFullPath(path);
+        CreateDirectories(path);
+        return new MaildirFolder(path, path);
+    }
+
+    private static void CreateDirectories(string path)
+    {
         foreach (var name in new[] { "tmp", "new", "cur" })
         {
             Directory.CreateDirectory(Path.Combine(path, name));
         }
-
-        return new MaildirFolder(Path.GetFullPath(path));
     }
 
-    /// <summary>Returns the subfolders (Maildir++): the subdirectories whose names start with a dot, such as <c>.Sent</c> or <c>.Archive.2026</c>.</summary>
+    /// <summary>Returns the subfolders (Maildir++): the subdirectories whose names start with a dot, such as <c>.Sent</c> or <c>.Archive.2026</c>. The links to a directory outside the folder that was opened are skipped, unless it was opened with <see cref="Open(string, bool)"/> to follow them.</summary>
     /// <returns>The names of the subfolders, without their first dot, and their folders. The names are the ones of the directories: see <see cref="DecodeFolderName"/>.</returns>
     public IEnumerable<(string Name, MaildirFolder Folder)> EnumerateFolders()
     {
+        var mailbox = GetMailboxTarget();
         foreach (var directory in Directory.EnumerateDirectories(FullPath, ".*").Order(StringComparer.Ordinal))
         {
             var name = Path.GetFileName(directory);
-            if (name.Length > 1 && Directory.Exists(Path.Combine(directory, "cur")))
+            if (name.Length > 1 && Directory.Exists(Path.Combine(directory, "cur")) && (mailbox is null || IsInside(directory, mailbox)))
             {
-                yield return (name[1..], new MaildirFolder(directory));
+                yield return (name[1..], new MaildirFolder(directory, _mailboxPath));
             }
         }
     }
@@ -112,18 +131,28 @@ public sealed class MaildirFolder
             throw new ArgumentException("The name of a subfolder cannot contain '/' or '\\', or start with a dot.", nameof(name));
         }
 
-        return Create(Path.Combine(FullPath, "." + name));
+        var path = Path.Combine(FullPath, "." + name);
+        CreateDirectories(path);
+        return new MaildirFolder(path, _mailboxPath);
     }
 
-    /// <summary>Returns the messages of the <c>new</c> and <c>cur</c> directories. The files whose names start with a dot are skipped.</summary>
+    /// <summary>Returns the messages of the <c>new</c> and <c>cur</c> directories. The files whose names start with a dot are skipped, and so are the links to a file outside the folder that was opened, unless it was opened with <see cref="Open(string, bool)"/> to follow them.</summary>
     /// <returns>The messages.</returns>
     public IEnumerable<MaildirMessage> EnumerateMessages()
     {
-        foreach (var (directory, isNew) in new[] { ("new", true), ("cur", false) })
+        var mailbox = GetMailboxTarget();
+        foreach (var (name, isNew) in new[] { ("new", true), ("cur", false) })
         {
-            foreach (var file in Directory.EnumerateFiles(Path.Combine(FullPath, directory)).Order(StringComparer.Ordinal))
+            var directory = Path.Combine(FullPath, name);
+            if (mailbox is not null && !IsInside(directory, mailbox))
             {
-                if (Path.GetFileName(file) is not ['.', ..])
+                continue;
+            }
+
+            foreach (var file in Directory.EnumerateFiles(directory).Order(StringComparer.Ordinal))
+            {
+                // The directory is inside the mailbox: only a file that is a link can be outside it
+                if (Path.GetFileName(file) is not ['.', ..] && (mailbox is null || !new FileInfo(file).Attributes.HasFlag(FileAttributes.ReparsePoint) || IsInside(file, mailbox)))
                 {
                     yield return new MaildirMessage(this, file, isNew);
                 }
@@ -182,6 +211,84 @@ public sealed class MaildirFolder
     {
         CheckFolder(message);
         File.Delete(message.FullPath);
+    }
+
+    private string? GetMailboxTarget() => _mailboxPath is null ? null : ResolveLinks(_mailboxPath) ?? _mailboxPath;
+
+    /// <summary>Returns whether a path is in a directory once its links are followed.</summary>
+    /// <param name="path">The path.</param>
+    /// <param name="directory">The path of the directory, without links.</param>
+    private static bool IsInside(string path, string directory)
+    {
+        // As the file systems of Windows and macOS usually do, the case is ignored there
+        var comparison = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var target = ResolveLinks(path);
+        return target is not null && target.StartsWith(Path.EndsInDirectorySeparator(directory) ? directory : directory + Path.DirectorySeparatorChar, comparison);
+    }
+
+    /// <summary>Returns a full path with the links of its directories and of its last segment followed, or <see langword="null"/> when they cannot be: a cycle, or a link that cannot be read.</summary>
+    private static string? ResolveLinks(string path)
+    {
+        // The limit of Linux
+        const int MaxLinks = 40;
+
+        var root = Path.GetPathRoot(path)!;
+        var current = root;
+        var segments = new Stack<string>(Split(path[root.Length..]));
+        var linkCount = 0;
+        while (segments.TryPop(out var segment))
+        {
+            if (segment is ".")
+            {
+                continue;
+            }
+
+            if (segment is "..")
+            {
+                current = Path.GetDirectoryName(current) ?? current;
+                continue;
+            }
+
+            var next = Path.Combine(current, segment);
+            string? target;
+            try
+            {
+                FileSystemInfo info = Directory.Exists(next) ? new DirectoryInfo(next) : new FileInfo(next);
+                target = info.LinkTarget;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return null;
+            }
+
+            if (target is null)
+            {
+                current = next;
+                continue;
+            }
+
+            if (++linkCount > MaxLinks)
+            {
+                return null;
+            }
+
+            // The target can have other links, and ".." segments that apply to the target of the links before them
+            if (Path.IsPathRooted(target))
+            {
+                target = OperatingSystem.IsWindows() ? Path.GetFullPath(target, current) : target;
+                current = Path.GetPathRoot(target)!;
+                target = target[current.Length..];
+            }
+
+            foreach (var targetSegment in Split(target))
+            {
+                segments.Push(targetSegment);
+            }
+        }
+
+        return current;
+
+        static IEnumerable<string> Split(string path) => path.Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries).Reverse();
     }
 
     private void CheckFolder(MaildirMessage message)

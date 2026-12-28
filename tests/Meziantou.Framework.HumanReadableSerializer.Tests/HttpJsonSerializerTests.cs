@@ -37,6 +37,23 @@ public sealed class HttpJsonSerializerTests : SerializerTestsBase
     }
 
     [Fact]
+    public void OrderingThePropertiesOfALargeObjectIsLinear()
+    {
+        Assert.True(ThreadCpuStopwatch.IsLinear(Measure, 10_000, TimeSpan.FromMilliseconds(200), out var message), message);
+
+        static TimeSpan Measure(int count)
+        {
+            var json = "{" + string.Join(',', Enumerable.Range(0, count).Select(i => string.Create(CultureInfo.InvariantCulture, $"\"k{i}\":1"))) + "}";
+            var formatter = new JsonFormatter(new JsonFormatterOptions { OrderProperties = true });
+            var writer = new HumanReadableTextWriter(new HumanReadableSerializerOptions());
+            var stopwatch = ThreadCpuStopwatch.StartNew();
+            formatter.Format(writer, json, new HumanReadableSerializerOptions());
+            stopwatch.Stop();
+            return stopwatch.Elapsed;
+        }
+    }
+
+    [Fact]
     public void MaxDepthViolationIsNotSwallowedAsAFormattingFailure()
     {
         var options = new HumanReadableSerializerOptions { MaxDepth = 4 }

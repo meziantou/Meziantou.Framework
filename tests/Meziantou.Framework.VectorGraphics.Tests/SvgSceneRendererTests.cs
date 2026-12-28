@@ -687,6 +687,33 @@ public sealed class SvgSceneRendererTests
     }
 
     [Fact]
+    public void MeasureOfAPathWithManyLargeCurves()
+    {
+        // The large curves need thousands of segments each: the measure of the path does not keep them all
+        const int CurveCount = 1000;
+        var curve = new PathBuilder().MoveTo(0, 0).CubicTo(1e6, 0, 0, 1e6, 1e6, 1e6).Build();
+        var builder = new PathBuilder().MoveTo(0, 0);
+        for (var i = 0; i < CurveCount / 2; i++)
+        {
+            builder.CubicTo(1e6, 0, 0, 1e6, 1e6, 1e6).CubicTo(0, 1e6, 1e6, 0, 0, 0);
+        }
+
+        var path = builder.Build();
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        var length = path.GetLength();
+        allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+
+        Assert.True(allocated < 100_000_000, $"{allocated} bytes are allocated");
+        var expected = curve.GetLength() * CurveCount;
+        Assert.Equal(expected, length, expected * 1e-4);
+
+        // The end of the first curve
+        var point = path.GetPointAtLength(length / CurveCount);
+        Assert.Equal(1e6, point.X, 1);
+        Assert.Equal(1e6, point.Y, 1);
+    }
+
+    [Fact]
     public void ReversedPaths()
     {
         // The segments are followed back: the control points of a curve are swapped, an arc turns the other way

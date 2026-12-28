@@ -43,7 +43,7 @@ internal sealed class DockerPackageUpdater(UpdaterContext context) : PackageUpda
             var result = await GetTagsPageAsync(nextUri, accessToken, cancellationToken).ConfigureAwait(false);
             if (result.Challenge is not null)
             {
-                accessToken = await GetRegistryTokenAsync(result.Challenge, repository, cancellationToken).ConfigureAwait(false);
+                accessToken = await GetRegistryTokenAsync(nextUri, result.Challenge, repository, cancellationToken).ConfigureAwait(false);
                 if (string.IsNullOrEmpty(accessToken))
                     throw new HttpRequestException($"The registry '{registry}' does not give an anonymous access to '{repository}'", inner: null, HttpStatusCode.Unauthorized);
 
@@ -139,7 +139,7 @@ internal sealed class DockerPackageUpdater(UpdaterContext context) : PackageUpda
         return tags;
     }
 
-    private async Task<string?> GetRegistryTokenAsync(IReadOnlyList<AuthenticationHeaderValue> challenges, string repository, CancellationToken cancellationToken)
+    private async Task<string?> GetRegistryTokenAsync(Uri registryUri, IReadOnlyList<AuthenticationHeaderValue> challenges, string repository, CancellationToken cancellationToken)
     {
         var challenge = challenges.FirstOrDefault(static item => item.Scheme.Equals("Bearer", StringComparison.OrdinalIgnoreCase));
         if (challenge is null)
@@ -156,6 +156,8 @@ internal sealed class DockerPackageUpdater(UpdaterContext context) : PackageUpda
         }
 
         var tokenUri = BuildTokenUri(realm, service, scope);
+        await RegistryTokenService.ValidateAsync(registryUri, tokenUri, Context.Services.ResolveHost, cancellationToken).ConfigureAwait(false);
+
         using var request = new HttpRequestMessage(HttpMethod.Get, tokenUri);
         var tokenResult = await Context.HttpClient.SendAsync(request, static (response, cancellationToken) =>
         {

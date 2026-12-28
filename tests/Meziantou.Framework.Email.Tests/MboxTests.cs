@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
+using Meziantou.Xunit;
 
 namespace Meziantou.Framework.Email.Tests;
 
@@ -401,6 +402,76 @@ public sealed class MboxTests
 
             Assert.Equal(subjects, folder.EnumerateMessages().Select(message => message.Load().Subject));
             Assert.All(folder.EnumerateMessages(), message => Assert.Matches(@"^\d+\.M\d{6}P", message.Key));
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    [RunIf(TestOperatingSystems.Linux | TestOperatingSystems.MacOS)]
+    public void Maildir_LinksOutsideTheFolder()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var outside = MaildirFolder.Create(Path.Combine(directory.FullName, "mail-other"));
+            outside.AddMessage("Subject: Outside\n\nBody\n"u8, MaildirFlags.Seen);
+            var outsideMessage = outside.EnumerateMessages().Single().FullPath;
+
+            // The mailbox itself can be a link
+            var path = Path.Combine(directory.FullName, "link");
+            var mailbox = MaildirFolder.Create(Path.Combine(directory.FullName, "mail"));
+            Directory.CreateSymbolicLink(path, mailbox.FullPath);
+
+            var inside = mailbox.CreateFolder("Archive").AddMessage("Subject: Inside\n\nBody\n"u8, MaildirFlags.Seen);
+            File.CreateSymbolicLink(Path.Combine(mailbox.FullPath, "cur", "1:2,S"), outsideMessage);
+            File.CreateSymbolicLink(Path.Combine(mailbox.FullPath, "cur", "2:2,S"), "../../mail-other/cur/" + Path.GetFileName(outsideMessage));
+            File.CreateSymbolicLink(Path.Combine(mailbox.FullPath, "cur", "3:2,S"), "../.Archive/cur/" + inside.Key + ":2,S");
+            File.CreateSymbolicLink(Path.Combine(mailbox.FullPath, "cur", "4:2,S"), "1:2,S");
+            File.CreateSymbolicLink(Path.Combine(mailbox.FullPath, "cur", "5:2,S"), "5:2,S");
+            File.CreateSymbolicLink(Path.Combine(mailbox.FullPath, ".Archive", "cur", "6:2,S"), "../../cur/3:2,S");
+            Directory.CreateSymbolicLink(Path.Combine(mailbox.FullPath, ".External"), outside.FullPath);
+            Directory.CreateSymbolicLink(Path.Combine(mailbox.FullPath, ".Internal"), ".Archive");
+            Directory.CreateDirectory(Path.Combine(mailbox.FullPath, ".Mixed", "new"));
+            Directory.CreateSymbolicLink(Path.Combine(mailbox.FullPath, ".Mixed", "cur"), Path.Combine(outside.FullPath, "cur"));
+
+            var folder = MaildirFolder.Open(path);
+            Assert.Equal(["3"], folder.EnumerateMessages().Select(message => message.Key));
+            Assert.Equal("Inside", folder.EnumerateMessages().Single().Load().Subject);
+            var folders = folder.EnumerateFolders().ToList();
+            Assert.Equal(["Archive", "Internal", "Mixed"], folders.Select(subfolder => subfolder.Name));
+            Assert.Equal([2, 2, 0], folders.Select(subfolder => subfolder.Folder.EnumerateMessages().Count()));
+
+            var all = MaildirFolder.Open(path, followExternalLinks: true);
+            Assert.Equal(["1", "2", "3", "4", "5"], all.EnumerateMessages().Select(message => message.Key));
+            Assert.Equal(["Archive", "External", "Internal", "Mixed"], all.EnumerateFolders().Select(subfolder => subfolder.Name));
+            Assert.Equal([2, 1, 2, 1], all.EnumerateFolders().Select(subfolder => subfolder.Folder.EnumerateMessages().Count()));
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    [RunIf(TestOperatingSystems.Linux | TestOperatingSystems.MacOS)]
+    public void Maildir_FollowExternalLinks_Snippet()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var message = MaildirFolder.Create(Path.Combine(directory.FullName, "mail")).AddMessage("Subject: Found\n\nBody\n"u8, MaildirFlags.Seen);
+            var path = MaildirFolder.Create(Path.Combine(directory.FullName, "results")).FullPath;
+            File.CreateSymbolicLink(Path.Combine(path, "cur", "1:2,S"), message.FullPath);
+
+            #region MaildirFolder_FollowExternalLinks
+            var results = MaildirFolder.Open(path, followExternalLinks: true);
+            Assert.Equal("Found", results.EnumerateMessages().Single().Load().Subject);
+            #endregion
+
+            Assert.Empty(MaildirFolder.Open(path).EnumerateMessages());
         }
         finally
         {

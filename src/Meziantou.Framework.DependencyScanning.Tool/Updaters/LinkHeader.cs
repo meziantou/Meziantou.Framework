@@ -4,6 +4,7 @@ namespace Meziantou.Framework.DependencyScanning.Tool;
 /// GitHub API and Docker registries use to paginate their tag listings.</summary>
 internal static class LinkHeader
 {
+    /// <exception cref="HttpRequestException">The next page is on another server.</exception>
     public static Uri? TryGetNextPageUri(HttpResponseMessage response, Uri requestUri)
     {
         if (!response.Headers.TryGetValues("Link", out var headerValues))
@@ -27,10 +28,18 @@ internal static class LinkHeader
                     continue;
 
                 if (Uri.TryCreate(requestUri, link[1..urlEnd], out var nextUri))
+                {
+                    // The request can be redirected to the server that knows the pages
+                    if (!IsSameServer(nextUri, requestUri) && !IsSameServer(nextUri, response.RequestMessage?.RequestUri))
+                        throw new HttpRequestException($"The next page of '{requestUri}' is on another server: '{nextUri.GetLeftPart(UriPartial.Path)}'");
+
                     return nextUri;
+                }
             }
         }
 
         return null;
     }
+
+    private static bool IsSameServer(Uri uri, Uri? other) => other is not null && Uri.Compare(uri, other, UriComponents.SchemeAndServer, UriFormat.UriEscaped, StringComparison.OrdinalIgnoreCase) is 0;
 }

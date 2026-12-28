@@ -100,6 +100,7 @@ internal sealed class EpubInputDocument : InputDocument
                 continue;
             }
 
+            loader.StartDocument();
             foreach (var page in LayoutRenderer.Render(loader, EpubDocumentLoader.GetUrl(item.Path), _settings.LayoutPageSize ?? PdfSize.A5, _settings, _renderToPdf, pageNumber, links, cancellationToken))
             {
                 pageNumber = page.PageNumber;

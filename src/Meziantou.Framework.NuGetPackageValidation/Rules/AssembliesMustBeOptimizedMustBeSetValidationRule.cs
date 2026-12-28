@@ -18,7 +18,7 @@ internal sealed class AssembliesMustBeOptimizedMustBeSetValidationRule : NuGetPa
             if (string.Equals(extension, ".dll", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(extension, ".exe", StringComparison.OrdinalIgnoreCase))
             {
-                using var stream = await ReadPackageFileAsync(context.Package, file, context.CancellationToken).ConfigureAwait(false);
+                using var stream = await ReadAssemblyAsync(context, file).ConfigureAwait(false);
                 ValidateAssembly(context, stream, file);
             }
         }

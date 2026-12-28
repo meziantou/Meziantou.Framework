@@ -2483,8 +2483,8 @@ public sealed class FileLoggerProviderTests
     [InlineData("exception")]
     public async Task EscapeControlCharactersEscapesEverySegment(string segment)
     {
-        const string Text = "a\\b\r\n\t\0\u001F\u007F\u0085\u009Fé";
-        const string EscapedText = @"a\\b\r\n\t\u0000\u001f\u007f\u0085\u009fé";
+        const string Text = "a\\b\r\n\t\0\u001F\u007F\u0085\u009F\u2027\u2028\u2029\u202A\u202E\u202F\u2065\u2066\u2069\u206Aé\u200F";
+        const string EscapedText = @"a\\b\r\n\t\u0000\u001f\u007f\u0085\u009f" + "\u2027" + @"\u2028\u2029\u202a\u202e" + "\u202F\u2065" + @"\u2066\u2069" + "\u206Aé\u200F";
         using var tempDirectory = TemporaryDirectory.Create();
         await using var provider = new FileLoggerProvider(new FileLoggerOptions
         {

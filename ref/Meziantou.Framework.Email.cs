@@ -1364,6 +1364,7 @@ namespace Meziantou.Framework.Email.Storage
         public System.Collections.Generic.IEnumerable<(string Name, Meziantou.Framework.Email.Storage.MaildirFolder Folder)> EnumerateFolders() => throw null;
         public System.Collections.Generic.IEnumerable<Meziantou.Framework.Email.Storage.MaildirMessage> EnumerateMessages() => throw null;
         public static Meziantou.Framework.Email.Storage.MaildirFolder Open(string path) => throw null;
+        public static Meziantou.Framework.Email.Storage.MaildirFolder Open(string path, bool followExternalLinks) => throw null;
         public Meziantou.Framework.Email.Storage.MaildirMessage SetFlags(Meziantou.Framework.Email.Storage.MaildirMessage message, Meziantou.Framework.Email.Storage.MaildirFlags flags) => throw null;
     }
 

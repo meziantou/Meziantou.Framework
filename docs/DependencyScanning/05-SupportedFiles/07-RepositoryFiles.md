@@ -9,8 +9,9 @@ description: The Git submodules, Renovate presets and agent plugins declared in 
 
 - The name is the `url` as written in `.gitmodules`, and the version is the commit recorded in the Git index.
 - When the index cannot be read, for example in a source archive or a clone made with `--no-checkout`, the submodule is reported with a `null` version.
+- On Windows, when the `.git` file of a worktree or of a submodule names a folder on a network share, the index is only read when the repository is on the same share. Otherwise, the version is `null`: scanning a folder does not connect to another server.
 - The submodule `name`, `path` and `branch` are in [Dependency.Metadata](cref:Meziantou.Framework.DependencyScanning.Dependency.Metadata), as well as the `url`, which is resolved against `remote.origin.url` when it is relative (`../other.git`), and is `null` when a relative URL cannot be resolved.
-- Updating the version checks out the commit in the submodule, whatever the `submodule.<name>.update` setting is, and adds it to the index of the repository. The update throws a [DependencyScannerException](cref:Meziantou.Framework.DependencyScanning.DependencyScannerException) when the folder of the submodule is not its own repository, for instance because the submodule could not be cloned.
+- Updating the version checks out the commit in the submodule, whatever the `submodule.<name>.update` setting is, and adds it to the index of the repository. The new version cannot start with `-`, which git would read as an option. The update throws a [DependencyScannerException](cref:Meziantou.Framework.DependencyScanning.DependencyScannerException) when the folder of the submodule is not its own repository, for instance because the submodule could not be cloned.
 
 ## Renovate configuration
 

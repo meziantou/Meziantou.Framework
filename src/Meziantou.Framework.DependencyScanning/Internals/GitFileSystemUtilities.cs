@@ -52,7 +52,8 @@ internal static class GitFileSystemUtilities
         return TryResolvePath(gitDirectory, relativeCommonDirectory, out var commonDirectory) ? commonDirectory : null;
     }
 
-    /// <summary>Resolves a path read from a git file (gitdir, commondir) relative to <paramref name="baseDirectory"/>.</summary>
+    /// <summary>Resolves a path read from a git file (gitdir, commondir) relative to <paramref name="baseDirectory"/>. On Windows, a path on a network share is only valid when
+    /// <paramref name="baseDirectory"/> is on the same share: scanning a folder must not connect to another server.</summary>
     public static bool TryResolvePath(string baseDirectory, string path, out string fullPath)
     {
         fullPath = "";
@@ -61,7 +62,11 @@ internal static class GitFileSystemUtilities
 
         try
         {
-            fullPath = Path.IsPathRooted(path) ? Path.GetFullPath(path) : Path.GetFullPath(Path.Combine(baseDirectory, path));
+            var resolvedPath = Path.IsPathRooted(path) ? Path.GetFullPath(path) : Path.GetFullPath(Path.Combine(baseDirectory, path));
+            if (OperatingSystem.IsWindows() && IsNetworkOrDevicePath(resolvedPath) && !string.Equals(Path.GetPathRoot(resolvedPath), Path.GetPathRoot(Path.GetFullPath(baseDirectory)), StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            fullPath = resolvedPath;
             return true;
         }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException or System.Security.SecurityException)
@@ -69,6 +74,9 @@ internal static class GitFileSystemUtilities
             return false;
         }
     }
+
+    // A device path can also be on a network share: \\?\UNC\server\share
+    private static bool IsNetworkOrDevicePath(string path) => path.StartsWith(@"\\", StringComparison.Ordinal) || path.StartsWith(@"\??\", StringComparison.Ordinal);
 
     private static bool IsValidPath(string path) => path.Length > 0 && !path.Contains('\0', StringComparison.Ordinal);
 

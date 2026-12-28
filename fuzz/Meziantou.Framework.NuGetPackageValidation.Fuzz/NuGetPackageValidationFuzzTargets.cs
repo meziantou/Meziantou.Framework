@@ -151,7 +151,15 @@ public static class NuGetPackageValidationFuzzTargets
     [FuzzDictionary(nameof(LineEndingTokens))]
     internal static void SourceFile(ReadOnlySpan<byte> content)
     {
-        var hashes = new SourceFileHashes(content);
+        CheckHashes(new SourceFileHashes(content), content);
+
+        // A download gives the content in blocks, which can split a line ending
+        using var stream = new MemoryStream(content.ToArray());
+        CheckHashes(SourceFileHashes.ComputeAsync(stream, maxSize: content.Length + 1, CancellationToken.None, bufferSize: 1 + (content.Length % 7)).GetAwaiter().GetResult(), content);
+    }
+
+    private static void CheckHashes(SourceFileHashes hashes, ReadOnlySpan<byte> content)
+    {
         var text = Encoding.Latin1.GetString(content);
         var lf = text.Replace("\r\n", "\n", StringComparison.Ordinal);
         var crlf = lf.Replace("\n", "\r\n", StringComparison.Ordinal);

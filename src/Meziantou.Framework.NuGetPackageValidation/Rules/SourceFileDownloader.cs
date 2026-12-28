@@ -69,8 +69,12 @@ internal sealed class SourceFileDownloader(NuGetPackageValidationContext context
                 return (new SourceFile(Hashes: null, string.Create(CultureInfo.InvariantCulture, $" (HTTP status code = {(int)response.StatusCode})")), isTransientError);
             }
 
-            var content = await response.Content.ReadAsByteArrayAsync(context.CancellationToken).ConfigureAwait(false);
-            return (new SourceFile(new SourceFileHashes(content), Error: null), IsTransientError: false);
+            var content = await response.Content.ReadAsStreamAsync(context.CancellationToken).ConfigureAwait(false);
+            await using (content.ConfigureAwait(false))
+            {
+                var hashes = await SourceFileHashes.ComputeAsync(content, context.MaxFileSize, context.CancellationToken).ConfigureAwait(false);
+                return (new SourceFile(hashes, Error: null), IsTransientError: false);
+            }
         }
         catch (OperationCanceledException) when (context.CancellationToken.IsCancellationRequested)
         {

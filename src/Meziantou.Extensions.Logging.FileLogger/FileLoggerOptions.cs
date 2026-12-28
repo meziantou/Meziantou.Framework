@@ -133,7 +133,8 @@ public sealed class FileLoggerOptions
     /// <remarks>
     /// A message containing a line break is written as-is by default, so a value coming from an untrusted source can forge additional log entries.
     /// Set this option to <see langword="true" /> when the messages can contain untrusted data. The stack traces are then written on a single line, which is harder to read.
-    /// This option is only used by <see cref="SimpleFileFormatter" />, as <see cref="JsonFileFormatter" /> already escapes the control characters.
+    /// The Unicode line and paragraph separators (U+2028 and U+2029), and the characters that change the order of the text (U+202A to U+202E and U+2066 to U+2069), are escaped too.
+    /// This option is only used by <see cref="SimpleFileFormatter" />, as <see cref="JsonFileFormatter" /> already escapes these characters.
     /// </remarks>
     public bool EscapeControlCharacters { get; set; }
 

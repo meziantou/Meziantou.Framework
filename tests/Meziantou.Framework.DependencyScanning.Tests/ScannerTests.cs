@@ -1,4 +1,5 @@
 #pragma warning disable MA0243 // Tab characters in raw string literals are part of the test input
+using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.Text.RegularExpressions;
 using Meziantou.Framework.DependencyScanning.Scanners;
@@ -5664,6 +5665,10 @@ __metadata:
         var expectedCommit = await RunGitAsync(remote.FullPath, "rev-parse", "v1.0");
         var dependency = Assert.Single(await GetDependencies<GitSubmoduleDependencyScanner>());
 
+        // The value is not an option of git. Nothing changes: the submodule is still not checked out.
+        await Assert.ThrowsAsync<ArgumentException>(() => dependency.UpdateVersionAsync("-f", XunitCancellationToken));
+        Assert.False(File.Exists(Path.Combine(root, "lib", "f.txt")));
+
         await dependency.UpdateVersionAsync("v1.0", XunitCancellationToken);
 
         Assert.Equal(head, await RunGitAsync(root, "rev-parse", "HEAD"));
@@ -5927,6 +5932,26 @@ __metadata:
             Assert.Equal(sha, dependency.Version);
         }
 
+        // On Windows, the git directory cannot be on a network share when the repository is not on the same one
+        if (OperatingSystem.IsWindows())
+        {
+            foreach (var gitDirectory in new[] { "//server/share/repo", @"\\server\share\repo", @"\\?\UNC\server\share\repo", @"\??\UNC\server\share\repo", @"\\.\UNC\server\share\repo" })
+            {
+                fileSystem.OpenedPaths.Clear();
+                fileSystem.AddFile(Path.Combine(root, "worktree", ".git"), "gitdir: " + gitDirectory + "\n");
+                Assert.Null(Assert.Single(await DependencyScanner.ScanFileAsync(root, Path.Combine(root, "worktree", ".gitmodules"), options, XunitCancellationToken)).Version);
+                Assert.DoesNotContain(fileSystem.OpenedPaths, path => path.Contains("server", StringComparison.Ordinal));
+            }
+
+            const string Share = @"\\server\share";
+            fileSystem.AddFile(Path.Combine(Share, "worktree", ".gitmodules"), GitModules);
+            fileSystem.AddFile(Path.Combine(Share, "worktree", ".git"), "gitdir: //server/share/repo/.git/worktrees/wt\n");
+            fileSystem.AddFile(Path.Combine(Share, "repo", ".git", "config"), "[core]\n\trepositoryformatversion = 0\n");
+            fileSystem.AddFile(Path.Combine(Share, "repo", ".git", "worktrees", "wt", "index"), indexContent);
+            fileSystem.AddFile(Path.Combine(Share, "repo", ".git", "worktrees", "wt", "commondir"), "../..\n");
+            Assert.Equal(sha, Assert.Single(await DependencyScanner.ScanFileAsync(Share, Path.Combine(Share, "worktree", ".gitmodules"), options, XunitCancellationToken)).Version);
+        }
+
         // An unknown object format cannot be read
         fileSystem.AddFile(Path.Combine(root, "repo", ".git", "config"), "[extensions]\n\tobjectFormat = sha512\n");
         var unknownFormatDependency = Assert.Single(await DependencyScanner.ScanFileAsync(root, Path.Combine(root, "repo", ".gitmodules"), options, XunitCancellationToken));
@@ -6056,7 +6081,14 @@ __metadata:
 
         public void AddFile(string path, string content) => _files[path] = Encoding.UTF8.GetBytes(content);
 
-        public Stream OpenRead(string path) => _files.TryGetValue(path, out var content) ? new MemoryStream(content, writable: false) : throw new FileNotFoundException("File not found", path);
+        /// <summary>The paths that were opened, whether the files exist or not.</summary>
+        public ConcurrentQueue<string> OpenedPaths { get; } = new();
+
+        public Stream OpenRead(string path)
+        {
+            OpenedPaths.Enqueue(path);
+            return _files.TryGetValue(path, out var content) ? new MemoryStream(content, writable: false) : throw new FileNotFoundException("File not found", path);
+        }
 
         public Stream OpenReadWrite(string path) => throw new NotSupportedException();
 

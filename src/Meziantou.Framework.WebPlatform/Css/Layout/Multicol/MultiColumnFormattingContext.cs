@@ -33,9 +33,11 @@ internal sealed class MultiColumnFlow
     public HashSet<ContainerBox> SpannerBoxes { get; } = [];
 
     /// <summary>The margin boxes of the column spanners laid out in the strip, in the order of their layout: their extent in the block formatting context of the strip.</summary>
-    private readonly List<(ContainerBox Box, double Start, double End, int Sequence)> _spannerRanges = [];
+    private readonly List<(ContainerBox Box, double Start, double End)> _spannerRanges = [];
+
+    /// <summary>The index in <see cref="_spannerRanges"/> of the range of the last layout of each column spanner.</summary>
+    private readonly Dictionary<ContainerBox, int> _spannerSequences = [];
     private Dictionary<ContainerBox, double>? _spannerOverflows;
-    private int _sequence;
 
     /// <summary>The block-end edge of the contents of the boxes of the strip that are shorter than their contents, in the block formatting context of the strip (the last layout of a box wins).</summary>
     private Dictionary<ContainerBox, double>? _overflowEnds;
@@ -72,20 +74,14 @@ internal sealed class MultiColumnFlow
     }
 
     /// <summary>The number of column spanners laid out so far (see <see cref="ExtendBlockSize"/>).</summary>
-    public int SpannerSequence => _sequence;
+    public int SpannerSequence => _spannerRanges.Count;
 
     /// <summary>Records the extent of the margin box of a column spanner in the block formatting context of the strip (the last layout of the spanner wins).</summary>
     public void AddSpannerRange(ContainerBox box, double start, double end)
     {
-        for (var i = _spannerRanges.Count - 1; i >= 0; i--)
-        {
-            if (_spannerRanges[i].Box == box)
-            {
-                _spannerRanges.RemoveAt(i);
-            }
-        }
-
-        _spannerRanges.Add((box, start, end, _sequence++));
+        // (the range of the previous layout of the spanner is no longer the one of its box in the dictionary)
+        _spannerSequences[box] = SpannerSequence;
+        _spannerRanges.Add((box, start, end));
     }
 
     /// <summary>
@@ -103,14 +99,15 @@ internal sealed class MultiColumnFlow
     public double ExtendBlockSize(ContainerBox box, int sequence, double contentStart, double contentBlockSize, double blockEndEdges)
     {
         _spannerOverflows?.Remove(box);
-        if (sequence == _sequence)
+        if (sequence == SpannerSequence)
             return contentBlockSize;
 
         var end = contentStart + contentBlockSize;
         var overflow = 0d;
-        foreach (var range in _spannerRanges)
+        for (var i = sequence; i < _spannerRanges.Count; i++)
         {
-            if (range.Sequence < sequence)
+            var range = _spannerRanges[i];
+            if (_spannerSequences[range.Box] != i)
                 continue;
 
             if (range.Start < end - 0.01)
@@ -737,7 +734,9 @@ internal sealed class MultiColumnFormattingContext : FormattingContext
                     // https://drafts.csswg.org/css-multicol-1/#cf: "balance: Balance content equally between columns, as far as possible";
                     // "auto: Fills columns sequentially"; the columns before a spanner are always balanced
                     var includesEnd = isLastSet && isLastRow;
+                    var readCount = flow.CandidateReadCount;
                     var columnHeight = balances || !isLastRow ? ColumnBreaker.Balance(flow, segmentStart, segmentEnd, columnCount, remaining, breaks, segmentExtentEnd, includesEnd, includesEnd ? outOfFlowFragmentainers : null) : remaining;
+                    context.Engine.ColumnCandidateReadCount += flow.CandidateReadCount - readCount;
                     if (discards && discard is null && (balances || !isLastRow) && double.IsFinite(columnHeight))
                     {
                         // The content after the region break is discarded: the columns are balanced without it

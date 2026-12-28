@@ -37,6 +37,13 @@ internal static class RunningScript
         }
     }
 
+    /// <summary>Throws when the running script must stop, or when the operation of the host is canceled (see <see cref="InterruptCheck"/>).</summary>
+    public static void CheckInterrupt()
+    {
+        HostCancellationToken.ThrowIfCancellationRequested();
+        Engine?.CheckInterrupt();
+    }
+
     /// <summary>The cancellation token of the operation of the host that runs on the current thread (see <see cref="EnterHostOperation"/>).</summary>
     [field: ThreadStatic]
     internal static CancellationToken HostCancellationToken { get; set; }

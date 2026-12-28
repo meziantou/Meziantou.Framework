@@ -586,6 +586,10 @@ internal sealed class FragmentSlicer
         // (an absolutely positioned descendant placed before the box may be in a fragmentainer before the first one of the box)
         var firstIndex = first;
 
+        // Whether a child in a single fragmentainer has a new fragment (e.g. the columns that a nested multi-column container has in the
+        // fragmentainer are not the ones it has in the strip): the box has a new fragment too
+        var hasNewChild = false;
+
         // The fragmentainer where the in-flow sibling before a child ends: the child is not before it (a negative margin places
         // the child before the end of its sibling, at a negative offset in the fragmentainer when the sibling is broken)
         var siblingEnd = first;
@@ -750,6 +754,7 @@ internal sealed class FragmentSlicer
                 var (childFragment, childOffset) = slices.Fragments[index - slices.First];
                 var floatShift = isFloat && index > slices.First ? GetResumedFloatShift(_resumedFloats, index, (BoxFragment)child, childInline, writingDirection, inlineSize, parentEdges, lineLeft) : 0;
                 list.Add((childFragment, childInline + slices.GetInlineShift(index) + floatShift, childOffset, isInFlow));
+                hasNewChild |= !ReferenceEquals(childFragment, child);
             }
 
             firstIndex = Math.Min(firstIndex, slices.First);
@@ -776,7 +781,7 @@ internal sealed class FragmentSlicer
         var headerSize = 0;
         var footerSize = 0;
         var result = new (Fragment Fragment, double BlockOffset)[lastIndex - firstIndex + 1];
-        if (result.Length == 1 && !isTruncated && (spannerBoxes is null || !FragmentationFlow.ContainsSpanner(box, spannerBoxes)))
+        if (result.Length == 1 && !isTruncated && !hasNewChild && (spannerBoxes is null || !FragmentationFlow.ContainsSpanner(box, spannerBoxes)))
             return new Slices(first, [(fragment, topOffset)]);
 
         for (var index = firstIndex; index <= lastIndex; index++)

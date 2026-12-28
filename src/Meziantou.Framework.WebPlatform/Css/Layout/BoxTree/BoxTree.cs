@@ -40,12 +40,13 @@ internal sealed class BoxTree
 
     /// <summary>
     /// Builds again the children of the principal box of a size container whose descendants were styled again with its size
-    /// (see <see cref="BoxTreeBuilder.RebuildContents"/>).
+    /// (see <see cref="BoxTreeBuilder.RebuildContents"/>). Returns false when boxes out of the container were built again too: the ones
+    /// of the elements of the top layer.
     /// </summary>
-    public void RebuildContents(ContainerBox box)
+    public bool RebuildContents(ContainerBox box)
     {
         ContentsVersion++;
-        BoxTreeBuilder.RebuildContents(this, box);
+        return BoxTreeBuilder.RebuildContents(this, box);
     }
 
     /// <summary>Builds again the boxes of the cues rendered over a video element, the children of its replaced box (see <see cref="BoxTreeBuilder.RebuildCueBoxes"/>).</summary>
@@ -87,9 +88,15 @@ internal sealed class BoxTree
     /// <summary>
     /// Whether the tree can be patched (see <see cref="BoxTreeBuilder.TryPatch"/>): it has no box whose generation depends on
     /// boxes that a patch may not build again (the run-in boxes, the ::first-letter boxes, the scroll navigation
-    /// controls, the boxes of the top layer, the counter operations of the pseudo-elements without box).
+    /// controls, the boxes of the pickers, the counter operations of the pseudo-elements without box).
     /// </summary>
     internal bool IsPatchable { get; set; } = true;
+
+    /// <summary>
+    /// The elements of the top layer when the tree was built, in order: their boxes are children of the viewport, so a patch does not
+    /// build them, nor the boxes of an element that contains one of them (see <see cref="BoxTreeBuilder.TryPatch"/>).
+    /// </summary>
+    internal Element[] TopLayer { get; init; } = [];
 
     /// <summary>
     /// The elements whose pseudo-elements use quotes (<c>open-quote</c>, <c>close-quote</c>...), or null: the text of the quotes

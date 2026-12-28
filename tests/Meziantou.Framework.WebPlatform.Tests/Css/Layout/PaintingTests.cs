@@ -2117,4 +2117,14 @@ public sealed class PaintingTests : IDisposable
             throw new InvalidOperationException("The box is not painted");
         }
     }
+
+    [Fact]
+    public void TextDecorations_OfALineOfManyElements_ReadTheirNeighborsOnly()
+    {
+        const int Count = 1000;
+        var document = Parse("<div style='white-space: nowrap'>" + string.Concat(Enumerable.Repeat("<u>a</u>", Count)) + "</div>");
+        var engine = document.GetLayoutEngine();
+        Assert.NotNull(engine.GetDisplayList(wholeDocument: true));
+        Assert.InRange(engine.DecorationSiblingReadCount, Count, 20 * Count);
+    }
 }

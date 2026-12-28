@@ -17,9 +17,19 @@ internal sealed partial class StyleEngine
     /// <summary>
     /// Whether the invalidations by element are verified (the <c>WEBPLATFORM_VERIFY_STYLE_INVALIDATION</c> environment variable is
     /// <c>1</c>): after each update, the cascade of each kept style is computed again and compared with the cascade of the style,
-    /// and an <see cref="InvalidOperationException"/> is thrown when they differ (a missing invalidation). For the tests.
+    /// and an <see cref="InvalidOperationException"/> is thrown when they differ (a missing invalidation). For the tests:
+    /// a test that sets it only changes the updates of its thread.
     /// </summary>
-    internal static bool VerifyInvalidations { get; set; } = System.Environment.GetEnvironmentVariable("WEBPLATFORM_VERIFY_STYLE_INVALIDATION") == "1";
+    internal static bool VerifyInvalidations
+    {
+        get => s_verifyInvalidations ?? VerifyInvalidationsByDefault;
+        set => s_verifyInvalidations = value;
+    }
+
+    private static readonly bool VerifyInvalidationsByDefault = System.Environment.GetEnvironmentVariable("WEBPLATFORM_VERIFY_STYLE_INVALIDATION") == "1";
+
+    [ThreadStatic]
+    private static bool? s_verifyInvalidations;
 
     /// <summary>
     /// The names of the pseudo-elements whose styles are computed, by element (to discard them with the style of the element). The
@@ -60,6 +70,9 @@ internal sealed partial class StyleEngine
 
     /// <summary>The number of updates that invalidated all the styles (for the tests).</summary>
     internal int FullInvalidationCount { get; private set; }
+
+    /// <summary>The number of siblings added for the changes of the elements next to them (for the tests).</summary>
+    internal long InvalidationScopeElementCount { get; private set; }
 
     private void AddPseudoElementStyleName(Element element, string pseudoElement)
     {
@@ -1229,7 +1242,7 @@ internal sealed partial class StyleEngine
                 if (node is not (Element or Text))
                     continue;
 
-                if (shadowRoot is null && IsSensitiveParent(parent))
+                if (shadowRoot is null && IsSensitiveParent(parent) && !(parent is HtmlLabelElement && node is Text))
                     return false;
 
                 // The styles of a removed node are discarded, and so are the styles of an inserted node: it may have been moved from a
@@ -1263,7 +1276,7 @@ internal sealed partial class StyleEngine
             if (change.Target is not (Element or ShadowRoot) || !change.Target.IsConnected)
                 return true;
 
-            if (change.Target is Element element && IsSensitiveParent(element))
+            if (change.Target is Element element and not HtmlLabelElement && IsSensitiveParent(element))
                 return false;
 
             return CollectChildren(change.Target, elementChanged: false);
@@ -1427,53 +1440,105 @@ internal sealed partial class StyleEngine
 
             if ((scope & (InvalidationScope.Siblings | InvalidationScope.SiblingSubtrees)) != InvalidationScope.None)
             {
-                for (var sibling = element.NextElementSibling; sibling is not null; sibling = sibling.NextElementSibling)
-                {
-                    AddSibling(sibling, subtree: (scope & InvalidationScope.SiblingSubtrees) != InvalidationScope.None);
-                }
+                var added = scope & InvalidationScope.SiblingSubtrees;
+                AddNextSiblings(element, added != InvalidationScope.None ? added : InvalidationScope.Siblings);
             }
 
             if ((scope & (InvalidationScope.AllSiblings | InvalidationScope.AllSiblingSubtrees)) != InvalidationScope.None && element.ParentNode is { } parent)
             {
-                for (var sibling = parent.FirstChild; sibling is not null; sibling = sibling.NextSibling)
-                {
-                    if (sibling is Element siblingElement && !ReferenceEquals(siblingElement, element))
-                    {
-                        AddSibling(siblingElement, subtree: (scope & InvalidationScope.AllSiblingSubtrees) != InvalidationScope.None);
-                    }
-                }
+                AddOtherChildren(parent, element, subtrees: (scope & InvalidationScope.AllSiblingSubtrees) != InvalidationScope.None);
             }
 
             if ((scope & (InvalidationScope.Ancestors | InvalidationScope.AncestorSiblings)) != InvalidationScope.None)
             {
-                // (the ancestors of the summary of the user agent shadow tree of a details element are the details element and its ancestors)
-                for (var ancestor = element; ancestor is not null; ancestor = ancestor.ParentElement ?? (ancestor.ParentNode as ShadowRoot)?.Host)
-                {
-                    AddCheck(ancestor);
-                    if ((scope & InvalidationScope.AncestorSiblings) != InvalidationScope.None && ancestor.ParentNode is { } ancestorParent)
-                    {
-                        for (var sibling = ancestorParent.FirstChild; sibling is not null; sibling = sibling.NextSibling)
-                        {
-                            if (sibling is Element siblingElement)
-                            {
-                                AddCheck(siblingElement);
-                            }
-                        }
-                    }
-                }
+                AddAncestors(element, scope & (InvalidationScope.Ancestors | InvalidationScope.AncestorSiblings));
             }
 
             return true;
+        }
 
-            void AddSibling(Element sibling, bool subtree)
+        /// <summary>
+        /// The scopes that contain the next siblings and the ancestors of elements, once these elements were added: the scopes of the
+        /// changes of many siblings or descendants overlap, and each element is added once for all of them.
+        /// </summary>
+        private readonly Dictionary<Element, InvalidationScope> _addedScopes = new(ReferenceEqualityComparer.Instance);
+
+        /// <summary>The nodes whose element children were added, by whether their subtrees were, with the only one that was not (see <see cref="AddOtherChildren"/>).</summary>
+        private readonly Dictionary<(Node Parent, bool Subtrees), Element?> _addedChildren = [];
+
+        /// <summary>Records that the elements of a scope of an element are added; returns false when they already were.</summary>
+        private bool AddScope(Element element, InvalidationScope scope)
+        {
+            ref var added = ref CollectionsMarshal.GetValueRefOrAddDefault(_addedScopes, element, out _);
+            if ((added & scope) == scope)
+                return false;
+
+            added |= scope;
+            return true;
+        }
+
+        private void AddSibling(Element sibling, bool subtree)
+        {
+            engine.InvalidationScopeElementCount++;
+            if (subtree)
             {
-                if (subtree)
+                _subtrees.Add(sibling);
+            }
+            else
+            {
+                AddCheck(sibling);
+            }
+        }
+
+        /// <summary>Adds the next siblings of an element.</summary>
+        /// <param name="element">The element.</param>
+        /// <param name="scope"><see cref="InvalidationScope.Siblings"/> or <see cref="InvalidationScope.SiblingSubtrees"/>.</param>
+        private void AddNextSiblings(Element element, InvalidationScope scope)
+        {
+            // (the siblings after an element whose next siblings were added are added too)
+            for (var current = element; AddScope(current, scope) && current.NextElementSibling is { } sibling; current = sibling)
+            {
+                AddSibling(sibling, subtree: scope == InvalidationScope.SiblingSubtrees);
+            }
+        }
+
+        /// <summary>Adds the element children of a node, except one.</summary>
+        private void AddOtherChildren(Node parent, Element? except, bool subtrees)
+        {
+            ref var missing = ref CollectionsMarshal.GetValueRefOrAddDefault(_addedChildren, (parent, subtrees), out var exists);
+            if (exists)
+            {
+                if (missing is not null && !ReferenceEquals(missing, except))
                 {
-                    _subtrees.Add(sibling);
+                    AddSibling(missing, subtrees);
+                    missing = null;
                 }
-                else
+
+                return;
+            }
+
+            missing = except;
+            for (var child = parent.FirstChild; child is not null; child = child.NextSibling)
+            {
+                if (child is Element childElement && !ReferenceEquals(childElement, except))
                 {
-                    AddCheck(sibling);
+                    AddSibling(childElement, subtrees);
+                }
+            }
+        }
+
+        /// <summary>Adds an element and its ancestors.</summary>
+        /// <param name="element">The element.</param>
+        /// <param name="scope"><see cref="InvalidationScope.Ancestors"/>, or <see cref="InvalidationScope.AncestorSiblings"/> to add their siblings too.</param>
+        private void AddAncestors(Element element, InvalidationScope scope)
+        {
+            // (the ancestors of the summary of the user agent shadow tree of a details element are the details element and its ancestors)
+            for (var ancestor = element; ancestor is not null && AddScope(ancestor, scope); ancestor = ancestor.ParentElement ?? (ancestor.ParentNode as ShadowRoot)?.Host)
+            {
+                AddCheck(ancestor);
+                if ((scope & InvalidationScope.AncestorSiblings) != InvalidationScope.None && ancestor.ParentNode is { } parent)
+                {
+                    AddOtherChildren(parent, except: null, subtrees: false);
                 }
             }
         }
@@ -1514,7 +1579,7 @@ internal sealed partial class StyleEngine
         /// its siblings and its ancestors, beyond the selectors: the contents of the select, option, datalist and details
         /// elements (they are rendered in pseudo-elements, their first summary, their selected options), the first legend of a
         /// fieldset, the default value of a textarea, the text of a style element (HTML or SVG), the sources of the media and picture
-        /// elements, the areas of an image map and the frames of a frameset.
+        /// elements, the areas of an image map, the frames of a frameset and the labeled control of a label (which its texts do not change).
         /// </summary>
         private static bool IsSensitiveParent(Element element)
         {
@@ -1706,6 +1771,7 @@ internal sealed partial class StyleEngine
         /// </summary>
         private bool Check(Element element, ComputedStyle style, bool mayHaveTransitions)
         {
+            engine.CountStyleWork();
             var change = GetChange(element, style);
             if (change == StyleChange.Subtree)
             {

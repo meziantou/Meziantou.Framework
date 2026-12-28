@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.InteropServices;
 using Meziantou.Framework.WebPlatform.Css.Cascade;
 using Meziantou.Framework.WebPlatform.Css.Fonts;
 using Meziantou.Framework.WebPlatform.Css.Syntax;
@@ -957,12 +958,12 @@ internal sealed partial class Painter
 
         // The text fragment before or after a fragment in its line box (in the order of the fragment tree), or null when
         // another content is there
-        static TextFragment? GetAdjacentText(Fragment fragment, bool next)
+        TextFragment? GetAdjacentText(Fragment fragment, bool next)
         {
             for (Fragment current = fragment; current.Parent is { } parent && current is not LineBoxFragment; current = parent)
             {
                 var siblings = parent.ChildrenSpan;
-                var index = siblings.IndexOf(current);
+                var index = GetSiblingIndex(parent, current);
                 index += next ? 1 : -1;
                 if (index < 0 || index >= siblings.Length)
                     continue;
@@ -979,6 +980,35 @@ internal sealed partial class Painter
 
             return null;
         }
+    }
+
+    /// <summary>The index of the last child found in each fragment that has many children (see <see cref="GetSiblingIndex"/>).</summary>
+    private Dictionary<Fragment, int>? _siblingIndexes;
+
+    /// <summary>
+    /// Returns the index of a fragment in the children of its parent. The fragments are painted in order: the search starts from the
+    /// previous one, so that a line of many fragments is not read again for each of them.
+    /// </summary>
+    private int GetSiblingIndex(Fragment parent, Fragment child)
+    {
+        const int MinIndexedCount = 16;
+        var siblings = parent.ChildrenSpan;
+        if (siblings.Length < MinIndexedCount)
+            return siblings.IndexOf(child);
+
+        ref var last = ref CollectionsMarshal.GetValueRefOrAddDefault(_siblingIndexes ??= new(ReferenceEqualityComparer.Instance), parent, out _);
+        for (var i = 0; i < siblings.Length; i++)
+        {
+            var index = last + i < siblings.Length ? last + i : last + i - siblings.Length;
+            _engine.DecorationSiblingReadCount++;
+            if (ReferenceEquals(siblings[index], child))
+            {
+                last = index;
+                return index;
+            }
+        }
+
+        return -1;
     }
 
     /// <summary>Returns the union of the intervals of two lists (either can be null), sorted and disjoint; the first list is modified.</summary>

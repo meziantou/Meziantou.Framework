@@ -719,6 +719,9 @@ internal sealed class FragmentationFlow
     /// <summary>The possible breaks at a single position, sorted by position.</summary>
     public List<BreakCandidate> Candidates { get; } = [];
 
+    /// <summary>The number of break candidates and of unbreakable intervals read to balance the columns, for the tests.</summary>
+    internal long CandidateReadCount { get; private set; }
+
     /// <summary>The ranges of breakable positions (<see cref="BreakCandidate.RangeEnd"/>), sorted by start.</summary>
     public List<BreakCandidate> Ranges { get; } = [];
 
@@ -1143,7 +1146,16 @@ internal sealed class FragmentationFlow
         var result = new List<BreakCandidate>();
         if (includesStart)
         {
-            result.AddRange(Candidates.Where(candidate => candidate.Appeal == BreakAppeal.Forced && Math.Abs(candidate.Position - start) <= Epsilon));
+            // (the candidates are sorted by position: the ones before the portion are not read, a strip can have many portions)
+            var candidates = CollectionsMarshal.AsSpan(Candidates);
+            for (var i = ColumnBreaker.FindFirstAfter(candidates, start - (3 * Epsilon)); i < candidates.Length && candidates[i].Position <= start + (2 * Epsilon); i++)
+            {
+                CandidateReadCount++;
+                if (candidates[i].Appeal == BreakAppeal.Forced && Math.Abs(candidates[i].Position - start) <= Epsilon)
+                {
+                    result.Add(candidates[i]);
+                }
+            }
         }
 
         AddForcedBreaks(result, start, end);
@@ -1160,11 +1172,13 @@ internal sealed class FragmentationFlow
             return;
         }
 
-        foreach (var candidate in Candidates)
+        var candidates = CollectionsMarshal.AsSpan(Candidates);
+        for (var i = ColumnBreaker.FindFirstAfter(candidates, start); i < candidates.Length && candidates[i].Position < end - Epsilon; i++)
         {
-            if (candidate.Appeal == BreakAppeal.Forced && candidate.Position > start + Epsilon && candidate.Position < end - Epsilon)
+            CandidateReadCount++;
+            if (candidates[i].Appeal == BreakAppeal.Forced)
             {
-                result.Add(candidate);
+                result.Add(candidates[i]);
             }
         }
 
@@ -1201,12 +1215,11 @@ internal sealed class FragmentationFlow
 
         var tallest = 0d;
         var hasTrims = _lineStartTrims is { Count: > 0 } || _lineEndTrims is { Count: > 0 };
-        foreach (var (top, bottom) in _unbreakables)
+        EnsureUnbreakablesSorted();
+        for (var i = FindLastStartingBefore(start - Epsilon) + 1; i < _unbreakables.Count && _unbreakables[i] is var (top, bottom) && top < end - Epsilon; i++)
         {
-            if (top >= start - Epsilon && top < end - Epsilon)
-            {
-                tallest = Math.Max(tallest, bottom - top - (hasTrims ? FindTrim(_lineStartTrims, top) + FindTrim(_lineEndTrims, bottom) : 0));
-            }
+            CandidateReadCount++;
+            tallest = Math.Max(tallest, bottom - top - (hasTrims ? FindTrim(_lineStartTrims, top) + FindTrim(_lineEndTrims, bottom) : 0));
         }
 
         if (Groups is not null)

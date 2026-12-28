@@ -862,4 +862,59 @@ public sealed class FloatTests : IDisposable
         var document = Load("<!DOCTYPE html><style>body { margin: 0; font-size: 16px }</style><div style='width: 8.7em'>" + floats + "<span id=last style='float: left; width: 0.87em; height: 0.87em'></span></div>");
         Assert.Equal(0, GetRect(document, "last").Y);
     }
+
+    [Fact]
+    public void Floats_PlacedOneAfterTheOther_AreIndexed()
+    {
+        const int Count = 4000;
+        var space = new ExclusionSpace();
+        for (var i = 0; i < Count; i++)
+        {
+            var size = new LogicalSize(10, 10 + (i % 7));
+            var side = i % 3 == 0 ? FloatSide.LineRight : FloatSide.LineLeft;
+            space.Add(side, new LogicalRect(space.PlaceFloat(side, size, ceiling: 0, lineLeft: 0, inlineSize: 45), size));
+        }
+
+        Assert.InRange(space.ExclusionReadCount, Count, 400 * Count);
+    }
+
+    [Fact]
+    public void Floats_AddedAndRestored_KeepTheIndexesOfTheOtherFloats()
+    {
+        // The space with the floats indexed while they are added is the one of a new space, which reads its floats one by one
+        var space = new ExclusionSpace();
+        var floats = new List<(FloatSide Side, LogicalRect Rect)>();
+        for (var i = 0; i < 400; i++)
+        {
+            var snapshot = space.Save();
+            var count = floats.Count;
+            for (var j = 0; j < 1 + (i % 5); j++)
+            {
+                var side = (i + j) % 3 == 0 ? FloatSide.LineRight : FloatSide.LineLeft;
+                var rect = new LogicalRect(new LogicalOffset((i * 7) % 60, (i * 3) + j), new LogicalSize((i * 5) % 40, (i * 11) % 23));
+                floats.Add((side, rect));
+                space.Add(side, rect);
+                Verify((i * 3) - 20);
+            }
+
+            if (i % 3 == 0)
+            {
+                space.Restore(snapshot);
+                floats.RemoveRange(count, floats.Count - count);
+                Verify((i * 2) - 20);
+            }
+        }
+
+        void Verify(double position)
+        {
+            var expected = new ExclusionSpace();
+            foreach (var (side, rect) in floats)
+            {
+                expected.Add(side, rect);
+            }
+
+            Assert.Equal(expected.GetOpportunity(position, 6, 0, 100, useFloatAreas: false), space.GetOpportunity(position, 6, 0, 100, useFloatAreas: false));
+            Assert.Equal(expected.GetFloatEdges(position, 6), space.GetFloatEdges(position, 6));
+        }
+    }
 }

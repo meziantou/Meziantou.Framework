@@ -251,6 +251,9 @@ internal sealed class CascadeRuleSet
     /// <summary>The pseudo-elements of the rules of the lists of candidates (most elements have no rule for their pseudo-elements).</summary>
     private readonly HashSet<string> _pseudoElements = new(StringComparer.Ordinal);
 
+    /// <summary>The pseudo-elements of the rules, with the host, slotted and part rules (see <see cref="StyleEngine.MayHaveAuthorPseudoElementRules"/>).</summary>
+    public HashSet<string> PseudoElements { get; } = new(StringComparer.Ordinal);
+
     /// <summary>The pseudo-elements of the rules that declare an animation or a transition property, with the host, slotted and part rules (see <see cref="DeclaresAnimationsFor"/>).</summary>
     private readonly HashSet<string> _animatedPseudoElements = new(StringComparer.Ordinal);
 
@@ -368,6 +371,11 @@ internal sealed class CascadeRuleSet
         if (!HasScrollStateQueries && rule.Containers is { } containers && HasScrollStateQuery(containers))
         {
             HasScrollStateQueries = true;
+        }
+
+        if (rule.PseudoElement is not null)
+        {
+            PseudoElements.Add(rule.PseudoElement);
         }
 
         switch (rule.Kind)
@@ -707,6 +715,9 @@ internal sealed class CascadeRuleSet
 
     /// <summary>Returns whether a rule of the set (a host, slotted or part rule included) declares an animation or a transition property for the pseudo-element.</summary>
     public bool DeclaresAnimationsFor(string pseudoElement) => _animatedPseudoElements.Contains(pseudoElement);
+
+    /// <summary>The pseudo-elements of <see cref="DeclaresAnimationsFor"/>.</summary>
+    public IReadOnlyCollection<string> AnimatedPseudoElements => _animatedPseudoElements;
 
     /// <summary>Returns whether a candidate rule of the element (see <see cref="GetCandidates"/>) has the pseudo-element and declares an animation or a transition property (its selector is not matched).</summary>
     public bool MayHaveAnimationRulesFor(Element element, string pseudoElement)

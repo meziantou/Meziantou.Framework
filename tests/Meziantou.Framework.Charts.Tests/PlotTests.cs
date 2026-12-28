@@ -778,6 +778,54 @@ public sealed class PlotTests
     }
 
     [Fact]
+    public void StackedAreas_TooManyMissingPoints()
+    {
+        // Two rows per series, at 0 and at a place of its own: a series gets a point for each series that ends before it
+        (int X, string Name)[] rows = [.. Enumerable.Range(1, 1500).SelectMany(i => ((int X, string Name)[])[(0, "s" + i.ToString(CultureInfo.InvariantCulture)), (i, "s" + i.ToString(CultureInfo.InvariantCulture))])];
+        var plot = new Plot();
+        plot.Add(new AreaMark<(int X, string Name)>(rows, r => r.X, r => 1) { Fill = r => r.Name, Transform = new StackTransform() });
+        var exception = Assert.Throws<InvalidOperationException>(() => plot.ToSvg());
+        Assert.Contains("1,000,000 points", exception.Message, StringComparison.Ordinal);
+
+        // The bars of the same rows do not need these points
+        var bars = new Plot();
+        bars.Add(new BarMark<(int X, string Name)>(rows.Take(400), r => r.X, r => 1) { Fill = r => r.Name, Transform = new StackTransform() });
+        Assert.HasCount(400, GetMarkShapes<SceneRectangle>(bars));
+    }
+
+    [Fact]
+    public void Facets_TooManyPairs()
+    {
+        var plot = new Plot();
+        plot.Add(new DotMark<int>(Enumerable.Range(0, 101), i => i, i => i) { FacetX = i => i, FacetY = i => i });
+        var exception = Assert.Throws<InvalidOperationException>(() => plot.ToSvg());
+        Assert.Contains("101 values of FacetX and 101 values of FacetY", exception.Message, StringComparison.Ordinal);
+
+        // The domains choose the facets that are drawn
+        plot.Facets.XDomain = ["0", "1"];
+        plot.Facets.YDomain = ["0", "1"];
+        Assert.NotEmpty(plot.ToSvg());
+    }
+
+    [Theory]
+    [InlineData(double.MaxValue)]
+    [InlineData(-1e308)]
+    [InlineData(1e300)]
+    public void Map_ALongitudeFarOutOfRangeIsOutOfTheMap(double longitude)
+    {
+        foreach (var projection in new GeoProjection[] { new EquirectangularProjection(), new MercatorProjection(), new EqualEarthProjection() })
+        {
+            // The map has the size of the globe, whatever the positions of the dots
+            var plot = new Plot { Coordinates = new GeoCoordinates { Projection = projection, Extent = new GeoBounds(-180, -80, 180, 80) } };
+            plot.Add(new DotMark<double>([longitude, 0], x => x, x => 48));
+            var dots = GetMarkShapes<SceneCircle>(plot);
+            Assert.HasCount(2, dots);
+            Assert.True(double.IsFinite(dots[0].CenterX) && Math.Abs(dots[0].CenterX) > 1e6 && Math.Sign(dots[0].CenterX) == Math.Sign(longitude));
+            Assert.InRange(dots[1].CenterX, 0, plot.Width);
+        }
+    }
+
+    [Fact]
     public void Hierarchy_DeepPathsAreRejected()
     {
         var path = string.Join('/', Enumerable.Repeat("a", 3000));

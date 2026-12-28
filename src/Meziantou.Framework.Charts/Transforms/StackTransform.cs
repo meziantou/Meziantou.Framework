@@ -8,9 +8,13 @@ namespace Meziantou.Framework.Charts;
 /// <remarks>
 /// An area that has no row for an x value of another series, between two of its own rows, gets a point there, so the areas
 /// never overlap: the value of the step for the curves made of steps, else a linear interpolation between these two rows.
+/// A plot whose areas get more than 1,000,000 of these points is not drawn: an <see cref="InvalidOperationException"/> is thrown.
 /// </remarks>
 public sealed class StackTransform : Transform
 {
+    /// <summary>The largest number of points added to the areas of a mark: the rows of many series that are far apart would get millions of them.</summary>
+    internal const int MaxMissingPoints = 1_000_000;
+
     /// <summary>Gets or sets where the stacks start. The default is <see cref="StackOffset.Diverging"/>.</summary>
     public StackOffset Offset { get; set; } = StackOffset.Diverging;
 
@@ -151,6 +155,8 @@ public sealed class StackTransform : Transform
                     own.Add(rank);
                     (added[previous] ??= []).Add((firstRows[rank], value));
                     count++;
+                    if (count > MaxMissingPoints)
+                        throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture, $"The stacked areas have too many series and x values: more than {MaxMissingPoints:N0} points would be added to the series that have no row for the x values of the others. Group the x values, or draw fewer series."));
                 }
             }
         }

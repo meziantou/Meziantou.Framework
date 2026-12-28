@@ -6,6 +6,10 @@ internal sealed class GeoSystem : CoordinateSystem
     // The largest step between two intermediate points of a curved meridian or parallel, in degrees, as in d3-geo
     private const double Precision = 2.5;
 
+    // The largest longitude and latitude that are projected: a position far out of range stays out of the map, instead of
+    // having infinite coordinates, or none, which a document cannot hold
+    private const double MaxPosition = 1e200;
+
     private readonly double _scale;
     private readonly double _translateX;
     private readonly double _translateY;
@@ -81,6 +85,9 @@ internal sealed class GeoSystem : CoordinateSystem
     /// <summary>Adds the positions of a meridian or a parallel segment, from its start to its end, with intermediate points where the projection curves it.</summary>
     public static void AddSegment(GeoProjection projection, List<GeoPosition> positions, double longitude1, double latitude1, double longitude2, double latitude2)
     {
+        // The difference of two of the largest numbers is infinite
+        longitude1 = Math.Clamp(longitude1, -MaxPosition, MaxPosition);
+        longitude2 = Math.Clamp(longitude2, -MaxPosition, MaxPosition);
         var straight = longitude1 == longitude2 ? projection.HasStraightMeridians : latitude1 == latitude2 && projection.HasStraightParallels;
 
         // Valid positions are at most a full turn apart: a segment between positions out of range gets as many points as a full turn
@@ -95,7 +102,7 @@ internal sealed class GeoSystem : CoordinateSystem
 
     public override (double X, double Y) Project(double x, double y)
     {
-        var (px, py) = Projection.Project(x, y);
+        var (px, py) = Projection.Project(Math.Clamp(x, -MaxPosition, MaxPosition), Math.Clamp(y, -MaxPosition, MaxPosition));
         return (_translateX + (_scale * px), _translateY - (_scale * py));
     }
 

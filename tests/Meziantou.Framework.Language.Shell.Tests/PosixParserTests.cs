@@ -1562,7 +1562,6 @@ public sealed class PosixParserTests
         Assert.Equal(SyntaxKind.AsteriskAsteriskToken, glob.GlobToken.Kind());
     }
 
-    // Four times the input takes about four times the time when linear, and sixteen times when quadratic.
     [Theory]
     [InlineData("\\\n*", "bash")]
     [InlineData("\\\n*", "zsh")]
@@ -1572,10 +1571,7 @@ public sealed class PosixParserTests
     [InlineData("*(", "zsh")]
     public void RepeatedText_IsParsedInLinearTime(string unit, string dialect)
     {
-        Measure(1_000);
-        var small = Measure(5_000);
-        var large = Measure(20_000);
-        Assert.True(large < (8 * small) + TimeSpan.FromMilliseconds(200), $"5,000 repetitions took {small}, 20,000 repetitions took {large}");
+        Assert.True(ThreadCpuStopwatch.IsLinear(Measure, 5_000, TimeSpan.FromMilliseconds(200), out var message), message);
 
         TimeSpan Measure(int count)
         {

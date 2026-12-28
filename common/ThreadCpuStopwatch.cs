@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.InteropServices;
 
 namespace Meziantou.Framework;
@@ -46,6 +47,42 @@ internal sealed partial class ThreadCpuStopwatch
             throw new InvalidOperationException("clock_gettime failed.");
 
         return TimeSpan.FromTicks((time.Seconds * TimeSpan.TicksPerSecond) + (time.Nanoseconds / 100));
+    }
+
+    /// <summary>
+    /// Checks that an operation takes linear time: four times the input takes about four times the time when it is linear,
+    /// and sixteen times when it is quadratic.
+    /// </summary>
+    /// <param name="measure">Runs the operation on an input of the given size, and returns its CPU time.</param>
+    /// <param name="count">The size of the small input. The large input is four times larger.</param>
+    /// <param name="tolerance">The time that the large input can always take. It must be less than half of the time that a quadratic operation takes.</param>
+    /// <param name="message">The measured times.</param>
+    public static bool IsLinear(Func<int, TimeSpan> measure, int count, TimeSpan tolerance, out string message)
+    {
+        // The CPU time of a thread still has noise: a garbage collection that the thread runs for the whole process, the
+        // JIT, a slow core, and the clock of Windows that counts by steps of 15.6 ms, so a short operation can take 0.
+        // The noise mostly makes an operation slower, so the fastest attempt is the closest to its cost. The small input
+        // is measured first, because a slow measure of it would raise the limit enough to accept a quadratic operation.
+        const int MaxAttempts = 5;
+
+        measure(count / 5);
+        var small = TimeSpan.MaxValue;
+        for (var attempt = 0; attempt < MaxAttempts; attempt++)
+        {
+            small = Min(small, measure(count));
+        }
+
+        var limit = (8 * small) + tolerance;
+        var large = TimeSpan.MaxValue;
+        for (var attempt = 0; attempt < MaxAttempts && large >= limit; attempt++)
+        {
+            large = Min(large, measure(4 * count));
+        }
+
+        message = string.Create(CultureInfo.InvariantCulture, $"An input of size {count} took {small}, an input of size {4 * count} took {large}, the limit is {limit}");
+        return large < limit;
+
+        static TimeSpan Min(TimeSpan a, TimeSpan b) => a < b ? a : b;
     }
 
 #if NET11_0_OR_GREATER

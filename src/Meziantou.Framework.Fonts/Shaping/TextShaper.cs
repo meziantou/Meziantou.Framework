@@ -555,15 +555,16 @@ public static class TextShaper
 
         // A mark does not move the pen. Without positioning lookups, a mark that has an advance is drawn before the pen
         // it would have moved, over the glyph it follows. The fonts of Hangul and of the Indic scripts give their marks
-        // the advance they are to have: a vowel sign written after its consonant is a mark that takes room.
+        // the advance they are to have: a vowel sign written after its consonant is a mark that takes room. Only the marks
+        // of Hangul that are then placed from the shapes of the glyphs lose it.
         // A font of Apple Advanced Typography (shaped by its morx table) treats its marks as the model of the script
         // does. Without positioning table, it gives them their advance: the advance is removed only where the marks
         // are then placed from the shapes of the glyphs, and a mark without a glyph before it is not moved back. A font
         // kerned with its kerx table, or whose kerning table has cross-stream kerning, places its marks itself.
         var isAat = planned.MorxFlags is not null;
         var markModel = isAat ? planned.MarkModel : shaper;
-        var hasFallbackMarks = !isVertical && positioningTable is null && !planned.UsesKerx && (markModel is ScriptShaperKind.Default or ScriptShaperKind.Arabic or ScriptShaperKind.Hebrew) && !(isAat && face.HasCrossStreamKerning);
-        var marksHaveNoAdvance = isAat && positioningTable is null ? hasFallbackMarks : markModel is not (ScriptShaperKind.Hangul or ScriptShaperKind.Indic or ScriptShaperKind.Khmer or ScriptShaperKind.Myanmar or ScriptShaperKind.Universal);
+        var hasFallbackMarks = !isVertical && positioningTable is null && !planned.UsesKerx && (markModel is ScriptShaperKind.Default or ScriptShaperKind.Arabic or ScriptShaperKind.Hebrew or ScriptShaperKind.Hangul) && !(isAat && face.HasCrossStreamKerning);
+        var marksHaveNoAdvance = isAat && positioningTable is null ? hasFallbackMarks && markModel is not ScriptShaperKind.Hangul : markModel is not (ScriptShaperKind.Hangul or ScriptShaperKind.Indic or ScriptShaperKind.Khmer or ScriptShaperKind.Myanmar or ScriptShaperKind.Universal);
         marksAreMovedBack &= !isAat;
         for (var i = 0; i < info.Length; i++)
         {

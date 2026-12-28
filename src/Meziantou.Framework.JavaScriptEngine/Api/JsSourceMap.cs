@@ -13,6 +13,9 @@ public sealed class JsSourceMap
 {
     private const string Base64Characters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
+    /// <summary>The maximum number of characters of the resolved URLs of all the sources: <c>sourceRoot</c> is repeated in each of them.</summary>
+    private const int MaxSourcesLength = 16 * 1024 * 1024;
+
     private readonly Segment[][]? _lines;
     private readonly Section[]? _sections;
     private readonly string[] _sources;
@@ -37,14 +40,15 @@ public sealed class JsSourceMap
     /// <summary>Parses a source map.</summary>
     /// <param name="json">The JSON text of the source map.</param>
     /// <param name="url">The URL (or the path) of the source map, against which the relative URLs of the sources are resolved, or null.</param>
-    /// <exception cref="FormatException">The text is not a valid source map of version 3.</exception>
+    /// <exception cref="FormatException">The text is not a valid source map of version 3, or the resolved URLs of its sources have more than 16,777,216 characters in total.</exception>
     public static JsSourceMap Parse(string json, string? url = null)
     {
         ArgumentNullException.ThrowIfNull(json);
         try
         {
             using var document = JsonDocument.Parse(json);
-            return Parse(document.RootElement, url);
+            var remainingSourcesLength = MaxSourcesLength;
+            return Parse(document.RootElement, url, ref remainingSourcesLength);
         }
         catch (JsonException ex)
         {
@@ -145,7 +149,7 @@ public sealed class JsSourceMap
         return true;
     }
 
-    private static JsSourceMap Parse(JsonElement root, string? url)
+    private static JsSourceMap Parse(JsonElement root, string? url, ref int remainingSourcesLength)
     {
         if (root.ValueKind != JsonValueKind.Object)
             throw new FormatException("The source map is not an object");
@@ -166,7 +170,7 @@ public sealed class JsSourceMap
                 if (!sectionElement.TryGetProperty("offset", out var offset) || !sectionElement.TryGetProperty("map", out var mapElement))
                     throw new FormatException("A section of the source map has no offset or no map");
 
-                var map = Parse(mapElement, url);
+                var map = Parse(mapElement, url, ref remainingSourcesLength);
                 var section = new Section(GetInt32(offset, "line"), GetInt32(offset, "column"), map);
                 if (sections.Count > 0 && (section.Line < sections[^1].Line || (section.Line == sections[^1].Line && section.Column < sections[^1].Column)))
                     throw new FormatException("The sections of the source map are not sorted");
@@ -186,7 +190,12 @@ public sealed class JsSourceMap
         var index = 0;
         foreach (var source in sourcesElement.EnumerateArray())
         {
-            resolvedSources[index++] = ResolveSourceUrl(url, sourceRoot, source.ValueKind == JsonValueKind.String ? source.GetString()! : "");
+            var resolvedSource = ResolveSourceUrl(url, sourceRoot, source.ValueKind == JsonValueKind.String ? source.GetString()! : "");
+            if (resolvedSource.Length > remainingSourcesLength)
+                throw new FormatException("The URLs of the sources of the source map are too long");
+
+            remainingSourcesLength -= resolvedSource.Length;
+            resolvedSources[index++] = resolvedSource;
         }
 
         if (!root.TryGetProperty("mappings", out var mappings) || mappings.ValueKind != JsonValueKind.String)

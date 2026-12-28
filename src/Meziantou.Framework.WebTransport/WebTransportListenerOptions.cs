@@ -30,6 +30,13 @@ public sealed class WebTransportListenerOptions
     public int MaxIncomingStreams { get; set; } = 100;
 
     /// <summary>
+    /// Gets or sets the number of bytes a stream keeps when the application does not read it, from 4 KiB to 1 GiB. Beyond it,
+    /// the client waits. The default is 256 KiB. With <see cref="MaxIncomingStreams"/>, it bounds the data a connection keeps
+    /// in streams the application does not read: 50 MiB with the default values, as there are two types of streams.
+    /// </summary>
+    public int MaxStreamReceiveBufferSize { get; set; } = 256 * 1024;
+
+    /// <summary>
     /// Gets or sets the number of session requests kept until <see cref="WebTransportListener.AcceptAsync"/> returns them. When
     /// the queue is full, the listener rejects the next requests with a 503 response. The default is 128.
     /// </summary>

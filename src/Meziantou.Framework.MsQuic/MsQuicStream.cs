@@ -16,10 +16,6 @@ namespace Meziantou.Framework.MsQuic;
 /// </remarks>
 public sealed class MsQuicStream : Stream
 {
-    // The data received and not read yet. When it is full, MsQuic stops delivering data, which stops the flow control
-    // credit of the peer, until the reader frees space.
-    private const int MaxBufferedBytes = 256 * 1024;
-
     private readonly MsQuicApi _api;
     private readonly MsQuicConnection _connection;
     private readonly MsQuicSafeHandle _handle;
@@ -27,6 +23,10 @@ public sealed class MsQuicStream : Stream
     private readonly bool _canWrite;
     private readonly long _defaultErrorCode;
     private readonly TimeSpan _disposeTimeout;
+
+    // The limit of the data received and not read yet. When the buffer is full, MsQuic stops delivering data, which stops
+    // the flow control credit of the peer, until the reader frees space.
+    private readonly int _maxBufferedBytes;
 
     private readonly Lock _receiveLock = new();
     private readonly MsQuicReceiveBuffer _receiveBuffer = new();
@@ -52,7 +52,7 @@ public sealed class MsQuicStream : Stream
     private int _disposed;
 
     // An outbound stream, started by StartAsync
-    internal MsQuicStream(MsQuicApi api, MsQuicConnection connection, MsQuicSafeHandle connectionHandle, MsQuicStreamType type, long defaultErrorCode, TimeSpan disposeTimeout)
+    internal MsQuicStream(MsQuicApi api, MsQuicConnection connection, MsQuicSafeHandle connectionHandle, MsQuicStreamType type, long defaultErrorCode, TimeSpan disposeTimeout, int maxBufferedBytes)
     {
         _api = api;
         _connection = connection;
@@ -61,6 +61,7 @@ public sealed class MsQuicStream : Stream
         _canWrite = true;
         _defaultErrorCode = defaultErrorCode;
         _disposeTimeout = disposeTimeout;
+        _maxBufferedBytes = maxBufferedBytes;
         if (!_canRead)
         {
             _readsClosed.TrySetResult();
@@ -93,7 +94,7 @@ public sealed class MsQuicStream : Stream
     }
 
     // An inbound stream, from QUIC_CONNECTION_EVENT_PEER_STREAM_STARTED
-    internal MsQuicStream(MsQuicApi api, MsQuicConnection connection, MsQuicSafeHandle connectionHandle, nint handle, int flags, long defaultErrorCode, TimeSpan disposeTimeout)
+    internal MsQuicStream(MsQuicApi api, MsQuicConnection connection, MsQuicSafeHandle connectionHandle, nint handle, int flags, long defaultErrorCode, TimeSpan disposeTimeout, int maxBufferedBytes)
     {
         _api = api;
         _connection = connection;
@@ -102,6 +103,7 @@ public sealed class MsQuicStream : Stream
         _canWrite = Type is MsQuicStreamType.Bidirectional;
         _defaultErrorCode = defaultErrorCode;
         _disposeTimeout = disposeTimeout;
+        _maxBufferedBytes = maxBufferedBytes;
         _started = true;
         _startCompletion.TrySetResult();
         if (!_canWrite)
@@ -852,6 +854,18 @@ public sealed class MsQuicStream : Stream
         }
     }
 
+    // The number of bytes received and not read yet
+    internal int BufferedBytes
+    {
+        get
+        {
+            lock (_receiveLock)
+            {
+                return _receiveBuffer.Count;
+            }
+        }
+    }
+
     private int HandleReceive(QuicStreamEvent* streamEvent)
     {
         unsafe
@@ -866,7 +880,7 @@ public sealed class MsQuicStream : Stream
                     return MsQuicStatus.Success;
                 }
 
-                var available = (ulong)(MaxBufferedBytes - _receiveBuffer.Count);
+                var available = (ulong)(_maxBufferedBytes - _receiveBuffer.Count);
                 var toCopy = (int)Math.Min(total, available);
                 var remaining = toCopy;
                 for (var i = 0; i < streamEvent->ReceiveBufferCount && remaining > 0; i++)

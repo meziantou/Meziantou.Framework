@@ -249,6 +249,9 @@ public sealed class WebTransportSessionTests
             Assert.Contains(nameof(WebTransportListenerOptions.MaxIncomingStreams), exception.Message);
         }
 
+        var bufferSizeException = await Assert.ThrowsAsync<ArgumentException>(async () => await WebTransportListener.ListenAsync(new WebTransportListenerOptions { ServerCertificate = certificate, MaxStreamReceiveBufferSize = 4095 }));
+        Assert.Contains(nameof(WebTransportListenerOptions.MaxStreamReceiveBufferSize), bufferSizeException.Message);
+
         var idleTimeoutException = await Assert.ThrowsAsync<ArgumentException>(async () => await WebTransportListener.ListenAsync(new WebTransportListenerOptions { ServerCertificate = certificate, IdleTimeout = Timeout.InfiniteTimeSpan }));
         Assert.Contains(nameof(WebTransportListenerOptions.IdleTimeout), idleTimeoutException.Message);
     }
@@ -262,6 +265,7 @@ public sealed class WebTransportSessionTests
         [
             (new() { MaxIncomingStreams = -1 }, nameof(WebTransportClientOptions.MaxIncomingStreams)),
             (new() { MaxIncomingStreams = 65536 }, nameof(WebTransportClientOptions.MaxIncomingStreams)),
+            (new() { MaxStreamReceiveBufferSize = 4095 }, nameof(WebTransportClientOptions.MaxStreamReceiveBufferSize)),
             (new() { IdleTimeout = Timeout.InfiniteTimeSpan }, nameof(WebTransportClientOptions.IdleTimeout)),
             (new() { ConnectTimeout = TimeSpan.Zero }, nameof(WebTransportClientOptions.ConnectTimeout)),
             (new() { ConnectTimeout = TimeSpan.FromMilliseconds(uint.MaxValue) }, nameof(WebTransportClientOptions.ConnectTimeout)),
@@ -271,6 +275,35 @@ public sealed class WebTransportSessionTests
             var exception = await Assert.ThrowsAsync<ArgumentException>(async () => await WebTransportSession.ConnectAsync(uri, options));
             Assert.Contains(name, exception.Message);
         }
+    }
+
+    [Fact]
+    public void Listener_ConnectionOptions()
+    {
+        var options = WebTransportListener.CreateConnectionOptions(new WebTransportListenerOptions { MaxIncomingStreams = 10, MaxStreamReceiveBufferSize = 5000 });
+
+        Assert.Equal(10, options.MaxInboundBidirectionalStreams);
+        Assert.Equal(13, options.MaxInboundUnidirectionalStreams); // The control stream and the QPACK streams
+        Assert.Equal(5000, options.MaxStreamReceiveBufferSize);
+        Assert.Equal(new WebTransportListenerOptions().MaxStreamReceiveBufferSize, new MsQuicServerConnectionOptions().MaxStreamReceiveBufferSize);
+        Assert.Equal(new WebTransportClientOptions().MaxStreamReceiveBufferSize, new MsQuicClientConnectionOptions().MaxStreamReceiveBufferSize);
+    }
+
+    [Theory]
+    [InlineData("ECDSA", 10, true)]
+    [InlineData("ECDSA", 15, false)]
+    [InlineData("RSA", 10, false)]
+    public void CertificateHash_KeyTypeAndValidityPeriod(string keyType, int days, bool expected)
+    {
+        using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using var rsa = RSA.Create(2048);
+        var request = keyType is "RSA"
+            ? new CertificateRequest("CN=localhost", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1)
+            : new CertificateRequest("CN=localhost", ecdsa, HashAlgorithmName.SHA256);
+        using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddDays(days));
+
+        Assert.Equal(expected, WebTransportSession.IsCertificateHashAllowed(certificate, [SHA256.HashData(certificate.RawData)]));
+        Assert.False(WebTransportSession.IsCertificateHashAllowed(certificate, [new byte[32]]));
     }
 
     [Fact]

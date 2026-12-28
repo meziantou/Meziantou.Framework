@@ -59,6 +59,7 @@ namespace Meziantou.Framework.MsQuic
         public System.TimeSpan KeepAliveInterval { get => throw null; set { } }
         public int MaxInboundBidirectionalStreams { get => throw null; set { } }
         public int MaxInboundUnidirectionalStreams { get => throw null; set { } }
+        public int MaxStreamReceiveBufferSize { get => throw null; set { } }
         public int ReceivedDatagramQueueCapacity { get => throw null; set { } }
         public System.TimeSpan StreamDisposeTimeout { get => throw null; set { } }
         internal MsQuicConnectionOptions() { }

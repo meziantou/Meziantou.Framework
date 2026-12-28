@@ -367,6 +367,35 @@ public sealed class MsQuicConnectionTests
     }
 
     [Fact]
+    public async Task Stream_KeepsAtMostTheReceiveBufferSize()
+    {
+        const int BufferSize = 5000;
+        await using var quic = await LoopbackQuic.StartAsync(options => options.MaxStreamReceiveBufferSize = BufferSize);
+        var (client, server) = await quic.ConnectAsync();
+        await using var clientConnection = client;
+        await using var serverConnection = server;
+
+        var data = RandomNumberGenerator.GetBytes(200_000);
+        await using var stream = await client.OpenOutboundStreamAsync(MsQuicStreamType.Unidirectional);
+        var writeTask = stream.WriteAsync(data, completeWrites: true).AsTask();
+        await using var serverStream = await server.AcceptInboundStreamAsync();
+        await WaitUntilAsync(() => serverStream.BufferedBytes >= BufferSize);
+        Assert.Equal(BufferSize, serverStream.BufferedBytes);
+
+        var received = new MemoryStream();
+        var buffer = new byte[700];
+        int read;
+        while ((read = await serverStream.ReadAsync(buffer).AsTask().WaitAsync(TimeSpan.FromSeconds(10))) > 0)
+        {
+            received.Write(buffer, 0, read);
+            Assert.True(serverStream.BufferedBytes <= BufferSize);
+        }
+
+        await writeTask;
+        Assert.Equal(data, received.ToArray());
+    }
+
+    [Fact]
     public void ReceiveBuffer_SmallAppendsAreCopiedToTheSameSegment()
     {
         var buffer = new MsQuicReceiveBuffer();
@@ -1133,6 +1162,12 @@ public sealed class MsQuicConnectionTests
         {
             RemoteEndPoint = new IPEndPoint(IPAddress.Loopback, 1),
             StreamDisposeTimeout = TimeSpan.FromSeconds(-2),
+            ClientAuthenticationOptions = new SslClientAuthenticationOptions { ApplicationProtocols = [LoopbackQuic.Protocol] },
+        }));
+        await Assert.ThrowsAsync<ArgumentException>(async () => await MsQuicConnection.ConnectAsync(new MsQuicClientConnectionOptions
+        {
+            RemoteEndPoint = new IPEndPoint(IPAddress.Loopback, 1),
+            MaxStreamReceiveBufferSize = 4095,
             ClientAuthenticationOptions = new SslClientAuthenticationOptions { ApplicationProtocols = [LoopbackQuic.Protocol] },
         }));
     }

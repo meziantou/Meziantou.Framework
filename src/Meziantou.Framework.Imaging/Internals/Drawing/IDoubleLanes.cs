@@ -81,4 +81,13 @@ internal interface IDoubleLanes<TVector>
     /// pixels, the pixels whose lane of <paramref name="clear"/> is set as zeros.
     /// </summary>
     static abstract void StoreSamples(TVector c0, TVector c1, TVector c2, TVector c3, TVector clear, Span<ushort> destination);
+
+    /// <summary>Reads the interleaved 16-bit samples of <see cref="Count"/> pixels of four channels, one vector per channel.</summary>
+    static abstract void LoadSamples(ReadOnlySpan<ushort> source, out TVector c0, out TVector c1, out TVector c2, out TVector c3);
+
+    /// <summary>
+    /// Replaces the first three of the interleaved 16-bit samples of <see cref="Count"/> pixels of four channels by whole
+    /// numbers from 0 to 65535, and keeps the fourth.
+    /// </summary>
+    static abstract void StoreColorSamples(TVector c0, TVector c1, TVector c2, Span<ushort> samples);
 }

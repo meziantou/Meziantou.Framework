@@ -105,6 +105,43 @@ public sealed class HtmlInsertionTests
         Assert.Throws<InvalidOperationException>(() => writer.Write("x"));
     }
 
+    // A token that is not finished is continued with the next chunk: it is not read again from its start
+    [Theory(DisableParallelization = true)]
+    [InlineData("<a b='", "&a", "'>c</a>")]
+    [InlineData("<a b=", "x", ">c</a>")]
+    [InlineData("<a", " b", ">c</a>")]
+    [InlineData("<a", "a", ">c")]
+    [InlineData("<!--", "- ", "-->")]
+    [InlineData("<svg><![CDATA[", "] ", "]]></svg>")]
+    [InlineData("<?a ", "b", "?>")]
+    [InlineData("<script><!--", "- ", "--></script>")]
+    [InlineData("<textarea>", "a", "</textarea>")]
+    [InlineData("<textarea>", "&l", "</textarea>")]
+    [InlineData("<title>", "</", "</title>")]
+    [InlineData("<p>", "&notit", "</p>")]
+    public void StreamAppendHtml_LongTokenWrittenInSmallChunks_TakesALinearTime(string start, string repeated, string end)
+    {
+        var text = string.Concat(Enumerable.Repeat(repeated, 200_000 / repeated.Length));
+        var expected = CreateContainer("");
+        var expectedWriter = expected.StreamAppendHtmlUnsafe();
+        expectedWriter.Write(start + text + end);
+        expectedWriter.Close();
+
+        var container = CreateContainer("");
+        CpuTimeBudget.Run("Writing " + start, TimeSpan.FromSeconds(6), () =>
+        {
+            var writer = container.StreamAppendHtmlUnsafe();
+            foreach (var c in start + text + end)
+            {
+                writer.Write(c.ToString());
+            }
+
+            writer.Close();
+            return true;
+        });
+        Assert.Equal(expected.InnerHtml, container.InnerHtml);
+    }
+
     [Fact]
     public void StreamHtml_ReplacesTheChildren_AndSanitizes()
     {

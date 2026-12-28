@@ -92,6 +92,8 @@ public static partial class GeoFuzzTargets
         {
             yield return (name, [1, .. data]);
         }
+
+        yield return FuzzSeed.FromText("nested-elements", [0], $"<kml><Document><name>{string.Concat(Enumerable.Repeat("<a>", 600))}{string.Concat(Enumerable.Repeat("</a>", 600))}</name><Placemark/></Document></kml>");
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetGpxSeeds()

@@ -28,7 +28,7 @@ namespace Meziantou.Framework.Geo;
 /// <para>
 /// The schema of a SQLite database is code: a feature table can be a view, that SQLite computes as it is read. The files are
 /// opened so that their schema cannot use the functions that have side effects, and their values are limited to
-/// <see cref="GeoPackageReaderOptions.MaxValueLength"/> bytes, but the number of rows is not limited, nor the time a view
+/// <see cref="GeoPackageReaderOptions.MaxValueLength"/> bytes and the expressions of their views to 50 levels, but the number of rows is not limited, nor the time a view
 /// takes. When a file is not trusted, use <see cref="ReadFeaturesAsync(string, string?, GeoPackageReaderOptions?, CancellationToken)"/> with a token, which stops the query that is
 /// running when it is canceled, or set <see cref="GeoPackageReaderOptions.AllowViews"/> to <see langword="false"/>. A connection
 /// opened by the application keeps its own settings.

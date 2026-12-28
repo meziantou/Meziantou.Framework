@@ -6514,6 +6514,31 @@ public sealed class VectorizedKernelTests
         }
     }
 
+    [Theory]
+    [InlineData(false, 0)]
+    [InlineData(true, 0)]
+    [InlineData(false, 0.5)]
+    [InlineData(true, 0.5)]
+    public void ReducedImageObservesTheCancellationTokenForEachPixel(bool useVectorKernels, double skew)
+    {
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+        using var canvas = new Image<Rgba32>(16, 16);
+        using var image = new Image<Rgba32>(1024, 1024);
+        using var evaluator = new ImageEvaluator(AllocationScope.Create(configuration: null)) { UseVectorKernels = useVectorKernels, CancellationToken = cancellation.Token };
+        var transform = new AffineTransform(1 / 512d, skew / 512, 0, 1 / 512d, 0, 0);
+        evaluator.Prepare(image.Frames[0], new Rectangle(0, 0, 1024, 1024), transform, ImageWrapMode.Repeat, ImageWrapMode.Repeat, ImageSampling.Box, canvas.Frames[0], 16, "region");
+        evaluator.Begin();
+        try
+        {
+            Assert.Throws<OperationCanceledException>(() => evaluator.Evaluate(0, 0, 1).Length);
+        }
+        finally
+        {
+            evaluator.End();
+        }
+    }
+
     [Fact]
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
     public void ImagePixelsReadOneByOneMatchTheScalarReference()

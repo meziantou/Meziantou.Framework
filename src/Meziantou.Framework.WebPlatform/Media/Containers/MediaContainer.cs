@@ -746,6 +746,10 @@ internal static partial class MediaContainer
         var lastDescriptionIndex = -1;
         var width = 0;
         var height = 0;
+
+        // Chunks can share their data: the last sample that was read is not read again
+        (double Offset, long Size, int DescriptionIndex) lastRead = (-1, 0, -1);
+        (bool HasSize, int Width, int Height) lastSize = default;
         for (var chunk = 0; chunk < chunkCount && sample < sampleCount; chunk++)
         {
             while (chunkRun + 1 < chunkRunCount && ReadBigEndian(stsc, 8 + ((chunkRun + 1) * 12L), 4) <= (ulong)chunk + 1)
@@ -804,13 +808,19 @@ internal static partial class MediaContainer
                     if (entry.HasSizeInSamples && sampleOffset < file.Length && sampleBudget > 0)
                     {
                         sampleBudget--;
-                        var sampleData = Slice(file, (long)sampleOffset, sampleSize);
-                        if (entry.IsVp8 ? TryReadVp8KeyFrameSize(sampleData, out var frameWidth, out var frameHeight)
-                            : entry.IsVp9 ? TryReadVp9KeyFrameSize(sampleData, out frameWidth, out frameHeight)
-                            : TryFindH264Size(sampleData, entry.NalLengthSize, out frameWidth, out frameHeight))
+                        if (lastRead != (sampleOffset, sampleSize, descriptionIndex))
                         {
-                            width = frameWidth;
-                            height = frameHeight;
+                            lastRead = (sampleOffset, sampleSize, descriptionIndex);
+                            var sampleData = Slice(file, (long)sampleOffset, sampleSize);
+                            lastSize.HasSize = entry.IsVp8 ? TryReadVp8KeyFrameSize(sampleData, out lastSize.Width, out lastSize.Height)
+                                : entry.IsVp9 ? TryReadVp9KeyFrameSize(sampleData, out lastSize.Width, out lastSize.Height)
+                                : TryFindH264Size(sampleData, entry.NalLengthSize, out lastSize.Width, out lastSize.Height);
+                        }
+
+                        if (lastSize.HasSize)
+                        {
+                            width = lastSize.Width;
+                            height = lastSize.Height;
                         }
                     }
 

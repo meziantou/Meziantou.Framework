@@ -202,10 +202,8 @@ internal static class Convolver
         var next = start; // the next row of the band to load into the ring
         for (var y = start; y < end; y++)
         {
-            if (y % ProcessingKernels.RowsPerCancellationCheck == 0)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-            }
+            // The time of a row grows with the area of the kernels
+            cancellationToken.ThrowIfCancellationRequested();
 
             // The ring holds the rows of the band among [y - centerY, y + centerY]. A row is loaded before row y is
             // written, and the band has only written rows above y: the ring rows are original pixels.

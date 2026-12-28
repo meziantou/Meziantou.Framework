@@ -154,6 +154,8 @@ public static partial class WebPlatformFuzzTargets
                     FuzzAssert.True(double.IsNaN(segment.Duration) || segment.Duration >= 0, "The duration of an initialization segment is negative");
                 }
 
+                // A frame has at least a byte in the file, and a parser that is given few bytes does not create many frames
+                FuzzAssert.True(result.Frames.Count <= result.ByteCount, $"The {result.ByteCount} bytes of a segment give {result.Frames.Count} coded frames");
                 foreach (var frame in result.Frames)
                 {
                     FuzzAssert.True(double.IsFinite(frame.PresentationTimestamp) && double.IsFinite(frame.DecodeTimestamp), "A coded frame has an invalid timestamp");
@@ -202,6 +204,13 @@ public static partial class WebPlatformFuzzTargets
             if (index >= 0)
             {
                 yield return (seed.Name, [(byte)index, .. seed.Data]);
+            }
+
+            // Media segments whose trun box has a sample count, but no field of the samples
+            if (seed.Name.Contains("fragmented", StringComparison.Ordinal))
+            {
+                var moof = (byte[])[0, 0, 0, 0x34, .. "moof"u8, 0, 0, 0, 0x2C, .. "traf"u8, 0, 0, 0, 0x10, .. "tfhd"u8, 0, 2, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0x14, .. "trun"u8, 0, 0, 0, 0, 0, 0x10, 0, 0, 0, 0, 0, 8, .. "mdat"u8];
+                yield return (seed.Name + "-many-samples", [(byte)index, .. seed.Data, .. moof, .. moof]);
             }
         }
     }

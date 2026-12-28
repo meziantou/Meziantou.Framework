@@ -432,6 +432,36 @@ public sealed class DrawingCompositeTests
     }
 
     [Theory]
+    [InlineData(1.1f)]
+    [InlineData(2f)]
+    [InlineData(-0.1f)]
+    public void ALuminosityOutOfTheRangeGivesAGray(float value)
+    {
+        // No other color has the luminosity of a backdrop lighter than white or darker than black
+        foreach (var mode in new[] { BlendMode.Hue, BlendMode.Saturation, BlendMode.Color })
+        {
+            foreach (var paint in new[] { new Rgba32(120, 120, 120), new Rgba32(200, 90, 40) })
+            {
+                var result = Blend(new RgbaFloat(value, value, value, 1), paint, mode);
+                Assert.Equal(value, result.R, 1e-6f);
+                Assert.Equal(value, result.G, 1e-6f);
+                Assert.Equal(value, result.B, 1e-6f);
+            }
+        }
+
+        // The sum of two grays is lighter than white
+        using var image = new Image<RgbaHalf>(1, 1);
+        image.Frames[0].Draw(canvas =>
+        {
+            var area = new RectangleD(0, 0, 1, 1);
+            canvas.Clear(new Rgba32(160, 160, 160));
+            canvas.FillRectangle(new SolidBrush(new Rgba32(160, 160, 160)) { CompositeMode = CompositeMode.Plus }, area);
+            canvas.FillRectangle(new SolidBrush(new Rgba32(120, 120, 120)) { BlendMode = BlendMode.Color }, area);
+        }, cancellationToken: Ct);
+        Assert.Equal(320 / 255f, (float)image.Frames[0][0, 0].G, 1e-3f);
+    }
+
+    [Theory]
     [InlineData(CompositingSpace.Encoded)]
     [InlineData(CompositingSpace.LinearSrgb)]
     public void TheSourceOperatorKeepsTheBlendedColorOfAnOpaquePaint(CompositingSpace space)

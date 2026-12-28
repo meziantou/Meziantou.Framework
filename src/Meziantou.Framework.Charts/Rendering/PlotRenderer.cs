@@ -41,7 +41,7 @@ internal sealed class PlotRenderer
         if (_coordinates is GeoCoordinates)
         {
             // On a map, x and y are longitudes and latitudes: the scales give them unchanged to the projection
-            _x = new ResolvedContinuousScale(ContinuousTransformKind.Linear, ChannelKind.Number, -180, 180, options: null, parameter: 0, nice: false);
+            _x = new ResolvedContinuousScale(ContinuousTransformKind.Linear, ChannelKind.Number, -180, 180, options: null, parameter: 0, nice: false) { MaxMagnitude = GeoSystem.MaxLongitude };
             _y = new ResolvedContinuousScale(ContinuousTransformKind.Linear, ChannelKind.Number, -90, 90, options: null, parameter: 0, nice: false);
         }
         else if (!frameOnly)
@@ -758,7 +758,7 @@ internal sealed class PlotRenderer
         }
         else
         {
-            positions = [.. _marks.SelectMany(mark => mark.Mark.GetGeoPositions(mark.Data))];
+            positions = [.. _marks.SelectMany(mark => mark.Mark.GetGeoPositions(mark.Data)).Where(position => Math.Abs(position.Longitude) <= GeoSystem.MaxLongitude)];
         }
 
         if (geo.Extent is null && geo.Outline)

@@ -3339,6 +3339,9 @@ public static partial class PdfFuzzTargets
         yield return FuzzSeed.FromText("embedded-no-glyph", [NotoSans, 80, 80, 0], new string('x', 100) + "\u65E5" + new string('x', 100));
         yield return FuzzSeed.FromText("embedded-surrogates", [NotoSans, 80, 80, 0], new string('x', 31) + "\uD83D\u00AD\uDE00" + new string('x', 100));
         yield return FuzzSeed.FromText("embedded-soft-hyphens", [NotoSans, 80, 20, 0], string.Concat(Enumerable.Repeat("xx\u00AD", 60)));
+        yield return FuzzSeed.FromText("embedded-soft-hyphens-between-letters", [NotoSans, 80, 80, 0], string.Concat(Enumerable.Repeat("x\u00AD", 100)));
+        yield return FuzzSeed.FromText("embedded-soft-hyphens-marks", [NotoNaskhArabic, 80, 80, 0], string.Concat(Enumerable.Repeat("\u0628\u00AD\u064E\u00AD\u0644\u00AD", 40)));
+        yield return FuzzSeed.FromText("embedded-long-lines", [NotoSans, 80, 239, 0], string.Concat(Enumerable.Repeat("AVTo\u0301ffi", 60)));
         yield return FuzzSeed.FromText("embedded-no-width", [NotoSans, 80, 240, 0], new string('x', 100));
         yield return FuzzSeed.FromText("embedded-arabic", [NotoNaskhArabic, 80, 80, 0], string.Concat(Enumerable.Repeat("\u0628\u0644\u0627\u064E", 50)) + " 12");
     }

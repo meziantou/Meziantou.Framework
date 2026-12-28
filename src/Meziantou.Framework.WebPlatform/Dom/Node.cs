@@ -213,7 +213,7 @@ public abstract partial class Node : EventTarget, Scripting.IScriptWrapperHolder
     /// <summary>Sets the connected flag of the shadow-including inclusive descendants (maintained on insertion and removal).</summary>
     internal void SetConnected(bool connected)
     {
-        if (_firstChild is null && AsElement is not { AttachedShadowRoot: not null })
+        if (_firstChild is null && this is not ShadowRoot && AsElement is not { AttachedShadowRoot: not null })
         {
             _isConnected = connected;
             _isInShadowTree = connected && IsInShadowTreeOfParent(this);
@@ -225,6 +225,10 @@ public abstract partial class Node : EventTarget, Scripting.IScriptWrapperHolder
         {
             node._isConnected = connected;
             node._isInShadowTree = connected && IsInShadowTreeOfParent(node);
+            if (node is ShadowRoot)
+            {
+                node.NodeDocument.StyleSheetOwnersVersion++;
+            }
         }
 
         static bool IsInShadowTreeOfParent(Node node) => node is ShadowRoot || node._parent is ShadowRoot || node._parent is { _isInShadowTree: true };
@@ -1000,7 +1004,7 @@ public abstract partial class Node : EventTarget, Scripting.IScriptWrapperHolder
         return a._parent is { } parent && parent.IsChildPreceding(a, b);
     }
 
-    private int GetDepth()
+    internal int GetDepth()
     {
         var depth = 0;
         for (var node = _parent; node is not null; node = node._parent)

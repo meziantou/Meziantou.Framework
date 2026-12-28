@@ -1,5 +1,6 @@
 using System.Text;
 using Meziantou.Framework.Pdf.Objects;
+using Meziantou.Framework.Pdf.Writing;
 
 namespace Meziantou.Framework.Pdf;
 
@@ -257,9 +258,50 @@ public abstract class PdfFunction
             var dictionary = new PdfDictionary();
             AddCommonEntries(dictionary, 3);
             dictionary[PdfName.Create("Functions")] = new PdfArray(functions.Select(function => function.GetObject(document)));
-            dictionary[PdfName.Create("Bounds")] = PdfArray.FromNumbers(bounds);
+            dictionary[PdfName.Create("Bounds")] = PdfArray.FromNumbers(GetWrittenBounds(bounds, Domain));
             dictionary[PdfName.Create("Encode")] = PdfArray.FromNumbers(encode);
             return dictionary;
+        }
+
+        /// <summary>
+        /// Gets the bounds to write, which must increase (7.10.4): two bounds closer than the decimals of the file, such as
+        /// the ones of a hard stop of a gradient, would be written as the same number, and some viewers then draw nothing.
+        /// </summary>
+        private static double[] GetWrittenBounds(double[] bounds, double[] domain)
+        {
+            const double Gap = 1e-6;
+            var (start, end) = (Round(domain[0]), Round(domain[1]));
+            var areDistinct = true;
+            var previous = start;
+            foreach (var bound in bounds)
+            {
+                areDistinct &= Round(bound) > previous;
+                previous = Round(bound);
+            }
+
+            // Nothing to do, or no room for the bounds
+            if ((areDistinct && previous < end) || !(end - start > (bounds.Length + 1) * Gap))
+                return bounds;
+
+            var result = new double[bounds.Length];
+            previous = start;
+            for (var i = 0; i < result.Length; i++)
+            {
+                previous = Math.Max(Round(bounds[i]), Round(previous + Gap));
+                result[i] = previous;
+            }
+
+            // The ones that are now after the end are brought back before it
+            var next = end;
+            for (var i = result.Length - 1; i >= 0 && result[i] >= next; i--)
+            {
+                next = Round(next - Gap);
+                result[i] = next;
+            }
+
+            return result;
+
+            static double Round(double value) => Math.Round(value, PdfNumberFormatter.MaxDecimals, MidpointRounding.AwayFromZero);
         }
     }
 

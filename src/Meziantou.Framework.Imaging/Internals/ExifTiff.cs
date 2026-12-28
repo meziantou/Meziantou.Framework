@@ -310,36 +310,16 @@ internal static class ExifTiff
         }
 
         // The offsets come from the file: the bytes that IFD0 or the Exif/GPS/Interop directories also use are kept
-        foreach (var (rangeStart, rangeEnd) in ranges)
+        ranges = ExifStructure.Merge(ranges);
+        foreach (var (start, end) in Subtract(ranges, structure.LiveRanges))
         {
-            var position = rangeStart;
-            foreach (var (liveStart, liveEnd) in structure.LiveRanges)
-            {
-                if (liveEnd <= position)
-                    continue;
-
-                if (liveStart >= rangeEnd)
-                    break;
-
-                if (liveStart > position)
-                {
-                    data[position..liveStart].Clear();
-                }
-
-                position = liveEnd;
-            }
-
-            if (position < rangeEnd)
-            {
-                data[position..rangeEnd].Clear();
-            }
+            data[start..end].Clear();
         }
 
         // Unlink IFD1
         structure.WriteUInt32(data, structure.Ifd0.Offset + 2 + (structure.Ifd0.Entries.Count * EntrySize), 0);
 
         // Drop zeroed bytes at the end of the data (the usual layout stores the thumbnail last)
-        ranges.Sort((x, y) => x.Start.CompareTo(y.Start));
         for (var i = ranges.Count - 1; i >= 0; i--)
         {
             if (ranges[i].End >= length && ranges[i].Start < length)
@@ -350,6 +330,37 @@ internal static class ExifTiff
 
         // Never cut into live structures: IFD0 and the Exif/GPS/Interop directories must remain inside the data
         return Math.Max(length, structure.LiveEnd);
+    }
+
+    /// <summary>Gets the parts of ranges that are in none of the ranges to keep. Both lists are merged: sorted, without two ranges that touch each other.</summary>
+    internal static List<(int Start, int End)> Subtract(IReadOnlyList<(int Start, int End)> ranges, IReadOnlyList<(int Start, int End)> kept)
+    {
+        var result = new List<(int Start, int End)>();
+        var index = 0;
+        foreach (var (start, end) in ranges)
+        {
+            var position = start;
+            for (; index < kept.Count && kept[index].Start < end; index++)
+            {
+                if (kept[index].Start > position)
+                {
+                    result.Add((position, kept[index].Start));
+                }
+
+                position = Math.Max(position, kept[index].End);
+
+                // This one can also cover the start of the next range
+                if (position >= end)
+                    break;
+            }
+
+            if (position < end)
+            {
+                result.Add((position, end));
+            }
+        }
+
+        return result;
     }
 
     /// <summary>
@@ -655,7 +666,7 @@ internal static class ExifTiff
             return true;
         }
 
-        private static List<(int Start, int End)> Merge(List<(int Start, int End)> ranges)
+        internal static List<(int Start, int End)> Merge(List<(int Start, int End)> ranges)
         {
             ranges.Sort();
             var result = new List<(int Start, int End)>(ranges.Count);

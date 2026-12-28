@@ -499,10 +499,11 @@ public sealed class StyleSheetList : IReadOnlyList<CssStyleSheet>
     private List<CssStyleSheet> _sheets = [];
     private long _version = -1;
 
-    // The nodes of the tree that can have a style sheet, in tree order, and the tree version they were collected for
+    // The nodes of the tree that can have a style sheet, in tree order, and the version they were collected for
     private List<Node> _owners = [];
     private Document? _ownersDocument;
-    private int _ownersTreeVersion;
+    private bool _ownersConnected;
+    private int _ownersVersion;
 
     internal StyleSheetList(Node root)
     {
@@ -514,14 +515,17 @@ public sealed class StyleSheetList : IReadOnlyList<CssStyleSheet>
     {
         get
         {
-            // The nodes that can have a style sheet only change when a node is inserted in or removed from a tree (the type of a
-            // node does not change), unlike their style sheets, which also depend on their text and their attributes
+            // The nodes that can have a style sheet only change when one of them is inserted in or removed from a tree (the type of
+            // a node does not change), unlike their style sheets, which also depend on their text and their attributes
             var document = _root.NodeDocument;
-            if (!ReferenceEquals(document, _ownersDocument) || document.TreeVersion != _ownersTreeVersion)
+            var isConnected = _root.IsConnected;
+            var ownersVersion = isConnected ? document.StyleSheetOwnersVersion : document.TreeVersion;
+            if (!ReferenceEquals(document, _ownersDocument) || isConnected != _ownersConnected || ownersVersion != _ownersVersion)
             {
                 _owners = CollectOwners();
                 _ownersDocument = document;
-                _ownersTreeVersion = document.TreeVersion;
+                _ownersConnected = isConnected;
+                _ownersVersion = ownersVersion;
                 _version = -1;
             }
 
@@ -552,17 +556,32 @@ public sealed class StyleSheetList : IReadOnlyList<CssStyleSheet>
         }
     }
 
+    private static bool IsOwner(Node node) => node is HtmlLinkElement or HtmlStyleElement or SvgStyleElement or ProcessingInstruction;
+
+    /// <summary>Whether a node or one of its descendants can have a style sheet.</summary>
+    internal static bool ContainsOwner(Node root)
+    {
+        for (Node? node = root; node is not null; node = node.GetNextInTreeOrder(root))
+        {
+            if (IsOwner(node))
+                return true;
+        }
+
+        return false;
+    }
+
     /// <summary>
     /// Returns the nodes of the tree that can have a style sheet (see <see cref="Element.GetLinkStyleSheet"/> and
     /// <see cref="ProcessingInstruction.Sheet"/>), in tree order.
     /// </summary>
     private List<Node> CollectOwners()
     {
+        _root.NodeDocument.StyleSheetOwnersCollectionCount++;
         var owners = new List<Node>();
         var node = _root.FirstChild;
         while (node is not null)
         {
-            if (node is HtmlLinkElement or HtmlStyleElement or SvgStyleElement or ProcessingInstruction)
+            if (IsOwner(node))
             {
                 owners.Add(node);
             }

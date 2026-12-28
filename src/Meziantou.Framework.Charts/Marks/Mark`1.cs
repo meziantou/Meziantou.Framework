@@ -66,7 +66,7 @@ public abstract class Mark<T> : Mark
     /// </summary>
     public Func<T, object?>? FacetX { get; set; }
 
-    /// <summary>Gets or sets the channel of the row of the facet grid of each row, or <see langword="null"/>. See <see cref="FacetX"/>.</summary>
+    /// <summary>Gets or sets the channel of the row of the facet grid of each row, or <see langword="null"/>. See <see cref="FacetX"/>. A plot that has facets of x and of y draws a chart for each pair of them, 10,000 at most.</summary>
     public Func<T, object?>? FacetY { get; set; }
 
     /// <summary>Gets a value that indicates whether the mark draws the colors of <see cref="Fill"/>.</summary>

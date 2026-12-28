@@ -28,6 +28,7 @@ public static partial class ImagingFuzzTargets
 
         CheckExifSave(data, structure);
         CheckExifRemoval(data);
+        CheckRangeSubtraction(data);
         var result = ExifTiff.Rewrite(data, orientation: null, pixelSize: null, removeThumbnail: true);
         if (structure.Ifd1 is null)
         {
@@ -49,6 +50,38 @@ public static partial class ImagingFuzzTargets
         {
             FuzzAssert.False(ExifTiff.HasThumbnail(result), "The thumbnail is still there");
             FuzzAssert.True(result.AsSpan().SequenceEqual(ExifTiff.Rewrite(result, orientation: null, pixelSize: null, removeThumbnail: true)), "A second removal changes the block");
+        }
+    }
+
+    /// <summary>The bytes of the ranges of a thumbnail that no other structure uses are found in one walk, as they are one by one.</summary>
+    private static void CheckRangeSubtraction(ReadOnlySpan<byte> data)
+    {
+        var lists = new List<(int Start, int End)>[] { [], [] };
+        var expected = new int[][] { new int[300], new int[300] };
+        for (var i = 0; i + 1 < Math.Min(data.Length, 64); i += 2)
+        {
+            var list = (data[i + 1] >> 7) & 1;
+            var end = data[i] + 1 + (data[i + 1] % 40);
+            lists[list].Add((data[i], end));
+            for (int position = data[i]; position < end; position++)
+            {
+                expected[list][position] = 1;
+            }
+        }
+
+        var actual = new int[300];
+        foreach (var (start, end) in ExifTiff.Subtract(ExifTiff.ExifStructure.Merge(lists[0]), ExifTiff.ExifStructure.Merge(lists[1])))
+        {
+            FuzzAssert.True(start < end, "An empty range");
+            for (var position = start; position < end; position++)
+            {
+                actual[position]++;
+            }
+        }
+
+        for (var position = 0; position < actual.Length; position++)
+        {
+            FuzzAssert.Equal(expected[0][position] - (expected[0][position] & expected[1][position]), actual[position], $"The number of times the byte {position} is cleared");
         }
     }
 

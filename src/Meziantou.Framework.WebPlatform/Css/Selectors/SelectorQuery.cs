@@ -38,9 +38,8 @@ internal static class SelectorQuery
         var document = root.NodeDocument;
         var isHtmlDocument = document.IsHtmlDocument;
 
-        // The IDs and the classes are compared ASCII case-insensitively in quirks mode, and the classes of the selectors are
-        // the animated value of the class attribute: the subject keys then only check the local names
-        var checkIdAndClass = document.Mode != DocumentMode.Quirks && document.SmilOrNull is null;
+        // Otherwise, the subject keys only check the local names
+        var checkIdAndClass = SelectorHints.CanCheckIdAndClass(document);
         var selectors = selector.Selectors;
         if (checkIdAndClass && selectors is [{ Hints: { IsSimpleCompound: true } hints } single])
             return FindSimpleCompound(root, single.Compounds[0], hints, isHtmlDocument, result, seen);

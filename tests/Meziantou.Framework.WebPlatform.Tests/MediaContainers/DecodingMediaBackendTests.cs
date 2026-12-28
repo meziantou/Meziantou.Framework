@@ -1,3 +1,4 @@
+using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Media;
 using Meziantou.Framework.WebPlatform.WebCodecs;
 using Microsoft.Extensions.Time.Testing;
@@ -200,6 +201,22 @@ public sealed class DecodingMediaBackendTests
     }
 
     [Fact]
+    public void CreatePlayer_CodecThatRejectsTheConfigurationGivesNoPlayer()
+    {
+        var backend = new DecodingMediaBackend(new FakeCodecs("vp09") { RejectConfiguration = true });
+        Assert.Null(backend.CreatePlayer(CreateResource("vp9.webm")));
+
+        // The element has an error: nothing is thrown out of the event loop
+        using var contexts = new BrowsingContextScope();
+        var context = contexts.Create(new WebPlatform.Dom.BrowsingContextOptions { MediaBackend = backend, TimeProvider = _clock });
+        var document = context.Navigate("https://example.com/", _ => "<video></video>");
+        var video = Assert.IsType<HtmlVideoElement>(document.QuerySelector("video"));
+        video.SrcObject = new WebPlatform.Dom.FileApi.Blob([File.ReadAllBytes(MediaDemuxerTests.FixturePath("vp9.webm"))]);
+        contexts.EventLoop.RunUntilIdle();
+        Assert.Equal(MediaError.MediaErrSrcNotSupported, video.Error?.Code);
+    }
+
+    [Fact]
     public void DecodeAudioData_DecodesWithTheCodecBackend()
     {
         var data = File.ReadAllBytes(MediaDemuxerTests.FixturePath("opus.ogg"));
@@ -237,6 +254,9 @@ public sealed class DecodingMediaBackendTests
 
         public bool Fail { get; init; }
 
+        /// <summary>Whether the creation of a video decoder throws, as for an invalid <c>avcC</c> box.</summary>
+        public bool RejectConfiguration { get; init; }
+
         public List<FakeVideoDecoder> VideoDecoders { get; } = [];
 
         private bool IsSupported(string codec) => codecs.Any(prefix => codec.StartsWith(prefix, StringComparison.Ordinal));
@@ -259,6 +279,9 @@ public sealed class DecodingMediaBackendTests
         {
             if (!IsSupported(config.Codec))
                 return null;
+
+            if (RejectConfiguration)
+                throw new InvalidDataException("The description is truncated");
 
             var decoder = new FakeVideoDecoder(Fail);
             VideoDecoders.Add(decoder);

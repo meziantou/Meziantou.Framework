@@ -35,7 +35,8 @@ public sealed class GeoPackageReaderOptions
 
     /// <summary>
     /// Gets or sets a value indicating whether the feature table can be a view, as GeoPackage allows. When it is
-    /// <see langword="false"/>, reading a view throws a <see cref="FormatException"/>. The default is <see langword="true"/>.
+    /// <see langword="false"/>, reading a view, or a virtual table, which can read a view, throws a <see cref="FormatException"/>.
+    /// The default is <see langword="true"/>.
     /// </summary>
     /// <remarks>A view is a query that SQLite runs as it is read: the one of a file that is not trusted can run forever, or return any number of rows.</remarks>
     public bool AllowViews { get; set; } = true;

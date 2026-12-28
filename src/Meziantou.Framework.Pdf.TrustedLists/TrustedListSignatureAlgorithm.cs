@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Security.Cryptography.Xml;
+using Meziantou.Framework.Pdf.Signing;
 
 namespace Meziantou.Framework.Pdf.TrustedLists;
 
@@ -32,7 +33,7 @@ internal sealed record TrustedListSignatureAlgorithm(HashAlgorithmName HashAlgor
         if (signedXml.SignedInfo?.SignatureLength is not null || signedXml.SignatureValue is not { Length: > 0 } signature)
             return false;
 
-        using AsymmetricAlgorithm? key = IsEcdsa ? certificate.GetECDsaPublicKey() : certificate.GetRSAPublicKey();
+        using AsymmetricAlgorithm? key = IsEcdsa ? X509Signature.OpenECDsaPublicKey(certificate) : X509Signature.OpenRSAPublicKey(certificate);
         if (key is null)
             return false;
 

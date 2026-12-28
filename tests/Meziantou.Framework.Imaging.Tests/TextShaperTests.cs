@@ -119,6 +119,30 @@ public sealed class TextShaperTests
     }
 
     [Fact]
+    public void AMarkPlacedFromItsShapeHasNoAdvanceWhateverTheClassOfItsGlyph()
+    {
+        // The marks above and below have the glyph of C, whose advance is 768. Without glyph classes, it is a mark here.
+        var builder = FontSamples.Boxes();
+        builder.CharacterMap.Remove(0x00C1);
+        builder.CharacterMap[0x0301] = FontSamples.BoxC;
+        builder.CharacterMap[0x0323] = FontSamples.BoxC;
+        var font = FontTestSupport.Load(builder);
+        var expected = Format(Shape(font, "A\u0323\u0301 A"));
+        Assert.Matches(@"^2=0\+1024\|4=0@-\d+,-\d+\+0\|4=0@-\d+,\d+\+0\|1=3\+512\|2=4\+1024$", expected);
+
+        // A font whose table of glyph classes says that this glyph is a base
+        builder.RawTables["GDEF"] = [0, 1, 0, 0, 0, 12, 0, 0, 0, 0, 0, 0, 0, 1, 0, (byte)FontSamples.BoxC, 0, 1, 0, 1];
+        Assert.Equal(expected, Format(Shape(FontTestSupport.Load(builder), "A\u0323\u0301 A")));
+
+        // The model of Hangul keeps the advances of its marks, but the ones that are placed this way lose it too
+        builder.CharacterMap[0xC617] = FontSamples.BoxA;
+        var hangul = new GlyphBuffer(FontResourceLimits.Default);
+        TextShaper.AddText(hangul, "\uC617\u0323\u0301 \uC617");
+        TextShaper.Shape(hangul, FontTestSupport.Load(builder).Face, UnicodeScript.Hangul, languages: [], isRightToLeft: false, []);
+        Assert.Equal(expected, Format(hangul));
+    }
+
+    [Fact]
     public void ADecomposedCharacterIsComposedAsFarAsTheFontCanWhateverTheTextAroundItIs()
     {
         // The Indic model decomposes every letter: the letter and its nukta are the precomposed letter again, in a text

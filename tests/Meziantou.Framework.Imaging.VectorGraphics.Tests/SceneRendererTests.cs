@@ -1217,6 +1217,69 @@ public sealed class SceneRendererTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void NestedClippingPathsAndMasksHaveALimit(bool useMasks)
+    {
+        // The clipping path of each scene element has 400 squares, each with a clipping path of "count" squares
+        using (var image = CreateScene(40).ToImage())
+        {
+            // Two elements of 16,000 squares each: the limit is the one of an element
+            Assert.Equal(Red, image.Frames[0][2, 2]);
+            Assert.Equal(Red, image.Frames[0][7, 7]);
+        }
+
+        var exception = Assert.Throws<InvalidOperationException>(() => CreateScene(60).ToImage());
+        Assert.Contains("20000", exception.Message, StringComparison.Ordinal);
+
+        // A clipping path in no other one has no limit
+        var largeScene = new Scene(10, 10, "sans-serif");
+        largeScene.Root.Add(Clip(new SceneRectangle(0, 0, 10, 10) { Fill = (SceneColor)"#ff0000" }, CreateContent(21_000, inner: null)));
+        using var large = largeScene.ToImage();
+        Assert.Equal(Red, large.Frames[0][5, 5]);
+
+        Scene CreateScene(int count)
+        {
+            var inner = CreateContent(count, inner: null);
+            var outer = CreateContent(400, inner);
+            var scene = new Scene(10, 10, "sans-serif");
+            scene.Root.Add(Clip(new SceneRectangle(0, 0, 5, 5) { Fill = (SceneColor)"#ff0000" }, outer));
+            scene.Root.Add(Clip(new SceneRectangle(5, 5, 5, 5) { Fill = (SceneColor)"#ff0000" }, outer));
+            return scene;
+        }
+
+        SceneGroup CreateContent(int count, SceneGroup? inner)
+        {
+            var group = new SceneGroup();
+            for (var i = 0; i < count; i++)
+            {
+                var square = new SceneRectangle(0, 0, 10, 10) { Fill = SceneColor.White };
+                group.Add(inner is null ? square : Clip(square, inner));
+            }
+
+            return group;
+        }
+
+        SceneRectangle Clip(SceneRectangle element, SceneGroup content)
+        {
+            if (useMasks)
+            {
+                var mask = new SceneMask();
+                mask.Content.Add(content);
+                element.Mask = mask;
+            }
+            else
+            {
+                var path = new SceneClipPath();
+                path.Content.Add(content);
+                element.ClippingPath = path;
+            }
+
+            return element;
+        }
+    }
+
     [Fact]
     public void TextsOfClippingPathsHaveNoLines()
     {

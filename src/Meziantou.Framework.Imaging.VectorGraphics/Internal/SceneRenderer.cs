@@ -164,6 +164,7 @@ internal static class SceneRenderer
         // Each level of nested groups nests a few callbacks of the canvas: a scene nested too deep is an exception that the
         // application can catch, not a stack overflow
         RuntimeHelpers.EnsureSufficientExecutionStack();
+        context.CountMaskElement();
         if (element.Opacity <= 0)
             return;
 
@@ -183,7 +184,18 @@ internal static class SceneRenderer
         {
             canvas.Mask(
                 (element, mask, context),
-                static (canvas, state) => DrawElement(canvas, state.mask.Content, state.context),
+                static (canvas, state) =>
+                {
+                    state.context.MaskDepth++;
+                    try
+                    {
+                        DrawElement(canvas, state.mask.Content, state.context);
+                    }
+                    finally
+                    {
+                        state.context.MaskDepth--;
+                    }
+                },
                 static (canvas, state) => DrawUnmasked(canvas, state.element, state.context),
                 mask.Mode is SceneMaskMode.Alpha ? MaskMode.Alpha : MaskMode.Luminance);
             return;
@@ -220,6 +232,7 @@ internal static class SceneRenderer
         if (!context.EnterClipPath(clipPath))
             return;
 
+        context.MaskDepth++;
         try
         {
             if (clipPath.ClippingPath is { } outer)
@@ -233,6 +246,7 @@ internal static class SceneRenderer
         }
         finally
         {
+            context.MaskDepth--;
             context.ExitClipPath(clipPath);
         }
     }
@@ -242,6 +256,7 @@ internal static class SceneRenderer
     private static void DrawSilhouette(DrawingCanvas canvas, SceneElement element, DrawContext context)
     {
         RuntimeHelpers.EnsureSufficientExecutionStack();
+        context.CountMaskElement();
         if (element is SceneRectangle or SceneCircle or ScenePath or SceneText && element.ClippingPath is { } clippingPath)
         {
             DrawClipped(canvas, clippingPath, (element, context), static (canvas, state) => DrawTransformedSilhouette(canvas, state.Element, state.Context), context);
@@ -1374,6 +1389,33 @@ internal static class SceneRenderer
 
         /// <summary>Gets or sets the depth of the silhouettes of clipping paths being drawn: every paint is opaque, and the texts are not stroked.</summary>
         public int SilhouetteDepth { get; set; }
+
+        // The clipping paths and the masks nested in each other are drawn for each element they apply to: the work can double
+        // at each level.
+        private const int MaxNestedMaskElements = 20_000;
+        private int _nestedMaskElements;
+
+        /// <summary>Gets or sets the number of masks and of clipping paths, nested in each other, whose content is being drawn.</summary>
+        public int MaskDepth
+        {
+            get;
+            set
+            {
+                field = value;
+                if (value == 0)
+                {
+                    _nestedMaskElements = 0;
+                }
+            }
+        }
+
+        /// <summary>Counts an element that is about to be drawn, when it is in a mask or a clipping path that is in another one.</summary>
+        /// <exception cref="InvalidOperationException">The masks and the clipping paths of one element draw too many elements.</exception>
+        public void CountMaskElement()
+        {
+            if (MaskDepth > 1 && ++_nestedMaskElements > MaxNestedMaskElements)
+                throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture, $"The clipping paths and the masks nested in the ones of an element draw more than {MaxNestedMaskElements} elements."));
+        }
 
         public bool EnterClipPath(SceneClipPath clipPath) => _drawingClipPaths.Add(clipPath);
 

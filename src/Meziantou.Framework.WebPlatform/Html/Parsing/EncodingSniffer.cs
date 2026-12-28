@@ -210,7 +210,7 @@ internal static class EncodingSniffer
                 }
             }
 
-            if (!inHead && decoded - tokenizer.PositionFromEnd >= PrescanLength && !tokenizer.HasPendingToken)
+            if (!inHead && !tokenizer.HasPendingToken && (tokenizer.IsInMarkup ? tokenizer.TagStartPosition : decoded - tokenizer.PositionFromEnd) >= PrescanLength)
                 break;
         }
 

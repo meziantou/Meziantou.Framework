@@ -1189,6 +1189,46 @@ public sealed class XPathTests
         Assert.Equal((uint)expected, result.SnapshotLength);
     }
 
+    [Theory(DisableParallelization = true)]
+    [InlineData("count(//div//div)", 2_999)]
+    [InlineData("count(//div/ancestor::div)", 2_999)]
+    [InlineData("count(//div//@id)", 1)]
+    public void DeepElements_AreSortedInAReasonableTime(string expression, int expected)
+    {
+        var document = HtmlDocumentParser.ParseDocument("<!DOCTYPE html>" + string.Concat(Enumerable.Repeat("<div>", 2_999)) + "<div id=a>");
+        var result = CpuTimeBudget.Run("Evaluating " + expression, TimeSpan.FromSeconds(12), () => document.Evaluate(expression, document, type: XPathResult.NumberType));
+        Assert.Equal(expected, result.NumberValue);
+    }
+
+    // The nodes are numbered after many comparisons: the order is the same before and after, and follows the changes of the tree
+    [Fact]
+    public void DocumentOrder_IsTheTreeOrder()
+    {
+        var document = XmlDocumentParser.ParseDocument("<a><b><c>1</c>2<d><e/></d></b><f/><?g h?><i><j><k/></j></i></a>");
+        var order = new DocumentOrder();
+        Check();
+        document.DocumentElement!.InsertBefore(document.QuerySelector("i")!, document.DocumentElement.FirstChild);
+        Check();
+
+        void Check()
+        {
+            List<Node> nodes = [document, .. document.Descendants()];
+            for (var round = 0; round < 20; round++)
+            {
+                for (var i = 0; i < nodes.Count; i++)
+                {
+                    for (var j = 0; j < nodes.Count; j++)
+                    {
+                        if (i != j)
+                        {
+                            Assert.Equal(i < j, order.IsBefore(document, nodes[i], nodes[j]));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     // Two node-sets that are lists of nodes are compared without a move
     [Fact]
     public void Comparison_OfTwoNodeSets_ChecksTheLimits()

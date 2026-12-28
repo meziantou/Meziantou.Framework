@@ -162,18 +162,14 @@ internal sealed class HtmlTokenizer
 
     private readonly Action<HtmlParseErrorInfo>? _errorHandler;
 
-    // The numbers of errors found and reported since the resume point: the characters that follow it are tokenized again when
-    // more characters are inserted
-    private int _errorCount;
-    private int _reportedErrorCount;
     private readonly NameTable _nameTable;
     private int _position;
     private int _tagStart;
 
     // The tokenizer stops at _limit: the end of the input, or the insertion point while it processes the characters
     // inserted by document.write() (https://html.spec.whatwg.org/multipage/dynamic-markup-insertion.html#document-write-steps).
-    // When it can stop before the end of file (_canSuspend), a token that is not complete at the limit is tokenized again
-    // from its start when more characters are inserted (see NextTokenSuspendable).
+    // When it can stop before the end of file (_canSuspend), a token that is not complete at the limit continues when more
+    // characters are inserted (see NextTokenSuspendable).
     private int _limit;
     private bool _isLimitValid;
 
@@ -182,7 +178,12 @@ internal sealed class HtmlTokenizer
     private int? _stopFromEnd;
     private bool _eofInserted = true;
     private bool _canSuspend;
-    private ResumePoint _resumePoint;
+
+    // The start of the last markup or character reference that follows the text, and the length of the pending character run at
+    // this position: the end of the characters returned before a token that is not complete
+    private int _markupStart;
+    private int _markupCharacterCount = -1;
+    private int _charactersEnd = -1;
 
     private TokenizerState _state;
     private TokenizerState _returnState;
@@ -302,6 +303,9 @@ internal sealed class HtmlTokenizer
     /// <summary>Gets whether a token was consumed after the characters returned by the last call of <see cref="NextToken"/> (it is returned by the next call).</summary>
     public bool HasPendingToken => _pendingTokenType != HtmlTokenType.None;
 
+    /// <summary>Gets whether the tokenizer stopped inside a markup (a tag, a comment, a DOCTYPE...), which starts at <see cref="TagStartPosition"/>.</summary>
+    public bool IsInMarkup => !IsTextState(_state) && (_state < TokenizerState.CharacterReference || IsConsumedAsPartOfAnAttribute);
+
     /// <summary>Gets the number of characters of the input stream (the consumed ones and the ones inserted by <c>document.write()</c> included).</summary>
     public int InputLength => _inputOffset + _end + _nextSegmentsLength;
 
@@ -317,20 +321,12 @@ internal sealed class HtmlTokenizer
         HtmlTokenType.EndOfFile => _position,
 
         // The tokenizer consumed the markup after the characters: they end before its '<'
+        HtmlTokenType.Characters when _charactersEnd >= 0 => Math.Max(0, _charactersEnd - 1),
         HtmlTokenType.Characters when _pendingTokenType is not (HtmlTokenType.None or HtmlTokenType.EndOfFile) => Math.Max(0, _tagStart - 1),
         _ => Math.Max(0, _position - 1),
     });
 
-    /// <summary>Reports an error, unless it was reported before the tokenizer went back to its resume point.</summary>
-    private void ReportError(HtmlParseErrorInfo error)
-    {
-        _errorCount++;
-        if (_errorCount <= _reportedErrorCount)
-            return;
-
-        _reportedErrorCount = _errorCount;
-        _errorHandler?.Invoke(error);
-    }
+    private void ReportError(HtmlParseErrorInfo error) => _errorHandler?.Invoke(error);
 
     private HtmlParseErrorInfo CreateError(string code, int index) => new(code, _input, index, _inputOffset, _firstLine);
 
@@ -523,8 +519,7 @@ internal sealed class HtmlTokenizer
         _position -= offset;
         _tagStart -= offset;
         _streamErrorsReportedUpTo -= offset;
-        _resumePoint.Position -= offset;
-        _resumePoint.StreamErrorsReportedUpTo -= offset;
+        _markupStart -= offset;
         if (_lineFeedSkipPosition >= 0)
         {
             _lineFeedSkipPosition -= offset;
@@ -558,7 +553,7 @@ internal sealed class HtmlTokenizer
         });
     }
 
-    /// <summary>Thrown when the tokenizer reaches its limit before the end of the file: the current token is tokenized again later.</summary>
+    /// <summary>Thrown when the tokenizer reaches its limit before the end of the file: the current token continues later.</summary>
 #pragma warning disable CA1032, CA1064 // Private control flow exception, never exposed
     private sealed class SuspendException : Exception
     {
@@ -566,49 +561,12 @@ internal sealed class HtmlTokenizer
     }
 #pragma warning restore CA1032, CA1064
 
-    /// <summary>The state of the tokenizer at a token boundary (or in a text state), restored when the tokenizer suspends.</summary>
-    private struct ResumePoint
-    {
-        public int Position;
-        public TokenizerState State;
-        public TokenizerState ReturnState;
-        public bool Reconsume;
-        public int Current;
-        public int CharacterCount;
-        public int StreamErrorsReportedUpTo;
-    }
-
-    private void SaveResumePoint(int position, TokenizerState state)
-    {
-        _resumePoint = new ResumePoint
-        {
-            Position = position,
-            State = state,
-            ReturnState = _returnState,
-            Reconsume = _reconsume,
-            Current = _current,
-            CharacterCount = _characters.Length,
-            StreamErrorsReportedUpTo = _streamErrorsReportedUpTo,
-        };
-        _reportedErrorCount -= _errorCount;
-        _errorCount = 0;
-    }
-
-    private void RestoreResumePoint()
-    {
-        _position = _resumePoint.Position;
-        _state = _resumePoint.State;
-        _returnState = _resumePoint.ReturnState;
-        _reconsume = _resumePoint.Reconsume;
-        _current = _resumePoint.Current;
-        _characters.Truncate(_resumePoint.CharacterCount);
-        _streamErrorsReportedUpTo = _resumePoint.StreamErrorsReportedUpTo;
-        _errorCount = 0;
-    }
-
     private static bool IsTextState(TokenizerState state) => state is TokenizerState.Data or TokenizerState.Rcdata or TokenizerState.Rawtext or TokenizerState.ScriptData or TokenizerState.Plaintext;
 
-    /// <summary>Stops the tokenizer when it needs characters after its limit (see <see cref="NextTokenSuspendable"/>).</summary>
+    /// <summary>
+    /// Stops the tokenizer when it needs characters after its limit (see <see cref="NextTokenSuspendable"/>). The caller has not
+    /// changed the token, and the position is the one of the first character that its state reads.
+    /// </summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void Suspend() => throw SuspendException.Instance;
 
@@ -678,6 +636,7 @@ internal sealed class HtmlTokenizer
     public HtmlTokenType NextToken()
     {
         IsWaitingForInput = false;
+        _charactersEnd = -1;
         if (_pendingTokenType != HtmlTokenType.None)
         {
             ReturnPendingToken();
@@ -701,37 +660,25 @@ internal sealed class HtmlTokenizer
     }
 
     /// <summary>
-    /// <see cref="NextToken"/> when the tokenizer can stop before the end of the file. The state is saved at the token
-    /// boundaries and in the text states; when the tokenizer needs a character after its limit, the state is restored (the
-    /// characters of the text states are returned), and the rest is tokenized again when more characters are inserted.
+    /// <see cref="NextToken"/> when the tokenizer can stop before the end of the file. When the tokenizer needs a character after
+    /// its limit, it keeps its state (the names, the values and the text read so far), even inside a token, and it continues
+    /// when more characters are inserted: a token that arrives in many chunks is read once. A state that stops did not consume
+    /// a character (see <see cref="Suspend"/>), and runs again from its start.
     /// </summary>
     private HtmlTokenType NextTokenSuspendable()
     {
-        SaveResumePoint(_position, _state);
         try
         {
             while (_pendingTokenType == HtmlTokenType.None)
             {
-                var state = _state;
-                if (IsTextState(state))
-                {
-                    SaveResumePoint(_position, state);
-                }
-
                 Step();
-
-                // Leaving a text state (e.g. '<' in the data state): the characters before it can be returned
-                if (IsTextState(state) && !IsTextState(_state) && !_reconsume && _pendingTokenType == HtmlTokenType.None)
-                {
-                    SaveResumePoint(_position - 1, state);
-                }
             }
         }
         catch (SuspendException)
         {
-            RestoreResumePoint();
             if (_characters.Length > 0)
             {
+                _charactersEnd = _characters.Length == _markupCharacterCount ? _markupStart : _position;
                 ReturnCharacters();
                 return TokenType;
             }
@@ -761,6 +708,7 @@ internal sealed class HtmlTokenizer
     {
         (_emittedCharacters, _characters) = (_characters, _emittedCharacters);
         _characters.Clear();
+        _markupCharacterCount = -1;
         TokenType = HtmlTokenType.Characters;
     }
 
@@ -1169,6 +1117,18 @@ internal sealed class HtmlTokenizer
     // State machine
     // ----------------------------------------------------------------------------------------------------------------
 
+    private void StartMarkup()
+    {
+        _tagStart = _position - 1;
+        SaveMarkupStart();
+    }
+
+    private void SaveMarkupStart()
+    {
+        _markupStart = _position - 1;
+        _markupCharacterCount = _characters.Length;
+    }
+
     private void Step()
     {
         switch (_state)
@@ -1201,11 +1161,12 @@ internal sealed class HtmlTokenizer
                 switch (c)
                 {
                     case '&':
+                        SaveMarkupStart();
                         _returnState = TokenizerState.Data;
                         _state = TokenizerState.CharacterReference;
                         break;
                     case '<':
-                        _tagStart = _position - 1;
+                        StartMarkup();
                         _state = TokenizerState.TagOpen;
                         break;
                     case '\0':
@@ -1248,11 +1209,12 @@ internal sealed class HtmlTokenizer
                 switch (c)
                 {
                     case '&':
+                        SaveMarkupStart();
                         _returnState = TokenizerState.Rcdata;
                         _state = TokenizerState.CharacterReference;
                         break;
                     case '<':
-                        _tagStart = _position - 1;
+                        StartMarkup();
                         _state = TokenizerState.RcdataLessThanSign;
                         break;
                     case '\0':
@@ -1296,7 +1258,7 @@ internal sealed class HtmlTokenizer
                 switch (c)
                 {
                     case '<':
-                        _tagStart = _position - 1;
+                        StartMarkup();
                         _state = _state == TokenizerState.Rawtext ? TokenizerState.RawtextLessThanSign : TokenizerState.ScriptDataLessThanSign;
                         break;
                     case '\0':
@@ -1427,8 +1389,7 @@ internal sealed class HtmlTokenizer
                 break;
             }
 
-            // The tag states go to the label of the next tag state instead of returning to the loop of NextToken, which
-            // only needs to observe the transitions from the text states (NextTokenSuspendable)
+            // The tag states go to the label of the next tag state instead of returning to the loop of NextToken
             case TokenizerState.TagName:
             tagName:
             {
@@ -3101,6 +3062,8 @@ internal sealed class HtmlTokenizer
         {
             if (_canSuspend)
             {
+                // The state consumes the current character again
+                _position--;
                 Suspend();
             }
 
@@ -3326,6 +3289,7 @@ internal sealed class HtmlTokenizer
                 // A longer name may follow the limit
                 if (_canSuspend)
                 {
+                    _reconsume = true;
                     Suspend();
                 }
 
@@ -3373,6 +3337,8 @@ internal sealed class HtmlTokenizer
         var lastMatchedIsSemicolon = name[^1] == ';';
         if (IsConsumedAsPartOfAnAttribute && !lastMatchedIsSemicolon && _canSuspend && _position >= _limit)
         {
+            _position = start + 1;
+            _reconsume = true;
             Suspend();
         }
 

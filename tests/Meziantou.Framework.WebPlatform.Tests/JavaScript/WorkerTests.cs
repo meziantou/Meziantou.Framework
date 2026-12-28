@@ -11,7 +11,9 @@ namespace Meziantou.Framework.WebPlatform.Tests.JavaScript;
 /// <summary>Dedicated and shared workers (https://html.spec.whatwg.org/multipage/workers.html).</summary>
 public sealed class WorkerTests : IDisposable
 {
-    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
+    // Only a worker that hangs reaches it: the other tests of the assembly allocate a lot of memory, and their garbage collections
+    // can pause a test that takes 2 seconds alone for more than 25 seconds
+    private static readonly TimeSpan Timeout = TimeSpan.FromMinutes(2);
 
     private readonly BrowsingContextScope _contexts = new();
     private readonly List<ScriptError> _errors = [];

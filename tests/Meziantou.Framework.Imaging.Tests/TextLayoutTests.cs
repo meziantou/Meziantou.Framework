@@ -1142,7 +1142,7 @@ public sealed class TextLayoutTests
         // The paragraph shapes the Batak panongonan with the ideograph before it, which fills the line exactly: a break
         // between them adds a line and costs the same (fuzz regression).
         var style = new TextStyle(Font.Load(FontType1Writer.Sample().WritePfb()), 16);
-        var options = new TextLayoutOptions { MaxWidth = 8, LineBreakStrategy = TextLineBreakStrategy.Optimal };
+        var options = new TextLayoutOptions { MaxWidth = 4, LineBreakStrategy = TextLineBreakStrategy.Optimal };
         var layout = TextLayout.Create("\uDC80二᯳", style, options);
 
         Assert.Equal([(0, 1), (1, 2)], layout.Lines.Select(line => (line.Start, line.Length)));

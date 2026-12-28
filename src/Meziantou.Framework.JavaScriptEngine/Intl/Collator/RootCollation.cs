@@ -663,6 +663,12 @@ internal sealed class RootCollation
     {
         var count = 0;
         Span<int> decomposition = stackalloc int[UnicodeNormalization.MaxCanonicalDecompositionLength];
+
+        // The last run of non-starters
+        var marksStart = 0;
+        var marksEnd = -1;
+        var lastCombiningClass = 0;
+        var isSorted = true;
         for (var i = 0; i < text.Length; i++)
         {
             var c = text[i];
@@ -698,23 +704,80 @@ internal sealed class RootCollation
             foreach (var item in decomposition[..length])
             {
                 var combiningClass = item < 0x300 ? 0 : UnicodeProperties.GetCanonicalCombiningClass(item);
-                var position = count;
                 if (combiningClass != 0)
                 {
-                    // Canonical ordering: a non-starter moves before the preceding non-starters of a higher class
-                    while (position > 0 && buffer[position - 1] >= 0x300 && UnicodeProperties.GetCanonicalCombiningClass(buffer[position - 1]) > combiningClass)
+                    if (marksEnd != count)
                     {
-                        buffer[position] = buffer[position - 1];
-                        position--;
+                        SortMarks(buffer);
+                        marksStart = count;
                     }
+                    else if (combiningClass < lastCombiningClass)
+                    {
+                        isSorted = false;
+                    }
+
+                    lastCombiningClass = combiningClass;
+                    marksEnd = count + 1;
                 }
 
-                buffer[position] = item;
-                count++;
+                buffer[count++] = item;
             }
         }
 
+        SortMarks(buffer);
         return count;
+
+        // Canonical ordering: the non-starters of a run are sorted by class, and the ones of a class stay in their order
+        void SortMarks(int[] buffer)
+        {
+            if (!isSorted)
+            {
+                SortByCombiningClass(buffer.AsSpan(marksStart, marksEnd - marksStart));
+                isSorted = true;
+            }
+        }
+    }
+
+    /// <summary>Sorts code points by canonical combining class (a stable sort): a text can have a run of marks of any length.</summary>
+    private static void SortByCombiningClass(Span<int> marks)
+    {
+        const int MaxInsertionSortLength = 16;
+        if (marks.Length <= MaxInsertionSortLength)
+        {
+            for (var i = 1; i < marks.Length; i++)
+            {
+                var mark = marks[i];
+                var combiningClass = UnicodeProperties.GetCanonicalCombiningClass(mark);
+                var position = i;
+                while (position > 0 && UnicodeProperties.GetCanonicalCombiningClass(marks[position - 1]) > combiningClass)
+                {
+                    marks[position] = marks[position - 1];
+                    position--;
+                }
+
+                marks[position] = mark;
+            }
+
+            return;
+        }
+
+        // The position of the next mark of each class
+        Span<int> positions = stackalloc int[257];
+        positions.Clear();
+        foreach (var mark in marks)
+        {
+            positions[UnicodeProperties.GetCanonicalCombiningClass(mark) + 1]++;
+        }
+
+        for (var i = 1; i < positions.Length; i++)
+        {
+            positions[i] += positions[i - 1];
+        }
+
+        foreach (var mark in marks.ToArray())
+        {
+            marks[positions[UnicodeProperties.GetCanonicalCombiningClass(mark)]++] = mark;
+        }
     }
 
     /// <summary>Gets the canonical decomposition of a string, as an array of code points.</summary>

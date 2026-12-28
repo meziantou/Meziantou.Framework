@@ -620,7 +620,7 @@ public sealed class SelectorTests
             var elements = document.QuerySelectorAll("div").Cast<Element>().ToArray();
             foreach (var levels in new[] { 1, 2, 8, 16, 32 })
             {
-                var selector = Nest("div", levels);
+                var selector = Nest(format, "div", levels);
                 document.QuerySelector("style")!.TextContent = selector + " { order: 1 } :has(" + selector + ") { flex-grow: 1 }";
                 Assert.Equal(elements[levels..], document.QuerySelectorAll(selector).Cast<Element>());
                 Assert.Equal(elements[levels..], elements.Where(element => element.Matches(selector)));
@@ -632,7 +632,7 @@ public sealed class SelectorTests
             }
 
             // The styles after a change of the first element: its descendants have one matching ancestor less
-            document.QuerySelector("style")!.TextContent = Nest("div:not(.a)", 32) + " { order: 1 }";
+            document.QuerySelector("style")!.TextContent = Nest(format, "div:not(.a)", 32) + " { order: 1 }";
             Assert.Equal(elements[32..], GetStyledElements("order"));
             elements[0].ClassName = "a";
             Assert.Equal(elements[33..], GetStyledElements("order"));
@@ -643,15 +643,237 @@ public sealed class SelectorTests
             Element[] GetStyledElements(string property) => [.. elements.Where(element => document.GetStyleEngine().GetStyle(element).GetComputedValue(property) == "1")];
         });
 
-        string Nest(string selector, int levels)
+    }
+
+    private static string Nest(string format, string selector, int levels)
+    {
+        for (var i = 0; i < levels; i++)
         {
-            for (var i = 0; i < levels; i++)
+            selector = format.Replace("{0}", selector, StringComparison.Ordinal);
+        }
+
+        return selector;
+    }
+
+    // When nothing matches, each level tries all the ancestors, and the innermost list all the ancestors of each of them: the
+    // results are shared by the elements of the query, otherwise the time is the depth to the power of the number of levels (up to 4)
+    [Theory]
+    [InlineData(":is({0} div)")]
+    [InlineData(":where({0} div)")]
+    [InlineData(":is({0}) div")]
+    [InlineData("div:not(:not({0} div))")]
+    public void NestedPseudoClasses_WithoutMatch_ShareTheResultsOfTheQuery(string format)
+    {
+        const int Depth = 200;
+        CpuTimeBudget.Run(format + " without match", TimeSpan.FromSeconds(5), () =>
+        {
+            var document = Parse("<!DOCTYPE html><style></style>");
+            var elements = AppendChain(document.Body!, Depth);
+            foreach (var levels in new[] { 2, 3, 5 })
             {
-                selector = format.Replace("{0}", selector, StringComparison.Ordinal);
+                var selector = Nest(format, ".missing div", levels);
+                document.QuerySelector("style")!.TextContent = selector + " { order: 1 }";
+                Assert.Empty(document.QuerySelectorAll(selector));
+                Assert.Null(document.QuerySelector(selector));
+                Assert.False(elements[^1].Matches(selector));
+                Assert.Empty(GetStyledElements());
+
+                // The results are not kept after a change
+                elements[0].ClassName = "missing";
+                Assert.Equal(elements[(levels + 1)..], document.QuerySelectorAll(selector).Cast<Element>());
+                Assert.Equal(elements[(levels + 1)..], GetStyledElements());
+                elements[0].ClassName = "";
+                Assert.Empty(document.QuerySelectorAll(selector));
+                Assert.Empty(GetStyledElements());
             }
 
-            return selector;
+            return true;
+
+            Element[] GetStyledElements() => [.. elements.Where(element => document.GetStyleEngine().GetStyle(element).GetComputedValue("order") == "1")];
+        });
+    }
+
+    /// <summary>Appends nested div elements, and returns them from the outermost one.</summary>
+    private static Element[] AppendChain(Node parent, int depth)
+    {
+        var elements = new Element[depth];
+        for (var i = 0; i < depth; i++)
+        {
+            elements[i] = parent.OwnerDocument!.CreateElement("div");
+            parent.AppendChild(elements[i]);
+            parent = elements[i];
         }
+
+        return elements;
+    }
+
+    // The elements of a query share the results of the nested lists: the query matches the same elements as matches(), which
+    // matches each element on its own
+    [Fact]
+    public void NestedPseudoClasses_SeveralElements()
+    {
+        var random = new Random(42);
+        string[] names = ["div", "p", "i"];
+        string[] selectors =
+        [
+            ":is(:is(.a div) div)", ":is(:is(:is(.a > div) div) p, :is(.b i) div)", ":not(:not(.a div) div)", "div:not(:is(.a p) i):not(:is(.b div) div)",
+            ":is(:is(.a ~ div) ~ div)", ":is(:is(.a div) + p) i", ":has(:is(:is(.a div) div) p)", ":is(:has(> .b) div) :is(.a p)", ":nth-child(odd of :is(:is(.a div) div))",
+            ":where(:not(:is(.a .b) div) p) :is(div, i)", ":is(:is(:is(.a.b div) div) div)",
+        ];
+        for (var iteration = 0; iteration < 5; iteration++)
+        {
+            var document = Parse("<!DOCTYPE html><style></style><body>");
+            var elements = new List<Element> { document.Body! };
+            for (var i = 0; i < 200; i++)
+            {
+#pragma warning disable CA5394 // The tree is reproducible (seeded), not secret
+                var element = document.CreateElement(names[random.Next(names.Length)]);
+                element.ClassName = random.Next(8) switch { 0 => "a", 1 => "b", 2 => "b a", _ => "" };
+                elements[Math.Max(0, elements.Count - 1 - random.Next(4))].AppendChild(element);
+#pragma warning restore CA5394
+                elements.Add(element);
+            }
+
+            foreach (var selector in selectors)
+            {
+                var expected = document.QuerySelectorAll("*").Cast<Element>().Where(element => element.Matches(selector)).ToArray();
+                Assert.Equal(expected, document.QuerySelectorAll(selector).Cast<Element>());
+                Assert.Same(expected.FirstOrDefault(), document.QuerySelector(selector));
+                document.QuerySelector("style")!.TextContent = selector + " { order: 1 }";
+                Assert.Equal(expected, document.QuerySelectorAll("*").Cast<Element>().Where(element => document.GetStyleEngine().GetStyle(element).GetComputedValue("order") == "1"));
+            }
+        }
+    }
+
+    // The results of a nested list depend on the context: the ones of a context are not used for another one
+    [Fact]
+    public void NestedPseudoClasses_ContextsDoNotShareTheResults()
+    {
+        var document = Parse("<!DOCTYPE html>");
+        var elements = AppendChain(document.Body!, 60);
+        var scope = SelectorList.Parse(":is(:is(:is(:scope div) div) div)");
+        var visited = SelectorList.Parse(":is(:is(:is(:visited div) div) div)");
+        var host = SelectorParser.ParseSelector(":is(:is(:is(:host div) div) div)")!;
+        elements[10].AttachShadow(new ShadowRootInit { Mode = ShadowRootMode.Open });
+        var shadowRoot = elements[10].ShadowRoot!;
+        var shadowElements = AppendChain(shadowRoot, 60);
+        document.Body!.AppendChild(document.CreateElement("a")).AsElement!.SetAttribute("href", "#");
+        var link = (Element)document.Body.LastChild!;
+        var linkElements = AppendChain(link, 60);
+
+        var entered = SelectorMatchingCache.Enter();
+        try
+        {
+            // (more contexts than the number that is kept, matched twice in turn)
+            for (var iteration = 0; iteration < 2; iteration++)
+            {
+                for (var i = 0; i < 40; i++)
+                {
+                    Assert.Equal(elements[(i + 3)..], GetMatches(scope, elements, new SelectorContext(elements[i])));
+                    Assert.Empty(GetMatches(scope, elements, new SelectorContext(linkElements[i])));
+                }
+
+                Assert.Equal(linkElements[2..], GetMatches(visited, linkElements, new SelectorContext(document) { VisitedLink = link }));
+                Assert.Empty(GetMatches(visited, linkElements, new SelectorContext(document)));
+                Assert.Equal(shadowElements[2..], GetMatches(host, shadowElements, new SelectorContext(shadowRoot, elements[10])));
+                Assert.Empty(GetMatches(host, shadowElements, new SelectorContext(shadowRoot)));
+            }
+        }
+        finally
+        {
+            SelectorMatchingCache.Exit(entered);
+        }
+
+        static Element[] GetMatches(SelectorList selectors, Element[] elements, SelectorContext context) => [.. elements.Where(element => SelectorMatcher.Matches(selectors, element, context))];
+    }
+
+    [Fact]
+    public void NestedPseudoClasses_ScopedRules()
+    {
+        // The closest scoping roots are tried first: the selector does not match for them, but it does for the first one
+        var document = Parse("<!DOCTYPE html><style>@scope (.scope) { :is(:is(:is(:scope div) div) div) { order: 1 } }</style>");
+        var elements = AppendChain(document.Body!, 60);
+        for (var i = 5; i < 60; i += 2)
+        {
+            elements[i].ClassName = "scope";
+        }
+
+        Assert.Equal(elements[8..], elements.Where(element => document.GetStyleEngine().GetStyle(element).GetComputedValue("order") == "1"));
+    }
+
+    // The matching continues on another thread, which uses the same results
+    [Fact]
+    public void NestedPseudoClasses_ContinueOnANewStack()
+    {
+        const int Levels = 200;
+        var document = Parse("<!DOCTYPE html>");
+        var elements = AppendChain(document.Body!, Levels + 5);
+        var matching = SelectorList.Parse(Nest(":is({0} div)", "div", Levels));
+        var missing = SelectorList.Parse(Nest(":is({0} div)", ".missing", Levels));
+        Element[]? matches = null;
+        Element[]? missingMatches = null;
+        var lastMatches = false;
+        var thread = new Thread(() =>
+        {
+            matches = [.. document.QuerySelectorAll(matching).Cast<Element>()];
+            missingMatches = [.. document.QuerySelectorAll(missing).Cast<Element>()];
+            lastMatches = elements[^1].Matches(matching) && !elements[^1].Matches(missing);
+        }, 256 * 1024);
+        thread.Start();
+        thread.Join();
+        Assert.Equal(elements[Levels..], matches);
+        Assert.Empty(missingMatches!);
+        Assert.True(lastMatches);
+    }
+
+    [Theory]
+    [InlineData(":is(.a div)", "div", null, null)]
+    [InlineData(":where(.a div, p > div.b)", "div", null, null)]
+    [InlineData(":is(:where(i div.x) p div.x, div.x)", "div", null, "x")]
+    [InlineData(":is(#i.a, p .b#i)", null, "i", null)]
+    [InlineData("div:is(.a)", "div", null, "a")]
+    [InlineData(":is(div:not(.a))", "div", null, null)]
+    [InlineData(":is(*|div)", "div", null, null)]
+    [InlineData(":is(div, ::before)", "div", null, null)] // the invalid selectors never match
+    [InlineData(":is(div, p)", null, null, null)]
+    [InlineData(":is(div, .a)", null, null, null)]
+    [InlineData(":is(div, :hover)", null, null, null)]
+    [InlineData(":is(DIV, div)", null, null, null)]
+    [InlineData(":is(div) *", null, null, null)]
+    [InlineData(":is()", null, null, null)]
+    [InlineData(":not(div)", null, null, null)]
+    [InlineData(":is(:not(div))", null, null, null)]
+    [InlineData(":has(div)", null, null, null)]
+    [InlineData(":nth-child(1 of div)", null, null, null)]
+    public void Hints_SubjectOfIsAndWhere(string selector, string? localName, string? id, string? className)
+    {
+        var hints = SelectorList.Parse(selector).Selectors[0].Hints;
+        Assert.Equal(localName, hints.SubjectLocalName);
+        Assert.Equal(id, hints.SubjectId);
+        Assert.Equal(className, hints.SubjectClass);
+    }
+
+    [Theory]
+    [InlineData("<!DOCTYPE html>", ":is(BODY DIV)", 2)]
+    [InlineData("<!DOCTYPE html>", ":is(body foreignObject)", 1)]
+    [InlineData("<!DOCTYPE html>", ":is(body foreignobject)", 0)]
+    [InlineData("<!DOCTYPE html>", ":is(body DIV, body div)", 2)]
+    [InlineData("<!DOCTYPE html>", ":is(body .a)", 0)]
+    [InlineData("<!DOCTYPE html>", ":is(body .A)", 1)]
+    [InlineData("<!DOCTYPE html>", ":is(body #i, div #i)", 0)]
+    [InlineData("<!DOCTYPE html>", ":is(|div)", 0)]
+    [InlineData("<!DOCTYPE html>", ":is(*|div)", 2)]
+    [InlineData("", ":is(BODY DIV)", 2)]
+    [InlineData("", ":is(body .a)", 1)]
+    [InlineData("", ":is(body .a, div .a):is(.A)", 1)]
+    [InlineData("", ":is(body #i)", 1)]
+    [InlineData("", ":is(body foreignobject)", 0)]
+    public void Hints_AreMatchedLikeTheSelector(string doctype, string selector, int count)
+    {
+        var document = Parse(doctype + "<body><div class=A><div id=I><svg><foreignObject></foreignObject></svg></div></div>");
+        var elements = document.QuerySelectorAll("*").Cast<Element>().ToArray();
+        Assert.Equal(count, document.QuerySelectorAll(selector).Count);
+        Assert.Equal(elements.Where(element => element.Matches(selector)), document.QuerySelectorAll(selector).Cast<Element>());
     }
 
     // The parsed selectors are cached for the process: the long ones are not kept

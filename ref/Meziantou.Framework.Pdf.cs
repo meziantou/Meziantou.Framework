@@ -3633,6 +3633,7 @@ namespace Meziantou.Framework.Pdf.Signing
     {
         public bool CheckRevocationOnline { get => throw null; init { } }
         public System.Security.Cryptography.X509Certificates.X509Certificate2Collection ExtraCertificates { get => throw null; }
+        public System.TimeSpan OnlineTimeout { get => throw null; init { } }
         public System.Security.Cryptography.X509Certificates.X509ChainTrustMode TrustMode { get => throw null; init { } }
         public System.Collections.Generic.IList<Meziantou.Framework.Pdf.Signing.IPdfTrustServiceProvider> TrustServiceProviders { get => throw null; }
         public System.Security.Cryptography.X509Certificates.X509Certificate2Collection TrustedRoots { get => throw null; }
@@ -3644,6 +3645,7 @@ namespace Meziantou.Framework.Pdf.Signing
         public static Meziantou.Framework.Pdf.Signing.PdfValidationData GetValidationData(byte[] file, Meziantou.Framework.Pdf.PdfReadOptions? options = null) => throw null;
         public static System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.Signing.PdfSignatureInfo> Verify(byte[] file, Meziantou.Framework.Pdf.PdfReadOptions? options = null) => throw null;
         public static System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.Signing.PdfSignatureInfo> Verify(byte[] file, Meziantou.Framework.Pdf.PdfReadOptions? options, Meziantou.Framework.Pdf.Signing.PdfSignatureVerificationOptions verificationOptions) => throw null;
+        public static System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.Signing.PdfSignatureInfo> Verify(byte[] file, Meziantou.Framework.Pdf.PdfReadOptions? options, Meziantou.Framework.Pdf.Signing.PdfSignatureVerificationOptions verificationOptions, System.Threading.CancellationToken cancellationToken) => throw null;
     }
 
     public static class PdfSigner

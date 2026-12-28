@@ -145,6 +145,11 @@ public sealed class DecodingMediaBackend : MediaBackend
             audio = null;
             return player;
         }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // A codec rejects the description of its track (e.g. an invalid avcC box): the resource is not supported
+            return null;
+        }
         finally
         {
             video?.Dispose();

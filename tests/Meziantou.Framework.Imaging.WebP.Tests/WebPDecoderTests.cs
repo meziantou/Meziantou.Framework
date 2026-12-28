@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Meziantou.Framework.Imaging.Formats;
 using Meziantou.Framework.Imaging.Internals;
+using Meziantou.Framework.Imaging.TestHarness.Fixtures;
 using Meziantou.Framework.Imaging.TestHarness.Streams;
 using Meziantou.Framework.Imaging.TestHarness.WebP;
 
@@ -176,6 +177,37 @@ public sealed class WebPDecoderTests
                 }
             });
         }
+    }
+
+    [Fact]
+    public void ALossyBitstreamWithoutItsLastBytesNeverGivesOtherPixels()
+    {
+        // The sizes of the chunks are the ones of what is left: only the end of the bitstream tells that some is missing
+        var data = File.ReadAllBytes(FixtureRoot.GetDirectory() / "webp" / "lossy-tiny-3x2.webp");
+        using var complete = Image.Load<Rgba32>(data);
+        var expected = new Rgba32[3 * 2];
+        complete.Frames[0].CopyPixelDataTo(expected);
+        var size = BinaryPrimitives.ReadInt32LittleEndian(data.AsSpan(16));
+        var refused = 0;
+        for (var length = 20; length < size; length++)
+        {
+            byte[] truncated = [.. data.AsSpan(0, 20 + length), .. new byte[length & 1]];
+            BinaryPrimitives.WriteInt32LittleEndian(truncated.AsSpan(4), truncated.Length - 8);
+            BinaryPrimitives.WriteInt32LittleEndian(truncated.AsSpan(16), length);
+            try
+            {
+                using var image = Image.Load<Rgba32>(truncated);
+                var actual = new Rgba32[expected.Length];
+                image.Frames[0].CopyPixelDataTo(actual);
+                Assert.Equal(expected, actual);
+            }
+            catch (InvalidImageContentException)
+            {
+                refused++;
+            }
+        }
+
+        Assert.InRange(refused, size - 24, size - 20);
     }
 
     [Fact]

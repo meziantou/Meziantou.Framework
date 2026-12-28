@@ -52,7 +52,7 @@ internal static class BilateralFilterer
     public static int GetRowDoubles(int width, int channels) => checked(width * ((4 * channels) + 1));
 
     /// <summary>Filters a leased frame of the format of the copy in place.</summary>
-    /// <exception cref="OperationCanceledException">The token was canceled between two rows.</exception>
+    /// <exception cref="OperationCanceledException">The token was canceled between two rows of the disk.</exception>
     public static void Apply(PixelStorage storage, WorkingFrameCopy copy, int radius, double spatialSigma, double rangeSigma, CancellationToken cancellationToken)
     {
         copy.Load(storage, cancellationToken);
@@ -183,16 +183,13 @@ internal static class BilateralFilterer
         var diameter = (2 * radius) + 1;
         for (var y = start; y < end; y++)
         {
-            if ((y - start) % ProcessingKernels.RowsPerCancellationCheck == 0)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-            }
-
             output.Clear();
             weightSums.Clear();
             var center = copy.GetRow(y);
             for (var dy = -radius; dy <= radius; dy++)
             {
+                // The time of a row of the image grows with the area of the disk
+                cancellationToken.ThrowIfCancellationRequested();
                 var sourceRow = copy.MapRow(y + dy);
                 var neighbors = sourceRow < 0 ? default : copy.GetRow(sourceRow);
                 var halfWidth = GetHalfWidth(radius, dy);
@@ -269,16 +266,13 @@ internal static class BilateralFilterer
         var diameter = (2 * radius) + 1;
         for (var y = start; y < end; y++)
         {
-            if ((y - start) % ProcessingKernels.RowsPerCancellationCheck == 0)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-            }
-
             sums.Clear();
             weightSums.Clear();
             ToPlanes(copy.GetRow(y), centerPlanes, width, channels);
             for (var dy = -radius; dy <= radius; dy++)
             {
+                // The time of a row of the image grows with the area of the disk
+                cancellationToken.ThrowIfCancellationRequested();
                 var sourceRow = copy.MapRow(y + dy);
                 var halfWidth = GetHalfWidth(radius, dy);
                 var weights = spatialWeights.AsSpan(((dy + radius) * diameter) + radius - halfWidth, (2 * halfWidth) + 1);

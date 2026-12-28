@@ -91,6 +91,12 @@ internal sealed class TestCertificateAuthority : HttpMessageHandler
 
     public TimeSpan OcspValidity { get; set; } = TimeSpan.FromDays(7);
 
+    /// <summary>Gets the extensions of the OCSP responses (<c>responseExtensions</c>).</summary>
+    public List<X509Extension> OcspResponseExtensions { get; } = [];
+
+    /// <summary>Gets the extensions of the single responses (<c>singleExtensions</c>).</summary>
+    public List<X509Extension> OcspSingleExtensions { get; } = [];
+
     /// <summary>Gets the requests, as the method and the address.</summary>
     public List<string> Requests { get; } = [];
 
@@ -98,7 +104,7 @@ internal sealed class TestCertificateAuthority : HttpMessageHandler
     public (string HashAlgorithm, byte[] IssuerNameHash, byte[] IssuerKeyHash, byte[] SerialNumber)? LastOcspCertificateId { get; private set; }
 
     /// <summary>Creates a signer of the intermediate authority, with its private key. It has no key usage extension for <see cref="X509KeyUsageFlags.None"/>, and no extended one without purposes.</summary>
-    public X509Certificate2 CreateSigner(string name, byte serialNumber, string[] ocspAddresses, string[] crlAddresses, X509KeyUsageFlags keyUsages = X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.NonRepudiation, string[]? purposes = null)
+    public X509Certificate2 CreateSigner(string name, byte serialNumber, string[] ocspAddresses, string[] crlAddresses, X509KeyUsageFlags keyUsages = X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.NonRepudiation, string[]? purposes = null, DateTimeOffset? notAfter = null)
     {
         using var key = RSA.Create(2048);
         var request = new CertificateRequest(name, key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
@@ -121,7 +127,7 @@ internal sealed class TestCertificateAuthority : HttpMessageHandler
         request.CertificateExtensions.Add(X509AuthorityKeyIdentifierExtension.CreateFromCertificate(Intermediate, includeKeyIdentifier: true, includeIssuerAndSerial: false));
         request.CertificateExtensions.Add(new X509AuthorityInformationAccessExtension(ocspAddresses, [IntermediateUri.AbsoluteUri]));
         request.CertificateExtensions.Add(CertificateRevocationListBuilder.BuildCrlDistributionPointExtension(crlAddresses));
-        using var certificate = request.Create(_intermediateWithKey, new DateTimeOffset(Intermediate.NotBefore), new DateTimeOffset(Intermediate.NotAfter), [serialNumber]);
+        using var certificate = request.Create(_intermediateWithKey, new DateTimeOffset(Intermediate.NotBefore), notAfter ?? new DateTimeOffset(Intermediate.NotAfter), [serialNumber]);
         return certificate.CopyWithPrivateKey(key);
     }
 
@@ -135,6 +141,120 @@ internal sealed class TestCertificateAuthority : HttpMessageHandler
         }
 
         return builder.Build(_intermediateWithKey, new BigInteger(3), nextUpdate, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1, thisUpdate);
+    }
+
+    /// <summary>Adds extensions to a revocation list of the intermediate authority, and to its last entry, and signs it again.</summary>
+    public byte[] AddCrlExtensions(byte[] crl, X509Extension[] extensions, X509Extension[]? entryExtensions = null)
+    {
+        var list = new AsnReader(crl, AsnEncodingRules.DER).ReadSequence();
+        var tbs = list.ReadSequence();
+        var algorithm = list.ReadEncodedValue();
+        var writer = new AsnWriter(AsnEncodingRules.DER);
+        using (writer.PushSequence())
+        {
+            while (tbs.HasData)
+            {
+                var tag = tbs.PeekTag();
+                if (tag.HasSameClassAndValue(new Asn1Tag(TagClass.ContextSpecific, 0)))
+                {
+                    WriteExtensions(writer, 0, extensions, tbs.ReadSequence(new Asn1Tag(TagClass.ContextSpecific, 0)).ReadSequence());
+                }
+                else if (entryExtensions is not null && tag.HasSameClassAndValue(Asn1Tag.Sequence) && tbs.PeekContentBytes().Span is [0x30, _, 0x02, ..])
+                {
+                    var entries = tbs.ReadSequence();
+                    using (writer.PushSequence())
+                    {
+                        while (entries.HasData)
+                        {
+                            var entry = entries.ReadSequence();
+                            using (writer.PushSequence())
+                            {
+                                writer.WriteEncodedValue(entry.ReadEncodedValue().Span);
+                                writer.WriteEncodedValue(entry.ReadEncodedValue().Span);
+                                if (!entries.HasData)
+                                {
+                                    WriteExtensions(writer, tagValue: null, entryExtensions);
+                                }
+                            }
+                        }
+                    }
+                }
+                else
+                {
+                    writer.WriteEncodedValue(tbs.ReadEncodedValue().Span);
+                }
+            }
+        }
+
+        var signedData = writer.Encode();
+        var result = new AsnWriter(AsnEncodingRules.DER);
+        using (result.PushSequence())
+        {
+            result.WriteEncodedValue(signedData);
+            result.WriteEncodedValue(algorithm.Span);
+            result.WriteBitString(_intermediateKey.SignData(signedData, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1));
+        }
+
+        return result.Encode();
+    }
+
+    /// <summary>An <c>issuingDistributionPoint</c> extension (RFC 5280, 5.2.5), with an address and flags by their tags.</summary>
+    public static X509Extension CreateIssuingDistributionPoint(string? address, params int[] flags)
+    {
+        var writer = new AsnWriter(AsnEncodingRules.DER);
+        using (writer.PushSequence())
+        {
+            if (address is not null)
+            {
+                var tag = new Asn1Tag(TagClass.ContextSpecific, 0, isConstructed: true);
+                using (writer.PushSequence(tag))
+                using (writer.PushSequence(tag))
+                {
+                    writer.WriteCharacterString(UniversalTagNumber.IA5String, address, new Asn1Tag(TagClass.ContextSpecific, 6));
+                }
+            }
+
+            foreach (var flag in flags)
+            {
+                var tag = new Asn1Tag(TagClass.ContextSpecific, flag);
+                if (flag == 3)
+                {
+                    writer.WriteBitString([0x40], unusedBitCount: 6, tag); // onlySomeReasons: keyCompromise
+                }
+                else
+                {
+                    writer.WriteBoolean(value: true, tag);
+                }
+            }
+        }
+
+        return new X509Extension("2.5.29.28", writer.Encode(), critical: true);
+    }
+
+    private static void WriteExtensions(AsnWriter writer, int? tagValue, IEnumerable<X509Extension> extensions, AsnReader? existing = null)
+    {
+        using (tagValue is { } value ? writer.PushSequence(new Asn1Tag(TagClass.ContextSpecific, value, isConstructed: true)) : default(AsnWriter.Scope?))
+        using (writer.PushSequence())
+        {
+            while (existing is { HasData: true })
+            {
+                writer.WriteEncodedValue(existing.ReadEncodedValue().Span);
+            }
+
+            foreach (var extension in extensions)
+            {
+                using (writer.PushSequence())
+                {
+                    writer.WriteObjectIdentifier(extension.Oid!.Value!);
+                    if (extension.Critical)
+                    {
+                        writer.WriteBoolean(value: true);
+                    }
+
+                    writer.WriteOctetString(extension.RawData);
+                }
+            }
+        }
     }
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -212,6 +332,16 @@ internal sealed class TestCertificateAuthority : HttpMessageHandler
                 {
                     responseData.WriteGeneralizedTime(now + OcspValidity, omitFractionalSeconds: true);
                 }
+
+                if (OcspSingleExtensions.Count > 0)
+                {
+                    WriteExtensions(responseData, 1, OcspSingleExtensions);
+                }
+            }
+
+            if (OcspResponseExtensions.Count > 0)
+            {
+                WriteExtensions(responseData, 1, OcspResponseExtensions);
             }
         }
 

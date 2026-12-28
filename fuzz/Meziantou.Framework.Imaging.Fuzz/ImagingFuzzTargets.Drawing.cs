@@ -1122,6 +1122,9 @@ public static partial class ImagingFuzzTargets
         }
     }
 
+    /// <summary>An offset of up to 100 pixels, or up to 1e302 for the largest ones: far more repetitions of the pattern than a double counts.</summary>
+    private static double CreateDashOffset(double offset) => Math.Abs(offset) <= 95 ? offset : offset * Math.Pow(10, (Math.Abs(offset) - 95) * 60);
+
     /// <summary>
     /// A pen that cuts its stroke into dashes, of any width: what is outside the canvas is not cut, so the patterns can be
     /// short on the longest paths. The dashes themselves stay a fraction of a pixel long at least, or the canvas would show
@@ -1172,7 +1175,7 @@ public static partial class ImagingFuzzTargets
             LineCap = pen.LineCap,
             MiterLimit = pen.MiterLimit,
             DashPattern = pattern,
-            DashOffset = input.Chance(30) ? 0 : (input.NextDouble() - 0.5) * 200,
+            DashOffset = input.Chance(30) ? 0 : CreateDashOffset((input.NextDouble() - 0.5) * 200),
         };
     }
 

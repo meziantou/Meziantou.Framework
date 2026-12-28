@@ -12,6 +12,9 @@ namespace Meziantou.Framework.Pdf;
 /// </remarks>
 public sealed class PdfAnnotationCollection : IReadOnlyList<PdfAnnotation>
 {
+    /// <summary>The most half periods of the wave of a squiggly underline, as for the waves the renderer draws.</summary>
+    private const int MaxWaveSteps = 1024;
+
     private readonly PdfPage _page;
     private List<PdfAnnotation>? _items;
     private PdfArray? _itemsArray;
@@ -199,14 +202,22 @@ public sealed class PdfAnnotationCollection : IReadOnlyList<PdfAnnotation>
                         builder.MoveTo(region.Left, region.Bottom + (region.Height * 0.4)).LineTo(region.Right, region.Bottom + (region.Height * 0.4));
                         break;
                     default:
-                        // A wave of half a period of twice the thickness, at the bottom of the region
-                        var step = Math.Max(thickness * 2, 1);
+                        // A wave of half a period of twice the thickness, at the bottom of the region. The half periods are
+                        // longer in a region that is very wide, and counted: far from the origin, one can be less than the
+                        // precision of a coordinate
+                        var step = Math.Max(Math.Max(thickness * 2, 1), region.Width / MaxWaveSteps);
                         builder.MoveTo(region.Left, region.Bottom + thickness);
                         var up = true;
-                        for (var x = region.Left + step; x < region.Right + step; x += step)
+                        var x = region.Left + step;
+                        for (var i = 0; i <= MaxWaveSteps && x < region.Right + step; i++, x += step)
                         {
                             builder.LineTo(Math.Min(x, region.Right), region.Bottom + (up ? thickness * 2.5 : thickness));
                             up = !up;
+                        }
+
+                        if (x < region.Right + step)
+                        {
+                            builder.LineTo(region.Right, region.Bottom + thickness);
                         }
 
                         break;

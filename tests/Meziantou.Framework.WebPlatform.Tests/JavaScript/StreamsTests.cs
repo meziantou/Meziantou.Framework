@@ -349,4 +349,34 @@ public sealed class StreamsTests : IDisposable
         Assert.Empty(_errors);
         Assert.Equal("pull true false", document.Title);
     }
+
+    // The abort waits for the write in progress, and the controller removes its algorithms before the write ends
+    [Theory]
+    [InlineData("controller.error(new RangeError('e'))", "", "write:EvalError,abort:RangeError,closed:EvalError")]
+    [InlineData("controller.terminate()", "", "write:EvalError,abort:ok,closed:EvalError")]
+    [InlineData("controller.error(new RangeError('e'))", "cancel() { log.push('cancel'); }", "write:EvalError,abort:RangeError,closed:EvalError")]
+    public void TransformStream_ErrorWhileAnAbortIsPending_SettlesThePromises(string change, string cancel, string expected)
+    {
+        var result = Run($$"""
+            async () => {
+              const log = [];
+              const channel = new MessageChannel();
+              const turn = () => new Promise(resolve => { channel.port1.onmessage = resolve; channel.port2.postMessage(0); });
+              const watch = (name, promise) => promise.then(() => log.push(name + ':ok'), e => log.push(name + ':' + e.name));
+              let controller;
+              const stream = new TransformStream({ start(c) { controller = c; }, {{cancel}} });
+              const writer = stream.writable.getWriter();
+              watch('closed', writer.closed);
+              watch('write', writer.write(1));
+              await turn();
+              watch('abort', writer.abort(new EvalError('a')));
+              await turn();
+              {{change}};
+              for (let i = 0; i < 5; i++) await turn();
+              return log.sort((x, y) => 'wac'.indexOf(x[0]) - 'wac'.indexOf(y[0])).join();
+            }
+            """);
+
+        Assert.Equal(expected, result);
+    }
 }

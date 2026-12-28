@@ -831,6 +831,29 @@ public sealed class PdfContentBuilderTests
         }
     }
 
+    [Theory]
+    [InlineData("x", 16_384, 30_000)]
+    [InlineData("x\u00AD", 16_384, 30)]
+    public void TheLinesOfALongWordAreMeasuredFromTheirStart(string repeated, int length, double width)
+    {
+        var font = PdfFont.Load(TestHarness.RepositoryPaths.Fonts / "noto-sans/NotoSans-Regular.subset.ttf");
+        var text = string.Concat(Enumerable.Repeat(repeated, length / repeated.Length));
+        PdfTextWrapper.Wrap(text[..64], font, 10, width);
+
+        // Measuring the word again for each of its characters or of its lines allocates more than 500 MB
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        var lines = PdfTextWrapper.Wrap(text, font, 10, width);
+        allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+
+        Assert.True(allocated < 200_000_000, $"{allocated} bytes allocated");
+        Assert.HasCountGreaterThan(1, lines);
+        for (var i = 0; i < lines.Count - 1; i++)
+        {
+            Assert.True(font.GetTextWidth(lines[i].Text, 10) <= width);
+            Assert.True(font.GetTextWidth(lines[i].Text.TrimEnd('-') + (repeated.Length > 1 ? "x-" : "x"), 10) > width);
+        }
+    }
+
     [Fact]
     public void LongWordIsHyphenatedWithAnEmbeddedFont()
     {
@@ -890,7 +913,7 @@ public sealed class PdfContentBuilderTests
         [
             "", "x", "Hello world " + x + " Hello", x + "-" + x, x + "\n" + x + "\n\n", "a " + x + "\u2011" + x, x + "\u65E5" + x, x + "\uD83D\uDE00" + x,
             new('\u0628', 150), new('\u05D0', 150), new('\u65E5', 150), new('A', 150), "x" + new string('\u0301', 150) + x, string.Concat(Enumerable.Repeat("AVTo", 50)),
-            string.Concat(Enumerable.Repeat("x\u00AD", 100)), string.Concat(Enumerable.Repeat("\uD83D\u00AD\uDE00", 50)), new string('x', 31) + "\uD83D\uDE00" + x, new string('x', 31) + "\uD83D" + x,
+            string.Concat(Enumerable.Repeat("x\u00AD", 100)), string.Concat(Enumerable.Repeat("\u0628\u00AD\u0644\u00AD\u0627\u064E\u00AD", 40)), string.Concat(Enumerable.Repeat("e\u00AD\u0301\u00AD\u200D", 40)), string.Concat(Enumerable.Repeat("\uD83D\u00AD\uDE00", 50)), new string('x', 31) + "\uD83D\uDE00" + x, new string('x', 31) + "\uD83D" + x,
             new string('x', 31) + "e\u0301\u0301" + x, new string('\u2060', 100) + x, x + "\u00A0 )" + x, new string('\u0628', 40) + "1234567890" + x, "\u202E" + x,
         ];
         double[] sizes = [10, 0, -0.0, -3, 1e300, double.MaxValue, double.Epsilon, double.PositiveInfinity, double.NaN];
@@ -1997,6 +2020,22 @@ public sealed class PdfContentBuilderTests
         var dictionary = Assert.IsType<PdfDictionary>(shading.GetReference(document).Resolve());
 
         Assert.Equal([0, 1, 0, 1], dictionary.Get<PdfArray>(PdfName.Create("Domain"))!.Select(item => ((PdfNumber)item).DoubleValue));
+    }
+
+    [Theory]
+    [InlineData(new[] { 0.25, 0.5 }, new[] { 0.25, 0.5 })]
+    [InlineData(new[] { 0.3, 0.300000001, 0.300000002, 0.7 }, new[] { 0.3, 0.300001, 0.300002, 0.7 })]
+    [InlineData(new[] { 0.000000001, 0.5, 0.9999999, 0.99999999 }, new[] { 0.000001, 0.5, 0.999998, 0.999999 })]
+    public void TheBoundsOfTheFunctionsIncreaseInTheFile(double[] positions, double[] expected)
+    {
+        var function = PdfFunction.Gradient([(0, PdfColor.Black), .. positions.Select(position => (position, PdfColor.White)), (1, PdfColor.Black)]);
+        var document = new PdfDocument();
+        document.Pages.Add(PdfSize.A4).CreateContentBuilder().PaintShading(PdfShading.Axial(PdfDeviceColorSpace.Gray, 0, 0, 100, 0, function));
+
+        var shadings = PdfDocument.Open(document.ToByteArray()).Pages[0].Resources!.Get<PdfDictionary>(PdfName.Create("Shading"))!;
+        var bounds = shadings.Get<PdfDictionary>(Assert.Single(shadings.Keys))!.Get<PdfDictionary>(PdfName.Create("Function"))!.Get<PdfArray>(PdfName.Create("Bounds"))!;
+
+        Assert.Equal(expected, bounds.Select(item => ((PdfNumber)item).DoubleValue));
     }
 
     [Theory]

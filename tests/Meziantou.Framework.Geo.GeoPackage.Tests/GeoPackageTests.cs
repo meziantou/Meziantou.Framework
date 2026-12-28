@@ -324,6 +324,108 @@ public sealed class GeoPackageTests
     }
 
     [Fact]
+    public async Task Read_NestedViews_DeepExpressions()
+    {
+        // SQLite merges the views: the expression of the last one has as many levels as all of them together. The number of
+        // levels that it cannot process depends on the size of the stack: the first file is below it, and the second one above.
+        foreach (var (count, depth) in new[] { (30, 60), (60, 300) })
+        {
+            await using var file = await TestDatabase.CreateAsync(CreateNestedViews(count, depth));
+            Assert.Equal(["layer"], GeoPackage.GetTables(file.Path));
+            Assert.Throws<FormatException>(() => GeoPackage.Read(file.Path));
+            await Assert.ThrowsAsync<FormatException>(async () => await GeoPackage.ReadFeaturesAsync(file.Path, cancellationToken: TestContext.Current.CancellationToken).ToListAsync(TestContext.Current.CancellationToken));
+        }
+
+        await using var small = await TestDatabase.CreateAsync(CreateNestedViews(10, 40));
+        Assert.Equal("1", Assert.Single(GeoPackage.Read(small.Path)).Id);
+
+        static string CreateNestedViews(int count, int depth) => $"""
+            CREATE TABLE gpkg_contents(table_name TEXT, data_type TEXT); INSERT INTO gpkg_contents VALUES('layer', 'features');
+            CREATE TABLE gpkg_geometry_columns(table_name TEXT, column_name TEXT); INSERT INTO gpkg_geometry_columns VALUES('layer', 'geom');
+            CREATE VIEW v0 AS SELECT 1 AS n, NULL AS geom;
+            {string.Concat(Enumerable.Range(1, count).Select(i => string.Create(CultureInfo.InvariantCulture, $"CREATE VIEW v{i} AS SELECT {string.Concat(Enumerable.Repeat("-(", depth))}n{new string(')', depth)} AS n, geom FROM v{i - 1};")))}
+            CREATE TABLE layer(fid INTEGER PRIMARY KEY, geom BLOB); INSERT INTO layer VALUES(1, NULL);
+            {(depth < 50 ? "" : string.Create(CultureInfo.InvariantCulture, $"DROP TABLE layer; CREATE VIEW layer AS SELECT * FROM v{count};"))}
+            """;
+    }
+
+    [Fact]
+    public async Task Read_DeepExpressionsOutsideOfTheQuery()
+    {
+        // The objects of the schema that the query does not read can have deep expressions
+        var condition = string.Join(" OR ", Enumerable.Range(0, 200).Select(i => string.Create(CultureInfo.InvariantCulture, $"name = '{i}'")));
+        await using var file = await TestDatabase.CreateAsync($"""
+            CREATE TABLE gpkg_contents(table_name TEXT, data_type TEXT); INSERT INTO gpkg_contents VALUES('t', 'features'), ('v', 'features');
+            CREATE TABLE gpkg_geometry_columns(table_name TEXT, column_name TEXT); INSERT INTO gpkg_geometry_columns VALUES('t', 'g'), ('v', 'g');
+            CREATE TABLE t(fid INTEGER PRIMARY KEY, g BLOB, name TEXT CHECK ({condition}));
+            CREATE TRIGGER trigger_t BEFORE UPDATE ON t WHEN NEW.{condition.Replace("OR ", "OR NEW.", StringComparison.Ordinal)} BEGIN SELECT 1; END;
+            CREATE VIEW v AS SELECT * FROM t WHERE {condition};
+            INSERT INTO t VALUES(1, NULL, '5');
+            """);
+        Assert.Equal("5", Assert.Single(GeoPackage.Read(file.Path, "t")).Properties["name"]);
+        Assert.Throws<FormatException>(() => GeoPackage.Read(file.Path, "v"));
+
+        // A connection of the application keeps its limits
+        using var connection = new SqliteConnection($"Data Source={file.Path};Pooling=False");
+        connection.Open();
+        Assert.Equal("5", Assert.Single(GeoPackage.Read(connection, "v")).Properties["name"]);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Read_AllowViews_VirtualTables(bool useFile)
+    {
+        // The FTS5 table "search" reads its rows from a view
+        await using var file = await TestDatabase.CreateAsync("""
+            CREATE TABLE gpkg_contents(table_name TEXT, data_type TEXT); INSERT INTO gpkg_contents VALUES('search', 'features'), ('points', 'features');
+            CREATE TABLE gpkg_geometry_columns(table_name TEXT, column_name TEXT); INSERT INTO gpkg_geometry_columns VALUES('search', 'geom'), ('points', 'geom');
+            CREATE VIEW v AS SELECT 1 AS id, NULL AS geom, 'a' AS name;
+            CREATE VIRTUAL TABLE search USING fts5(geom, name, content='v', content_rowid='id');
+            CREATE TABLE points(fid INTEGER PRIMARY KEY, geom BLOB); INSERT INTO points VALUES(1, x'47500001E6100000010100000000000000000008400000000000001040');
+            CREATE VIEW ids AS SELECT 1 AS id, 3 AS minx, 3 AS maxx, 4 AS miny, 4 AS maxy;
+            CREATE VIRTUAL TABLE rtree_points_geom USING fts5(id, minx, maxx, miny, maxy, content='ids', content_rowid='id');
+            """);
+        using var connection = new SqliteConnection($"Data Source={file.Path};Pooling=False");
+        connection.Open();
+        Assert.Equal("a", Assert.Single(Read("search", new GeoPackageReaderOptions())).Properties["name"]);
+
+        var options = new GeoPackageReaderOptions { AllowViews = false };
+        Assert.Throws<FormatException>(() => Read("search", options));
+        Assert.Equal("1", Assert.Single(Read("points", options)).Id);
+
+        // The index is not an R-tree: the rows are read instead
+        options.Bounds = new GeoBounds(2, 3, 4, 5);
+        Assert.Equal("1", Assert.Single(Read("points", options)).Id);
+        options.Bounds = new GeoBounds(12, 13, 14, 15);
+        Assert.Empty(Read("points", options));
+
+        // An R-tree is a virtual table that reads only its own rows
+        Assert.Equal(["Paris"], GeoPackage.Read(GetPath("places.gpkg"), "cities", new GeoPackageReaderOptions { AllowViews = false, Bounds = new GeoBounds(2, 48, 3, 49) }).Select(city => city.Properties["name"]));
+
+        GeoFeatureCollection Read(string table, GeoPackageReaderOptions options) => useFile ? GeoPackage.Read(file.Path, table, options) : GeoPackage.Read(connection, table, options);
+    }
+
+    [Fact]
+    public void Read_SystemTablesAreNotVirtualTables()
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+        Execute(connection, """
+            CREATE VIEW v AS SELECT 1 AS id, 't' AS table_name, 'features' AS data_type, 'g' AS column_name;
+            CREATE TABLE t(fid INTEGER PRIMARY KEY, g BLOB);
+            CREATE VIRTUAL TABLE gpkg_contents USING fts5(table_name, data_type, content='v', content_rowid='id');
+            """);
+        Assert.Throws<FormatException>(() => GeoPackage.GetTables(connection));
+        Execute(connection, """
+            DROP TABLE gpkg_contents;
+            CREATE TABLE gpkg_contents(table_name TEXT, data_type TEXT); INSERT INTO gpkg_contents VALUES('t', 'features');
+            CREATE VIRTUAL TABLE gpkg_geometry_columns USING fts5(table_name, column_name, content='v', content_rowid='id');
+            """);
+        Assert.Throws<FormatException>(() => GeoPackage.Read(connection));
+    }
+
+    [Fact]
     public async Task Read_MaxValueLength()
     {
         await using var file = await TestDatabase.CreateAsync("""

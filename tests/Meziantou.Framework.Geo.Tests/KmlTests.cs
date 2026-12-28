@@ -610,6 +610,14 @@ public sealed class KmlTests
         Assert.NotNull(Kml.Parse(Nest(101)));
         Assert.Throws<FormatException>(() => Kml.Parse(Nest(102)));
 
+        // An element that the reader ignores, or reads the text of
+        foreach (var name in new[] { "a", "name" })
+        {
+            Assert.HasCount(1, Kml.Parse(NestUnknown(name, 500)));
+            Assert.Throws<FormatException>(() => Kml.Parse(NestUnknown(name, 520)));
+        }
+
+        static string NestUnknown(string name, int depth) => $"<kml><Document><Placemark/><{name}>{string.Concat(Enumerable.Repeat("<a>", depth))}{string.Concat(Enumerable.Repeat("</a>", depth))}</{name}></Document></kml>";
         string Nest(int depth) => start + string.Concat(Enumerable.Repeat(open, depth)) + string.Concat(Enumerable.Repeat(close, depth)) + end;
     }
 

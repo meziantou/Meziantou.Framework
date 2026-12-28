@@ -38,16 +38,24 @@ internal static partial class GeoDistance
 
     private const double DegreesToRadians = Math.PI / 180;
 
-    public static double? GetDistance(GeoGeometry first, GeoGeometry second, CancellationToken cancellationToken) => GetDistance(first, second, MaxOperationsPerItem, cancellationToken);
+    private const string UnsupportedLongitudeMessage = "The longitudes of the lines and polygons must be between -100,000 and 100,000: the operations work on longitudes and latitudes, in degrees.";
+
+    public static double? GetDistance(GeoGeometry first, GeoGeometry other, CancellationToken cancellationToken) => GetDistance(first, other, MaxOperationsPerItem, cancellationToken);
 
     /// <summary>Gets the distance between two geometries, with another work after which the trees that support long edges are used: 0 to always use them.</summary>
-    internal static double? GetDistance(GeoGeometry first, GeoGeometry second, int maxOperationsPerItem, CancellationToken cancellationToken)
+    internal static double? GetDistance(GeoGeometry first, GeoGeometry other, int maxOperationsPerItem, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var a = new Parts(first);
-        var b = new Parts(second);
+        var b = new Parts(other);
         if (a.Vertices.Count == 0 || b.Vertices.Count == 0)
             return null;
+
+        if (a.HasLongitudesOutOfRange)
+            throw new InvalidOperationException(UnsupportedLongitudeMessage);
+
+        if (b.HasLongitudesOutOfRange)
+            throw new ArgumentException(UnsupportedLongitudeMessage, nameof(other));
 
         if (Intersects(a, b, maxOperationsPerItem, cancellationToken))
             return 0;
@@ -666,6 +674,9 @@ internal static partial class GeoDistance
 
         /// <summary>Gets a value indicating whether the coordinates are finite and small enough to be compared with their usual precision.</summary>
         public bool HasUsualCoordinates => Vertices.TrueForAll(position => Math.Abs(position.Longitude) <= PolygonCombiner.MaxCoordinate && Math.Abs(position.Latitude) <= PolygonCombiner.MaxCoordinate);
+
+        /// <summary>Gets a value indicating whether an edge can go around the globe hundreds of times: the search cuts it in pieces of a few degrees.</summary>
+        public bool HasLongitudesOutOfRange => Segments.Exists(segment => Math.Abs(segment.Start.Longitude) > PolygonCombiner.MaxCoordinate || Math.Abs(segment.End.Longitude) > PolygonCombiner.MaxCoordinate);
 
         private void AddLine(IReadOnlyList<GeoPosition> positions, bool closed)
         {

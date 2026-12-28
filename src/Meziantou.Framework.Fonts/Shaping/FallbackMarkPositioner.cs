@@ -51,7 +51,7 @@ internal static class FallbackMarkPositioner
     private const int DoubleAbove = 234;
 
     /// <summary>Places the marks of a run on their bases.</summary>
-    /// <param name="buffer">The glyphs, in the order of the text, with their advances; the marks have no advance.</param>
+    /// <param name="buffer">The glyphs, in the order of the text, with their advances. The marks that are placed lose the one they have.</param>
     /// <param name="face">The font.</param>
     /// <param name="isRightToLeft">Whether the run is drawn from right to left: a mark is then drawn from the pen of its base, not from the pen after it.</param>
     /// <exception cref="InvalidFontException">The outline of a glyph is malformed.</exception>
@@ -206,6 +206,10 @@ internal static class FallbackMarkPositioner
 
                 positions[i].XOffset = x + penOffset;
                 positions[i].YOffset = y;
+
+                // The mark has its place: it does not move the pen, even when the font says that its glyph is a letter
+                positions[i].XAdvance = 0;
+                positions[i].YAdvance = 0;
             }
 
             if (!isRightToLeft)

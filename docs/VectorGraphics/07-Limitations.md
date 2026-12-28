@@ -28,6 +28,7 @@ The SVG, image and PDF renderers draw the same scene the same way, except in the
   128. The weights of a convolution matrix are one pixel of the image apart, whatever its scale.
 - Without the fonts of the scene, the texts are drawn with the embedded Liberation Sans, subset to the Latin characters.
 - The content of a [SceneUse](cref:Meziantou.Framework.VectorGraphics.SceneUse) is drawn again for each use, as in the PDF: uses nested in uses multiply the work at each level. Limit their depth when the scene comes from an untrusted source.
+- The clipping paths and the masks are drawn again for each element they apply to, too: when the elements of a clipping path have a clipping path, whose elements have another one, the work is multiplied at each level. An element whose clipping paths and masks, nested in each other, draw more than 20,000 elements throws an `InvalidOperationException`.
 
 ## SVG
 

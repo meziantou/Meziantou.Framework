@@ -36,6 +36,9 @@ internal abstract class FlowArea
     /// <summary>Gets the height of the content of a full column: a block taller than it is scaled down or split.</summary>
     public abstract double FullHeight { get; }
 
+    /// <summary>Gets the alignment of the paragraphs that have none in their style (the one of a cell), or <see langword="null"/> for the start of their lines.</summary>
+    public virtual PdfTextAlignment? TextAlignment => null;
+
     /// <summary>Moves to the top of the next column, or of a new page.</summary>
     public abstract void Break();
 

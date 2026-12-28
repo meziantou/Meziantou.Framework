@@ -201,7 +201,7 @@ internal sealed class FlowLayout
 
         var text = string.Concat(paragraph.Runs.Select(run => run.Text));
         var rightToLeft = FlowText.IsRightToLeft(text);
-        var alignment = style?.Alignment ?? (rightToLeft ? PdfTextAlignment.Right : PdfTextAlignment.Left);
+        var alignment = style?.Alignment ?? area.TextAlignment ?? (rightToLeft ? PdfTextAlignment.Right : PdfTextAlignment.Left);
         var links = new Dictionary<int, StructNode>();
         var first = true;
         foreach (var line in lines)
@@ -757,7 +757,7 @@ internal sealed class FlowLayout
     // Lays out the content of a cell in its width, without breaks
     private CellArea LayoutCell(TableBlock table, TableCell cell, StructNode node, double[] columnLeft, double fullHeight, int depth)
     {
-        var content = new CellArea(columnLeft[cell.Column + cell.ColumnSpan] - columnLeft[cell.Column] - (2 * table.CellPadding), fullHeight);
+        var content = new CellArea(columnLeft[cell.Column + cell.ColumnSpan] - columnLeft[cell.Column] - (2 * table.CellPadding), fullHeight, cell.Alignment);
         LayoutBlocks(content, cell.Blocks, node, depth + 1);
         return content;
     }
@@ -971,7 +971,7 @@ internal sealed class FlowLayout
                 node.Children.Clear();
                 var top = position;
                 var width = columnLeft[cell.Column + cell.ColumnSpan] - columnLeft[cell.Column] - (2 * padding);
-                var content = new CellArea(width, fullHeight, part => (part == 0 ? GetPart(top.Part).Height - top.Y : GetPart(top.Part + part).Height) - (2 * padding), atTop: top.Y == 0 && (top.Part > 0 || area.AtTop));
+                var content = new CellArea(width, fullHeight, cell.Alignment, part => (part == 0 ? GetPart(top.Part).Height - top.Y : GetPart(top.Part + part).Height) - (2 * padding), atTop: top.Y == 0 && (top.Part > 0 || area.AtTop));
                 LayoutBlocks(content, cell.Blocks, node, depth + 1);
                 cells.Add((cell, content));
             }

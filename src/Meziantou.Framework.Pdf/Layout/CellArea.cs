@@ -10,16 +10,17 @@ internal sealed class CellArea : FlowArea
 {
     private readonly Func<int, double>? _partHeight;
 
-    public CellArea(double width, double fullHeight)
+    public CellArea(double width, double fullHeight, PdfTextAlignment? textAlignment)
     {
         ColumnWidth = Math.Max(1, width);
         FullHeight = fullHeight;
+        TextAlignment = textAlignment;
         Y = 0;
     }
 
     /// <summary>Initializes a new instance of the <see cref="CellArea"/> class whose content breaks between parts of the given heights.</summary>
-    public CellArea(double width, double fullHeight, Func<int, double> partHeight, bool atTop)
-        : this(width, fullHeight)
+    public CellArea(double width, double fullHeight, PdfTextAlignment? textAlignment, Func<int, double> partHeight, bool atTop)
+        : this(width, fullHeight, textAlignment)
     {
         _partHeight = partHeight;
         AtTop = atTop;
@@ -40,6 +41,8 @@ internal sealed class CellArea : FlowArea
     public override int PageIndex => -1;
 
     public override double FullHeight { get; }
+
+    public override PdfTextAlignment? TextAlignment { get; }
 
     public override void Add(DrawCommand command) => Parts[^1].Add(command);
 

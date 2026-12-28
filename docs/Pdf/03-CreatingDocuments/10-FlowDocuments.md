@@ -59,6 +59,33 @@ var document = flow.Build();
 - A table row moves to the next page or column, with the rows its cells span, when it does not fit the rest of the current one. A row taller than a page or a column is split between pages and columns, as browsers do: the content of its cells continues in the next column, below the header rows on a new page, and each part of a cell is drawn with its borders, background and padding. The header rows are not left without a row at the bottom of a page.
 - The table of contents needs the pages of the headings: `Build` lays the document out again until they are stable.
 
+## Align the columns of a table
+
+[ColumnAlignments](cref:Meziantou.Framework.Pdf.PdfFlowTableBuilder.ColumnAlignments) sets the alignment of the text of each column, header rows included, such as amounts on the right:
+
+<!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfFlowDocumentTests.cs;region=PdfFlowDocument_TableAlignment;format=md-fenced-code-block;dedent=true -->
+```csharp
+var flow = new PdfFlowDocument(new PdfFlowOptions { Title = "Invoice", Language = "en-US" });
+flow.Table(table => table
+    .Columns(3, 1)
+    .ColumnAlignments(PdfTextAlignment.Left, PdfTextAlignment.Right) // also for the header row
+    .HeaderRow("Description", "Amount")
+    .Row("Consulting, 3 days", "2,400.00")
+    .Row("Training", "950.00")
+    .Row(row => row
+        .Cell("Total", PdfTextAlignment.Right) // instead of the alignment of the column
+        .Cell("3,350.00")));
+
+var document = flow.Build();
+```
+<!-- endref -->
+
+- A cell can have its own alignment ([Cell](cref:Meziantou.Framework.Pdf.PdfFlowRowBuilder.Cell)), which overrides the one of its column. The [Alignment](cref:Meziantou.Framework.Pdf.PdfParagraphStyle.Alignment) of the style of a paragraph overrides both.
+- A cell that spans several columns has the alignment of the first one.
+- A column whose alignment is `null`, or that has none, starts its text at the left, or at the right when the text is right to left.
+- The alignment applies to the paragraphs, the headings and the lists of the cells. The images and the drawings stay at the left, and a nested table has its own alignments.
+- A table with more alignments than columns is refused with an `ArgumentException`.
+
 ## Drawings and charts
 
 [Drawing](cref:Meziantou.Framework.Pdf.PdfFlowContainer.Drawing) reserves a box of the flow and draws it when the page is written, with the content builder of the page:

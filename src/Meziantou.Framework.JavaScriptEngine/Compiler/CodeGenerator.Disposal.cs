@@ -23,9 +23,10 @@ internal sealed partial class CodeGenerator
 
     /// <summary>
     /// Emits the body of a scope that has using declarations: the resources are disposed when the scope completes (normally,
-    /// by an exception, a return or a break), with the completion of the scope (DisposeResources).
+    /// by an exception, a return or a break), with the completion of the scope (DisposeResources). The body can consume values
+    /// that are on the stack before it: they are not on the stack when it completes.
     /// </summary>
-    private void EmitWithDisposal(Scope scope, Action emitBody)
+    private void EmitWithDisposal(Scope scope, Action emitBody, int consumedValues = 0)
     {
         if (!HasUsingDeclarations(scope, out var isAsync))
         {
@@ -40,7 +41,7 @@ internal sealed partial class CodeGenerator
 
         var environment = _function.AllocateRegister();
         _builder.Emit(OpCode.SaveEnvironment, environment);
-        var depth = _builder.StackDepth;
+        var depth = _builder.StackDepth - consumedValues;
         var finallyLabel = _builder.DefineLabel();
         var finallyHandler = _builder.DefineLabel();
         var control = new ControlScope
@@ -51,6 +52,7 @@ internal sealed partial class CodeGenerator
             TypeRegister = _function.AllocateRegister(),
             ValueRegister = _function.AllocateRegister(),
             FinallyLabel = finallyLabel,
+            FinallyStackDepth = depth,
         };
 
         var savedScope = _scope;

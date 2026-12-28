@@ -152,8 +152,7 @@ internal static class RegExpUnicodeProperties
     public enum PropertyKind
     {
         Unknown,
-        GeneralCategory,
-        Other,
+        CodePoints,
         Strings,
     }
 
@@ -177,7 +176,7 @@ internal static class RegExpUnicodeProperties
                     if (GeneralCategories.TryGetValue(value, out var categories))
                     {
                         set = GetGeneralCategory(categories);
-                        return PropertyKind.Other;
+                        return PropertyKind.CodePoints;
                     }
 
                     return PropertyKind.Unknown;
@@ -186,7 +185,7 @@ internal static class RegExpUnicodeProperties
                     if (UnicodeScripts.TryParseScript(value, out var script))
                     {
                         set = GetScript(script, extensions: false);
-                        return PropertyKind.Other;
+                        return PropertyKind.CodePoints;
                     }
 
                     return PropertyKind.Unknown;
@@ -195,7 +194,7 @@ internal static class RegExpUnicodeProperties
                     if (UnicodeScripts.TryParseScript(value, out script))
                     {
                         set = GetScript(script, extensions: true);
-                        return PropertyKind.Other;
+                        return PropertyKind.CodePoints;
                     }
 
                     return PropertyKind.Unknown;
@@ -208,13 +207,13 @@ internal static class RegExpUnicodeProperties
         if (GeneralCategories.TryGetValue(text, out var lone))
         {
             set = GetGeneralCategory(lone);
-            return PropertyKind.GeneralCategory;
+            return PropertyKind.CodePoints;
         }
 
         if (BinaryProperties.TryGetValue(text, out var property))
         {
             set = GetBinaryProperty(property);
-            return PropertyKind.Other;
+            return PropertyKind.CodePoints;
         }
 
         if (unicodeSets && StringProperties.TryGetValue(text, out var sequences))

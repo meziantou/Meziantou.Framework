@@ -387,6 +387,7 @@ internal sealed class BytecodeBuilder
             op = FuseConditionalJump(op);
         }
 
+        var isUnreachable = IsUnreachable;
         EmitCore(op, 0);
         _fixups.Add((_code.Count, label.Id));
         _code.Add(-1);
@@ -398,15 +399,17 @@ internal sealed class BytecodeBuilder
             OpCode.IteratorStepFinish or OpCode.JumpIfUndefinedPop or OpCode.AsyncDisposeNext => StackDepth - 1,
             _ => StackDepth,
         };
-        RecordLabelDepth(label, depthAtTarget);
+        RecordLabelDepth(label, depthAtTarget, isUnreachable);
     }
 
-    private void RecordLabelDepth(Label label, int depth)
+    private void RecordLabelDepth(Label label, int depth, bool isUnreachable)
     {
         if (_labelDepths[label.Id] < 0)
         {
             _labelDepths[label.Id] = depth;
         }
+
+        Debug.Assert(isUnreachable || _labelDepths[label.Id] == depth, $"The jumps to a label have different stack depths: {_labelDepths[label.Id]} and {depth}");
     }
 
     /// <summary>Sets the stack depth expected at a label that is only reached by an exception handler.</summary>
@@ -666,7 +669,7 @@ internal sealed class BytecodeBuilder
             OpCode.IteratorRest => 0,
             OpCode.IteratorClose or OpCode.IteratorCloseOnThrow => -1,
             OpCode.IteratorIsDone => 0,
-            OpCode.IteratorDelegateStep => -1,
+            OpCode.IteratorDelegateStep => -2,
             OpCode.IteratorCallNext => 0,
             OpCode.IteratorStepFinish => -1,
             OpCode.IteratorComplete or OpCode.IteratorValue => 0,

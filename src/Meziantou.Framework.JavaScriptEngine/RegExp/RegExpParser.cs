@@ -1040,6 +1040,8 @@ internal sealed class RegExpParser
         if (kind == RegExpUnicodeProperties.PropertyKind.Unknown)
             throw Error("Invalid property name");
 
+        // The specification does not fold the case of a lone general category (\p{Lu}), unlike the one of \p{gc=Lu}. V8 and
+        // JavaScriptCore fold both: otherwise, [^\p{Lu}] matches every letter with the flags "iv"
         var mayContainStrings = kind == RegExpUnicodeProperties.PropertyKind.Strings;
         if (negated)
         {
@@ -1047,11 +1049,10 @@ internal sealed class RegExpParser
                 throw Error("Invalid property name");
 
             // CharacterComplement(rer, CompileToCharSet of UnicodePropertyValueExpression)
-            var expression = kind == RegExpUnicodeProperties.PropertyKind.GeneralCategory ? set : MaybeSimpleCaseFolding(set, ignoreCase);
-            return new PropertyValue(new ClassSetValue(CharacterComplement(expression, ignoreCase)), mayContainStrings);
+            return new PropertyValue(new ClassSetValue(CharacterComplement(MaybeSimpleCaseFolding(set, ignoreCase), ignoreCase)), mayContainStrings);
         }
 
-        var value = new ClassSetValue(kind == RegExpUnicodeProperties.PropertyKind.GeneralCategory ? set : MaybeSimpleCaseFolding(set, ignoreCase));
+        var value = new ClassSetValue(MaybeSimpleCaseFolding(set, ignoreCase));
         foreach (var item in strings)
         {
             value.Add(MaybeSimpleCaseFolding(item, ignoreCase));

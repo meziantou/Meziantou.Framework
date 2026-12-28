@@ -138,7 +138,10 @@ public sealed class UpstreamDnsClientFactoryTests
         using var chainPolicyRoot = X509CertificateLoader.LoadCertificate(certificate.RawData);
         var chainPolicy = new X509ChainPolicy { TrustMode = X509ChainTrustMode.CustomRootTrust, RevocationMode = X509RevocationMode.NoCheck };
         chainPolicy.CustomTrustStore.Add(chainPolicyRoot);
-        using var handler = UpstreamDnsClientFactory.CreateHttpHandler(useHttp3: true, resolver, TimeProvider.System, NullLogger.Instance, new SslClientAuthenticationOptions { CertificateChainPolicy = chainPolicy });
+        using var innerHandler = UpstreamDnsClientFactory.CreateHttpHandler(useHttp3: false, resolver, TimeProvider.System, NullLogger.Instance, new SslClientAuthenticationOptions { CertificateChainPolicy = chainPolicy });
+
+        // The server does not support HTTP/2, so a slow machine must have the time to open the HTTP/3 connection
+        using var handler = new Http3FallbackHandler(innerHandler, resolver, TimeProvider.System, NullLogger.Instance) { Http3Timeout = TimeSpan.FromMinutes(1) };
         using var client = new HttpClient(handler)
         {
             DefaultRequestVersion = HttpVersion.Version30,

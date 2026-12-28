@@ -1729,6 +1729,23 @@ public sealed class PdfDocumentTests
     }
 
     [Fact]
+    public void AutoTag_AFigureWhoseBoxIsNotFiniteHasNoBox()
+    {
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 800] >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /Contents 4 0 R >>")
+            .Add(4, HandWrittenPdf.Stream(string.Concat(Enumerable.Repeat("50 0 0 50 72 400 cm ", 181)) + "BI /W 1 /H 1 /CS /G /BPC 8 ID a EI"))
+            .ToArray();
+        var document = PdfDocument.Open(file);
+
+        var result = document.AutoTag();
+
+        Assert.Equal(1, result.Figures);
+        Assert.DoesNotContain("BBox", Encoding.Latin1.GetString(document.ToByteArray(new PdfSaveOptions { CompressStreams = false, UseObjectStreams = false })), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void AutoTagKeepsTheOperatorsAsTheyAre()
     {
         const string Content = "q 0.0000004 0 0 0.0000004 0 0 cm 0 0 m 250000000 0 l 250000000 250000000 l f Q\nBT /F1 12 Tf 72 700 Td (Text) Tj ET";

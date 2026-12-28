@@ -490,7 +490,7 @@ internal static class Tokenizer
             var cursor = from;
             while (ScanBegin(child, cursor, out index, out length))
             {
-                if (BeginGuards.Accept(child.BeginGuard, index, length, input, ref _beginGuardState))
+                if (BeginGuards.Accept(child.BeginGuard, index, ref length, input, ref _beginGuardState))
                 {
                     entry = new ScanEntry(from, index, length);
                     return true;

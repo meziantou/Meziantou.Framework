@@ -1503,6 +1503,8 @@ public sealed class JsEngineTests
     [InlineData("new ArrayBuffer(2e9)")]
     [InlineData("new Float64Array(2.5e8)")]
     [InlineData("Object.keys('a'.repeat(1 << 22))")]
+    [InlineData("'x'.replace('x', '$$'.repeat(1 << 21))")]
+    [InlineData("'x'.replace(/(?<n>x)/, '$<'.repeat(1 << 21))")]
     [InlineData("1n << 200000000n")]
     [InlineData("3n ** 200000000n")]
     [InlineData("let a = 1n << 100000000n; a * (a - 1n)")]
@@ -1630,6 +1632,9 @@ public sealed class JsEngineTests
     [InlineData("BigInt('1'.repeat(30000000))")]
     [InlineData("((1n << 300000000n) - 1n).toString()")]
     [InlineData("((1n << 300000000n) - 1n).toString(36)")]
+    [InlineData("((1n << 1073741823n) - 1n) / ((1n << 536870912n) - 3n)")]
+    [InlineData("((1n << 1073741823n) - 1n) % ((1n << 805306368n) - 3n)")]
+    [InlineData("((1n << 1073741823n) - 1n) / ((1n << 1048576n) - 3n)")]
     public void ExecutionLimits_TimeoutStopsBigIntOperations(string code)
     {
         using (var engine = new JsEngine(new JsEngineOptions { Timeout = TimeSpan.FromMilliseconds(200) }))
@@ -1700,6 +1705,34 @@ public sealed class JsEngineTests
         using var engine = new JsEngine(new JsEngineOptions { Timeout = TimeSpan.FromMilliseconds(200) });
         var exception = Assert.Throws<JsTerminationException>(() => engine.CreateRealm().Execute("Array.prototype.indexOf.call(new Proxy({ length: 1e9 }, {}), 1)"));
         Assert.Equal(JsTerminationReason.Timeout, exception.Reason);
+    }
+
+    // The work is counted while the keys are listed, and not only before: the list can have two billion keys
+    [Theory]
+    [InlineData("value = new Uint8Array(1 << 20)", "Object.getOwnPropertySymbols(value)")]
+    [InlineData("value = new String('a'.repeat(1 << 20))", "Object.getOwnPropertySymbols(value)")]
+    [InlineData("value = '$$'.repeat(1 << 19)", "'x'.replace('x', value)")]
+    [InlineData("value = '$x'.repeat(1 << 19)", "'x'.replace('x', value)")]
+    [InlineData("value = '$9'.repeat(1 << 19)", "'x'.replace(/x/, value)")]
+    [InlineData("value = '$<>'.repeat(1 << 19)", "'x'.replace(/(?<n>x)/, value)")]
+    public void ExecutionLimits_KeyListsAndReplacementTemplatesCheckTheLimitsWhileTheyRun(string setup, string code)
+    {
+        var script = JsPreparedScript.Parse(code);
+        using var cancellation = new CancellationTokenSource();
+        using var engine = new JsEngine(new JsEngineOptions { CancellationToken = cancellation.Token });
+        var realm = engine.CreateRealm();
+        realm.Execute("var " + setup);
+        var start = engine.WorkCounter;
+        realm.Execute(script);
+        var work = engine.WorkCounter - start;
+        Assert.True(work >= 1_000_000, $"Work: {work}");
+
+        // The first check stops the operation: the rest of its work is not done
+        engine.Options.Timeout = TimeSpan.FromTicks(1);
+        start = engine.WorkCounter;
+        var exception = Assert.Throws<JsTerminationException>(() => realm.Execute(script));
+        Assert.Equal(JsTerminationReason.Timeout, exception.Reason);
+        Assert.InRange(engine.WorkCounter - start, 0, 1 << 18);
     }
 
     // The search of a literal prefix or of the first characters of a pattern has no backtracking step: it counts the

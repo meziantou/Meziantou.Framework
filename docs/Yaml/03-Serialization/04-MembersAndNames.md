@@ -90,7 +90,7 @@ A member that is not read cannot be set through the constructor either: the para
 
 ## Fields and non-public members
 
-Only the public properties are serialized by default. Set [IncludeFields](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.IncludeFields) to also serialize the public fields. Mark a non-public property or field with [\[YamlInclude\]](cref:Meziantou.Framework.Yaml.Serialization.YamlIncludeAttribute) to serialize it.
+Only the public properties are serialized by default, except the indexers and the properties whose type is a `ref struct`, such as `ReadOnlySpan<byte>`. The source generator reports `MFY002` for a `ref struct` property that has a setter: add [\[YamlIgnore\]](cref:Meziantou.Framework.Yaml.Serialization.YamlIgnoreAttribute) to it. Set [IncludeFields](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.IncludeFields) to also serialize the public fields. Mark a non-public property or field with [\[YamlInclude\]](cref:Meziantou.Framework.Yaml.Serialization.YamlIncludeAttribute) to serialize it.
 
 ## Order the members
 

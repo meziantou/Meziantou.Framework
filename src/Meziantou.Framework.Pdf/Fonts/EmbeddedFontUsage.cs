@@ -127,8 +127,6 @@ internal sealed class EmbeddedFontUsage
         if (_writtenVersion == _version && _writtenCidSet == writeCidSet)
             return;
 
-        _writtenVersion = _version;
-        _writtenCidSet = writeCidSet;
         var face = _font.Face;
         var isCff = face.Outlines is FontOutlineKind.Cff or FontOutlineKind.Cff2;
         var glyphs = _embedAllGlyphs ? new SortedSet<int>(Enumerable.Range(0, face.GlyphCount)) : _glyphs;
@@ -230,6 +228,11 @@ internal sealed class EmbeddedFontUsage
             [PdfNames.DescendantFonts] = new PdfArray(_cidFont),
             [PdfNames.ToUnicode] = _toUnicode,
         });
+
+        // Now that every object is written: a write that fails, as the program of the font can be malformed, is done again by
+        // the next save, which fails too instead of leaving the font out
+        _writtenVersion = _version;
+        _writtenCidSet = writeCidSet;
     }
 
     /// <summary>

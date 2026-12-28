@@ -680,8 +680,10 @@ public static partial class TdsServerFuzzTargets
 
         // With LINQ to objects, the values that an expression uses several times are stored in variables. Another provider
         // gets the expression without variables, whose cost doubles with each nested function: only the short statements
-        // are compared, and not the ones that read the current time.
-        if (text.Length <= 512 && text.Count('(') + CaseRegex().Count(text) <= 10 && !text.Contains("DATE", StringComparison.OrdinalIgnoreCase))
+        // are compared, and not the ones that read the current time. It also gets the arithmetic operators, Length and Trim
+        // of .NET, so the statements that fail because of the values of a number, and the ones that use LEN or TRIM, are not
+        // compared.
+        if (result.Error?.Number is not (8115 or 8134 or 3623) && text.Length <= 512 && text.Count('(') + CaseRegex().Count(text) <= 10 && !text.Contains("DATE", StringComparison.OrdinalIgnoreCase) && !text.Contains("LEN", StringComparison.OrdinalIgnoreCase) && !text.Contains("TRIM", StringComparison.OrdinalIgnoreCase))
         {
             var otherResult = OtherProviderQueryEngineHandler(context, CancellationToken.None).AsTask().GetAwaiter().GetResult();
             FuzzAssert.Equal(result.Error?.Number, otherResult.Error?.Number, "The error must not depend on the query provider");
@@ -693,6 +695,102 @@ public static partial class TdsServerFuzzTargets
         }
     }
 
+    /// <summary>
+    /// <c>operation, left type, right type, left value, right value, text</c>: the operations between integers give the exact
+    /// result or an overflow error, and the functions of a text select the characters that their definition gives.
+    /// </summary>
+    [FuzzTarget("tds-scalar-expressions")]
+    [FuzzSeedSource(nameof(GetScalarExpressionSeeds))]
+    internal static void ScalarExpressions(byte operationByte, byte leftTypeByte, byte rightTypeByte, long left, long right, string text)
+    {
+        var (leftType, leftMinimum, leftMaximum) = FuzzReader.Pick(SqlIntegerTypes, leftTypeByte);
+        var (rightType, rightMinimum, rightMaximum) = FuzzReader.Pick(SqlIntegerTypes, rightTypeByte);
+        left = Reduce(left, leftMinimum, leftMaximum);
+        right = Reduce(right, rightMinimum, rightMaximum);
+        var leftSql = string.Create(CultureInfo.InvariantCulture, $"CAST('{left}' AS {leftType})");
+        var rightSql = string.Create(CultureInfo.InvariantCulture, $"CAST('{right}' AS {rightType})");
+
+        // The result of an operation is at least an int
+        var isLong = leftType is "bigint" || rightType is "bigint";
+        var operation = "+-*/%"[operationByte % 5];
+        if (right is 0 && (operation is '/' or '%'))
+        {
+            AssertScalar($"{leftSql} {operation} {rightSql}", expected: null, expectedErrorNumber: 8134);
+        }
+        else
+        {
+            var exact = operation switch
+            {
+                '+' => (Int128)left + right,
+                '-' => (Int128)left - right,
+                '*' => (Int128)left * right,
+                '/' => (Int128)left / right,
+
+                // The remainder of the minimum value and -1 is computed by a division, which overflows
+                _ when right is -1 && left == (isLong ? long.MinValue : int.MinValue) => Int128.MinValue,
+                _ => (Int128)left % right,
+            };
+            AssertInteger($"{leftSql} {operation} {rightSql}", exact, isLong);
+        }
+
+
+        // The opposite of a number has its type, except for a tinyint, and so does its absolute value
+        var hasOpposite = left != leftMinimum || leftType is "tinyint";
+        AssertScalar($"-{leftSql}", hasOpposite ? -(Int128)left : null, hasOpposite ? null : 8115);
+        AssertScalar($"ABS({leftSql})", hasOpposite ? Int128.Abs(left) : null, hasOpposite ? null : 8115);
+        AssertScalar($"IIF({leftSql} < {rightSql}, 1, 0)", left < right ? 1 : 0, expectedErrorNumber: null);
+        AssertScalar($"IIF({leftSql} = {rightSql}, 1, 0)", left == right ? 1 : 0, expectedErrorNumber: null);
+
+        // The positions of a text are around its characters
+        var start = (int)(left % (text.Length + 3));
+        var length = (int)Math.Abs(right % (text.Length + 3));
+        var textSql = "'" + text.Replace("'", "''", StringComparison.Ordinal) + "'";
+        var characters = Enumerable.Range(1, text.Length).Where(position => position >= start && position < start + length).Select(position => text[position - 1]);
+        AssertText(string.Create(CultureInfo.InvariantCulture, $"SUBSTRING({textSql}, {start}, {length})"), string.Concat(characters));
+        AssertText(string.Create(CultureInfo.InvariantCulture, $"LEFT({textSql}, {length})"), text[..Math.Min(length, text.Length)]);
+        AssertText(string.Create(CultureInfo.InvariantCulture, $"RIGHT({textSql}, {length})"), text[Math.Max(0, text.Length - length)..]);
+        AssertText(string.Create(CultureInfo.InvariantCulture, $"CAST({textSql} AS nvarchar({length + 1}))"), text[..Math.Min(length + 1, text.Length)]);
+        AssertScalar($"LEN({textSql})", text.TrimEnd(' ').Length, expectedErrorNumber: null);
+
+        static long Reduce(long value, long minimum, long maximum)
+        {
+            return value >= minimum && value <= maximum ? value : (long)(minimum + ((Int128)value - minimum + ((Int128)1 << 65)) % ((Int128)maximum - minimum + 1));
+        }
+
+        static void AssertInteger(string expression, Int128 expected, bool isLong)
+        {
+            var isValid = isLong ? expected >= long.MinValue && expected <= long.MaxValue : expected >= int.MinValue && expected <= int.MaxValue;
+            AssertScalar(expression, isValid ? expected : null, isValid ? null : 8115);
+        }
+
+        static void AssertText(string expression, string expected)
+        {
+            FuzzAssert.Equal(expected, (string?)Execute(expression, expectedErrorNumber: null), $"The value of {expression} is wrong");
+        }
+
+        static void AssertScalar(string expression, Int128? expected, int? expectedErrorNumber)
+        {
+            var actual = Execute(expression, expectedErrorNumber);
+            FuzzAssert.Equal(expected, actual is null ? null : Convert.ToInt64(actual, CultureInfo.InvariantCulture), $"The value of {expression} is wrong");
+        }
+
+        static object? Execute(string expression, int? expectedErrorNumber)
+        {
+            var context = new TdsQueryContext { RemoteEndPoint = RemoteEndPoint, RequestType = TdsQueryRequestType.SqlBatch, CommandText = $"SELECT {expression} AS X FROM customers WHERE Id = 1" };
+            var result = QueryEngineHandler(context, CancellationToken.None).AsTask().GetAwaiter().GetResult();
+            FuzzAssert.Equal((uint?)expectedErrorNumber, result.Error?.Number, $"The error of {expression} is wrong: {result.Error?.Message}");
+            return result.Error is null ? result.ResultSets[0].Rows[0][0] : null;
+        }
+    }
+
+    private static readonly (string Name, long Minimum, long Maximum)[] SqlIntegerTypes =
+    [
+        ("tinyint", byte.MinValue, byte.MaxValue),
+        ("smallint", short.MinValue, short.MaxValue),
+        ("int", int.MinValue, int.MaxValue),
+        ("bigint", long.MinValue, long.MaxValue),
+    ];
+
     /// <summary>An XPath expression and an XML document, separated by a NUL byte. The methods must select the nodes that .NET selects, and keep their text.</summary>
     [FuzzTarget("tds-xml-methods", MaxLength = 2 * 1024)]
     [FuzzSeedSource(nameof(GetXmlMethodSeeds))]
@@ -701,16 +799,29 @@ public static partial class TdsServerFuzzTargets
     {
         var path = FuzzText.Decode(FuzzReader.ReadUntil(ref data, 0));
         var xml = FuzzText.Decode(data);
+        var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit };
         XElement root;
         try
         {
-            using var reader = XmlReader.Create(new StringReader(xml), new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit });
+            using var reader = XmlReader.Create(new StringReader(xml), settings);
             root = XDocument.Load(reader, LoadOptions.PreserveWhitespace).Root!;
         }
         catch (XmlException)
         {
+            try
+            {
+                _ = XmlDocumentLoader.Load(xml, settings, convertCDataToText: false);
+            }
+            catch (XmlException)
+            {
+                return;
+            }
+
+            FuzzAssert.Fail("The loader of the engine accepts a document that .NET rejects");
             return;
         }
+
+        FuzzAssert.True(XNode.DeepEquals(root, XmlDocumentLoader.Load(xml, settings, convertCDataToText: false).Root), "The loader of the engine and .NET must read the same document");
 
         var options = new TdsQueryEngineOptions();
         options.AddQueryRoot("documents", _ => new[] { new XmlFuzzDocument(xml) }.AsQueryable());
@@ -2125,6 +2236,34 @@ public static partial class TdsServerFuzzTargets
         yield return Seed("overlapping-options", overlapping);
     }
 
+    private static IEnumerable<(string Name, byte[] Data)> GetScalarExpressionSeeds()
+    {
+        (int Operation, int LeftType, int RightType, long Left, long Right, string Text)[] cases =
+        [
+            (0, 2, 2, int.MaxValue, 1, "abc"),
+            (1, 2, 2, int.MinValue, 1, "a b "),
+            (2, 2, 2, 65536, 65536, ""),
+            (3, 2, 2, int.MinValue, -1, "it's"),
+            (4, 3, 3, long.MinValue, -1, "abc"),
+            (3, 3, 0, 5, 0, "\t a "),
+            (0, 3, 2, long.MaxValue, 1, "\u00E9\u00E8"),
+            (1, 0, 0, 0, 255, "abcdef"),
+            (2, 0, 1, 255, -32768, "abc"),
+            (2, 3, 3, 4294967296, 4294967296, "x"),
+        ];
+        for (var i = 0; i < cases.Length; i++)
+        {
+            var (operation, leftType, rightType, left, right, text) = cases[i];
+            var header = new byte[19];
+            header[0] = (byte)operation;
+            header[1] = (byte)leftType;
+            header[2] = (byte)rightType;
+            BinaryPrimitives.WriteInt64LittleEndian(header.AsSpan(3), left);
+            BinaryPrimitives.WriteInt64LittleEndian(header.AsSpan(11), right);
+            yield return FuzzSeed.FromText(string.Create(CultureInfo.InvariantCulture, $"scalar-{i}"), header, text);
+        }
+    }
+
     /// <summary>The SQL texts of the query engine tests.</summary>
     private static IEnumerable<(string Name, byte[] Data)> GetLikePatternSeeds()
     {
@@ -2161,6 +2300,19 @@ public static partial class TdsServerFuzzTargets
         }
 
         yield return FuzzSeed.FromText("json-path-too-many-nodes", "SELECT JSON_VALUE('[[[[1,2,3]]]]', '$..*..*') AS X FROM customers");
+        foreach (var expression in (string[])
+            [
+                "Score + 1", "-CAST(Score AS tinyint)", "Name + 'z' + Score", "Name || 'z'", "Score / CAST(0 AS float)", "2147483647 + Id", "SQRT(-Score)", "POWER(Score, 400)", "ROUND(Score, -1, 1)", "LOG(Score, 10)",
+                "SUBSTRING(Name, 0, 3)", "STUFF(Name, Id, 1, 'x')", "RIGHT(Name, Score)", "LEN(Name + '  ')", "CAST(Name AS varchar(2))", "CAST(Score AS nvarchar(2))", "CAST(1234.567 AS decimal(6, 2))", "CONVERT(char(10), Name)", "TRY_CAST('' AS int)",
+                "CAST('20240229' AS date)", "DATEDIFF(week, '2024-01-06', '2024-01-07')", "DATEDIFF(year, '2023-12-31', '2024-01-01')", "DATEDIFF(second, '1900-01-01', '2024-01-01')", "EOMONTH('2024-01-31', Score)", "NULLIF(Id, 2.7)", "IIF(Id > 1, Score, 2.5)",
+            ])
+        {
+            yield return FuzzSeed.FromText("expression-" + expression, $"SELECT {expression} AS X FROM nullable_customers");
+        }
+
+        yield return FuzzSeed.FromText("not-in-empty-subquery", "SELECT Id FROM nullable_customers WHERE Score NOT IN (SELECT Id FROM customers WHERE Id > 100)");
+        yield return FuzzSeed.FromText("compare-with-other-types", "SELECT Id FROM customers WHERE Id < 2.7 OR Id = 3000000000 OR Id IN (1, 2.5)");
+        yield return FuzzSeed.FromText("group-by-same-names", "SELECT c.Id, o.Id AS OrderId, COUNT(*) AS N FROM customers c INNER JOIN orders o ON c.Id = o.Id GROUP BY c.Id, o.Id");
         yield return FuzzSeed.FromText("divide", "SELECT Id / 2 AS Half, Amount % 3 AS Remainder FROM orders WHERE Amount > 0");
         yield return FuzzSeed.FromText("cast", "SELECT CAST(Id AS nvarchar(10)) AS Text, CAST('12' AS int) AS Number FROM customers");
         yield return FuzzSeed.FromText("not-a-select", "UPDATE customers SET Name = 'x'");

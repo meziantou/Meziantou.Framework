@@ -44,6 +44,9 @@ internal sealed class Dasher : PathSink, IDisposable
     private const int ValuesPerVertex = 3;
     private const int DashesPerCancellationCheck = 256;
 
+    /// <summary>The repetitions of a pattern whose length is computed: the rounding of the length is far less than a pattern.</summary>
+    private const double MaxCountedRepetitions = 1L << 31;
+
     /// <summary>The length of a segment that is cut next to one of its ends for the join or the cap of that end.</summary>
     private const double VertexLength = 1;
 
@@ -455,8 +458,22 @@ internal sealed class Dasher : PathSink, IDisposable
     /// <summary>Moves along the pattern by a distance, without drawing; dashes without length on the way are not drawn.</summary>
     private void Advance(double distance)
     {
-        // Whole repetitions of the pattern change nothing
-        distance -= Math.Floor(distance / _patternLength) * _patternLength;
+        // Whole repetitions of the pattern change nothing. After many of them, their length is rounded, and what is left could
+        // still be many repetitions: the remainder of the division, which is exact, replaces it
+        var repetitions = Math.Floor(distance / _patternLength);
+        if (Math.Abs(repetitions) < MaxCountedRepetitions)
+        {
+            distance -= repetitions * _patternLength;
+        }
+        else
+        {
+            distance %= _patternLength;
+            if (distance < 0)
+            {
+                distance += _patternLength;
+            }
+        }
+
         while (distance > 0 && distance >= _remaining)
         {
             distance -= _remaining;

@@ -200,7 +200,12 @@ internal static class AutoTagger
                     bounds = new PdfRectangle(Math.Min(bounds.Left, item.Bounds.Left), Math.Min(bounds.Bottom, item.Bounds.Bottom), Math.Max(bounds.Right, item.Bounds.Right), Math.Max(bounds.Top, item.Bounds.Top));
                 }
 
-                figure.SetAttribute("Layout", "BBox", bounds.ToArray());
+                // An image can be painted so large that its box is not a number of the file
+                if (double.IsFinite(bounds.Left) && double.IsFinite(bounds.Bottom) && double.IsFinite(bounds.Right) && double.IsFinite(bounds.Top))
+                {
+                    figure.SetAttribute("Layout", "BBox", bounds.ToArray());
+                }
+
                 Map(figure, node.Operations, elements);
                 result.Figures++;
                 break;

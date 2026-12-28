@@ -1228,6 +1228,9 @@ internal static class RegExpBuiltins
         return CreateGroupsObject(regexp.Realm.Engine, regexp, program, groupValues);
     }
 
+    // The characters of a replacement template that are read before their work is counted
+    private const int TemplateWorkInterval = 1024;
+
     /// <summary>GetSubstitution(matched, str, position, captures, namedCaptures, replacementTemplate)</summary>
     public static string GetSubstitution(string matched, string input, int position, ReadOnlySpan<JsValue> captures, JsObject? namedCaptures, string template)
     {
@@ -1235,6 +1238,7 @@ internal static class RegExpBuiltins
         if (dollar < 0)
             return template;
 
+        JsEngine.EnsureCurrentCanAllocate(((long)template.Length + matched.Length) * sizeof(char));
         var builder = new StringBuilder(template.Length + matched.Length);
         builder.Append(template, 0, dollar);
 
@@ -1242,8 +1246,15 @@ internal static class RegExpBuiltins
         // of the template is not searched again for each "$<"
         var canReferenceNamedCapture = namedCaptures is not null;
         var i = dollar;
+        var countedPosition = dollar;
         while (i < template.Length)
         {
+            if (i - countedPosition >= TemplateWorkInterval)
+            {
+                JsEngine.CountCurrentWork(i - countedPosition);
+                countedPosition = i;
+            }
+
             var c = template[i];
             if (c != '$' || i + 1 >= template.Length)
             {
@@ -1334,6 +1345,7 @@ internal static class RegExpBuiltins
             }
         }
 
+        JsEngine.EnsureCurrentCanAllocate((long)builder.Length * sizeof(char));
         return builder.ToString();
     }
 

@@ -1276,4 +1276,19 @@ public sealed class MultiColumnLayoutTests : IDisposable
 
         static string Lines(string prefix, int count) => string.Join("<br>", Enumerable.Range(0, count).Select(i => $"<span id={prefix}{i}>XXX</span>"));
     }
+
+    [Fact]
+    public void Spanners_TheBalancingOfTheColumnsReadsTheirContents()
+    {
+        // The columns between two spanners do not read the breaks and the lines of the rest of the content
+        Assert.InRange(CountReads(400), 1, 12 * CountReads(50));
+
+        long CountReads(int count)
+        {
+            var document = Parse("<div style='columns: 2'>" + string.Concat(Enumerable.Repeat("<p>a<br>b</p><p>c</p><h1 style='column-span: all'>d</h1>", count)) + "</div>");
+            var engine = document.GetLayoutEngine();
+            engine.EnsureLayout();
+            return engine.ColumnCandidateReadCount;
+        }
+    }
 }

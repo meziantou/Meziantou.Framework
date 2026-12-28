@@ -470,6 +470,45 @@ public sealed class DnsWireFormatTests
         Assert.NotNull(scenario);
     }
 
+    [Theory]
+    [InlineData(DnsQueryType.CNAME, new byte[] { })]
+    [InlineData(DnsQueryType.CNAME, new byte[] { 3, (byte)'f', (byte)'o', (byte)'o' })]
+    [InlineData(DnsQueryType.NS, new byte[] { 3, (byte)'f', (byte)'o', (byte)'o' })]
+    [InlineData(DnsQueryType.PTR, new byte[] { })]
+    [InlineData(DnsQueryType.DNAME, new byte[] { })]
+    [InlineData(DnsQueryType.MX, new byte[] { 0, 10 })]
+    [InlineData(DnsQueryType.SRV, new byte[] { 0, 1, 0, 2, 0, 53 })]
+    [InlineData(DnsQueryType.RP, new byte[] { 0 })]
+    [InlineData(DnsQueryType.SVCB, new byte[] { 0, 1 })]
+    [InlineData(DnsQueryType.NSEC, new byte[] { 1, (byte)'a' })]
+    public void DecodeResponse_NameWithoutItsRootLabel_ThrowsDnsProtocolException(DnsQueryType type, byte[] rdata)
+    {
+        // The bytes after the record data would complete the name
+        var message = BuildSingleAnswerMessage(type, (ushort)rdata.Length, rdata, trailing: [0, 0, 0, 0]);
+        var exception = Assert.Throws<DnsProtocolException>(() => DnsMessageEncoder.DecodeResponse(message));
+        Assert.Contains("root label is missing", exception.Message, StringComparison.Ordinal);
+
+        // With the root label, it is a valid record
+        var response = DnsMessageEncoder.DecodeResponse(BuildSingleAnswerMessage(type, (ushort)(rdata.Length + 1), [.. rdata, 0], trailing: []));
+        Assert.Equal(type, Assert.Single(response.Answers).RecordType);
+    }
+
+    [Theory]
+    [InlineData(DnsQueryType.A, new byte[] { 192, 0, 2, 1 })]
+    [InlineData(DnsQueryType.CNAME, new byte[] { 3, (byte)'f', (byte)'o', (byte)'o', 0 })]
+    [InlineData(DnsQueryType.MX, new byte[] { 0, 10, 0 })]
+    [InlineData(DnsQueryType.HINFO, new byte[] { 1, (byte)'a', 1, (byte)'b' })]
+    [InlineData(DnsQueryType.NSEC3PARAM, new byte[] { 1, 0, 0, 0, 0 })]
+    public void DecodeResponse_RecordDataLongerThanItsFields_ThrowsDnsProtocolException(DnsQueryType type, byte[] rdata)
+    {
+        var response = DnsMessageEncoder.DecodeResponse(BuildSingleAnswerMessage(type, (ushort)rdata.Length, rdata, trailing: []));
+        Assert.Equal(type, Assert.Single(response.Answers).RecordType);
+
+        var message = BuildSingleAnswerMessage(type, (ushort)(rdata.Length + 1), [.. rdata, 0], trailing: []);
+        var exception = Assert.Throws<DnsProtocolException>(() => DnsMessageEncoder.DecodeResponse(message));
+        Assert.Contains("after its last field", exception.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void DecodeResponse_CaaTagLengthBeyondRdata_ThrowsDnsProtocolException()
     {
@@ -608,12 +647,20 @@ public sealed class DnsWireFormatTests
     [Fact]
     public void ReadDomainName_NameCutByTheWindow_IsNotReused()
     {
-        // The name at offset 0 is "a" in a window of 2 bytes, but "a.b" in the whole message
+        // The name at offset 0 has no end in a window of 2 bytes, but it is "a.b" in the whole message
         byte[] data = [1, (byte)'a', 1, (byte)'b', 0, 0xC0, 0x00];
+        Assert.Throws<DnsProtocolException>(() => new DnsWireReader(data).ReadWindow(2).ReadDomainName());
+
         var cache = default(DnsNameCache);
         var reader = new DnsWireReader(data, ref cache);
+        try
+        {
+            _ = reader.ReadWindow(2).ReadDomainName();
+        }
+        catch (DnsProtocolException)
+        {
+        }
 
-        Assert.Equal("a", reader.ReadWindow(2).ReadDomainName());
         reader.Skip(3);
         Assert.Equal("a.b", reader.ReadDomainName());
     }

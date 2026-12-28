@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Text;
 using Meziantou.Framework.Globbing.Internals;
 using Meziantou.Framework.Globbing.Internals.Segments;
 
@@ -1278,34 +1279,7 @@ internal static class GlobParser
         Debug.Assert(parts.Count > 0);
         Debug.Assert(!requiresLiteralLeadingDot || parts[0] is AlternationSegment);
 
-        // Concat Literal and single character sets (abc[d])
-        for (var i = parts.Count - 2; i >= 0; i--)
-        {
-            var s1 = GetString(parts[i], pathSeparatorAware, slashSeparatorOnly, restrictsLeadingDot);
-            var s2 = GetString(parts[i + 1], pathSeparatorAware, slashSeparatorOnly, restrictsLeadingDot);
-
-            if (s1 is null || s2 is null)
-                continue;
-
-            // Merge
-            var literal = new LiteralSegment(s1 + s2, ignoreCase);
-            parts[i] = literal;
-            parts.RemoveAt(i + 1);
-
-            // A path segment never contains a separator, so '[/]' never matches, whereas a literal holding a
-            // separator would read past the end of the segment. A '[.]' must not become a literal either when the
-            // leading dot has to be written in the pattern: '{,.a}[.]a' does not match '.a', and the pattern that
-            // ToString writes for '[.]a' must not become '.a'.
-            static string? GetString(Segment segment, bool pathSeparatorAware, bool slashSeparatorOnly, bool restrictsLeadingDot)
-            {
-                return segment switch
-                {
-                    LiteralSegment literal => literal.Value,
-                    CharacterSetSegment set when set.Set.Length == 1 && !(pathSeparatorAware && (slashSeparatorOnly ? set.Set[0] is '/' : PathReader.IsPathSeparator(set.Set[0]))) && !(restrictsLeadingDot && set.Set[0] == '.') => set.Set,
-                    _ => null,
-                };
-            }
-        }
+        MergeLiterals(parts, ignoreCase, pathSeparatorAware, slashSeparatorOnly, restrictsLeadingDot);
 
         // Try to optimize common cases
         if (parts.Count == 2)
@@ -1334,6 +1308,9 @@ internal static class GlobParser
 
             // *(pattern) => Check if the first character is known and easily validatable
             // /, \, Literal[0], CharacterSet [abc], CharacterRange [a-z] if interval is small (<=5), Alternation {abc,def}
+            // An insertion moves the next parts: when there are many of them, the parts are copied to another list instead
+            const int MaxPartsForInsertion = 64;
+            List<Segment>? result = null;
             for (var i = 0; i < parts.Count - 1; i++)
             {
                 if (parts[i] is MatchAllSubSegment)
@@ -1389,10 +1366,32 @@ internal static class GlobParser
                             }
                         }
 
-                        parts.Insert(i, new ConsumeSegmentUntilSegment([.. stopCharacters]));
-                        i++;
+                        var consumeSegment = new ConsumeSegmentUntilSegment([.. stopCharacters]);
+                        if (result is null && parts.Count < MaxPartsForInsertion)
+                        {
+                            parts.Insert(i, consumeSegment);
+                            i++;
+                        }
+                        else
+                        {
+                            if (result is null)
+                            {
+                                result = new List<Segment>(parts.Count * 2);
+                                result.AddRange(CollectionsMarshal.AsSpan(parts)[..i]);
+                            }
+
+                            result.Add(consumeSegment);
+                        }
                     }
                 }
+
+                result?.Add(parts[i]);
+            }
+
+            if (result is not null)
+            {
+                result.Add(parts[^1]);
+                parts = result;
             }
         }
 
@@ -1407,6 +1406,64 @@ internal static class GlobParser
             return parts[0];
 
         return new RaggedSegment(parts.ToArray(), requiresLiteralLeadingDot);
+    }
+
+    /// <summary>Replaces the consecutive literals and single character sets with one literal, such as "abc[d]".</summary>
+    private static void MergeLiterals(List<Segment> parts, bool ignoreCase, bool pathSeparatorAware, bool slashSeparatorOnly, bool restrictsLeadingDot)
+    {
+        // Most segments have nothing to merge
+        var index = 0;
+        while (index < parts.Count - 1 && (GetString(parts[index + 1]) is null || GetString(parts[index]) is null))
+        {
+            index++;
+        }
+
+        if (index >= parts.Count - 1)
+            return;
+
+        var count = index;
+        while (index < parts.Count)
+        {
+            var end = index;
+            while (end < parts.Count && GetString(parts[end]) is not null)
+            {
+                end++;
+            }
+
+            if (end - index > 1)
+            {
+                var sb = new StringBuilder();
+                for (; index < end; index++)
+                {
+                    sb.Append(GetString(parts[index]));
+                }
+
+                parts[count] = new LiteralSegment(sb.ToString(), ignoreCase);
+            }
+            else
+            {
+                parts[count] = parts[index];
+                index++;
+            }
+
+            count++;
+        }
+
+        parts.RemoveRange(count, parts.Count - count);
+
+        // A path segment never contains a separator, so '[/]' never matches, whereas a literal holding a
+        // separator would read past the end of the segment. A '[.]' must not become a literal either when the
+        // leading dot has to be written in the pattern: '{,.a}[.]a' does not match '.a', and the pattern that
+        // ToString writes for '[.]a' must not become '.a'.
+        string? GetString(Segment segment)
+        {
+            return segment switch
+            {
+                LiteralSegment literal => literal.Value,
+                CharacterSetSegment set when set.Set.Length == 1 && !(pathSeparatorAware && (slashSeparatorOnly ? set.Set[0] is '/' : PathReader.IsPathSeparator(set.Set[0]))) && !(restrictsLeadingDot && set.Set[0] == '.') => set.Set,
+                _ => null,
+            };
+        }
     }
 
     private enum BracketExpressionParseResult

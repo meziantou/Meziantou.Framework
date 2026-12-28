@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using Windows.Win32;
@@ -41,6 +42,7 @@ public static class CredentialManager
     /// <param name="applicationName">The name that identifies the credential.</param>
     /// <returns>The credential, or <see langword="null"/> when no such credential exists.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="applicationName"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="applicationName"/> contains a null character.</exception>
     /// <exception cref="Win32Exception">Thrown when the credential cannot be read, for instance because the logon session has no credential store.</exception>
     public static Credential? ReadCredential(string applicationName)
     {
@@ -52,12 +54,14 @@ public static class CredentialManager
     /// <param name="type">The type of the credential.</param>
     /// <returns>The credential, or <see langword="null"/> when no such credential exists.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="applicationName"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="applicationName"/> contains a null character.</exception>
     /// <exception cref="Win32Exception">Thrown when the credential cannot be read, for instance because the logon session has no credential store.</exception>
     public static Credential? ReadCredential(string applicationName, CredentialType type)
     {
         unsafe
         {
             ArgumentNullException.ThrowIfNull(applicationName);
+            ThrowIfContainsNullCharacter(applicationName);
 
             var read = PInvoke.CredRead(applicationName, (CRED_TYPE)type, out var handle);
 
@@ -84,6 +88,13 @@ public static class CredentialManager
 
             throw new Win32Exception(lastError);
         }
+    }
+
+    // Windows reads a text up to its first null character: the name could be the one of another credential
+    private static void ThrowIfContainsNullCharacter(string? value, [CallerArgumentExpression(nameof(value))] string? parameterName = null)
+    {
+        if (value is not null && value.Contains('\0', StringComparison.Ordinal))
+            throw new ArgumentException("The value contains a null character", parameterName);
     }
 
     /// <summary>Clears the secrets of native credentials: CredFree releases their memory without erasing it.</summary>
@@ -161,6 +172,7 @@ public static class CredentialManager
     /// <param name="persistence">The persistence option for the credential.</param>
     /// <param name="type">The type of the credential.</param>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="applicationName"/>, <paramref name="userName"/>, or <paramref name="secret"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="applicationName"/>, <paramref name="userName"/>, or <paramref name="comment"/> contains a null character.</exception>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="secret"/> exceeds 2560 bytes, when <paramref name="comment"/> exceeds 255 characters, or when <paramref name="type"/> is not <see cref="CredentialType.Generic"/> or <see cref="CredentialType.DomainPassword"/>.</exception>
     public static void WriteCredential(string applicationName, string userName, string secret, string? comment, CredentialPersistence persistence, CredentialType type)
     {
@@ -169,6 +181,10 @@ public static class CredentialManager
         ArgumentNullException.ThrowIfNull(userName);
 
         ArgumentNullException.ThrowIfNull(secret);
+
+        ThrowIfContainsNullCharacter(applicationName);
+        ThrowIfContainsNullCharacter(userName);
+        ThrowIfContainsNullCharacter(comment);
 
         // CRED_MAX_CREDENTIAL_BLOB_SIZE is 5*512 since Windows 7. The 512-byte limit only applied to XP and Vista,
         // which no supported target framework can run on.
@@ -227,10 +243,12 @@ public static class CredentialManager
     /// <param name="applicationName">The name that identifies the credential.</param>
     /// <param name="type">The type of the credential.</param>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="applicationName"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="applicationName"/> contains a null character.</exception>
     /// <exception cref="Win32Exception">Thrown when no such credential exists, or when the credential cannot be deleted. Use <see cref="TryDeleteCredential(string, CredentialType)"/> to ignore a missing credential.</exception>
     public static void DeleteCredential(string applicationName, CredentialType type)
     {
         ArgumentNullException.ThrowIfNull(applicationName);
+        ThrowIfContainsNullCharacter(applicationName);
 
         var success = PInvoke.CredDelete(applicationName, (CRED_TYPE)type);
         if (!success)
@@ -244,6 +262,7 @@ public static class CredentialManager
     /// <param name="applicationName">The name that identifies the credential.</param>
     /// <returns><see langword="true"/> if the credential was deleted; <see langword="false"/> if no such credential exists.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="applicationName"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="applicationName"/> contains a null character.</exception>
     /// <exception cref="Win32Exception">Thrown when the credential exists but cannot be deleted.</exception>
     public static bool TryDeleteCredential(string applicationName)
     {
@@ -255,10 +274,12 @@ public static class CredentialManager
     /// <param name="type">The type of the credential.</param>
     /// <returns><see langword="true"/> if the credential was deleted; <see langword="false"/> if no such credential exists.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="applicationName"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="applicationName"/> contains a null character.</exception>
     /// <exception cref="Win32Exception">Thrown when the credential exists but cannot be deleted.</exception>
     public static bool TryDeleteCredential(string applicationName, CredentialType type)
     {
         ArgumentNullException.ThrowIfNull(applicationName);
+        ThrowIfContainsNullCharacter(applicationName);
 
         if (PInvoke.CredDelete(applicationName, (CRED_TYPE)type))
             return true;
@@ -280,10 +301,13 @@ public static class CredentialManager
     /// <summary>Enumerates credentials from the Windows Credential Manager that match the specified filter.</summary>
     /// <param name="filter">A filter string that supports wildcards. Pass <see langword="null"/> or "*" to enumerate all credentials.</param>
     /// <returns>A read-only list of credentials matching the filter, or an empty list when no credential matches.</returns>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="filter"/> contains a null character.</exception>
     public static IReadOnlyList<Credential> EnumerateCredentials(string? filter)
     {
         unsafe
         {
+            ThrowIfContainsNullCharacter(filter);
+
             var count = 0u;
             CREDENTIALW** credentials = default;
             fixed (char* filterLocal = filter)

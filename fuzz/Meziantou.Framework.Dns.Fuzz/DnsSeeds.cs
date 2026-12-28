@@ -107,6 +107,27 @@ internal static partial class DnsSeeds
         }
     }
 
+    /// <summary>Each message alone, then 8 of them, whole and cut, with the client that reads the responses and the one that is gone.</summary>
+    public static IEnumerable<(string Name, byte[] Data)> GetTcpSeeds()
+    {
+        static byte[] Prefix(byte[] message) => [(byte)(message.Length >> 8), (byte)message.Length, .. message];
+
+        foreach (var (name, message) in GetMessages())
+        {
+            yield return ("one-" + name, [255, 0, .. Prefix(message)]);
+        }
+
+        byte[] messages = [.. GetMessages().Take(8).SelectMany(item => Prefix(item.Message))];
+        yield return ("pipelined", [255, 0, .. messages]);
+        yield return ("pipelined-asynchronous", [255, 2, .. messages]);
+        yield return ("pipelined-small-segments", [2, 2, .. messages]);
+        yield return ("pipelined-cut", [16, 0, .. messages[..^5]]);
+        yield return ("pipelined-client-gone", [255, 1, .. messages]);
+        yield return ("pipelined-asynchronous-client-gone", [255, 3, .. messages]);
+        yield return ("empty-messages", [255, 0, 0, 0, 0, 0, .. messages]);
+        yield return ("nothing", [0, 0]);
+    }
+
     public static IEnumerable<(string Name, byte[] Data)> GetDnsOverHttpsSeeds()
     {
         foreach (var (name, message) in GetMessages())
@@ -289,6 +310,14 @@ internal static partial class DnsSeeds
             Record("alias.example.com", DnsQueryType.RRSIG, Rrsig(DnsQueryType.CNAME, 13, 3, "example.com")),
             Record("www.example.com", DnsQueryType.A, new DnsARecordData { Address = IPAddress.Parse("192.0.2.1") }),
             Record("www.example.com", DnsQueryType.RRSIG, Rrsig(DnsQueryType.A, 13, 3, "example.com")),
+        ]);
+        var wildcardName = CreateResponse("*.example.com", DnsQueryType.TXT, [Record("*.example.com", DnsQueryType.TXT, new DnsTxtRecordData { Text = ["wildcard"] }), Record("*.example.com", DnsQueryType.RRSIG, Rrsig(DnsQueryType.TXT, 13, 2, "example.com"))]);
+        var any = CreateResponse("www.example.com", DnsQueryType.ANY,
+        [
+            Record("www.example.com", DnsQueryType.A, new DnsARecordData { Address = IPAddress.Parse("192.0.2.1") }),
+            Record("www.example.com", DnsQueryType.RRSIG, Rrsig(DnsQueryType.A, 13, 3, "example.com")),
+            Record("www.example.com", DnsQueryType.TXT, new DnsTxtRecordData { Text = ["any"] }),
+            Record("www.example.com", DnsQueryType.RRSIG, Rrsig(DnsQueryType.TXT, 13, 3, "example.com")),
         ]);
         var wildcard = CreateResponse("a.b.example.com", DnsQueryType.TXT, [Record("a.b.example.com", DnsQueryType.TXT, new DnsTxtRecordData { Text = ["wildcard"] }), Record("a.b.example.com", DnsQueryType.RRSIG, Rrsig(DnsQueryType.TXT, 13, 2, "example.com"))], DnsResponseCode.NoError,
         [
@@ -513,6 +542,8 @@ internal static partial class DnsSeeds
         yield return Dnssec("positive", positive, chain);
         yield return Dnssec("cname", cname, chain);
         yield return Dnssec("wildcard", wildcard, chain);
+        yield return Dnssec("wildcard-name", wildcardName, chain);
+        yield return Dnssec("any", any, chain);
         yield return Dnssec("nxdomain-nsec", nxdomainNsec, chain);
         yield return Dnssec("nxdomain-nsec3", nxdomainNsec3, chain);
         yield return Dnssec("nodata", nodata, chain);
@@ -894,6 +925,9 @@ internal static partial class DnsSeeds
         yield return ("pointer-to-question", [.. header, .. question, 3, .. "www"u8, 0xC0, 0x0C, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x3C, 0x00, 0x04, 192, 0, 2, 1]);
         yield return ("pointer-chain", [.. header, .. question, 3, .. "www"u8, 0xC0, 0x0C, 0x00, 0x05, 0x00, 0x01, 0x00, 0x00, 0x00, 0x3C, 0x00, 0x02, 0xC0, 0x1D]);
         yield return ("pointer-to-name-cut-by-record-data", [.. header[..7], 0x03, 0x00, 0x00, 0x00, 0x00, .. question, 0xC0, 0x0C, 0x00, 0x05, 0x00, 0x01, 0x00, 0x00, 0x00, 0x3C, 0x00, 0x02, 1, (byte)'a', 1, (byte)'b', 0, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x3C, 0x00, 0x04, 192, 0, 2, 1, 0xC0, 0x29, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x3C, 0x00, 0x04, 192, 0, 2, 2]);
+        yield return ("cname-without-root-label", [.. header, .. question, 0xC0, 0x0C, 0x00, 0x05, 0x00, 0x01, 0x00, 0x00, 0x00, 0x3C, 0x00, 0x04, 3, .. "foo"u8, 0]);
+        yield return ("cname-without-data", [.. header, .. question, 0xC0, 0x0C, 0x00, 0x05, 0x00, 0x01, 0x00, 0x00, 0x00, 0x3C, 0x00, 0x00, 0]);
+        yield return ("cname-with-data-after-the-name", [.. header, .. question, 0xC0, 0x0C, 0x00, 0x05, 0x00, 0x01, 0x00, 0x00, 0x00, 0x3C, 0x00, 0x03, 0xC0, 0x0C, 1]);
         yield return ("forward-pointer", [.. header[..5], 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xC0, 0x0E, 1, (byte)'a', 0, 0x00, 0x01, 0x00, 0x01]);
         yield return ("label-with-dot", [.. header[..5], 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 8, .. "evil.com"u8, 0, 0x00, 0x01, 0x00, 0x01]);
         yield return ("binary-label", [.. header[..5], 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 3, (byte)'a', 0xFF, (byte)'\\', 0, 0x00, 0x01, 0x00, 0x01]);

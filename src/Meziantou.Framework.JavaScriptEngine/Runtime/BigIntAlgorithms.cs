@@ -1,12 +1,13 @@
 using System.Buffers;
+using System.Diagnostics;
 using System.Globalization;
 using System.Numerics;
 
 namespace Meziantou.Framework.JavaScriptEngine;
 
 /// <summary>
-/// The algorithms on large BigInt values whose cost grows faster than their size: multiplication, exponentiation and
-/// the conversions from and to strings. A large operation is split into parts of about 100 ms, and the limits of the
+/// The algorithms on large BigInt values whose cost grows faster than their size: multiplication, division,
+/// exponentiation and the conversions from and to strings. A large operation is split into parts of about 100 ms, and the limits of the
 /// engine (<see cref="JsEngineOptions.Timeout"/>, <see cref="JsEngineOptions.MemoryLimit"/>, the cancellation) are
 /// checked between the parts. When none of these limits applies, the operation is computed at once by BigInteger when
 /// that is faster: on .NET 11, splitting costs up to 50% on the largest values; on .NET 10, only the parsing is faster at
@@ -25,6 +26,9 @@ internal static class BigIntAlgorithms
 
     // A product by a value of at most this number of bits is computed at once whatever the size of the other value
     private const long SmallFactorBits = 128;
+
+    // A dividend of at most this number of bits is divided at once by BigInteger (at most about 100 ms)
+    private const int LeafDividendBits = 1 << 21;
 
     // A decimal string of at most this number of digits is parsed at once by BigInteger (about 40 ms on .NET 10, 100 ms
     // on .NET 11)
@@ -127,6 +131,107 @@ internal static class BigIntAlgorithms
     }
 
     private static BigInteger LowBits(BigInteger value, int bitCount) => value & ((BigInteger.One << bitCount) - BigInteger.One);
+
+    // ------------------------------------------------------------------------------------------------------------------
+    // Division
+    // ------------------------------------------------------------------------------------------------------------------
+
+    /// <summary>Gets whether a division takes too long to be computed at once, and a limit of the engine can stop it.</summary>
+    public static bool ShouldSplitDivision(in BigInteger dividend, in BigInteger divisor)
+    {
+        return (long)dividend.GetBitLength() > LeafDividendBits
+            && (long)divisor.GetBitLength() <= (long)dividend.GetBitLength()
+            && JsEngine.CurrentWorkCanBeInterrupted;
+    }
+
+    /// <summary>
+    /// The quotient truncated toward zero, and the remainder, which has the sign of the dividend, for a divisor that is not
+    /// zero. The limits are checked between the parts of the division.
+    /// </summary>
+    public static BigInteger DivRem(BigInteger dividend, BigInteger divisor, out BigInteger remainder)
+    {
+        if (!ShouldSplitDivision(dividend, divisor))
+        {
+            var quotientPart = BigInteger.DivRem(dividend, divisor, out remainder);
+
+            // The division of a large value takes as long as a part
+            JsEngine.CountCurrentLongWork((long)dividend.GetBitLength() / 32);
+            return quotientPart;
+        }
+
+        JsEngine.EnsureCurrentCanAllocate((long)dividend.GetBitLength() / 8);
+        var quotient = DivRemMagnitudes(BigInteger.Abs(dividend), BigInteger.Abs(divisor), out var remainderMagnitude);
+        remainder = dividend.Sign < 0 ? -remainderMagnitude : remainderMagnitude;
+        return (dividend.Sign < 0) != (divisor.Sign < 0) ? -quotient : quotient;
+    }
+
+    /// <summary>The quotient and the remainder of non-negative values.</summary>
+    private static BigInteger DivRemMagnitudes(BigInteger dividend, BigInteger divisor, out BigInteger remainder)
+    {
+        var dividendBits = (long)dividend.GetBitLength();
+        var divisorBits = (long)divisor.GetBitLength();
+        if (dividendBits <= LeafDividendBits || dividendBits < divisorBits)
+        {
+            var result = BigInteger.DivRem(dividend, divisor, out remainder);
+            JsEngine.CountCurrentWork((dividendBits / 32) + 1);
+            return result;
+        }
+
+        // The quotient is less than 2^(quotientBits + 1)
+        var quotientBits = dividendBits - divisorBits;
+        if (divisorBits > quotientBits + 32)
+            return DivRemSmallQuotient(dividend, divisor, (int)(divisorBits - quotientBits - 2), out remainder);
+
+        return DivRemByBlocks(dividend, divisor, out remainder);
+    }
+
+    /// <summary>
+    /// Divides by a divisor longer than the quotient: the quotient is estimated without the <paramref name="lowBits"/> low
+    /// bits of the values, which leaves 2 more bits in the divisor than in the difference of the lengths. The estimate is
+    /// the quotient, or exceeds it by at most 2.
+    /// </summary>
+    private static BigInteger DivRemSmallQuotient(BigInteger dividend, BigInteger divisor, int lowBits, out BigInteger remainder)
+    {
+        var quotient = DivRemMagnitudes(dividend >> lowBits, divisor >> lowBits, out var highRemainder);
+        remainder = (highRemainder << lowBits) + LowBits(dividend, lowBits) - MultiplyMagnitudes(quotient, LowBits(divisor, lowBits));
+        while (remainder.Sign < 0)
+        {
+            remainder += divisor;
+            quotient -= BigInteger.One;
+        }
+
+        return quotient;
+    }
+
+    /// <summary>
+    /// Long division by blocks: each step divides the remainder of the previous one followed by a block of the dividend. A
+    /// block has half the size of a large divisor, so the quotient of a step is shorter than the divisor
+    /// (<see cref="DivRemSmallQuotient"/>), and the steps of a small divisor are computed at once.
+    /// </summary>
+    private static BigInteger DivRemByBlocks(BigInteger dividend, BigInteger divisor, out BigInteger remainder)
+    {
+        var divisorBits = (long)divisor.GetBitLength();
+        var blockBytes = divisorBits <= LeafDividendBits / 2 ? LeafDividendBits / 2 / 8 : (int)(divisorBits / 2 / 8);
+
+        // The blocks are read and written in little-endian bytes: shifting the whole values for each block would be quadratic
+        var dividendByteCount = dividend.GetByteCount(isUnsigned: true);
+        JsEngine.EnsureCurrentCanAllocate(dividendByteCount * 2L);
+        var dividendBytes = dividend.ToByteArray(isUnsigned: true);
+        var quotientBytes = new byte[dividendByteCount];
+        remainder = BigInteger.Zero;
+        for (var start = (dividendByteCount - 1) / blockBytes * blockBytes; start >= 0; start -= blockBytes)
+        {
+            var length = Math.Min(blockBytes, dividendByteCount - start);
+            var block = new BigInteger(dividendBytes.AsSpan(start, length), isUnsigned: true);
+            var quotient = DivRemMagnitudes((remainder << (length * 8)) + block, divisor, out remainder);
+
+            // The remainder is less than the divisor, so the quotient fits in the block
+            var written = quotient.TryWriteBytes(quotientBytes.AsSpan(start, length), out _, isUnsigned: true);
+            Debug.Assert(written, "The quotient of a block is longer than the block");
+        }
+
+        return new BigInteger(quotientBytes, isUnsigned: true);
+    }
 
     // ------------------------------------------------------------------------------------------------------------------
     // Exponentiation
@@ -390,10 +495,7 @@ internal static class BigIntAlgorithms
             return;
         }
 
-        var high = BigInteger.DivRem(value, powers[level], out var low);
-
-        // The division of a large value takes as long as a part
-        JsEngine.CountCurrentLongWork((long)value.GetBitLength() / 32);
+        var high = DivRem(value, powers[level], out var low);
         if (!padded && high.IsZero)
         {
             WriteDigits(low, level - 1, padded: false, buffer, ref position, radix, chunkDigits, powers);

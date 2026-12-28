@@ -81,7 +81,7 @@ internal sealed partial class BoxTreeBuilder
 
     // (what a text cut because of the total length of the texts shows depends on the texts before it)
     private bool IsPatchable()
-        => !_generatedText.IsExceeded && !_usesRunIns && !_hasUntrackedCounterOperations && _firstLetterContainers.Count == 0 && _scrollControls is null && _reachedTopLayer is null
+        => !_generatedText.IsExceeded && !_usesRunIns && !_hasUntrackedCounterOperations && _firstLetterContainers.Count == 0 && _scrollControls is null
             && _reachedPickers is null && !_hasScopedViewTransitions && _counters is not { HasPseudoElementOperations: true };
 
     /// <summary>
@@ -108,7 +108,8 @@ internal sealed partial class BoxTreeBuilder
     /// (counter-reset, counter-increment, counter-set, the list items, the style containment) are not the ones of the previous
     /// boxes, or when a new element or pseudo-element reads the counters. The depth of nesting of the quotes is kept too: the patch
     /// fails when the subtrees contain quotes, or contained some (see <see cref="MayChangeQuotes"/>). The trees that use run-in boxes,
-    /// <c>::first-letter</c> boxes, scroll navigation controls, the top layer or view transitions are built again.
+    /// <c>::first-letter</c> boxes, scroll navigation controls or view transitions are built again, and so are the trees whose top
+    /// layer changed or has an element in the subtrees (e.g. its style changed).
     /// </para>
     /// <para>
     /// The SVG elements do not generate boxes, except the outermost svg elements and the <c>foreignObject</c> elements: no box is
@@ -120,7 +121,7 @@ internal sealed partial class BoxTreeBuilder
         if (changes.IsFull || !tree.IsPatchable || tree.Viewport is null || document.DocumentElement is not { } documentElement)
             return false;
 
-        if (document.TopLayerElements is { Count: > 0 } || document.HasScopedViewTransitions || document.ViewTransitionPseudoTree is not null || document.HasShadowRoots)
+        if (!tree.TopLayer.AsSpan().SequenceEqual([.. document.TopLayerElementsForRendering ?? []]) || document.HasScopedViewTransitions || document.ViewTransitionPseudoTree is not null || document.HasShadowRoots)
             return false;
 
         var engine = document.GetStyleEngine();
@@ -177,7 +178,7 @@ internal sealed partial class BoxTreeBuilder
                 }
             }
 
-            if (MayChangeQuotes(tree, engine, roots))
+            if (MayChangeQuotes(tree, engine, roots) || Array.Exists(tree.TopLayer, element => roots.Contains(element) || HasAncestorIn(roots, element)))
                 return false;
 
             Element? failed = null;

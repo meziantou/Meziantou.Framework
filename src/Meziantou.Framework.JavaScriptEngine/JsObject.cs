@@ -971,8 +971,26 @@ public partial class JsObject : JsCell
     /// <summary>Checks the limits before creating a list of property keys.</summary>
     private protected static void CountOwnPropertyKeys(long count)
     {
-        JsEngine.EnsureCurrentCanAllocate(count * Unsafe.SizeOf<PropertyKey>());
+        EnsureCanAllocatePropertyKeys(count);
         JsEngine.CountCurrentLongWork(count);
+    }
+
+    private protected static void EnsureCanAllocatePropertyKeys(long count) => JsEngine.EnsureCurrentCanAllocate(count * Unsafe.SizeOf<PropertyKey>());
+
+    /// <summary>Adds the array indices lower than <paramref name="count"/> to a list of property keys, and checks the limits while the list is filled.</summary>
+    private protected static void AddIndexKeys(List<PropertyKey> keys, int count)
+    {
+        // The unit of the checks: about 100 microseconds
+        const int BlockLength = 1 << 16;
+        for (var i = 0; i < count;)
+        {
+            var end = (int)Math.Min((long)i + BlockLength, count);
+            JsEngine.CountCurrentLongWork(end - i);
+            for (; i < end; i++)
+            {
+                keys.Add(new PropertyKey((uint)i));
+            }
+        }
     }
 
     /// <summary>OrdinaryOwnPropertyKeys, in a list that has room for <paramref name="extraCapacity"/> more keys.</summary>

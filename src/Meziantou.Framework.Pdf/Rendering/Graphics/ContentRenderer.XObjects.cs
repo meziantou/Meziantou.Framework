@@ -120,6 +120,7 @@ internal sealed partial class ContentRenderer
 
         // The planes of the group: the frames it is drawn on, and the group alone when it is not isolated
         _cache.Charge(((long)pixelBounds.Width * pixelBounds.Height * (isIsolated ? 1 : 2) / 1024) + 1);
+        ChargePixels(pixelBounds, GetCompositionWeight(alpha) + (softMask is not null ? MaskWeight : 0) + (_state.Transfer is not null ? FilterWeight : 0));
         state.Clip = null;
         state.Transfer = null;
         var options = new GroupOptions
@@ -210,6 +211,11 @@ internal sealed partial class ContentRenderer
         {
             var origin = new PointD(Math.Floor(area.X), Math.Floor(area.Y));
             var bounds = ToPixelBounds(area, margin: 1);
+            if (bounds is { } painted)
+            {
+                ChargePixels(painted, NearestImageWeight + GetCompositionWeight(_state.FillAlpha) + GetLayerWeight());
+            }
+
             PaintElement(canvas, _state.FillAlpha, element =>
             {
                 var alpha = ElementAlpha(_state.FillAlpha);
@@ -293,6 +299,7 @@ internal sealed partial class ContentRenderer
         if (IsKnockoutContext && _element is null)
         {
             // In a knockout group, the image is an element of the group, of the pixels it covers
+            ChargePixels(bounds, KnockoutWeight + (_state.SoftMask is not null ? MaskWeight : 0));
             canvas.Clip(bounds, target => PaintElement(target, _state.FillAlpha, element => DrawDecodedImage(element, image, hasSoftMask)));
             return;
         }
@@ -301,6 +308,7 @@ internal sealed partial class ContentRenderer
         // of the image are read each time it is drawn
         var isDownscaled = IsDownscaled(transform);
         _cache.Charge(((long)image.Width * image.Height / (isDownscaled ? 64 : 1024)) + 1);
+        ChargePixels(bounds, (image.Interpolate ? InterpolatedImageWeight : NearestImageWeight) + (image.IsStencil ? MaskWeight + GetPaintWeight(stroke: false) : GetCompositionWeight(_state.FillAlpha) + GetLayerWeight()));
         var sampling = isDownscaled ? ImageSampling.Box : image.Interpolate ? ImageSampling.Bilinear : ImageSampling.Nearest;
         if (image.IsStencil)
         {

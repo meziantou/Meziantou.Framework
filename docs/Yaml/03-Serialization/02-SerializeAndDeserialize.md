@@ -65,6 +65,17 @@ private static Product? LoadProduct(string path)
 | `Stream`: UTF-8 as is, in one read for a seekable stream up to 1 MB and by blocks otherwise; UTF-16 or UTF-32 when it starts with their byte order mark, where an invalid sequence, such as an unpaired surrogate, throws a [SyntaxErrorException](cref:Meziantou.Framework.Yaml.SyntaxErrorException) like invalid UTF-8 | `Stream`, written as UTF-8 |
 | | `IBufferWriter<char>` |
 
+The lines end with `\n` on every platform, except in a `TextWriter`: they end with its `NewLine`, which is `\r\n` by default on Windows. An `IndentedTextWriter` indents every line.
+
+<!-- ref:../../../tests/Meziantou.Framework.Yaml.Tests/Serialization/YamlSerializerApiTests.cs;region=YamlSerializer_NewLine;format=md-fenced-code-block;dedent=true -->
+```csharp
+using var writer = new StringWriter { NewLine = "\r\n" };
+YamlSerializer.Serialize(writer, new[] { 1, 2 });
+
+Assert.Equal("- 1\r\n- 2\r\n", writer.ToString());
+```
+<!-- endref -->
+
 The parser reads UTF-8: a string or a `TextReader` is converted to UTF-8 as it is read, while UTF-8 bytes and a UTF-8 stream are read without a conversion, so they are the fastest input:
 
 <!-- ref:../../../tests/Meziantou.Framework.Yaml.Tests/Serialization/YamlSerializerStreamTests.cs;region=YamlSerializer_DeserializeUtf8;format=md-fenced-code-block;dedent=true -->

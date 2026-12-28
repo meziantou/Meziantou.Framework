@@ -19,15 +19,16 @@ internal static class TrustedListReader
 
     /// <summary>Reads a trusted list.</summary>
     /// <exception cref="InvalidDataException">The document is not a trusted list.</exception>
-    public static PdfTrustedList Read(byte[] data, XmlDocument document)
+    public static PdfTrustedList Read(byte[] data)
     {
         XDocument xml;
         try
         {
-            using var reader = new XmlNodeReader(document);
+            TrustedListSignature.CheckShape(data);
+            using var reader = TrustedListSignature.CreateReader(data);
             xml = XDocument.Load(reader);
         }
-        catch (XmlException ex)
+        catch (Exception ex) when (ex is XmlException or ArgumentException)
         {
             throw new InvalidDataException("The trusted list is not well-formed XML: " + ex.Message, ex);
         }

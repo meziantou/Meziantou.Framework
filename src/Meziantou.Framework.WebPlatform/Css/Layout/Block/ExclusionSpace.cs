@@ -173,18 +173,9 @@ internal sealed class ExclusionSpace
     /// <summary>Whether a float has a float area defined by <c>shape-outside</c>.</summary>
     private bool _hasFloatAreas;
 
-    /// <summary>The number of floats from which they are indexed: fewer floats are read one by one.</summary>
-    private const int MinIndexedCount = 16;
-
-    /// <summary>The number of searches with the same floats before they are indexed: the floats placed one after the other change them.</summary>
-    private const int MinSearchCount = 8;
-
-    /// <summary>The indexes of the floats by their margin boxes, and by their float areas (see <see cref="GetIndex"/>), or null.</summary>
-    private ExclusionIndex? _marginBoxIndex;
-    private ExclusionIndex? _floatAreaIndex;
-
-    /// <summary>The number of searches since the floats changed.</summary>
-    private int _searchCount;
+    /// <summary>The indexes of the floats by their margin boxes, and by their float areas (see <see cref="GetIndexes"/>), or null.</summary>
+    private ExclusionIndexList? _marginBoxIndexes;
+    private ExclusionIndexList? _floatAreaIndexes;
 
     /// <summary>The tolerance of the comparison of a position with the start of the fragmentainer of a pushed float.</summary>
     private const double PushEpsilon = 0.01;
@@ -254,7 +245,7 @@ internal sealed class ExclusionSpace
         var exclusion = new Exclusion(side, marginBox, shape) { VisibleFrom = visibleFrom, IsDeferred = isDeferred };
         GetExclusions().Add(exclusion);
         Last = new ExclusionNode(Last, exclusion);
-        ResetIndexes();
+        KeepIndexes(int.MaxValue);
         UpdateFloatEnds(side, marginBox, shape, isDeferred);
     }
 
@@ -291,7 +282,7 @@ internal sealed class ExclusionSpace
         var exclusions = GetExclusions();
         exclusions.Add(exclusion);
         Last = new ExclusionNode(Last, exclusion);
-        ResetIndexes();
+        KeepIndexes(int.MaxValue);
         UpdateInitialLetterEnds(side, marginBox);
         return exclusions.Count - 1;
     }
@@ -302,7 +293,7 @@ internal sealed class ExclusionSpace
         var exclusions = GetExclusions();
         var exclusion = exclusions[index];
         exclusions[index] = exclusion with { MarginBox = marginBox };
-        ResetIndexes();
+        KeepIndexes(index);
         UpdateInitialLetterEnds(exclusion.Side, marginBox);
     }
 
@@ -362,7 +353,7 @@ internal sealed class ExclusionSpace
 
         if (!ReferenceEquals(Last, snapshot.Last))
         {
-            ResetIndexes();
+            KeepIndexes(snapshot.Count);
         }
 
         Last = snapshot.Last;
@@ -396,7 +387,7 @@ internal sealed class ExclusionSpace
         }
 
         Last = end;
-        ResetIndexes();
+        KeepIndexes(int.MaxValue);
     }
 
     /// <summary>Returns the list of the floats placed so far, with the ones that were added by <see cref="AddFrom"/> since it was read.</summary>
@@ -458,29 +449,19 @@ internal sealed class ExclusionSpace
         return double.IsNegativeInfinity(offset) ? null : offset;
     }
 
-    private void ResetIndexes()
+    /// <summary>Called when the floats change after the first <paramref name="count"/> ones: the indexes that contain other floats are removed.</summary>
+    private void KeepIndexes(int count)
     {
-        _marginBoxIndex = null;
-        _floatAreaIndex = null;
-        _searchCount = 0;
+        _marginBoxIndexes?.Keep(count);
+        _floatAreaIndexes?.Keep(count);
     }
 
-    /// <summary>
-    /// Returns the index of the floats, or null when they are read one by one: there are few of them, or they changed since the last
-    /// searches.
-    /// </summary>
-    private ExclusionIndex? GetIndex(bool useFloatAreas)
+    /// <summary>Returns the indexes of the floats, for a search: the floats after <see cref="ExclusionIndexList.Count"/> are read one by one.</summary>
+    private ExclusionIndexList GetIndexes(ReadOnlySpan<Exclusion> exclusions, bool useFloatAreas)
     {
-        var exclusions = GetExclusions();
-        if (exclusions.Count < MinIndexedCount || _searchCount < MinSearchCount)
-        {
-            _searchCount++;
-            return null;
-        }
-
-        return useFloatAreas && _hasFloatAreas
-            ? _floatAreaIndex ??= new ExclusionIndex(CollectionsMarshal.AsSpan(exclusions), useFloatAreas: true)
-            : _marginBoxIndex ??= new ExclusionIndex(CollectionsMarshal.AsSpan(exclusions), useFloatAreas: false);
+        var indexes = useFloatAreas && _hasFloatAreas ? _floatAreaIndexes ??= new(useFloatAreas: true) : _marginBoxIndexes ??= new(useFloatAreas: false);
+        indexes.OnSearch(exclusions);
+        return indexes;
     }
 
     /// <summary>
@@ -521,9 +502,10 @@ internal sealed class ExclusionSpace
         // The end of the band where the space next to the float areas is constant
         var constantEnd = skipsConstantShape && blockEnd == blockStart ? double.PositiveInfinity : blockStart;
         ReadOnlySpan<Exclusion> exclusions = CollectionsMarshal.AsSpan(GetExclusions());
-        if (GetIndex(useFloatAreas) is { } index)
+        var indexes = GetIndexes(exclusions, useFloatAreas);
+        if (indexes.Count > 0)
         {
-            var band = index.GetBand(bandStart, bandEnd);
+            var band = indexes.GetBand(bandStart, bandEnd);
             if (isLine)
             {
                 // (the first float that ends may not narrow the containing block: the line is then tried again at its end, beside
@@ -544,14 +526,14 @@ internal sealed class ExclusionSpace
                 shortened = !double.IsPositiveInfinity(next);
             }
 
-            exclusions = index.Unindexed;
-            if (exclusions.Length > 0 && constantEnd > blockStart)
+            // (it is only used next to a float area)
+            if (useFloatAreas && _hasFloatAreas && constantEnd > blockStart)
             {
-                constantEnd = index.GetNextEdge(blockStart);
+                constantEnd = indexes.GetNextEdge(blockStart);
             }
         }
 
-        foreach (var exclusion in exclusions)
+        foreach (var exclusion in indexes.GetUnindexed(exclusions))
         {
             var rect = exclusion.MarginBox;
             if (!Intrudes(rect, bandStart, bandEnd) || exclusion.VisibleFrom > blockStart + PushEpsilon)
@@ -637,6 +619,9 @@ internal sealed class ExclusionSpace
             => side == FloatSide.LineLeft ? edge > lineLeft + PositionEpsilon : edge < lineLeft + inlineSize - PositionEpsilon;
     }
 
+    /// <summary>The number of floats read one by one or indexed by the searches, for the tests.</summary>
+    internal long ExclusionReadCount => (_marginBoxIndexes?.ReadCount ?? 0) + (_floatAreaIndexes?.ReadCount ?? 0);
+
     /// <summary>The number of vertices and rows of the float areas read by <see cref="GetOpportunity"/> (see <see cref="FloatShape.ReadCount"/>).</summary>
     public long ShapeReadCount { get; private set; }
 
@@ -663,15 +648,15 @@ internal sealed class ExclusionSpace
 
         var (bandStart, bandEnd) = GetBand(blockStart, blockSize);
         ReadOnlySpan<Exclusion> exclusions = CollectionsMarshal.AsSpan(GetExclusions());
-        if (GetIndex(useFloatAreas: false) is { } index)
+        var indexes = GetIndexes(exclusions, useFloatAreas: false);
+        if (indexes.Count > 0)
         {
-            var band = index.GetBand(bandStart, bandEnd);
+            var band = indexes.GetBand(bandStart, bandEnd);
             left = band.FloatLineLeft;
             right = band.FloatLineRight;
-            exclusions = index.Unindexed;
         }
 
-        foreach (var exclusion in exclusions)
+        foreach (var exclusion in indexes.GetUnindexed(exclusions))
         {
             var rect = exclusion.MarginBox;
             if (rect.InlineEnd <= rect.InlineStart || !Intrudes(rect, bandStart, bandEnd) || exclusion.VisibleFrom > blockStart + PushEpsilon)

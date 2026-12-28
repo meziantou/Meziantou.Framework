@@ -39,6 +39,21 @@ public static partial class WebPlatformFuzzTargets
             indexed.GetFloatEdges(0, 0);
         }
 
+        // The floats indexed while they are added, and some of them removed (the last ones are read one by one)
+        var incremental = new ExclusionSpace();
+        for (var i = 0; i < floats.Count; i++)
+        {
+            var snapshot = incremental.Save();
+            incremental.Add(floats[^1].Side, floats[^1].Rect);
+            incremental.GetFloatEdges(i, 1);
+            incremental.Restore(snapshot);
+            incremental.Add(floats[i].Side, floats[i].Rect);
+            for (var j = 0; j < i % 12; j++)
+            {
+                incremental.GetFloatEdges(j, 1);
+            }
+        }
+
         foreach (var size in (ReadOnlySpan<double>)[0, 0.25, 7.5, 1000])
         {
             var position = -40d;
@@ -50,6 +65,8 @@ public static partial class WebPlatformFuzzTargets
                 var opportunity = indexed.GetOpportunity(position, size, 0, ContainerSize, useFloatAreas: false);
                 FuzzAssert.Equal(Create(floats).GetOpportunity(position, size, 0, ContainerSize, useFloatAreas: false), opportunity, "The space next to the floats");
                 FuzzAssert.Equal(Create(floats).GetFloatEdges(position, size), indexed.GetFloatEdges(position, size), "The edges of the floats");
+                FuzzAssert.Equal(opportunity, incremental.GetOpportunity(position, size, 0, ContainerSize, useFloatAreas: false), "The space next to the floats indexed while they are added");
+                FuzzAssert.Equal(indexed.GetFloatEdges(position, size), incremental.GetFloatEdges(position, size), "The edges of the floats indexed while they are added");
 
                 // A line box, which only the floats that narrow its container shorten (with the index, its next position may be the
                 // end of another float)

@@ -112,7 +112,7 @@ builder.DrawTextBox("A narrow column needs hyphenation", font, 12, new PdfRectan
 
 - [PdfPatternHyphenator](cref:Meziantou.Framework.Pdf.PdfPatternHyphenator) applies the hyphenation patterns of a language, read by [Hyphenator](cref:Meziantou.Framework.Hyphenator) of `Meziantou.Framework.Unicode`, from files you provide.
 - The word that does not fit at the end of a line is broken at the last hyphenation point where the line, ended by a hyphen, fits. The lines are not hyphenated otherwise.
-- Implement [IPdfHyphenator](cref:Meziantou.Framework.Pdf.IPdfHyphenator) to use another source, such as a dictionary of words.
+- Implement [IPdfHyphenator](cref:Meziantou.Framework.Pdf.IPdfHyphenator) to use another source, such as a dictionary of words. The positions it returns outside of the word, or in the middle of a surrogate pair, are ignored.
 - The hyphen is the hyphen-minus (`-`): a font without it is not hyphenated.
 
 The package comes with the hyphenation dictionaries of 46 languages (`Meziantou.Framework.Unicode.Hyphenation`, compiled from the patterns of the hyph-utf8 project): [PdfDictionaryHyphenator.FromLanguage](cref:Meziantou.Framework.Pdf.PdfDictionaryHyphenator.FromLanguage) gives the hyphenator of a language, without pattern files:

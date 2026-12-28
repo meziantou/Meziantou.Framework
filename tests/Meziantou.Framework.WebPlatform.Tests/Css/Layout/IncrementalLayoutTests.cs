@@ -1,5 +1,6 @@
 using Meziantou.Framework.WebPlatform.Css.Layout;
 using Meziantou.Framework.WebPlatform.Dom;
+using Meziantou.Framework.WebPlatform.Html;
 
 namespace Meziantou.Framework.WebPlatform.Tests.Css.Layout;
 
@@ -498,6 +499,30 @@ public sealed class IncrementalLayoutTests : IDisposable
         {
             LayoutEngine.VerifyIncrementalLayout = previous;
         }
+    }
+
+    [Fact]
+    public void BoxTree_WithAnElementOfTheTopLayer_IsPatched()
+    {
+        var document = Parse("<p id=a>a</p><div id=b><div id=p popover>popover</div><dialog id=d><p id=c>c</p><span id=e>e</span></dialog></div><p id=f>f</p>");
+        AssertVerified(document, () => ((HtmlDialogElement)Find(document, "#d")).ShowModal(), patched: false);
+        AssertVerified(document, () => Find(document, "#a").TextContent = "changed");
+
+        // The contents of the element of the top layer
+        AssertVerified(document, () => Find(document, "#c").SetAttribute("style", "font-size: 30px"));
+
+        // The element itself and its ancestors
+        AssertVerified(document, () => Find(document, "#d").SetAttribute("style", "width: 90px"), patched: false);
+        AssertVerified(document, () => Find(document, "#b").SetAttribute("style", "display: flex"), patched: false);
+        AssertVerified(document, () => Find(document, "#d").SetAttribute("style", "display: none"), patched: false);
+        AssertVerified(document, () => Find(document, "#d").RemoveAttribute("style"), patched: false);
+
+        // The top layer changes
+        AssertVerified(document, () => ((HtmlElement)Find(document, "#p")).ShowPopover(), patched: false);
+        AssertVerified(document, () => Find(document, "#f").TextContent = "changed");
+        AssertVerified(document, () => ((HtmlDialogElement)Find(document, "#d")).Close(), patched: false);
+        AssertVerified(document, () => ((HtmlElement)Find(document, "#p")).HidePopover(), patched: false);
+        AssertVerified(document, () => Find(document, "#a").TextContent = "changed again");
     }
 
     /// <summary>Returns the number of boxes laid out by the layout after a change.</summary>

@@ -60,12 +60,6 @@ internal sealed partial class TdsQueryEngineExecutor
         public void ExitLevel() => _depth--;
     }
 
-    private static readonly XmlReaderSettings XmlReaderSettings = new()
-    {
-        DtdProcessing = DtdProcessing.Prohibit,
-        XmlResolver = null,
-    };
-
     private readonly TdsQueryEngineOptions _options;
     private readonly FrozenDictionary<string, TdsQueryRoot> _queryRoots;
     private readonly FrozenDictionary<string, KeyValuePair<string, Delegate>> _storedProcedures;
@@ -729,13 +723,7 @@ internal sealed partial class TdsQueryEngineExecutor
             ? BuildScalar(comparison.Left, right.Aliases, rightParameter, parameters, cteRoots, queryExecutionContext)
             : BuildScalar(comparison.Right, right.Aliases, rightParameter, parameters, cteRoots, queryExecutionContext);
 
-        if (leftKey.Type != rightKey.Type)
-        {
-            // Converting a nullable key to its non-nullable type throws on NULL, e.g. int = int?
-            var keyType = IsNullableValueType(leftKey.Type) || IsNullableValueType(rightKey.Type) ? MakeNullableType(leftKey.Type) : leftKey.Type;
-            leftKey = ConvertExpression(leftKey, keyType);
-            rightKey = ConvertExpression(rightKey, keyType);
-        }
+        UnifyComparisonTypes(ref leftKey, ref rightKey);
 
         // A NULL key never equals another key in SQL. Some LINQ providers match null keys with each other, so the rows
         // whose key is NULL are removed from the sides that do not keep their unmatched rows. A FULL JOIN keeps the
@@ -821,12 +809,12 @@ internal sealed partial class TdsQueryEngineExecutor
     private static bool CanJoinKeyBeNull(Expression key)
     {
         // The key of a non-nullable column is converted to Nullable<T> when the other key is nullable
-        return CanBeNull(key is UnaryExpression { NodeType: ExpressionType.Convert } conversion ? conversion.Operand : key);
+        return CanBeNull(key is UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked } conversion ? conversion.Operand : key);
     }
 
     private static bool IsNullableValueType(Type type) => Nullable.GetUnderlyingType(type) is not null;
 
-    private static Type MakeNullableType(Type type) => type.IsValueType && !IsNullableValueType(type) ? typeof(Nullable<>).MakeGenericType(type) : type;
+    private static Type MakeNullableType(Type type) => NumericTypes.MakeNullable(type);
 
     private static MethodCallExpression BuildInnerJoinCall(QuerySource left, QuerySource right, Expression leftKey, Expression rightKey, ParameterExpression leftParameter, ParameterExpression rightParameter, Type carrierType, MemberInitExpression resultBody)
     {
@@ -1115,7 +1103,7 @@ internal sealed partial class TdsQueryEngineExecutor
         var parameter = Expression.Parameter(source.RowType, "row");
         var keyValues = new List<Expression>();
         var keyMembers = new List<TdsProjectionMember>();
-        var keyAliases = new Dictionary<string, AliasBinding>(StringComparer.OrdinalIgnoreCase);
+        var keys = new List<GroupKey>();
         foreach (var item in groupByClause.Items)
         {
             if (item is not SqlSimpleGroupByItem groupByItem)
@@ -1125,13 +1113,22 @@ internal sealed partial class TdsQueryEngineExecutor
 
             var keyValue = BuildScalar(groupByItem.Expression, source.Aliases, parameter, parameters, cteRoots, queryExecutionContext);
             var keyName = GetColumnName(groupByItem.Expression);
-            if (keyMembers.Exists(member => string.Equals(member.Name, keyName, StringComparison.OrdinalIgnoreCase)))
+            var tableAlias = GetTableAlias((SqlScalarRefExpression)groupByItem.Expression, source.Aliases);
+            if (keys.Exists(key => key.IsColumn(tableAlias, keyName)))
             {
                 throw new TdsQueryEngineException($"Duplicate GROUP BY column '{keyName}'.");
             }
 
+            // Two tables can have a column with the same name, while the members of the key have different names
+            var memberName = keyName;
+            for (var suffix = 2; keyMembers.Exists(member => string.Equals(member.Name, memberName, StringComparison.OrdinalIgnoreCase)); suffix++)
+            {
+                memberName = string.Create(CultureInfo.InvariantCulture, $"{keyName}{suffix}");
+            }
+
             keyValues.Add(keyValue);
-            keyMembers.Add(new TdsProjectionMember(keyName, keyValue.Type));
+            keyMembers.Add(new TdsProjectionMember(memberName, keyValue.Type));
+            keys.Add(new GroupKey(tableAlias, keyName, new AliasBinding(keyValue.Type, expression => groupByClause.Items.Count == 1 ? expression : Expression.Property(expression, memberName))));
         }
 
         Expression key;
@@ -1140,17 +1137,12 @@ internal sealed partial class TdsQueryEngineExecutor
         {
             key = keyValues[0];
             keyType = key.Type;
-            keyAliases.Add(keyMembers[0].Name, new AliasBinding(keyType, expression => expression));
         }
         else
         {
             keyType = TdsProjectionTypeFactory.GetCarrierType(keyMembers);
             var bindings = keyMembers.Select((member, index) => Expression.Bind(keyType.GetProperty(member.Name)!, keyValues[index])).ToArray();
             key = Expression.MemberInit(Expression.New(keyType), bindings);
-            foreach (var member in keyMembers)
-            {
-                keyAliases.Add(member.Name, new AliasBinding(member.Type, expression => Expression.Property(expression, member.Name)));
-            }
         }
 
         var call = Expression.Call(
@@ -1165,7 +1157,7 @@ internal sealed partial class TdsQueryEngineExecutor
             query,
             query.ElementType,
             source.RowType,
-            keyAliases,
+            keys,
             source.Aliases);
     }
 
@@ -1402,6 +1394,15 @@ internal sealed partial class TdsQueryEngineExecutor
             return;
         }
 
+        if (NumericTypes.IsNumeric(left.Type) && NumericTypes.IsNumeric(right.Type))
+        {
+            // Converting a number to the type of the other one can change its value, e.g. Id = BigId
+            var type = NumericTypes.GetCommonType(left.Type, right.Type);
+            left = ConvertExpression(left, type);
+            right = ConvertExpression(right, type);
+            return;
+        }
+
         // Converting a nullable value to its non-nullable type throws on NULL, e.g. Id = Score with an int? Score
         if (IsNullableValueType(right.Type))
         {
@@ -1467,7 +1468,16 @@ internal sealed partial class TdsQueryEngineExecutor
             .Select(value => BuildScalar(value, aliases, parameter, parameters, cteRoots, queryExecutionContext, inExpression.Type))
             .ToArray();
 
-        // Converting a nullable value to its non-nullable type throws on NULL, e.g. Id IN (Stock, 3) with an int? Stock
+        // Converting a number to the type of the first one can change its value, e.g. Id IN (BigId, 2.5)
+        foreach (var value in values)
+        {
+            if (NumericTypes.IsNumeric(inExpression.Type) && NumericTypes.IsNumeric(value.Type))
+            {
+                inExpression = ConvertExpression(inExpression, NumericTypes.GetCommonType(inExpression.Type, value.Type));
+            }
+        }
+
+        // Converting a nullable value to its non-nullable type throws on NULL, e.g. Date IN (Shipped, '2024-01-01') with a nullable Shipped
         if (Array.Exists(values, value => value.Type != inExpression.Type && IsNullableValueType(value.Type)))
         {
             inExpression = ConvertExpression(inExpression, MakeNullableType(inExpression.Type));
@@ -1512,8 +1522,10 @@ internal sealed partial class TdsQueryEngineExecutor
             inExpression);
 
         Expression? containsNull = null;
+        Expression? isEmpty = null;
         if (hasNot && !(inExpression.Type.IsValueType && Nullable.GetUnderlyingType(inExpression.Type) is null))
         {
+            isEmpty = Expression.Not(Expression.Call(typeof(Queryable), nameof(Queryable.Any), [subquery.ElementType], subquery.Expression));
             containsNull = Expression.Call(
                 typeof(Queryable),
                 nameof(Queryable.Contains),
@@ -1522,16 +1534,21 @@ internal sealed partial class TdsQueryEngineExecutor
                 Expression.Constant(null, inExpression.Type));
         }
 
-        return BuildInResult(contains, containsNull, inExpression, hasNot);
+        return BuildInResult(contains, containsNull, inExpression, hasNot, isEmpty);
     }
 
+    /// <param name="contains">Whether the values contain the expression.</param>
+    /// <param name="containsNull">Whether the values contain NULL, or <see langword="null"/> when they cannot, or when it does not matter.</param>
+    /// <param name="inExpression">The expression to find in the values.</param>
+    /// <param name="hasNot">Whether the operator is NOT IN.</param>
+    /// <param name="isEmpty">Whether there is no value, or <see langword="null"/> when there is at least one.</param>
     /// <remarks>
     /// <c>x IN (...)</c> is TRUE only when x is not NULL and matches a non-NULL element: a NULL in
     /// the list makes a non-match UNKNOWN rather than FALSE, which excludes the row either way.
     /// <c>x NOT IN (...)</c> additionally becomes UNKNOWN whenever the list contains a NULL, so no
-    /// row qualifies at all.
+    /// row qualifies at all. It is TRUE for every row, even when x is NULL, when there is no value.
     /// </remarks>
-    private static Expression BuildInResult(Expression contains, Expression? containsNull, Expression inExpression, bool hasNot)
+    private static Expression BuildInResult(Expression contains, Expression? containsNull, Expression inExpression, bool hasNot, Expression? isEmpty = null)
     {
         var result = hasNot ? Expression.Not(contains) : contains;
         if (containsNull is not null)
@@ -1541,7 +1558,9 @@ internal sealed partial class TdsQueryEngineExecutor
 
         if (CanBeNull(inExpression))
         {
-            result = Expression.AndAlso(BuildIsNotNull(inExpression), result);
+            result = isEmpty is not null
+                ? Expression.Condition(BuildIsNotNull(inExpression), result, isEmpty)
+                : Expression.AndAlso(BuildIsNotNull(inExpression), result);
         }
 
         return result;
@@ -1579,9 +1598,9 @@ internal sealed partial class TdsQueryEngineExecutor
         }
 
         // SQL Server converts a value of another type to text, e.g. Id LIKE '4%'
-        value = EnsureString(value);
-        pattern = EnsureString(pattern);
-        escape = escape is null ? null : EnsureString(escape);
+        value = SqlFunctions.EnsureString(value);
+        pattern = SqlFunctions.EnsureString(pattern);
+        escape = escape is null ? null : SqlFunctions.EnsureString(escape);
 
         var hasNot = expression.HasNot ^ negated;
         if (pattern is ConstantExpression { Value: string patternText } && escape is null or ConstantExpression)
@@ -1677,7 +1696,12 @@ internal sealed partial class TdsQueryEngineExecutor
         // Converting a nullable value to its non-nullable type throws on NULL: the subquery then returns nullable values,
         // e.g. Id IN (SELECT Stock FROM products) with an int? Stock
         var value = BuildScalar(selectExpression.Expression, scopedAliases, parameter, parameters, cteRoots, queryExecutionContext, targetType);
-        var elementType = value.Type != targetType && IsNullableValueType(value.Type) ? MakeNullableType(targetType) : targetType;
+        var elementType = value.Type switch
+        {
+            _ when NumericTypes.IsNumeric(value.Type) && NumericTypes.IsNumeric(targetType) => NumericTypes.GetCommonType(targetType, value.Type),
+            _ when value.Type != targetType && IsNullableValueType(value.Type) => MakeNullableType(targetType),
+            _ => targetType,
+        };
         value = EnsureExpressionType(value, elementType);
 
         var call = Expression.Call(
@@ -1771,7 +1795,7 @@ internal sealed partial class TdsQueryEngineExecutor
                 query.Expression);
         }
 
-        return targetType is null ? result : EnsureExpressionType(result, MakeNullableType(targetType));
+        return targetType is null ? result : ConvertToTargetType(result, MakeNullableType(targetType));
     }
 
     private Expression BuildSubqueryAggregate(SqlAggregateFunctionCallExpression aggregateFunction, QuerySource source, IReadOnlyDictionary<string, TdsQueryParameter> parameters, IReadOnlyDictionary<string, TdsQueryRoot> cteRoots, QueryExecutionContext queryExecutionContext)
@@ -1818,9 +1842,12 @@ internal sealed partial class TdsQueryEngineExecutor
             return aggregate;
         }
 
-        // Sum returns 0 over no row
+        // Sum returns 0 when there is no row, or when all the values are NULL
+        var any = CanBeNull(selectorBody)
+            ? Expression.Call(typeof(Queryable), nameof(Queryable.Any), [source.RowType], source.Query.Expression, Expression.Quote(Expression.Lambda(BuildIsNotNull(selectorBody), rowParameter)))
+            : Expression.Call(typeof(Queryable), nameof(Queryable.Any), [source.RowType], source.Query.Expression);
         return Expression.Condition(
-            Expression.Call(typeof(Queryable), nameof(Queryable.Any), [source.RowType], source.Query.Expression),
+            any,
             aggregate,
             Expression.Constant(null, aggregate.Type));
     }
@@ -1996,12 +2023,10 @@ internal sealed partial class TdsQueryEngineExecutor
         {
             case SqlScalarRefExpression column:
                 var columnName = GetColumnName(column);
-                if (!source.Keys.TryGetValue(columnName, out var keyBinding))
-                {
-                    throw new TdsQueryEngineException($"Column '{columnName}' must appear in GROUP BY or be used in an aggregate function.");
-                }
-
-                return keyBinding.Access(Expression.Property(parameter, nameof(IGrouping<object, object>.Key)));
+                var tableAlias = GetTableAlias(column, source.Aliases);
+                var key = source.Keys.FirstOrDefault(key => key.IsColumn(tableAlias, columnName))
+                    ?? throw new TdsQueryEngineException($"Column '{columnName}' must appear in GROUP BY or be used in an aggregate function.");
+                return key.Binding.Access(Expression.Property(parameter, nameof(IGrouping<object, object>.Key)));
 
             case SqlAggregateFunctionCallExpression aggregateFunction:
                 return BuildAggregateFunction(aggregateFunction, source, parameter, parameters, cteRoots, queryExecutionContext);
@@ -2015,14 +2040,13 @@ internal sealed partial class TdsQueryEngineExecutor
                     throw new TdsQueryEngineException($"Missing SQL parameter '{variable.VariableName}'.");
                 }
 
-                var variableType = targetType ?? queryParameter.Value.GetType();
-                return Expression.Constant(ConvertValue(queryParameter.Value, variableType), variableType);
+                return BuildConstant(queryParameter.Value, targetType);
         }
 
         throw new TdsQueryEngineException("Only GROUP BY columns, aggregate functions, literals, and SQL parameters are supported in grouped expressions.");
     }
 
-    private MethodCallExpression BuildAggregateFunction(SqlAggregateFunctionCallExpression aggregateFunction, GroupedQuerySource source, ParameterExpression parameter, IReadOnlyDictionary<string, TdsQueryParameter> parameters, IReadOnlyDictionary<string, TdsQueryRoot> cteRoots, QueryExecutionContext queryExecutionContext)
+    private Expression BuildAggregateFunction(SqlAggregateFunctionCallExpression aggregateFunction, GroupedQuerySource source, ParameterExpression parameter, IReadOnlyDictionary<string, TdsQueryParameter> parameters, IReadOnlyDictionary<string, TdsQueryRoot> cteRoots, QueryExecutionContext queryExecutionContext)
     {
         if (string.Equals(aggregateFunction.FunctionName, "COUNT", StringComparison.OrdinalIgnoreCase))
         {
@@ -2048,7 +2072,7 @@ internal sealed partial class TdsQueryEngineExecutor
         };
     }
 
-    private MethodCallExpression BuildAggregateFunctionWithSelector(SqlAggregateFunctionCallExpression aggregateFunction, GroupedQuerySource source, ParameterExpression parameter, IReadOnlyDictionary<string, TdsQueryParameter> parameters, IReadOnlyDictionary<string, TdsQueryRoot> cteRoots, QueryExecutionContext queryExecutionContext, string methodName)
+    private Expression BuildAggregateFunctionWithSelector(SqlAggregateFunctionCallExpression aggregateFunction, GroupedQuerySource source, ParameterExpression parameter, IReadOnlyDictionary<string, TdsQueryParameter> parameters, IReadOnlyDictionary<string, TdsQueryRoot> cteRoots, QueryExecutionContext queryExecutionContext, string methodName)
     {
         if (aggregateFunction.IsStar || aggregateFunction.ArgCount != 1 || aggregateFunction.Arguments.SingleOrDefault() is not SqlScalarExpression argumentExpression)
         {
@@ -2060,7 +2084,17 @@ internal sealed partial class TdsQueryEngineExecutor
         var selector = Expression.Lambda(selectorBody, rowParameter);
         var aggregateMethod = ResolveEnumerableAggregateMethod(methodName, source.SourceRowType, selectorBody.Type);
 
-        return Expression.Call(aggregateMethod, parameter, selector);
+        var aggregate = Expression.Call(aggregateMethod, parameter, selector);
+        if (methodName != nameof(Enumerable.Sum) || !CanBeNull(selectorBody))
+        {
+            return aggregate;
+        }
+
+        // Sum returns 0 when all the values are NULL
+        return Expression.Condition(
+            Expression.Call(typeof(Enumerable), nameof(Enumerable.Any), [source.SourceRowType], parameter, Expression.Lambda(BuildIsNotNull(selectorBody), rowParameter)),
+            aggregate,
+            Expression.Constant(null, aggregate.Type));
     }
 
     private static MethodInfo ResolveEnumerableAggregateMethod(string methodName, Type sourceType, Type selectorType)
@@ -2142,8 +2176,7 @@ internal sealed partial class TdsQueryEngineExecutor
                     throw new TdsQueryEngineException($"Missing SQL parameter '{variable.VariableName}'.");
                 }
 
-                var variableType = targetType ?? queryParameter.Value.GetType();
-                result = Expression.Constant(ConvertValue(queryParameter.Value, variableType), variableType);
+                result = BuildConstant(queryParameter.Value, targetType);
                 return true;
 
             case SqlScalarSubQueryExpression subquery:
@@ -2164,11 +2197,11 @@ internal sealed partial class TdsQueryEngineExecutor
         {
             SqlBinaryScalarOperatorType.Add when IsStringType(left.Type) || IsStringType(right.Type) => BuildStringConcatenation(left, right),
             SqlBinaryScalarOperatorType.DoublePipe => BuildStringConcatenation(left, right),
-            SqlBinaryScalarOperatorType.Add => BuildArithmeticBinary(left, right, Expression.Add),
-            SqlBinaryScalarOperatorType.Subtract => BuildArithmeticBinary(left, right, Expression.Subtract),
-            SqlBinaryScalarOperatorType.Multiply => BuildArithmeticBinary(left, right, Expression.Multiply),
-            SqlBinaryScalarOperatorType.Divide => BuildArithmeticBinary(left, right, Expression.Divide),
-            SqlBinaryScalarOperatorType.Modulus => BuildArithmeticBinary(left, right, Expression.Modulo),
+            SqlBinaryScalarOperatorType.Add => BuildArithmeticBinary(left, right, ExpressionType.Add),
+            SqlBinaryScalarOperatorType.Subtract => BuildArithmeticBinary(left, right, ExpressionType.Subtract),
+            SqlBinaryScalarOperatorType.Multiply => BuildArithmeticBinary(left, right, ExpressionType.Multiply),
+            SqlBinaryScalarOperatorType.Divide => BuildArithmeticBinary(left, right, ExpressionType.Divide),
+            SqlBinaryScalarOperatorType.Modulus => BuildArithmeticBinary(left, right, ExpressionType.Modulo),
             _ => throw new TdsQueryEngineException($"Scalar operator '{expression.Operator}' is not supported."),
         };
 
@@ -2194,6 +2227,12 @@ internal sealed partial class TdsQueryEngineExecutor
             return Expression.Constant(value: null, MakeNullableType(targetType));
         }
 
+        // The caller converts both operands to a type that can hold the values, e.g. Id = BigId + 1
+        if (NumericTypes.IsNarrowing(value.Type, targetType))
+        {
+            return value;
+        }
+
         return ConvertExpression(value, IsNullableValueType(value.Type) ? MakeNullableType(targetType) : targetType);
     }
 
@@ -2206,7 +2245,7 @@ internal sealed partial class TdsQueryEngineExecutor
 
             // The negation of NULL is NULL
             SqlUnaryScalarOperatorType.Negative when IsNullConstant(value) => value,
-            SqlUnaryScalarOperatorType.Negative when IsNumericType(GetNonNullableType(value.Type)) => Expression.Negate(value),
+            SqlUnaryScalarOperatorType.Negative when IsNumericType(value.Type) => BuildNegation(value),
             SqlUnaryScalarOperatorType.Negative => throw new TdsQueryEngineException("The unary minus operator requires a numeric operand."),
             _ => throw new TdsQueryEngineException($"Unary scalar operator '{expression.Operator}' is not supported."),
         };
@@ -2289,10 +2328,10 @@ internal sealed partial class TdsQueryEngineExecutor
             typeof(TdsQueryEngineExecutor).GetMethod(nameof(XmlValueCore), BindingFlags.NonPublic | BindingFlags.Static)!,
             Expression.Convert(xmlExpression, typeof(object)),
             xqueryExpression,
-            Expression.Constant(targetType, typeof(Type)),
+            Expression.Constant(targetType),
             queryExecutionContext.XmlMethodContext.Capture());
 
-        return targetType == typeof(SqlXmlValue) ? Expression.Convert(call, typeof(SqlXmlValue)) : Expression.Convert(call, targetType);
+        return Expression.Convert(call, targetType.ClrType);
     }
 
     private Expression BuildXmlExistMethod(SqlUserDefinedScalarFunctionCallExpression function, IReadOnlyDictionary<string, AliasBinding> aliases, ParameterExpression parameter, IReadOnlyDictionary<string, TdsQueryParameter> parameters, IReadOnlyDictionary<string, TdsQueryRoot> cteRoots, QueryExecutionContext queryExecutionContext, Expression xmlExpression)
@@ -2374,10 +2413,10 @@ internal sealed partial class TdsQueryEngineExecutor
         if (IsXmlDataType(function.DataTypeSpec))
         {
             var useTryConvertForXml = functionName == "TRY_CAST";
-            return BuildXmlTypeConversion(value, function.DataTypeSpec, useTryConvertForXml);
+            return BuildXmlTypeConversion(value, function.DataTypeSpec, useTryConvertForXml, queryExecutionContext);
         }
 
-        var targetType = GetClrType(function.DataTypeSpec);
+        var targetType = GetDataType(function.DataTypeSpec);
         var useTryConvert = functionName == "TRY_CAST";
         return BuildTypeConversion(value, targetType, useTryConvert);
     }
@@ -2393,10 +2432,10 @@ internal sealed partial class TdsQueryEngineExecutor
         var useTryConvert = function.FunctionName.StartsWith("TRY_", StringComparison.OrdinalIgnoreCase);
         if (IsXmlDataType(function.DataTypeSpec))
         {
-            return BuildXmlTypeConversion(value, function.DataTypeSpec, useTryConvert);
+            return BuildXmlTypeConversion(value, function.DataTypeSpec, useTryConvert, queryExecutionContext);
         }
 
-        var targetType = GetClrType(function.DataTypeSpec);
+        var targetType = GetDataType(function.DataTypeSpec);
         return BuildTypeConversion(value, targetType, useTryConvert);
     }
 
@@ -2428,14 +2467,8 @@ internal sealed partial class TdsQueryEngineExecutor
         }
 
         var expressions = argumentTexts.Select(argument => BuildScalar(ParseScalarExpression(argument), aliases, parameter, parameters, cteRoots, queryExecutionContext)).ToArray();
-        var result = EnsureNullableExpression(expressions[0]);
-        for (var i = 1; i < expressions.Length; i++)
-        {
-            var right = EnsureExpressionType(EnsureNullableExpression(expressions[i]), result.Type);
-            result = Expression.Coalesce(result, right);
-        }
-
-        return result;
+        var type = MakeNullableType(NumericTypes.GetCommonType(expressions));
+        return expressions.Select(expression => ConvertBranch(expression, type)).Aggregate(Expression.Coalesce);
     }
 
     private Expression BuildNullIfFunction(IReadOnlyList<string> argumentTexts, IReadOnlyDictionary<string, AliasBinding> aliases, ParameterExpression parameter, IReadOnlyDictionary<string, TdsQueryParameter> parameters, IReadOnlyDictionary<string, TdsQueryRoot> cteRoots, QueryExecutionContext queryExecutionContext)
@@ -2447,18 +2480,14 @@ internal sealed partial class TdsQueryEngineExecutor
 
         var left = BuildScalar(ParseScalarExpression(argumentTexts[0]), aliases, parameter, parameters, cteRoots, queryExecutionContext);
         var right = BuildScalar(ParseScalarExpression(argumentTexts[1]), aliases, parameter, parameters, cteRoots, queryExecutionContext, left.Type);
-        if (left.Type != right.Type)
-        {
-            // Converting a nullable value to its non-nullable type throws on NULL, e.g. NULLIF(Id, Stock) with an int? Stock
-            right = ConvertExpression(right, IsNullableValueType(right.Type) ? MakeNullableType(left.Type) : left.Type);
-        }
-
+        // The result has the type of the first argument, but the comparison may need a larger one
         var nullableLeft = EnsureNullableExpression(left);
-        var nullableType = nullableLeft.Type;
-        var nullableRight = EnsureExpressionType(EnsureNullableExpression(right), nullableType);
+        var comparedLeft = nullableLeft;
+        var comparedRight = EnsureNullableExpression(right);
+        UnifyComparisonTypes(ref comparedLeft, ref comparedRight);
         return Expression.Condition(
-            Expression.Equal(nullableLeft, nullableRight),
-            Expression.Constant(null, nullableType),
+            Expression.Equal(comparedLeft, comparedRight),
+            Expression.Constant(null, nullableLeft.Type),
             nullableLeft);
     }
 
@@ -2479,13 +2508,15 @@ internal sealed partial class TdsQueryEngineExecutor
             cteRoots,
             queryExecutionContext);
         var ifTrue = BuildScalar(ParseScalarExpression(argumentTexts[1]), aliases, parameter, parameters, cteRoots, queryExecutionContext);
-        var ifFalse = BuildScalar(ParseScalarExpression(argumentTexts[2]), aliases, parameter, parameters, cteRoots, queryExecutionContext, ifTrue.Type);
-        if (ifTrue.Type != ifFalse.Type)
-        {
-            ifFalse = ConvertExpression(ifFalse, ifTrue.Type);
-        }
+        var ifFalse = BuildScalar(ParseScalarExpression(argumentTexts[2]), aliases, parameter, parameters, cteRoots, queryExecutionContext, IsNullConstant(ifTrue) ? null : ifTrue.Type);
+        var type = NumericTypes.GetCommonType(ifTrue, ifFalse);
+        return Expression.Condition(condition, ConvertBranch(ifTrue, type), ConvertBranch(ifFalse, type));
+    }
 
-        return Expression.Condition(condition, ifTrue, ifFalse);
+    /// <summary>Converts one of the values that a function returns to the type of the result. NULL has this type, whatever its own one.</summary>
+    private static Expression ConvertBranch(Expression value, Type type)
+    {
+        return IsNullConstant(value) ? Expression.Constant(null, type) : ConvertExpression(value, type);
     }
 
     private Expression BuildDateAddScalarFunction(SqlBuiltinScalarFunctionCallExpression function, IReadOnlyDictionary<string, AliasBinding> aliases, ParameterExpression parameter, IReadOnlyDictionary<string, TdsQueryParameter> parameters, IReadOnlyDictionary<string, TdsQueryRoot> cteRoots, QueryExecutionContext queryExecutionContext)
@@ -2566,8 +2597,12 @@ internal sealed partial class TdsQueryEngineExecutor
             Expression.Convert(call, resultType));
     }
 
-    private static Expression BuildArithmeticBinary(Expression left, Expression right, Func<Expression, Expression, BinaryExpression> operation)
+    private static Expression BuildArithmeticBinary(Expression left, Expression right, ExpressionType operation)
     {
+        // The NULL literal has the type of the other operand
+        left = GiveNumericTypeToNull(left, right);
+        right = GiveNumericTypeToNull(right, left);
+
         var leftType = GetNonNullableType(left.Type);
         var rightType = GetNonNullableType(right.Type);
         if (!IsNumericType(leftType) || !IsNumericType(rightType))
@@ -2577,94 +2612,50 @@ internal sealed partial class TdsQueryEngineExecutor
 
         // A NULL operand makes the result NULL: keep the operands nullable so the lifted operator propagates it, instead
         // of unwrapping a null value
-        var targetType = GetNumericPromotionType(leftType, rightType);
+        var targetType = NumericTypes.GetPromotionType(leftType, rightType);
         if (leftType != left.Type || rightType != right.Type)
         {
             targetType = typeof(Nullable<>).MakeGenericType(targetType);
         }
 
-        var convertedLeft = left.Type == targetType ? left : Expression.Convert(left, targetType);
-        var convertedRight = right.Type == targetType ? right : Expression.Convert(right, targetType);
-        return operation(convertedLeft, convertedRight);
-    }
+        return EngineExpressions.Arithmetic(operation, ConvertExpression(left, targetType), ConvertExpression(right, targetType));
 
-    private Expression BuildStringConcatenation(Expression left, Expression right)
-    {
-        return Expression.Call(
-            typeof(string).GetMethod(nameof(string.Concat), [typeof(string), typeof(string)])!,
-            EnsureString(left),
-            EnsureString(right));
-    }
-
-    private Expression EnsureString(Expression expression)
-    {
-        if (expression.Type == typeof(string))
+        static Expression GiveNumericTypeToNull(Expression operand, Expression otherOperand)
         {
-            return expression;
-        }
+            if (!IsNullConstant(operand) || IsNumericType(operand.Type))
+            {
+                return operand;
+            }
 
-        return Expression.Call(
-            typeof(Convert).GetMethod(nameof(Convert.ToString), [typeof(object), typeof(IFormatProvider)])!,
-            Expression.Convert(expression, typeof(object)),
-            Expression.Constant(CultureInfo.InvariantCulture));
+            return Expression.Constant(null, MakeNullableType(IsNumericType(otherOperand.Type) ? otherOperand.Type : typeof(int)));
+        }
+    }
+
+    private static Expression BuildNegation(Expression value)
+    {
+        // The unary minus is not defined for the unsigned types
+        var type = GetNonNullableType(value.Type);
+        var resultType = type switch
+        {
+            _ when type == typeof(byte) || type == typeof(sbyte) => typeof(short),
+            _ when type == typeof(ushort) => typeof(int),
+            _ when type == typeof(uint) => typeof(long),
+            _ when type == typeof(ulong) => typeof(decimal),
+            _ => type,
+        };
+        return Expression.NegateChecked(ConvertExpression(value, IsNullableValueType(value.Type) ? MakeNullableType(resultType) : resultType));
+    }
+
+    private static Expression BuildStringConcatenation(Expression left, Expression right)
+    {
+        return EngineExpressions.Concatenate(SqlFunctions.EnsureString(left), SqlFunctions.EnsureString(right));
     }
 
     private static bool IsStringType(Type type) => GetNonNullableType(type) == typeof(string);
 
-    private static bool IsNumericType(Type type)
-    {
-        type = GetNonNullableType(type);
-        return type == typeof(byte) ||
-               type == typeof(sbyte) ||
-               type == typeof(short) ||
-               type == typeof(ushort) ||
-               type == typeof(int) ||
-               type == typeof(uint) ||
-               type == typeof(long) ||
-               type == typeof(ulong) ||
-               type == typeof(float) ||
-               type == typeof(double) ||
-               type == typeof(decimal);
-    }
+    private static bool IsNumericType(Type type) => NumericTypes.IsNumeric(type);
 
     private static Type GetNonNullableType(Type type) => Nullable.GetUnderlyingType(type) ?? type;
-
-    private static Type GetNumericPromotionType(Type left, Type right)
-    {
-        left = GetNonNullableType(left);
-        right = GetNonNullableType(right);
-        if (left == typeof(decimal) || right == typeof(decimal))
-        {
-            return typeof(decimal);
-        }
-
-        if (left == typeof(double) || right == typeof(double))
-        {
-            return typeof(double);
-        }
-
-        if (left == typeof(float) || right == typeof(float))
-        {
-            return typeof(float);
-        }
-
-        if (left == typeof(ulong) || right == typeof(ulong))
-        {
-            return typeof(ulong);
-        }
-
-        if (left == typeof(long) || right == typeof(long))
-        {
-            return typeof(long);
-        }
-
-        if (left == typeof(uint) || right == typeof(uint))
-        {
-            return typeof(uint);
-        }
-
-        return typeof(int);
-    }
 
     private static bool TryGetMethodInvocation(SqlObjectIdentifier objectIdentifier, out IReadOnlyList<string> receiverParts, out string methodName)
     {
@@ -2701,26 +2692,28 @@ internal sealed partial class TdsQueryEngineExecutor
 
     private static Expression BuildUnqualifiedColumn(string columnName, IReadOnlyDictionary<string, AliasBinding> aliases, ParameterExpression parameter)
     {
-        AliasBinding? binding;
-        if (aliases.Count == 1)
-        {
-            binding = aliases.Values.Single();
-        }
-        else
-        {
-            var localBindings = aliases.Values.Where(candidate => !candidate.IsOuter).ToArray();
-            var candidates = localBindings.Length == 0 ? aliases.Values : localBindings;
-            var matches = candidates.Where(candidate => FindMember(candidate.Type, columnName) is not null).Take(2).ToArray();
-            if (matches.Length != 1)
-            {
-                throw new TdsQueryEngineException($"Ambiguous or unknown column '{columnName}'.");
-            }
-
-            binding = matches[0];
-        }
-
+        var binding = aliases[GetTableAlias(columnName, aliases)];
         var member = FindMember(binding.Type, columnName) ?? throw new TdsQueryEngineException($"Unknown column '{columnName}'.");
         return BuildColumnAccess(binding, member, parameter);
+    }
+
+    private static string GetTableAlias(SqlScalarRefExpression column, IReadOnlyDictionary<string, AliasBinding> aliases)
+    {
+        return GetQualifier(column) ?? GetTableAlias(GetColumnName(column), aliases);
+    }
+
+    /// <summary>Finds the table that contains an unqualified column.</summary>
+    private static string GetTableAlias(string columnName, IReadOnlyDictionary<string, AliasBinding> aliases)
+    {
+        if (aliases.Count == 1)
+        {
+            return aliases.Keys.Single();
+        }
+
+        var localAliases = aliases.Where(alias => !alias.Value.IsOuter).ToArray();
+        var candidates = localAliases.Length == 0 ? aliases : localAliases.AsEnumerable();
+        var matches = candidates.Where(alias => FindMember(alias.Value.Type, columnName) is not null).Take(2).ToArray();
+        return matches.Length == 1 ? matches[0].Key : throw new TdsQueryEngineException($"Ambiguous or unknown column '{columnName}'.");
     }
 
     private static Expression BuildQualifiedColumn(string alias, string columnName, IReadOnlyDictionary<string, AliasBinding> aliases, ParameterExpression parameter)
@@ -2842,7 +2835,7 @@ internal sealed partial class TdsQueryEngineExecutor
 
         try
         {
-            return Expression.Convert(expression, targetType);
+            return NumericTypes.IsNarrowing(expression.Type, targetType) ? Expression.ConvertChecked(expression, targetType) : Expression.Convert(expression, targetType);
         }
         catch (InvalidOperationException)
         {
@@ -2867,7 +2860,7 @@ internal sealed partial class TdsQueryEngineExecutor
         return expression.Type == targetType ? expression : ConvertExpression(expression, targetType);
     }
 
-    private Expression BuildXmlTypeConversion(Expression value, SqlDataTypeSpecification dataTypeSpec, bool useTryConvert)
+    private Expression BuildXmlTypeConversion(Expression value, SqlDataTypeSpecification dataTypeSpec, bool useTryConvert, QueryExecutionContext queryExecutionContext)
     {
         var schemaCollectionName = dataTypeSpec.XmlSchemaCollection is null
             ? null
@@ -2886,7 +2879,8 @@ internal sealed partial class TdsQueryEngineExecutor
             Expression.Convert(value, typeof(object)),
             Expression.Constant(schemaCollectionName, typeof(string)),
             Expression.Constant(schemaSet, typeof(XmlSchemaSet)),
-            Expression.Constant(dataTypeSpec.XmlDocumentConstraint));
+            Expression.Constant(dataTypeSpec.XmlDocumentConstraint),
+            queryExecutionContext.XmlMethodContext.Capture());
     }
 
     private static bool IsXmlDataType(SqlDataTypeSpecification dataTypeSpec)
@@ -2894,7 +2888,7 @@ internal sealed partial class TdsQueryEngineExecutor
         return string.Equals(dataTypeSpec.DataType.ObjectIdentifier.ObjectName.Value, "XML", StringComparison.OrdinalIgnoreCase);
     }
 
-    private static Expression BuildTypeConversion(Expression value, Type targetType, bool useTryConvert)
+    private static Expression BuildTypeConversion(Expression value, SqlDataType targetType, bool useTryConvert)
     {
         var method = typeof(TdsQueryEngineExecutor).GetMethod(
             useTryConvert ? nameof(TryConvertToTypeCore) : nameof(ConvertToTypeCore),
@@ -2902,23 +2896,20 @@ internal sealed partial class TdsQueryEngineExecutor
         var converted = Expression.Call(
             method,
             Expression.Convert(value, typeof(object)),
-            Expression.Constant(targetType, typeof(Type)));
-        var expressionType = useTryConvert && targetType.IsValueType && Nullable.GetUnderlyingType(targetType) is null
-            ? typeof(Nullable<>).MakeGenericType(targetType)
-            : targetType;
-        return Expression.Convert(converted, expressionType);
+            Expression.Constant(targetType));
+        return Expression.Convert(converted, useTryConvert || CanBeNull(value) ? MakeNullableType(targetType.ClrType) : targetType.ClrType);
     }
 
-    private static object? ConvertToTypeCore(object? value, Type targetType)
+    private static object? ConvertToTypeCore(object? value, SqlDataType targetType)
     {
-        return ConvertValue(value, targetType);
+        return value is null or DBNull ? null : targetType.ApplySize(ConvertValue(value, targetType.ClrType)!, value);
     }
 
-    private static object? TryConvertToTypeCore(object? value, Type targetType)
+    private static object? TryConvertToTypeCore(object? value, SqlDataType targetType)
     {
         try
         {
-            return ConvertValue(value, targetType);
+            return ConvertToTypeCore(value, targetType);
         }
         catch
         {
@@ -2926,11 +2917,17 @@ internal sealed partial class TdsQueryEngineExecutor
         }
     }
 
-    private static SqlXmlValue ConvertToXmlCore(object? value, string? schemaCollectionName, XmlSchemaSet? schemaSet, SqlXmlDocumentConstraint documentConstraint)
+    private static SqlXmlValue? ConvertToXmlCore(object? value, string? schemaCollectionName, XmlSchemaSet? schemaSet, SqlXmlDocumentConstraint documentConstraint, XmlMethodContext context)
     {
-        if (!TryConvertToSqlXmlValue(value, schemaCollectionName, out var xmlValue, out var document) || xmlValue is null || document is null)
+        if (value is null or DBNull)
         {
-            throw new TdsQueryEngineException("Cannot convert NULL to 'XML'.");
+            return null;
+        }
+
+        // The validation adds the default values of the schema to the document
+        if (!TryConvertToSqlXmlValue(value, schemaCollectionName, schemaSet is null ? context.GetDocument : context.ParseDocument, out var xmlValue, out var document) || xmlValue is null || document is null)
+        {
+            throw new TdsQueryEngineException($"Cannot convert value of type '{value.GetType().Name}' to 'XML'.");
         }
 
         // DOCUMENT/CONTENT need no separate check: parsing the value already rejected anything without a
@@ -2944,15 +2941,13 @@ internal sealed partial class TdsQueryEngineExecutor
         return schemaCollectionName is null ? xmlValue : xmlValue with { SchemaCollection = schemaCollectionName };
     }
 
-    private static SqlXmlValue? TryConvertToXmlCore(object? value, string? schemaCollectionName, XmlSchemaSet? schemaSet, SqlXmlDocumentConstraint documentConstraint)
+    private static SqlXmlValue? TryConvertToXmlCore(object? value, string? schemaCollectionName, XmlSchemaSet? schemaSet, SqlXmlDocumentConstraint documentConstraint, XmlMethodContext context)
     {
         try
         {
-            return value is null
-                ? null
-                : ConvertToXmlCore(value, schemaCollectionName, schemaSet, documentConstraint);
+            return ConvertToXmlCore(value, schemaCollectionName, schemaSet, documentConstraint, context);
         }
-        catch
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             return null;
         }
@@ -2960,7 +2955,7 @@ internal sealed partial class TdsQueryEngineExecutor
 
     private static SqlXmlValue? XmlQueryCore(object? value, string xquery, XmlMethodContext context)
     {
-        if (!TryConvertToSqlXmlValue(value, schemaCollectionName: null, out var xmlValue, out var document) || xmlValue is null || document is null)
+        if (!TryConvertToSqlXmlValue(value, schemaCollectionName: null, context.GetDocument, out var xmlValue, out var document) || xmlValue is null || document is null)
         {
             return null;
         }
@@ -2976,9 +2971,9 @@ internal sealed partial class TdsQueryEngineExecutor
         return new SqlXmlValue(SecurityElement.Escape(scalar) ?? string.Empty, xmlValue.SchemaCollection);
     }
 
-    private static object XmlValueCore(object? value, string xquery, Type targetType, XmlMethodContext context)
+    private static object XmlValueCore(object? value, string xquery, SqlDataType targetType, XmlMethodContext context)
     {
-        if (!TryConvertToSqlXmlValue(value, schemaCollectionName: null, out var xmlValue, out var document) || xmlValue is null || document is null)
+        if (!TryConvertToSqlXmlValue(value, schemaCollectionName: null, context.GetDocument, out var xmlValue, out var document) || xmlValue is null || document is null)
         {
             throw new TdsQueryEngineException("xml.value cannot be evaluated on NULL.");
         }
@@ -2995,28 +2990,28 @@ internal sealed partial class TdsQueryEngineExecutor
             var current = iterator.Current
                 ?? throw new TdsQueryEngineException("xml.value returned an invalid sequence.");
             var rawNodeValue = current.Value;
-            if (targetType == typeof(SqlXmlValue))
+            if (targetType.ClrType == typeof(SqlXmlValue))
             {
                 return new SqlXmlValue(XmlMethodContext.GetXml(current), xmlValue.SchemaCollection);
             }
 
-            return ConvertValue(rawNodeValue, targetType)
-                ?? throw new TdsQueryEngineException($"xml.value returned NULL for target type '{targetType.Name}'.");
+            return ConvertToTypeCore(rawNodeValue, targetType)
+                ?? throw new TdsQueryEngineException($"xml.value returned NULL for target type '{targetType.ClrType.Name}'.");
         }
 
-        if (targetType == typeof(SqlXmlValue))
+        if (targetType.ClrType == typeof(SqlXmlValue))
         {
             var scalar = Convert.ToString(evaluation, CultureInfo.InvariantCulture) ?? string.Empty;
             return new SqlXmlValue(SecurityElement.Escape(scalar) ?? string.Empty, xmlValue.SchemaCollection);
         }
 
-        return ConvertValue(evaluation, targetType)
-            ?? throw new TdsQueryEngineException($"xml.value returned NULL for target type '{targetType.Name}'.");
+        return ConvertToTypeCore(evaluation, targetType)
+            ?? throw new TdsQueryEngineException($"xml.value returned NULL for target type '{targetType.ClrType.Name}'.");
     }
 
     private static int? XmlExistCore(object? value, string xquery, XmlMethodContext context)
     {
-        if (!TryConvertToSqlXmlValue(value, schemaCollectionName: null, out var xmlValue, out var document) || xmlValue is null || document is null)
+        if (!TryConvertToSqlXmlValue(value, schemaCollectionName: null, context.GetDocument, out var xmlValue, out var document) || xmlValue is null || document is null)
         {
             return null;
         }
@@ -3038,7 +3033,7 @@ internal sealed partial class TdsQueryEngineExecutor
 
     private static IEnumerable<SqlXmlValue> XmlNodesCore(object? value, string xquery, XmlMethodContext context)
     {
-        if (!TryConvertToSqlXmlValue(value, schemaCollectionName: null, out var xmlValue, out var document) || xmlValue is null || document is null)
+        if (!TryConvertToSqlXmlValue(value, schemaCollectionName: null, context.GetDocument, out var xmlValue, out var document) || xmlValue is null || document is null)
         {
             return [];
         }
@@ -3053,7 +3048,7 @@ internal sealed partial class TdsQueryEngineExecutor
         return [.. context.GetXml(iterator, xmlValue.Value.Length).Select(xml => new SqlXmlValue(xml, xmlValue.SchemaCollection))];
     }
 
-    private static bool TryConvertToSqlXmlValue(object? value, string? schemaCollectionName, out SqlXmlValue? xmlValue, out XDocument? document)
+    private static bool TryConvertToSqlXmlValue(object? value, string? schemaCollectionName, Func<string, XDocument> parse, out SqlXmlValue? xmlValue, out XDocument? document)
     {
         document = null;
         if (value is null or DBNull)
@@ -3077,7 +3072,7 @@ internal sealed partial class TdsQueryEngineExecutor
             return false;
         }
 
-        document = ParseXml(xmlValue.Value);
+        document = parse(xmlValue.Value);
         return true;
     }
 
@@ -3114,35 +3109,6 @@ internal sealed partial class TdsQueryEngineExecutor
         }
     }
 
-    /// <summary>Parses an XML value with DTD processing disabled.</summary>
-    /// <remarks>
-    /// <see cref="XDocument.Parse(string, LoadOptions)"/> defaults to <see cref="DtdProcessing.Parse"/> with a
-    /// ten-million-character entity budget, so a few hundred bytes of nested internal entities expand into
-    /// megabytes. XML values reach this engine from client SQL and are parsed once per row, which turns that
-    /// budget into an arbitrary amount of server CPU. External entities were never resolved, so this only
-    /// removes the expansion.
-    /// </remarks>
-    private static XDocument ParseXml(string xml)
-    {
-        try
-        {
-            using var reader = XmlReader.Create(new StringReader(xml), XmlReaderSettings);
-            var document = XDocument.Load(reader, LoadOptions.PreserveWhitespace);
-
-            // As SQL Server, a CDATA section is a text like another one
-            foreach (var parent in document.DescendantNodes().OfType<XCData>().Select(node => node.Parent!).Distinct().ToList())
-            {
-                parent.ReplaceNodes(parent.Nodes().Select(node => node is XCData cdata ? new XText(cdata.Value) : node));
-            }
-
-            return document;
-        }
-        catch (XmlException ex)
-        {
-            throw new TdsQueryEngineException($"The XML value could not be parsed: {ex.Message}");
-        }
-    }
-
     private static CancelableXPathNavigator CreateXmlContextNavigator(XDocument document, CancellationToken cancellationToken)
     {
         var navigator = document.Root?.CreateNavigator()
@@ -3150,29 +3116,9 @@ internal sealed partial class TdsQueryEngineExecutor
         return new CancelableXPathNavigator(navigator, cancellationToken);
     }
 
-    private static Type GetClrType(SqlDataTypeSpecification dataTypeSpec)
+    private static SqlDataType GetDataType(SqlDataTypeSpecification dataTypeSpec)
     {
-        var typeName = dataTypeSpec.DataType.ObjectIdentifier.ObjectName.Value;
-        return typeName.ToUpperInvariant() switch
-        {
-            "BIT" => typeof(bool),
-            "TINYINT" => typeof(byte),
-            "SMALLINT" => typeof(short),
-            "INT" => typeof(int),
-            "BIGINT" => typeof(long),
-            "REAL" => typeof(float),
-            "FLOAT" => typeof(double),
-            "DECIMAL" or "NUMERIC" or "MONEY" or "SMALLMONEY" => typeof(decimal),
-            "CHAR" or "NCHAR" or "VARCHAR" or "NVARCHAR" or "TEXT" or "NTEXT" or "SYSNAME" => typeof(string),
-            "XML" => typeof(SqlXmlValue),
-            "UNIQUEIDENTIFIER" => typeof(Guid),
-            "DATE" => typeof(DateOnly),
-            "TIME" => typeof(TimeSpan),
-            "DATETIMEOFFSET" => typeof(DateTimeOffset),
-            "DATETIME" or "DATETIME2" or "SMALLDATETIME" => typeof(DateTime),
-            "BINARY" or "VARBINARY" or "IMAGE" or "ROWVERSION" or "TIMESTAMP" => typeof(byte[]),
-            _ => throw new TdsQueryEngineException($"SQL data type '{typeName}' is not supported."),
-        };
+        return SqlDataType.Create(dataTypeSpec.DataType.ObjectIdentifier.ObjectName.Value, dataTypeSpec.Argument1, dataTypeSpec.Argument2, dataTypeSpec.IsMaximum);
     }
 
     private static bool TryGetFunctionCallText(string? sql, out string functionName, out IReadOnlyList<string> argumentTexts)
@@ -3300,7 +3246,7 @@ internal sealed partial class TdsQueryEngineExecutor
             return datePart.ToUpperInvariant() switch
             {
                 "YEAR" or "YY" or "YYYY" => dateValue.AddYears(value),
-                "QUARTER" or "QQ" or "Q" => dateValue.AddMonths(value * 3),
+                "QUARTER" or "QQ" or "Q" => dateValue.AddMonths(checked(value * 3)),
                 "MONTH" or "MM" or "M" => dateValue.AddMonths(value),
                 "DAYOFYEAR" or "DY" or "Y" or "DAY" or "DD" or "D" => dateValue.AddDays(value),
                 "WEEK" or "WK" or "WW" => dateValue.AddDays(value * 7d),
@@ -3311,31 +3257,42 @@ internal sealed partial class TdsQueryEngineExecutor
                 _ => throw new TdsQueryEngineException($"DATEADD date part '{datePart}' is not supported."),
             };
         }
-        catch (ArgumentOutOfRangeException)
+        catch (Exception ex) when (ex is ArgumentOutOfRangeException or OverflowException)
         {
             // The result is outside the range of DateTime. 517 is what SQL Server reports.
             throw new TdsQueryEngineException("Adding a value to a 'datetime' column caused an overflow.", errorNumber: 517);
         }
     }
 
+    /// <summary>Counts the boundaries of a date part between two dates, e.g. one day from 23:59 to 00:01 the next day.</summary>
     private static int DateDiffCore(string datePart, DateTime startDate, DateTime endDate)
     {
-        return datePart.ToUpperInvariant() switch
+        var difference = datePart.ToUpperInvariant() switch
         {
             "YEAR" or "YY" or "YYYY" => endDate.Year - startDate.Year,
-            "QUARTER" or "QQ" or "Q" => ((endDate.Year - startDate.Year) * 12 + endDate.Month - startDate.Month) / 3,
+            "QUARTER" or "QQ" or "Q" => GetQuarter(endDate) - GetQuarter(startDate),
             "MONTH" or "MM" or "M" => (endDate.Year - startDate.Year) * 12 + endDate.Month - startDate.Month,
-            "DAYOFYEAR" or "DY" or "Y" or "DAY" or "DD" or "D" => (int)(endDate - startDate).TotalDays,
-            "WEEK" or "WK" or "WW" => (int)((endDate - startDate).TotalDays / 7d),
-            "HOUR" or "HH" => (int)(endDate - startDate).TotalHours,
-            "MINUTE" or "MI" or "N" => (int)(endDate - startDate).TotalMinutes,
-            "SECOND" or "SS" or "S" => (int)(endDate - startDate).TotalSeconds,
-            "MILLISECOND" or "MS" => (int)(endDate - startDate).TotalMilliseconds,
+            "DAYOFYEAR" or "DY" or "Y" or "DAY" or "DD" or "D" => CountBoundaries(TimeSpan.TicksPerDay),
+
+            // A week starts on Sunday, and the first day of DateTime is a Monday
+            "WEEK" or "WK" or "WW" => CountBoundaries(TimeSpan.TicksPerDay * 7, offset: TimeSpan.TicksPerDay),
+            "HOUR" or "HH" => CountBoundaries(TimeSpan.TicksPerHour),
+            "MINUTE" or "MI" or "N" => CountBoundaries(TimeSpan.TicksPerMinute),
+            "SECOND" or "SS" or "S" => CountBoundaries(TimeSpan.TicksPerSecond),
+            "MILLISECOND" or "MS" => CountBoundaries(TimeSpan.TicksPerMillisecond),
             _ => throw new TdsQueryEngineException($"DATEDIFF date part '{datePart}' is not supported."),
         };
+
+        return difference is >= int.MinValue and <= int.MaxValue
+            ? (int)difference
+            : throw new TdsQueryEngineException("The datediff function resulted in an overflow. The number of dateparts separating two date/time instances is too large. Try to use datediff with a less precise datepart.", errorNumber: 535);
+
+        static int GetQuarter(DateTime date) => (date.Year * 4) + ((date.Month - 1) / 3);
+
+        long CountBoundaries(long ticks, long offset = 0) => ((endDate.Ticks + offset) / ticks) - ((startDate.Ticks + offset) / ticks);
     }
 
-    private static Type ResolveSqlTypeFromText(string sqlTypeText)
+    private static SqlDataType ResolveSqlTypeFromText(string sqlTypeText)
     {
         var parseResult = ParseSql("SELECT CAST(NULL AS " + sqlTypeText + ")");
         if (parseResult.Errors.Any() || parseResult.ParseErrors.Any())
@@ -3353,7 +3310,7 @@ internal sealed partial class TdsQueryEngineExecutor
             throw new TdsQueryEngineException($"xml.value SQL type '{sqlTypeText}' is invalid.");
         }
 
-        return GetClrType(castExpression.DataTypeSpec);
+        return GetDataType(castExpression.DataTypeSpec);
     }
 
     private static string NormalizeObjectIdentifier(string identifier)
@@ -3397,20 +3354,28 @@ internal sealed partial class TdsQueryEngineExecutor
 
     private static Expression BuildLiteralExpression(SqlLiteralExpression literal, Type? targetType)
     {
-        var value = ConvertLiteral(literal, targetType);
-        var type = targetType ?? value?.GetType() ?? typeof(object);
-        if (value is null)
+        return BuildConstant(ConvertLiteral(literal, targetType: null), targetType);
+    }
+
+    /// <summary>Builds the constant of a literal or a parameter.</summary>
+    /// <param name="value">The value.</param>
+    /// <param name="targetType">
+    /// The type that the context expects. The constant has another type when this one cannot hold the value: NULL has a nullable
+    /// type, and a number that is not an integer, or is too large, keeps its own type.
+    /// </param>
+    private static Expression BuildConstant(object? value, Type? targetType)
+    {
+        if (value is null or DBNull)
         {
-            return Expression.Constant(null, type);
+            return Expression.Constant(null, MakeNullableType(targetType ?? typeof(object)));
         }
 
-        if (type.IsInstanceOfType(value))
+        if (targetType is null || SqlValueConverter.IsLossyIntegerConversion(value, GetNonNullableType(targetType)))
         {
-            return Expression.Constant(value, type);
+            return Expression.Constant(value, value.GetType());
         }
 
-        var constant = Expression.Constant(value, value.GetType());
-        return constant.Type == type ? constant : ConvertExpression(constant, type);
+        return Expression.Constant(ConvertValue(value, targetType), targetType);
     }
 
     private static int ReadNonNegativeInt(SqlScalarExpression expression, IReadOnlyDictionary<string, TdsQueryParameter> parameters, string clauseName)
@@ -3484,7 +3449,7 @@ internal sealed partial class TdsQueryEngineExecutor
 
         if (targetType == typeof(SqlXmlValue))
         {
-            if (!TryConvertToSqlXmlValue(value, schemaCollectionName: null, out var sqlXmlValue, out _) || sqlXmlValue is null)
+            if (!TryConvertToSqlXmlValue(value, schemaCollectionName: null, static xml => XmlMethodContext.ParseDocument(xml, CancellationToken.None), out var sqlXmlValue, out _) || sqlXmlValue is null)
             {
                 throw new TdsQueryEngineException($"Cannot convert value of type '{value.GetType().Name}' to 'XML'.");
             }
@@ -3521,22 +3486,7 @@ internal sealed partial class TdsQueryEngineExecutor
             return value is string text ? Enum.Parse(targetType, text, ignoreCase: true) : Enum.ToObject(targetType, value);
         }
 
-        if (targetType == typeof(Guid))
-        {
-            return value is Guid guid ? guid : Guid.Parse(Convert.ToString(value, CultureInfo.InvariantCulture)!);
-        }
-
-        if (targetType == typeof(DateOnly))
-        {
-            return value is DateOnly date ? date : DateOnly.Parse(Convert.ToString(value, CultureInfo.InvariantCulture)!, CultureInfo.InvariantCulture);
-        }
-
-        if (targetType == typeof(TimeOnly))
-        {
-            return value is TimeOnly time ? time : TimeOnly.Parse(Convert.ToString(value, CultureInfo.InvariantCulture)!, CultureInfo.InvariantCulture);
-        }
-
-        return Convert.ChangeType(value, targetType, CultureInfo.InvariantCulture);
+        return SqlValueConverter.ChangeType(value, targetType);
     }
 
     private static string GetCommandText(TdsQueryContext context)
@@ -3706,7 +3656,16 @@ internal sealed partial class TdsQueryEngineExecutor
     /// <summary>A translated statement: a query that returns a result set, or a statement that modifies rows and returns their count.</summary>
     private sealed record TranslatedStatement(IQueryable? Query, Func<CancellationToken, ValueTask<long>>? ExecuteAsync);
 
-    private sealed record GroupedQuerySource(IQueryable Query, Type GroupType, Type SourceRowType, IReadOnlyDictionary<string, AliasBinding> Keys, IReadOnlyDictionary<string, AliasBinding> Aliases);
+    private sealed record GroupedQuerySource(IQueryable Query, Type GroupType, Type SourceRowType, IReadOnlyList<GroupKey> Keys, IReadOnlyDictionary<string, AliasBinding> Aliases);
+
+    /// <summary>A column of a GROUP BY clause, and the alias of its table.</summary>
+    private sealed record GroupKey(string TableAlias, string ColumnName, AliasBinding Binding)
+    {
+        public bool IsColumn(string tableAlias, string columnName)
+        {
+            return string.Equals(TableAlias, tableAlias, StringComparison.OrdinalIgnoreCase) && string.Equals(ColumnName, columnName, StringComparison.OrdinalIgnoreCase);
+        }
+    }
 
     private sealed record AliasBinding(Type Type, Func<Expression, Expression> Access, bool IsOuter = false, bool IsNullable = false);
 }

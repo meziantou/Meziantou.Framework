@@ -515,6 +515,22 @@ public sealed class PdfPrintTests : IDisposable
         AssertColorsOfTheRasterizer(context, tolerance: 3);
     }
 
+    [Theory]
+    [InlineData("linear-gradient(90deg, red 60px, blue 60px)")]
+    [InlineData("repeating-linear-gradient(90deg, red 0 20px, blue 20px 40px)")]
+    public void PrintToPdf_TheHardStopsOfAGradientHaveDifferentBounds(string gradient)
+    {
+        var context = _pages.Load(PageStyle + "<div style='height: 150px; background: " + gradient + "'></div>");
+
+        var content = System.Text.Encoding.Latin1.GetString(context.PrintToPdf().ToByteArray(new PdfSaveOptions { CompressStreams = false, UseObjectStreams = false }));
+
+        var start = content.IndexOf("/Bounds", StringComparison.Ordinal);
+        var bounds = content[start..].Split('[', ']')[1].Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(value => double.Parse(value, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+        Assert.True(bounds.Length >= 2);
+        Assert.Equal(bounds.Distinct().Order(), bounds);
+        AssertColorsOfTheRasterizer(context, tolerance: 3);
+    }
+
     [Fact]
     public void PrintToPdf_GradientsOfSvgAreNotInterpolatedPremultiplied()
     {

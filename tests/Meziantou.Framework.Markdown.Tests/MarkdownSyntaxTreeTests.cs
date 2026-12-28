@@ -2641,6 +2641,22 @@ public sealed class MarkdownSyntaxTreeTests
         }
     }
 
+    // The rest of the paragraph was read again after each table, for the attributes: 140 KB took several seconds and allocated 0.5 GB
+    // to 4.5 GB
+    [Theory]
+    [InlineData("|a|b|\n|-|-|\nx{.a}\n", "class=\"a\"")]
+    [InlineData("|a|b|\n|-|-|{.a}\nx\n", "<p>x</p>")]
+    public void ManyPipeTablesWithAttributesInAParagraphAreLinear(string table, string expected)
+    {
+        var options = new MarkdownParseOptions { Extensions = MarkdownExtensions.PipeTables | MarkdownExtensions.GenericAttributes };
+        AssertLinearMemory(1_000, count =>
+        {
+            var html = MarkdownHtmlRenderer.ToHtml(MarkdownSyntaxTree.ParseText(Repeat(table, count), options));
+            Assert.HasCount(count + 1, html.Split("<table"));
+            Assert.HasCount(count + 1, html.Split(expected));
+        });
+    }
+
     // Four times the input takes about four times the time when linear, and sixteen times when quadratic
     [Theory]
     [InlineData("", "_a ", "b* b_ ", "", MarkdownExtensions.None)]

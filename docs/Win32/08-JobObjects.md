@@ -217,6 +217,7 @@ if (JobObject.TryOpen(JobObjectAccessRights.Query | JobObjectAccessRights.Assign
 ```
 <!-- endref -->
 
+- The name cannot contain a null character: the constructor and the methods that open a job object throw an `ArgumentException`.
 - When a job object with the name already exists, the constructor attaches to it instead of creating a new one: [CreatedNew](cref:Meziantou.Framework.Win32.JobObject.CreatedNew) is then `false`, and the instance shares the limits, the processes and the lifetime of the existing job. Use a unique name, or check [CreatedNew](cref:Meziantou.Framework.Win32.JobObject.CreatedNew), when the application needs a job of its own.
 - [JobObjectAccessRights](cref:Meziantou.Framework.Win32.JobObjectAccessRights) sets what the opened instance can do: [Query](cref:Meziantou.Framework.Win32.JobObjectAccessRights.Query), [AssignProcess](cref:Meziantou.Framework.Win32.JobObjectAccessRights.AssignProcess), [Terminate](cref:Meziantou.Framework.Win32.JobObjectAccessRights.Terminate), [SetAttributes](cref:Meziantou.Framework.Win32.JobObjectAccessRights.SetAttributes) and so on. A call that needs a right the handle does not have throws a `Win32Exception`.
 - [IsAssignedToProcess](cref:Meziantou.Framework.Win32.JobObject.IsAssignedToProcess) tells whether a process belongs to the job.

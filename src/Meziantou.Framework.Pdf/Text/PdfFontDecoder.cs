@@ -141,8 +141,15 @@ internal abstract class PdfFontDecoder
     /// <summary>Gets the horizontal displacement of a code, in text space units (glyph width / 1000 for most fonts).</summary>
     public abstract double GetWidth(uint code);
 
-    /// <summary>Gets a value indicating whether the document, or the metrics of a standard font, give the width of a code.</summary>
+    /// <summary>Gets a value indicating whether the document, or the metrics of a standard font, give the width of a code. The undefined codes of a standard font have a width, the one of its space, but it is not one of these.</summary>
     public virtual bool HasWidth(uint code) => true;
+
+    /// <summary>
+    /// Gets a value indicating whether every reader gives a code the width that <see cref="GetWidth"/> returns. It is
+    /// <see langword="false"/> for a font that is not a standard one and gives no width: the width is an estimate, and a reader
+    /// shows the glyphs with the widths of the font it has, so the position of what follows is not known.
+    /// </summary>
+    public virtual bool IsWidthKnown(uint code) => true;
 
     /// <summary>
     /// Gets the metrics of a code in vertical writing (9.7.4.3), in text space units: the vertical displacement (negative

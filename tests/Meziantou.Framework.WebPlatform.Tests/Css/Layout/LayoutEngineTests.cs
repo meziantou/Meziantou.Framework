@@ -2,6 +2,7 @@ using Meziantou.Framework.WebPlatform.Css.Layout;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Html;
 using Meziantou.Framework.WebPlatform.Infra;
+using Meziantou.Framework.WebPlatform.Scripting;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Meziantou.Framework.WebPlatform.Tests.Css.Layout;
@@ -927,5 +928,29 @@ public sealed class LayoutEngineTests : IDisposable
 
         // The viewport of the nested document is the content box of the iframe laid out in the parent document
         Assert.Equal(1, document.LayoutEngineOrNull!.LayoutCount);
+    }
+
+    [Theory]
+    [InlineData("div { height: 3px }", "<div></div>", 300)]
+    [InlineData("body { display: grid; grid-template-columns: repeat(3000, 1px) } div { grid-column: span 2990; height: 3px }", "<div></div>", 20)]
+    [InlineData("div { position: absolute; position-anchor: --a; top: anchor(bottom, 3px) } div:first-child { position: static; anchor-name: --a }", "<div></div>", 300)]
+    public void Layout_OfBoxesWithoutText_IsInterrupted(string style, string content, int count)
+    {
+        var html = $"<style>{style}</style><body>" + string.Concat(Enumerable.Repeat(content, count));
+        var document = Parse(html);
+        var engine = document.GetLayoutEngine();
+        foreach (var element in document.QuerySelectorAll("*"))
+        {
+            _ = document.GetStyleEngine().GetStyle((Element)element);
+        }
+
+        using (var source = new CancellationTokenSource())
+        using (RunningScript.EnterHostOperation(source.Token))
+        {
+            source.Cancel();
+            Assert.Throws<OperationCanceledException>(engine.EnsureLayout);
+        }
+
+        Assert.Equal(Parse(html).GetLayoutEngine().Dump(), engine.Dump());
     }
 }

@@ -150,6 +150,11 @@ internal sealed partial class ContentRenderer
     {
         if (_optionalContent.IsVisible)
         {
+            if (mode is 1 or 2 or 5 or 6)
+            {
+                _cache.Charge(GlyphStrokeOperations);
+            }
+
             // The outline to stroke, in user space
             var userPath = mode is 1 or 2 or 5 or 6 && TryGetDeviceTransform(rendering, out var toUserTransform) ? TransformPath(glyph, toUserTransform) : null;
             if (mode is not (0 or 2 or 4 or 6))

@@ -104,6 +104,39 @@ public sealed class DrawingStrokeTests
         }
     }
 
+    [Theory]
+    [InlineData(new double[] { 3 }, 9e30)]
+    [InlineData(new double[] { 3, 3 }, 9e30)]
+    [InlineData(new double[] { 3 }, 7e34)]
+    [InlineData(new double[] { 0.7 }, 3e25)]
+    [InlineData(new double[] { 10 }, 3e35)]
+    [InlineData(new double[] { 4, 2 }, double.MaxValue)]
+    [InlineData(new double[] { 4, 2 }, double.MinValue)]
+    [InlineData(new double[] { 0.25, 0.25 }, double.MaxValue)]
+    [InlineData(new double[] { 0.25, 0.25 }, double.MinValue)]
+    public void AVeryLargeDashOffsetIsTheRemainderOfItsDivisionByThePattern(double[] pattern, double offset)
+    {
+        // The time limit only stops a drawing that never ends
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        timeout.CancelAfter(TimeSpan.FromMinutes(1));
+        var length = pattern.Sum() * (pattern.Length % 2 == 0 ? 1 : 2);
+        var remainder = ((offset % length) + length) % length;
+        var path = new VectorPathBuilder().MoveTo(1, 2).LineTo(22, 5).LineTo(3, 21).Build();
+        Assert.Equal(Render(remainder), Render(offset));
+
+        var expected = path.Widen(new Pen(White, 2) { DashPattern = pattern, DashOffset = remainder }).Bounds;
+        var actual = path.Widen(new Pen(White, 2) { DashPattern = pattern, DashOffset = offset }).Bounds;
+        Assert.Equal(expected.Left, actual.Left, 1e-9);
+        Assert.Equal(expected.Right, actual.Right, 1e-9);
+
+        int[] Render(double dashOffset)
+        {
+            using var image = NewBlack(24, 24);
+            image.Frames[0].Draw(canvas => canvas.Stroke(new Pen(White, 2) { DashPattern = pattern, DashOffset = dashOffset }, path), timeout.Token);
+            return DrawingTestSupport.ReadSamples(image.Frames[0]);
+        }
+    }
+
     [Fact]
     public void DashesWithoutLengthAreTheCapsOfTheirPoint()
     {

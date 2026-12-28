@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Security.Cryptography.Xml;
@@ -18,22 +19,21 @@ internal static class TrustedListSignature
     public const string SignedPropertiesType = "http://uri.etsi.org/01903#SignedProperties";
     public const string TrimmingMessage = "The XML signatures of the trusted lists are checked with SignedXml, which creates the algorithms of the signatures from their names";
 
+    /// <summary>The most levels of nested elements of a list: the lists have about 20.</summary>
+    private const int MaxDepth = 256;
+
+    /// <summary>The most attributes and namespace declarations of an element and of the elements around it: the lists have about 20.</summary>
+    private const int MaxAttributesInScope = 1000;
+
     /// <summary>Loads a trusted list as a DOM document, without document type definitions nor external resources.</summary>
-    /// <exception cref="InvalidDataException">The document is not well-formed XML.</exception>
+    /// <exception cref="InvalidDataException">The document is not well-formed XML, or its elements are nested too deeply or have too many attributes.</exception>
     public static XmlDocument Load(byte[] data, long maxCharacters = TrustedListReader.MaxListSize)
     {
         var document = new XmlDocument { PreserveWhitespace = true, XmlResolver = null };
-        var settings = new XmlReaderSettings
-        {
-            DtdProcessing = DtdProcessing.Prohibit,
-            XmlResolver = null,
-            MaxCharactersFromEntities = 0,
-            MaxCharactersInDocument = maxCharacters,
-        };
         try
         {
-            using var stream = new MemoryStream(data, writable: false);
-            using var reader = XmlReader.Create(stream, settings);
+            CheckShape(data, maxCharacters);
+            using var reader = CreateReader(data, maxCharacters);
             document.Load(reader);
         }
         catch (Exception ex) when (ex is XmlException or ArgumentException)
@@ -42,6 +42,42 @@ internal static class TrustedListSignature
         }
 
         return document;
+    }
+
+    /// <summary>Creates a reader of a trusted list, without document type definitions nor external resources.</summary>
+    public static XmlReader CreateReader(byte[] data, long maxCharacters = TrustedListReader.MaxListSize) => XmlReader.Create(new MemoryStream(data, writable: false), new XmlReaderSettings
+    {
+        DtdProcessing = DtdProcessing.Prohibit,
+        XmlResolver = null,
+        MaxCharactersFromEntities = 0,
+        MaxCharactersInDocument = maxCharacters,
+        CloseInput = true,
+    });
+
+    /// <summary>
+    /// Checks the elements of a list before its document is created: the time to create it and to check its signature is
+    /// proportional to its size only when each element has few elements around it and few namespaces.
+    /// </summary>
+    /// <exception cref="XmlException">The document is not well-formed, or its elements are nested too deeply or have too many attributes.</exception>
+    public static void CheckShape(byte[] data, long maxCharacters = TrustedListReader.MaxListSize)
+    {
+        using var reader = CreateReader(data, maxCharacters);
+
+        // The attributes of the elements around the current one, and of itself, at the index of its depth
+        var attributes = new int[MaxDepth];
+        while (reader.Read())
+        {
+            if (reader.NodeType is not XmlNodeType.Element)
+                continue;
+
+            var depth = reader.Depth;
+            if (depth >= MaxDepth)
+                throw new XmlException(string.Create(CultureInfo.InvariantCulture, $"The elements are nested more than {MaxDepth} levels deep"));
+
+            attributes[depth] = (depth > 0 ? attributes[depth - 1] : 0) + reader.AttributeCount;
+            if (attributes[depth] > MaxAttributesInScope)
+                throw new XmlException(string.Create(CultureInfo.InvariantCulture, $"An element and the elements around it have more than {MaxAttributesInScope} attributes"));
+        }
     }
 
     /// <summary>Checks the signature of a trusted list, and returns the certificate that made it.</summary>

@@ -81,7 +81,7 @@ public static partial class YamlSerializer
 
     /// <summary>Serializes a value to a writer.</summary>
     /// <typeparam name="T">The CLR type to serialize.</typeparam>
-    /// <param name="writer">The destination writer.</param>
+    /// <param name="writer">The destination writer. The lines are ended with its <see cref="TextWriter.NewLine"/>.</param>
     /// <param name="value">The value to serialize.</param>
     /// <param name="options">The serializer options. If <see langword="null"/>, <see cref="YamlSerializerOptions.Default"/> is used.</param>
     /// <exception cref="ArgumentNullException"><paramref name="writer"/> is <see langword="null"/>.</exception>
@@ -96,7 +96,7 @@ public static partial class YamlSerializer
 
     /// <summary>Serializes a value to a writer using generated metadata from a serializer context.</summary>
     /// <typeparam name="T">The CLR type to serialize.</typeparam>
-    /// <param name="writer">The destination writer.</param>
+    /// <param name="writer">The destination writer. The lines are ended with its <see cref="TextWriter.NewLine"/>.</param>
     /// <param name="value">The value to serialize.</param>
     /// <param name="context">The source-generated serializer context.</param>
     /// <exception cref="ArgumentNullException"><paramref name="writer"/> or <paramref name="context"/> is <see langword="null"/>.</exception>
@@ -157,7 +157,7 @@ public static partial class YamlSerializer
     }
 
     /// <summary>Serializes a value to a writer using an explicit input type.</summary>
-    /// <param name="writer">The destination writer.</param>
+    /// <param name="writer">The destination writer. The lines are ended with its <see cref="TextWriter.NewLine"/>.</param>
     /// <param name="value">The value to serialize.</param>
     /// <param name="inputType">The declared input type.</param>
     /// <param name="options">The serializer options. If <see langword="null"/>, <see cref="YamlSerializerOptions.Default"/> is used.</param>
@@ -173,7 +173,7 @@ public static partial class YamlSerializer
     }
 
     /// <summary>Serializes a value to a writer using generated metadata from a serializer context.</summary>
-    /// <param name="writer">The destination writer.</param>
+    /// <param name="writer">The destination writer. The lines are ended with its <see cref="TextWriter.NewLine"/>.</param>
     /// <param name="value">The value to serialize.</param>
     /// <param name="inputType">The declared input type.</param>
     /// <param name="context">The source-generated serializer context.</param>
@@ -915,7 +915,7 @@ public static partial class YamlSerializer
     /// Serializes a value to a writer using explicit type metadata.
     /// </summary>
     /// <typeparam name="T">The represented CLR type.</typeparam>
-    /// <param name="writer">The destination writer.</param>
+    /// <param name="writer">The destination writer. The lines are ended with its <see cref="TextWriter.NewLine"/>.</param>
     /// <param name="value">The value to serialize.</param>
     /// <param name="typeInfo">The metadata used for serialization.</param>
     /// <exception cref="ArgumentNullException"><paramref name="writer"/> or <paramref name="typeInfo"/> is <see langword="null"/>.</exception>
@@ -929,7 +929,7 @@ public static partial class YamlSerializer
     /// <summary>
     /// Serializes a value to a writer using explicit type metadata.
     /// </summary>
-    /// <param name="writer">The destination writer.</param>
+    /// <param name="writer">The destination writer. The lines are ended with its <see cref="TextWriter.NewLine"/>.</param>
     /// <param name="value">The value to serialize.</param>
     /// <param name="typeInfo">The metadata used for serialization.</param>
     /// <exception cref="ArgumentNullException"><paramref name="writer"/> or <paramref name="typeInfo"/> is <see langword="null"/>.</exception>
@@ -1402,7 +1402,7 @@ public static partial class YamlSerializer
         ArgumentNullException.ThrowIfNull(typeInfo);
         var stringBuilder = AcquireStringBuilder(minimumCapacity: 1024);
         var writer = typeInfo.Options.ReferenceHandling == YamlReferenceHandling.PreserveMinimal
-            ? CreateWriter(typeInfo, value, new StringWriter(stringBuilder, System.Globalization.CultureInfo.InvariantCulture))
+            ? CreateWriter(typeInfo, value, new StringWriter(stringBuilder, System.Globalization.CultureInfo.InvariantCulture) { NewLine = "\n" })
             : new YamlWriter(stringBuilder, typeInfo.Options);
         WriteBuffered(typeInfo, writer, value);
         if (!writer.EndsWithNewLine)
@@ -1418,7 +1418,7 @@ public static partial class YamlSerializer
         ArgumentNullException.ThrowIfNull(typeInfo);
         var stringBuilder = AcquireStringBuilder(minimumCapacity: 1024);
         var writer = typeInfo.Options.ReferenceHandling == YamlReferenceHandling.PreserveMinimal
-            ? CreateWriter(typeInfo, value, new StringWriter(stringBuilder, System.Globalization.CultureInfo.InvariantCulture))
+            ? CreateWriter(typeInfo, value, new StringWriter(stringBuilder, System.Globalization.CultureInfo.InvariantCulture) { NewLine = "\n" })
             : new YamlWriter(stringBuilder, typeInfo.Options);
         WriteBuffered(typeInfo, writer, value);
         if (!writer.EndsWithNewLine)

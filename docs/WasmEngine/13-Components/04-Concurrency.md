@@ -61,6 +61,8 @@ The elements of a stream or of a future cannot contain a `borrow`, which is only
 
 Use the readers and the writers in the functions of the host, or in the operations of `RunInBackground`: their continuations run on the thread of the store. Dispose the readers and the stream writers to drop their ends. [ReaderDroppedToken](cref:Meziantou.Framework.WasmEngine.Components.ComponentStreamWriter.ReaderDroppedToken) is cancelled when the component drops the readable end of a stream: an operation that produces the values (such as the reception of a socket) stops then.
 
+A reader or a writer does one operation at a time: wait for the end of a `ReadAsync` or of a `WriteAsync` before the next one. Otherwise, the second operation throws an `InvalidOperationException`, and the first one continues.
+
 Outside of a call, [WasmComponentInstance.Run](cref:Meziantou.Framework.WasmEngine.Components.WasmComponentInstance.Run) runs an asynchronous operation of the host on the current thread, as the thread of the store: the store runs the components while the operation waits for them, such as the tasks that write the body of a response after a call returned. The operation can call the functions of the components and use their streams.
 
 The bytes of a `stream<u8>` are copied from memory to memory: use [ReadAsync](cref:Meziantou.Framework.WasmEngine.Components.ComponentStreamReader.ReadAsync) with a `Memory<byte>` and [WriteAsync](cref:Meziantou.Framework.WasmEngine.Components.ComponentStreamWriter.WriteAsync) with a `ReadOnlyMemory<byte>`, and use the same buffer for all the copies. The overloads that take or return [ComponentValue](cref:Meziantou.Framework.WasmEngine.Components.ComponentValue) objects create an object of 24 bytes for each byte.

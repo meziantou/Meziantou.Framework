@@ -41,7 +41,7 @@ internal class RenderFont
     public virtual Type3Glyphs? Type3 => null;
 
     /// <summary>Gets the horizontal displacement of a code, in text space: the width of the document, else the one of the font that replaces it.</summary>
-    public double GetWidth(uint code) => _getMissingWidth is not null && !Decoder.HasWidth(code) ? _getMissingWidth(code) : Decoder.GetWidth(code);
+    public double GetWidth(uint code) => _getMissingWidth is not null && !Decoder.IsWidthKnown(code) ? _getMissingWidth(code) : Decoder.GetWidth(code);
 
     /// <summary>Gets the outline of the glyph of a code, in text space; <see langword="null"/> for a glyph without outline.</summary>
     public VectorPath? GetGlyphPath(uint code)

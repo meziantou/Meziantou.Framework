@@ -69,7 +69,7 @@ Keep these rules in mind when you write the handler:
 
 ## When the first instance does not answer
 
-[NotifyFirstInstance](cref:Meziantou.Framework.SingleInstance.NotifyFirstInstance) returns `true` when the message was sent. It returns `false`, and never throws, when it cannot reach the first instance: no instance is listening, the first instance does not accept the connection or does not read the message in time, or it stops listening while the message is being sent.
+[NotifyFirstInstance](cref:Meziantou.Framework.SingleInstance.NotifyFirstInstance) returns `true` when the message was sent. It returns `false`, and never throws, when it cannot reach the first instance: no instance is listening, the first instance does not accept the connection or does not read the message in time, or it stops listening while the message is being sent. It also returns `false`, without sending anything, when there are more than 65,536 arguments.
 
 <!-- ref:../../tests/Meziantou.Framework.SingleInstance.Tests/SingleInstanceTests.cs;region=SingleInstance_NotifyFailure;format=md-fenced-code-block;dedent=true -->
 ```csharp

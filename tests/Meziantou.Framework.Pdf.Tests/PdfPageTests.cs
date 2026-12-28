@@ -429,6 +429,27 @@ public sealed class PdfPageTests
     }
 
     [Fact]
+    public void RemovingAPageKeepsThePageTreeThatIsAlsoTheNameTreeOfTheDestinations()
+    {
+        var document = PdfDocument.Open(new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R /Names << /Dests 2 0 R >> >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 /MediaBox [0 0 100 100] /Names [(A) [3 0 R /Fit] (B) [4 0 R /Fit]] >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R >>")
+            .Add(4, "<< /Type /Page /Parent 2 0 R >>")
+            .Add(5, "<< /Type /Page /Parent 2 0 R >>")
+            .ToArray());
+
+        document.Pages.RemoveAt(0);
+
+        var read = PdfDocument.Open(document.ToByteArray());
+        Assert.False(read.IsRepaired);
+        Assert.Equal(2, read.Pages.Count);
+        var names = read.Catalog.Get<PdfDictionary>(PdfNames.Names)!.Get<PdfDictionary>(PdfNames.Dests)!.Get<PdfArray>(PdfNames.Names)!;
+        Assert.Equal("B", Assert.IsType<PdfString>(names[0]).ToText());
+        Assert.Same(read.Pages[0].Dictionary, Assert.IsType<PdfArray>(names.GetResolved(1)).GetResolved(0));
+    }
+
+    [Fact]
     public void RemovingAPageRemovesItsBeadsFromTheArticleThreads()
     {
         var document = PdfDocument.Open(new HandWrittenPdf()
@@ -1271,6 +1292,9 @@ public sealed class PdfPageTests
         Assert.Equal(new string('z', 100_000), new PdfPageLabel(PdfPageLabelStyle.LowercaseLetters, startNumber: 2_600_000).GetLabel(0));
         Assert.Throws<PdfResourceLimitException>(() => new PdfPageLabel(PdfPageLabelStyle.UppercaseLetters, startNumber: 2_600_000).GetLabel(1));
         Assert.Throws<PdfResourceLimitException>(() => new PdfPageLabel(PdfPageLabelStyle.LowercaseLetters, startNumber: int.MaxValue).GetLabel(int.MaxValue));
+        Assert.Equal(new string('m', 99_000) + "xlix", new PdfPageLabel(PdfPageLabelStyle.LowercaseRoman, startNumber: 99_000_049).GetLabel(0));
+        Assert.Throws<PdfResourceLimitException>(() => new PdfPageLabel(PdfPageLabelStyle.LowercaseRoman, startNumber: 100_000_000).GetLabel(0));
+        Assert.Throws<PdfResourceLimitException>(() => new PdfPageLabel(PdfPageLabelStyle.UppercaseRoman, startNumber: int.MaxValue).GetLabel(int.MaxValue));
     }
 
     [Fact]
@@ -2190,10 +2214,28 @@ public sealed class PdfPageTests
     }
 
     [Theory]
+    [InlineData("50 0 0 5e19 0 0", 1)]
+    [InlineData("5e19 0 0 200 0 0", 1)]
+    [InlineData("50 0 1 5e19 0 0", 1)]
+    [InlineData("5e19 5e18 -5e18 5e19 0 0", 1)]
+    [InlineData("50 0 0 5e19 100 0", 0)] // Next to the area
+    public void Redact_AnImageMuchLargerThanThePageLosesItsPixels(string matrix, int expected)
+    {
+        // The area is a part of the last row or of the first column that the coordinates of the pixels cannot describe
+        var values = string.Join(' ', matrix.Split(' ').Select(value => double.Parse(value, CultureInfo.InvariantCulture).ToString("F0", CultureInfo.InvariantCulture)));
+        var document = CreateRedactionDocument("q " + values + " cm BI /W 2 /H 2 /CS /G /BPC 8 /F /AHx ID 00000000> EI Q");
+
+        var result = document.Pages[0].Redact([new PdfRectangle(20, 20, 60, 120)], new PdfRedactionOptions { FillColor = null });
+
+        Assert.Equal(expected, result.RedactedImageCount);
+    }
+
+    [Theory]
     [InlineData("q BT 7 Tr /F1 24 Tf 20 100 Td (SECRET) Tj ET 1 0 0 rg 0 0 200 200 re f Q")]
     [InlineData("q BT 7 Tr /F1 24 Tf 20 100 Td (SEC) Tj [(RE) 10 (T)] TJ ( ) Tj ET 1 0 0 rg 0 0 200 200 re f Q")]
     [InlineData("q BT 4 Tr 1 1 1 rg /F1 24 Tf 20 100 Td (SECRET) Tj 3 Tr (kept) Tj ET 1 0 0 rg 0 0 200 200 re f Q")]
     [InlineData("q BT 7 Tr /None 24 Tf 20 100 Td (SECRET) Tj ET 1 0 0 rg 0 0 200 200 re f Q")]
+    [InlineData("q BT 7 Tr /F1 24 Tf 20 100 Td ( ) Tj ET 1 0 0 rg 0 0 200 200 re f Q")] // A blank glyph clips everything
     public void Redact_ATextThatClipsShowsNothingMore(string content)
     {
         var document = CreateRedactionDocument(content);
@@ -2228,6 +2270,104 @@ public sealed class PdfPageTests
         document.Pages[0].Redact([new PdfRectangle(20, 20, 60, 120)], new PdfRedactionOptions { FillColor = null });
 
         Assert.InRange(CountRedPixels(PdfDocument.Open(document.ToByteArray()).Pages[0]), 0, before);
+    }
+
+    [Theory]
+    [InlineData("0 0 5 5 re 1 0 0 1 60 60 cm f")]
+    [InlineData("20 0 m 20 200 l q Q 80 w S")]
+    [InlineData("20 0 m 20 200 l BT ET 80 w S")]
+    [InlineData("0 150 10 10 re W BT ET 0 60 200 30 re f /Sh1 sh")]
+    [InlineData("0 150 10 10 re BT ET 0 60 200 30 re W n /Sh1 sh")]
+    [InlineData("q 0 150 10 10 re W q Q /Sh1 sh n /Sh1 sh Q")]
+    [InlineData("0 0 5 5 re W 1 0 0 1 60 60 cm n /Sh1 sh")]
+    [InlineData("0 0 200 200 re W n 0 150 10 10 re W q Q 0 60 200 30 re f /Sh1 sh")]
+    public void Redact_APathThatNoOperatorPaintsDoesNotShowMore(string content)
+    {
+        // Some readers add the path to the next one: the clips of the redaction must not end it
+        const string Resources = "/Shading << /Sh1 << /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 200 0] /Function << /FunctionType 2 /Domain [0 1] /C0 [0] /C1 [0.5] /N 1 >> /Extend [true true] >> >>";
+        var options = new PdfRenderOptions { Dpi = 72, UseSystemFonts = false };
+        using var original = CreateRedactionDocument(content, Resources).Pages[0].Render(options);
+        var document = CreateRedactionDocument(content, Resources);
+
+        document.Pages[0].Redact([new PdfRectangle(50, 50, 100, 100)], new PdfRedactionOptions { FillColor = null });
+
+        using var image = PdfDocument.Open(document.ToByteArray()).Pages[0].Render(options);
+        for (var y = 0; y < 200; y++)
+        {
+            for (var x = 0; x < 200; x++)
+            {
+                if ((x is > 50 and < 99 && y is > 50 and < 99) || Pixel(original, x, y).R == 255)
+                {
+                    AssertColor(Pixel(image, x, y), 255, 255, 255);
+                }
+            }
+        }
+    }
+
+    // F2 is a font that is not a standard one, without widths: a reader shows its glyphs with the widths of the font it has
+    private static PdfDocument CreateRedactionDocumentWithoutWidths(string content)
+    {
+        var document = CreateRedactionDocument(content);
+        document.Pages[0].Resources!.Get<PdfDictionary>(PdfNames.Font)![PdfName.Create("F2")] = new PdfDictionary
+        {
+            [PdfNames.Type] = PdfNames.Font,
+            [PdfNames.Subtype] = PdfNames.TrueType,
+            [PdfNames.BaseFont] = PdfName.Create("Custom"),
+            [PdfNames.Encoding] = PdfName.Create("WinAnsiEncoding"),
+        };
+        return document;
+    }
+
+    [Theory]
+    [InlineData("BT /F2 20 Tf 10 100 Td (Public SECRET) Tj ET", 75, 90, 190, 125, "")]
+    [InlineData("BT /F2 20 Tf 10 100 Td (Public SECRET) Tj ET", 0, 90, 9, 125, "Public SECRET")] // Before the text
+    [InlineData("BT /F2 20 Tf 10 100 Td (Public SECRET) Tj ET", 75, 50, 190, 90, "Public SECRET")] // Another line
+    [InlineData("BT /F2 20 Tf 10 100 Td (Public) Tj 0 -40 Td (Line) Tj ET", 75, 90, 190, 125, "Line")] // The next line has a position
+    [InlineData("BT /F2 20 Tf 10 100 Td (Public) Tj 1 0 0 1 10 60 Tm (Line) Tj ET", 75, 90, 190, 125, "Line")]
+    [InlineData("BT /F2 20 Tf 10 100 Td (A) Tj ET BT /F1 20 Tf 10 60 Td (Line) Tj ET", 75, 90, 190, 125, "Line")]
+    [InlineData("BT /F2 20 Tf 10 100 Td (A) Tj /F1 20 Tf (SECRET) Tj ET", 150, 90, 190, 125, "")] // What follows has no known position either
+    [InlineData("BT /F1 20 Tf 10 100 Td (B) Tj /F2 20 Tf (SECRET) Tj ET", 150, 90, 190, 125, "B")] // What precedes has one
+    [InlineData("BT /F2 20 Tf 100 100 Td [(A) -5000 (B)] TJ ET", 101, 90, 105, 125, "")] // Without the first glyph, B would move
+    [InlineData("BT /F2 20 Tf -100 Tz 190 100 Td (SECRET) Tj ET", 10, 90, 50, 125, "")] // Toward the left
+    [InlineData("BT /F2 20 Tf -100 Tz 100 100 Td (SECRET) Tj ET", 120, 90, 190, 125, "SECRET")]
+    [InlineData("BT /F2 20 Tf 0 1 -1 0 100 10 Tm (SECRET) Tj ET", 80, 150, 105, 190, "")] // Upward
+    [InlineData("BT /F2 20 Tf 0 1 -1 0 100 10 Tm (SECRET) Tj ET", 120, 150, 190, 190, "SECRET")]
+    [InlineData("BT /F2 10 Tf 0.7 0.7 -0.7 0.7 10 10 Tm (SECRET) Tj ET", 150, 150, 160, 160, "")] // On the diagonal
+    [InlineData("BT /F2 10 Tf 0.7 0.7 -0.7 0.7 10 10 Tm (SECRET) Tj ET", 150, 50, 190, 90, "SECRET")] // Next to it
+    public void Redact_ATextWithoutWidthsIsRemovedWhereItCanBe(string content, double left, double bottom, double right, double top, string expected)
+    {
+        var document = CreateRedactionDocumentWithoutWidths(content);
+
+        document.Pages[0].Redact([new PdfRectangle(left, bottom, right, top)], new PdfRedactionOptions { FillColor = null });
+
+        Assert.Equal(expected, PdfDocument.Open(document.ToByteArray()).Pages[0].ExtractText().Trim());
+    }
+
+    [Fact]
+    public void RedactText_ATextWithoutWidthsIsRemovedWithItsLine()
+    {
+        var document = CreateRedactionDocumentWithoutWidths("BT /F2 20 Tf 10 100 Td (Public SECRET) Tj 0 -40 Td (Line) Tj ET");
+
+        var result = document.RedactText("SECRET", redactionOptions: new PdfRedactionOptions { FillColor = null });
+
+        Assert.Equal(1, result.MatchCount);
+        Assert.Equal("Line", PdfDocument.Open(document.ToByteArray()).Pages[0].ExtractText().Trim());
+    }
+
+    [Theory]
+    [InlineData("Custom", 0, 16.67)] // The widths of Helvetica, Times and Courier
+    [InlineData("Custom-Bold", 0, 17.22)]
+    [InlineData("Custom", 2, 17.22)]
+    [InlineData("CustomMono", 0, 16)]
+    [InlineData("Custom", 1, 16)]
+    public void AFontWithoutWidthsHasThoseOfASimilarStandardFont(string name, int flags, double expected)
+    {
+        var document = CreateRedactionDocumentWithoutWidths("BT /F2 10 Tf 10 100 Td (AB) Tj ET");
+        var font = document.Pages[0].Resources!.Get<PdfDictionary>(PdfNames.Font)!.Get<PdfDictionary>(PdfName.Create("F2"))!;
+        font[PdfNames.BaseFont] = PdfName.Create(name);
+        font[PdfNames.FontDescriptor] = new PdfDictionary { [PdfNames.Flags] = PdfInteger.Get(flags) };
+
+        Assert.Equal(expected, FindGlyph(document.Pages[0], "B").Origin.X, tolerance: 0.01);
     }
 
     [Fact]
@@ -3038,6 +3178,24 @@ public sealed class PdfPageTests
         }
 
         Assert.True(erased is > 100 and < 170, $"{erased} pixels erased");
+    }
+
+    [Theory]
+    [InlineData("200 0 0 1000000000000000000 0 0", 1)]
+    [InlineData("200 0 0 10000000000000000000 0 0", 1)]
+    [InlineData("200 0 0 10000000000000000000 0 -5000000000000000000", 2)]
+    [InlineData("200 0 0 -10000000000000000000 0 5000000000000000000", 2)]
+    public void Redact_ErasesThePixelUnderAnAreaThatIsLessThanThePrecisionOfItsPosition(string matrix, int erasedRows)
+    {
+        // The area is on the first column of the image. Its top and its bottom are at the same position in the rows
+        var document = CreateRedactionDocument($"q {matrix} cm BI /W 2 /H 2 /CS /G /BPC 8 /F /AHx ID 10203040> EI Q");
+
+        var result = document.Pages[0].Redact([new PdfRectangle(20, 50, 60, 150)], new PdfRedactionOptions { FillColor = null });
+
+        Assert.Equal(1, result.RedactedImageCount);
+        using var image = PdfDocument.Open(document.ToByteArray()).Pages[0].GetImages()[0].Decode()!;
+        Assert.Equal(erasedRows, Enumerable.Range(0, 2).Count(y => image.Frames[0][0, y].A == 0));
+        Assert.All(Enumerable.Range(0, 2), y => image.Frames[0][1, y].A == 255);
     }
 
     [Theory]

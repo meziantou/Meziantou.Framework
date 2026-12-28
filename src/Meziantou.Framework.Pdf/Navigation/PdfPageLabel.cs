@@ -6,7 +6,7 @@ namespace Meziantou.Framework.Pdf;
 /// <summary>The labelling of a range of pages (ISO 32000-2, 12.4.2): a numbering style, a prefix and the number of its first page.</summary>
 public sealed record PdfPageLabel
 {
-    /// <summary>The length of the longest number in letters: the number of a file can be large, and its length in letters is proportional to it.</summary>
+    /// <summary>The length of the longest number in letters or in roman numerals: the number of a file can be large, and its length is proportional to it.</summary>
     private const int MaxLetters = 100_000;
 
     /// <summary>Initializes a new instance of the <see cref="PdfPageLabel"/> class.</summary>
@@ -37,7 +37,7 @@ public sealed record PdfPageLabel
     /// <summary>Gets the label of a page of the range.</summary>
     /// <param name="offset">The index of the page in the range, from 0.</param>
     /// <returns>The label: the prefix followed by the number of the page in the style.</returns>
-    /// <exception cref="PdfResourceLimitException">The number has more than 100,000 letters in the <see cref="PdfPageLabelStyle.UppercaseLetters"/> and <see cref="PdfPageLabelStyle.LowercaseLetters"/> styles: it is greater than 2,600,000.</exception>
+    /// <exception cref="PdfResourceLimitException">The number has more than 100,000 letters in the <see cref="PdfPageLabelStyle.UppercaseLetters"/> and <see cref="PdfPageLabelStyle.LowercaseLetters"/> styles: it is greater than 2,600,000. Or it has more than 100,000 letters in the <see cref="PdfPageLabelStyle.UppercaseRoman"/> and <see cref="PdfPageLabelStyle.LowercaseRoman"/> styles: it is about 100,000,000 or more.</exception>
     public string GetLabel(int offset)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(offset);
@@ -58,6 +58,12 @@ public sealed record PdfPageLabel
     {
         ReadOnlySpan<int> values = [1000, 900, 500, 400, 100, 90, 50, 40, 10, 9, 5, 4, 1];
         string[] symbols = ["M", "CM", "D", "CD", "C", "XC", "L", "XL", "X", "IX", "V", "IV", "I"];
+
+        // Each thousand is a letter, and what is left is at most 12 letters (DCCCLXXXVIII)
+        var thousands = number / 1000;
+        if (thousands > MaxLetters - 12)
+            throw CreateTooLongException(number, thousands);
+
         var result = new StringBuilder();
         for (var i = 0; i < values.Length; i++)
         {
@@ -76,9 +82,11 @@ public sealed record PdfPageLabel
     {
         var length = ((number - 1) / 26) + 1;
         if (length > MaxLetters)
-            throw new PdfResourceLimitException(string.Create(CultureInfo.InvariantCulture, $"The page label {number} has {length} letters: the maximum is {MaxLetters}"));
+            throw CreateTooLongException(number, length);
 
         var letter = (char)('A' + ((number - 1) % 26));
         return new string(letter, (int)length);
     }
+
+    private static PdfResourceLimitException CreateTooLongException(long number, long length) => new(string.Create(CultureInfo.InvariantCulture, $"The page label {number} has {length} letters: the maximum is {MaxLetters}"));
 }

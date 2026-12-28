@@ -7,7 +7,8 @@ namespace Meziantou.Framework.SyntaxHighlighting.Engine;
 /// Named guards executed against a candidate begin match. Returning false causes
 /// the engine to discard that candidate and search for the next match of the same
 /// mode further in the input. Mirrors highlight.js's `on:begin` callback when it
-/// calls `response.ignoreMatch()`.
+/// calls `response.ignoreMatch()`. A guard can also extend the match that it accepts,
+/// when it knows where the lexeme ends.
 /// </summary>
 internal static partial class BeginGuards
 {
@@ -22,12 +23,16 @@ internal static partial class BeginGuards
     [GeneratedRegex(@"^\s*(?:/>|\{\s*\.\.\.)|^\s+[A-Za-z_$][\w$:.-]*\s*(?:=(?![=>])|/?>)", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: -1)]
     private static partial Regex LeadingTagContent();
 
-    public static bool Accept(string name, int index, int length, string input, ref State state) => name switch
+    public static bool Accept(string name, int index, ref int length, string input, ref State state) => name switch
     {
         "jsxTag" => IsTrulyOpeningTag(index, length, input, ref state.ClosingTags),
         "heredocBeforeWord" => (state.HeredocTerminators ??= new HeredocTerminatorIndex(input)).HasTerminator(input, index + length, wholeLine: false),
         "heredocBeforeWholeLine" => (state.HeredocTerminators ??= new HeredocTerminatorIndex(input)).HasTerminator(input, index + length, wholeLine: true),
         "markdownEmphasis" => (state.MarkdownEmphasis ??= new MarkdownEmphasisIndex(input)).IsClosed(index, length),
+        "asciiDocConstrained" => Extend((state.AsciiDocSpans ??= new AsciiDocSpanIndex(input)).TryGetConstrainedEnd(index, multiLine: false, out var end), index, end, ref length),
+        "asciiDocMultiLineConstrained" => Extend((state.AsciiDocSpans ??= new AsciiDocSpanIndex(input)).TryGetConstrainedEnd(index, multiLine: true, out var end), index, end, ref length),
+        "asciiDocMultiLineUnconstrained" => Extend((state.AsciiDocSpans ??= new AsciiDocSpanIndex(input)).TryGetMultiLineUnconstrainedEnd(index, out var end), index, end, ref length),
+        "asciiDocQuote" => Extend((state.AsciiDocSpans ??= new AsciiDocSpanIndex(input)).TryGetQuoteEnd(index, length, out var end), index, end, ref length),
         _ => throw new InvalidOperationException($"The begin guard '{name}' does not exist."),
     };
 
@@ -38,6 +43,17 @@ internal static partial class BeginGuards
         public ClosingTagIndex? ClosingTags;
         public HeredocTerminatorIndex? HeredocTerminators;
         public MarkdownEmphasisIndex? MarkdownEmphasis;
+        public AsciiDocSpanIndex? AsciiDocSpans;
+    }
+
+    private static bool Extend(bool isClosed, int index, int end, ref int length)
+    {
+        if (isClosed)
+        {
+            length = end - index;
+        }
+
+        return isClosed;
     }
 
     /// <summary>

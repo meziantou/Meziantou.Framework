@@ -1675,6 +1675,124 @@ public sealed class PdfRendererTests
         AssertColor(Pixel(image, 50, 50), 255, isVisible ? 0 : 255, isVisible ? 0 : 255);
     }
 
+    [Theory]
+    [InlineData("fill", 1)]
+    [InlineData("alpha", 2)]
+    [InlineData("multiply", 2)]
+    [InlineData("saturation", 32)]
+    [InlineData("soft-mask", 15)]
+    [InlineData("tiling", 30)]
+    [InlineData("shading", 8)]
+    [InlineData("image", 8)]
+    [InlineData("stencil", 20)]
+    [InlineData("knockout", 15)]
+    [InlineData("stroke", 1)]
+    [InlineData("clip", 1)]
+    [InlineData("text", 1)]
+    public void ThePixelsOfThePaintingsAreOperationsOfThePage(string construct, int weight)
+    {
+        // The same painting on the page and on 5 x 5 points of it: 250,000 pixels, and 625
+        const int PixelsPerOperation = 4096;
+        const double PageScale = 5;
+        const int Count = 50;
+        const long PagePixels = 100 * 100 * (int)(PageScale * PageScale);
+        var minimum = Count * PagePixels * weight / PixelsPerOperation;
+
+        Assert.False(CanRender(isLarge: true, minimum));
+        Assert.True(CanRender(isLarge: true, minimum * 100));
+        Assert.True(CanRender(isLarge: false, 5000));
+
+        bool CanRender(bool isLarge, long maxOperations)
+        {
+            var size = isLarge ? 100 : 5;
+            var painting = construct switch
+            {
+                "alpha" => "/Alpha gs 0 0 200 200 re f",
+                "multiply" => "/Multiply gs 0 0 200 200 re f",
+                "saturation" => "/Saturation gs 0 0 200 200 re f",
+                "soft-mask" => "/Mask gs 0 0 200 200 re f",
+                "tiling" => "/Pattern cs /Tiling scn 0 0 200 200 re f",
+                "shading" => "/Pattern cs /Axial scn 0 0 200 200 re f",
+                "image" => "200 0 0 200 0 0 cm BI /W 2 /H 2 /CS /G /BPC 8 ID abcd EI",
+                "stencil" => "200 0 0 200 0 0 cm BI /W 2 /H 2 /IM true ID ab EI",
+                "knockout" => "/Knockout Do",
+                "stroke" => "200 w 0 100 m 200 100 l S",
+                "clip" => "100 0 m 0 0 0 200 100 200 c 200 200 200 0 100 0 c W n 0 0 200 200 re f",
+                "text" => "BT /F1 300 Tf 0 0 Td (M) Tj ET",
+                _ => "0 0 200 200 re f",
+            };
+            var scale = size / 200d;
+            var document = OpenHandWritten(
+                string.Create(CultureInfo.InvariantCulture, $"1 0 0 rg {string.Concat(Enumerable.Repeat($"q {scale} 0 0 {scale} 0 0 cm {painting} Q ", Count))}"),
+                """
+                << /ExtGState << /Alpha << /ca 0.5 >> /Multiply << /BM /Multiply >> /Saturation << /BM /Saturation >> /Mask << /SMask << /Type /Mask /S /Luminosity /G 5 0 R >> >> >>
+                /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >> >>
+                /Pattern << /Tiling 6 0 R /Axial << /PatternType 2 /Shading << /ShadingType 2 /ColorSpace /DeviceRGB /Coords [0 0 200 200] /Extend [true true] /Function << /FunctionType 2 /Domain [0 1] /C0 [0 0 0] /C1 [1 0 1] /N 1 >> >> >> >>
+                /XObject << /Knockout 7 0 R >> >>
+                """,
+                objects:
+                [
+                    HandWrittenPdf.Stream("0.5 g 0 0 200 200 re f", " /Type /XObject /Subtype /Form /BBox [0 0 200 200] /Group << /S /Transparency /CS /DeviceGray >>"),
+                    HandWrittenPdf.Stream("1 0 0 rg 0 0 5 5 re f", " /Type /Pattern /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /Resources << >>"),
+                    HandWrittenPdf.Stream("1 0 0 rg 0 0 200 200 re f", " /Type /XObject /Subtype /Form /BBox [0 0 200 200] /Group << /S /Transparency /K true >>"),
+                ]);
+            try
+            {
+                PdfRenderer.RenderPage(document.Pages[0], new PdfRenderOptions { UseSystemFonts = false, Dpi = 72 * PageScale, MaxOperations = maxOperations }).Dispose();
+                return true;
+            }
+            catch (PdfResourceLimitException)
+            {
+                return false;
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("[0.005 0.005] 0 d 0 0 m 200 200 l S", false)]
+    [InlineData("[0.005 0.005] 0 d 0 0 m 100 0 200 100 200 200 c S", false)]
+    [InlineData("[0.005 0.005] 0 d 0 0 200 200 re S", false)]
+    [InlineData("[7 7] 0 d 0 0 m 200 200 l S", true)]
+    [InlineData("[0.005 0.005] 0 d 0 0 m 1 1 l S", true)]
+    [InlineData("[0.005 0.005] 0 d 1000 0 m 1000 1000 l S", true)]
+
+    // The canvas cuts the part of the line on the page: the dashes of the rest take no time
+    [InlineData("[7 7] 0 d -1000000 -1000000 m 1000000 1000000 l S", true)]
+    [InlineData("[3 5] 9000000000000000000000000000000 d 0 0 m 200 200 l S", true)]
+    [InlineData("[3 5] -9000000000000000000000000000000 d 0 0 m 200 200 l S", true)]
+    public void TheDashesOfTheLinesAreOperationsOfThePage(string line, bool isValid)
+    {
+        var document = OpenHandWritten(line, "<< >>");
+        var options = new PdfRenderOptions { UseSystemFonts = false, MaxOperations = 2000 };
+        if (isValid)
+        {
+            PdfRenderer.RenderPage(document.Pages[0], options).Dispose();
+        }
+        else
+        {
+            Assert.Throws<PdfResourceLimitException>(() => PdfRenderer.RenderPage(document.Pages[0], options));
+        }
+    }
+
+    [Theory]
+    [InlineData(2, 10_000, true)]
+    [InlineData(10, 10_000, false)]
+    [InlineData(10, 100_000, true)]
+    public void TheClippingPathsAreOperationsOfEachSmallPainting(int clipCount, long maxOperations, bool isValid)
+    {
+        var clips = string.Concat(Enumerable.Range(0, clipCount).Select(i => string.Create(CultureInfo.InvariantCulture, $"{i} 0 m 0 200 200 200 200 0 c W n ")));
+        var document = OpenHandWritten(clips + string.Concat(Enumerable.Repeat("90 90 1 1 re f ", 1000)), "<< >>");
+        var options = new PdfRenderOptions { UseSystemFonts = false, MaxOperations = maxOperations };
+        if (isValid)
+        {
+            PdfRenderer.RenderPage(document.Pages[0], options).Dispose();
+        }
+        else
+        {
+            Assert.Throws<PdfResourceLimitException>(() => PdfRenderer.RenderPage(document.Pages[0], options));
+        }
+    }
+
     [Fact]
     public void TheWorkOfAVisibilityExpressionIsChargedToThePage()
     {
@@ -3347,6 +3465,8 @@ public sealed class PdfRendererTests
         var font = RenderFontFactory.Create(document.Pages[0].Resources!.Get<PdfDictionary>(PdfNames.Font)!.Get<PdfDictionary>(PdfName.Create("F1"))!, cache)!;
 
         Assert.Equal(expected, font.GetWidth(1), tolerance: 1e-9);
+        // The extraction of the text and the redaction place the glyphs with the widths of the decoder
+        Assert.Equal(expected, font.Decoder.GetWidth(1), tolerance: 1e-9);
     }
 
     [Theory]

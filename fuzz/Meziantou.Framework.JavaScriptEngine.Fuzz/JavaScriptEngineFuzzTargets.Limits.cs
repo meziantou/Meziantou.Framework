@@ -38,6 +38,7 @@ public static partial class JavaScriptEngineFuzzTargets
         "Object.keys(x)", "Object.values(x)", "Object.entries(x)", "Reflect.ownKeys(x)", "Object.getOwnPropertyNames(x)", "Object.getOwnPropertyDescriptors(x)", "Object.defineProperties({}, x)", "Object.create(null, x)", "Object.freeze(x)", "Object.isFrozen(x)", "Object.seal(x)", "Object.assign({}, x)", "Object.assign(x, y)", "({ ...x })", "[...x]", "(({ a, ...rest }) => rest)(x)", "(() => { for (const k in x) return k; })()", "x.missing", "x instanceof Array", "Object.setPrototypeOf({}, x)", "JSON.stringify(x)", "JSON.rawJSON(x)", "Math.max.apply(null, x)",
         "new Intl.NumberFormat('fr').format(x)", "new Intl.Collator('fr').compare(x, y)", "new Intl.Segmenter('fr', { granularity: 'word' }).segment(x).containing(1)", "Temporal.Instant.from(x)",
         "new Intl.ListFormat('en').format(x)", "new Intl.ListFormat('en').formatToParts(x)", "(() => { const wrap = new ShadowRealm().evaluate('f => f'); let f = () => { throw new Error(x); }; for (let i = 0; i < 100; i++) f = wrap(f); f(); })()",
+        "'a'.replace('a', x)", "'a'.replace(/(?<n>a)/, x)", "'a'.replace(/(?<n>a)/, '$<'.repeat(x.length))", "'a'.replace('a', '$$'.repeat(x.length))", "x % 7n", "y / x",
     ];
 
     // The operations that an operation is combined with
@@ -86,7 +87,6 @@ public static partial class JavaScriptEngineFuzzTargets
             RegExpTimeout = LimitsTimeout,
             TimeZone = "UTC",
 
-            // The division of two numbers runs at once: its duration depends on the size of the numbers only
             MaxBigIntBitLength = 1 << 22,
         });
         var realm = engine.CreateRealm();

@@ -2090,11 +2090,12 @@ internal static class JsonPathEvaluator
             // still leave match()/search() with a Boolean result rather than throw out of Evaluate.
             return FunctionCallExpression.RegexCacheEntry.Invalid(ex.Message);
         }
-        catch (NotSupportedException ex)
+        catch (Exception ex) when (ex is NotSupportedException or IndexOutOfRangeException)
         {
             // The pattern exceeds a limit of the translation, or of NonBacktracking. The latter rejects no construct the
             // translation emits, but it does cap how large an automaton it will build, and a quantifier such as
-            // 'a{1000000}' goes past that cap.
+            // 'a{1000000}' goes past that cap. .NET merges the alternatives that are a single character class into one class,
+            // whose size it does not check: thousands of '\P{Nd}' make it read the class out of its bounds.
             return FunctionCallExpression.RegexCacheEntry.TooLarge($"A regular expression of the query or of the document is too large to be evaluated. {ex.Message}");
         }
     }

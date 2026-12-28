@@ -69,6 +69,8 @@ The `persistence` argument tells how long Windows keeps the credential:
 - the comment is longer than 255 characters,
 - the type is not [CredentialType.Generic](cref:Meziantou.Framework.Win32.CredentialType.Generic) (the default) or [CredentialType.DomainPassword](cref:Meziantou.Framework.Win32.CredentialType.DomainPassword).
 
+The names, the user names, the comments and the filters cannot contain a null character: the methods throw an `ArgumentException`. The secret can contain any character.
+
 ## Credential types
 
 Each overload has a variant with a [CredentialType](cref:Meziantou.Framework.Win32.CredentialType). [Generic](cref:Meziantou.Framework.Win32.CredentialType.Generic) credentials are the ones an application stores for its own use. [DomainPassword](cref:Meziantou.Framework.Win32.CredentialType.DomainPassword) credentials are used by Windows itself to connect to the servers of the network. The credentials of different types are distinct: reading, writing or deleting a credential uses the [Generic](cref:Meziantou.Framework.Win32.CredentialType.Generic) type unless you pass another one.

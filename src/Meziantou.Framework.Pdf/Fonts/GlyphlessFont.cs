@@ -148,9 +148,6 @@ internal sealed class GlyphlessFont
             if (_writtenCount == Texts.Count && _writtenCidSet == writeCidSet)
                 return;
 
-            _writtenCount = Texts.Count;
-            _writtenCidSet = writeCidSet;
-
             var program = CreateProgram(Texts.Count + 1);
             var fontFile = new PdfStream();
             fontFile.SetData(program);
@@ -217,6 +214,10 @@ internal sealed class GlyphlessFont
                 [PdfNames.DescendantFonts] = new PdfArray(_cidFont),
                 [PdfNames.ToUnicode] = _toUnicode,
             });
+
+            // Now that every object is written: a write that fails is done again by the next save
+            _writtenCount = Texts.Count;
+            _writtenCidSet = writeCidSet;
         }
     }
 }

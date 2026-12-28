@@ -100,6 +100,7 @@ internal sealed partial class ContentRenderer
         // In a knockout group, the painting is an element of the group, of the pixels it can change
         if (IsKnockoutContext && _element is null)
         {
+            ChargePixels(bounds, KnockoutWeight + (_state.SoftMask is not null ? MaskWeight : 0));
             PaintKnockoutElement(canvas, stroke, state, draw, deviceBounds, margin, bounds);
             return;
         }
@@ -112,6 +113,7 @@ internal sealed partial class ContentRenderer
             if (brush is null)
                 return;
 
+            ChargePixels(bounds, GetPaintWeight(stroke));
             PaintWithState(canvas, (Brush: brush, State: state, Draw: draw), static (target, paint) => paint.Draw(target, paint.Brush, paint.State), bounds, GetHalftone(stroke ? _state.StrokeAlpha : _state.FillAlpha));
         }
         finally

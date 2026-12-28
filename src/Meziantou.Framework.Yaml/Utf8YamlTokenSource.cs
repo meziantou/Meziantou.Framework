@@ -745,14 +745,9 @@ internal sealed class Utf8YamlTokenSource
             catch (YamlException ex)
             {
                 var error = SourceName is not null && ex.SourceName is null ? AddSourceName(ex, SourceName) : ex;
-                if (_batchCount == 0)
-                {
-                    if (ReferenceEquals(error, ex))
-                        throw;
 
-                    throw error;
-                }
-
+                // The error is kept even when it is the first token: the reader may have changed the entries of a deep stack
+                // that it shares with the state, so the batch must not be read again
                 _batchError = ExceptionDispatchInfo.Capture(error);
                 continue;
             }

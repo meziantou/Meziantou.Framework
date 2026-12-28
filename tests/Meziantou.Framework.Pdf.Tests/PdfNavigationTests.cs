@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using Meziantou.Framework.Pdf.Objects;
 using Meziantou.Framework.Pdf.Rendering;
 using Meziantou.Framework.Pdf.Signing;
@@ -497,6 +498,25 @@ public sealed class PdfNavigationTests
         Assert.Equal(PdfAnnotationFlags.Print, link.Flags);
         link.Flags = PdfAnnotationFlags.None;
         Assert.False(link.Dictionary.ContainsKey(PdfNames.F));
+    }
+
+    [Theory]
+    [InlineData(100, 164, 32)]
+    [InlineData(100, 100_000_100, 1024)]
+
+    // Two is less than the precision of a coordinate
+    [InlineData(20_000_000_000_000_000, 20_000_000_000_000_064, 1026)]
+    public void TheWaveOfASquigglyUnderlineHasAMaximumOfSegments(double left, double right, int expected)
+    {
+        var document = new PdfDocument();
+        var page = document.Pages.Add(PdfSize.A4);
+
+        page.Annotations.AddTextMarkup(PdfTextMarkupKind.Squiggly, [new PdfRectangle(left, 100, right, 114)]);
+
+        var content = Encoding.Latin1.GetString(document.ToByteArray(new PdfSaveOptions { CompressStreams = false }));
+        var segments = Regex.Matches(content, @"(?<x>[0-9.]+) [0-9.]+ l\b", RegexOptions.ExplicitCapture, TimeSpan.FromSeconds(10));
+        Assert.HasCount(expected, segments);
+        Assert.Equal(right, double.Parse(segments[^1].Groups["x"].Value, CultureInfo.InvariantCulture));
     }
 
     [Fact]

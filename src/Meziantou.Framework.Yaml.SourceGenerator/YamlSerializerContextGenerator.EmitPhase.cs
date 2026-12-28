@@ -604,14 +604,7 @@ public sealed partial class YamlSerializerContextGenerator
                 return;
             }
 
-            builder.AppendLine("        if (value is null)");
-            builder.AppendLine("        {");
-            builder.AppendLine("            writer.WriteNullValue();");
-            builder.AppendLine("            return;");
-            builder.AppendLine("        }");
-            builder.AppendLine();
-            builder.AppendLine("        if (writer.TryWriteReference(value)) { return; }");
-            builder.AppendLine();
+            EmitWriteNullOrReference(builder, typeSymbol);
             builder.AppendLine("        writer.WriteStartSequence();");
             if (sequenceKind == SequenceKind.List || IsObjectModelCollection(knownTypes, typeSymbol))
             {
@@ -623,7 +616,7 @@ public sealed partial class YamlSerializerContextGenerator
             }
             else
             {
-                builder.AppendLine("        foreach (var element in value)");
+                builder.Append("        foreach (var element in ").Append(GetEnumerableExpression("value", sequenceKind is SequenceKind.ReadOnlyCollection, "global::System.Collections.Generic.IEnumerable<" + sequenceElementType.ToDisplayString(FullyQualifiedNullableFormat) + ">")).AppendLine(")");
                 builder.AppendLine("        {");
                 EmitWriteKnownType(knownTypes, builder, sourceGenerationOptions, sequenceElementType, indexByType, "element", indent: "            ");
                 builder.AppendLine("        }");
@@ -634,18 +627,11 @@ public sealed partial class YamlSerializerContextGenerator
             return;
         }
 
-        if (TryGetDictionaryTypes(knownTypes, typeSymbol, out var dictionaryKeyType, out var dictionaryValueType, out _))
+        if (TryGetDictionaryTypes(knownTypes, typeSymbol, out var dictionaryKeyType, out var dictionaryValueType, out var dictionaryKind))
         {
-            builder.AppendLine("        if (value is null)");
-            builder.AppendLine("        {");
-            builder.AppendLine("            writer.WriteNullValue();");
-            builder.AppendLine("            return;");
-            builder.AppendLine("        }");
-            builder.AppendLine();
-            builder.AppendLine("        if (writer.TryWriteReference(value)) { return; }");
-            builder.AppendLine();
+            EmitWriteNullOrReference(builder, typeSymbol);
             builder.AppendLine("        writer.WriteStartMapping();");
-            builder.AppendLine("        foreach (var pair in value)");
+            builder.Append("        foreach (var pair in ").Append(GetEnumerableExpression("value", dictionaryKind is DictionaryKind.ReadOnlyDictionary, GetEntriesTypeName(dictionaryKeyType, dictionaryValueType))).AppendLine(")");
             builder.AppendLine("        {");
 
             EmitWriteDictionaryKey(knownTypes, builder, dictionaryKeyType, "            ");
@@ -655,6 +641,12 @@ public sealed partial class YamlSerializerContextGenerator
             builder.AppendLine("        writer.WriteEndMapping();");
             builder.AppendLine("        return;");
             builder.AppendLine("    }");
+            return;
+        }
+
+        if (TryGetFSharpOptionValueType(typeSymbol, out var optionValueType))
+        {
+            EmitWriteFSharpOption(knownTypes, builder, sourceGenerationOptions, typeSymbol, optionValueType, indexByType);
             return;
         }
 
@@ -1067,6 +1059,7 @@ public sealed partial class YamlSerializerContextGenerator
            !IsUntypedObject(named) &&
            !TryGetSequenceElementType(knownTypes, named, out _, out _) &&
            !TryGetDictionaryTypes(knownTypes, named, out _, out _, out _) &&
+           !TryGetFSharpOptionValueType(named, out _) &&
            !TryGetPairShape(knownTypes, named, out _, out _, out _, out _);
 
     private static void EmitWritePolymorphicDispatch(
@@ -1447,6 +1440,66 @@ public sealed partial class YamlSerializerContextGenerator
             ? defaultIndex
             : index;
         EmitReadDerivedValue(builder, index, typeName, fallbackIndex, canReadBaseObject, "        ");
+    }
+
+    /// <summary>
+    /// Emits the method that reads a tag without content, such as <c>!circle</c>, as an empty mapping when the tag selects a
+    /// derived type, and the call to this method.
+    /// </summary>
+    private static void EmitExpandEmptyTaggedNode(KnownTypes knownTypes, StringBuilder builder, StringBuilder pendingMembers, int index, INamedTypeSymbol typeSymbol, string typeName, Dictionary<ITypeSymbol, int> indexByType, SourceGenerationOptionsModel sourceGenerationOptions)
+    {
+        var tags = GetTagDiscriminators(knownTypes, typeSymbol, indexByType, sourceGenerationOptions, out var acceptsTagAtRuntime);
+        if (tags.Length == 0)
+            return;
+
+        EmitExpandEmptyTaggedNodeCall(knownTypes, builder, typeSymbol, indexByType, sourceGenerationOptions, "        ");
+        pendingMembers.Append("    private static void ExpandEmptyTaggedNode").Append(index).AppendLine("(global::Meziantou.Framework.Yaml.Serialization.YamlReader reader, RuntimeCustomConverterCache runtimeConverters)");
+        pendingMembers.AppendLine("    {");
+        pendingMembers.Append("        if (");
+        if (acceptsTagAtRuntime)
+        {
+            pendingMembers.Append("reader.Options.PolymorphismOptions.DiscriminatorStyle is not global::Meziantou.Framework.Yaml.YamlTypeDiscriminatorStyle.Property && ");
+        }
+
+        pendingMembers.Append("!runtimeConverters.TryGetConverter(typeof(").Append(typeName).AppendLine("), out _))");
+        pendingMembers.AppendLine("        {");
+        pendingMembers.Append("            _ = reader.TryExpandEmptyTaggedNode(").Append(string.Join(", ", tags.Select(ToLiteral))).AppendLine(");");
+        pendingMembers.AppendLine("        }");
+        pendingMembers.AppendLine("    }");
+        pendingMembers.AppendLine();
+    }
+
+    /// <summary>Emits the call to the method of <see cref="EmitExpandEmptyTaggedNode"/>, when the type has one.</summary>
+    private static void EmitExpandEmptyTaggedNodeCall(KnownTypes knownTypes, StringBuilder builder, ITypeSymbol typeSymbol, Dictionary<ITypeSymbol, int> indexByType, SourceGenerationOptionsModel sourceGenerationOptions, string indent)
+    {
+        if (typeSymbol is not INamedTypeSymbol { TypeKind: TypeKind.Class or TypeKind.Interface } namedType ||
+            !indexByType.TryGetValue(typeSymbol, out var index) ||
+            GetTagDiscriminators(knownTypes, namedType, indexByType, sourceGenerationOptions, out _).Length == 0)
+        {
+            return;
+        }
+
+        builder.Append(indent).AppendLine("if (reader.TokenType == global::Meziantou.Framework.Yaml.Serialization.YamlTokenType.Scalar && reader.Tag is not null)");
+        builder.Append(indent).AppendLine("{");
+        builder.Append(indent).Append("    ExpandEmptyTaggedNode").Append(index).AppendLine("(reader, runtimeConverters);");
+        builder.Append(indent).AppendLine("}");
+    }
+
+    private static string[] GetTagDiscriminators(KnownTypes knownTypes, INamedTypeSymbol typeSymbol, Dictionary<ITypeSymbol, int> indexByType, SourceGenerationOptionsModel sourceGenerationOptions, out bool acceptsTagAtRuntime)
+    {
+        acceptsTagAtRuntime = false;
+        if (!TryGetPolymorphismInfo(knownTypes, typeSymbol, sourceGenerationOptions.DerivedTypeMappings, sourceGenerationOptions, out var polymorphism))
+            return [];
+
+        var style = polymorphism.DiscriminatorStyleOverrideValue ?? GetDiscriminatorStyle(sourceGenerationOptions);
+        if (style is int styleValue && !DiscriminatorStyleReadsTag(styleValue))
+            return [];
+
+        acceptsTagAtRuntime = style is null;
+        return polymorphism.DerivedTypes
+            .Where(derived => derived.Tag is not null && indexByType.ContainsKey(derived.DerivedType))
+            .Select(derived => derived.Tag!)
+            .ToArray();
     }
 
     /// <summary>Emits the statement returning the value of the type selected by a polymorphic dispatch.</summary>
@@ -3785,7 +3838,7 @@ public sealed partial class YamlSerializerContextGenerator
         }
     }
 
-    private static void EmitCreateConstructedSequence(StringBuilder builder, SequenceKind kind, string elementTypeName, string anchorExpression, string indent)
+    private static void EmitCreateConstructedSequence(KnownTypes knownTypes, StringBuilder builder, ITypeSymbol collectionType, SequenceKind kind, string elementTypeName, string anchorExpression, string indent)
     {
         if (GetFillableSequenceTypeName(kind, elementTypeName) is not null)
         {
@@ -3809,6 +3862,7 @@ public sealed partial class YamlSerializerContextGenerator
         builder.Append(indent).Append("var collection = ").Append(kind switch
         {
             SequenceKind.FrozenSet => "global::System.Collections.Frozen.FrozenSet.ToFrozenSet(elements)",
+            SequenceKind.ReadOnlyCollection => GetReadOnlyCollectionCreationExpression(knownTypes, collectionType),
             _ => "new global::System.ArraySegment<" + elementTypeName + ">(elements.ToArray())",
         }).AppendLine(";");
         builder.Append(indent).Append("if (").Append(anchorExpression).Append(" is not null) { reader.RegisterAnchor(").Append(anchorExpression).AppendLine(", collection); }");
@@ -3959,6 +4013,15 @@ public sealed partial class YamlSerializerContextGenerator
             builder.AppendLine("        {");
             builder.Append("            return global::Meziantou.Framework.Yaml.Serialization.YamlThrowHelper.CastAliasValue<").Append(typeName).AppendLine(">(reader, rootAliasValue);");
             builder.AppendLine("        }");
+            if (arrayElementType.SpecialType is SpecialType.System_Byte)
+            {
+                builder.AppendLine("        if (global::Meziantou.Framework.Yaml.Serialization.YamlScalar.TryGetBinary(reader, out var bytes))");
+                builder.AppendLine("        {");
+                builder.AppendLine("            reader.Read();");
+                builder.AppendLine("            return bytes;");
+                builder.AppendLine("        }");
+            }
+
             builder.AppendLine("        if (reader.TokenType == global::Meziantou.Framework.Yaml.Serialization.YamlTokenType.Scalar && global::Meziantou.Framework.Yaml.Serialization.YamlScalar.IsNull(reader))");
             builder.AppendLine("        {");
             builder.AppendLine("            reader.Read();");
@@ -4073,7 +4136,7 @@ public sealed partial class YamlSerializerContextGenerator
                     builder.AppendLine("    }");
                     return;
 
-                case SequenceKind.Queue or SequenceKind.Stack or SequenceKind.ConcurrentQueue or SequenceKind.ConcurrentStack or SequenceKind.ConcurrentBag or SequenceKind.FrozenSet or SequenceKind.ArraySegment:
+                case SequenceKind.Queue or SequenceKind.Stack or SequenceKind.ConcurrentQueue or SequenceKind.ConcurrentStack or SequenceKind.ConcurrentBag or SequenceKind.FrozenSet or SequenceKind.ArraySegment or SequenceKind.ReadOnlyCollection:
                     EmitCreateAnchoredSequence(builder, sequenceKind, elementTypeName, "rootAnchor", "        ");
                     builder.Append("        var elements = new global::System.Collections.Generic.List<").Append(elementTypeName).AppendLine(">();");
                     builder.AppendLine("        while (reader.TokenType != global::Meziantou.Framework.Yaml.Serialization.YamlTokenType.EndSequence)");
@@ -4082,7 +4145,7 @@ public sealed partial class YamlSerializerContextGenerator
                     builder.Append("            elements.Add(").Append(GetNonNullableValueExpression(sequenceElementType, "element")).AppendLine(");");
                     builder.AppendLine("        }");
                     builder.AppendLine("        reader.Read();");
-                    EmitCreateConstructedSequence(builder, sequenceKind, elementTypeName, "rootAnchor", "        ");
+                    EmitCreateConstructedSequence(knownTypes, builder, typeSymbol, sequenceKind, elementTypeName, "rootAnchor", "        ");
                     builder.AppendLine("        return collection;");
                     builder.AppendLine("    }");
                     return;
@@ -4102,7 +4165,7 @@ public sealed partial class YamlSerializerContextGenerator
             }
         }
 
-        if (TryGetDictionaryTypes(knownTypes, typeSymbol, out var dictionaryKeyType, out var dictionaryValueType, out _))
+        if (TryGetDictionaryTypes(knownTypes, typeSymbol, out var dictionaryKeyType, out var dictionaryValueType, out var dictionaryKind))
         {
             var keyTypeName = dictionaryKeyType.ToDisplayString(FullyQualifiedNullableFormat);
             var valueTypeName = dictionaryValueType.ToDisplayString(FullyQualifiedNullableFormat);
@@ -4155,7 +4218,11 @@ public sealed partial class YamlSerializerContextGenerator
                 EmitNonStringKeyMergeDeclarations(builder, keyTypeName, dictMergeEnabledExpression, "mergeEnabled", "seenKeys", "explicitKeys", "        ");
             }
 
-            builder.AppendLine("        if (rootAnchor is not null) { reader.RegisterAnchor(rootAnchor, dictionary); }");
+            if (dictionaryKind is not DictionaryKind.ReadOnlyDictionary)
+            {
+                builder.AppendLine("        if (rootAnchor is not null) { reader.RegisterAnchor(rootAnchor, dictionary); }");
+            }
+
             builder.AppendLine("        while (reader.TokenType != global::Meziantou.Framework.Yaml.Serialization.YamlTokenType.EndMapping)");
             builder.AppendLine("        {");
             builder.AppendLine("            if (reader.TokenType != global::Meziantou.Framework.Yaml.Serialization.YamlTokenType.Scalar)");
@@ -4285,8 +4352,24 @@ public sealed partial class YamlSerializerContextGenerator
             }
 
             builder.AppendLine("        reader.Read();");
-            builder.Append("        return ").Append(GetDictionaryResultExpression(knownTypes, typeSymbol)).AppendLine(";");
+            if (dictionaryKind is DictionaryKind.ReadOnlyDictionary)
+            {
+                builder.Append("        var result = ").Append(GetDictionaryResultExpression(knownTypes, typeSymbol)).AppendLine(";");
+                builder.AppendLine("        if (rootAnchor is not null) { reader.RegisterAnchor(rootAnchor, result); }");
+                builder.AppendLine("        return result;");
+            }
+            else
+            {
+                builder.Append("        return ").Append(GetDictionaryResultExpression(knownTypes, typeSymbol)).AppendLine(";");
+            }
+
             builder.AppendLine("    }");
+            return;
+        }
+
+        if (TryGetFSharpOptionValueType(typeSymbol, out var optionValueType))
+        {
+            EmitReadFSharpOption(knownTypes, builder, sourceGenerationOptions, typeSymbol, optionValueType, indexByType);
             return;
         }
 
@@ -4672,6 +4755,7 @@ public sealed partial class YamlSerializerContextGenerator
             builder.Append("            return global::Meziantou.Framework.Yaml.Serialization.YamlThrowHelper.CastAliasValue<").Append(typeName).AppendLine(">(reader, rootAliasValue);");
             builder.AppendLine("        }");
             EmitThrowIfAliasNotSupported(builder, typeName);
+            EmitExpandEmptyTaggedNode(knownTypes, builder, pendingMembers, index, interfaceType, typeName, indexByType, sourceGenerationOptions);
             builder.AppendLine("        if (reader.TokenType == global::Meziantou.Framework.Yaml.Serialization.YamlTokenType.Scalar && global::Meziantou.Framework.Yaml.Serialization.YamlScalar.IsNull(reader))");
             builder.AppendLine("        {");
             builder.AppendLine("            reader.Read();");
@@ -4704,6 +4788,7 @@ public sealed partial class YamlSerializerContextGenerator
             EmitThrowIfAliasNotSupported(builder, typeName);
             if (named.TypeKind == TypeKind.Class)
             {
+                EmitExpandEmptyTaggedNode(knownTypes, builder, pendingMembers, index, named, typeName, indexByType, sourceGenerationOptions);
                 builder.AppendLine("        if (reader.TokenType == global::Meziantou.Framework.Yaml.Serialization.YamlTokenType.Scalar && global::Meziantou.Framework.Yaml.Serialization.YamlScalar.IsNull(reader))");
                 builder.AppendLine("        {");
                 builder.AppendLine("            reader.Read();");
@@ -4950,7 +5035,7 @@ public sealed partial class YamlSerializerContextGenerator
             return;
         }
 
-        if (TryGetSequenceElementType(knownTypes, member.Type, out var sequenceElementType, out var sequenceKind))
+        if (TryGetSequenceElementType(knownTypes, member.Type, out var sequenceElementType, out var sequenceKind) && sequenceKind is not SequenceKind.ReadOnlyCollection)
         {
             if (sequenceKind is SequenceKind.ImmutableArray or SequenceKind.ArraySegment)
             {
@@ -5004,7 +5089,7 @@ public sealed partial class YamlSerializerContextGenerator
             return;
         }
 
-        if (TryGetDictionaryTypes(knownTypes, member.Type, out var dictionaryKeyType, out var dictionaryValueType, out _))
+        if (TryGetDictionaryTypes(knownTypes, member.Type, out var dictionaryKeyType, out var dictionaryValueType, out var dictionaryKind) && dictionaryKind is not DictionaryKind.ReadOnlyDictionary)
         {
             builder.Append(indent).Append("if (").Append(valueExpression).AppendLine(" is null)");
             builder.Append(indent).AppendLine("{");
@@ -5677,6 +5762,15 @@ public sealed partial class YamlSerializerContextGenerator
             EmitThrowIfNullForNonNullableMemberOnRead(builder, member, "memberAliasValue", "                    ");
             builder.Append("                    ").Append(member.AssignExpression($"global::Meziantou.Framework.Yaml.Serialization.YamlThrowHelper.CastAliasValue<{memberTypeName}>(reader, memberAliasValue)")).AppendLine(";");
             builder.AppendLine("                }");
+            if (arrayElementType.SpecialType is SpecialType.System_Byte)
+            {
+                builder.AppendLine("                else if (global::Meziantou.Framework.Yaml.Serialization.YamlScalar.TryGetBinary(reader, out var bytes))");
+                builder.AppendLine("                {");
+                builder.Append("                    ").Append(member.AssignExpression("bytes")).AppendLine(";");
+                builder.AppendLine("                    reader.Read();");
+                builder.AppendLine("                }");
+            }
+
             builder.AppendLine("                else if (reader.TokenType == global::Meziantou.Framework.Yaml.Serialization.YamlTokenType.Scalar && global::Meziantou.Framework.Yaml.Serialization.YamlScalar.IsNull(reader))");
             builder.AppendLine("                {");
             EmitThrowIfNullForNonNullableMemberOnRead(builder, member, "null", "                    ");
@@ -5704,7 +5798,7 @@ public sealed partial class YamlSerializerContextGenerator
             return;
         }
 
-        if (TryGetSequenceElementType(knownTypes, member.Type, out var sequenceElementType, out var sequenceKind))
+        if (TryGetSequenceElementType(knownTypes, member.Type, out var sequenceElementType, out var sequenceKind) && sequenceKind is not SequenceKind.ReadOnlyCollection)
         {
             var elementTypeName = sequenceElementType.ToDisplayString(FullyQualifiedNullableFormat);
             var memberTypeName = member.Type.ToDisplayString(FullyQualifiedNullableFormat);
@@ -5800,7 +5894,7 @@ public sealed partial class YamlSerializerContextGenerator
                     builder.AppendLine("                }");
                     return;
 
-                case SequenceKind.Queue or SequenceKind.Stack or SequenceKind.ConcurrentQueue or SequenceKind.ConcurrentStack or SequenceKind.ConcurrentBag or SequenceKind.FrozenSet or SequenceKind.ArraySegment:
+                case SequenceKind.Queue or SequenceKind.Stack or SequenceKind.ConcurrentQueue or SequenceKind.ConcurrentStack or SequenceKind.ConcurrentBag or SequenceKind.FrozenSet or SequenceKind.ArraySegment or SequenceKind.ReadOnlyCollection:
                     EmitCreateAnchoredSequence(builder, sequenceKind, elementTypeName, "memberAnchor", "                    ");
                     builder.Append("                    var elements = new global::System.Collections.Generic.List<").Append(elementTypeName).AppendLine(">();");
                     builder.AppendLine("                    while (reader.TokenType != global::Meziantou.Framework.Yaml.Serialization.YamlTokenType.EndSequence)");
@@ -5809,7 +5903,7 @@ public sealed partial class YamlSerializerContextGenerator
                     builder.Append("                        elements.Add(").Append(GetNonNullableValueExpression(sequenceElementType, "element")).AppendLine(");");
                     builder.AppendLine("                    }");
                     builder.AppendLine("                    reader.Read();");
-                    EmitCreateConstructedSequence(builder, sequenceKind, elementTypeName, "memberAnchor", "                    ");
+                    EmitCreateConstructedSequence(knownTypes, builder, member.Type, sequenceKind, elementTypeName, "memberAnchor", "                    ");
                     builder.Append("                    ").Append(member.AssignExpression("collection")).AppendLine(";");
                     builder.AppendLine("                }");
                     return;
@@ -5829,7 +5923,7 @@ public sealed partial class YamlSerializerContextGenerator
             }
         }
 
-        if (TryGetDictionaryTypes(knownTypes, member.Type, out var dictionaryKeyType, out var dictionaryValueType, out _))
+        if (TryGetDictionaryTypes(knownTypes, member.Type, out var dictionaryKeyType, out var dictionaryValueType, out var dictionaryKind) && dictionaryKind is not DictionaryKind.ReadOnlyDictionary)
         {
             var keyTypeName = dictionaryKeyType.ToDisplayString(FullyQualifiedNullableFormat);
             var valueTypeName = dictionaryValueType.ToDisplayString(FullyQualifiedNullableFormat);
@@ -6025,6 +6119,7 @@ public sealed partial class YamlSerializerContextGenerator
             {
                 // Like the reflection-based converter, a null scalar is rejected before it is read, so that the error
                 // is reported at the value and not at the token that follows it
+                EmitExpandEmptyTaggedNodeCall(knownTypes, builder, member.Type, indexByType, sourceGenerationOptions, "                ");
                 builder.AppendLine("                if (reader.TokenType == global::Meziantou.Framework.Yaml.Serialization.YamlTokenType.Scalar && global::Meziantou.Framework.Yaml.Serialization.YamlScalar.IsNull(reader))");
                 builder.AppendLine("                {");
                 EmitThrowIfNullForNonNullableMemberOnRead(builder, member, "null", "                    ");
@@ -6071,6 +6166,7 @@ public sealed partial class YamlSerializerContextGenerator
             ? "                if (preferredObjectCreationHandling == global::Meziantou.Framework.Yaml.YamlObjectCreationHandling.Populate)"
             : "                // Populated when the value can be populated");
         builder.AppendLine("                {");
+        EmitExpandEmptyTaggedNodeCall(knownTypes, builder, member.Type, indexByType, sourceGenerationOptions, "                    ");
         EmitPopulateObjectMemberValue(builder, member, memberTypeOfName, memberTypeName, declaringTypeName, canAssign, canPopulateValueType, explicitPopulate, indent: "                    ");
         builder.AppendLine("                }");
         builder.AppendLine("                if (!memberPopulated)");

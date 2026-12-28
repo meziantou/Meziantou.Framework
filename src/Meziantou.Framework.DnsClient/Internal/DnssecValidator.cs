@@ -167,7 +167,7 @@ internal sealed class DnssecValidator
             // RFC 4035 5.3.4: an RRset synthesized from a wildcard needs a denial proving the queried name has no
             // exact match, otherwise a captured wildcard signature can be replayed for a name with real data. Only the
             // signature that verified tells how the RRset was signed: a response can add RRSIGs that do not verify.
-            if (outcome.VerifiedSignature is { } signature && signature.Labels < DnssecCanonicalizer.CountLabels(rrset.Name))
+            if (outcome.VerifiedSignature is { } signature && signature.Labels < DnssecCanonicalizer.CountRrsigLabels(rrset.Name))
             {
                 outcomes.Add(await ValidateWildcardDenialAsync(response, rrset, signature, cancellationToken).ConfigureAwait(false));
             }
@@ -723,6 +723,10 @@ internal sealed class DnssecValidator
         var isInThisZone = type is DnsQueryType.DS
             ? !types.Contains(DnsQueryType.SOA) || DnssecCanonicalizer.NormalizeName(name).Length is 0
             : !IsDelegation(types);
+
+        // Any record answers a query for ANY
+        if (type is DnsQueryType.ANY && types.Count > 0)
+            return false;
 
         return isInThisZone
             && !types.Contains(type)
@@ -1281,6 +1285,20 @@ internal sealed class DnssecValidator
         {
             if (links++ > MaxAnswerChainLength)
                 return new(selected, synthesizedCnames, target, IsAnswered: false, IsTooLong: true);
+
+            // RFC 6840 section 4.2: every RRset of the name answers a query for ANY, including a CNAME, which is then not
+            // followed. A name below a DNAME has no record: its CNAME is the synthesized one, handled below.
+            if (question.Type is DnsQueryType.ANY && GetApplicableDname(candidates, target) is null)
+            {
+                var matches = candidates.Where(rrset => DnssecCanonicalizer.CompareCanonicalNames(rrset.Name, target) is 0).ToArray();
+                if (matches.Length > 0)
+                {
+                    selected.AddRange(matches);
+                    return new(selected, synthesizedCnames, target, IsAnswered: true, IsTooLong: false);
+                }
+
+                break;
+            }
 
             var match = candidates.FirstOrDefault(rrset =>
                 rrset.Type == question.Type && DnssecCanonicalizer.CompareCanonicalNames(rrset.Name, target) is 0);

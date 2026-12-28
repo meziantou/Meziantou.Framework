@@ -145,9 +145,8 @@ internal ref struct DnsWireReader
 
         var name = DecodeDomainName(DnsName.MaxLabels, out var pointerCount, out var endOffset);
 
-        // A name cut by the end of the message or of the window has no end offset: the same offset can give a longer name
-        // when it is read from the whole message. The root name does not allocate.
-        if (endOffset >= 0 && name.Length > 0 && nameOffset <= MaxPointerOffset)
+        // The root name does not allocate
+        if (name.Length > 0 && nameOffset <= MaxPointerOffset)
         {
             _cache.Add(nameOffset, endOffset, startsWithPointer ? pointerCount - 1 : pointerCount, name);
         }
@@ -180,7 +179,7 @@ internal ref struct DnsWireReader
 
     /// <param name="maxPointers">The maximum number of compression pointers of the name.</param>
     /// <param name="pointerCount">The number of compression pointers of the name.</param>
-    /// <param name="endOffset">The offset after the last byte read to decode the name, or -1 when the message ends before the root label.</param>
+    /// <param name="endOffset">The offset after the last byte read to decode the name.</param>
     private string DecodeDomainName(int maxPointers, out int pointerCount, out int endOffset)
     {
         // Most names fit on the stack. An escaped name can reach about 4 characters per byte: when the stack buffer
@@ -222,8 +221,12 @@ internal ref struct DnsWireReader
         pointerCount = 0;
         endOffset = -1;
 
-        while (position < message.Length)
+        while (true)
         {
+            // The message is cut at the end of the record data while its names are read
+            if (position >= message.Length)
+                throw new DnsProtocolException("Unexpected end of DNS message while reading a domain name: the root label is missing.");
+
             var length = message[position];
             var labelType = length & 0xC0;
 

@@ -351,10 +351,15 @@ public sealed class SingleInstance(Guid applicationId) : IDisposable
     /// The method returns <see langword="false"/> after <see cref="ClientConnectionTimeout"/> if the first instance does not accept the connection or does not read the message.
     /// The operating system can keep a short message until the first instance reads it, so <see langword="true"/> does not mean that the first instance is responding.
     /// Failing to reach the first instance is reported by returning <see langword="false"/> instead of throwing.
+    /// A notification has at most 65,536 arguments: the method returns <see langword="false"/> without sending anything when <paramref name="args"/> has more.
     /// </remarks>
     public bool NotifyFirstInstance(string[] args)
     {
         ArgumentNullException.ThrowIfNull(args);
+
+        // The first instance would ignore the message
+        if (args.Length > NotificationMessage.MaxArgumentCount)
+            return false;
 
         var message = NotificationMessage.Create(Environment.ProcessId, args);
         try

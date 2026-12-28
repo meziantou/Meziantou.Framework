@@ -46,6 +46,25 @@ public sealed class AsymmetricKeyTests
         Assert.Throws<WebCryptoException>(() => key.SignPss("SHA-512", Message, 256));
     }
 
+    [Theory]
+    [InlineData("SHA-1")]
+    [InlineData("SHA-512")]
+    public void Rsa_PssSignature_SaltLengthsLongerThanTheKey(string hash)
+    {
+        using var rsa = RSA.Create(2048);
+        var key = ImportRsa(rsa);
+        var maxSaltLength = 256 - (hash == "SHA-1" ? 20 : 64) - 2;
+        var signature = key.SignPss(hash, Message, maxSaltLength);
+        Assert.True(key.VerifyPss(hash, Message, signature, maxSaltLength));
+
+        // The sum of the lengths of the hash and of the longest salts exceeds an Int32
+        foreach (var saltLength in (int[])[maxSaltLength + 1, 100_000, int.MaxValue - 66, int.MaxValue - 65, int.MaxValue - 21, int.MaxValue])
+        {
+            Assert.Equal("OperationError", Assert.Throws<WebCryptoException>(() => key.SignPss(hash, Message, saltLength)).Name);
+            Assert.False(key.VerifyPss(hash, Message, signature, saltLength));
+        }
+    }
+
     [Fact]
     public void Rsa_Oaep()
     {

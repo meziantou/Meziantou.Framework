@@ -239,7 +239,7 @@ internal static class MlDsa
                 {
                     var value = w[i] - r[i];
                     r[i] = value + (Q & (value >> 31));
-                    valid = Math.Abs(LowBits(r[i], gamma2)) < gamma2 - parameters.Beta;
+                    valid = AbsoluteValue(LowBits(r[i], gamma2)) < gamma2 - parameters.Beta;
                 }
 
                 if (!valid)
@@ -251,7 +251,7 @@ internal static class MlDsa
                 var hintCount = 0;
                 for (var i = 0; i < ct0.Length && valid; i++)
                 {
-                    valid = Math.Abs(Centered(ct0[i])) < gamma2;
+                    valid = AbsoluteValue(Centered(ct0[i])) < gamma2;
                     var sum = (r[i] + ct0[i]) % Q;
                     var hint = HighBits(sum, gamma2) != HighBits(r[i], gamma2);
                     hints[i] = hint ? (byte)1 : (byte)0;
@@ -702,23 +702,30 @@ internal static class MlDsa
 
     /// <summary>
     /// Decompose(r) (FIPS 204 §7.4, algorithm 36), for r in [0, q): r₀ = r mod± 2γ₂, r₁ = (r - r₀) / 2γ₂, with the special
-    /// case r - r₀ = q - 1. Returns r₁ and writes r₀.
+    /// case r - r₀ = q - 1. Returns r₁ and writes r₀. The signature decomposes values that depend on the private key: the
+    /// quotient is computed with a multiplication and masks, as in the reference implementation, so that the time does not
+    /// depend on them. Only the parameter γ₂, which is public, selects a branch.
     /// </summary>
-    private static int Decompose(int value, int gamma2, out int low)
+    internal static int Decompose(int value, int gamma2, out int low)
     {
-        low = value % (2 * gamma2);
-        if (low > gamma2)
+        Debug.Assert(value is >= 0 and < Q);
+        Debug.Assert(gamma2 is (Q - 1) / 32 or (Q - 1) / 88);
+
+        // ⌈r / 2^7⌉ · m / 2^s, rounded to the nearest integer, is the quotient r₁ of every r in [0, q). The quotient (q - 1) / 2γ₂
+        // (16 or 44) is replaced by 0
+        var high = (value + 127) >> 7;
+        if (gamma2 == (Q - 1) / 32)
         {
-            low -= 2 * gamma2;
+            high = (((high * 1025) + (1 << 21)) >> 22) & 15;
+        }
+        else
+        {
+            high = ((high * 11275) + (1 << 23)) >> 24;
+            high ^= ((43 - high) >> 31) & high;
         }
 
-        if (value - low == Q - 1)
-        {
-            low--;
-            return 0;
-        }
-
-        return (value - low) / (2 * gamma2);
+        low = Centered(value - (high * 2 * gamma2));
+        return high;
     }
 
     /// <summary>HighBits(r) (FIPS 204 §7.4, algorithm 37).</summary>
@@ -855,16 +862,23 @@ internal static class MlDsa
             var sum = y[i] + z[i];
             sum -= Q & ((Q - 1 - sum) >> 31);
             z[i] = sum;
-            valid &= Math.Abs(Centered(sum)) < bound;
+            valid &= AbsoluteValue(Centered(sum)) < bound;
         }
 
         return valid;
     }
 
-    /// <summary>The representative of x in (-q/2, q/2] (r mod± q, FIPS 204 §2.3), for x in [0, q).</summary>
+    /// <summary>The representative of x in (-q/2, q/2] (r mod± q, FIPS 204 §2.3), for x in (-q/2, q).</summary>
     private static int Centered(int value)
     {
         return value - (Q & (((Q - 1) / 2 - value) >> 31));
+    }
+
+    /// <summary>|x|, without branch on x (<see cref="Math.Abs(int)"/> has one).</summary>
+    private static int AbsoluteValue(int value)
+    {
+        var sign = value >> 31;
+        return (value ^ sign) - sign;
     }
 
     /// <summary>Packs coefficients in [0, 2^bits) in little-endian bit order (SimpleBitPack and BitPack, FIPS 204 §7.1).</summary>

@@ -901,13 +901,20 @@
     throw operationError('The tag length must be 32, 64, 96, 104, 112, 120 or 128 bits');
   }
 
+  // GCM has no empty IV (NIST SP 800-38D, section 5.2.1.1): as in the browsers, the operation fails
+  function checkGcmIv(normalizedAlgorithm) {
+    if (bytesLength(normalizedAlgorithm.iv) === 0) throw operationError('The iv must not be empty');
+  }
+
   defineAes('AES-GCM', encryptionUsages, { encrypt: 'AesGcmParams', decrypt: 'AesGcmParams' }, {
     encrypt(normalizedAlgorithm, key, plaintext) {
       const tagLength = gcmTagLength(normalizedAlgorithm);
+      checkGcmIv(normalizedAlgorithm);
       return hooks.aesGcm(true, key.handle.secret, normalizedAlgorithm.iv, normalizedAlgorithm.additionalData ?? new Uint8Array_(0), tagLength / 8, plaintext);
     },
     decrypt(normalizedAlgorithm, key, ciphertext) {
       const tagLength = gcmTagLength(normalizedAlgorithm);
+      checkGcmIv(normalizedAlgorithm);
       if (bytesLength(ciphertext) * 8 < tagLength) throw operationError('The ciphertext is shorter than the tag');
       const plaintext = hooks.aesGcm(false, key.handle.secret, normalizedAlgorithm.iv, normalizedAlgorithm.additionalData ?? new Uint8Array_(0), tagLength / 8, ciphertext);
       if (plaintext === null) throw operationError('The authentication tag is invalid');

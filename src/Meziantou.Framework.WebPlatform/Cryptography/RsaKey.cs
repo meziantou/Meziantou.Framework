@@ -412,7 +412,7 @@ internal sealed class RsaKey
         var mHash = Hashes.Digest(hash, message);
         var hashLength = mHash.Length;
         var emLength = (emBits + 7) / 8;
-        if (saltLength < 0 || emLength < hashLength + saltLength + 2)
+        if (saltLength < 0 || saltLength > emLength - hashLength - 2)
             throw WebCryptoException.OperationError("The salt is too long for the RSA key");
 
         var salt = RandomNumberGenerator.GetBytes(saltLength);
@@ -441,7 +441,7 @@ internal sealed class RsaKey
         var mHash = Hashes.Digest(hash, message);
         var hashLength = mHash.Length;
         var emLength = encoded.Length;
-        if (saltLength < 0 || emLength < hashLength + saltLength + 2 || encoded[^1] != 0xBC)
+        if (saltLength < 0 || saltLength > emLength - hashLength - 2 || encoded[^1] != 0xBC)
             return false;
 
         var db = encoded.AsSpan(0, emLength - hashLength - 1).ToArray();

@@ -177,6 +177,29 @@ internal sealed class YamlReferenceReader
     /// </remarks>
     public void RegisterScalar(string anchor, Scalar scalar) => Bind(anchor, value: null, scalar);
 
+    /// <summary>Tells that the scalar an anchor names is read as an empty mapping: an alias to it gives the value of the mapping.</summary>
+    /// <param name="anchor">The name of the anchor, as <see cref="Declare"/> returned it.</param>
+    /// <param name="start">The start of the mapping.</param>
+    /// <param name="end">The end of the mapping.</param>
+    public void ReplaceScalarByMapping(string anchor, MappingStart start, MappingEnd end)
+    {
+        if (!_declarations.TryGetValue(anchor, out var declaration))
+            return;
+
+        var recording = new NodeRecording(declaration.Position, isMapping: true) { NodeCount = 1 + GetTextCost(start), IsComplete = true };
+        recording.Events.Add(start);
+        recording.Events.Add(end);
+        _recordings[start] = recording;
+        _declarations[anchor] = new Declaration(declaration.Position, recording, IsNodeKnown: true);
+
+        // The scalar removed the node that had the anchor: a node that has it now comes after the scalar
+        _nodeAnchors.TryAdd(anchor, recording);
+        if (_anchors.TryGetValue(anchor, out var binding) && binding.Declaration.Position == declaration.Position)
+        {
+            _anchors[anchor] = new Binding(_declarations[anchor], Value: null, Scalar: null);
+        }
+    }
+
     public bool TryResolveScalar(string alias, [NotNullWhen(true)] out Scalar? scalar)
     {
         scalar = _anchors.TryGetValue(alias, out var binding) ? binding.Scalar : null;

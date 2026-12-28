@@ -1297,7 +1297,7 @@ public sealed class YamlWriterTests
 
     private static YamlWriter CreateWriter(YamlSerializerOptions options, out StringWriter buffer)
     {
-        buffer = new StringWriter();
+        buffer = new StringWriter { NewLine = "\n" };
         return new YamlWriter(buffer, options);
     }
 

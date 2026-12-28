@@ -7,7 +7,7 @@ using Meziantou.Framework.Yaml.Nodes;
 
 namespace Meziantou.Framework.Yaml.Serialization.Converters;
 
-internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCaseShapeProvider
+internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCaseShapeProvider, IYamlEmptyTaggedNodeReader
 {
     private Contract? _contract;
 
@@ -50,6 +50,8 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
             throw new YamlException(reader.SourceName, reader.Start, reader.End, $"Aliases are not supported when deserializing into '{typeof(T)}' unless ReferenceHandling is Preserve.");
         }
 
+        TryExpandEmptyTaggedNode(reader);
+
         // A null scalar cannot be read into a value type, as for any other non-nullable value type.
         if (reader.TokenType == YamlTokenType.Scalar && YamlScalar.IsNull(reader) && !typeof(T).IsValueType)
         {
@@ -84,6 +86,29 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
         return ReadObjectCore(reader, contract);
     }
 
+    /// <inheritdoc/>
+    public bool TryExpandEmptyTaggedNode(YamlReader reader)
+    {
+        if (!reader.IsEmptyTaggedScalar)
+            return false;
+
+        Contract contract;
+        try
+        {
+            contract = _contract ??= Contract.Create(typeof(T), reader);
+        }
+        catch (Exception exception) when (exception is not YamlException)
+        {
+            throw new YamlException(reader.SourceName, reader.Start, reader.End, exception.Message, exception);
+        }
+
+        if (contract.Polymorphism is not { AcceptsTagDiscriminator: true } polymorphism || !polymorphism.TryGetDerivedTypeFromTag(reader.Tag!, out _))
+            return false;
+
+        reader.ExpandEmptyTaggedScalar();
+        return true;
+    }
+
     public override object? Populate(YamlReader reader, Type typeToConvert, object existingValue)
     {
         ArgumentNullException.ThrowIfNull(reader);
@@ -104,6 +129,8 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
         {
             throw new YamlException(reader.SourceName, reader.Start, reader.End, $"Aliases are not supported when deserializing into '{typeof(T)}' unless ReferenceHandling is Preserve.");
         }
+
+        TryExpandEmptyTaggedNode(reader);
 
         if (reader.TokenType == YamlTokenType.Scalar && YamlScalar.IsNull(reader))
         {
@@ -368,7 +395,7 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
             // Most members are assigned the value that their typed converter reads
             if (deferredReads is null &&
                 member.GetDirectSetter(reader, contract) is { } directSetter &&
-                (!member.ReadsNullScalarAsNull || reader.TokenType != YamlTokenType.Scalar || !YamlScalar.IsNull(reader)))
+                (!member.ReadsNullScalarAsNull || !IsNullMemberValue(reader, member)))
             {
                 directSetter.ReadAndSet(reader, instance, in keyLocation);
                 continue;
@@ -910,9 +937,20 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
 
     private readonly record struct DeferredRead(Member? Member, string Key, YamlLocation KeyLocation, YamlReader Reader);
 
+    /// <summary>Determines whether the value of a member is null. The tag of a derived type without content is an empty object instead.</summary>
+    private static bool IsNullMemberValue(YamlReader reader, Member member)
+    {
+        if (reader.TokenType != YamlTokenType.Scalar || !YamlScalar.IsNull(reader))
+            return false;
+
+        return !reader.IsEmptyTaggedScalar ||
+            (member.Converter ??= reader.GetConverter(member.MemberType)) is not IYamlEmptyTaggedNodeReader converter ||
+            !converter.TryExpandEmptyTaggedNode(reader);
+    }
+
     private static object? ReadBufferedMemberValue(YamlReader reader, Member member, YamlLocation keyLocation)
     {
-        if (member.ReadsNullScalarAsNull && reader.TokenType == YamlTokenType.Scalar && YamlScalar.IsNull(reader))
+        if (member.ReadsNullScalarAsNull && IsNullMemberValue(reader, member))
         {
             reader.Read();
             return null;
@@ -1201,14 +1239,14 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
         // converter, the checks below only lead to its typed setter
         if (!preferPopulate && member.CanWrite &&
             member.GetTypedSetter(member.Converter ??= reader.GetConverter(member.MemberType), contract.DeclaringType) is { } directSetter &&
-            (!member.ReadsNullScalarAsNull || reader.TokenType != YamlTokenType.Scalar || !YamlScalar.IsNull(reader)))
+            (!member.ReadsNullScalarAsNull || !IsNullMemberValue(reader, member)))
         {
             directSetter.ReadAndSet(reader, instance, in keyLocation);
             return;
         }
 
         // A null scalar replaces the value: there is nothing to populate.
-        var isNullScalar = reader.TokenType == YamlTokenType.Scalar && YamlScalar.IsNull(reader);
+        var isNullScalar = IsNullMemberValue(reader, member);
         if (isNullScalar)
         {
             if (preferPopulate && !member.CanWrite)

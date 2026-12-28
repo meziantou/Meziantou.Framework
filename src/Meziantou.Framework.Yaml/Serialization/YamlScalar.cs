@@ -707,12 +707,39 @@ public static class YamlScalar
         }
 
         // An explicit tag other than !!null, such as "!!int" on an empty scalar, is not null even if the text is.
-        if (HasStringTag(reader) || (HasCoreScalarTag(reader) && !IsNullTag(reader)))
+        if (HasStringTag(reader) || HasBinaryTag(reader) || (HasCoreScalarTag(reader) && !IsNullTag(reader)))
         {
             return false;
         }
 
         return IsNull(GetScalarChars(reader, stackalloc char[ScalarCharsLength]), reader.ScalarStyle);
+    }
+
+    /// <summary>Decodes the current token when it is a scalar with the <c language="yaml">!!binary</c> tag, whose text is Base64. The reader does not move.</summary>
+    /// <param name="reader">The reader positioned on a value.</param>
+    /// <param name="value">The decoded bytes.</param>
+    /// <returns><see langword="true"/> when the token is a <c language="yaml">!!binary</c> scalar; otherwise, <see langword="false"/>.</returns>
+    /// <exception cref="YamlException">The text of the scalar is not valid Base64.</exception>
+    public static bool TryGetBinary(YamlReader reader, [NotNullWhen(true)] out byte[]? value)
+    {
+        ArgumentNullException.ThrowIfNull(reader);
+
+        if (reader.TokenType != YamlTokenType.Scalar || !HasBinaryTag(reader))
+        {
+            value = null;
+            return false;
+        }
+
+        try
+        {
+            // The line breaks and the spaces that split a long text are ignored
+            value = Convert.FromBase64String(reader.ScalarValue ?? "");
+            return true;
+        }
+        catch (FormatException exception)
+        {
+            throw new YamlException(reader.SourceName, reader.Start, reader.End, "The value of a '!!binary' scalar is not valid Base64.", exception);
+        }
     }
 
     /// <summary>
@@ -1606,6 +1633,8 @@ public static class YamlScalar
         var schema = GetSchema(reader.Options.Schema);
         return string.Equals(schema.ShortenTag(reader.Tag), SchemaBase.StrShortTag, StringComparison.Ordinal);
     }
+
+    private static bool HasBinaryTag(YamlReader reader) => reader.Tag is "tag:yaml.org,2002:binary" or "!!binary";
 
     private static bool IsNullTag(YamlReader reader)
         => reader.Tag is not null && string.Equals(GetSchema(reader.Options.Schema).ShortenTag(reader.Tag), JsonSchema.NullShortTag, StringComparison.Ordinal);

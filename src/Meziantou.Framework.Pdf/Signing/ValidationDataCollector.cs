@@ -248,7 +248,7 @@ internal sealed class ValidationDataCollector : IDisposable
             for (var i = 0; i < chain.Count; i++)
             {
                 result.AddCertificate(chain[i].RawData);
-                if (!IsSelfIssued(chain[i]))
+                if (!IsRoot(chain[i]))
                 {
                     await AddRevocationEvidenceAsync(chain[i], i + 1 < chain.Count ? chain[i + 1] : null, time, result, cancellationToken).ConfigureAwait(false);
                 }
@@ -260,8 +260,8 @@ internal sealed class ValidationDataCollector : IDisposable
 
     /// <summary>
     /// Whether the pool and the certificates a signature embeds have the chain of each signer of the signature up to a
-    /// self-issued certificate, and a revocation list of the issuer or an OCSP response for each certificate of the chains
-    /// that is not self-issued (PAdES B-LT, ETSI EN 319 142-1, 5.4). The pool does not change.
+    /// root, and a revocation list of the issuer or an OCSP response for each certificate of the chains that is not a root
+    /// (PAdES B-LT, ETSI EN 319 142-1, 5.4). The pool does not change.
     /// </summary>
     public bool HasValidationData(ReadOnlySpan<byte> contents)
     {
@@ -297,7 +297,7 @@ internal sealed class ValidationDataCollector : IDisposable
         {
             var chain = new List<X509Certificate2> { signer };
             var current = signer;
-            while (!IsSelfIssued(current))
+            while (!IsRoot(current))
             {
                 var certificate = current;
                 if (!_ocsps.Exists(ocsp => Covers(ocsp, certificate)) && !_crls.Exists(crl => Covers(crl, certificate)))
@@ -319,7 +319,7 @@ internal sealed class ValidationDataCollector : IDisposable
     {
         var chain = new List<X509Certificate2> { certificate };
         var current = certificate;
-        while (!IsSelfIssued(current) && chain.Count < MaxChainLength)
+        while (!IsRoot(current) && chain.Count < MaxChainLength)
         {
             var issuer = FindIssuer(current);
             if (issuer is null && _download)
@@ -676,7 +676,24 @@ internal sealed class ValidationDataCollector : IDisposable
         }
     }
 
-    private static bool IsSelfIssued(X509Certificate2 certificate) => certificate.SubjectName.RawData.AsSpan().SequenceEqual(certificate.IssuerName.RawData);
+    /// <summary>
+    /// Whether a certificate ends a chain: it is self-issued, and nothing says that another key signed it. An authority that
+    /// renews its key also issues certificates with its own name, signed by its other key: they have an issuer
+    /// (RFC 5280, 3.2). The signature alone does not tell them apart: it can use an algorithm that is not supported.
+    /// </summary>
+    private bool IsRoot(X509Certificate2 certificate)
+    {
+        if (!certificate.SubjectName.RawData.AsSpan().SequenceEqual(certificate.IssuerName.RawData))
+            return false;
+
+        if (X509Signature.IsSignedBy(certificate, certificate))
+            return true;
+
+        if (GetAuthorityKeyIdentifier(certificate) is { } authorityKeyIdentifier && GetSubjectKeyIdentifier(certificate) is { } subjectKeyIdentifier)
+            return authorityKeyIdentifier.AsSpan().SequenceEqual(subjectKeyIdentifier);
+
+        return FindIssuer(certificate) is not { } issuer || !X509Signature.IsSignedBy(certificate, issuer);
+    }
 
     private static byte[]? GetAuthorityKeyIdentifier(X509Certificate2 certificate)
     {

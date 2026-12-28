@@ -274,7 +274,38 @@ public static partial class PdfFuzzTargets
         var validationData = new PdfValidationData();
         validationData.Certificates.Add(certificate);
         yield return ("validation-data", PdfSigner.AddValidationData(PdfDocument.Open(second), validationData));
+        yield return ("self-issued-intermediate", CreateFileSignedThroughSelfIssuedCertificate(file));
         yield return ("not-signed", file);
+    }
+
+    /// <summary>A file whose signer has a certificate of an authority that renewed its key: the certificate of the new key has the name of the root, which signed it.</summary>
+    private static byte[] CreateFileSignedThroughSelfIssuedCertificate(byte[] file)
+    {
+        var now = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero);
+        using var rootKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using var intermediateKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using var signerKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using var root = CreateAuthorityRequest(rootKey).CreateSelfSigned(now.AddDays(-1), now.AddYears(2));
+        var intermediateRequest = CreateAuthorityRequest(intermediateKey);
+        intermediateRequest.CertificateExtensions.Add(X509AuthorityKeyIdentifierExtension.CreateFromCertificate(root, includeKeyIdentifier: true, includeIssuerAndSerial: false));
+        using var intermediate = intermediateRequest.Create(root, now, now.AddYears(1), [2]);
+        using var intermediateWithKey = intermediate.CopyWithPrivateKey(intermediateKey);
+        using var signer = new CertificateRequest("CN=Fuzz signer", signerKey, HashAlgorithmName.SHA256).Create(intermediateWithKey, now, now.AddYears(1), [3]);
+        using var signerWithKey = signer.CopyWithPrivateKey(signerKey);
+        var options = new PdfSignatureOptions(signerWithKey) { ReservedSize = 2400 };
+        options.Certificates.Add(intermediate);
+        var validationData = new PdfValidationData();
+        validationData.Certificates.Add(root);
+        validationData.CertificateRevocationLists.Add(new CertificateRevocationListBuilder().Build(root, 1, now.AddDays(7), HashAlgorithmName.SHA256, thisUpdate: now));
+        return PdfSigner.AddValidationData(PdfDocument.Open(PdfSigner.Sign(PdfDocument.Open(file), options)), validationData);
+
+        static CertificateRequest CreateAuthorityRequest(ECDsa key)
+        {
+            var request = new CertificateRequest("CN=Fuzz authority", key, HashAlgorithmName.SHA256);
+            request.CertificateExtensions.Add(new X509BasicConstraintsExtension(certificateAuthority: true, hasPathLengthConstraint: false, 0, critical: true));
+            request.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(request.PublicKey, critical: false));
+            return request;
+        }
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetFormSeeds()

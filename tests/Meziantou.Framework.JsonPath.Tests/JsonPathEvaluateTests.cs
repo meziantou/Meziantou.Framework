@@ -3658,6 +3658,25 @@ public sealed class JsonPathEvaluateTests
         Assert.Throws<JsonPathEvaluationException>(() => path.Evaluate(doc, JsonPathEvaluationMode.Strict));
     }
 
+    [Fact]
+    public void Evaluate_Function_PatternWithTooManyAlternatives_Throws()
+    {
+        // .NET merges the alternatives into one character class, and reads this one out of its bounds
+        var doc = new JsonArray { new JsonObject { ["value"] = "a", ["pattern"] = string.Concat(Enumerable.Repeat(@"|\P{Nd}", 3000)) } };
+        foreach (var function in new[] { "match", "search" })
+        {
+            var path = JsonPath.Parse($"$[?{function}(@.value, @.pattern)]");
+            var exception = Assert.Throws<JsonPathEvaluationException>(() => path.Evaluate(doc));
+            Assert.Contains("too large", exception.Message);
+        }
+
+        // The class is smaller
+        doc[0]!["pattern"] = string.Concat(Enumerable.Repeat(@"|\p{Nd}", 3000));
+        Assert.Empty(JsonPath.Parse("$[?match(@.value, @.pattern)]").Evaluate(doc));
+        doc[0]!["value"] = "1";
+        Assert.Single(JsonPath.Parse("$[?match(@.value, @.pattern)]").Evaluate(doc));
+    }
+
     [Theory]
     // The translation recurses once per group, so the depth has to be capped rather than left to the stack.
     [InlineData(8, true)]

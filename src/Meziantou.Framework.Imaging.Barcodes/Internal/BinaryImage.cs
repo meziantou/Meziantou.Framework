@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
 
 namespace Meziantou.Framework.Imaging.Barcodes.Internal;
@@ -12,6 +13,8 @@ internal sealed class BinaryImage : IDisposable
     // 1 for a dark pixel, 0 for a light one: the runs and the inverse are found a vector of pixels at a time. The buffer can
     // be longer than the pixels.
     private byte[] _dark;
+
+    private readonly Dictionary<(int Height, int Width), bool[,]> _moduleBuffers = [];
 
     private BinaryImage(int width, int height, byte[] dark)
     {
@@ -34,8 +37,18 @@ internal sealed class BinaryImage : IDisposable
 
     public int Height { get; }
 
-    /// <summary>Gets whether the pixel at an index of the pixels, row by row, is dark.</summary>
-    public bool IsDarkAt(int index) => _dark[index] is not 0;
+    /// <summary>Gets the pixels, row by row: 0 for a light one.</summary>
+    public ReadOnlySpan<byte> Pixels => _dark.AsSpan(0, Width * Height);
+
+    /// <summary>
+    /// Gets a matrix for the modules of a symbol. It is reused by the next symbols of the same size: its modules must all be
+    /// written, and not kept.
+    /// </summary>
+    public bool[,] GetModuleBuffer(int height, int width)
+    {
+        ref var modules = ref CollectionsMarshal.GetValueRefOrAddDefault(_moduleBuffers, (height, width), out _);
+        return modules ??= new bool[height, width];
+    }
 
     /// <summary>Gets whether a pixel is dark: the pixels outside the image are light.</summary>
     public bool IsDark(int x, int y) => (uint)x < (uint)Width && (uint)y < (uint)Height && _dark[(y * Width) + x] is not 0;

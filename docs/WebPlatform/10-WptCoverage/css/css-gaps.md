@@ -11,15 +11,14 @@ description: "The results of the web-platform-tests of css/css-gaps, and why the
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 4,138 | 4,138 | 0 | 100% |
 | [Tentative](#tentative-tests) | 19 | 19 | 0 | 100% |
-| [Reftests](#reftests) | 574 | 584 | 0 | 98% |
+| [Reftests](#reftests) | 575 | 584 | 0 | 98% |
 | [Crash tests](#crash-tests) | 21 | 21 | 0 | 100% |
-| **All** | **4,752** | **4,762** | **0** | **99.7%** |
+| **All** | **4,753** | **4,762** | **0** | **99.8%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 1 (0 passed by two browsers or more)
 - **TEST BUG**: 4 (0 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 5 (0 passed by two browsers or more)
 
@@ -196,7 +195,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`flex/flex-gap-decorations-multi-value-wrap-reverse-uneven-lines.html`](https://wpt.fyi/results/css/css-gaps/flex/flex-gap-decorations-multi-value-wrap-reverse-uneven-lines.html) | Pass | 1 / 1 | C |  |  |
 | [`flex/flex-gap-decorations-multi-value-wrap-reverse.html`](https://wpt.fyi/results/css/css-gaps/flex/flex-gap-decorations-multi-value-wrap-reverse.html) | Pass | 1 / 1 | C |  |  |
 | [`flex/flex-gap-decorations-multi-value-writing-mode.html`](https://wpt.fyi/results/css/css-gaps/flex/flex-gap-decorations-multi-value-writing-mode.html) | Pass | 1 / 1 | C |  |  |
-| [`flex/flex-gap-decorations-negative-margin-junction-inset.html`](https://wpt.fyi/results/css/css-gaps/flex/flex-gap-decorations-negative-margin-junction-inset.html) | Fail | 0 / 1 |  | BUG | the segments of the row rule of a flex container whose items are moved by a negative margin are not split in the order of their positions |
+| [`flex/flex-gap-decorations-negative-margin-junction-inset.html`](https://wpt.fyi/results/css/css-gaps/flex/flex-gap-decorations-negative-margin-junction-inset.html) | Pass | 1 / 1 |  |  |  |
 | [`flex/flex-gap-decorations-overlap-join-wrap-reverse.html`](https://wpt.fyi/results/css/css-gaps/flex/flex-gap-decorations-overlap-join-wrap-reverse.html) | Pass | 1 / 1 | C |  |  |
 | [`flex/flex-gap-decorations-repaint-on-child-resize.html`](https://wpt.fyi/results/css/css-gaps/flex/flex-gap-decorations-repaint-on-child-resize.html) | Pass | 1 / 1 | CFS |  |  |
 | [`flex/flex-gap-decorations-repaint-on-container-shift.html`](https://wpt.fyi/results/css/css-gaps/flex/flex-gap-decorations-repaint-on-container-shift.html) | Pass | 1 / 1 | CFS |  |  |

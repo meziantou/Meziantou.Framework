@@ -810,7 +810,9 @@ internal sealed partial class FlexLayoutAlgorithm
         if (flexBaseSize is null && transferred is not null)
         {
             // (the size transferred from a definite cross size is definite: https://drafts.csswg.org/css-sizing-4/#aspect-ratio-automatic)
-            flexBaseSize = transferred;
+            // The border box is never smaller than its paddings and borders: box-sizing: border-box floors the content size at zero
+            // (https://drafts.csswg.org/css-sizing-3/#box-sizing), before the free space is distributed
+            flexBaseSize = Math.Max(transferred.Value, item.MainPaddingBorder);
             item.HasDefiniteFlexBasis = true;
         }
 
@@ -1479,7 +1481,7 @@ internal sealed partial class FlexLayoutAlgorithm
         }
         else
         {
-            fromReference = SynthesizeBaseline(crossSize);
+            fromReference = SynthesizeBaseline(item, crossSize);
         }
 
         // The first-baseline group is aligned with the reference side of the line (the other side with wrap-reverse), the
@@ -1505,16 +1507,21 @@ internal sealed partial class FlexLayoutAlgorithm
     /// <see cref="GetBaselineReferenceSide"/>), as in the browsers (https://drafts.csswg.org/css-align-3/#synthesize-baseline):
     /// the dominant baseline of a vertical container is central, at the center of the box (unless <c>text-orientation: sideways</c>
     /// makes it alphabetic, see <see cref="LayoutStyle.HasCentralDominantBaseline"/>); the alphabetic baseline is at the
-    /// line-under edge: the bottom edge in the vertical axis, the left edge in the horizontal axis of a horizontal container.
+    /// line-under edge: the bottom edge in the vertical axis, the line-under edge of a vertical item in the horizontal axis of a
+    /// horizontal container (the right edge in <c>sideways-lr</c>, else the left edge).
     /// </summary>
-    private double SynthesizeBaseline(double crossSize)
+    private double SynthesizeBaseline(FlexItem item, double crossSize)
     {
         if (!_writingDirection.IsHorizontal && _box.Style.Layout.HasCentralDominantBaseline)
             return crossSize / 2;
 
-        // The line-under edge (the alphabetic baseline): of the container in its block axis, else of the axis-compatible
-        // writing mode (horizontal-tb in a vertical axis, vertical-lr in a horizontal axis)
-        var lineUnder = _isRow ? _writingDirection.LineUnder : _writingDirection.IsHorizontal ? PhysicalSide.Left : PhysicalSide.Bottom;
+        // The line-under edge (the alphabetic baseline): of the container in its block axis, else of the item when its block axis
+        // is the cross axis, else of the axis-compatible writing mode (horizontal-tb in a vertical axis, vertical-lr in a
+        // horizontal axis)
+        var lineUnder = _isRow ? _writingDirection.LineUnder
+            : !_writingDirection.IsHorizontal ? PhysicalSide.Bottom
+            : item.WritingDirection.IsHorizontal ? PhysicalSide.Left
+            : item.WritingDirection.LineUnder;
         return GetBaselineReferenceSide() == lineUnder ? 0 : crossSize;
     }
 

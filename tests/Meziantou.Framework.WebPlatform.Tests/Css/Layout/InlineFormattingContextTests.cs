@@ -1494,4 +1494,23 @@ public sealed class InlineFormattingContextTests : IDisposable
 
         Assert.Equal(lineHeight * 2, height);
     }
+
+    [Theory]
+    [InlineData("anywhere")]
+    [InlineData("break-word")]
+    public void HyphensAuto_NoHyphenationFits_BreaksTheWordAnywhere(string overflowWrap)
+    {
+        // A line contains a single glyph: a hyphen never fits after one
+        var document = Parse($"<div id=d lang=en style='width: 15px; hyphens: auto; overflow-wrap: {overflowWrap}'>predatory</div>");
+        Assert.Equal(["p", "r", "e", "d", "a", "t", "o", "r", "y"], GetLines(document, "d"));
+        Assert.Equal(15, document.GetElementById("d")!.ScrollWidth);
+    }
+
+    [Fact]
+    public void AlignmentBaselineCentral_ButtonWithoutBaseline_IsCenteredOnItsMarginBox()
+    {
+        var document = Parse("<div style='font-size: 20px; line-height: 200px'>X<button id=b style='alignment-baseline: central; appearance: none; box-sizing: border-box; border: solid; border-width: 5px 0 25px; padding: 0; margin: 0 0 20px; width: 20px; height: 60px'><canvas width=1 height=1 style='display: block'></canvas></button></div>");
+        var document2 = Parse("<div style='font-size: 20px; line-height: 200px'>X<span id=b style='alignment-baseline: central; display: inline-block; margin: 0 0 20px; width: 20px; height: 60px'></span></div>");
+        Assert.Equal(GetRect(document2, "b").Y, GetRect(document, "b").Y);
+    }
 }

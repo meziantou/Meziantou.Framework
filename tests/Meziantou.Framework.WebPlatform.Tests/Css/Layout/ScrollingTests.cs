@@ -649,4 +649,21 @@ public sealed class ScrollingTests : IDisposable
         RunFrames(30);
         Assert.Equal(10, document.DefaultView!.ScrollY);
     }
+
+    [Fact]
+    public void ScrollPositionOfAFrame_IsKeptWhileItsContainerIsNotRendered()
+    {
+        var document = Parse("<div id=w><iframe srcdoc=\"<body style='margin: 0'><div style='height: 2000px'></div>\"></iframe></div>");
+        var window = ((HtmlIFrameElement)document.QuerySelector("iframe")!).ContentWindow!;
+        _ = window.ScrollTo(0, 500);
+        Assert.Equal(500, window.ScrollY);
+
+        var wrapper = (HtmlElement)Get(document, "w");
+        wrapper.Style.SetProperty("display", "none");
+        Assert.Equal(500, window.ScrollY);
+        RunFrames(2);
+        Assert.Equal(500, window.ScrollY);
+        wrapper.Style.SetProperty("display", "block");
+        Assert.Equal(500, window.ScrollY);
+    }
 }

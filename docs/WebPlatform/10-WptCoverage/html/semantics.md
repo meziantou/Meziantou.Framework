@@ -9,17 +9,17 @@ description: "The results of the web-platform-tests of html/semantics, and why t
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 20,800 | 21,100 | 0 | 99% |
+| [Stable](#stable-tests) | 20,801 | 21,100 | 0 | 99% |
 | [Tentative](#tentative-tests) | 1,047 | 2,141 | 0 | 49% |
 | [Reftests](#reftests) | 376 | 446 | 0 | 84% |
 | [Crash tests](#crash-tests) | 159 | 159 | 0 | 100% |
-| **All** | **22,382** | **23,846** | **0** | **94%** |
+| **All** | **22,383** | **23,846** | **0** | **94%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 3 (0 passed by two browsers or more)
+- **BUG**: 2 (0 passed by two browsers or more)
 - **TEST BUG**: 43 (2 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 275 (2 passed by two browsers or more)
 - **REQUIRES**: 2 (1 passed by two browsers or more)
@@ -1304,7 +1304,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`forms/the-select-element/customizable-select/select-value-selectedOption.html`](https://wpt.fyi/results/html/semantics/forms/the-select-element/customizable-select/select-value-selectedOption.html) | Pass | 11 / 11 | CS |  |  |
 | [`forms/the-select-element/customizable-select/select-vertical-writing-mode-navigation.optional.html`](https://wpt.fyi/results/html/semantics/forms/the-select-element/customizable-select/select-vertical-writing-mode-navigation.optional.html) | Pass | 8 / 8 | CS |  |  |
 | [`forms/the-select-element/customizable-select/selectedcontent-attribute-change.html`](https://wpt.fyi/results/html/semantics/forms/the-select-element/customizable-select/selectedcontent-attribute-change.html) | Pass | 7 / 7 | CS |  |  |
-| [`forms/the-select-element/customizable-select/selectedcontent-clone-timing.html`](https://wpt.fyi/results/html/semantics/forms/the-select-element/customizable-select/selectedcontent-clone-timing.html) | Fail | 6 / 7 |  | BUG | the `selectedcontent` elements are not updated at the time the test expects while the parser inserts them: the parser goes on with the content that follows before the update |
+| [`forms/the-select-element/customizable-select/selectedcontent-clone-timing.html`](https://wpt.fyi/results/html/semantics/forms/the-select-element/customizable-select/selectedcontent-clone-timing.html) | Pass | 7 / 7 |  |  |  |
 | [`forms/the-select-element/customizable-select/selectedcontent-custom-element-reactions.html`](https://wpt.fyi/results/html/semantics/forms/the-select-element/customizable-select/selectedcontent-custom-element-reactions.html) | Pass | 6 / 6 | CS |  |  |
 | [`forms/the-select-element/customizable-select/selectedcontent-custom-element-registry.html`](https://wpt.fyi/results/html/semantics/forms/the-select-element/customizable-select/selectedcontent-custom-element-registry.html) | Pass | 1 / 1 |  |  |  |
 | [`forms/the-select-element/customizable-select/selectedcontent-does-not-clone-omitted-subtrees.html`](https://wpt.fyi/results/html/semantics/forms/the-select-element/customizable-select/selectedcontent-does-not-clone-omitted-subtrees.html) | Pass | 3 / 3 | F |  |  |
@@ -2190,7 +2190,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`scripting-1/the-template-element/template-for/template-for-multiple-cases.html`](https://wpt.fyi/results/html/semantics/scripting-1/the-template-element/template-for/template-for-multiple-cases.html) | Pass | 414 / 414 | none |  |  |
 | [`scripting-1/the-template-element/template-for/template-for-multiple.html`](https://wpt.fyi/results/html/semantics/scripting-1/the-template-element/template-for/template-for-multiple.html) | Pass | 1 / 1 | C |  |  |
 | [`scripting-1/the-template-element/template-for/template-for-mutation-records.html`](https://wpt.fyi/results/html/semantics/scripting-1/the-template-element/template-for/template-for-mutation-records.html) | Pass | 1 / 1 | C |  |  |
-| [`scripting-1/the-template-element/template-for/template-for-namespace-customized-builtin.html`](https://wpt.fyi/results/html/semantics/scripting-1/the-template-element/template-for/template-for-namespace-customized-builtin.html) | Fail | 0 / 3 |  | NOT IMPLEMENTED | the updates of the `<template for>` patches: a customized built-in `template` must not patch, and the contents take the namespace of the patch target |
+| [`scripting-1/the-template-element/template-for/template-for-namespace-customized-builtin.html`](https://wpt.fyi/results/html/semantics/scripting-1/the-template-element/template-for/template-for-namespace-customized-builtin.html) | Fail | 0 / 3 |  | NOT IMPLEMENTED | the updates of the `<template for>` patches: the contents take the namespace of the patch target |
 | [`scripting-1/the-template-element/template-for/template-for-namespace.html`](https://wpt.fyi/results/html/semantics/scripting-1/the-template-element/template-for/template-for-namespace.html) | Fail | 4 / 17 |  | NOT IMPLEMENTED | the contents of a `<template for>` element are parsed as HTML, the test expects the SVG or MathML namespace of the patch target |
 | [`scripting-1/the-template-element/template-for/template-for-navigateerror-dynamic-markup-insertion.html`](https://wpt.fyi/results/html/semantics/scripting-1/the-template-element/template-for/template-for-navigateerror-dynamic-markup-insertion.html) | Pass | 9 / 9 | none |  |  |
 | [`scripting-1/the-template-element/template-for/template-for-nested-patch.html`](https://wpt.fyi/results/html/semantics/scripting-1/the-template-element/template-for/template-for-nested-patch.html) | Pass | 3 / 3 | C |  |  |

@@ -611,4 +611,31 @@ public sealed class SvgAnimationTests : IDisposable
         svg.SetCurrentTime(0);
         Assert.Equal("InvalidStateError", Assert.Throws<DomException>(() => _ = animation.GetStartTime()).Name);
     }
+
+    [Fact]
+    public void LoadEventListener_CanSeekAndBeginTheAnimations()
+    {
+        var starts = new List<float>();
+        var context = _contexts.Create(new BrowsingContextOptions { TimeProvider = _clock });
+        var document = context.Navigate("https://example.com/", _ => "<!DOCTYPE html><svg><rect width=10 height=10><animate id=a attributeName=width to=110 begin=indefinite dur=4s fill=freeze /></rect></svg>");
+        document.DefaultView!.AddEventListener("load", e =>
+        {
+            var svg = (SvgSvgElement)document.QuerySelector("svg")!;
+            var animation = (SvgAnimationElement)document.GetElementById("a")!;
+            svg.PauseAnimations();
+            svg.SetCurrentTime(2);
+            animation.BeginElement();
+            starts.Add(animation.GetStartTime());
+            svg.SetCurrentTime(5);
+            animation.BeginElement();
+            svg.SetCurrentTime(6);
+            svg.SetCurrentTime(5.5f);
+            starts.Add(animation.GetStartTime());
+            svg.SetCurrentTime(1);
+            Assert.Throws<DomException>(() => _ = animation.GetStartTime());
+            starts.Add(-1);
+        });
+        _contexts.EventLoop.RunUntilIdle();
+        Assert.Equal([2f, 5f, -1f], starts);
+    }
 }

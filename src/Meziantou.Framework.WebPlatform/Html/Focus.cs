@@ -1154,7 +1154,9 @@ internal static class FocusModel
             // The windows of the other documents get no focus event
             if (fireEvents && (entry is not Document || (focusedDocumentChanged && ReferenceEquals(entry, newFocusedDocument))))
             {
-                var relatedTarget = ReferenceEquals(entry, newLast) && entry is Element && oldLast is Element ? oldLast : null;
+                // (as in the browsers, an element that a listener of the blur events moved to a document without browsing context is
+                // not the related target: WPT uievents/focusevents/focus-relatedTarget-detached.html)
+                var relatedTarget = ReferenceEquals(entry, newLast) && entry is Element && oldLast is Element { NodeDocument.BrowsingContext: not null } ? oldLast : null;
                 FireFocusEvents(entry, "focus", "focusin", relatedTarget);
                 if (topDocument.FocusChangeVersion != version)
                     return;

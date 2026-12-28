@@ -791,4 +791,30 @@ public sealed class FlexFormattingContextTests : IDisposable
             return value;
         }
     }
+
+    [Theory]
+    [InlineData("row", "height: 40px", "border-width: 0 50px")]
+    [InlineData("column", "width: 40px", "border-width: 50px 0")]
+    public void AspectRatio_BorderBoxTransferredSize_IsNotSmallerThanTheBorders(string direction, string crossSize, string borders)
+    {
+        // The transferred border box size (40px) is smaller than the borders (100px): the flex base size of the content box is 0,
+        // so the item takes half of the 100px of free space
+        var document = Parse($$"""
+            <div style='display: flex; flex-direction: {{direction}}; align-items: flex-start; width: 200px; height: 200px'>
+              <div id=a style='box-sizing: border-box; border: solid transparent; {{borders}}; {{crossSize}}; aspect-ratio: 1; flex: 1 0 auto'></div>
+              <div id=b style='flex: 1 0 0px'></div>
+            </div>
+            """);
+        var (a, b) = (GetRect(document, "a"), GetRect(document, "b"));
+        Assert.Equal((150d, 50d), direction == "row" ? (a.Width, b.Width) : (a.Height, b.Height));
+    }
+
+    [Theory]
+    [InlineData("vertical-rl", 0)]
+    [InlineData("sideways-lr", 50)]
+    public void ColumnContainer_SynthesizedBaselineOfAVerticalItem_IsItsLineUnderEdge(string writingMode, double x)
+    {
+        var document = Parse($"<div style='display: flex; flex-direction: column; align-items: baseline; width: 100px'><div style='writing-mode: {writingMode}; width: 100px; height: 50px'></div><div id=b style='writing-mode: {writingMode}; width: 50px; height: 50px'></div></div>");
+        Assert.Equal(x, GetRect(document, "b").X);
+    }
 }

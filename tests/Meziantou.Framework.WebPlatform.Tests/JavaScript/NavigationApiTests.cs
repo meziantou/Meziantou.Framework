@@ -503,4 +503,33 @@ public sealed class NavigationApiTests : IDisposable
 
         Assert.Equal("window load,iframe load,pageshow", document.Title);
     }
+
+    [Fact]
+    public void RemovedIframe_NavigateErrorListener_MovesAnotherIframeIntoTheRemovedSubtree()
+    {
+        _loader.Resources["https://example.com/frame"] = new DocumentResource("<p>frame</p>");
+        var document = Load("""
+            <div id="outer"><iframe src="/frame"></iframe></div>
+            <iframe id="moved" src="/frame"></iframe>
+            <script>
+              window.onload = () => setTimeout(() => {
+                const moved = document.getElementById('moved');
+                const outer = document.getElementById('outer');
+                const navigation = frames[0].navigation;
+                navigation.onnavigate = e => e.intercept({ handler: () => new Promise(() => { }) });
+                const log = [];
+                navigation.onnavigateerror = () => {
+                  log.push('navigateerror', outer.isConnected);
+                  outer.moveBefore(moved, null);
+                };
+                navigation.navigate('#a').finished.catch(() => { });
+                outer.remove();
+                log.push(moved.parentNode === outer, moved.isConnected, moved.contentWindow);
+                document.title = log.join();
+              }, 0);
+            </script>
+            """);
+
+        Assert.Equal("navigateerror,true,true,false,", document.Title);
+    }
 }

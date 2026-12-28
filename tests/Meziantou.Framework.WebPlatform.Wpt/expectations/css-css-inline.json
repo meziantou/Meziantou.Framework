@@ -9,7 +9,7 @@
     "reftest": "PASS"
   },
   "css/css-inline/alignment-baseline/alignment-baseline-button-003.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-inline/alignment-baseline/alignment-baseline-flex-item-export-001.html?class=alphabetic": {
     "reftest": "PASS"

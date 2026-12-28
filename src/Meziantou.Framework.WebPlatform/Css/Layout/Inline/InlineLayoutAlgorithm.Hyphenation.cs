@@ -132,7 +132,11 @@ internal sealed partial class InlineLayoutAlgorithm
 
             if (opportunities[position] is LineBreakOpportunity.None or LineBreakOpportunity.Emergency)
             {
-                opportunities[position] = LineBreakOpportunity.AutoHyphen;
+                // The break without hyphen is not possible when the hyphenation changes the spelling at the start of the next line
+                // (see GetLineStartSpellingChange): the next line does not know whether the previous one ends with a hyphen
+                opportunities[position] = opportunities[position] == LineBreakOpportunity.Emergency && GetHyphenationBreak(position, items[index].Style).RemovedAfter == 0
+                    ? LineBreakOpportunity.AutoHyphenOrEmergency
+                    : LineBreakOpportunity.AutoHyphen;
                 found = true;
             }
         }

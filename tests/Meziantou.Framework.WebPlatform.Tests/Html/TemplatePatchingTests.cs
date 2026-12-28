@@ -224,4 +224,53 @@ public sealed class TemplatePatchingTests : IDisposable
         Assert.Equal("false", document.Title);
         Assert.StartsWith("<b>1</b><script>", Target(document), StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Stream_IsErroredWhenItsDocumentIsDestroyed()
+    {
+        var document = Load("<iframe srcdoc='<div id=a></div><template id=t></template>'></iframe><div id=moved></div>");
+        var iframe = (HtmlIFrameElement)document.QuerySelector("iframe")!;
+        var target = iframe.ContentDocument!.GetElementById("a")!;
+        var template = iframe.ContentDocument.GetElementById("t")!;
+        var writer = target.StreamAppendHtmlUnsafe();
+        var templateWriter = template.StreamAppendHtmlUnsafe();
+        var closedWriter = target.StreamAppendHtmlUnsafe();
+        closedWriter.Close();
+        writer.Write("<p>1</p>");
+
+        // The stream belongs to the document in which it started
+        document.GetElementById("moved")!.Append(target);
+        iframe.Remove();
+        Assert.True(writer.IsCompleted);
+        Assert.True(templateWriter.IsCompleted);
+        Assert.Throws<InvalidOperationException>(() => writer.Write("<p>2</p>"));
+        Assert.Equal("<p>1</p>", target.InnerHtml);
+
+        Assert.Equal("InvalidStateError", Assert.Throws<DomException>(() => template.StreamHtmlUnsafe()).Name);
+        target.StreamAppendHtmlUnsafe().Write("<p>3</p>");
+        Assert.Equal("<p>1</p><p>3</p>", target.InnerHtml);
+    }
+
+    [Fact]
+    public void Stream_CustomizedBuiltInTemplate_IsUpgradedAfterItsShadowRootIsAttachedAndDoesNotPatch()
+    {
+        var document = Load("""
+            <div id=out></div>
+            <script>
+              const log = [];
+              customElements.define('x-template', class extends HTMLTemplateElement {
+                constructor() {
+                  super();
+                  log.push(document.querySelector('#host')?.shadowRoot != null);
+                }
+              }, { extends: 'template' });
+              const writer = document.getElementById('out').streamAppendHTMLUnsafe().getWriter();
+              writer.write('<div id=host><template is=x-template shadowrootmode=open>shadow</template></div><template is=x-template for=x>new</template>')
+                .then(() => document.title = log.join());
+            </script>
+            """);
+        Assert.Equal("true,true", document.Title);
+        Assert.Equal("old", document.GetElementById("target")!.TextContent);
+        Assert.NotNull(document.QuerySelector("#out > template"));
+    }
 }

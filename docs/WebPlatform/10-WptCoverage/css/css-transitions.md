@@ -9,18 +9,18 @@ description: "The results of the web-platform-tests of css/css-transitions, and 
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 3,312 | 3,353 | 0 | 99% |
+| [Stable](#stable-tests) | 3,330 | 3,353 | 0 | 99% |
 | [Tentative](#tentative-tests) | 126 | 129 | 0 | 98% |
 | [Reftests](#reftests) | 6 | 6 | 0 | 100% |
 | [Crash tests](#crash-tests) | 15 | 15 | 0 | 100% |
-| **All** | **3,459** | **3,503** | **0** | **99%** |
+| **All** | **3,477** | **3,503** | **0** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 3 (0 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 5 (0 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 3 (0 passed by two browsers or more)
 
 ## Stable tests
 
@@ -89,9 +89,9 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`parsing/transition-timing-function-invalid.html`](https://wpt.fyi/results/css/css-transitions/parsing/transition-timing-function-invalid.html) | Pass | 25 / 25 | CFS |  |  |
 | [`parsing/transition-timing-function-valid.html`](https://wpt.fyi/results/css/css-transitions/parsing/transition-timing-function-valid.html) | Pass | 22 / 22 | S |  |  |
 | [`parsing/transition-valid.html`](https://wpt.fyi/results/css/css-transitions/parsing/transition-valid.html) | Pass | 10 / 10 | CFS |  |  |
-| [`properties-shorthand-001.html`](https://wpt.fyi/results/css/css-transitions/properties-shorthand-001.html) | Fail | 9 / 18 |  | NOT IMPLEMENTED | `vertical-align` is a shorthand of `baseline-shift` and `alignment-baseline` in css-inline-3 and the test expects the transition events to name `baseline-shift`; the library implements `vertical-align` as a longhand, so its events name `vertical-align` |
-| [`properties-value-001.html`](https://wpt.fyi/results/css/css-transitions/properties-value-001.html) | Fail | 571 / 580 | C | NOT IMPLEMENTED | `vertical-align` is a shorthand of `baseline-shift` and `alignment-baseline` in css-inline-3 and the test expects the transition events to name `baseline-shift`; the library implements `vertical-align` as a longhand, so its events name `vertical-align` |
-| [`properties-value-002.html`](https://wpt.fyi/results/css/css-transitions/properties-value-002.html) | Fail | 16 / 18 | none | TEST BUG | `vertical-align` is a shorthand of `baseline-shift` and `alignment-baseline` in css-inline-3, so the transition events name `baseline-shift` and its keywords transition discretely; the test expects a longhand |
+| [`properties-shorthand-001.html`](https://wpt.fyi/results/css/css-transitions/properties-shorthand-001.html) | Pass | 18 / 18 |  |  |  |
+| [`properties-value-001.html`](https://wpt.fyi/results/css/css-transitions/properties-value-001.html) | Pass | 580 / 580 | C |  |  |
+| [`properties-value-002.html`](https://wpt.fyi/results/css/css-transitions/properties-value-002.html) | Fail | 16 / 18 | none | TEST BUG | the keywords of `baseline-shift` (`top`, `bottom`) are interpolated discretely: they do not transition without `transition-behavior: allow-discrete`, which the test does not set |
 | [`properties-value-003.html`](https://wpt.fyi/results/css/css-transitions/properties-value-003.html) | Fail | 103 / 122 | none | TEST BUG, NOT IMPLEMENTED | the `background-image` subtests expect a transition without `transition-behavior: allow-discrete`, but the animation type of the property is discrete (`css/css-backgrounds/animations/background-image-interpolation.html` expects no transition); they fail in Firefox and Safari too; the transitions of the `background-size` keywords |
 | [`properties-value-implicit-001.html`](https://wpt.fyi/results/css/css-transitions/properties-value-implicit-001.html) | Pass | 62 / 62 | CS |  |  |
 | [`properties-value-inherit-001.html`](https://wpt.fyi/results/css/css-transitions/properties-value-inherit-001.html) | Pass | 580 / 580 | none |  |  |

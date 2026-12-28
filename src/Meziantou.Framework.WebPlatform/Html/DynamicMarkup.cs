@@ -361,7 +361,7 @@ internal static class DynamicMarkup
     }
 
     /// <summary>https://whatpr.org/html/12758/dynamic-markup-insertion.html#stream-html</summary>
-    /// <exception cref="DomException">The context element is a script element.</exception>
+    /// <exception cref="DomException">The context element is a script element, or the document of the target is destroyed.</exception>
     public static HtmlStreamWriter StreamHtml(Node target, Node? referenceChild, FragmentParserOptions options, bool safe)
     {
         // The context element is checked before the sanitizer configuration is validated
@@ -378,10 +378,13 @@ internal static class DynamicMarkup
     /// Creates a parser that streams HTML into <paramref name="target"/>, sanitized while it is parsed with
     /// <paramref name="configuration"/> (an effective configuration, see <see cref="SanitizerConfiguration.GetEffectiveConfiguration"/>), or not sanitized.
     /// </summary>
-    /// <exception cref="DomException">The context element is a script element.</exception>
+    /// <exception cref="DomException">The context element is a script element, or the document of the target is destroyed.</exception>
     public static HtmlStreamWriter StreamHtml(Node target, Node? referenceChild, ParserScriptingMode scriptingMode, SanitizerConfiguration? configuration)
     {
         ThrowIfScriptContextElement(target);
+        if (HtmlStreamWriter.GetOwnerDocument(target).IsDestroyed)
+            throw HtmlStreamWriter.CreateDestroyedDocumentException();
+
         return HtmlDocumentParser.CreateStreamingParser(target, referenceChild, scriptingMode, configuration);
     }
 

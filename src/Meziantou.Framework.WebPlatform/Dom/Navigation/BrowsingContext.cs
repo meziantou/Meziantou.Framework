@@ -4199,6 +4199,9 @@ public sealed partial class BrowsingContext : IDisposable
             children.Clear();
         }
 
+        // The HTML streamed into the nodes of the document: the scripts are not notified when the whole page is disposed
+        document.OnDestroyed(notifyScripts: document.BrowsingContext is { Top.IsDestroyed: false });
+
         // The navigational prefetches and the prerendering navigables of the speculation rules of the document
         Html.NavigationalPrefetch.DiscardAll(document);
 
@@ -4371,8 +4374,49 @@ public sealed partial class BrowsingContext : IDisposable
             if (!navigable.IsDestroyed && navigable.Container is { } container && node.IsShadowIncludingInclusiveAncestorOf(container) && !(descendantsOnly && ReferenceEquals(container, node)))
             {
                 UnloadDocumentAndDescendants(navigable.Document);
+
+                // As in Chromium, the ongoing navigation of the removed navigable is aborted while the container is still in the
+                // document: the listeners of its navigateerror event may change the tree too
+                navigable.Document.RelevantWindow?.NavigationIfCreated?.InformAboutChildNavigableDestruction();
             }
         }
+    }
+
+    /// <summary>
+    /// Unloads the documents of the child navigables of a subtree that is being removed (see <see cref="UnloadRemovedChildNavigables"/>).
+    /// The event handlers can move nodes into the subtree meanwhile (see <see cref="IsInDisconnectingSubtree"/>).
+    /// </summary>
+    internal static void UnloadChildNavigablesOfRemovedSubtree(Node node, bool descendantsOnly = false)
+    {
+        var document = node.NodeDocument;
+        if (document.ChildNavigables is not { Count: > 0 } || !node.IsConnected)
+            return;
+
+        var disconnectingSubtrees = document.DisconnectingSubtrees ??= [];
+        disconnectingSubtrees.Add(node);
+        try
+        {
+            UnloadRemovedChildNavigables(node, descendantsOnly);
+        }
+        finally
+        {
+            disconnectingSubtrees.RemoveAt(disconnectingSubtrees.Count - 1);
+        }
+    }
+
+    /// <summary>Whether a child inserted into <paramref name="parent"/> is in a subtree whose child navigables are being unloaded because it is about to be removed.</summary>
+    internal static bool IsInDisconnectingSubtree(Node parent)
+    {
+        if (parent.NodeDocument.DisconnectingSubtrees is not { Count: > 0 } disconnectingSubtrees)
+            return false;
+
+        foreach (var node in disconnectingSubtrees)
+        {
+            if (node.IsShadowIncludingInclusiveAncestorOf(parent))
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary>https://html.spec.whatwg.org/multipage/document-sequences.html#destroy-a-child-navigable</summary>

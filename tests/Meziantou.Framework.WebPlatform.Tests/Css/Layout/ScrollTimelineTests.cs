@@ -470,4 +470,32 @@ public sealed class ScrollTimelineTests : IDisposable
         Assert.Null(animation.Timeline);
         Assert.Null(document.GetLayoutEngine().BoxTree);
     }
+
+    [Fact]
+    public void ContainRange_OfAStickySubject_IsBetweenItsEarliestAndLatestPositions()
+    {
+        // The subject sticks while its start edge (scroll positions 600px to 750px), then its end edge (850px to 1050px), coincide
+        // with the edges of the scrollport
+        var document = Parse("""
+            <div id=scroller style='height: 500px; overflow: auto'>
+              <div style='height: 550px'></div>
+              <div style='height: 1050px'>
+                <div style='height: 150px'></div>
+                <div style='position: sticky; top: -150px; bottom: -150px; height: 700px'><div id=subject style='position: relative; top: 50px; height: 600px'></div></div>
+              </div>
+              <div style='height: 550px'></div>
+            </div>
+            """);
+        var scroller = document.GetElementById("scroller")!;
+        var subject = document.GetElementById("subject")!;
+        var timeline = new ViewTimeline(new ViewTimelineOptions { Subject = subject });
+        Keyframe[] keyframes = [new Keyframe { Properties = { ["opacity"] = "0" } }, new Keyframe { Properties = { ["opacity"] = "1" } }];
+        _ = subject.Animate(keyframes, new KeyframeAnimationOptions { Timeline = timeline, RangeStart = "contain 0%", RangeEnd = "contain 100%", Fill = FillMode.Both });
+        foreach (var (position, opacity) in new[] { (600, "0"), (825, "0.5"), (1050, "1") })
+        {
+            scroller.ScrollTop = position;
+            RunFrames(2);
+            Assert.Equal(opacity, document.DefaultView!.GetComputedStyle(subject).GetPropertyValue("opacity"));
+        }
+    }
 }

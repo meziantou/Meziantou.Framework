@@ -613,4 +613,20 @@ public sealed class CssTransitionsTests : IDisposable
             .Select(transition => ((KeyframeEffect)transition.Effect!).PseudoElement + ":" + transition.TransitionProperty);
         Assert.Equal(["::backdrop:opacity", ":display", ":opacity", ":overlay"], transitions.Order(StringComparer.Ordinal));
     }
+
+    [Theory]
+    [InlineData("vertical-align")]
+    [InlineData("baseline-shift")]
+    [InlineData("all")]
+    public void Events_OfVerticalAlign_NameItsLonghand(string transitionProperty)
+    {
+        var document = Load($"<span id=target style='vertical-align: 0px; transition: {transitionProperty} 100ms linear'></span>");
+        var target = (HtmlElement)document.GetElementById("target")!;
+        var events = new List<string>();
+        target.AddEventListener("transitionend", e => events.Add(((TransitionEvent)e).PropertyName));
+        GetComputed(target, "vertical-align");
+        target.Style.SetProperty("vertical-align", "10px");
+        Advance(300);
+        Assert.Equal(["baseline-shift"], events);
+    }
 }

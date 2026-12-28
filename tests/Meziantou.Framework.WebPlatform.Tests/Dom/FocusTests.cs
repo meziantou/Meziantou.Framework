@@ -1147,4 +1147,22 @@ public sealed class FocusTests : IDisposable
         @event.IsTrusted = true;
         EventDispatcher.Dispatch(@event, target);
     }
+
+    [Fact]
+    public void Focus_TheRelatedTargetIsNullWhenABlurListenerAdoptsTheOldElement()
+    {
+        var document = Load("<input id=a><input id=b>");
+        var (a, b) = (Get<HtmlElement>(document, "#a"), Get<HtmlElement>(document, "#b"));
+        var relatedTargets = new List<EventTarget?>();
+        b.AddEventListener("focus", e => relatedTargets.Add(((FocusEvent)e).RelatedTarget));
+        a.Focus();
+        b.Focus();
+        Assert.Same(a, Assert.Single(relatedTargets));
+
+        relatedTargets.Clear();
+        a.Focus();
+        a.AddEventListener("blur", _ => document.Implementation.CreateHtmlDocument("").AdoptNode(a));
+        b.Focus();
+        Assert.Null(Assert.Single(relatedTargets));
+    }
 }

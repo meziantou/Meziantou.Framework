@@ -11,17 +11,17 @@ description: "The pass rate of the web-platform-tests of html, per section."
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 154,146 | 154,759 | 1 | 99.6% |
-| [Tentative](#tentative-tests) | 3,593 | 6,668 | 0 | 54% |
+| [Stable](#stable-tests) | 154,147 | 154,759 | 1 | 99.6% |
+| [Tentative](#tentative-tests) | 3,594 | 6,668 | 0 | 54% |
 | [Reftests](#reftests) | 1,487 | 1,585 | 0 | 94% |
 | [Crash tests](#crash-tests) | 235 | 235 | 0 | 100% |
-| **All** | **159,461** | **163,247** | **1** | **98%** |
+| **All** | **159,463** | **163,247** | **1** | **98%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 30 (1 passed by two browsers or more)
+- **BUG**: 28 (1 passed by two browsers or more)
 - **TEST BUG**: 119 (5 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 507 (3 passed by two browsers or more)
 - **REQUIRES**: 120 (2 passed by two browsers or more)
@@ -46,12 +46,12 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`meta`](meta.md) | 3 | 3 | 0 | 100% |
 | [`obsolete`](obsolete.md) | 55 | 55 | 0 | 100% |
 | [`rendering`](rendering.md) | 11,397 | 11,437 | 0 | 99.6% |
-| [`semantics`](semantics.md) | 20,800 | 21,100 | 0 | 99% |
+| [`semantics`](semantics.md) | 20,801 | 21,100 | 0 | 99% |
 | [`syntax`](syntax.md) | 8,882 | 8,897 | 0 | 99.8% |
 | [`the-xhtml-syntax`](the-xhtml-syntax.md) | 25,607 | 25,607 | 0 | 100% |
 | [`user-activation`](user-activation.md) | 101 | 110 | 0 | 92% |
 | [`webappapis`](webappapis.md) | 3,657 | 3,658 | 1 | 99.9% |
-| **Total (17 directories)** | **154,146** | **154,759** | **1** | **99.6%** |
+| **Total (17 directories)** | **154,147** | **154,759** | **1** | **99.6%** |
 
 ## Tentative tests
 
@@ -67,12 +67,12 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`dom`](dom.md#tentative-tests) | 639 | 1,823 | 0 | 35% |
 | [`editing`](editing.md#tentative-tests) | 3 | 80 | 0 | 4% |
 | [`interaction`](interaction.md#tentative-tests) | 200 | 574 | 0 | 35% |
-| [`rendering`](rendering.md#tentative-tests) | 295 | 329 | 0 | 90% |
+| [`rendering`](rendering.md#tentative-tests) | 296 | 329 | 0 | 90% |
 | [`semantics`](semantics.md#tentative-tests) | 1,047 | 2,141 | 0 | 49% |
 | [`syntax`](syntax.md#tentative-tests) | 125 | 130 | 0 | 96% |
 | [`user-activation`](user-activation.md#tentative-tests) | 2 | 5 | 0 | 40% |
 | [`webappapis`](webappapis.md#tentative-tests) | 3 | 30 | 0 | 10% |
-| **Total (15 directories)** | **3,593** | **6,668** | **0** | **54%** |
+| **Total (15 directories)** | **3,594** | **6,668** | **0** | **54%** |
 
 ## Reftests
 

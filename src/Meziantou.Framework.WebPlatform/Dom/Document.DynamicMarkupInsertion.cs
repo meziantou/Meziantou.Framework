@@ -52,6 +52,31 @@ public partial class Document
     /// <summary>https://html.spec.whatwg.org/multipage/dynamic-markup-insertion.html#active-parser-was-aborted</summary>
     internal bool ActiveParserWasAborted { get; set; }
 
+    /// <summary>Whether the document is destroyed (https://html.spec.whatwg.org/multipage/document-lifecycle.html#destroy-a-document).</summary>
+    internal bool IsDestroyed { get; private set; }
+
+    // The parsers of the HTML streamed into the nodes of the document that are not finished
+    private List<HtmlStreamWriter>? _streamingParsers;
+
+    internal void AddStreamingParser(HtmlStreamWriter parser) => (_streamingParsers ??= []).Add(parser);
+
+    internal void RemoveStreamingParser(HtmlStreamWriter parser) => _streamingParsers?.Remove(parser);
+
+    /// <summary>Marks the document as destroyed, and errors the HTML streams of its nodes.</summary>
+    /// <param name="notifyScripts">Whether the streams of the scripts are errored: <see langword="false"/> when the scripts no longer run.</param>
+    internal void OnDestroyed(bool notifyScripts)
+    {
+        IsDestroyed = true;
+        if (_streamingParsers is not { } parsers)
+            return;
+
+        _streamingParsers = null;
+        foreach (var parser in parsers)
+        {
+            parser.OnDocumentDestroyed(notifyScripts);
+        }
+    }
+
     /// <summary>https://html.spec.whatwg.org/multipage/document-lifecycle.html#unload-counter</summary>
     internal int UnloadCounter { get; set; }
 

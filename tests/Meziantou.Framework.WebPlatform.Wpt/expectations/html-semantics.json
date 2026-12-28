@@ -6056,10 +6056,7 @@
     "total": 7
   },
   "html/semantics/forms/the-select-element/customizable-select/selectedcontent-clone-timing.html": {
-    "total": 7,
-    "failures": {
-      "The parser removes the existing children of <selectedcontent> elements, including nested <selectedcontent> elements.": "FAIL"
-    }
+    "total": 7
   },
   "html/semantics/forms/the-select-element/customizable-select/selectedcontent-cloned-option-is-not-an-option.tentative.html": {
     "total": 1

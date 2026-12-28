@@ -23,10 +23,10 @@ public partial class Document
     /// <summary>Whether the SMIL animations run (see <see cref="WebPlatformFeatures.SvgAnimationsEnabled"/>).</summary>
     internal bool SmilEnabled => (BrowsingContext ?? OriginDocument?.BrowsingContext)?.Options.EffectiveFeatures.SvgAnimationsEnabled ?? true;
 
-    /// <summary>Whether the load event of the document was fired: the timelines of the SMIL animations begin then.</summary>
+    /// <summary>Whether the load event of the document is or was fired: the timelines of the SMIL animations begin then.</summary>
     internal bool LoadEventFired { get; private set; }
 
-    /// <summary>Starts the timelines of the SMIL animations, after the load event is fired (https://svgwg.org/specs/animations/#TimingAttributes).</summary>
+    /// <summary>Starts the timelines of the SMIL animations, when the load event is about to be dispatched (https://svgwg.org/specs/animations/#TimingAttributes).</summary>
     internal void OnLoadEventFired()
     {
         LoadEventFired = true;

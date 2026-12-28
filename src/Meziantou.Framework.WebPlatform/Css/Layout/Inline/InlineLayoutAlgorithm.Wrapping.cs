@@ -780,7 +780,7 @@ internal sealed partial class InlineLayoutAlgorithm
 
         for (var i = start + 1; i < end; i++)
         {
-            if (_opportunities[i] is LineBreakOpportunity.Allowed or LineBreakOpportunity.Phrase or LineBreakOpportunity.Hyphen or LineBreakOpportunity.AutoHyphen)
+            if (_opportunities[i] is LineBreakOpportunity.Allowed or LineBreakOpportunity.Phrase or LineBreakOpportunity.Hyphen or LineBreakOpportunity.AutoHyphen or LineBreakOpportunity.AutoHyphenOrEmergency)
                 return true;
         }
 

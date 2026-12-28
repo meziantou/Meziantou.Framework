@@ -34,6 +34,8 @@ public sealed class HtmlStreamWriter
     private TaskCompletionSource? _closeCompletion;
     private DomException? _writeError;
 
+    private readonly Document _ownerDocument;
+
     internal HtmlStreamWriter(Node target, Node? referenceChild, HtmlTreeBuilder builder, HtmlTokenizer tokenizer)
     {
         _target = target;
@@ -44,7 +46,17 @@ public sealed class HtmlStreamWriter
         {
             builder.InvalidReferenceChildSteps = RunInvalidReferenceChildSteps;
         }
+
+        _ownerDocument = GetOwnerDocument(target);
+        _ownerDocument.AddStreamingParser(this);
     }
+
+    /// <summary>
+    /// The document whose destruction errors the stream: the node document of the target when the stream starts (also when the
+    /// target is adopted by another document afterwards), or the document of the template for the contents of a template.
+    /// </summary>
+    internal static Document GetOwnerDocument(Node target)
+        => target.NodeDocument is { IsTemplateContentsOwnerDocument: true, RealmDocument: { } templateDocument } ? templateDocument : target.NodeDocument;
 
     /// <summary>Gets whether the stream is closed or aborted: the writer cannot be written to anymore.</summary>
     public bool IsCompleted { get; private set; }
@@ -127,6 +139,7 @@ public sealed class HtmlStreamWriter
             script.DiscardScriptOfAbortedParser();
         }
 
+        _ownerDocument.RemoveStreamingParser(this);
         _builder.Abort();
         CompleteAbortedClose();
     }
@@ -147,11 +160,29 @@ public sealed class HtmlStreamWriter
         if (!ReferenceEquals(child, _referenceChild) || ReferenceEquals(child.ParentNode, _target))
             return;
 
+        ErrorAndAbort(new DomException("The node before which the HTML is inserted is no longer a child of the target", "HierarchyRequestError"), notifyScripts: true);
+    }
+
+    /// <summary>
+    /// Errors the stream and aborts the parser when its document is destroyed (e.g. its iframe is removed or navigated): the
+    /// scripts that have not run yet never run.
+    /// </summary>
+    /// <param name="notifyScripts">Whether the stream of the scripts is errored: <see langword="false"/> when the scripts no longer run.</param>
+    internal void OnDocumentDestroyed(bool notifyScripts)
+        => ErrorAndAbort(CreateDestroyedDocumentException(), notifyScripts);
+
+    internal static DomException CreateDestroyedDocumentException() => new("The document of the target of the streamed HTML is destroyed", "InvalidStateError");
+
+    private void ErrorAndAbort(DomException error, bool notifyScripts)
+    {
         _builder.InvalidReferenceChildSteps = null;
         IsCompleted = true;
-        var error = new DomException("The node before which the HTML is inserted is no longer a child of the target", "HierarchyRequestError");
         _writeError = error;
-        ErrorStream?.Invoke(error);
+        if (notifyScripts)
+        {
+            ErrorStream?.Invoke(error);
+        }
+
         if (_closeCompletion is { } closeCompletion)
         {
             _closeCompletion = null;
@@ -272,6 +303,7 @@ public sealed class HtmlStreamWriter
             closeCompletion.TrySetResult();
         }
 
+        _ownerDocument.RemoveStreamingParser(this);
         if (_builder.Document.ScriptsToExecuteWhenParsingFinished.Count > 0 && _builder.StreamingScriptDocument?.RelevantWindow is { } window)
         {
             window.QueueGlobalTask(ExecuteDeferredScripts);

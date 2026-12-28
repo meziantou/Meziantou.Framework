@@ -10,16 +10,16 @@ description: "The results of the web-platform-tests of html/rendering, and why t
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 11,397 | 11,437 | 0 | 99.6% |
-| [Tentative](#tentative-tests) | 295 | 329 | 0 | 90% |
+| [Tentative](#tentative-tests) | 296 | 329 | 0 | 90% |
 | [Reftests](#reftests) | 358 | 369 | 0 | 97% |
 | [Crash tests](#crash-tests) | 25 | 25 | 0 | 100% |
-| **All** | **12,075** | **12,160** | **0** | **99%** |
+| **All** | **12,076** | **12,160** | **0** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 2 (1 passed by two browsers or more)
+- **BUG**: 1 (1 passed by two browsers or more)
 - **TEST BUG**: 13 (0 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 4 (0 passed by two browsers or more)
 - **OUT OF SCOPE**: 2 (2 passed by two browsers or more)
@@ -198,7 +198,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`non-replaced-elements/flow-content-0/slot-element-tabbable.tentative.html`](https://wpt.fyi/results/html/rendering/non-replaced-elements/flow-content-0/slot-element-tabbable.tentative.html) | Fail | 1 / 2 | none | TEST BUG | tentative: the test expects a slot that generates no box (`display: contents`, its default style) with a `tabindex` to be a tab stop; it is one in no browser (wpt.fyi: the subtest fails in Chrome, Firefox and Safari with the same "slot is now focused expected <slot tabindex=\"1\"> but got null"), and the shadow-dom tests require the opposite (`shadow-dom/focus/focus-tabindex-order-shadow-zero.html`: the navigation "doesn't include slots"). Such a slot is focusable by script (`slot-element-focusable.tentative.html` passes), and is a tab stop when it generates a box |
 | [`non-replaced-elements/form-controls/placeholder-opacity-default.tentative.html`](https://wpt.fyi/results/html/rendering/non-replaced-elements/form-controls/placeholder-opacity-default.tentative.html) | Pass | 1 / 1 | CFS |  |  |
 | [`non-replaced-elements/the-fieldset-and-legend-elements/legend-abspos-containing-block.tentative.html`](https://wpt.fyi/results/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-abspos-containing-block.tentative.html) | Pass | 5 / 5 | CF |  |  |
-| [`replaced-elements/embedded-content/iframe-display-none-preserves-content-scroll-offset.tentative.html`](https://wpt.fyi/results/html/rendering/replaced-elements/embedded-content/iframe-display-none-preserves-content-scroll-offset.tentative.html) | Fail | 1 / 2 |  | BUG | the scroll offset of the document of an iframe is clamped to 0 when it is read while an ancestor of the iframe is `display: none` (no specification defines it, the test is tentative) |
+| [`replaced-elements/embedded-content/iframe-display-none-preserves-content-scroll-offset.tentative.html`](https://wpt.fyi/results/html/rendering/replaced-elements/embedded-content/iframe-display-none-preserves-content-scroll-offset.tentative.html) | Pass | 2 / 2 |  |  |  |
 | [`replaced-elements/the-textarea-element/textarea-defaults-to-zero-margin.tentative.html`](https://wpt.fyi/results/html/rendering/replaced-elements/the-textarea-element/textarea-defaults-to-zero-margin.tentative.html) | Pass | 1 / 1 | CFS |  |  |
 | [`widgets/baseline-alignment-and-overflow.tentative.html`](https://wpt.fyi/results/html/rendering/widgets/baseline-alignment-and-overflow.tentative.html) | Fail | 125 / 132 | none | TEST BUG | the color well (`<input type=color>`) is aligned by the block-end edge of its content box, as the `button` holding a block-level image of the reference (tentative, written to match Firefox, whatwg/html#5065), but the reference gets the 2px borders that the user agent style sheet of the HTML Standard gives the buttons, while it gives `input type=color` no border (Firefox draws a 2px border): the color well is 2px lower; the subtest of the search field with `overflow: hidden; appearance: none`: the span is 1px higher than in the reference; a reduced case gives the same positions as Chromium for the text and search fields with the 2px borders and the paddings of the user agent style sheet of Chromium |
 | [`widgets/the-select-element/select-as-listbox-default-styles.tentative.html`](https://wpt.fyi/results/html/rendering/widgets/the-select-element/select-as-listbox-default-styles.tentative.html) | Fail | 159 / 184 | none | TEST BUG | this tentative test expects the user agent style sheet of the HTML Standard, which gives the select elements and the options no font, border, padding nor alignment; as Chromium and Firefox, the library gives the list boxes the font of the form controls (13.333px), a 1px solid border, `vertical-align: text-bottom`, and paddings to their options (`padding-block: 0 1px; padding-inline: 2px`), and the `Field` system color as background; and it expects `font-weight: 400` for an `optgroup` element, while the user agent style sheet of the HTML Standard has `optgroup { font-weight: bolder }` |

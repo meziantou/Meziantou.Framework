@@ -721,7 +721,7 @@ internal sealed partial class TableLayoutAlgorithm
                 break;
         }
 
-        double? cssMin = Classify(boxModel.GetMinSize(horizontal), out var minWidth) == TableSizeKind.Fixed ? ToBorderBox(layout, minWidth, edges) : GetCellStretchSize(boxModel.GetMinSize(horizontal), edges);
+        double? cssMin = Classify(boxModel.GetMinSize(horizontal), out var minWidth) == TableSizeKind.Fixed ? ToBorderBox(layout, minWidth, edges) : GetCellStretchSize(boxModel.GetMinSize(horizontal), edges) ?? GetCellFitContentSize(boxModel.GetMinSize(horizontal), content, edges);
         double? cssMax = Classify(boxModel.GetMaxSize(horizontal), out var maxWidth) == TableSizeKind.Fixed ? ToBorderBox(layout, maxWidth, edges) : GetCellStretchSize(boxModel.GetMaxSize(horizontal), edges);
         var min = Math.Min(content.MinContent, cssMax ?? double.PositiveInfinity);
         if (cssMin is { } minimum)
@@ -752,6 +752,13 @@ internal sealed partial class TableLayoutAlgorithm
     /// of a length and a percentage).
     /// </summary>
     private static double? GetCellStretchSize(Size size, double edges) => size is { Kind: SizeKind.StretchFunction, Value.IsFixed: true } ? Math.Max(size.Value.Length, edges) : null;
+
+    /// <summary>
+    /// Returns the border-box width of a cell given by a <c>fit-content()</c> whose argument is a length
+    /// (https://drafts.csswg.org/css-sizing-4/#funcdef-width-fit-content), or null: the argument, clamped by the min-content and
+    /// the max-content widths of the cell. As with <c>stretch()</c>, the border box fits the argument.
+    /// </summary>
+    private static double? GetCellFitContentSize(Size size, IntrinsicSizes content, double edges) => size is { Kind: SizeKind.FitContentFunction, Value.IsFixed: true } ? content.FitContent(Math.Max(size.Value.Length, edges)) : null;
 
     /// <summary>
     /// https://quirks.spec.whatwg.org/#the-table-cell-nowrap-minimum-width-calculation-quirk: in quirks mode, the minimum width

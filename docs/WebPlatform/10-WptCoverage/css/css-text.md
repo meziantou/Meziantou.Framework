@@ -9,17 +9,17 @@ description: "The results of the web-platform-tests of css/css-text, and why the
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 5,722 | 5,778 | 0 | 99% |
+| [Stable](#stable-tests) | 5,726 | 5,778 | 0 | 99% |
 | [Tentative](#tentative-tests) | 127 | 127 | 0 | 100% |
 | [Reftests](#reftests) | 1,608 | 1,667 | 0 | 96% |
 | [Crash tests](#crash-tests) | 44 | 44 | 0 | 100% |
-| **All** | **7,501** | **7,616** | **0** | **98%** |
+| **All** | **7,505** | **7,616** | **0** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 2 (1 passed by two browsers or more)
+- **BUG**: 1 (1 passed by two browsers or more)
 - **TEST BUG**: 49 (1 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 4 (0 passed by two browsers or more)
 - **TEST RUNNER**: 3 (1 passed by two browsers or more)
@@ -252,7 +252,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`overflow-wrap/overflow-wrap-break-word-nowrap-span-001.html`](https://wpt.fyi/results/css/css-text/overflow-wrap/overflow-wrap-break-word-nowrap-span-001.html) | Pass | 3 / 3 | CS |  |  |
 | [`overflow-wrap/overflow-wrap-break-word-span-002.html`](https://wpt.fyi/results/css/css-text/overflow-wrap/overflow-wrap-break-word-span-002.html) | Pass | 1 / 1 | CFS |  |  |
 | [`overflow-wrap/overflow-wrap-break-word-white-space-crash-002.html`](https://wpt.fyi/results/css/css-text/overflow-wrap/overflow-wrap-break-word-white-space-crash-002.html) | Pass | 1 / 1 | CFS |  |  |
-| [`overflow-wrap/overflow-wrap-hyphens-001.html`](https://wpt.fyi/results/css/css-text/overflow-wrap/overflow-wrap-hyphens-001.html) | Fail | 4 / 8 |  | BUG | with `hyphens: auto`, a word none of whose hyphenation opportunities fits on the line still overflows it (40px of content in a line of 35px) with `overflow-wrap: anywhere` and `break-word` |
+| [`overflow-wrap/overflow-wrap-hyphens-001.html`](https://wpt.fyi/results/css/css-text/overflow-wrap/overflow-wrap-hyphens-001.html) | Pass | 8 / 8 |  |  |  |
 | [`overflow-wrap/word-wrap-alias.html`](https://wpt.fyi/results/css/css-text/overflow-wrap/word-wrap-alias.html) | Pass | 2 / 2 | CFS |  |  |
 | [`parsing/hanging-punctuation-invalid.html`](https://wpt.fyi/results/css/css-text/parsing/hanging-punctuation-invalid.html) | Pass | 11 / 11 | CFS |  |  |
 | [`parsing/hanging-punctuation-valid.html`](https://wpt.fyi/results/css/css-text/parsing/hanging-punctuation-valid.html) | Pass | 18 / 18 | S |  |  |

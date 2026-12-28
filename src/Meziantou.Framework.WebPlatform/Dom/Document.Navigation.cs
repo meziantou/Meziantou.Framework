@@ -136,6 +136,9 @@ public partial class Document
     /// <summary>The navigables whose container is an element of this document (including the shadow trees).</summary>
     internal List<BrowsingContext>? ChildNavigables { get; set; }
 
+    /// <summary>The roots of the subtrees whose child navigables are being unloaded before the subtrees are removed.</summary>
+    internal List<Node>? DisconnectingSubtrees { get; set; }
+
     /// <summary>https://html.spec.whatwg.org/multipage/document-sequences.html#fully-active</summary>
     internal bool IsFullyActive
     {
@@ -897,6 +900,10 @@ public partial class Document
             // The navigable is navigating away from the document (e.g. a form submitted while it was parsed), not by a navigation
             // started by the load event handlers
             var isNavigatingAway = BrowsingContext is { IsCrossDocumentNavigationOngoing: true };
+
+            // The timelines of the SMIL animations begin when the load event is fired: its listeners can seek them and begin
+            // the animations (WPT svg/animations/backwards-seek-resets-dynamic-begin-times.html)
+            OnLoadEventFired();
             FireSvgLoadEvents();
             var marked = MarkLoadEventStart();
             window.FireLegacyTargetOverrideEvent(new Event("load"));
@@ -909,8 +916,6 @@ public partial class Document
 
             // https://drafts.csswg.org/css-sizing-4/#responsive-iframes: "and again when the load event is fired at the Window"
             UpdateInternalLayoutIntrinsicSize();
-
-            OnLoadEventFired();
 
             // All the browsers fire the load event of the container right after the load event of the window, before the
             // pageshow event (the specification fires pageshow first, then queues a task that fires the load event of the

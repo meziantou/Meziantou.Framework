@@ -218,6 +218,23 @@ public sealed class ExifTiffTests
     }
 
     [Fact]
+    public void RemovingAThumbnailClearsEachUnusedByteOnce()
+    {
+        // The values of the first directory do not touch each other, and each value of the thumbnail covers all of them
+        const int Count = 1000;
+        var live = Enumerable.Range(0, Count).Select(i => (Start: 8 + (i * 8), End: 13 + (i * 8))).ToList();
+        var thumbnail = ExifTiff.ExifStructure.Merge([.. Enumerable.Repeat((8, 8 + (Count * 8)), Count)]);
+        Assert.Equal(live.Select(range => (range.End, range.Start + 8)), ExifTiff.Subtract(thumbnail, live));
+
+        // Ranges that start or end in, at, or between the ones to keep
+        List<(int Start, int End)> kept = [(10, 20), (30, 40), (50, 60)];
+        Assert.Equal([(5, 10), (20, 25), (45, 50), (60, 70)], ExifTiff.Subtract([(5, 25), (32, 38), (45, 70)], kept));
+        Assert.Equal([(8, 10), (20, 30), (40, 45)], ExifTiff.Subtract([(8, 15), (17, 35), (37, 45), (55, 58)], kept));
+        Assert.Equal([(1, 3)], ExifTiff.Subtract([(1, 3), (10, 20), (30, 60)], [(3, 60)]));
+        Assert.Equal([(1, 3), (70, 80)], ExifTiff.Subtract([(1, 3), (70, 80)], kept));
+    }
+
+    [Fact]
     public void StripsOfAnUnknownTypeAreIgnored()
     {
         // IFD1 has StripOffsets and StripByteCounts of unknown types (0xFFFB, 0x0901), so without values, and a count of

@@ -827,6 +827,44 @@ public sealed class PdfFontTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AFontThatCannotBeWrittenFailsEachSave(bool extractFirst)
+    {
+        // The font of the previous test: the subset of glyphs that overlap is refused
+        var face = LoadFace("noto-sans/NotoSans-Regular.subset.ttf");
+        var tables = new SortedDictionary<uint, byte[]>();
+        foreach (var tag in face.TableTags)
+        {
+            Assert.True(face.TryGetTable(tag, out var table));
+            tables[tag] = table.ToArray();
+        }
+
+        var loca = new byte[(face.GlyphCount + 1) * 4];
+        for (var glyph = 1; glyph <= face.GlyphCount; glyph += 2)
+        {
+            BinaryPrimitives.WriteUInt32BigEndian(loca.AsSpan(glyph * 4), (uint)tables[FontTags.Glyf].Length);
+        }
+
+        tables[FontTags.Loca] = loca;
+        BinaryPrimitives.WriteInt16BigEndian(tables[FontTags.Head].AsSpan(50), 1);
+        var font = PdfFont.Load(FontSubsetter.WriteSfnt(0x00010000, tables));
+        var text = string.Concat(Enumerable.Range('a', 26).Where(letter => face.MapCodePoint(letter) is > 0 and var glyph && glyph % 2 == 0).Select(letter => (char)letter));
+        Assert.True(text.Length > 2);
+        var document = new PdfDocument();
+        var page = document.Pages.Add(PdfSize.A4);
+        page.CreateContentBuilder().DrawText(text, font, 12, 50, 500);
+
+        if (extractFirst)
+        {
+            Assert.Throws<InvalidFontException>(() => page.ExtractText());
+        }
+
+        Assert.Throws<InvalidFontException>(() => document.ToByteArray());
+        Assert.Throws<InvalidFontException>(() => document.ToByteArray());
+    }
+
+    [Theory]
     [InlineData(1)]
     [InlineData(9)]
     public void AGlyphShorterThanItsHeaderIsEmptyInTheSubset(int length)

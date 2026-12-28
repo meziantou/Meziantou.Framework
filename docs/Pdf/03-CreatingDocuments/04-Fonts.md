@@ -88,6 +88,8 @@ page.CreateContentBuilder()
 - [UnsupportedPdfFeatureException](cref:Meziantou.Framework.Pdf.UnsupportedPdfFeatureException) when it has neither outlines nor bitmaps, or when its license does not allow embedding. Set [IgnoreEmbeddingRestrictions](cref:Meziantou.Framework.Pdf.PdfFontOptions.IgnoreEmbeddingRestrictions) to embed such a font when you have the right to. A font whose license forbids subsetting is embedded with all its glyphs, unless this option is set;
 - `ArgumentOutOfRangeException` when `faceIndex` is not a font of the file.
 
+A malformed font whose glyphs overlap is found only when its subset is written: the methods that save the document, extract the text of a page or render it then throw [InvalidFontException](cref:Meziantou.Framework.Fonts.InvalidFontException), each time they are called.
+
 ## Variable fonts
 
 [PdfFont.Load](cref:Meziantou.Framework.Pdf.PdfFont.Load) loads the default instance of a variable font. To use another one, such as a bold, give the [face of the instance](../../Fonts/05-VariableFonts.md) to [PdfFont.FromFace](cref:Meziantou.Framework.Pdf.PdfFont.FromFace). PDF has no variable fonts: each instance is embedded as a static font, with the subset of its glyphs. The fonts with CFF2 outlines are embedded as CFF.

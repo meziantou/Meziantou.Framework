@@ -224,7 +224,7 @@ public static partial class HttpRecordingFuzzTargets
         {
             response = Complete(invoker.SendAsync(request, CancellationToken.None));
         }
-        catch (InvalidOperationException) when (entry.StatusCode is < 0 or > 999 || entry.ReasonPhrase.AsSpan().ContainsAny('\r', '\n'))
+        catch (InvalidOperationException) when (entry.StatusCode is < 0 or > 999 || entry.ReasonPhrase.AsSpan().ContainsAny('\r', '\n', '\0'))
         {
             return;
         }

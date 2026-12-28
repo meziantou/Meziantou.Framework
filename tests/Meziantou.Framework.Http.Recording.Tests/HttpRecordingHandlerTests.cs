@@ -1583,10 +1583,14 @@ public sealed class HttpRecordingHandlerTests
         static MultipartFormDataContent CreateMultipartContent(string value) => new() { { new StringContent(value), "name" } };
     }
 
-    [Fact]
-    public async Task ReplayMode_ReasonPhraseWithNewLine_ThrowsDiagnosableError()
+    [Theory]
+    [InlineData("OK\r\nX: 1")]
+    [InlineData("OK\rX")]
+    [InlineData("OK\nX")]
+    [InlineData("OK\0X")]
+    public async Task ReplayMode_ReasonPhraseWithInvalidCharacter_ThrowsDiagnosableError(string reasonPhrase)
     {
-        var store = new InMemoryRecordingStore([new() { Method = "GET", RequestUri = "https://example.com/api/data?key=secret", StatusCode = 200, ReasonPhrase = "OK\r\nX: 1" }]);
+        var store = new InMemoryRecordingStore([new() { Method = "GET", RequestUri = "https://example.com/api/data?key=secret", StatusCode = 200, ReasonPhrase = reasonPhrase }]);
         using var handler = new HttpRecordingHandler(store, new HttpRecordingOptions { Mode = HttpRecordingMode.Replay });
         using var client = CreateClient(handler);
 

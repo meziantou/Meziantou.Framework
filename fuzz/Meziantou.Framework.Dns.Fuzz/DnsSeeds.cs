@@ -260,6 +260,17 @@ internal static partial class DnsSeeds
         yield return Seed("alias", Query("www.example.com", DnsQueryType.A), Answer(DnsQueryType.CNAME, new DnsCnameRecordData { CanonicalName = "cdn.blocked.example" }));
         yield return Seed("alias-https", Query("www.example.com", DnsQueryType.HTTPS), Answer(DnsQueryType.HTTPS, new DnsSvcbRecordData { Priority = 1, TargetName = "blocked.example" }));
 
+        foreach (var count in new[] { 32, 33 })
+        {
+            var answer = new DnsMessage { IsResponse = true, RecursionAvailable = true };
+            for (var i = 0; i < count; i++)
+            {
+                answer.Answers.Add(new DnsResourceRecord { Name = "www.example.com", Type = DnsQueryType.CNAME, Class = DnsQueryClass.IN, TimeToLive = 300, Data = new DnsCnameRecordData { CanonicalName = $"a{i}.example.net" } });
+            }
+
+            yield return Seed($"aliases-{count}", Query("www.example.com", DnsQueryType.A), DnsMessageEncoder.EncodeResponse(answer));
+        }
+
         var query = Query("example.com", DnsQueryType.A, dnssecOk: true);
         foreach (var (name, message) in GetMessages())
         {

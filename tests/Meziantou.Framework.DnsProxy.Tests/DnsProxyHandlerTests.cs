@@ -572,6 +572,78 @@ public sealed class DnsProxyHandlerTests
         Assert.Null(Assert.Single(proxy.History.GetSnapshot()).Reason);
     }
 
+    [Theory]
+    [InlineData(32, DnsResponseCode.NoError, "")]
+    [InlineData(33, DnsResponseCode.ServerFailure, "")]
+    [InlineData(33, DnsResponseCode.NoError, "@@||example.com^")]
+    public async Task Aliases_TheNumberOfNamesToEvaluateIsLimited(int aliasCount, DnsResponseCode expectedResponseCode, string exception)
+    {
+        // The records of the same target, in any case, count once
+        using var proxy = await InMemoryProxy.CreateAsync(
+            query => CreateUpstreamResponse(query, [.. Enumerable.Range(0, aliasCount * 2).Select(i => CreateRecord(query, DnsQueryType.CNAME, new DnsCnameRecordData { CanonicalName = $"{(i < aliasCount ? "alias" : "ALIAS")}{i % aliasCount}.example.net" }))]),
+            "||ads*.example.org^",
+            exception);
+
+        // The second query is answered from the cache
+        for (var i = 0; i < 2; i++)
+        {
+            var response = await proxy.QueryAsync("example.com");
+            Assert.Equal(expectedResponseCode, response.ResponseCode);
+            Assert.HasCount(expectedResponseCode is DnsResponseCode.NoError ? aliasCount * 2 : 0, response.Answers);
+        }
+
+        Assert.Single(proxy.UpstreamQueries);
+        Assert.Equal(
+            expectedResponseCode is DnsResponseCode.NoError ? ["CacheHit", "Forwarded"] : ["TooManyAliases", "TooManyAliases"],
+            proxy.History.GetSnapshot().Select(entry => entry.Result));
+    }
+
+    [Fact]
+    public async Task Aliases_TheLastNameIsEvaluated()
+    {
+        using var proxy = await InMemoryProxy.CreateAsync(
+            query => CreateUpstreamResponse(query, [.. Enumerable.Range(1, 32).Select(i => CreateRecord(query, DnsQueryType.CNAME, new DnsCnameRecordData { CanonicalName = $"alias{i}.example.net" }))]),
+            "||alias32.example.net^");
+
+        for (var i = 0; i < 2; i++)
+        {
+            Assert.Equal(DnsResponseCode.NameError, (await proxy.QueryAsync("example.com")).ResponseCode);
+        }
+
+        Assert.All(proxy.History.GetSnapshot(), entry => Assert.Equal("alias32.example.net: ||alias32.example.net^", entry.Reason));
+    }
+
+    [Fact]
+    public async Task Aliases_ManyNamesAreNotEvaluatedByTheCaller()
+    {
+        var count = 1;
+        using var proxy = await InMemoryProxy.CreateAsync(query => CreateUpstreamResponse(query, [.. Enumerable.Range(0, count).Select(i => CreateRecord(query, DnsQueryType.CNAME, new DnsCnameRecordData { CanonicalName = $"alias{i}.example.net" }))]));
+        await proxy.QueryAsync("one.example.com");
+        count = 32;
+        await proxy.QueryAsync("many.example.com");
+
+        // Both answers come from the cache. The receive loop of the UDP listener calls the handler: a query with a few names
+        // completes in the call, and the other ones leave the thread before the evaluation.
+        Assert.True(proxy.QueryAsync("one.example.com").IsCompletedSuccessfully);
+
+        using var context = new RecordingSynchronizationContext();
+        var previousContext = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(context);
+        Task<DnsMessage> task;
+        try
+        {
+            task = proxy.QueryAsync("many.example.com");
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previousContext);
+        }
+
+        Assert.False(task.IsCompleted);
+        context.RunPendingWork();
+        Assert.HasCount(32, (await task).Answers);
+    }
+
     [Fact]
     public async Task AliasOfABlockedDomain_IsAnsweredWhenTheOptionIsDisabled()
     {
@@ -1049,6 +1121,24 @@ public sealed class DnsProxyHandlerTests
             protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
                 => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(content) });
         }
+    }
+
+    /// <summary>Holds the continuations posted to it until <see cref="RunPendingWork"/>.</summary>
+    private sealed class RecordingSynchronizationContext : SynchronizationContext, IDisposable
+    {
+        private readonly ConcurrentQueue<(SendOrPostCallback Callback, object? State)> _work = new();
+
+        public override void Post(SendOrPostCallback d, object? state) => _work.Enqueue((d, state));
+
+        public void RunPendingWork()
+        {
+            while (_work.TryDequeue(out var item))
+            {
+                item.Callback(item.State);
+            }
+        }
+
+        public void Dispose() => Assert.Empty(_work);
     }
 
     private sealed record WireRecord(string Name, ushort Type, ushort Class, uint TimeToLive, int DataOffset);

@@ -135,6 +135,7 @@ public static class DnsProxyFuzzTargets
             FuzzAssert.False(isSentToUpstream, "A blocked name must not be sent to the upstream");
         }
 
+        var aliases = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var record in response.Answers)
         {
             var alias = record.Data switch
@@ -144,7 +145,13 @@ public static class DnsProxyFuzzTargets
                 _ => "",
             };
             FuzzAssert.False(IsBlocked(alias), "The answer must not have an alias of a blocked name");
+            if (alias is not ("" or "."))
+            {
+                aliases.Add(alias);
+            }
         }
+
+        FuzzAssert.True(aliases.Count <= DnsProxyHandler.MaxAliasCount, "The number of aliases of an answer must be limited");
 
         proxy.AdvanceTime();
         var timesToLive = GetRecords(response).Select(record => record.TimeToLive).ToArray();

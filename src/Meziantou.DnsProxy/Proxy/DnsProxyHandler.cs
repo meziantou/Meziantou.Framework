@@ -25,6 +25,14 @@ internal sealed class DnsProxyHandler
     /// <summary>TTL of a record synthesized from a <c>$dnsrewrite</c> directive.</summary>
     private const uint RewriteTimeToLive = 60;
 
+    /// <summary>
+    /// The maximum number of different aliases of an answer. The filter evaluates each of them, and a rule with a wildcard or a
+    /// regular expression is tried for each name. The resolvers follow far fewer aliases for a query.
+    /// </summary>
+    internal const int MaxAliasCount = 32;
+
+    private const int MaxAliasCountInReceiveLoop = 4;
+
     private readonly FilterEngineProvider _filterEngineProvider;
     private readonly FilteringPauseState _filteringPauseState;
     private readonly CustomDnsRecordProvider _customDnsRecordProvider;
@@ -164,11 +172,27 @@ internal sealed class DnsProxyHandler
         }
 
         // The cache holds the answer of the upstream, because the rules can depend on the client and change with the lists
-        if (aliasFilterEngine is not null && TryGetBlockedAlias(aliasFilterEngine, response, question.Type, clientInfo, out var blockedAlias, out var rule))
+        if (aliasFilterEngine is not null && GetAliases(response) is { } aliases)
         {
-            ClearSections(response);
-            historyEntryBuilder.Reason = $"{blockedAlias}: {rule.OriginalText}";
-            return Complete(response, historyEntryBuilder, DnsResponseCode.NameError, "Blocked");
+            if (aliases.Count > MaxAliasCount)
+            {
+                ClearSections(response);
+                return Complete(response, historyEntryBuilder, DnsResponseCode.ServerFailure, "TooManyAliases");
+            }
+
+            // The listener calls the handler from its receive loop, which an answer of the cache does not leave: the next
+            // queries must not wait for the evaluation of many names
+            if (aliases.Count > MaxAliasCountInReceiveLoop)
+            {
+                await Task.Yield();
+            }
+
+            if (TryGetBlockedAlias(aliasFilterEngine, aliases, question.Type, clientInfo, out var blockedAlias, out var rule))
+            {
+                ClearSections(response);
+                historyEntryBuilder.Reason = $"{blockedAlias}: {rule.OriginalText}";
+                return Complete(response, historyEntryBuilder, DnsResponseCode.NameError, "Blocked");
+            }
         }
 
         return Complete(response, historyEntryBuilder, response.ResponseCode, result, answers);
@@ -223,14 +247,16 @@ internal sealed class DnsProxyHandler
     }
 
     /// <summary>
-    /// Finds a target of the CNAME, HTTPS and SVCB records of the answer that a rule blocks. A site can hide a blocked domain
-    /// behind an alias in its own domain.
+    /// Gets the different targets of the CNAME, HTTPS and SVCB records of the answer. A site can hide a blocked domain behind
+    /// an alias in its own domain. The set stops at <see cref="MaxAliasCount"/> + 1 names, and is <see langword="null"/> when
+    /// the answer has no alias.
     /// </summary>
-    private static bool TryGetBlockedAlias(DnsFilterEngine engine, DnsMessage response, DnsQueryType questionType, DnsClientInfo clientInfo, [NotNullWhen(true)] out string? alias, [NotNullWhen(true)] out DnsFilterRule? rule)
+    private static HashSet<string>? GetAliases(DnsMessage response)
     {
+        HashSet<string>? aliases = null;
         foreach (var record in response.Answers)
         {
-            alias = record.Data switch
+            var alias = record.Data switch
             {
                 DnsCnameRecordData cname => cname.CanonicalName,
                 DnsSvcbRecordData svcb => svcb.TargetName,
@@ -241,9 +267,22 @@ internal sealed class DnsProxyHandler
             if (alias is null or "" or ".")
                 continue;
 
-            var filterResult = Evaluate(engine, alias, questionType, clientInfo);
+            aliases ??= new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (aliases.Add(alias) && aliases.Count > MaxAliasCount)
+                break;
+        }
+
+        return aliases;
+    }
+
+    private static bool TryGetBlockedAlias(DnsFilterEngine engine, HashSet<string> aliases, DnsQueryType questionType, DnsClientInfo clientInfo, [NotNullWhen(true)] out string? alias, [NotNullWhen(true)] out DnsFilterRule? rule)
+    {
+        foreach (var name in aliases)
+        {
+            var filterResult = Evaluate(engine, name, questionType, clientInfo);
             if (filterResult is { Action: DnsFilterAction.Block, MatchingRule: { } matchingRule })
             {
+                alias = name;
                 rule = matchingRule;
                 return true;
             }

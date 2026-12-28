@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
@@ -137,6 +138,17 @@ public static class PdfTrustedListsFuzzTargets
         foreach (var (name, xml) in GetLists())
         {
             yield return (name, Encoding.UTF8.GetBytes(xml));
+        }
+
+        // The levels and the attributes that a list can have, and one more
+        foreach (var count in new[] { 255, 257 })
+        {
+            yield return (string.Create(CultureInfo.InvariantCulture, $"levels-{count}"), Encoding.UTF8.GetBytes(string.Concat(Enumerable.Repeat("<a>", count)) + string.Concat(Enumerable.Repeat("</a>", count))));
+        }
+
+        foreach (var count in new[] { 1000, 1001 })
+        {
+            yield return (string.Create(CultureInfo.InvariantCulture, $"attributes-{count}"), Encoding.UTF8.GetBytes("<a" + string.Concat(Enumerable.Range(0, count).Select(i => string.Create(CultureInfo.InvariantCulture, $" b{i}=''"))) + "/>"));
         }
     }
 

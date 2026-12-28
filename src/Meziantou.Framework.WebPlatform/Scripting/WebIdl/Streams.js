@@ -2980,12 +2980,18 @@
     return transformStreamDefaultControllerPerformTransform(controller, chunk);
   }
 
+  // Calls the cancel algorithm, unless error() or terminate() cleared the algorithms of the controller before the stream is
+  // aborted or canceled (e.g. an abort that waits for the write in progress): there is nothing to cancel
+  function transformStreamDefaultControllerCancel(controller, reason) {
+    return controller.cancelAlgorithm === undefined ? promiseResolvedWith(undefined) : controller.cancelAlgorithm(reason);
+  }
+
   function transformStreamDefaultSinkAbortAlgorithm(stream, reason) {
     const controller = stream.controller;
     if (controller.finishPromise !== undefined) return controller.finishPromise.promise;
     const readable = stream.readable;
     controller.finishPromise = newPromise();
-    const cancelPromise = controller.cancelAlgorithm(reason);
+    const cancelPromise = transformStreamDefaultControllerCancel(controller, reason);
     transformStreamDefaultControllerClearAlgorithms(controller);
     uponPromise(cancelPromise, () => {
       if (readable.state === 'errored') {
@@ -3027,7 +3033,7 @@
     if (controller.finishPromise !== undefined) return controller.finishPromise.promise;
     const writable = stream.writable;
     controller.finishPromise = newPromise();
-    const cancelPromise = controller.cancelAlgorithm(reason);
+    const cancelPromise = transformStreamDefaultControllerCancel(controller, reason);
     transformStreamDefaultControllerClearAlgorithms(controller);
     uponPromise(cancelPromise, () => {
       if (writable.state === 'errored') {

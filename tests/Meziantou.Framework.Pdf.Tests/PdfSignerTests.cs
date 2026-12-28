@@ -3216,7 +3216,8 @@ public sealed class PdfSignerTests
         using var issuer = X509CertificateLoader.LoadCertificate(Replace(pki.Intermediate.RawData, key, malformedKey));
         Assert.True(X509Signature.IsSignedBy(pki.Signer, pki.Intermediate));
         Assert.False(X509Signature.IsSignedBy(pki.Signer, issuer));
-        Assert.Throws<CryptographicException>(() => X509Signature.OpenRSAPublicKey(issuer));
+        // OpenSSL throws a derived type
+        Assert.ThrowsAny<CryptographicException>(() => X509Signature.OpenRSAPublicKey(issuer));
 
         var signed = PdfSigner.Sign(CreateDocument(), new PdfSignatureOptions(pki.Signer));
         var hexadecimalKey = Encoding.ASCII.GetBytes(Convert.ToHexString(pki.Signer.RawData));

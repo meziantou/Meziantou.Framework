@@ -212,6 +212,26 @@ internal sealed class ImageEvaluator : PaintEvaluator, IDisposable
     /// </summary>
     internal bool UseVectorKernels { get; set; } = Vector128.IsHardwareAccelerated;
 
+    /// <summary>
+    /// Gets the token that stops the evaluation of a run: a pixel of the canvas can read all the pixels of a reduced image,
+    /// so the time of a run is not bounded by its length.
+    /// </summary>
+    public CancellationToken CancellationToken { get; init; }
+
+    /// <summary>The number of pixels of the image, read for a pixel of the canvas, from which the token is observed for the pixel.</summary>
+    private const int MinObservedPixels = 4096;
+
+    /// <summary>Observes the token once for a pixel of the canvas, or once per row of the image when its rows are long.</summary>
+    /// <returns>Whether the token is observed for each row.</returns>
+    private bool ObserveCancellation(int columns, int rows)
+    {
+        if ((long)columns * rows < MinObservedPixels)
+            return false;
+
+        CancellationToken.ThrowIfCancellationRequested();
+        return columns >= MinObservedPixels / 4;
+    }
+
     /// <summary>Converts an opacity to a coverage: the nearest multiple of 1/65536.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The opacity is not between 0 and 1.</exception>
     public static uint GetOpacityCoverage(double opacity, string paramName)
@@ -578,9 +598,15 @@ internal sealed class ImageEvaluator : PaintEvaluator, IDisposable
                         lastColumn = Math.Min(lastColumn, _left + _regionWidth - 1);
                     }
 
+                    var observesRows = ObserveCancellation(lastColumn - firstColumn + 1, (int)Math.Ceiling(2 * _spanY) + 1);
                     double totalWeight = 0;
                     for (var row = (int)Math.Floor(v - _spanY); row <= Math.Ceiling(v + _spanY); row++)
                     {
+                        if (observesRows)
+                        {
+                            CancellationToken.ThrowIfCancellationRequested();
+                        }
+
                         var wy = GetFloatWeight(row, v, _spanY);
                         totalWeight += wy * columnTotal;
                         if (_wrapModeY == ImageWrapMode.Transparent && (row < _top || row >= _top + _regionHeight))
@@ -1430,6 +1456,8 @@ internal sealed class ImageEvaluator : PaintEvaluator, IDisposable
             if (!(weightY > 0))
                 continue;
 
+            CancellationToken.ThrowIfCancellationRequested();
+
             // A row without pixels, or whose pixels are not read, adds zeros
             totalY += weightY;
             if (_runLastColumn < _runFirstColumn || !TryWrap(row, _top, _regionHeight, _wrapModeY, out var wrapped))
@@ -1698,6 +1726,8 @@ internal sealed class ImageEvaluator : PaintEvaluator, IDisposable
                 if (!(weightY > 0))
                     continue;
 
+                CancellationToken.ThrowIfCancellationRequested();
+
                 // A row without pixels, or whose pixels are not read, adds zeros
                 totalY += weightY;
                 if (lastColumn < firstColumn || !TryWrap(row, _top, _regionHeight, _wrapModeY, out var wrapped))
@@ -1775,12 +1805,18 @@ internal sealed class ImageEvaluator : PaintEvaluator, IDisposable
             readLastColumn = Math.Min(lastColumn, _left + _regionWidth - 1);
         }
 
+        var observesRows = ObserveCancellation(readLastColumn - readFirstColumn + 1, lastRow - firstRow + 1);
         double alpha = 0, red = 0, green = 0, blue = 0, totalX = 0, totalY = 0;
         for (var row = firstRow; row <= lastRow; row++)
         {
             var weightY = GetWeight(row, v, spanY);
             if (!(weightY > 0))
                 continue;
+
+            if (observesRows)
+            {
+                CancellationToken.ThrowIfCancellationRequested();
+            }
 
             totalY += weightY;
             totalX = columnTotal;

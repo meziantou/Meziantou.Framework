@@ -39,6 +39,12 @@ public sealed class DnsClientIntegrationTests
     private const string AdGuardDoQ = "dns.adguard-dns.com";
     private static readonly string[] DnsOverHttpsFallbackUrls = [CloudflareDoH, Quad9DoH];
 
+    /// <summary>
+    /// A local server answers in a few milliseconds, but a busy machine can stop the tests for several seconds.
+    /// The tests that expect an answer use this timeout, so that they do not fail in this case.
+    /// </summary>
+    private static readonly TimeSpan LocalServerTimeout = TimeSpan.FromMinutes(1);
+
     private static bool IsReachable(string server, DnsClientProtocol protocol)
     {
         var probe = Reachability.GetOrAdd(
@@ -640,7 +646,7 @@ public sealed class DnsClientIntegrationTests
     public async Task Local_Query_ReadsTypedRecords()
     {
         await using var server = await LocalDnsServer.StartAsync();
-        using var client = new DnsClient(server.Address, DnsClientProtocol.Udp);
+        using var client = new DnsClient(server.Address, DnsClientProtocol.Udp, new DnsClientOptions { Timeout = LocalServerTimeout });
 
         #region DnsClient_ReadRecords
         var mxResponse = await client.QueryAsync("example.com", DnsQueryType.MX);
@@ -659,7 +665,7 @@ public sealed class DnsClientIntegrationTests
     public async Task Local_Query_DescribesEveryRecordType()
     {
         await using var server = await LocalDnsServer.StartAsync();
-        using var client = new DnsClient(server.Address, DnsClientProtocol.Udp);
+        using var client = new DnsClient(server.Address, DnsClientProtocol.Udp, new DnsClientOptions { Timeout = LocalServerTimeout });
 
         #region DnsClient_SwitchOnRecords
         var response = await client.QueryAsync("example.com", DnsQueryType.ANY);
@@ -685,7 +691,7 @@ public sealed class DnsClientIntegrationTests
     public async Task Local_Query_GetIPAddresses()
     {
         await using var server = await LocalDnsServer.StartAsync();
-        using var client = new DnsClient(server.Address, DnsClientProtocol.Udp);
+        using var client = new DnsClient(server.Address, DnsClientProtocol.Udp, new DnsClientOptions { Timeout = LocalServerTimeout });
 
         #region DnsClient_GetIPAddresses
         var ipv4 = await client.QueryAsync("www.example.com", DnsQueryType.A);
@@ -700,7 +706,7 @@ public sealed class DnsClientIntegrationTests
     public async Task Local_Query_NameError()
     {
         await using var server = await LocalDnsServer.StartAsync();
-        using var client = new DnsClient(server.Address, DnsClientProtocol.Udp);
+        using var client = new DnsClient(server.Address, DnsClientProtocol.Udp, new DnsClientOptions { Timeout = LocalServerTimeout });
 
         #region DnsClient_NameError
         var response = await client.QueryAsync("missing.example.com", DnsQueryType.A);
@@ -719,7 +725,7 @@ public sealed class DnsClientIntegrationTests
     public async Task Local_ReverseLookup()
     {
         await using var server = await LocalDnsServer.StartAsync();
-        using var client = new DnsClient(server.Address, DnsClientProtocol.Udp);
+        using var client = new DnsClient(server.Address, DnsClientProtocol.Udp, new DnsClientOptions { Timeout = LocalServerTimeout });
 
         #region DnsClient_LocalReverseLookup
         // Queries the PTR record of 10.2.0.192.in-addr.arpa
@@ -734,7 +740,7 @@ public sealed class DnsClientIntegrationTests
     public async Task Local_Query_InternationalizedName()
     {
         await using var server = await LocalDnsServer.StartAsync();
-        using var client = new DnsClient(server.Address, DnsClientProtocol.Udp);
+        using var client = new DnsClient(server.Address, DnsClientProtocol.Udp, new DnsClientOptions { Timeout = LocalServerTimeout });
 
         #region DnsClient_LocalIdn
         // Sent as xn--bcher-kva.example.com
@@ -749,7 +755,7 @@ public sealed class DnsClientIntegrationTests
     public async Task Local_SendAsync_CustomMessage()
     {
         await using var server = await LocalDnsServer.StartAsync();
-        using var client = new DnsClient(server.Address, DnsClientProtocol.Udp);
+        using var client = new DnsClient(server.Address, DnsClientProtocol.Udp, new DnsClientOptions { Timeout = LocalServerTimeout });
 
         #region DnsClient_SendAsync
         var query = new DnsQueryMessage
@@ -812,7 +818,7 @@ public sealed class DnsClientIntegrationTests
     {
         await using var server = await LocalDnsServer.StartAsync();
 
-        using var client = new DnsClient(server.Address, DnsClientProtocol.Tcp);
+        using var client = new DnsClient(server.Address, DnsClientProtocol.Tcp, new DnsClientOptions { Timeout = LocalServerTimeout });
         var response = await client.QueryAsync("www.example.com", DnsQueryType.A);
 
         Assert.Equal(IPAddress.Parse("192.0.2.10"), Assert.Single(response.Answers.OfType<DnsARecord>()).Address);
@@ -835,7 +841,7 @@ public sealed class DnsClientIntegrationTests
         {
             RemoteCertificateValidationCallback = (_, _, _, _) => true,
         };
-        using var client = new DnsClient(transport, DnsClientProtocol.Quic, options: null);
+        using var client = new DnsClient(transport, DnsClientProtocol.Quic, new DnsClientOptions { Timeout = LocalServerTimeout });
 
         var response = await client.QueryAsync("www.example.com", DnsQueryType.A, TestContext.Current.CancellationToken);
 
@@ -873,7 +879,7 @@ public sealed class DnsClientIntegrationTests
     public async Task Local_ZoneTransfer_OverAUdpClient_UsesTcp()
     {
         await using var server = LocalZoneTransferServer.Start();
-        using var client = new DnsClient(server.Address, DnsClientProtocol.Udp);
+        using var client = new DnsClient(server.Address, DnsClientProtocol.Udp, new DnsClientOptions { Timeout = LocalServerTimeout });
 
         var messages = await ToListAsync(client.TransferZoneAsync("example.com", XunitCancellationToken));
 
@@ -913,7 +919,7 @@ public sealed class DnsClientIntegrationTests
     public async Task Local_IncrementalZoneTransfer_UpToDate_ReturnsTheSoaRecordAlone()
     {
         await using var server = LocalZoneTransferServer.Start();
-        using var client = new DnsClient(server.Address, DnsClientProtocol.Tcp);
+        using var client = new DnsClient(server.Address, DnsClientProtocol.Tcp, new DnsClientOptions { Timeout = LocalServerTimeout });
 
         var messages = await ToListAsync(client.TransferZoneAsync("example.com", currentSerial: 2, XunitCancellationToken));
 
@@ -952,7 +958,7 @@ public sealed class DnsClientIntegrationTests
     {
         var key = new DnsTsigKey("transfer-key", DnsTsigAlgorithm.HmacSha512, Convert.FromBase64String("xnRdh6uLqXIbHHeRPrsytA3ZCoYbpSUjYWBRftgDE/s="));
         await using var server = LocalZoneTransferServer.Start(key, isSigned: index => index is not 1);
-        using var client = new DnsClient(server.Address, DnsClientProtocol.Tcp, new DnsClientOptions { TsigKey = key });
+        using var client = new DnsClient(server.Address, DnsClientProtocol.Tcp, new DnsClientOptions { Timeout = LocalServerTimeout, TsigKey = key });
 
         var messages = await ToListAsync(client.TransferZoneAsync("example.com", XunitCancellationToken));
 
@@ -973,7 +979,7 @@ public sealed class DnsClientIntegrationTests
             responses[1][^33] ^= 0x01;
             return responses;
         });
-        using var client = new DnsClient(server.Address, DnsClientProtocol.Tcp, new DnsClientOptions { TsigKey = key });
+        using var client = new DnsClient(server.Address, DnsClientProtocol.Tcp, new DnsClientOptions { Timeout = LocalServerTimeout, TsigKey = key });
 
         var received = new List<DnsResponseMessage>();
         await Assert.ThrowsAsync<DnsProtocolException>(async () =>
@@ -1020,7 +1026,7 @@ public sealed class DnsClientIntegrationTests
 
             return LocalZoneTransferServer.AnswerZoneTransfer(query, key: null, isSigned: null);
         });
-        using var client = new DnsClient(server.Address, DnsClientProtocol.Tcp, new DnsClientOptions { EnableCookies = true });
+        using var client = new DnsClient(server.Address, DnsClientProtocol.Tcp, new DnsClientOptions { Timeout = LocalServerTimeout, EnableCookies = true });
 
         var messages = await ToListAsync(client.TransferZoneAsync("example.com", XunitCancellationToken));
 
@@ -1033,7 +1039,7 @@ public sealed class DnsClientIntegrationTests
     {
         var key = new DnsTsigKey("transfer-key", DnsTsigAlgorithm.HmacSha256, Convert.FromBase64String("xnRdh6uLqXIbHHeRPrsytA3ZCoYbpSUjYWBRftgDE/s="));
         await using var server = LocalZoneTransferServer.Start(key, isSigned: index => index is not 2);
-        using var client = new DnsClient(server.Address, DnsClientProtocol.Tcp, new DnsClientOptions { TsigKey = key });
+        using var client = new DnsClient(server.Address, DnsClientProtocol.Tcp, new DnsClientOptions { Timeout = LocalServerTimeout, TsigKey = key });
 
         await Assert.ThrowsAsync<DnsProtocolException>(() => ToListAsync(client.TransferZoneAsync("example.com", XunitCancellationToken)));
     }
@@ -1044,6 +1050,7 @@ public sealed class DnsClientIntegrationTests
         await using var server = LocalZoneTransferServer.Start(new DnsTsigKey("transfer-key", DnsTsigAlgorithm.HmacSha256, Convert.FromBase64String("xnRdh6uLqXIbHHeRPrsytA3ZCoYbpSUjYWBRftgDE/s=")));
         using var client = new DnsClient(server.Address, DnsClientProtocol.Tcp, new DnsClientOptions
         {
+            Timeout = LocalServerTimeout,
             TsigKey = new DnsTsigKey("transfer-key", DnsTsigAlgorithm.HmacSha256, new byte[32]),
         });
 
@@ -1057,7 +1064,7 @@ public sealed class DnsClientIntegrationTests
     public async Task Local_ZoneTransfer_Refused_ReturnsTheResponseCode()
     {
         await using var server = LocalZoneTransferServer.Start(respond: query => [DnsTestMessages.CreateResponse(query, [], responseCode: DnsResponseCode.Refused)]);
-        using var client = new DnsClient(server.Address, DnsClientProtocol.Tcp);
+        using var client = new DnsClient(server.Address, DnsClientProtocol.Tcp, new DnsClientOptions { Timeout = LocalServerTimeout });
 
         var message = Assert.Single(await ToListAsync(client.TransferZoneAsync("example.com", XunitCancellationToken)));
 
@@ -1068,7 +1075,7 @@ public sealed class DnsClientIntegrationTests
     public async Task Local_ZoneTransfer_ConnectionClosedBeforeTheEnd_Throws()
     {
         await using var server = LocalZoneTransferServer.Start(respond: query => [DnsTestMessages.CreateResponse(query, [DnsTestMessages.Soa("example.com", 2), DnsTestMessages.A("www.example.com", "192.0.2.1")])]);
-        using var client = new DnsClient(server.Address, DnsClientProtocol.Tcp);
+        using var client = new DnsClient(server.Address, DnsClientProtocol.Tcp, new DnsClientOptions { Timeout = LocalServerTimeout });
 
         var exception = await Assert.ThrowsAsync<DnsProtocolException>(() => ToListAsync(client.TransferZoneAsync("example.com", XunitCancellationToken)));
         Assert.Contains("closed the connection", exception.Message);
@@ -1078,7 +1085,7 @@ public sealed class DnsClientIntegrationTests
     public async Task Local_ZoneTransfer_NotStartingWithAnSoaRecord_Throws()
     {
         await using var server = LocalZoneTransferServer.Start(respond: query => [DnsTestMessages.CreateResponse(query, [DnsTestMessages.A("www.example.com", "192.0.2.1")])]);
-        using var client = new DnsClient(server.Address, DnsClientProtocol.Tcp);
+        using var client = new DnsClient(server.Address, DnsClientProtocol.Tcp, new DnsClientOptions { Timeout = LocalServerTimeout });
 
         await Assert.ThrowsAsync<DnsProtocolException>(() => ToListAsync(client.TransferZoneAsync("example.com", XunitCancellationToken)));
     }
@@ -1090,7 +1097,7 @@ public sealed class DnsClientIntegrationTests
         [
             DnsTestMessages.CreateResponse(query, [DnsTestMessages.Soa("example.com", 2), DnsTestMessages.Soa("example.com", 2), DnsTestMessages.A("www.example.com", "192.0.2.1")]),
         ]);
-        using var client = new DnsClient(server.Address, DnsClientProtocol.Tcp);
+        using var client = new DnsClient(server.Address, DnsClientProtocol.Tcp, new DnsClientOptions { Timeout = LocalServerTimeout });
 
         await Assert.ThrowsAsync<DnsProtocolException>(() => ToListAsync(client.TransferZoneAsync("example.com", XunitCancellationToken)));
     }
@@ -1140,7 +1147,7 @@ public sealed class DnsClientIntegrationTests
     public async Task Udp_InvalidDatagramBeforeTheResponse_IsIgnored(string kind)
     {
         await using var server = new ScriptedDnsServer(udp: query => [CreateInvalidDatagram(query, kind), ScriptedDnsServer.Answer(query)]);
-        using var client = new DnsClient(server.Address, DnsClientProtocol.Udp);
+        using var client = new DnsClient(server.Address, DnsClientProtocol.Udp, new DnsClientOptions { Timeout = LocalServerTimeout });
 
         var response = await client.QueryAsync("1.example.com", DnsQueryType.A, XunitCancellationToken);
 
@@ -1191,7 +1198,7 @@ public sealed class DnsClientIntegrationTests
             var signed = DnsTestMessages.SignResponses([ScriptedDnsServer.Answer(query)], key, DnsTestMessages.VerifyQuerySignature(query, key)!, (ulong)DateTimeOffset.UtcNow.ToUnixTimeSeconds());
             return [forged, signed[0]];
         });
-        using var client = new DnsClient(server.Address, DnsClientProtocol.Udp, new DnsClientOptions { TsigKey = key });
+        using var client = new DnsClient(server.Address, DnsClientProtocol.Udp, new DnsClientOptions { Timeout = LocalServerTimeout, TsigKey = key });
 
         var response = await client.QueryAsync("1.example.com", DnsQueryType.A, XunitCancellationToken);
 
@@ -1209,7 +1216,7 @@ public sealed class DnsClientIntegrationTests
             remainingLength = answer.Length - removedLength - DnsTestMessages.GetQuestionSectionEnd(query);
             return [WithAnotherId(answer[..^removedLength]), answer[..^removedLength]];
         });
-        using var client = new DnsClient(server.Address, DnsClientProtocol.Udp);
+        using var client = new DnsClient(server.Address, DnsClientProtocol.Udp, new DnsClientOptions { Timeout = LocalServerTimeout });
 
         do
         {
@@ -1230,7 +1237,7 @@ public sealed class DnsClientIntegrationTests
     {
         var removedLength = 0;
         await using var server = new ScriptedDnsServer(udp: query => [CreateTruncatedAnswer(query)[..^removedLength]]);
-        using var client = new DnsClient(server.Address, DnsClientProtocol.Udp, new DnsClientOptions { RetryTruncatedOverTcp = false });
+        using var client = new DnsClient(server.Address, DnsClientProtocol.Udp, new DnsClientOptions { Timeout = LocalServerTimeout, RetryTruncatedOverTcp = false });
 
         var counts = new List<int>();
         foreach (var length in new[] { 0, 1, 7, 29, 30, 58 })
@@ -1266,7 +1273,7 @@ public sealed class DnsClientIntegrationTests
                     await connection.WriteMessageAsync(AnswerWithCookie(query), cancellationToken);
                 }
             });
-        using var client = new DnsClient(server.Address, DnsClientProtocol.Udp, new DnsClientOptions { EnableCookies = true });
+        using var client = new DnsClient(server.Address, DnsClientProtocol.Udp, new DnsClientOptions { Timeout = LocalServerTimeout, EnableCookies = true });
 
         Assert.Equal(IPAddress.Parse("192.0.2.1"), GetAddress(await client.QueryAsync("1.example.com", DnsQueryType.A, XunitCancellationToken)));
         Assert.Equal(0, server.ConnectionCount);
@@ -1304,7 +1311,7 @@ public sealed class DnsClientIntegrationTests
                     await connection.WriteMessageAsync(ScriptedDnsServer.Answer(query), cancellationToken);
                 }
             });
-        using var client = new DnsClient(server.Address, DnsClientProtocol.Udp, new DnsClientOptions { EnableCookies = true });
+        using var client = new DnsClient(server.Address, DnsClientProtocol.Udp, new DnsClientOptions { Timeout = LocalServerTimeout, EnableCookies = true });
 
         for (var i = 0; i < 5; i++)
         {
@@ -1319,7 +1326,7 @@ public sealed class DnsClientIntegrationTests
     public async Task Udp_WithCookies_ServerThatNeverSendsCookies_IsNotQueriedOverTcp()
     {
         await using var server = new ScriptedDnsServer(udp: query => [ScriptedDnsServer.Answer(query)]);
-        using var client = new DnsClient(server.Address, DnsClientProtocol.Udp, new DnsClientOptions { EnableCookies = true });
+        using var client = new DnsClient(server.Address, DnsClientProtocol.Udp, new DnsClientOptions { Timeout = LocalServerTimeout, EnableCookies = true });
 
         for (var i = 0; i < 3; i++)
         {
@@ -1335,7 +1342,7 @@ public sealed class DnsClientIntegrationTests
     public async Task Tcp_SequentialQueries_ShareAConnectionUnlessDisabled(bool reuseConnections, int expectedConnectionCount)
     {
         await using var server = new ScriptedDnsServer();
-        using var client = new DnsClient(server.Address, DnsClientProtocol.Tcp, new DnsClientOptions { ReuseConnections = reuseConnections });
+        using var client = new DnsClient(server.Address, DnsClientProtocol.Tcp, new DnsClientOptions { Timeout = LocalServerTimeout, ReuseConnections = reuseConnections });
 
         for (var i = 0; i < 10; i++)
         {
@@ -1364,7 +1371,7 @@ public sealed class DnsClientIntegrationTests
 
             await ScriptedDnsServer.AnswerEveryQueryAsync(connection, 0, cancellationToken);
         });
-        using var client = new DnsClient(server.Address, DnsClientProtocol.Tcp);
+        using var client = new DnsClient(server.Address, DnsClientProtocol.Tcp, new DnsClientOptions { Timeout = LocalServerTimeout });
 
         // Two queries with the same random identifier would not share the connection
         var responses = await Task.WhenAll(Enumerable.Range(0, 10).Select(i => client.SendAsync(CreateQuery(i.ToString(CultureInfo.InvariantCulture) + ".example.com", id: (ushort)i), XunitCancellationToken)));
@@ -1383,7 +1390,7 @@ public sealed class DnsClientIntegrationTests
         {
             RemoteCertificateValidationCallback = (_, _, _, _) => true,
         };
-        using var client = new DnsClient(transport, DnsClientProtocol.Tls, options: null);
+        using var client = new DnsClient(transport, DnsClientProtocol.Tls, new DnsClientOptions { Timeout = LocalServerTimeout });
 
         await client.QueryAsync("1.example.com", DnsQueryType.A, XunitCancellationToken);
         // Two queries with the same random identifier would not share the connection
@@ -1403,7 +1410,7 @@ public sealed class DnsClientIntegrationTests
                 await connection.WriteMessageAsync(ScriptedDnsServer.Answer(query), cancellationToken);
             }
         });
-        using var client = new DnsClient(server.Address, DnsClientProtocol.Tcp);
+        using var client = new DnsClient(server.Address, DnsClientProtocol.Tcp, new DnsClientOptions { Timeout = LocalServerTimeout });
 
         for (var i = 0; i < 20; i++)
         {
@@ -1418,7 +1425,7 @@ public sealed class DnsClientIntegrationTests
     public async Task Tcp_ServerThatClosesANewConnectionWithoutAnswering_FailsTheQuery()
     {
         await using var server = new ScriptedDnsServer(tcp: async (connection, _, cancellationToken) => await connection.ReadMessageAsync(cancellationToken));
-        using var client = new DnsClient(server.Address, DnsClientProtocol.Tcp);
+        using var client = new DnsClient(server.Address, DnsClientProtocol.Tcp, new DnsClientOptions { Timeout = LocalServerTimeout });
 
         await Assert.ThrowsAnyAsync<IOException>(() => client.QueryAsync("1.example.com", DnsQueryType.A, XunitCancellationToken));
 
@@ -1435,7 +1442,7 @@ public sealed class DnsClientIntegrationTests
                 await connection.WriteMessageAsync(WithAnotherId(ScriptedDnsServer.Answer(query)), cancellationToken);
             }
         });
-        using var client = new DnsClient(server.Address, DnsClientProtocol.Tcp);
+        using var client = new DnsClient(server.Address, DnsClientProtocol.Tcp, new DnsClientOptions { Timeout = LocalServerTimeout });
 
         await Assert.ThrowsAsync<DnsProtocolException>(() => client.QueryAsync("1.example.com", DnsQueryType.A, XunitCancellationToken));
     }
@@ -1463,7 +1470,7 @@ public sealed class DnsClientIntegrationTests
             await connection.WriteMessageAsync(ScriptedDnsServer.Answer(thirdQuery!), cancellationToken);
             await ScriptedDnsServer.AnswerEveryQueryAsync(connection, connectionIndex, cancellationToken);
         });
-        using var client = new DnsClient(server.Address, DnsClientProtocol.Tcp);
+        using var client = new DnsClient(server.Address, DnsClientProtocol.Tcp, new DnsClientOptions { Timeout = LocalServerTimeout });
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(XunitCancellationToken);
 
         var firstTask = client.SendAsync(CreateQuery("1.example.com", id: 1), cts.Token);
@@ -1509,7 +1516,7 @@ public sealed class DnsClientIntegrationTests
                 await connection.WriteMessageAsync(ScriptedDnsServer.Answer(query), cancellationToken);
             }
         });
-        using var client = new DnsClient(server.Address, DnsClientProtocol.Tcp);
+        using var client = new DnsClient(server.Address, DnsClientProtocol.Tcp, new DnsClientOptions { Timeout = LocalServerTimeout });
 
         var responses = await Task.WhenAll(Enumerable.Range(0, 3).Select(i => client.SendAsync(CreateQuery(i.ToString(CultureInfo.InvariantCulture) + ".example.com", id: 42), XunitCancellationToken)));
 
@@ -1526,7 +1533,7 @@ public sealed class DnsClientIntegrationTests
             await ScriptedDnsServer.AnswerEveryQueryAsync(connection, connectionIndex, cancellationToken);
             closed.TrySetResult();
         });
-        using var client = new DnsClient(server.Address, DnsClientProtocol.Tcp, new DnsClientOptions { ConnectionIdleTimeout = TimeSpan.FromMilliseconds(100) });
+        using var client = new DnsClient(server.Address, DnsClientProtocol.Tcp, new DnsClientOptions { Timeout = LocalServerTimeout, ConnectionIdleTimeout = TimeSpan.FromMilliseconds(100) });
 
         await client.QueryAsync("1.example.com", DnsQueryType.A, XunitCancellationToken);
         await closed.Task.WaitAsync(TimeSpan.FromSeconds(30), XunitCancellationToken);
@@ -1572,7 +1579,7 @@ public sealed class DnsClientIntegrationTests
             received.TrySetResult();
             await connection.ReadMessageAsync(cancellationToken);
         });
-        var client = new DnsClient(server.Address, DnsClientProtocol.Tcp);
+        var client = new DnsClient(server.Address, DnsClientProtocol.Tcp, new DnsClientOptions { Timeout = LocalServerTimeout });
 
         var query = client.QueryAsync("1.example.com", DnsQueryType.A, XunitCancellationToken);
         await received.Task;
@@ -1607,7 +1614,7 @@ public sealed class DnsClientIntegrationTests
                 await connection.WriteMessageAsync(signed[0], cancellationToken);
             }
         });
-        using var client = new DnsClient(server.Address, DnsClientProtocol.Tcp, new DnsClientOptions { TsigKey = key });
+        using var client = new DnsClient(server.Address, DnsClientProtocol.Tcp, new DnsClientOptions { Timeout = LocalServerTimeout, TsigKey = key });
 
         var responses = await Task.WhenAll(Enumerable.Range(0, 5).Select(i => client.QueryAsync(i.ToString(CultureInfo.InvariantCulture) + ".example.com", DnsQueryType.A, XunitCancellationToken)));
 
@@ -1648,7 +1655,7 @@ public sealed class DnsClientIntegrationTests
         {
             RemoteCertificateValidationCallback = (_, _, _, _) => true,
         };
-        using var client = new DnsClient(transport, DnsClientProtocol.Quic, options: null);
+        using var client = new DnsClient(transport, DnsClientProtocol.Quic, new DnsClientOptions { Timeout = LocalServerTimeout });
 
         for (var connectionIndex = 0; connectionIndex < 2; connectionIndex++)
         {

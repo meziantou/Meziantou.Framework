@@ -2215,6 +2215,7 @@ public sealed class PdfPageTests
     [InlineData("q BT 7 Tr /F1 24 Tf 20 100 Td (SEC) Tj [(RE) 10 (T)] TJ ( ) Tj ET 1 0 0 rg 0 0 200 200 re f Q")]
     [InlineData("q BT 4 Tr 1 1 1 rg /F1 24 Tf 20 100 Td (SECRET) Tj 3 Tr (kept) Tj ET 1 0 0 rg 0 0 200 200 re f Q")]
     [InlineData("q BT 7 Tr /None 24 Tf 20 100 Td (SECRET) Tj ET 1 0 0 rg 0 0 200 200 re f Q")]
+    [InlineData("q BT 7 Tr /F1 24 Tf 20 100 Td ( ) Tj ET 1 0 0 rg 0 0 200 200 re f Q")] // A blank glyph clips everything
     public void Redact_ATextThatClipsShowsNothingMore(string content)
     {
         var document = CreateRedactionDocument(content);

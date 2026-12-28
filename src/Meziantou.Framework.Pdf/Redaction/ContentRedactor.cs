@@ -1327,8 +1327,10 @@ internal sealed class ContentRedactor : IDisposable
         }
 
         /// <summary>
-        /// Ends the clipping path of a text object. Readers do not clip to a text object without a glyph that has an outline
-        /// (9.3.6): the one that loses all of them would show what was hidden around them, so the clipping path becomes empty.
+        /// Ends the clipping path of a text object. Some readers do not clip to a text object without a glyph that has an
+        /// outline (9.3.6), and most of them clip to one that has only blank glyphs, whose clipping path is empty: the text
+        /// object that loses all its glyphs of one of these kinds would show what was hidden around them, so the clipping path
+        /// becomes empty.
         /// </summary>
         private void EndTextClip()
         {
@@ -1416,7 +1418,7 @@ internal sealed class ContentRedactor : IDisposable
                     keptStart = position + length;
                     removedAny = true;
                     _owner._result.RemovedGlyphCount++;
-                    _lostClippingGlyphs = _lostClippingGlyphs || IsClippingGlyph(code);
+                    _lostClippingGlyphs |= _state.TextRenderingMode >= 4;
                     _state.IsRestOfLineRemoved |= !isWidthKnown;
                 }
                 else

@@ -492,6 +492,28 @@ public sealed class LargeInputTests
         Assert.EndsWith("<span class=\"hljs-strong\">*end*</span>", html, StringComparison.Ordinal);
     }
 
+    // An AsciiDoc mark whose closing mark is the last one of the text used to be matched up to there again after each escape or
+    // each code before it: another mode wins before the mark (0.4 to 5 seconds for 24,000 characters).
+    [Theory]
+    [InlineData("_\\*", " x* y_", "")]
+    [InlineData("a:_", " x* y_", "")]
+    [InlineData("`*a` ", " x* y_", "<span class=\"hljs-code\">`*a`</span> ")]
+    [InlineData("`_a` ", " x* y_", "<span class=\"hljs-code\">`_a`</span> ")]
+    [InlineData("+`a+", "'", "<span class=\"hljs-code\">+`a+</span>")]
+    [InlineData("+``a+", "''", "<span class=\"hljs-code\">+``a+</span>")]
+    [InlineData("_+*a_\n", " x* y_", "<span class=\"hljs-emphasis\">_+*a_</span>\n")]
+    [InlineData("+\\__a+\n", " x__", "")]
+    [InlineData("+\\**a+\n", " x**", "")]
+    public async Task Highlight_AsciiDocMarksClosedAtTheEnd_CompletesInReasonableTime(string part, string end, string expectedPart)
+    {
+        var code = string.Concat(Enumerable.Repeat(part, 240_000 / part.Length)) + end + "\n\n*end*";
+
+        var html = await HighlightWithinBudget(() => HighlightWithFallbackDetection(code, "asciidoc", out _), $"Highlighting {code.Length} characters of 'asciidoc'");
+
+        Assert.StartsWith(expectedPart + expectedPart, html, StringComparison.Ordinal);
+        Assert.EndsWith("<span class=\"hljs-strong\">*end*</span>", html, StringComparison.Ordinal);
+    }
+
     // An AsciiDoc link or image macro used to be looked for from each macro prefix of a run of target characters, each
     // time scanning to the end of the run (0.7 seconds for 100,000 characters, about 20 seconds for this document).
     [Theory]

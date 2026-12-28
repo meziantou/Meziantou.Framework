@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.RegularExpressions;
 using Meziantou.Framework.Fuzzing;
+using Meziantou.Framework.SyntaxHighlighting.Engine;
 using Meziantou.Framework.SyntaxHighlighting.Languages;
 using Meziantou.Framework.SyntaxHighlighting.Languages.Common;
 
@@ -14,7 +15,7 @@ namespace Meziantou.Framework.SyntaxHighlighting.Fuzz;
 /// is a bug, which the fuzzer reports as a timeout. A large finite timeout, which compiles every regex again, gives the
 /// same output; the language names are case-insensitive; and the class prefix only changes the first class of the tags.
 /// </summary>
-public static class SyntaxHighlightingFuzzTargets
+public static partial class SyntaxHighlightingFuzzTargets
 {
     // Every identifier and alias; an alias highlights like its grammar, so the grammars are reached by several selectors
     private static readonly string[] Languages = [.. SyntaxHighlighter.GetSupportedLanguages()];
@@ -69,6 +70,8 @@ public static class SyntaxHighlightingFuzzTargets
         "<!-- ToDo: HAC\u212A: f\u0131xme: XXX: --> /* note: OPTIMIZE: */ // Bug: x\n# todo: HACK: \u212A\n-- fixme: x\n' Note: x\nREM TODO: x\n{# hack: #} <# todo: #> ; FIXME: x\n",
     ];
 
+    private static readonly string[] AsciiDocTokens = ["*", "**", "_", "__", "`", "``", "'", "''", "\\", "\n", "\n\n", " ", "a", "+", ":_", "\u200D"];
+
     private static readonly string[] MainLanguages = ["csharp", "javascript", "typescript", "html", "xml", "bash", "shell", "sql", "json", "yaml", "markdown", "python", "css", "cpp", "php", "ruby", "rust", "go", "java", "powershell"];
 
     // What follows a list of words in the grammars: nothing, the end of a word, a character that does not continue it, ...
@@ -103,6 +106,80 @@ public static class SyntaxHighlightingFuzzTargets
             var reference = options.ClassPrefix == "hljs-" ? html : SyntaxHighlighter.Highlight(text, language, DefaultOptions[options.IgnoreIllegals ? 1 : 0]);
             var timed = SyntaxHighlighter.Highlight(text, language, FiniteTimeoutOptions[options.IgnoreIllegals ? 1 : 0]);
             FuzzAssert.Equal(reference, timed, $"The output for '{language}' with a finite match timeout differs from the output with the infinite one");
+        }
+    }
+
+    /// <summary>
+    /// The closing marks that the highlighter finds for the AsciiDoc spans are the ones of the patterns that read the text from
+    /// each opening mark. The input is a byte that selects the order of the searches, then the text.
+    /// </summary>
+    [FuzzTarget("highlight-asciidoc-spans", MaxLength = 1024)]
+    [FuzzSeedSource(nameof(GetAsciiDocSpanSeeds))]
+    [FuzzDictionary(nameof(AsciiDocTokens))]
+    internal static void FindAsciiDocSpans(byte flags, string text)
+    {
+        var index = new AsciiDocSpanIndex(text);
+        var step = (flags >> 1) + 1;
+        for (var i = 0; i < text.Length; i++)
+        {
+            // The searches are most often in the order of the text, but a search can also go back
+            var position = (flags & 1) == 0 ? i : (int)((long)i * step % text.Length);
+            if (text[position] is '*' or '_')
+            {
+                if (position + 1 < text.Length && !char.IsWhiteSpace(text[position + 1]))
+                {
+                    Check(AsciiDocConstrained(), position, index.TryGetConstrainedEnd(position, multiLine: false, out var end), end);
+                    Check(AsciiDocMultiLineConstrained(), position, index.TryGetConstrainedEnd(position, multiLine: true, out end), end);
+                }
+
+                if (position + 1 < text.Length && text[position + 1] == text[position])
+                {
+                    Check(AsciiDocMultiLineUnconstrained(), position, index.TryGetMultiLineUnconstrainedEnd(position, out var end), end);
+                }
+            }
+            else if (text[position] is '`')
+            {
+                Check(AsciiDocQuote(), position, index.TryGetQuoteEnd(position, markLength: 1, out var end), end);
+                if (position + 1 < text.Length && text[position + 1] is '`')
+                {
+                    Check(AsciiDocDoubleQuote(), position, index.TryGetQuoteEnd(position, markLength: 2, out end), end);
+                }
+            }
+        }
+
+        void Check(Regex reference, int position, bool isClosed, int end)
+        {
+            var match = reference.Match(text, position);
+            FuzzAssert.Equal(match.Success ? match.Index + match.Length : -1, isClosed ? end : -1, $"The end of the span at {position} is wrong for {FuzzAssert.Format(reference.ToString())}");
+        }
+    }
+
+    [GeneratedRegex(@"\G(?<mark>[*_])(?:\S|\S[^\n]*?\S)\k<mark>(?!\w)", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: -1)]
+    private static partial Regex AsciiDocConstrained();
+
+    [GeneratedRegex(@"\G(?<mark>[*_])\S[^\n]*\n(?:[^\n]+\n)*?[^\n]*?\S\k<mark>(?!\w)", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: -1)]
+    private static partial Regex AsciiDocMultiLineConstrained();
+
+    [GeneratedRegex(@"\G(?:\*\*(?![^\n]+?\*\*)(?:(?:\*(?!\*)|\\[^\n]|[^*\n\\])+\n)+(?:\*(?!\*)|\\[^\n]|[^*\n\\])*\*\*|__(?![^\n]+?__)(?:(?:_(?!_)|\\[^\n]|[^_\n\\])+\n)+(?:_(?!_)|\\[^\n]|[^_\n\\])*__)", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: -1)]
+    private static partial Regex AsciiDocMultiLineUnconstrained();
+
+    [GeneratedRegex(@"\G`.+?'", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: -1)]
+    private static partial Regex AsciiDocQuote();
+
+    [GeneratedRegex(@"\G``.+?''", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: -1)]
+    private static partial Regex AsciiDocDoubleQuote();
+
+    private static IEnumerable<(string Name, byte[] Data)> GetAsciiDocSpanSeeds()
+    {
+        string[] texts =
+        [
+            "*a* _b_ **c** __d__ `e' ``f''", "*a\nb* _c\nd_ **e\nf** __g\nh__", "*a\n\nb* _c\n\nd_ **e\n\nf** __g\n\nh__", "_\\*_\\*_\\* x*", "a:_a:_a:_", "+`a+`b+ '", "`` ``` ''' '",
+            "\\__a\n\\__b\nx\\__ y__", "****a\nb** ***c\nd***", "**a\\\nb**", "**\na** __a\n", "*\u200Da*\u200Db* *\u00A0a* _a _ b_c_\n_", "_a\n_ b_\n*",
+        ];
+        for (var i = 0; i < texts.Length; i++)
+        {
+            yield return FuzzSeed.FromText("asciidoc-" + i, [0], texts[i]);
+            yield return FuzzSeed.FromText("asciidoc-back-" + i, [(byte)(7 + (2 * i))], texts[i]);
         }
     }
 

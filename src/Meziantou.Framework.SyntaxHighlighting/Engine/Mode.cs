@@ -14,7 +14,9 @@ internal sealed class Mode
     // Named guard executed against each begin match candidate. If the guard
     // rejects, the engine advances and looks for the next match within the same
     // child mode. Mirrors highlight.js's `on:begin` callback when used as a veto
-    // (e.g. JSX tag false-positive detection). See Engine/BeginGuards.cs.
+    // (e.g. JSX tag false-positive detection). A guard can also extend the match, in
+    // a mode that does not read its begin match again (no BeginParts, no
+    // EndSameAsBegin). See Engine/BeginGuards.cs.
     public string? BeginGuard { get; init; }
     // Characters that the begin match also covers right before where Begin matches, as if Begin started
     // with `[ ]*` or `.?`, which give the regex engine nothing to search for. Begin must satisfy the

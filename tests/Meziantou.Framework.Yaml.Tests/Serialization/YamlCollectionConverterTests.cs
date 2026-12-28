@@ -691,6 +691,153 @@ public sealed class YamlCollectionConverterTests
     }
 
     [Fact]
+    public void CustomReadOnlyCollection_Example()
+    {
+        #region YamlSerializer_CustomCollection
+        // internal sealed class CustomList(IEnumerable<int> values) : IReadOnlyList<int>
+        var yaml = YamlSerializer.Serialize(new CustomList([1, 2]));
+        Assert.Equal("- 1\n- 2\n", yaml);
+
+        var list = YamlSerializer.Deserialize<CustomList>(yaml);
+        Assert.Equal([1, 2], list!);
+        #endregion
+    }
+
+    private static YamlSerializerOptions GetCustomCollectionOptions(bool useSourceGeneration, YamlReferenceHandling referenceHandling = YamlReferenceHandling.None)
+    {
+        var options = new YamlSerializerOptions { ReferenceHandling = referenceHandling };
+        return useSourceGeneration ? new CustomCollectionYamlContext(options).Options : options;
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CustomReadOnlyCollections_RoundTrip(bool useSourceGeneration)
+    {
+        var options = GetCustomCollectionOptions(useSourceGeneration);
+        var model = new CustomCollectionModel
+        {
+            List = new CustomList([1, 2]),
+            Struct = new CustomStructList([3]),
+            NullableStruct = new CustomStructList([4]),
+            Dictionary = new CustomDictionary<string, CustomList>(new Dictionary<string, CustomList>(StringComparer.Ordinal) { ["a"] = new CustomList([5]) }),
+            IntDictionary = new CustomDictionary<int, string>(new Dictionary<int, string> { [1] = "b" }),
+        };
+
+        var yaml = YamlSerializer.Serialize(model, options);
+        Assert.Equal("""
+            List:
+              - 1
+              - 2
+            Struct:
+              - 3
+            NullableStruct:
+              - 4
+            Dictionary:
+              a:
+                - 5
+            IntDictionary:
+              1: b
+            Missing: null
+
+            """, yaml, ignoreLineEndingDifferences: true);
+
+        var result = YamlSerializer.Deserialize<CustomCollectionModel>(yaml, options)!;
+        Assert.Equal([1, 2], result.List!);
+        Assert.Equal([3], result.Struct);
+        Assert.Equal([4], result.NullableStruct!.Value);
+        Assert.Equal([5], result.Dictionary!["a"]);
+        Assert.Equal("b", result.IntDictionary![1]);
+        Assert.Null(result.Missing);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CustomReadOnlyCollection_WithPreservedReferences_KeepsTheInstance(bool useSourceGeneration)
+    {
+        var options = GetCustomCollectionOptions(useSourceGeneration, YamlReferenceHandling.Preserve);
+        var list = new CustomList([1]);
+        var lists = YamlSerializer.Deserialize<List<CustomList>>(YamlSerializer.Serialize(new List<CustomList> { list, list }, options), options)!;
+        Assert.Equal([1], lists[0]);
+        Assert.Same(lists[0], lists[1]);
+
+        var model = YamlSerializer.Deserialize<CustomCollectionModel>("Dictionary: {a: &a [1], b: *a}\nList: *a\n", options)!;
+        Assert.Same(model.List!, model.Dictionary!["b"]);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CustomReadOnlyCollection_WithoutConstructor_IsOnlyWritten(bool useSourceGeneration)
+    {
+        var options = GetCustomCollectionOptions(useSourceGeneration);
+        Assert.Equal("- a\n- b\n", YamlSerializer.Serialize(new WriteOnlySequence(), options), ignoreLineEndingDifferences: true);
+        Assert.Contains("no public constructor", Assert.Throws<NotSupportedException>(() => YamlSerializer.Deserialize<WriteOnlySequence>("- a\n", options)).Message);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void EnumerableObject_WhoseMembersCanBeReadBack_IsWrittenAsAMapping(bool useSourceGeneration)
+    {
+        var options = GetCustomCollectionOptions(useSourceGeneration);
+        Assert.Equal("Items:\n  - 1\nCount: 1\n", YamlSerializer.Serialize(new EnumerableWithSettableMember { Items = [1] }, options), ignoreLineEndingDifferences: true);
+        Assert.Equal([1], YamlSerializer.Deserialize<EnumerableWithSettableMember>("Items: [1]", options)!);
+        Assert.Equal("Items:\n  - 1\n", YamlSerializer.Serialize(new EnumerableWithMatchingConstructor([1]), options), ignoreLineEndingDifferences: true);
+        Assert.Equal([1], YamlSerializer.Deserialize<EnumerableWithMatchingConstructor>("Items: [1]", options)!);
+    }
+
+    [Fact]
+    public void Binary_Example()
+    {
+        #region YamlSerializer_Binary
+        var bytes = YamlSerializer.Deserialize<byte[]>("!!binary AQID");
+
+        Assert.Equal(new byte[] { 1, 2, 3 }, bytes);
+        #endregion
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Binary_IsReadIntoAByteArray(bool useSourceGeneration)
+    {
+        foreach (var useSchema in new[] { false, true })
+        {
+            var options = new YamlSerializerOptions { UseSchema = useSchema };
+            if (useSourceGeneration)
+            {
+                options = new CustomCollectionYamlContext(options).Options;
+            }
+
+            var model = YamlSerializer.Deserialize<CustomCollectionModel>("""
+                Bytes: !!binary |
+                  AQID
+                  BAUG
+                BytesList:
+                  - !!binary "AQ=="
+                  - [1, 2]
+                  - !!binary null
+                  - !!binary ''
+                  - !!binary
+                  - null
+                """, options)!;
+            Assert.Equal(new byte[] { 1, 2, 3, 4, 5, 6 }, model.Bytes!);
+            Assert.Equal([[1], [1, 2], [0x9E, 0xE9, 0x65], [], [], null], model.BytesList!);
+
+            Assert.Empty(YamlSerializer.Deserialize<CustomCollectionModel>("Bytes: !!binary", options)!.Bytes!);
+            Assert.Null(YamlSerializer.Deserialize<CustomCollectionModel>("Bytes: null", options)!.Bytes);
+            Assert.Equal(new byte[] { 0x9E, 0xE9, 0x65 }, YamlSerializer.Deserialize<CustomCollectionModel>("Bytes: !!binary null", options)!.Bytes!);
+
+            var exception = Assert.Throws<YamlException>(() => YamlSerializer.Deserialize<CustomCollectionModel>("Bytes: !!binary A", options));
+            Assert.Contains("Base64", exception.Message);
+            Assert.Throws<YamlException>(() => YamlSerializer.Deserialize<CustomCollectionModel>("Bytes: AQID", options));
+            Assert.Throws<YamlException>(() => YamlSerializer.Deserialize<CustomCollectionModel>("List: !!binary AQID", options));
+        }
+    }
+
+    [Fact]
     public void UnsupportedTypes_ThrowNotSupportedException()
     {
         Assert.Throws<NotSupportedException>(() => YamlSerializer.Deserialize<System.Collections.ArrayList>("- 1\n"));
@@ -704,6 +851,8 @@ public sealed class YamlCollectionConverterTests
         Assert.Throws<NotSupportedException>(() => YamlSerializer.Deserialize<IAsyncEnumerable<int>>("- 1\n"));
         Assert.Contains("is enumerable", Assert.ThrowsAny<Exception>(() => YamlSerializer.Serialize(new EnumerableWithoutMembers())).Message);
         Assert.Contains("is enumerable", Assert.ThrowsAny<Exception>(() => YamlSerializer.Deserialize<EnumerableWithoutMembers>("{}\n")).Message);
+
+        Assert.Contains("is enumerable", Assert.Throws<NotSupportedException>(() => YamlSerializer.Serialize(new EnumerableWithoutReadableMember())).Message);
 
         var keyException = Assert.Throws<NotSupportedException>(() => YamlSerializer.Serialize(new Dictionary<CollectionConverterModel, int> { [new CollectionConverterModel()] = 1 }));
         Assert.Contains("Dictionary key type", keyException.Message);
@@ -1092,11 +1241,120 @@ internal sealed class ScalarFormattingModel
 
 internal sealed record CollectionConstructorRecord(Dictionary<string, int> Map, List<int> Items, int[] Array, IReadOnlyList<string> Names, Queue<int> Queue);
 
-internal readonly struct EnumerableWithoutMembers : IEnumerable<int>
+internal readonly struct EnumerableWithoutMembers : System.Collections.IEnumerable
 {
-    public IEnumerator<int> GetEnumerator() => Enumerable.Range(1, 2).GetEnumerator();
+    public System.Collections.IEnumerator GetEnumerator() => Enumerable.Range(1, 2).GetEnumerator();
+}
+
+internal sealed class EnumerableWithoutReadableMember : System.Collections.IEnumerable
+{
+    public int Count { get; } = 2;
+
+    public System.Collections.IEnumerator GetEnumerator() => Enumerable.Range(1, 2).GetEnumerator();
+}
+
+internal sealed class CustomList(IEnumerable<int> values) : IReadOnlyList<int>
+{
+    private readonly int[] _values = [.. values];
+
+    public int this[int index] => _values[index];
+
+    public int Count => _values.Length;
+
+    public IEnumerator<int> GetEnumerator() => ((IEnumerable<int>)_values).GetEnumerator();
 
     System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+}
+
+internal readonly struct CustomStructList(int[] values) : IEnumerable<int>
+{
+    public IEnumerator<int> GetEnumerator() => ((IEnumerable<int>)(values ?? [])).GetEnumerator();
+
+    System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+}
+
+internal sealed class CustomDictionary<TKey, TValue>(IReadOnlyDictionary<TKey, TValue> values) : IReadOnlyDictionary<TKey, TValue>
+    where TKey : notnull
+{
+    public TValue this[TKey key] => values[key];
+
+    public IEnumerable<TKey> Keys => values.Keys;
+
+    public IEnumerable<TValue> Values => values.Values;
+
+    public int Count => values.Count;
+
+    public bool ContainsKey(TKey key) => values.ContainsKey(key);
+
+    public bool TryGetValue(TKey key, [System.Diagnostics.CodeAnalysis.MaybeNullWhen(false)] out TValue value) => values.TryGetValue(key, out value);
+
+    public IEnumerator<KeyValuePair<TKey, TValue>> GetEnumerator() => values.GetEnumerator();
+
+    System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+}
+
+internal sealed class WriteOnlySequence : IEnumerable<string>
+{
+    public int Extra { get; } = 1;
+
+    IEnumerator<string> IEnumerable<string>.GetEnumerator() => ((IEnumerable<string>)["a", "b"]).GetEnumerator();
+
+    // The type can be enumerated with a pattern that does not give the elements
+    public System.Collections.IEnumerator GetEnumerator() => throw new NotSupportedException();
+}
+
+internal sealed class EnumerableWithSettableMember : IEnumerable<int>
+{
+    public List<int> Items { get; set; } = [];
+
+    public int Count => Items.Count;
+
+    public IEnumerator<int> GetEnumerator() => Items.GetEnumerator();
+
+    System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+}
+
+internal sealed class EnumerableWithMatchingConstructor(IReadOnlyList<int> items) : IEnumerable<int>
+{
+    public IReadOnlyList<int> Items { get; } = items;
+
+    public IEnumerator<int> GetEnumerator() => Items.GetEnumerator();
+
+    System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+}
+
+internal sealed class CustomCollectionModel
+{
+    [YamlIgnore(Condition = YamlIgnoreCondition.WhenWritingNull)]
+    public byte[]? Bytes { get; set; }
+
+    [YamlIgnore(Condition = YamlIgnoreCondition.WhenWritingNull)]
+    public List<byte[]?>? BytesList { get; set; }
+
+    public CustomList? List { get; set; }
+
+    public CustomStructList Struct { get; set; }
+
+    public CustomStructList? NullableStruct { get; set; }
+
+    public CustomDictionary<string, CustomList>? Dictionary { get; set; }
+
+    public CustomDictionary<int, string>? IntDictionary { get; set; }
+
+    public CustomList? Missing { get; set; }
+}
+
+[YamlSerializable(typeof(CustomCollectionModel))]
+[YamlSerializable(typeof(WriteOnlySequence))]
+[YamlSerializable(typeof(EnumerableWithSettableMember))]
+[YamlSerializable(typeof(EnumerableWithMatchingConstructor))]
+[YamlSerializable(typeof(List<CustomList>))]
+internal sealed partial class CustomCollectionYamlContext : YamlSerializerContext
+{
+    public CustomCollectionYamlContext(YamlSerializerOptions options)
+        : base(options)
+    {
+    }
 }
 
 internal sealed class UnsupportedCollectionModel

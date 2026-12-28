@@ -77,6 +77,17 @@ internal sealed class Dog : Animal;
 
 A `Dog` named Rex is then written as `!dog` followed by `Name: Rex`.
 
+A tag without content creates the type, as an empty mapping does. The value is null when the tag matches no derived type, or when it is followed by `null` or `~`:
+
+<!-- ref:../../../tests/Meziantou.Framework.Yaml.Tests/Serialization/YamlTagOnlyDerivedTypeTests.cs;region=YamlTypeDiscriminatorStyle_EmptyTag;format=md-fenced-code-block;dedent=true -->
+```csharp
+var animals = YamlSerializer.Deserialize<Animal[]>("- !dog\n- !dog {}\n");
+
+Assert.IsType<Dog>(animals![0]);
+Assert.IsType<Dog>(animals[1]);
+```
+<!-- endref -->
+
 ## Register derived types from another assembly
 
 When you cannot change the base type, for instance in a plugin system, register the derived types in the options with `PolymorphismOptions.DerivedTypeMappings`:

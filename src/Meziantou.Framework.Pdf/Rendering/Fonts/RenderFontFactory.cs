@@ -372,9 +372,6 @@ internal static class RenderFontFactory
     /// <summary>A font that draws the codes with the glyphs of a font that is not in the document; the glyph 0 paints nothing.</summary>
     private static RenderFont CreateFromFace(PdfFontDecoder decoder, FontFace face, Func<uint, int> getGlyph, bool fitsWidths, RenderCache cache, bool widensGlyphs = true)
     {
-        // The undefined codes of a standard font have the width of its space, as the .notdef glyphs of the fonts of Adobe
-        var standardName = StandardFontMetrics.GetStandardName(decoder.FontName ?? "");
-        var undefinedWidth = standardName is null ? null : StandardFontMetrics.GetWidth(StandardFontMetrics.Get(standardName), "space") / 1000;
         var scale = 1.0 / face.UnitsPerEm;
         var scratch = cache.CreateGlyphScratch(face.Data.Environment, "PDF substituted font");
         return new RenderFont(decoder, new PdfMatrix(scale, 0, 0, scale, 0, 0), code =>
@@ -390,9 +387,10 @@ internal static class RenderFontFactory
             if (path is null || !fitsWidths || decoder.IsVertical)
                 return path;
 
-            var fit = GetWidthFit(decoder.GetWidth(code), face.GetAdvanceWidth(glyph) * scale);
+            // The width of the undefined codes of a standard font is not the one of a glyph
+            var fit = GetWidthFit(decoder.HasWidth(code) ? decoder.GetWidth(code) : 0, face.GetAdvanceWidth(glyph) * scale);
             return fit == 1 || (fit > 1 && !widensGlyphs) ? path : path.Transform(Meziantou.Framework.Imaging.AffineTransform.CreateScale(fit, 1));
-        }, code => undefinedWidth ?? (getGlyph(code) is var glyph && glyph >= 0 && glyph < face.GlyphCount ? face.GetAdvanceWidth(glyph) * scale : 0));
+        }, code => getGlyph(code) is var glyph && glyph >= 0 && glyph < face.GlyphCount ? face.GetAdvanceWidth(glyph) * scale : 0);
     }
 
     /// <summary>Gets the horizontal scale that gives a glyph of a replacement font the width of the document; 1 when one of the widths is unknown or they are too far apart to be the same glyph.</summary>

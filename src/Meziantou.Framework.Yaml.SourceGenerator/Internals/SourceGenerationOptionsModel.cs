@@ -37,6 +37,9 @@ internal sealed class SourceGenerationOptionsModel
     public bool? InferClosedTypePolymorphism { get; set; }
     public ImmutableArray<ITypeSymbol> ConverterTypes { get; set; } = ImmutableArray<ITypeSymbol>.Empty;
 
+    /// <summary>Gets or sets the valid mappings of the <c>[YamlDerivedTypeMapping]</c> attributes of the context.</summary>
+    public ImmutableArray<YamlSerializerContextGenerator.DerivedTypeMappingModel> DerivedTypeMappings { get; set; } = ImmutableArray<YamlSerializerContextGenerator.DerivedTypeMappingModel>.Empty;
+
     public void ApplyFrom(SourceGenerationOptionsModel other)
     {
         if (other.WriteIndented.HasValue) WriteIndented = other.WriteIndented;

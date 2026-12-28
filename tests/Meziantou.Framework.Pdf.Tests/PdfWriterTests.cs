@@ -603,6 +603,43 @@ public sealed class PdfWriterTests
         Assert.False(PdfDocument.Open(saved).IsRepaired);
     }
 
+    [Theory]
+    [InlineData(false, null)]
+    [InlineData(true, null)]
+    [InlineData(false, 3)]
+    [InlineData(false, 1)]
+    public void AnUpdateHasNoOffsetOfAnOlderObjectCountedFromTheStartOfTheFile(bool useXrefStream, int? objectNumber)
+    {
+        var original = new PdfDocument();
+        original.Pages.Add(PdfSize.A4);
+        var file = original.ToByteArray(new PdfSaveOptions { UseObjectStreams = useXrefStream });
+
+        // The bytes before the header are as many as those between the two objects, or the two cross-reference sections: the
+        // offset of the new one, from the header, is the offset of the old one from the start of the file
+        var (_, oldOffset, newOffset) = Update(prefixLength: 10);
+        var (read, _, _) = Update(checked((int)(newOffset - oldOffset)));
+
+        Assert.False(read.IsRepaired);
+        Assert.Equal(90, read.Pages[0].Rotation);
+        Assert.Equal("Value", read.Catalog.GetName(PdfName.Create("Private"))?.Value);
+
+        (PdfDocument Read, long OldOffset, long NewOffset) Update(int prefixLength)
+        {
+            var document = PdfDocument.Open([.. Enumerable.Repeat((byte)'x', prefixLength), .. file]);
+            var previous = objectNumber is { } number ? document.Objects.GetEntry(number)!.Offset : document.Reader!.LastXrefOffset;
+            document.Pages[0].Rotation = 90;
+            document.Catalog[PdfName.Create("Private")] = PdfName.Create("Value");
+            using var output = new MemoryStream();
+            document.SaveIncremental(output);
+
+            // Without the bytes before the header, no offset is ambiguous
+            var update = PdfDocument.Open(output.ToArray()[prefixLength..]);
+            Assert.Equal(90, update.Pages[0].Rotation);
+            var current = objectNumber is { } updated ? update.Objects.GetEntry(updated)!.Offset : update.Reader!.LastXrefOffset;
+            return (PdfDocument.Open(output.ToArray()), previous, current);
+        }
+    }
+
     [Fact]
     public void SavingALoadedDocumentAllocatesLittleForEachObject()
     {

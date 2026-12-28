@@ -1202,11 +1202,11 @@ public sealed class DevToolsServerTests(DevToolsServerFixture fixture) : IClassF
     {
         using var client = await CdpClient.ConnectAsync(fixture.Server.WebSocketEndpoint);
         var sessionId = await client.AttachToNewPageAsync();
-        await client.EvaluateAsync(sessionId, "function nest(count) { document.body.textContent = ''; let parent = document.body; for (let i = 0; i < count; i++) { const child = document.createElement('div'); parent.append(child); parent = child; } }");
+        await client.EvaluateAsync(sessionId, "let parent; function clear() { document.body.textContent = ''; parent = document.body; } function nest(count) { for (let i = 0; i < count; i++) { const child = document.createElement('div'); parent.append(child); parent = child; } }");
         var root = await client.CallAsync(sessionId, "Runtime.evaluate", """{"expression":"document.documentElement"}""");
         var parameters = method == "DOM.getDocument" ? """{"depth":-1}""" : "{\"depth\":-1,\"objectId\":\"" + root.GetProperty("result").GetProperty("result").GetProperty("objectId").GetString() + "\"}";
 
-        await client.EvaluateAsync(sessionId, "nest(200)");
+        await NestAsync(200);
         var described = await client.CallAsync(sessionId, method, parameters);
         var node = described.GetProperty("result").GetProperty(method == "DOM.getDocument" ? "root" : "node");
         var depth = 0;
@@ -1220,7 +1220,7 @@ public sealed class DevToolsServerTests(DevToolsServerFixture fixture) : IClassF
 
         foreach (var count in (int[])[500, 100_000])
         {
-            await client.EvaluateAsync(sessionId, "nest(" + count + ")");
+            await NestAsync(count);
             var error = (await client.CallAsync(sessionId, method, parameters)).GetProperty("error");
             Assert.Equal(-32000, error.GetProperty("code").GetInt32());
             Assert.StartsWith("Failed to convert response to JSON", error.GetProperty("message").GetString(), StringComparison.Ordinal);
@@ -1229,6 +1229,19 @@ public sealed class DevToolsServerTests(DevToolsServerFixture fixture) : IClassF
         // The depth of the command limits the description: the server continues to run
         var shallow = await client.CallAsync(sessionId, method, parameters.Replace("-1", "3", StringComparison.Ordinal));
         Assert.True(shallow.TryGetProperty("result", out _), shallow.GetRawText());
+
+        // Each evaluation has its own time limit: a single one that creates all the elements can exceed it on a slow machine
+        async Task NestAsync(int count)
+        {
+            const int BatchSize = 5000;
+            await client.EvaluateAsync(sessionId, "clear()");
+            for (var remaining = count; remaining > 0; remaining -= BatchSize)
+            {
+                await client.EvaluateAsync(sessionId, "nest(" + Math.Min(remaining, BatchSize) + ")");
+            }
+
+            Assert.Equal(count, (await client.EvaluateAsync(sessionId, "document.body.getElementsByTagName('div').length")).GetInt32());
+        }
     }
 
     [Fact]
@@ -2620,7 +2633,7 @@ public sealed class DevToolsServerTests(DevToolsServerFixture fixture) : IClassF
         public async Task<System.Text.Json.JsonElement> EvaluateAsync(string sessionId, string expression)
         {
             var response = await CallAsync(sessionId, "Runtime.evaluate", "{\"returnByValue\":true,\"awaitPromise\":true,\"expression\":" + ToJson(expression) + "}");
-            var result = response.GetProperty("result");
+            Assert.True(response.TryGetProperty("result", out var result), response.GetRawText());
             Assert.False(result.TryGetProperty("exceptionDetails", out _), response.GetRawText());
             return result.GetProperty("result").TryGetProperty("value", out var value) ? value : default;
         }

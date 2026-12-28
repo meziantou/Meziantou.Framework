@@ -12,6 +12,7 @@ internal sealed class SimpleFontDecoder : PdfFontDecoder
 
     // The codes without width of a font that has no /Widths and no /MissingWidth, which only a standard font can leave out
     private readonly bool[]? _isWidthMissing;
+    private readonly bool _hasEstimatedWidths;
     private readonly bool _isZapfDingbats;
     private readonly bool _isSymbolicWithoutEncoding;
 
@@ -79,7 +80,7 @@ internal sealed class SimpleFontDecoder : PdfFontDecoder
             }
         }
 
-        // Widths: /Widths, else /MissingWidth, else the metrics of the standard font
+        // Widths: /Widths, else the metrics of the standard font, else /MissingWidth
         var scale = 0.001;
         if (subtype == PdfNames.Type3 && font.Get<PdfArray>(PdfNames.FontMatrix) is { Count: >= 1 } matrix)
         {
@@ -93,10 +94,20 @@ internal sealed class SimpleFontDecoder : PdfFontDecoder
         if (widths is null && missingWidth == 0)
         {
             _isWidthMissing = new bool[256];
+
+            _hasEstimatedWidths = metrics is null;
+
+            // The width of a glyph of a Type 3 font is in the space of its glyphs: a standard font tells nothing about it
+            if (metrics is null && subtype != PdfNames.Type3)
+            {
+                metrics = StandardFontMetrics.Get(GetSimilarStandardName(baseFont, flags));
+            }
+
+            // The undefined codes of a standard font have the width of its space, as the .notdef glyphs of the fonts of Adobe.
+            // The codes of a symbolic font have no names: a digit has about the average width
+            missingWidth = metrics is not null ? StandardFontMetrics.GetWidth(metrics, _isSymbolicWithoutEncoding ? "zero" : "space") ?? 0 : 0;
         }
 
-        // The undefined codes of a standard font have the width of its space, as the .notdef glyphs of the fonts of Adobe
-        var undefinedWidth = _isWidthMissing is not null && metrics is not null ? StandardFontMetrics.GetWidth(metrics, "space") ?? 0 : missingWidth;
         for (var code = 0; code < 256; code++)
         {
             double width;
@@ -108,15 +119,38 @@ internal sealed class SimpleFontDecoder : PdfFontDecoder
             else if (metrics is not null && _glyphNames[code] is { } glyphName && StandardFontMetrics.GetWidth(metrics, glyphName) is { } standardWidth)
             {
                 width = standardWidth;
+                if (_hasEstimatedWidths)
+                {
+                    _isWidthMissing![code] = true;
+                }
             }
             else
             {
-                width = undefinedWidth;
+                width = missingWidth;
                 _isWidthMissing?[code] = true;
             }
 
             _widths[code] = width * scale;
         }
+    }
+
+    /// <summary>Gets the name of the standard font whose widths are the closest to those of a font that gives none: a font of the same kind.</summary>
+    private static string GetSimilarStandardName(string baseFont, long flags)
+    {
+        const int FixedPitch = 1;
+        const int Serif = 2;
+        const int ForceBold = 1 << 18;
+
+        if ((flags & FixedPitch) != 0 || Contains("Courier") || Contains("Mono"))
+            return "Courier";
+
+        var isBold = (flags & ForceBold) != 0 || Contains("Bold") || Contains("Black") || Contains("Heavy");
+        if ((flags & Serif) != 0 || Contains("Times"))
+            return isBold ? "Times-Bold" : "Times-Roman";
+
+        return isBold ? "Helvetica-Bold" : "Helvetica";
+
+        bool Contains(string value) => baseFont.Contains(value, StringComparison.OrdinalIgnoreCase);
     }
 
     public override (uint Code, int Length) ReadCode(ReadOnlySpan<byte> data) => (data[0], 1);
@@ -158,6 +192,8 @@ internal sealed class SimpleFontDecoder : PdfFontDecoder
     public override double GetWidth(uint code) => code < 256 ? _widths[code] : 0;
 
     public override bool HasWidth(uint code) => code >= 256 || _isWidthMissing?[code] is not true;
+
+    public override bool IsWidthKnown(uint code) => !_hasEstimatedWidths;
 
     public override string? GetText(uint code)
     {

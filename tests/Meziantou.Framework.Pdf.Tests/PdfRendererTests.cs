@@ -3465,6 +3465,8 @@ public sealed class PdfRendererTests
         var font = RenderFontFactory.Create(document.Pages[0].Resources!.Get<PdfDictionary>(PdfNames.Font)!.Get<PdfDictionary>(PdfName.Create("F1"))!, cache)!;
 
         Assert.Equal(expected, font.GetWidth(1), tolerance: 1e-9);
+        // The extraction of the text and the redaction place the glyphs with the widths of the decoder
+        Assert.Equal(expected, font.Decoder.GetWidth(1), tolerance: 1e-9);
     }
 
     [Theory]

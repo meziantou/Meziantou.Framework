@@ -1985,11 +1985,17 @@ public class YamlSerializerContextGeneratorDiagnosticTests
                 public int Value { get; set; }
             }
 
-            public readonly struct Numbers : IEnumerable<int>
+            public readonly struct Numbers : IEnumerable
             {
-                public IEnumerator<int> GetEnumerator() => throw null!;
+                public int Count => 0;
 
-                IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+                public IEnumerator GetEnumerator() => throw null!;
+            }
+
+            [Microsoft.FSharp.Core.CompilationMapping(Microsoft.FSharp.Core.SourceConstructFlags.SumType)]
+            public sealed class Union
+            {
+                public int Tag => 0;
             }
 
             public sealed class Model
@@ -2015,8 +2021,22 @@ public class YamlSerializerContextGeneratorDiagnosticTests
             [YamlSerializable(typeof(Dictionary<Item, int>))]
             [YamlSerializable(typeof(List<List<ArrayList>>))]
             [YamlSerializable(typeof(Numbers))]
+            [YamlSerializable(typeof(Union))]
             internal partial class UnsupportedTypesContext : YamlSerializerContext
             {
+            }
+
+            namespace Microsoft.FSharp.Core
+            {
+                public enum SourceConstructFlags
+                {
+                    SumType = 1,
+                }
+
+                public sealed class CompilationMappingAttribute(SourceConstructFlags flags) : Attribute
+                {
+                    public SourceConstructFlags Flags => flags;
+                }
             }
             """;
 
@@ -2032,7 +2052,8 @@ public class YamlSerializerContextGeneratorDiagnosticTests
         Assert.Contains(members, static message => message.Contains("'Callback'", StringComparison.Ordinal));
         Assert.Contains(members, static message => message.Contains("'ItemKeys'", StringComparison.Ordinal));
         Assert.Contains(members, static message => message.Contains("'Tables'", StringComparison.Ordinal));
-        Assert.HasCount(5, types);
+        Assert.HasCount(6, types);
+        Assert.Contains(types, static message => message.Contains("Union' is not supported: a discriminated union of F#", StringComparison.Ordinal));
         Assert.Contains(types, static message => message.Contains("Numbers' is not supported: it is enumerable", StringComparison.Ordinal));
         Assert.Contains(types, static message => message.Contains("Hashtable' is not supported", StringComparison.Ordinal));
         Assert.Contains(types, static message => message.Contains("asynchronous sequences", StringComparison.Ordinal));

@@ -2251,6 +2251,38 @@ public sealed class PdfPageTests
         Assert.InRange(CountRedPixels(PdfDocument.Open(document.ToByteArray()).Pages[0]), 0, before);
     }
 
+    [Theory]
+    [InlineData("0 0 5 5 re 1 0 0 1 60 60 cm f")]
+    [InlineData("20 0 m 20 200 l q Q 80 w S")]
+    [InlineData("20 0 m 20 200 l BT ET 80 w S")]
+    [InlineData("0 150 10 10 re W BT ET 0 60 200 30 re f /Sh1 sh")]
+    [InlineData("0 150 10 10 re BT ET 0 60 200 30 re W n /Sh1 sh")]
+    [InlineData("q 0 150 10 10 re W q Q /Sh1 sh n /Sh1 sh Q")]
+    [InlineData("0 0 5 5 re W 1 0 0 1 60 60 cm n /Sh1 sh")]
+    [InlineData("0 0 200 200 re W n 0 150 10 10 re W q Q 0 60 200 30 re f /Sh1 sh")]
+    public void Redact_APathThatNoOperatorPaintsDoesNotShowMore(string content)
+    {
+        // Some readers add the path to the next one: the clips of the redaction must not end it
+        const string Resources = "/Shading << /Sh1 << /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 200 0] /Function << /FunctionType 2 /Domain [0 1] /C0 [0] /C1 [0.5] /N 1 >> /Extend [true true] >> >>";
+        var options = new PdfRenderOptions { Dpi = 72, UseSystemFonts = false };
+        using var original = CreateRedactionDocument(content, Resources).Pages[0].Render(options);
+        var document = CreateRedactionDocument(content, Resources);
+
+        document.Pages[0].Redact([new PdfRectangle(50, 50, 100, 100)], new PdfRedactionOptions { FillColor = null });
+
+        using var image = PdfDocument.Open(document.ToByteArray()).Pages[0].Render(options);
+        for (var y = 0; y < 200; y++)
+        {
+            for (var x = 0; x < 200; x++)
+            {
+                if ((x is > 50 and < 99 && y is > 50 and < 99) || Pixel(original, x, y).R == 255)
+                {
+                    AssertColor(Pixel(image, x, y), 255, 255, 255);
+                }
+            }
+        }
+    }
+
     [Fact]
     public void Redact_TheCopiesDoNotHaveANameThatTheContentUses()
     {

@@ -362,11 +362,14 @@ internal sealed class ContentRedactor : IDisposable
         // A path that no operator painted was removed: the next one is, and the clipping path of one of them becomes empty
         private bool _lostPath;
         private bool _lostPathClips;
-        private string? _pendingClip;
 
-        // A path that no operator painted was written: some readers keep it, and add it to the next path they find
-        private bool _hasOpenPath;
-        private bool _openPathClips;
+        // The path of the new content that no operator painted: some readers add it to the next one, and paint both with the
+        // state and the transformation matrix that the painting operator finds. A path that the redaction writes would end it
+        private readonly List<Subpath> _unpaintedSubpaths = [];
+        private PdfMatrix _unpaintedPathMatrix;
+        private bool _unpaintedPathClips;
+        private bool _unpaintedPathMoved;
+        private string? _pendingClip;
         private int _nextName = 1;
 
         // The parts of the text being shown, kept for the next text
@@ -453,9 +456,7 @@ internal sealed class ContentRedactor : IDisposable
             if (!IsStateOperator(name))
             {
                 RemoveUnpaintedPath();
-                _hasOpenPath |= _subpaths.Count > 0 || _pendingClip is not null;
-                _openPathClips |= _pendingClip is not null;
-                FlushUnpaintedPath();
+                KeepUnpaintedPath();
             }
 
             switch (name)
@@ -665,7 +666,8 @@ internal sealed class ContentRedactor : IDisposable
 
             if (_current is null)
             {
-                _current = new Subpath { StartX = _currentX, StartY = _currentY, HasNoStart = !_hasCurrentPoint };
+                // Some readers start the segment from the end of the path that no operator painted
+                _current = new Subpath { StartX = _currentX, StartY = _currentY, HasNoStart = !_hasCurrentPoint, HasUnknownPoints = !_hasCurrentPoint && _unpaintedSubpaths.Count > 0 && name != "h" };
                 _current.AddPoint(ctm, _currentX, _currentY);
                 _subpaths.Add(_current);
             }
@@ -717,27 +719,6 @@ internal sealed class ContentRedactor : IDisposable
             ClearPath();
         }
 
-        /// <summary>
-        /// Ends the path written that no operator painted, before a path is added to the content: the readers that keep it would
-        /// add it to that one, and would not add it to the next path of the content. That next path is removed, as when the path
-        /// touches the areas (<see cref="RemoveUnpaintedPath"/>).
-        /// </summary>
-        private void EndOpenPath()
-        {
-            if (!_hasOpenPath)
-                return;
-
-            // The path can clip: the clipping region is restored
-            Emit("q");
-            Emit("n");
-            Emit("Q");
-            MarkRemoval();
-            _lostPath = true;
-            _lostPathClips |= _openPathClips;
-            _hasOpenPath = false;
-            _openPathClips = false;
-        }
-
         private void FlushUnpaintedPath()
         {
             if (_subpaths.Count == 0 && _pendingClip is null)
@@ -764,6 +745,66 @@ internal sealed class ContentRedactor : IDisposable
             _pendingClip = null;
         }
 
+        private bool HasUnpaintedPath => _unpaintedSubpaths.Count > 0 || _unpaintedPathClips;
+
+        /// <summary>Writes a path that an operator ends before it is painted, and that touches no area where it is.</summary>
+        private void KeepUnpaintedPath()
+        {
+            if (_subpaths.Count > 0)
+            {
+                _unpaintedPathMoved |= _unpaintedSubpaths.Count > 0 && !HasSameBits(_unpaintedPathMatrix, _state.Ctm);
+                _unpaintedPathMatrix = _state.Ctm;
+                _unpaintedSubpaths.AddRange(_subpaths);
+            }
+
+            _unpaintedPathClips |= _pendingClip is not null;
+            FlushUnpaintedPath();
+        }
+
+        /// <summary>Indicates whether the path that no operator painted can paint in the areas with the matrix and the pen of the operator that paints it.</summary>
+        private bool IsUnpaintedPathInAreas(double expansion)
+        {
+            return _unpaintedSubpaths.Count > 0
+                && (_unpaintedPathMoved || !HasSameBits(_unpaintedPathMatrix, _state.Ctm) || _unpaintedSubpaths.Exists(subpath => subpath.HasPoints && _owner.IntersectsGraphics(subpath.GetBounds(expansion))));
+        }
+
+        private void ClearUnpaintedPath()
+        {
+            _unpaintedSubpaths.Clear();
+            _unpaintedPathClips = false;
+            _unpaintedPathMoved = false;
+        }
+
+        /// <summary>
+        /// Ends the path that no operator painted, before the redaction writes a path of its own: the next path is removed, as
+        /// it would not paint, nor clip to, the same shape without this one.
+        /// </summary>
+        private void EndUnpaintedPath()
+        {
+            if (!HasUnpaintedPath)
+                return;
+
+            Emit("n");
+            _lostPath = true;
+            _lostPathClips |= _unpaintedPathClips;
+            ClearUnpaintedPath();
+        }
+
+        /// <summary>Removes the path being painted, a part of which was removed before. The clipping path it makes is empty.</summary>
+        private void RemoveLostPath()
+        {
+            EndUnpaintedPath();
+            _owner._result.RemovedPathCount += _subpaths.Count;
+            if (_lostPathClips || _pendingClip is not null)
+            {
+                EmitClip([], "W");
+            }
+
+            _lostPath = false;
+            _lostPathClips = false;
+            ClearPath();
+        }
+
         private void PaintPath(string paint)
         {
             if (_lostPath)
@@ -772,18 +813,14 @@ internal sealed class ContentRedactor : IDisposable
                 return;
             }
 
-            // The bounds of a path written before, which the readers may add to this one, are not known
-            if (_pendingClip is not null && !_hasOpenPath)
+            if (_pendingClip is not null)
             {
                 IntersectClip();
             }
 
             if (_isClippedOut)
             {
-                FlushUnpaintedPath();
-                Emit(paint);
-                _hasOpenPath = false;
-                _openPathClips = false;
+                EmitPathAsIs(paint);
                 return;
             }
 
@@ -791,7 +828,7 @@ internal sealed class ContentRedactor : IDisposable
             var expansion = stroke ? GetStrokeExpansion() : 0;
             var removed = new bool[_subpaths.Count];
             var removedCount = 0;
-            var crosses = false;
+            var crosses = IsUnpaintedPathInAreas(expansion);
             for (var i = 0; i < _subpaths.Count; i++)
             {
                 var subpath = _subpaths[i];
@@ -823,23 +860,19 @@ internal sealed class ContentRedactor : IDisposable
             var clip = crosses && paint != "n";
             if (removedCount == 0 && !clip)
             {
-                FlushUnpaintedPath();
-                Emit(paint);
-                _hasOpenPath = false;
-                _openPathClips = false;
-                return;
-            }
-
-            if (_hasOpenPath)
-            {
-                EndOpenPath();
-                RemoveLostPath();
+                EmitPathAsIs(paint);
                 return;
             }
 
             // A path that loses subpaths or is clipped loses content: the replacement text of its sequence could tell what
-            _owner._result.RemovedPathCount += removedCount;
             MarkRemoval();
+            if (HasUnpaintedPath)
+            {
+                RemoveLostPath();
+                return;
+            }
+
+            _owner._result.RemovedPathCount += removedCount;
 
             Changed = true;
             var kept = new List<Subpath>(_subpaths.Count - removedCount);
@@ -891,18 +924,11 @@ internal sealed class ContentRedactor : IDisposable
             ClearPath();
         }
 
-        /// <summary>Removes the path that an operator paints after a path that was removed: its clipping path becomes empty.</summary>
-        private void RemoveLostPath()
+        private void EmitPathAsIs(string paint)
         {
-            _owner._result.RemovedPathCount += _subpaths.Count;
-            if (_lostPathClips || _pendingClip is not null)
-            {
-                EmitClip([], "W");
-            }
-
-            _lostPath = false;
-            _lostPathClips = false;
-            ClearPath();
+            FlushUnpaintedPath();
+            Emit(paint);
+            ClearUnpaintedPath();
         }
 
         /// <summary>
@@ -911,7 +937,7 @@ internal sealed class ContentRedactor : IDisposable
         /// </summary>
         private void IntersectClip()
         {
-            if (_subpaths.Count == 0 || _subpaths.Exists(subpath => subpath.HasUnknownPoints || !subpath.HasPoints))
+            if (_subpaths.Count == 0 || _unpaintedSubpaths.Count > 0 || _subpaths.Exists(subpath => subpath.HasUnknownPoints || !subpath.HasPoints))
                 return;
 
             var left = _subpaths.Min(subpath => subpath.Left);
@@ -951,7 +977,6 @@ internal sealed class ContentRedactor : IDisposable
             if ((_state.Clip is { } region && _owner.IsInsideOneArea(region)) || !_state.Ctm.TryInvert(out _))
                 return;
 
-            EndOpenPath();
             Emit("q");
             _owner.SelectTouchedAreas(_state.Clip);
             EmitExclusionClip();
@@ -966,6 +991,7 @@ internal sealed class ContentRedactor : IDisposable
         /// </summary>
         private void EmitClip(List<Subpath> kept, string clip)
         {
+            EndUnpaintedPath();
             if (!kept.Exists(subpath => subpath.HasPoints && !subpath.HasNoStart))
             {
                 Emit("re", PdfInteger.Get(0), PdfInteger.Get(0), PdfInteger.Get(0), PdfInteger.Get(0));
@@ -1003,6 +1029,7 @@ internal sealed class ContentRedactor : IDisposable
             if (!_state.Ctm.TryInvert(out var inverse))
                 return;
 
+            EndUnpaintedPath();
             if (!HasSameBits(_owner._exclusionClipMatrix, inverse))
             {
                 _owner._exclusionClips.AsSpan().Clear();
@@ -1268,7 +1295,6 @@ internal sealed class ContentRedactor : IDisposable
         {
             if (_lostClippingGlyphs && !_hasClippingGlyph)
             {
-                EndOpenPath();
                 EmitClip([], "W");
             }
 

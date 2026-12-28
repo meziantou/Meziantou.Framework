@@ -18,7 +18,7 @@ public sealed class PdfSignatureInfo
     {
     }
 
-    /// <summary>Gets the fully qualified name of the signature field.</summary>
+    /// <summary>Gets the fully qualified name of the signature field in the document. The field can be renamed after the signature, which <see cref="Modifications"/> reports.</summary>
     public string FieldName { get; internal set; } = "";
 
     /// <summary>Gets the format of the signature (<c>/SubFilter</c>): <c>ETSI.CAdES.detached</c>, <c>adbe.pkcs7.detached</c>, <c>adbe.pkcs7.sha1</c> or <c>ETSI.RFC3161</c>.</summary>

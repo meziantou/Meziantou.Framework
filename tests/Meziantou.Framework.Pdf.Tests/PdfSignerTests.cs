@@ -3518,6 +3518,22 @@ public sealed class PdfSignerTests
         Assert.Contains("SHA-1 digest", signature.WeakAlgorithms);
     }
 
+    [Theory]
+    [InlineData("1.3.14.3.2.26", "SHA-1 signature of a time stamp")]
+    [InlineData("2.16.840.1.101.3.4.2.1", null)]
+    public async Task TheAlgorithmsOfTheSignatureOfATimestampAreReported(string digestAlgorithm, string? expected)
+    {
+        using var certificate = CreateCertificate("rsa");
+        using var authority = new TestTimestampAuthority(DateTimeOffset.UtcNow) { SignatureDigestAlgorithm = digestAlgorithm };
+        using var client = new HttpClient(authority);
+
+        var signed = await PdfSigner.SignAsync(CreateDocument(), new PdfSignatureOptions(certificate) { TimestampAuthority = new Uri("http://timestamp.example.com/"), HttpClient = client }, XunitCancellationToken);
+
+        var signature = PdfSignatureVerifier.Verify(signed).Single();
+        Assert.True(signature.IsTimestampValid, signature.Error);
+        Assert.Equal(expected is null ? [] : [expected], signature.WeakAlgorithms);
+    }
+
     /// <summary>The <c>adbe-revocationInfoArchival</c> attribute: a SEQUENCE of <c>crl [0] EXPLICIT SEQUENCE OF CertificateList</c>.</summary>
     private static byte[] EncodeRevocationInfoArchival(params byte[][] crls)
     {

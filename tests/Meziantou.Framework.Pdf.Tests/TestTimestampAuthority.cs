@@ -25,6 +25,9 @@ internal sealed class TestTimestampAuthority : HttpMessageHandler
 
     public int RequestCount { get; private set; }
 
+    /// <summary>Gets the digest algorithm of the signature of the tokens.</summary>
+    public string SignatureDigestAlgorithm { get; init; } = "2.16.840.1.101.3.4.2.1";
+
     /// <summary>Gets the addresses that answer with an HTTP error.</summary>
     public HashSet<Uri> FailingAuthorities { get; } = [];
 
@@ -59,7 +62,7 @@ internal sealed class TestTimestampAuthority : HttpMessageHandler
     {
         var info = new Rfc3161TimestampTokenInfo(new Oid("1.2.3.4"), timestampRequest.HashAlgorithmId, timestampRequest.GetMessageHash(), BitConverter.GetBytes(RequestCount + 1), Time, nonce: timestampRequest.GetNonce());
         var cms = new SignedCms(new ContentInfo(new Oid("1.2.840.113549.1.9.16.1.4"), info.Encode()));
-        var signer = new CmsSigner(Certificate) { IncludeOption = X509IncludeOption.EndCertOnly };
+        var signer = new CmsSigner(Certificate) { IncludeOption = X509IncludeOption.EndCertOnly, DigestAlgorithm = new Oid(SignatureDigestAlgorithm) };
         signer.SignedAttributes.Add(new AsnEncodedData("1.2.840.113549.1.9.16.2.47", EncodeSigningCertificateV2(Certificate)));
         cms.ComputeSignature(signer, silent: true);
         return cms.Encode();

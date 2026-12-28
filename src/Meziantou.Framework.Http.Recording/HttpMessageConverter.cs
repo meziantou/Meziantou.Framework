@@ -73,9 +73,10 @@ internal static class HttpMessageConverter
             throw new InvalidOperationException($"The recorded entry for {entry.Method} {HttpRecordingUri.Redact(entry.RequestUri)} has an out-of-range status code ({entry.StatusCode}). Valid values are between 0 and 999.");
         }
 
-        if (entry.ReasonPhrase.AsSpan().ContainsAny('\r', '\n'))
+        // HttpResponseMessage throws a FormatException for these characters
+        if (entry.ReasonPhrase.AsSpan().ContainsAny('\r', '\n', '\0'))
         {
-            throw new InvalidOperationException($"The recorded entry for {entry.Method} {HttpRecordingUri.Redact(entry.RequestUri)} has a reason phrase that contains a new line.");
+            throw new InvalidOperationException($"The recorded entry for {entry.Method} {HttpRecordingUri.Redact(entry.RequestUri)} has a reason phrase that contains a new line or a NUL character.");
         }
 
         // A handler that follows redirects changes the URI of the request message

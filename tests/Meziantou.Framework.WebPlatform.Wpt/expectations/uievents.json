@@ -29,6 +29,12 @@
   "uievents/focusevents/blur-relatedTarget.html": {
     "total": 2
   },
+  "uievents/focusevents/focus-relatedTarget-detached.html": {
+    "total": 4,
+    "failures": {
+      "Moving focus when blur listener adopts old focused element into a detached document": "FAIL"
+    }
+  },
   "uievents/getModifierState.html": {
     "total": 7
   },

@@ -628,6 +628,9 @@
   "css/css-borders/border-shape/border-shape-overflow-composited-descendant.html": {
     "reftest": "PASS"
   },
+  "css/css-borders/border-shape/border-shape-overflow-hidden-child-hit-test.html": {
+    "total": 6
+  },
   "css/css-borders/border-shape/border-shape-overflow-replaced-canvas.html": {
     "reftest": "PASS"
   },
@@ -1081,7 +1084,7 @@
     "reftest": "PASS"
   },
   "css/css-borders/corner-shape/inner-corner-intersection001.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-borders/corner-shape/inner-corner-intersection002.html": {
     "reftest": "PASS"

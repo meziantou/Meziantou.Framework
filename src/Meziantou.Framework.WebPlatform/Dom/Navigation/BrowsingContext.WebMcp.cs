@@ -7,8 +7,11 @@ public sealed partial class BrowsingContext
     /// <summary>
     /// Returns the tools registered by the active document of this browsing context and by the active documents of its
     /// descendant browsing contexts (https://webmachinelearning.github.io/webmcp/#perform-an-observation), in tree order, then
-    /// in the order of their registration: the application sees the tools of every origin, whatever their
-    /// <see cref="ModelContextRegisterToolOptions.ExposedTo"/> option. Call it on the thread of the event loop.
+    /// in the order of their registration, whatever their <see cref="ModelContextRegisterToolOptions.ExposedTo"/> option. The
+    /// tools of the documents that are not allowed to use the <c>tool-composition</c> permissions policy feature are not
+    /// returned (https://webmachinelearning.github.io/webmcp/#exposed-to-the-browser-agent): its default allowlist is
+    /// <c>'self'</c>, so an iframe of another origin needs <c>&lt;iframe allow="tool-composition"&gt;</c>. Call it on the
+    /// thread of the event loop.
     /// </summary>
     /// <returns>A snapshot of the tools: <see cref="Tool.Document"/> and <see cref="Tool.Origin"/> tell which document registered each one.</returns>
     public IReadOnlyList<Tool> GetModelContextTools()
@@ -18,6 +21,9 @@ public sealed partial class BrowsingContext
         {
             var document = navigable.Document;
             if (document.ModelContextOrNull is not { } modelContext || document.RelevantWindow is not { } window)
+                continue;
+
+            if (!PermissionsPolicyAlgorithms.IsAllowedToUse(document, PolicyControlledFeature.ToolComposition, report: false))
                 continue;
 
             foreach (var definition in modelContext.Tools)

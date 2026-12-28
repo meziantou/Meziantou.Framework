@@ -345,6 +345,22 @@ public sealed class PopoverTests : IDisposable
     }
 
     [Fact]
+    public void ShowModal_WhenBeforeToggleRemovesTheIframeOfTheDialog_DoesNotOpenTheDialog()
+    {
+        var document = Load("<iframe id=f></iframe>");
+        var frame = Get<HtmlElement>(document, "f");
+        var frameDocument = ((HtmlIFrameElement)frame).ContentDocument!;
+        var dialog = (HtmlDialogElement)frameDocument.CreateElement("dialog");
+        frameDocument.Body!.AppendChild(dialog);
+        dialog.AddEventListener("beforetoggle", _ => frame.Remove());
+
+        dialog.ShowModal();
+        Assert.True(dialog.IsConnected);
+        Assert.False(dialog.Open);
+        Assert.False(dialog.Matches(":modal"));
+    }
+
+    [Fact]
     public void Command_DialogCommands()
     {
         var document = Load("""

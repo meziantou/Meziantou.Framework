@@ -1560,18 +1560,34 @@ internal static class CssCalc
                 case CssCalcFunctionKind.Hypot:
                 {
                     // NaN wins over infinity (https://drafts.csswg.org/css-values-4/#calc-ieee)
-                    var sum = 0d;
-                    var infinite = false;
+                    var largest = 0d;
                     var nan = false;
                     foreach (var argument in arguments)
                     {
-                        var value = ((CssCalcNumericNode)argument!).Value;
-                        infinite |= double.IsInfinity(value);
+                        var value = Math.Abs(((CssCalcNumericNode)argument!).Value);
                         nan |= double.IsNaN(value);
+                        largest = Math.Max(largest, value);
+                    }
+
+                    if (nan || largest is 0 or double.PositiveInfinity)
+                        return new CssCalcNumericNode(nan ? double.NaN : largest, unit);
+
+                    // The squares of the large values overflow and the ones of the small values underflow: the values are
+                    // scaled by a power of 2, which is exact
+                    var exponent = Math.ILogB(largest);
+                    if (exponent is > -500 and < 500)
+                    {
+                        exponent = 0;
+                    }
+
+                    var sum = 0d;
+                    foreach (var argument in arguments)
+                    {
+                        var value = Math.ScaleB(((CssCalcNumericNode)argument!).Value, -exponent);
                         sum += value * value;
                     }
 
-                    return new CssCalcNumericNode(nan ? double.NaN : infinite ? double.PositiveInfinity : Math.Sqrt(sum), unit);
+                    return new CssCalcNumericNode(Math.ScaleB(Math.Sqrt(sum), exponent), unit);
                 }
 
                 case CssCalcFunctionKind.Round:

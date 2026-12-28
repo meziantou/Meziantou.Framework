@@ -143,6 +143,9 @@
   "preload/preload-connect-to-doc.html": {
     "total": 5
   },
+  "preload/preload-crossorigin-fetch.sub.html": {
+    "total": 20
+  },
   "preload/preload-csp.sub.html": {
     "total": 1
   },

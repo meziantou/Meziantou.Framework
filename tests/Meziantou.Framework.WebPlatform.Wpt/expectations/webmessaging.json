@@ -104,6 +104,18 @@
   "webmessaging/Transferred_objects_unusable.sub.htm": {
     "total": 2
   },
+  "webmessaging/broadcastchannel/after-navigation.window.js?javascript-url-frame": {
+    "total": 1
+  },
+  "webmessaging/broadcastchannel/after-navigation.window.js?javascript-url-navigation": {
+    "total": 1
+  },
+  "webmessaging/broadcastchannel/after-navigation.window.js?replaced-by-about-blank": {
+    "total": 1
+  },
+  "webmessaging/broadcastchannel/after-navigation.window.js?srcdoc-fragment": {
+    "total": 1
+  },
   "webmessaging/broadcastchannel/basics.any.js": {
     "total": 7
   },

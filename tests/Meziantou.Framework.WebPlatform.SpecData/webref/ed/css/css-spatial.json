@@ -673,7 +673,7 @@
     {
       "msg": "Dangling value",
       "name": "auto",
-      "prose": "The existing offset-anchor and transform-origin properties can change the object origin. Specifically, the effective object origin for CSS positioning and alignment (see below) is the origin defined by offset-anchor, which defaults to the origin defined by transform-origin—​which itself gains a new initial value of auto (matching the syntax of offset-anchor) to represent the default behavior specified above.",
+      "prose": "The existing offset-anchor and transform-origin properties can change the object origin. Specifically, the effective object origin for CSS positioning and alignment (see below) is the origin defined by offset-anchor, which defaults to the origin defined by transform-origin — which itself gains a new initial value of auto (matching the syntax of offset-anchor) to represent the default behavior specified above.",
       "href": "https://drafts.csswg.org/css-spatial-1/#valdef-transform-origin-auto",
       "type": "value",
       "value": "auto",
@@ -718,7 +718,7 @@
     {
       "msg": "Dangling value",
       "name": "anchor-origin",
-      "prose": "This module also introduces the new anchor-origin value, which centers the origin of the alignment subject against the origin of its default anchor box. When anchor-origin is specified, the inset properties behave differently in the affected axis: instead of adjusting the inset-modified containing block, they shift the origin of the alignment subject—​exactly as if it were a zero-sized containing block and the effective origin were the resulting inset-modified containing block.",
+      "prose": "This module also introduces the new anchor-origin value, which centers the origin of the alignment subject against the origin of its default anchor box. When anchor-origin is specified, the inset properties behave differently in the affected axis: instead of adjusting the inset-modified containing block, they shift the origin of the alignment subject — exactly as if it were a zero-sized containing block and the effective origin were the resulting inset-modified containing block.",
       "href": "https://drafts.csswg.org/css-spatial-1/#valdef-self-position-anchor-origin",
       "type": "value",
       "value": "anchor-origin",

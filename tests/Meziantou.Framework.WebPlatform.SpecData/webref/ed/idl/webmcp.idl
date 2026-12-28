@@ -3,21 +3,14 @@
 // (https://github.com/w3c/webref)
 // Source: WebMCP (https://webmachinelearning.github.io/webmcp/)
 
-partial interface Document {
-  [SecureContext, SameObject] readonly attribute ModelContext modelContext;
-};
-
 partial interface Window {
   [SecureContext] readonly attribute ToolManager toolManager;
 };
 
 [Exposed=Window, SecureContext]
-interface ToolManager : EventTarget {
+interface ToolManager {
   Promise<undefined> registerTool(ToolManagerTool tool, optional ToolManagerRegisterToolOptions options = {});
   undefined waitForToolsUntil(Promise<any> promise);
-
-  attribute EventHandler ontoolactivated;
-  attribute EventHandler ontoolcancel;
 };
 
 dictionary ToolManagerTool {
@@ -36,11 +29,29 @@ dictionary NaturalLanguageProperties {
   ToolAnnotations annotations;
 };
 
+enum ToolEffect {
+  "unknown",
+  "none",
+  "modifies",
+  "consequential"
+};
+
+enum ToolOutputTrust {
+  "unknown",
+  "trusted",
+  "untrusted"
+};
+
+enum ToolAudience {
+  "unknown",
+  "user",
+  "developer"
+};
+
 dictionary ToolAnnotations {
-  boolean readOnlyHint = false;
-  boolean untrustedContentHint = false;
-  boolean consequentialHint = false;
-  boolean debugging = false;
+  ToolEffect effectHint = "unknown";
+  ToolOutputTrust outputTrustHint = "unknown";
+  ToolAudience audienceHint = "unknown";
 };
 
 dictionary ToolExecuteCallbackOptions {
@@ -50,19 +61,24 @@ dictionary ToolExecuteCallbackOptions {
 callback ToolExecuteCallback = Promise<any> (object inputObject, ToolExecuteCallbackOptions options);
 
 dictionary ToolManagerRegisterToolOptions {
-  sequence<USVString> exposedTo = [];
+  sequence<USVString> exposedToOrigins = [];
+  sequence<USVString> composedUnderAncestorOrigins = [];
+  AbortSignal signal;
+};
+
+dictionary ToolSourceOptions {
+  sequence<USVString> fromOrigins = [];
   AbortSignal signal;
 };
 
 [Exposed=Window, SecureContext]
-interface ModelContext : EventTarget {
-  Promise<sequence<Tool>> getTools(optional ModelContextGetToolOptions options = {});
+interface ToolSource : EventTarget {
+  constructor(WindowProxy source, optional ToolSourceOptions options = {});
 
-  attribute EventHandler ontoolchange;
-};
+  readonly attribute WindowProxy source;
+  readonly attribute FrozenArray<Tool> tools;
 
-dictionary ModelContextGetToolOptions {
-  sequence<USVString> fromOrigins;
+  attribute EventHandler onchange;
 };
 
 [Exposed=Window, SecureContext]
@@ -79,29 +95,14 @@ interface Tool {
   readonly attribute USVString origin;
   readonly attribute object? annotations;
 
-  Promise<DOMString> execute(optional object inputObject, optional ToolExecuteOptions options = {});
+  Promise<any> execute(optional object inputObject, optional ToolExecuteOptions options = {});
 };
 
 dictionary ToolExecuteOptions {
   AbortSignal signal;
 };
 
-[Exposed=Window, SecureContext]
-interface ToolActivatedEvent : Event {
-  constructor(DOMString type, optional ToolActivatedEventInit eventInitDict = {});
-  readonly attribute DOMString toolName;
-};
-
-dictionary ToolActivatedEventInit : EventInit {
-  DOMString toolName = "";
-};
-
-[Exposed=Window, SecureContext]
-interface ToolCancelEvent : Event {
-  constructor(DOMString type, optional ToolCancelEventInit eventInitDict = {});
-  readonly attribute DOMString toolName;
-};
-
-dictionary ToolCancelEventInit : EventInit {
-  DOMString toolName = "";
+[Exposed=Window, SecureContext, Serializable]
+interface ToolExecutionError : DOMException {
+  readonly attribute any cause;
 };

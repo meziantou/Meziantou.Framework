@@ -183,6 +183,30 @@ internal static class LayoutResolvedValues
     }
 
     /// <summary>
+    /// Returns whether an element that is rendered is not transformable (https://drafts.csswg.org/css-transforms-1/#transformable-element):
+    /// a non-replaced inline box, or an SVG element that is neither a paint server, a <c>clipPath</c> nor a renderable element,
+    /// or that is a descendant of a text content element.
+    /// </summary>
+    public static bool IsNotTransformable(ComputedStyle style)
+    {
+        if (style.PseudoElement is null && style.Element is SvgElement { ParentNode: SvgElement parent } element)
+        {
+            if (element.LocalName is not ("a" or "circle" or "clipPath" or "ellipse" or "foreignObject" or "g" or "image" or "line" or "linearGradient" or "path" or "pattern" or "polygon" or "polyline" or "radialGradient" or "rect" or "svg" or "switch" or "text" or "use"))
+                return true;
+
+            for (Node? ancestor = parent; ancestor is SvgElement svgAncestor; ancestor = ancestor.ParentNode)
+            {
+                if (svgAncestor.LocalName is "text" or "tspan" or "textPath")
+                    return true;
+            }
+
+            return false;
+        }
+
+        return GetFirstFragment(style, out var fragment) == LayoutResolution.UsedValue && fragment!.Box.IsInlineBox;
+    }
+
+    /// <summary>
     /// Returns the size of the reference box of the transforms (https://drafts.csswg.org/css-transforms-1/#transform-box, see
     /// <see cref="LayoutTransforms.GetReferenceBox"/>), which the percentages of <c>transform-origin</c>, <c>perspective-origin</c>
     /// and of the translations refer to. The non-replaced inline boxes are not transformable.

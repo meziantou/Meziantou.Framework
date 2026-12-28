@@ -1,4 +1,7 @@
 {
+  "sanitizer-api/crashtests/select-option-selected.html": {
+    "crashtest": "PASS"
+  },
   "sanitizer-api/html5lib-basics.html": {
     "total": 18
   },

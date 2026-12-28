@@ -290,7 +290,7 @@
     "total": 12
   },
   "css/css-values/calc-infinity-nan-computed.html": {
-    "total": 73
+    "total": 85
   },
   "css/css-values/calc-infinity-nan-serialize-angle.html": {
     "total": 30
@@ -815,7 +815,7 @@
     "reftest": "PASS"
   },
   "css/css-values/hypot-pow-sqrt-computed.html": {
-    "total": 127
+    "total": 134
   },
   "css/css-values/hypot-pow-sqrt-invalid.html": {
     "total": 49
@@ -923,7 +923,7 @@
     }
   },
   "css/css-values/inherit-function-invalidation.html": {
-    "total": 4
+    "total": 6
   },
   "css/css-values/inherit-function-parsing.html": {
     "total": 8
@@ -1097,7 +1097,7 @@
     "total": 1
   },
   "css/css-values/random-computed.tentative.html": {
-    "total": 177
+    "total": 178
   },
   "css/css-values/random-in-animations.tentative.html": {
     "total": 37

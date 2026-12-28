@@ -22,6 +22,12 @@
   "subresource-integrity/integrity-policy/preload-script-with-integrity.https.html": {
     "total": 1
   },
+  "subresource-integrity/integrity-policy/script-import-map.https.html?reporting=false": {
+    "total": 15
+  },
+  "subresource-integrity/integrity-policy/script-import-map.https.html?reporting=true": {
+    "total": 15
+  },
   "subresource-integrity/integrity-policy/script.https.html?reporting=false": {
     "total": 12
   },

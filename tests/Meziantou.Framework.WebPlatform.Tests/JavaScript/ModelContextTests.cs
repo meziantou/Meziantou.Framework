@@ -55,7 +55,7 @@ public sealed class ModelContextTests : IDisposable
           title: 'Add',
           description: 'Adds two numbers',
           inputSchema: { type: 'object', properties: { a: { type: 'number' }, b: { type: 'number' } } },
-          annotations: { readOnlyHint: true },
+          annotations: { effectHint: 'none' },
           execute: ({ a, b }) => ({ sum: a + b }),
         });
         document.modelContext.registerTool({
@@ -78,7 +78,7 @@ public sealed class ModelContextTests : IDisposable
                 name: 'add',
                 description: 'Adds two numbers',
                 inputSchema: { type: 'object', properties: { a: { type: 'number' }, b: { type: 'number' } }, required: ['a', 'b'] },
-                annotations: { readOnlyHint: true },
+                annotations: { effectHint: 'none' },
                 execute: ({ a, b }) => ({ sum: a + b }),
               });
             </script>
@@ -90,7 +90,7 @@ public sealed class ModelContextTests : IDisposable
         Assert.Equal("add", tool.Name);
         Assert.Equal("Adds two numbers", tool.Description);
         Assert.Equal("""{"type":"object","properties":{"a":{"type":"number"},"b":{"type":"number"}},"required":["a","b"]}""", tool.InputSchemaJson);
-        Assert.Equal(true, tool.ToolAnnotations?.ReadOnlyHint);
+        Assert.Equal(ToolEffect.None, tool.ToolAnnotations?.EffectHint);
         Assert.Equal("https://example.com", tool.Origin);
 
         // The arguments and the result are JSON texts. Run the event loop until the tool completes.
@@ -250,6 +250,45 @@ public sealed class ModelContextTests : IDisposable
         Assert.NotSame(tools[0].Document, tools[1].Document);
     }
 
+    [Theory]
+    [InlineData("", "parent")]
+    [InlineData("allow=\"tool-composition\"", "parent,child")]
+    public void Host_ToolsOfCrossOriginIframes_NeedTheToolCompositionFeature(string attribute, string expected)
+    {
+        using var context = new BrowsingContext(new BrowsingContextOptions
+        {
+            ScriptEngine = _engine,
+            UnhandledScriptError = (_, error) => _errors.Add(error),
+            DocumentLoader = new DelegateDocumentLoader((_, _) => ValueTask.FromResult<DocumentResource?>(new DocumentResource("<script>document.modelContext.registerTool({ name: 'child', description: 'Child tool', execute: () => 1 }, { exposedTo: ['https://example.com'] })</script>"))),
+        });
+        context.Navigate("https://example.com/", _ => $$"""
+                <iframe src="https://other.example/" {{attribute}}></iframe>
+                <script>document.modelContext.registerTool({ name: 'parent', description: 'Parent tool', execute: () => 1 })</script>
+                """);
+        context.EventLoop.RunUntilIdle();
+        Assert.Empty(_errors);
+        Assert.Equal(expected, string.Join(',', context.GetModelContextTools().Select(tool => tool.Name)));
+
+        // The feature does not restrict the scripts: the exposedTo and fromOrigins options do
+        TestScriptEngines.Evaluate(_engine, context.Window, "document.modelContext.getTools({ fromOrigins: ['https://other.example'] }).then(tools => document.title = tools.map(tool => tool.name).join())");
+        context.EventLoop.RunUntilIdle();
+        Assert.Equal("child,parent", context.Document.Title);
+    }
+
+    [Fact]
+    public void Script_AnnotationsWithInvalidHint_ThrowsTypeError()
+    {
+        var context = Load("""
+            <script>
+            document.modelContext.registerTool({ name: 'tool', description: 'Tool', execute: () => 1, annotations: { effectHint: 'invalid' } })
+              .then(() => document.title = 'registered', e => document.title = e.name);
+            </script>
+            """);
+
+        Assert.Equal("TypeError", context.Document.Title);
+        Assert.Empty(context.GetModelContextTools());
+    }
+
     [Fact]
     public void Tool_Source_IsNullWhenTheDocumentIsNotFullyActive()
     {
@@ -281,7 +320,7 @@ public sealed class ModelContextTests : IDisposable
             </script>
             """);
 
-        Assert.Equal("""add,wait|true|true|https://example.com|{"consequentialHint":false,"debugging":false,"readOnlyHint":true,"untrustedContentHint":false}|true|{"sum":3}""", Run(context));
+        Assert.Equal("""add,wait|true|true|https://example.com|{"audienceHint":"unknown","effectHint":"none","outputTrustHint":"unknown"}|true|{"sum":3}""", Run(context));
     }
 
     [Fact]

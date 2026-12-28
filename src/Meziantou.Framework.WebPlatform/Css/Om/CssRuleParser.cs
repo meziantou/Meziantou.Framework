@@ -1824,9 +1824,10 @@ internal sealed partial class CssRuleParser
                     return ValueMatcher.RemoveWhitespace(function.Value) is [CssPreservedToken { Type: CssTokenType.Ident } tech] && InfraAscii.ToAsciiLowercase(tech.Value) is "features-opentype" or "color-colrv0" or "color-colrv1" or "color-sbix" or "color-cbdt" or "variations" or "palettes";
 
                 // https://drafts.csswg.org/css-conditional-5/#support-definition-named-features: the anchor positioning takes the
-                // transforms of the anchors into account (https://drafts.csswg.org/css-anchor-position-1/#determining)
+                // transforms of the anchors into account (https://drafts.csswg.org/css-anchor-position-1/#determining), and a box
+                // can be a scroll container in one axis only (https://drafts.csswg.org/css-overflow-3/#overflow-control)
                 if (name == "named-feature")
-                    return ValueMatcher.RemoveWhitespace(function.Value) is [CssPreservedToken { Type: CssTokenType.Ident } feature] && InfraAscii.ToAsciiLowercase(feature.Value) is "anchor-position-follows-transforms";
+                    return ValueMatcher.RemoveWhitespace(function.Value) is [CssPreservedToken { Type: CssTokenType.Ident } feature] && InfraAscii.ToAsciiLowercase(feature.Value) is "anchor-position-follows-transforms" or "single-axis-scroll-container";
 
                 // <general-enclosed>
                 return false;

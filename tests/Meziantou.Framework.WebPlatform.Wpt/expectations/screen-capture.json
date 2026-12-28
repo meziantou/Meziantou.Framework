@@ -20,6 +20,9 @@
   "screen-capture/getdisplaymedia-framerate.https.html": {
     "total": 1
   },
+  "screen-capture/getdisplaymedia-getconstraints.https.html": {
+    "total": 3
+  },
   "screen-capture/getdisplaymedia-restrictOwnAudio.https.html": {
     "total": 3
   },

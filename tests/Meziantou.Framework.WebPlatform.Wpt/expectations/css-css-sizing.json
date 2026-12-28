@@ -557,6 +557,13 @@
   "css/css-sizing/aspect-ratio/flex-aspect-ratio-056.html": {
     "reftest": "PASS"
   },
+  "css/css-sizing/aspect-ratio/flex-aspect-ratio-border-box-transferred-size.html": {
+    "total": 2,
+    "failures": {
+      ".test 1": "FAIL",
+      ".test 2": "FAIL"
+    }
+  },
   "css/css-sizing/aspect-ratio/flex-aspect-ratio-orthogonal-percentage-child.html": {
     "total": 4
   },
@@ -1480,6 +1487,15 @@
   },
   "css/css-sizing/fit-content-length-percentage-margins-001.html": {
     "reftest": "PASS"
+  },
+  "css/css-sizing/fit-content-length-percentage-table-cell-min-width.html": {
+    "total": 5,
+    "failures": {
+      "td 1": "FAIL",
+      "td 2": "FAIL",
+      "td 3": "FAIL",
+      "td 5": "FAIL"
+    }
   },
   "css/css-sizing/fit-content-max-inline-size.tentative.html": {
     "reftest": "PASS"

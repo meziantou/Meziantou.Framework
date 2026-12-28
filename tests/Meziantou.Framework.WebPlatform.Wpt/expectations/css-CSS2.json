@@ -4928,6 +4928,12 @@
   "css/CSS2/floats/float-root.html": {
     "reftest": "PASS"
   },
+  "css/CSS2/floats/float-stops-intruding-flex-grid-table-dynamic.html": {
+    "reftest": "PASS"
+  },
+  "css/CSS2/floats/float-stops-intruding-formatting-context-root-dynamic.html": {
+    "reftest": "PASS"
+  },
   "css/CSS2/floats/float-table-align-left-quirk.html": {
     "reftest": "PASS"
   },

@@ -651,8 +651,7 @@ public partial class HtmlLinkElement
     /// style sheet is empty when <paramref name="response"/> is null (a network error, or a response that is not ok), or when
     /// its MIME type is not <c>text/css</c> (a response without a valid Content-Type is sniffed as a style sheet, and a
     /// CORS-same-origin style sheet whose response URL is same-origin, except a <c>data:</c> URL, is processed whatever its
-    /// MIME type in quirks mode): <paramref name="success"/> is then false. The rules of the style sheet of a network error cannot be
-    /// accessed.
+    /// MIME type in quirks mode): <paramref name="success"/> is then false, and the rules of the style sheet cannot be accessed.
     /// </summary>
     private CssStyleSheet CreateStyleSheet(Document document, LinkResource linkResource, DocumentResource? response, ref bool success)
     {
@@ -671,7 +670,9 @@ public partial class HtmlLinkElement
             }
             else
             {
+                // The style sheet of a load that failed is not origin-clean (WPT css/cssom/stylesheet-load-error-origin-clean.html)
                 success = false;
+                originClean = false;
             }
         }
 

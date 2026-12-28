@@ -304,14 +304,39 @@
   "css/css-transitions/parsing/transition-valid.html": {
     "total": 10
   },
+  "css/css-transitions/properties-shorthand-001.html": {
+    "total": 18,
+    "failures": {
+      "vertical-align length(cm) / events": "FAIL",
+      "vertical-align length(em) / events": "FAIL",
+      "vertical-align length(ex) / events": "FAIL",
+      "vertical-align length(in) / events": "FAIL",
+      "vertical-align length(mm) / events": "FAIL",
+      "vertical-align length(pc) / events": "FAIL",
+      "vertical-align length(pt) / events": "FAIL",
+      "vertical-align length(px) / events": "FAIL",
+      "vertical-align percentage(%) / events": "FAIL"
+    }
+  },
   "css/css-transitions/properties-value-001.html": {
-    "total": 580
+    "total": 580,
+    "failures": {
+      "baseline-shift length(cm) / events": "FAIL",
+      "baseline-shift length(em) / events": "FAIL",
+      "baseline-shift length(ex) / events": "FAIL",
+      "baseline-shift length(in) / events": "FAIL",
+      "baseline-shift length(mm) / events": "FAIL",
+      "baseline-shift length(pc) / events": "FAIL",
+      "baseline-shift length(pt) / events": "FAIL",
+      "baseline-shift length(px) / events": "FAIL",
+      "baseline-shift percentage(%) / events": "FAIL"
+    }
   },
   "css/css-transitions/properties-value-002.html": {
     "total": 18,
     "failures": {
-      "vertical-align vertical(keyword) / events": "FAIL",
-      "vertical-align vertical(keyword) / values": "FAIL"
+      "baseline-shift vertical(keyword) / events": "FAIL",
+      "baseline-shift vertical(keyword) / values": "FAIL"
     }
   },
   "css/css-transitions/properties-value-003.html": {

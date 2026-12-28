@@ -1583,6 +1583,9 @@
   "css/css-writing-modes/crashtests/table-root-direction-propagation-crash.html": {
     "crashtest": "PASS"
   },
+  "css/css-writing-modes/crashtests/text-combine-upright-br-float-recalc-crash.html": {
+    "crashtest": "PASS"
+  },
   "css/css-writing-modes/crashtests/unicode-bidi-select-crash.html": {
     "crashtest": "PASS"
   },
@@ -3408,10 +3411,7 @@
     "total": 10
   },
   "css/css-writing-modes/text-combine-upright-parsing-digits-002.html": {
-    "total": 12,
-    "failures": {
-      "Computed value for `text-combine-upright: digits calc(4 / 2)` is `digits 2`": "FAIL"
-    }
+    "total": 12
   },
   "css/css-writing-modes/text-combine-upright-parsing-invalid-001.html": {
     "total": 15

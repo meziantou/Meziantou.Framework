@@ -1,4 +1,13 @@
 {
+  "css/css-mixins/functions/at-function-cssom-important.html": {
+    "total": 12
+  },
+  "css/css-mixins/functions/at-function-cssom-local-variables.html": {
+    "total": 9
+  },
+  "css/css-mixins/functions/at-function-cssom-shared-text.html": {
+    "total": 2
+  },
   "css/css-mixins/functions/at-function-cssom.html": {
     "total": 37
   },

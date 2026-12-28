@@ -219,19 +219,8 @@ internal sealed partial class Painter
                 PaintShapedDottedOrDashedOutline(shape, origin, width, outlineOffset, lineStyle, color, source);
                 break;
 
-            case BorderStyle.Inset or BorderStyle.Outset:
-                PaintBand(outlineOffset + width, outlineOffset, BorderPainter.Shade(color, darker: lineStyle == BorderStyle.Inset));
-                break;
-
-            case BorderStyle.Groove or BorderStyle.Ridge:
-            {
-                var half = width / 2;
-                var isGroove = lineStyle == BorderStyle.Groove;
-                PaintBand(outlineOffset + width, outlineOffset + width - half, BorderPainter.Shade(color, darker: isGroove));
-                PaintBand(outlineOffset + half, outlineOffset, BorderPainter.Shade(color, darker: !isGroove));
-                break;
-            }
-
+            // The sides of a shape cannot be told apart, so the 3D styles (inset, outset, groove and ridge) are painted as solid
+            // (WPT css/css-borders/border-shape/border-shape-outline-groove.html)
             default:
                 PaintBand(outlineOffset + width, outlineOffset, color);
                 break;

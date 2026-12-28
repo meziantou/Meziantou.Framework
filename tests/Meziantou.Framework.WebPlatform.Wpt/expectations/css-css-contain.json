@@ -1417,6 +1417,9 @@
   "css/css-contain/content-visibility/content-visibility-hidden-grid-web-font-load.html": {
     "reftest": "PASS"
   },
+  "css/css-contain/content-visibility/content-visibility-hidden-inside-auto-001.html": {
+    "reftest": "PASS"
+  },
   "css/css-contain/content-visibility/content-visibility-hidden-list-item-marker.html": {
     "total": 1
   },
@@ -1567,10 +1570,7 @@
     "crashtest": "PASS"
   },
   "css/css-contain/content-visibility/content-visibility-top-layer-remove-in-container-query.html": {
-    "total": 1,
-    "failures": {
-      "Closing a select picker in a container query preserves layout outside the container": "FAIL"
-    }
+    "total": 1
   },
   "css/css-contain/content-visibility/content-visibility-transition-to-hidden-check-visibility.html": {
     "total": 1

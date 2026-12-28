@@ -798,6 +798,9 @@
   "html/canvas/element/drawing-rectangles-to-the-canvas/2d.clearRect.transform.html": {
     "total": 1
   },
+  "html/canvas/element/drawing-rectangles-to-the-canvas/2d.clearRect.transform.partial.html": {
+    "total": 1
+  },
   "html/canvas/element/drawing-rectangles-to-the-canvas/2d.clearRect.zero.html": {
     "total": 1
   },
@@ -3174,6 +3177,15 @@
     "failures": {
       "link-parameters on the SVG <image>": "FAIL"
     }
+  },
+  "html/canvas/element/manual/drawing-images-to-the-canvas/drawimage_svg_image_huge_natural_size-001-crash.html": {
+    "crashtest": "PASS"
+  },
+  "html/canvas/element/manual/drawing-images-to-the-canvas/drawimage_svg_image_huge_natural_size-002-crash.html": {
+    "crashtest": "PASS"
+  },
+  "html/canvas/element/manual/drawing-images-to-the-canvas/drawimage_svg_image_no_natural_size.html": {
+    "total": 11
   },
   "html/canvas/element/manual/drawing-images-to-the-canvas/drawimage_svg_image_nonuniform_scale.html": {
     "total": 6
@@ -6894,6 +6906,12 @@
     "total": 1
   },
   "html/canvas/offscreen/drawing-rectangles-to-the-canvas/2d.clearRect.transform.html": {
+    "total": 1
+  },
+  "html/canvas/offscreen/drawing-rectangles-to-the-canvas/2d.clearRect.transform.partial.html": {
+    "total": 1
+  },
+  "html/canvas/offscreen/drawing-rectangles-to-the-canvas/2d.clearRect.transform.partial.worker.js": {
     "total": 1
   },
   "html/canvas/offscreen/drawing-rectangles-to-the-canvas/2d.clearRect.transform.worker.js": {

@@ -101,7 +101,6 @@ internal static class Binding_Document<TAdapter, TValue> where TAdapter : struct
     private static void Set_onprerenderingchange(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) => r.SetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "prerenderingchange", v, isOnBeforeUnloadEventHandler: false);
     private static TValue Get_fragmentDirective(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Document>(t, Binding); return r.WrapFor(o, t, o.FragmentDirective); }
     private static TValue Get_timeline(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Document>(t, Binding); return r.WrapFor(o, t, o.Timeline); }
-    private static TValue Get_modelContext(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Document>(t, Binding); return r.WrapFor(o, t, o.ModelContext); }
     private static TValue Get_fonts(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Document>(t, Binding); return r.WrapFor(o, t, o.Fonts); }
     private static TValue Get_customElementRegistry(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Document>(t, Binding); return r.WrapFor(o, t, o.CustomElementRegistry); }
     private static TValue Get_styleSheets(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Document>(t, Binding); return r.WrapFor(o, t, o.StyleSheets); }
@@ -315,6 +314,9 @@ internal static class Binding_Document<TAdapter, TValue> where TAdapter : struct
     private static void Set_onselectionchange(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) => r.SetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "selectionchange", v, isOnBeforeUnloadEventHandler: false);
     private static TValue Get_oncontentvisibilityautostatechange(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) => r.GetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "contentvisibilityautostatechange");
     private static void Set_oncontentvisibilityautostatechange(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) => r.SetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "contentvisibilityautostatechange", v, isOnBeforeUnloadEventHandler: false);
+    #pragma warning disable WEBPLATEXP0039 // The binding exposes the experimental Web IDL member
+    private static TValue Get_modelContext(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Document>(t, Binding); return r.WrapFor(o, t, o.ModelContext); }
+    #pragma warning restore WEBPLATEXP0039
     private static TValue Op_getElementsByTagName(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Document>(t, Binding);
@@ -851,7 +853,6 @@ internal static class Binding_Document<TAdapter, TValue> where TAdapter : struct
         r.DefineAttribute(instanceTarget, "onprerenderingchange", Get_onprerenderingchange, Set_onprerenderingchange);
         r.DefineAttribute(instanceTarget, "fragmentDirective", Get_fragmentDirective, null);
         r.DefineAttribute(instanceTarget, "timeline", Get_timeline, null);
-        if (r.IsSecureContext) r.DefineAttribute(instanceTarget, "modelContext", Get_modelContext, null);
         r.DefineAttribute(instanceTarget, "fonts", Get_fonts, null);
         r.DefineAttribute(instanceTarget, "customElementRegistry", Get_customElementRegistry, null);
         r.DefineAttribute(instanceTarget, "styleSheets", Get_styleSheets, null);
@@ -964,6 +965,7 @@ internal static class Binding_Document<TAdapter, TValue> where TAdapter : struct
         r.DefineAttribute(instanceTarget, "onselectstart", Get_onselectstart, Set_onselectstart);
         r.DefineAttribute(instanceTarget, "onselectionchange", Get_onselectionchange, Set_onselectionchange);
         r.DefineAttribute(instanceTarget, "oncontentvisibilityautostatechange", Get_oncontentvisibilityautostatechange, Set_oncontentvisibilityautostatechange);
+        if (r.IsSecureContext) r.DefineAttribute(instanceTarget, "modelContext", Get_modelContext, null);
         r.DefineUnscopables(prototype, new[] { "fullscreen", "prepend", "append", "replaceChildren" });
         r.DefineOperation(instanceTarget, "getElementsByTagName", 1, Op_getElementsByTagName);
         r.DefineOperation(instanceTarget, "getElementsByTagNameNS", 2, Op_getElementsByTagNameNS);

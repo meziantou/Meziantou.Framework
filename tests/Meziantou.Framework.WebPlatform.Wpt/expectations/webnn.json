@@ -4420,7 +4420,7 @@
     }
   },
   "webnn/validation_tests/dequantizeLinear.https.any.js?cpu": {
-    "total": 16,
+    "total": 19,
     "failures": {
       "[dequantizeLinear] Test block-wise quantization with block_size = [2, 2, 5].": "FAIL",
       "[dequantizeLinear] Test scale's shape = [1, 1, 1] and zeroPoint's shape = [1, 1, 1] which is unidirectionally broadcastable to input's shape.": "FAIL",
@@ -4433,7 +4433,10 @@
       "[dequantizeLinear] Throw if the scale rank is not equal to input rank.": "FAIL",
       "[dequantizeLinear] Throw if the scale size is not a factor of input size.": "FAIL",
       "[dequantizeLinear] Throw if the shape of zero_point is not the same as the shape of input.": "FAIL",
+      "[dequantizeLinear] accept all input ranks allowed by opSupportLimits": "FAIL",
       "[dequantizeLinear] throw if input is from another builder": "FAIL",
+      "[dequantizeLinear] throw if input rank exceeds max rank allowed by opSupportLimits": "FAIL",
+      "[dequantizeLinear] throw if input rank is below min rank allowed by opSupportLimits": "FAIL",
       "[dequantizeLinear] throw if scale is from another builder": "FAIL",
       "[dequantizeLinear] throw if the output tensor byte length exceeds limit": "FAIL",
       "[dequantizeLinear] throw if zeroPoint is from another builder": "FAIL",
@@ -4441,7 +4444,7 @@
     }
   },
   "webnn/validation_tests/dequantizeLinear.https.any.js?gpu": {
-    "total": 16,
+    "total": 19,
     "failures": {
       "[dequantizeLinear] Test block-wise quantization with block_size = [2, 2, 5].": "FAIL",
       "[dequantizeLinear] Test scale's shape = [1, 1, 1] and zeroPoint's shape = [1, 1, 1] which is unidirectionally broadcastable to input's shape.": "FAIL",
@@ -4454,7 +4457,10 @@
       "[dequantizeLinear] Throw if the scale rank is not equal to input rank.": "FAIL",
       "[dequantizeLinear] Throw if the scale size is not a factor of input size.": "FAIL",
       "[dequantizeLinear] Throw if the shape of zero_point is not the same as the shape of input.": "FAIL",
+      "[dequantizeLinear] accept all input ranks allowed by opSupportLimits": "FAIL",
       "[dequantizeLinear] throw if input is from another builder": "FAIL",
+      "[dequantizeLinear] throw if input rank exceeds max rank allowed by opSupportLimits": "FAIL",
+      "[dequantizeLinear] throw if input rank is below min rank allowed by opSupportLimits": "FAIL",
       "[dequantizeLinear] throw if scale is from another builder": "FAIL",
       "[dequantizeLinear] throw if the output tensor byte length exceeds limit": "FAIL",
       "[dequantizeLinear] throw if zeroPoint is from another builder": "FAIL",
@@ -4462,7 +4468,7 @@
     }
   },
   "webnn/validation_tests/dequantizeLinear.https.any.js?npu": {
-    "total": 16,
+    "total": 19,
     "failures": {
       "[dequantizeLinear] Test block-wise quantization with block_size = [2, 2, 5].": "FAIL",
       "[dequantizeLinear] Test scale's shape = [1, 1, 1] and zeroPoint's shape = [1, 1, 1] which is unidirectionally broadcastable to input's shape.": "FAIL",
@@ -4475,7 +4481,10 @@
       "[dequantizeLinear] Throw if the scale rank is not equal to input rank.": "FAIL",
       "[dequantizeLinear] Throw if the scale size is not a factor of input size.": "FAIL",
       "[dequantizeLinear] Throw if the shape of zero_point is not the same as the shape of input.": "FAIL",
+      "[dequantizeLinear] accept all input ranks allowed by opSupportLimits": "FAIL",
       "[dequantizeLinear] throw if input is from another builder": "FAIL",
+      "[dequantizeLinear] throw if input rank exceeds max rank allowed by opSupportLimits": "FAIL",
+      "[dequantizeLinear] throw if input rank is below min rank allowed by opSupportLimits": "FAIL",
       "[dequantizeLinear] throw if scale is from another builder": "FAIL",
       "[dequantizeLinear] throw if the output tensor byte length exceeds limit": "FAIL",
       "[dequantizeLinear] throw if zeroPoint is from another builder": "FAIL",
@@ -7402,7 +7411,7 @@
     }
   },
   "webnn/validation_tests/quantizeLinear.https.any.js?cpu": {
-    "total": 15,
+    "total": 18,
     "failures": {
       "[quantizeLinear] Test block-wise quantization with block_size = [3, 2, 5].": "FAIL",
       "[quantizeLinear] Test scale's shape = [1, 1, 1] and zeroPoint's shape = [1, 1, 1] which is unidirectionally broadcastable to input's shape.": "FAIL",
@@ -7415,14 +7424,17 @@
       "[quantizeLinear] Throw if the scale rank is not equal to input rank.": "FAIL",
       "[quantizeLinear] Throw if the scale size is not a factor of input size.": "FAIL",
       "[quantizeLinear] Throw if the shape of zero_point is not the same as the shape of input.": "FAIL",
+      "[quantizeLinear] accept all input ranks allowed by opSupportLimits": "FAIL",
       "[quantizeLinear] throw if input is from another builder": "FAIL",
+      "[quantizeLinear] throw if input rank exceeds max rank allowed by opSupportLimits": "FAIL",
+      "[quantizeLinear] throw if input rank is below min rank allowed by opSupportLimits": "FAIL",
       "[quantizeLinear] throw if scale is from another builder": "FAIL",
       "[quantizeLinear] throw if zeroPoint is from another builder": "FAIL",
       "assert_not_equals(navigator.ml, undefined, \"ml property is defined on navigator\")": "FAIL"
     }
   },
   "webnn/validation_tests/quantizeLinear.https.any.js?gpu": {
-    "total": 15,
+    "total": 18,
     "failures": {
       "[quantizeLinear] Test block-wise quantization with block_size = [3, 2, 5].": "FAIL",
       "[quantizeLinear] Test scale's shape = [1, 1, 1] and zeroPoint's shape = [1, 1, 1] which is unidirectionally broadcastable to input's shape.": "FAIL",
@@ -7435,14 +7447,17 @@
       "[quantizeLinear] Throw if the scale rank is not equal to input rank.": "FAIL",
       "[quantizeLinear] Throw if the scale size is not a factor of input size.": "FAIL",
       "[quantizeLinear] Throw if the shape of zero_point is not the same as the shape of input.": "FAIL",
+      "[quantizeLinear] accept all input ranks allowed by opSupportLimits": "FAIL",
       "[quantizeLinear] throw if input is from another builder": "FAIL",
+      "[quantizeLinear] throw if input rank exceeds max rank allowed by opSupportLimits": "FAIL",
+      "[quantizeLinear] throw if input rank is below min rank allowed by opSupportLimits": "FAIL",
       "[quantizeLinear] throw if scale is from another builder": "FAIL",
       "[quantizeLinear] throw if zeroPoint is from another builder": "FAIL",
       "assert_not_equals(navigator.ml, undefined, \"ml property is defined on navigator\")": "FAIL"
     }
   },
   "webnn/validation_tests/quantizeLinear.https.any.js?npu": {
-    "total": 15,
+    "total": 18,
     "failures": {
       "[quantizeLinear] Test block-wise quantization with block_size = [3, 2, 5].": "FAIL",
       "[quantizeLinear] Test scale's shape = [1, 1, 1] and zeroPoint's shape = [1, 1, 1] which is unidirectionally broadcastable to input's shape.": "FAIL",
@@ -7455,7 +7470,10 @@
       "[quantizeLinear] Throw if the scale rank is not equal to input rank.": "FAIL",
       "[quantizeLinear] Throw if the scale size is not a factor of input size.": "FAIL",
       "[quantizeLinear] Throw if the shape of zero_point is not the same as the shape of input.": "FAIL",
+      "[quantizeLinear] accept all input ranks allowed by opSupportLimits": "FAIL",
       "[quantizeLinear] throw if input is from another builder": "FAIL",
+      "[quantizeLinear] throw if input rank exceeds max rank allowed by opSupportLimits": "FAIL",
+      "[quantizeLinear] throw if input rank is below min rank allowed by opSupportLimits": "FAIL",
       "[quantizeLinear] throw if scale is from another builder": "FAIL",
       "[quantizeLinear] throw if zeroPoint is from another builder": "FAIL",
       "assert_not_equals(navigator.ml, undefined, \"ml property is defined on navigator\")": "FAIL"

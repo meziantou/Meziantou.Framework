@@ -1973,6 +1973,9 @@
   "css/css-transforms/transform-origin.html": {
     "reftest": "PASS"
   },
+  "css/css-transforms/transform-origin/non-transformable-elements.html": {
+    "total": 7
+  },
   "css/css-transforms/transform-origin/svg-origin-length-001.html": {
     "reftest": "PASS"
   },

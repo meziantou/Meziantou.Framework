@@ -53,6 +53,9 @@
   "urlpattern/urlpattern-should-match-percent-encoded-username-and-password.html": {
     "total": 3
   },
+  "urlpattern/urlpattern-worker-shutdown-crash.html": {
+    "crashtest": "PASS"
+  },
   "urlpattern/urlpattern.any.js": {
     "total": 370
   },

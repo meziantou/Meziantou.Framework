@@ -29,6 +29,9 @@
   "html/syntax/charset/in-comment.html": {
     "reftest": "PASS"
   },
+  "html/syntax/charset/in-math-in-cdata-after-gt.tentative.html": {
+    "reftest": "FAIL"
+  },
   "html/syntax/charset/in-noscript-after-template-after-1kb.html": {
     "reftest": "PASS"
   },
@@ -40,6 +43,9 @@
   },
   "html/syntax/charset/in-style.html": {
     "reftest": "PASS"
+  },
+  "html/syntax/charset/in-svg-in-cdata-after-gt.tentative.html": {
+    "reftest": "FAIL"
   },
   "html/syntax/charset/in-svg-in-cdata.html": {
     "reftest": "PASS"
@@ -214,6 +220,9 @@
   },
   "html/syntax/parsing/cdata-in-integration-point-fragment.html": {
     "total": 15
+  },
+  "html/syntax/parsing/consecutive-newline-whitespace-in-head.html": {
+    "total": 2
   },
   "html/syntax/parsing/crashtests/adoption-agency-001.html": {
     "crashtest": "PASS"

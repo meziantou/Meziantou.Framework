@@ -452,6 +452,9 @@
   "css/css-viewport/zoom/zoom-computed-with-same-effective-zoom.html": {
     "total": 2
   },
+  "css/css-viewport/zoom/zoom-font-relative-units-own-font.html": {
+    "total": 2
+  },
   "css/css-viewport/zoom/zoom-iframe-dynamic.html": {
     "total": 1
   },

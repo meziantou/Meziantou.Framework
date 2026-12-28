@@ -77,6 +77,9 @@
   "css/css-nesting/nest-containing-forgiving.html": {
     "reftest": "PASS"
   },
+  "css/css-nesting/nested-declarations-clone-independence.html": {
+    "total": 1
+  },
   "css/css-nesting/nested-declarations-cssom-whitespace.html": {
     "total": 2
   },

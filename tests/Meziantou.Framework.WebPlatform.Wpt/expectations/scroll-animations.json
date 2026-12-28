@@ -1051,8 +1051,22 @@
   "scroll-animations/view-timelines/range-boundary.tentative.html": {
     "reftest": "FAIL"
   },
+  "scroll-animations/view-timelines/sticky/view-timeline-sticky-contain-stuck-interval.html": {
+    "total": 6,
+    "failures": {
+      "View timeline target > viewport, with both contain boundaries inside stuck intervals: contain.": "FAIL",
+      "View timeline target > viewport, with both contain boundaries inside stuck intervals: entry.": "FAIL",
+      "View timeline target > viewport, with both contain boundaries inside stuck intervals: exit.": "FAIL"
+    }
+  },
   "scroll-animations/view-timelines/sticky/view-timeline-sticky-containing-block-clamp.html": {
     "total": 1
+  },
+  "scroll-animations/view-timelines/sticky/view-timeline-sticky-inset.html": {
+    "total": 12
+  },
+  "scroll-animations/view-timelines/sticky/view-timeline-sticky-nested.tentative.html": {
+    "total": 6
   },
   "scroll-animations/view-timelines/sticky/view-timeline-sticky-offscreen-1.html": {
     "total": 1
@@ -1077,6 +1091,12 @@
   },
   "scroll-animations/view-timelines/sticky/view-timeline-sticky-orthogonal-axis-only.html": {
     "total": 1
+  },
+  "scroll-animations/view-timelines/sticky/view-timeline-sticky-rtl.html": {
+    "total": 8
+  },
+  "scroll-animations/view-timelines/sticky/view-timeline-sticky-vertical-rl.html": {
+    "total": 9
   },
   "scroll-animations/view-timelines/sticky/view-timeline-sticky-zero-size-subject.tentative.html": {
     "total": 1

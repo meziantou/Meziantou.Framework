@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json.Nodes;
 
 namespace Meziantou.Framework.WebPlatform.Wpt.Runner;
@@ -11,6 +12,24 @@ internal static partial class WptPythonHandlers
         // GET request takes it (an empty response when there is none)
         ["/css/css-scroll-snap/snap-after-relayout/multiple-aligned-targets/stash.py"] = (request, response, stash) => ScrollSnapStash(request, response, stash, "/css/css-scroll-snap/snap-after-relayout/multiple-aligned-targets"),
         ["/css/css-scroll-snap/scroll-initial-target/stash.py"] = (request, response, stash) => ScrollSnapStash(request, response, stash, "/css/css-scroll-snap/scroll-initial-target/"),
+
+        // css-content-types.py: a style sheet with the Content-Type headers of the value parameters, combined in one header
+        // with the single_header parameter
+        ["/html/semantics/document-metadata/the-link-element/resources/css-content-types.py"] = (request, response, _) =>
+        {
+            var values = request.GetParameters.Where(parameter => parameter.Key == "value").Select(parameter => parameter.Value);
+            if (request.Get("single_header") is not null)
+            {
+                values = [string.Join(", ", values)];
+            }
+
+            foreach (var value in values)
+            {
+                response.Headers.Add(new("Content-Type", value));
+            }
+
+            response.Body = Encoding.UTF8.GetBytes("#target { color: rgb(0, 128, 0) }");
+        },
 
         // optional-font-stylesheet-change.py: the Ahem font, sent once a POST request with the same key releases it
         ["/css/css-fonts/font-display/support/optional-font-stylesheet-change.py"] = (request, response, stash) =>

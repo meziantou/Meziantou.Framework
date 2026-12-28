@@ -605,7 +605,7 @@
             },
             {
               "name": "custom",
-              "prose": "Indicates that the user has indicated wanting a specific set of colors to be used, but the contrast implied by these particular colors is such that neither more nor less match. A user calling for cyan text over a rust background is not—​at least in terms of luminosity—​expressing a need for particularly high or low contrast, but this is not a lack of a preference either.",
+              "prose": "Indicates that the user has indicated wanting a specific set of colors to be used, but the contrast implied by these particular colors is such that neither more nor less match. A user calling for cyan text over a rust background is not — at least in terms of luminosity — expressing a need for particularly high or low contrast, but this is not a lack of a preference either.",
               "href": "https://drafts.csswg.org/mediaqueries-5/#valdef-media-prefers-contrast-custom",
               "type": "value",
               "value": "custom"

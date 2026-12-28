@@ -197,6 +197,9 @@
   "html/semantics/document-metadata/the-link-element/stylesheet-remove-href.html": {
     "reftest": "PASS"
   },
+  "html/semantics/document-metadata/the-link-element/stylesheet-should-use-the-extracted-mime-type.tentative.html": {
+    "total": 15
+  },
   "html/semantics/document-metadata/the-link-element/stylesheet-with-base.html": {
     "reftest": "PASS"
   },
@@ -2411,6 +2414,9 @@
   "html/semantics/embedded-content/the-embed-element/embed-document.html": {
     "total": 1
   },
+  "html/semantics/embedded-content/the-embed-element/embed-getSVGDocument-content-type.html": {
+    "total": 2
+  },
   "html/semantics/embedded-content/the-embed-element/embed-hidden-attribute.html": {
     "reftest": "PASS"
   },
@@ -2513,6 +2519,12 @@
   "html/semantics/embedded-content/the-iframe-element/iframe-append-to-child-document.html": {
     "total": 1
   },
+  "html/semantics/embedded-content/the-iframe-element/iframe-display-none-content-stays-editable.html": {
+    "total": 2
+  },
+  "html/semantics/embedded-content/the-iframe-element/iframe-display-none-still-loads-images.html": {
+    "total": 3
+  },
   "html/semantics/embedded-content/the-iframe-element/iframe-display-none-with-object.html": {
     "total": 1
   },
@@ -2527,6 +2539,9 @@
   },
   "html/semantics/embedded-content/the-iframe-element/iframe-first-load-canceled-second-load-blank.html": {
     "total": 1
+  },
+  "html/semantics/embedded-content/the-iframe-element/iframe-getSVGDocument-content-type.html": {
+    "total": 2
   },
   "html/semantics/embedded-content/the-iframe-element/iframe-hit-test-during-load-event-crash.html": {
     "crashtest": "PASS"
@@ -3702,6 +3717,9 @@
   "html/semantics/embedded-content/the-object-element/object-fallback-failed-cross-origin-navigation.sub.html": {
     "total": 2
   },
+  "html/semantics/embedded-content/the-object-element/object-getSVGDocument-content-type.html": {
+    "total": 6
+  },
   "html/semantics/embedded-content/the-object-element/object-handler.html": {
     "total": 2
   },
@@ -3753,6 +3771,9 @@
   },
   "html/semantics/embedded-content/the-object-element/usemap-casing.html": {
     "total": 8
+  },
+  "html/semantics/embedded-content/the-persistentwidget-element/tentative/basic-reftest.html": {
+    "reftest": "TIMEOUT"
   },
   "html/semantics/embedded-content/the-persistentwidget-element/tentative/idlharness.window.js": {
     "total": 57,
@@ -5038,6 +5059,9 @@
   "html/semantics/forms/the-input-element/range-option-value-change-repaint.html": {
     "reftest": "PASS"
   },
+  "html/semantics/forms/the-input-element/range-remove-on-mousedown.html": {
+    "total": 2
+  },
   "html/semantics/forms/the-input-element/range-restore-oninput-onchange-event.https.html": {
     "total": 2
   },
@@ -5058,6 +5082,9 @@
   },
   "html/semantics/forms/the-input-element/range-tick-marks-05.html": {
     "reftest": "PASS"
+  },
+  "html/semantics/forms/the-input-element/range-touch-events-without-touches-crash.html": {
+    "crashtest": "PASS"
   },
   "html/semantics/forms/the-input-element/range.html": {
     "total": 25
@@ -5484,7 +5511,7 @@
     }
   },
   "html/semantics/forms/the-select-element/customizable-select-multiple-popup/selectedcontent-multiple-clone-timing.tentative.html": {
-    "total": 11
+    "total": 12
   },
   "html/semantics/forms/the-select-element/customizable-select-multiple-popup/selectedcontent-multiple-custom-element-registry.html": {
     "total": 1
@@ -6028,6 +6055,12 @@
   "html/semantics/forms/the-select-element/customizable-select/selectedcontent-attribute-change.html": {
     "total": 7
   },
+  "html/semantics/forms/the-select-element/customizable-select/selectedcontent-clone-timing.html": {
+    "total": 7,
+    "failures": {
+      "The parser removes the existing children of <selectedcontent> elements, including nested <selectedcontent> elements.": "FAIL"
+    }
+  },
   "html/semantics/forms/the-select-element/customizable-select/selectedcontent-cloned-option-is-not-an-option.tentative.html": {
     "total": 1
   },
@@ -6054,13 +6087,6 @@
   },
   "html/semantics/forms/the-select-element/customizable-select/selectedcontent-movebefore.html": {
     "total": 1
-  },
-  "html/semantics/forms/the-select-element/customizable-select/selectedcontent-mutations.html": {
-    "total": 8,
-    "failures": {
-      "MutationObserver records during parsing of <select> with <selectedcontent>: test3": "FAIL",
-      "MutationObserver records during parsing of <select> with <selectedcontent>: test6": "FAIL"
-    }
   },
   "html/semantics/forms/the-select-element/customizable-select/selectedcontent-nested-select.html": {
     "total": 2
@@ -6122,6 +6148,9 @@
   "html/semantics/forms/the-select-element/customizable-select/standalone-option-no-shadow-tree.html": {
     "reftest": "PASS"
   },
+  "html/semantics/forms/the-select-element/customizable-select/switch-picker-appearance-hover-crash.html": {
+    "crashtest": "PASS"
+  },
   "html/semantics/forms/the-select-element/customizable-select/switch-picker-appearance-timing.tentative.html": {
     "total": 2
   },
@@ -6166,6 +6195,9 @@
     "reftest": "PASS"
   },
   "html/semantics/forms/the-select-element/multiple-pickers-crash.html": {
+    "crashtest": "PASS"
+  },
+  "html/semantics/forms/the-select-element/optgroup-without-label-text-transform-capitalize-crash.html": {
     "crashtest": "PASS"
   },
   "html/semantics/forms/the-select-element/option-fieldset-disabled-crash.html": {
@@ -7074,6 +7106,9 @@
   "html/semantics/interactive-elements/the-dialog-element/show-modal-focusing-steps.html": {
     "total": 1
   },
+  "html/semantics/interactive-elements/the-dialog-element/showmodal-iframe-removed-in-beforetoggle.tentative.html": {
+    "total": 1
+  },
   "html/semantics/interactive-elements/the-dialog-element/showmodal-in-shadow-crash.html": {
     "crashtest": "PASS"
   },
@@ -7211,10 +7246,11 @@
     }
   },
   "html/semantics/interestfor/interestevent-dispatch-shadow.tentative.html": {
-    "total": 3,
+    "total": 4,
     "failures": {
       "InterestEvent can target the source's own shadow host": "FAIL",
       "InterestEvent doesn't propagate across shadow boundary when retargeted source == currentTarget": "FAIL",
+      "InterestEvent.source stays retargeted to host after detaching source from closed shadow root": "FAIL",
       "cross shadow InterestEvent retargets interestee to host element": "FAIL"
     }
   },
@@ -7750,7 +7786,7 @@
     }
   },
   "html/semantics/menu/tentative/checkable.html": {
-    "total": 15,
+    "total": 16,
     "failures": {
       "Default checkedness and checkedness dirtying on menuitemcheckbox": "FAIL",
       "Default checkedness and checkedness dirtying on menuitemradio": "FAIL",
@@ -7764,7 +7800,8 @@
       "menuitemradio exclusivity when disconnected": "FAIL",
       "menuitemradio exclusivity within a menubar": "FAIL",
       "menuitemradio groups are separated by nearest fieldset ancestor": "FAIL",
-      "menuitemradio is checkable on its own": "FAIL"
+      "menuitemradio is checkable on its own": "FAIL",
+      "menuitemradio unchecked by exclusivity does not re-check when moved in DOM": "FAIL"
     }
   },
   "html/semantics/menu/tentative/focus-enters-menulist.html": {
@@ -7888,7 +7925,7 @@
     "reftest": "FAIL"
   },
   "html/semantics/menu/tentative/menu-content-model-violation.html": {
-    "total": 36,
+    "total": 37,
     "failures": {
       "A single violation forces group role on the entire menu tree (ancestors, siblings, descendants)": "FAIL",
       "Adding and immediately removing an invalid text node does not force group role": "FAIL",
@@ -7923,6 +7960,7 @@
       "Removing a wrapper element containing an invalid menu correctly restores the outer menu": "FAIL",
       "Removing valid text content does not incorrectly remove group role": "FAIL",
       "Reparenting a standalone violating menulist into a menubar correctly transfers violations to the top-level observer": "FAIL",
+      "Script-supporting elements (<script>, <template>) are allowed in <menubar> and <menulist>": "FAIL",
       "Submenu containing <div>text</div> forces group": "FAIL",
       "Submenu containing wayward text content forces group": "FAIL",
       "Vue/Angular teardown: Removing invalid nodes in reverse tree order restores menu role": "FAIL"
@@ -8032,11 +8070,17 @@
     }
   },
   "html/semantics/menu/tentative/menuitem-interest-invoker.tentative.html": {
-    "total": 3,
+    "total": 9,
     "failures": {
-      "InterestEvent dispatches on menuitem hover": "FAIL",
-      "event does not dispatch if invoker menuitem is disabled": "FAIL",
-      "event does not dispatch if invoker menuitem is in a disabled fieldset": "FAIL"
+      "InterestEvent dispatches on interestcheckbox hover": "FAIL",
+      "InterestEvent dispatches on interestmenuitem hover": "FAIL",
+      "InterestEvent dispatches on interestradio hover": "FAIL",
+      "event does not dispatch if invoker interestcheckbox is disabled": "FAIL",
+      "event does not dispatch if invoker interestcheckbox is in a disabled fieldset": "FAIL",
+      "event does not dispatch if invoker interestmenuitem is disabled": "FAIL",
+      "event does not dispatch if invoker interestmenuitem is in a disabled fieldset": "FAIL",
+      "event does not dispatch if invoker interestradio is disabled": "FAIL",
+      "event does not dispatch if invoker interestradio is in a disabled fieldset": "FAIL"
     }
   },
   "html/semantics/menu/tentative/menuitem-no-interest-button-pseudo.html": {
@@ -9336,7 +9380,10 @@
     "total": 3
   },
   "html/semantics/popovers/popover-toggle-source.html": {
-    "total": 7
+    "total": 8,
+    "failures": {
+      "ToggleEvent.source stays retargeted to host when closed-shadow invoker is detached before queued toggle": "FAIL"
+    }
   },
   "html/semantics/popovers/popover-top-layer-combinations.html": {
     "total": 5
@@ -11190,27 +11237,7 @@
     "total": 1
   },
   "html/semantics/scripting-1/the-template-element/template-for/template-for-multiple-cases.html": {
-    "total": 414,
-    "failures": {
-      "Unclosed element in template content with only start - contextualFragment ": "FAIL",
-      "Unclosed element in template content with only start - contextualFragment with 2 chunks": "FAIL",
-      "Unclosed element in template content with only start - contextualFragment with 4 chunks": "FAIL",
-      "Unclosed element in template content with only start - iframe ": "FAIL",
-      "Unclosed element in template content with only start - iframe with 2 chunks": "FAIL",
-      "Unclosed element in template content with only start - iframe with 4 chunks": "FAIL",
-      "Unclosed element in template content with only start - innerHTML ": "FAIL",
-      "Unclosed element in template content with only start - innerHTML with 2 chunks": "FAIL",
-      "Unclosed element in template content with only start - innerHTML with 4 chunks": "FAIL",
-      "Unclosed element in template content with only start - parse ": "FAIL",
-      "Unclosed element in template content with only start - parse with 2 chunks": "FAIL",
-      "Unclosed element in template content with only start - parse with 4 chunks": "FAIL",
-      "Unclosed element in template content with only start - stream ": "FAIL",
-      "Unclosed element in template content with only start - stream with 2 chunks": "FAIL",
-      "Unclosed element in template content with only start - stream with 4 chunks": "FAIL",
-      "Unclosed element in template content with only start - template ": "FAIL",
-      "Unclosed element in template content with only start - template with 2 chunks": "FAIL",
-      "Unclosed element in template content with only start - template with 4 chunks": "FAIL"
-    }
+    "total": 414
   },
   "html/semantics/scripting-1/the-template-element/template-for/template-for-multiple.html": {
     "total": 1
@@ -11420,7 +11447,7 @@
     "total": 5
   },
   "html/semantics/selectors/pseudo-classes/indeterminate-radio-group-invalidation.html": {
-    "total": 2
+    "total": 12
   },
   "html/semantics/selectors/pseudo-classes/indeterminate-radio-group.html": {
     "reftest": "PASS"
@@ -11730,8 +11757,9 @@
     "total": 5
   },
   "html/semantics/the-button-element/command-and-commandfor/event-dispatch-shadow.html": {
-    "total": 1,
+    "total": 2,
     "failures": {
+      "CommandEvent.source stays retargeted after detaching source from nested closed shadow roots": "FAIL",
       "cross shadow CommandEvent retargets source to host element": "FAIL"
     }
   },

@@ -104,6 +104,9 @@
   "css/css-cascade/import-conditions.html": {
     "total": 29
   },
+  "css/css-cascade/import-inline-after-data-document.html": {
+    "total": 2
+  },
   "css/css-cascade/import-mime-type-quirks.html": {
     "total": 7
   },

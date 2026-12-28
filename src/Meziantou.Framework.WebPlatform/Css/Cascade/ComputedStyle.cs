@@ -887,7 +887,7 @@ internal sealed partial class ComputedStyle
             return ResolveColorKeywords(physical, value);
 
         if (physical is "transform-origin" or "perspective-origin")
-            return ResolveOrigin(value);
+            return ResolveOrigin(physical, value);
 
         if (physical == "transform")
             return ResolveTransform(value);
@@ -1030,14 +1030,19 @@ internal sealed partial class ComputedStyle
     /// https://drafts.csswg.org/css-transforms/#transform-origin-property: the resolved value of transform-origin and
     /// perspective-origin is the used value, in px: the percentages are resolved against the reference box of the transforms
     /// (see <see cref="LayoutResolvedValues.GetTransformReferenceBox"/>, a forced layout). Without layout, they are resolved
-    /// against the border box when its size is known (see <see cref="BoxSizes.GetBorderBoxSize"/>). They are kept when the
-    /// element is not transformable.
+    /// against the border box when its size is known (see <see cref="BoxSizes.GetBorderBoxSize"/>). A transform-origin with
+    /// percentages is <c>0px 0px</c> when the element is not transformable; a perspective-origin keeps them.
     /// </summary>
-    private string ResolveOrigin(string value)
+    private string ResolveOrigin(string physical, string value)
     {
         var parts = CssValueComputer.SplitComponents(value);
         if (parts.Length < 2 || (parts[0].EndsWith("px", StringComparison.Ordinal) && parts[1].EndsWith("px", StringComparison.Ordinal)))
             return value;
+
+        // There is no reference box to resolve the percentages against (https://github.com/w3c/csswg-drafts/issues/9121, WPT
+        // css/css-transforms/transform-origin/non-transformable-elements.html)
+        if (physical == "transform-origin" && LayoutResolvedValues.IsNotTransformable(this))
+            return "0px 0px";
 
         var resolution = LayoutResolvedValues.GetTransformReferenceBox(this, out var referenceBox);
         if (resolution == LayoutResolution.ComputedValue)

@@ -395,13 +395,13 @@ and the web-platform-tests of `container-timing` test. The specification replace
 
 <a id="WEBPLATEXP0039"></a>
 
-## WEBPLATEXP0039: the tools of ModelContext
+## WEBPLATEXP0039: ModelContext
 
-`ModelContext.RegisterTool()`, `ModelContext.WaitForToolsUntil()`, `ModelContext.ExecuteTool()`, `ModelContext.OnToolActivated`,
-`ModelContext.OnToolCancel` and their dictionaries (`ModelContextTool`, `ModelContextRegisterToolOptions`,
-`ModelContextExecuteToolOptions`) register and execute the [WebMCP](https://webmachinelearning.github.io/webmcp/) tools with
-`document.modelContext`, as Chromium does and as the web-platform-tests of `webmcp` test. The specification moved them to
-`window.toolManager` and `Tool.execute()`, which are not implemented. `BrowsingContext.GetModelContextTools()` and
+`Document.ModelContext`, `ModelContext`, its dictionaries (`ModelContextTool`, `ModelContextRegisterToolOptions`,
+`ModelContextGetToolOptions`, `ModelContextExecuteToolOptions`) and its events (`ToolActivatedEvent`, `ToolCancelEvent`)
+register, list and execute the [WebMCP](https://webmachinelearning.github.io/webmcp/) tools with `document.modelContext`, as
+Chromium does and as the web-platform-tests of `webmcp` test. The specification replaced them with `window.toolManager`,
+`ToolSource` and `Tool.execute()`, which are not implemented. `BrowsingContext.GetModelContextTools()` and
 `BrowsingContext.ExecuteModelContextToolAsync()`, which the applications use, are not experimental.
 
 <a id="WEBPLATEXP0040"></a>

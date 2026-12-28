@@ -59,6 +59,9 @@
   "inert/inert-on-slots.html": {
     "total": 1
   },
+  "inert/inert-propagation-to-styled-descendants.html": {
+    "total": 1
+  },
   "inert/inert-pseudo-element-hittest.html": {
     "total": 2
   },

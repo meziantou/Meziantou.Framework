@@ -48,7 +48,7 @@
     "total": 5
   },
   "webrtc-stats/supported-stats.https.html": {
-    "total": 283,
+    "total": 284,
     "failures": {
       "candidate-pair's availableIncomingBitrate": "PRECONDITION_FAILED",
       "candidate-pair's lastPacketReceivedTimestamp": "FAIL",
@@ -110,7 +110,8 @@
       "remote-inbound-rtp's packetsWithBleachedEct1Marking": "FAIL",
       "remote-outbound-rtp's roundTripTime": "FAIL",
       "transport's ccfbMessagesReceived": "FAIL",
-      "transport's ccfbMessagesSent": "FAIL"
+      "transport's ccfbMessagesSent": "FAIL",
+      "transport's tlsGroup": "FAIL"
     }
   },
   "webrtc-stats/video-psnr.https.html": {

@@ -1,4 +1,18 @@
 {
+  "web-monetization/onmonetization.tentative.html": {
+    "total": 9,
+    "failures": {
+      "The onmonetization content attribute on HTMLElement handles a monetization event": "FAIL",
+      "The onmonetization content attribute on MathMLElement handles a monetization event": "FAIL",
+      "The onmonetization content attribute on SVGElement handles a monetization event": "FAIL",
+      "onmonetization on Document and Window handles a bubbling monetization event": "FAIL",
+      "onmonetization on Document handles a monetization event": "FAIL",
+      "onmonetization on HTMLElement handles a monetization event": "FAIL",
+      "onmonetization on MathMLElement handles a monetization event": "FAIL",
+      "onmonetization on SVGElement handles a monetization event": "FAIL",
+      "onmonetization on Window handles a monetization event": "FAIL"
+    }
+  },
   "web-monetization/rellist-supports.tentative.html": {
     "total": 5,
     "failures": {

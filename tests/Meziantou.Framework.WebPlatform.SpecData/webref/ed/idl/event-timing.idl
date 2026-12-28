@@ -14,6 +14,8 @@ interface PerformanceEventTiming : PerformanceEntry {
     [Default] object toJSON();
 };
 
+PerformanceEventTiming includes PaintTimingMixin;
+
 [Exposed=Window]
 interface EventCounts {
     readonly maplike<DOMString, unsigned long long>;

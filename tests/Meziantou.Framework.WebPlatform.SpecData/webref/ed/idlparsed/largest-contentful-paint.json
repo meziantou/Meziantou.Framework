@@ -14,7 +14,7 @@
     },
     "idlNames": {
       "LargestContentfulPaint": {
-        "fragment": "[Exposed=Window]\ninterface LargestContentfulPaint : PerformanceEntry {\n    readonly attribute DOMHighResTimeStamp loadTime;\n    readonly attribute unsigned long size;\n    readonly attribute DOMString id;\n    readonly attribute DOMString url;\n    readonly attribute Element? element;\n    [Default] object toJSON();\n};",
+        "fragment": "[Exposed=Window]\ninterface LargestContentfulPaint : PerformanceEntry {\n    readonly attribute DOMHighResTimeStamp loadTime;\n    readonly attribute unsigned long size;\n    readonly attribute DOMString id;\n    readonly attribute USVString url;\n    readonly attribute Element? element;\n    [Default] object toJSON();\n};",
         "type": "interface",
         "name": "LargestContentfulPaint",
         "inheritance": "PerformanceEntry",
@@ -76,7 +76,7 @@
               "generic": "",
               "nullable": false,
               "union": false,
-              "idlType": "DOMString"
+              "idlType": "USVString"
             },
             "extAttrs": [],
             "special": "",

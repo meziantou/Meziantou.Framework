@@ -12,10 +12,11 @@ namespace Meziantou.Framework.WebPlatform.Dom;
 /// </summary>
 /// <remarks>
 /// The tools are visible to the documents of the same frame tree that are same origin with the document that registered
-/// them, and to the origins listed in <see cref="ModelContextRegisterToolOptions.ExposedTo"/>. The documents that are not
-/// allowed to use the <c>tools</c> permissions policy feature (its default allowlist is <c>'self'</c>) cannot use the API.
+/// them, and to the origins listed in <see cref="ModelContextRegisterToolOptions.ExposedTo"/>. The <c>tool-composition</c>
+/// permissions policy feature does not restrict the API: it only controls the tools that the application sees.
 /// </remarks>
 /// <seealso href="https://webmachinelearning.github.io/webmcp/#modelcontext"/>
+[Experimental(ExperimentalApis.ModelContextTools, UrlFormat = ExperimentalApis.UrlFormat)]
 [IdlInterface("ModelContext", "https://webmachinelearning.github.io/webmcp/#modelcontext")]
 public sealed class ModelContext : EventTarget
 {
@@ -50,8 +51,7 @@ public sealed class ModelContext : EventTarget
     /// <summary>
     /// Registers a tool (https://webmachinelearning.github.io/webmcp/#dom-modelcontext-registertool). The returned task fails
     /// with an <c>InvalidStateError</c> when the document is not fully active, when a tool with the same name is registered,
-    /// when the name is not valid or when the description is empty or only has ASCII whitespace; with a <c>NotAllowedError</c> when the document is not
-    /// allowed to use the <c>tools</c> feature; with a <c>SecurityError</c> when an origin of
+    /// when the name is not valid or when the description is empty or only has ASCII whitespace; with a <c>SecurityError</c> when an origin of
     /// <see cref="ModelContextRegisterToolOptions.ExposedTo"/> is not a potentially trustworthy URL; and with a
     /// <c>TypeError</c> when a schema cannot be serialized to JSON. The tool is unregistered when the signal of the options is
     /// aborted.
@@ -65,9 +65,6 @@ public sealed class ModelContext : EventTarget
         var global = _document.RelevantWindow;
         if (!_document.IsFullyActive || global is null)
             return Task.FromException(InvalidState("The document is not fully active"));
-
-        if (!PermissionsPolicyAlgorithms.IsAllowedToUse(_document, PolicyControlledFeature.Tools))
-            return Task.FromException(NotAllowed());
 
         var toolName = tool.Name;
         if (FindTool(toolName) is not null)
@@ -123,7 +120,7 @@ public sealed class ModelContext : EventTarget
             OutputSchema = outputSchema,
             Execute = tool.Execute,
             Annotations = tool.Annotations is { } annotations
-                ? new ToolAnnotations { ReadOnlyHint = annotations.ReadOnlyHint, UntrustedContentHint = annotations.UntrustedContentHint, ConsequentialHint = annotations.ConsequentialHint, Debugging = annotations.Debugging }
+                ? new ToolAnnotations { EffectHint = annotations.EffectHint, OutputTrustHint = annotations.OutputTrustHint, AudienceHint = annotations.AudienceHint }
                 : null,
             ExposedOrigins = exposedOrigins,
         };
@@ -157,9 +154,6 @@ public sealed class ModelContext : EventTarget
         if (!_document.IsFullyActive || global is null)
             return Task.FromException<IReadOnlyList<Tool>>(InvalidState("The document is not fully active"));
 
-        if (!PermissionsPolicyAlgorithms.IsAllowedToUse(_document, PolicyControlledFeature.Tools))
-            return Task.FromException<IReadOnlyList<Tool>>(NotAllowed());
-
         var fromOrigins = new List<OriginRecord>();
         if (options?.FromOrigins is { } origins)
         {
@@ -178,9 +172,6 @@ public sealed class ModelContext : EventTarget
         {
             var targetDocument = navigable.Document;
             if (targetDocument.ModelContextOrNull is not { } targetContext || targetDocument.RelevantWindow is not { } targetWindow)
-                continue;
-
-            if (!PermissionsPolicyAlgorithms.IsAllowedToUse(targetDocument, PolicyControlledFeature.Tools, report: false))
                 continue;
 
             var targetOrigin = targetDocument.Origin;
@@ -229,9 +220,6 @@ public sealed class ModelContext : EventTarget
         var global = callerDocument.RelevantWindow;
         if (!callerDocument.IsFullyActive || global is null)
             return Task.FromException<string>(InvalidState("The document is not fully active"));
-
-        if (!PermissionsPolicyAlgorithms.IsAllowedToUse(callerDocument, PolicyControlledFeature.Tools))
-            return Task.FromException<string>(NotAllowed());
 
         // https://github.com/webmachinelearning/webmcp/issues/349: the tools of the documents whose origin is opaque cannot be executed
         var expectedTargetOrigin = tool.OriginRecord;
@@ -336,8 +324,7 @@ public sealed class ModelContext : EventTarget
     /// Signals that the document is registering or updating its tools until <paramref name="promise"/> is settled
     /// (webmachinelearning/webmcp#373): <see cref="ToolsReady"/> is false meanwhile, and
     /// <see cref="BrowsingContext.ModelContextToolsReady"/> tells the application whether the tools of a frame tree are ready.
-    /// Throws an <c>InvalidStateError</c> when the document is not fully active, and a <c>NotAllowedError</c> when it is not
-    /// allowed to use the <c>tools</c> feature.
+    /// Throws an <c>InvalidStateError</c> when the document is not fully active.
     /// </summary>
     /// <seealso href="https://webmachinelearning.github.io/webmcp/#dom-modelcontext-waitfortoolsuntil"/>
     [Experimental(ExperimentalApis.ModelContextTools, UrlFormat = ExperimentalApis.UrlFormat)]
@@ -347,9 +334,6 @@ public sealed class ModelContext : EventTarget
         ArgumentNullException.ThrowIfNull(promise);
         if (!_document.IsFullyActive)
             throw InvalidState("The document is not fully active");
-
-        if (!PermissionsPolicyAlgorithms.IsAllowedToUse(_document, PolicyControlledFeature.Tools))
-            throw NotAllowed();
 
         if (promise.IsCompleted)
         {
@@ -429,9 +413,6 @@ public sealed class ModelContext : EventTarget
         foreach (var navigable in traversable.GetInclusiveDescendantNavigables().ToArray())
         {
             var targetDocument = navigable.Document;
-            if (!PermissionsPolicyAlgorithms.IsAllowedToUse(targetDocument, PolicyControlledFeature.Tools, report: false))
-                continue;
-
             if (!IsToolExposedToOrigin(toolOwnerOrigin, exposedOrigins, targetDocument.Origin))
                 continue;
 
@@ -506,8 +487,6 @@ public sealed class ModelContext : EventTarget
     private static Exception GetAbortException(AbortSignal signal) => signal.AbortReason as Exception ?? new AbortSignalException(signal.AbortReason);
 
     private DomException InvalidState(string message) => new(message, "InvalidStateError") { RealmWindow = _document.RelevantWindow };
-
-    private DomException NotAllowed() => new("The document is not allowed to use the 'tools' feature", "NotAllowedError") { RealmWindow = _document.RelevantWindow };
 
     /// <summary>The exception of a tool execution error (https://webmachinelearning.github.io/webmcp/#tool-execution-error).</summary>
     internal static DomException CreateException(ToolExecutionError error) => error switch

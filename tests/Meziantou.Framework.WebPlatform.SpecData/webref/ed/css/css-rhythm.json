@@ -115,7 +115,7 @@
         },
         {
           "name": "nearest",
-          "prose": "The outer size of the box is either increased (as for up) or decreased (as for down—​whichever results in the smallest absolute change—​to fulfill the block-step-size constraint. If both options would result in the same amount of change, the size is increased.",
+          "prose": "The outer size of the box is either increased (as for up) or decreased (as for down — whichever results in the smallest absolute change — to fulfill the block-step-size constraint. If both options would result in the same amount of change, the size is increased.",
           "href": "https://drafts.csswg.org/css-rhythm-1/#valdef-block-step-align-nearest",
           "type": "value",
           "value": "nearest"

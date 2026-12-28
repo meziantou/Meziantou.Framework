@@ -35,6 +35,7 @@ public sealed class PerformanceEventTiming : PerformanceEntry
     private const double DurationGranularity = 8;
 
     private double _duration;
+    private PaintTimingInfo? _paintTimingInfo;
 
     internal PerformanceEventTiming(GlobalScope global, string entryType, string name, double startTime, double processingStart, bool cancelable, ulong interactionId)
         : base(global, entryType, name, startTime, duration: 0)
@@ -96,14 +97,35 @@ public sealed class PerformanceEventTiming : PerformanceEntry
     [IdlMember("interactionId", "https://w3c.github.io/event-timing/#dom-performanceeventtiming-interactionid")]
     public ulong InteractionId { get; internal set; }
 
+    /// <summary>
+    /// Gets the time of the end of the rendering update that painted the changes of the event (https://w3c.github.io/paint-timing/#dom-painttimingmixin-painttime),
+    /// or 0 when nothing was painted (the event changed nothing, or the document was hidden).
+    /// </summary>
+    /// <seealso href="https://w3c.github.io/paint-timing/#dom-painttimingmixin-painttime"/>
+    [IdlMember("paintTime", "https://w3c.github.io/paint-timing/#dom-painttimingmixin-painttime")]
+    public double PaintTime => _paintTimingInfo?.RenderingUpdateEndTime ?? 0;
+
+    /// <summary>Gets the time the frame was presented to the user: null, the presentation time is not supported.</summary>
+    /// <seealso href="https://w3c.github.io/paint-timing/#dom-painttimingmixin-presentationtime"/>
+    [IdlMember("presentationTime", "https://w3c.github.io/paint-timing/#dom-painttimingmixin-presentationtime")]
+    public double? PresentationTime => _paintTimingInfo?.PresentationTime;
+
+    /// <summary>Gets the time the changes of the event were painted: the presentation time, or the paint time when there is none.</summary>
+    /// <seealso href="https://w3c.github.io/paint-timing/#dom-painttimingmixin-rendertime"/>
+    [IdlMember("renderTime", "https://w3c.github.io/paint-timing/#dom-painttimingmixin-rendertime")]
+    public double RenderTime => _paintTimingInfo?.DefaultPaintTimestamp ?? 0;
+
     private protected override double GetDuration() => _duration;
 
     /// <summary>
     /// Sets the duration to the time between the creation of the event and a rendering update, rounded to the nearest 8 ms
     /// (https://w3c.github.io/event-timing/#set-event-timing-entry-duration).
     /// </summary>
-    internal void SetDuration(double renderingTimestamp)
+    /// <param name="renderingTimestamp">The end time of the event.</param>
+    /// <param name="paintTimingInfo">The paint timing info of the rendering update, or null when the end time is a fallback (nothing was painted for the event).</param>
+    internal void SetDuration(double renderingTimestamp, PaintTimingInfo? paintTimingInfo)
     {
+        _paintTimingInfo = paintTimingInfo;
         _duration = Math.Max(0, Math.Round((renderingTimestamp - StartTime) / DurationGranularity, MidpointRounding.AwayFromZero) * DurationGranularity);
         HasDuration = true;
     }
@@ -115,6 +137,7 @@ public sealed class PerformanceEventTiming : PerformanceEntry
         EventTarget = EventTarget,
         TargetSelector = TargetSelector,
         _duration = _duration,
+        _paintTimingInfo = _paintTimingInfo,
         HasDuration = true,
     };
 
@@ -435,6 +458,7 @@ internal sealed class EventTimingState
         var endsWithProcessing = isHidden || _renderedState == GetRenderedState();
         _renderedState = null;
         var performance = _window.Performance;
+        var paintTimingInfo = new PaintTimingInfo(renderingTimestamp);
         if (_entriesToBeQueued.Count > 0)
         {
             // The entries are queued in the order of their events: the entry of an event is completed after the entries of the
@@ -444,7 +468,14 @@ internal sealed class EventTimingState
             _entriesToBeQueued.Clear();
             foreach (var timingEntry in entries)
             {
-                SetDuration(timingEntry, endsWithProcessing ? timingEntry.ProcessingEnd : renderingTimestamp);
+                if (endsWithProcessing)
+                {
+                    SetDuration(timingEntry, timingEntry.ProcessingEnd, paintTimingInfo: null);
+                }
+                else
+                {
+                    SetDuration(timingEntry, renderingTimestamp, paintTimingInfo);
+                }
 
                 // The first input is the first entry that belongs to an interaction. The specification only considers the
                 // entries whose duration is being set, which skips a pointerdown that waited for its pointerup during a
@@ -467,7 +498,7 @@ internal sealed class EventTimingState
         {
             foreach (var pendingPointerDownEntry in _pendingPointerDowns.Values)
             {
-                SetDuration(pendingPointerDownEntry, renderingTimestamp);
+                SetDuration(pendingPointerDownEntry, renderingTimestamp, paintTimingInfo);
             }
         }
     }
@@ -476,12 +507,12 @@ internal sealed class EventTimingState
     /// https://w3c.github.io/event-timing/#set-event-timing-entry-duration. The specification sets the duration again while it is
     /// zero, which would count twice an event followed by a rendering update in less than 4 ms: the duration is set once.
     /// </summary>
-    private void SetDuration(PerformanceEventTiming timingEntry, double renderingTimestamp)
+    private void SetDuration(PerformanceEventTiming timingEntry, double renderingTimestamp, PaintTimingInfo? paintTimingInfo)
     {
         if (timingEntry.HasDuration)
             return;
 
-        timingEntry.SetDuration(renderingTimestamp);
+        timingEntry.SetDuration(renderingTimestamp, paintTimingInfo);
         EventCounts.Increment(timingEntry.Name);
     }
 }

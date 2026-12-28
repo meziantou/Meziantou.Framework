@@ -120,7 +120,7 @@ internal static class ExperimentalApis
     /// <summary>The <c>intersectionRect</c>, <c>firstRenderTime</c> and <c>lastPaintedElement</c> attributes of <c>PerformanceContainerTiming</c>, which were removed from the specification but that Chromium implements.</summary>
     public const string ContainerTimingPaintedRegion = "WEBPLATEXP0038";
 
-    /// <summary>The registration and the execution of the tools with <c>document.modelContext</c>, which WebMCP moved to <c>window.toolManager</c> and <c>Tool.execute()</c> but that Chromium implements.</summary>
+    /// <summary><c>document.modelContext</c> (<c>ModelContext</c>, its dictionaries and its events), which WebMCP replaced with <c>window.toolManager</c>, <c>ToolSource</c> and <c>Tool.execute()</c> but that Chromium implements.</summary>
     public const string ModelContextTools = "WEBPLATEXP0039";
 
     /// <summary>The <c>workerMatchedRouterSource</c> and <c>workerFinalRouterSource</c> attributes of <c>PerformanceResourceTiming</c>, the former names of <c>workerMatchedSourceType</c> and <c>workerFinalSourceType</c>.</summary>

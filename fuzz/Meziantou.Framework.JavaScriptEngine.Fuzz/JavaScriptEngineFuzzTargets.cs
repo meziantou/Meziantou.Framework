@@ -361,7 +361,18 @@ public static partial class JavaScriptEngineFuzzTargets
                     check(subject.search(re) === (match === null ? -1 : match.index), "search does not agree with exec");
                     check(re.lastIndex === 1, "search does not restore lastIndex");
                     subject.replace(re, "[$&|$1|$<n>]");
-                    subject.split(re);
+
+                    // A species constructor makes split use the observable algorithm: a sticky match at each position
+                    const observable = new RegExp(pattern, flags);
+                    observable.constructor = { [Symbol.species]: function (p, f) { return new RegExp(p, f); } };
+                    for (const limit of [undefined, 1, 3]) {
+                        const [actual, expected] = [re, observable].map(separator => {
+                            /(r)eset/.exec("<reset>");
+                            const items = subject.split(separator, limit);
+                            return JSON.stringify([items.map(item => item ?? null), RegExp.lastMatch, RegExp.leftContext, RegExp.rightContext, RegExp.lastParen, RegExp.$1]);
+                        });
+                        check(actual === expected, "split does not agree with its observable algorithm (limit " + limit + ")");
+                    }
 
                     const global = new RegExp(pattern, flags.includes("g") ? flags : flags + "g");
                     let previous = null;

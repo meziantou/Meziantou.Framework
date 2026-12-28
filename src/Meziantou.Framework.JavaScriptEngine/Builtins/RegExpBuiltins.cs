@@ -1419,37 +1419,19 @@ internal static class RegExpBuiltins
 
         // When the splitter is a RegExp of this realm that runs the intrinsic exec, nothing observes the sticky attempts
         // at each position: a single search finds the next position where a sticky match succeeds
-        JsRegExpObject? builtinSplitter = null;
-        if (ReferenceEquals(constructor, realm.Intrinsics.RegExp) && TryGetBuiltinExec(splitter, out var candidate))
-        {
-            builtinSplitter = candidate;
-        }
+        if (ReferenceEquals(constructor, realm.Intrinsics.RegExp) && TryGetBuiltinExec(splitter, out var builtinSplitter))
+            return SplitBuiltin(realm, builtinSplitter, inputString, input, unicodeMatching, lim);
 
         var lastMatchEnd = 0;
         var searchIndex = 0;
         while (searchIndex < size)
         {
-            int[]? captures;
-            JsValue result = default;
-            if (builtinSplitter is not null)
+            splitter.Set(LastIndexKey, searchIndex, throwOnFailure: true);
+            var (captures, _, result) = RegExpExecRaw(splitter, inputString);
+            if (captures is null && result.IsNull)
             {
-                var matcher = builtinSplitter.Matcher!;
-                captures = matcher.Exec(input, searchIndex, sticky: false, JsEngine.Current, GetScratchCaptures(matcher));
-                if (captures is null || captures[0] >= size)
-                    break;
-
-                searchIndex = captures[0];
-                UpdateLegacyStaticProperties(builtinSplitter.Realm, builtinSplitter, inputString, captures);
-            }
-            else
-            {
-                splitter.Set(LastIndexKey, searchIndex, throwOnFailure: true);
-                (captures, _, result) = RegExpExecRaw(splitter, inputString);
-                if (captures is null && result.IsNull)
-                {
-                    searchIndex = (int)AdvanceStringIndex(input, searchIndex, unicodeMatching);
-                    continue;
-                }
+                searchIndex = (int)AdvanceStringIndex(input, searchIndex, unicodeMatching);
+                continue;
             }
 
             var matchEnd = captures is not null ? Math.Min(captures[1], size) : (int)Math.Min(JsOperations.ToLength(splitter.Get(LastIndexKey)), size);
@@ -1491,6 +1473,92 @@ internal static class RegExpBuiltins
 
         array.Push(input[lastMatchEnd..]);
         return array;
+    }
+
+    /// <summary>
+    /// The loop of RegExp.prototype[%Symbol.split%] when the splitter runs the intrinsic exec: no code of the script runs, so
+    /// the matches share a runner and the legacy static properties are only updated for the last one.
+    /// </summary>
+    /// <param name="realm">The realm of the array.</param>
+    /// <param name="splitter">The splitter.</param>
+    /// <param name="inputString">S</param>
+    /// <param name="input">The characters of S, which is not empty.</param>
+    /// <param name="unicodeMatching">Whether the splitter matches code points.</param>
+    /// <param name="limit">The maximum length of the array, not 0.</param>
+    private static JsArray SplitBuiltin(JsRealm realm, JsRegExpObject splitter, JsString inputString, string input, bool unicodeMatching, uint limit)
+    {
+        var size = input.Length;
+        var matcher = splitter.Matcher!;
+        if (matcher.IsEmpty && !unicodeMatching)
+        {
+            // Each code unit is an item. The last match is the one that ends the last item, or the one before the last
+            // code unit: the end of the string is not a separator
+            var count = (int)Math.Min(limit, (uint)size);
+            var characters = JsArray.CreateFromCharacters(realm, input.AsSpan(0, count));
+            var lastIndex = Math.Min(count, size - 1);
+            UpdateLegacyStaticProperties(splitter.Realm, splitter, inputString, [lastIndex, lastIndex]);
+            return characters;
+        }
+
+        var array = new JsArray(realm.Intrinsics.ArrayPrototype);
+        var engine = JsEngine.Current;
+
+        // The next match is written to an array while the other one keeps the last match
+        var captures = GetScratchCaptures(matcher);
+        var otherCaptures = new int[captures.Length];
+        int[]? lastCaptures = null;
+        var runner = RegExpRunner.Rent();
+        try
+        {
+            var lastMatchEnd = 0;
+            var searchIndex = 0;
+            while (searchIndex < size)
+            {
+                if (matcher.Exec(runner, input, searchIndex, sticky: false, engine, captures) is null || captures[0] >= size)
+                    break;
+
+                lastCaptures = captures;
+                (captures, otherCaptures) = (otherCaptures, captures);
+                var (matchStart, matchEnd) = (lastCaptures[0], lastCaptures[1]);
+
+                // An empty match at the end of the previous one is not a separator
+                if (matchEnd != lastMatchEnd)
+                {
+                    array.Push(GetSplitItem(input, lastMatchEnd, matchStart));
+                    if (array.Length == limit)
+                        return array;
+
+                    lastMatchEnd = matchEnd;
+                    for (var i = 2; i < lastCaptures.Length; i += 2)
+                    {
+                        var (start, end) = (lastCaptures[i], lastCaptures[i + 1]);
+                        array.Push(start < 0 || end < 0 ? JsValue.Undefined : GetSplitItem(input, start, end));
+                        if (array.Length == limit)
+                            return array;
+                    }
+                }
+
+                // A search from the position of an empty match finds this match again, which is then not a separator
+                searchIndex = matchStart == matchEnd ? (int)AdvanceStringIndex(input, matchEnd, unicodeMatching) : matchEnd;
+            }
+
+            array.Push(GetSplitItem(input, lastMatchEnd, size));
+            return array;
+        }
+        finally
+        {
+            RegExpRunner.Return(runner);
+            if (lastCaptures is not null)
+            {
+                UpdateLegacyStaticProperties(splitter.Realm, splitter, inputString, lastCaptures);
+            }
+        }
+    }
+
+    // The strings of one ASCII character are shared: a substring is not allocated to find them
+    private static JsValue GetSplitItem(string input, int start, int end)
+    {
+        return end - start == 1 ? JsValue.FromJsString(JsString.Create(input[start])) : input[start..end];
     }
 
     // ------------------------------------------------------------------------------------------------------------------

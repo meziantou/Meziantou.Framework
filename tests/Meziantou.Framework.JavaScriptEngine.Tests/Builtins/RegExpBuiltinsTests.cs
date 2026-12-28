@@ -588,6 +588,60 @@ public sealed class RegExpBuiltinsTests
         Assert.True(engine.CreateRealm().Execute($"'x'.replace(/{pattern}/, {template}) === {expected}").AsBoolean());
     }
 
+    // The expected values are the results of Node.js: an empty pattern, a splitter that runs the intrinsic exec, and the
+    // observable algorithm (a species constructor, an overridden exec or flags) give the results of the specification
+    [Theory]
+    [InlineData("['abc'.split(/(?:)/), 'abc'.split(new RegExp('')), 'abc'.split(/(?:)/gimsy)]", "[[\"a\",\"b\",\"c\"],[\"a\",\"b\",\"c\"],[\"a\",\"b\",\"c\"]]")]
+    [InlineData("[0, 1, 2, 3, 4, -1, 2 ** 32, 2 ** 32 + 1, NaN, '2', undefined, null].map(n => 'abc'.split(/(?:)/, n).join())", "[\"\",\"a\",\"a,b\",\"a,b,c\",\"a,b,c\",\"a,b,c\",\"\",\"a\",\"\",\"a,b\",\"a,b,c\",\"\"]")]
+    [InlineData("[0, 1, 2, 3, 4, 5, 6].map(n => 'a1b2c'.split(/(\\d)/, n))", "[[],[\"a\"],[\"a\",\"1\"],[\"a\",\"1\",\"b\"],[\"a\",\"1\",\"b\",\"2\"],[\"a\",\"1\",\"b\",\"2\",\"c\"],[\"a\",\"1\",\"b\",\"2\",\"c\"]]")]
+    [InlineData("[/(?:)/, /()/, /x*/, /x/, /^/, /$/, /(?:)/u].map(re => ''.split(re))", "[[],[],[],[\"\"],[],[],[]]")]
+    [InlineData("'\u00E9\u4E2D\\u{1F600}\u6587'.split(/(?:)/)", "[\"\u00E9\",\"\u4E2D\",\"\\ud83d\",\"\\ude00\",\"\u6587\"]")]
+    [InlineData("['\u00E9\u4E2D\\u{1F600}\u6587'.split(/(?:)/u), '\u00E9\u4E2D\\u{1F600}\u6587'.split(/(?:)/v), '\\u{1F600}'.split(/(?:)/, 1)]", "[[\"\u00E9\",\"\u4E2D\",\"\U0001F600\",\"\u6587\"],[\"\u00E9\",\"\u4E2D\",\"\U0001F600\",\"\u6587\"],[\"\\ud83d\"]]")]
+    [InlineData("['\\u{1F600}\u00E9\\u{1F600}'.split(/x*/), '\\u{1F600}\u00E9\\u{1F600}'.split(/x*/u), '\\u{1F600}\u00E9\\u{1F600}'.split(/()/v)]", "[[\"\\ud83d\",\"\\ude00\",\"\u00E9\",\"\\ud83d\",\"\\ude00\"],[\"\U0001F600\",\"\u00E9\",\"\U0001F600\"],[\"\U0001F600\",\"\",\"\u00E9\",\"\",\"\U0001F600\"]]")]
+    [InlineData("['\\uDE00\\uD83D'.split(/(?:)/u), '\\uD83D\\u{1F600}'.split(/(?:)/u), '\\u{1F600}'.split(/\\uD83D/), '\\u{1F600}'.split(/\\uD83D/u)]", "[[\"\\ude00\",\"\\ud83d\"],[\"\\ud83d\",\"\U0001F600\"],[\"\",\"\\ude00\"],[\"\U0001F600\"]]")]
+    [InlineData("['\u00E9a\u00E9b\u00E9'.split(/(\u00E9)|(b)/), '\u4E2D\u6587\u4E2D'.split(/(\u6587)/), '\u00E9\u00E9'.split(/(?=(\u00E9))/), 'a\u00E9b'.split(/(?<=(\u00E9))/)]", "[[\"\",\"\u00E9\",null,\"a\",\"\u00E9\",null,\"\",null,\"b\",\"\",\"\u00E9\",null,\"\"],[\"\u4E2D\",\"\u6587\",\"\u4E2D\"],[\"\u00E9\",\"\u00E9\",\"\u00E9\"],[\"a\u00E9\",\"\u00E9\",\"b\"]]")]
+    [InlineData("[/(?=b)/, /(?<=b)/, /\\b/, /b|/, /|b/, /b*/, /b*?/, /(b)*/, /$/, /^/].map(re => 'abba bb'.split(re))", "[[\"a\",\"b\",\"ba \",\"b\",\"b\"],[\"ab\",\"b\",\"a b\",\"b\"],[\"abba\",\" \",\"bb\"],[\"a\",\"\",\"a\",\" \",\"\",\"\"],[\"a\",\"b\",\"b\",\"a\",\" \",\"b\",\"b\"],[\"a\",\"a\",\" \",\"\"],[\"a\",\"b\",\"b\",\"a\",\" \",\"b\",\"b\"],[\"a\",\"b\",\"a\",null,\" \",\"b\",\"\"],[\"abba bb\"],[\"abba bb\"]]")]
+    [InlineData("['aXbxc'.split(/x/i), 'a\\nb\\nc'.split(/^/m), 'a\\nb\\nc'.split(/$/m), 'a\\nb'.split(/./s), 'a\\nb'.split(/./)]", "[[\"a\",\"b\",\"c\"],[\"a\\n\",\"b\\n\",\"c\"],[\"a\",\"\\nb\",\"\\nc\"],[\"\",\"\",\"\",\"\"],[\"\",\"\\n\",\"\"]]")]
+    [InlineData("['abc'.split(/b/y), 'abc'.split(/(?:)/y), 'bbabb'.split(/b/y)]", "[[\"a\",\"c\"],[\"a\",\"b\",\"c\"],[\"\",\"\",\"a\",\"\",\"\"]]")]
+    [InlineData("(() => { const re = /b/gy; re.lastIndex = 2; const r = 'abcb'.split(re); return [r, re.lastIndex]; })()", "[[\"a\",\"c\",\"\"],2]")]
+    [InlineData("(() => { const re = /(?:)/g; re.lastIndex = 2; const r = 'abcb'.split(re); return [r, re.lastIndex]; })()", "[[\"a\",\"b\",\"c\",\"b\"],2]")]
+    [InlineData("(() => { const r = []; for (const [s, re, n] of [['abc', /(?:)/], ['abc', /(?:)/, 1], ['abc', /(?:)/, 2], ['abc', /(?:)/, 3], ['a', /(?:)/], ['\u00E9\u4E2D', /(?:)/, 0], ['a1b2c', /(\\d)/], ['a1b2c', /(\\d)/, 2], ['a1b2c', /(\\d)/, 3], ['axb', /x*/], ['abc', /z/], ['ab', /$/], ['\\u{1F600}b', /(?:)/u]]) { /(p)re/.exec('<pre>'); s.split(re, n); r.push([RegExp.lastMatch, RegExp.leftContext, RegExp.rightContext, RegExp.$1, RegExp.input]); } return r; })()", "[[\"\",\"ab\",\"c\",\"\",\"abc\"],[\"\",\"a\",\"bc\",\"\",\"abc\"],[\"\",\"ab\",\"c\",\"\",\"abc\"],[\"\",\"ab\",\"c\",\"\",\"abc\"],[\"\",\"\",\"a\",\"\",\"a\"],[\"pre\",\"<\",\">\",\"p\",\"<pre>\"],[\"2\",\"a1b\",\"c\",\"2\",\"a1b2c\"],[\"1\",\"a\",\"b2c\",\"1\",\"a1b2c\"],[\"2\",\"a1b\",\"c\",\"2\",\"a1b2c\"],[\"\",\"ax\",\"b\",\"\",\"axb\"],[\"pre\",\"<\",\">\",\"p\",\"<pre>\"],[\"pre\",\"<\",\">\",\"p\",\"<pre>\"],[\"\",\"\U0001F600\",\"b\",\"\",\"\U0001F600b\"]]")]
+    [InlineData("(() => { const log = []; class C extends RegExp { static get [Symbol.species]() { log.push('species'); return function (re, flags) { log.push(flags); return new RegExp('b', flags); }; } } return ['abc'.split(new C('(?:)')), log]; })()", "[[\"a\",\"c\"],[\"species\",\"y\"]]")]
+    [InlineData("(() => { class C extends RegExp { } const re = new C('(?:)'); return ['abc'.split(re), 'a1b'.split(new C('(\\\\d)', 'g'))]; })()", "[[\"a\",\"b\",\"c\"],[\"a\",\"1\",\"b\"]]")]
+    [InlineData("(() => { const re = /(?:)/; re.constructor = undefined; return 'abc'.split(re); })()", "[\"a\",\"b\",\"c\"]")]
+    [InlineData("(() => { const log = []; class C extends RegExp { exec(s) { log.push(this.lastIndex); return super.exec(s); } } return ['abc'.split(new C('(?:)')), 'a\u00E9b'.split(new C('\u00E9')), log]; })()", "[[\"a\",\"b\",\"c\"],[\"a\",\"b\"],[0,1,1,2,2,0,1,2]]")]
+    [InlineData("(() => { const re = /(?:)/; const log = []; Object.defineProperty(re, 'flags', { get() { log.push('flags'); return 'u'; } }); return ['a\\u{1F600}'.split(re), log]; })()", "[[\"a\",\"\U0001F600\"],[\"flags\"]]")]
+    [InlineData("(() => { const re = /(?:)/; re.exec = () => { throw new Error('exec of the pattern'); }; return 'abc'.split(re); })()", "[\"a\",\"b\",\"c\"]")]
+    [InlineData("(() => { const exec = RegExp.prototype.exec; const log = []; RegExp.prototype.exec = function (s) { log.push(this.lastIndex); return exec.call(this, s); }; try { return ['abc'.split(/(?:)/), 'abc'.split(/b/), log]; } finally { RegExp.prototype.exec = exec; } })()", "[[\"a\",\"b\",\"c\"],[\"a\",\"c\"],[0,1,1,2,2,0,1,2]]")]
+    [InlineData("(() => { const re = /(?:)/; return ['abc'.split(re, { valueOf() { re.compile('b'); return 5; } }), 'abc'.split(re)]; })()", "[[\"a\",\"b\",\"c\"],[\"a\",\"c\"]]")]
+    [InlineData("(() => { const r = '\u00E91'.repeat(3000).split(/(?:)/); r.push('x', 1); r[6010] = 'y'; delete r[0]; return [r.length, r[1], r[2], r[5998], r[5999], r[6000], r[6001], 0 in r, 6005 in r, r.slice(1, 6000).join('') === '\u00E91'.repeat(3000).slice(1), Object.keys(r).length]; })()", "[6011,\"1\",\"\u00E9\",\"\u00E9\",\"1\",\"x\",1,false,false,true,6002]")]
+    [InlineData("(() => { const s = ('ab' + '\u00E9'.repeat(598) + 'bc').slice(1, -1); return [s.split(/(?:)/).length, s.split(/(?:)/).at(-1), s.split(/\u00E9+/), s.split(/(?=b)/).length]; })()", "[600,\"b\",[\"b\",\"b\"],2]")]
+    [InlineData("[[/(?:(a)b){0}/, /(?:(a)b){0}/u].map(re => 'x\u00E9y'.split(re)), 'ab'.split(/(?:ab){0}/), 'abc'.split(/(a){0}/, 2)]", "[[[\"x\",null,\"\u00E9\",null,\"y\"],[\"x\",null,\"\u00E9\",null,\"y\"]],[\"a\",\"b\"],[\"a\",null]]")]
+    public void Split_MatchesNode(string expression, string expected)
+    {
+        using var context = new BuiltinsTestContext();
+        Assert.Equal(expected, context.Realm.Execute("JSON.stringify(" + expression + ")").AsString());
+    }
+
+    [Theory]
+    [InlineData("/(?:)/")]
+    [InlineData("/x*/")]
+    public void Split_ChecksTheMemoryLimitWhileTheArrayIsBuilt(string pattern)
+    {
+        const long MemoryLimit = 64 * 1024 * 1024;
+        using var engine = new JsEngine(new JsEngineOptions { MemoryLimit = MemoryLimit });
+        var realm = engine.CreateRealm();
+        realm.Execute("var s = '\u4E2D'.repeat(1 << 22)");
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var exception = Assert.Throws<JsTerminationException>(() => realm.Execute($"s.split({pattern})"));
+        Assert.Equal(JsTerminationReason.MemoryLimit, exception.Reason);
+        Assert.True(GC.GetAllocatedBytesForCurrentThread() - before < 2 * MemoryLimit);
+
+        // The runner of the thread can be used again
+        Assert.Equal("a,b", realm.Execute($"'ab'.split({pattern}).join()").AsString());
+    }
+
     // The matcher reads the characters of a slice in the original string: it must not see the characters around them
     [Theory]
     [InlineData("/^b/.exec(s).index", "0")]

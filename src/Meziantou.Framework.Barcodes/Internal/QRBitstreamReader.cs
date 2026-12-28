@@ -80,6 +80,22 @@ internal static class QRBitstreamReader
                     segments.Add(QRCodeSegment.FromDecoded(EncodingMode.Eci, text: null, bytes: null, assignmentNumber));
                     break;
 
+                case EncodingMode.Hanzi:
+                    // GB/T 18284: a subset indicator, 1 for GB 2312, then as many bits for the count as the Kanji mode
+                    var subset = reader.Read(4);
+                    var hanziCount = reader.Read(QRSymbolFormat.GetCharacterCountBits(type, version, EncodingMode.Kanji));
+                    if (hanziCount < 0)
+                        return "The data ends in the header of a Hanzi segment.";
+
+                    if (subset is not 1)
+                        return $"The subset {subset} of the Hanzi mode is not supported.";
+
+                    var hanziError = ReadHanziSegment(reader, hanziCount, segments);
+                    if (hanziError is not null)
+                        return hanziError;
+
+                    break;
+
                 case EncodingMode.Numeric or EncodingMode.Alphanumeric or EncodingMode.Byte or EncodingMode.Kanji:
                     var characterCount = reader.Read(QRSymbolFormat.GetCharacterCountBits(type, version, mode.Value));
                     if (characterCount < 0)
@@ -113,6 +129,7 @@ internal static class QRBitstreamReader
                 7 => EncodingMode.Eci,
                 8 => EncodingMode.Kanji,
                 9 => EncodingMode.Fnc1Second,
+                13 => EncodingMode.Hanzi,
                 _ => null,
             },
             QRCodeType.MicroQR => indicator switch
@@ -275,5 +292,29 @@ internal static class QRBitstreamReader
                 return null;
             }
         }
+    }
+
+    // GB/T 18284: the 13-bit value is the GB 2312 code minus 0xA1A1 or 0xA6A1, in base 0x60
+    private static string? ReadHanziSegment(BitReader reader, int characterCount, List<QRCodeSegment> segments)
+    {
+        if (characterCount * 13 > reader.Remaining)
+            return "The data ends in a Hanzi segment.";
+
+        var gb2312 = new byte[characterCount * 2];
+        for (var i = 0; i < characterCount; i++)
+        {
+            var value = reader.Read(13);
+            var code = ((value / 0x60) << 8) | (value % 0x60);
+            code += code < 0x0A00 ? 0xA1A1 : 0xA6A1;
+            gb2312[2 * i] = (byte)(code >> 8);
+            gb2312[(2 * i) + 1] = (byte)code;
+        }
+
+        var text = DataAnalyzer.GetGb2312String(gb2312);
+        if (text is null)
+            return "A Hanzi segment has a character that is not in the GB 2312 character set.";
+
+        segments.Add(QRCodeSegment.FromDecoded(EncodingMode.Hanzi, text, bytes: null, eciAssignmentNumber: 0));
+        return null;
     }
 }

@@ -19,4 +19,10 @@ public enum QRCodeSegmentMode
 
     /// <summary>An ECI designator: the character encoding of the byte segments that follow it.</summary>
     Eci,
+
+    /// <summary>
+    /// Chinese characters of the GB 2312 character set, 13 bits each: a mode of the Chinese standard GB/T 18284, for standard
+    /// QR codes. The decoder reads it, but a symbol cannot be created with it.
+    /// </summary>
+    Hanzi,
 }

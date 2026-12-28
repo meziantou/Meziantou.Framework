@@ -1327,6 +1327,297 @@ public sealed class ImageRendererTests
         Assert.Equal("PERSPECTIVE", Assert.Single(image.ReadQRCodes()).Text);
     }
 
+    [Theory]
+    [InlineData(1, 5, 55, 25, 0)]
+    [InlineData(3, 5, 60, 25, 0)]
+    [InlineData(5, 4, 80, 20, 30)]
+    [InlineData(5, 5, 60, -30, 100)]
+    [InlineData(7, 4, 60, 30, 0)]
+    [InlineData(10, 4, 70, 20, 200)]
+    [InlineData(14, 4, 60, -25, 0)]
+    public void ReadQRCodes_CurvedSurface(int version, double moduleSize, double arc, double pitch, double roll)
+    {
+        // The rows of a label on a bottle are curves: no perspective gives the positions of its modules
+        var qrCode = QRCode.Create("CURVED", ErrorCorrectionLevel.M, new QRCodeOptions { MinimumVersion = version });
+        Assert.Equal(version, qrCode.Version);
+        using var image = PhotographCylinder(qrCode, moduleSize, arc, pitch, roll, noise: 0, out var corners);
+
+        AssertReadAt(image, "CURVED", corners, moduleSize * 2);
+    }
+
+    [Theory]
+    [InlineData(2, 6, 60, 0)]
+    [InlineData(2, 6, -55, 45)]
+    [InlineData(5, 6, 55, 30)]
+    [InlineData(7, 6, 55, 160)]
+    [InlineData(12, 5, 50, 0)]
+    public void ReadQRCodes_SteepAngle(int version, double moduleSize, double pitch, double roll)
+    {
+        // The farthest finder patterns are much smaller than the nearest ones, and a leg of their triangle can be longer than
+        // its hypotenuse
+        var qrCode = QRCode.Create("STEEP", ErrorCorrectionLevel.M, new QRCodeOptions { MinimumVersion = version });
+        using var image = PhotographCylinder(qrCode, moduleSize, arc: 0, pitch, roll, noise: 0, out var corners);
+
+        AssertReadAt(image, "STEEP", corners, moduleSize * 2);
+    }
+
+    [Theory]
+    [InlineData(QRCodeType.Standard, 4, 45)]
+    [InlineData(QRCodeType.Standard, 6, 60)]
+    [InlineData(QRCodeType.Standard, 12, 100)]
+    [InlineData(QRCodeType.MicroQR, 8, 60)]
+    public void ReadQRCodes_Noise(QRCodeType type, double moduleSize, double noise)
+    {
+        // The noise of a photograph taken in the dark breaks the runs of the finder patterns
+        var qrCode = type is QRCodeType.MicroQR ? QRCode.CreateMicroQR("NOISE") : QRCode.Create("NOISE", ErrorCorrectionLevel.M);
+        using var image = PhotographCylinder(qrCode, moduleSize, arc: 0, pitch: 0, roll: 0, noise, out var corners);
+
+        AssertReadAt(image, "NOISE", corners, moduleSize);
+    }
+
+    [Theory]
+    [InlineData(2, 5, 0.6, 30)]
+    [InlineData(4, 5, 0.6, 30)]
+    [InlineData(7, 5, 0.6, 30)]
+    [InlineData(12, 4, 0.8, 45)]
+    public void ReadQRCodes_WrinkledSurface(int version, double moduleSize, double wave, double wavelength)
+    {
+        // The wrinkles cross the symbol in two directions: its timing patterns do not give the positions of the other modules
+        var qrCode = QRCode.Create("WRINKLED", ErrorCorrectionLevel.M, new QRCodeOptions { MinimumVersion = version });
+        using var image = DrawBent(qrCode, moduleSize, bow: 0, wave, wavelength, tornCorner: -1, blur: 0);
+
+        Assert.Equal("WRINKLED", Assert.Single(image.ReadQRCodes()).Text);
+    }
+
+    [Theory]
+    [InlineData(QRCodeType.RMQR, 7, 77, 2)]
+    [InlineData(QRCodeType.RMQR, 11, 43, 1.5)]
+    [InlineData(QRCodeType.RMQR, 17, 139, 3)]
+    [InlineData(QRCodeType.MicroQR, 15, 15, 1)]
+    [InlineData(QRCodeType.MicroQR, 17, 17, -1)]
+    public void ReadQRCodes_CurvedSmallSymbols(QRCodeType type, int height, int width, double bow)
+    {
+        var qrCode = type is QRCodeType.RMQR
+            ? QRCode.CreateRMQR("CURVED", ErrorCorrectionLevel.M, new RMQRCodeOptions { Height = height, Width = width })
+            : QRCode.CreateMicroQR(height is 15 ? "curved" : "curved label");
+        Assert.Equal((height, width), (qrCode.Height, qrCode.Width));
+        using var image = DrawBent(qrCode, moduleSize: 5, bow, wave: 0, wavelength: 1, tornCorner: -1, blur: 0);
+
+        Assert.Equal(height is 17 && width is 17 ? "curved label" : height is 15 ? "curved" : "CURVED", Assert.Single(image.ReadQRCodes()).Text);
+    }
+
+    [Theory]
+    [InlineData(1, 0)]
+    [InlineData(1, 1)]
+    [InlineData(1, 2)]
+    [InlineData(6, 0)]
+    [InlineData(6, 1)]
+    [InlineData(6, 2)]
+    [InlineData(10, 0)]
+    public void ReadQRCodes_TornFinderPattern(int version, int tornCorner)
+    {
+        // The corners of the two other finder patterns give the transform of the symbol
+        var qrCode = QRCode.Create("TORN", ErrorCorrectionLevel.M, new QRCodeOptions { MinimumVersion = version });
+        using var image = DrawBent(qrCode, moduleSize: 5, bow: 0, wave: 0, wavelength: 1, tornCorner, blur: 0);
+        image.Rotate(20d, new TransformOptions { BackgroundColor = Rgba64.FromRgba32(Colors.White) });
+
+        Assert.Equal("TORN", Assert.Single(image.ReadQRCodes()).Text);
+    }
+
+    [Theory]
+    [InlineData(QRCodeType.Standard, 4)]
+    [InlineData(QRCodeType.Standard, 6)]
+    [InlineData(QRCodeType.MicroQR, 6)]
+    [InlineData(QRCodeType.RMQR, 5)]
+    public void ReadQRCodes_OutOfFocus(QRCodeType type, double moduleSize)
+    {
+        var qrCode = type switch
+        {
+            QRCodeType.Standard => QRCode.Create("out of focus", ErrorCorrectionLevel.M),
+            QRCodeType.MicroQR => QRCode.CreateMicroQR("out of focus"),
+            _ => QRCode.CreateRMQR("out of focus"),
+        };
+        using var image = DrawBent(qrCode, moduleSize, bow: 0, wave: 0, wavelength: 1, tornCorner: -1, blur: 0.57);
+
+        Assert.Equal("out of focus", Assert.Single(image.ReadQRCodes()).Text);
+    }
+
+    [Theory]
+    [InlineData(6, 45, 0)]
+    [InlineData(6, 50, 30)]
+    [InlineData(8, -55, 120)]
+    public void ReadQRCodes_MicroQRAtASteepAngle(double moduleSize, double pitch, double roll)
+    {
+        using var image = PhotographCylinder(QRCode.CreateMicroQR("steep label"), moduleSize, arc: 0, pitch, roll, noise: 0, out var corners);
+
+        AssertReadAt(image, "steep label", corners, moduleSize * 1.5);
+    }
+
+    /// <summary>Draws a symbol on a surface that bends as its waves do, blurred, with one of its finder patterns torn off.</summary>
+    /// <param name="qrCode">The symbol.</param>
+    /// <param name="moduleSize">The size of the modules, in pixels.</param>
+    /// <param name="bow">How much the middle of the rows is above their ends, in modules.</param>
+    /// <param name="wave">How far the wrinkles move the modules, in modules.</param>
+    /// <param name="wavelength">The distance between two wrinkles, in modules.</param>
+    /// <param name="tornCorner">The finder pattern to hide: 0 for the top-left one, 1 for the top-right one, 2 for the bottom-left one, or -1.</param>
+    /// <param name="blur">The standard deviation of the blur, in modules.</param>
+    private static Image<Gray8> DrawBent(QRCode qrCode, double moduleSize, double bow, double wave, double wavelength, int tornCorner, double blur)
+    {
+        const int Margin = 8;
+        const int Samples = 3;
+        var width = (int)Math.Ceiling((qrCode.Width + (2 * Margin)) * moduleSize);
+        var height = (int)Math.Ceiling((qrCode.Height + (2 * Margin)) * moduleSize);
+        var pixels = new Gray8[width * height];
+        for (var y = 0; y < height; y++)
+        {
+            for (var x = 0; x < width; x++)
+            {
+                var dark = 0;
+                for (var sample = 0; sample < Samples * Samples; sample++)
+                {
+                    if (IsDark(((x + (((sample % Samples) + 0.5) / Samples)) / moduleSize) - Margin, ((y + (((sample / Samples) + 0.5) / Samples)) / moduleSize) - Margin))
+                    {
+                        dark++;
+                    }
+                }
+
+                pixels[(y * width) + x] = new Gray8((byte)(220 - (190 * dark / (Samples * Samples))));
+            }
+        }
+
+        var image = Image.ImportPixelData<Gray8>(pixels, width, height);
+        if (blur > 0)
+        {
+            image.GaussianBlur(blur * moduleSize);
+        }
+
+        return image;
+
+        bool IsDark(double x, double y)
+        {
+            var fromMiddle = (x - (qrCode.Width / 2.0)) / (qrCode.Width / 2.0);
+            var column = x + (wave * Math.Sin((y + (x / 3)) * 2 * Math.PI / wavelength));
+            var row = y + (wave * Math.Sin((x - (y / 4)) * 2 * Math.PI / wavelength)) + (bow * (1 - (fromMiddle * fromMiddle)));
+            if (column < 0 || row < 0 || column >= qrCode.Width || row >= qrCode.Height)
+                return false;
+
+            var isTorn = tornCorner switch
+            {
+                0 => column < 7 && row < 7,
+                1 => column >= qrCode.Width - 7 && row < 7,
+                2 => column < 7 && row >= qrCode.Height - 7,
+                _ => false,
+            };
+            return !isTorn && qrCode[(int)row, (int)column];
+        }
+    }
+
+    private static void AssertReadAt(Image image, string text, PointD[] corners, double tolerance)
+    {
+        var result = Assert.Single(image.ReadQRCodes());
+        Assert.Equal(text, result.Text);
+        for (var i = 0; i < 4; i++)
+        {
+            Assert.True(result.Corners[i].DistanceTo(corners[i]) <= tolerance, $"The corner {i} is at {result.Corners[i]} instead of {corners[i]}");
+        }
+    }
+
+    /// <summary>
+    /// Draws a symbol stuck on a cylinder, as a camera in front of it sees it (a ray per sample): the symbol bends away from
+    /// the camera on both sides, and the pitch of the camera turns its rows into curves.
+    /// </summary>
+    /// <param name="qrCode">The symbol.</param>
+    /// <param name="moduleSize">The size of the modules nearest to the camera, in pixels.</param>
+    /// <param name="arc">The angle of the cylinder the symbol covers, in degrees; 0 for a flat symbol.</param>
+    /// <param name="pitch">The angle between the camera and the middle of the symbol, in degrees.</param>
+    /// <param name="roll">The rotation of the camera, in degrees.</param>
+    /// <param name="noise">The standard deviation of the noise of the levels.</param>
+    /// <param name="corners">The corners of the symbol in the image.</param>
+    private static Image<Gray8> PhotographCylinder(QRCode qrCode, double moduleSize, double arc, double pitch, double roll, double noise, out PointD[] corners)
+    {
+        const int QuietZone = 4;
+        const int Samples = 3;
+        const double Ink = 30;
+        const double Paper = 220;
+
+        // The unit is a module. The camera looks at the middle of the symbol from 2.5 times its width, the cylinder is
+        // vertical, behind the symbol.
+        var width = qrCode.Width;
+        var cameraDistance = 2.5 * width;
+        var radius = arc is 0 ? 1e6 : width / (arc * Math.PI / 180);
+        var focal = moduleSize * cameraDistance;
+        var (pitchSin, pitchCos) = Math.SinCos(pitch * Math.PI / 180);
+        var (rollSin, rollCos) = Math.SinCos(roll * Math.PI / 180);
+        var side = (int)Math.Ceiling((width + (2 * QuietZone)) * moduleSize * 1.5);
+        var middle = side / 2.0;
+
+        corners = [Project(0, 0), Project(width, 0), Project(width, width), Project(0, width)];
+        var random = new Random(42);
+        var pixels = new Gray8[side * side];
+        for (var y = 0; y < side; y++)
+        {
+            for (var x = 0; x < side; x++)
+            {
+                var sum = 0d;
+                for (var sample = 0; sample < Samples * Samples; sample++)
+                {
+                    sum += GetLevel(x + (((sample % Samples) + 0.5) / Samples), y + (((sample / Samples) + 0.5) / Samples));
+                }
+
+                var level = sum / (Samples * Samples);
+                if (noise > 0)
+                {
+#pragma warning disable CA5394 // The noise must be the same each time the test runs
+                    level += noise * Math.Sqrt(-2 * Math.Log(1 - random.NextDouble())) * Math.Cos(2 * Math.PI * random.NextDouble());
+#pragma warning restore CA5394
+                }
+
+                pixels[(y * side) + x] = new Gray8((byte)Math.Clamp(Math.Round(level, MidpointRounding.AwayFromZero), 0, 255));
+            }
+        }
+
+        return Image.ImportPixelData<Gray8>(pixels, side, side);
+
+        // The position in the image of a point of the symbol
+        PointD Project(double column, double row)
+        {
+            var angle = (column - (width / 2.0)) / radius;
+            var worldX = radius * Math.Sin(angle);
+            var worldY = row - (width / 2.0);
+            var worldZ = radius * (1 - Math.Cos(angle));
+            var cameraY = (worldY * pitchCos) - (worldZ * pitchSin);
+            var cameraZ = (worldY * pitchSin) + (worldZ * pitchCos) + cameraDistance;
+            var imageX = focal * worldX / cameraZ;
+            var imageY = focal * cameraY / cameraZ;
+            return new PointD(middle + (imageX * rollCos) - (imageY * rollSin), middle + (imageX * rollSin) + (imageY * rollCos));
+        }
+
+        double GetLevel(double x, double y)
+        {
+            // The ray from the camera through the point, in the axes of the cylinder
+            var imageX = (((x - middle) * rollCos) + ((y - middle) * rollSin)) / focal;
+            var imageY = (((y - middle) * rollCos) - ((x - middle) * rollSin)) / focal;
+            var directionY = (imageY * pitchCos) + pitchSin;
+            var directionZ = pitchCos - (imageY * pitchSin);
+            var originY = -cameraDistance * pitchSin;
+            var originZ = -cameraDistance * pitchCos;
+
+            // The nearest intersection with x² + (z - radius)² = radius²
+            var a = (imageX * imageX) + (directionZ * directionZ);
+            var b = directionZ * (originZ - radius);
+            var c = (originZ * originZ) - (2 * originZ * radius);
+            var discriminant = (b * b) - (a * c);
+            if (discriminant < 0)
+                return Paper;
+
+            // The product of the roots, more accurate than their difference for a large radius
+            var distance = c / (-b + Math.Sqrt(discriminant));
+            var column = (radius * Math.Asin(Math.Clamp(distance * imageX / radius, -1, 1))) + (width / 2.0);
+            var row = originY + (distance * directionY) + (width / 2.0);
+            return column >= 0 && row >= 0 && column < width && row < width && qrCode[(int)row, (int)column] ? Ink : Paper;
+        }
+    }
+
     [Fact]
     public void ReadQRCodes_PhotographWhoseDataLooksLikeAnEmptyVersion1Symbol()
     {

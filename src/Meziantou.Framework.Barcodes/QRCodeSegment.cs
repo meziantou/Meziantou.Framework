@@ -39,13 +39,14 @@ public sealed class QRCodeSegment
         EncodingMode.Alphanumeric => QRCodeSegmentMode.Alphanumeric,
         EncodingMode.Byte => QRCodeSegmentMode.Byte,
         EncodingMode.Kanji => QRCodeSegmentMode.Kanji,
+        EncodingMode.Hanzi => QRCodeSegmentMode.Hanzi,
         _ => QRCodeSegmentMode.Eci,
     };
 
     internal EncodingMode EncodingMode { get; }
 
     /// <summary>
-    /// Gets the characters of a numeric, alphanumeric or Kanji segment, or <see langword="null"/> for a byte segment and
+    /// Gets the characters of a numeric, alphanumeric, Kanji or Hanzi segment, or <see langword="null"/> for a byte segment and
     /// an ECI designator.
     /// </summary>
     public string? Text => _text;
@@ -286,6 +287,14 @@ public sealed class QRCodeSegment
 
             case EncodingMode.Kanji:
                 foreach (var b in DataAnalyzer.GetShiftJisBytes(_text!))
+                {
+                    parity ^= b;
+                }
+
+                break;
+
+            case EncodingMode.Hanzi:
+                foreach (var b in DataAnalyzer.GetGb2312Bytes(_text!))
                 {
                     parity ^= b;
                 }

@@ -52,6 +52,7 @@ public static class Barcode2DImageReader
         return SymbolReader.Read<Barcode2DImageResult>(
             image,
             options.TryInverted,
+            averagePixels: false,
             options.MaximumResults,
             (binary, results) => Barcode2DLocator.Locate(binary, IsIncluded, results, options.MaximumResults, cancellationToken),
             (result, factor) => result.Scale(factor),

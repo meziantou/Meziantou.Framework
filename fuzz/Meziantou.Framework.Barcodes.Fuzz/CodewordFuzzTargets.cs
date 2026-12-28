@@ -30,7 +30,7 @@ public static class CodewordFuzzTargets
     // The mode indicators of QR codes, the function codewords of Data Matrix, and the ones of PDF417 on two bytes
     private static readonly byte[][] CodewordTokens =
     [
-        .. FuzzDictionary.Binary("\x10", "\x20", "\x30", "\x40", "\x50", "\x70", "\x80", "\x90", "\x71\xA4"),
+        .. FuzzDictionary.Binary("\x10", "\x20", "\x30", "\x40", "\x50", "\x70", "\x80", "\x90", "\x71\xA4", "\xD1"),
         .. FuzzDictionary.Binary("\xE5", "\xE6", "\xE7", "\xE8", "\xE9", "\xEA", "\xEB", "\xEC", "\xED", "\xEE", "\xEF", "\xF0", "\xF1", "\xF1\x1B", "\xFE", "\x81"),
         .. Enumerable.Range(Pdf417FirstFunctionCodeword, 29).Select(GetPdf417Bytes),
     ];
@@ -85,6 +85,15 @@ public static class CodewordFuzzTargets
             QRSymbolFormat.Write(industry, gs1.AsSpan(1).ToArray(), type, version);
             yield return ($"codewords-{type}-fnc1-second", [kind, size, 0, .. industry.ToByteArray()]);
         }
+
+        // The Hanzi mode, that the encoder does not write: the subset 1, and "你好" on 13 bits per character
+        var hanzi = new BitBuffer();
+        hanzi.Append(13, 4);
+        hanzi.Append(1, 4);
+        hanzi.Append(2, 8);
+        hanzi.Append(((0xC4 - 0xA6) * 0x60) + 0xE3 - 0xA1, 13);
+        hanzi.Append(((0xBA - 0xA6) * 0x60) + 0xC3 - 0xA1, 13);
+        yield return ("codewords-qrcode-hanzi", [0, 5, 0, .. hanzi.ToByteArray()]);
 
         // "abcdef", an ECI designator, then "ghijkl" after a latch to the Byte compaction
         int[] byteGroup = [201, 387, 632, 146, 802];

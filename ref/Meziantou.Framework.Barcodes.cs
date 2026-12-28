@@ -428,6 +428,7 @@ namespace Meziantou.Framework.Barcodes
         Byte = 2,
         Kanji = 3,
         Eci = 4,
+        Hanzi = 5,
     }
 
     public sealed class QRCodeStructuredAppend

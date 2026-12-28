@@ -8,6 +8,10 @@ internal static class PatternFinder
 {
     public static readonly int[] FinderRatios = [1, 1, 3, 1, 1];
 
+    // How many times larger a side of a pattern can be than the other one: a symbol photographed at 60° looks twice as wide
+    // as it is high, or as high as it is wide when it is turned
+    private const double MaximumStretch = 2.6;
+
     public static List<PatternCenter> Find(BinaryImage image, int[] ratios, CancellationToken cancellationToken)
     {
         var modules = ratios.Sum();
@@ -100,7 +104,7 @@ internal static class PatternFinder
 
         // From the center: the center run, then two runs on each side
         Span<int> counts = stackalloc int[5];
-        var limit = expectedTotal * 2;
+        var limit = (int)(expectedTotal * MaximumStretch);
         var offset = 0;
         while (IsDark(offset) && offset > -limit)
         {
@@ -144,7 +148,7 @@ internal static class PatternFinder
             return null;
 
         var total = counts[0] + counts[1] + counts[2] + counts[3] + counts[4];
-        if (Math.Abs(total - expectedTotal) > expectedTotal * 0.6)
+        if (total > expectedTotal * MaximumStretch || expectedTotal > total * MaximumStretch)
             return null;
 
         var centerOffset = start + counts[0] + counts[1] + (counts[2] / 2.0);

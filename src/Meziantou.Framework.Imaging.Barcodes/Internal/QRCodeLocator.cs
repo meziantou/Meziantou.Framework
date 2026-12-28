@@ -54,6 +54,9 @@ internal static class QRCodeLocator
         return symbols;
     }
 
+    // Whether few rows find a pattern: it can be a finder pattern that the noise damages, or a texture
+    private static bool IsWeak(PatternCenter finder) => finder.Count < finder.ModuleSize * MinimumRowsPerModule;
+
     private static bool IsInResult(List<QRCodeImageResult> results, PointD point)
     {
         foreach (var result in results)
@@ -101,7 +104,15 @@ internal static class QRCodeLocator
                 return;
 
             var (topLeft, topRight, bottomLeft) = Orient(finders[a], finders[b], finders[c]);
-            if (TryDecodeStandard(image, topLeft, topRight, bottomLeft, GetRawCorners, ref sampledModules, out var hasTimingPatterns) is { } result)
+            var result = TryDecodeStandard(image, topLeft, topRight, bottomLeft, GetRawCorners, ref sampledModules, out var hasTimingPatterns);
+            if (result is null && !hasTimingPatterns && OrientInPerspective(topLeft, topRight, bottomLeft) is { } other)
+            {
+                attempts++;
+                result = TryDecodeStandard(image, other.TopLeft, other.TopRight, other.BottomLeft, GetRawCorners, ref sampledModules, out var hasOtherTimingPatterns);
+                hasTimingPatterns |= hasOtherTimingPatterns;
+            }
+
+            if (result is not null)
             {
                 if (Add(results, result))
                 {
@@ -113,6 +124,120 @@ internal static class QRCodeLocator
                 unread.Add(topLeft.Point);
             }
         }
+
+        LocateStandardWithTwoFinders(image, finders, used, results, maximumResults, GetRawCorners, ref sampledModules, cancellationToken);
+    }
+
+    /// <summary>
+    /// Finds the symbols whose third finder pattern is torn or hidden: the corners of the two other ones give the transform of
+    /// the symbol, for each corner that can miss.
+    /// </summary>
+    private static void LocateStandardWithTwoFinders(BinaryImage image, List<PatternCenter> finders, bool[] used, List<QRCodeImageResult> results, int maximumResults, Func<PatternCenter, PointD[]?> getRawCorners, ref long sampledModules, CancellationToken cancellationToken)
+    {
+        // The patterns of a photograph, or of an image tiled with them, are not all paired
+        const int MaximumCandidates = 12;
+        List<int> candidates = [];
+        for (var i = 0; i < finders.Count && candidates.Count < MaximumCandidates; i++)
+        {
+            // As for a symbol that has only one finder pattern: the textures give patterns that few rows find
+            if (!used[i] && finders[i].Count >= finders[i].ModuleSize * MinimumRowsPerModuleOfAPair && !IsInResult(results, finders[i].Point) && getRawCorners(finders[i]) is not null)
+            {
+                candidates.Add(i);
+            }
+        }
+
+        foreach (var a in candidates)
+        {
+            foreach (var b in candidates)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (results.Count >= maximumResults || sampledModules > MaximumSampledModules)
+                    return;
+
+                if (a == b || used[a] || used[b] || !CanBeInSameSymbol(finders[a], finders[b]))
+                    continue;
+
+                if (TryDecodeWithTwoFinders(image, finders[a], finders[b], getRawCorners, ref sampledModules) is { } result && Add(results, result))
+                {
+                    used[a] = used[b] = true;
+                }
+            }
+        }
+    }
+
+    // The pair is tried in both orders: the first finder pattern is the top-left one, or the top-right one of a symbol without
+    // a top-left one
+    private static QRCodeImageResult? TryDecodeWithTwoFinders(BinaryImage image, PatternCenter first, PatternCenter second, Func<PatternCenter, PointD[]?> getRawCorners, ref long sampledModules)
+    {
+        const double MinimumTimingPatternScore = 0.85;
+        var firstCorners = getRawCorners(first)!;
+        var secondCorners = getRawCorners(second)!;
+        var direction = Normalize(new PointD(second.X - first.X, second.Y - first.Y));
+        var normal = new PointD(-direction.Y, direction.X);
+        var moduleSize = Math.Sqrt(GetSide(firstCorners) * GetSide(secondCorners)) / 7;
+        var distance = first.Point.DistanceTo(second.Point) / moduleSize;
+
+        // Without the third finder pattern, a symbol is read up to about 45 degrees
+        if (Math.Max(GetSide(firstCorners), GetSide(secondCorners)) > Math.Min(GetSide(firstCorners), GetSide(secondCorners)) * 1.6 || distance < 12)
+            return null;
+
+        for (var missing = 0; missing < 3; missing++)
+        {
+            // The directions of the rows and of the columns
+            var (u, v) = missing switch
+            {
+                // From the top-right finder pattern to the bottom-left one: (-u + v) / √2
+                0 => (new PointD(-(direction.X + normal.X), -(direction.Y + normal.Y)), new PointD(direction.X - normal.X, direction.Y - normal.Y)),
+
+                // From the top-left one to the bottom-left one
+                1 => (new PointD(-normal.X, -normal.Y), direction),
+
+                // From the top-left one to the top-right one
+                _ => (direction, normal),
+            };
+            if (PatternCorners.MatchToAxes(firstCorners, first.Point, u, v) is not { } firstMatched || PatternCorners.MatchToAxes(secondCorners, second.Point, u, v) is not { } secondMatched)
+                continue;
+
+            // Most of the pairs are not in the same symbol: the sides of their patterns are not along the line between them, or its diagonal
+            if (!IsAlongPattern(firstMatched, direction, missing) || !IsAlongPattern(secondMatched, direction, missing))
+                continue;
+
+            PointD[]?[] finderCorners = missing switch
+            {
+                0 => [null, firstMatched, secondMatched],
+                1 => [firstMatched, null, secondMatched],
+                _ => [firstMatched, secondMatched, null],
+            };
+            var modules = (missing is 0 ? distance / Math.Sqrt(2) : distance) + 7;
+            var version = (int)Math.Round((modules - 17) / 4, MidpointRounding.AwayFromZero);
+            foreach (var delta in (ReadOnlySpan<int>)[0, -1, 1])
+            {
+                var candidate = version + delta;
+                var size = 17 + (4 * candidate);
+                if (candidate is < 1 or > 40 || FitToFinderCorners(finderCorners, size) is not { } transform || GetTimingPatternScore(image, transform, size) < MinimumTimingPatternScore)
+                    continue;
+
+                transform = RefineWithAlignmentPatterns(image, transform, finderCorners, size, candidate);
+                if (TryDecode(image, transform, size, candidate, ref sampledModules) is { } result)
+                    return result;
+            }
+        }
+
+        return null;
+
+        static bool IsAlongPattern(PointD[] corners, PointD direction, int missing)
+        {
+            const double MinimumCosine = 0.93;
+            var (from, to) = missing switch
+            {
+                0 => (corners[1], corners[3]),
+                1 => (corners[0], corners[3]),
+                _ => (corners[0], corners[1]),
+            };
+            return ((to.X - from.X) * direction.X) + ((to.Y - from.Y) * direction.Y) >= MinimumCosine * from.DistanceTo(to);
+        }
+
+        static double GetSide(PointD[] corners) => (corners[0].DistanceTo(corners[1]) + corners[1].DistanceTo(corners[2]) + corners[2].DistanceTo(corners[3]) + corners[3].DistanceTo(corners[0])) / 4;
     }
 
     /// <summary>
@@ -136,6 +261,7 @@ internal static class QRCodeLocator
         var triples = new List<(double Score, int A, int B, int C)>();
         var maximumScore = double.PositiveInfinity;
         var stamps = new int[candidates.Length];
+        var isWeak = Array.ConvertAll(candidates, index => IsWeak(finders[index]));
         for (var a = 0; a < candidates.Length; a++)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -146,9 +272,14 @@ internal static class QRCodeLocator
 
             foreach (var b in neighbors[a])
             {
+                // One finder pattern of a symbol can be damaged: the triples of textures, the cube of their patterns, are left out
+                var weakCount = (isWeak[a] ? 1 : 0) + (isWeak[b] ? 1 : 0);
+                if (weakCount is 2)
+                    continue;
+
                 foreach (var c in neighbors[b])
                 {
-                    if (stamps[c] != a + 1 || !CanBeRightIsosceles(finders[candidates[a]], finders[candidates[b]], finders[candidates[c]]))
+                    if (stamps[c] != a + 1 || (weakCount is 1 && isWeak[c]) || !CanBeRightIsosceles(finders[candidates[a]], finders[candidates[b]], finders[candidates[c]]))
                         continue;
 
                     if (GetTriangleScore(finders[candidates[a]], finders[candidates[b]], finders[candidates[c]]) is not { } score || score > maximumScore)
@@ -186,6 +317,13 @@ internal static class QRCodeLocator
         }
     }
 
+    // The rows that cross the center of a finder pattern, 3 modules high, find it: the perspective, the rotation and the noise
+    // leave fewer of them. The textures of a photograph give many patterns that a single row finds.
+    private const double MinimumRowsPerModule = 0.5;
+
+    // The same, for the pairs of finder patterns, and for the symbols that have only one
+    private const double MinimumRowsPerModuleOfAPair = 0.75;
+
     // More than a thousand symbols in an image
     private const int MaximumFinders = 4096;
 
@@ -200,11 +338,14 @@ internal static class QRCodeLocator
     // finder sub-pattern of the 32 sizes. The textures, and the other symbols of an image, rarely have more than a few.
     private const int MaximumFailedRMQRSearches = 128;
 
+    // The same, for the searches without perspective, which are faster and find most of the rMQR codes
+    private const int MaximumFailedFlatRMQRSearches = 512;
+
     // The triples looked at: all those of 350 patterns that can all be in the same symbol
     private const long MaximumTripleTests = 1 << 23;
 
     // The patterns after each one that can be in the same symbol, in order: the finder patterns of a symbol have the same module
-    // size and are 10 to 200 modules apart along the legs of the triangle, about √2 times more along its hypotenuse: only these
+    // size and are 7 to 240 modules apart along the legs of the triangle, about √2 times more along its hypotenuse: only these
     // pairs, with some slack, can be in a triple
     private static int[][] FindNeighbors(List<PatternCenter> finders, int[] candidates, CancellationToken cancellationToken)
     {
@@ -254,15 +395,21 @@ internal static class QRCodeLocator
 
     private static bool CanBeInSameSymbol(PatternCenter a, PatternCenter b)
     {
-        if (Math.Max(a.ModuleSize, b.ModuleSize) > Math.Min(a.ModuleSize, b.ModuleSize) * 1.5)
+        if (Math.Max(a.ModuleSize, b.ModuleSize) > Math.Min(a.ModuleSize, b.ModuleSize) * MaximumModuleSizeRatio)
             return false;
 
         var modules = a.Point.DistanceTo(b.Point) / ((a.ModuleSize + b.ModuleSize) / 2);
-        return modules is >= 8 and <= 400;
+        return modules is >= 6 and <= 400;
     }
 
-    // A quick test, without a square root, that leaves out most of the triples GetTriangleScore refuses: legs within 30%, and an
-    // hypotenuse within 15%, with a margin for the rounding
+    // How far the triangle of a symbol photographed at an angle can be from a right isosceles triangle: the farthest finder
+    // patterns look smaller and closer to each other
+    private const double MaximumModuleSizeRatio = 2.5;
+    private const double MaximumLegDifference = 0.6;
+    private const double MaximumHypotenuseDifference = 0.3;
+
+    // A quick test, without a square root, that leaves out most of the triples GetTriangleScore refuses: legs within 60%, and an
+    // hypotenuse within 30%, with a margin for the rounding
     private static bool CanBeRightIsosceles(PatternCenter a, PatternCenter b, PatternCenter c)
     {
         var ab = GetSquaredDistance(a, b);
@@ -271,7 +418,7 @@ internal static class QRCodeLocator
         var hypotenuse = Math.Max(ab, Math.Max(bc, ac));
         var shortLeg = Math.Min(ab, Math.Min(bc, ac));
         var longLeg = ab + bc + ac - hypotenuse - shortLeg;
-        return shortLeg >= longLeg * 0.489 && shortLeg + longLeg >= hypotenuse * 0.722 && shortLeg + longLeg <= hypotenuse * 1.323;
+        return shortLeg >= longLeg * 0.159 && shortLeg + longLeg >= hypotenuse * 0.489 && shortLeg + longLeg <= hypotenuse * 1.691;
 
         static double GetSquaredDistance(PatternCenter x, PatternCenter y) => ((x.X - y.X) * (x.X - y.X)) + ((x.Y - y.Y) * (x.Y - y.Y));
     }
@@ -279,7 +426,7 @@ internal static class QRCodeLocator
     // The lower the better: how far the triangle is from a right isosceles triangle, or null when it is too far
     private static double? GetTriangleScore(PatternCenter a, PatternCenter b, PatternCenter c)
     {
-        if (Math.Max(a.ModuleSize, Math.Max(b.ModuleSize, c.ModuleSize)) > Math.Min(a.ModuleSize, Math.Min(b.ModuleSize, c.ModuleSize)) * 1.5)
+        if (Math.Max(a.ModuleSize, Math.Max(b.ModuleSize, c.ModuleSize)) > Math.Min(a.ModuleSize, Math.Min(b.ModuleSize, c.ModuleSize)) * MaximumModuleSizeRatio)
             return null;
 
         var (topLeft, topRight, bottomLeft) = Orient(a, b, c);
@@ -287,12 +434,12 @@ internal static class QRCodeLocator
         var leg2 = topLeft.Point.DistanceTo(bottomLeft.Point);
         var hypotenuse = topRight.Point.DistanceTo(bottomLeft.Point);
         var moduleSize = GetTurnedModuleSize(topLeft, topRight, bottomLeft);
-        if (leg1 / moduleSize < 10 || leg2 / moduleSize < 10 || leg1 / moduleSize > 200 || leg2 / moduleSize > 200)
+        if (leg1 / moduleSize < 7 || leg2 / moduleSize < 7 || leg1 / moduleSize > 240 || leg2 / moduleSize > 240)
             return null;
 
         var legRatio = Math.Abs(leg1 - leg2) / Math.Max(leg1, leg2);
         var hypotenuseRatio = Math.Abs(hypotenuse - Math.Sqrt((leg1 * leg1) + (leg2 * leg2))) / hypotenuse;
-        if (legRatio > 0.3 || hypotenuseRatio > 0.15)
+        if (legRatio > MaximumLegDifference || hypotenuseRatio > MaximumHypotenuseDifference)
             return null;
 
         return legRatio + hypotenuseRatio;
@@ -328,6 +475,21 @@ internal static class QRCodeLocator
         return cross > 0 ? (corner, first, second) : (corner, second, first);
     }
 
+    // The perspective can make a leg of the triangle longer than its hypotenuse: when the longest leg is nearly as long, the
+    // top-left finder pattern can also be the one opposite it. A flat symbol has legs of 0.71 times the hypotenuse.
+    private static (PatternCenter TopLeft, PatternCenter TopRight, PatternCenter BottomLeft)? OrientInPerspective(PatternCenter topLeft, PatternCenter topRight, PatternCenter bottomLeft)
+    {
+        const double MinimumLegRatio = 0.85;
+        var hypotenuse = topRight.Point.DistanceTo(bottomLeft.Point);
+        var top = topLeft.Point.DistanceTo(topRight.Point);
+        var left = topLeft.Point.DistanceTo(bottomLeft.Point);
+        if (Math.Max(top, left) < hypotenuse * MinimumLegRatio)
+            return null;
+
+        // The same order around the triangle
+        return top > left ? (bottomLeft, topLeft, topRight) : (topRight, bottomLeft, topLeft);
+    }
+
     private static QRCodeImageResult? TryDecodeStandard(BinaryImage image, PatternCenter topLeft, PatternCenter topRight, PatternCenter bottomLeft, Func<PatternCenter, PointD[]?> getRawCorners, ref long sampledModules, out bool hasTimingPatterns)
     {
         // The modules between the finder patterns of different symbols can look like damaged timing patterns, not like intact ones
@@ -339,12 +501,35 @@ internal static class QRCodeLocator
         var estimate = ((topLeft.Point.DistanceTo(topRight.Point) + topLeft.Point.DistanceTo(bottomLeft.Point)) / 2 / moduleSize) + 7;
         var version = (int)Math.Round((estimate - 17) / 4, MidpointRounding.AwayFromZero);
         PointD[]?[]? finderCorners = null;
+        Span<int> candidates = stackalloc int[8];
+        var candidateCount = 0;
+        var isVersionFromCorners = false;
         foreach (var delta in (ReadOnlySpan<int>)[0, -1, 1, -2, 2])
         {
-            var candidate = version + delta;
-            if (candidate is < 1 or > 40)
-                continue;
+            AddCandidate(candidates, ref candidateCount, version + delta);
+        }
 
+        for (var i = 0; i <= candidateCount; i++)
+        {
+            if (i == candidateCount)
+            {
+                // The mean size of the modules is not the one of a symbol photographed at an angle: the sides of the finder
+                // patterns give the other versions to try, once
+                finderCorners ??= GetFinderCorners(topLeft, topRight, bottomLeft, getRawCorners);
+                if (isVersionFromCorners || GetVersionFromCorners(finderCorners, topLeft, topRight, bottomLeft) is not { } versionFromCorners)
+                    break;
+
+                isVersionFromCorners = true;
+                foreach (var delta in (ReadOnlySpan<int>)[0, -1, 1])
+                {
+                    AddCandidate(candidates, ref candidateCount, versionFromCorners + delta);
+                }
+
+                if (i == candidateCount)
+                    break;
+            }
+
+            var candidate = candidates[i];
             var size = 17 + (4 * candidate);
             if (Homography.Create([new(3.5, 3.5), new(size - 3.5, 3.5), new(3.5, size - 3.5)], [topLeft.Point, topRight.Point, bottomLeft.Point]) is not { } affine)
                 continue;
@@ -377,10 +562,191 @@ internal static class QRCodeLocator
             }
         }
 
+        foreach (var candidate in candidates[..candidateCount])
+        {
+            if (TryDecodeCurved(image, topLeft, topRight, bottomLeft, finderCorners, candidate, ref sampledModules, ref hasTimingPatterns) is { } result)
+                return result;
+        }
+
+        return null;
+
+        static void AddCandidate(Span<int> candidates, ref int count, int version)
+        {
+            if (version is >= 1 and <= 40 && !candidates[..count].Contains(version))
+            {
+                candidates[count++] = version;
+            }
+        }
+    }
+
+    // The sides of the finder patterns along a leg of the triangle give the size of the modules at its two ends. In
+    // perspective, their geometric mean is the size that gives the number of modules between them.
+    private static int? GetVersionFromCorners(PointD[]?[] finderCorners, PatternCenter topLeft, PatternCenter topRight, PatternCenter bottomLeft)
+    {
+        if (finderCorners is not [{ } topLeftCorners, { } topRightCorners, { } bottomLeftCorners])
+            return null;
+
+        var columns = topLeft.Point.DistanceTo(topRight.Point) / Math.Sqrt(GetWidth(topLeftCorners) * GetWidth(topRightCorners));
+        var rows = topLeft.Point.DistanceTo(bottomLeft.Point) / Math.Sqrt(GetHeight(topLeftCorners) * GetHeight(bottomLeftCorners));
+        return (int)Math.Round((((columns + rows) / 2 * 7) + 7 - 17) / 4, MidpointRounding.AwayFromZero);
+
+        static double GetWidth(PointD[] corners) => (corners[0].DistanceTo(corners[1]) + corners[3].DistanceTo(corners[2])) / 2;
+        static double GetHeight(PointD[] corners) => (corners[0].DistanceTo(corners[3]) + corners[1].DistanceTo(corners[2])) / 2;
+    }
+
+    // A symbol that is not flat: its timing patterns are curves between the finder patterns
+    private static QRCodeImageResult? TryDecodeCurved(BinaryImage image, PatternCenter topLeft, PatternCenter topRight, PatternCenter bottomLeft, PointD[]?[]? finderCorners, int version, ref long sampledModules, ref bool hasTimingPatterns)
+    {
+        if (finderCorners is not [{ } topLeftCorners, { } topRightCorners, { } bottomLeftCorners])
+            return null;
+
+        var size = 17 + (4 * version);
+        if (CurvedGrid.FollowTimingPattern(image, topLeftCorners, topRightCorners, size) is not { } timingRow ||
+            CurvedGrid.FollowTimingPattern(image, Transpose(topLeftCorners), Transpose(bottomLeftCorners), size) is not { } timingColumn)
+        {
+            return null;
+        }
+
+        hasTimingPatterns = true;
+        var alignmentPositions = version is 1 ? [] : GetAlignmentPatternPositions(version);
+
+        // The perspective of a symbol near the camera first, then none: the corners of the finder patterns of a curved symbol
+        // can give a wrong one
+        ReadOnlySpan<Homography?> planes =
+        [
+            FitToFinderCorners(finderCorners, size),
+            Homography.Create([new(3.5, 3.5), new(size - 3.5, 3.5), new(3.5, size - 3.5)], [topLeft.Point, topRight.Point, bottomLeft.Point]),
+        ];
+        foreach (var plane in planes)
+        {
+            if (plane is null)
+                continue;
+
+            var grid = CurvedGrid.Create(plane.Value, timingRow, timingColumn, alignmentPositions, (center, right, down, searchModules) => FindSquarePattern(image, center, right, down, searchModules));
+            if (TryDecode(image, grid.Transform, size, version, ref sampledModules) is { } result)
+                return result;
+
+            if (TryDecodeWrinkled(image, grid, finderCorners, timingRow, timingColumn, size, version, ref sampledModules) is { } wrinkledResult)
+                return wrinkledResult;
+        }
+
+        return null;
+
+        static PointD[] Transpose(PointD[] corners) => [corners[0], corners[3], corners[2], corners[1]];
+    }
+
+    // A symbol that bends in several directions: each module is found from the ones around it, from the finder patterns and the
+    // timing patterns
+    private static QRCodeImageResult? TryDecodeWrinkled(BinaryImage image, CurvedGrid grid, PointD[]?[] finderCorners, PointD[] timingRow, PointD[] timingColumn, int size, int version, ref long sampledModules)
+    {
+        // The modules around each one are looked at
+        const int Cost = 16;
+        sampledModules += Cost * size * size;
+        var initial = new PointD[size, size];
+        var isKnown = new bool[size, size];
+        for (var row = 0; row < size; row++)
+        {
+            for (var column = 0; column < size; column++)
+            {
+                initial[row, column] = grid.Transform(column + 0.5, row + 0.5);
+            }
+        }
+
+        ReadOnlySpan<(int Column, int Row)> origins = [(0, 0), (size - 7, 0), (0, size - 7)];
+        for (var i = 0; i < origins.Length; i++)
+        {
+            if (Homography.Create([new(0, 0), new(7, 0), new(7, 7), new(0, 7)], finderCorners[i]) is not { } finder)
+                return null;
+
+            for (var row = 0; row < 7; row++)
+            {
+                for (var column = 0; column < 7; column++)
+                {
+                    initial[origins[i].Row + row, origins[i].Column + column] = finder.Transform(column + 0.5, row + 0.5);
+                    isKnown[origins[i].Row + row, origins[i].Column + column] = true;
+                }
+            }
+        }
+
+        for (var i = 7; i < size - 7; i++)
+        {
+            initial[6, i] = timingRow[i];
+            initial[i, 6] = timingColumn[i];
+            isKnown[6, i] = isKnown[i, 6] = true;
+        }
+
+        return TryDecode(image, ModuleMesh.CreateTransform(image, initial, isKnown), size, version, ref sampledModules);
+    }
+
+    // A Micro QR or rMQR code that is not flat: each module is found from the ones around it, from the finder pattern and the
+    // timing patterns of the edges. Without the one of the left edge, its modules follow the direction of the finder pattern.
+    private static QRCodeImageResult? TryDecodeCurved(BinaryImage image, PointD[] finderCorners, PointD[] top, PointD[]? left, PointD v, int height, int width, QRCodeType type)
+    {
+        if (Homography.Create([new(0, 0), new(7, 0), new(7, 7), new(0, 7)], finderCorners) is not { } finder)
+            return null;
+
+        var initial = new PointD[height, width];
+        var isKnown = new bool[height, width];
+        for (var row = 0; row < height; row++)
+        {
+            var offset = left is null ? new PointD(row * v.X, row * v.Y) : new PointD(left[row].X - left[0].X, left[row].Y - left[0].Y);
+            for (var column = 0; column < width; column++)
+            {
+                isKnown[row, column] = row is 0 || (column is 0 && left is not null) || (row < 7 && column < 7);
+                initial[row, column] = row < 7 && column < 7 ? finder.Transform(column + 0.5, row + 0.5) : new PointD(top[column].X + offset.X, top[column].Y + offset.Y);
+            }
+        }
+
+        var transform = ModuleMesh.CreateTransform(image, initial, isKnown);
+        var modules = Sample(image, transform, height, width);
+        if (QRCodeDecoder.TryDecode(modules, out var result) && HasData(result) && result.Type == type)
+            return new QRCodeImageResult(result, GetCorners(transform, height, width));
+
         return null;
     }
 
+    // The centers of the modules of an edge, from the corners of the finder pattern and the dark modules of the timing pattern
+    private static PointD[] GetEdgeModules(PointD[] finderCorners, List<PointD> source, List<PointD> destination, int length)
+    {
+        var corner = finderCorners[0];
+        var next = finderCorners[1];
+        var last = finderCorners[3];
+        List<(double Position, PointD Point)> points = [];
+        for (var i = 0; i < 7; i += 6)
+        {
+            var along = (i + 0.5) / 7;
+            points.Add((i, new PointD(corner.X + (along * (next.X - corner.X)) + ((last.X - corner.X) / 14), corner.Y + (along * (next.Y - corner.Y)) + ((last.Y - corner.Y) / 14))));
+        }
+
+        for (var i = 4; i < source.Count; i++)
+        {
+            points.Add((source[i].X - 0.5, destination[i]));
+        }
+
+        // After the last module found, the line goes on in the same direction
+        var result = new PointD[length];
+        var segment = 0;
+        for (var i = 0; i < length; i++)
+        {
+            while (segment < points.Count - 2 && i > points[segment + 1].Position)
+            {
+                segment++;
+            }
+
+            var (from, to) = (points[segment], points[segment + 1]);
+            var position = (i - from.Position) / (to.Position - from.Position);
+            result[i] = new PointD(from.Point.X + (position * (to.Point.X - from.Point.X)), from.Point.Y + (position * (to.Point.Y - from.Point.Y)));
+        }
+
+        return result;
+    }
+
     private static QRCodeImageResult? TryDecode(BinaryImage image, Homography transform, int size, int version, ref long sampledModules)
+    {
+        return TryDecode(image, transform.Transform, size, version, ref sampledModules);
+    }
+
+    private static QRCodeImageResult? TryDecode(BinaryImage image, Func<double, double, PointD> transform, int size, int version, ref long sampledModules)
     {
         sampledModules += size * size;
         var modules = Sample(image, transform, size, size);
@@ -453,6 +819,9 @@ internal static class QRCodeLocator
 
         var (source, destination) = GetFinderCornerPairs(finderCorners, size);
         var positions = GetAlignmentPatternPositions(version);
+
+        // The only alignment pattern is far from the finder patterns, whose corners put it less accurately
+        var searchModules = positions.Count is 2 ? 4 : 2;
         var found = 0;
         foreach (var row in positions)
         {
@@ -462,7 +831,7 @@ internal static class QRCodeLocator
                 if ((row == 6 && column == 6) || (row == 6 && column == size - 7) || (row == size - 7 && column == 6))
                     continue;
 
-                if (FindSquarePattern(image, transform, column + 0.5, row + 0.5, searchModules: 2) is { } alignment)
+                if (FindSquarePattern(image, transform, column + 0.5, row + 0.5, searchModules) is { } alignment)
                 {
                     source.Add(new PointD(column + 0.5, row + 0.5));
                     destination.Add(alignment);
@@ -517,13 +886,15 @@ internal static class QRCodeLocator
     private static void LocateSingleFinder(BinaryImage image, List<PatternCenter> finders, bool[] used, List<QRCodeImageResult> results, List<PointD> unread, int maximumResults, bool rmqr, CancellationToken cancellationToken)
     {
         var remainingSearches = MaximumFailedRMQRSearches;
+        var remainingFlatSearches = MaximumFailedFlatRMQRSearches;
         for (var i = 0; i < finders.Count; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (results.Count >= maximumResults)
                 return;
 
-            if (used[i])
+            // The only finder pattern of the symbol
+            if (used[i] || IsWeak(finders[i]))
                 continue;
 
             // Symbols do not overlap: a finder-like pattern in the modules of a symbol already read (its data can draw one) is
@@ -532,7 +903,7 @@ internal static class QRCodeLocator
             if (IsInResult(results, finder.Point))
                 continue;
 
-            if (TryDecodeSingleFinder(image, finder, rmqr, ref remainingSearches, out var hasTimingPattern) is { } symbol)
+            if (TryDecodeSingleFinder(image, finder, rmqr, ref remainingSearches, ref remainingFlatSearches, out var hasTimingPattern) is { } symbol)
             {
                 used[i] |= Add(results, symbol);
             }
@@ -543,7 +914,7 @@ internal static class QRCodeLocator
         }
     }
 
-    private static QRCodeImageResult? TryDecodeSingleFinder(BinaryImage image, PatternCenter finder, bool rmqr, ref int remainingSearches, out bool hasTimingPattern)
+    private static QRCodeImageResult? TryDecodeSingleFinder(BinaryImage image, PatternCenter finder, bool rmqr, ref int remainingSearches, ref int remainingFlatSearches, out bool hasTimingPattern)
     {
         hasTimingPattern = false;
 
@@ -555,7 +926,7 @@ internal static class QRCodeLocator
             for (var quarter = 0; quarter < 4; quarter++)
             {
                 var u = new PointD(Math.Cos(angle + (quarter * Math.PI / 2)), Math.Sin(angle + (quarter * Math.PI / 2)));
-                if ((rmqr ? TryDecodeRMQR(image, finder.Point, u, size, ref hasTimingPattern) : TryDecodeMicroQR(image, finder.Point, u, size, ref hasTimingPattern)) is { } result)
+                if ((rmqr ? TryDecodeRMQR(image, finder.Point, u, size, ref remainingFlatSearches, ref hasTimingPattern) : TryDecodeMicroQR(image, finder.Point, u, size, ref hasTimingPattern)) is { } result)
                     return result;
             }
         }
@@ -633,29 +1004,36 @@ internal static class QRCodeLocator
                 transposedCorners[k] = corners[(first + 4 - k) % 4];
             }
 
-            var (u, v) = GetModuleVectors(finderCorners);
-            var estimate = CreateTransform(finder.Point, u, v, moduleSize: 1);
-            var (source, destination) = FollowTimingPattern(image, finderCorners, estimate.Transform(6.5, 0.5), u, v, MaximumSize);
+            var v = GetModuleVectors(finderCorners).V;
+            var (source, destination) = FollowTimingPattern(image, finderCorners, MaximumSize);
             if (source.Count - 4 < MinimumFollowedModules)
                 continue;
 
-            var (columnSource, columnDestination) = FollowTimingPattern(image, transposedCorners, estimate.Transform(0.5, 6.5), v, u, MaximumSize);
+            var (columnSource, columnDestination) = FollowTimingPattern(image, transposedCorners, MaximumSize);
             if (columnSource.Count - 4 < MinimumFollowedModules)
                 continue;
 
             // The corners of the finder pattern are in both lists
-            source.AddRange(columnSource.Skip(4).Select(point => new PointD(point.Y, point.X)));
-            destination.AddRange(columnDestination.Skip(4));
-            if (Homography.Fit([.. source], [.. destination]) is not { } transform)
-                continue;
+            PointD[] allSource = [.. source, .. columnSource.Skip(4).Select(point => new PointD(point.Y, point.X))];
+            PointD[] allDestination = [.. destination, .. columnDestination.Skip(4)];
+            if (Homography.Fit(allSource, allDestination) is { } transform)
+            {
+                var timing = CountTimingMatches(image, transform, 8, 11, row: true) + CountTimingMatches(image, transform, 8, 11, row: false);
+                hasTimingPattern |= timing is 6;
+                if (timing >= 5 && TryDecodeMicroQR(image, transform) is { } result)
+                    return result;
+            }
 
-            var timing = CountTimingMatches(image, transform, 8, 11, row: true) + CountTimingMatches(image, transform, 8, 11, row: false);
-            if (timing < 5)
-                continue;
-
-            hasTimingPattern |= timing is 6;
-            if (TryDecodeMicroQR(image, transform) is { } result)
-                return result;
+            // The timing patterns end at the edges of the symbol. The largest size first, as for a flat symbol.
+            var last = (int)Math.Max(source[^1].X, columnSource[^1].X);
+            for (var size = MaximumSize; size >= 11; size -= 2)
+            {
+                if (last < size && last >= size - 3 &&
+                    TryDecodeCurved(image, finderCorners, GetEdgeModules(finderCorners, source, destination, size), GetEdgeModules(transposedCorners, columnSource, columnDestination, size), v, size, size, QRCodeType.MicroQR) is { } curved)
+                {
+                    return curved;
+                }
+            }
         }
 
         return null;
@@ -676,7 +1054,7 @@ internal static class QRCodeLocator
         return (new PointD((b.X - a.X + c.X - d.X) / 14, (b.Y - a.Y + c.Y - d.Y) / 14), new PointD((d.X - a.X + c.X - b.X) / 14, (d.Y - a.Y + c.Y - b.Y) / 14));
     }
 
-    private static QRCodeImageResult? TryDecodeRMQR(BinaryImage image, PointD finder, PointD u, double moduleSize, ref bool hasTimingPattern)
+    private static QRCodeImageResult? TryDecodeRMQR(BinaryImage image, PointD finder, PointD u, double moduleSize, ref int remainingSearches, ref bool hasTimingPattern)
     {
         foreach (var mirror in (ReadOnlySpan<int>)[1, -1])
         {
@@ -690,6 +1068,8 @@ internal static class QRCodeLocator
                 continue;
 
             hasTimingPattern |= timing is 8;
+            if (remainingSearches is 0)
+                continue;
 
             foreach (var (height, width) in RMQRSizes)
             {
@@ -719,6 +1099,8 @@ internal static class QRCodeLocator
                 if (QRCodeDecoder.TryDecode(modules, out var result) && HasData(result) && result.Type is QRCodeType.RMQR)
                     return new QRCodeImageResult(result, GetCorners(transform, height, width));
             }
+
+            remainingSearches--;
         }
 
         return null;
@@ -753,7 +1135,7 @@ internal static class QRCodeLocator
 
                 // The timing pattern is up to 139 modules long: its modules, followed one by one, correct the directions, and
                 // the size of the modules, which are smaller the farther they are
-                var (source, destination) = FollowTimingPattern(image, finderCorners, estimate.Transform(6.5, 0.5), u, v, MaximumWidth);
+                var (source, destination) = FollowTimingPattern(image, finderCorners, MaximumWidth);
                 var isFollowed = source.Count - 4 >= MinimumFollowedModules;
                 if (timing < 6 && !isFollowed)
                     continue;
@@ -781,6 +1163,20 @@ internal static class QRCodeLocator
                         return new QRCodeImageResult(result, GetCorners(transform, height, width));
                 }
 
+                // The last dark modules of the timing pattern are in the corner pattern of the top-right corner
+                if (isFollowed)
+                {
+                    var lastColumn = (int)source[^1].X;
+                    foreach (var (height, width) in RMQRSizes)
+                    {
+                        if (lastColumn < width && lastColumn >= width - 7 &&
+                            TryDecodeCurved(image, finderCorners, GetEdgeModules(finderCorners, source, destination, width), left: null, v, height, width, QRCodeType.RMQR) is { } curved)
+                        {
+                            return curved;
+                        }
+                    }
+                }
+
                 remainingSearches--;
             }
         }
@@ -791,9 +1187,18 @@ internal static class QRCodeLocator
     // The corners of the finder pattern and the centers of the dark modules of the timing pattern of the top edge, from the
     // center of the last module of the finder pattern on this edge. Each module corrects the position of the next ones: its
     // middle along the edge, and its side next to the quiet zone.
-    private static (List<PointD> Source, List<PointD> Destination) FollowTimingPattern(BinaryImage image, PointD[] finderCorners, PointD start, PointD u, PointD v, int maximumWidth)
+    private static (List<PointD> Source, List<PointD> Destination) FollowTimingPattern(BinaryImage image, PointD[] finderCorners, int maximumWidth)
     {
         const int Window = 8;
+        if (Homography.Create([new(0, 0), new(7, 0), new(7, 7), new(0, 7)], finderCorners) is not { } finder)
+            return ([], []);
+
+        // The modules next to the finder pattern have the size of its nearest side: in perspective, it is not the mean size
+        var start = finder.Transform(6.5, 0.5);
+        var next = finder.Transform(7.5, 0.5);
+        var below = finder.Transform(6.5, 1.5);
+        var u = new PointD(next.X - start.X, next.Y - start.Y);
+        var v = new PointD(below.X - start.X, below.Y - start.Y);
         List<PointD> source = [new(0, 0), new(7, 0), new(7, 7), new(0, 7)];
         List<PointD> destination = [.. finderCorners];
         Span<PointD> positions = stackalloc PointD[maximumWidth];
@@ -991,12 +1396,39 @@ internal static class QRCodeLocator
     /// </summary>
     private static PointD? FindSquarePattern(BinaryImage image, Homography transform, double column, double row, int searchModules)
     {
-        const int MinimumScore = 23;
         var origin = transform.Transform(column, row);
         var right = transform.Transform(column + 1, row);
         var down = transform.Transform(column, row + 1);
         var ux = new PointD(right.X - origin.X, right.Y - origin.Y);
         var uy = new PointD(down.X - origin.X, down.Y - origin.Y);
+        return FindSquarePattern(image, origin, ux, uy, searchModules);
+    }
+
+    // The same, around a point of the image, with the vectors of a module along a row and along a column
+    private static PointD? FindSquarePattern(BinaryImage image, PointD origin, PointD ux, PointD uy, int searchModules)
+    {
+        const int MinimumScore = 23;
+
+        // The light modules between the dark ones: an even area of the image misses enough of them after a few modules
+        ReadOnlySpan<(sbyte A, sbyte B, bool IsDark)> modules =
+        [
+            (0, 0, true), (-1, 0, false), (-2, 0, true), (1, 0, false), (2, 0, true), (0, -1, false), (0, -2, true), (0, 1, false), (0, 2, true),
+            (-1, -1, false), (-2, -2, true), (1, 1, false), (2, 2, true), (1, -1, false), (2, -2, true), (-1, 1, false), (-2, 2, true),
+            (-1, -2, true), (1, -2, true), (-1, 2, true), (1, 2, true), (-2, -1, true), (-2, 1, true), (2, -1, true), (2, 1, true),
+        ];
+        Span<PointD> offsets = stackalloc PointD[25];
+        for (var i = 0; i < modules.Length; i++)
+        {
+            var (a, b, _) = modules[i];
+            offsets[i] = new PointD((a * ux.X) + (b * uy.X), (a * ux.Y) + (b * uy.Y));
+        }
+
+        // The search area is almost always inside the image: its pixels are then read without checking each position
+        var margin = searchModules + 2;
+        var extentX = margin * (Math.Abs(ux.X) + Math.Abs(uy.X));
+        var extentY = margin * (Math.Abs(ux.Y) + Math.Abs(uy.Y));
+        var isInside = origin.X - extentX >= 1 && origin.Y - extentY >= 1 && origin.X + extentX < image.Width - 1 && origin.Y + extentY < image.Height - 1;
+
         var best = 0;
         PointD? bestPosition = null;
         var bestDistance = double.MaxValue;
@@ -1010,14 +1442,14 @@ internal static class QRCodeLocator
                 // left as soon as they miss too many modules
                 var maximumMisses = 25 - Math.Max(MinimumScore, best);
                 var misses = 0;
-                for (var b = -2; b <= 2 && misses <= maximumMisses; b++)
+                for (var i = 0; i < modules.Length; i++)
                 {
-                    for (var a = -2; a <= 2; a++)
-                    {
-                        var expected = Math.Abs(a) == 2 || Math.Abs(b) == 2 || (a == 0 && b == 0);
-                        if (image.IsDark(center.X + (a * ux.X) + (b * uy.X), center.Y + (a * ux.Y) + (b * uy.Y)) != expected && ++misses > maximumMisses)
-                            break;
-                    }
+                    var offset = offsets[i];
+                    var x = center.X + offset.X;
+                    var y = center.Y + offset.Y;
+                    var isDark = isInside ? image.IsDarkAt(((int)y * image.Width) + (int)x) : image.IsDark(x, y);
+                    if (isDark != modules[i].IsDark && ++misses > maximumMisses)
+                        break;
                 }
 
                 if (misses > maximumMisses)
@@ -1038,14 +1470,16 @@ internal static class QRCodeLocator
         return best >= MinimumScore ? bestPosition : null;
     }
 
-    private static bool[,] Sample(BinaryImage image, Homography transform, int height, int width)
+    private static bool[,] Sample(BinaryImage image, Homography transform, int height, int width) => Sample(image, transform.Transform, height, width);
+
+    private static bool[,] Sample(BinaryImage image, Func<double, double, PointD> transform, int height, int width)
     {
         var modules = new bool[height, width];
         for (var row = 0; row < height; row++)
         {
             for (var column = 0; column < width; column++)
             {
-                var point = transform.Transform(column + 0.5, row + 0.5);
+                var point = transform(column + 0.5, row + 0.5);
                 modules[row, column] = image.IsDark(point.X, point.Y);
             }
         }
@@ -1053,9 +1487,11 @@ internal static class QRCodeLocator
         return modules;
     }
 
-    private static PointD[] GetCorners(Homography transform, int height, int width)
+    private static PointD[] GetCorners(Homography transform, int height, int width) => GetCorners(transform.Transform, height, width);
+
+    private static PointD[] GetCorners(Func<double, double, PointD> transform, int height, int width)
     {
-        return [transform.Transform(0, 0), transform.Transform(width, 0), transform.Transform(width, height), transform.Transform(0, height)];
+        return [transform(0, 0), transform(width, 0), transform(width, height), transform(0, height)];
     }
 
     // A symbol found twice (from other finder patterns, or in the inverted image) is one result

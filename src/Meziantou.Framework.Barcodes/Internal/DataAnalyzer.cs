@@ -12,6 +12,9 @@ internal static class DataAnalyzer
 
     private static readonly Encoding StrictShiftJis = Encoding.GetEncoding("shift_jis", EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback);
 
+    // GBK, whose two-byte characters include the ones of GB 2312
+    private static readonly Encoding StrictGb2312 = Encoding.GetEncoding(936, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback);
+
     private static Encoding GetShiftJisEncoding()
     {
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
@@ -189,6 +192,26 @@ internal static class DataAnalyzer
     public static byte[] GetShiftJisBytes(string data)
     {
         return ShiftJis.GetBytes(data);
+    }
+
+    public static byte[] GetGb2312Bytes(string data)
+    {
+        return StrictGb2312.GetBytes(data);
+    }
+
+    /// <summary>Decodes GB 2312 bytes, or returns <see langword="null"/> when they are not valid GB 2312.</summary>
+    public static string? GetGb2312String(ReadOnlySpan<byte> bytes)
+    {
+        try
+        {
+            // The rows that GB 2312 does not define are private use characters
+            var text = StrictGb2312.GetString(bytes);
+            return text.AsSpan().ContainsAnyInRange('\uE000', '\uF8FF') ? null : text;
+        }
+        catch (DecoderFallbackException)
+        {
+            return null;
+        }
     }
 
     /// <summary>Decodes Shift JIS bytes, or returns <see langword="null"/> when they are not valid Shift JIS.</summary>

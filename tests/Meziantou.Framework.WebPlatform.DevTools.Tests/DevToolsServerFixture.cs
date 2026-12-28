@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using Meziantou.Framework.WebPlatform.Dom;
+using Meziantou.Framework.WebPlatform.JavaScript;
 using Microsoft.Playwright;
 
 namespace Meziantou.Framework.WebPlatform.DevTools.Tests;
@@ -36,7 +37,12 @@ public sealed class DevToolsServerFixture : IAsyncLifetime
         // making progress for several seconds. This is the default timeout of the actions.
         Assertions.SetDefaultExpectTimeout(30_000);
 
-        Server = new DevToolsServer(new DevToolsServerOptions { DocumentLoader = new TestLoader(this) });
+        // The default timeout of the scripts (10 seconds) is a wall-clock time: it is too short on such a machine too
+        Server = new DevToolsServer(new DevToolsServerOptions
+        {
+            DocumentLoader = new TestLoader(this),
+            ScriptEngineOptions = new JavaScriptScriptEngineOptions { Timeout = TimeSpan.FromMinutes(1) },
+        });
         await Server.StartAsync();
         _playwright = await Microsoft.Playwright.Playwright.CreateAsync();
         Browser = await _playwright.Chromium.ConnectOverCDPAsync(Server.HttpEndpoint.ToString());

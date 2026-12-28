@@ -2620,7 +2620,7 @@ public sealed class DevToolsServerTests(DevToolsServerFixture fixture) : IClassF
         public async Task<System.Text.Json.JsonElement> EvaluateAsync(string sessionId, string expression)
         {
             var response = await CallAsync(sessionId, "Runtime.evaluate", "{\"returnByValue\":true,\"awaitPromise\":true,\"expression\":" + ToJson(expression) + "}");
-            var result = response.GetProperty("result");
+            Assert.True(response.TryGetProperty("result", out var result), response.GetRawText());
             Assert.False(result.TryGetProperty("exceptionDetails", out _), response.GetRawText());
             return result.GetProperty("result").TryGetProperty("value", out var value) ? value : default;
         }

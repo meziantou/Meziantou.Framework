@@ -194,6 +194,12 @@ public static partial class WebPlatformFuzzTargets
             }
         }
 
+        // A codec that rejects the configuration of the tracks gives no player
+        using (var player = new DecodingMediaBackend(new RejectingCodecs()).CreatePlayer(resource))
+        {
+            FuzzAssert.True(player is null, "The backend plays a file without decoder");
+        }
+
         try
         {
             var decoded = AudioDecoder.Decode(bytes, 48000, new FuzzCodecs());
@@ -294,6 +300,17 @@ public static partial class WebPlatformFuzzTargets
         public override MediaAudioDecoder? CreateAudioDecoder(AudioDecoderConfig config) => new FuzzAudioDecoder((int)config.NumberOfChannels);
 
         public override MediaVideoDecoder? CreateVideoDecoder(VideoDecoderConfig config) => new FuzzVideoDecoder();
+    }
+
+    private sealed class RejectingCodecs : MediaCodecBackend
+    {
+        public override bool IsConfigSupported(AudioDecoderConfig config) => true;
+
+        public override bool IsConfigSupported(VideoDecoderConfig config) => true;
+
+        public override MediaAudioDecoder? CreateAudioDecoder(AudioDecoderConfig config) => throw new InvalidDataException("The description is invalid.");
+
+        public override MediaVideoDecoder? CreateVideoDecoder(VideoDecoderConfig config) => throw new InvalidDataException("The description is invalid.");
     }
 
     private sealed class FuzzVideoDecoder : MediaVideoDecoder

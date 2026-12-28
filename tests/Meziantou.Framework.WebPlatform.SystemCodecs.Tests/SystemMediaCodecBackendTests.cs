@@ -568,6 +568,22 @@ public sealed class SystemMediaCodecBackendTests
         }
     }
 
+    // The resource is not played, as when no codec is available, instead of an exception in the event loop
+    [Theory]
+    [InlineData("h264.mp4", "avcC", 5)]
+    [InlineData("hevc.mp4", "hvcC", 22)]
+    public void DecodingMediaBackend_InvalidDescription_GivesNoPlayer(string name, string box, int parameterSetCountOffset)
+    {
+        var codecs = CreateBackend(new SystemMediaCodecOptions());
+        Assert.SkipUnless(codecs.IsConfigSupported(MediaFixture.Load(name).CreateVideoConfig()), "The operating system has no decoder for " + name);
+
+        // More parameter sets than the box has
+        var content = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fixtures", name));
+        content[content.AsSpan().IndexOf(System.Text.Encoding.ASCII.GetBytes(box)) + 4 + parameterSetCountOffset] = 0xFF;
+        var resource = new MediaResource("https://example.com/" + name, contentType: null, content, isComplete: true, isVideoElement: true, TimeProvider.System);
+        Assert.Null(new DecodingMediaBackend(codecs).CreatePlayer(resource));
+    }
+
     [Theory]
     [MemberData(nameof(AudioFixtures))]
     public void DecodingMediaBackend_GivesTheAudio(string name)

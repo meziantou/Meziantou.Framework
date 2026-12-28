@@ -167,13 +167,17 @@ public sealed class MediaSourceTests : IDisposable
         var initialization = parser.Parse(moov);
         Assert.Equal(MediaSegmentParseStatus.InitializationSegment, initialization.Status);
 
-        // A media segment of a few bytes: each trun box has no sample records and the largest sample count
+        // Media segments whose trun boxes have no sample records and the largest sample count: a sample has at least one byte,
+        // so a segment of a few bytes has a few frames
         var trun = FullBox("trun"u8, 0, [0xFF, 0xFF, 0xFF, 0xFF]);
         var traf = Box("traf"u8, [.. FullBox("tfhd"u8, 0x020000, [0, 0, 0, 1]), .. trun, .. trun]);
-        byte[] segment = [.. Box("moof"u8, [.. FullBox("mfhd"u8, 0, [0, 0, 0, 1]), .. traf, .. traf]), .. Box("mdat"u8, [])];
-        var media = parser.Parse(segment);
-        Assert.Equal(MediaSegmentParseStatus.MediaSegment, media.Status);
-        Assert.Equal(MediaContainer.MaxSamples, media.Frames.Count);
+        foreach (var dataLength in (int[])[0, 1000, 2 * MediaContainer.MaxSamples])
+        {
+            byte[] segment = [.. Box("moof"u8, [.. FullBox("mfhd"u8, 0, [0, 0, 0, 1]), .. traf, .. traf]), .. Box("mdat"u8, new byte[dataLength])];
+            var media = parser.Parse(segment);
+            Assert.Equal(MediaSegmentParseStatus.MediaSegment, media.Status);
+            Assert.Equal(Math.Min(MediaContainer.MaxSamples, segment.Length), media.Frames.Count);
+        }
 
         static byte[] BigEndian(int value) => [(byte)(value >> 24), (byte)(value >> 16), (byte)(value >> 8), (byte)value];
 
@@ -199,6 +203,51 @@ public sealed class MediaSourceTests : IDisposable
             return MediaContainer.SniffContainer(data);
         });
         Assert.Equal("mp4", container);
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void MediaContainer_SizesInSamples_ChunksWithTheSameData_AreReadOnce()
+    {
+        // The chunks of an H.264 track have one sample each, at the same offset: 63 empty units, then a sequence parameter set
+        byte[] sps = [0x67, 0x42, 0xC0, 0x1E, 0xDA, 0x02, 0x80, 0xF6, 0x80, 0x6D, 0x0A, 0x13, 0x50];
+        byte[] sample = [.. Enumerable.Repeat<byte[]>([0, 0, 0, 1, 0x09], 63).SelectMany(unit => unit), .. BigEndian(sps.Length), .. sps];
+        const int ChunkCount = MediaContainer.MaxSamples;
+        var chunkOffsets = new byte[ChunkCount * 4];
+        var ftyp = Box("ftyp"u8, [.. "isom"u8, 0, 0, 2, 0]);
+        var offset = BigEndian(ftyp.Length + 8);
+        for (var i = 0; i < chunkOffsets.Length; i += 4)
+        {
+            offset.CopyTo(chunkOffsets, i);
+        }
+
+        byte[] visualEntry = [0, 0, 0, 0, 0, 0, 0, 1, .. new byte[16], 0, 64, 0, 48, 0, 0x48, 0, 0, 0, 0x48, 0, 0, 0, 0, 0, 0, 0, 1, .. new byte[32], 0, 0x18, 0xFF, 0xFF];
+        var stbl = Box("stbl"u8, [
+            .. FullBox("stsd"u8, 0, [0, 0, 0, 1, .. Box("avc1"u8, [.. visualEntry, .. Box("avcC"u8, [1, 0x42, 0xC0, 0x1E, 0xFF, 0xE0, 0])])]),
+            .. FullBox("stts"u8, 0, [0, 0, 0, 1, .. BigEndian(ChunkCount), 0, 0, 0, 1]),
+            .. FullBox("stsc"u8, 0, [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1]),
+            .. FullBox("stsz"u8, 0, [.. BigEndian(sample.Length), .. BigEndian(ChunkCount)]),
+            .. FullBox("stco"u8, 0, [.. BigEndian(ChunkCount), .. chunkOffsets]),
+        ]);
+        var trak = Box("trak"u8, [
+            .. FullBox("tkhd"u8, 3, [.. new byte[8], 0, 0, 0, 1, .. new byte[60], 0, 64, 0, 0, 0, 48, 0, 0]),
+            .. Box("mdia"u8, [
+                .. FullBox("mdhd"u8, 0, [.. new byte[8], 0, 0, 0x03, 0xE8, 0, 0, 0, 0, 0x55, 0xC4, 0, 0]),
+                .. FullBox("hdlr"u8, 0, [0, 0, 0, 0, .. "vide"u8, .. new byte[13]]),
+                .. Box("minf"u8, stbl),
+            ]),
+        ]);
+        var mvhd = FullBox("mvhd"u8, 0, [.. new byte[8], 0, 0, 0x03, 0xE8, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, .. new byte[70], 0, 0, 0, 2]);
+        byte[] data = [.. ftyp, .. Box("mdat"u8, sample), .. Box("moov"u8, [.. mvhd, .. trak])];
+
+        var info = CpuTimeBudget.Run("Reading the sizes of the samples", TimeSpan.FromSeconds(0.8), () => MediaContainer.Parse(data));
+        Assert.NotNull(info);
+        Assert.Equal((64, 48), Assert.Single(info.VideoSizes) is var size ? (size.Width, size.Height) : default);
+
+        static byte[] BigEndian(int value) => [(byte)(value >> 24), (byte)(value >> 16), (byte)(value >> 8), (byte)value];
+
+        static byte[] Box(ReadOnlySpan<byte> type, ReadOnlySpan<byte> payload) => [.. BigEndian(8 + payload.Length), .. type, .. payload];
+
+        static byte[] FullBox(ReadOnlySpan<byte> type, int versionAndFlags, ReadOnlySpan<byte> payload) => Box(type, [.. BigEndian(versionAndFlags), .. payload]);
     }
 
     [Fact(DisableParallelization = true)]
@@ -516,6 +565,44 @@ public sealed class MediaSourceTests : IDisposable
     }
 
     [Fact]
+    public void TrackBuffer_ManyVideoSizes_AreNotCopiedForEachFrame()
+    {
+        const int FrameCount = 20_000;
+        var buffer = new TrackBuffer(1, isVideo: true);
+        var allocatedBytes = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < FrameCount; i++)
+        {
+            var size = i % 2 == 0 ? 16 : 32;
+            buffer.Add(new BufferedFrame(i, i, 1, IsRandomAccessPoint: true, size, size, 64));
+        }
+
+        // A copy of the previous sizes for each frame allocates 3 GB
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocatedBytes, 0, 100_000_000);
+        Assert.Equal(FrameCount, buffer.VideoSizes.Length);
+        Assert.Same(buffer.VideoSizes, buffer.VideoSizes);
+        Assert.Equal((FrameCount - 1, 32, 32), buffer.VideoSizes[^1]);
+    }
+
+    [Fact]
+    public void AppendBuffer_LimitsTheFramesOfAnAppend()
+    {
+        // The frames of an append are limited, whatever the number of its segments (each ADTS frame is one)
+        const string Script = """
+            await open();
+            const buffer = source.addSourceBuffer('audio/aac');
+            const data = new Uint8Array(FRAME_COUNT * 7);
+            for (let i = 0; i < data.length; i += 7) data.set([0xFF, 0xF1, 0x50, 0x80, 0, 0xFF & (7 << 5), 0xFC], i);
+            buffer.onerror = () => log.push('buffer error');
+            buffer.appendBuffer(data);
+            await event(buffer, 'updateend');
+            log.push(source.readyState);
+            done();
+            """;
+        var document = Load(Script.Replace("FRAME_COUNT", (SourceBuffer.MaxAppendedFrames + 1).ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal), MetadataMediaBackend.Instance);
+        Assert.Equal("buffer error|ended", WithoutMediaEvents(document.Title));
+    }
+
+    [Fact]
     public void AppendBuffer_ManyFramesWithoutSegment_TakesALinearTime()
     {
         // Each ADTS frame is a media segment for the parser: with a cost by frame that depends on the appended bytes or on the
@@ -609,11 +696,16 @@ public sealed class MediaSourceTests : IDisposable
             const init = [...box('ftyp', [0x69, 0x73, 0x6f, 0x35], u32(0)), ...box('moov', box('mvhd', u32(0), zeros(8), u32(1000), u32(0), zeros(80)), box('trak', tkhd, mdia), box('mvex', trex))];
             const base = 2000000000;
             const runs = [box('trun', u32(0x01000800), u32(1), u32(-base | 0)), box('trun', u32(0x01000000), u32({{FrameCount}}))];
-            const segment = [...box('moof', box('mfhd', u32(0), u32(1)), box('traf', box('tfhd', u32(0x20000), u32(1)), box('tfdt', u32(0), u32(base)), ...runs)), ...box('mdat')];
+            const moof = box('moof', box('mfhd', u32(0), u32(1)), box('traf', box('tfhd', u32(0x20000), u32(1)), box('tfdt', u32(0), u32(base)), ...runs));
+            const mdat = new Uint8Array(8 + {{FrameCount}} + 1);
+            mdat.set([...u32(mdat.length), 0x6d, 0x64, 0x61, 0x74]);
 
             await open();
             const buffer = source.addSourceBuffer('video/mp4; codecs="avc1.42001e"');
-            buffer.appendBuffer(new Uint8Array([...init, ...segment]));
+            const data = new Uint8Array(init.length + moof.length + mdat.length);
+            data.set([...init, ...moof]);
+            data.set(mdat, init.length + moof.length);
+            buffer.appendBuffer(data);
             await event(buffer, 'updateend');
             log.push(ranges(buffer.buffered));
             done();

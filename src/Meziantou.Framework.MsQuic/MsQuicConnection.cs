@@ -206,7 +206,9 @@ public sealed class MsQuicConnection : IAsyncDisposable
     {
         Span<byte> address = stackalloc byte[MsQuicAddress.Size];
         MsQuicAddress.Write(remoteEndPoint, address, dualMode: false);
-        var hostBytes = Encoding.UTF8.GetBytes(targetHost + "\0");
+
+        // Without a name, the client sends no server name indication, as SslStream does: OpenSSL rejects an empty one
+        var hostBytes = targetHost.Length > 0 ? Encoding.UTF8.GetBytes(targetHost + "\0") : null;
         unsafe
         {
             fixed (byte* addressPointer = address)

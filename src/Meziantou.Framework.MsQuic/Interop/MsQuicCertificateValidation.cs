@@ -46,7 +46,8 @@ internal static class MsQuicCertificateValidation
                 errors |= SslPolicyErrors.RemoteCertificateChainErrors;
             }
 
-            if (!string.IsNullOrEmpty(targetHost) && !certificate.MatchesHostname(targetHost))
+            // As SslStream does, a certificate does not match an empty host name
+            if (string.IsNullOrEmpty(targetHost) || !certificate.MatchesHostname(targetHost))
             {
                 errors |= SslPolicyErrors.RemoteCertificateNameMismatch;
             }

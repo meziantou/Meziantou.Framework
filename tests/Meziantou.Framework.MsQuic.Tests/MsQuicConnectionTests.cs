@@ -1031,6 +1031,53 @@ public sealed class MsQuicConnectionTests
         Assert.Equal(MsQuicError.HandshakeFailure, exception.Error);
     }
 
+    [Theory]
+    [InlineData("localhost", SslPolicyErrors.None)]
+    [InlineData(null, SslPolicyErrors.None)] // The address of the server, which the certificate also has
+    [InlineData("other.example", SslPolicyErrors.RemoteCertificateNameMismatch)]
+    [InlineData("", SslPolicyErrors.RemoteCertificateNameMismatch)]
+    public async Task Connect_TrustedCertificateMustMatchTheTargetHost(string? targetHost, SslPolicyErrors expectedErrors)
+    {
+        await using var quic = await LoopbackQuic.StartAsync();
+
+        MsQuicClientConnectionOptions CreateOptions(RemoteCertificateValidationCallback? callback)
+        {
+            var options = quic.CreateClientOptions();
+            options.ClientAuthenticationOptions.TargetHost = targetHost;
+            options.ClientAuthenticationOptions.RemoteCertificateValidationCallback = callback;
+            options.ClientAuthenticationOptions.CertificateChainPolicy = new X509ChainPolicy
+            {
+                TrustMode = X509ChainTrustMode.CustomRootTrust,
+                RevocationMode = X509RevocationMode.NoCheck,
+                CustomTrustStore = { quic.Certificate },
+            };
+            return options;
+        }
+
+        // The callback gets the errors, and can accept the certificate
+        SslPolicyErrors? errors = null;
+        var (client, server) = await quic.ConnectAsync(CreateOptions((_, certificate, _, policyErrors) =>
+        {
+            errors = policyErrors;
+            return certificate?.GetCertHashString() == quic.Certificate.GetCertHashString();
+        }));
+        await client.DisposeAsync();
+        await server.DisposeAsync();
+        Assert.Equal(expectedErrors, errors);
+
+        if (expectedErrors is SslPolicyErrors.None)
+        {
+            (client, server) = await quic.ConnectAsync(CreateOptions(callback: null));
+            await client.DisposeAsync();
+            await server.DisposeAsync();
+        }
+        else
+        {
+            var exception = await Assert.ThrowsAsync<MsQuicException>(async () => await MsQuicConnection.ConnectAsync(CreateOptions(callback: null)));
+            Assert.Equal(MsQuicError.HandshakeFailure, exception.Error);
+        }
+    }
+
     [Fact]
     public async Task Connect_ExposesTheConnectionProperties()
     {

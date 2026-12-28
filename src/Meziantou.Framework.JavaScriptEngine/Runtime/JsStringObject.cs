@@ -43,12 +43,9 @@ internal sealed class JsStringObject : JsObject
 
     internal override List<PropertyKey> OwnPropertyKeys()
     {
-        CountOwnPropertyKeys(StringData.Length);
+        EnsureCanAllocatePropertyKeys(StringData.Length);
         var keys = new List<PropertyKey>(StringData.Length);
-        for (var i = 0; i < StringData.Length; i++)
-        {
-            keys.Add(new PropertyKey((uint)i));
-        }
+        AddIndexKeys(keys, StringData.Length);
 
         // The indices of the ordinary properties are sorted, and follow the ones of the string
         foreach (var key in OrdinaryOwnPropertyKeys())

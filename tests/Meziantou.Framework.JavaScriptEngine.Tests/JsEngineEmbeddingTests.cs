@@ -2477,8 +2477,10 @@ public sealed class JsEngineEmbeddingTests
             MemoryLimit = 64 * 1024 * 1024,
             RegExpTimeout = TimeSpan.FromMilliseconds(100),
             RecursionLimit = 1_000,
+            MaxBigIntBitLength = 1 << 20,
             CancellationToken = cancellation.Token,
             AllowStringCompilation = false,
+            CanBlock = false,
         });
         var realm = engine.CreateRealm();
 

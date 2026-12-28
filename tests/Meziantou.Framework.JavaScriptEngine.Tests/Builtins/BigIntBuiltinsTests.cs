@@ -268,6 +268,50 @@ public sealed class BigIntBuiltinsTests
         }
     }
 
+    // The divisions whose dividend is larger than the part that BigInteger divides at once (2^21 bits): a small divisor, a
+    // divisor around half of the part, a quotient shorter or longer than the divisor, and quotients of a few bits
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void LargeDivisions(bool interruptible)
+    {
+        using var cancellation = new CancellationTokenSource();
+        using var realm = CreateRealm(interruptible, cancellation);
+        var random = new Random(42);
+        foreach (var dividendBits in new[] { 2_097_153, 5_000_001 })
+        {
+            var dividend = (BigInteger.One << (dividendBits - 1)) | RandomBits(random, dividendBits - 1);
+            foreach (var divisorBits in new[] { 1, 31, 1000, 1_048_576, 1_048_577, 1_048_610, dividendBits / 2, (dividendBits / 2) + 40, dividendBits * 3 / 4, dividendBits - 1000, dividendBits - 1, dividendBits })
+            {
+                AssertDivision(dividend, (BigInteger.One << (divisorBits - 1)) | RandomBits(random, divisorBits - 1));
+            }
+
+            AssertDivision(dividend, dividend);
+            AssertDivision(dividend, dividend - 1);
+            AssertDivision(dividend, dividend + 1);
+
+            // The low bits of the divisor are ones: the estimates of the quotient are too large, and are corrected
+            foreach (var divisorBits in new[] { dividendBits / 3, (dividendBits / 2) + 40, dividendBits * 3 / 4 })
+            {
+                var divisor = (BigInteger.One << divisorBits) + (BigInteger.One << (divisorBits / 2)) - 1;
+                AssertDivision(BigInteger.One << (dividendBits - 1), divisor);
+                AssertDivision((BigInteger.One << dividendBits) - 1, divisor);
+                AssertDivision((divisor * (BigInteger.One << (dividendBits - divisorBits - 2))) - 1, divisor);
+            }
+        }
+
+        static void AssertDivision(BigInteger dividend, BigInteger divisor)
+        {
+            var quotient = BigIntOperations.Divide(dividend, divisor);
+            var remainder = BigIntOperations.Remainder(dividend, divisor);
+            Assert.True(remainder.Sign >= 0 && remainder < divisor);
+            Assert.True((quotient * divisor) + remainder == dividend);
+            Assert.True(BigIntOperations.Divide(-dividend, divisor) == -quotient);
+            Assert.True(BigIntOperations.Divide(dividend, -divisor) == -quotient);
+            Assert.True(BigIntOperations.Remainder(-dividend, -divisor) == -remainder);
+        }
+    }
+
     // The powers of 0n, 1n and -1n are exact whatever the size of the exponent
     [Theory]
     [InlineData("0n ** (1n << 1000000n)", "0")]

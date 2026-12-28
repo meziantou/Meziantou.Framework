@@ -2928,11 +2928,278 @@ public sealed class PdfSignerTests
         }
     }
 
+    [Theory]
+    [InlineData("complete", PdfRevocationStatus.Good)]
+    [InlineData("distribution-point", PdfRevocationStatus.Good)]
+    [InlineData("user-certificates", PdfRevocationStatus.Good)]
+    [InlineData("unknown-extension", PdfRevocationStatus.Good)]
+    [InlineData("unknown-critical-extension", PdfRevocationStatus.Unknown)]
+    [InlineData("unknown-critical-entry-extension", PdfRevocationStatus.Unknown)]
+    [InlineData("malformed-extension", PdfRevocationStatus.Unknown)]
+    [InlineData("other-distribution-point", PdfRevocationStatus.Unknown)]
+    [InlineData("issuer-distribution-point", PdfRevocationStatus.Unknown)]
+    [InlineData("authority-certificates", PdfRevocationStatus.Unknown)]
+    [InlineData("attribute-certificates", PdfRevocationStatus.Unknown)]
+    [InlineData("some-reasons", PdfRevocationStatus.Unknown)]
+    [InlineData("indirect", PdfRevocationStatus.Unknown)]
+    [InlineData("delta", PdfRevocationStatus.Unknown)]
+    [InlineData("future", PdfRevocationStatus.Unknown)]
+    public async Task OnlyARevocationListThatIsAboutTheCertificateSaysThatItIsGood(string list, PdfRevocationStatus expected)
+    {
+        using var pki = new TestCertificateAuthority { FailOcsp = true };
+        using var other = pki.CreateSigner("CN=Other signer", 5, [], [TestCertificateAuthority.IntermediateCrlUri.AbsoluteUri]);
+        var now = DateTimeOffset.UtcNow;
+        var address = TestCertificateAuthority.IntermediateCrlUri.AbsoluteUri;
+        byte[] CreateCrl(X509Certificate2 revoked) => list switch
+        {
+            "complete" => pki.CreateIntermediateCrl(now, now.AddDays(7), revoked),
+            "future" => pki.CreateIntermediateCrl(now.AddYears(10), now.AddYears(11), revoked),
+            "unknown-critical-entry-extension" => pki.AddCrlExtensions(pki.CreateIntermediateCrl(now, now.AddDays(7), revoked), [], [new X509Extension("1.2.3.4", [0x05, 0x00], critical: true)]),
+            _ => pki.AddCrlExtensions(pki.CreateIntermediateCrl(now, now.AddDays(7), revoked), [list switch
+            {
+                "distribution-point" => TestCertificateAuthority.CreateIssuingDistributionPoint(address),
+                "user-certificates" => TestCertificateAuthority.CreateIssuingDistributionPoint(address, 1),
+                "unknown-extension" => new X509Extension("1.2.3.4", [0x05, 0x00], critical: false),
+                "unknown-critical-extension" => new X509Extension("1.2.3.4", [0x05, 0x00], critical: true),
+                "malformed-extension" => new X509Extension("2.5.29.28", [0x05, 0x00], critical: true),
+                "other-distribution-point" => TestCertificateAuthority.CreateIssuingDistributionPoint("http://pki.example.com/other.crl"),
+                "issuer-distribution-point" => new X509Extension("2.5.29.28", CreateIssuerDistributionPoint(pki.Intermediate), critical: true),
+                "authority-certificates" => TestCertificateAuthority.CreateIssuingDistributionPoint(address: null, 2),
+                "attribute-certificates" => TestCertificateAuthority.CreateIssuingDistributionPoint(address: null, 5),
+                "some-reasons" => TestCertificateAuthority.CreateIssuingDistributionPoint(address, 3),
+                "indirect" => TestCertificateAuthority.CreateIssuingDistributionPoint(address, 4),
+                "delta" => new X509Extension("2.5.29.27", [0x02, 0x01, 0x01], critical: true),
+                _ => throw new InvalidOperationException(list),
+            }]),
+        };
+
+        var signOptions = new PdfSignatureOptions(pki.Signer);
+        signOptions.Certificates.Add(pki.Intermediate);
+        var signed = PdfSigner.Sign(CreateDocument(), signOptions);
+        var signature = Verify(AddValidationData(CreateCrl(other)));
+        Assert.True(signature.IsValid, signature.Error);
+        Assert.Equal(expected, signature.RevocationStatus);
+        Assert.True(signature.IsTrusted);
+
+        // An entry of the list counts whatever the certificates the list is about
+        signature = Verify(AddValidationData(CreateCrl(pki.Signer)));
+        Assert.Equal(PdfRevocationStatus.Revoked, signature.RevocationStatus);
+        Assert.False(signature.IsTrusted);
+
+        // The list that is about the certificate is downloaded when the one of the document is not
+        pki.IntermediateCrl = pki.CreateIntermediateCrl(now, now.AddDays(7), pki.Signer);
+        using var httpClient = new HttpClient(pki, disposeHandler: false);
+        var file = await PdfSigner.AddValidationDataAsync(PdfDocument.Open(AddValidationData(CreateCrl(other))), new PdfValidationDataOptions { DownloadMissingData = true, HttpClient = httpClient }, XunitCancellationToken);
+        Assert.Equal(expected == PdfRevocationStatus.Good ? 0 : 1, pki.Requests.Count(request => request == "GET " + address));
+        Assert.Equal(expected == PdfRevocationStatus.Good ? PdfRevocationStatus.Good : PdfRevocationStatus.Revoked, Verify(file).RevocationStatus);
+
+        byte[] AddValidationData(byte[] crl)
+        {
+            var options = new PdfValidationDataOptions();
+            options.Certificates.Add(pki.Root);
+            options.CertificateRevocationLists.Add(crl);
+            options.CertificateRevocationLists.Add(pki.RootCrl);
+            return PdfSigner.AddValidationData(PdfDocument.Open(signed), options);
+        }
+
+        PdfSignatureInfo Verify(byte[] file)
+        {
+            var options = new PdfSignatureVerificationOptions();
+            options.TrustedRoots.Add(pki.Root);
+            return PdfSignatureVerifier.Verify(file, options: null, options).Single();
+        }
+    }
+
+    /// <summary>An <c>issuingDistributionPoint</c> whose name is the one of the issuer: the certificates without distribution points have it (RFC 5280, 6.3.3).</summary>
+    private static byte[] CreateIssuerDistributionPoint(X509Certificate2 issuer)
+    {
+        var tag = new Asn1Tag(TagClass.ContextSpecific, 0, isConstructed: true);
+        var writer = new AsnWriter(AsnEncodingRules.DER);
+        using (writer.PushSequence())
+        using (writer.PushSequence(tag))
+        using (writer.PushSequence(tag))
+        using (writer.PushSequence(new Asn1Tag(TagClass.ContextSpecific, 4, isConstructed: true)))
+        {
+            writer.WriteEncodedValue(issuer.SubjectName.RawData);
+        }
+
+        return writer.Encode();
+    }
+
+    [Theory]
+    [InlineData("crl", null, PdfRevocationStatus.Unknown)]
+    [InlineData("crl", -20, PdfRevocationStatus.Good)]
+    [InlineData("crl", -1, PdfRevocationStatus.Unknown)]
+    [InlineData("ocsp", null, PdfRevocationStatus.Unknown)]
+    [InlineData("ocsp", -20, PdfRevocationStatus.Good)]
+    [InlineData("ocsp", -1, PdfRevocationStatus.Unknown)]
+    public async Task EvidenceIssuedAfterTheEndOfACertificateIsUsedWhenItKeepsTheExpiredCertificates(string evidence, int? keptSinceHours, PdfRevocationStatus expected)
+    {
+        // The certificate expired 10 hours ago; its authority can have removed it from its lists since
+        var now = DateTimeOffset.UtcNow;
+        using var pki = new TestCertificateAuthority { FailOcsp = evidence == "crl", FailCrls = false };
+        using var signer = pki.CreateSigner("CN=Expired signer", 6, [TestCertificateAuthority.OcspUri.AbsoluteUri], [TestCertificateAuthority.IntermediateCrlUri.AbsoluteUri], notAfter: now.AddHours(-10));
+        pki.IntermediateCrl = pki.CreateIntermediateCrl(now.AddDays(-3), now.AddDays(-2));
+        if (keptSinceHours is { } hours)
+        {
+            var writer = new AsnWriter(AsnEncodingRules.DER);
+            writer.WriteGeneralizedTime(now.AddHours(hours), omitFractionalSeconds: true);
+            pki.OcspSingleExtensions.Add(new X509Extension("1.3.6.1.5.5.7.48.1.6", writer.Encode(), critical: false));
+            if (evidence == "crl")
+            {
+                pki.IntermediateCrl = pki.AddCrlExtensions(pki.CreateIntermediateCrl(now, now.AddDays(7)), [new X509Extension("2.5.29.60", writer.Encode(), critical: false)]);
+            }
+        }
+        else if (evidence == "crl")
+        {
+            pki.IntermediateCrl = pki.CreateIntermediateCrl(now, now.AddDays(7));
+        }
+
+        using var httpClient = new HttpClient(pki, disposeHandler: false);
+        var validationDataOptions = new PdfValidationDataOptions { DownloadMissingData = true, HttpClient = httpClient };
+        validationDataOptions.Certificates.Add(pki.Root);
+        var file = await PdfSigner.AddValidationDataAsync(PdfDocument.Open(PdfSigner.Sign(CreateDocument(), new PdfSignatureOptions(signer))), validationDataOptions, XunitCancellationToken);
+        var options = new PdfSignatureVerificationOptions { VerificationTime = now.AddHours(-12) };
+        options.TrustedRoots.Add(pki.Root);
+        var signature = PdfSignatureVerifier.Verify(file, options: null, options).Single();
+        Assert.True(signature.IsValid, signature.Error);
+        Assert.Equal(expected, signature.RevocationStatus);
+    }
+
+    [Theory]
+    [InlineData("known-extension", PdfRevocationStatus.Good)]
+    [InlineData("response-extension", PdfRevocationStatus.Unknown)]
+    [InlineData("single-extension", PdfRevocationStatus.Unknown)]
+    [InlineData("future", PdfRevocationStatus.Unknown)]
+    [InlineData("revoked-responder", PdfRevocationStatus.Unknown)]
+    public async Task AnOcspResponseSaysThatACertificateIsGoodWhenAllItsPartsAreKnown(string response, PdfRevocationStatus expected)
+    {
+        using var pki = new TestCertificateAuthority();
+        switch (response)
+        {
+            case "known-extension":
+                pki.OcspResponseExtensions.Add(new X509Extension("1.3.6.1.5.5.7.48.1.2", [0x04, 0x01, 0x01], critical: true));
+                break;
+            case "response-extension":
+                pki.OcspResponseExtensions.Add(new X509Extension("1.2.3.4", [0x05, 0x00], critical: true));
+                break;
+            case "single-extension":
+                pki.OcspSingleExtensions.Add(new X509Extension("1.2.3.4", [0x05, 0x00], critical: true));
+                break;
+            case "future":
+                pki.OcspTime = DateTimeOffset.UtcNow.AddYears(10);
+                break;
+        }
+
+        // The list revokes the responder only when it is asked to, and is too old to give the status of the signer
+        var now = DateTimeOffset.UtcNow;
+        pki.IntermediateCrl = response == "revoked-responder"
+            ? pki.CreateIntermediateCrl(now.AddDays(-2), now.AddDays(-1), pki.Responder)
+            : pki.CreateIntermediateCrl(now.AddDays(-2), now.AddDays(-1));
+        using var httpClient = new HttpClient(pki, disposeHandler: false);
+        var options = new PdfValidationDataOptions { DownloadMissingData = true, HttpClient = httpClient };
+        options.Certificates.Add(pki.Root);
+        options.CertificateRevocationLists.Add(pki.IntermediateCrl);
+        options.CertificateRevocationLists.Add(pki.RootCrl);
+        var signed = PdfSigner.Sign(CreateDocument(), new PdfSignatureOptions(pki.Signer));
+        var file = await PdfSigner.AddValidationDataAsync(PdfDocument.Open(signed), options, XunitCancellationToken);
+        var signature = Verify(file);
+        Assert.True(signature.IsValid, signature.Error);
+        Assert.Equal(expected, signature.RevocationStatus);
+        Assert.True(signature.IsTrusted);
+        Assert.Equal(expected == PdfRevocationStatus.Good ? 0 : 1, pki.Requests.Count(request => request == "GET " + TestCertificateAuthority.IntermediateCrlUri));
+
+        // The evidence of the document does not prevent the download of a list that gives the status
+        pki.IntermediateCrl = pki.IntermediateCrlWithRevokedSigner;
+        file = await PdfSigner.AddValidationDataAsync(PdfDocument.Open(file), options, XunitCancellationToken);
+        Assert.Equal(expected == PdfRevocationStatus.Good ? PdfRevocationStatus.Good : PdfRevocationStatus.Revoked, Verify(file).RevocationStatus);
+
+        // A response that revokes the certificate counts in every case
+        pki.SignerRevoked = true;
+        file = await PdfSigner.AddValidationDataAsync(PdfDocument.Open(signed), options, XunitCancellationToken);
+        Assert.Equal(PdfRevocationStatus.Revoked, Verify(file).RevocationStatus);
+
+        PdfSignatureInfo Verify(byte[] data)
+        {
+            var verificationOptions = new PdfSignatureVerificationOptions();
+            verificationOptions.TrustedRoots.Add(pki.Root);
+            return PdfSignatureVerifier.Verify(data, options: null, verificationOptions).Single();
+        }
+    }
+
+    [Theory]
+    [InlineData(PdfRevocationStatus.Good, X509ChainStatusFlags.Revoked, PdfRevocationStatus.Revoked)]
+    [InlineData(PdfRevocationStatus.Good, X509ChainStatusFlags.Revoked | X509ChainStatusFlags.OfflineRevocation, PdfRevocationStatus.Revoked)]
+    [InlineData(PdfRevocationStatus.Good, X509ChainStatusFlags.RevocationStatusUnknown, PdfRevocationStatus.Good)]
+    [InlineData(PdfRevocationStatus.Good, X509ChainStatusFlags.NoError, PdfRevocationStatus.Good)]
+    [InlineData(PdfRevocationStatus.Revoked, X509ChainStatusFlags.NoError, PdfRevocationStatus.Revoked)]
+    [InlineData(PdfRevocationStatus.Unknown, X509ChainStatusFlags.Revoked, PdfRevocationStatus.Revoked)]
+    [InlineData(PdfRevocationStatus.Unknown, X509ChainStatusFlags.NoError, PdfRevocationStatus.Good)]
+    [InlineData(PdfRevocationStatus.Unknown, X509ChainStatusFlags.RevocationStatusUnknown, PdfRevocationStatus.Unknown)]
+    [InlineData(PdfRevocationStatus.Unknown, X509ChainStatusFlags.OfflineRevocation, PdfRevocationStatus.Unknown)]
+    public void ARevocationOfTheOnlineCheckReplacesTheStatusOfTheDocument(PdfRevocationStatus status, X509ChainStatusFlags online, PdfRevocationStatus expected)
+        => Assert.Equal(expected, SignatureTrustEvaluator.AddOnlineStatus(status, online));
+
+    [Fact]
+    public void TheTimeOfTheOnlineChecksIsShared()
+    {
+        var clock = new ManualTimeProvider();
+        var budget = new OnlineTimeBudget(TimeSpan.FromMinutes(1), clock);
+        Assert.Equal(TimeSpan.FromSeconds(15), budget.GetRetrievalTimeout(0));
+        Assert.Equal(TimeSpan.FromSeconds(15), budget.GetRetrievalTimeout(4));
+        Assert.Equal(TimeSpan.FromSeconds(3), budget.GetRetrievalTimeout(20));
+        Assert.Null(budget.GetRetrievalTimeout(100_000));
+
+        // The time between the checks does not count
+        clock.Timestamp += 3600;
+        Assert.Equal(1, budget.Run(() => { clock.Timestamp += 40; return 1; }));
+        Assert.Equal(TimeSpan.FromSeconds(5), budget.GetRetrievalTimeout(1));
+        Assert.Throws<InvalidOperationException>(() => budget.Run<int>(() => { clock.Timestamp += 20; throw new InvalidOperationException(); }));
+        Assert.Null(budget.GetRetrievalTimeout(1));
+
+        Assert.Equal(TimeSpan.FromSeconds(15), new OnlineTimeBudget(Timeout.InfiniteTimeSpan, clock).GetRetrievalTimeout(1000));
+        Assert.Equal(TimeSpan.FromMinutes(1), new PdfSignatureVerificationOptions().OnlineTimeout);
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfSignatureVerificationOptions { OnlineTimeout = TimeSpan.Zero });
+    }
+
+    [Fact]
+    public void TheAddressesOfACertificateAreCounted()
+    {
+        using var pki = new TestCertificateAuthority();
+        Assert.Equal(0, SignatureTrustEvaluator.CountAddresses(pki.Root));
+        Assert.Equal(1, SignatureTrustEvaluator.CountAddresses(pki.Intermediate));
+        using var signer = pki.CreateSigner("CN=Signer", 5, ["http://a.example/", "ldap://b.example/"], ["ldap:///c", "http://d.example/", "http://e.example/"]);
+        Assert.Equal(6, SignatureTrustEvaluator.CountAddresses(signer));
+    }
+
+    [Fact]
+    public void TheVerificationCanBeCanceled()
+    {
+        using var pki = new TestCertificateAuthority();
+        var signed = PdfSigner.Sign(CreateDocument(), new PdfSignatureOptions(pki.Signer));
+        var options = new PdfSignatureVerificationOptions();
+        Assert.Single(PdfSignatureVerifier.Verify(signed, options: null, options, XunitCancellationToken));
+        Assert.Throws<OperationCanceledException>(() => PdfSignatureVerifier.Verify(signed, options: null, options, new CancellationToken(canceled: true)));
+    }
+
+    /// <summary>A clock whose timestamps are seconds.</summary>
+    private sealed class ManualTimeProvider : TimeProvider
+    {
+        public long Timestamp { get; set; }
+
+        public override long TimestampFrequency => 1;
+
+        public override long GetTimestamp() => Timestamp;
+    }
+
     [Fact]
     public async Task AResponderWithAMalformedUsageIsNotAuthorized()
     {
         // The extended key usage of the responder is an OCTET STRING: .NET throws when it decodes it
         using var pki = new TestCertificateAuthority(hasMalformedResponderUsage: true);
+
+        // The revocation list, which is downloaded after the response, is too old to give the status
+        pki.IntermediateCrl = pki.CreateIntermediateCrl(DateTimeOffset.UtcNow.AddDays(-2), DateTimeOffset.UtcNow.AddDays(-1));
         using var httpClient = new HttpClient(pki, disposeHandler: false);
         var signed = PdfSigner.Sign(CreateDocument(), new PdfSignatureOptions(pki.Signer));
         var validationDataOptions = new PdfValidationDataOptions { DownloadMissingData = true, HttpClient = httpClient };

@@ -92,4 +92,26 @@ internal readonly struct DoubleLanes256 : IDoubleLanes<Vector256<double>>
         var pixels = ((c0 + magic).AsUInt64() & low) | (((c1 + magic).AsUInt64() & low) << 16) | (((c2 + magic).AsUInt64() & low) << 32) | ((c3 + magic).AsUInt64() << 48);
         Vector256.AndNot(pixels, clear.AsUInt64()).AsUInt16().CopyTo(destination);
     }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void LoadSamples(ReadOnlySpan<ushort> source, out Vector256<double> c0, out Vector256<double> c1, out Vector256<double> c2, out Vector256<double> c3)
+    {
+        var magic = Vector256.Create(4503599627370496.0);
+        var low = Vector256.Create((ulong)ushort.MaxValue);
+        var pixels = Vector256.Create(source).AsUInt64();
+        c0 = ((pixels & low) | magic.AsUInt64()).AsDouble() - magic;
+        c1 = (((pixels >>> 16) & low) | magic.AsUInt64()).AsDouble() - magic;
+        c2 = (((pixels >>> 32) & low) | magic.AsUInt64()).AsDouble() - magic;
+        c3 = ((pixels >>> 48) | magic.AsUInt64()).AsDouble() - magic;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void StoreColorSamples(Vector256<double> c0, Vector256<double> c1, Vector256<double> c2, Span<ushort> samples)
+    {
+        var magic = Vector256.Create(4503599627370496.0);
+        var low = Vector256.Create((ulong)ushort.MaxValue);
+        var colors = ((c0 + magic).AsUInt64() & low) | (((c1 + magic).AsUInt64() & low) << 16) | (((c2 + magic).AsUInt64() & low) << 32);
+        var fourth = Vector256.Create((ReadOnlySpan<ushort>)samples).AsUInt64() & Vector256.Create(0xFFFF_0000_0000_0000);
+        (colors | fourth).AsUInt16().CopyTo(samples);
+    }
 }

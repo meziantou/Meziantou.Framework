@@ -1727,6 +1727,15 @@ is under `Internals/Drawing`. A draw call goes through: path or shortcut -> `Pat
     the kernels above (`CompositeBlended`): the functions are in `BlendFunctions`, shared with the paints of color
     glyphs (`ColorSurface`), in double precision without any function of the platform. The kernels do not know the
     order of the samples: the caller says when blue comes first, which only the modes that take a whole color need.
+    Color pixels are blended on vectors, gray ones by `CompositeBlendedScalar`, the reference: `CompositeBlendedVector`
+    copies a chunk of 64 pixels as four 16-bit samples whatever the format, and `BlendColors` blends it in blocks of 4
+    pixels, one vector of doubles per component (2 pixels per `Vector128`, 4 per `Vector256`), with the operations of
+    the scalar code in the same order. Blocks of opaque 8-bit pixels are blended in 16-bit integers with the modes that
+    give the same samples for the 65,536 pairs (`ISeparableBlend.BlendSamples`: Multiply, Screen, Overlay, Darken,
+    Lighten, HardLight, Difference, Exclusion). Single precision changes some samples by one: not used. On Arm64 the
+    kernel of the modes that take a whole color is bound by the number of its instructions, not by its divisions.
+    `VectorizedKernelTests` runs the `Vector256` kernel on every processor (software fallback), and the
+    `imaging-blended-paint` fuzz target compares the kernels with the reference.
   - Groups (`DrawingSession.Groups.cs`, `DrawingCanvas.Group`/`KnockoutElement`) are bounded layers of 16-bit planes:
     one per frame drawn on, plus the group alone for a non-isolated group (its alpha is the alpha of the group, since
     the alpha of source-over does not depend on the blend mode). The backdrop removal of non-isolated groups and the

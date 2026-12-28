@@ -7187,6 +7187,347 @@ public sealed class VectorizedKernelTests
     }
 
     [Fact]
+    public void DrawingSamplesBlendedWithIntegersMatchTheFormulasForEveryPair()
+    {
+        Check<BlendFunctions.MultiplyBlend>(BlendMode.Multiply);
+        Check<BlendFunctions.ScreenBlend>(BlendMode.Screen);
+        Check<BlendFunctions.OverlayBlend>(BlendMode.Overlay);
+        Check<BlendFunctions.DarkenBlend>(BlendMode.Darken);
+        Check<BlendFunctions.LightenBlend>(BlendMode.Lighten);
+        Check<BlendFunctions.HardLightBlend>(BlendMode.HardLight);
+        Check<BlendFunctions.DifferenceBlend>(BlendMode.Difference);
+        Check<BlendFunctions.ExclusionBlend>(BlendMode.Exclusion);
+
+        static void Check<TBlend>(BlendMode blend)
+            where TBlend : BlendFunctions.ISeparableBlend
+        {
+            Assert.True(TBlend.BlendsSamples);
+            for (var s = 0; s < 256; s++)
+            {
+                for (var d = 0; d < 256; d += Vector128<ushort>.Count)
+                {
+                    var actual = TBlend.BlendSamples(Vector128.Create((ushort)s), Vector128.Create((ushort)d) + Vector128<ushort>.Indices);
+                    for (var lane = 0; lane < Vector128<ushort>.Count; lane++)
+                    {
+                        // The rounding of CompositeBlendedScalar
+                        var expected = Math.Floor((BlendFunctions.Blend(blend, s / 255.0, (d + lane) / 255.0) * 255) + 0.5 + (1.0 / 1048576));
+                        if (expected != actual[lane])
+                            Assert.Fail($"{blend} of {s} and {d + lane}: {actual[lane]} instead of {expected}");
+                    }
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void DrawingSeparableBlendModesMatchTheScalarReferenceForEveryPairOfSamples()
+    {
+        // Each row blends one sample of the paint with every sample of an opaque or translucent pixel: the integer and the
+        // floating-point paths of every separable mode, for pixels with and without alpha
+        const int Length = 256;
+        var coverage = new uint[Length];
+        coverage.AsSpan().Fill(CoverageRasterizer.FullCoverage);
+        var colors = new ushort[Length * 4];
+        for (var blend = BlendMode.Multiply; blend < BlendMode.Hue; blend++)
+        {
+            foreach (var (channels, alpha) in new[] { (3, 255), (4, 255), (4, 200) })
+            {
+                var pixels = new byte[Length * channels];
+                for (var d = 0; d < Length; d++)
+                {
+                    pixels.AsSpan(d * channels, channels).Fill((byte)d);
+                    if (channels == 4)
+                    {
+                        pixels[(d * 4) + 3] = (byte)alpha;
+                    }
+                }
+
+                for (var s = 0; s < 256; s++)
+                {
+                    for (var i = 0; i < Length; i++)
+                    {
+                        colors.AsSpan(i * 4, 3).Fill((ushort)s);
+                        colors[(i * 4) + 3] = 255;
+                    }
+
+                    CheckBlendedPaint<byte>(pixels, channels, coverage, new DrawingSource(colors, CompositeMode.SourceOver, blend), isBlueFirst: false);
+                }
+            }
+        }
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void DrawingBlendedPaintsOfEveryLengthMatchTheScalarReference()
+    {
+        // The values around the branches of the blend modes, grays and equal components, opaque and translucent blocks,
+        // on every length around the blocks and the chunks of the kernel
+        var random = new Random(20261228);
+        for (var blend = BlendMode.Multiply; blend <= BlendMode.Luminosity; blend++)
+        {
+            for (var length = 1; length <= 70; length++)
+            {
+                foreach (var (channels, isBlueFirst) in new[] { (3, false), (3, true), (4, false), (4, true) })
+                {
+                    Check<byte>(random, channels, isBlueFirst, blend, length);
+                    Check<ushort>(random, channels, isBlueFirst, blend, length);
+                }
+            }
+        }
+
+        static void Check<TSample>(Random random, int channels, bool isBlueFirst, BlendMode blend, int length)
+            where TSample : unmanaged, IBinaryInteger<TSample>, IMinMaxValue<TSample>
+        {
+            var max = int.CreateTruncating(TSample.MaxValue);
+            var pixels = new TSample[length * channels];
+            var coverage = new uint[length];
+            var colors = new ushort[length * 4];
+            var pixelAlphas = random.Next(3);
+            var paintAlphas = random.Next(3);
+            var coverages = random.Next(3);
+            Span<int> color = stackalloc int[4];
+            for (var i = 0; i < length; i++)
+            {
+                NextBlendedColor(random, max, pixelAlphas, color);
+                for (var c = 0; c < channels; c++)
+                {
+                    pixels[(i * channels) + c] = TSample.CreateTruncating(color[c]);
+                }
+
+                NextBlendedColor(random, max, paintAlphas, color);
+                for (var c = 0; c < 4; c++)
+                {
+                    colors[(i * 4) + c] = (ushort)color[c];
+                }
+
+                // Every pixel covered, runs without coverage, any coverage
+                coverage[i] = coverages switch
+                {
+                    0 => CoverageRasterizer.FullCoverage,
+                    1 => i / 6 % 2 == 0 ? 0 : (uint)random.Next((int)CoverageRasterizer.FullCoverage + 1),
+                    _ => (uint)random.Next((int)CoverageRasterizer.FullCoverage + 1),
+                };
+            }
+
+            CheckBlendedPaint<TSample>(pixels, channels, coverage, new DrawingSource(colors, CompositeMode.SourceOver, blend), isBlueFirst);
+            CheckBlendedPaint<TSample>(pixels, channels, coverage, new DrawingSource(new DrawingColor(colors[0], colors[1], colors[2], colors[3]), CompositeMode.SourceOver, blend), isBlueFirst);
+        }
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void DrawingBlendedColorsAreTheSameForEveryWidthOfVectors()
+    {
+        // The widest vectors of the processor are the only ones a drawing uses: the others are computed here, by the
+        // software fallback of the runtime when the processor does not have them
+        var random = new Random(20261229);
+        const int Length = 64;
+        var backdrop = new ushort[Length * 4];
+        var colors = new ushort[Length * 4];
+        var coverage = new uint[Length];
+        coverage.AsSpan().Fill(CoverageRasterizer.FullCoverage);
+        for (var blend = BlendMode.Multiply; blend <= BlendMode.Luminosity; blend++)
+        {
+            for (var round = 0; round < 60; round++)
+            {
+                var max = round % 2 == 0 ? byte.MaxValue : ushort.MaxValue;
+                for (var i = 0; i < Length; i++)
+                {
+                    NextBlendedColor(random, max, round % 3, backdrop.AsSpan(i * 4, 4));
+                    NextBlendedColor(random, max, 2, colors.AsSpan(i * 4, 4));
+                }
+
+                foreach (var isBlueFirst in new[] { false, true })
+                {
+                    // The reference on pixels whose paint is opaque and replaces them: the blended colors
+                    var expected = new ushort[Length * 4];
+                    for (var i = 0; i < Length; i++)
+                    {
+                        BlendWithTheReference(blend, colors.AsSpan(i * 4, 4), backdrop.AsSpan(i * 4, 4), isBlueFirst, max, expected.AsSpan(i * 4, 4));
+                    }
+
+                    var narrow = (ushort[])colors.Clone();
+                    DrawingKernels.BlendColors<DoubleLanes128, Vector128<double>>(blend, narrow, isSingle: false, backdrop, coverage, (ushort)max, isBlueFirst);
+                    ClearTransparentColors(narrow);
+                    Assert.Equal(expected, narrow);
+
+                    var wide = (ushort[])colors.Clone();
+                    DrawingKernels.BlendColors<DoubleLanes256, Vector256<double>>(blend, wide, isSingle: false, backdrop, coverage, (ushort)max, isBlueFirst);
+                    ClearTransparentColors(wide);
+                    Assert.Equal(expected, wide);
+                }
+            }
+        }
+
+        static void BlendWithTheReference(BlendMode blend, ReadOnlySpan<ushort> paint, ReadOnlySpan<ushort> backdrop, bool isBlueFirst, int max, Span<ushort> result)
+        {
+            // The color of a paint without opacity is unspecified
+            result.Clear();
+            if (paint[3] == 0)
+                return;
+
+            var red = isBlueFirst ? 2 : 0;
+            double scale = max;
+            Span<double> s = [paint[red] / scale, paint[1] / scale, paint[2 - red] / scale];
+            Span<double> d = [backdrop[red] / scale, backdrop[1] / scale, backdrop[2 - red] / scale];
+            Span<double> b = stackalloc double[3];
+            BlendFunctions.Blend(blend, s, d, b);
+            var opacity = backdrop[3] / scale;
+            ReadOnlySpan<int> indices = [red, 1, 2 - red];
+            for (var c = 0; c < 3; c++)
+            {
+                result[indices[c]] = (ushort)Math.Clamp(Math.Floor(((((1 - opacity) * s[c]) + (opacity * b[c])) * max) + 0.5 + (1.0 / 1048576)), 0, max);
+            }
+
+            result[3] = paint[3];
+        }
+
+        static void ClearTransparentColors(Span<ushort> colors)
+        {
+            for (var i = 0; i < colors.Length; i += 4)
+            {
+                if (colors[i + 3] == 0)
+                {
+                    colors.Slice(i, 4).Clear();
+                }
+            }
+        }
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void DrawingBlendFunctionsOfVectorsGiveTheBitsOfTheScalarOnes()
+    {
+        // Before any rounding to samples: a difference of one unit in the last place is a failure
+        Check<BlendFunctions.SeparableColorBlend<BlendFunctions.MultiplyBlend>>(BlendMode.Multiply);
+        Check<BlendFunctions.SeparableColorBlend<BlendFunctions.ScreenBlend>>(BlendMode.Screen);
+        Check<BlendFunctions.SeparableColorBlend<BlendFunctions.OverlayBlend>>(BlendMode.Overlay);
+        Check<BlendFunctions.SeparableColorBlend<BlendFunctions.DarkenBlend>>(BlendMode.Darken);
+        Check<BlendFunctions.SeparableColorBlend<BlendFunctions.LightenBlend>>(BlendMode.Lighten);
+        Check<BlendFunctions.SeparableColorBlend<BlendFunctions.ColorDodgeBlend>>(BlendMode.ColorDodge);
+        Check<BlendFunctions.SeparableColorBlend<BlendFunctions.ColorBurnBlend>>(BlendMode.ColorBurn);
+        Check<BlendFunctions.SeparableColorBlend<BlendFunctions.HardLightBlend>>(BlendMode.HardLight);
+        Check<BlendFunctions.SeparableColorBlend<BlendFunctions.SoftLightBlend>>(BlendMode.SoftLight);
+        Check<BlendFunctions.SeparableColorBlend<BlendFunctions.DifferenceBlend>>(BlendMode.Difference);
+        Check<BlendFunctions.SeparableColorBlend<BlendFunctions.ExclusionBlend>>(BlendMode.Exclusion);
+        Check<BlendFunctions.HueBlend>(BlendMode.Hue);
+        Check<BlendFunctions.SaturationBlend>(BlendMode.Saturation);
+        Check<BlendFunctions.ColorBlend>(BlendMode.Color);
+        Check<BlendFunctions.LuminosityBlend>(BlendMode.Luminosity);
+
+        static void Check<TBlend>(BlendMode blend)
+            where TBlend : BlendFunctions.IColorBlend
+        {
+            CheckLanes<TBlend, DoubleLanes128, Vector128<double>>(blend);
+            CheckLanes<TBlend, DoubleLanes256, Vector256<double>>(blend);
+        }
+
+        static void CheckLanes<TBlend, TLanes, TVector>(BlendMode blend)
+            where TBlend : BlendFunctions.IColorBlend
+            where TLanes : IDoubleLanes<TVector>
+            where TVector : unmanaged
+        {
+            var random = new Random(20261230);
+            var values = new double[6][];
+            for (var c = 0; c < values.Length; c++)
+            {
+                values[c] = new double[TLanes.Count];
+            }
+
+            var actual = new double[3][];
+            for (var c = 0; c < actual.Length; c++)
+            {
+                actual[c] = new double[TLanes.Count];
+            }
+
+            Span<int> color = stackalloc int[4];
+            Span<double> s = stackalloc double[3];
+            Span<double> d = stackalloc double[3];
+            Span<double> expected = stackalloc double[3];
+            for (var round = 0; round < 20_000; round++)
+            {
+                var max = round % 2 == 0 ? byte.MaxValue : ushort.MaxValue;
+                for (var lane = 0; lane < TLanes.Count; lane++)
+                {
+                    for (var c = 0; c < values.Length; c += 3)
+                    {
+                        NextBlendedColor(random, max, 0, color);
+                        values[c][lane] = color[0] / (double)max;
+                        values[c + 1][lane] = color[1] / (double)max;
+                        values[c + 2][lane] = color[2] / (double)max;
+                    }
+                }
+
+                var source = new BlendFunctions.Color<TVector>(TLanes.Load(values[0]), TLanes.Load(values[1]), TLanes.Load(values[2]));
+                var backdrop = new BlendFunctions.Color<TVector>(TLanes.Load(values[3]), TLanes.Load(values[4]), TLanes.Load(values[5]));
+                TBlend.Blend<TLanes, TVector>(source, backdrop, out var result);
+                TLanes.Store(result.Red, actual[0]);
+                TLanes.Store(result.Green, actual[1]);
+                TLanes.Store(result.Blue, actual[2]);
+                for (var lane = 0; lane < TLanes.Count; lane++)
+                {
+                    for (var c = 0; c < 3; c++)
+                    {
+                        s[c] = values[c][lane];
+                        d[c] = values[c + 3][lane];
+                    }
+
+                    BlendFunctions.Blend(blend, s, d, expected);
+                    for (var c = 0; c < 3; c++)
+                    {
+                        if (expected[c] != actual[c][lane])
+                            Assert.Fail($"{blend} of ({s[0]:R}, {s[1]:R}, {s[2]:R}) and ({d[0]:R}, {d[1]:R}, {d[2]:R}): component {c} is {actual[c][lane]:R} instead of {expected[c]:R}");
+                    }
+                }
+            }
+        }
+    }
+
+    private static void CheckBlendedPaint<TSample>(ReadOnlySpan<TSample> pixels, int channels, ReadOnlySpan<uint> coverage, scoped in DrawingSource source, bool isBlueFirst)
+        where TSample : unmanaged, IBinaryInteger<TSample>, IMinMaxValue<TSample>
+    {
+        var expected = pixels.ToArray();
+        DrawingKernels.CompositeBlendedScalar<TSample>(expected, channels, coverage, source, isBlueFirst);
+        var actual = pixels.ToArray();
+        DrawingKernels.CompositeWithFormulas<TSample>(actual, channels, coverage, source, isBlueFirst);
+        if (!expected.AsSpan().SequenceEqual(actual))
+        {
+            var sample = expected.AsSpan().CommonPrefixLength(actual);
+            Assert.Fail($"{source.Blend}, {channels} channels of {typeof(TSample).Name}, {coverage.Length} pixels, blue first: {isBlueFirst}: sample {sample} is {actual[sample]} instead of {expected[sample]}");
+        }
+    }
+
+    /// <summary>A color around the branches of the blend modes; the alpha is opaque (0), opaque or transparent (1), or any (2).</summary>
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    private static void NextBlendedColor<T>(Random random, int max, int alphas, Span<T> color)
+        where T : IBinaryInteger<T>
+    {
+        var first = Next(random, max);
+        var kind = random.Next(4);
+        color[0] = T.CreateTruncating(first);
+        color[1] = T.CreateTruncating(kind is 0 or 1 ? first : Next(random, max));
+        color[2] = T.CreateTruncating(kind is 0 or 2 ? first : Next(random, max));
+        color[3] = T.CreateTruncating(alphas switch
+        {
+            0 => max,
+            1 => random.Next(2) * max,
+            _ => Next(random, max),
+        });
+
+        static int Next(Random random, int max) => random.Next(12) switch
+        {
+            0 => 0,
+            1 => 1,
+            2 => max / 2,
+            3 => (max / 2) + 1,
+            4 => max - 1,
+            5 => max,
+            6 => max / 4,
+            _ => random.Next(max + 1),
+        };
+    }
+
+    [Fact]
     public void DrawingColorsReadFromAFrameOfTheSameFormatAreItsConvertedColors()
     {
         // Every sample of every channel (the channels are converted on their own), and every 16-bit gray

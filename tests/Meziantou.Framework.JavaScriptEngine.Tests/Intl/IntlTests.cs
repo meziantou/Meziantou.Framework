@@ -694,7 +694,7 @@ public sealed class IntlTests
                 const collator = new Intl.Collator('en');
                 return [collator.compare(text, 'a' + {{sorted}}), collator.compare(text, 'b'), 'b'.localeCompare(text)].join();
             })()
-            """), XunitCancellationToken);
+            """), TestContext.Current.CancellationToken);
         Assert.Equal("0,-1,1", result);
     }
 

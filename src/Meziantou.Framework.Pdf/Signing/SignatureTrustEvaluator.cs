@@ -125,13 +125,14 @@ internal sealed class SignatureTrustEvaluator : IDisposable
             // A root, or a trust anchor of a trust service: its trust is not checked with revocation data. Only the last
             // certificate can be one: an authority that renews its key also issues certificates with its own name, which are
             // signed by its other key (RFC 5280, 3.2)
-            if (i == elements.Count - 1 && ((IsSelfIssued(elements[i]) && !status.HasFlag(X509ChainStatusFlags.PartialChain)) || anchors.Any(anchor => anchor.RawData.AsSpan().SequenceEqual(elements[i].RawData))))
+            var issuer = i + 1 < elements.Count ? elements[i + 1] : FindIssuerOfUntrustedRoot(elements[i], status, evidence, anchors);
+            if (i == elements.Count - 1 && issuer is null && ((IsSelfIssued(elements[i]) && !status.HasFlag(X509ChainStatusFlags.PartialChain)) || anchors.Any(anchor => anchor.RawData.AsSpan().SequenceEqual(elements[i].RawData))))
             {
                 statuses[i] = new(PdfRevocationStatus.Good);
                 continue;
             }
 
-            statuses[i] = i + 1 < elements.Count ? GetRevocationStatus(elements[i], elements[i + 1], time, evidence) : new(PdfRevocationStatus.Unknown);
+            statuses[i] = issuer is not null ? GetRevocationStatus(elements[i], issuer, time, evidence) : new(PdfRevocationStatus.Unknown);
             needsOnlineCheck |= statuses[i].Status == PdfRevocationStatus.Unknown;
         }
 
@@ -545,6 +546,19 @@ internal sealed class SignatureTrustEvaluator : IDisposable
     }
 
     private static bool IsSelfIssued(X509Certificate2 certificate) => certificate.SubjectName.RawData.AsSpan().SequenceEqual(certificate.IssuerName.RawData);
+
+    /// <summary>
+    /// The certificate whose key signed the self-issued certificate that ends an untrusted chain; <see langword="null"/>
+    /// when it is a root, or when its issuer is not known. Windows and OpenSSL end the chain at a self-issued certificate
+    /// that has no authority key identifier, even when another key signed it.
+    /// </summary>
+    private X509Certificate2? FindIssuerOfUntrustedRoot(X509Certificate2 certificate, X509ChainStatusFlags status, Evidence evidence, IReadOnlyList<X509Certificate2> anchors)
+    {
+        if (!status.HasFlag(X509ChainStatusFlags.UntrustedRoot) || !IsSelfIssued(certificate) || X509Signature.IsSignedBy(certificate, certificate))
+            return null;
+
+        return evidence.Certificates.Concat(_options.TrustedRoots).Concat(anchors).FirstOrDefault(item => X509Signature.IsIssuedBy(certificate, item));
+    }
 
     private void AddResponderCertificates(IEnumerable<OcspResponseData> ocsps, List<X509Certificate2> certificates)
     {

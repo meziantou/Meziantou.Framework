@@ -3025,19 +3025,28 @@ public sealed class PdfSignerTests
 
         var signature = Verify(pki, AddValidationData(pki, signed, intermediateCrl, pki.RootCrl));
         Assert.Equal(PdfRevocationStatus.Good, signature.RevocationStatus);
-        Assert.True(signature.IsTrusted);
+        AssertIsTrusted();
         Assert.True(HasValidationData(intermediateCrl, pki.RootCrl));
 
         // Nothing gives the status of the intermediate certificate
         signature = Verify(pki, AddValidationData(pki, signed, intermediateCrl));
         Assert.Equal(PdfRevocationStatus.Unknown, signature.RevocationStatus);
-        Assert.True(signature.IsTrusted);
+        AssertIsTrusted();
 
         signature = Verify(pki, AddValidationData(pki, signed, intermediateCrl, pki.CreateRootCrlWithRevokedIntermediate()));
         Assert.Equal(PdfRevocationStatus.Revoked, signature.RevocationStatus);
         Assert.False(signature.IsTrusted);
 
         Assert.False(HasValidationData());
+
+        // Windows and OpenSSL take a self-issued certificate without authority key identifier for a root, which is not trusted
+        void AssertIsTrusted()
+        {
+            if (hasKeyIdentifiers)
+            {
+                Assert.True(signature.IsTrusted);
+            }
+        }
 
         bool HasValidationData(params byte[][] crls)
         {
@@ -3076,7 +3085,10 @@ public sealed class PdfSignerTests
             var signature = Verify(pki, await PdfSigner.AddValidationDataAsync(PdfDocument.Open(signed), options, XunitCancellationToken));
             Assert.Contains("GET " + TestCertificateAuthority.RootCrlUri.AbsoluteUri, pki.Requests);
             Assert.Equal(isRevoked ? PdfRevocationStatus.Revoked : PdfRevocationStatus.Good, signature.RevocationStatus);
-            Assert.Equal(!isRevoked, signature.IsTrusted);
+            if (isRevoked || hasKeyIdentifiers)
+            {
+                Assert.Equal(!isRevoked, signature.IsTrusted);
+            }
         }
     }
 

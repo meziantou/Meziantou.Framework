@@ -174,7 +174,7 @@ internal sealed partial class DrawingSession : IDisposable
             transform = new AffineTransform(scaleX, 0, 0, scaleY, destination.X - (sourceRegion.X * scaleX), destination.Y - (sourceRegion.Y * scaleY));
         }
 
-        var evaluator = _imagePaint ??= new ImageEvaluator(_image.Owner.Scope);
+        var evaluator = _imagePaint ??= new ImageEvaluator(_image.Owner.Scope) { CancellationToken = _cancellationToken };
         evaluator.Prepare(source, pixels, ToCanvasProjection(transform), ImageWrapMode.Pad, ImageWrapMode.Pad, sampling, _frames[0], Width, nameof(sourceRegion));
         if (coverage == 0 || isEmpty || _edges!.Count == 0)
             return;
@@ -243,7 +243,7 @@ internal sealed partial class DrawingSession : IDisposable
         sink.Configure(BeginDeviceFill(), new ProjectiveView(toCanvas, -1, -1, Width + 1, Height + 1, reach: 0), isPolyline: false);
         AddRectangle(sink, new RectangleD(0, 0, source.Width, source.Height));
         sink.End();
-        var evaluator = _imagePaint ??= new ImageEvaluator(_image.Owner.Scope);
+        var evaluator = _imagePaint ??= new ImageEvaluator(_image.Owner.Scope) { CancellationToken = _cancellationToken };
         evaluator.Prepare(source, region: null, toCanvas, wrapMode, sampling, _frames[0], Width, nameof(source));
         if (coverage == 0 || _edges!.Count == 0)
             return;
@@ -325,7 +325,7 @@ internal sealed partial class DrawingSession : IDisposable
             hasInverse = TryGetInverseProjection(topLeft, topRight, bottomRight, bottomLeft, width, height, inverse);
         }
 
-        var evaluator = _imagePaint ??= new ImageEvaluator(_image.Owner.Scope);
+        var evaluator = _imagePaint ??= new ImageEvaluator(_image.Owner.Scope) { CancellationToken = _cancellationToken };
         evaluator.PrepareProjective(source, hasInverse ? inverse : default, sampling, _frames[0], Width);
         if (coverage == 0 || !hasInverse || _edges!.Count == 0)
             return;
@@ -437,7 +437,7 @@ internal sealed partial class DrawingSession : IDisposable
     /// <summary>Paints the edges of the call with a region of an image, placed by a transformation, its pixels on the edges extended.</summary>
     private void PaintImage(ImageFrame source, Rectangle region, AffineTransform transform, ImageSampling sampling, uint coverage, bool isEmpty, string regionParameterName)
     {
-        var evaluator = _imagePaint ??= new ImageEvaluator(_image.Owner.Scope);
+        var evaluator = _imagePaint ??= new ImageEvaluator(_image.Owner.Scope) { CancellationToken = _cancellationToken };
         evaluator.Prepare(source, region, ToCanvasProjection(transform), ImageWrapMode.Pad, sampling, _frames[0], Width, regionParameterName);
         if (coverage == 0 || isEmpty || _edges!.Count == 0)
             return;
@@ -1477,7 +1477,7 @@ internal sealed partial class DrawingSession : IDisposable
         }
         else if (brush is ImageBrush image)
         {
-            var imagePaint = _imagePaint ??= new ImageEvaluator(_image.Owner.Scope);
+            var imagePaint = _imagePaint ??= new ImageEvaluator(_image.Owner.Scope) { CancellationToken = _cancellationToken };
             imagePaint.Prepare(image.Source, image.SourceRegion, ToCanvasProjection(image.Transform), image.WrapModeX, image.WrapModeY, image.Sampling, _frames[0], Width, nameof(brush));
             evaluator = imagePaint;
         }
@@ -1487,7 +1487,7 @@ internal sealed partial class DrawingSession : IDisposable
             if (PreparePattern(pattern, out var placement, out var wrapModeX, out var wrapModeY) is not { } tile)
                 return false;
 
-            var imagePaint = _imagePaint ??= new ImageEvaluator(_image.Owner.Scope);
+            var imagePaint = _imagePaint ??= new ImageEvaluator(_image.Owner.Scope) { CancellationToken = _cancellationToken };
             imagePaint.Prepare(tile, region: null, placement, wrapModeX, wrapModeY, ImageSampling.Bilinear, _frames[0], Width, nameof(brush));
             evaluator = imagePaint;
         }

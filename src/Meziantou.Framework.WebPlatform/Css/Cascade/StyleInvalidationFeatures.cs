@@ -87,7 +87,7 @@ internal sealed class StyleInvalidationFeatures
     /// <summary>Whether <see cref="GetHasScope"/> depends on the elements.</summary>
     public bool HasScopeDependsOnElements => _hasArguments.DependsOnElements;
 
-    private enum FeatureKind : byte
+    internal enum FeatureKind : byte
     {
         Id,
         Class,
@@ -108,15 +108,15 @@ internal sealed class StyleInvalidationFeatures
     /// The scopes of the changes that only matter for the elements that have a feature (an id, a class, an attribute or a type): the
     /// compound selectors whose match may change require it. A change of the feature itself has its own scope.
     /// </summary>
-    private sealed class FeatureScopes
+    internal sealed class FeatureScopes
     {
         /// <summary>The scope for any element: the compound selectors that require no feature.</summary>
         private InvalidationScope _any;
 
         private Dictionary<(FeatureKind Kind, string Name), InvalidationScope>? _features;
 
-        /// <summary>The scopes for the children of the elements that have a feature: the compound selectors that only require one of their parent (e.g. <c>ul &gt; :first-child</c>).</summary>
-        private FeatureScopes? _childrenOfFeatures;
+        /// <summary>The scopes for the children of the elements that have a feature: the compound selectors that also require one of their parent (e.g. <c>ul &gt; :first-child</c>).</summary>
+        private Dictionary<(FeatureKind Kind, string Name), FeatureScopes>? _childrenOfFeatures;
         private bool _hasIds;
         private bool _hasClasses;
         private bool _hasAttributes;
@@ -128,14 +128,21 @@ internal sealed class StyleInvalidationFeatures
         /// <param name="requiredOfParent">The feature required of the parent of the element, or null.</param>
         public void Add((FeatureKind Kind, string Name)? required, InvalidationScope scope, (FeatureKind Kind, string Name)? requiredOfParent = null)
         {
-            if (required is not { } feature)
+            if (requiredOfParent is { } parentFeature)
             {
-                if (requiredOfParent is not null)
+                _childrenOfFeatures ??= new(FeatureComparer.Instance);
+                if (!_childrenOfFeatures.TryGetValue(parentFeature, out var children))
                 {
-                    (_childrenOfFeatures ??= new()).Add(requiredOfParent, scope);
-                    return;
+                    children = new FeatureScopes();
+                    _childrenOfFeatures.Add(parentFeature, children);
                 }
 
+                children.Add(required, scope);
+                return;
+            }
+
+            if (required is not { } feature)
+            {
                 _any |= scope;
                 return;
             }
@@ -150,11 +157,6 @@ internal sealed class StyleInvalidationFeatures
         public InvalidationScope GetScope(Element element)
         {
             var scope = _any;
-            if (_childrenOfFeatures is not null && element.ParentElement is { } parent)
-            {
-                scope |= _childrenOfFeatures.GetScope(parent);
-            }
-
             if (_features is null)
                 return scope;
 
@@ -184,15 +186,55 @@ internal sealed class StyleInvalidationFeatures
         }
 
         private InvalidationScope GetFeatureScope(FeatureKind kind, string name) => _features!.GetValueOrDefault((kind, name));
+
+        /// <summary>Adds the scopes that may apply to the children of a node: they only depend on the features of each child.</summary>
+        /// <param name="parent">The parent, or null when it is not an element.</param>
+        /// <param name="scopes">The list the scopes are added to.</param>
+        public void AddScopesOfChildren(Element? parent, List<FeatureScopes> scopes)
+        {
+            if (_any != InvalidationScope.None || _features is not null)
+            {
+                scopes.Add(this);
+            }
+
+            if (_childrenOfFeatures is null || parent is null)
+                return;
+
+            Add(FeatureKind.Type, parent.LocalName);
+            if (parent.Id is { Length: > 0 } id)
+            {
+                Add(FeatureKind.Id, id);
+            }
+
+            foreach (var className in parent.GetClassNames())
+            {
+                Add(FeatureKind.Class, className);
+            }
+
+            for (var i = 0; i < parent.AttributeCount; i++)
+            {
+                Add(FeatureKind.Attribute, parent.GetAttributeLocalName(i));
+            }
+
+            void Add(FeatureKind kind, string name)
+            {
+                if (_childrenOfFeatures.TryGetValue((kind, name), out var children))
+                {
+                    scopes.Add(children);
+                }
+            }
+        }
     }
 
     /// <summary>
-    /// Returns the scope of a change of the siblings of an element (the insertion or the removal of one of them), relative to the
-    /// element: a compound selector that matches the position of the elements, or on the right of a sibling combinator, only
-    /// matches the elements that have the feature it requires, or the children of the elements that have the feature that the
-    /// selector requires of their parent.
+    /// Adds the scopes of a change of the children of a node (the insertion or the removal of one of them), relative to each child:
+    /// a compound selector that matches the position of the elements, or on the right of a sibling combinator, only matches the
+    /// elements that have the feature it requires, and the children of the elements that have the feature that the selector
+    /// requires of their parent. No child is affected when no scope is added.
     /// </summary>
-    public InvalidationScope GetSiblingsScope(Element element) => _siblings.GetScope(element);
+    /// <param name="parent">The parent, or null when it is not an element.</param>
+    /// <param name="scopes">The list the scopes are added to.</param>
+    public void AddSiblingsScopes(Element? parent, List<FeatureScopes> scopes) => _siblings.AddScopesOfChildren(parent, scopes);
 
     /// <summary>
     /// Returns the scope of the insertion or of the removal of an element and its descendants for <c>:has()</c>, relative to its
@@ -220,7 +262,7 @@ internal sealed class StyleInvalidationFeatures
     /// Adds an argument of <c>:has()</c> whose match affects the elements of a scope relative to the inserted or removed element.
     /// The element that its last compound selector matches is in the inserted or removed subtree (see <see cref="GetHasScope"/>),
     /// or its match changes because of its siblings or of the siblings of one of its ancestors: these match the compound selector
-    /// on the right of a sibling combinator (see <see cref="GetSiblingsScope"/>).
+    /// on the right of a sibling combinator (see <see cref="AddSiblingsScopes"/>).
     /// </summary>
     private void AddHasArgument(ComplexSelector relative, InvalidationScope scope)
     {

@@ -53,7 +53,11 @@ internal sealed class TrackBuffer(long trackId, bool isVideo)
     private readonly SortedBlockList<PresentedFrame> _presentedFrames = new();
     private readonly List<MediaTimeRange> _ranges = [];
     private bool _hasRanges = true;
-    private (double Time, int Width, int Height)[]? _videoSizes = [];
+
+    // The changes of the size of the frames, and the array that the last snapshot of the state got (null once a change is added)
+    private readonly List<(double Time, int Width, int Height)> _videoSizes = [];
+    private (double Time, int Width, int Height)[]? _videoSizesSnapshot = [];
+    private bool _hasVideoSizes = true;
     private long _nextSequence;
 
     /// <summary>The largest duration of the frames appended to the track buffer so far: the ranges separated by less than this duration are coalesced.</summary>
@@ -152,12 +156,28 @@ internal sealed class TrackBuffer(long trackId, bool isVideo)
 
         if (!isLast)
         {
-            _videoSizes = null;
+            InvalidateVideoSizes();
         }
-        else if (_videoSizes is { } sizes && (sizes.Length == 0 || sizes[^1].Width != frame.Width || sizes[^1].Height != frame.Height))
+        else if (_hasVideoSizes)
         {
-            _videoSizes = [.. sizes, (frame.PresentationTimestamp, frame.Width, frame.Height)];
+            AddToVideoSizes(frame);
         }
+    }
+
+    private void AddToVideoSizes(in BufferedFrame frame)
+    {
+        if (_videoSizes.Count == 0 || _videoSizes[^1].Width != frame.Width || _videoSizes[^1].Height != frame.Height)
+        {
+            _videoSizes.Add((frame.PresentationTimestamp, frame.Width, frame.Height));
+            _videoSizesSnapshot = null;
+        }
+    }
+
+    private void InvalidateVideoSizes()
+    {
+        _videoSizes.Clear();
+        _videoSizesSnapshot = null;
+        _hasVideoSizes = false;
     }
 
     /// <summary>Removes a frame of the track buffer.</summary>
@@ -180,7 +200,7 @@ internal sealed class TrackBuffer(long trackId, bool isVideo)
         }
 
         InvalidateRanges();
-        _videoSizes = null;
+        InvalidateVideoSizes();
         return _frames.RemoveAt(position);
     }
 
@@ -321,19 +341,17 @@ internal sealed class TrackBuffer(long trackId, bool isVideo)
     {
         get
         {
-            if (_videoSizes is { } sizes)
-                return sizes;
-
-            var result = new List<(double Time, int Width, int Height)>();
-            foreach (var frame in _frames)
+            if (!_hasVideoSizes)
             {
-                if (result.Count == 0 || result[^1].Width != frame.Width || result[^1].Height != frame.Height)
+                foreach (var frame in _frames)
                 {
-                    result.Add((frame.PresentationTimestamp, frame.Width, frame.Height));
+                    AddToVideoSizes(frame);
                 }
+
+                _hasVideoSizes = true;
             }
 
-            return _videoSizes = [.. result];
+            return _videoSizesSnapshot ??= [.. _videoSizes];
         }
     }
 

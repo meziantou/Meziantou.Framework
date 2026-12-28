@@ -25,12 +25,6 @@ internal sealed class InputTextBuilder
         _length = 0;
     }
 
-    /// <summary>Removes the characters after <paramref name="length"/> (the text is restored to a previous length).</summary>
-    public void Truncate(int length)
-    {
-        _length = length;
-    }
-
     /// <summary>Appends characters of the input.</summary>
     public void Append(string input, int start, int length)
     {

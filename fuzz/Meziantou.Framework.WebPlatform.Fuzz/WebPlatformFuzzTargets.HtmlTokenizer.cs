@@ -21,6 +21,12 @@ public static partial class WebPlatformFuzzTargets
             "<!DOCTYPE html PUBLIC \"-//W3C//DTD HTML 3.2//EN\"x><!--a--!>b<!-- --><?a b?><![CDATA[x]]></ >",
             "<script><!--<script>a</script>--></script><title>&lt;</titl></title>\0\u0001\uFFFF\U0001FFFF",
             "<a b=c b=d/e='f'g=\"h\"i></a j><a =<\r\n",
+            "<a b='&a&amp&ampx&amp;&notit;&notin;&#x80;&#99999999;&#;&' c=&lt d=\"&lt=\">&notit;&notin;&no",
+            "<!-- - -- --!><!---><!----!-->x<!--<!--><!-- <!- <!-- --><!--a--!",
+            "<!doctypehtml><!DOCTYPE a SYSTEM 'b'><!DOCTYPE a PUBLIC \"b\" 'c' d><!DOCTYP><!doctype",
+            "<![CDATA[a]b]]c]]]]><![CDATA[\r\n]]><![CDAT",
+            "<script><!--a--b<script >c</scriptx></script >--d</script a='b'>e</scrip",
+            "<?a b='c'?d?><?><??><?xml a?",
         };
         for (var i = 0; i < inputs.Length; i++)
         {
@@ -46,7 +52,7 @@ public static partial class WebPlatformFuzzTargets
             lastChunkStart--;
         }
 
-        foreach (var state in new[] { TokenizerState.Data, TokenizerState.Rcdata, TokenizerState.ScriptData })
+        foreach (var (state, isInForeignContent) in new[] { (TokenizerState.Data, false), (TokenizerState.Data, true), (TokenizerState.Rcdata, false), (TokenizerState.Rawtext, false), (TokenizerState.ScriptData, false) })
         {
             var (expectedTokens, expectedErrors, _) = Tokenize(inChunks: false);
             var (tokens, errors, splitsLineEnd) = Tokenize(inChunks: true);
@@ -64,7 +70,7 @@ public static partial class WebPlatformFuzzTargets
                 var result = new StringBuilder();
                 var parseErrors = new StringBuilder();
                 var locator = new HtmlParseErrorLocator();
-                var tokenizer = new HtmlTokenizer(inChunks ? input[lastChunkStart..] : input, AddError, new NameTable()) { State = state, LastStartTagName = "script" };
+                var tokenizer = new HtmlTokenizer(inChunks ? input[lastChunkStart..] : input, AddError, new NameTable()) { State = state, LastStartTagName = "script", IsAdjustedCurrentNodeInForeignContent = () => isInForeignContent };
                 if (inChunks)
                 {
                     tokenizer.StopFromEnd = input.Length - lastChunkStart;

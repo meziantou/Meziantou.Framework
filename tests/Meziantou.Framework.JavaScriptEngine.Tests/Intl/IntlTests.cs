@@ -677,6 +677,27 @@ public sealed class IntlTests
         Assert.Equal(expected, Evaluate($"'{values}'.split(',').sort(new Intl.Collator('{locale}', {options}).compare).join()"));
     }
 
+    // The marks of a run are sorted by class, whatever the length of the run, and the contractions of a run are found in one
+    // pass: with a cost that is quadratic in the number of marks, these strings take minutes
+    [Theory(Timeout = 60_000)]
+    [InlineData("\u0301\u0323", "\u0323", "\u0301")]
+    [InlineData("\u0F71\u0F72", "\u0F71", "\u0F72")]
+    [InlineData("\u0345\u0301\u0323\u0338", "\u0338\u0323\u0301\u0345", "")]
+    public async Task Collator_LongRunOfMarks(string marks, string first, string second)
+    {
+        // Canonically equivalent strings are equal: all the marks of a class, then all the marks of the next one
+        var sorted = second.Length > 0 ? $"'{first}'.repeat(n) + '{second}'.repeat(n)" : $"[...'{first}'].map(mark => mark.repeat(n)).join('')";
+        var result = await Task.Run(() => Evaluate($$"""
+            (() => {
+                const n = 300000;
+                const text = 'a' + '{{marks}}'.repeat(n);
+                const collator = new Intl.Collator('en');
+                return [collator.compare(text, 'a' + {{sorted}}), collator.compare(text, 'b'), 'b'.localeCompare(text)].join();
+            })()
+            """), TestContext.Current.CancellationToken);
+        Assert.Equal("0,-1,1", result);
+    }
+
     [Fact]
     public void Collator()
     {

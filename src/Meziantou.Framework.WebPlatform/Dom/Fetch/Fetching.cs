@@ -341,7 +341,7 @@ internal static class Fetching
             response = await HttpFetchAsync(request, makeCorsPreflight: true, cancellationToken).ConfigureAwait(false);
             if (response.IsNetworkError)
             {
-                GetCaches(request)?.ClearPreflightEntries(request);
+                GetCaches(request)?.CorsPreflightCache.Clear(request);
             }
         }
         else
@@ -743,18 +743,13 @@ internal static class Fetching
         // Step 6.1: the CORS-preflight request
         if (makeCorsPreflight)
         {
-            var caches = GetCaches(request);
-            var needsPreflight = (caches is null || !caches.HasMethodEntry(request, request.Method)) && (!FetchHeaders.IsCorsSafelistedMethod(request.Method) || request.UseCorsPreflight);
+            var cache = GetCaches(request)?.CorsPreflightCache;
+            var now = GetUtcNow(request);
+            var needsPreflight = (!FetchHeaders.IsCorsSafelistedMethod(request.Method) || request.UseCorsPreflight) && (cache is null || !cache.HasMethod(request, request.Method, now));
             if (!needsPreflight)
             {
-                foreach (var name in FetchHeaders.GetCorsUnsafeRequestHeaderNames(request.HeaderList))
-                {
-                    if (caches is null || !caches.HasHeaderEntry(request, name))
-                    {
-                        needsPreflight = true;
-                        break;
-                    }
-                }
+                var unsafeHeaderNames = FetchHeaders.GetCorsUnsafeRequestHeaderNames(request.HeaderList);
+                needsPreflight = unsafeHeaderNames.Count > 0 && (cache is null || !cache.HasHeaderNames(request, unsafeHeaderNames, now));
             }
 
             if (needsPreflight)
@@ -2338,15 +2333,16 @@ internal static class Fetching
         if (!methods.Contains(request.Method, StringComparer.Ordinal) && !FetchHeaders.IsCorsSafelistedMethod(request.Method) && (credentials || !methods.Contains("*", StringComparer.Ordinal)))
             return FetchResponse.NetworkError();
 
+        var headerNameSet = new HashSet<string>(headerNames, StringComparer.OrdinalIgnoreCase);
         foreach (var (name, _) in request.HeaderList)
         {
-            if (FetchHeaders.IsCorsNonWildcardRequestHeaderName(name) && !headerNames.Exists(headerName => InfraAscii.EqualsIgnoreAsciiCase(headerName, name)))
+            if (FetchHeaders.IsCorsNonWildcardRequestHeaderName(name) && !headerNameSet.Contains(name))
                 return FetchResponse.NetworkError();
         }
 
         foreach (var unsafeName in unsafeHeaderNames)
         {
-            if (!headerNames.Exists(headerName => InfraAscii.EqualsIgnoreAsciiCase(headerName, unsafeName)) && (credentials || !headerNames.Contains("*", StringComparer.Ordinal)))
+            if (!headerNameSet.Contains(unsafeName) && (credentials || !headerNameSet.Contains("*")))
                 return FetchResponse.NetworkError();
         }
 
@@ -2361,15 +2357,7 @@ internal static class Fetching
 
         if (GetCaches(request) is { } caches && maxAge > 0)
         {
-            foreach (var method in methods)
-            {
-                caches.AddMethodEntry(request, method, maxAge);
-            }
-
-            foreach (var headerName in headerNames)
-            {
-                caches.AddHeaderEntry(request, headerName, maxAge);
-            }
+            caches.CorsPreflightCache.Add(request, methods, headerNames, GetUtcNow(request).AddSeconds(maxAge));
         }
 
         return response;
@@ -2438,6 +2426,8 @@ internal static class Fetching
     /// </summary>
     internal static void ClearAuthenticationEntry(FetchRequest request, string serializedOrigin) => GetCaches(request)?.ClearAuthenticationEntry(serializedOrigin);
 
+    private static DateTimeOffset GetUtcNow(FetchRequest request) => (request.Client?.EnvironmentEventLoop?.TimeProvider ?? TimeProvider.System).GetUtcNow();
+
     private static FetchCaches? GetCaches(FetchRequest request)
     {
         // The workers use the caches of the browsing context group of their creator. A navigation uses the caches of the
@@ -2494,74 +2484,9 @@ internal static class Fetching
     private sealed class FetchCaches
     {
         private readonly Lock _lock = new();
-        private readonly List<PreflightEntry> _entries = [];
         private readonly Dictionary<string, (string Username, string Password)> _authenticationEntries = new(StringComparer.Ordinal);
 
-        private sealed record PreflightEntry(string Origin, string Url, bool Credentials, string? Method, string? HeaderName)
-        {
-            public DateTimeOffset Expires { get; set; }
-        }
-
-        private static DateTimeOffset Now(FetchRequest request) => (request.Client?.EnvironmentEventLoop?.TimeProvider ?? TimeProvider.System).GetUtcNow();
-
-        /// <summary>https://fetch.spec.whatwg.org/#concept-cache-match</summary>
-        private PreflightEntry? Find(FetchRequest request, Func<PreflightEntry, bool> predicate)
-        {
-            lock (_lock)
-            {
-                return FindLocked(request, predicate);
-            }
-        }
-
-        private PreflightEntry? FindLocked(FetchRequest request, Func<PreflightEntry, bool> predicate)
-        {
-            var now = Now(request);
-            _entries.RemoveAll(entry => entry.Expires <= now);
-            var origin = request.TaintedOrigin ? "null" : request.Origin;
-            var url = request.CurrentUrl.Serialize();
-            var credentials = request.CredentialsMode == FetchCredentialsMode.Include;
-            return _entries.Find(entry => entry.Origin == origin && entry.Url == url && entry.Credentials == credentials && predicate(entry));
-        }
-
-        /// <summary>https://fetch.spec.whatwg.org/#concept-cache-match-method</summary>
-        public bool HasMethodEntry(FetchRequest request, string method)
-            => Find(request, entry => entry.Method == method || (entry.Method == "*" && request.CredentialsMode != FetchCredentialsMode.Include)) is not null;
-
-        /// <summary>https://fetch.spec.whatwg.org/#concept-cache-match-header</summary>
-        public bool HasHeaderEntry(FetchRequest request, string headerName)
-            => Find(request, entry => (entry.HeaderName is not null && InfraAscii.EqualsIgnoreAsciiCase(entry.HeaderName, headerName))
-                || (entry.HeaderName == "*" && request.CredentialsMode != FetchCredentialsMode.Include && !FetchHeaders.IsCorsNonWildcardRequestHeaderName(headerName))) is not null;
-
-        public void AddMethodEntry(FetchRequest request, string method, double maxAge) => AddEntry(request, method, headerName: null, maxAge);
-
-        public void AddHeaderEntry(FetchRequest request, string headerName, double maxAge) => AddEntry(request, method: null, headerName, maxAge);
-
-        private void AddEntry(FetchRequest request, string? method, string? headerName, double maxAge)
-        {
-            var expires = Now(request).AddSeconds(maxAge);
-            lock (_lock)
-            {
-                var existing = FindLocked(request, entry => entry.Method == method && (entry.HeaderName is null ? headerName is null : headerName is not null && InfraAscii.EqualsIgnoreAsciiCase(entry.HeaderName, headerName)));
-                if (existing is not null)
-                {
-                    existing.Expires = expires;
-                    return;
-                }
-
-                _entries.Add(new PreflightEntry(request.TaintedOrigin ? "null" : request.Origin, request.CurrentUrl.Serialize(), request.CredentialsMode == FetchCredentialsMode.Include, method, headerName) { Expires = expires });
-            }
-        }
-
-        /// <summary>https://fetch.spec.whatwg.org/#concept-cache-clear</summary>
-        public void ClearPreflightEntries(FetchRequest request)
-        {
-            var origin = request.TaintedOrigin ? "null" : request.Origin;
-            var url = request.CurrentUrl.Serialize();
-            lock (_lock)
-            {
-                _entries.RemoveAll(entry => entry.Origin == origin && entry.Url == url);
-            }
-        }
+        public CorsPreflightCache CorsPreflightCache { get; } = new();
 
         public (string Username, string Password)? GetAuthenticationEntry(UrlRecord url)
         {

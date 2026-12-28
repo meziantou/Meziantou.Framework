@@ -63,6 +63,8 @@ public static partial class JavaScriptEngineFuzzTargets
     {
         private static readonly string[] InstantSeeds = ["2026-10-21T15:04:05Z", "2026-10-21T15:04:05.123456789+05:30", "1970-01-01T00:00Z", "+275760-09-13T00:00:00Z", "-271821-04-20T00:00:00Z", "2026-10-21t15:04:05z", "2026-10-21 15:04:05,5-08:00", "20261021T150405Z", "2026-10-21T15:04:05Z[Europe/Paris]", "2026-10-21T15:04:05+01:00[!Europe/Paris][u-ca=iso8601]", "2026-02-30T00:00Z", "2026-10-21T24:00:00Z"];
 
+        private static readonly string[] CollatorSeeds = ["a\u0301\u0323", "a\u0323\u0301b\u0301\u0323", "\u0F71\u0F72\u0F71\u0F72\u0F80", "\u0345\u0301\u0323\u0338\u0345\u0301\u0323\u0338\u0345\u0301\u0323\u0338\u0345\u0301\u0323\u0338\u0345\u0301\u0323\u0338", "A\u030A\u00C5\u212B", "\u1EC7e\u0302\u0323", "\uAC00\u1100\u1161\u11A8", "\u0438\u0334\u0306\u0439"];
+
         private static readonly string[] DateSeeds = ["2026-10-21", "+002026-10-21", "-000001-01-01", "20261021", "2026-10-21T15:04", "2026-10-21[u-ca=gregory]", "2026-10-21[u-ca=hebrew][!u-ca=iso8601]", "2026-10-21T15:04:05Z[UTC]", "2026-13-01", "-000000-01-01", "2026-10-21[foo=bar]", "2026-10-21[!foo=bar]"];
 
         private static readonly string[] TimeSeeds = ["15:04:05", "T15:04", "15:04:05.123456789", "150405", "23:59:60", "24:00", "15:04:05+05:30", "15:04:05Z", "T1504", "12:34:56[u-ca=iso8601]", "15", "2026-10-21T15:04:05"];
@@ -158,6 +160,24 @@ public static partial class JavaScriptEngineFuzzTargets
                 return "ok:" + value[0].resolvedOptions().locale;
                 """, FormatSeeds),
 
+            // The canonically equivalent strings are equal, and comparing the operands in the other order gives the opposite
+            ("Intl.Collator", "input.toWellFormed()", """
+                const middle = value.length >> 1;
+                for (const locale of ["en", "da", "vi", "fr-CA"]) {
+                  const collator = new Intl.Collator(locale);
+                  for (const form of ["NFC", "NFD"]) {
+                    if (collator.compare(value, value.normalize(form)) !== 0)
+                      return "FAIL: " + locale + ": the text is not equal to its form " + form;
+                  }
+
+                  const x = value.slice(0, middle), y = value.slice(middle);
+                  if (collator.compare(x, y) !== -collator.compare(y, x))
+                    return "FAIL: " + locale + ": the order depends on the order of the operands";
+                }
+
+                return "ok";
+                """, CollatorSeeds),
+
             // The same property as Date.parse, for the time values: a text that is not a number is hashed to one of them
             ("Date strings", "input", """
                 let time = Number(input);
@@ -190,7 +210,7 @@ public static partial class JavaScriptEngineFuzzTargets
             "UTC", "Europe/Paris", "America/New_York", "Etc/GMT+5", "+05:30", "-00:00", "+14:00", "2026", "+002026", "-271821", "+275760", "10", "21", "29", "60", "24:00", "15:04:05", ".123456789",
             "P", "PT", "Y", "M", "W", "D", "H", "S", "1Y", "2M", "3W", "4D", "5H", "6M", "7.5S",
             "GMT", "UTC+0", "Mon", "Wed", "Oct", "October", "AM", "PM", "PST", "(Coordinated Universal Time)",
-            "-u-", "-t-", "-x-", "-a-", "-nu-", "-co-", "-hc-", "-kf-", "-va-", "posix", "latn", "arab", "Hant", "Hans", "TW", "419", "und", "root", "i-", "x-private", "fonipa", "1996",
+            "-u-", "-t-", "-x-", "-a-", "-nu-", "-co-", "-hc-", "-kf-", "-va-", "\u0301", "\u0323", "\u0345", "\u0338", "\u0306", "\u0F71", "\u0F72", "posix", "latn", "arab", "Hant", "Hans", "TW", "419", "und", "root", "i-", "x-private", "fonipa", "1996",
         ];
     }
 }

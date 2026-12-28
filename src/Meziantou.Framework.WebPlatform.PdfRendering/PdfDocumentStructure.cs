@@ -8,6 +8,7 @@ using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Html;
 using Meziantou.Framework.WebPlatform.Infra;
 using Meziantou.Framework.WebPlatform.Rendering;
+using Meziantou.Framework.WebPlatform.Scripting;
 
 namespace Meziantou.Framework.WebPlatform.PdfRendering;
 
@@ -34,6 +35,9 @@ internal sealed class PdfDocumentStructure
     /// <summary>The largest spans of the cells of an HTML table (https://html.spec.whatwg.org/multipage/tables.html#dom-tdth-colspan).</summary>
     private const int MaxColumnSpan = 1000;
     private const int MaxRowSpan = 65534;
+
+    /// <summary>The maximum length of the text of the annotation of a link: its accessible name may be the text of any element of the document.</summary>
+    internal const int MaxLinkContentsLength = 4096;
 
     /// <summary>The role of an element that is not a structure element: its content belongs to its parent.</summary>
     private const string? Transparent = null;
@@ -101,6 +105,9 @@ internal sealed class PdfDocumentStructure
 
     // Whether every page of the document is printed (no page range)
     private readonly bool _hasAllPages;
+
+    /// <summary>The check of the cancellation of the printing, called for each row of a table and for each link, or null.</summary>
+    private readonly Action? _interruptCheck = RunningScript.InterruptCheck;
 
     public PdfDocumentStructure(Document document, bool tagged, bool hasAllPages)
     {
@@ -436,6 +443,7 @@ internal sealed class PdfDocumentStructure
     {
         foreach (var link in _links)
         {
+            _interruptCheck?.Invoke();
             var areas = _records[link].LinkAreas!;
             var href = GetHref(link);
             if (href is null || !TryGetLinkTarget(link, href, pages, out var uri, out var destination))
@@ -446,6 +454,11 @@ internal sealed class PdfDocumentStructure
             if (contents.Length == 0)
             {
                 contents = GetText(link) is { Length: > 0 } text ? text : href;
+            }
+
+            if (contents.Length > MaxLinkContentsLength)
+            {
+                contents = contents[..(char.IsHighSurrogate(contents[MaxLinkContentsLength - 1]) ? MaxLinkContentsLength - 1 : MaxLinkContentsLength)];
             }
 
             _structureElements.TryGetValue(link, out var structureElement);
@@ -968,6 +981,7 @@ internal sealed class PdfDocumentStructure
         var coveredRows = new int[columnCount];
         foreach (var (row, cells, _) in rows)
         {
+            _interruptCheck?.Invoke();
             foreach (var cell in cells)
             {
                 var columnSpan = Math.Min(cell.ColumnSpan, columnCount - cell.Column);
@@ -1001,6 +1015,7 @@ internal sealed class PdfDocumentStructure
             var covered = new List<int>();
             for (var i = 0; i < elements.Count; i++)
             {
+                _interruptCheck?.Invoke();
                 var cells = new List<TableCell>();
                 var column = 0;
                 foreach (var element in GetKids(elements[i]).Elements)
@@ -1015,8 +1030,19 @@ internal sealed class PdfDocumentStructure
 
                     // A row span of 0 is the rest of the group; the cells do not overlap the ones of the rows above
                     var rowSpan = span.Rows == 0 ? elements.Count - i : Math.Min(span.Rows, elements.Count - i);
+
+                    // The table has the columns of the layout: the cells past the last one are in it
+                    column = Math.Min(column, TableGridModel.MaxColumns - 1);
                     var start = column;
-                    for (; column < start + span.Columns && (column >= covered.Count || covered[column] <= 0); column++)
+                    var end = Math.Min(start + span.Columns, TableGridModel.MaxColumns);
+                    if (column < covered.Count && covered[column] > 0)
+                    {
+                        cells.Add(new TableCell(element, start, RowSpan: 1, ColumnSpan: 1));
+                        column++;
+                        continue;
+                    }
+
+                    for (; column < end && (column >= covered.Count || covered[column] <= 0); column++)
                     {
                         if (column >= covered.Count)
                         {

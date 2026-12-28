@@ -379,8 +379,8 @@ internal static partial class MediaContainer
                 }
 
                 // The limit applies to the whole media segment (all the trun boxes of all the traf boxes), as for a WebM
-                // cluster: a trun box without sample records is only a few bytes
-                sampleCount = Math.Min(sampleCount, MaxSamples - frames.Count);
+                // cluster: a trun box without sample records is only a few bytes, and a sample has at least one byte of data
+                sampleCount = Math.Min(sampleCount, Math.Min(MaxSamples, segment.Length) - frames.Count);
                 for (var i = 0L; i < sampleCount; i++)
                 {
                     var field = position + (int)(i * recordSize);

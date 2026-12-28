@@ -421,7 +421,7 @@ internal static class HtmlElementStates
 
     private static readonly ConditionalWeakTable<Document, IndicatedElementCache> IndicatedElements = [];
 
-    /// <summary>The element indicated by the fragment of the document URL, for a version of the tree.</summary>
+    /// <summary>The element indicated by the fragment of the document URL and the <c>a</c> elements that have a name, for a version of the tree.</summary>
     private sealed class IndicatedElementCache
     {
         public string? Fragment { get; set; }
@@ -429,6 +429,11 @@ internal static class HtmlElementStates
         public int DomVersion { get; set; } = -1;
 
         public Element? Element { get; set; }
+
+        public int NamedAnchorsDomVersion { get; set; }
+
+        /// <summary>The first element of each name, or null when they were not collected.</summary>
+        public Dictionary<string, Element>? NamedAnchors { get; set; }
     }
 
     /// <summary>Returns the element of a document indicated by a URL fragment (https://html.spec.whatwg.org/multipage/browsing-the-web.html#select-the-indicated-part), or null.</summary>
@@ -444,13 +449,24 @@ internal static class HtmlElementStates
         if (document.GetElementById(fragment) is { } element)
             return element;
 
-        for (var node = document.FirstChild; node is not null; node = node.GetNextInTreeOrder(document))
+        // The tree is walked once for all the fragments (e.g. for the links of a document that is printed)
+        var cache = IndicatedElements.GetOrCreateValue(document);
+        if (cache.NamedAnchors is null || cache.NamedAnchorsDomVersion != document.DomVersion)
         {
-            if (node is Element a && IsHtml(a, "a") && a.GetAttributeValue("name") == fragment)
-                return a;
+            var anchors = new Dictionary<string, Element>(StringComparer.Ordinal);
+            for (var node = document.FirstChild; node is not null; node = node.GetNextInTreeOrder(document))
+            {
+                if (node is Element a && IsHtml(a, "a") && a.GetAttributeValue("name") is { } name)
+                {
+                    anchors.TryAdd(name, a);
+                }
+            }
+
+            cache.NamedAnchors = anchors;
+            cache.NamedAnchorsDomVersion = document.DomVersion;
         }
 
-        return null;
+        return cache.NamedAnchors.GetValueOrDefault(fragment);
     }
 
     // ----------------------------------------------------------------------------------------------------------------

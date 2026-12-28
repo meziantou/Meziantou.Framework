@@ -1118,6 +1118,14 @@ public sealed partial class SvgMinifyFormatter
             // The ancestors of the written element are not written: an inherited value must be set by the written element or one of its descendants
             var writtenRoot = root is Element rootElement ? copies.GetValueOrDefault(rootElement) : null;
             var engine = copy.GetStyleEngine();
+
+            // The removed attributes stay in the copy, as their element has the same computed values without them: a change of an
+            // element computes the styles of all its descendants again. The style of an element without an attribute is the one of
+            // an element without children at the same place in the tree. All these elements are inserted before their styles are
+            // read, for the first candidate of each element, then for the second one...: a change of the tree between two styles
+            // reads the ancestors again.
+            var removedAttributes = new Dictionary<Element, List<string>>(ReferenceEqualityComparer.Instance);
+            var remaining = new List<AttributeCandidate>();
             foreach (var (element, index, property) in candidates)
             {
                 if (!copies.TryGetValue(element, out var copyElement) || CssPropertyRegistry.Get(property) is not { } definition)
@@ -1134,21 +1142,88 @@ public sealed partial class SvgMinifyFormatter
                 if (longhands.Count == 0)
                     continue;
 
-                var inherited = longhands.Exists(name => CssPropertyRegistry.Get(name)?.Inherited == true);
-                if (inherited && !CanRemoveInheritedProperty(facts, copyElement, writtenRoot, longhands, engine))
-                    continue;
+                remaining.Add(new(element, index, property, copyElement, longhands, longhands.Exists(name => CssPropertyRegistry.Get(name)?.Inherited == true)));
+            }
 
-                var before = GetComputedValues(engine, copyElement, longhands);
-                var value = _analysis.GetValue(element, index);
-                copyElement.RemoveAttributeNS(null, property);
-                if (GetComputedValues(engine, copyElement, longhands) == before)
+            // The document has a single root element: it is replaced
+            foreach (var candidate in remaining.Where(candidate => candidate.CopyElement.ParentNode is Document))
+            {
+                var clone = CloneWithout(candidate.CopyElement, candidate.Property);
+                var values = GetComputedValues(engine, candidate.CopyElement, candidate.Longhands);
+                var canRemove = CanRemove(candidate.CopyElement, candidate.Longhands, candidate.Inherited);
+                candidate.CopyElement.ReplaceWith(clone);
+                if (canRemove && GetComputedValues(engine, clone, candidate.Longhands) == values)
                 {
-                    _analysis.RemovedAttributes.Add((element, index));
+                    Remove(candidate.Element, candidate.Index, candidate.Property, candidate.CopyElement);
                 }
-                else
+
+                clone.ReplaceWith(candidate.CopyElement);
+            }
+
+            remaining.RemoveAll(candidate => candidate.CopyElement.ParentNode is Document);
+            var clones = new Dictionary<Element, Element>(ReferenceEqualityComparer.Instance);
+            while (remaining.Count > 0)
+            {
+                clones.Clear();
+                var next = new List<AttributeCandidate>();
+                var current = new List<AttributeCandidate>();
+                foreach (var candidate in remaining)
                 {
-                    copyElement.SetAttributeNS(null, property, value);
+                    if (clones.ContainsKey(candidate.CopyElement))
+                    {
+                        next.Add(candidate);
+                        continue;
+                    }
+
+                    var clone = CloneWithout(candidate.CopyElement, candidate.Property);
+                    clones.Add(candidate.CopyElement, clone);
+
+                    // (the style elements were removed from the copy: they have no parent)
+                    candidate.CopyElement.ParentNode?.InsertBefore(clone, candidate.CopyElement.NextSibling);
+                    current.Add(candidate);
                 }
+
+                foreach (var candidate in current)
+                {
+                    if (CanRemove(candidate.CopyElement, candidate.Longhands, candidate.Inherited)
+                        && GetComputedValues(engine, candidate.CopyElement, candidate.Longhands) == GetComputedValues(engine, clones[candidate.CopyElement], candidate.Longhands))
+                    {
+                        Remove(candidate.Element, candidate.Index, candidate.Property, candidate.CopyElement);
+                    }
+                }
+
+                foreach (var clone in clones.Values)
+                {
+                    clone.Remove();
+                }
+
+                remaining = next;
+            }
+
+            bool CanRemove(Element element, List<string> longhands, bool inherited) => !inherited || CanRemoveInheritedProperty(facts, element, writtenRoot, longhands, engine);
+
+            void Remove(Element element, int index, string property, Element copyElement)
+            {
+                _analysis.RemovedAttributes.Add((element, index));
+                if (!removedAttributes.TryGetValue(copyElement, out var names))
+                {
+                    names = [];
+                    removedAttributes.Add(copyElement, names);
+                }
+
+                names.Add(property);
+            }
+
+            Element CloneWithout(Element element, string property)
+            {
+                var clone = (Element)element.CloneNode(subtree: false);
+                clone.RemoveAttributeNS(null, property);
+                foreach (var name in removedAttributes.GetValueOrDefault(element) ?? [])
+                {
+                    clone.RemoveAttributeNS(null, name);
+                }
+
+                return clone;
             }
 
             static string GetComputedValues(StyleEngine engine, Element element, List<string> properties)
@@ -1158,6 +1233,9 @@ public sealed partial class SvgMinifyFormatter
             }
         }
 
+        /// <summary>A presentation attribute that may be removed, with its element in the copy of the document and the longhands that it sets.</summary>
+        private sealed record AttributeCandidate(Element Element, int Index, string Property, Element CopyElement, List<string> Longhands, bool Inherited);
+
         /// <summary>
         /// Whether the attribute of an inherited property can be removed: no style sheet nor animation changes the property,
         /// and an ancestor sets it (a presentation attribute or a style attribute), so the value that the element inherits
@@ -1165,6 +1243,7 @@ public sealed partial class SvgMinifyFormatter
         /// or an HTML document that inlines the SVG). The elements between them have no identifier, so a <c>use</c> element
         /// cannot reference them. When an element is written without its ancestors, the ancestor must be the written element or
         /// one of its descendants (<paramref name="writtenRoot"/>).
+        /// The attributes that are removed are still set on the ancestors: another ancestor sets the same property.
         /// </summary>
         private static bool CanRemoveInheritedProperty(DocumentFacts facts, Element element, Element? writtenRoot, List<string> properties, StyleEngine engine)
         {

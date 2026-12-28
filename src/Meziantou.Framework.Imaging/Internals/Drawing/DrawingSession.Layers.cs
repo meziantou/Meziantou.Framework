@@ -709,7 +709,7 @@ internal sealed partial class DrawingSession
         var sink = BeginDeviceFill();
         AddRectangle(sink, bounds);
         sink.End();
-        var evaluator = _imagePaint ??= new ImageEvaluator(_image.Owner.Scope);
+        var evaluator = _imagePaint ??= new ImageEvaluator(_image.Owner.Scope) { CancellationToken = _cancellationToken };
         evaluator.Prepare(frame, placement is null ? bounds : null, placement ?? AffineTransform.Identity, ImageWrapMode.Transparent, ImageSampling.Nearest, _frames[0], Width, "draw");
         if (level.Opacity != CoverageRasterizer.FullCoverage)
         {

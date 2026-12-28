@@ -285,9 +285,24 @@ internal sealed partial class EditingAlgorithms
 
     // Rendering
 
-    private ComputedStyle GetStyle(Element element) => _engine.GetStyle(element);
+    /// <summary>The number of styles read between two checks of the limits of the running script.</summary>
+    private const int StylesPerInterruptCheck = 64;
 
-    private Display GetDisplay(Element element) => _engine.GetStyle(element).Layout.Display;
+    private int _stylesBeforeInterruptCheck = StylesPerInterruptCheck;
+
+    private ComputedStyle GetStyle(Element element)
+    {
+        // Each step of a command changes the document, then reads a style: a command runs for a time that depends on the content
+        if (--_stylesBeforeInterruptCheck < 0)
+        {
+            _stylesBeforeInterruptCheck = StylesPerInterruptCheck;
+            Scripting.RunningScript.InterruptCheck?.Invoke();
+        }
+
+        return _engine.GetStyle(element);
+    }
+
+    private Display GetDisplay(Element element) => GetStyle(element).Layout.Display;
 
     private bool IsDisplayNone(Node? node) => node is Element element && GetDisplay(element).IsNone;
 

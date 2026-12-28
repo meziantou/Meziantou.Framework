@@ -314,4 +314,35 @@ public sealed class EditingCommandsTests : IDisposable
         Assert.Equal("<br><br>", host.InnerHtml);
         Assert.Equal("after", document.QuerySelector("p")!.TextContent);
     }
+
+    // Each step of a command changes the document and reads a style: a step does not read the siblings of the change, nor
+    // search the style sheets of the document
+    [Theory]
+    [InlineData("formatBlock", "h1", "<p>a</p>")]
+    [InlineData("bold", "", "<p>a</p>")]
+    [InlineData("delete", "", "<p>a</p>")]
+    [InlineData("removeFormat", "", "<p><b>a</b></p>")]
+    [InlineData("insertOrderedList", "", "<p>a</p>")]
+    public void ExecCommand_ManyBlocks_DoesNotReadTheSiblingsForEachStep(string command, string value, string block)
+    {
+        const int Count = 300;
+        var (document, _) = Load("<p>[x</p>" + string.Concat(Enumerable.Repeat(block, Count)) + "<p>y]</p>");
+        var engine = document.GetStyleEngine();
+        _ = engine.GetStyle(document.Body!);
+        var siblings = engine.InvalidationSiblingCount;
+        var collections = document.StyleSheetOwnersCollectionCount;
+        Assert.True(document.ExecCommand(command, showUI: false, value));
+        Assert.InRange(engine.InvalidationSiblingCount - siblings, 0, 20 * Count);
+        Assert.InRange(document.StyleSheetOwnersCollectionCount - collections, 0, 2);
+    }
+
+    [Fact]
+    public void ExecCommand_LongCommand_StopsWhenTheOperationIsCanceled()
+    {
+        var (document, _) = Load("<p>[x</p>" + string.Concat(Enumerable.Repeat("<p>a</p>", 500)) + "<p>y]</p>");
+        using var cancellation = new CancellationTokenSource();
+        using var operation = WebPlatform.Scripting.RunningScript.EnterHostOperation(cancellation.Token);
+        cancellation.Cancel();
+        Assert.Throws<OperationCanceledException>(() => document.ExecCommand("formatBlock", showUI: false, "h1"));
+    }
 }

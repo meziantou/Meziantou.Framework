@@ -296,6 +296,15 @@ public partial class Document : Node
     /// </summary>
     internal int TreeVersion { get; private set; }
 
+    /// <summary>
+    /// Incremented when a node that can have a style sheet (see <see cref="Css.Om.StyleSheetList"/>) is inserted in or removed from a
+    /// connected tree of the document, with its ancestors or not, and when a shadow tree is connected or disconnected.
+    /// </summary>
+    internal int StyleSheetOwnersVersion { get; set; }
+
+    /// <summary>The number of times the nodes that can have a style sheet were collected (for the tests).</summary>
+    internal int StyleSheetOwnersCollectionCount { get; set; }
+
     /// <summary>Incremented when a node is removed from its parent (also to be moved): the ancestors of the nodes do not change otherwise.</summary>
     internal int RemovalVersion { get; private set; }
 
@@ -332,6 +341,12 @@ public partial class Document : Node
         if (removed)
         {
             RemovalVersion++;
+        }
+
+        // (the insertion and the removal of a connected node visit its descendants, unlike the ones of a disconnected node)
+        if (parent.IsConnected && Css.Om.StyleSheetList.ContainsOwner(child))
+        {
+            StyleSheetOwnersVersion++;
         }
 
         if (child.IsElement && ReferenceEquals(parent, this))
@@ -913,6 +928,7 @@ public partial class Document : Node
         // the id and name attributes (the names of the children collections, which do not depend on the tree version), must not
         // be valid when the nodes come back in this document. The adopted nodes are not connected: no computed style changes.
         TreeVersion++;
+        StyleSheetOwnersVersion++;
         _domVersion++;
         IdOrNameAttributeVersion++;
 

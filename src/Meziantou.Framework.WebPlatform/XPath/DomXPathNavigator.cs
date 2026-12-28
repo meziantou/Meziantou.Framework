@@ -32,6 +32,9 @@ internal sealed class DomXPathNavigator : XPathNavigator
     // Counts the moves, so that the evaluation of a single expression can be stopped (e.g. by the timeout of an XSLT transformation)
     private readonly XPathNavigationCounter? _counter;
 
+    // The order of the nodes of the tree, shared with the clones
+    private readonly DocumentOrder _order;
+
     public DomXPathNavigator(Node node)
         : this(node, stripper: null)
     {
@@ -45,6 +48,7 @@ internal sealed class DomXPathNavigator : XPathNavigator
     {
         _stripper = stripper;
         _counter = counter;
+        _order = new DocumentOrder();
         if (node is Attr { OwnerElement: { } owner } attr)
         {
             _node = owner;
@@ -69,6 +73,7 @@ internal sealed class DomXPathNavigator : XPathNavigator
         _detachedAttributeRoot = other._detachedAttributeRoot;
         _stripper = other._stripper;
         _counter = other._counter;
+        _order = other._order;
     }
 
     /// <summary>The counter of the moves of this navigator and of its clones, if any: the functions of the expressions check the limits with it.</summary>
@@ -637,18 +642,72 @@ internal sealed class DomXPathNavigator : XPathNavigator
             }
 
             // An element precedes its attributes and namespaces, which precede its children
-            if (_node.IsAncestorOf(other._node))
-                return XmlNodeOrder.Before;
-
-            if (other._node.IsAncestorOf(_node))
-                return XmlNodeOrder.After;
-
-            return _node.IsPreceding(other._node) ? XmlNodeOrder.Before : XmlNodeOrder.After;
+            return _order.IsBefore(root, _node, other._node) ? XmlNodeOrder.Before : XmlNodeOrder.After;
         }
 
         // Same element: the element, then its namespace nodes, then its attributes
         static int Rank(DomXPathNavigator navigator) => navigator._detachedAttributeRoot ? -1 : navigator.IsOnNamespace ? 1 + navigator._namespaceIndex : navigator.IsOnAttribute ? 100000 + navigator._attributeIndex : 0;
         return Rank(this) < Rank(other) ? XmlNodeOrder.Before : XmlNodeOrder.After;
+    }
+}
+
+/// <summary>
+/// The order of the nodes of a tree, for the <see cref="DomXPathNavigator"/> instances that share it. Comparing two nodes reads
+/// their ancestors: the engine sorts the nodes of an expression, and compares each of them many times. Once the comparisons read as
+/// many nodes as the tree has, the nodes are numbered and the next comparisons compare two numbers.
+/// </summary>
+internal sealed class DocumentOrder
+{
+    private const int MinVisitedNodes = 1024;
+
+    private Dictionary<Node, int>? _indexes;
+    private Node? _root;
+    private Document? _document;
+    private int _treeVersion;
+    private long _visitedNodes;
+    private long _nextNumbering = MinVisitedNodes;
+
+    /// <summary>Whether a node is before another node of the same tree (an ancestor is before its descendants).</summary>
+    public bool IsBefore(Node root, Node node, Node other)
+    {
+        if (!ReferenceEquals(_root, root) || !ReferenceEquals(_document, root.NodeDocument) || _treeVersion != root.NodeDocument.TreeVersion)
+        {
+            _root = root;
+            _document = root.NodeDocument;
+            _treeVersion = _document.TreeVersion;
+            _indexes = null;
+            _visitedNodes = 0;
+            _nextNumbering = MinVisitedNodes;
+        }
+
+        if (_indexes is null && _visitedNodes >= _nextNumbering)
+        {
+            NumberNodes(root);
+        }
+
+        if (_indexes is not null)
+            return _indexes[node] < _indexes[other];
+
+        _visitedNodes += node.GetDepth() + other.GetDepth();
+        return node.IsPreceding(other);
+    }
+
+    /// <summary>Numbers the nodes, unless the tree has more nodes than the comparisons visited: the numbering is tried again after twice as many.</summary>
+    private void NumberNodes(Node root)
+    {
+        var indexes = new Dictionary<Node, int>(ReferenceEqualityComparer.Instance);
+        for (Node? node = root; node is not null; node = node.GetNextInTreeOrder(root))
+        {
+            if (indexes.Count >= _visitedNodes)
+            {
+                _nextNumbering = _visitedNodes * 2;
+                return;
+            }
+
+            indexes.Add(node, indexes.Count);
+        }
+
+        _indexes = indexes;
     }
 }
 

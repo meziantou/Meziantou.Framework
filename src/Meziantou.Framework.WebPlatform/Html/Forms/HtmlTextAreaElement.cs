@@ -143,7 +143,8 @@ public partial class HtmlTextAreaElement : IEditableTextControl
     /// <summary>The selection stays within the bounds of the raw value when the child text content of a textarea whose dirty value flag is false changes.</summary>
     private void ClampSelectionToChildTextContent()
     {
-        if (_rawValue is not null)
+        // (the value is not computed for a selection at its start: the text of an element that the parser inserts arrives in many parts)
+        if (_rawValue is not null || (_selectionStart == 0 && _selectionEnd == 0))
             return;
 
         var length = ApiValue.Length;

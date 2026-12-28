@@ -68,6 +68,10 @@ public class SourceBuffer : EventTarget
     // The minimum number of bytes counted for a frame: about the memory of its record (BufferedFrame)
     private const int MinFrameByteCount = 64;
 
+    // The maximum number of frames of an append: the buffer full flag stops only the next append, so the memory of the
+    // records of the frames of small segments could be much larger than the capacity
+    internal const int MaxAppendedFrames = Media.Containers.MediaContainer.MaxSamples;
+
     private enum AppendState
     {
         WaitingForSegment,
@@ -659,6 +663,7 @@ public class SourceBuffer : EventTarget
     private bool RunSegmentParserLoop()
     {
         var madeProgress = true;
+        var frameCount = 0L;
         while (_inputLength > 0 && _parent is { } parent)
         {
             var result = _parser.Parse(_inputBuffer.AsMemory(_inputOffset, _inputLength));
@@ -710,7 +715,8 @@ public class SourceBuffer : EventTarget
                         return false;
                     }
 
-                    if (!ProcessCodedFrames(parent, result.Frames, result.ByteCount))
+                    frameCount += result.Frames.Count;
+                    if (frameCount > MaxAppendedFrames || !ProcessCodedFrames(parent, result.Frames, result.ByteCount))
                     {
                         RunAppendError();
                         return false;

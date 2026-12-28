@@ -1986,6 +1986,12 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
                         continue;
                     }
 
+                    // The value of a ref struct, such as a span, cannot be boxed, nor stored
+                    if (property.PropertyType.IsByRefLike)
+                    {
+                        continue;
+                    }
+
                     if (IsExtensionData(property))
                     {
                         extensionDataMember = SelectExtensionDataMember(type, extensionDataMember, property);

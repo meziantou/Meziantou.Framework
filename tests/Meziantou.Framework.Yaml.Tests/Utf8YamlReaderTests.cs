@@ -957,6 +957,52 @@ public sealed class Utf8YamlReaderTests
         Assert.Null(CheckTokenCoverage(utf8));
     }
 
+    // YAML requires the closing bracket to be indented more than the parent block collection, but other parsers do not
+    [Theory]
+    [InlineData("a: [\n  1\n]\n", "a: [\n  1\n  ]\n")]
+    [InlineData("a: [\n  1,\n]\nb: 2\n", "a: [\n  1,\n  ]\nb: 2\n")]
+    [InlineData("a: {\n  b: 1\n}\nc: 2\n", "a: {\n  b: 1\n  }\nc: 2\n")]
+    [InlineData("a: {\n  b:\n}\n", "a: {\n  b:\n  }\n")]
+    [InlineData("a: [\n]\n", "a: [\n  ]\n")]
+    [InlineData("a: [\n  'b'  # c\n\n  # d\n]  # e\nf: g\n", "a: [\n  'b'  # c\n\n  # d\n  ]  # e\nf: g\n")]
+    [InlineData("a: [\r\n  \"b\"\r\n]\r\n", "a: [\r\n  \"b\"\r\n  ]\r\n")]
+    [InlineData("a: [\n  {\n    b: 1\n}, [\n    c: d\n]\n]\n", "a: [\n  {\n    b: 1\n  }, [\n    c: d\n  ]\n  ]\n")]
+    [InlineData("a: [\n  ? b\n]\n", "a: [\n  ? b\n  ]\n")]
+    [InlineData("- [\n  1\n]\n- 2\n", "- [\n  1\n  ]\n- 2\n")]
+    [InlineData("a:\n- {\n  b: 1\n}\n- 2\n", "a:\n- {\n  b: 1\n  }\n- 2\n")]
+    [InlineData("a:\n  b: [\n    1\n  ]\n  c: 2\n", "a:\n  b: [\n    1\n    ]\n  c: 2\n")]
+    [InlineData("- a: [\n    1\n  ]\n  b: 2\n", "- a: [\n    1\n    ]\n  b: 2\n")]
+    [InlineData("? [\n  a\n]\n: b\n", "? [\n  a\n  ]\n: b\n")]
+    public void Read_ClosingBracketAtTheIndentationOfTheParent_IsAccepted(string yaml, string indentedYaml)
+    {
+        var utf8 = Encoding.UTF8.GetBytes(yaml);
+        Assert.Equal(ReadEvents(Encoding.UTF8.GetBytes(indentedYaml)), ReadEvents(utf8));
+        var positions = ReadEventsAndPositions(utf8, chunkSize: 0);
+        for (var chunkSize = 1; chunkSize < 14; chunkSize++)
+        {
+            Assert.Equal(positions, ReadEventsAndPositions(utf8, chunkSize));
+        }
+
+        Assert.Null(CheckTokenCoverage(utf8));
+    }
+
+    [Theory]
+    [InlineData("a: [\n1\n]\n")]
+    [InlineData("a: [\n1]\n")]
+    [InlineData("a: [\n  1\n, 2]\n")]
+    [InlineData("a: [\n  1,\n[2]\n]\n")]
+    [InlineData("a: {\nb: 1\n}\n")]
+    [InlineData("a: {\n  b\n: 1\n}\n")]
+    [InlineData("a: [\n  1\n\t]\n")]
+    [InlineData("a:\n  b: [\n    1\n]\n")]
+    [InlineData("- a: [\n    1\n]\n")]
+    [InlineData("a: [\n  1\n] b\n")]
+    [InlineData("a: 1\n[\n  2\n]: 3\n")]
+    public void Read_FlowCollectionContentThatIsNotIndented_Throws(string yaml)
+    {
+        Assert.ThrowsAny<YamlException>(() => ReadEvents(Encoding.UTF8.GetBytes(yaml)));
+    }
+
     [Theory]
     [InlineData("# comment \uFEFF\na: b\n", "+STR\n+DOC\n+MAP\n=VAL :a\n=VAL :b\n-MAP\n-DOC\n-STR")]
     [InlineData("%FOO \uFEFF\n--- a\n", "+STR\n+DOC ---\n=VAL :a\n-DOC\n-STR")]

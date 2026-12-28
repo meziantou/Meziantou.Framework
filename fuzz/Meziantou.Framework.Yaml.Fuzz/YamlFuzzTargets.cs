@@ -2852,6 +2852,7 @@ public static class YamlFuzzTargets
         ("sequence-entry-keys", "- a: b\n  c: d\n- e:\n-   f: g\n    h: i\n- j: k: l\n"),
         ("single-quoted-and-flow-values", "a: 'b''c'\nd: 'e': f\ng: [h, i]\nj: {}\n- [k]: l\nm: [n,\n  o]\n"),
         ("block-collections-on-next-line", "a:\n  b: c\n  d:\n  - e\nf:\n- g\nh:   \n  i: j\nk: # l\n  m: n\no:\n\n  p: q\nr:\n  s\n"),
+        ("closing-brackets-at-the-indentation-of-the-parent", "a: [\n  1, {\n    b: 2\n}\n]\nc: {\n  d:\n}  # e\nf:\n- [\n  g: h\n]\n- i: [\n  ]\n  j: k\n? [\n  l\n]\n: m\n"),
         ("double-quoted-values","a: \"b\"\nc: \"d\\\" e\" # f\ng: \"h\n  i\"\n- \"j\": k\nl: \"m\": n\n"),
     ];
 

@@ -782,6 +782,27 @@ public sealed class YamlObjectConverterContractTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void ReadOnlyRefStructProperties_AreNotMembers(bool useSourceGeneration)
+    {
+        Assert.Equal("Id: 1\n", Serialize(new ContractRefStructPropertiesModel { Id = 1 }, useSourceGeneration));
+
+        var value = Deserialize<ContractRefStructPropertiesModel>("Id: 1\nReadOnly: a\n", useSourceGeneration);
+        Assert.Equal(1, value!.Id);
+    }
+
+    // The source generator reports MFY002 for this type
+    [Fact]
+    public void SettableRefStructProperties_AreNotMembers()
+    {
+        Assert.Equal("Id: 1\n", YamlSerializer.Serialize(new ContractSettableRefStructPropertyModel { Id = 1 }));
+
+        var value = YamlSerializer.Deserialize<ContractSettableRefStructPropertyModel>("Id: 1\nSettable: [2]\n");
+        Assert.Equal(1, value!.Id);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void ConstructorParameterDefaultValues_AreUsed(bool useSourceGeneration)
     {
         var value = Deserialize<ContractConstructorDefaultsRecord>("{}", useSourceGeneration)!;
@@ -1042,6 +1063,20 @@ internal enum ContractSignedEnum
     Positive = 1,
 }
 
+internal sealed class ContractRefStructPropertiesModel
+{
+    public int Id { get; set; }
+
+    public ReadOnlySpan<char> ReadOnly => Id is 0 ? default : "abc";
+}
+
+internal sealed class ContractSettableRefStructPropertyModel
+{
+    public int Id { get; set; }
+
+    public Span<byte> Settable { get => default; set => Id = value.Length; }
+}
+
 internal sealed record ContractConstructorDefaultsRecord(
     decimal Amount = 2.5m,
     float Ratio = 1.5f,
@@ -1068,6 +1103,7 @@ internal sealed record ContractConstructorDefaultsRecord(
 [YamlSerializable(typeof(ContractConstructorStructHolder))]
 [YamlSerializable(typeof(ContractConstructorConverterRecord))]
 [YamlSerializable(typeof(ContractConstructorDefaultsRecord))]
+[YamlSerializable(typeof(ContractRefStructPropertiesModel))]
 [YamlSerializable(typeof(ContractConstructorWithReadOnlyMembers))]
 [YamlSerializable(typeof(ContractPopulateReadOnlyStructModel))]
 [YamlSerializable(typeof(ContractKeywordMembersModel))]

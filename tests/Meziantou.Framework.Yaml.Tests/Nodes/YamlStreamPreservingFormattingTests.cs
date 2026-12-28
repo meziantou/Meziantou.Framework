@@ -502,6 +502,19 @@ public sealed class YamlStreamPreservingFormattingTests
     }
 
     [Fact]
+    public void ClosingBracketAtTheIndentationOfTheParent_IsKept()
+    {
+        const string Yaml = "a: [\n  1,\n  2\n]\nb: {\n  c: 3\n}\nd: 4\n";
+        var stream = Load(Yaml);
+        Assert.Equal(Yaml, stream.ToStringPreservingFormatting());
+        ((YamlMapping)Root(stream)["b"]!)["c"] = new YamlValue("6");
+        Root(stream)["d"] = new YamlValue("5");
+        var result = stream.ToStringPreservingFormatting();
+        Assert.Equal("a: [\n  1,\n  2\n]\nb: {c: 6}\nd: 5\n", result);
+        AssertSameData(stream, result);
+    }
+
+    [Fact]
     public void ScalarReplacedByMapping_IsWrittenAsABlockMapping()
     {
         var stream = Load(Source);

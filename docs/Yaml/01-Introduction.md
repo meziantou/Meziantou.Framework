@@ -26,6 +26,15 @@ The library implements **YAML 1.2**. A document that declares `%YAML 1.1`, `%YAM
 
 The parser, the emitter and the loader are tested against the [YAML test suite](https://github.com/yaml/yaml-test-suite): the parser produces the expected events or rejects the invalid documents, the documents written by the emitter read back as the same data, and the documents load as the expected JSON values.
 
+The parser accepts a common layout that the specification does not allow: the closing `]` or `}` of a flow collection can have the indentation of the block collection that contains it. The content must still be indented more:
+
+```yaml
+branches: [
+  main,
+  release
+]
+```
+
 ## Choose an API
 
 The library has several layers. Use the highest one that does what you need:

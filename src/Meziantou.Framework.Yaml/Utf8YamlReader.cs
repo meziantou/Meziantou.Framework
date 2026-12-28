@@ -3168,7 +3168,9 @@ public ref struct Utf8YamlReader
         _newLine = false;
     }
 
-    // In a flow collection, a line is indented more than the block collection that contains the flow collection
+    // In a flow collection, a line is indented more than the block collection that contains the flow collection. YAML
+    // requires it for the closing bracket too, but many documents have it at the indentation of the block collection, and
+    // other parsers, such as libyaml, accept it.
     private void SkipFlowTrivia()
     {
         SkipTrivia();
@@ -3183,7 +3185,8 @@ public ref struct Utf8YamlReader
                 spaces++;
             }
 
-            if (spaces <= CurrentIndent)
+            var isClosingBracket = _buffer[_pos] is (byte)']' or (byte)'}' && _pos == _lineStart + spaces;
+            if (isClosingBracket ? spaces < CurrentIndent : spaces <= CurrentIndent)
                 throw CreateError(_pos, "The content of a flow collection must be indented");
         }
     }

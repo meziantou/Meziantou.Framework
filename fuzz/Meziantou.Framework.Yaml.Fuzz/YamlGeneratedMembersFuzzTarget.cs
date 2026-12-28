@@ -119,6 +119,7 @@ internal static class YamlGeneratedMembersFuzzTarget
             "Blank: {$type: d, Id: 1}\n",
             "Blank: {\" \": d, Id: 1}\n",
             "Extensible: {Id: 1, x: 1, X: 2}\n",
+            "Extensible: {Id: 1, Span: a}\n",
             "Numbers: {1: 1, -2: 2}\nBooleans: {true: 1, false: 0}\n",
             "Converted: {Value: 3, Optional: 4}\n",
             "Converted: {Value: 3, Optional: null}\n",
@@ -260,6 +261,9 @@ internal static class YamlGeneratedMembersFuzzTarget
     internal sealed class MembersExtensible
     {
         public int Id { get; set; }
+
+        // Not a member: its key is extension data
+        public ReadOnlySpan<char> Span => Id is 0 ? default : "span";
 
         [YamlExtensionData]
         public Dictionary<string, object?>? Extra { get; set; }

@@ -1185,6 +1185,9 @@
   "webaudio/the-audio-api/the-pannernode-interface/panner-equalpower.html": {
     "total": 3
   },
+  "webaudio/the-audio-api/the-pannernode-interface/panner-hrtf-automation.window.js": {
+    "total": 4
+  },
   "webaudio/the-audio-api/the-pannernode-interface/panner-hrtf-negative-elevation.html": {
     "total": 8
   },

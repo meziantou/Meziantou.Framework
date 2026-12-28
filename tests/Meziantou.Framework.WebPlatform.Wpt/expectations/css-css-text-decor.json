@@ -416,6 +416,9 @@
   "css/css-text-decor/text-decoration-propagation-dynamic-001.html": {
     "reftest": "PASS"
   },
+  "css/css-text-decor/text-decoration-propagation-list-marker-001.html": {
+    "reftest": "PASS"
+  },
   "css/css-text-decor/text-decoration-propagation-shadow.html": {
     "reftest": "PASS"
   },

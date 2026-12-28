@@ -2337,6 +2337,9 @@
   "content-security-policy/script-src/worker-set-timeout.sub.html": {
     "total": 2
   },
+  "content-security-policy/securitypolicyviolation/blocked-redirect-of-sync-xhr-should-report-document-url.sub.html": {
+    "total": 1
+  },
   "content-security-policy/securitypolicyviolation/blockeduri-eval.html": {
     "total": 1
   },

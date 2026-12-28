@@ -446,6 +446,9 @@
   "css/css-pseudo/first-line-opacity-001.html": {
     "reftest": "PASS"
   },
+  "css/css-pseudo/first-line-remove-focused-input-crash.html": {
+    "crashtest": "PASS"
+  },
   "css/css-pseudo/first-line-replaced-001.html": {
     "reftest": "PASS"
   },

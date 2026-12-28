@@ -713,6 +713,9 @@
   "css/css-position/position-relative-float-clearance-dynamic.html": {
     "total": 1
   },
+  "css/css-position/position-relative-inline-multiple-lines-001.html": {
+    "reftest": "PASS"
+  },
   "css/css-position/position-relative-root-percentage-top.html": {
     "reftest": "PASS"
   },

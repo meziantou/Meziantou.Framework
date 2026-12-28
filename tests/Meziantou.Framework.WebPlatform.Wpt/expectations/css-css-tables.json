@@ -167,6 +167,9 @@
   "css/css-tables/col-offsetwidth-spanning-cell.html": {
     "total": 6
   },
+  "css/css-tables/col-width-zoomed-cell-001.html": {
+    "total": 10
+  },
   "css/css-tables/col_removal.html": {
     "total": 1
   },
@@ -455,6 +458,9 @@
   "css/css-tables/fixup-dynamic-anonymous-table-001.html": {
     "reftest": "PASS"
   },
+  "css/css-tables/fixup-dynamic-anonymous-table-002.html": {
+    "reftest": "PASS"
+  },
   "css/css-tables/fractional-percent-width.html": {
     "total": 3
   },
@@ -697,6 +703,12 @@
   "css/css-tables/remove-colgroup-from-anon-table.html": {
     "reftest": "PASS"
   },
+  "css/css-tables/row-fixed-height-percent-cell-001.html": {
+    "reftest": "PASS"
+  },
+  "css/css-tables/row-fixed-height-percent-cell-002.html": {
+    "total": 7
+  },
   "css/css-tables/row-group-margin-border-padding.html": {
     "reftest": "PASS"
   },
@@ -840,6 +852,9 @@
   },
   "css/css-tables/table-model-fixup.html": {
     "total": 11
+  },
+  "css/css-tables/table-opacity-caption.html": {
+    "reftest": "PASS"
   },
   "css/css-tables/table-position-sticky-computed.html": {
     "total": 5
@@ -1056,6 +1071,9 @@
   },
   "css/css-tables/visibility-collapse-colspan-003.html": {
     "reftest": "FAIL"
+  },
+  "css/css-tables/visibility-collapse-colspan-004.html": {
+    "total": 2
   },
   "css/css-tables/visibility-collapse-colspan-crash.html": {
     "crashtest": "PASS"

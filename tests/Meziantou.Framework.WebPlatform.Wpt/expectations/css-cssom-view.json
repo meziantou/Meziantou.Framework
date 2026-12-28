@@ -653,6 +653,9 @@
   "css/cssom-view/scrollIntoView-nearest-visible-element.html": {
     "total": 1
   },
+  "css/cssom-view/scrollIntoView-nested-scroller-partially-clipped-target.html": {
+    "total": 1
+  },
   "css/cssom-view/scrollIntoView-root-overflow-clip.html": {
     "total": 2
   },
@@ -847,7 +850,7 @@
     "total": 13
   },
   "css/cssom-view/table-scroll-props.html": {
-    "total": 13
+    "total": 16
   },
   "css/cssom-view/table-with-border-client-width-height.html": {
     "total": 1

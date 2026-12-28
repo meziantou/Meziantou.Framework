@@ -1973,6 +1973,17 @@
   "css/css-transforms/transform-origin.html": {
     "reftest": "PASS"
   },
+  "css/css-transforms/transform-origin/non-transformable-elements.html": {
+    "total": 7,
+    "failures": {
+      "CSS Transforms: 'transform-origin' on non-transformable elements, feFlood (4)": "FAIL",
+      "CSS Transforms: 'transform-origin' on non-transformable elements, filter (3)": "FAIL",
+      "CSS Transforms: 'transform-origin' on non-transformable elements, marker (5)": "FAIL",
+      "CSS Transforms: 'transform-origin' on non-transformable elements, mask (6)": "FAIL",
+      "CSS Transforms: 'transform-origin' on non-transformable elements, span (0)": "FAIL",
+      "CSS Transforms: 'transform-origin' on non-transformable elements, tspan (1)": "FAIL"
+    }
+  },
   "css/css-transforms/transform-origin/svg-origin-length-001.html": {
     "reftest": "PASS"
   },

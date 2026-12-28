@@ -584,10 +584,10 @@
     "reftest": "PASS"
   },
   "css/css-borders/border-shape/border-shape-outline-groove.html": {
-    "reftest": "PASS"
+    "reftest": "FAIL"
   },
   "css/css-borders/border-shape/border-shape-outline-inset.html": {
-    "reftest": "PASS"
+    "reftest": "FAIL"
   },
   "css/css-borders/border-shape/border-shape-outline-invalidation.html": {
     "reftest": "PASS"
@@ -596,10 +596,10 @@
     "reftest": "PASS"
   },
   "css/css-borders/border-shape/border-shape-outline-outset.html": {
-    "reftest": "PASS"
+    "reftest": "FAIL"
   },
   "css/css-borders/border-shape/border-shape-outline-ridge.html": {
-    "reftest": "PASS"
+    "reftest": "FAIL"
   },
   "css/css-borders/border-shape/border-shape-outline-with-border-double-ellipse.html": {
     "reftest": "PASS"
@@ -627,6 +627,9 @@
   },
   "css/css-borders/border-shape/border-shape-overflow-composited-descendant.html": {
     "reftest": "PASS"
+  },
+  "css/css-borders/border-shape/border-shape-overflow-hidden-child-hit-test.html": {
+    "total": 6
   },
   "css/css-borders/border-shape/border-shape-overflow-replaced-canvas.html": {
     "reftest": "PASS"
@@ -1081,7 +1084,7 @@
     "reftest": "PASS"
   },
   "css/css-borders/corner-shape/inner-corner-intersection001.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-borders/corner-shape/inner-corner-intersection002.html": {
     "reftest": "PASS"

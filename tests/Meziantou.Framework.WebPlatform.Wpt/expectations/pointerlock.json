@@ -53,6 +53,9 @@
   "pointerlock/pointerlock_unadjustedMovement_update.html": {
     "total": 2
   },
+  "pointerlock/pointerlock_wheel_event_deltas.html": {
+    "total": 4
+  },
   "pointerlock/pointerlock_wheel_event_outside_target.html": {
     "total": 2
   },

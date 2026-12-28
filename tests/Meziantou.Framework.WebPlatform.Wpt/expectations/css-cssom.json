@@ -305,6 +305,9 @@
   "css/cssom/computed-style-005.html": {
     "total": 4
   },
+  "css/cssom/computed-style-in-subframe-reflects-owner-document.html": {
+    "total": 2
+  },
   "css/cssom/computed-style-set-property.html": {
     "total": 5
   },
@@ -901,6 +904,12 @@
   },
   "css/cssom/stylesheet-cross-origin-redirect-quirks.sub.html": {
     "total": 4
+  },
+  "css/cssom/stylesheet-load-error-origin-clean.html": {
+    "total": 9,
+    "failures": {
+      "Same-origin with wrong MIME type is not origin-clean": "FAIL"
+    }
   },
   "css/cssom/stylesheet-replacedata-dynamic.html": {
     "reftest": "PASS"

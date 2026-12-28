@@ -7,24 +7,23 @@
     "jsNames": {
       "constructors": {
         "Window": [
-          "ToolActivatedEvent",
-          "ToolCancelEvent"
+          "ToolSource"
         ]
       },
       "functions": {
         "Window": [
           "ToolManager",
-          "ModelContext",
-          "Tool"
+          "Tool",
+          "ToolExecutionError"
         ]
       }
     },
     "idlNames": {
       "ToolManager": {
-        "fragment": "[Exposed=Window, SecureContext]\ninterface ToolManager : EventTarget {\n  Promise<undefined> registerTool(ToolManagerTool tool, optional ToolManagerRegisterToolOptions options = {});\n  undefined waitForToolsUntil(Promise<any> promise);\n\n  attribute EventHandler ontoolactivated;\n  attribute EventHandler ontoolcancel;\n};",
+        "fragment": "[Exposed=Window, SecureContext]\ninterface ToolManager {\n  Promise<undefined> registerTool(ToolManagerTool tool, optional ToolManagerRegisterToolOptions options = {});\n  undefined waitForToolsUntil(Promise<any> promise);\n};",
         "type": "interface",
         "name": "ToolManager",
-        "inheritance": "EventTarget",
+        "inheritance": null,
         "members": [
           {
             "type": "operation",
@@ -127,38 +126,6 @@
             "extAttrs": [],
             "special": "",
             "href": "https://webmachinelearning.github.io/webmcp/#dom-toolmanager-waitfortoolsuntil"
-          },
-          {
-            "type": "attribute",
-            "name": "ontoolactivated",
-            "idlType": {
-              "type": "attribute-type",
-              "extAttrs": [],
-              "generic": "",
-              "nullable": false,
-              "union": false,
-              "idlType": "EventHandler"
-            },
-            "extAttrs": [],
-            "special": "",
-            "readonly": false,
-            "href": "https://webmachinelearning.github.io/webmcp/#dom-toolmanager-ontoolactivated"
-          },
-          {
-            "type": "attribute",
-            "name": "ontoolcancel",
-            "idlType": {
-              "type": "attribute-type",
-              "extAttrs": [],
-              "generic": "",
-              "nullable": false,
-              "union": false,
-              "idlType": "EventHandler"
-            },
-            "extAttrs": [],
-            "special": "",
-            "readonly": false,
-            "href": "https://webmachinelearning.github.io/webmcp/#dom-toolmanager-ontoolcancel"
           }
         ],
         "extAttrs": [
@@ -331,15 +298,92 @@
         "partial": false,
         "href": "https://webmachinelearning.github.io/webmcp/#dictdef-naturallanguageproperties"
       },
+      "ToolEffect": {
+        "fragment": "enum ToolEffect {\n  \"unknown\",\n  \"none\",\n  \"modifies\",\n  \"consequential\"\n};",
+        "type": "enum",
+        "name": "ToolEffect",
+        "values": [
+          {
+            "type": "enum-value",
+            "value": "unknown",
+            "href": "https://webmachinelearning.github.io/webmcp/#dom-tooleffect-unknown"
+          },
+          {
+            "type": "enum-value",
+            "value": "none",
+            "href": "https://webmachinelearning.github.io/webmcp/#dom-tooleffect-none"
+          },
+          {
+            "type": "enum-value",
+            "value": "modifies",
+            "href": "https://webmachinelearning.github.io/webmcp/#dom-tooleffect-modifies"
+          },
+          {
+            "type": "enum-value",
+            "value": "consequential",
+            "href": "https://webmachinelearning.github.io/webmcp/#dom-tooleffect-consequential"
+          }
+        ],
+        "extAttrs": [],
+        "href": "https://webmachinelearning.github.io/webmcp/#enumdef-tooleffect"
+      },
+      "ToolOutputTrust": {
+        "fragment": "enum ToolOutputTrust {\n  \"unknown\",\n  \"trusted\",\n  \"untrusted\"\n};",
+        "type": "enum",
+        "name": "ToolOutputTrust",
+        "values": [
+          {
+            "type": "enum-value",
+            "value": "unknown",
+            "href": "https://webmachinelearning.github.io/webmcp/#dom-tooloutputtrust-unknown"
+          },
+          {
+            "type": "enum-value",
+            "value": "trusted",
+            "href": "https://webmachinelearning.github.io/webmcp/#dom-tooloutputtrust-trusted"
+          },
+          {
+            "type": "enum-value",
+            "value": "untrusted",
+            "href": "https://webmachinelearning.github.io/webmcp/#dom-tooloutputtrust-untrusted"
+          }
+        ],
+        "extAttrs": [],
+        "href": "https://webmachinelearning.github.io/webmcp/#enumdef-tooloutputtrust"
+      },
+      "ToolAudience": {
+        "fragment": "enum ToolAudience {\n  \"unknown\",\n  \"user\",\n  \"developer\"\n};",
+        "type": "enum",
+        "name": "ToolAudience",
+        "values": [
+          {
+            "type": "enum-value",
+            "value": "unknown",
+            "href": "https://webmachinelearning.github.io/webmcp/#dom-toolaudience-unknown"
+          },
+          {
+            "type": "enum-value",
+            "value": "user",
+            "href": "https://webmachinelearning.github.io/webmcp/#dom-toolaudience-user"
+          },
+          {
+            "type": "enum-value",
+            "value": "developer",
+            "href": "https://webmachinelearning.github.io/webmcp/#dom-toolaudience-developer"
+          }
+        ],
+        "extAttrs": [],
+        "href": "https://webmachinelearning.github.io/webmcp/#enumdef-toolaudience"
+      },
       "ToolAnnotations": {
-        "fragment": "dictionary ToolAnnotations {\n  boolean readOnlyHint = false;\n  boolean untrustedContentHint = false;\n  boolean consequentialHint = false;\n  boolean debugging = false;\n};",
+        "fragment": "dictionary ToolAnnotations {\n  ToolEffect effectHint = \"unknown\";\n  ToolOutputTrust outputTrustHint = \"unknown\";\n  ToolAudience audienceHint = \"unknown\";\n};",
         "type": "dictionary",
         "name": "ToolAnnotations",
         "inheritance": null,
         "members": [
           {
             "type": "field",
-            "name": "readOnlyHint",
+            "name": "effectHint",
             "extAttrs": [],
             "idlType": {
               "type": "dictionary-type",
@@ -347,18 +391,18 @@
               "generic": "",
               "nullable": false,
               "union": false,
-              "idlType": "boolean"
+              "idlType": "ToolEffect"
             },
             "default": {
-              "type": "boolean",
-              "value": false
+              "type": "string",
+              "value": "unknown"
             },
             "required": false,
-            "href": "https://webmachinelearning.github.io/webmcp/#dom-toolannotations-readonlyhint"
+            "href": "https://webmachinelearning.github.io/webmcp/#dom-toolannotations-effecthint"
           },
           {
             "type": "field",
-            "name": "untrustedContentHint",
+            "name": "outputTrustHint",
             "extAttrs": [],
             "idlType": {
               "type": "dictionary-type",
@@ -366,18 +410,18 @@
               "generic": "",
               "nullable": false,
               "union": false,
-              "idlType": "boolean"
+              "idlType": "ToolOutputTrust"
             },
             "default": {
-              "type": "boolean",
-              "value": false
+              "type": "string",
+              "value": "unknown"
             },
             "required": false,
-            "href": "https://webmachinelearning.github.io/webmcp/#dom-toolannotations-untrustedcontenthint"
+            "href": "https://webmachinelearning.github.io/webmcp/#dom-toolannotations-outputtrusthint"
           },
           {
             "type": "field",
-            "name": "consequentialHint",
+            "name": "audienceHint",
             "extAttrs": [],
             "idlType": {
               "type": "dictionary-type",
@@ -385,33 +429,14 @@
               "generic": "",
               "nullable": false,
               "union": false,
-              "idlType": "boolean"
+              "idlType": "ToolAudience"
             },
             "default": {
-              "type": "boolean",
-              "value": false
+              "type": "string",
+              "value": "unknown"
             },
             "required": false,
-            "href": "https://webmachinelearning.github.io/webmcp/#dom-toolannotations-consequentialhint"
-          },
-          {
-            "type": "field",
-            "name": "debugging",
-            "extAttrs": [],
-            "idlType": {
-              "type": "dictionary-type",
-              "extAttrs": [],
-              "generic": "",
-              "nullable": false,
-              "union": false,
-              "idlType": "boolean"
-            },
-            "default": {
-              "type": "boolean",
-              "value": false
-            },
-            "required": false,
-            "href": "https://webmachinelearning.github.io/webmcp/#dom-toolannotations-debugging"
+            "href": "https://webmachinelearning.github.io/webmcp/#dom-toolannotations-audiencehint"
           }
         ],
         "extAttrs": [],
@@ -504,14 +529,14 @@
         "href": "https://webmachinelearning.github.io/webmcp/#callbackdef-toolexecutecallback"
       },
       "ToolManagerRegisterToolOptions": {
-        "fragment": "dictionary ToolManagerRegisterToolOptions {\n  sequence<USVString> exposedTo = [];\n  AbortSignal signal;\n};",
+        "fragment": "dictionary ToolManagerRegisterToolOptions {\n  sequence<USVString> exposedToOrigins = [];\n  sequence<USVString> composedUnderAncestorOrigins = [];\n  AbortSignal signal;\n};",
         "type": "dictionary",
         "name": "ToolManagerRegisterToolOptions",
         "inheritance": null,
         "members": [
           {
             "type": "field",
-            "name": "exposedTo",
+            "name": "exposedToOrigins",
             "extAttrs": [],
             "idlType": {
               "type": "dictionary-type",
@@ -535,7 +560,35 @@
               "value": []
             },
             "required": false,
-            "href": "https://webmachinelearning.github.io/webmcp/#dom-toolmanagerregistertooloptions-exposedto"
+            "href": "https://webmachinelearning.github.io/webmcp/#dom-toolmanagerregistertooloptions-exposedtoorigins"
+          },
+          {
+            "type": "field",
+            "name": "composedUnderAncestorOrigins",
+            "extAttrs": [],
+            "idlType": {
+              "type": "dictionary-type",
+              "extAttrs": [],
+              "generic": "sequence",
+              "nullable": false,
+              "union": false,
+              "idlType": [
+                {
+                  "type": "dictionary-type",
+                  "extAttrs": [],
+                  "generic": "",
+                  "nullable": false,
+                  "union": false,
+                  "idlType": "USVString"
+                }
+              ]
+            },
+            "default": {
+              "type": "sequence",
+              "value": []
+            },
+            "required": false,
+            "href": "https://webmachinelearning.github.io/webmcp/#dom-toolmanagerregistertooloptions-composedunderancestororigins"
           },
           {
             "type": "field",
@@ -558,106 +611,10 @@
         "partial": false,
         "href": "https://webmachinelearning.github.io/webmcp/#dictdef-toolmanagerregistertooloptions"
       },
-      "ModelContext": {
-        "fragment": "[Exposed=Window, SecureContext]\ninterface ModelContext : EventTarget {\n  Promise<sequence<Tool>> getTools(optional ModelContextGetToolOptions options = {});\n\n  attribute EventHandler ontoolchange;\n};",
-        "type": "interface",
-        "name": "ModelContext",
-        "inheritance": "EventTarget",
-        "members": [
-          {
-            "type": "operation",
-            "name": "getTools",
-            "idlType": {
-              "type": "return-type",
-              "extAttrs": [],
-              "generic": "Promise",
-              "nullable": false,
-              "union": false,
-              "idlType": [
-                {
-                  "type": "return-type",
-                  "extAttrs": [],
-                  "generic": "sequence",
-                  "nullable": false,
-                  "union": false,
-                  "idlType": [
-                    {
-                      "type": "return-type",
-                      "extAttrs": [],
-                      "generic": "",
-                      "nullable": false,
-                      "union": false,
-                      "idlType": "Tool"
-                    }
-                  ]
-                }
-              ]
-            },
-            "arguments": [
-              {
-                "type": "argument",
-                "name": "options",
-                "extAttrs": [],
-                "idlType": {
-                  "type": "argument-type",
-                  "extAttrs": [],
-                  "generic": "",
-                  "nullable": false,
-                  "union": false,
-                  "idlType": "ModelContextGetToolOptions"
-                },
-                "default": {
-                  "type": "dictionary"
-                },
-                "optional": true,
-                "variadic": false
-              }
-            ],
-            "extAttrs": [],
-            "special": "",
-            "href": "https://webmachinelearning.github.io/webmcp/#dom-modelcontext-gettools"
-          },
-          {
-            "type": "attribute",
-            "name": "ontoolchange",
-            "idlType": {
-              "type": "attribute-type",
-              "extAttrs": [],
-              "generic": "",
-              "nullable": false,
-              "union": false,
-              "idlType": "EventHandler"
-            },
-            "extAttrs": [],
-            "special": "",
-            "readonly": false,
-            "href": "https://webmachinelearning.github.io/webmcp/#dom-modelcontext-ontoolchange"
-          }
-        ],
-        "extAttrs": [
-          {
-            "type": "extended-attribute",
-            "name": "Exposed",
-            "rhs": {
-              "type": "identifier",
-              "value": "Window"
-            },
-            "arguments": []
-          },
-          {
-            "type": "extended-attribute",
-            "name": "SecureContext",
-            "rhs": null,
-            "arguments": []
-          }
-        ],
-        "partial": false,
-        "href": "https://webmachinelearning.github.io/webmcp/#modelcontext"
-      },
-      "ModelContextGetToolOptions": {
-        "fragment": "dictionary ModelContextGetToolOptions {\n  sequence<USVString> fromOrigins;\n};",
+      "ToolSourceOptions": {
+        "fragment": "dictionary ToolSourceOptions {\n  sequence<USVString> fromOrigins = [];\n  AbortSignal signal;\n};",
         "type": "dictionary",
-        "name": "ModelContextGetToolOptions",
+        "name": "ToolSourceOptions",
         "inheritance": null,
         "members": [
           {
@@ -681,17 +638,161 @@
                 }
               ]
             },
+            "default": {
+              "type": "sequence",
+              "value": []
+            },
+            "required": false,
+            "href": "https://webmachinelearning.github.io/webmcp/#dom-toolsourceoptions-fromorigins"
+          },
+          {
+            "type": "field",
+            "name": "signal",
+            "extAttrs": [],
+            "idlType": {
+              "type": "dictionary-type",
+              "extAttrs": [],
+              "generic": "",
+              "nullable": false,
+              "union": false,
+              "idlType": "AbortSignal"
+            },
             "default": null,
             "required": false,
-            "href": "https://webmachinelearning.github.io/webmcp/#dom-modelcontextgettooloptions-fromorigins"
+            "href": "https://webmachinelearning.github.io/webmcp/#dom-toolsourceoptions-signal"
           }
         ],
         "extAttrs": [],
         "partial": false,
-        "href": "https://webmachinelearning.github.io/webmcp/#dictdef-modelcontextgettooloptions"
+        "href": "https://webmachinelearning.github.io/webmcp/#dictdef-toolsourceoptions"
+      },
+      "ToolSource": {
+        "fragment": "[Exposed=Window, SecureContext]\ninterface ToolSource : EventTarget {\n  constructor(WindowProxy source, optional ToolSourceOptions options = {});\n\n  readonly attribute WindowProxy source;\n  readonly attribute FrozenArray<Tool> tools;\n\n  attribute EventHandler onchange;\n};",
+        "type": "interface",
+        "name": "ToolSource",
+        "inheritance": "EventTarget",
+        "members": [
+          {
+            "type": "constructor",
+            "arguments": [
+              {
+                "type": "argument",
+                "name": "source",
+                "extAttrs": [],
+                "idlType": {
+                  "type": "argument-type",
+                  "extAttrs": [],
+                  "generic": "",
+                  "nullable": false,
+                  "union": false,
+                  "idlType": "WindowProxy"
+                },
+                "default": null,
+                "optional": false,
+                "variadic": false
+              },
+              {
+                "type": "argument",
+                "name": "options",
+                "extAttrs": [],
+                "idlType": {
+                  "type": "argument-type",
+                  "extAttrs": [],
+                  "generic": "",
+                  "nullable": false,
+                  "union": false,
+                  "idlType": "ToolSourceOptions"
+                },
+                "default": {
+                  "type": "dictionary"
+                },
+                "optional": true,
+                "variadic": false
+              }
+            ],
+            "extAttrs": [],
+            "href": "https://webmachinelearning.github.io/webmcp/#dom-toolsource-toolsource"
+          },
+          {
+            "type": "attribute",
+            "name": "source",
+            "idlType": {
+              "type": "attribute-type",
+              "extAttrs": [],
+              "generic": "",
+              "nullable": false,
+              "union": false,
+              "idlType": "WindowProxy"
+            },
+            "extAttrs": [],
+            "special": "",
+            "readonly": true,
+            "href": "https://webmachinelearning.github.io/webmcp/#dom-toolsource-source"
+          },
+          {
+            "type": "attribute",
+            "name": "tools",
+            "idlType": {
+              "type": "attribute-type",
+              "extAttrs": [],
+              "generic": "FrozenArray",
+              "nullable": false,
+              "union": false,
+              "idlType": [
+                {
+                  "type": "attribute-type",
+                  "extAttrs": [],
+                  "generic": "",
+                  "nullable": false,
+                  "union": false,
+                  "idlType": "Tool"
+                }
+              ]
+            },
+            "extAttrs": [],
+            "special": "",
+            "readonly": true,
+            "href": "https://webmachinelearning.github.io/webmcp/#dom-toolsource-tools"
+          },
+          {
+            "type": "attribute",
+            "name": "onchange",
+            "idlType": {
+              "type": "attribute-type",
+              "extAttrs": [],
+              "generic": "",
+              "nullable": false,
+              "union": false,
+              "idlType": "EventHandler"
+            },
+            "extAttrs": [],
+            "special": "",
+            "readonly": false,
+            "href": "https://webmachinelearning.github.io/webmcp/#dom-toolsource-onchange"
+          }
+        ],
+        "extAttrs": [
+          {
+            "type": "extended-attribute",
+            "name": "Exposed",
+            "rhs": {
+              "type": "identifier",
+              "value": "Window"
+            },
+            "arguments": []
+          },
+          {
+            "type": "extended-attribute",
+            "name": "SecureContext",
+            "rhs": null,
+            "arguments": []
+          }
+        ],
+        "partial": false,
+        "href": "https://webmachinelearning.github.io/webmcp/#toolsource"
       },
       "Tool": {
-        "fragment": "[Exposed=Window, SecureContext]\ninterface Tool {\n  readonly attribute DOMString name;\n  // `title` can be exposed as a `DOMString` since it was taken in by a\n  // `USVString`, meaning all unmatched surrogate processing has already been\n  // done, and there's no need to do it again on tool exposure.\n  readonly attribute DOMString title;\n  readonly attribute DOMString description;\n  readonly attribute object? inputSchema;\n  readonly attribute object? outputSchema;\n  readonly attribute WindowProxy? source;\n  readonly attribute USVString origin;\n  readonly attribute object? annotations;\n\n  Promise<DOMString> execute(optional object inputObject, optional ToolExecuteOptions options = {});\n};",
+        "fragment": "[Exposed=Window, SecureContext]\ninterface Tool {\n  readonly attribute DOMString name;\n  // `title` can be exposed as a `DOMString` since it was taken in by a\n  // `USVString`, meaning all unmatched surrogate processing has already been\n  // done, and there's no need to do it again on tool exposure.\n  readonly attribute DOMString title;\n  readonly attribute DOMString description;\n  readonly attribute object? inputSchema;\n  readonly attribute object? outputSchema;\n  readonly attribute WindowProxy? source;\n  readonly attribute USVString origin;\n  readonly attribute object? annotations;\n\n  Promise<any> execute(optional object inputObject, optional ToolExecuteOptions options = {});\n};",
         "type": "interface",
         "name": "Tool",
         "inheritance": null,
@@ -840,7 +941,7 @@
                   "generic": "",
                   "nullable": false,
                   "union": false,
-                  "idlType": "DOMString"
+                  "idlType": "any"
                 }
               ]
             },
@@ -932,68 +1033,27 @@
         "partial": false,
         "href": "https://webmachinelearning.github.io/webmcp/#dictdef-toolexecuteoptions"
       },
-      "ToolActivatedEvent": {
-        "fragment": "[Exposed=Window, SecureContext]\ninterface ToolActivatedEvent : Event {\n  constructor(DOMString type, optional ToolActivatedEventInit eventInitDict = {});\n  readonly attribute DOMString toolName;\n};",
+      "ToolExecutionError": {
+        "fragment": "[Exposed=Window, SecureContext, Serializable]\ninterface ToolExecutionError : DOMException {\n  readonly attribute any cause;\n};",
         "type": "interface",
-        "name": "ToolActivatedEvent",
-        "inheritance": "Event",
+        "name": "ToolExecutionError",
+        "inheritance": "DOMException",
         "members": [
           {
-            "type": "constructor",
-            "arguments": [
-              {
-                "type": "argument",
-                "name": "type",
-                "extAttrs": [],
-                "idlType": {
-                  "type": "argument-type",
-                  "extAttrs": [],
-                  "generic": "",
-                  "nullable": false,
-                  "union": false,
-                  "idlType": "DOMString"
-                },
-                "default": null,
-                "optional": false,
-                "variadic": false
-              },
-              {
-                "type": "argument",
-                "name": "eventInitDict",
-                "extAttrs": [],
-                "idlType": {
-                  "type": "argument-type",
-                  "extAttrs": [],
-                  "generic": "",
-                  "nullable": false,
-                  "union": false,
-                  "idlType": "ToolActivatedEventInit"
-                },
-                "default": {
-                  "type": "dictionary"
-                },
-                "optional": true,
-                "variadic": false
-              }
-            ],
-            "extAttrs": [],
-            "href": "https://webmachinelearning.github.io/webmcp/#dom-toolactivatedevent-toolactivatedevent"
-          },
-          {
             "type": "attribute",
-            "name": "toolName",
+            "name": "cause",
             "idlType": {
               "type": "attribute-type",
               "extAttrs": [],
               "generic": "",
               "nullable": false,
               "union": false,
-              "idlType": "DOMString"
+              "idlType": "any"
             },
             "extAttrs": [],
             "special": "",
             "readonly": true,
-            "href": "https://webmachinelearning.github.io/webmcp/#dom-toolactivatedevent-toolname"
+            "href": "https://webmachinelearning.github.io/webmcp/#dom-toolexecutionerror-cause"
           }
         ],
         "extAttrs": [
@@ -1011,198 +1071,19 @@
             "name": "SecureContext",
             "rhs": null,
             "arguments": []
-          }
-        ],
-        "partial": false,
-        "href": "https://webmachinelearning.github.io/webmcp/#toolactivatedevent"
-      },
-      "ToolActivatedEventInit": {
-        "fragment": "dictionary ToolActivatedEventInit : EventInit {\n  DOMString toolName = \"\";\n};",
-        "type": "dictionary",
-        "name": "ToolActivatedEventInit",
-        "inheritance": "EventInit",
-        "members": [
-          {
-            "type": "field",
-            "name": "toolName",
-            "extAttrs": [],
-            "idlType": {
-              "type": "dictionary-type",
-              "extAttrs": [],
-              "generic": "",
-              "nullable": false,
-              "union": false,
-              "idlType": "DOMString"
-            },
-            "default": {
-              "type": "string",
-              "value": ""
-            },
-            "required": false,
-            "href": "https://webmachinelearning.github.io/webmcp/#dom-toolactivatedeventinit-toolname"
-          }
-        ],
-        "extAttrs": [],
-        "partial": false,
-        "href": "https://webmachinelearning.github.io/webmcp/#dictdef-toolactivatedeventinit"
-      },
-      "ToolCancelEvent": {
-        "fragment": "[Exposed=Window, SecureContext]\ninterface ToolCancelEvent : Event {\n  constructor(DOMString type, optional ToolCancelEventInit eventInitDict = {});\n  readonly attribute DOMString toolName;\n};",
-        "type": "interface",
-        "name": "ToolCancelEvent",
-        "inheritance": "Event",
-        "members": [
-          {
-            "type": "constructor",
-            "arguments": [
-              {
-                "type": "argument",
-                "name": "type",
-                "extAttrs": [],
-                "idlType": {
-                  "type": "argument-type",
-                  "extAttrs": [],
-                  "generic": "",
-                  "nullable": false,
-                  "union": false,
-                  "idlType": "DOMString"
-                },
-                "default": null,
-                "optional": false,
-                "variadic": false
-              },
-              {
-                "type": "argument",
-                "name": "eventInitDict",
-                "extAttrs": [],
-                "idlType": {
-                  "type": "argument-type",
-                  "extAttrs": [],
-                  "generic": "",
-                  "nullable": false,
-                  "union": false,
-                  "idlType": "ToolCancelEventInit"
-                },
-                "default": {
-                  "type": "dictionary"
-                },
-                "optional": true,
-                "variadic": false
-              }
-            ],
-            "extAttrs": [],
-            "href": "https://webmachinelearning.github.io/webmcp/#dom-toolcancelevent-toolcancelevent"
-          },
-          {
-            "type": "attribute",
-            "name": "toolName",
-            "idlType": {
-              "type": "attribute-type",
-              "extAttrs": [],
-              "generic": "",
-              "nullable": false,
-              "union": false,
-              "idlType": "DOMString"
-            },
-            "extAttrs": [],
-            "special": "",
-            "readonly": true,
-            "href": "https://webmachinelearning.github.io/webmcp/#dom-toolcancelevent-toolname"
-          }
-        ],
-        "extAttrs": [
-          {
-            "type": "extended-attribute",
-            "name": "Exposed",
-            "rhs": {
-              "type": "identifier",
-              "value": "Window"
-            },
-            "arguments": []
           },
           {
             "type": "extended-attribute",
-            "name": "SecureContext",
+            "name": "Serializable",
             "rhs": null,
             "arguments": []
           }
         ],
         "partial": false,
-        "href": "https://webmachinelearning.github.io/webmcp/#toolcancelevent"
-      },
-      "ToolCancelEventInit": {
-        "fragment": "dictionary ToolCancelEventInit : EventInit {\n  DOMString toolName = \"\";\n};",
-        "type": "dictionary",
-        "name": "ToolCancelEventInit",
-        "inheritance": "EventInit",
-        "members": [
-          {
-            "type": "field",
-            "name": "toolName",
-            "extAttrs": [],
-            "idlType": {
-              "type": "dictionary-type",
-              "extAttrs": [],
-              "generic": "",
-              "nullable": false,
-              "union": false,
-              "idlType": "DOMString"
-            },
-            "default": {
-              "type": "string",
-              "value": ""
-            },
-            "required": false,
-            "href": "https://webmachinelearning.github.io/webmcp/#dom-toolcanceleventinit-toolname"
-          }
-        ],
-        "extAttrs": [],
-        "partial": false,
-        "href": "https://webmachinelearning.github.io/webmcp/#dictdef-toolcanceleventinit"
+        "href": "https://webmachinelearning.github.io/webmcp/#toolexecutionerror"
       }
     },
     "idlExtendedNames": {
-      "Document": [
-        {
-          "fragment": "partial interface Document {\n  [SecureContext, SameObject] readonly attribute ModelContext modelContext;\n};",
-          "type": "interface",
-          "name": "Document",
-          "inheritance": null,
-          "members": [
-            {
-              "type": "attribute",
-              "name": "modelContext",
-              "idlType": {
-                "type": "attribute-type",
-                "extAttrs": [],
-                "generic": "",
-                "nullable": false,
-                "union": false,
-                "idlType": "ModelContext"
-              },
-              "extAttrs": [
-                {
-                  "type": "extended-attribute",
-                  "name": "SecureContext",
-                  "rhs": null,
-                  "arguments": []
-                },
-                {
-                  "type": "extended-attribute",
-                  "name": "SameObject",
-                  "rhs": null,
-                  "arguments": []
-                }
-              ],
-              "special": "",
-              "readonly": true,
-              "href": "https://webmachinelearning.github.io/webmcp/#dom-document-modelcontext"
-            }
-          ],
-          "extAttrs": [],
-          "partial": true
-        }
-      ],
       "Window": [
         {
           "fragment": "partial interface Window {\n  [SecureContext] readonly attribute ToolManager toolManager;\n};",
@@ -1243,24 +1124,18 @@
     "exposed": {
       "Window": [
         "ToolManager",
-        "ModelContext",
+        "ToolSource",
         "Tool",
-        "ToolActivatedEvent",
-        "ToolCancelEvent"
+        "ToolExecutionError"
       ]
     },
     "dependencies": {
-      "Document": [
-        "ModelContext"
-      ],
       "Window": [
         "ToolManager"
       ],
       "ToolManager": [
-        "EventTarget",
         "ToolManagerTool",
-        "ToolManagerRegisterToolOptions",
-        "EventHandler"
+        "ToolManagerRegisterToolOptions"
       ],
       "ToolManagerTool": [
         "NaturalLanguageProperties",
@@ -1269,20 +1144,27 @@
       "NaturalLanguageProperties": [
         "ToolAnnotations"
       ],
-      "ToolAnnotations": [],
+      "ToolAnnotations": [
+        "ToolEffect",
+        "ToolOutputTrust",
+        "ToolAudience"
+      ],
       "ToolExecuteCallbackOptions": [
         "AbortSignal"
       ],
       "ToolManagerRegisterToolOptions": [
         "AbortSignal"
       ],
-      "ModelContext": [
+      "ToolSourceOptions": [
+        "AbortSignal"
+      ],
+      "ToolSource": [
         "EventTarget",
+        "WindowProxy",
+        "ToolSourceOptions",
         "Tool",
-        "ModelContextGetToolOptions",
         "EventHandler"
       ],
-      "ModelContextGetToolOptions": [],
       "Tool": [
         "WindowProxy",
         "ToolExecuteOptions"
@@ -1290,30 +1172,17 @@
       "ToolExecuteOptions": [
         "AbortSignal"
       ],
-      "ToolActivatedEvent": [
-        "Event",
-        "ToolActivatedEventInit"
-      ],
-      "ToolActivatedEventInit": [
-        "EventInit"
-      ],
-      "ToolCancelEvent": [
-        "Event",
-        "ToolCancelEventInit"
-      ],
-      "ToolCancelEventInit": [
-        "EventInit"
+      "ToolExecutionError": [
+        "DOMException"
       ]
     },
     "externalDependencies": [
-      "Document",
       "Window",
-      "EventTarget",
-      "EventHandler",
       "AbortSignal",
+      "EventTarget",
       "WindowProxy",
-      "Event",
-      "EventInit"
+      "EventHandler",
+      "DOMException"
     ],
     "hasObsoleteIdl": false
   }

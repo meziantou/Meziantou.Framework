@@ -297,11 +297,7 @@
     "total": 188
   },
   "wasm/core/memory64/memory_grow64.wast.js.html": {
-    "total": 66,
-    "failures": {
-      "#65 Test that a WebAssembly code returns a specific result (memory_grow64.wast:105)": "FAIL",
-      "#66 Test that a WebAssembly code returns a specific result (memory_grow64.wast:108)": "FAIL"
-    }
+    "total": 66
   },
   "wasm/core/memory64/memory_init64.wast.js.html": {
     "total": 377
@@ -328,11 +324,7 @@
     "total": 15
   },
   "wasm/core/memory64/table_grow64.wast.js.html": {
-    "total": 33,
-    "failures": {
-      "#32 Test that a WebAssembly code returns a specific result (table_grow64.wast:46)": "FAIL",
-      "#33 Test that a WebAssembly code returns a specific result (table_grow64.wast:49)": "FAIL"
-    }
+    "total": 33
   },
   "wasm/core/memory64/table_init64.wast.js.html": {
     "total": 1044
@@ -954,16 +946,10 @@
     "total": 6
   },
   "wasm/jsapi/exception/getArg.tentative.any.js": {
-    "total": 5,
-    "failures": {
-      "Getting out-of-range argument": "FAIL"
-    }
+    "total": 5
   },
   "wasm/jsapi/exception/getArg.tentative.any.js#dedicatedworker": {
-    "total": 5,
-    "failures": {
-      "Getting out-of-range argument": "FAIL"
-    }
+    "total": 5
   },
   "wasm/jsapi/exception/identity.tentative.any.js": {
     "total": 1

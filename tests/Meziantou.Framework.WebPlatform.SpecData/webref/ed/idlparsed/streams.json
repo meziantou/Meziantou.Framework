@@ -2828,7 +2828,7 @@
             ],
             "extAttrs": [],
             "special": "",
-            "href": "https://streams.spec.whatwg.org/#ts-default-controller-error"
+            "href": "https://streams.spec.whatwg.org/#dom-transformstreamdefaultcontroller-error"
           },
           {
             "type": "operation",

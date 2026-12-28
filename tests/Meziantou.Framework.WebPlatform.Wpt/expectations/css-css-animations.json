@@ -365,6 +365,9 @@
   "css/css-animations/display-interpolation.html": {
     "total": 138
   },
+  "css/css-animations/display-none-ancestor-does-not-cancel-subframe-animations.html": {
+    "total": 2
+  },
   "css/css-animations/display-none-animation-finished.html": {
     "total": 2,
     "failures": {

@@ -251,6 +251,12 @@
   "css/css-anchor-position/anchor-name-mutation.html": {
     "total": 15
   },
+  "css/css-anchor-position/anchor-name-shadow-higher-tree-nested.html": {
+    "total": 1,
+    "failures": {
+      "anchor() nested two shadow trees deep can reference an anchor-name defined in a higher tree": "FAIL"
+    }
+  },
   "css/css-anchor-position/anchor-name-shadow-higher-tree-rules.html": {
     "total": 5,
     "failures": {
@@ -1011,7 +1017,7 @@
     "total": 9
   },
   "css/css-anchor-position/parsing/position-try-fallbacks-computed.html": {
-    "total": 24
+    "total": 27
   },
   "css/css-anchor-position/parsing/position-try-fallbacks-parsing.html": {
     "total": 57

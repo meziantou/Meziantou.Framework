@@ -17,6 +17,9 @@
   "webgl/clearBufferfv-presents-drawing-buffer.html": {
     "reftest": "PASS"
   },
+  "webgl/clientWaitSync-unsignaled.html": {
+    "total": 2
+  },
   "webgl/compressed-tex-sub-image-2d-without-base-image.html": {
     "total": 1
   },

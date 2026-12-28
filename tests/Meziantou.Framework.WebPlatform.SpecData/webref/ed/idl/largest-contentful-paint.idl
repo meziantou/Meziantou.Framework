@@ -8,7 +8,7 @@ interface LargestContentfulPaint : PerformanceEntry {
     readonly attribute DOMHighResTimeStamp loadTime;
     readonly attribute unsigned long size;
     readonly attribute DOMString id;
-    readonly attribute DOMString url;
+    readonly attribute USVString url;
     readonly attribute Element? element;
     [Default] object toJSON();
 };

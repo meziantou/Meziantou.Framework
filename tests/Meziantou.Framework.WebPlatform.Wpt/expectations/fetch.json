@@ -996,6 +996,9 @@
   "fetch/api/request/request-clone-readable-stream-body.any.js#sharedworker": {
     "total": 1
   },
+  "fetch/api/request/request-clone-stream-body-crash.html": {
+    "crashtest": "PASS"
+  },
   "fetch/api/request/request-clone.sub.html": {
     "total": 2
   },
@@ -1834,6 +1837,9 @@
   "fetch/fetch-later/policies/csp-blocked.https.window.js": {
     "total": 1
   },
+  "fetch/fetch-later/policies/csp-redirect-to-blocked-should-report-document-url.https.window.js": {
+    "total": 1
+  },
   "fetch/fetch-later/policies/csp-redirect-to-blocked.https.window.js": {
     "total": 1
   },
@@ -2653,7 +2659,7 @@
     "total": 10
   },
   "fetch/nosniff/stylesheet.html": {
-    "total": 18
+    "total": 22
   },
   "fetch/nosniff/worker.html": {
     "total": 9

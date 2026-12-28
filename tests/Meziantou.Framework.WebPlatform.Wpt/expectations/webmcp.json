@@ -1,6 +1,19 @@
 {
   "webmcp/idlharness.https.window.js": {
-    "total": 53
+    "total": 69,
+    "failures": {
+      "ToolManager interface object length": "FAIL",
+      "ToolManager interface object name": "FAIL",
+      "ToolManager interface: attribute ontoolactivated": "FAIL",
+      "ToolManager interface: attribute ontoolcancel": "FAIL",
+      "ToolManager interface: existence and properties of interface object": "FAIL",
+      "ToolManager interface: existence and properties of interface prototype object": "FAIL",
+      "ToolManager interface: existence and properties of interface prototype object's \"constructor\" property": "FAIL",
+      "ToolManager interface: existence and properties of interface prototype object's @@unscopables property": "FAIL",
+      "ToolManager interface: operation registerTool(ToolManagerTool, optional ToolManagerRegisterToolOptions)": "FAIL",
+      "ToolManager interface: operation waitForToolsUntil(Promise<any>)": "FAIL",
+      "Window interface: attribute toolManager": "FAIL"
+    }
   },
   "webmcp/imperative/abort-signal-after-iframe-removal-crash.https.html": {
     "crashtest": "PASS"
@@ -37,7 +50,12 @@
     "total": 1
   },
   "webmcp/imperative/executeTool-caller-navigate-abort.https.html": {
-    "total": 4
+    "harness": "ERROR",
+    "total": 4,
+    "failures": {
+      "executeTool() aborts target signal and fires toolcancel when the invoker document (cross-origin) navigates away": "FAIL",
+      "executeTool() aborts target signal and fires toolcancel when the invoker frame (cross-origin) is detached from the DOM": "FAIL"
+    }
   },
   "webmcp/imperative/executeTool-detach-toolactivated.https.html": {
     "total": 2
@@ -64,28 +82,99 @@
     "crashtest": "PASS"
   },
   "webmcp/imperative/executeTool-signal-cross-origin.https.html": {
-    "total": 3
+    "harness": "TIMEOUT",
+    "total": 3,
+    "failures": {
+      "caller abort in cross-origin iframe propagates to options.signal in parent document tool": "NOTRUN",
+      "caller abort in parent document propagates to options.signal in cross-origin iframe tool": "TIMEOUT",
+      "other frame aborting an AbortController passed to executeTool() cancels target execution and fires toolcancel": "NOTRUN"
+    }
   },
   "webmcp/imperative/executeTool-target-detachment.https.html": {
-    "total": 4
+    "harness": "TIMEOUT",
+    "total": 4,
+    "failures": {
+      "executeTool() abort cleanly handles synchronous frame detachment inside options.signal abort listener": "NOTRUN",
+      "executeTool() rejects cleanly when tool callback synchronously detaches its own frame": "NOTRUN",
+      "executeTool() rejects when target frame is detached before execution": "TIMEOUT",
+      "executeTool() rejects when target frame is detached mid-execution": "NOTRUN"
+    }
   },
   "webmcp/imperative/executeTool-target-navigation.https.html": {
     "total": 1
+  },
+  "webmcp/imperative/executeTool-tool-execution-error-cross-origin.tentative.https.html": {
+    "harness": "TIMEOUT",
+    "total": 10,
+    "failures": {
+      "a cross-origin caller does not get the stacks of the tool's Errors": "NOTRUN",
+      "a cross-origin tool rejecting with a DOMException": "NOTRUN",
+      "a cross-origin tool rejecting with a TypeError": "NOTRUN",
+      "a cross-origin tool rejecting with a non-cloneable value": "NOTRUN",
+      "a cross-origin tool rejecting with a plain object": "NOTRUN",
+      "a cross-origin tool rejecting with a string": "NOTRUN",
+      "a cross-origin tool rejecting with a value containing a Blob": "NOTRUN",
+      "a cross-origin tool rejecting with a value containing a FileSystemHandle": "NOTRUN",
+      "a cross-origin tool rejecting with an Error": "TIMEOUT",
+      "a cross-origin tool rejecting with an Error that has a cause": "NOTRUN"
+    }
+  },
+  "webmcp/imperative/executeTool-tool-execution-error-detach-crash.https.html": {
+    "crashtest": "PASS"
+  },
+  "webmcp/imperative/executeTool-tool-execution-error.tentative.https.html": {
+    "total": 27,
+    "failures": {
+      "Errors anywhere in the cause have no stack, but the tool's own Errors keep theirs": "FAIL",
+      "Errors in the cause of a ToolExecutionError in the cause have no stack": "FAIL",
+      "ToolExecutionError inherits from DOMException and has no constructor": "FAIL",
+      "a ToolExecutionError can be structured-cloned, along with its cause": "FAIL",
+      "a ToolExecutionError cannot be deserialized where it is not exposed": "FAIL",
+      "a ToolExecutionError without a cause can be structured-cloned": "FAIL",
+      "a synchronous throw from execute() is a tool rejection too": "FAIL",
+      "fulfilled tools are unaffected": "FAIL",
+      "rejecting with a DOMException wraps it rather than forwarding it as-is": "FAIL",
+      "rejecting with a TypeError preserves the error type on cause": "FAIL",
+      "rejecting with a non-cloneable value leaves cause undefined": "FAIL",
+      "rejecting with a plain object clones it as cause": "FAIL",
+      "rejecting with a string uses it as both message and cause": "FAIL",
+      "rejecting with a value containing a Blob clones the Blob": "FAIL",
+      "rejecting with a value containing a FileSystemHandle clones the handle for a same-origin caller": "FAIL",
+      "rejecting with an Error forwards its message and a clone as cause": "FAIL",
+      "rejecting with an Error subclass clones it as a plain Error": "FAIL",
+      "rejecting with an Error that has a cause clones the whole chain": "FAIL",
+      "rejecting with an Error whose cause is non-cloneable leaves cause undefined": "FAIL",
+      "rejecting with an object that has a message uses that message": "FAIL",
+      "rejecting with an object whose message getter throws": "FAIL",
+      "rejecting with another tool's ToolExecutionError chains it as the cause": "FAIL",
+      "rejecting with null": "FAIL",
+      "rejecting with undefined": "FAIL",
+      "structuredClone() throws if the cause can no longer be cloned": "FAIL",
+      "the reason's message is read before the reason is serialized": "FAIL"
+    }
   },
   "webmcp/imperative/executeTool-unregister-resolution-race.https.html": {
     "total": 1
   },
   "webmcp/imperative/exposedTo-cross-origin-child.https.html": {
-    "total": 5,
+    "harness": "TIMEOUT",
+    "total": 4,
     "failures": {
-      "Cross-origin child exposes tool to parent": "FAIL",
-      "Iframe exposes tool to origin that is neither its own nor its parent's": "FAIL",
-      "Parent exposes tool to cross-origin child": "FAIL",
-      "Parent exposes tool to origin that is neither its own nor its iframe's": "FAIL"
+      "Cross-origin child exposes tool to parent": "NOTRUN",
+      "Iframe exposes tool to origin that is neither its own nor its parent's": "NOTRUN",
+      "Parent exposes tool to cross-origin child": "TIMEOUT",
+      "Parent exposes tool to origin that is neither its own nor its iframe's": "NOTRUN"
     }
   },
   "webmcp/imperative/exposedTo-defaults-cross-origin.https.html": {
-    "total": 4
+    "harness": "TIMEOUT",
+    "total": 4,
+    "failures": {
+      "Cross-origin iframe tool with default exposure is not visible to parent": "NOTRUN",
+      "Cross-origin iframe tool with empty exposedTo array is not visible to parent": "NOTRUN",
+      "Parent tool with empty exposedTo array is not visible to cross-origin iframe": "NOTRUN",
+      "Parent tool with no exposedTo array is not visible to cross-origin iframe": "TIMEOUT"
+    }
   },
   "webmcp/imperative/exposedTo-defaults-same-origin.https.html": {
     "total": 4,
@@ -103,16 +192,49 @@
     }
   },
   "webmcp/imperative/exposedTo-multiple-children.https.html": {
-    "total": 1
+    "total": 1,
+    "failures": {
+      "Multi-origin setup with mixed exposure lists": "FAIL"
+    }
   },
   "webmcp/imperative/exposedTo-window-open.https.html": {
-    "total": 1
+    "harness": "TIMEOUT",
+    "total": 1,
+    "failures": {
+      "Tools are scoped to a frame tree, and are not exposed across opener boundaries.": "TIMEOUT"
+    }
   },
   "webmcp/imperative/getTools-filtering.https.html": {
-    "total": 2
+    "harness": "TIMEOUT",
+    "total": 2,
+    "failures": {
+      "getTools() correctly filters returned tools by fromOrigins origins while preserving same-origin tools": "TIMEOUT",
+      "getTools() rejects with SecurityError if an insecure origin is supplied in fromOrigins": "NOTRUN"
+    }
   },
   "webmcp/imperative/getTools-imperative-annotations.https.html": {
     "total": 4
+  },
+  "webmcp/imperative/getTools-imperative-annotations.tentative.https.html": {
+    "total": 16,
+    "failures": {
+      "Test that getTools() returns audienceHint \"developer\"": "FAIL",
+      "Test that getTools() returns audienceHint \"unknown\"": "FAIL",
+      "Test that getTools() returns audienceHint \"user\"": "FAIL",
+      "Test that getTools() returns default values when annotations object is empty": "FAIL",
+      "Test that getTools() returns effectHint \"consequential\"": "FAIL",
+      "Test that getTools() returns effectHint \"modifies\"": "FAIL",
+      "Test that getTools() returns effectHint \"none\"": "FAIL",
+      "Test that getTools() returns effectHint \"unknown\"": "FAIL",
+      "Test that getTools() returns null annotations for a tool registered with document.modelContext.registerTool()": "FAIL",
+      "Test that getTools() returns null annotations when omitted at registration": "FAIL",
+      "Test that getTools() returns outputTrustHint \"trusted\"": "FAIL",
+      "Test that getTools() returns outputTrustHint \"unknown\"": "FAIL",
+      "Test that getTools() returns outputTrustHint \"untrusted\"": "FAIL",
+      "Test that registerTool() rejects an invalid audienceHint": "FAIL",
+      "Test that registerTool() rejects an invalid effectHint": "FAIL",
+      "Test that registerTool() rejects an invalid outputTrustHint": "FAIL"
+    }
   },
   "webmcp/imperative/getTools-imperative-schema.https.html": {
     "total": 2
@@ -120,7 +242,8 @@
   "webmcp/imperative/getTools-inactive-document.https.html": {
     "total": 2,
     "failures": {
-      "getTools() called during pagehide when entering BFCache resolves to []": "FAIL"
+      "getTools() called during pagehide when entering BFCache resolves to []": "FAIL",
+      "getTools() skips a removed cross-site iframe while unloading": "FAIL"
     }
   },
   "webmcp/imperative/getTools.https.html": {
@@ -164,6 +287,7 @@
     "total": 5,
     "failures": {
       "A document inside a sandboxed (opaque) iframe can execute its own tool": "FAIL",
+      "A document with a different opaque origin cannot obtain or execute the tool": "FAIL",
       "An opaque origin document can register and execute its own tools": "FAIL",
       "An opaque-origin srcdoc child can register and execute its own tool": "FAIL",
       "Two Documents sharing a copied opaque origin can see and execute each other's tools": "FAIL"
@@ -211,6 +335,17 @@
   "webmcp/imperative/same-origin-iframe-registerTool-regression.https.html": {
     "total": 1
   },
+  "webmcp/imperative/tool-manager-composition-under-ancestors.tentative.https.html": {
+    "total": 6,
+    "failures": {
+      "\"*\" mixed with an origin is rejected": "FAIL",
+      "A list of secure origins is accepted": "FAIL",
+      "A list with only \"*\" is accepted": "FAIL",
+      "An empty list is accepted": "FAIL",
+      "An entry that is not an origin is rejected": "FAIL",
+      "An insecure origin is rejected": "FAIL"
+    }
+  },
   "webmcp/imperative/tool-manager-detached-window.tentative.https.html": {
     "total": 2,
     "failures": {
@@ -249,21 +384,28 @@
     "total": 1
   },
   "webmcp/imperative/tool-source-inactive-document.https.html": {
-    "total": 4
-  },
-  "webmcp/imperative/unregister-during-executeTool.https.html": {
+    "harness": "TIMEOUT",
     "total": 4,
     "failures": {
-      "Pending executeTool() Promise resolves successfully when target same-document tool is unregistered mid-execution": "FAIL",
-      "Pending executeTool() Promise resolves successfully when the target cross-origin tool is unregistered mid-execution": "FAIL",
-      "unregistering both outer and inner imperative tools during re-entrant executeTool() allows in-flight executions to settle": "FAIL"
+      "Cross-site registering frame is removed": "NOTRUN",
+      "Cross-site registering frame navigates within its own site": "TIMEOUT"
+    }
+  },
+  "webmcp/imperative/unregister-during-executeTool.https.html": {
+    "harness": "TIMEOUT",
+    "total": 4,
+    "failures": {
+      "Pending executeTool() Promise resolves successfully when target same-document tool is unregistered mid-execution": "NOTRUN",
+      "Pending executeTool() Promise resolves successfully when the target cross-origin tool is unregistered mid-execution": "TIMEOUT",
+      "executeTool() cancellation propagates to options.signal even when tool synchronously unregistered itself inside execute()": "NOTRUN",
+      "unregistering both outer and inner imperative tools during re-entrant executeTool() allows in-flight executions to settle": "NOTRUN"
     }
   },
   "webmcp/imperative/wait-for-tools-until-detach-crash.https.html": {
     "crashtest": "PASS"
   },
   "webmcp/imperative/wait-for-tools-until.https.html": {
-    "total": 4
+    "total": 3
   },
   "webmcp/tool-activated-event.https.html": {
     "total": 4
@@ -271,8 +413,78 @@
   "webmcp/tool-cancel-event.https.html": {
     "total": 4
   },
+  "webmcp/tool-source/tool-execute-detach-during-input-serialization-crash.https.html": {
+    "crashtest": "TIMEOUT"
+  },
+  "webmcp/tool-source/tool-execute-detach-during-result-serialization-crash.https.html": {
+    "crashtest": "TIMEOUT"
+  },
+  "webmcp/tool-source/tool-execute-json-result.https.html": {
+    "total": 27,
+    "failures": {
+      "execute() rejects with an OperationError for a tool that returns a BigInt": "FAIL",
+      "execute() rejects with an OperationError for a tool that returns a cyclic object": "FAIL",
+      "execute() rejects with an OperationError for a tool that returns a function": "FAIL",
+      "execute() rejects with an OperationError for a tool that returns a symbol": "FAIL",
+      "execute() rejects with an OperationError for a tool that returns an object whose toJSON() returns undefined": "FAIL",
+      "execute() rejects with an OperationError for a tool that returns an object whose toJSON() throws": "FAIL",
+      "execute() rejects with an OperationError for a tool that returns an object with a BigInt member": "FAIL",
+      "execute() resolves with a JSON value created in the Tool's realm": "FAIL",
+      "execute() resolves with a JSON value for a tool that returns Infinity": "FAIL",
+      "execute() resolves with a JSON value for a tool that returns NaN": "FAIL",
+      "execute() resolves with a JSON value for a tool that returns a Date": "FAIL",
+      "execute() resolves with a JSON value for a tool that returns a nested object": "FAIL",
+      "execute() resolves with a JSON value for a tool that returns a number": "FAIL",
+      "execute() resolves with a JSON value for a tool that returns a string": "FAIL",
+      "execute() resolves with a JSON value for a tool that returns a string that contains JSON": "FAIL",
+      "execute() resolves with a JSON value for a tool that returns a string with a lone surrogate": "FAIL",
+      "execute() resolves with a JSON value for a tool that returns an array": "FAIL",
+      "execute() resolves with a JSON value for a tool that returns an object with a toJSON() method": "FAIL",
+      "execute() resolves with a JSON value for a tool that returns an object with members that JSON can't represent": "FAIL",
+      "execute() resolves with a JSON value for a tool that returns false": "FAIL",
+      "execute() resolves with a JSON value for a tool that returns negative zero": "FAIL",
+      "execute() resolves with a JSON value for a tool that returns null": "FAIL",
+      "execute() resolves with a JSON value for a tool that returns the empty string": "FAIL",
+      "execute() resolves with a JSON value for a tool that returns true": "FAIL",
+      "execute() resolves with a JSON value for a tool that returns undefined": "FAIL",
+      "execute() resolves with a copy of the tool's result": "FAIL",
+      "execute() resolves with null for a tool that returns nothing": "FAIL"
+    }
+  },
+  "webmcp/tool-source/tool-execute-structured.tentative.https.html": {
+    "total": 27,
+    "failures": {
+      "execute() deserializes the input in the tool's realm, and the result in the caller's": "FAIL",
+      "execute() passes Blobs in both directions": "FAIL",
+      "execute() passes a FileSystemHandle in both directions for a same-origin tool": "FAIL",
+      "execute() passes a WebAssembly.Module to a tool in the same agent cluster": "FAIL",
+      "execute() rejects with a DataCloneError for input with a DOM node": "FAIL",
+      "execute() rejects with a DataCloneError for input with a function": "FAIL",
+      "execute() rejects with a DataCloneError for input with a symbol": "FAIL",
+      "execute() rejects with a DataCloneError when a cross-site tool gets a FileSystemHandle": "FAIL",
+      "execute() rejects with a DataCloneError when a cross-site tool gets a WebAssembly.Module": "FAIL",
+      "execute() rejects with a DataCloneError when a cross-site tool returns a FileSystemHandle": "FAIL",
+      "execute() rejects with a DataCloneError when a cross-site tool returns a WebAssembly.Module": "FAIL",
+      "execute() rejects with a ToolExecutionError when the tool rejects": "FAIL",
+      "execute() rejects with an OperationError for a tool that returns a DOM node": "FAIL",
+      "execute() rejects with an OperationError for a tool that returns a function": "FAIL",
+      "execute() rejects with an OperationError for a tool that returns a symbol": "FAIL",
+      "execute() resolves with NaN for a tool that returns it": "FAIL",
+      "execute() resolves with a BigInt for a tool that returns it": "FAIL",
+      "execute() resolves with a WebAssembly.Module from a tool in the same agent cluster": "FAIL",
+      "execute() resolves with a string for a tool that returns it": "FAIL",
+      "execute() resolves with a structured clone of the result": "FAIL",
+      "execute() resolves with null for a tool that returns it": "FAIL",
+      "execute() resolves with undefined for a tool that returns it": "FAIL",
+      "execute() still passes JSON to tools with natural language properties": "FAIL",
+      "execute() structured-clones the input": "FAIL",
+      "execute() structured-clones the input and result of a cross-site tool": "FAIL",
+      "execute() without input passes an empty object": "FAIL",
+      "executeTool() can't execute a tool without natural language properties": "FAIL"
+    }
+  },
   "webmcp/tool-source/tool-execute.tentative.https.html": {
-    "harness": "TIMEOUT",
+    "harness": "ERROR",
     "total": 18,
     "failures": {
       "A cross-site frame can execute its parent's tool": "NOTRUN",
@@ -285,8 +497,8 @@
       "execute() rejects for a tool that a same-origin frame unregistered": "NOTRUN",
       "execute() rejects with a TypeError for an input that can't be serialized (cross-site frame)": "NOTRUN",
       "execute() rejects with a TypeError for an input that can't be serialized (same-origin frame)": "NOTRUN",
-      "execute() resolves with the stringified value that a cross-site frame's tool returns, like executeTool()": "NOTRUN",
-      "execute() resolves with the stringified value that a same-origin frame's tool returns, like executeTool()": "NOTRUN",
+      "execute() resolves with the JSON value that a cross-site frame's tool returns": "NOTRUN",
+      "execute() resolves with the JSON value that a same-origin frame's tool returns": "NOTRUN",
       "execute() runs a cross-site frame's tool": "NOTRUN",
       "execute() runs a same-origin frame's tool": "NOTRUN",
       "execute() runs on behalf of the document of the Tool's realm": "NOTRUN",
@@ -296,21 +508,21 @@
     }
   },
   "webmcp/tool-source/tool-source-abort-after-source-removed.tentative.https.html": {
-    "harness": "TIMEOUT",
+    "harness": "ERROR",
     "total": 1,
     "failures": {
       "Aborting signal right after removing the source fires change once": "TIMEOUT"
     }
   },
   "webmcp/tool-source/tool-source-abort-other-in-change.tentative.https.html": {
-    "harness": "TIMEOUT",
+    "harness": "ERROR",
     "total": 1,
     "failures": {
       "Aborting a ToolSource in the change handler of another one drops its update": "TIMEOUT"
     }
   },
   "webmcp/tool-source/tool-source-abort.tentative.https.html": {
-    "harness": "TIMEOUT",
+    "harness": "ERROR",
     "total": 3,
     "failures": {
       "Aborting signal before the first update stops the updates": "NOTRUN",
@@ -319,23 +531,22 @@
     }
   },
   "webmcp/tool-source/tool-source-constructor.tentative.https.html": {
-    "harness": "TIMEOUT",
     "total": 6,
     "failures": {
       "The constructor accepts optional fromOrigins and signal": "FAIL",
-      "The constructor of a detached document throws InvalidStateError": "NOTRUN",
-      "The constructor throws InvalidStateError for a closed popup once its browsing context is gone": "NOTRUN",
-      "The constructor throws InvalidStateError for a window without a browsing context": "TIMEOUT",
+      "The constructor of a detached document throws InvalidStateError": "FAIL",
+      "The constructor throws InvalidStateError for a closed popup once its browsing context is gone": "FAIL",
+      "The constructor throws InvalidStateError for a window without a browsing context": "FAIL",
       "The constructor throws SecurityError for fromOrigins: ['http://example.test']": "FAIL",
       "The constructor throws SecurityError for fromOrigins: ['not a url']": "FAIL"
     }
   },
   "webmcp/tool-source/tool-source-cross-origin-filter.tentative.https.html": {
-    "harness": "TIMEOUT",
+    "harness": "ERROR",
     "total": 2,
     "failures": {
-      "fromOrigins and exposedTo filter the tools of a cross-site frame": "NOTRUN",
-      "fromOrigins and exposedTo filter the tools of a same-site frame": "TIMEOUT"
+      "fromOrigins and exposedToOrigins filter the tools of a cross-site frame": "NOTRUN",
+      "fromOrigins and exposedToOrigins filter the tools of a same-site frame": "TIMEOUT"
     }
   },
   "webmcp/tool-source/tool-source-initial-about-blank.tentative.https.html": {
@@ -345,7 +556,7 @@
     }
   },
   "webmcp/tool-source/tool-source-navigation-continues.tentative.https.html": {
-    "harness": "TIMEOUT",
+    "harness": "ERROR",
     "total": 3,
     "failures": {
       "Tracking continues across a cross-site navigation of the source": "NOTRUN",
@@ -354,7 +565,7 @@
     }
   },
   "webmcp/tool-source/tool-source-navigation-cross-site-source-no-tools.tentative.https.html": {
-    "harness": "TIMEOUT",
+    "harness": "ERROR",
     "total": 4,
     "failures": {
       "A observer-origin navigation of a cross-site source to a document without tools fires change with no tools": "NOTRUN",
@@ -364,7 +575,7 @@
     }
   },
   "webmcp/tool-source/tool-source-navigation-no-tools.tentative.https.html": {
-    "harness": "TIMEOUT",
+    "harness": "ERROR",
     "total": 3,
     "failures": {
       "A cross-site navigation between documents without tools fires no change": "NOTRUN",
@@ -373,18 +584,16 @@
     }
   },
   "webmcp/tool-source/tool-source-no-tools-no-change.tentative.https.html": {
-    "harness": "TIMEOUT",
     "total": 1,
     "failures": {
-      "A source without tools fires no change until it has tools": "TIMEOUT"
+      "A source without tools fires no change until it has tools": "FAIL"
     }
   },
   "webmcp/tool-source/tool-source-observer-context-destroyed.tentative.https.html": {
-    "harness": "TIMEOUT",
     "total": 2,
     "failures": {
-      "Navigating the iframe of a ToolSource clears tools without firing change": "NOTRUN",
-      "Removing the iframe of a ToolSource clears tools without firing change": "TIMEOUT"
+      "Navigating the iframe of a ToolSource clears tools without firing change": "FAIL",
+      "Removing the iframe of a ToolSource clears tools without firing change": "FAIL"
     }
   },
   "webmcp/tool-source/tool-source-own-window.tentative.https.html": {
@@ -394,61 +603,57 @@
     }
   },
   "webmcp/tool-source/tool-source-popup-coop.tentative.https.html": {
-    "harness": "TIMEOUT",
+    "harness": "ERROR",
     "total": 1,
     "failures": {
       "A popup that moves to another browsing context group fires change with no tools": "TIMEOUT"
     }
   },
   "webmcp/tool-source/tool-source-popup-cross-site-filter.tentative.https.html": {
-    "harness": "TIMEOUT",
+    "harness": "ERROR",
     "total": 1,
     "failures": {
       "An opener tracks the tools that a cross-site popup exposes to it": "TIMEOUT"
     }
   },
   "webmcp/tool-source/tool-source-popup-observed.tentative.https.html": {
-    "harness": "TIMEOUT",
     "total": 1,
     "failures": {
-      "A popup can be a source": "TIMEOUT"
+      "A popup can be a source": "FAIL"
     }
   },
   "webmcp/tool-source/tool-source-popup-observes-opener.tentative.https.html": {
-    "harness": "TIMEOUT",
     "total": 2,
     "failures": {
-      "A cross-site popup tracks the tools of its opener": "NOTRUN",
-      "A same-origin popup tracks the tools of its opener": "TIMEOUT"
+      "A cross-site popup tracks the tools of its opener": "FAIL",
+      "A same-origin popup tracks the tools of its opener": "FAIL"
     }
   },
   "webmcp/tool-source/tool-source-realm.tentative.https.html": {
-    "harness": "TIMEOUT",
     "total": 1,
     "failures": {
-      "Tools are created in the ToolSource's relevant realm": "TIMEOUT"
+      "Tools are created in the ToolSource's relevant realm": "FAIL"
     }
   },
   "webmcp/tool-source/tool-source-removed-before-first-update.tentative.https.html": {
-    "harness": "TIMEOUT",
+    "harness": "ERROR",
     "total": 1,
     "failures": {
       "Removing a source iframe before its tools are known fires no change": "TIMEOUT"
     }
   },
   "webmcp/tool-source/tool-source-second-source.tentative.https.html": {
-    "harness": "TIMEOUT",
+    "harness": "ERROR",
     "total": 1,
     "failures": {
       "A ToolSource of a window whose tools are known starts empty, and gets them with a change event": "TIMEOUT"
     }
   },
   "webmcp/tool-source/tool-source-sibling-observers.tentative.https.html": {
-    "harness": "TIMEOUT",
     "total": 2,
     "failures": {
-      "A tool change reaches a same-origin and a cross-site observer of the same source": "NOTRUN",
-      "A tool change reaches a same-origin and a same-origin observer of the same source": "TIMEOUT"
+      "A tool change reaches a same-origin and a cross-site observer of the same source": "FAIL",
+      "A tool change reaches a same-origin and a same-origin observer of the same source": "FAIL"
     }
   },
   "webmcp/tool-source/tool-source-source-initial-about-blank-replaced.tentative.https.html": {
@@ -458,7 +663,7 @@
     }
   },
   "webmcp/tool-source/tool-source-source-removed.tentative.https.html": {
-    "harness": "TIMEOUT",
+    "harness": "ERROR",
     "total": 3,
     "failures": {
       "Closing a source popup with tools fires change with no tools": "NOTRUN",
@@ -467,20 +672,27 @@
     }
   },
   "webmcp/tool-source/tool-source-source.tentative.https.html": {
-    "harness": "TIMEOUT",
     "total": 7,
     "failures": {
-      "source keeps returning the WindowProxy after signal is aborted": "NOTRUN",
-      "source keeps returning the WindowProxy after the document that created the ToolSource is destroyed": "NOTRUN",
-      "source returns the WindowProxy of a closed popup": "NOTRUN",
-      "source returns the WindowProxy of a removed cross-site iframe": "NOTRUN",
-      "source returns the WindowProxy of a removed same-origin iframe": "NOTRUN",
-      "source returns the same WindowProxy across navigations of a popup": "NOTRUN",
-      "source returns the same WindowProxy across navigations of an iframe": "TIMEOUT"
+      "source keeps returning the WindowProxy after signal is aborted": "FAIL",
+      "source keeps returning the WindowProxy after the document that created the ToolSource is destroyed": "FAIL",
+      "source returns the WindowProxy of a closed popup": "FAIL",
+      "source returns the WindowProxy of a removed cross-site iframe": "FAIL",
+      "source returns the WindowProxy of a removed same-origin iframe": "FAIL",
+      "source returns the same WindowProxy across navigations of a popup": "FAIL",
+      "source returns the same WindowProxy across navigations of an iframe": "FAIL"
+    }
+  },
+  "webmcp/tool-source/tool-source-tools-sorted.tentative.https.html": {
+    "harness": "ERROR",
+    "total": 2,
+    "failures": {
+      "ToolSource.tools of an observed frame is sorted by name in ascending code-unit order": "TIMEOUT",
+      "ToolSource.tools of own window is sorted by name in ascending code-unit order": "NOTRUN"
     }
   },
   "webmcp/tool-source/tool-source-tools.tentative.https.html": {
-    "harness": "TIMEOUT",
+    "harness": "ERROR",
     "total": 1,
     "failures": {
       "tools lists the source's tools, and is replaced after they change": "TIMEOUT"

@@ -182,6 +182,9 @@
   "event-timing/orphan-keydown.html": {
     "total": 1
   },
+  "event-timing/pointer-events-without-listeners.html": {
+    "total": 1
+  },
   "event-timing/pointerdown-pointerup-no-overlap.html": {
     "total": 1
   },

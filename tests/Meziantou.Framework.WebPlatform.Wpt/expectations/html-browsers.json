@@ -1418,6 +1418,9 @@
   "html/browsers/history/the-location-interface/assign_before_load.html": {
     "total": 1
   },
+  "html/browsers/history/the-location-interface/assign_before_load_transient_activation.html": {
+    "total": 2
+  },
   "html/browsers/history/the-location-interface/create-script-set-location.html": {
     "total": 1
   },

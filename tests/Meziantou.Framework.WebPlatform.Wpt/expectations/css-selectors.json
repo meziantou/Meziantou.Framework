@@ -488,6 +488,9 @@
   "css/selectors/has-relative-argument.html": {
     "total": 35
   },
+  "css/selectors/has-shadow-tree-boundary.html": {
+    "total": 2
+  },
   "css/selectors/has-sibling-chrome-crash.html": {
     "crashtest": "PASS"
   },
@@ -796,6 +799,9 @@
   },
   "css/selectors/invalidation/has-invalidation-for-wiping-an-element.html": {
     "total": 5
+  },
+  "css/selectors/invalidation/has-maybe-featureless.html": {
+    "total": 19
   },
   "css/selectors/invalidation/has-nested-pseudo-001-crash.html": {
     "crashtest": "PASS"

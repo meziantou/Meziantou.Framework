@@ -672,6 +672,9 @@
   "css/css-page/page-rule-specificity-003-print.html": {
     "reftest": "PASS"
   },
+  "css/css-page/page-rule-specificity-004-print.html": {
+    "reftest": "PASS"
+  },
   "css/css-page/page-size-001-print.html": {
     "reftest": "PASS"
   },

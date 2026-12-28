@@ -18,7 +18,7 @@
       "values": [
         {
           "name": "normal",
-          "prose": "The animation of animated images is run normally, as determined by the image format and the host language. Further, all animated images with the same absolute URL, the same image data, and with an image-animation computed value of normal' must be rendered synchronized to the same timeline as a group, with the timeline starting at the time of the least recent addition to the group.",
+          "prose": "The animation of animated images is run normally, as determined by the image format and the host language. Further, all animated images with the same absolute URL, the same image data, and with an image-animation computed value of normal must be rendered synchronized to the same timeline as a group, with the timeline starting at the time of the least recent addition to the group.",
           "href": "https://drafts.csswg.org/css-image-animation-1/#valdef-image-animation-normal",
           "type": "value",
           "value": "normal"
@@ -55,7 +55,7 @@
   "selectors": [
     {
       "name": ":animated-image",
-      "prose": "The :animated-image pseudo-class matches elements representing a declarative image where an animated image has been loaded. For the animated-image pseudo-class to match, the image must not only be in a format that is capable of animation, but must also be an actually animated image.",
+      "prose": "The :animated-image pseudo-class matches elements representing a declarative image where an animated image has been loaded. For the :animated-image pseudo-class to match, the image must not only be in a format that is capable of animation, but must also be an actually animated image.",
       "href": "https://drafts.csswg.org/css-image-animation-1/#selectordef-animated-image",
       "value": ":animated-image"
     }

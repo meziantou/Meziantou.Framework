@@ -518,6 +518,12 @@
   "streams/transferable/gc-crash.html": {
     "crashtest": "PASS"
   },
+  "streams/transferable/locked-stream.any.js": {
+    "total": 2
+  },
+  "streams/transferable/locked-stream.any.js#dedicatedworker": {
+    "total": 2
+  },
   "streams/transferable/readable-stream.html": {
     "total": 16
   },

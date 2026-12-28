@@ -2092,6 +2092,17 @@
       "moveBefore() uses updated document if disconnecting moved iframe adopts both nodes": "FAIL"
     }
   },
+  "dom/nodes/moveBefore/moveBefore-into-disconnecting-subtree-iframe.tentative.html": {
+    "harness": "ERROR",
+    "total": 5,
+    "failures": {
+      "moveBefore() into a disconnecting subtree disconnects moved iframe": "FAIL",
+      "moveBefore() into shadow tree inside disconnecting subtree disconnects moved iframe": "FAIL",
+      "moveBefore() of wrapper containing iframe into disconnecting subtree disconnects iframe": "FAIL",
+      "moveBefore() re-validates preconditions if disconnecting moved iframe mutates DOM": "FAIL",
+      "moveBefore() uses updated document if disconnecting moved iframe adopts both nodes": "FAIL"
+    }
+  },
   "dom/nodes/moveBefore/moveBefore-into-display-none.html": {
     "total": 1
   },
@@ -2129,7 +2140,7 @@
     "total": 3
   },
   "dom/nodes/moveBefore/moveBefore-radio-groups.html": {
-    "total": 8
+    "total": 9
   },
   "dom/nodes/moveBefore/moveBefore-range-iframe-crash.html": {
     "crashtest": "PASS"
@@ -2154,6 +2165,9 @@
   },
   "dom/nodes/moveBefore/moveBefore-shadow-inside.html": {
     "total": 1
+  },
+  "dom/nodes/moveBefore/moveBefore-shadow-pseudo-element-adopt-crash.html": {
+    "crashtest": "PASS"
   },
   "dom/nodes/moveBefore/moveBefore-shadow-root.html": {
     "total": 5
@@ -2263,6 +2277,9 @@
   },
   "dom/nodes/node-realm-preserved-across-frameless-adoption.html": {
     "total": 4
+  },
+  "dom/nodes/node-realm-preserved-across-gc.html": {
+    "total": 2
   },
   "dom/nodes/post-connection-steps-shadow-tree.html": {
     "total": 1
@@ -2562,7 +2579,7 @@
     "total": 3
   },
   "dom/observable/tentative/observable-event-target.window.js": {
-    "total": 2
+    "total": 3
   },
   "dom/observable/tentative/observable-every.any.js": {
     "total": 10

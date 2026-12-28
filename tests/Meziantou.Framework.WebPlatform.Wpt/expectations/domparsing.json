@@ -247,7 +247,10 @@
     "total": 59
   },
   "domparsing/stream-html-defer-async-script.html": {
-    "total": 15
+    "total": 16,
+    "failures": {
+      "Removing iframe while defer script is pending errors the stream with InvalidStateError and does not execute defer scripts": "FAIL"
+    }
   },
   "domparsing/stream-html-disconnected-target-scripts.html": {
     "total": 4
@@ -259,7 +262,20 @@
     "total": 9
   },
   "domparsing/stream-html-parser-blocking-script.html": {
-    "total": 30
+    "total": 40,
+    "failures": {
+      "Adopting target into active document and removing original iframe while blocked on external script errors the stream with InvalidStateError": "FAIL",
+      "Navigating iframe while stream is blocked on external script errors the stream with InvalidStateError": "FAIL",
+      "Re-entrant iframe removal inside an inline script aborts remaining markup in the same chunk": "FAIL",
+      "Removing an outer iframe synchronously errors active streams in nested descendant iframes": "FAIL",
+      "Removing iframe does not affect closed or aborted streams, and errors a stream into template contents with InvalidStateError": "FAIL",
+      "Removing iframe errors multiple concurrent active streaming HTML parsers on the same document": "FAIL",
+      "Removing iframe while ShadowRoot.streamHTML() is open errors the stream with InvalidStateError": "FAIL",
+      "Removing iframe while stream is blocked on external script errors the stream with InvalidStateError and does not execute scripts": "FAIL",
+      "Removing iframe while stream is idle errors the stream with InvalidStateError": "FAIL",
+      "Removing iframe while writer.close() is waiting on a parser-blocking script rejects the in-flight close() with InvalidStateError": "FAIL",
+      "Starting a stream on an element in an already-destroyed document throws InvalidStateError synchronously without mutating DOM": "FAIL"
+    }
   },
   "domparsing/stream-html-pending-text.html": {
     "total": 26,
@@ -267,8 +283,8 @@
       "streamHTML() coalesces character tokens per write() and appends subsequent chunks via replace data": "FAIL"
     }
   },
-  "domparsing/stream-html-reentrancy.html": {
-    "total": 40,
+  "domparsing/stream-html-reentrancy-customized-builtin.html": {
+    "total": 16,
     "failures": {
       "streamAppendHTMLUnsafe: customized built-in <template for> does not patch and upgrades at microtask checkpoint": "FAIL",
       "streamAppendHTMLUnsafe: customized built-in <template shadowrootmode> upgrades at microtask checkpoint after attaching shadow root": "FAIL",
@@ -277,6 +293,9 @@
       "streamPrependHTMLUnsafe: customized built-in <template for> does not patch and upgrades at microtask checkpoint": "FAIL",
       "streamPrependHTMLUnsafe: customized built-in <template shadowrootmode> upgrades at microtask checkpoint after attaching shadow root": "FAIL"
     }
+  },
+  "domparsing/stream-html-reentrancy.html": {
+    "total": 24
   },
   "domparsing/stream-html-run-scripts-option.html": {
     "total": 30

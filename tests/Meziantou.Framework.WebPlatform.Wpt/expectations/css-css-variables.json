@@ -350,7 +350,6 @@
     "total": 48,
     "failures": {
       "Testing 'alignment-baseline'.": "FAIL",
-      "Testing 'baseline-shift'.": "FAIL",
       "Testing 'color-interpolation-filters'.": "FAIL",
       "Testing 'fill'.": "FAIL",
       "Testing 'flood-color'.": "FAIL",

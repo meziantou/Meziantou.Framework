@@ -203,6 +203,15 @@
       }
     },
     "idlExtendedNames": {
+      "PerformanceEventTiming": [
+        {
+          "fragment": "PerformanceEventTiming includes PaintTimingMixin;",
+          "type": "includes",
+          "extAttrs": [],
+          "target": "PerformanceEventTiming",
+          "includes": "PaintTimingMixin"
+        }
+      ],
       "Performance": [
         {
           "fragment": "[Exposed=Window]\npartial interface Performance {\n    [SameObject] readonly attribute EventCounts eventCounts;\n    readonly attribute unsigned long long interactionCount;\n};",
@@ -305,7 +314,8 @@
       "PerformanceEventTiming": [
         "PerformanceEntry",
         "DOMHighResTimeStamp",
-        "Node"
+        "Node",
+        "PaintTimingMixin"
       ],
       "EventCounts": [],
       "Performance": [

@@ -156,9 +156,8 @@ public sealed class MaxDepthTests
         Assert.NotNull(result);
     }
 
-    // Each '[' looks for the ':' of a key only as far as a key can go, and the stack is not copied for each batch of tokens.
-    // The same text split into less nested documents is the reference, so the result does not depend on the speed of the
-    // machine: a quadratic time or memory is about 10 times the one of the reference.
+    // Each '[' looks for the ':' of a key only as far as a key can go: without this limit, each one
+    // reads the long scalar again. The scalar makes the difference much larger than the variations of a busy machine.
     [Theory]
     [InlineData("[", "")]
     [InlineData("[a,", "")]
@@ -166,35 +165,42 @@ public sealed class MaxDepthTests
     [InlineData("[\u00E9,", "]")]
     public void Parser_NestedFlowSequences_TakeALinearTime(string start, string end)
     {
-        const int Depth = 100_000;
-        const int DocumentCount = 10;
-        const int MaxAttempts = 5;
-        var deepYaml = CreateYaml(Depth);
-        var referenceYaml = CreateYaml(Depth / DocumentCount);
-
-        // The other tests that run at the same time can slow down a measure: the fastest ones are compared
-        var deepElapsed = TimeSpan.MaxValue;
-        var referenceElapsed = TimeSpan.MaxValue;
-        for (var attempt = 1; ; attempt++)
+        const int Depth = 10_000;
+        var yaml = string.Concat(Enumerable.Repeat(start, Depth)) + new string('a', 8_000_000) + string.Concat(Enumerable.Repeat(end, Depth));
+        var parser = Parser.CreateParser(new StringReader(yaml), Depth);
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        if (end.Length is 0)
         {
-            var reference = Measure(referenceYaml, Depth / DocumentCount, DocumentCount);
-            var deep = Measure(deepYaml, Depth, count: 1);
-
-            Assert.True(deep.AllocatedBytes < reference.AllocatedBytes * 3, $"Allocated {deep.AllocatedBytes} bytes, and {reference.AllocatedBytes} bytes for the less nested documents");
-            deepElapsed = deep.Elapsed < deepElapsed ? deep.Elapsed : deepElapsed;
-            referenceElapsed = reference.Elapsed < referenceElapsed ? reference.Elapsed : referenceElapsed;
-            if (deepElapsed < referenceElapsed * 4)
-                break;
-
-            Assert.True(attempt < MaxAttempts, $"The text is read in {deepElapsed}, and in {referenceElapsed} for the less nested documents");
+            Assert.ThrowsAny<YamlException>(() => Drain(parser));
+        }
+        else
+        {
+            Assert.HasCount(Depth, Drain(parser).OfType<Events.SequenceStart>());
         }
 
-        string CreateYaml(int depth) => string.Concat(Enumerable.Repeat(start, depth)) + string.Concat(Enumerable.Repeat(end, depth));
+        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(20), $"The text is read in {stopwatch.Elapsed}");
+    }
 
-        (TimeSpan Elapsed, long AllocatedBytes) Measure(string yaml, int depth, int count)
+    // The stack of the nested collections is not copied for each batch of tokens. The same text split into less nested
+    // documents is the reference: a quadratic memory is several times the one of the reference.
+    [Theory]
+    [InlineData("[", "")]
+    [InlineData("[a,", "")]
+    [InlineData("[", "]")]
+    [InlineData("[\u00E9,", "]")]
+    public void Parser_NestedFlowSequences_AllocateALinearMemory(string start, string end)
+    {
+        const int Depth = 100_000;
+        const int DocumentCount = 10;
+        var reference = GetAllocatedBytes(Depth / DocumentCount, DocumentCount);
+        var allocatedBytes = GetAllocatedBytes(Depth, count: 1);
+
+        Assert.True(allocatedBytes < reference * 3, $"Allocated {allocatedBytes} bytes, and {reference} bytes for the less nested documents");
+
+        long GetAllocatedBytes(int depth, int count)
         {
-            var allocatedBytes = GC.GetAllocatedBytesForCurrentThread();
-            var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+            var yaml = string.Concat(Enumerable.Repeat(start, depth)) + string.Concat(Enumerable.Repeat(end, depth));
+            var initialAllocatedBytes = GC.GetAllocatedBytesForCurrentThread();
             for (var i = 0; i < count; i++)
             {
                 var parser = Parser.CreateParser(new StringReader(yaml), depth);
@@ -208,7 +214,7 @@ public sealed class MaxDepthTests
                 }
             }
 
-            return (stopwatch.Elapsed, GC.GetAllocatedBytesForCurrentThread() - allocatedBytes);
+            return GC.GetAllocatedBytesForCurrentThread() - initialAllocatedBytes;
         }
     }
 

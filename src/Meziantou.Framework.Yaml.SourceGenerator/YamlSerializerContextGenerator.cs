@@ -475,6 +475,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         }
 
         var derivedTypeMappings = ValidateDerivedTypeMappings(model, diagnostics);
+        model.SourceGenerationOptions.DerivedTypeMappings = derivedTypeMappings;
         var resolvedTypes = ExpandSerializableTypes(
             knownTypes,
             model.SerializableTypes.Select(static item => item.TypeSymbol).ToImmutableArray(),

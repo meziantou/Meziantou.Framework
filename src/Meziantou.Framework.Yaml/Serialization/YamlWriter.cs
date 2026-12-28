@@ -15,6 +15,9 @@ public sealed class YamlWriter : YamlReaderWriterBase
 {
     private readonly TextWriter? _writer;
     private readonly StringBuilder? _stringBuilder;
+
+    // Whether the lines are ended with TextWriter.WriteLine, because the writer does not write "\n" for them
+    private readonly bool _usesWriterNewLine;
     private readonly YamlReferenceWriter? _referenceWriter;
     private StringBuilder? _indentBuilder;
     private ContainerFrame[] _frames = [];
@@ -60,7 +63,7 @@ public sealed class YamlWriter : YamlReaderWriterBase
     /// <summary>
     /// Initializes a new instance of the <see cref="YamlWriter"/> class.
     /// </summary>
-    /// <param name="writer">The destination writer.</param>
+    /// <param name="writer">The destination writer. The lines are ended with its <see cref="TextWriter.NewLine"/>.</param>
     /// <param name="options">The serializer options used for formatting.</param>
     /// <exception cref="ArgumentNullException"><paramref name="writer"/> is <see langword="null"/>.</exception>
     public YamlWriter(TextWriter writer, YamlSerializerOptions? options = null)
@@ -68,6 +71,7 @@ public sealed class YamlWriter : YamlReaderWriterBase
     {
         ArgumentNullException.ThrowIfNull(writer);
         _writer = writer;
+        _usesWriterNewLine = UsesWriterNewLine(writer);
         _referenceWriter = Options.ReferenceHandling != YamlReferenceHandling.None ? new YamlReferenceWriter() : null;
         InitializeFormattingState();
     }
@@ -91,6 +95,7 @@ public sealed class YamlWriter : YamlReaderWriterBase
         : base(options)
     {
         _writer = writer;
+        _usesWriterNewLine = UsesWriterNewLine(writer);
         _referenceWriter = referenceWriter;
         InitializeFormattingState();
     }
@@ -3166,12 +3171,47 @@ public sealed class YamlWriter : YamlReaderWriterBase
         {
             _stringBuilder.Append(value);
         }
+        else if (_usesWriterNewLine)
+        {
+            WriteLinesToWriter(value);
+        }
         else
         {
             _writer!.Write(value);
         }
 
         TrackLastChar(value);
+    }
+
+    /// <summary>
+    /// Determines whether the line breaks are written with <see cref="TextWriter.WriteLine()"/>. A writer of another type can
+    /// do more than writing its <see cref="TextWriter.NewLine"/> there, such as indenting the next line.
+    /// </summary>
+    private static bool UsesWriterNewLine(TextWriter writer)
+    {
+        if (writer is Utf8TextWriter or BufferWriterTextWriter)
+            return false;
+
+        return writer.NewLine != "\n" || (writer.GetType() != typeof(StringWriter) && writer.GetType() != typeof(StreamWriter));
+    }
+
+    private void WriteLinesToWriter(ReadOnlySpan<char> value)
+    {
+        while (true)
+        {
+            var index = value.IndexOf('\n');
+            var line = index < 0 ? value : value[..index];
+            if (!line.IsEmpty)
+            {
+                _writer!.Write(line);
+            }
+
+            if (index < 0)
+                return;
+
+            _writer!.WriteLine();
+            value = value[(index + 1)..];
+        }
     }
 
     private void Write(string value) => Write(value.AsSpan());
@@ -3192,6 +3232,10 @@ public sealed class YamlWriter : YamlReaderWriterBase
         if (_stringBuilder is not null)
         {
             _stringBuilder.Append(value);
+        }
+        else if (_usesWriterNewLine && value == '\n')
+        {
+            _writer!.WriteLine();
         }
         else
         {

@@ -1210,6 +1210,7 @@ namespace Meziantou.Framework.Yaml.Serialization
         public System.Collections.Generic.HashSet<string> RentKeySet(System.Collections.Generic.IEqualityComparer<string> comparer) => throw null;
         public void ReturnKeySet(System.Collections.Generic.HashSet<string>? set) { }
         public void Skip() { }
+        public bool TryExpandEmptyTaggedNode(params System.ReadOnlySpan<string> tags) => throw null;
         public bool TryReadAlias(out object? value) => throw null;
         public bool TryReplayAlias() => throw null;
         public bool TryReplayMappingAlias() => throw null;
@@ -1237,6 +1238,7 @@ namespace Meziantou.Framework.Yaml.Serialization
         public static bool IsNull(System.ReadOnlySpan<char> value) => throw null;
         public static bool IsNumberOrNumberInString(Meziantou.Framework.Yaml.Serialization.YamlReader reader) => throw null;
         public static object? ResolveObject(Meziantou.Framework.Yaml.Serialization.YamlReader reader) => throw null;
+        public static bool TryGetBinary(Meziantou.Framework.Yaml.Serialization.YamlReader reader, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out byte[]? value) => throw null;
         public static bool TryParseBigInteger(Meziantou.Framework.Yaml.Serialization.YamlReader reader, out System.Numerics.BigInteger result) => throw null;
         public static bool TryParseBool(Meziantou.Framework.Yaml.Serialization.YamlReader reader, out bool result) => throw null;
         public static bool TryParseBool(System.ReadOnlySpan<char> value, out bool result) => throw null;

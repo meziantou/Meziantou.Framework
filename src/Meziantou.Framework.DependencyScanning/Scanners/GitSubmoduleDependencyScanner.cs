@@ -259,6 +259,10 @@ public sealed class GitSubmoduleDependencyScanner : DependencyScanner
             if (string.IsNullOrWhiteSpace(newValue))
                 throw new ArgumentException("The new submodule commit SHA cannot be null or empty.", nameof(newValue));
 
+            // git would read it as an option, such as "-f"
+            if (newValue.StartsWith('-', StringComparison.Ordinal))
+                throw new ArgumentException($"The new submodule commit '{newValue}' cannot start with '-'.", nameof(newValue));
+
             // Updating a submodule runs git, and the browser (WebAssembly) cannot start processes
             if (OperatingSystem.IsBrowser())
                 throw new PlatformNotSupportedException("Updating a Git submodule is not supported on the browser.");

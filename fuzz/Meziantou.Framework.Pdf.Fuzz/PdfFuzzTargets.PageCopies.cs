@@ -40,7 +40,6 @@ public static partial class PdfFuzzTargets
                 FuzzAssert.Equal(text, read.Pages[1].ExtractText(), "The imported page has another text");
             }
 
-
             // The page tree of an invalid file can have an annotation or an element of the structure as a page
             var pages = read.Pages.Select(page => page.Dictionary);
             var expected = read.Pages.SelectMany(page => GetAnnotations(page)).Concat(pages).ToHashSet(ReferenceEqualityComparer.Instance);

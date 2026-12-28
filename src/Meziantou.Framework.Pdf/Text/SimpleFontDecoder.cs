@@ -95,6 +95,8 @@ internal sealed class SimpleFontDecoder : PdfFontDecoder
             _isWidthMissing = new bool[256];
         }
 
+        // The undefined codes of a standard font have the width of its space, as the .notdef glyphs of the fonts of Adobe
+        var undefinedWidth = _isWidthMissing is not null && metrics is not null ? StandardFontMetrics.GetWidth(metrics, "space") ?? 0 : missingWidth;
         for (var code = 0; code < 256; code++)
         {
             double width;
@@ -109,7 +111,7 @@ internal sealed class SimpleFontDecoder : PdfFontDecoder
             }
             else
             {
-                width = missingWidth;
+                width = undefinedWidth;
                 _isWidthMissing?[code] = true;
             }
 
@@ -176,7 +178,7 @@ internal sealed class SimpleFontDecoder : PdfFontDecoder
         // A code without width is a glyph the font (a subset) may not have; a space has no outline and can be shown anyway
         for (uint code = 0; code < 256; code++)
         {
-            if (_widths[code] > 0 || GetText(code) == " ")
+            if ((HasWidth(code) && _widths[code] > 0) || GetText(code) == " ")
                 yield return (code, [(byte)code]);
         }
     }

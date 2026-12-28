@@ -243,6 +243,7 @@ internal static class XmpPacketWriter
             new XAttribute(XNamespace.Xmlns + "x", MetaNamespace),
             new XElement(Rdf + "RDF", new XAttribute(XNamespace.Xmlns + "rdf", RdfNamespace), description));
 
+        DeclarePrefixesOfXmlnsAttributes(root);
         var settings = new XmlWriterSettings
         {
             Encoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false),
@@ -267,6 +268,33 @@ internal static class XmpPacketWriter
         WritePadding(output, padding);
         output.Write("<?xpacket end=\"w\"?>"u8);
         return output.ToArray();
+    }
+
+    /// <summary>
+    /// Declares a prefix for the attributes named <c>xmlns</c> of a namespace that has none in the new packet: the XML
+    /// writer does not generate a prefix for this name, but takes the attribute for the declaration of a default namespace.
+    /// </summary>
+    private static void DeclarePrefixesOfXmlnsAttributes(XElement root)
+    {
+        foreach (var element in root.DescendantsAndSelf())
+        {
+            foreach (var attribute in element.Attributes().ToArray())
+            {
+                if (attribute.IsNamespaceDeclaration || attribute.Name.LocalName != "xmlns" || element.GetPrefixOfNamespace(attribute.Name.Namespace) is not null)
+                    continue;
+
+                var number = 1;
+                string prefix;
+                do
+                {
+                    prefix = string.Create(CultureInfo.InvariantCulture, $"ns{number}");
+                    number++;
+                }
+                while (element.GetNamespaceOfPrefix(prefix) is not null);
+
+                element.Add(new XAttribute(XNamespace.Xmlns + prefix, attribute.Name.NamespaceName));
+            }
+        }
     }
 
     public static string FormatDate(DateTimeOffset value) => value.ToString("yyyy-MM-dd'T'HH:mm:sszzz", CultureInfo.InvariantCulture);

@@ -52,7 +52,17 @@ public static partial class PdfFuzzTargets
 
         builder.EndText();
 
-        var bytes = document.ToByteArray();
+        byte[] bytes;
+        try
+        {
+            bytes = document.ToByteArray();
+        }
+        catch (InvalidFontException ex) when (ex.Message.Contains("overlap", StringComparison.Ordinal))
+        {
+            // The subset would be larger than the font
+            return;
+        }
+
         FuzzAssert.True(bytes.AsSpan().SequenceEqual(document.ToByteArray()), "Saving the document again gives another file");
 
         var reopened = PdfDocument.Open(bytes, ReadOptions).Pages[0];

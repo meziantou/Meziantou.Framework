@@ -65,14 +65,14 @@ internal sealed class RedactionBatch(PdfDocument document, bool hasSeveralPages)
     private bool IsInheritedByAnotherPage(PdfDictionary resources, PdfPage page)
     {
         if (!hasSeveralPages)
-            return document.Pages.Any(item => !ReferenceEquals(item.Dictionary, page.Dictionary) && item.Dictionary[PdfNames.Resources] is null && ReferenceEquals(item.Resources, resources));
+            return document.Pages.Any(item => !ReferenceEquals(item.Dictionary, page.Dictionary) && item.Dictionary.GetResolved(PdfNames.Resources) is null && ReferenceEquals(item.Resources, resources));
 
         if (_inheritingPages is null)
         {
             _inheritingPages = new(ReferenceEqualityComparer.Instance);
             foreach (var item in document.Pages)
             {
-                if (item.Dictionary[PdfNames.Resources] is null && item.Resources is { } inherited)
+                if (item.Dictionary.GetResolved(PdfNames.Resources) is null && item.Resources is { } inherited)
                 {
                     if (!_inheritingPages.TryGetValue(inherited, out var list))
                     {
@@ -104,7 +104,7 @@ internal sealed class RedactionBatch(PdfDocument document, bool hasSeveralPages)
             if (candidate is null)
                 return false;
 
-            if (candidate[PdfNames.Resources] is null)
+            if (candidate.GetResolved(PdfNames.Resources) is null)
                 return true;
 
             pages.Remove(candidate);

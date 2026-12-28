@@ -461,7 +461,12 @@ internal sealed partial class PdfFileWriter
                 {
                     if (node[key] is { } value)
                     {
-                        values[key] = value;
+                        // A null value is the same as no value: the pages inherit the one of an ancestor
+                        if (node.GetResolved(key) is not null)
+                        {
+                            values[key] = value;
+                        }
+
                         clone ??= node.CloneShallow();
                         clone.Remove(key);
                     }
@@ -488,7 +493,7 @@ internal sealed partial class PdfFileWriter
                 PdfDictionary? clone = null;
                 foreach (var (key, value) in inherited)
                 {
-                    if (!node.ContainsKey(key))
+                    if (node.GetResolved(key) is null)
                     {
                         clone ??= node.CloneShallow();
                         clone[key] = value;

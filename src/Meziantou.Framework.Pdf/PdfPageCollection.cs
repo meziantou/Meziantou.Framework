@@ -370,17 +370,17 @@ public sealed class PdfPageCollection : IReadOnlyList<PdfPage>
     private static void Attach(PdfDictionary dictionary, PdfReference reference, PdfReference parentReference, PdfDictionary parent, int position)
     {
         dictionary[PdfNames.Parent] = parentReference;
-        if (!dictionary.ContainsKey(PdfNames.Rotate) && PdfPage.GetInherited(parent, PdfNames.Rotate) is PdfNumber { DoubleValue: not 0 })
+        if (dictionary.GetResolved(PdfNames.Rotate) is null && PdfPage.GetInherited(parent, PdfNames.Rotate) is PdfNumber { DoubleValue: not 0 })
         {
             dictionary[PdfNames.Rotate] = PdfInteger.Get(0);
         }
 
-        if (!dictionary.ContainsKey(PdfNames.CropBox) && PdfPage.GetInherited(parent, PdfNames.CropBox) is not null && PdfRectangle.TryRead(dictionary.Get<PdfArray>(PdfNames.MediaBox), out var mediaBox))
+        if (dictionary.GetResolved(PdfNames.CropBox) is null && PdfPage.GetInherited(parent, PdfNames.CropBox) is not null && PdfRectangle.TryRead(dictionary.Get<PdfArray>(PdfNames.MediaBox), out var mediaBox))
         {
             dictionary[PdfNames.CropBox] = mediaBox.ToArray();
         }
 
-        if (!dictionary.ContainsKey(PdfNames.Resources) && PdfPage.GetInherited(parent, PdfNames.Resources) is not null)
+        if (dictionary.GetResolved(PdfNames.Resources) is null && PdfPage.GetInherited(parent, PdfNames.Resources) is not null)
         {
             dictionary[PdfNames.Resources] = new PdfDictionary();
         }
@@ -460,7 +460,7 @@ public sealed class PdfPageCollection : IReadOnlyList<PdfPage>
     {
         foreach (var key in InheritableKeys)
         {
-            if (!page.Dictionary.ContainsKey(key) && page.GetInheritedValue(key) is { } value)
+            if (page.Dictionary.GetResolved(key) is null && page.GetInheritedValue(key) is { } value)
             {
                 page.Dictionary[key] = value switch
                 {
@@ -472,7 +472,7 @@ public sealed class PdfPageCollection : IReadOnlyList<PdfPage>
         }
 
         // A page must have a media box (Table 31): the default of the library is US Letter
-        if (!page.Dictionary.ContainsKey(PdfNames.MediaBox))
+        if (page.Dictionary.GetResolved(PdfNames.MediaBox) is null)
         {
             page.Dictionary[PdfNames.MediaBox] = page.MediaBox.ToArray();
         }
@@ -502,7 +502,7 @@ public sealed class PdfPageCollection : IReadOnlyList<PdfPage>
 
         foreach (var key in InheritableKeys)
         {
-            if (!dictionary.ContainsKey(key) && source.GetInheritedValue(key) is { } value)
+            if (dictionary.GetResolved(key) is null && source.GetInheritedValue(key) is { } value)
             {
                 dictionary[key] = CopyDirect(value, references, depth: 0);
             }
@@ -577,13 +577,13 @@ public sealed class PdfPageCollection : IReadOnlyList<PdfPage>
 
         foreach (var key in InheritableKeys)
         {
-            if (!dictionary.ContainsKey(key) && source.GetInheritedValue(key) is { } value)
+            if (dictionary.GetResolved(key) is null && source.GetInheritedValue(key) is { } value)
             {
                 dictionary[key] = importer.Copy(value);
             }
         }
 
-        if (!dictionary.ContainsKey(PdfNames.MediaBox))
+        if (dictionary.GetResolved(PdfNames.MediaBox) is null)
         {
             dictionary[PdfNames.MediaBox] = source.MediaBox.ToArray();
         }

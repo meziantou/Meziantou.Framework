@@ -71,6 +71,62 @@ public static partial class PdfFuzzTargets
     }
 
     /// <summary>
+    /// Gets a value indicating whether a node of the page tree, other than a page, is also in the name tree of the destinations,
+    /// in the form fields or in the parent tree of the structure: they have the same kids, so removing a page changes the other
+    /// tree, and the result depends on the order of the changes. Such a node can also lose its kids, and be read back as a page.
+    /// </summary>
+    private static bool SharesPageTreeNodes(PdfDocument document)
+    {
+        // The parents that the pages give can be wrong: the nodes are found from the root
+        var catalog = document.Catalog;
+        var pages = new HashSet<PdfDictionary>(document.Pages.Select(page => page.Dictionary), ReferenceEqualityComparer.Instance);
+        var pageNodes = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
+        var nodes = new Stack<PdfDictionary>();
+        Push(catalog.Get<PdfDictionary>(PdfNames.Pages));
+        while (nodes.TryPop(out var node))
+        {
+            if (!pages.Contains(node) && pageNodes.Add(node))
+            {
+                PushAll(node.Get<PdfArray>(PdfNames.Kids));
+            }
+        }
+
+
+        var visited = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
+        Push(catalog.Get<PdfDictionary>(PdfNames.Names)?.Get<PdfDictionary>(PdfNames.Dests));
+        Push(catalog.Get<PdfDictionary>(PdfNames.StructTreeRoot)?.Get<PdfDictionary>(PdfName.Create("ParentTree")));
+        PushAll(catalog.Get<PdfDictionary>(PdfName.Create("AcroForm"))?.Get<PdfArray>(PdfName.Create("Fields")));
+        while (nodes.TryPop(out var node))
+        {
+            if (!visited.Add(node))
+                continue;
+
+            if (pageNodes.Contains(node))
+                return true;
+
+            PushAll(node.Get<PdfArray>(PdfNames.Kids));
+        }
+
+        return false;
+
+        void Push(PdfDictionary? node)
+        {
+            if (node is not null)
+            {
+                nodes.Push(node);
+            }
+        }
+
+        void PushAll(PdfArray? items)
+        {
+            for (var i = 0; i < items?.Count; i++)
+            {
+                Push(items.GetResolved(i) as PdfDictionary);
+            }
+        }
+    }
+
+    /// <summary>
     /// The input is a byte whose bits choose the pages to remove (the first eight), then a PDF file. Removing the pages
     /// together writes the file that removing them one by one does, which has the other pages, no page that was removed,
     /// and nothing to repair.
@@ -80,7 +136,14 @@ public static partial class PdfFuzzTargets
     [FuzzDictionary(nameof(RemovePagesTokens))]
     internal static void RemovePages(byte mask, ReadOnlySpan<byte> data)
     {
-        var removedName = PdfName.Create("FuzzRemoved");
+        // A name that the file does not have
+        var removedText = "FuzzRemoved";
+        while (data.IndexOf(Encoding.ASCII.GetBytes(removedText)) >= 0)
+        {
+            removedText += "X";
+        }
+
+        var removedName = PdfName.Create(removedText);
         var file = data.ToArray();
         try
         {
@@ -100,11 +163,12 @@ public static partial class PdfFuzzTargets
                 alone.Pages.RemoveAt(alone.Pages.IndexOf(page));
             }
 
-            FuzzAssert.True(saved.AsSpan().SequenceEqual(alone.ToByteArray()), "Removing the pages together does not give the file that removing them one by one gives");
+            var sharesNodes = SharesPageTreeNodes(Open());
+            FuzzAssert.True(sharesNodes || saved.AsSpan().SequenceEqual(alone.ToByteArray()), "Removing the pages together does not give the file that removing them one by one gives");
 
             var read = PdfDocument.Open(saved, ReadOptions);
             FuzzAssert.False(read.IsRepaired, "The document is repaired when it is read");
-            FuzzAssert.Equal(count, read.Pages.Count, "The saved document does not have the pages left");
+            FuzzAssert.True(sharesNodes || count == read.Pages.Count, $"The saved document has {read.Pages.Count} pages instead of {count}");
             foreach (var reference in read.Objects.GetReferences())
             {
                 FuzzAssert.False(reference.Resolve() is PdfDictionary dictionary && dictionary.ContainsKey(removedName), "A removed page is in the saved document");

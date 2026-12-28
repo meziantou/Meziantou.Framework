@@ -35,8 +35,10 @@ internal static class PdfPageReferenceRemover
 
         RemoveFromOutline(document, removed, walk);
 
+        var documentPages = new HashSet<PdfDictionary>(removed, ReferenceEqualityComparer.Instance);
         foreach (var other in document.Pages)
         {
+            documentPages.Add(other.Dictionary);
             if (other.Dictionary.Get<PdfArray>(PdfNames.Annots) is not { } annotations)
                 continue;
 
@@ -86,7 +88,8 @@ internal static class PdfPageReferenceRemover
 
         foreach (var page in pages)
         {
-            PdfInteractiveForm.RemovePage(document, page);
+            documentPages.Remove(page.Dictionary);
+            PdfInteractiveForm.RemovePage(document, page, documentPages);
         }
     }
 
@@ -210,6 +213,8 @@ internal static class PdfPageReferenceRemover
 
             if (kept.Count == 0)
             {
+                // Something else can still refer to the thread too
+                thread.Remove(PdfNames.F);
                 threads.RemoveAt(i);
                 continue;
             }

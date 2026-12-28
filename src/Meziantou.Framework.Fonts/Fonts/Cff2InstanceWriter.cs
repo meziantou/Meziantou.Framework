@@ -38,7 +38,7 @@ internal static class Cff2InstanceWriter
     {
         var glyphCount = face.GlyphCount;
         using var charStrings = new CharStringIndex(glyphCount);
-        var box = WriteCharStrings(face, glyphs, charStrings);
+        var box = WriteCharStrings(face, glyphs, charStrings, out var nominalWidth);
 
         // charset: glyph i has the CID i (format 2, one range from CID 1)
         byte[] charset = [0];
@@ -57,7 +57,7 @@ internal static class Cff2InstanceWriter
         var globalSubroutines = CffSubsetWriter.WriteIndex([]);
 
         var privateDict = new List<byte>();
-        CffSubsetWriter.WriteEntries(privateDict, [(NominalWidthOperator, [0])]);
+        CffSubsetWriter.WriteEntries(privateDict, [(NominalWidthOperator, [nominalWidth])]);
 
         var topEntries = new List<(int Operator, double[] Operands)> { (RosOperator, [FirstCustomString, FirstCustomString + 1, 0]) };
         if (face.UnitsPerEm != 1000)
@@ -112,7 +112,11 @@ internal static class Cff2InstanceWriter
     }
 
     /// <summary>Writes the charstrings of the glyphs, and returns the box of their points.</summary>
-    private static double[] WriteCharStrings(FontFace face, SortedSet<int> glyphs, CharStringIndex charStrings)
+    /// <param name="face">The font.</param>
+    /// <param name="glyphs">The glyphs.</param>
+    /// <param name="charStrings">The charstrings written.</param>
+    /// <param name="nominalWidth">The width that the widths of the charstrings are relative to.</param>
+    private static double[] WriteCharStrings(FontFace face, SortedSet<int> glyphs, CharStringIndex charStrings, out int nominalWidth)
     {
         var limits = face.Data.Limits;
         var allocator = face.Data.Environment.CreateAllocator("FontSubsetter");
@@ -124,12 +128,29 @@ internal static class Cff2InstanceWriter
         var isEmpty = true;
         long total = 0;
         var fontBudget = GlyfInstanceWriter.CreateFontBudget(face);
+
+        // An advance is an unsigned number of 16 bits, but a number of a charstring is signed: the widths are relative to the
+        // middle of the range when one of them is too large
+        var widths = new int[glyphs.Count];
+        nominalWidth = 0;
+        var index = 0;
+        foreach (var glyph in glyphs)
+        {
+            widths[index] = GlyfInstanceWriter.GetAdvance(face, glyph, ref fontBudget);
+            if (widths[index] > short.MaxValue)
+            {
+                nominalWidth = -short.MinValue;
+            }
+
+            index++;
+        }
+
+        index = 0;
         foreach (var glyph in glyphs)
         {
             output.Truncate(0);
-            writer.Begin();
-            var width = GlyfInstanceWriter.GetAdvance(face, glyph, ref fontBudget);
-            writer.Width = width;
+            var width = widths[index++] - nominalWidth;
+            Begin(width, nominalWidth);
             var budget = new GlyphBudget(limits);
             try
             {
@@ -146,8 +167,7 @@ internal static class Cff2InstanceWriter
             catch (FontException)
             {
                 output.Truncate(0);
-                writer.Begin();
-                writer.Width = width;
+                Begin(width, nominalWidth);
             }
 
             // The work of every glyph is charged to the font too: past its budget, the font is rejected.
@@ -162,6 +182,15 @@ internal static class Cff2InstanceWriter
 
         charStrings.Complete();
         return [Math.Floor(xMin), Math.Floor(yMin), Math.Ceiling(xMax), Math.Ceiling(yMax)];
+
+        void Begin(double width, int nominalWidth)
+        {
+            writer.Begin();
+            writer.Width = width;
+
+            // Without a width, the glyph has the default one, which is 0
+            writer.WritesZeroWidth = nominalWidth != 0;
+        }
     }
 
     private static void WriteOffset(List<byte> dict, int offset, int @operator)

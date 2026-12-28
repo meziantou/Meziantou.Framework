@@ -145,8 +145,6 @@ internal static class PdfTextWrapper
 
     private static bool EndsWithSoftHyphen(string text, int start, int end) => GetLastCharacter(text, start, end) is SoftHyphen;
 
-    private static bool EndsWithHiddenCharacter(string text, int start, int end) => GetLastCharacter(text, start, end) is SoftHyphen or ZeroWidthSpace;
-
     // The last character of a line, without the spaces and the mandatory break at its end
     private static char? GetLastCharacter(string text, int start, int end)
     {
@@ -499,8 +497,9 @@ internal static class PdfTextWrapper
                 }
 
                 // The text before a soft hyphen or a zero width space can be wider than the whole paragraph: the letters around
-                // it have other forms when the line does not end there. The fonts with the widths of the characters do not join
-                if (candidate != end && !font.HasCharacterWidths && EndsWithHiddenCharacter(text, lineStart, candidate) && Fits(lineStart, end))
+                // it have other forms when the line does not end there, even when combining marks follow it. The fonts with the
+                // widths of the characters do not join
+                if (candidate != end && !font.HasCharacterWidths && text.AsSpan(lineStart, candidate - lineStart).IndexOfAny(SoftHyphen, ZeroWidthSpace) >= 0 && Fits(lineStart, end))
                     break;
 
                 // The text from the last fitting break to the candidate does not fit: hyphenate its word, end the line at

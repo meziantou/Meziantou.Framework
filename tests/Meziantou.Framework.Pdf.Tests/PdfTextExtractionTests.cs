@@ -128,7 +128,7 @@ public sealed class PdfTextExtractionTests
     [InlineData("/Subtype /TrueType /BaseFont /Arial /Encoding /MacRomanEncoding", "<B6B7B8B9BABDC3C5C6D7F0>", "\u2202\u2211\u220F\u03C0\u222B\u2126\u221A\u2248\u2206\u25CA\uF8FF")]
     [InlineData("/Subtype /TrueType /BaseFont /Arial /Encoding << /BaseEncoding /MacRomanEncoding >>", "<41AD42>", "A\u2260B")]
     [InlineData("/Subtype /TrueType /BaseFont /Arial /Encoding /MacRomanEncoding", "<DB>", "\u00A4")] // The euro sign of Mac OS is not in MacRomanEncoding
-    [InlineData("/Subtype /Type1 /BaseFont /Helvetica /Encoding /MacRomanEncoding", "<41AD42B243B344B045>", "ABCDE")]
+    [InlineData("/Subtype /Type1 /BaseFont /Helvetica /Encoding /MacRomanEncoding", "<41AD42B243B344B045>", "A B C D E")] // The undefined codes are as wide as a space
     [InlineData("/Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding", "<7F818D8F909D95>", "\u2022\u2022\u2022\u2022\u2022\u2022\u2022")]
     [InlineData("/Subtype /Type1 /BaseFont /Custom /Encoding /MacExpertEncoding", "<475748492F>", "\u00BC\uFB01\u00BD\u00BE\u2044")]
     public void NamedEncodings(string font, string codes, string expected) => Assert.Equal(expected, OpenWithFont("BT /F1 12 Tf 50 700 Td [" + string.Concat(codes.Trim('<', '>').Chunk(2).Select(code => "<" + new string(code) + ">")) + "] TJ ET", font).ExtractText());

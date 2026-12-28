@@ -103,7 +103,7 @@ internal static class SqlFunctions
     {
         ValidateArgCount(arguments, expectedCount: 1, "LEN");
         var value = EnsureString(arguments[0]);
-        return PropagateNull(Expression.Property(value, nameof(string.Length)), value);
+        return PropagateNull(EngineExpressions.Length(value), value);
     }
 
     private static Expression BuildConcatFunction(IReadOnlyList<Expression> arguments)
@@ -126,50 +126,46 @@ internal static class SqlFunctions
     {
         ValidateArgCount(arguments, expectedCount: 1, "LTRIM");
         var value = EnsureString(arguments[0]);
-        return PropagateNull(Expression.Call(value, typeof(string).GetMethod(nameof(string.TrimStart), Type.EmptyTypes)!), value);
+        return PropagateNull(EngineExpressions.TrimSpaces(value, start: true, end: false), value);
     }
 
     private static Expression BuildRTrimFunction(IReadOnlyList<Expression> arguments)
     {
         ValidateArgCount(arguments, expectedCount: 1, "RTRIM");
         var value = EnsureString(arguments[0]);
-        return PropagateNull(Expression.Call(value, typeof(string).GetMethod(nameof(string.TrimEnd), Type.EmptyTypes)!), value);
+        return PropagateNull(EngineExpressions.TrimSpaces(value, start: false, end: true), value);
     }
 
     private static Expression BuildTrimFunction(IReadOnlyList<Expression> arguments)
     {
         ValidateArgCount(arguments, expectedCount: 1, "TRIM");
         var value = EnsureString(arguments[0]);
-        return PropagateNull(Expression.Call(value, typeof(string).GetMethod(nameof(string.Trim), Type.EmptyTypes)!), value);
+        return PropagateNull(EngineExpressions.TrimSpaces(value, start: true, end: true), value);
     }
 
     private static Expression BuildLeftFunction(IReadOnlyList<Expression> arguments)
     {
         ValidateArgCount(arguments, expectedCount: 2, "LEFT");
-        return Expression.Call(
-            typeof(SqlFunctions).GetMethod(nameof(LeftCore), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!,
-            EnsureString(arguments[0]),
-            EnsureInt(arguments[1]));
+        return CallPropagatingNull(
+            values => CallCore(nameof(LeftCore), EnsureString(arguments[0]), values[0]),
+            (arguments[1], typeof(int)));
     }
 
     private static Expression BuildRightFunction(IReadOnlyList<Expression> arguments)
     {
         ValidateArgCount(arguments, expectedCount: 2, "RIGHT");
-        return Expression.Call(
-            typeof(SqlFunctions).GetMethod(nameof(RightCore), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!,
-            EnsureString(arguments[0]),
-            EnsureInt(arguments[1]));
+        return CallPropagatingNull(
+            values => CallCore(nameof(RightCore), EnsureString(arguments[0]), values[0]),
+            (arguments[1], typeof(int)));
     }
 
     private static Expression BuildSubstringFunction(IReadOnlyList<Expression> arguments)
     {
         ValidateArgCount(arguments, expectedCount: 3, "SUBSTRING");
-        var start = Expression.Subtract(EnsureInt(arguments[1]), Expression.Constant(1));
-        return Expression.Call(
-            typeof(SqlFunctions).GetMethod(nameof(SubstringCore), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!,
-            EnsureString(arguments[0]),
-            start,
-            EnsureInt(arguments[2]));
+        return CallPropagatingNull(
+            values => CallCore(nameof(SubstringCore), EnsureString(arguments[0]), values[0], values[1]),
+            (arguments[1], typeof(int)),
+            (arguments[2], typeof(int)));
     }
 
     private static Expression BuildReplaceFunction(IReadOnlyList<Expression> arguments)
@@ -206,12 +202,10 @@ internal static class SqlFunctions
     private static Expression BuildStuffFunction(IReadOnlyList<Expression> arguments)
     {
         ValidateArgCount(arguments, expectedCount: 4, "STUFF");
-        return Expression.Call(
-            typeof(SqlFunctions).GetMethod(nameof(StuffCore), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!,
-            EnsureString(arguments[0]),
-            EnsureInt(arguments[1]),
-            EnsureInt(arguments[2]),
-            EnsureString(arguments[3]));
+        return CallPropagatingNull(
+            values => CallCore(nameof(StuffCore), EnsureString(arguments[0]), values[0], values[1], EnsureString(arguments[3])),
+            (arguments[1], typeof(int)),
+            (arguments[2], typeof(int)));
     }
 
     private static Expression BuildStringEscapeFunction(IReadOnlyList<Expression> arguments)
@@ -247,27 +241,22 @@ internal static class SqlFunctions
             throw new TdsQueryEngineException("CHOOSE requires an index and at least one choice.");
         }
 
-        var index = EnsureInt(arguments[0]);
-        var choices = arguments.Skip(1).Select(EnsureNullable).ToArray();
-        var choiceType = choices[0].Type;
-        for (var i = 1; i < choices.Length; i++)
-        {
-            if (choices[i].Type != choiceType)
+        var choices = UnifyTypes(arguments.Skip(1).Select(EnsureNullable).ToArray());
+        return CallPropagatingNull(
+            values =>
             {
-                choices[i] = ConvertExpression(choices[i], choiceType);
-            }
-        }
+                Expression result = Expression.Constant(null, choices[0].Type);
+                for (var i = choices.Length - 1; i >= 0; i--)
+                {
+                    result = Expression.Condition(
+                        Expression.Equal(values[0], Expression.Constant(i + 1)),
+                        choices[i],
+                        result);
+                }
 
-        Expression result = Expression.Constant(null, choiceType);
-        for (var i = choices.Length - 1; i >= 0; i--)
-        {
-            result = Expression.Condition(
-                Expression.Equal(index, Expression.Constant(i + 1)),
-                choices[i],
-                result);
-        }
-
-        return result;
+                return result;
+            },
+            (arguments[0], typeof(int)));
     }
 
     private static Expression BuildGetDateFunction()
@@ -287,29 +276,28 @@ internal static class SqlFunctions
             throw new TdsQueryEngineException("EOMONTH requires one date argument and an optional month offset.");
         }
 
-        var offset = arguments.Count == 2 ? EnsureInt(arguments[1]) : Expression.Constant(0);
-        return Expression.Call(
-            typeof(SqlFunctions).GetMethod(nameof(EoMonthCore), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!,
-            EnsureDateTime(arguments[0]),
-            offset);
+        return CallPropagatingNull(
+            values => CallCore(nameof(EoMonthCore), values[0], values[1]),
+            (arguments[0], typeof(DateTime)),
+            (arguments.Count == 2 ? arguments[1] : Expression.Constant(0), typeof(int)));
     }
 
     private static Expression BuildYearFunction(IReadOnlyList<Expression> arguments)
     {
         ValidateArgCount(arguments, expectedCount: 1, "YEAR");
-        return Expression.Property(EnsureDateTime(arguments[0]), nameof(DateTime.Year));
+        return CallPropagatingNull(values => Expression.Property(values[0], nameof(DateTime.Year)), (arguments[0], typeof(DateTime)));
     }
 
     private static Expression BuildMonthFunction(IReadOnlyList<Expression> arguments)
     {
         ValidateArgCount(arguments, expectedCount: 1, "MONTH");
-        return Expression.Property(EnsureDateTime(arguments[0]), nameof(DateTime.Month));
+        return CallPropagatingNull(values => Expression.Property(values[0], nameof(DateTime.Month)), (arguments[0], typeof(DateTime)));
     }
 
     private static Expression BuildDayFunction(IReadOnlyList<Expression> arguments)
     {
         ValidateArgCount(arguments, expectedCount: 1, "DAY");
-        return Expression.Property(EnsureDateTime(arguments[0]), nameof(DateTime.Day));
+        return CallPropagatingNull(values => Expression.Property(values[0], nameof(DateTime.Day)), (arguments[0], typeof(DateTime)));
     }
 
     private static Expression BuildAbsFunction(IReadOnlyList<Expression> arguments)
@@ -328,44 +316,60 @@ internal static class SqlFunctions
             _ when type == typeof(sbyte) => typeof(Math).GetMethod(nameof(Math.Abs), [typeof(sbyte)]),
             _ => null,
         };
-        if (method is null)
+        if (method is not null)
         {
-            throw new TdsQueryEngineException($"ABS does not support type '{type.Name}'.");
+            return CallPropagatingNull(values => Expression.Call(method, values[0]), (value, type));
         }
 
-        return Expression.Call(method, ConvertExpression(value, type));
+        if (type == typeof(byte) || type == typeof(ushort) || type == typeof(uint) || type == typeof(ulong))
+        {
+            return value;
+        }
+
+        // The NULL literal has no type
+        return value is ConstantExpression { Value: null }
+            ? Expression.Constant(null, typeof(int?))
+            : throw new TdsQueryEngineException($"ABS does not support type '{type.Name}'.");
     }
 
     private static Expression BuildRoundFunction(IReadOnlyList<Expression> arguments)
     {
-        ValidateArgCount(arguments, expectedCount: 2, "ROUND");
-
-        var value = EnsureDouble(arguments[0]);
-        var length = EnsureInt(arguments[1]);
-
-        // T-SQL rounds midpoint values away from zero whereas Math.Round(double, int) defaults to ties-to-even.
-        // Math.Round only takes 0 to 15 digits, so it stays in the tree, which a query provider such as EF Core
-        // can translate, for the lengths it accepts.
-        if (length is ConstantExpression { Value: int and >= 0 and <= 15 })
+        if (arguments.Count is not (2 or 3))
         {
-            return Expression.Call(
-                typeof(Math).GetMethod(nameof(Math.Round), [typeof(double), typeof(int), typeof(MidpointRounding)])!,
-                value,
-                length,
-                Expression.Constant(MidpointRounding.AwayFromZero));
+            throw new TdsQueryEngineException("ROUND requires two or three arguments.");
         }
 
-        return Expression.Call(
-            typeof(SqlFunctions).GetMethod(nameof(RoundCore), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!,
-            value,
-            length);
+        return CallPropagatingNull(
+            values =>
+            {
+                // T-SQL rounds midpoint values away from zero whereas Math.Round(double, int) defaults to ties-to-even.
+                // Math.Round only takes 0 to 15 digits, so it stays in the tree, which a query provider such as EF Core
+                // can translate, for the lengths it accepts.
+                if (values[1] is ConstantExpression { Value: int and >= 0 and <= 15 } && values[2] is ConstantExpression { Value: 0 })
+                {
+                    return Expression.Call(
+                        typeof(Math).GetMethod(nameof(Math.Round), [typeof(double), typeof(int), typeof(MidpointRounding)])!,
+                        values[0],
+                        values[1],
+                        Expression.Constant(MidpointRounding.AwayFromZero));
+                }
+
+                return CallCore(nameof(RoundCore), values);
+            },
+            (arguments[0], typeof(double)),
+            (arguments[1], typeof(int)),
+            (arguments.Count == 3 ? arguments[2] : Expression.Constant(0), typeof(int)));
     }
 
-    private static double RoundCore(double value, int length)
+    /// <param name="value">The number.</param>
+    /// <param name="length">The number of digits after the decimal point.</param>
+    /// <param name="function">0 to round the number, another value to truncate it.</param>
+    private static double RoundCore(double value, int length, int function)
     {
+        var rounding = function is 0 ? MidpointRounding.AwayFromZero : MidpointRounding.ToZero;
         if (length is >= 0 and <= 15)
         {
-            return Math.Round(value, length, MidpointRounding.AwayFromZero);
+            return Math.Round(value, length, rounding);
         }
 
         // T-SQL accepts any length, and a negative one rounds the integer part: ROUND(748.58, -2) is 700
@@ -381,99 +385,103 @@ internal static class SqlFunctions
         }
 
         var scaled = value * scale;
-        return double.IsFinite(scaled) ? Math.Round(scaled, MidpointRounding.AwayFromZero) / scale : value;
+        return double.IsFinite(scaled) ? Math.Round(scaled, rounding) / scale : value;
     }
 
     private static Expression BuildCeilingFunction(IReadOnlyList<Expression> arguments)
     {
         ValidateArgCount(arguments, expectedCount: 1, "CEILING");
-        return Expression.Call(typeof(Math).GetMethod(nameof(Math.Ceiling), [typeof(double)])!, EnsureDouble(arguments[0]));
+        return CallPropagatingNull(values => CallMath(nameof(Math.Ceiling), values), (arguments[0], typeof(double)));
     }
 
     private static Expression BuildFloorFunction(IReadOnlyList<Expression> arguments)
     {
         ValidateArgCount(arguments, expectedCount: 1, "FLOOR");
-        return Expression.Call(typeof(Math).GetMethod(nameof(Math.Floor), [typeof(double)])!, EnsureDouble(arguments[0]));
+        return CallPropagatingNull(values => CallMath(nameof(Math.Floor), values), (arguments[0], typeof(double)));
     }
 
     private static Expression BuildPowerFunction(IReadOnlyList<Expression> arguments)
     {
         ValidateArgCount(arguments, expectedCount: 2, "POWER");
-        return Expression.Call(
-            typeof(Math).GetMethod(nameof(Math.Pow), [typeof(double), typeof(double)])!,
-            EnsureDouble(arguments[0]),
-            EnsureDouble(arguments[1]));
+        return CallPropagatingNull(
+            values => EngineExpressions.CheckFloat(CallMath(nameof(Math.Pow), values)),
+            (arguments[0], typeof(double)),
+            (arguments[1], typeof(double)));
     }
 
     private static Expression BuildSqrtFunction(IReadOnlyList<Expression> arguments)
     {
         ValidateArgCount(arguments, expectedCount: 1, "SQRT");
-        return Expression.Call(typeof(Math).GetMethod(nameof(Math.Sqrt), [typeof(double)])!, EnsureDouble(arguments[0]));
+        return CallPropagatingNull(values => EngineExpressions.CheckFloat(CallMath(nameof(Math.Sqrt), values)), (arguments[0], typeof(double)));
     }
 
     private static Expression BuildExpFunction(IReadOnlyList<Expression> arguments)
     {
         ValidateArgCount(arguments, expectedCount: 1, "EXP");
-        return Expression.Call(typeof(Math).GetMethod(nameof(Math.Exp), [typeof(double)])!, EnsureDouble(arguments[0]));
+        return CallPropagatingNull(values => EngineExpressions.CheckFloat(CallMath(nameof(Math.Exp), values)), (arguments[0], typeof(double)));
     }
 
     private static Expression BuildLogFunction(IReadOnlyList<Expression> arguments)
     {
-        ValidateArgCount(arguments, expectedCount: 1, "LOG");
-        return Expression.Call(typeof(Math).GetMethod(nameof(Math.Log), [typeof(double)])!, EnsureDouble(arguments[0]));
+        if (arguments.Count is not (1 or 2))
+        {
+            throw new TdsQueryEngineException("LOG requires one or two arguments.");
+        }
+
+        return CallPropagatingNull(
+            values => EngineExpressions.CheckFloat(CallMath(nameof(Math.Log), values), isInfinityInvalid: true),
+            [.. arguments.Select(argument => (argument, typeof(double)))]);
     }
 
     private static Expression BuildSinFunction(IReadOnlyList<Expression> arguments)
     {
         ValidateArgCount(arguments, expectedCount: 1, "SIN");
-        return Expression.Call(typeof(Math).GetMethod(nameof(Math.Sin), [typeof(double)])!, EnsureDouble(arguments[0]));
+        return CallPropagatingNull(values => EngineExpressions.CheckFloat(CallMath(nameof(Math.Sin), values)), (arguments[0], typeof(double)));
     }
 
     private static Expression BuildCosFunction(IReadOnlyList<Expression> arguments)
     {
         ValidateArgCount(arguments, expectedCount: 1, "COS");
-        return Expression.Call(typeof(Math).GetMethod(nameof(Math.Cos), [typeof(double)])!, EnsureDouble(arguments[0]));
+        return CallPropagatingNull(values => EngineExpressions.CheckFloat(CallMath(nameof(Math.Cos), values)), (arguments[0], typeof(double)));
     }
 
     private static Expression BuildTanFunction(IReadOnlyList<Expression> arguments)
     {
         ValidateArgCount(arguments, expectedCount: 1, "TAN");
-        return Expression.Call(typeof(Math).GetMethod(nameof(Math.Tan), [typeof(double)])!, EnsureDouble(arguments[0]));
+        return CallPropagatingNull(values => EngineExpressions.CheckFloat(CallMath(nameof(Math.Tan), values)), (arguments[0], typeof(double)));
     }
 
     private static Expression BuildAsinFunction(IReadOnlyList<Expression> arguments)
     {
         ValidateArgCount(arguments, expectedCount: 1, "ASIN");
-        return Expression.Call(typeof(Math).GetMethod(nameof(Math.Asin), [typeof(double)])!, EnsureDouble(arguments[0]));
+        return CallPropagatingNull(values => EngineExpressions.CheckFloat(CallMath(nameof(Math.Asin), values)), (arguments[0], typeof(double)));
     }
 
     private static Expression BuildAcosFunction(IReadOnlyList<Expression> arguments)
     {
         ValidateArgCount(arguments, expectedCount: 1, "ACOS");
-        return Expression.Call(typeof(Math).GetMethod(nameof(Math.Acos), [typeof(double)])!, EnsureDouble(arguments[0]));
+        return CallPropagatingNull(values => EngineExpressions.CheckFloat(CallMath(nameof(Math.Acos), values)), (arguments[0], typeof(double)));
     }
 
     private static Expression BuildAtanFunction(IReadOnlyList<Expression> arguments)
     {
         ValidateArgCount(arguments, expectedCount: 1, "ATAN");
-        return Expression.Call(typeof(Math).GetMethod(nameof(Math.Atan), [typeof(double)])!, EnsureDouble(arguments[0]));
+        return CallPropagatingNull(values => EngineExpressions.CheckFloat(CallMath(nameof(Math.Atan), values)), (arguments[0], typeof(double)));
     }
 
     private static Expression BuildAtn2Function(IReadOnlyList<Expression> arguments)
     {
         ValidateArgCount(arguments, expectedCount: 2, "ATN2");
-        return Expression.Call(
-            typeof(Math).GetMethod(nameof(Math.Atan2), [typeof(double), typeof(double)])!,
-            EnsureDouble(arguments[0]),
-            EnsureDouble(arguments[1]));
+        return CallPropagatingNull(
+            values => EngineExpressions.CheckFloat(CallMath(nameof(Math.Atan2), values)),
+            (arguments[0], typeof(double)),
+            (arguments[1], typeof(double)));
     }
 
     private static Expression BuildCotFunction(IReadOnlyList<Expression> arguments)
     {
         ValidateArgCount(arguments, expectedCount: 1, "COT");
-        return Expression.Call(
-            typeof(SqlFunctions).GetMethod(nameof(CotCore), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!,
-            EnsureDouble(arguments[0]));
+        return CallPropagatingNull(values => EngineExpressions.CheckFloat(CallCore(nameof(CotCore), values)), (arguments[0], typeof(double)));
     }
 
     private static Expression BuildIsJsonFunction(IReadOnlyList<Expression> arguments)
@@ -546,6 +554,45 @@ internal static class SqlFunctions
         return Expression.Convert(converted, targetType);
     }
 
+    private static MethodCallExpression CallCore(string methodName, params Expression[] arguments)
+    {
+        return Expression.Call(typeof(SqlFunctions).GetMethod(methodName, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!, arguments);
+    }
+
+    private static MethodCallExpression CallMath(string methodName, params Expression[] arguments)
+    {
+        return Expression.Call(typeof(Math).GetMethod(methodName, [.. arguments.Select(argument => argument.Type)])!, arguments);
+    }
+
+    /// <summary>Converts the arguments of a function to value types, and builds a result that is NULL when one of them is.</summary>
+    private static Expression CallPropagatingNull(Func<Expression[], Expression> build, params (Expression Value, Type Type)[] arguments)
+    {
+        var values = new Expression[arguments.Length];
+        var nullableValues = new List<Expression>();
+        for (var i = 0; i < arguments.Length; i++)
+        {
+            var (value, type) = arguments[i];
+            if (!CanBeNull(value))
+            {
+                values[i] = value is UnaryExpression { NodeType: ExpressionType.Convert } conversion && conversion.Operand.Type == type ? conversion.Operand : ConvertExpression(value, type);
+                continue;
+            }
+
+            var nullableValue = ConvertExpression(value, typeof(Nullable<>).MakeGenericType(type));
+            nullableValues.Add(nullableValue);
+            values[i] = Expression.Property(nullableValue, nameof(Nullable<>.Value));
+        }
+
+        return PropagateNull(build(values), [.. nullableValues]);
+    }
+
+    /// <summary>Converts the values that a function chooses from to the same type. The values that can be NULL must be nullable.</summary>
+    private static Expression[] UnifyTypes(Expression[] values)
+    {
+        var type = NumericTypes.GetCommonType(values);
+        return [.. values.Select(value => value is ConstantExpression { Value: null } ? Expression.Constant(null, type) : ConvertExpression(value, type))];
+    }
+
     /// <summary>Builds an expression evaluating to NULL when any of <paramref name="values" /> is NULL, and to <paramref name="result" /> otherwise.</summary>
     /// <remarks>SQL scalar functions propagate NULL, while the .NET members they map to throw on a null instance or argument.</remarks>
     private static Expression PropagateNull(Expression result, params Expression[] values)
@@ -592,13 +639,7 @@ internal static class SqlFunctions
         return Expression.Convert(expression, typeof(Nullable<>).MakeGenericType(expression.Type));
     }
 
-    private static Expression EnsureInt(Expression expression) => ConvertExpression(expression, typeof(int));
-
-    private static Expression EnsureDouble(Expression expression) => ConvertExpression(expression, typeof(double));
-
-    private static Expression EnsureDateTime(Expression expression) => ConvertExpression(expression, typeof(DateTime));
-
-    private static Expression EnsureString(Expression expression)
+    internal static Expression EnsureString(Expression expression)
     {
         if (expression.Type == typeof(string))
         {
@@ -610,7 +651,7 @@ internal static class SqlFunctions
             Expression.Convert(expression, typeof(object)));
     }
 
-    private static string? ToStringCore(object? value)
+    internal static string? ToStringCore(object? value)
     {
         if (value is null or DBNull)
         {
@@ -637,37 +678,7 @@ internal static class SqlFunctions
             return null;
         }
 
-        if (targetType.IsInstanceOfType(value))
-        {
-            return value;
-        }
-
-        if (targetType == typeof(DateTime))
-        {
-            return value is DateTime dateTime ? dateTime : DateTime.Parse(Convert.ToString(value, CultureInfo.InvariantCulture)!, CultureInfo.InvariantCulture);
-        }
-
-        if (targetType == typeof(DateTimeOffset))
-        {
-            return value is DateTimeOffset dateTimeOffset ? dateTimeOffset : DateTimeOffset.Parse(Convert.ToString(value, CultureInfo.InvariantCulture)!, CultureInfo.InvariantCulture);
-        }
-
-        if (targetType == typeof(DateOnly))
-        {
-            return value is DateOnly dateOnly ? dateOnly : DateOnly.Parse(Convert.ToString(value, CultureInfo.InvariantCulture)!, CultureInfo.InvariantCulture);
-        }
-
-        if (targetType == typeof(TimeSpan))
-        {
-            return value is TimeSpan timeSpan ? timeSpan : TimeSpan.Parse(Convert.ToString(value, CultureInfo.InvariantCulture)!, CultureInfo.InvariantCulture);
-        }
-
-        if (targetType == typeof(Guid))
-        {
-            return value is Guid guid ? guid : Guid.Parse(Convert.ToString(value, CultureInfo.InvariantCulture)!);
-        }
-
-        return Convert.ChangeType(value, targetType, CultureInfo.InvariantCulture);
+        return SqlValueConverter.ChangeType(value, Nullable.GetUnderlyingType(targetType) ?? targetType);
     }
 
     private static string? LeftCore(string? value, int length)
@@ -677,9 +688,9 @@ internal static class SqlFunctions
             return null;
         }
 
-        if (length <= 0)
+        if (length < 0)
         {
-            return string.Empty;
+            throw CreateInvalidLengthError();
         }
 
         return length >= value.Length ? value : value[..length];
@@ -692,12 +703,17 @@ internal static class SqlFunctions
             return null;
         }
 
-        if (length <= 0)
+        if (length < 0)
         {
-            return string.Empty;
+            throw new TdsQueryEngineException("Invalid length parameter passed to the right function.", errorNumber: 536);
         }
 
         return length >= value.Length ? value : value[(value.Length - length)..];
+    }
+
+    private static TdsQueryEngineException CreateInvalidLengthError()
+    {
+        return new TdsQueryEngineException("Invalid length parameter passed to the LEFT or SUBSTRING function.", errorNumber: 537);
     }
 
     private static string? SubstringCore(string? value, int start, int length)
@@ -707,19 +723,15 @@ internal static class SqlFunctions
             return null;
         }
 
-        if (length <= 0)
+        if (length < 0)
         {
-            return string.Empty;
+            throw CreateInvalidLengthError();
         }
 
-        var startIndex = Math.Max(start, 0);
-        if (startIndex >= value.Length)
-        {
-            return string.Empty;
-        }
-
-        var maxLength = Math.Min(length, value.Length - startIndex);
-        return maxLength <= 0 ? string.Empty : value.Substring(startIndex, maxLength);
+        // The positions before the first character count: a start of 0 and a length of 1 select nothing
+        var startIndex = Math.Clamp((long)start - 1, 0, value.Length);
+        var endIndex = Math.Clamp((long)start - 1 + length, startIndex, value.Length);
+        return value[(int)startIndex..(int)endIndex];
     }
 
     private static string? TranslateCore(string? value, string? sourceCharacters, string? targetCharacters)
@@ -825,7 +837,16 @@ internal static class SqlFunctions
 
     private static DateTime EoMonthCore(DateTime dateValue, int monthOffset)
     {
-        var target = dateValue.AddMonths(monthOffset);
+        DateTime target;
+        try
+        {
+            target = dateValue.AddMonths(monthOffset);
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            throw new TdsQueryEngineException("Adding a value to a 'date' column caused an overflow.", errorNumber: 517);
+        }
+
         var days = DateTime.DaysInMonth(target.Year, target.Month);
         return new DateTime(target.Year, target.Month, days, 0, 0, 0, target.Kind);
     }
@@ -852,7 +873,7 @@ internal static class SqlFunctions
             var rootKind = document.RootElement.ValueKind;
             return jsonTypeConstraint switch
             {
-                null => 1,
+                null => rootKind is JsonValueKind.Object or JsonValueKind.Array ? 1 : 0,
                 var value when value.Equals("VALUE", StringComparison.OrdinalIgnoreCase) => rootKind != JsonValueKind.Undefined ? 1 : 0,
                 var value when value.Equals("ARRAY", StringComparison.OrdinalIgnoreCase) => rootKind == JsonValueKind.Array ? 1 : 0,
                 var value when value.Equals("OBJECT", StringComparison.OrdinalIgnoreCase) => rootKind == JsonValueKind.Object ? 1 : 0,

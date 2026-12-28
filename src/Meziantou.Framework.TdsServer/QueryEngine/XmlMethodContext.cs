@@ -26,13 +26,57 @@ internal sealed class XmlMethodContext(CancellationToken cancellationToken)
         NewLineHandling = NewLineHandling.Entitize,
     };
 
+    private static readonly XmlReaderSettings ReaderSettings = new()
+    {
+        DtdProcessing = DtdProcessing.Prohibit,
+        XmlResolver = null,
+    };
+
     private long _copiedLength;
+    private ParsedDocument? _lastDocument;
 
     public CancellationToken CancellationToken { get; } = cancellationToken;
 
     /// <summary>Creates an expression that reads the context from a captured object, for the reason given by <see cref="SqlFunctions.CaptureCancellationToken"/>.</summary>
     [RequiresUnreferencedCode(TdsQueryEngine.RequiresUnreferencedCodeMessage)]
     public Expression Capture() => Expression.Property(Expression.Constant(new CapturedXmlMethodContext(this)), nameof(CapturedXmlMethodContext.Context));
+
+    /// <summary>
+    /// Parses an XML value with DTD processing disabled. The last document is kept: the value is often the same for all the
+    /// rows, or used by several methods. The methods only read the document, and the caller must not change it.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="XDocument.Parse(string, LoadOptions)"/> defaults to <see cref="DtdProcessing.Parse"/> with a
+    /// ten-million-character entity budget, so a few hundred bytes of nested internal entities expand into megabytes. External
+    /// entities were never resolved, so this only removes the expansion. As SQL Server, a CDATA section is a text like another one.
+    /// </remarks>
+    public XDocument GetDocument(string xml)
+    {
+        if (_lastDocument is { } lastDocument && ReferenceEquals(lastDocument.Xml, xml))
+        {
+            return lastDocument.Document;
+        }
+
+        var document = ParseDocument(xml);
+        _lastDocument = new ParsedDocument(xml, document);
+        return document;
+    }
+
+    /// <summary>Parses an XML value, as <see cref="GetDocument"/>, for a caller that changes the document.</summary>
+    public XDocument ParseDocument(string xml) => ParseDocument(xml, CancellationToken);
+
+    /// <inheritdoc cref="ParseDocument(string)"/>
+    public static XDocument ParseDocument(string xml, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return XmlDocumentLoader.Load(xml, ReaderSettings, convertCDataToText: true, cancellationToken);
+        }
+        catch (XmlException ex)
+        {
+            throw new TdsQueryEngineException($"The XML value could not be parsed: {ex.Message}");
+        }
+    }
 
     /// <summary>Gets the text of the nodes selected by a method in a document.</summary>
     /// <param name="nodes">The selected nodes.</param>
@@ -90,6 +134,8 @@ internal sealed class XmlMethodContext(CancellationToken cancellationToken)
 
         return result.ToString();
     }
+
+    private sealed record ParsedDocument(string Xml, XDocument Document);
 
     private sealed class CapturedXmlMethodContext(XmlMethodContext context)
     {

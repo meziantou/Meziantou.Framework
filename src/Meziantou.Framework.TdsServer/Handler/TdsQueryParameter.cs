@@ -189,8 +189,7 @@ public sealed class TdsQueryParameter
             return null;
         }
 
-        using var reader = XmlReader.Create(new StringReader(text), XmlReaderSettings);
-        return XDocument.Load(reader, LoadOptions.None);
+        return XmlDocumentLoader.Load(text, XmlReaderSettings, convertCDataToText: false);
     }
 
     private static JsonObject ParseJsonObject(string value)

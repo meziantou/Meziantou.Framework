@@ -595,7 +595,7 @@ public sealed class TdsQueryEngineTests
             UpperName NameLength
             ALICE 5
             """,
-            expectedMaterializedQueries: "Customer[].Where(customer => (customer.Id == 1)).Select(customer2 => new TdsProjection() {UpperName = IIF((customer2.Name == null), null, customer2.Name.ToUpperInvariant()), NameLength = IIF((customer2.Name == null), null, Convert(customer2.Name.Length, Nullable`1))})");
+            expectedMaterializedQueries: "Customer[].Where(customer => (customer.Id == 1)).Select(customer2 => new TdsProjection() {UpperName = IIF((customer2.Name == null), null, customer2.Name.ToUpperInvariant()), NameLength = IIF((customer2.Name == null), null, Convert(LengthCore(customer2.Name), Nullable`1))})");
     }
 
     [Fact]
@@ -650,7 +650,7 @@ public sealed class TdsQueryEngineTests
             NameConcat SumId
             AliceAlice 2
             """,
-            expectedMaterializedQueries: "Customer[].Where(customer => (customer.Id == 1)).Select(customer2 => new TdsProjection() {NameConcat = Concat(customer2.Name, customer2.Name), SumId = (customer2.Id + customer2.Id)})");
+            expectedMaterializedQueries: "Customer[].Where(customer => (customer.Id == 1)).Select(customer2 => new TdsProjection() {NameConcat = ConcatenateCore(customer2.Name, customer2.Name), SumId = (customer2.Id + customer2.Id)})");
     }
 
     [Fact]
@@ -672,7 +672,7 @@ public sealed class TdsQueryEngineTests
             Value
             Alice!
             """,
-            expectedMaterializedQueries: "Customer[].Where(customer => (customer.Id == 1)).Select(customer2 => new TdsProjection() {Value = Concat(customer2.Name, \"!\")})");
+            expectedMaterializedQueries: "Customer[].Where(customer => (customer.Id == 1)).Select(customer2 => new TdsProjection() {Value = ConcatenateCore(customer2.Name, \"!\")})");
     }
 
     [Fact]
@@ -694,7 +694,7 @@ public sealed class TdsQueryEngineTests
             Value
             Alice!
             """,
-            expectedMaterializedQueries: "Customer[].Where(customer => (customer.Id == 1)).Select(customer2 => new TdsProjection() {Value = Concat(customer2.Name, \"!\")})");
+            expectedMaterializedQueries: "Customer[].Where(customer => (customer.Id == 1)).Select(customer2 => new TdsProjection() {Value = ConcatenateCore(customer2.Name, \"!\")})");
     }
 
     [Fact]
@@ -1051,7 +1051,7 @@ public sealed class TdsQueryEngineTests
             Id
             2
             """,
-            expectedMaterializedQueries: "Customer[].Where(customer => (IIF((customer.Name == null), null, Convert(customer.Name.Length, Nullable`1)) == 3)).Select(customer2 => new TdsProjection() {Id = customer2.Id})");
+            expectedMaterializedQueries: "Customer[].Where(customer => (IIF((customer.Name == null), null, Convert(LengthCore(customer.Name), Nullable`1)) == 3)).Select(customer2 => new TdsProjection() {Id = customer2.Id})");
     }
 
     [Fact]
@@ -2082,7 +2082,7 @@ public sealed class TdsQueryEngineTests
             Id
             1
             """,
-            expectedMaterializedQueries: "Customer[].Where(customer => ((\"  Alice\".TrimStart() == \"Alice\") AndAlso (customer.Id == 1))).Select(customer2 => new TdsProjection() {Id = customer2.Id})");
+            expectedMaterializedQueries: "Customer[].Where(customer => ((TrimSpacesCore(\"  Alice\", True, False) == \"Alice\") AndAlso (customer.Id == 1))).Select(customer2 => new TdsProjection() {Id = customer2.Id})");
     }
 
     [Fact]
@@ -2104,7 +2104,7 @@ public sealed class TdsQueryEngineTests
             Id
             1
             """,
-            expectedMaterializedQueries: "Customer[].Where(customer => ((\"Alice  \".TrimEnd() == \"Alice\") AndAlso (customer.Id == 1))).Select(customer2 => new TdsProjection() {Id = customer2.Id})");
+            expectedMaterializedQueries: "Customer[].Where(customer => ((TrimSpacesCore(\"Alice  \", False, True) == \"Alice\") AndAlso (customer.Id == 1))).Select(customer2 => new TdsProjection() {Id = customer2.Id})");
     }
 
     [Fact]
@@ -2126,7 +2126,7 @@ public sealed class TdsQueryEngineTests
             Id
             1
             """,
-            expectedMaterializedQueries: "Customer[].Where(customer => ((\"  Alice  \".Trim() == \"Alice\") AndAlso (customer.Id == 1))).Select(customer2 => new TdsProjection() {Id = customer2.Id})");
+            expectedMaterializedQueries: "Customer[].Where(customer => ((TrimSpacesCore(\"  Alice  \", True, True) == \"Alice\") AndAlso (customer.Id == 1))).Select(customer2 => new TdsProjection() {Id = customer2.Id})");
     }
 
     [Fact]
@@ -2192,7 +2192,7 @@ public sealed class TdsQueryEngineTests
             Id
             1
             """,
-            expectedMaterializedQueries: "Customer[].Where(customer => ((SubstringCore(customer.Name, (2 - 1), 3) == \"lic\") AndAlso (customer.Id == 1))).Select(customer2 => new TdsProjection() {Id = customer2.Id})");
+            expectedMaterializedQueries: "Customer[].Where(customer => ((SubstringCore(customer.Name, 2, 3) == \"lic\") AndAlso (customer.Id == 1))).Select(customer2 => new TdsProjection() {Id = customer2.Id})");
     }
 
     [Fact]
@@ -2237,7 +2237,7 @@ public sealed class TdsQueryEngineTests
             2 BOB bob 3
             3 NULL NULL NULL
             """,
-            expectedMaterializedQueries: "NullableCustomer[].Select(nullableCustomer => new TdsProjection() {Id = nullableCustomer.Id, UpperName = IIF((nullableCustomer.Name == null), null, nullableCustomer.Name.ToUpperInvariant()), LowerName = IIF((nullableCustomer.Name == null), null, nullableCustomer.Name.ToLowerInvariant()), NameLength = IIF((nullableCustomer.Name == null), null, Convert(nullableCustomer.Name.Length, Nullable`1))})");
+            expectedMaterializedQueries: "NullableCustomer[].Select(nullableCustomer => new TdsProjection() {Id = nullableCustomer.Id, UpperName = IIF((nullableCustomer.Name == null), null, nullableCustomer.Name.ToUpperInvariant()), LowerName = IIF((nullableCustomer.Name == null), null, nullableCustomer.Name.ToLowerInvariant()), NameLength = IIF((nullableCustomer.Name == null), null, Convert(LengthCore(nullableCustomer.Name), Nullable`1))})");
     }
 
     [Fact]
@@ -2260,7 +2260,7 @@ public sealed class TdsQueryEngineTests
             2 Bob Bob Bob
             3 NULL NULL NULL
             """,
-            expectedMaterializedQueries: "NullableCustomer[].Select(nullableCustomer => new TdsProjection() {Id = nullableCustomer.Id, TrimmedStart = IIF((nullableCustomer.Name == null), null, nullableCustomer.Name.TrimStart()), TrimmedEnd = IIF((nullableCustomer.Name == null), null, nullableCustomer.Name.TrimEnd()), Trimmed = IIF((nullableCustomer.Name == null), null, nullableCustomer.Name.Trim())})");
+            expectedMaterializedQueries: "NullableCustomer[].Select(nullableCustomer => new TdsProjection() {Id = nullableCustomer.Id, TrimmedStart = IIF((nullableCustomer.Name == null), null, TrimSpacesCore(nullableCustomer.Name, True, False)), TrimmedEnd = IIF((nullableCustomer.Name == null), null, TrimSpacesCore(nullableCustomer.Name, False, True)), Trimmed = IIF((nullableCustomer.Name == null), null, TrimSpacesCore(nullableCustomer.Name, True, True))})");
     }
 
     [Fact]
@@ -2306,7 +2306,7 @@ public sealed class TdsQueryEngineTests
             1
             2
             """,
-            expectedMaterializedQueries: "NullableCustomer[].Where(nullableCustomer => ((IIF((nullableCustomer.Name == null), null, nullableCustomer.Name.ToUpperInvariant()) == \"BOB\") OrElse (IIF((nullableCustomer.Name == null), null, Convert(nullableCustomer.Name.Length, Nullable`1)) == 5))).Select(nullableCustomer2 => new TdsProjection() {Id = nullableCustomer2.Id})");
+            expectedMaterializedQueries: "NullableCustomer[].Where(nullableCustomer => ((IIF((nullableCustomer.Name == null), null, nullableCustomer.Name.ToUpperInvariant()) == \"BOB\") OrElse (IIF((nullableCustomer.Name == null), null, Convert(LengthCore(nullableCustomer.Name), Nullable`1)) == 5))).Select(nullableCustomer2 => new TdsProjection() {Id = nullableCustomer2.Id})");
     }
 
     [Fact]
@@ -2754,7 +2754,7 @@ public sealed class TdsQueryEngineTests
             Id
             1
             """,
-            expectedMaterializedQueries: "Customer[].Where(customer => ((Convert(ConvertToTypeCore(Convert(customer.Id, Object), System.String), String) == \"1\") AndAlso (customer.Id == 1))).Select(customer2 => new TdsProjection() {Id = customer2.Id})");
+            expectedMaterializedQueries: "Customer[].Where(customer => ((Convert(ConvertToTypeCore(Convert(customer.Id, Object), System.String(10)), String) == \"1\") AndAlso (customer.Id == 1))).Select(customer2 => new TdsProjection() {Id = customer2.Id})");
     }
 
     [Fact]
@@ -3184,7 +3184,7 @@ public sealed class TdsQueryEngineTests
             Id
             1
             """,
-            expectedMaterializedQueries: "Customer[].Where(customer => ((Pow(Convert(ConvertToTypeCore(Convert(2, Object), System.Double), Double), Convert(ConvertToTypeCore(Convert(3, Object), System.Double), Double)) == 8) AndAlso (customer.Id == 1))).Select(customer2 => new TdsProjection() {Id = customer2.Id})");
+            expectedMaterializedQueries: "Customer[].Where(customer => ((CheckFloatCore(Pow(Convert(ConvertToTypeCore(Convert(2, Object), System.Double), Double), Convert(ConvertToTypeCore(Convert(3, Object), System.Double), Double)), False) == 8) AndAlso (customer.Id == 1))).Select(customer2 => new TdsProjection() {Id = customer2.Id})");
     }
 
     [Fact]
@@ -3206,7 +3206,7 @@ public sealed class TdsQueryEngineTests
             Id
             1
             """,
-            expectedMaterializedQueries: "Customer[].Where(customer => ((Sqrt(Convert(ConvertToTypeCore(Convert(9, Object), System.Double), Double)) == 3) AndAlso (customer.Id == 1))).Select(customer2 => new TdsProjection() {Id = customer2.Id})");
+            expectedMaterializedQueries: "Customer[].Where(customer => ((CheckFloatCore(Sqrt(Convert(ConvertToTypeCore(Convert(9, Object), System.Double), Double)), False) == 3) AndAlso (customer.Id == 1))).Select(customer2 => new TdsProjection() {Id = customer2.Id})");
     }
 
     [Fact]
@@ -3228,7 +3228,7 @@ public sealed class TdsQueryEngineTests
             Id
             1
             """,
-            expectedMaterializedQueries: "Customer[].Where(customer => ((Exp(Convert(ConvertToTypeCore(Convert(1, Object), System.Double), Double)) > 2) AndAlso (customer.Id == 1))).Select(customer2 => new TdsProjection() {Id = customer2.Id})");
+            expectedMaterializedQueries: "Customer[].Where(customer => ((CheckFloatCore(Exp(Convert(ConvertToTypeCore(Convert(1, Object), System.Double), Double)), False) > 2) AndAlso (customer.Id == 1))).Select(customer2 => new TdsProjection() {Id = customer2.Id})");
     }
 
     [Fact]
@@ -3250,7 +3250,7 @@ public sealed class TdsQueryEngineTests
             Id
             1
             """,
-            expectedMaterializedQueries: "Customer[].Where(customer => ((Log(Convert(ConvertToTypeCore(Convert(8, Object), System.Double), Double)) > 2) AndAlso (customer.Id == 1))).Select(customer2 => new TdsProjection() {Id = customer2.Id})");
+            expectedMaterializedQueries: "Customer[].Where(customer => ((CheckFloatCore(Log(Convert(ConvertToTypeCore(Convert(8, Object), System.Double), Double)), True) > 2) AndAlso (customer.Id == 1))).Select(customer2 => new TdsProjection() {Id = customer2.Id})");
     }
 
     [Fact]
@@ -3272,7 +3272,7 @@ public sealed class TdsQueryEngineTests
             Id
             1
             """,
-            expectedMaterializedQueries: "Customer[].Where(customer => ((Sin(Convert(ConvertToTypeCore(Convert(0, Object), System.Double), Double)) == 0) AndAlso (customer.Id == 1))).Select(customer2 => new TdsProjection() {Id = customer2.Id})");
+            expectedMaterializedQueries: "Customer[].Where(customer => ((CheckFloatCore(Sin(Convert(ConvertToTypeCore(Convert(0, Object), System.Double), Double)), False) == 0) AndAlso (customer.Id == 1))).Select(customer2 => new TdsProjection() {Id = customer2.Id})");
     }
 
     [Fact]
@@ -3294,7 +3294,7 @@ public sealed class TdsQueryEngineTests
             Id
             1
             """,
-            expectedMaterializedQueries: "Customer[].Where(customer => ((Cos(Convert(ConvertToTypeCore(Convert(0, Object), System.Double), Double)) == 1) AndAlso (customer.Id == 1))).Select(customer2 => new TdsProjection() {Id = customer2.Id})");
+            expectedMaterializedQueries: "Customer[].Where(customer => ((CheckFloatCore(Cos(Convert(ConvertToTypeCore(Convert(0, Object), System.Double), Double)), False) == 1) AndAlso (customer.Id == 1))).Select(customer2 => new TdsProjection() {Id = customer2.Id})");
     }
 
     [Fact]
@@ -3316,7 +3316,7 @@ public sealed class TdsQueryEngineTests
             Id
             1
             """,
-            expectedMaterializedQueries: "Customer[].Where(customer => ((Tan(Convert(ConvertToTypeCore(Convert(0, Object), System.Double), Double)) == 0) AndAlso (customer.Id == 1))).Select(customer2 => new TdsProjection() {Id = customer2.Id})");
+            expectedMaterializedQueries: "Customer[].Where(customer => ((CheckFloatCore(Tan(Convert(ConvertToTypeCore(Convert(0, Object), System.Double), Double)), False) == 0) AndAlso (customer.Id == 1))).Select(customer2 => new TdsProjection() {Id = customer2.Id})");
     }
 
     [Fact]
@@ -3338,7 +3338,7 @@ public sealed class TdsQueryEngineTests
             Id
             1
             """,
-            expectedMaterializedQueries: "Customer[].Where(customer => ((Asin(Convert(ConvertToTypeCore(Convert(0, Object), System.Double), Double)) == 0) AndAlso (customer.Id == 1))).Select(customer2 => new TdsProjection() {Id = customer2.Id})");
+            expectedMaterializedQueries: "Customer[].Where(customer => ((CheckFloatCore(Asin(Convert(ConvertToTypeCore(Convert(0, Object), System.Double), Double)), False) == 0) AndAlso (customer.Id == 1))).Select(customer2 => new TdsProjection() {Id = customer2.Id})");
     }
 
     [Fact]
@@ -3360,7 +3360,7 @@ public sealed class TdsQueryEngineTests
             Id
             1
             """,
-            expectedMaterializedQueries: "Customer[].Where(customer => ((Acos(Convert(ConvertToTypeCore(Convert(1, Object), System.Double), Double)) == 0) AndAlso (customer.Id == 1))).Select(customer2 => new TdsProjection() {Id = customer2.Id})");
+            expectedMaterializedQueries: "Customer[].Where(customer => ((CheckFloatCore(Acos(Convert(ConvertToTypeCore(Convert(1, Object), System.Double), Double)), False) == 0) AndAlso (customer.Id == 1))).Select(customer2 => new TdsProjection() {Id = customer2.Id})");
     }
 
     [Fact]
@@ -3382,7 +3382,7 @@ public sealed class TdsQueryEngineTests
             Id
             1
             """,
-            expectedMaterializedQueries: "Customer[].Where(customer => ((Atan(Convert(ConvertToTypeCore(Convert(1, Object), System.Double), Double)) > 0) AndAlso (customer.Id == 1))).Select(customer2 => new TdsProjection() {Id = customer2.Id})");
+            expectedMaterializedQueries: "Customer[].Where(customer => ((CheckFloatCore(Atan(Convert(ConvertToTypeCore(Convert(1, Object), System.Double), Double)), False) > 0) AndAlso (customer.Id == 1))).Select(customer2 => new TdsProjection() {Id = customer2.Id})");
     }
 
     [Fact]
@@ -3404,7 +3404,7 @@ public sealed class TdsQueryEngineTests
             Id
             1
             """,
-            expectedMaterializedQueries: "Customer[].Where(customer => ((Atan2(Convert(ConvertToTypeCore(Convert(1, Object), System.Double), Double), Convert(ConvertToTypeCore(Convert(1, Object), System.Double), Double)) > 0) AndAlso (customer.Id == 1))).Select(customer2 => new TdsProjection() {Id = customer2.Id})");
+            expectedMaterializedQueries: "Customer[].Where(customer => ((CheckFloatCore(Atan2(Convert(ConvertToTypeCore(Convert(1, Object), System.Double), Double), Convert(ConvertToTypeCore(Convert(1, Object), System.Double), Double)), False) > 0) AndAlso (customer.Id == 1))).Select(customer2 => new TdsProjection() {Id = customer2.Id})");
     }
 
     [Fact]
@@ -3426,7 +3426,7 @@ public sealed class TdsQueryEngineTests
             Id
             1
             """,
-            expectedMaterializedQueries: "Customer[].Where(customer => ((CotCore(Convert(ConvertToTypeCore(Convert(1, Object), System.Double), Double)) > 0) AndAlso (customer.Id == 1))).Select(customer2 => new TdsProjection() {Id = customer2.Id})");
+            expectedMaterializedQueries: "Customer[].Where(customer => ((CheckFloatCore(CotCore(Convert(ConvertToTypeCore(Convert(1, Object), System.Double), Double)), False) > 0) AndAlso (customer.Id == 1))).Select(customer2 => new TdsProjection() {Id = customer2.Id})");
     }
 
     [Fact]
@@ -3651,7 +3651,7 @@ public sealed class TdsQueryEngineTests
             PayloadXml
             <root><item id="1">Alpha</item><item id="2">Beta</item></root>
             """,
-            expectedMaterializedQueries: "XmlDocumentRow[].Where(xmlDocumentRow => (xmlDocumentRow.Id == 1)).Select(xmlDocumentRow2 => new TdsProjection() {PayloadXml = ConvertToXmlCore(Convert(xmlDocumentRow2.Payload, Object), null, null, None)})");
+            expectedMaterializedQueries: "XmlDocumentRow[].Where(xmlDocumentRow => (xmlDocumentRow.Id == 1)).Select(xmlDocumentRow2 => new TdsProjection() {PayloadXml = ConvertToXmlCore(Convert(xmlDocumentRow2.Payload, Object), null, null, None, value(Meziantou.Framework.Tds.QueryEngine.XmlMethodContext+CapturedXmlMethodContext).Context)})");
     }
 
     [Fact]
@@ -4214,7 +4214,7 @@ public sealed class TdsQueryEngineTests
     [Theory]
     [InlineData("SELECT Id FROM customers WHERE Id = $", 50004, "Invalid numeric literal '$'")]
     [InlineData("SELECT Id + 1e AS X FROM customers", 50004, "Invalid numeric literal '1e'")]
-    [InlineData("SELECT Id FROM customers WHERE Id = 99999999999999999999", 50004, "Conversion failed when converting a value of type 'Decimal' to data type 'Int32'")]
+    [InlineData("SELECT Id FROM customers WHERE Id = CAST(99999999999999999999 AS int)", 50004, "Conversion failed when converting a value of type 'Decimal' to data type 'Int32'")]
     [InlineData("SELECT Id FROM customers WHERE CAST('x' AS datetime) = Id", 50004, "Cannot implicitly convert a value of type 'Int32' to 'DateTime'")]
     [InlineData("SELECT Id FROM customers WHERE CAST(-'1' AS datetime) = Id", 50004, "The unary minus operator requires a numeric operand")]
     [InlineData("SELECT Id FROM customers WHERE Name < 'x'", 50004, "Comparison operator 'LessThan' is not supported between values of type 'String' and 'String'")]
@@ -4235,7 +4235,7 @@ public sealed class TdsQueryEngineTests
     [InlineData("SELECT Id.exist(Score) AS X FROM nullable_customers", 50004, "xml.exist requires a string XQuery argument")]
     [InlineData("SELECT Id FROM customers WHERE DATEADD(day, -2147483647, CAST('2024-01-01' AS datetime)) > CAST('2024-01-01' AS datetime)", 517, "Adding a value to a 'datetime' column caused an overflow.")]
     [InlineData("SELECT Id / 0 AS X FROM customers", 8134, "Divide by zero error encountered.")]
-    [InlineData("SELECT Id FROM customers WHERE Id > -21474836482", 8115, "Arithmetic overflow error.")]
+    [InlineData("SELECT Id FROM customers WHERE Id + 2147483647 > 0", 8115, "Arithmetic overflow error.")]
     [SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "The SQL query comes from the test data and is not user-controlled.")]
     public async Task SqlClient_QueryEngine_InvalidQuery_ReturnsAQueryError(string commandText, int expectedErrorNumber, string expectedMessage)
     {
@@ -6162,6 +6162,350 @@ public sealed class TdsQueryEngineTests
         Assert.Contains("null, customer2.Name.ToLowerInvariant()).ToUpperInvariant()", query);
     }
 
+    [Theory]
+    [InlineData("CAST(1.9 AS int)", "1")]
+    [InlineData("CAST(-1.9 AS int)", "-1")]
+    [InlineData("CAST(CAST(2.5 AS float) AS bigint)", "2")]
+    [InlineData("CAST('' AS int)", "0")]
+    [InlineData("CAST(' 12 ' AS int)", "12")]
+    [InlineData("CAST('0' AS bit)", "False")]
+    [InlineData("CAST('-1' AS bit)", "True")]
+    [InlineData("CAST('true' AS bit)", "True")]
+    [InlineData("CAST('abcdef' AS varchar(3))", "abc")]
+    [InlineData("CAST('abcdef' AS nvarchar(3)) + '|'", "abc|")]
+    [InlineData("CAST('ab' AS char(4)) + '|'", "ab  |")]
+    [InlineData("CAST('abcdef' AS nchar(4)) + '|'", "abcd|")]
+    [InlineData("LEN(CAST(REPLACE('0123456789', '5', '55555555555555555555555555') AS varchar))", "30")]
+    [InlineData("LEN(CAST(REPLACE('0123456789', '5', '55555555555555555555555555') AS varchar(max)))", "35")]
+    [InlineData("CONVERT(varchar(2), 'abc')", "ab")]
+    [InlineData("CAST(12345 AS varchar(3))", "*")]
+    [InlineData("CAST(12345 AS varchar(5))", "12345")]
+    [InlineData("CAST(123.456 AS decimal(5,2))", "123.46")]
+    [InlineData("CAST(-123.455 AS decimal(5,2))", "-123.46")]
+    [InlineData("CAST(1.5 AS decimal)", "2")]
+    [InlineData("CAST('12.3' AS decimal(5,2))", "12.30")]
+    [InlineData("CAST(1.23456 AS money)", "1.2346")]
+    [InlineData("TRY_CAST(12345 AS decimal(4,0))", "NULL")]
+    [InlineData("TRY_CAST('x' AS int)", "NULL")]
+    [InlineData("CAST(NULL AS int)", "NULL")]
+    [InlineData("CAST(NULL AS varchar(10))", "NULL")]
+    [InlineData("CAST(NULL AS xml)", "NULL")]
+    [InlineData("YEAR(CAST('20240229' AS date))", "2024")]
+    [InlineData("DATEDIFF(millisecond, '2024-01-01', CAST('2024-01-01 00:00:00.1264' AS datetime2(3)))", "126")]
+    [InlineData("DATEDIFF(minute, '2024-01-01 10:00', CAST('2024-01-01 10:00:31' AS smalldatetime))", "1")]
+    [InlineData("DATEDIFF(day, '2024-01-01 23:59', '2024-01-02 00:01')", "1")]
+    [InlineData("DATEDIFF(day, '2024-01-02 00:01', '2024-01-01 23:59')", "-1")]
+    [InlineData("DATEDIFF(day, '2024-01-01 00:01', '2024-01-01 23:59')", "0")]
+    [InlineData("DATEDIFF(hour, '2024-01-01 10:59', '2024-01-01 11:01')", "1")]
+    [InlineData("DATEDIFF(minute, '2024-01-01 10:00:59', '2024-01-01 10:01:00')", "1")]
+    [InlineData("DATEDIFF(second, '2024-01-01 10:00:00.9', '2024-01-01 10:00:01.1')", "1")]
+    [InlineData("DATEDIFF(week, '2024-01-06', '2024-01-07')", "1")]
+    [InlineData("DATEDIFF(week, '2024-01-07', '2024-01-13')", "0")]
+    [InlineData("DATEDIFF(quarter, '2024-03-31', '2024-04-01')", "1")]
+    [InlineData("DATEDIFF(quarter, '2024-01-01', '2024-03-31')", "0")]
+    [InlineData("DATEDIFF(year, '2023-12-31', '2024-01-01')", "1")]
+    [InlineData("DATEDIFF(day, '2024-01-31', DATEADD(month, 1.9, '2024-01-31'))", "29")]
+    [InlineData("LEN('ab  ')", "2")]
+    [InlineData("LEN('  ')", "0")]
+    [InlineData("LEN(' a')", "2")]
+    [InlineData("LEN(TRIM('\t a '))", "3")]
+    [InlineData("LEN(LTRIM(' \t'))", "1")]
+    [InlineData("LEN(RTRIM('a\t '))", "2")]
+    [InlineData("ISJSON('1')", "0")]
+    [InlineData("ISJSON('[]')", "1")]
+    [InlineData("ISJSON('{}')", "1")]
+    [InlineData("SUBSTRING('abc', 0, 1)", "")]
+    [InlineData("SUBSTRING('abc', 0, 2)", "a")]
+    [InlineData("SUBSTRING('abc', -1, 3)", "a")]
+    [InlineData("SUBSTRING('abc', -5, 3)", "")]
+    [InlineData("SUBSTRING('abc', 2, 2147483647)", "bc")]
+    [InlineData("SUBSTRING('abc', -2147483647, 2147483647)", "")]
+    [InlineData("SUBSTRING('abc', 4, 1)", "")]
+    [InlineData("SUBSTRING('abc', 2, 0)", "")]
+    [InlineData("CHOOSE(1.9, 'a', 'b')", "a")]
+    [InlineData("CHOOSE(3, 'a', 'b')", "NULL")]
+    [InlineData("CHOOSE(NULL, 'a', 'b')", "NULL")]
+    [InlineData("CHOOSE(2, 1, 2.5)", "2.5")]
+    [InlineData("CHOOSE(2, 'a', NULL)", "NULL")]
+    [InlineData("LOG(8, 2)", "3")]
+    [InlineData("ROUND(2.9, 0, 1)", "2")]
+    [InlineData("ROUND(-2.9, 0, 1)", "-2")]
+    [InlineData("ROUND(19.99, -1, 1)", "10")]
+    [InlineData("ROUND(2.5, 0, 0)", "3")]
+    [InlineData("IIF(1 = 1, 4, NULL)", "4")]
+    [InlineData("IIF(1 = 2, 4, NULL)", "NULL")]
+    [InlineData("IIF(1 = 1, NULL, 4)", "NULL")]
+    [InlineData("IIF(1 = 2, NULL, 4)", "4")]
+    [InlineData("IIF(1 = 2, 1, 2.5)", "2.5")]
+    [InlineData("COALESCE(NULL, 2)", "2")]
+    [InlineData("'a' + NULL", "NULL")]
+    [InlineData("'a' || NULL || 'b'", "NULL")]
+    [InlineData("CONCAT('a', NULL, 'b')", "ab")]
+    [InlineData("1 + NULL", "NULL")]
+    [InlineData("NULL * NULL", "NULL")]
+    [InlineData("-NULL", "NULL")]
+    [InlineData("ABS(NULL)", "NULL")]
+    [InlineData("ABS(CAST(5 AS tinyint))", "5")]
+    [InlineData("SQRT(NULL)", "NULL")]
+    [InlineData("POWER(NULL, 2)", "NULL")]
+    [InlineData("POWER(2, NULL)", "NULL")]
+    [InlineData("ROUND(NULL, 2)", "NULL")]
+    [InlineData("LEFT('abc', NULL)", "NULL")]
+    [InlineData("RIGHT('abc', NULL)", "NULL")]
+    [InlineData("SUBSTRING('abc', NULL, 1)", "NULL")]
+    [InlineData("SUBSTRING('abc', 1, NULL)", "NULL")]
+    [InlineData("STUFF('abc', NULL, 1, 'x')", "NULL")]
+    [InlineData("YEAR(NULL)", "NULL")]
+    [InlineData("EOMONTH(NULL)", "NULL")]
+    [InlineData("-CAST(5 AS tinyint)", "-5")]
+    [InlineData("- -CAST(5 AS tinyint)", "5")]
+    [InlineData("CAST(200 AS tinyint) + CAST(100 AS tinyint)", "300")]
+    [InlineData("DATEDIFF(hour, '10:59', '11:01')", "1")]
+    [InlineData("CAST(2.7 AS int)", "2")]
+    [InlineData("1 + '1'", "11")]
+    [InlineData("LEN('a  ')", "1")]
+    [InlineData("ROUND(2.7, 0, 1)", "2")]
+    [InlineData("CAST(1.005 AS decimal(3, 2))", "1.01")]
+    [InlineData("CAST('abc' AS char(5)) + '|'", "abc  |")]
+    [InlineData("2147483647 + 2147483648", "4294967295")]
+    [InlineData("CAST(2147483647 AS bigint) + 1", "2147483648")]
+    [SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "The SQL query comes from the test data and is not user-controlled.")]
+    public async Task QueryEngine_ScalarExpression_ReturnsTheValueOfSqlServer(string expression, string expected)
+    {
+        var result = await ExecuteSqlBatchAsync(CreateQueryEngineOptions(), $"SELECT {expression} AS X FROM customers WHERE Id = 1");
+        Assert.Null(result.Error);
+        Assert.Equal(expected, FormatValue(Assert.Single(Assert.Single(result.ResultSets).Rows)[0]));
+    }
+
+    [Theory]
+    [InlineData("2147483647 + 1", 8115)]
+    [InlineData("-2147483647 - 2", 8115)]
+    [InlineData("65536 * 65536", 8115)]
+    [InlineData("CAST(9223372036854775807 AS bigint) + 1", 8115)]
+    [InlineData("-CAST('-2147483648' AS int)", 8115)]
+    [InlineData("ABS(CAST('-2147483648' AS int))", 8115)]
+    [InlineData("Id + 2147483647", 8115)]
+    [InlineData("DATEDIFF(second, '1900-01-01', '2024-01-01')", 535)]
+    [InlineData("DATEDIFF(millisecond, '2024-01-01', '2025-01-01')", 535)]
+    [InlineData("DATEADD(quarter, 1431655766, '2024-01-01')", 517)]
+    [InlineData("EOMONTH('9999-12-01', 1)", 517)]
+    [InlineData("CAST(12345 AS decimal(4,0))", 8115)]
+    [InlineData("CAST(12345 AS nvarchar(3))", 8115)]
+    [InlineData("CAST(1234.5 AS varchar(3))", 8115)]
+    [InlineData("CAST('' AS decimal(5,2))", 50004)]
+    [InlineData("CAST('a' AS varchar(0))", 50004)]
+    [InlineData("CAST('a' AS nvarchar(4001))", 50004)]
+    [InlineData("CAST(1 AS decimal(39,0))", 50004)]
+    [InlineData("CAST(1 AS decimal(5,6))", 50004)]
+    [InlineData("CAST('2024-01-01' AS datetime2(8))", 50004)]
+    [InlineData("SUBSTRING('abc', 1, -1)", 537)]
+    [InlineData("LEFT('abc', -1)", 537)]
+    [InlineData("RIGHT('abc', -1)", 536)]
+    [InlineData("SQRT(-1)", 3623)]
+    [InlineData("LOG(0)", 3623)]
+    [InlineData("LOG(-1)", 3623)]
+    [InlineData("ACOS(2)", 3623)]
+    [InlineData("EXP(1000)", 8115)]
+    [InlineData("CAST(1 AS float) / 0", 8134)]
+    [InlineData("CAST(1 AS float) / CAST(0 AS real)", 8134)]
+    [InlineData("CAST(1e308 AS float) * 10", 8115)]
+    [InlineData("CAST(1e38 AS real) * CAST(10 AS real)", 8115)]
+    [SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "The SQL query comes from the test data and is not user-controlled.")]
+    public async Task QueryEngine_ScalarExpression_ReturnsTheErrorOfSqlServer(string expression, int expectedErrorNumber)
+    {
+        var result = await ExecuteSqlBatchAsync(CreateQueryEngineOptions(), $"SELECT {expression} AS X FROM customers WHERE Id = 1");
+        Assert.Equal<object?>((uint)expectedErrorNumber, result.Error?.Number);
+        Assert.Empty(result.ResultSets);
+    }
+
+    [Theory]
+    [InlineData("Score + 1", "101 6 NULL")]
+    [InlineData("IIF(Id > 100, 4, Score)", "100 5 NULL")]
+    [InlineData("IIF(Score > 10, Score, 0)", "100 0 0")]
+    [InlineData("CAST(Score AS bigint)", "100 5 NULL")]
+    [InlineData("Name + 'z'", "Alicez Bobz NULL")]
+    [InlineData("Name || 'z' || Score", "Alicez100 Bobz5 NULL")]
+    [InlineData("CONCAT(Name, 'z', Score)", "Alicez100 Bobz5 z")]
+    [InlineData("ABS(Score)", "100 5 NULL")]
+    [InlineData("ROUND(Score, 0)", "100 5 NULL")]
+    [InlineData("POWER(Score, 1)", "100 5 NULL")]
+    [InlineData("SQRT(Score * Score)", "100 5 NULL")]
+    [InlineData("CEILING(Score)", "100 5 NULL")]
+    [InlineData("CHOOSE(Score - 4, 'a', 'b')", "NULL a NULL")]
+    [InlineData("STUFF('abcdef', Score, 1, 'x')", "NULL abcdxf NULL")]
+    [InlineData("LEFT('abcdef', Score)", "abcdef abcde NULL")]
+    [InlineData("RIGHT('abcdef', Score)", "abcdef bcdef NULL")]
+    [InlineData("SUBSTRING('abcdef', Score, 1)", " e NULL")]
+    [InlineData("SUBSTRING('abcdef', 1, Score)", "abcdef abcde NULL")]
+    [InlineData("YEAR(DATEADD(day, Score, '2024-01-01'))", "2024 2024 NULL")]
+    [InlineData("MONTH(EOMONTH('2024-01-01', Score))", "5 6 NULL")]
+    [InlineData("(SELECT SUM(n.Score) FROM nullable_customers n WHERE n.Id = o.Id)", "100 5 NULL")]
+    [SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "The SQL query comes from the test data and is not user-controlled.")]
+    public async Task QueryEngine_ScalarExpression_OnANullableColumn_ReturnsNullForTheNullRows(string expression, string expected)
+    {
+        var result = await ExecuteSqlBatchAsync(CreateQueryEngineOptions(), $"SELECT {expression} AS X FROM nullable_customers o ORDER BY Id");
+        Assert.Null(result.Error);
+        Assert.Equal(expected, string.Join(' ', Assert.Single(result.ResultSets).Rows.Select(row => FormatValue(row[0]))));
+    }
+
+    [Theory]
+    [InlineData("IIF(Id > 100, 4, Score) IS NULL", "3")]
+    [InlineData("Score NOT IN (SELECT Id FROM customers WHERE Id > 100)", "1 2 3")]
+    [InlineData("NOT (Score IN (SELECT Id FROM customers WHERE Id > 100))", "1 2 3")]
+    [InlineData("Score NOT IN (SELECT Id FROM customers)", "1 2")]
+    [InlineData("Score IN (SELECT Id FROM customers WHERE Id > 100)", "")]
+    [InlineData("Score NOT IN (SELECT Score FROM nullable_customers WHERE Score IS NULL)", "")]
+    [InlineData("Score NOT IN (SELECT Score FROM nullable_customers WHERE Score = 5)", "1")]
+    [InlineData("Id NOT IN (2, NULL)", "")]
+    [InlineData("Id IN (2, NULL)", "2")]
+    [InlineData("Id NOT IN (2)", "1 3")]
+    [InlineData("Id = NULL", "")]
+    [InlineData("Id <> NULL", "")]
+    [InlineData("Score NOT LIKE '5%'", "1")]
+    [InlineData("Id = 2.7", "")]
+    [InlineData("Id < 2.7", "1 2")]
+    [InlineData("2.7 > Id", "1 2")]
+    [InlineData("Id IN (1, 2.7)", "1")]
+    [InlineData("Id = 3000000000", "")]
+    [InlineData("Id < 3000000000", "1 2 3")]
+    [InlineData("Id = CAST(4294967298 AS bigint)", "")]
+    [InlineData("CAST(4294967298 AS bigint) = Id", "")]
+    [InlineData("Id < Id + 3000000000", "1 2 3")]
+    [InlineData("Id IN (SELECT Id + 4294967296 FROM customers)", "")]
+    [InlineData("NULLIF(Id, 2.7) = Id", "1 2 3")]
+    [SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "The SQL query comes from the test data and is not user-controlled.")]
+    public async Task QueryEngine_Predicate_SelectsTheRowsOfSqlServer(string predicate, string expected)
+    {
+        var result = await ExecuteSqlBatchAsync(CreateQueryEngineOptions(), $"SELECT Id FROM nullable_customers WHERE {predicate} ORDER BY Id");
+        Assert.Null(result.Error);
+        Assert.Equal(expected, string.Join(' ', Assert.Single(result.ResultSets).Rows.Select(row => FormatValue(row[0]))));
+    }
+
+    [Theory]
+    [InlineData("SELECT Name, SUM(Score) AS X FROM nullable_customers GROUP BY Name", "Alice 100,Bob 5,NULL NULL")]
+    [InlineData("SELECT Name FROM nullable_customers GROUP BY Name HAVING SUM(Score) IS NULL", "NULL")]
+    [InlineData("SELECT a.Name AS A, b.Name AS B, COUNT(*) AS C FROM customers a JOIN employees b ON a.Id = b.Id GROUP BY a.Name, b.Name", "Alice Alice 1,Bob Bob 1,David Dave 1")]
+    [InlineData("SELECT b.Name AS B FROM customers a JOIN employees b ON a.Id = b.Id GROUP BY a.Name, b.Name HAVING a.Name = 'David'", "Dave")]
+    [InlineData("SELECT b.Name AS B FROM customers a JOIN employees b ON a.Id = b.Id GROUP BY b.Name", "Alice,Bob,Dave")]
+    [SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "The SQL query comes from the test data and is not user-controlled.")]
+    public async Task QueryEngine_GroupBy_ReturnsTheValuesOfSqlServer(string commandText, string expected)
+    {
+        var result = await ExecuteSqlBatchAsync(CreateQueryEngineOptions(), commandText);
+        Assert.Null(result.Error);
+        Assert.Equal(expected, string.Join(',', Assert.Single(result.ResultSets).Rows.Select(row => string.Join(' ', row.Select(FormatValue)))));
+    }
+
+    [Theory]
+    [InlineData("SELECT b.Name AS B FROM customers a JOIN employees b ON a.Id = b.Id GROUP BY a.Name", "must appear in GROUP BY")]
+    [InlineData("SELECT Name FROM customers a JOIN employees b ON a.Id = b.Id GROUP BY a.Name, b.Name", "Ambiguous")]
+    [InlineData("SELECT Name FROM customers a GROUP BY a.Name, Name", "Duplicate GROUP BY column")]
+    [SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "The SQL query comes from the test data and is not user-controlled.")]
+    public async Task QueryEngine_GroupBy_InvalidColumn_ReturnsAnError(string commandText, string expectedMessage)
+    {
+        var result = await ExecuteSqlBatchAsync(CreateQueryEngineOptions(), commandText);
+        Assert.Contains(expectedMessage, result.Error?.Message);
+    }
+
+    [Theory]
+    [InlineData("UPDATE products SET Stock += 2147483647")]
+    [InlineData("UPDATE products SET Stock = Stock * 1000000000")]
+    [InlineData("DELETE FROM products WHERE Stock + 2147483647 < 0")]
+    [SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "The SQL query comes from the test data and is not user-controlled.")]
+    public async Task QueryEngine_DataModification_IntegerOverflow_ReturnsAnErrorAndChangesNothing(string commandText)
+    {
+        var products = CreateProducts();
+        var result = await ExecuteSqlBatchAsync(CreateWritableQueryEngineOptions(products), commandText);
+        Assert.Equal<object?>(8115u, result.Error?.Number);
+        Assert.Equal(["1 Keyboard 49.90 5", "2 Mouse 19.50 NULL"], products.Select(FormatProduct));
+    }
+
+    [Theory]
+    [InlineData("-Tiny", "-200")]
+    [InlineData("-SignedTiny", "128")]
+    [InlineData("-Small", "-65535")]
+    [InlineData("-Medium", "-4294967295")]
+    [InlineData("-Large", "-18446744073709551615")]
+    [InlineData("-NullableTiny", "NULL")]
+    [InlineData("Medium - 4294967296", "-1")]
+    [InlineData("Medium + (-1)", "4294967294")]
+    [InlineData("Large + (-1)", "18446744073709551614")]
+    [InlineData("ABS(Large)", "18446744073709551615")]
+    [SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "The SQL query comes from the test data and is not user-controlled.")]
+    public async Task QueryEngine_UnsignedColumns_CanHaveNegativeResults(string expression, string expected)
+    {
+        var queryEngineOptions = new TdsQueryEngineOptions();
+        queryEngineOptions.AddQueryRoot("numbers", context => new[] { new NumberRow(200, sbyte.MinValue, ushort.MaxValue, uint.MaxValue, ulong.MaxValue, NullableTiny: null) }.AsQueryable());
+
+        var result = await ExecuteSqlBatchAsync(queryEngineOptions, $"SELECT {expression} AS X FROM numbers");
+        Assert.Null(result.Error);
+        Assert.Equal(expected, FormatValue(Assert.Single(Assert.Single(result.ResultSets).Rows)[0]));
+    }
+
+    [Fact]
+    public async Task QueryEngine_NonFiniteRowValue_CanBeUsedInAnOperation()
+    {
+        var queryEngineOptions = new TdsQueryEngineOptions();
+        queryEngineOptions.AddQueryRoot("numbers", context => new[] { 1d, double.NaN, double.PositiveInfinity }.Select(value => new { Value = value }).ToArray().AsQueryable());
+
+        var result = await ExecuteSqlBatchAsync(queryEngineOptions, "SELECT Value * 2 AS X FROM numbers");
+        Assert.Null(result.Error);
+        Assert.Equal<object?>([2d, double.NaN, double.PositiveInfinity], Assert.Single(result.ResultSets).Rows.Select(row => row[0]));
+    }
+
+    [Fact]
+    public async Task QueryEngine_XmlConstant_IsParsedOnceForAllTheRows()
+    {
+        const int RowCount = 200;
+        var xml = "<r>" + string.Concat(Enumerable.Repeat("<a>1</a>", 2000)) + "</r>";
+        var queryEngineOptions = new TdsQueryEngineOptions();
+        queryEngineOptions.AddQueryRoot("rows", context => Enumerable.Range(1, RowCount).Select(id => new StructRow(id)).ToArray().AsQueryable());
+        var allocatedBytes = 0L;
+        queryEngineOptions.MaterializeAsync = (query, _) =>
+        {
+            var start = GC.GetAllocatedBytesForCurrentThread();
+            object?[] rows = [.. query.Cast<object?>()];
+            allocatedBytes = GC.GetAllocatedBytesForCurrentThread() - start;
+            return ValueTask.FromResult<IReadOnlyList<object?>>(rows);
+        };
+
+        var result = await ExecuteSqlBatchAsync(queryEngineOptions, $"SELECT x.c.exist('/r/a') AS A, x.c.value('(/r/a)[2]', 'int') AS B FROM (SELECT Id, CAST('{xml}' AS xml) AS c FROM [rows]) x");
+        Assert.Null(result.Error);
+        Assert.HasCount(RowCount, Assert.Single(result.ResultSets).Rows);
+        Assert.All(result.ResultSets[0].Rows, row => Assert.Equal<object?>([1, 1], row));
+
+        // Parsing the document for each row allocates more than 100 MB
+        Assert.True(allocatedBytes < 20_000_000, $"{allocatedBytes} bytes");
+    }
+
+    [Theory]
+    [InlineData("Id + 1 - 2 * Id")]
+    [InlineData("-Id")]
+    [InlineData("LEN(LTRIM(RTRIM(TRIM(Name))))")]
+    [InlineData("SQRT(CAST(Id AS float) / 2 + 1)")]
+    [InlineData("Name + 'x' + Name + 'y'")]
+    [InlineData("IIF(Id = 3000000000, 1, 0)")]
+    [SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "The SQL query comes from the test data and is not user-controlled.")]
+    public async Task QueryEngine_OtherQueryProvider_ReceivesTheOperatorsOfDotNet(string expression)
+    {
+        // A provider such as EF Core cannot translate the operations that report the errors of SQL Server
+        var visitor = new EngineOperationVisitor();
+        var queryEngineOptions = new TdsQueryEngineOptions();
+        queryEngineOptions.AddQueryRoot("customers", context => new OtherProviderQueryable<Customer>(GetCustomers().AsQueryable(), expression: null));
+        queryEngineOptions.MaterializeAsync = (query, _) =>
+        {
+            visitor.Visit(query.Expression);
+            return ValueTask.FromResult<IReadOnlyList<object?>>([.. query.Cast<object?>()]);
+        };
+
+        var commandText = $"SELECT {expression} AS X FROM customers";
+        var result = await ExecuteSqlBatchAsync(queryEngineOptions, commandText);
+        Assert.Null(result.Error);
+        Assert.Empty(visitor.Operations);
+
+        var expectedResult = await ExecuteSqlBatchAsync(CreateQueryEngineOptions(), commandText);
+        Assert.Equal(Assert.Single(expectedResult.ResultSets).Rows.Select(row => row[0]), Assert.Single(result.ResultSets).Rows.Select(row => row[0]));
+    }
+
     private static async Task<TdsQueryResult> ExecuteSqlBatchAsync(TdsQueryEngineOptions options, string commandText, CancellationToken cancellationToken = default)
     {
         var context = new TdsQueryContext
@@ -6613,6 +6957,34 @@ public sealed class TdsQueryEngineTests
     {
         protected override Expression VisitConstant(ConstantExpression node) => node.Value is IOtherProviderQueryable queryable ? Expression.Constant(queryable.Source, node.Type) : node;
     }
+
+    private sealed class EngineOperationVisitor : ExpressionVisitor
+    {
+        public List<string> Operations { get; } = [];
+
+        [return: NotNullIfNotNull(nameof(node))]
+        public override Expression? Visit(Expression? node)
+        {
+            if (node?.NodeType is ExpressionType.AddChecked or ExpressionType.SubtractChecked or ExpressionType.MultiplyChecked or ExpressionType.NegateChecked or ExpressionType.ConvertChecked)
+            {
+                Operations.Add(node.NodeType.ToString());
+            }
+
+            return base.Visit(node);
+        }
+
+        protected override Expression VisitMethodCall(MethodCallExpression node)
+        {
+            if (node.Method.DeclaringType?.Name is "EngineExpressions")
+            {
+                Operations.Add(node.Method.Name);
+            }
+
+            return base.VisitMethodCall(node);
+        }
+    }
+
+    private sealed record NumberRow(byte Tiny, sbyte SignedTiny, ushort Small, uint Medium, ulong Large, byte? NullableTiny);
 
     private sealed record NullableCustomer(int Id, string? Name, int? Score);
 

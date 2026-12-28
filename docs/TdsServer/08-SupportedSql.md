@@ -14,7 +14,7 @@ The [query engine](07-QueryEngine.md) translates the `SELECT` statements of a re
 - `INNER JOIN`, `LEFT JOIN` and `RIGHT JOIN`, on query roots or derived tables.
 - `CROSS APPLY` over the `nodes()` method of an XML column.
 - `WHERE` with comparisons, `AND`, `OR`, `NOT`, `IS NULL`, `IS NOT NULL`, `IN` and `NOT IN` (value lists and simple subqueries, which can reference the outer query), `EXISTS` and `NOT EXISTS` (simple subqueries, which can reference the outer query), and `LIKE` and `NOT LIKE` (see [LIKE](#like)).
-- `GROUP BY` on one or more columns, `HAVING`, and the aggregates `COUNT(*)`, `SUM`, `MIN`, `MAX` and `AVG`.
+- `GROUP BY` on one or more columns, including columns of several tables that have the same name, `HAVING`, and the aggregates `COUNT(*)`, `SUM`, `MIN`, `MAX` and `AVG`.
 - Scalar subqueries, in the selected columns and in `WHERE`, which can reference the outer query. See [Scalar subqueries](#scalar-subqueries).
 - `ORDER BY`, with `OFFSET … FETCH`.
 - `UNION` and `UNION ALL`.
@@ -39,12 +39,45 @@ The [query engine](07-QueryEngine.md) translates the `SELECT` statements of a re
 The engine follows the three-valued logic of SQL:
 
 - A comparison with `NULL` is never true: `<>` and `NOT` do not match rows where the value is `NULL`. For instance, `WHERE NOT (Name = 'a')` excludes the rows where `Name` is `NULL`, as SQL Server does.
-- `NOT IN` over a list that contains `NULL` matches no row.
-- `UPPER`, `LOWER`, `LEN`, `LTRIM`, `RTRIM`, `TRIM`, `LEFT`, `RIGHT` and `REPLACE` return `NULL` for a `NULL` argument.
-- `DATEADD` and `DATEDIFF` return `NULL` when a number or a date is `NULL`, such as a `NULL` parameter or `TRY_CAST('x' AS datetime)`.
+- `NOT IN` over a list or a subquery that contains `NULL` matches no row. `NOT IN` over a subquery that returns no row matches all the rows, including the ones whose value is `NULL`.
+- The operators and the functions return `NULL` when an operand or an argument is `NULL`, such as `Score + 1`, `Name + 'x'`, `Name || 'x'`, `SUBSTRING(Name, 1, Score)` or `SQRT(NULL)`. The exceptions are `CONCAT`, for which `NULL` is an empty text, and the functions that handle `NULL`: `ISNULL`, `COALESCE`, `NULLIF`, `IIF` and `CHOOSE`.
+- `SUM`, `MIN`, `MAX` and `AVG` ignore the `NULL` values, and are `NULL` when there is no other value.
 - `FORMAT` returns `NULL` for a number formatted with a precision above 99, such as `FORMAT(Id, 'D100')`, as SQL Server does. In the format of a date, digits are literal text: `FORMAT(CAST('2024-01-01' AS datetime), 'M100')` is `1100`.
 - `ROUND` rounds halfway values away from zero: `ROUND(2.5, 0)` is 3 and `ROUND(-2.5, 0)` is -3.
+- Two numbers of different types are compared without losing digits: `Id = 2.7` and `Id = 3000000000` match no row when `Id` is an `int`, and `Id < 2.7` matches 1 and 2. This also applies to `IN`, `NULLIF`, and the keys of a join.
 - `JOIN … ON` never matches a `NULL` key, not even with another `NULL` key. An outer join keeps the row of its outer side with `NULL` columns for the other side.
+
+## Numbers
+
+- The operations between integers are exact: a result that does not fit its type returns the error 8115 (arithmetic overflow), and so does the conversion of a column. The result of an operation is at least an `int`: `CAST(200 AS tinyint) + CAST(100 AS tinyint)` is 300, whereas SQL Server returns an error. Use `CAST(Id AS bigint) * 1000000` for the values that do not fit an `int`.
+- An integer literal that does not fit an `int` is a larger number, as in SQL Server: `2147483647 + 2147483648` is 4294967295.
+- An unsigned .NET column (`uint`, `ulong`) that is combined with a signed number gives a `bigint` or a `decimal`, so the result can be negative.
+- A division by zero returns the error 8134, also for `float` numbers. A `float` result that is too large returns the error 8115, and a function whose argument is outside of its domain, such as `SQRT(-1)` or `LOG(0)`, the error 3623.
+- `ROUND(value, length, function)` truncates when the third argument is not 0. `LOG(value, base)` uses the base.
+
+## Texts
+
+- `LEN` does not count the trailing spaces. `LTRIM`, `RTRIM` and `TRIM` remove the spaces, not the tabs nor the line breaks.
+- The first character of `SUBSTRING` has the position 1. The positions before it count in the length: `SUBSTRING('abc', 0, 2)` is `a`. A negative length returns the error 537 for `SUBSTRING` and `LEFT`, and 536 for `RIGHT`.
+
+## Conversions
+
+- `CAST` and `CONVERT` apply the length of `char`, `varchar`, `nchar`, `nvarchar`, `binary` and `varbinary`, which is 30 without a length: `CAST('abcdef' AS varchar(3))` is `abc`. `char` and `nchar` add trailing spaces. A number that does not fit is not truncated: an integer gives `*` in a `char` or a `varchar`, and the other cases return the error 8115.
+- `decimal(p, s)` rounds to its scale, and returns the error 8115 when the value has too many digits. Without a precision, it is `decimal(18, 0)`. A .NET `decimal` has 28 significant digits: a value with more digits returns an error.
+- The conversion of a number to an integer type removes its decimals: `CAST(2.7 AS int)` is 2. An empty text is 0 for an integer type and for `float`, and an error for `decimal`.
+- `datetime2(n)`, `time(n)` and `datetimeoffset(n)` round to `n` digits, and `smalldatetime` to the minute. `datetime` keeps the precision of `DateTime`, whereas SQL Server rounds it to 1/300 of a second.
+- A text without separators, such as `'20240229'`, is a date.
+- `TRY_CAST` and `TRY_CONVERT` return `NULL` instead of an error.
+
+These conversions differ from SQL Server:
+
+- The style of `CONVERT` is ignored. A number, a date or a `bit` is converted to the text that .NET gives with the invariant culture.
+- An operator between a number and a text does not convert the text: `1 + '1'` is the text `11`, whereas SQL Server returns 2.
+
+## Dates
+
+- `DATEDIFF` counts the boundaries between the two dates, as SQL Server does: `DATEDIFF(year, '2023-12-31', '2024-01-01')` is 1, and `DATEDIFF(hour, '10:59', '11:01')` is 1. The weeks start on Sunday. A result that does not fit an `int` returns the error 535.
+- `DATEADD` and `EOMONTH` return the error 517 when the result is not a date.
 
 ## LIKE
 
@@ -103,6 +136,8 @@ These statements need the handlers of the query root they change. See [Modify da
 As in SQL Server, a statement that exceeds the first two limits returns the error 191, and one that joins too many tables the error 106.
 
 When the query roots are LINQ to objects queries, a value that the translation of a function uses several times, for instance to test whether it is `NULL`, is evaluated once. Other query providers receive an expression that contains the value several times.
+
+The other query providers, such as Entity Framework Core, receive the operators and the methods of .NET (`+`, `Length`, `Trim`, `Math.Sqrt`), which they know how to translate. The errors of the arithmetic operations and of the mathematical functions, the trailing spaces of `LEN`, and the characters that `TRIM` removes are then the ones of the provider.
 
 ## XML methods
 

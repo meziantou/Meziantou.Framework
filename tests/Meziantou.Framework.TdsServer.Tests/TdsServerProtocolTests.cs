@@ -12,6 +12,7 @@ using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Xml;
+using System.Xml.Linq;
 using Meziantou.Framework.Tds.Handler;
 using Meziantou.Framework.Tds.Hosting;
 using Meziantou.Framework.Tds.Protocol;
@@ -65,6 +66,32 @@ public sealed class TdsServerProtocolTests
         };
 
         _ = Assert.Throws<XmlException>(parameter.AsXml);
+    }
+
+    [Theory]
+    [InlineData("<a/>")]
+    [InlineData("<a></a>")]
+    [InlineData("<a><b></b><c/></a>")]
+    [InlineData("<a> <b/> x &amp; y <!--c--><?d e?></a>")]
+    [InlineData("<a>1<![CDATA[2]]>3<![CDATA[4]]><b/></a>")]
+    [InlineData("<?xml version=\"1.0\" standalone=\"yes\"?><!--c--><?d e?><a/><!--f-->")]
+    [InlineData("<p:a xmlns:p=\"urn:p\" xmlns=\"urn:d\" b=\"1\" p:c=\"2\" xml:space=\"preserve\"><b xmlns=\"\"> </b></p:a>")]
+    public void TdsQueryParameter_AsXml_ReturnsTheDocumentOfXDocumentLoad(string xml)
+    {
+        var parameter = new TdsQueryParameter
+        {
+            Name = "@xml",
+            Value = xml,
+            Type = TdsColumnType.Xml,
+        };
+
+        using var reader = XmlReader.Create(new StringReader(xml), new XmlReaderSettings { IgnoreWhitespace = true });
+        var expected = XDocument.Load(reader);
+        var document = parameter.AsXml();
+        Assert.NotNull(document);
+        Assert.True(XNode.DeepEquals(expected, document));
+        Assert.Equal(expected.ToString(SaveOptions.DisableFormatting), document.ToString(SaveOptions.DisableFormatting));
+        Assert.Equal(expected.Declaration?.ToString(), document.Declaration?.ToString());
     }
 
     [Fact]

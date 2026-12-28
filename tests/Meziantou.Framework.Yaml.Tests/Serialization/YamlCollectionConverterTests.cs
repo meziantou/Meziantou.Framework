@@ -789,6 +789,55 @@ public sealed class YamlCollectionConverterTests
     }
 
     [Fact]
+    public void Binary_Example()
+    {
+        #region YamlSerializer_Binary
+        var bytes = YamlSerializer.Deserialize<byte[]>("!!binary AQID");
+
+        Assert.Equal(new byte[] { 1, 2, 3 }, bytes);
+        #endregion
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Binary_IsReadIntoAByteArray(bool useSourceGeneration)
+    {
+        foreach (var useSchema in new[] { false, true })
+        {
+            var options = new YamlSerializerOptions { UseSchema = useSchema };
+            if (useSourceGeneration)
+            {
+                options = new CustomCollectionYamlContext(options).Options;
+            }
+
+            var model = YamlSerializer.Deserialize<CustomCollectionModel>("""
+                Bytes: !!binary |
+                  AQID
+                  BAUG
+                BytesList:
+                  - !!binary "AQ=="
+                  - [1, 2]
+                  - !!binary null
+                  - !!binary ''
+                  - !!binary
+                  - null
+                """, options)!;
+            Assert.Equal(new byte[] { 1, 2, 3, 4, 5, 6 }, model.Bytes!);
+            Assert.Equal([[1], [1, 2], [0x9E, 0xE9, 0x65], [], [], null], model.BytesList!);
+
+            Assert.Empty(YamlSerializer.Deserialize<CustomCollectionModel>("Bytes: !!binary", options)!.Bytes!);
+            Assert.Null(YamlSerializer.Deserialize<CustomCollectionModel>("Bytes: null", options)!.Bytes);
+            Assert.Equal(new byte[] { 0x9E, 0xE9, 0x65 }, YamlSerializer.Deserialize<CustomCollectionModel>("Bytes: !!binary null", options)!.Bytes!);
+
+            var exception = Assert.Throws<YamlException>(() => YamlSerializer.Deserialize<CustomCollectionModel>("Bytes: !!binary A", options));
+            Assert.Contains("Base64", exception.Message);
+            Assert.Throws<YamlException>(() => YamlSerializer.Deserialize<CustomCollectionModel>("Bytes: AQID", options));
+            Assert.Throws<YamlException>(() => YamlSerializer.Deserialize<CustomCollectionModel>("List: !!binary AQID", options));
+        }
+    }
+
+    [Fact]
     public void UnsupportedTypes_ThrowNotSupportedException()
     {
         Assert.Throws<NotSupportedException>(() => YamlSerializer.Deserialize<System.Collections.ArrayList>("- 1\n"));
@@ -1276,6 +1325,12 @@ internal sealed class EnumerableWithMatchingConstructor(IReadOnlyList<int> items
 
 internal sealed class CustomCollectionModel
 {
+    [YamlIgnore(Condition = YamlIgnoreCondition.WhenWritingNull)]
+    public byte[]? Bytes { get; set; }
+
+    [YamlIgnore(Condition = YamlIgnoreCondition.WhenWritingNull)]
+    public List<byte[]?>? BytesList { get; set; }
+
     public CustomList? List { get; set; }
 
     public CustomStructList Struct { get; set; }

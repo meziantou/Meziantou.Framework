@@ -56,6 +56,16 @@ An enumerable type is still written as an [object](#objects) when its members ca
 
 A stack is written from its top and read back in the same order.
 
+A `byte[]` is written as a sequence of numbers. It is read from a sequence, or from the Base64 text of a scalar with the `!!binary` tag. The spaces and the line breaks of the text are ignored, and a text that is not valid Base64 throws a [YamlException](cref:Meziantou.Framework.Yaml.YamlException):
+
+<!-- ref:../../../tests/Meziantou.Framework.Yaml.Tests/Serialization/YamlCollectionConverterTests.cs;region=YamlSerializer_Binary;format=md-fenced-code-block;dedent=true -->
+```csharp
+var bytes = YamlSerializer.Deserialize<byte[]>("!!binary AQID");
+
+Assert.Equal(new byte[] { 1, 2, 3 }, bytes);
+```
+<!-- endref -->
+
 A dictionary key is written as a scalar, so its type must be `string`, `object`, an enum, or one of the scalar types of the table. Another key type throws a `NotSupportedException`, unless a [custom converter](07-CustomConverters.md) handles it: the converter then writes and reads the keys, and must write a scalar. A source-generated context does not support these key types. A custom converter registered for a supported key type converts the values of the dictionary, not its keys.
 
 The other collections of .NET, such as `ArrayList`, `Hashtable` or `ReadOnlyCollection<>`, and the types that cannot be serialized, such as `Type`, delegates, `Range`, `Index` and `IAsyncEnumerable<>`, throw a `NotSupportedException` instead of being written as a mapping of their properties that could not be read back. A [custom converter](07-CustomConverters.md) can handle them. The source generator reports them at build time.

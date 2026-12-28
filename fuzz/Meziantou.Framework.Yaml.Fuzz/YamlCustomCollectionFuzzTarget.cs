@@ -8,7 +8,7 @@ using Microsoft.FSharp.Core;
 namespace Meziantou.Framework.Yaml.Fuzz;
 
 /// <summary>
-/// The custom read-only collections and the types of F# read the same values with the reflection-based serializer and with
+/// The custom read-only collections, the types of F# and the binary values read the same values with the reflection-based serializer and with
 /// the source-generated one, or both report an error. What they read is written to YAML that reads back to the same values.
 /// </summary>
 internal static class YamlCustomCollectionFuzzTarget
@@ -16,7 +16,7 @@ internal static class YamlCustomCollectionFuzzTarget
     public static readonly string[] Tokens =
     [
         "Sequence", "Struct", "NullableStruct", "Dictionary", "IntDictionary", "List", "Set", "Map", "Option", "TextOption", "ValueOption", "ListOption",
-        "Choice1Of3", "Choice2Of3", "Choice3Of3", "Item", "Ok", "Error", "null", "~", "<<", "&a ", "*a", ": ", "- ", "{", "}", "[", "]", ", ", "\n", "  ", "\"", "'", "1", "a",
+        "Bytes", "!!binary ", "AQID", "AQ==", "Choice1Of3", "Choice2Of3", "Choice3Of3", "Item", "Ok", "Error", "null", "~", "<<", "&a ", "*a", ": ", "- ", "{", "}", "[", "]", ", ", "\n", "  ", "\"", "'", "1", "a",
     ];
 
     // The number of entries must not change: the first byte of the seeds and of the regressions picks one
@@ -74,6 +74,10 @@ internal static class YamlCustomCollectionFuzzTarget
             "Map: {<<: {a: 1}, b: 2}\n",
             "- Choice1Of3: 1\n- Choice2Of3: a\n- Choice3Of3: [1, 2]\n",
             "- Ok: 1\n- Error: a\n",
+            "Bytes: !!binary AQID\n",
+            "Bytes: !!binary |\n  AQID\n  BA==\n",
+            "Bytes: !!binary\nSequence: !!binary AQ==\n",
+            "Bytes: [1, 0xFF]\n",
         ];
 
         for (var i = 0; i < Options.Length; i++)
@@ -96,6 +100,8 @@ internal static class YamlCustomCollectionFuzzTarget
         public CustomDictionary<string, CustomSequence>? Dictionary { get; set; }
 
         public CustomDictionary<int, string>? IntDictionary { get; set; }
+
+        public byte[]? Bytes { get; set; }
 
         public FSharpList<string>? List { get; set; }
 

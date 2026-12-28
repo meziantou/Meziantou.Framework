@@ -286,6 +286,27 @@ public sealed class YamlReader : YamlReaderWriterBase
         _state.DerivedTypeResolvedEvent = _state.CurrentEvent;
     }
 
+    /// <summary>
+    /// Moves to the start of an empty mapping when the current node is an empty plain scalar with one of the tags, such as
+    /// <c language="yaml">- !circle</c>, which is then read as <c language="yaml">- !circle {}</c>.
+    /// </summary>
+    /// <param name="tags">The tags that select a type.</param>
+    /// <returns><see langword="true"/> when the reader is on the start of the mapping, which has the tag and the anchor of the scalar; otherwise, <see langword="false"/>.</returns>
+    /// <remarks>It is intended for generated serializers and custom polymorphic converters.</remarks>
+    public bool TryExpandEmptyTaggedNode(params ReadOnlySpan<string> tags)
+    {
+        if (!IsEmptyTaggedScalar || !tags.Contains(Tag))
+            return false;
+
+        ExpandEmptyTaggedScalar();
+        return true;
+    }
+
+    /// <summary>Gets a value indicating whether the current node is a tag without content.</summary>
+    internal bool IsEmptyTaggedScalar => TokenType is YamlTokenType.Scalar && Tag is not null && ScalarStyle is ScalarStyle.Any or ScalarStyle.Plain && string.IsNullOrEmpty(ScalarValue);
+
+    internal void ExpandEmptyTaggedScalar() => _state.ExpandEmptyScalar();
+
     /// <summary>Attempts to resolve the current alias token into an anchored object value.</summary>
     /// <param name="value">When successful, receives the resolved anchored object.</param>
     /// <returns>
@@ -1044,6 +1065,19 @@ public sealed class YamlReader : YamlReaderWriterBase
             _replays ??= new Stack<ReplayFrame>();
             _replays.Push(new ReplayFrame(events, keepsAnchors ? ReplayedAnchors.Kept : ReplayedAnchors.None));
             Read();
+        }
+
+        /// <summary>Replaces the current scalar with an empty mapping that has its tag and its anchor, and moves to its start.</summary>
+        public void ExpandEmptyScalar()
+        {
+            var start = new MappingStart(Anchor, Tag, isImplicit: false, YamlStyle.Flow, Start, End) { IsTagResolved = true };
+            var end = new MappingEnd(End, End);
+            if (Anchor is not null)
+            {
+                ReferenceReader?.ReplaceScalarByMapping(Anchor, start, end);
+            }
+
+            Replay([start, end], keepsAnchors: true);
         }
 
         private bool TryGetReplayedEvent([NotNullWhen(true)] out ParsingEvent? current, out ReplayedAnchors anchors)

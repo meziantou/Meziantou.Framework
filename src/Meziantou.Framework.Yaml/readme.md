@@ -105,6 +105,8 @@ Assert.Equal("Sample product", product!.DisplayName);
 `TextWriter`, a UTF-8 `Stream`, or an `IBufferWriter<char>`. Every overload has a generic and a `Type`-based form, and
 accepts either a `YamlSerializerOptions`, a `YamlSerializerContext`, or a `YamlTypeInfo`.
 
+The lines end with `\n`, except in a `TextWriter`, where they end with its `NewLine`.
+
 `TryDeserialize` returns `false` instead of throwing when the payload cannot be bound:
 
 <!-- ref:../../tests/Meziantou.Framework.Yaml.Tests/Serialization/YamlSerializerApiTests.cs;region=YamlSerializer_TryDeserialize;format=md-fenced-code-block;dedent=true -->
@@ -151,6 +153,8 @@ serialized as a mapping of its properties, using the object contract described b
 The types of F# are supported too: `list`, `Set` and `Map` as collections, `option` and `voption` as the value or null, and,
 with the reflection-based serializer only, the discriminated unions as the name of the case (`Red`) or a mapping from the
 name to the fields (`Circle: 1.5`).
+
+A `byte[]` is written as a sequence of numbers, and read from a sequence or from a Base64 scalar with the `!!binary` tag.
 
 A dictionary key is written as a scalar, so its type must be `string`, `object`, an enum, or one of the scalar types of
 the table. A key of any other type, which could not be read back, throws a `NotSupportedException` (the source generator

@@ -1,3 +1,4 @@
+#pragma warning disable MA0048 // File name must match type name
 using Meziantou.Framework.Yaml.Serialization;
 
 namespace Meziantou.Framework.Yaml.Tests.Serialization;
@@ -341,5 +342,168 @@ public class YamlTagOnlyDerivedTypeTests
         var deserialized = YamlSerializer.Deserialize<RuntimeMonitor>(yaml, options);
         var runtimeDns = Assert.IsType<RuntimeDns>(deserialized);
         Assert.Equal("dns.google", runtimeDns.Host);
+    }
+
+    private static YamlSerializerOptions GetEmptyTagOptions(bool useSourceGeneration, YamlSerializerOptions? options = null)
+        => useSourceGeneration ? new EmptyTagYamlContext(options ?? new()).Options : options ?? new();
+
+    [Fact]
+    public void EmptyTaggedNode_Example()
+    {
+        #region YamlTypeDiscriminatorStyle_EmptyTag
+        var animals = YamlSerializer.Deserialize<Animal[]>("- !dog\n- !dog {}\n");
+
+        Assert.IsType<Dog>(animals![0]);
+        Assert.IsType<Dog>(animals[1]);
+        #endregion
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void EmptyTaggedNode_IsReadAsAnEmptyMapping(bool useSourceGeneration, bool useSchema)
+    {
+        var options = GetEmptyTagOptions(useSourceGeneration, new YamlSerializerOptions { UseSchema = useSchema });
+
+        Assert.IsType<EmptyTagHello>(YamlSerializer.Deserialize<IEmptyTagAction>("!hello", options));
+
+        var model = YamlSerializer.Deserialize<EmptyTagModel>("""
+            Action: !hello
+            Actions:
+              - !damage
+                Value: 3
+              - !hello
+              - !damage
+            Named: {a: !hello , b: !hello }
+            Base: !derived
+            Populated: !derived
+            Last: end
+            """, options)!;
+        Assert.IsType<EmptyTagHello>(model.Action);
+        Assert.Equal([typeof(EmptyTagDamage), typeof(EmptyTagHello), typeof(EmptyTagDamage)], model.Actions!.Select(action => action!.GetType()));
+        Assert.Equal([typeof(EmptyTagHello), typeof(EmptyTagHello)], model.Named!.Values.Select(action => action!.GetType()));
+        Assert.Equal(5, Assert.IsType<EmptyTagDerived>(model.Base).Number);
+        Assert.IsType<EmptyTagDerived>(model.Populated);
+        Assert.Equal("end", model.Last);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void EmptyTaggedNode_OfAConstructorParameter_IsReadAsAnEmptyMapping(bool useSourceGeneration)
+    {
+        var result = YamlSerializer.Deserialize<EmptyTagRecord>("Action: !hello\nName: a", GetEmptyTagOptions(useSourceGeneration));
+        Assert.IsType<EmptyTagHello>(result!.Action);
+        Assert.Equal("a", result.Name);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TaggedNull_AndUnknownEmptyTag_AreNull(bool useSourceGeneration)
+    {
+        var options = GetEmptyTagOptions(useSourceGeneration);
+        Assert.Equal([null, null, null], YamlSerializer.Deserialize<List<IEmptyTagAction?>>("- !hello null\n- !hello ~\n- !unknown\n", options)!);
+        Assert.Null(YamlSerializer.Deserialize<EmptyTagModel>("Action: !hello null", options)!.Action);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void EmptyTaggedNode_WithoutARequiredMember_Throws(bool useSourceGeneration)
+        => Assert.Throws<YamlException>(() => YamlSerializer.Deserialize<IEmptyTagAction>("!required", GetEmptyTagOptions(useSourceGeneration)));
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void EmptyTaggedNode_WithAnAnchor_KeepsTheInstance(bool useSourceGeneration)
+    {
+        var options = GetEmptyTagOptions(useSourceGeneration, new YamlSerializerOptions { ReferenceHandling = YamlReferenceHandling.Preserve });
+        var actions = YamlSerializer.Deserialize<List<IEmptyTagAction?>>("- &a !hello\n- *a\n", options)!;
+        Assert.IsType<EmptyTagHello>(actions[0]);
+        Assert.Same(actions[0], actions[1]);
+
+        // The alias is not the next node, the anchor is declared again, and the anchor of a merged mapping
+        actions = YamlSerializer.Deserialize<List<IEmptyTagAction?>>("- &a !hello\n- !damage\n- *a\n- &a !damage\n- *a\n- !damage {<<: *a, Value: 2}\n", options)!;
+        Assert.Same(actions[0], actions[2]);
+        Assert.Same(actions[3], actions[4]);
+        Assert.IsType<EmptyTagDamage>(actions[3]);
+        Assert.Equal(2, Assert.IsType<EmptyTagDamage>(actions[5]).Value);
+    }
+
+    [Fact]
+    public void EmptyTaggedNode_WithTheStyleOfTheOptions_IsReadOnlyWhenTagsAreAccepted()
+    {
+        foreach (var useSourceGeneration in new[] { false, true })
+        {
+            var tag = GetEmptyTagOptions(useSourceGeneration, new YamlSerializerOptions { PolymorphismOptions = new() { DiscriminatorStyle = YamlTypeDiscriminatorStyle.Tag } });
+            var property = GetEmptyTagOptions(useSourceGeneration, new YamlSerializerOptions { PolymorphismOptions = new() { DiscriminatorStyle = YamlTypeDiscriminatorStyle.Property } });
+            Assert.IsType<EmptyTagOptionStyleDerived>(YamlSerializer.Deserialize<EmptyTagOptionStyle>("!derived", tag));
+            Assert.Null(YamlSerializer.Deserialize<EmptyTagOptionStyle>("!derived", property));
+        }
+    }
+}
+
+[YamlPolymorphic(DiscriminatorStyle = YamlTypeDiscriminatorStyle.Tag)]
+[YamlDerivedType(typeof(EmptyTagHello), Tag = "!hello")]
+[YamlDerivedType(typeof(EmptyTagDamage), Tag = "!damage")]
+[YamlDerivedType(typeof(EmptyTagRequired), Tag = "!required")]
+internal interface IEmptyTagAction;
+
+internal sealed class EmptyTagHello : IEmptyTagAction;
+
+internal sealed class EmptyTagDamage : IEmptyTagAction
+{
+    public int Value { get; set; }
+}
+
+internal sealed class EmptyTagRequired : IEmptyTagAction
+{
+    public required int Value { get; set; }
+}
+
+[YamlPolymorphic(DiscriminatorStyle = YamlTypeDiscriminatorStyle.Both)]
+[YamlDerivedType(typeof(EmptyTagDerived), "derived", Tag = "!derived")]
+internal class EmptyTagBase
+{
+    public int Number { get; set; } = 5;
+}
+
+internal sealed class EmptyTagDerived : EmptyTagBase;
+
+[YamlPolymorphic]
+[YamlDerivedType(typeof(EmptyTagOptionStyleDerived), "derived", Tag = "!derived")]
+internal class EmptyTagOptionStyle;
+
+internal sealed class EmptyTagOptionStyleDerived : EmptyTagOptionStyle;
+
+internal sealed record EmptyTagRecord(IEmptyTagAction Action, string Name);
+
+internal sealed class EmptyTagModel
+{
+    public IEmptyTagAction? Action { get; set; }
+
+    public List<IEmptyTagAction?>? Actions { get; set; }
+
+    public Dictionary<string, IEmptyTagAction?>? Named { get; set; }
+
+    public EmptyTagBase Base { get; set; } = new();
+
+    [YamlObjectCreationHandling(YamlObjectCreationHandling.Populate)]
+    public EmptyTagBase Populated { get; set; } = new();
+
+    public string? Last { get; set; }
+}
+
+[YamlSerializable(typeof(EmptyTagModel))]
+[YamlSerializable(typeof(EmptyTagRecord))]
+[YamlSerializable(typeof(EmptyTagOptionStyle))]
+internal sealed partial class EmptyTagYamlContext : YamlSerializerContext
+{
+    public EmptyTagYamlContext(YamlSerializerOptions options)
+        : base(options)
+    {
     }
 }

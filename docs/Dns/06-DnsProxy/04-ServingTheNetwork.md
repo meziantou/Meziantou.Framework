@@ -20,7 +20,7 @@ Meziantou.DnsProxy --DnsProxy:DnsPort=53 --DnsProxy:BindAddresses:0=0.0.0.0 --Dn
 - When `AllowedClientNetworks` is empty, every client that can reach a listener is allowed: always set it when the proxy listens on more than the loopback addresses, or the proxy can be used by anyone who reaches it, for instance to amplify attacks.
 - Loopback clients are always allowed, so the diagnostics page and the local DNS over HTTPS endpoint keep working.
 - A client outside the allowed networks gets `Refused`.
-- An invalid entry of `AllowedClientNetworks` is skipped with a warning. Check the log: when every entry is invalid, the list is empty, and every client is allowed.
+- An invalid entry of `AllowedClientNetworks` stops the proxy at startup, with an error that gives the entry. An IPv4 address must have its four numbers: `10/8` is invalid, write `10.0.0.0/8`. Empty entries are ignored.
 
 ## Enable DNS over TLS, HTTPS and QUIC
 

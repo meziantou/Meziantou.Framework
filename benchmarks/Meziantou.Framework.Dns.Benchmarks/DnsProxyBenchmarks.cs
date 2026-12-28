@@ -87,7 +87,7 @@ public class DnsProxyBenchmarks
             new InMemoryUpstream(),
             new DnsResponseCache(_options, timeProvider),
             _rateLimiter,
-            new ClientAccessPolicy(_options, NullLogger<ClientAccessPolicy>.Instance),
+            new ClientAccessPolicy(_options),
             new RequestHistoryStore(_options),
             _options,
             timeProvider,

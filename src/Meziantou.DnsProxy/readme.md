@@ -61,6 +61,8 @@ Serving other machines:
   listener is allowed, so it should be set whenever the proxy is not bound to loopback. Loopback clients are always
   allowed so the diagnostics page and the local DNS over HTTPS endpoint keep working.
 - Queries from a client outside the allowed networks are answered with `Refused`.
+- The proxy does not start when an entry of `AllowedClientNetworks` is invalid. An IPv4 address must have its four
+  numbers (`10.0.0.0/8`, not `10/8`).
 
 DNSSEC:
 

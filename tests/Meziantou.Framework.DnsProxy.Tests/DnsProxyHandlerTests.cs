@@ -983,7 +983,7 @@ public sealed class DnsProxyHandlerTests
                 this,
                 new DnsResponseCache(options, TimeProvider.System),
                 _rateLimiter,
-                new ClientAccessPolicy(options, NullLogger<ClientAccessPolicy>.Instance),
+                new ClientAccessPolicy(options),
                 History,
                 options,
                 TimeProvider.System,

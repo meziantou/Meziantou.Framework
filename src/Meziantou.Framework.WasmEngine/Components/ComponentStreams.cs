@@ -9,6 +9,7 @@ namespace Meziantou.Framework.WasmEngine.Components;
 public sealed class ComponentStreamReader : IDisposable
 {
     private readonly ReadableStreamEnd _end;
+    private bool _isReading;
     private bool _disposed;
 
     internal ComponentStreamReader(ReadableStreamEnd end)
@@ -22,8 +23,9 @@ public sealed class ComponentStreamReader : IDisposable
     /// <summary>Gets whether the writer dropped its end: no more values will be read.</summary>
     public bool IsCompleted { get; private set; }
 
-    /// <summary>Reads up to <paramref name="maxCount"/> values: returns when the writer writes values, or drops its end (an empty array).</summary>
+    /// <summary>Reads up to <paramref name="maxCount"/> values: returns when the writer writes values, or drops its end (an empty array). Wait for the end of a read before the next one.</summary>
     /// <exception cref="ObjectDisposedException">The reader is disposed.</exception>
+    /// <exception cref="InvalidOperationException">Another read of this reader is in progress.</exception>
     public async ValueTask<ComponentValue[]> ReadAsync(int maxCount, CancellationToken cancellationToken = default)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(maxCount);
@@ -32,20 +34,33 @@ public sealed class ComponentStreamReader : IDisposable
             return [];
 
         var buffer = new HostWritableBuffer(_end.ElementType, maxCount);
-        var result = await HostEnds.CopyAsync(_end, buffer, cancellationToken).ConfigureAwait(true);
-        if (result == CopyResult.Dropped)
-        {
-            IsCompleted = true;
-        }
-
+        await CopyAsync(buffer, cancellationToken).ConfigureAwait(true);
         return [.. buffer.Received];
+    }
+
+    private async ValueTask CopyAsync(IWritableBuffer buffer, CancellationToken cancellationToken)
+    {
+        HostEnds.Start(ref _isReading);
+        try
+        {
+            if (await HostEnds.CopyAsync(_end, buffer, cancellationToken).ConfigureAwait(true) == CopyResult.Dropped)
+            {
+                IsCompleted = true;
+            }
+        }
+        finally
+        {
+            _isReading = false;
+        }
     }
 
     /// <summary>
     /// Reads bytes of a <c>stream&lt;u8&gt;</c>: returns the number of bytes read, 0 when the writer dropped its end. The bytes are
     /// copied from the memory of the component to <paramref name="destination"/>, without a value for each byte: do not use
-    /// <paramref name="destination"/> until the read ends.
+    /// <paramref name="destination"/> until the read ends. Wait for the end of a read before the next one.
     /// </summary>
+    /// <exception cref="ObjectDisposedException">The reader is disposed.</exception>
+    /// <exception cref="InvalidOperationException">Another read of this reader is in progress.</exception>
     public async ValueTask<int> ReadAsync(Memory<byte> destination, CancellationToken cancellationToken = default)
     {
         if (destination.IsEmpty)
@@ -58,11 +73,7 @@ public sealed class ComponentStreamReader : IDisposable
                 return 0;
 
             var buffer = new HostWritableByteBuffer(ElementType, destination);
-            if (await HostEnds.CopyAsync(_end, buffer, cancellationToken).ConfigureAwait(true) == CopyResult.Dropped)
-            {
-                IsCompleted = true;
-            }
-
+            await CopyAsync(buffer, cancellationToken).ConfigureAwait(true);
             return buffer.Progress;
         }
 
@@ -95,6 +106,7 @@ public sealed class ComponentStreamWriter : IDisposable
     private readonly WritableStreamEnd _end;
     private readonly CancellationTokenSource _readerDropped = new();
     private Action? _readerChanged;
+    private bool _isWriting;
     private bool _disposed;
 
     private ComponentStreamWriter(WritableStreamEnd end)
@@ -200,7 +212,9 @@ public sealed class ComponentStreamWriter : IDisposable
         }
     }
 
-    /// <summary>Writes values: returns the number of values the reader read, which is less than the count when the reader dropped its end.</summary>
+    /// <summary>Writes values: returns the number of values the reader read, which is less than the count when the reader dropped its end. Wait for the end of a write before the next one.</summary>
+    /// <exception cref="ObjectDisposedException">The writer is disposed.</exception>
+    /// <exception cref="InvalidOperationException">Another write of this writer is in progress.</exception>
     public ValueTask<int> WriteAsync(ComponentValue[] values, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(values);
@@ -210,17 +224,25 @@ public sealed class ComponentStreamWriter : IDisposable
     private async ValueTask<int> WriteAsync(IReadableBuffer buffer, CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        while (buffer.Remain > 0 && !IsReaderDropped)
+        HostEnds.Start(ref _isWriting);
+        try
         {
-            var result = await HostEnds.CopyAsync(_end, buffer, cancellationToken).ConfigureAwait(true);
-            if (result == CopyResult.Dropped)
+            while (buffer.Remain > 0 && !IsReaderDropped)
             {
-                IsReaderDropped = true;
+                var result = await HostEnds.CopyAsync(_end, buffer, cancellationToken).ConfigureAwait(true);
+                if (result == CopyResult.Dropped)
+                {
+                    IsReaderDropped = true;
+                }
+                else if (result == CopyResult.Cancelled)
+                {
+                    break;
+                }
             }
-            else if (result == CopyResult.Cancelled)
-            {
-                break;
-            }
+        }
+        finally
+        {
+            _isWriting = false;
         }
 
         return buffer.Progress;
@@ -229,8 +251,10 @@ public sealed class ComponentStreamWriter : IDisposable
     /// <summary>
     /// Writes bytes to a <c>stream&lt;u8&gt;</c>: returns the number of bytes the reader read. The bytes are copied from
     /// <paramref name="bytes"/> to the memory of the component, without a value for each byte: do not change
-    /// <paramref name="bytes"/> until the write ends.
+    /// <paramref name="bytes"/> until the write ends. Wait for the end of a write before the next one.
     /// </summary>
+    /// <exception cref="ObjectDisposedException">The writer is disposed.</exception>
+    /// <exception cref="InvalidOperationException">Another write of this writer is in progress.</exception>
     public ValueTask<int> WriteAsync(ReadOnlyMemory<byte> bytes, CancellationToken cancellationToken = default)
     {
         if (_end.ElementType?.Kind == ComponentValueTypeKind.U8)
@@ -266,6 +290,7 @@ public sealed class ComponentStreamWriter : IDisposable
 public sealed class ComponentFutureReader : IDisposable
 {
     private readonly ReadableFutureEnd _end;
+    private bool _isReading;
     private bool _disposed;
 
     internal ComponentFutureReader(ReadableFutureEnd end)
@@ -277,15 +302,25 @@ public sealed class ComponentFutureReader : IDisposable
     public ComponentValueType? ElementType => _end.ElementType;
 
     /// <summary>Reads the value: returns it when the writer writes it, or null when the writer drops its end without writing.</summary>
+    /// <exception cref="ObjectDisposedException">The reader is disposed.</exception>
+    /// <exception cref="InvalidOperationException">Another read of this reader is in progress.</exception>
     public async ValueTask<ComponentValue?> ReadAsync(CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        var buffer = new HostWritableBuffer(_end.ElementType, 1);
-        var result = await HostEnds.CopyAsync(_end, buffer, cancellationToken).ConfigureAwait(true);
-        if (result != CopyResult.Completed)
-            return null;
+        HostEnds.Start(ref _isReading);
+        try
+        {
+            var buffer = new HostWritableBuffer(_end.ElementType, 1);
+            var result = await HostEnds.CopyAsync(_end, buffer, cancellationToken).ConfigureAwait(true);
+            if (result != CopyResult.Completed)
+                return null;
 
-        return buffer.Received.Count > 0 ? buffer.Received[0] : ComponentValue.FromRecord();
+            return buffer.Received.Count > 0 ? buffer.Received[0] : ComponentValue.FromRecord();
+        }
+        finally
+        {
+            _isReading = false;
+        }
     }
 
     /// <summary>Drops the readable end.</summary>
@@ -340,6 +375,17 @@ public sealed class ComponentFutureWriter
 /// <summary>The copies of the ends of the host.</summary>
 internal static class HostEnds
 {
+    /// <summary>Starts an operation of the host on an end: an end has one buffer and one event, so it does one copy at a time.</summary>
+    /// <param name="isInUse">Whether an operation is in progress, which the caller resets when the operation ends.</param>
+    /// <exception cref="InvalidOperationException">An operation is in progress.</exception>
+    public static void Start(ref bool isInUse)
+    {
+        if (isInUse)
+            throw new InvalidOperationException("Another operation is in progress on this end of the stream or of the future");
+
+        isInUse = true;
+    }
+
     public static async Task<CopyResult> CopyAsync(StreamOrFutureEnd end, IComponentBuffer buffer, CancellationToken cancellationToken)
     {
         if (end.State == StreamOrFutureEnd.EndState.Done)

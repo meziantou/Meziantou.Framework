@@ -73,6 +73,7 @@ public static class HumanReadableSerializerFormatterFuzzTargets
         "dummy", """<root value="42" foo="bar"><subitem>Sample</subitem></root>""", "<a> </a>", "<a></a>", "<a/>", "<p>Hello <b>a</b> <i>b</i></p>", "<p><b>a</b> Hello</p>", "<p>a<b> <i/> </b></p>",
         "<a> <![CDATA[ ]]> </a>", "<a><b/><![CDATA[ ]]></a>", "<a> <!--c--></a>", "<a><!--c--><b/><?p q?></a>", "<a xml:space='preserve'> <b xml:space='default'> <c/> </b></a>", "<a xml:space=' preserve '> <b/> </a>", "<a xmlns:p='u'><xmlns:b/></a>", "<a b='1&#10;2&#9;3'>4&#13;5</a>",
         "<?xml version=\"1.0\"?>\n<!--a-->\n<a>\n  <b>\n    <c>1</c>\n  </b>\n</a>\n", "<a xmlns='u' xmlns:p='u'><p:b p:z='1' a='2' xmlns:p='u'/></a>", "<!DOCTYPE a [<!ENTITY e 'x'>]><a>&e;</a>", "<a>\u2028</a>",
+        "<!--a-->\n<!--b-->\n<?p q?>\n<a>\n<b/>\n<!--c-->\n<b> <c/> </b>\n<?p q?>\n<b/></a>\n<!--d-->\n",
     ];
 
     private static readonly string[] FormExamples = ["a=b&c=d&ab", "a%22=b%22&c%26=d+fs", "z=b&a=d", "z=a%26b%3Dc%2Bd+e&a=%25", "", "&", "=", "a==b&&=c", "  a=b& c", "%FF=%2&+x=%20"];

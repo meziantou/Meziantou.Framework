@@ -5,7 +5,8 @@ namespace Meziantou.Framework.Email.Fuzz;
 
 /// <summary>
 /// The mbox reader reads any input or throws an <see cref="EmailException"/>; the messages it reads, written in an mboxrd file
-/// and read back, have the same bytes (with LF line breaks). The .emlx reader reads any input or throws a
+/// and read back, have the same bytes (with LF line breaks). Any messages written in an mbox file of any variant read back as the
+/// same number of messages, with the same lines. The .emlx reader reads any input or throws a
 /// <see cref="EmailException"/>, and a message it writes reads back. The Mork reader reads any database that starts with its
 /// header, and a database written and read back has the same tables and rows.
 /// </summary>
@@ -78,6 +79,81 @@ public static partial class EmailFuzzTargets
         for (var i = 0; i < messages.Count; i++)
         {
             FuzzAssert.True(copies[i].Content.Span.SequenceEqual(NormalizeMboxLines(messages[i].Content.Span)), "A message written in an mbox file reads back differently");
+        }
+    }
+
+    /// <summary>
+    /// The first byte is the format, and the others the messages, separated by a byte 0xFF. Each one reads back with the same lines,
+    /// apart from the <c>Content-Length</c> header, the escapes of the lines that start with <c>From </c>, and the last blank lines.
+    /// </summary>
+    [FuzzTarget("mbox-write")]
+    [FuzzSeedSource(nameof(GetMboxWriteSeeds))]
+    [FuzzDictionary(nameof(MailboxTokens))]
+    internal static void MboxWrite(ReadOnlySpan<byte> data)
+    {
+        var format = FuzzReader.Pick(Enum.GetValues<MboxFormat>(), FuzzReader.ReadByte(ref data));
+        var contents = new List<byte[]>();
+        while (!data.IsEmpty && contents.Count < 16)
+        {
+            contents.Add(FuzzReader.ReadUntil(ref data, 0xFF).ToArray());
+        }
+
+        using var stream = new MemoryStream();
+        using (var writer = new MboxWriter(stream, format, leaveOpen: true))
+        {
+            foreach (var content in contents)
+            {
+                writer.Write(content, "user@example.com", DateTimeOffset.UnixEpoch);
+            }
+        }
+
+        stream.Position = 0;
+        var messages = MboxReader.ReadMessages(stream, new MboxReadOptions { Format = format }).ToList();
+        FuzzAssert.Equal(contents.Count, messages.Count, $"The {format} file written has a different number of messages");
+        for (var i = 0; i < contents.Count; i++)
+        {
+            FuzzAssert.Equal(GetMboxLines(contents[i]), GetMboxLines(messages[i].Content.Span), $"A message written in an {format} file reads back differently");
+        }
+
+        static string GetMboxLines(ReadOnlySpan<byte> content)
+        {
+            var lines = Encoding.Latin1.GetString(content).Split('\n').Select(line => line.TrimEnd('\r')).Select(line => line.TrimStart('>').StartsWith("From ", StringComparison.Ordinal) ? line.TrimStart('>') : line).ToList();
+
+            // The writer replaces the header, with its continuation lines
+            var headers = lines.FindIndex(line => line.Length == 0);
+            for (var i = (headers < 0 ? lines.Count : headers) - 1; i >= 0; i--)
+            {
+                if (lines[i].Split(':') is [var name, _, ..] && name.Trim().Equals("Content-Length", StringComparison.OrdinalIgnoreCase))
+                {
+                    lines.RemoveAt(i);
+                    while (i < lines.Count && lines[i] is [' ' or '\t', ..])
+                    {
+                        lines.RemoveAt(i);
+                    }
+                }
+            }
+
+            return string.Join('\n', lines).TrimEnd('\n');
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetMboxWriteSeeds()
+    {
+        string[] contents =
+        [
+            "Subject: a\r\n\r\nbody\r\nFrom b\r\n>From c\r\n",
+            "Subject: a\r\n\r\r\nX: y\r\n\r\nbody\r\nFrom b\r\n",
+            "Subject: a\nFrom b\nX: y\n\nbody\n",
+            "From b\nSubject: a\n\nbody",
+            "Subject: a\nContent-Length: 1\n b\n\nbody\nFrom b\n",
+            "Subject: a\n\u00A0Content-Length: 1\n\nbody\nFrom b\n",
+        ];
+        for (var i = 0; i < contents.Length; i++)
+        {
+            foreach (var format in Enum.GetValues<MboxFormat>())
+            {
+                yield return ($"{format}-{i}", [(byte)format, .. Encoding.Latin1.GetBytes(contents[i]), 0xFF, .. "Subject: b\n\nbody\n"u8]);
+            }
         }
     }
 

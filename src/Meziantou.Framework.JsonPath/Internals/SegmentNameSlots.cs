@@ -11,18 +11,11 @@ internal sealed class SegmentNameSlots
 
     private readonly Dictionary<string, int>? _slots;
 
-    private SegmentNameSlots(string[] names, int[] selectorSlots)
+    private SegmentNameSlots(string[] names, int[] selectorSlots, Dictionary<string, int>? slots)
     {
         Names = names;
         SelectorSlots = selectorSlots;
-        if (names.Length > MaxLinearSearchNames)
-        {
-            _slots = new Dictionary<string, int>(names.Length, StringComparer.Ordinal);
-            for (var i = 0; i < names.Length; i++)
-            {
-                _slots.Add(names[i], i);
-            }
-        }
+        _slots = slots;
     }
 
     /// <summary>Gets the distinct names, in the order of their first selector.</summary>
@@ -40,6 +33,7 @@ internal sealed class SegmentNameSlots
         // the right size rather than in a list
         string[]? names = null;
         var nameCount = 0;
+        Dictionary<string, int>? slots = null;
         var selectorSlots = new int[selectors.Length];
         for (var i = 0; i < selectors.Length; i++)
         {
@@ -50,11 +44,32 @@ internal sealed class SegmentNameSlots
             }
 
             names ??= new string[selectors.Length - i];
-            var slot = Array.IndexOf(names, nameSelector.Name, 0, nameCount);
+            int slot;
+            if (slots is null)
+            {
+                slot = Array.IndexOf(names, nameSelector.Name, 0, nameCount);
+            }
+            else if (!slots.TryGetValue(nameSelector.Name, out slot))
+            {
+                slot = -1;
+            }
+
             if (slot < 0)
             {
                 slot = nameCount;
                 names[nameCount++] = nameSelector.Name;
+                if (slots is not null)
+                {
+                    slots.Add(nameSelector.Name, slot);
+                }
+                else if (nameCount > MaxLinearSearchNames)
+                {
+                    slots = new Dictionary<string, int>(names.Length, StringComparer.Ordinal);
+                    for (var j = 0; j < nameCount; j++)
+                    {
+                        slots.Add(names[j], j);
+                    }
+                }
             }
 
             selectorSlots[i] = slot;
@@ -68,7 +83,7 @@ internal sealed class SegmentNameSlots
             Array.Resize(ref names, nameCount);
         }
 
-        return new SegmentNameSlots(names, selectorSlots);
+        return new SegmentNameSlots(names, selectorSlots, slots);
     }
 
     /// <summary>Gets the slot of a name.</summary>

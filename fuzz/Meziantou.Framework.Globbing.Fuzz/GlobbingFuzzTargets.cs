@@ -1001,6 +1001,8 @@ public static class GlobbingFuzzTargets
             ("recursive-wildcards", GlobDialect.Standard, "**/a/", "b", "a/", "b"),
             ("excluded-recursive-wildcards", GlobDialect.Standard, "", "!**/a/**/a/**/a/**/a/**/a/**/b/**", "a/", "a"),
             ("wildcards", GlobDialect.Standard, "*a", "b", "a", ""),
+            ("wildcards-character-sets", GlobDialect.Standard, "*[a]b", "[c]", "ab", "c"),
+            ("character-sets", GlobDialect.Standard, "[a]b", "*", "ab", "c"),
             ("alternations", GlobDialect.Standard, "{a,b}", "", "a", ""),
             ("alternation-wildcards", GlobDialect.Standard, "*{a,aa}", "c", "a", "b"),
             ("nested-braces", GlobDialect.Standard, "{a,", "", "a", ""),

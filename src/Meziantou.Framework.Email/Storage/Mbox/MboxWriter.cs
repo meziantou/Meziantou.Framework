@@ -103,11 +103,15 @@ public sealed class MboxWriter : IDisposable
         var index = 0;
         var useContentLength = Format is MboxFormat.Mboxcl or MboxFormat.Mboxcl2;
         var hasBody = false;
+        var separator = ReadOnlyMemory<byte>.Empty;
+        var hasHeader = false;
         for (; index < lines.Count; index++)
         {
             var line = lines[index];
-            if (line.IsEmpty)
+            if (MboxReader.IsBlank(line.Span))
             {
+                // The line can have carriage returns: it ends the headers for the reader too
+                separator = line;
                 index++;
                 hasBody = true;
                 break;
@@ -124,14 +128,17 @@ public sealed class MboxWriter : IDisposable
                 continue;
             }
 
-            // A line that is not a header (a malformed message) can start with "From " too
-            WriteLine(output, line.Span, escape: true);
+            // A line that is not a header (a malformed message) can start with "From " too. The length of the message only covers
+            // its body, so such a line would start another message in mboxcl2 too, unless it is the first one of the message.
+            WriteLine(output, line.Span, escape: NeedsEscape(line.Span) || (hasHeader && Format is MboxFormat.Mboxcl2 && line.Span.StartsWith("From "u8)));
+            hasHeader = true;
         }
 
         using var body = new MemoryStream();
         for (; index < lines.Count; index++)
         {
-            WriteLine(body, lines[index].Span, escape: true);
+            var line = lines[index].Span;
+            WriteLine(body, line, NeedsEscape(line));
         }
 
         if (useContentLength)
@@ -142,7 +149,7 @@ public sealed class MboxWriter : IDisposable
         // The blank line between the headers and the body, which a message without a body may not have
         if (hasBody || useContentLength)
         {
-            output.WriteByte((byte)'\n');
+            WriteLine(output, separator.Span, escape: false);
         }
 
         body.Position = 0;
@@ -154,9 +161,9 @@ public sealed class MboxWriter : IDisposable
         output.CopyTo(_stream);
     }
 
-    private void WriteLine(MemoryStream output, ReadOnlySpan<byte> line, bool escape)
+    private static void WriteLine(MemoryStream output, ReadOnlySpan<byte> line, bool escape)
     {
-        if (escape && NeedsEscape(line))
+        if (escape)
         {
             output.WriteByte((byte)'>');
         }
@@ -175,7 +182,7 @@ public sealed class MboxWriter : IDisposable
     private static bool IsContentLength(ReadOnlyMemory<byte> line)
     {
         var colon = line.Span.IndexOf((byte)':');
-        return colon > 0 && Encoding.ASCII.GetString(line.Span[..colon]).Trim().Equals("Content-Length", StringComparison.OrdinalIgnoreCase);
+        return colon > 0 && MboxReader.IsContentLengthName(Encoding.Latin1.GetString(line.Span[..colon]));
     }
 
     /// <summary>Splits the content in lines, without their line breaks (LF or CRLF). A last line without a line break is a line.</summary>

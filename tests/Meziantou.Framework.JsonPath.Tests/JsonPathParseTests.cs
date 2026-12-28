@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text.Json.Nodes;
 using Meziantou.Framework.Json;
 
 namespace Meziantou.Framework.JsonPathTests;
@@ -395,4 +397,18 @@ public sealed class JsonPathParseTests
         Assert.Equal(1, JsonPath.Parse("$[\"\\u00E9\"]").EvaluateValue(doc)!.GetValue<int>());
     }
 
+
+    // Each name was compared with all the names before it: 400,000 names took more than a minute of CPU time
+    [Fact]
+    public void Parse_DescendantSegmentWithManyNames()
+    {
+        const int Count = 400_000;
+        var query = "$..[" + string.Join(',', Enumerable.Range(0, Count).Select(i => string.Create(CultureInfo.InvariantCulture, $"'{i:D6}'"))) + ",'000000','000004','399999']";
+        var stopwatch = ThreadCpuStopwatch.StartNew();
+        var path = JsonPath.Parse(query);
+        var elapsed = stopwatch.Elapsed;
+        Assert.True(elapsed < TimeSpan.FromSeconds(10), $"Parsing {Count} names took {elapsed} of CPU time");
+        var matches = path.Evaluate(JsonNode.Parse("""{"399999":1,"a":{"000004":2,"000005":3,"400000":4},"000000":5}"""));
+        Assert.Equal([5, 1, 5, 1, 2, 3, 2], matches.Select(match => match.Value!.GetValue<int>()));
+    }
 }

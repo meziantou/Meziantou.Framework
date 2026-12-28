@@ -13,6 +13,10 @@
     <NoPackageAnalysis>true</NoPackageAnalysis>
     <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
 
+    <!-- MSBuild loads the task with its own dependencies: it must be compiled with the versions that Microsoft.Build.Utilities.Core
+         depends on, not with the later ones of Directory.Packages.props -->
+    <CentralPackageTransitivePinningEnabled>false</CentralPackageTransitivePinningEnabled>
+
     <!-- The package only has the assembly of the task: the other polyfills would make it depend on System.Memory and System.Collections.Immutable -->
     <MeziantouPolyfill_IncludedPolyfills>T:System.Diagnostics.CodeAnalysis.|M:System.OperatingSystem.IsWindows|M:System.OperatingSystem.IsMacOS</MeziantouPolyfill_IncludedPolyfills>
   </PropertyGroup>
@@ -34,8 +38,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.Build.Framework" Version="17.14.28" ExcludeAssets="runtime" />
-    <PackageReference Include="Microsoft.Build.Utilities.Core" Version="17.14.28" ExcludeAssets="runtime" />
-    <PackageReference Include="Microsoft.Build.TaskAuthoring.Analyzer" Version="18.13.0" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.Build.Utilities.Core" ExcludeAssets="runtime" />
+    <PackageReference Include="Microsoft.Build.TaskAuthoring.Analyzer" PrivateAssets="all" />
   </ItemGroup>
 </Project>

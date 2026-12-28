@@ -46,6 +46,15 @@ inputs:
       that starts or is rerun after the merge then finds no changed file and skips everything.
     required: false
     default: ""
+  restore-on-package-changes:
+    description: |
+      Whether to restore the input project first when Directory.Packages.props changed since the base commit.
+      With transitive pinning, a version of this file also applies to the transitive dependencies of the projects,
+      which DeltaBuild reads from the files written by the restore (project.assets.json). Without them, it considers
+      that a change of Directory.Packages.props affects every project. A job whose include input already lists the
+      projects to build does not need it.
+    required: false
+    default: "false"
   run-generate:
     description: Whether to run DeltaBuild generation
     required: false
@@ -113,6 +122,7 @@ runs:
         BASE_COMMIT: ${{ inputs.base-commit }}
         TEST_PROJECTS_ONLY: ${{ inputs.test-projects-only }}
         WHERE_CONDITION: ${{ inputs.where }}
+        RESTORE_ON_PACKAGE_CHANGES: ${{ inputs.restore-on-package-changes }}
         SHARD: ${{ inputs.shard }}
         TOTAL_SHARDS: ${{ inputs.total-shards }}
         SHARD_SEPARATE: ${{ inputs.shard-separate }}
@@ -204,6 +214,21 @@ runs:
           $trigger = $_.Trim()
           if ($trigger) {
             $arguments += @("--full-rebuild-trigger", $trigger)
+          }
+        }
+
+        # The restore runs after the properties are set, so that it restores the projects that DeltaBuild evaluates.
+        # A base commit without the file (or the empty tree) affects every project, whatever their packages are.
+        if ($env:RESTORE_ON_PACKAGE_CHANGES -eq "true" -and $env:BASE_COMMIT -and $env:BASE_COMMIT -notmatch '^0+$') {
+          git cat-file -e "$($env:BASE_COMMIT):Directory.Packages.props" 2>$null
+          $existsInBase = $LASTEXITCODE -eq 0
+          if ($existsInBase -and (git diff --name-only $env:BASE_COMMIT HEAD -- Directory.Packages.props)) {
+            Write-Host "Directory.Packages.props changed: restoring $($env:INPUT_PROJECT) to find the transitive packages of the projects"
+            # The build reports the audit and the errors of the restore: a project that cannot be restored is affected
+            dotnet restore $env:INPUT_PROJECT -p:SkipNuGetAudit=true
+            if ($LASTEXITCODE -ne 0) {
+              Write-Host "::warning::The restore failed: DeltaBuild considers that the change of Directory.Packages.props affects the projects that are not restored"
+            }
           }
         }
 

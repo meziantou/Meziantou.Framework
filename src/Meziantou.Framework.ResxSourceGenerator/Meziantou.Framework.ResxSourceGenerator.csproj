@@ -12,6 +12,7 @@
     <NoPackageAnalysis>true</NoPackageAnalysis>
     <Description>Generate code to access resx files using strongly-typed properties and methods</Description>
     <PackageTags>resx, resources, source-generator, localization, roslyn</PackageTags>
+    <RoslynPackageVersion>5.0</RoslynPackageVersion>
   </PropertyGroup>
 
   <ItemGroup>
@@ -30,6 +31,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />
   </ItemGroup>
 </Project>

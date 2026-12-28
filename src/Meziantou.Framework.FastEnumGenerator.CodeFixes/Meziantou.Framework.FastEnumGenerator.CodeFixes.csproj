@@ -8,6 +8,7 @@
     <NoPackageAnalysis>true</NoPackageAnalysis>
     <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
     <IncludeRoslynHelpers>true</IncludeRoslynHelpers>
+    <RoslynPackageVersion>5.0</RoslynPackageVersion>
   </PropertyGroup>
 
   <ItemGroup>
@@ -15,7 +16,6 @@
     <Compile Include="../Meziantou.Framework.FastEnumGenerator/FastEnumFeatures.cs" Link="FastEnumFeatures.cs" />
     <Compile Include="../Meziantou.Framework.FastEnumGenerator/FastEnumInvocationMatch.cs" Link="FastEnumInvocationMatch.cs" />
     <Compile Include="../Meziantou.Framework.FastEnumGenerator/FastEnumMethodKind.cs" Link="FastEnumMethodKind.cs" />
-    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" PrivateAssets="all" />
-    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="5.0.0" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" PrivateAssets="all" />
   </ItemGroup>
 </Project>

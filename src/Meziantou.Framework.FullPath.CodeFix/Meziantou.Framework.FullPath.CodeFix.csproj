@@ -8,12 +8,12 @@
     <NoPackageAnalysis>true</NoPackageAnalysis>
     <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
     <IncludeRoslynHelpers>true</IncludeRoslynHelpers>
+    <RoslynPackageVersion>5.0</RoslynPackageVersion>
   </PropertyGroup>
 
   <ItemGroup>
     <Compile Include="../Meziantou.Framework.FullPath.Analyzer/FullPathAnalyzerCommon.cs" Link="FullPathAnalyzerCommon.cs" />
     <Compile Include="../Meziantou.Framework.FullPath.Analyzer/FullPathContext.cs" Link="FullPathContext.cs" />
-    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" PrivateAssets="all" />
-    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="5.0.0" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" PrivateAssets="all" />
   </ItemGroup>
 </Project>

@@ -8,6 +8,7 @@
     <NoPackageAnalysis>true</NoPackageAnalysis>
     <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
     <IncludeRoslynHelpers>true</IncludeRoslynHelpers>
+    <RoslynPackageVersion>5.0</RoslynPackageVersion>
   </PropertyGroup>
 
   <ItemGroup>
@@ -19,7 +20,6 @@
     <Compile Include="../Meziantou.Framework.TaggedValues.Analyzer/ValueTagCommentKind.cs" Link="ValueTagCommentKind.cs" />
     <Compile Include="../Meziantou.Framework.TaggedValues.Analyzer/ValueTagDiagnostics.cs" Link="ValueTagDiagnostics.cs" />
     <Compile Include="../Meziantou.Framework.TaggedValues.Analyzer/ValueTagTargetKind.cs" Link="ValueTagTargetKind.cs" />
-    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" PrivateAssets="all" />
-    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="5.0.0" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" PrivateAssets="all" />
   </ItemGroup>
 </Project>

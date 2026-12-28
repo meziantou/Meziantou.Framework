@@ -6,11 +6,12 @@
     <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
     <DefineConstants>$(DefineConstants);MEZIANTOU_FRAMEWORK_YAML_SOURCE_GENERATOR</DefineConstants>
     <IncludeRoslynHelpers>true</IncludeRoslynHelpers>
+    <RoslynPackageVersion>5.0</RoslynPackageVersion>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.CodeAnalysis.Analyzers" Version="5.12.0" PrivateAssets="all" />
-    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.CodeAnalysis.Analyzers" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />
     <EmbeddedResource Include="../Meziantou.Framework.Yaml/Serialization/YamlThrowHelper.cs" LogicalName="Meziantou.Framework.Yaml.Serialization.YamlThrowHelper.cs" />
     <EmbeddedResource Include="../Meziantou.Framework.Yaml/Serialization/Converters/YamlMergeKey.cs" LogicalName="Meziantou.Framework.Yaml.Serialization.Converters.YamlMergeKey.cs" />
     <EmbeddedResource Include="../Meziantou.Framework.Yaml/Serialization/Converters/YamlMergedMappingKeys.cs" LogicalName="Meziantou.Framework.Yaml.Serialization.Converters.YamlMergedMappingKeys.cs" />

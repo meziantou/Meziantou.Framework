@@ -81,9 +81,7 @@ public sealed class FuzzWorkflowTests
         using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(FuzzCampaigns.RepositoryRoot, "dotnet-tools.json")));
         var toolVersion = manifest.RootElement.GetProperty("tools").GetProperty("meziantou.fuzztesting.tool").GetProperty("version").GetString();
 
-        string[] projectFiles = [Path.Combine("fuzz", "Directory.Build.targets"), Path.Combine("fuzz", "Meziantou.Framework.Fuzzing", "Meziantou.Framework.Fuzzing.csproj")];
-        var references = projectFiles
-            .SelectMany(path => XDocument.Load(Path.Combine(FuzzCampaigns.RepositoryRoot, path)).Descendants("PackageReference"))
+        var references = XDocument.Load(Path.Combine(FuzzCampaigns.RepositoryRoot, "Directory.Packages.props")).Descendants("PackageVersion")
             .Where(reference => ((string?)reference.Attribute("Include"))?.StartsWith("Meziantou.FuzzTesting.", StringComparison.Ordinal) is true)
             .Select(reference => ((string?)reference.Attribute("Include"), (string?)reference.Attribute("Version")))
             .ToList();

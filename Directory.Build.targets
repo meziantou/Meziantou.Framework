@@ -7,6 +7,13 @@
     <NuGetAudit>false</NuGetAudit>
   </PropertyGroup>
 
+  <!-- The compiler loads the analyzers and the source generators (RoslynPackageVersion, see Directory.Packages.props), with its
+       own version of System.Memory, Microsoft.Bcl.AsyncInterfaces... They must be compiled with the versions that their
+       version of Roslyn depends on, not with the later ones of Directory.Packages.props, that the compiler cannot load -->
+  <PropertyGroup Condition="'$(RoslynPackageVersion)' != ''">
+    <CentralPackageTransitivePinningEnabled>false</CentralPackageTransitivePinningEnabled>
+  </PropertyGroup>
+
   <!-- Trimming is not supported on the older targets, so a multi-targeting project can set IsTrimmable unconditionally -->
   <PropertyGroup Condition="'$(TargetFramework)' != '' AND '$(IsTrimmable)' == 'true' AND !$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net8.0'))">
     <IsTrimmable>false</IsTrimmable>

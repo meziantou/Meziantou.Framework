@@ -1,6 +1,6 @@
 #!/usr/bin/env dotnet
 #:sdk Meziantou.NET.Sdk
-#:package Meziantou.Prebuilt@3.11.0
+#:package Meziantou.Prebuilt
 // Writes the fonts the renderer of Meziantou.Framework.Pdf bundles to replace the standard fonts that a document does not
 // embed: the Liberation fonts (SIL Open Font License 1.1), whose metrics are those of Arial, Times New Roman and Courier
 // New, subset to the characters of the Latin encodings of PDF, and DejaVu Sans (Bitstream Vera license), subset to the

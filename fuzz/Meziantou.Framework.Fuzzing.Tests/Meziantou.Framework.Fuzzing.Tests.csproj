@@ -17,7 +17,7 @@
     <None Include="../../eng/component-labels.json" Link="component-labels.json" />
     <None Include="../../src/*/*.csproj" Visible="false" />
     <None Include="../../dotnet-tools.json" Link="dotnet-tools.json" />
-    <None Include="../Directory.Build.targets" Link="Directory.Build.targets" />
+    <None Include="../../Directory.Packages.props" Link="Directory.Packages.props" />
   </ItemGroup>
 
   <ItemGroup>

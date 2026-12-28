@@ -10,9 +10,11 @@
 
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
-    <PackageReference Include="Google.Protobuf" Version="3.37.0" />
-    <PackageReference Include="Grpc.AspNetCore" Version="2.85.0" />
-    <PackageReference Include="Grpc.Tools" Version="2.86.0" PrivateAssets="All" />
+    <!-- The generated code uses it. The reference also gives its version to Meziantou.Framework.OpenTelemetryCollector.InMemory,
+         which does not pin its transitive dependencies -->
+    <PackageReference Include="Google.Protobuf" />
+    <PackageReference Include="Grpc.AspNetCore" />
+    <PackageReference Include="Grpc.Tools" PrivateAssets="All" />
   </ItemGroup>
 
   <ItemGroup>

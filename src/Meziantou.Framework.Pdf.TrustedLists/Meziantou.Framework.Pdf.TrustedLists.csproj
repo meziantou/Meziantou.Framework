@@ -20,7 +20,7 @@
 
   <ItemGroup>
     <!-- The XAdES signatures of the trusted lists -->
-    <PackageReference Include="System.Security.Cryptography.Xml" Version="11.0.1" />
+    <PackageReference Include="System.Security.Cryptography.Xml" />
   </ItemGroup>
 
   <ItemGroup>

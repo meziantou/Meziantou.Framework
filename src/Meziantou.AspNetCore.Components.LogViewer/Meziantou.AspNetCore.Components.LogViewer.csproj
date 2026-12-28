@@ -10,20 +10,18 @@
 
     <!-- StaticWebAssets are duplicated when multitargeting -->
     <NoWarn>$(NoWarn);NU5118</NoWarn>
+
+    <!-- On net10.0, the pinned versions of Microsoft.Extensions.* (11.x) would replace the ones of ASP.NET Core 10, for the
+         users of the package too -->
+    <CentralPackageTransitivePinningEnabled>false</CentralPackageTransitivePinningEnabled>
   </PropertyGroup>
 
   <ItemGroup>
     <SupportedPlatform Include="browser" />
   </ItemGroup>
 
-  <ItemGroup Condition="$(TargetFramework) == 'net11.0'">
-    <PackageReference Include="Microsoft.AspNetCore.Components" Version="11.0.1" />
-    <PackageReference Include="Microsoft.AspNetCore.Components.Web" Version="11.0.1" />
-  </ItemGroup>
-
-  <ItemGroup Condition="$(TargetFramework) == 'net10.0'">
-    <PackageReference Include="Microsoft.AspNetCore.Components" Version="10.0.16" />
-    <PackageReference Include="Microsoft.AspNetCore.Components.Web" Version="10.0.16" />
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Components.Web" />
   </ItemGroup>
 
 

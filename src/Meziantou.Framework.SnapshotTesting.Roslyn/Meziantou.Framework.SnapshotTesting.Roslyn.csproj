@@ -5,6 +5,7 @@
     <Description>Enables verification of Roslyn objects (source generator results, syntax trees, and diagnostics) using file-based snapshots</Description>
     <PackageTags>snapshot-testing, roslyn, source-generator, testing</PackageTags>
     <Version>1.0.30</Version>
+    <RoslynPackageVersion>5.0</RoslynPackageVersion>
   </PropertyGroup>
 
   <ItemGroup>
@@ -17,7 +18,7 @@
 
   <ItemGroup>
     <!-- Lowest supported Roslyn version. NuGet lifts it to the version used by the test project referencing this package. -->
-    <PackageReference Include="Microsoft.CodeAnalysis.Common" Version="5.0.0" />
+    <PackageReference Include="Microsoft.CodeAnalysis.Common" />
   </ItemGroup>
 
 </Project>

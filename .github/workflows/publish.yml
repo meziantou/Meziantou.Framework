@@ -46,6 +46,7 @@ jobs:
           input-project: eng/packages.proj
           output-project: eng/packages.delta.proj
           base-commit: ${{ case(github.event_name == 'push', github.event.before, github.event.pull_request.base.sha) }}
+          restore-on-package-changes: "true"
           # A manual run packs every package, so it can recover from a partial publish
           run-generate: ${{ case(github.event_name == 'pull_request' || github.event_name == 'push', 'true', 'false') }}
           full-rebuild-triggers: |

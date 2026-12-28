@@ -52,53 +52,30 @@
   ],
   "packageRules": [
     {
+      // The MSBuild tasks support older versions of MSBuild
       "matchPackageNames": [ "/^Microsoft\\.Build\\..*/" ],
-      "matchFileNames": [
-        "src/Meziantou.Framework.EmbeddedConstantsGenerator/Meziantou.Framework.EmbeddedConstantsGenerator.csproj",
-        "src/Meziantou.Framework.PublicApiGenerator.MSBuild/Meziantou.Framework.PublicApiGenerator.MSBuild.csproj"
-      ],
+      "matchFileNames": [ "Directory.Packages.props" ],
       "enabled": false
     },
     {
+      // The versions of the ItemGroups conditioned on RoslynPackageVersion: the oldest compiler that the analyzers and the
+      // source generators support, and the versions that the tests of Meziantou.Framework.Roslyn validate. Matching the
+      // version keeps the updates of the ItemGroup that the other projects use.
       "matchPackageNames": [
         "Microsoft.CodeAnalysis",
         "Microsoft.CodeAnalysis.Common",
         "Microsoft.CodeAnalysis.CSharp",
         "Microsoft.CodeAnalysis.CSharp.Workspaces"
       ],
-      "matchFileNames": [
-        "src/Meziantou.AspNetCore.ServiceDefaults.AutoRegister/Meziantou.AspNetCore.ServiceDefaults.AutoRegister.csproj",
-        "src/Meziantou.Framework.Assertions.Analyzer/Meziantou.Framework.Assertions.Analyzer.csproj",
-        "src/Meziantou.Framework.Assertions.CodeFix/Meziantou.Framework.Assertions.CodeFix.csproj",
-        "src/Meziantou.Framework.Csv.SourceGenerator/Meziantou.Framework.Csv.SourceGenerator.csproj",
-        "src/Meziantou.Framework.FastEnumGenerator/Meziantou.Framework.FastEnumGenerator.csproj",
-        "src/Meziantou.Framework.FastEnumGenerator.CodeFixes/Meziantou.Framework.FastEnumGenerator.CodeFixes.csproj",
-        "src/Meziantou.Framework.FullPath.Analyzer/Meziantou.Framework.FullPath.Analyzer.csproj",
-        "src/Meziantou.Framework.FullPath.CodeFix/Meziantou.Framework.FullPath.CodeFix.csproj",
-        "src/Meziantou.Framework.Iconify.SourceGenerator/Meziantou.Framework.Iconify.SourceGenerator.csproj",
-        "src/Meziantou.Framework.JavaScriptEngine.SourceGenerator/Meziantou.Framework.JavaScriptEngine.SourceGenerator.csproj",
-        "src/Meziantou.Framework.ResxSourceGenerator/Meziantou.Framework.ResxSourceGenerator.csproj",
-        "src/Meziantou.Framework.Roslyn/Meziantou.Framework.Roslyn.csproj",
-        "src/Meziantou.Framework.SnapshotTesting.Roslyn/Meziantou.Framework.SnapshotTesting.Roslyn.csproj",
-        "src/Meziantou.Framework.StronglyTypedId/Meziantou.Framework.StronglyTypedId.csproj",
-        "src/Meziantou.Framework.TaggedValues.Analyzer/Meziantou.Framework.TaggedValues.Analyzer.csproj",
-        "src/Meziantou.Framework.TaggedValues.CodeFix/Meziantou.Framework.TaggedValues.CodeFix.csproj",
-        "src/Meziantou.Framework.Toml.SourceGenerator/Meziantou.Framework.Toml.SourceGenerator.csproj",
-        "src/Meziantou.Framework.WasmEngine.SourceGenerator/Meziantou.Framework.WasmEngine.SourceGenerator.csproj",
-        "src/Meziantou.Framework.Yaml.SourceGenerator/Meziantou.Framework.Yaml.SourceGenerator.csproj",
-        "tests/Meziantou.Framework.Roslyn.Tests/Meziantou.Framework.Roslyn.Tests.Roslyn4_8.csproj",
-        "tests/Meziantou.Framework.Roslyn.Tests/Meziantou.Framework.Roslyn.Tests.Roslyn5_0.csproj",
-        "tests/Meziantou.Framework.Roslyn.Tests/Meziantou.Framework.Roslyn.Tests.Roslyn5_3.csproj",
-        "tests/Meziantou.Framework.Roslyn.Tests/Meziantou.Framework.Roslyn.Tests.Roslyn5_6.csproj"
-      ],
+      "matchFileNames": [ "Directory.Packages.props" ],
+      "matchCurrentValue": "/^(4\\.8|5\\.0|5\\.3|5\\.6)\\.0$/",
       "groupName": "roslyn-analyzers",
       "enabled": false
     },
     {
       // A major version of these packages only supports the matching TargetFramework (11.0.0 supports net11.0 only:
-      // NU1202 on net10.0), so the references of the ItemGroups conditioned on net10.0 stay on 10.x. Matching the
-      // version written in the project instead of the files keeps the updates of the net11.0 references of the same projects, and
-      // covers the new projects without listing them.
+      // NU1202 on net10.0), so the versions of the ItemGroup of Directory.Packages.props for net10.0 stay on 10.x. Matching
+      // the version keeps the updates of the ItemGroup for net11.0.
       "matchPackageNames": [
         "Microsoft.AspNetCore.Components",
         "Microsoft.AspNetCore.Components.Web",
@@ -114,9 +91,6 @@
     },
     {
       "matchPackageNames": [ "Microsoft.OpenApi" ],
-      "matchFileNames": [
-        "src/Meziantou.AspNetCore.ServiceDefaults/Meziantou.AspNetCore.ServiceDefaults.csproj"
-      ],
       "matchUpdateTypes": [ "major" ],
       "enabled": false
     },

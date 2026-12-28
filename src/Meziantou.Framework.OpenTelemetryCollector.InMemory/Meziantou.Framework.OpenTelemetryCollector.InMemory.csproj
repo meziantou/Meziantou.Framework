@@ -6,6 +6,10 @@
     <Description>In-memory OpenTelemetry collector receiver for Meziantou.Framework.OpenTelemetryCollector</Description>
     <PackageTags>opentelemetry, otlp, collector, in-memory, testing</PackageTags>
     <IsTrimmable>false</IsTrimmable>
+
+    <!-- On net10.0, the pinned versions of Microsoft.Extensions.* (11.x) would replace the ones of ASP.NET Core 10, for the
+         users of the package too -->
+    <CentralPackageTransitivePinningEnabled>false</CentralPackageTransitivePinningEnabled>
   </PropertyGroup>
 
   <ItemGroup>

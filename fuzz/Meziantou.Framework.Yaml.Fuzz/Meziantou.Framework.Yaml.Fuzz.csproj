@@ -13,7 +13,7 @@
 
   <ItemGroup>
     <!-- The types of F#, which the serializer recognizes by name -->
-    <PackageReference Include="FSharp.Core" Version="11.0.102" />
+    <PackageReference Include="FSharp.Core" />
   </ItemGroup>
 
   <ItemGroup>

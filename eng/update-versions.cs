@@ -44,6 +44,7 @@ var skippedCommits = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
 
 var rootPath = GetRepositoryRoot();
 var srcPath = rootPath / "src";
+const string CentralPackageVersionsFileName = "Directory.Packages.props";
 
 // Get the commits made in the time window, from the newest to the oldest
 var commits = RunAndCapture("git", ["log", "--pretty=format:%H", $"--since={since}"])
@@ -70,7 +71,7 @@ var projectReferences = new Dictionary<string, List<string>>(StringComparer.Ordi
 // The files that a project compiles or embeds from outside its directory (e.g. <Compile Include="../Other/File.cs" />): a
 // change to such a file changes the projects that include it, in addition to the project of its directory
 var linkedFileProjects = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
-foreach (var (file, isPackable, references, linkedFiles) in projectEvaluations)
+foreach (var (file, isPackable, references, linkedFiles, _) in projectEvaluations)
 {
     projectReferences[file] = references;
     foreach (var linkedFile in linkedFiles)
@@ -162,12 +163,12 @@ var changesPerCommit = commits
     .WithDegreeOfParallelism(Environment.ProcessorCount)
     .Select(commit => (Commit: commit, Changes: RunAndCapture("git", ["diff", "--name-only", commit, $"{commit}~1"])
         .Split('\n', StringSplitOptions.RemoveEmptyEntries)
-        .Where(c => c.StartsWith("src/", StringComparison.Ordinal) || linkedFileProjects.ContainsKey(rootPath / c))
+        .Where(c => c.StartsWith("src/", StringComparison.Ordinal) || c is CentralPackageVersionsFileName || linkedFileProjects.ContainsKey(rootPath / c))
         .ToArray()))
     .ToDictionary(item => item.Commit, item => item.Changes, StringComparer.Ordinal);
 
 var projectFileContents = changesPerCommit
-    .SelectMany(kv => kv.Value.Where(c => c.EndsWith(".csproj", StringComparison.Ordinal)).Select(change => (Commit: kv.Key, Change: change)))
+    .SelectMany(kv => kv.Value.Where(c => c.EndsWith(".csproj", StringComparison.Ordinal) || c is CentralPackageVersionsFileName).Select(change => (Commit: kv.Key, Change: change)))
     .AsParallel()
     .WithDegreeOfParallelism(Environment.ProcessorCount)
     .Select(item =>
@@ -186,6 +187,15 @@ var projectFileContents = changesPerCommit
         return (Key: item, Contents: (PreviousContent: previousContent, CurrentContent: currentContent));
     })
     .ToDictionary(item => item.Key, item => item.Contents);
+
+// The versions of the packages are in Directory.Packages.props: a change to this file changes the packages of src/ that depend
+// on an updated package, directly or through a pinned transitive dependency, which is a dependency of the package too
+var updatedPackagesPerCommit = projectFileContents
+    .Where(item => item.Key.Change is CentralPackageVersionsFileName)
+    .ToDictionary(item => item.Key.Commit, item => GetUpdatedPackages(item.Value.PreviousContent, item.Value.CurrentContent), StringComparer.Ordinal);
+var projectsPerPackage = updatedPackagesPerCommit.Values.Any(packages => packages.Count > 0)
+    ? GetProjectsPerPackage()
+    : [];
 
 // Process commits
 var i2 = 0;
@@ -234,7 +244,10 @@ foreach (var commit in commits)
 
     foreach (var change in changes)
     {
-        foreach (var versionedProject in GetChangedProjects(change).SelectMany(csproj => GetVersionedProjects(csproj)).Distinct(StringComparer.OrdinalIgnoreCase))
+        var changedProjects = change is CentralPackageVersionsFileName
+            ? updatedPackagesPerCommit[commit].SelectMany(package => projectsPerPackage.GetValueOrDefault(package) ?? [])
+            : GetChangedProjects(change);
+        foreach (var versionedProject in changedProjects.SelectMany(csproj => GetVersionedProjects(csproj)).Distinct(StringComparer.OrdinalIgnoreCase))
         {
             if (!changesPerCsproj.TryGetValue(versionedProject, out var info))
             {
@@ -444,6 +457,81 @@ IEnumerable<string> GetChangedProjects(string relativePath)
     }
 }
 
+// Returns the packages, with their new version, whose PackageVersion items were added or modified. An older version of the
+// repository without the file had the versions in the project files, so no package is updated by the commit that adds it.
+static HashSet<(string Id, string Version)> GetUpdatedPackages(string previousContent, string currentContent)
+{
+    if (string.IsNullOrWhiteSpace(previousContent) || string.IsNullOrWhiteSpace(currentContent))
+        return [];
+
+    var result = GetPackageVersions(currentContent);
+    result.ExceptWith(GetPackageVersions(previousContent));
+    return result.Select(item => (item.Id, item.Version)).ToHashSet();
+
+    // The same package can have a version for each target framework, or for each version of Roslyn
+    static HashSet<(string Id, string Version, string? Condition)> GetPackageVersions(string content)
+    {
+        return XDocument.Parse(content.TrimStart('\uFEFF')).Descendants("PackageVersion")
+            .Select(item => (((string?)item.Attribute("Include") ?? "").ToUpperInvariant(), (string?)item.Attribute("Version") ?? "", (string?)item.Parent?.Attribute("Condition")))
+            .ToHashSet();
+    }
+}
+
+// Returns the projects of src/ that use each version of a package, from the files written by the restore: they list the
+// packages of all the target frameworks, and the transitive dependencies that Directory.Packages.props pins
+Dictionary<(string Id, string Version), List<string>> GetProjectsPerPackage()
+{
+    RunProcess("dotnet", ["restore", rootPath / "eng" / "packages.proj", "-p:SkipNuGetAudit=true"]);
+
+    // A new version of a package that every project references, such as the polyfills, does not bump all the versions
+    var commonPackages = XDocument.Load(rootPath / "Directory.Build.props").Descendants("PackageReference")
+        .Select(item => (string?)item.Attribute("Include"))
+        .OfType<string>()
+        .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    var result = new Dictionary<(string Id, string Version), List<string>>();
+    foreach (var (file, _, _, _, assetsFile) in projectEvaluations)
+    {
+        using var stream = File.OpenRead(assetsFile);
+        using var document = JsonDocument.Parse(stream);
+        var root = document.RootElement;
+
+        var packageIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var framework in root.GetProperty("project").GetProperty("frameworks").EnumerateObject())
+        {
+            if (framework.Value.TryGetProperty("dependencies", out var dependencies))
+            {
+                packageIds.UnionWith(dependencies.EnumerateObject().Select(dependency => dependency.Name));
+            }
+        }
+
+        if (root.TryGetProperty("centralTransitiveDependencyGroups", out var groups))
+        {
+            packageIds.UnionWith(groups.EnumerateObject().SelectMany(group => group.Value.EnumerateObject()).Select(dependency => dependency.Name));
+        }
+
+        packageIds.ExceptWith(commonPackages);
+        foreach (var library in root.GetProperty("libraries").EnumerateObject())
+        {
+            var separator = library.Name.IndexOf('/', StringComparison.Ordinal);
+            var id = library.Name[..separator];
+            if (!packageIds.Contains(id))
+                continue;
+
+            var key = (id.ToUpperInvariant(), library.Name[(separator + 1)..]);
+            if (!result.TryGetValue(key, out var projects))
+            {
+                projects = [];
+                result[key] = projects;
+            }
+
+            projects.Add(file);
+        }
+    }
+
+    return result;
+}
+
 string? GetCsproj(string relativePath)
 {
     var current = rootPath / relativePath;
@@ -532,7 +620,7 @@ static string RunAndCapture(string fileName, string[] arguments)
 // script) and includes the references added by imported files.
 ProjectEvaluation EvaluateProject(string csprojPath)
 {
-    var output = RunAndCapture("dotnet", ["msbuild", csprojPath, "-nologo", "-v:q", "-getProperty:IsPackable", "-getItem:ProjectReference", "-getItem:Compile", "-getItem:EmbeddedResource"]);
+    var output = RunAndCapture("dotnet", ["msbuild", csprojPath, "-nologo", "-v:q", "-getProperty:IsPackable", "-getProperty:ProjectAssetsFile", "-getItem:ProjectReference", "-getItem:Compile", "-getItem:EmbeddedResource"]);
     var jsonStart = output.IndexOf('{', StringComparison.Ordinal);
     if (jsonStart < 0)
         throw new InvalidOperationException($"Failed to evaluate '{csprojPath}'. Output: '{output}'");
@@ -543,6 +631,10 @@ ProjectEvaluation EvaluateProject(string csprojPath)
     var isPackableValue = root.GetProperty("Properties").GetProperty("IsPackable").GetString();
     if (!bool.TryParse(isPackableValue, out var isPackable))
         throw new InvalidOperationException($"Failed to evaluate IsPackable for '{csprojPath}'. Value: '{isPackableValue}'");
+
+    var assetsFile = root.GetProperty("Properties").GetProperty("ProjectAssetsFile").GetString();
+    if (string.IsNullOrEmpty(assetsFile))
+        throw new InvalidOperationException($"Failed to evaluate ProjectAssetsFile for '{csprojPath}'");
 
     var references = new List<string>();
     if (root.TryGetProperty("Items", out var items) && items.TryGetProperty("ProjectReference", out var projectReferenceItems))
@@ -581,7 +673,7 @@ ProjectEvaluation EvaluateProject(string csprojPath)
         }
     }
 
-    return new ProjectEvaluation(csprojPath, isPackable, references, linkedFiles.Distinct(StringComparer.OrdinalIgnoreCase).ToList());
+    return new ProjectEvaluation(csprojPath, isPackable, references, linkedFiles.Distinct(StringComparer.OrdinalIgnoreCase).ToList(), FullPath.Combine(projectDirectory, assetsFile));
 }
 
 static void RunProcess(string fileName, string[] arguments)
@@ -619,4 +711,4 @@ internal sealed class ProjectUpdateInfo
     public string? DependencySource { get; init; }
 }
 
-internal sealed record ProjectEvaluation(string File, bool IsPackable, List<string> References, List<string> LinkedFiles);
+internal sealed record ProjectEvaluation(string File, bool IsPackable, List<string> References, List<string> LinkedFiles, string AssetsFile);

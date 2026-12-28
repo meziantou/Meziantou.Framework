@@ -124,6 +124,7 @@ jobs:
               # diagnostics for them.
               properties: SkipUnsupportedPlatforms=false
               base-commit: ${{ needs.compute_test_matrix.outputs.base-commit }}
+              restore-on-package-changes: "true"
               run-generate: "true"
               full-rebuild-triggers: |
                 .github/workflows/ci.yml
@@ -255,6 +256,7 @@ jobs:
           # them again on the platforms that cannot run them.
           properties: SkipUnsupportedPlatforms=false
           base-commit: ${{ steps.base-commit.outputs.base-commit }}
+          restore-on-package-changes: "true"
           run-generate: "true"
           full-rebuild-triggers: |
             .github/workflows/ci.yml

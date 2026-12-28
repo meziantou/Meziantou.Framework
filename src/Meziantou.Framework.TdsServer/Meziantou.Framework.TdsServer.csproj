@@ -12,7 +12,7 @@
 
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
-    <PackageReference Include="Microsoft.SqlServer.Management.SqlParser" Version="181.0.0" />
+    <PackageReference Include="Microsoft.SqlServer.Management.SqlParser" />
   </ItemGroup>
 
   <ItemGroup>

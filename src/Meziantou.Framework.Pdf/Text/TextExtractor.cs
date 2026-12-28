@@ -162,7 +162,7 @@ internal sealed partial class TextExtractor : IDisposable
     {
         ref readonly var glyph = ref _glyphs.AsSpan()[index];
         ref readonly var run = ref _runs.AsSpan()[glyph.Run];
-        return new PdfTextGlyph(text, new PdfPoint(glyph.X, glyph.Y), new PdfPoint(glyph.EndX, glyph.EndY), _bounds!.AsSpan()[index], run.Size, run.Font?.FontName, GetDegrees(run), run.Font?.IsVertical ?? false) { OperationIndex = run.Operation };
+        return new PdfTextGlyph(text, new PdfPoint(glyph.X, glyph.Y), new PdfPoint(glyph.EndX, glyph.EndY), _bounds!.AsSpan()[index], run.Size, run.Font?.FontName, GetDegrees(run), run.Font?.IsVertical ?? false) { OperationIndex = run.Operation, IsWidthKnown = run.Font is not { IsVertical: false } font || font.IsWidthKnown(0) };
     }
 
     private static double GetDegrees(in GlyphRun run) => run.Angle * 180 / Math.PI;

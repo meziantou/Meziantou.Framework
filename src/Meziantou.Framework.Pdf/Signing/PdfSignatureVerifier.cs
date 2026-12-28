@@ -677,8 +677,9 @@ public static class PdfSignatureVerifier
             signer.CheckSignature(verifySignatureOnly: true);
             return true;
         }
-        catch (CryptographicException)
+        catch (Exception ex) when (ex is CryptographicException or ArgumentException)
         {
+            // .NET reports some malformed public keys as an invalid argument on macOS
             return false;
         }
     }
@@ -757,7 +758,7 @@ public static class PdfSignatureVerifier
 
         try
         {
-            using (var rsa = certificate.GetRSAPublicKey())
+            using (var rsa = X509Signature.OpenRSAPublicKey(certificate))
             {
                 if (rsa is not null && rsa.KeySize < 2048)
                 {
@@ -765,7 +766,7 @@ public static class PdfSignatureVerifier
                 }
             }
 
-            using (var ecdsa = certificate.GetECDsaPublicKey())
+            using (var ecdsa = X509Signature.OpenECDsaPublicKey(certificate))
             {
                 if (ecdsa is not null && ecdsa.KeySize < 256)
                 {

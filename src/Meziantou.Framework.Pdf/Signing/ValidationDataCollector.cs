@@ -226,8 +226,9 @@ internal sealed class ValidationDataCollector : IDisposable
                 certificate.Dispose();
                 return true;
             }
-            catch (CryptographicException)
+            catch (Exception ex) when (ex is CryptographicException or ArgumentException)
             {
+                // .NET reports some malformed public keys as an invalid argument on macOS
                 return false;
             }
         }

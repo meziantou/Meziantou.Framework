@@ -3207,6 +3207,34 @@ public sealed class PdfSignerTests
     }
 
     [Fact]
+    public void ASignatureWhoseCertificateHasAMalformedKeyIsNotValid()
+    {
+        // The modulus of the key is not an INTEGER
+        using var pki = new TestCertificateAuthority();
+        byte[] key = [0x30, 0x82, 0x01, 0x0A, 0x02, 0x82, 0x01, 0x01];
+        byte[] malformedKey = [0x30, 0x82, 0x01, 0x0A, 0x03, 0x82, 0x01, 0x01];
+        using var issuer = X509CertificateLoader.LoadCertificate(Replace(pki.Intermediate.RawData, key, malformedKey));
+        Assert.True(X509Signature.IsSignedBy(pki.Signer, pki.Intermediate));
+        Assert.False(X509Signature.IsSignedBy(pki.Signer, issuer));
+        Assert.Throws<CryptographicException>(() => X509Signature.OpenRSAPublicKey(issuer));
+
+        var signed = PdfSigner.Sign(CreateDocument(), new PdfSignatureOptions(pki.Signer));
+        var hexadecimalKey = Encoding.ASCII.GetBytes(Convert.ToHexString(pki.Signer.RawData));
+        var file = Replace(signed, hexadecimalKey, Replace(hexadecimalKey, Encoding.ASCII.GetBytes(Convert.ToHexString(key)), Encoding.ASCII.GetBytes(Convert.ToHexString(malformedKey))));
+        var signature = Assert.Single(PdfSignatureVerifier.Verify(file));
+        Assert.Null(signature.Error);
+        Assert.True(signature.IsDocumentIntact);
+        Assert.False(signature.IsSignatureValid);
+
+        static byte[] Replace(byte[] data, byte[] value, byte[] replacement)
+        {
+            var index = data.AsSpan().IndexOf(value);
+            Assert.True(index >= 0);
+            return [.. data.AsSpan(0, index), .. replacement, .. data.AsSpan(index + value.Length)];
+        }
+    }
+
+    [Fact]
     public void TheTimeOfTheOnlineChecksIsShared()
     {
         var clock = new ManualTimeProvider();

@@ -2010,6 +2010,11 @@ public class GlobTests
     [InlineData("*?*?*?*?*?*?*?*?*?*?*b", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
     [InlineData("**/a/**/a/**/a/**/a/**/a/**/a/**/a/b", "a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/c")]
     [InlineData("**/*a/**/*a/**/*a/**/*a/**/*a/**/*a/**/*a/b", "a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/c")]
+    // The path is not rejected by its last characters
+    [InlineData("*a*a*a*a*a*a*a*a*a*a*a[bd]", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+    [InlineData("**/a/**/a/**/a/**/a/**/a/**/a/**/a/[bd]", "a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/c")]
+    [InlineData("**/*a/**/*a/**/*a/**/*a/**/*a/**/*a/**/*a/[bd]", "a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/c")]
+    [InlineData("*{a,*a}*{a,*a}*{a,*a}*{a,*a}*{a,*a}*{a,*a}*{a,*a}*{a,*a}[bd]", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
     [InlineData("{a,aa}{a,aa}{a,aa}{a,aa}{a,aa}{a,aa}{a,aa}{a,aa}{a,aa}{a,aa}{a,aa}{a,aa}{a,aa}{a,aa}{a,aa}{a,aa}{a,aa}{a,aa}{a,aa}{a,aa}b", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
     [InlineData("*{a,*a}*{a,*a}*{a,*a}*{a,*a}*{a,*a}*{a,*a}*{a,*a}*{a,*a}b", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
     public void MatchingTimeIsPolynomialInTheNumberOfWildcards(string pattern, string path)
@@ -3412,6 +3417,112 @@ public class GlobTests
         Assert.Single(Glob.Parse("../shared/*.cs", GlobDialect.MSBuild).EnumerateFiles(appDirectory));
         Assert.Empty(Glob.Parse("../SHARED/*.cs", GlobDialect.MSBuild).EnumerateFiles(appDirectory));
         Assert.Single(Glob.Parse("../SHARED/*.cs", GlobDialect.MSBuild, GlobOptions.IgnoreCase).EnumerateFiles(appDirectory));
+    }
+
+    [Theory]
+    // The first and the last characters of the path, and its length
+    [InlineData("src/project?/file?.cs", GlobOptions.None, "src/project1/file2.cs", true)]
+    [InlineData("src/project?/file?.cs", GlobOptions.None, "src/project1/file23.cs", false)]
+    [InlineData("src/project?/file?.cs", GlobOptions.None, "srx/project1/file2.cs", false)]
+    [InlineData("src/project?/file?.cs", GlobOptions.None, "src/project1/file2.cx", false)]
+    [InlineData("src/project?/file?.cs", GlobOptions.None, "src/projecta1/file.cs", false)]
+    [InlineData("?bcd*efg?", GlobOptions.None, "abcdefgh", true)]
+    [InlineData("?bcd*efg?", GlobOptions.None, "abcdeefgh", true)]
+    [InlineData("?bcd*efg?", GlobOptions.None, "abxdefgh", false)]
+    [InlineData("?bcd*efg?", GlobOptions.None, "abcdexgh", false)]
+    [InlineData("?bcd*efg?", GlobOptions.None, "abcefgh", false)]
+    [InlineData("a[bc]d*[!x]yz", GlobOptions.None, "abdayz", true)]
+    [InlineData("a[bc]d*[!x]yz", GlobOptions.None, "acdxyz", false)]
+    [InlineData("**/*a[0-9].cs", GlobOptions.None, "x/ya1.cs", true)]
+    [InlineData("**/*a[0-9].cs", GlobOptions.None, "x/yb1.cs", false)]
+    // Shorter than the characters that are compared at once
+    [InlineData("*", GlobOptions.None, "a", true)]
+    [InlineData("a", GlobOptions.None, "a", true)]
+    [InlineData("a", GlobOptions.None, "b", false)]
+    [InlineData("a", GlobOptions.None, "abcd", false)]
+    [InlineData("ab*", GlobOptions.None, "ab", true)]
+    [InlineData("*.c", GlobOptions.None, "a.c", true)]
+    [InlineData("*.c", GlobOptions.None, "a.d", false)]
+    [InlineData("a/b", GlobOptions.None, "a/b", true)]
+    [InlineData("a/b", GlobOptions.None, "a/c", false)]
+    [InlineData("a/*/b", GlobOptions.None, "a/c/b", true)]
+    [InlineData("a/**/b", GlobOptions.None, "a/b", true)]
+    // The case
+    [InlineData("SRC-1/**/*.Cs", GlobOptions.IgnoreCase, "src-1/a.CS", true)]
+    [InlineData("SRC-1/**/*.Cs", GlobOptions.None, "src-1/a.CS", false)]
+    [InlineData("a@bc", GlobOptions.IgnoreCase, "A`BC", false)]
+    [InlineData("a[bc", GlobOptions.IgnoreCase, "a{bc", false)]
+    [InlineData("été*ÉTÉ", GlobOptions.IgnoreCase, "ÉTÉ-été", true)]
+    [InlineData("été*ÉTÉ", GlobOptions.None, "ÉTÉ-été", false)]
+    [InlineData("kkkk", GlobOptions.IgnoreCase, "KKKK", true)]
+    [InlineData("kkkk", GlobOptions.IgnoreCase, "\u212A\u212A\u212A\u212A", false)]
+    [InlineData("\u03C3\u03C3\u03C3\u03C3", GlobOptions.IgnoreCase, "\u03A3\u03A3\u03A3\u03A3", true)]
+    // The surrogate pairs
+    [InlineData("\U0001F600*\U0001F601", GlobOptions.None, "\U0001F600\U0001F601", true)]
+    [InlineData("\U0001F600*\U0001F601", GlobOptions.None, "\U0001F600\U0001F600", false)]
+    [InlineData("??ab", GlobOptions.None, "\U0001F600ab", true)]
+    [InlineData("?ab", GlobOptions.None, "\U0001F600ab", false)]
+    public void IsMatch_StartAndEndOfThePath(string pattern, GlobOptions options, string path, bool expected)
+    {
+        if (pattern.Contains('[', StringComparison.Ordinal) && !pattern.Contains(']', StringComparison.Ordinal))
+        {
+            pattern = Glob.Escape(pattern, GlobDialect.Standard);
+        }
+
+        var glob = Glob.Parse(pattern, GlobDialect.Standard, options);
+        Assert.Equal(expected, glob.IsMatch(path));
+        Assert.Equal(expected, glob.IsMatch(path.AsSpan(), [], PathItemType.File));
+
+        // The separator that ends the path of an item is not a part of its name
+        Assert.Equal(expected, glob.IsMatch((path + "/").AsSpan(), [], PathItemType.File));
+        Assert.Equal(expected, Glob.Parse(pattern + "/", GlobDialect.Standard, options).IsMatch(path + "/"));
+
+        var separator = path.LastIndexOf('/', StringComparison.Ordinal);
+        var directory = path.AsSpan(0, Math.Max(0, separator));
+        var name = path.AsSpan(separator + 1);
+        Assert.Equal(expected, glob.IsMatch(directory, name));
+        if (separator > 0)
+        {
+            Assert.Equal(expected, glob.IsMatch(path.AsSpan(0, separator + 1), name));
+        }
+
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Equal(expected, glob.IsMatch(path.Replace('/', '\\')));
+        }
+
+        // The same pattern in the dialects that share this syntax
+        if (!pattern.Contains('\\', StringComparison.Ordinal) && !pattern.Contains("**", StringComparison.Ordinal))
+        {
+            Assert.Equal(expected, Glob.Parse(pattern, GlobDialect.PosixPath, options).IsMatch(path));
+            Assert.Equal(expected, Glob.Parse("/" + pattern, GlobDialect.Git, options).IsMatch(path));
+            Assert.Equal(expected, Glob.Parse("/" + pattern, GlobDialect.GitLabCodeOwners, options).IsMatch(path));
+        }
+    }
+
+    [Theory]
+    [InlineData("abcd/", GlobDialect.Git, "abcd/efghij", true)]
+    [InlineData("/abcd/", GlobDialect.Git, "abcd/efghij", true)]
+    [InlineData("/abcd/", GlobDialect.Git, "abce/efghij", false)]
+    [InlineData("/abcd", GlobDialect.GitHubCodeOwners, "abcd/efghij", true)]
+    [InlineData("/abcd", GlobDialect.GitHubCodeOwners, "abce/efghij", false)]
+    [InlineData("/abcd/", GlobDialect.GitLabCodeOwners, "abcd/efghij", true)]
+    [InlineData("abcd/**", GlobDialect.Standard, "abcd/efghij", true)]
+    [InlineData("**/abcd/**", GlobDialect.Standard, "efgh/abcd/efghij", true)]
+    [InlineData("/abcd/efgh", GlobDialect.Standard, "/abcd/efgh", true)]
+    [InlineData("/abcd/efgh", GlobDialect.Standard, "xabcd/efgh", false)]
+    [InlineData("abcd\\*.txt", GlobDialect.MSBuild, "abcd/e.txt", true)]
+    public void IsMatch_PathLongerThanTheRequiredCharacters(string pattern, GlobDialect dialect, string path, bool expected)
+    {
+        Assert.Equal(expected, Glob.Parse(pattern, dialect).IsMatch(path));
+    }
+
+    [Fact]
+    public void IsMatch_RejectedPathWithASeparatorInTheFileName()
+    {
+        // The arguments are validated, even when the start of the path is enough to reject it
+        var glob = Glob.Parse("abcd/*.txt", GlobDialect.Standard);
+        Assert.Throws<ArgumentException>(() => glob.IsMatch("efgh", "a/b.cs"));
     }
 
     private static void CreateDirectoryLink(string path, string target)

@@ -106,6 +106,22 @@ public sealed class FlowchartTests
         DiagramAssert.Svg(flowchart);
     }
 
+    [Theory]
+    [InlineData(DiagramDirection.LeftToRight)]
+    [InlineData(DiagramDirection.RightToLeft)]
+    [InlineData(DiagramDirection.TopToBottom)]
+    [InlineData(DiagramDirection.BottomToTop)]
+    public void SwimlaneEdgesBetweenNodesOfDifferentSizesTurnOutsideOfTheNodes(DiagramDirection direction)
+    {
+        // The middle between the centers of the nodes is inside of the large one
+        var flowchart = new FlowchartDiagram { Direction = direction, Swimlanes = true };
+        flowchart.AddNode("other");
+        flowchart.AddNode("small", "x");
+        flowchart.AddNode("large", string.Join('\n', Enumerable.Repeat("A line of a large node", 12)));
+        flowchart.AddEdge("small", "large").EndArrowHead = FlowchartArrowHead.Circle;
+        Assert.Null(new SceneInspector(flowchart.CreateScene()).FindHiddenArrowhead());
+    }
+
     [Fact]
     public void Shapes()
     {

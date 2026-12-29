@@ -28,6 +28,9 @@ internal sealed class ObjectGraph
     /// <summary>Gets the streams reached, in the order they are reached, with their reference when they are indirect.</summary>
     public List<(PdfStream Stream, PdfReference? Reference)> Streams { get; } = [];
 
+    /// <summary>Gets the dictionaries reached, those of the streams included, in the order they are reached.</summary>
+    public List<PdfDictionary> Dictionaries { get; } = [];
+
     public static ObjectGraph Build(PdfDocument document)
     {
         var graph = new ObjectGraph();
@@ -74,6 +77,7 @@ internal sealed class ObjectGraph
             switch (value)
             {
                 case PdfDictionary dictionary:
+                    graph.Dictionaries.Add(dictionary);
                     foreach (var (_, child) in dictionary)
                     {
                         pending.Push((child, dictionary, null, 0));
@@ -83,6 +87,7 @@ internal sealed class ObjectGraph
 
                 case PdfStream stream:
                     graph.Streams.Add((stream, reference));
+                    graph.Dictionaries.Add(stream.Dictionary);
                     foreach (var (_, child) in stream.Dictionary)
                     {
                         pending.Push((child, stream, null, 0));

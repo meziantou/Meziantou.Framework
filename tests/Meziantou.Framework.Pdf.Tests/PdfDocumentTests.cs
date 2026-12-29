@@ -7152,6 +7152,186 @@ public sealed class PdfDocumentTests
     }
 
     [Fact]
+    public void NormalizerGivesTheSameBytesForTheSameDocument()
+    {
+        var firstFile = CreateNormalizerInput("00112233", "20260101000000Z", "2026-01-01T00:00:00Z", "IIJUVL", "1.0").ToArray();
+        var secondFile = CreateNormalizerInput("445566778899", "20260202111213+10'30", "2026-02-02T11:12:13+10:30", "QWERTY", "1.10.2").ToArray();
+        Assert.NotEqual(PdfDocument.Open(firstFile).ToByteArray(), PdfDocument.Open(secondFile).ToByteArray());
+
+        #region Pdf_NormalizeDocument
+        var first = PdfDocument.Open(firstFile);
+        var changes = PdfNormalizer.Normalize(first); // what was removed or replaced, such as /ID and /CreationDate
+        var firstBytes = first.ToByteArray();
+
+        // The same document, generated later: it has other dates and identifiers
+        var second = PdfDocument.Open(secondFile);
+        PdfNormalizer.Normalize(second);
+        var secondBytes = second.ToByteArray();
+        Assert.Equal(firstBytes, secondBytes);
+        #endregion
+
+        Assert.Equal(
+            [
+                (PdfNormalizationChangeKind.Date, "/CreationDate", 3),
+                (PdfNormalizationChangeKind.FileIdentifier, "/ID", 1),
+                (PdfNormalizationChangeKind.Date, "/LastModified", 1),
+                (PdfNormalizationChangeKind.Date, "/M", 1),
+                (PdfNormalizationChangeKind.Date, "/ModDate", 2),
+                (PdfNormalizationChangeKind.Producer, "/Producer", 1),
+                (PdfNormalizationChangeKind.FontSubsetTag, "IIJUVL", 1),
+                (PdfNormalizationChangeKind.Date, "dc:date", 1),
+                (PdfNormalizationChangeKind.Producer, "pdf:Producer", 1),
+                (PdfNormalizationChangeKind.XmpIdentifier, "rdf:about", 1),
+                (PdfNormalizationChangeKind.XmpIdentifier, "stEvt:instanceID", 1),
+                (PdfNormalizationChangeKind.Date, "stEvt:when", 1),
+                (PdfNormalizationChangeKind.XmpIdentifier, "stRef:documentID", 1),
+                (PdfNormalizationChangeKind.Producer, "x:xmptk", 1),
+                (PdfNormalizationChangeKind.Date, "xmp:CreateDate", 1),
+                (PdfNormalizationChangeKind.XmpIdentifier, "xmpMM:InstanceID", 1),
+            ],
+            changes.GroupBy(change => (change.Kind, change.Name)).Select(group => (group.Key.Kind, group.Key.Name, group.Count())).OrderBy(change => change.Name, StringComparer.Ordinal));
+        Assert.All(changes, change => Assert.Equal(change.Description, change.ToString()));
+
+        // The other values are kept
+        var read = PdfDocument.Open(firstBytes);
+        Assert.False(read.IsRepaired);
+        Assert.Equal("Invoice", read.Information.Title);
+        Assert.Null(read.Information.CreationDate);
+        Assert.Null(read.Information.Producer);
+        Assert.Equal("Hello", read.Pages[0].ExtractText());
+        Assert.Equal("AAAAAA+Custom", read.Pages[0].Dictionary.Get<PdfDictionary>(PdfNames.Resources)!.Get<PdfDictionary>(PdfNames.Font)!.Get<PdfDictionary>(PdfName.Create("F1"))!.GetName(PdfNames.BaseFont)!.Value);
+        var xmp = Encoding.UTF8.GetString(read.GetXmpMetadata()!);
+        Assert.Contains("<dc:format>application/pdf</dc:format>", xmp, StringComparison.Ordinal);
+        Assert.Contains("stEvt:action=\"saved\"", xmp, StringComparison.Ordinal);
+        Assert.DoesNotContain("2026", xmp, StringComparison.Ordinal);
+
+        // Only the identifier, a hash of the content, is left
+        Assert.Equal([PdfNormalizationChangeKind.FileIdentifier], PdfNormalizer.Normalize(read).Select(change => change.Kind));
+        Assert.Equal(firstBytes, read.ToByteArray());
+    }
+
+    [Fact]
+    public void NormalizerKeepsTheTagsOfDifferentSubsetsDistinct()
+    {
+        var document = PdfDocument.Open(new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R /F2 6 0 R /F3 7 0 R /F4 8 0 R >> >> >>")
+            .Add(4, "<< /Type /Font /Subtype /Type1 /BaseFont /ZZZZZZ+Custom >>")
+            .Add(6, "<< /Type /Font /Subtype /Type1 /BaseFont /AAAAAA+Custom >>")
+            .Add(7, "<< /Type /Font /Subtype /Type1 /BaseFont /abcdef+Custom >>")
+            .Add(8, "<< /Type /Font /Subtype /Type1 /BaseFont /ZZZZZZ+Other >>")
+            .ToArray());
+
+        PdfNormalizer.Normalize(document);
+
+        var fonts = document.Pages[0].Dictionary.Get<PdfDictionary>(PdfNames.Resources)!.Get<PdfDictionary>(PdfNames.Font)!;
+        string GetName(string key) => fonts.Get<PdfDictionary>(PdfName.Create(key))!.GetName(PdfNames.BaseFont)!.Value;
+        Assert.Equal("abcdef+Custom", GetName("F3"));
+        Assert.Equal(GetName("F1")[..6], GetName("F4")[..6]);
+        Assert.Equal(["AAAAAA+Custom", "AAAAAB+Custom"], new[] { GetName("F1"), GetName("F2") }.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void NormalizerWritesTheXmpMetadataTheSameWay()
+    {
+        static byte[] Normalize(string packet, out IReadOnlyList<PdfNormalizationChange> changes)
+        {
+            var document = new PdfDocument();
+            document.Pages.Add(PdfSize.A4);
+            document.SetXmpMetadata(Encoding.UTF8.GetBytes(packet));
+            changes = PdfNormalizer.Normalize(document);
+            return document.ToByteArray();
+        }
+
+        const string Compact = "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"><rdf:Description rdf:about=\"\" xmlns:a=\"urn:a\"><a:b>c</a:b></rdf:Description></rdf:RDF></x:xmpmeta>";
+        var compact = Normalize("<?xpacket begin=\"\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>" + Compact + "<?xpacket end=\"r\"?>", out var changes);
+        Assert.Equal([PdfNormalizationChangeKind.XmpSerialization], changes.Select(change => change.Kind));
+        Assert.Equal(compact, Normalize(Compact.Replace("><", ">\r\n    <", StringComparison.Ordinal) + "      ", out _));
+
+        // The data that is not an XMP packet is kept
+        foreach (var data in new[] { "not XML", "<x:xmpmeta", "<a><xmp:CreateDate xmlns:xmp=\"http://ns.adobe.com/xap/1.0/\">2026</xmp:CreateDate></a>", Compact.Replace("a:b>", "xmlns:b>", StringComparison.Ordinal) })
+        {
+            var document = new PdfDocument();
+            document.SetXmpMetadata(Encoding.UTF8.GetBytes(data));
+            Assert.Empty(PdfNormalizer.Normalize(document));
+            Assert.Equal(data, Encoding.UTF8.GetString(document.GetXmpMetadata()!));
+
+            // Updating the metadata replaces a packet that is not well-formed
+            document.UpdateXmpMetadata();
+            Assert.NotEqual(data, Encoding.UTF8.GetString(document.GetXmpMetadata()!));
+        }
+    }
+
+    [Fact]
+    public void NormalizerRefusesEncryptedAndSignedDocuments()
+    {
+        var encrypted = new PdfDocument { Encryption = new PdfEncryption("user", "owner") };
+        encrypted.Pages.Add(PdfSize.A4);
+        Assert.Throws<InvalidOperationException>(() => PdfNormalizer.Normalize(encrypted));
+        var read = PdfDocument.Open(encrypted.ToByteArray(), new PdfReadOptions { Password = "user" });
+        Assert.Throws<InvalidOperationException>(() => PdfNormalizer.Normalize(read));
+        read.Encryption = null;
+        PdfNormalizer.Normalize(read);
+        Assert.Single(PdfDocument.Open(read.ToByteArray()).Pages);
+
+        var signed = CreateSanitizerInput("/AcroForm << /Fields [6 0 R] /SigFlags 3 >>", "")
+            .Add(6, "<< /FT /Sig /T (Signature) /V 7 0 R >>")
+            .Add(7, "<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /ETSI.CAdES.detached /ByteRange [0 0 0 0] /Contents <00> /M (D:20260101000000Z) >>");
+        signed.Trailer = "<< /Size {size} /Root 1 0 R /ID [<00> <00>] >>";
+        var document = PdfDocument.Open(signed.ToArray());
+        Assert.Throws<InvalidOperationException>(() => PdfNormalizer.Normalize(document));
+        Assert.True(document.Trailer.ContainsKey(PdfNames.ID));
+
+        // The date of the signature is not one of the file
+        Assert.Equal([PdfNormalizationChangeKind.FileIdentifier], PdfNormalizer.Normalize(document, new PdfNormalizationOptions { AllowSignatureInvalidation = true }).Select(change => change.Kind));
+    }
+
+    [Fact]
+    public void NormalizerChangesNothingInADocumentOfThisLibrary()
+    {
+        var document = new PdfDocument();
+        document.Information.Title = "Invoice";
+        document.Pages.Add(PdfSize.A4).CreateContentBuilder().DrawText("Hello", PdfFont.GetStandardFont(PdfStandardFont.Helvetica), 12, 50, 700);
+        var expected = document.ToByteArray();
+
+        Assert.Empty(PdfNormalizer.Normalize(document));
+        Assert.Equal(expected, document.ToByteArray());
+    }
+
+    /// <summary>Creates the file a producer writes for one document, with the values that change each time.</summary>
+    private static HandWrittenPdf CreateNormalizerInput(string id, string date, string xmpDate, string tag, string version)
+    {
+        var xmp = $"""
+            <?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?>
+            <x:xmpmeta xmlns:x="adobe:ns:meta/" x:xmptk="Toolkit {version}">
+            <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+            <rdf:Description rdf:about="uuid:{id}" xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmlns:pdf="http://ns.adobe.com/pdf/1.3/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:xmpMM="http://ns.adobe.com/xap/1.0/mm/" xmlns:stEvt="http://ns.adobe.com/xap/1.0/sType/ResourceEvent#" xmlns:stRef="http://ns.adobe.com/xap/1.0/sType/ResourceRef#" xmp:CreateDate="{xmpDate}">
+            <pdf:Producer>Library {version}</pdf:Producer>
+            <dc:format>application/pdf</dc:format>
+            <dc:date><rdf:Seq><rdf:li>{xmpDate}</rdf:li></rdf:Seq></dc:date>
+            <xmpMM:InstanceID>uuid:{id}</xmpMM:InstanceID>
+            <xmpMM:DerivedFrom rdf:parseType="Resource"><stRef:documentID>uuid:{id}</stRef:documentID></xmpMM:DerivedFrom>
+            <xmpMM:History><rdf:Seq><rdf:li stEvt:action="saved" stEvt:when="{xmpDate}" stEvt:instanceID="uuid:{id}"/></rdf:Seq></xmpMM:History>
+            </rdf:Description></rdf:RDF></x:xmpmeta>
+            <?xpacket end="w"?>
+            """;
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R /Metadata 7 0 R /AF [9 0 R] >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Add(3, $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R /LastModified (D:{date}) /Annots [<< /Type /Annot /Subtype /Text /Rect [0 0 10 10] /M (D:{date}) /CreationDate (D:{date}) >>] >>")
+            .Add(4, $"<< /Type /Font /Subtype /TrueType /BaseFont /{tag}+Custom /Encoding /WinAnsiEncoding /FontDescriptor 6 0 R >>")
+            .Add(5, HandWrittenPdf.Stream("BT /F1 12 Tf 72 720 Td (Hello) Tj ET"))
+            .Add(6, $"<< /Type /FontDescriptor /FontName /{tag}+Custom /Flags 32 >>")
+            .Add(7, HandWrittenPdf.Stream(xmp, " /Type /Metadata /Subtype /XML"))
+            .Add(8, $"<< /Title (Invoice) /Producer (Library {version}) /CreationDate (D:{date}) /ModDate (D:{date}) >>")
+            .Add(9, "<< /Type /Filespec /F (data.txt) /EF << /F 10 0 R >> >>")
+            .Add(10, HandWrittenPdf.Stream("data", $" /Type /EmbeddedFile /Params << /CreationDate (D:{date}) /ModDate (D:{date}) >>"));
+        file.Trailer = $"<< /Size {{size}} /Root 1 0 R /Info 8 0 R /ID [<{id}> <{id}>] >>";
+        return file;
+    }
+
+    [Fact]
     public void SanitizerRepairsHarmlessIssues()
     {
         var data = CreateSanitizerInput("/Outlines 9 0 R", "/CropBox [-10 -10 300 300]").ToArray();

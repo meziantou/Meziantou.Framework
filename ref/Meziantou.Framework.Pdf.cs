@@ -1585,6 +1585,35 @@ namespace Meziantou.Framework.Pdf
         internal PdfNamedAction() { }
     }
 
+    public sealed class PdfNormalizationChange
+    {
+        public string Description { get => throw null; }
+        public Meziantou.Framework.Pdf.PdfNormalizationChangeKind Kind { get => throw null; }
+        public string Name { get => throw null; }
+        internal PdfNormalizationChange() { }
+        public override string ToString() => throw null;
+    }
+
+    public enum PdfNormalizationChangeKind
+    {
+        FileIdentifier = 0,
+        Date = 1,
+        Producer = 2,
+        XmpIdentifier = 3,
+        XmpSerialization = 4,
+        FontSubsetTag = 5,
+    }
+
+    public sealed class PdfNormalizationOptions
+    {
+        public bool AllowSignatureInvalidation { get => throw null; init { } }
+    }
+
+    public static class PdfNormalizer
+    {
+        public static System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.PdfNormalizationChange> Normalize(Meziantou.Framework.Pdf.PdfDocument document, Meziantou.Framework.Pdf.PdfNormalizationOptions? options = null) => throw null;
+    }
+
     public sealed class PdfOptimizationAction
     {
         public string Description { get => throw null; }

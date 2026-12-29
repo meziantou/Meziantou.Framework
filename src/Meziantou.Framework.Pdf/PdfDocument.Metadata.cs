@@ -22,15 +22,7 @@ public sealed partial class PdfDocument
         _information?.ClearRemoved();
         if (Catalog[PdfNames.Metadata] is PdfReference && Catalog.Get<PdfStream>(PdfNames.Metadata) is { } existing)
         {
-            if (HasMetadata(existing, packet))
-                return;
-
-            existing.Dictionary.Remove(PdfNames.Filter);
-            existing.Dictionary.Remove(PdfNames.DecodeParms);
-            existing.Dictionary.Remove(PdfNames.DL);
-            existing.Dictionary[PdfNames.Type] = PdfNames.Metadata;
-            existing.Dictionary[PdfNames.Subtype] = XmlName;
-            existing.SetData(packet.ToArray(), compressible: false);
+            UpdateMetadataStream(existing, packet);
             return;
         }
 
@@ -63,6 +55,22 @@ public sealed partial class PdfDocument
     {
         ArgumentOutOfRangeException.ThrowIfNegative(padding);
         SetXmpMetadata(XmpPacketWriter.Write(Information, [], existingPacket: XmpPacketWriter.Parse(TryGetXmpMetadata()), padding: padding));
+    }
+
+    /// <summary>Sets the packet of a metadata stream, written without compression.</summary>
+    /// <returns><see langword="false"/> when the stream already has the packet: it is left unchanged.</returns>
+    internal static bool UpdateMetadataStream(PdfStream stream, ReadOnlySpan<byte> packet)
+    {
+        if (HasMetadata(stream, packet))
+            return false;
+
+        stream.Dictionary.Remove(PdfNames.Filter);
+        stream.Dictionary.Remove(PdfNames.DecodeParms);
+        stream.Dictionary.Remove(PdfNames.DL);
+        stream.Dictionary[PdfNames.Type] = PdfNames.Metadata;
+        stream.Dictionary[PdfNames.Subtype] = XmlName;
+        stream.SetData(packet.ToArray(), compressible: false);
+        return true;
     }
 
     /// <summary>Gets the XMP metadata, or <see langword="null"/> when the document has none or its stream cannot be decoded.</summary>

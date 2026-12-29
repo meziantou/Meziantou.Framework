@@ -36,7 +36,7 @@ var xmp = read.GetXmpMetadata(); // the XMP packet: UTF-8 XML, or null
 - [Trapped](cref:Meziantou.Framework.Pdf.PdfDocumentInformation.Trapped): whether a prepress workflow has added the trapping information ([PdfTrapped.True](cref:Meziantou.Framework.Pdf.PdfTrapped.True), [False](cref:Meziantou.Framework.Pdf.PdfTrapped.False) or [Unknown](cref:Meziantou.Framework.Pdf.PdfTrapped.Unknown)), `null` when the entry is missing.
 - [GetText](cref:Meziantou.Framework.Pdf.PdfDocumentInformation.GetText) and [SetText](cref:Meziantou.Framework.Pdf.PdfDocumentInformation.SetText) read and write any other entry, such as a custom one.
 
-Setting a value to `null` removes the entry. The library sets none of them by itself, not even the dates or the producer, so that the same document gives the same file: set [CreationDate](cref:Meziantou.Framework.Pdf.PdfDocumentInformation.CreationDate) and [ModificationDate](cref:Meziantou.Framework.Pdf.PdfDocumentInformation.ModificationDate) when you want them.
+Setting a value to `null` removes the entry. The library sets none of them by itself, not even the dates or the producer, so that the same document gives the same file: set [CreationDate](cref:Meziantou.Framework.Pdf.PdfDocumentInformation.CreationDate) and [ModificationDate](cref:Meziantou.Framework.Pdf.PdfDocumentInformation.ModificationDate) when you want them. To remove those that another library wrote, see [Normalizing documents](../09-InspectingAndTransforming/05-NormalizingDocuments.md).
 
 ## XMP metadata
 

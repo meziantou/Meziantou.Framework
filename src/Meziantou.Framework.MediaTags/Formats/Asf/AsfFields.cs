@@ -51,18 +51,29 @@ internal static class AsfFields
     private static bool IsNumericType(AsfDataType type) => type is AsfDataType.String or AsfDataType.DWord or AsfDataType.QWord or AsfDataType.Word;
 
     /// <summary>Gets whether the reader reads an attribute into a property or a custom field, rather than into a native field.</summary>
-    public static bool IsReadIntoProperty(string name, AsfDataType type)
+    public static bool IsReadIntoProperty(in AsfAttribute attribute)
     {
+        var name = attribute.Name;
+        var type = attribute.Type;
         if (type == AsfDataType.String)
             return true;
 
         if (Matches(name, Year) || Matches(name, TrackNumber) || Matches(name, ZeroBasedTrack) || Matches(name, TrackTotal) || Matches(name, Bpm))
-            return IsNumericType(type);
+            return IsNumericType(type) && AsfAttributes.TryReadNumber(attribute, out var number) && number <= GetMaxNumber(name);
 
         if (Matches(name, IsCompilation))
             return type is AsfDataType.Bool or AsfDataType.DWord;
 
         return Matches(name, Picture) && type == AsfDataType.Bytes;
+    }
+
+    /// <summary>Gets the largest number the property an attribute is read into can hold.</summary>
+    private static ulong GetMaxNumber(string name)
+    {
+        if (Matches(name, Year))
+            return 9999;
+
+        return Matches(name, ZeroBasedTrack) ? int.MaxValue - 1UL : int.MaxValue;
     }
 
     /// <summary>Applies the file-level attributes. Fields already set are kept, so the first attribute of a name wins.</summary>
@@ -82,7 +93,7 @@ internal static class AsfFields
             if (!attribute.IsFileLevel || attribute.Name.Length > AsfAttributes.MaxNameLength || !HasValidValue(attribute.Type, attribute.Value.Length))
                 continue;
 
-            if (!IsReadIntoProperty(attribute.Name, attribute.Type))
+            if (!IsReadIntoProperty(attribute))
             {
                 nativeFields.Add(new MediaNativeField { TagType = MediaTagType.Asf, Id = attribute.Name, Data = attribute.Value.ToArray(), Flags = (int)attribute.Type });
                 continue;
@@ -96,18 +107,20 @@ internal static class AsfFields
                 continue;
             }
 
-            if (Matches(attribute.Name, ZeroBasedTrack))
+            // A text that is not a track number is a custom field
+            if (Matches(attribute.Name, ZeroBasedTrack) && AsfAttributes.TryReadNumber(attribute, out var track) && track <= GetMaxNumber(ZeroBasedTrack))
             {
-                if (AsfAttributes.TryReadNumber(attribute, out var track) && track < int.MaxValue)
-                    zeroBasedTrack ??= (int)track + 1;
-
+                zeroBasedTrack ??= (int)track + 1;
                 continue;
             }
 
             if (attribute.Type != AsfDataType.String)
             {
-                if (AsfAttributes.TryReadNumber(attribute, out var number) && ApplyNumber(attribute.Name, number, tags) && !propertyNames.Add(GetWrittenName(attribute.Name)))
-                    AddOther(otherProperties, GetWrittenName(attribute.Name), attribute);
+                if (AsfAttributes.TryReadNumber(attribute, out var number))
+                {
+                    ApplyNumber(attribute.Name, number, tags);
+                    AddProperty(attribute, GetWrittenName(attribute.Name), Matches(attribute.Name, TrackTotal) ? (int)number : null);
+                }
 
                 continue;
             }
@@ -119,8 +132,21 @@ internal static class AsfFields
 
             if (TryApplyText(attribute.Name, value, tags))
             {
-                if (!propertyNames.Add(GetWrittenName(attribute.Name)))
-                    AddOther(otherProperties, GetWrittenName(attribute.Name), attribute);
+                var writtenName = GetWrittenName(attribute.Name);
+                int? trackTotal = null;
+                if (Matches(attribute.Name, TrackNumber))
+                {
+                    // The number and the total are written to two attributes. A total alone is only written to the second one.
+                    _ = TagFieldMapping.TryParseNumberPair(value, out var number, out trackTotal);
+                    if (number is null)
+                        writtenName = TrackTotal;
+                }
+                else if (Matches(attribute.Name, TrackTotal))
+                {
+                    trackTotal = int.Parse(value, NumberStyles.None, CultureInfo.InvariantCulture);
+                }
+
+                AddProperty(attribute, writtenName, trackTotal);
             }
             else if (attribute.Name.Length > 0 && !tags.CustomFields.TryAdd(attribute.Name, value))
             {
@@ -130,6 +156,15 @@ internal static class AsfFields
 
         tags.TrackNumber ??= zeroBasedTrack;
         RetainRepeatedAttributes(tags, otherProperties, otherCustomFields);
+
+        // The first attribute of a property is represented by the property, unless its track total is not the one that was read:
+        // the total comes from TotalTracks or from WM/TrackNumber, whichever is first.
+        void AddProperty(AsfAttribute attribute, string writtenName, int? trackTotal)
+        {
+            var isFirst = propertyNames.Add(writtenName);
+            if (!isFirst || (trackTotal is not null && trackTotal != tags.TrackTotal))
+                AddOther(otherProperties, writtenName, attribute);
+        }
     }
 
     /// <summary>Gets the name of the attribute that the property an attribute is read into is written to.</summary>
@@ -215,24 +250,18 @@ internal static class AsfFields
         return expectedLength < 0 || length == expectedLength;
     }
 
-    /// <returns><see langword="false"/> when the number is out of the range of the property.</returns>
-    private static bool ApplyNumber(string name, ulong number, MediaTagInfo tags)
+    /// <summary>Applies a number that is in the range of the property (<see cref="GetMaxNumber"/>).</summary>
+    private static void ApplyNumber(string name, ulong number, MediaTagInfo tags)
     {
         if (Matches(name, IsCompilation))
         {
             tags.IsCompilation ??= number != 0;
-            return true;
+            return;
         }
-
-        if (number > int.MaxValue)
-            return false;
 
         var value = (int)number;
         if (Matches(name, Year))
         {
-            if (value > 9999)
-                return false;
-
             tags.Year ??= value;
         }
         else if (Matches(name, TrackNumber))
@@ -247,8 +276,6 @@ internal static class AsfFields
         {
             tags.Bpm ??= value;
         }
-
-        return true;
     }
 
     /// <returns><see langword="false"/> when the attribute is not one of the properties, or its value cannot be parsed, and it is a custom field.</returns>
@@ -278,10 +305,11 @@ internal static class AsfFields
             if (!TagFieldMapping.TryParseNumberPair(value, out var number, out var total))
                 return false;
 
-            if (tags.TrackNumber is null)
+            // A total alone does not depend on the number, which can come from another attribute
+            if (tags.TrackNumber is null || number is null)
             {
                 tags.TrackTotal ??= total;
-                tags.TrackNumber = number;
+                tags.TrackNumber ??= number;
             }
 
             return true;
@@ -306,7 +334,8 @@ internal static class AsfFields
             if (!int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var number))
                 return false;
 
-            return ApplyNumber(name, (ulong)number, tags);
+            ApplyNumber(name, (ulong)number, tags);
+            return true;
         }
 
         if (Matches(name, IsCompilation))
@@ -318,7 +347,23 @@ internal static class AsfFields
             return true;
         }
 
-        return TagFieldMapping.TryApplySharedField(name, value, tags);
+        var replayGain = tags.ReplayGain;
+        if (!TagFieldMapping.TryApplySharedField(name, value, tags))
+            return false;
+
+        // The first value of an attribute is the one read
+        if (replayGain is { } first && tags.ReplayGain is { } last)
+        {
+            tags.ReplayGain = new ReplayGainInfo
+            {
+                TrackGain = first.TrackGain ?? last.TrackGain,
+                TrackPeak = first.TrackPeak ?? last.TrackPeak,
+                AlbumGain = first.AlbumGain ?? last.AlbumGain,
+                AlbumPeak = first.AlbumPeak ?? last.AlbumPeak,
+            };
+        }
+
+        return true;
     }
 
     /// <summary>Reads a WM/Picture value: the picture type, the size of the image, the MIME type, the description, and the image.</summary>
@@ -478,7 +523,8 @@ internal static class AsfFields
             }
 
             var type = (AsfDataType)field.Flags;
-            if (field.Flags is < (int)AsfDataType.Bytes or > (int)AsfDataType.Guid || IsReadIntoProperty(field.Id, type))
+            var attribute = new AsfAttribute(field.Id, type, field.Data, 0, 0, default);
+            if (field.Flags is < (int)AsfDataType.Bytes or > (int)AsfDataType.Guid || IsReadIntoProperty(attribute))
             {
                 error = $"The native ASF attribute '{field.Id}' has the data type {field.Flags}: a native attribute is not text, and is not one a property of MediaTagInfo represents.";
                 return false;
@@ -491,7 +537,7 @@ internal static class AsfFields
                 return false;
             }
 
-            libraryAttributes.Add(new AsfAttribute(field.Id, type, field.Data, 0, 0, default));
+            libraryAttributes.Add(attribute);
         }
 
         return true;

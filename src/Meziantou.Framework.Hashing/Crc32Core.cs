@@ -87,11 +87,24 @@ internal static class Crc32Core<TPolynomial>
     /// <summary>Gets the initial running value of <see cref="Update"/>.</summary>
     internal const uint Initial = 0xFFFFFFFF;
 
+    /// <summary>
+    /// The length below which no x64 version of <see cref="Update"/> folds the data: the smallest of the thresholds of
+    /// <see cref="UpdateCarrylessMultiply"/>, <see cref="UpdateCarrylessMultiply256"/> and <see cref="UpdateCarrylessMultiply512"/>.
+    /// </summary>
+    private static int MinimumFoldingLength => TPolynomial.IsSupported ? 6 * Vector256<byte>.Count : 2 * Vector128<byte>.Count;
+
     /// <summary>Updates a running (non-finalized) CRC with more bytes.</summary>
+    /// <remarks>The JIT keeps only the calls for the current processor, but does not inline the method on its own because of its size in IL.</remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static uint Update(uint crc, ReadOnlySpan<byte> data)
     {
         if (ArmCrc32.Arm64.IsSupported)
             return ArmAes.IsSupported ? UpdatePolynomialMultiply(crc, data) : UpdateCrcInstructions(crc, data);
+
+        // The versions with carry-less multiplications call one another down to this one for such lengths: these calls take
+        // longer than computing the CRC of a few bytes
+        if (!Pclmulqdq.IsSupported || data.Length < MinimumFoldingLength)
+            return UpdateWithoutFolding(crc, data);
 
         if (Vector512.IsHardwareAccelerated && Pclmulqdq.V512.IsSupported)
             return UpdateCarrylessMultiply512(crc, data);
@@ -99,7 +112,7 @@ internal static class Crc32Core<TPolynomial>
         if (Vector256.IsHardwareAccelerated && Pclmulqdq.V256.IsSupported)
             return UpdateCarrylessMultiply256(crc, data);
 
-        return Pclmulqdq.IsSupported ? UpdateCarrylessMultiply(crc, data) : UpdateWithoutFolding(crc, data);
+        return UpdateCarrylessMultiply(crc, data);
     }
 
     /// <summary>The version of <see cref="Update"/> with the CRC instructions of the processor when it has them for this polynomial, and with the tables otherwise.</summary>

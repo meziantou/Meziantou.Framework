@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Meziantou.Framework.Diagrams.Rendering;
 
 namespace Meziantou.Framework.Diagrams;
@@ -208,7 +209,7 @@ public sealed class GanttDiagram : Diagram
 
     internal bool TryParseDateStrict(string text, out DateTime date) => _format.TryParse(text, out date);
 
-    internal string FormatDateRaw(DateTime date) => _format.Format(date);
+    internal void AppendDateRaw(ref DefaultInterpolatedStringHandler builder, DateTime date) => _format.AppendTo(ref builder, date);
 
     internal bool TryParseDateRaw(string text, out DateTime date) => _format.TryParse(text, out date);
 

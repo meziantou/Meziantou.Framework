@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 
 namespace Meziantou.Framework.Diagrams.Rendering;
 
@@ -11,6 +12,9 @@ internal sealed class GanttExclusions
 {
     // The days a chart compares with the listed dates when its date format does not tell which days they are
     private const int MaxComparedDays = 1_000_000;
+
+    // A day counts once more for each time the date format has this length, so a long format does not make the work longer
+    private const int ComparedFormatLength = 100;
 
     private static readonly DateTime LastDay = DateTime.MaxValue.AddDays(-1);
 
@@ -48,18 +52,43 @@ internal sealed class GanttExclusions
 
     public bool IsExcluded(DateTime date)
     {
-        var formatted = _diagram.FormatDateRaw(date);
-        var isoDay = FormatIsoDay(date);
-        if (_includes.Contains(formatted) || _includes.Contains(isoDay))
-            return false;
+        // A long task compares each of its days when the date format does not tell which ones are listed: no text is allocated
+        Span<char> isoDay = stackalloc char[10];
+        date.TryFormat(isoDay, out _, "yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var formatted = new DefaultInterpolatedStringHandler(literalLength: 0, formattedCount: 0, CultureInfo.InvariantCulture, stackalloc char[64]);
+        _diagram.AppendDateRaw(ref formatted, date);
+        var isExcluded = !Contains(_includes, formatted.Text, isoDay) && (_excludedDaysOfWeek[(int)date.DayOfWeek] || Contains(_excludes, formatted.Text, isoDay));
+        formatted.Clear();
+        return isExcluded;
 
-        return _excludedDaysOfWeek[(int)date.DayOfWeek] || _excludes.Contains(formatted) || _excludes.Contains(isoDay);
+        static bool Contains(HashSet<string> texts, ReadOnlySpan<char> formatted, ReadOnlySpan<char> isoDay)
+        {
+            var lookup = texts.GetAlternateLookup<ReadOnlySpan<char>>();
+            return lookup.Contains(formatted) || lookup.Contains(isoDay);
+        }
     }
 
     /// <summary>Tells whether a day is excluded, for a loop over days in ascending order: only the listed days are compared with the texts.</summary>
     /// <param name="day">The day.</param>
     /// <param name="listedIndex">The position of the loop in the listed days: 0 for the first day.</param>
-    public bool IsExcluded(DateTime day, ref int listedIndex) => _listedDays is null ? IsExcluded(day) : IsExcludedDay(day, ref listedIndex);
+    public bool IsExcluded(DateTime day, ref int listedIndex)
+    {
+        if (_listedDays is null)
+        {
+            _comparedDays += 1 + (_diagram.DateFormat.Length / ComparedFormatLength);
+            if (_comparedDays > MaxComparedDays)
+                throw new InvalidOperationException($"The Gantt chart cannot be drawn: its tasks have too many days to compare with the dates to exclude or include in the format '{_diagram.DateFormat}'.");
+
+            return IsExcluded(day);
+        }
+
+        while (listedIndex < _listedDays.Count && _listedDays[listedIndex] < day.Date)
+        {
+            listedIndex++;
+        }
+
+        return listedIndex < _listedDays.Count && _listedDays[listedIndex] == day.Date ? IsExcluded(day) : _excludedDaysOfWeek[(int)day.DayOfWeek];
+    }
 
     /// <summary>
     /// Moves the end of a task by a day for each excluded day after its start, as the <c>fixTaskDates</c> of Mermaid. The
@@ -85,7 +114,7 @@ internal sealed class GanttExclusions
                 renderEnd = end;
             }
 
-            isExcluded = IsExcludedDay(day, ref listedIndex);
+            isExcluded = IsExcluded(day, ref listedIndex);
             if (isExcluded)
             {
                 if (end >= LastDay)
@@ -154,24 +183,6 @@ internal sealed class GanttExclusions
         return (end, renderEnd);
     }
 
-    private bool IsExcludedDay(DateTime day, ref int listedIndex)
-    {
-        if (_listedDays is null)
-        {
-            if (++_comparedDays > MaxComparedDays)
-                throw new InvalidOperationException($"The Gantt chart cannot be drawn: its tasks have more than {MaxComparedDays} days to compare with the dates to exclude or include in the format '{_diagram.DateFormat}'.");
-
-            return IsExcluded(day);
-        }
-
-        while (listedIndex < _listedDays.Count && _listedDays[listedIndex] < day.Date)
-        {
-            listedIndex++;
-        }
-
-        return listedIndex < _listedDays.Count && _listedDays[listedIndex] == day.Date ? IsExcluded(day) : _excludedDaysOfWeek[(int)day.DayOfWeek];
-    }
-
     /// <summary>Returns the days that the listed texts can be the date of, or <see langword="null"/> when a text can be the date of several days.</summary>
     private List<DateTime>? GetListedDays()
     {
@@ -199,8 +210,6 @@ internal sealed class GanttExclusions
 
         return [.. result];
     }
-
-    private static string FormatIsoDay(DateTime date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     internal static string ToLowerAscii(string value) => string.Create(value.Length, value, (span, text) =>
     {

@@ -267,7 +267,10 @@ internal sealed class SwimlaneRouter
         }
         else if (targetRank > sourceRank)
         {
-            var middle = (sourceRank + targetRank) / 2;
+            // Halfway between the borders: the middle of the centers can be inside of the larger end
+            var sourceBorder = sourceRank + (GetRankSize(source.Node, source.Cluster) / 2);
+            var targetBorder = targetRank - (GetRankSize(target.Node, target.Cluster) / 2);
+            var middle = sourceBorder <= targetBorder ? (sourceBorder + targetBorder) / 2 : (sourceRank + targetRank) / 2;
             inner = [P(middle, sourceCross), P(middle, targetCross)];
         }
         else
@@ -286,6 +289,8 @@ internal sealed class SwimlaneRouter
         return [start, .. inner, end];
 
         static LayoutPoint Center(SceneBounds bounds) => new(bounds.CenterX, bounds.CenterY);
+
+        double GetRankSize(GraphNode? node, GraphCluster? cluster) => node is not null ? RankSize(node) : _horizontal ? cluster!.Bounds.Width : cluster!.Bounds.Height;
     }
 
     private LayoutPoint P(double rank, double cross) => _horizontal ? new(rank, cross) : new(cross, rank);

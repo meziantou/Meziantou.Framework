@@ -132,10 +132,11 @@ internal static class SeparatorHelper
         if (node?.GetFirstTerminal() is not SyntaxToken { LeadingTrivia: { FullWidth: > 0 } trivia })
             return false;
 
-        // cmd ignores a percent sign after the blanks and the delimiters in front of a command, and not after its name
+        // cmd ignores a percent sign after the blanks, the delimiters, and the lone carriage returns in front of a command, and
+        // not after its name
         var text = trivia.ToFullString();
 
-        return text is ['#' or '`' or '\\', ..] || text.AsSpan().TrimStart(" \t\v\f,;=") is ['%', ..];
+        return text is ['#' or '`' or '\\', ..] || text.AsSpan().TrimStart(" \t\v\f,;=\r") is ['%', ..];
     }
 
     private static bool HasLineBreak(GreenNode? trivia) => trivia is not null && trivia.ToFullString().AsSpan().ContainsAny('\r', '\n');

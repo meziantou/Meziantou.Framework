@@ -8515,7 +8515,7 @@ public sealed class TdsServerProtocolTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void TlsCertificate_TheKeyContainerIsDeletedWithTheServer(bool pem)
+    public async Task TlsCertificate_TheKeyContainerIsDeletedWithTheServer(bool pem)
     {
         global::Xunit.Assert.SkipUnless(OperatingSystem.IsWindows(), "The private key is only in a file of the user profile on Windows");
 
@@ -8533,7 +8533,8 @@ public sealed class TdsServerProtocolTests
             options.TlsPfxPassword = tlsCertificateFiles.PfxPassword;
         }
 
-        var server = new TdsServer(options, AcceptAsync, (context, cancellationToken) => ValueTask.FromResult(new TdsQueryResult()));
+        using var server = new TdsServer(options, AcceptAsync, (context, cancellationToken) => ValueTask.FromResult(new TdsQueryResult()));
+        await server.StartAsync();
         string? keyName;
         using (var key = Assert.IsType<RSACng>(options.GetTlsCertificate()!.GetRSAPrivateKey()))
         {

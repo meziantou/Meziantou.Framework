@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Text;
 
@@ -179,6 +180,10 @@ internal sealed class HtmlTokenizer
     private bool _eofInserted = true;
     private bool _canSuspend;
 
+    // Set by a state that looks ahead when it needs characters after the limit, before the end of the file. The state has not
+    // changed the token, and the position is the one of the first character that it reads: it runs again from its start.
+    private bool _needsMoreInput;
+
     // The start of the last markup or character reference that follows the text, and the length of the pending character run at
     // this position: the end of the characters returned before a token that is not complete
     private int _markupStart;
@@ -227,7 +232,7 @@ internal sealed class HtmlTokenizer
     private bool _doctypePublicIdMissing;
     private bool _doctypeSystemIdMissing;
     private bool _forceQuirks;
-    private readonly StringBuilder _temporaryBuffer = new();
+    private readonly InputTextBuilder _temporaryBuffer = new();
     private StringBuilder? _piData;
 
     // The buffers of the rare tokens are created when they are first used: most fragments have none, and the fragment
@@ -553,22 +558,13 @@ internal sealed class HtmlTokenizer
         });
     }
 
-    /// <summary>Thrown when the tokenizer reaches its limit before the end of the file: the current token continues later.</summary>
-#pragma warning disable CA1032, CA1064 // Private control flow exception, never exposed
-    private sealed class SuspendException : Exception
-    {
-        public static readonly SuspendException Instance = new();
-    }
-#pragma warning restore CA1032, CA1064
+    /// <summary>
+    /// Whether the next state needs a character after the limit, before the end of the file: it cannot run until more characters
+    /// are inserted (see <see cref="NextTokenSuspendable"/>).
+    /// </summary>
+    private bool MustWaitForInput => _canSuspend && !_reconsume && _position >= _limit;
 
     private static bool IsTextState(TokenizerState state) => state is TokenizerState.Data or TokenizerState.Rcdata or TokenizerState.Rawtext or TokenizerState.ScriptData or TokenizerState.Plaintext;
-
-    /// <summary>
-    /// Stops the tokenizer when it needs characters after its limit (see <see cref="NextTokenSuspendable"/>). The caller has not
-    /// changed the token, and the position is the one of the first character that its state reads.
-    /// </summary>
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void Suspend() => throw SuspendException.Instance;
 
     /// <summary>Used by the tree builder to check whether the adjusted current node is in the HTML namespace (for CDATA sections).</summary>
     public Func<bool>? IsAdjustedCurrentNodeInForeignContent { get; set; }
@@ -662,30 +658,30 @@ internal sealed class HtmlTokenizer
     /// <summary>
     /// <see cref="NextToken"/> when the tokenizer can stop before the end of the file. When the tokenizer needs a character after
     /// its limit, it keeps its state (the names, the values and the text read so far), even inside a token, and it continues
-    /// when more characters are inserted: a token that arrives in many chunks is read once. A state that stops did not consume
-    /// a character (see <see cref="Suspend"/>), and runs again from its start.
+    /// when more characters are inserted: a token that arrives in many chunks is read once. The limit is checked before a state
+    /// consumes a character, as each call of <c>document.write()</c> stops here: an exception would be most of its cost.
     /// </summary>
     private HtmlTokenType NextTokenSuspendable()
     {
-        try
+        while (_pendingTokenType == HtmlTokenType.None)
         {
-            while (_pendingTokenType == HtmlTokenType.None)
+            // (the state at the end of a numeric character reference is the only one that does not read a character)
+            if (_needsMoreInput || (MustWaitForInput && _state != TokenizerState.NumericCharacterReferenceEnd))
             {
-                Step();
-            }
-        }
-        catch (SuspendException)
-        {
-            if (_characters.Length > 0)
-            {
-                _charactersEnd = _characters.Length == _markupCharacterCount ? _markupStart : _position;
-                ReturnCharacters();
-                return TokenType;
+                _needsMoreInput = false;
+                if (_characters.Length > 0)
+                {
+                    _charactersEnd = _characters.Length == _markupCharacterCount ? _markupStart : _position;
+                    ReturnCharacters();
+                    return TokenType;
+                }
+
+                IsWaitingForInput = true;
+                TokenType = HtmlTokenType.None;
+                return HtmlTokenType.None;
             }
 
-            IsWaitingForInput = true;
-            TokenType = HtmlTokenType.None;
-            return HtmlTokenType.None;
+            Step();
         }
 
         return ReturnToken();
@@ -743,7 +739,11 @@ internal sealed class HtmlTokenizer
     // Input stream
     // ----------------------------------------------------------------------------------------------------------------
 
-    /// <summary>Consumes the next input character (with newline normalization). Returns <see cref="Eof"/> at the end.</summary>
+    /// <summary>
+    /// Consumes the next input character (with newline normalization). Returns <see cref="Eof"/> at the end. The caller checks
+    /// <see cref="MustWaitForInput"/> before: <see cref="NextTokenSuspendable"/> for the first character read by a state, and
+    /// the states that continue with the next one without returning to it.
+    /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private int Consume()
     {
@@ -755,11 +755,7 @@ internal sealed class HtmlTokenizer
 
         if (_position >= _limit)
         {
-            if (_canSuspend)
-            {
-                Suspend();
-            }
-
+            Debug.Assert(!_canSuspend, "The end of the file is not known");
             _current = Eof;
             return Eof;
         }
@@ -848,18 +844,8 @@ internal sealed class HtmlTokenizer
     /// <summary>Returns true when the next characters (not yet consumed) match <paramref name="value"/>.</summary>
     private bool NextCharactersAre(string value, bool ignoreCase)
     {
-        if (_reconsume)
+        if (_reconsume || _limit - _position < value.Length)
             return false;
-
-        if (_limit - _position < value.Length)
-        {
-            if (_canSuspend)
-            {
-                Suspend();
-            }
-
-            return false;
-        }
 
         var span = _input.AsSpan(_position, value.Length);
         return ignoreCase ? Ascii.EqualsIgnoreCase(span, value) : span.SequenceEqual(value);
@@ -885,7 +871,7 @@ internal sealed class HtmlTokenizer
         EmitCharacter(buffer[1]);
     }
 
-    private void EmitCharacters(StringBuilder value) => _characters.Append(value);
+    private void EmitCharacters(ReadOnlySpan<char> value) => _characters.Append(value);
 
     private void EmitEndOfFile()
     {
@@ -1105,11 +1091,11 @@ internal sealed class HtmlTokenizer
     {
         if (IsConsumedAsPartOfAnAttribute)
         {
-            _attributeValue.Append(_temporaryBuffer);
+            _attributeValue.Append(_temporaryBuffer.Span);
         }
         else
         {
-            EmitCharacters(_temporaryBuffer);
+            EmitCharacters(_temporaryBuffer.Span);
         }
     }
 
@@ -1389,10 +1375,14 @@ internal sealed class HtmlTokenizer
                 break;
             }
 
-            // The tag states go to the label of the next tag state instead of returning to the loop of NextToken
+            // The tag states go to the label of the next tag state instead of returning to the loop of NextToken: they check
+            // whether it can run
             case TokenizerState.TagName:
             tagName:
             {
+                if (MustWaitForInput)
+                    return;
+
                 if (!_reconsume)
                 {
                     // Fast path: append the name characters that do not need special handling
@@ -1807,6 +1797,9 @@ internal sealed class HtmlTokenizer
             case TokenizerState.BeforeAttributeName:
             beforeAttributeName:
             {
+                if (MustWaitForInput)
+                    return;
+
                 var c = Consume();
                 switch (c)
                 {
@@ -1840,6 +1833,9 @@ internal sealed class HtmlTokenizer
             case TokenizerState.AttributeName:
             attributeName:
             {
+                if (MustWaitForInput)
+                    return;
+
                 if (!_reconsume)
                 {
                     var remaining = _input.AsSpan(_position, _limit - _position);
@@ -1889,6 +1885,9 @@ internal sealed class HtmlTokenizer
             case TokenizerState.AfterAttributeName:
             afterAttributeName:
             {
+                if (MustWaitForInput)
+                    return;
+
                 var c = Consume();
                 switch (c)
                 {
@@ -1920,6 +1919,9 @@ internal sealed class HtmlTokenizer
             case TokenizerState.BeforeAttributeValue:
             beforeAttributeValue:
             {
+                if (MustWaitForInput)
+                    return;
+
                 var c = Consume();
                 switch (c)
                 {
@@ -1948,6 +1950,9 @@ internal sealed class HtmlTokenizer
             case TokenizerState.AttributeValueSingleQuoted:
             attributeValueQuoted:
             {
+                if (MustWaitForInput)
+                    return;
+
                 var quote = _state == TokenizerState.AttributeValueDoubleQuoted ? '"' : '\'';
                 if (!_reconsume)
                 {
@@ -2000,6 +2005,9 @@ internal sealed class HtmlTokenizer
             case TokenizerState.AttributeValueUnquoted:
             attributeValueUnquoted:
             {
+                if (MustWaitForInput)
+                    return;
+
                 if (!_reconsume)
                 {
                     var remaining = _input.AsSpan(_position, _limit - _position);
@@ -2056,6 +2064,9 @@ internal sealed class HtmlTokenizer
             case TokenizerState.AfterAttributeValueQuoted:
             afterAttributeValueQuoted:
             {
+                if (MustWaitForInput)
+                    return;
+
                 var c = Consume();
                 switch (c)
                 {
@@ -2085,6 +2096,9 @@ internal sealed class HtmlTokenizer
             case TokenizerState.SelfClosingStartTag:
             selfClosingStartTag:
             {
+                if (MustWaitForInput)
+                    return;
+
                 var c = Consume();
                 switch (c)
                 {
@@ -2133,6 +2147,13 @@ internal sealed class HtmlTokenizer
 
             case TokenizerState.MarkupDeclarationOpen:
             {
+                // The next characters can be the start of "DOCTYPE" or "[CDATA["
+                if (_canSuspend && _limit - _position < "DOCTYPE".Length && !NextCharactersAre("--", ignoreCase: false))
+                {
+                    _needsMoreInput = true;
+                    return;
+                }
+
                 if (NextCharactersAre("--", ignoreCase: false))
                 {
                     _position += 2;
@@ -2532,6 +2553,11 @@ internal sealed class HtmlTokenizer
                         _forceQuirks = true;
                         EmitDoctype();
                         EmitEndOfFileAfterPendingToken();
+                        break;
+                    case 'P' or 'p' or 'S' or 's' when _canSuspend && _limit - _position < "PUBLIC".Length - 1:
+                        // The character can be the start of "PUBLIC" or "SYSTEM": the state consumes it again
+                        _position--;
+                        _needsMoreInput = true;
                         break;
                     default:
                         // The current input character is the first of the six characters
@@ -3055,20 +3081,8 @@ internal sealed class HtmlTokenizer
     private bool MatchesKeywordFromCurrentCharacter(string keyword)
     {
         // The current input character has been consumed; compare it and the following characters
-        if (_reconsume || _current == Eof || !Ascii.EqualsIgnoreCase(stackalloc char[] { (char)_current }, keyword.AsSpan(0, 1)))
+        if (_reconsume || _current == Eof || _limit - _position < keyword.Length - 1 || !Ascii.EqualsIgnoreCase(stackalloc char[] { (char)_current }, keyword.AsSpan(0, 1)))
             return false;
-
-        if (_limit - _position < keyword.Length - 1)
-        {
-            if (_canSuspend)
-            {
-                // The state consumes the current character again
-                _position--;
-                Suspend();
-            }
-
-            return false;
-        }
 
         return Ascii.EqualsIgnoreCase(_input.AsSpan(_position, keyword.Length - 1), keyword.AsSpan(1));
     }
@@ -3250,7 +3264,7 @@ internal sealed class HtmlTokenizer
 
         EmitCharacter('<');
         EmitCharacter('/');
-        EmitCharacters(_temporaryBuffer);
+        EmitCharacters(_temporaryBuffer.Span);
         Reconsume(textState);
     }
 
@@ -3258,7 +3272,7 @@ internal sealed class HtmlTokenizer
     {
         _commentData.Clear();
         _commentData.Append('?');
-        _commentData.Append(_temporaryBuffer);
+        _commentData.Append(_temporaryBuffer.Span);
     }
 
     private void AddToCharacterReferenceCode(int radix, int digit)
@@ -3290,7 +3304,8 @@ internal sealed class HtmlTokenizer
                 if (_canSuspend)
                 {
                     _reconsume = true;
-                    Suspend();
+                    _needsMoreInput = true;
+                    return;
                 }
 
                 break;
@@ -3298,24 +3313,11 @@ internal sealed class HtmlTokenizer
 
             var c = _input[i];
             var firstChild = firstChildren[node];
-            var childCount = childCounts[node];
-            var next = -1;
-            for (var child = firstChild; child < firstChild + childCount; child++)
-            {
-                if (characters[child] == c)
-                {
-                    next = child;
-                    break;
-                }
-
-                if (characters[child] > c)
-                    break;
-            }
-
-            if (next < 0)
+            var childIndex = c <= 0x7F ? characters.Slice(firstChild, childCounts[node]).IndexOf((byte)c) : -1;
+            if (childIndex < 0)
                 break;
 
-            node = next;
+            node = firstChild + childIndex;
             if (NamedCharacterReferences.NodeValueLength[node] > 0)
             {
                 matchedNode = node;
@@ -3339,7 +3341,8 @@ internal sealed class HtmlTokenizer
         {
             _position = start + 1;
             _reconsume = true;
-            Suspend();
+            _needsMoreInput = true;
+            return;
         }
 
         if (IsConsumedAsPartOfAnAttribute && !lastMatchedIsSemicolon && _position < _limit && (_input[_position] == '=' || char.IsAsciiLetterOrDigit(_input[_position])))

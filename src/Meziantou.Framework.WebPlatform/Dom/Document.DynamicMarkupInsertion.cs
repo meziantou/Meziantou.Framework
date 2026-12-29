@@ -234,22 +234,33 @@ public partial class Document
     /// <summary>https://html.spec.whatwg.org/multipage/dynamic-markup-insertion.html#document-write-steps</summary>
     private void WriteSteps(ReadOnlySpan<TrustedHtmlOrString> text, bool lineFeed, string sink)
     {
-        var builder = new StringBuilder();
+        string markup;
         var isTrusted = true;
-        foreach (var value in text)
+        if (text.Length == 1)
         {
-            if (value.TrustedHtml is { } trustedHtml)
+            // The usual call: the string is not copied
+            isTrusted = text[0].TrustedHtml is not null;
+            markup = text[0].TrustedHtml?.Data ?? text[0].StringValue ?? "";
+        }
+        else
+        {
+            var builder = new StringBuilder();
+            foreach (var value in text)
             {
-                builder.Append(trustedHtml.Data);
+                if (value.TrustedHtml is { } trustedHtml)
+                {
+                    builder.Append(trustedHtml.Data);
+                }
+                else
+                {
+                    isTrusted = false;
+                    builder.Append(value.StringValue);
+                }
             }
-            else
-            {
-                isTrusted = false;
-                builder.Append(value.StringValue);
-            }
+
+            markup = builder.ToString();
         }
 
-        var markup = builder.ToString();
         if (!isTrusted)
         {
             markup = TrustedTypesAlgorithms.GetCompliantString(TrustedTypeName.TrustedHtml, this, markup, sink);

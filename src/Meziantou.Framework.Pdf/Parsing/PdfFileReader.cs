@@ -41,6 +41,10 @@ internal sealed class PdfFileReader : IPdfObjectLoader
     private const long MinMaxParsedBytes = 256 * 1024;
     private const int ParsedBytesFactor = 8;
 
+    // The memory of the objects of the object streams: the shortest values take 45 times their decoded length, which can be a
+    // thousand times their length in the file
+    private const int ObjectMemoryFactor = 256;
+
     private static readonly PdfName[] TrailerKeys = [PdfNames.Size, PdfNames.Root, PdfNames.Info, PdfNames.ID, PdfNames.Encrypt];
 
     private readonly PdfInput _input;
@@ -54,6 +58,7 @@ internal sealed class PdfFileReader : IPdfObjectLoader
     private readonly Dictionary<int, ParsedObjectStream> _parsedObjectStreams = [];
     private long _objectStreamBytes;
     private long _parsedBytes;
+    private long _objectMemory;
 
     // The cross-reference streams whose entries were read
     private readonly HashSet<long> _readCrossReferenceStreams = [];
@@ -791,6 +796,7 @@ internal sealed class PdfFileReader : IPdfObjectLoader
 
                 _objectStreams.Clear();
                 _parsedObjectStreams.Clear();
+                _objectMemory = 0;
             }
         }
 
@@ -1130,20 +1136,28 @@ internal sealed class PdfFileReader : IPdfObjectLoader
         var end = objectStream.GetEnd(index);
         if (end < objectStream.Data.Length)
         {
-            var parsed = ParseCompressed(objectStream.Data.AsMemory(0, end), (int)start, out var position);
+            var parsed = ParseCompressed(objectStream.Data.AsMemory(0, end), (int)start, out var position, out var memory);
 
             // An array or a dictionary ends with its delimiter; another token that touches the next object may be cut
             if (parsed.Value is PdfArray or PdfDictionary || (parsed.Value is not null && position < end))
+            {
+                _objectMemory += memory;
                 return parsed;
+            }
         }
 
-        return ParseCompressed(objectStream.Data, (int)start, out _);
+        var result = ParseCompressed(objectStream.Data, (int)start, out _, out var resultMemory);
+        _objectMemory += resultMemory;
+        return result;
     }
 
-    private ParsedObject ParseCompressed(ReadOnlyMemory<byte> data, int start, out int position)
+    private long MaxObjectMemory => Math.Max(DecodeLimits.MaxObjectMemory, Math.Min(_input.Length, long.MaxValue / ObjectMemoryFactor) * ObjectMemoryFactor);
+
+    /// <exception cref="PdfResourceLimitException">The objects of the object streams take more memory than <see cref="MaxObjectMemory"/>.</exception>
+    private ParsedObject ParseCompressed(ReadOnlyMemory<byte> data, int start, out int position, out long memory)
     {
         var lexer = new PdfLexer(data, start);
-        var parser = new PdfObjectParser(lexer, Objects, _options.MaxNestingDepth) { DecodeLimits = DecodeLimits, NameCache = _names, Notes = [] };
+        var parser = new PdfObjectParser(lexer, Objects, _options.MaxNestingDepth) { DecodeLimits = DecodeLimits, NameCache = _names, Notes = [], MaxMemory = MaxObjectMemory - _objectMemory };
         PdfObject? value;
         try
         {
@@ -1153,8 +1167,15 @@ internal sealed class PdfFileReader : IPdfObjectLoader
         {
             value = null;
         }
+        catch (PdfResourceLimitException)
+        {
+            // The object is read again each time it is used
+            AddParsedBytes(lexer.Position - start);
+            throw;
+        }
 
         position = lexer.Position;
+        memory = parser.Memory;
         AddParsedBytes(position - start);
         return new ParsedObject(value, value is null ? [] : parser.Notes);
     }

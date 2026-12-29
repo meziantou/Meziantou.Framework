@@ -18,6 +18,13 @@ internal sealed class ContentStreamReader
 {
     private const int MaxOperands = 4096;
 
+    // The memory of the operands of an operation, which are read before the operator that uses them is known: an array of
+    // more than a million items. No text and no property list comes near it
+    internal const long MaxOperationMemory = 64L * 1024 * 1024;
+
+    // The operation itself, in the lists of those that keep it
+    private const int OperationCost = 64;
+
     // The invalid containers of the dictionaries of the inline images after which an image has one at most
     private const int MaxInvalidInlineImageContainers = 64;
 
@@ -49,13 +56,16 @@ internal sealed class ContentStreamReader
     public ContentStreamReader(ReadOnlyMemory<byte> data, int maxDepth = PdfReadOptions.DefaultMaxNestingDepth)
     {
         _lexer = new PdfLexer(data);
-        _parser = new PdfObjectParser(_lexer, objects: null, maxDepth);
-        _inlineImageParser = new PdfObjectParser(_lexer, objects: null, maxDepth) { IsInlineImage = true };
+        _parser = new PdfObjectParser(_lexer, objects: null, maxDepth) { MaxMemory = MaxOperationMemory };
+        _inlineImageParser = new PdfObjectParser(_lexer, objects: null, maxDepth) { IsInlineImage = true, MaxMemory = MaxOperationMemory };
         _maxDepth = maxDepth;
     }
 
     /// <summary>Gets the offset in the data after the last operation read: the bytes of an operation are those between two positions.</summary>
     public int Position => _lexer.Position;
+
+    /// <summary>Gets the memory that the last operation read takes when its operands are kept as objects, in bytes, measured roughly. The data of an inline image is not counted.</summary>
+    public long OperationMemory => _parser.Memory;
 
     /// <summary>Gets the operands of the last operation read, valid until the next operation is read.</summary>
     public ReadOnlySpan<ContentOperand> Operands => _operands.AsSpan(0, _operandCount);
@@ -64,6 +74,7 @@ internal sealed class ContentStreamReader
     /// <param name="operands">The list that receives the operands as objects; it is cleared first.</param>
     /// <param name="name">The operator.</param>
     /// <returns><see langword="false"/> at the end of the content.</returns>
+    /// <exception cref="PdfResourceLimitException">The operands of an operation take too much memory, or are nested too deep.</exception>
     public bool TryRead(List<PdfObject> operands, out string name)
     {
         // The operands are added to the list as they are read, as objects: the arrays are parsed, not kept as tokens
@@ -82,13 +93,16 @@ internal sealed class ContentStreamReader
     /// <summary>Reads the next operation: its operands are in <see cref="Operands"/>.</summary>
     /// <param name="name">The operator.</param>
     /// <returns><see langword="false"/> at the end of the content.</returns>
+    /// <exception cref="PdfResourceLimitException">The operands of an operation take too much memory, or are nested too deep.</exception>
     public bool TryRead(out string name)
     {
         _operandCount = 0;
         _itemCount = 0;
+        _parser.Memory = OperationCost;
         while (true)
         {
             var token = _lexer.Next();
+            var memory = _parser.Memory;
             switch (token.Kind)
             {
                 case PdfTokenKind.EndOfInput:
@@ -114,6 +128,7 @@ internal sealed class ContentStreamReader
                 case PdfTokenKind.Integer or PdfTokenKind.Real or PdfTokenKind.Name or PdfTokenKind.LiteralString or PdfTokenKind.HexString:
                     if (OperandCount < MaxOperands)
                     {
+                        _parser.Charge(GetCost(token.Kind));
                         if (_objects is { } objects)
                         {
                             objects.Add(GetObject(token));
@@ -133,6 +148,7 @@ internal sealed class ContentStreamReader
                     else
                     {
                         _itemCount = array.ItemStart;
+                        _parser.Memory = memory;
                     }
 
                     continue;
@@ -154,6 +170,11 @@ internal sealed class ContentStreamReader
             if (value is not null && OperandCount < MaxOperands)
             {
                 AddObject(value);
+            }
+            else
+            {
+                // The operand is not kept
+                _parser.Memory = memory;
             }
         }
     }
@@ -303,10 +324,12 @@ internal sealed class ContentStreamReader
     private bool TryReadTokenArray(PdfToken start, out ContentOperand array)
     {
         var itemStart = _itemCount;
+        var memory = _parser.Memory;
 
         // The parser checks the depth of the items: deeper than the limit, it throws
         if (_maxDepth >= 1)
         {
+            _parser.Charge(PdfObjectParser.ArrayCost);
             while (true)
             {
                 var token = _lexer.Next();
@@ -317,6 +340,7 @@ internal sealed class ContentStreamReader
                         return true;
                     case PdfTokenKind.Integer or PdfTokenKind.Real or PdfTokenKind.Name or PdfTokenKind.LiteralString or PdfTokenKind.HexString:
                     case PdfTokenKind.Keyword when !PdfObjectParser.IsStructureKeyword(_lexer.GetBytes(token)):
+                        _parser.Charge(GetCost(token.Kind));
                         AddItem(token);
                         continue;
                     case PdfTokenKind.DictionaryEnd or PdfTokenKind.Invalid or PdfTokenKind.ProcedureStart or PdfTokenKind.ProcedureEnd:
@@ -329,10 +353,19 @@ internal sealed class ContentStreamReader
         }
 
         _itemCount = itemStart;
+        _parser.Memory = memory;
         _lexer.Position = start.End;
         array = default;
         return false;
     }
+
+    /// <summary>Gets the memory of the object of a token, as the parser counts it.</summary>
+    private static int GetCost(PdfTokenKind kind) => kind switch
+    {
+        PdfTokenKind.Name => PdfObjectParser.NameCost,
+        PdfTokenKind.LiteralString or PdfTokenKind.HexString => PdfObjectParser.StringCost,
+        _ => PdfObjectParser.ScalarCost,
+    };
 
     private int OperandCount => _objects?.Count ?? _operandCount;
 
@@ -373,6 +406,7 @@ internal sealed class ContentStreamReader
         // BI key value ... ID <data> EI
         var dictionary = new PdfDictionary();
         var hasInvalidContainer = false;
+        _inlineImageParser.Memory = 0;
         while (true)
         {
             var token = _lexer.Next();
@@ -392,6 +426,8 @@ internal sealed class ContentStreamReader
                 break;
 
             PdfObject? value = null;
+            _inlineImageParser.Charge(PdfObjectParser.NameCost + PdfObjectParser.ScalarCost);
+            var memory = _inlineImageParser.Memory;
             if (!hasInvalidContainer || _invalidInlineImageContainers < MaxInvalidInlineImageContainers || valueToken.Kind is not (PdfTokenKind.ArrayStart or PdfTokenKind.DictionaryStart))
             {
                 try
@@ -405,6 +441,7 @@ internal sealed class ContentStreamReader
                     // container after it can be invalid too and read the rest of the dictionary again: the content has a
                     // bounded number of them, then the containers of an image after an invalid one are not parsed
                     _lexer.Position = position;
+                    _inlineImageParser.Memory = memory;
                     hasInvalidContainer = true;
                     _invalidInlineImageContainers++;
                 }
@@ -419,6 +456,7 @@ internal sealed class ContentStreamReader
         // A single whitespace character follows ID; the data ends at /L bytes (PDF 2.0), or before the whitespace before "EI"
         var span = _lexer.Span;
         var start = Math.Min(_lexer.Position + 1, span.Length);
+        _parser.Memory += _inlineImageParser.Memory;
         var (dataEnd, endOfImage) = FindEndOfInlineImage(span, start, dictionary);
         AddObject(dictionary);
         AddObject(PdfString.FromBytes(span[start..dataEnd], hexadecimal: false));

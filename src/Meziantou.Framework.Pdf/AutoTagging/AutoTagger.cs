@@ -212,6 +212,9 @@ internal static class AutoTagger
         }
     }
 
+    // The memory of an operation of the content, with the marked content written around it
+    private const int SegmentCost = 128;
+
     /// <summary>Maps operators to an element: an operator that two nodes share is in the first one.</summary>
     private static void Map(PdfStructureElement element, IEnumerable<int> operations, Dictionary<int, PdfStructureElement> elements)
     {
@@ -236,6 +239,7 @@ internal static class AutoTagger
         var reader = new ContentStreamReader(data);
         var operands = new List<PdfObject>();
         var output = new List<Segment>();
+        var memory = ContentMemoryBudget.Create(document);
         var pathStart = -1;
         var index = -1;
         var tree = document.StructureTree;
@@ -248,6 +252,7 @@ internal static class AutoTagger
         while (reader.TryRead(operands, out var name))
         {
             index++;
+            memory.Charge(SegmentCost);
             var operation = new Segment(position, reader.Position, null, []);
             position = reader.Position;
             if (name is "BMC" or "BDC")

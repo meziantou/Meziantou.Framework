@@ -10,6 +10,15 @@ internal sealed class PdfObjectParser
 {
     private const int MaxWhitespaceAfterStream = 256;
 
+    // The memory of the objects, measured roughly, with their place in the array or the dictionary that contains them. The
+    // bytes of the strings are not counted: they are not longer than their tokens
+    internal const int ScalarCost = 40;
+    internal const int NameCost = 72;
+    internal const int StringCost = 80;
+    internal const int ArrayCost = 104;
+    private const int DictionaryCost = 176;
+    private const int DictionaryEntryCost = 48;
+
     private readonly PdfIndirectObjectCollection? _objects;
     private readonly int _maxDepth;
 
@@ -24,6 +33,12 @@ internal sealed class PdfObjectParser
 
     /// <summary>Gets or sets the limits given to the streams the parser reads.</summary>
     public PdfDecodeLimits DecodeLimits { get; set; } = PdfDecodeLimits.Default;
+
+    /// <summary>Gets or sets the maximum of <see cref="Memory"/>. The default is no limit: the objects of a file are in proportion to its length.</summary>
+    public long MaxMemory { get; set; } = long.MaxValue;
+
+    /// <summary>Gets or sets the memory of the objects parsed, in bytes, measured roughly.</summary>
+    public long Memory { get; set; }
 
     /// <summary>Gets or sets the names the reader already parsed, shared by the objects of a file.</summary>
     public PdfNameCache? NameCache { get; set; }
@@ -58,6 +73,19 @@ internal sealed class PdfObjectParser
         return ParseValue(token, depth: 0) ?? throw new InvalidPdfContentException($"An object is expected at offset {token.Start}");
     }
 
+    /// <summary>Counts the memory of an object.</summary>
+    /// <exception cref="PdfResourceLimitException">The objects take more memory than <see cref="MaxMemory"/>.</exception>
+    public void Charge(int bytes)
+    {
+        Memory += bytes;
+        if (Memory > MaxMemory)
+        {
+            ThrowMemoryLimit();
+        }
+    }
+
+    private static void ThrowMemoryLimit() => throw new PdfResourceLimitException("The objects read from the decoded data of a stream take too much memory: its arrays, dictionaries and strings have too many items");
+
     /// <summary>Parses an object, or returns <see langword="null"/> for a token that is no object (a keyword that ends a container, a delimiter alone).</summary>
     public PdfObject? ParseValue(PdfToken token, int depth)
     {
@@ -67,32 +95,36 @@ internal sealed class PdfObjectParser
         switch (token.Kind)
         {
             case PdfTokenKind.Integer:
+                Charge(ScalarCost);
                 if (_objects is not null && TryParseReference(token, out var reference))
                     return reference;
 
                 return PdfInteger.Get(token.IntegerValue);
             case PdfTokenKind.Real:
+                Charge(ScalarCost);
                 return PdfReal.FromFile(token.RealValue);
             case PdfTokenKind.Name:
+                Charge(NameCost);
                 return ParseName(token);
             case PdfTokenKind.LiteralString:
+                Charge(StringCost);
                 return new PdfString(Lexer.DecodeLiteralString(token), isHexadecimal: false);
             case PdfTokenKind.HexString:
+                Charge(StringCost);
                 return new PdfString(Lexer.DecodeHexString(token), isHexadecimal: true);
             case PdfTokenKind.ArrayStart:
+                Charge(ArrayCost);
                 return ParseArray(depth);
             case PdfTokenKind.DictionaryStart:
+                Charge(DictionaryCost);
                 return ParseDictionary(depth);
             case PdfTokenKind.Keyword:
                 var bytes = Lexer.GetBytes(token);
-                if (bytes.SequenceEqual("true"u8))
-                    return PdfBoolean.True;
-
-                if (bytes.SequenceEqual("false"u8))
-                    return PdfBoolean.False;
-
-                if (bytes.SequenceEqual("null"u8))
-                    return PdfNull.Instance;
+                if (bytes.SequenceEqual("true"u8) || bytes.SequenceEqual("false"u8) || bytes.SequenceEqual("null"u8))
+                {
+                    Charge(ScalarCost);
+                    return bytes[0] switch { (byte)'t' => PdfBoolean.True, (byte)'f' => PdfBoolean.False, _ => PdfNull.Instance };
+                }
 
                 if (IsStructureKeyword(bytes))
                     return null;
@@ -101,6 +133,7 @@ internal sealed class PdfObjectParser
                     throw new InvalidPdfContentException("A value of the dictionary of an inline image is not closed before the ID operator");
 
                 // An unknown keyword where an object is expected: readers read it as null
+                Charge(ScalarCost);
                 Note(PdfDiagnosticKind.UnknownKeyword, "A keyword is where an object is expected: it is read as null", token.Start);
                 return PdfNull.Instance;
             default:
@@ -495,6 +528,7 @@ internal sealed class PdfObjectParser
                     continue;
             }
 
+            Charge(DictionaryEntryCost + NameCost);
             var key = ParseName(token);
             var valueToken = Lexer.Next();
             if (valueToken.Kind == PdfTokenKind.DictionaryEnd)

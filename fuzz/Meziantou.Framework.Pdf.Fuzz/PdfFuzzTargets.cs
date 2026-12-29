@@ -2849,6 +2849,8 @@ public static partial class PdfFuzzTargets
                 FuzzAssert.Equal(objectName, name, "The two ways of reading the operations give different operators");
                 FuzzAssert.True(reader.Position >= position && reader.Position <= bytes.Length, "The position of the reader goes back or is outside of the content");
                 FuzzAssert.Equal(objects.Count, reader.Operands.Length, "The two ways of reading the operations give different operands");
+                FuzzAssert.Equal(objectReader.OperationMemory, reader.OperationMemory, "The two ways of reading the operations count different sizes");
+                FuzzAssert.True(reader.OperationMemory >= objects.Count * 40L, "An operand is not counted in the memory of its operation");
                 for (var i = 0; i < objects.Count; i++)
                 {
                     CheckOperand(reader, bytes, reader.Operands[i], objects[i]);

@@ -1,4 +1,5 @@
 using Meziantou.Framework.Imaging.Metadata;
+using System.Runtime.InteropServices;
 using System.Text;
 using Meziantou.Framework.Pdf.Content;
 using Meziantou.Framework.Pdf.Filters;
@@ -785,7 +786,7 @@ internal static partial class ConformanceWriter
 
         var reader = new ContentStreamReader(data);
         var operands = new List<PdfObject>();
-        var operations = new List<(string Name, PdfObject[] Operands, byte[]? Data)>();
+        var writer = new Writing.PdfByteWriter(data.Length + 256);
         var changed = false;
         while (reader.TryRead(operands, out var name))
         {
@@ -793,23 +794,14 @@ internal static partial class ConformanceWriter
             {
                 var (fixedDictionary, fixedData) = FixInlineImage(inline, imageData.Bytes, limits, change, violations);
                 changed |= fixedDictionary is not null;
-                operations.Add((name, [fixedDictionary ?? inline], fixedData ?? imageData.Bytes.ToArray()));
+                ContentStreamWriter.Write(writer, name, [fixedDictionary ?? inline], fixedData ?? imageData.Bytes.ToArray());
                 continue;
             }
 
-            operations.Add((name, [.. operands], null));
+            ContentStreamWriter.Write(writer, name, CollectionsMarshal.AsSpan(operands));
         }
 
-        if (!changed)
-            return null;
-
-        var writer = new Writing.PdfByteWriter(data.Length + 256);
-        foreach (var (name, values, imageData) in operations)
-        {
-            ContentStreamWriter.Write(writer, name, values, imageData);
-        }
-
-        return writer.ToArray();
+        return changed ? writer.ToArray() : null;
     }
 
     /// <summary>Fixes an inline image; returns <see langword="null"/> values when it is kept as it is.</summary>

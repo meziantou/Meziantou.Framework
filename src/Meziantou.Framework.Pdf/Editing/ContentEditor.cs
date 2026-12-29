@@ -26,6 +26,7 @@ internal abstract class ContentEditor
     private readonly HashSet<PdfStream> _activeForms = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<PdfStream, InPlaceEdit> _editedInPlace = new(ReferenceEqualityComparer.Instance);
     private readonly FormCopyCache _formCopies = new();
+    private readonly ContentMemoryBudget _memory;
     private long _operations;
     private int _pageOperation = -1;
 
@@ -37,6 +38,7 @@ internal abstract class ContentEditor
     protected ContentEditor(PdfDocument document, StructureContentBatch? structureContent = null)
     {
         Document = document;
+        _memory = ContentMemoryBudget.Create(document);
         StructureContent = structureContent ?? new StructureContentBatch(document);
     }
 
@@ -59,9 +61,9 @@ internal abstract class ContentEditor
         Document.WriteEmbeddedFonts();
         CurrentPage = page;
         _pageOperation = -1;
+        var run = new EditRun(this, page.Resources, new EditState { Ctm = PdfMatrix.Identity }, depth: 0);
         try
         {
-            var run = new EditRun(this, page.Resources, new EditState { Ctm = PdfMatrix.Identity }, depth: 0);
             run.Execute(page.GetContentData());
             if (!run.Changed)
                 return false;
@@ -71,6 +73,7 @@ internal abstract class ContentEditor
         }
         finally
         {
+            run.ReleaseMemory();
             CurrentPage = null;
         }
     }
@@ -118,9 +121,9 @@ internal abstract class ContentEditor
         }
 
         _activeForms.Add(stream);
+        var run = new EditRun(this, resources, state, depth);
         try
         {
-            var run = new EditRun(this, resources, state, depth);
             run.Execute(data);
             _editedInPlace.Add(stream, new InPlaceEdit(data, state, run.UsesInheritedState));
             if (!run.Changed)
@@ -137,6 +140,7 @@ internal abstract class ContentEditor
         }
         finally
         {
+            run.ReleaseMemory();
             _activeForms.Remove(stream);
         }
     }
@@ -311,6 +315,7 @@ internal abstract class ContentEditor
         private readonly ContentEditor _owner;
         private readonly int _depth;
         private readonly List<ContentOp> _ops = [];
+        private long _memory;
         private readonly Stack<EditState> _states = new();
 
         // The marked-content sequences that are open, and whether each has a replacement text (14.9.4)
@@ -379,6 +384,8 @@ internal abstract class ContentEditor
             while (reader.TryRead(operands, out var name))
             {
                 _owner.Charge(1);
+                _memory += reader.OperationMemory;
+                _owner._memory.Charge(reader.OperationMemory);
                 if (_depth == 0)
                 {
                     _owner._pageOperation++;
@@ -386,6 +393,13 @@ internal abstract class ContentEditor
 
                 Process(name, operands);
             }
+        }
+
+        /// <summary>Gives back the memory of the operations, once the content is built.</summary>
+        public void ReleaseMemory()
+        {
+            _owner._memory.Release(_memory);
+            _memory = 0;
         }
 
         public void Emit(string name, params PdfObject[] operands) => _ops.Add(new ContentOp(name, operands));
@@ -783,10 +797,11 @@ internal abstract class ContentEditor
             RedactedContent? content = null;
             _owner.Charge(ContentRedactor.FormCost);
             _owner._activeForms.Add(form);
+
+            // A form starts with the graphics state of the content that paints it, its text state included (8.10.1)
+            var run = new EditRun(_owner, formResources, _state.ForForm(matrix), _depth + 1) { InheritsReplacementText = InReplacementText };
             try
             {
-                // A form starts with the graphics state of the content that paints it, its text state included (8.10.1)
-                var run = new EditRun(_owner, formResources, _state.ForForm(matrix), _depth + 1) { InheritsReplacementText = InReplacementText };
                 run.Execute(data);
                 if (run.Changed)
                 {
@@ -795,6 +810,7 @@ internal abstract class ContentEditor
             }
             finally
             {
+                run.ReleaseMemory();
                 _owner._activeForms.Remove(form);
             }
 

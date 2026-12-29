@@ -12,6 +12,12 @@ internal sealed class PdfDecodeLimits
 
     public long MaxDecodedStreamLength { get; }
 
+    /// <summary>
+    /// Gets the maximum memory of the objects read from decoded data, in bytes: 4 times the length of the data, and at least
+    /// 256 MiB. The objects of the usual data take up to 10 times its length, those of the shortest values 45 times.
+    /// </summary>
+    public long MaxObjectMemory => Math.Max(256L * 1024 * 1024, Math.Min(MaxDecodedStreamLength, long.MaxValue / 4) * 4);
+
     /// <summary>Gets the diagnostics of the document the streams belong to, which the filters report the damaged data to.</summary>
     public PdfDiagnosticCollector? Diagnostics { get; init; }
 

@@ -88,6 +88,7 @@ internal sealed class ContentRedactor : IDisposable
     private PdfMatrix _exclusionClipMatrix;
     // The areas the path being painted touches
     private readonly bool[] _touchedAreas;
+    private readonly ContentMemoryBudget _memory;
     private long _operations;
 
     /// <param name="document">The document of the page.</param>
@@ -102,6 +103,7 @@ internal sealed class ContentRedactor : IDisposable
         _glyphBounds = new PaintedGlyphBounds(renderCache, Charge);
         renderCache.BeginPage();
         _document = document;
+        _memory = ContentMemoryBudget.Create(document);
         _textAreas = textAreas;
         _graphicsAreas = graphicsAreas;
         _exclusionClips = new ContentOp[]?[graphicsAreas.Length];
@@ -399,6 +401,7 @@ internal sealed class ContentRedactor : IDisposable
         // The bounding box of a form that contains the content touches no area: nothing is painted in the areas
         private readonly bool _isClippedOut;
         private readonly List<ContentOp> _ops = [];
+        private long _memory;
         private readonly Stack<GraphicsState> _states = new();
         private readonly List<Subpath> _subpaths = [];
         private readonly List<int> _markedContent = [];
@@ -479,12 +482,21 @@ internal sealed class ContentRedactor : IDisposable
             while (reader.TryRead(operands, out var name))
             {
                 _owner.Charge(1);
+                _memory += reader.OperationMemory;
+                _owner._memory.Charge(reader.OperationMemory);
                 Process(name, operands);
             }
 
             // A path the content does not paint is kept as it is
             FlushUnpaintedPath();
             DropTrailingDisplacements(depth: 0);
+        }
+
+        /// <summary>Gives back the memory of the operations, once the content is built.</summary>
+        public void ReleaseMemory()
+        {
+            _owner._memory.Release(_memory);
+            _memory = 0;
         }
 
         private void Process(string name, List<PdfObject> operands)
@@ -1649,6 +1661,7 @@ internal sealed class ContentRedactor : IDisposable
                 }
                 finally
                 {
+                    run?.ReleaseMemory();
                     _owner._activeForms.Remove(form);
                 }
             }

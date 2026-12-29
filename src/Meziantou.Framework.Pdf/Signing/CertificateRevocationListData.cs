@@ -33,6 +33,7 @@ internal sealed class CertificateRevocationListData
     private List<byte[]>? _distributionPointNames;
     private bool _onlyContainsUserCertificates;
     private bool _onlyContainsAuthorityCertificates;
+    private byte[]? _digest;
 
     private CertificateRevocationListData()
     {
@@ -114,7 +115,7 @@ internal sealed class CertificateRevocationListData
     }
 
     /// <summary>Whether the key of a certificate signed the list.</summary>
-    public bool IsSignedBy(X509Certificate2 issuer) => X509Signature.Verify(SignatureAlgorithm, SignatureParameters, issuer, SignedData.Span, Signature);
+    public bool IsSignedBy(X509Certificate2 issuer) => X509Signature.Verify(SignatureAlgorithm, SignatureParameters, issuer, SignedData.Span, Signature, ref _digest);
 
     /// <summary>Reads a revocation list; <see langword="null"/> when the data is not one.</summary>
     public static CertificateRevocationListData? TryRead(ReadOnlyMemory<byte> data)

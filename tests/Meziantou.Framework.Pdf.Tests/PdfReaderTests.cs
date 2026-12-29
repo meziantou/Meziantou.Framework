@@ -499,6 +499,72 @@ public sealed class PdfReaderTests
         AssertAllocates(100_000_000, () => Assert.Throws<PdfResourceLimitException>(() => LoadAllObjects(document)));
     }
 
+    [Theory]
+    [InlineData("[]")]
+    [InlineData("()")]
+    [InlineData("<<>>")]
+    public void TheMemoryOfTheObjectsOfTheObjectStreamsIsLimited(string item)
+    {
+        // Two streams that are under the limit, and over it together
+        var body = "[" + string.Concat(Enumerable.Repeat(item, 2_000_000)) + "]";
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [] /Count 0 >>")
+            .Add(3, CreateObjectStream([(10, body)]))
+            .Add(4, CreateObjectStream([(11, body)]));
+        file.WriteXref = false;
+        var document = PdfDocument.Open(file.ToArray(), new PdfReadOptions { MaxDecodedStreamLength = 16 * 1024 * 1024 });
+
+        Assert.Throws<PdfResourceLimitException>(() => LoadAllObjects(document));
+        Assert.Throws<PdfResourceLimitException>(() => LoadAllObjects(document));
+    }
+
+    [Theory]
+    [InlineData("Redact")]
+    [InlineData("ReplaceText")]
+    [InlineData("AutoTag")]
+    public void TheMemoryOfTheOperationsThatAnEditKeepsIsLimited(string edit)
+    {
+        // The operands of each operation are under the limit of an operation
+        var content = edit == "AutoTag"
+            ? string.Concat(Enumerable.Repeat("n ", 2_500_000))
+            : string.Concat(Enumerable.Repeat("[" + string.Concat(Enumerable.Repeat("0 ", 1_000_000)) + "] TJ\n", 7));
+        var document = PdfDocument.Open(HandWrittenPdf.CreateSimple("a) Tj " + content + " (b").ToArray(), new PdfReadOptions { MaxDecodedStreamLength = 16 * 1024 * 1024 });
+
+        Assert.Throws<PdfResourceLimitException>(() => _ = edit switch
+        {
+            "Redact" => document.Pages[0].Redact([new PdfRectangle(0, 0, 10, 10)]),
+            "ReplaceText" => document.Pages[0].ReplaceText("a", "b"),
+            _ => (object)document.AutoTag(),
+        });
+    }
+
+    [Fact]
+    public void TheOperandsOfACMapThatNoOperatorUsesAreLimited()
+    {
+        // The mappings before the operands are used
+        var file = HandWrittenPdf.CreateSimple("A")
+            .Add(6, CreateCompressedStream("1 beginbfchar <41> <0042> endbfchar " + string.Concat(Enumerable.Repeat("()", 7_000_000)), ""));
+        var data = Encoding.Latin1.GetString(file.ToArray()).Replace("/WinAnsiEncoding", "/WinAnsiEncoding /ToUnicode 6 0 R", StringComparison.Ordinal);
+        var document = PdfDocument.Open(Encoding.Latin1.GetBytes(data));
+
+        AssertAllocates(400_000_000, () => Assert.Equal("B", document.Pages[0].ExtractText().Trim()));
+    }
+
+    [Fact]
+    public void ALargeArrayOfAnObjectStreamIsRead()
+    {
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [] /Count 0 >>")
+            .Add(3, CreateObjectStream([(10, "[" + string.Concat(Enumerable.Repeat("1.5 ", 1_000_000)) + "]")]));
+        file.WriteXref = false;
+        var document = PdfDocument.Open(file.ToArray());
+
+        Assert.True(document.Objects.TryGetReference(10, out var reference));
+        Assert.HasCount(1_000_000, Assert.IsType<PdfArray>(reference.Resolve()));
+    }
+
     [Fact]
     public void ObjectsThatContainTheNextOnesAreRefusedOverABudget()
     {

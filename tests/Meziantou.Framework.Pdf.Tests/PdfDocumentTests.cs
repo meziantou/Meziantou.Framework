@@ -7062,9 +7062,7 @@ public sealed class PdfDocumentTests
     [Fact]
     public void OptimizerFindsTheJavaScriptOfASharedActionThroughItsShortestRoute()
     {
-        // The open action reaches the shared action 100 directly (depth 1) and through a chain of 63 actions (depth 64).
-        // The script that follows it is within the 64 levels through the direct route only. A depth-first walk takes the
-        // chain first, marks the shared action as visited too deep to reach the script, and skips the direct route.
+        // The open action reaches the shared action 100, which a script follows, directly and through a chain of 63 actions
         var file = new HandWrittenPdf()
             .Add(1, "<< /Type /Catalog /Pages 2 0 R /OpenAction [100 0 R 10 0 R] >>")
             .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
@@ -7081,6 +7079,90 @@ public sealed class PdfDocumentTests
         var plan = PdfOptimizer.CreatePlan(document, new PdfOptimizationOptions { RemoveJavaScript = true });
 
         Assert.Equal(PdfOptimizationActionKind.RemoveJavaScript, Assert.Single(plan.Actions).Kind);
+    }
+
+    [Fact]
+    public void OptimizerRemovesTheJavaScriptAtTheEndOfALongChainOfActions()
+    {
+        // The two chains share their end: the script runs after 5,000 actions
+        const int Count = 5000;
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R /OpenAction 10 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /AA << /O 100 0 R /C 4 0 R >> >>")
+            .Add(4, "<< /S /Named /N /NextPage /Next << /S /Named /N /PrevPage >> >>");
+        for (var i = 0; i < Count; i++)
+        {
+            file.Add(10 + i, string.Create(CultureInfo.InvariantCulture, $"<< /S /Named /N /NextPage /Next {11 + i} 0 R >>"));
+        }
+
+        file.Add(10 + Count, "<< /S /JavaScript /JS (app.alert\\(1\\)) >>");
+        var document = PdfDocument.Open(file.ToArray());
+
+        var plan = PdfOptimizer.CreatePlan(document, new PdfOptimizationOptions { RemoveJavaScript = true });
+
+        Assert.Equal(["Remove the JavaScript action /O of the page 1", "Remove the JavaScript open action of the document"], plan.Actions.Select(action => action.Description).Order(StringComparer.Ordinal));
+        PdfOptimizer.Apply(plan);
+        var saved = Encoding.Latin1.GetString(document.ToByteArray(new PdfSaveOptions { UseObjectStreams = false, CompressStreams = false }));
+        Assert.DoesNotContain("app.alert", saved, StringComparison.Ordinal);
+        Assert.Contains("PrevPage", saved, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void OptimizerRemovesTheJavaScriptOfThePresentationsTheTemplatesAndTheArtworks()
+    {
+        const string Script = "<< /S /JavaScript /JS (app.alert\\(1\\)) >>";
+        const string Named = "<< /S /Named /N /NextPage >>";
+        var document = PdfDocument.Open(new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R /Names << /Templates << /Names [(Template) 6 0 R] >> >> >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /PresSteps 4 0 R /Annots [8 0 R 10 0 R] >>")
+            .Add(4, $"<< /Type /NavNode /NA {Script} /PA {Named} /Next 5 0 R >>")
+            .Add(5, $"<< /Type /NavNode /NA {Named} /PA {Script} /Prev 4 0 R >>")
+            .Add(6, $"<< /Type /Template /MediaBox [0 0 100 100] /AA << /O {Script} /C {Named} >> /Annots [7 0 R] >>")
+            .Add(7, $"<< /Type /Annot /Subtype /Link /Rect [0 0 10 10] /A {Script} >>")
+            .Add(8, "<< /Type /Annot /Subtype /3D /Rect [0 0 10 10] /3DD 9 0 R >>")
+            .Add(9, HandWrittenPdf.Stream("U3D", " /Type /3D /Subtype /U3D /OnInstantiate 11 0 R"))
+            .Add(10, "<< /Type /Annot /Subtype /RichMedia /Rect [0 0 10 10] /RichMediaSettings << /Activation << /Condition /PO /Scripts [12 0 R] >> >> /RichMediaContent << /Assets << /Names [(model.u3d) 13 0 R] >> >> >>")
+            .Add(11, HandWrittenPdf.Stream("app.alert(1)"))
+            .Add(12, "<< /Type /Filespec /F (script.js) /EF << /F 11 0 R >> >>")
+            .Add(13, "<< /Type /Filespec /F (model.u3d) /EF << /F 9 0 R >> >>")
+            .ToArray());
+        var plan = PdfOptimizer.CreatePlan(document, new PdfOptimizationOptions { RemoveJavaScript = true });
+
+        Assert.Equal(
+            [
+                "Remove the JavaScript action /NA of a navigation node",
+                "Remove the JavaScript action /O of a template page",
+                "Remove the JavaScript action /PA of a navigation node",
+                "Remove the JavaScript action of the object 7",
+                "Remove the script of the 3D artwork of the object 9",
+                "Remove the scripts of the rich media of the object 10",
+            ],
+            plan.Actions.Select(action => action.Description).Order(StringComparer.Ordinal));
+        Assert.HasCount(6, PdfOptimizer.Apply(plan));
+        var saved = Encoding.Latin1.GetString(document.ToByteArray(new PdfSaveOptions { UseObjectStreams = false, CompressStreams = false }));
+        Assert.DoesNotContain("app.alert", saved, StringComparison.Ordinal);
+        Assert.Contains("model.u3d", saved, StringComparison.Ordinal);
+        Assert.HasCount(4, saved.Split("/NextPage"));
+    }
+
+    [Fact]
+    public void OptimizerRemovesTheAdditionalActionsOfAnItemOfTheOutline()
+    {
+        // The item of the outline is also a template page
+        var document = PdfDocument.Open(new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R /Outlines 4 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>")
+            .Add(4, "<< /First 5 0 R /Last 5 0 R /Count 1 >>")
+            .Add(5, "<< /Type /Template /Title (Item) /Parent 4 0 R /A << /S /JavaScript /JS (app.alert\\(1\\)) >> /AA << /O << /S /JavaScript /JS (app.alert\\(1\\)) >> >> >>")
+            .ToArray());
+        var plan = PdfOptimizer.CreatePlan(document, new PdfOptimizationOptions { RemoveJavaScript = true });
+
+        Assert.HasCount(2, plan.Actions);
+        Assert.HasCount(2, PdfOptimizer.Apply(plan));
+        Assert.DoesNotContain("app.alert", Encoding.Latin1.GetString(document.ToByteArray(new PdfSaveOptions { UseObjectStreams = false, CompressStreams = false })), StringComparison.Ordinal);
     }
 
     [Fact]

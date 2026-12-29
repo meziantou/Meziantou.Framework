@@ -179,6 +179,57 @@ public sealed class PdfParserTests
         Assert.Throws<PdfResourceLimitException>(() => reader.TryRead(operands, out _));
     }
 
+    [Theory]
+    [InlineData("0 ")]
+    [InlineData("()")]
+    [InlineData("[]")]
+    [InlineData("/")]
+    public void TheMemoryOfTheOperandsOfAContentStreamIsLimited(string item)
+    {
+        var data = Encoding.Latin1.GetBytes("1 w [" + string.Concat(Enumerable.Repeat(item, 2_000_000)) + "] TJ");
+        var reader = new ContentStreamReader(data);
+        var tokenReader = new ContentStreamReader(data);
+        var operands = new List<PdfObject>();
+
+        Assert.True(reader.TryRead(operands, out _));
+        Assert.True(tokenReader.TryRead(out _));
+        Assert.Throws<PdfResourceLimitException>(() => reader.TryRead(operands, out _));
+        Assert.Throws<PdfResourceLimitException>(() => tokenReader.TryRead(out _));
+    }
+
+    [Fact]
+    public void TheNumberOfTheKeywordsBeforeAnOperatorIsLimited()
+    {
+        var reader = new ContentStreamReader(Encoding.Latin1.GetBytes(string.Concat(Enumerable.Repeat("true ", 2_000_000)) + "op"));
+
+        Assert.Throws<PdfResourceLimitException>(() => reader.TryRead(out _));
+    }
+
+    [Fact]
+    public void TheMemoryOfTheOperandsIsCountedForEachOperation()
+    {
+        // The two operations together are over the limit
+        var operation = "[" + string.Concat(Enumerable.Repeat("0 ", 1_000_000)) + "] TJ ";
+        var reader = new ContentStreamReader(Encoding.Latin1.GetBytes(operation + operation + "1 w"));
+
+        Assert.True(reader.TryRead(out _));
+        var memory = reader.OperationMemory;
+        Assert.True(reader.TryRead(out _));
+        Assert.Equal(memory, reader.OperationMemory);
+        Assert.True(reader.TryRead(out var name));
+        Assert.Equal("w", name);
+        Assert.True(reader.OperationMemory < memory);
+    }
+
+    [Fact]
+    public void TheMemoryOfTheDictionaryOfAnInlineImageIsLimited()
+    {
+        var entries = string.Concat(Enumerable.Range(0, 1_000_000).Select(i => string.Create(CultureInfo.InvariantCulture, $"/{i} 0")));
+        var reader = new ContentStreamReader(Encoding.Latin1.GetBytes("BI " + entries + " ID 0 EI"));
+
+        Assert.Throws<PdfResourceLimitException>(() => reader.TryRead(new List<PdfObject>(), out _));
+    }
+
     [Fact]
     public void ContentStreamPositionIsAfterTheOperator()
     {
@@ -208,6 +259,7 @@ public sealed class PdfParserTests
             Assert.Equal(read, tokenReader.TryRead(out var tokenName));
             Assert.Equal(name, tokenName);
             Assert.Equal(reader.Position, tokenReader.Position);
+            Assert.Equal(reader.OperationMemory, tokenReader.OperationMemory);
             Assert.HasCount(tokenReader.Operands.Length, operands);
             for (var i = 0; i < operands.Count; i++)
             {

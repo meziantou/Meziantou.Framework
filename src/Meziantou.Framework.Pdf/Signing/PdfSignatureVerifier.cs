@@ -58,7 +58,8 @@ public static class PdfSignatureVerifier
     /// <param name="options">The options to read the file with, such as the password of an encrypted file.</param>
     /// <param name="verificationOptions">The trust anchors and the revocation checks.</param>
     /// <param name="cancellationToken">
-    /// The token to monitor for cancellation requests. It is checked between the signatures and between the online checks:
+    /// The token to monitor for cancellation requests. It is checked between the signatures, while the revocation data of the
+    /// document is searched, and between the online checks:
     /// an online check of the system cannot be interrupted, and ends within <see cref="PdfSignatureVerificationOptions.OnlineTimeout"/>.
     /// </param>
     /// <returns>The signatures, in the order of the fields of the interactive form, with <see cref="PdfSignatureInfo.IsTrusted"/>, <see cref="PdfSignatureInfo.ChainStatus"/> and <see cref="PdfSignatureInfo.RevocationStatus"/>.</returns>
@@ -206,7 +207,7 @@ public static class PdfSignatureVerifier
     /// <summary>Reads the validation data of the document security store of a file (ISO 32000-2, 12.8.4.3).</summary>
     /// <param name="file">The file.</param>
     /// <param name="options">The options to read the file with, such as the password of an encrypted file.</param>
-    /// <returns>The certificates, the revocation lists and the OCSP responses of the store; empty when the document has none.</returns>
+    /// <returns>The certificates, the revocation lists and the OCSP responses of the store, without duplicates; empty when the document has none.</returns>
     /// <exception cref="InvalidPdfContentException">The data is not a PDF document.</exception>
     /// <exception cref="PdfPasswordException">The document is encrypted, and the password of the options does not open it.</exception>
     public static PdfValidationData GetValidationData(byte[] file, PdfReadOptions? options = null)
@@ -252,19 +253,19 @@ public static class PdfSignatureVerifier
         if (document.Catalog.GetResolved(PdfSignatureFields.DssName) is not PdfDictionary store)
             return null;
 
-        return new StoreData([.. ReadStreams(store, "Certs")], [.. ReadStreams(store, "CRLs")], [.. ReadStreams(store, "OCSPs")]);
+        return new StoreData(ReadStreams(store, "Certs"), ReadStreams(store, "CRLs"), ReadStreams(store, "OCSPs"));
     }
 
-    private static IEnumerable<byte[]> ReadStreams(PdfDictionary store, string key)
+    /// <summary>Decodes the streams of an array of the store. A value that the array has many times is read once.</summary>
+    private static List<byte[]> ReadStreams(PdfDictionary store, string key)
     {
+        var result = new List<byte[]>();
         if (store.GetResolved(PdfName.Create(key)) is not PdfArray array)
-            yield break;
+            return result;
 
-        foreach (var item in array)
+        var values = new HashSet<byte[]>(ByteArrayComparer.Instance);
+        foreach (var (stream, _) in PdfSignatureFields.GetDistinctStreams(array))
         {
-            if (PdfReference.ResolveIfReference(item) is not PdfStream stream)
-                continue;
-
             byte[] data;
             try
             {
@@ -275,8 +276,13 @@ public static class PdfSignatureVerifier
                 continue;
             }
 
-            yield return data;
+            if (values.Add(data))
+            {
+                result.Add(data);
+            }
         }
+
+        return result;
     }
 
     private static PdfSignatureInfo Check(VerificationContext context, PdfFieldEntry field, PdfDictionary signature)

@@ -789,6 +789,62 @@ public sealed class PdfTrustedListTests
         string Insert(int count) => CreateList("FR", []).Replace("</tsl:TrustServiceStatusList>", create(count) + "</tsl:TrustServiceStatusList>", StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AListWhoseElementsRepeatALongNamespaceIsRefused(bool attribute)
+    {
+        using var signer = CreateCertificate("FR list signer", authority: false);
+        var element = attribute ? "<z n:a=''/>" : "<n:z/>";
+        var accepted = Sign(Insert(1000, 100), signer);
+        var refused = Encoding.UTF8.GetBytes(Insert(10_000, 5000));
+
+        Assert.Equal("FR", PdfTrustedLists.OpenSigned(new MemoryStream(accepted), [signer]).Territory);
+        Assert.Throws<InvalidDataException>(() => PdfTrustedLists.OpenSigned(new MemoryStream(refused), [signer]));
+        Assert.Throws<InvalidDataException>(() => PdfTrustedList.Load(new MemoryStream(refused)));
+
+        // The elements that their parent gives the namespace to do not declare it again
+        var nested = Insert(10_000, 5000).Replace("<z ", "<n:z ", StringComparison.Ordinal).Replace("</z>", "</n:z>", StringComparison.Ordinal);
+        Assert.Equal("FR", PdfTrustedList.Load(new MemoryStream(Encoding.UTF8.GetBytes(nested))).Territory);
+
+        string Insert(int length, int count) => CreateList("FR", []).Replace("</tsl:TrustServiceStatusList>", $"<z xmlns:n=\"{new string('n', length)}\">" + string.Concat(Enumerable.Repeat(element.Replace("<z ", "<y ", StringComparison.Ordinal), count)) + "</z></tsl:TrustServiceStatusList>", StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheNamespacesOfAListAreFarBelowTheLimit()
+    {
+        using var authority = CreateCertificate("Qualified CA", authority: true);
+        using var signer = CreateCertificate("FR list signer", authority: false);
+        var service = new Service(authority, Withdrawn, LongAgo.AddYears(1)) { History = [(Granted, LongAgo)], Qualifiers = [(QcForESeal, "0.4.0.194112.1.3"), (QcWithQscd, null)], AdditionalInformation = [ForeSignatures] };
+        var data = Sign(CreateList("FR", Enumerable.Repeat(service, 1000)), signer);
+
+        var characters = TrustedListSignature.CheckShape(data);
+
+        Assert.InRange(characters, 1000, TrustedListSignature.MaxRepeatedNamespaceCharacters / 20);
+        Assert.HasCount(1000, PdfTrustedLists.OpenSigned(new MemoryStream(data), [signer]).Services);
+    }
+
+    [Fact]
+    public void ACertificateThatTheKeyInformationRepeatsIsCheckedOnce()
+    {
+        using var signer = CreateCertificate("FR list signer", authority: false);
+        var list = CreateList("FR", []).Replace("</tsl:TrustServiceStatusList>", string.Concat(Enumerable.Repeat("<z/>", 20_000)) + "</tsl:TrustServiceStatusList>", StringComparison.Ordinal);
+        Allocate(1);
+        var once = Allocate(1);
+        var repeated = Allocate(20);
+
+        Assert.True(repeated < once * 2, $"{once} bytes with a certificate, {repeated} bytes with 20 copies");
+
+        long Allocate(int count)
+        {
+            // The signature is not the one of the list: each certificate is tried
+            var data = Encoding.UTF8.GetString(Sign(list, signer, keyInfoCertificates: Enumerable.Repeat(signer, count))).Replace("<z", "<y", StringComparison.Ordinal);
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            Assert.Throws<CryptographicException>(() => PdfTrustedLists.OpenSigned(new MemoryStream(Encoding.UTF8.GetBytes(data)), [signer]));
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+    }
+
     [Fact]
     public void AListIsSavedAndLoaded()
     {

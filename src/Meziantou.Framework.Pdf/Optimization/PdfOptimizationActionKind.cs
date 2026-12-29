@@ -9,7 +9,7 @@ public enum PdfOptimizationActionKind
     /// <summary>Removes the XMP metadata stream of the document (<c>/Metadata</c> of the catalog, 14.3.2).</summary>
     RemoveXmpMetadata,
 
-    /// <summary>Removes JavaScript: the <c>/JavaScript</c> name tree, and the actions that run JavaScript (12.6.4.17).</summary>
+    /// <summary>Removes JavaScript: the <c>/JavaScript</c> name tree, the actions that run JavaScript (12.6.4.17), and the scripts of the 3D artworks (13.6.3) and of the rich media annotations (13.7).</summary>
     RemoveJavaScript,
 
     /// <summary>Removes embedded files (7.11.4): the <c>/EmbeddedFiles</c> name tree, the files associated with an object (<c>/AF</c>), or the embedded data of another file specification.</summary>

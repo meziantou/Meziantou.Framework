@@ -146,6 +146,7 @@ internal static class TrustedListReader
     private static List<X509Certificate2> ReadCertificates(IEnumerable<XElement> identities)
     {
         var result = new List<X509Certificate2>();
+        var digests = new HashSet<string>(StringComparer.Ordinal);
         foreach (var identity in identities)
         {
             foreach (var value in identity.Elements(Tsl + "DigitalId").Select(item => Text(item.Element(Tsl + "X509Certificate"))).OfType<string>())
@@ -156,7 +157,7 @@ internal static class TrustedListReader
 
                     // macOS decodes a certificate when its properties are first read: without this, a malformed one throws in the lookups
                     _ = certificate.SubjectName;
-                    if (!result.Exists(item => item.RawData.AsSpan().SequenceEqual(certificate.RawData)))
+                    if (digests.Add(TrustedListSignature.GetDigest(certificate)))
                     {
                         result.Add(certificate);
                     }

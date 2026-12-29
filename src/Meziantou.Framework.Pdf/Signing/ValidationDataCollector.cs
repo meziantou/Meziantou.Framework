@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Formats.Asn1;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
@@ -36,6 +35,12 @@ internal sealed class ValidationDataCollector : IDisposable
     private readonly List<X509Certificate2> _ownedCertificates = [];
     private readonly List<CrlEntry> _crls = [];
     private readonly List<OcspEntry> _ocsps = [];
+
+    // The data that is already in the lists: a document can have the same one many times
+    private readonly HashSet<byte[]> _crlData = new(ByteArrayComparer.Instance);
+    private readonly HashSet<byte[]> _ocspData = new(ByteArrayComparer.Instance);
+    private readonly EvidenceSignatureChecker _signatureChecker = new();
+    private readonly OcspResponderFinder _responders;
     private readonly bool _download;
     private readonly HttpClient? _client;
     private readonly int _maxCrlSize;
@@ -45,11 +50,10 @@ internal sealed class ValidationDataCollector : IDisposable
     private HttpClient? _ownedClient;
 
     /// <summary>Initializes a collector that downloads nothing.</summary>
-    public ValidationDataCollector()
-    {
-    }
+    public ValidationDataCollector() => _responders = new OcspResponderFinder(_signatureChecker, includeIssuer: true);
 
     public ValidationDataCollector(PdfValidationDataOptions options)
+        : this()
     {
         _download = options.DownloadMissingData;
         _client = options.HttpClient;
@@ -115,22 +119,34 @@ internal sealed class ValidationDataCollector : IDisposable
     private static string GetDigest(ReadOnlySpan<byte> certificate) => Convert.ToHexString(SHA256.HashData(certificate));
 
     /// <summary>Adds a revocation list; one that cannot be read is stored, and covers no certificate.</summary>
-    public void AddCertificateRevocationList(byte[] data) => Add(new CrlEntry(data, TryReadCrlIssuer(data)));
+    public void AddCertificateRevocationList(byte[] data)
+    {
+        if (!_crlData.Contains(data))
+        {
+            Add(new CrlEntry(data, TryReadCrlIssuer(data)));
+        }
+    }
 
     private void Add(CrlEntry entry)
     {
-        if (!_crls.Exists(item => item.Data.AsSpan().SequenceEqual(entry.Data)))
+        if (_crlData.Add(entry.Data))
         {
             _crls.Add(entry);
         }
     }
 
     /// <summary>Adds an OCSP response and the certificates of its responder; one that cannot be read is stored, and covers no certificate.</summary>
-    public void AddOcspResponse(byte[] data) => Add(ReadOcspResponse(data));
+    public void AddOcspResponse(byte[] data)
+    {
+        if (!_ocspData.Contains(data))
+        {
+            Add(ReadOcspResponse(data));
+        }
+    }
 
     private void Add(OcspEntry entry)
     {
-        if (_ocsps.Exists(item => item.Data.AsSpan().SequenceEqual(entry.Data)))
+        if (!_ocspData.Add(entry.Data))
             return;
 
         _ocsps.Add(entry);
@@ -300,7 +316,8 @@ internal sealed class ValidationDataCollector : IDisposable
             while (!IsRoot(current))
             {
                 var certificate = current;
-                if (!_ocsps.Exists(ocsp => Covers(ocsp, certificate)) && !_crls.Exists(crl => Covers(crl, certificate)))
+                var issuerDigests = new IssuerDigests(certificate.IssuerName.RawData, key: []);
+                if (!_ocsps.Exists(ocsp => Covers(ocsp, certificate, issuerDigests)) && !_crls.Exists(crl => Covers(crl, certificate)))
                     return false;
 
                 var issuer = FindIssuer(current);
@@ -417,12 +434,14 @@ internal sealed class ValidationDataCollector : IDisposable
         // An authority does not have to give the status of a certificate that expired: the evidence there is counts
         var isExpired = certificate.NotAfter.ToUniversalTime() < time.UtcDateTime;
         var isComplete = !_download;
+        var issuerDigests = new IssuerDigests(certificate.IssuerName.RawData, issuer?.PublicKey.EncodedKeyValue.RawData ?? []);
         foreach (var ocsp in _ocsps)
         {
-            if (Covers(ocsp, certificate))
+            cancellationToken.ThrowIfCancellationRequested();
+            if (Covers(ocsp, certificate, issuerDigests))
             {
                 AddOcspToSet(ocsp, result);
-                isComplete = isComplete || isExpired || GivesStatus(ocsp, certificate, issuer, time);
+                isComplete = isComplete || isExpired || GivesStatus(ocsp, certificate, issuer, issuerDigests, time, cancellationToken);
             }
         }
 
@@ -431,7 +450,7 @@ internal sealed class ValidationDataCollector : IDisposable
             if (Covers(crl, certificate))
             {
                 result.AddCertificateRevocationList(crl.Data);
-                isComplete = isComplete || (isExpired && crl.Content?.IsAbout(certificate) == true) || GivesStatus(crl, certificate, issuer, time);
+                isComplete = isComplete || (isExpired && crl.Content?.IsAbout(certificate) == true) || GivesStatus(crl, certificate, issuer, time, cancellationToken);
             }
         }
 
@@ -452,12 +471,12 @@ internal sealed class ValidationDataCollector : IDisposable
                 try
                 {
                     var entry = ReadOcspResponse(await PostOcspRequestAsync(uri, CreateOcspRequest(certificate, issuer), cancellationToken).ConfigureAwait(false));
-                    if (Covers(entry, certificate))
+                    if (Covers(entry, certificate, issuerDigests))
                     {
                         found = true;
                         Add(entry);
                         AddOcspToSet(entry, result);
-                        if (GivesStatus(entry, certificate, issuer, time))
+                        if (GivesStatus(entry, certificate, issuer, issuerDigests, time, cancellationToken))
                             return;
                     }
                     else
@@ -484,7 +503,7 @@ internal sealed class ValidationDataCollector : IDisposable
                     found = true;
                     Add(entry);
                     result.AddCertificateRevocationList(entry.Data);
-                    if (GivesStatus(entry, certificate, issuer, time))
+                    if (GivesStatus(entry, certificate, issuer, time, cancellationToken))
                         return;
                 }
                 else
@@ -512,25 +531,37 @@ internal sealed class ValidationDataCollector : IDisposable
     }
 
     /// <summary>Whether the verification can find the status of a certificate at a time in an OCSP response that covers it (<see cref="SignatureTrustEvaluator"/>).</summary>
-    private bool GivesStatus(OcspEntry ocsp, X509Certificate2 certificate, X509Certificate2? issuer, DateTimeOffset time)
+    private bool GivesStatus(OcspEntry ocsp, X509Certificate2 certificate, X509Certificate2? issuer, IssuerDigests issuerDigests, DateTimeOffset time, CancellationToken cancellationToken)
     {
         var serialNumber = certificate.SerialNumberBytes;
         if (ocsp.Content is not { } data)
             return false;
 
+        string? issuerDigest = null;
+        bool? isResponderRevoked = null;
         foreach (var response in data.Responses)
         {
-            if (!response.SerialNumber.AsSpan().SequenceEqual(serialNumber.Span) || response.GetStatus(certificate, time, _now) is var status && status == PdfRevocationStatus.Unknown || (issuer is not null && !response.IdentifiesIssuer(issuer)))
+            if (!response.SerialNumber.AsSpan().SequenceEqual(serialNumber.Span) || response.GetStatus(certificate, time, _now) is var status && status == PdfRevocationStatus.Unknown || (issuer is not null && !response.IdentifiesIssuer(issuerDigests)))
                 continue;
 
             if (issuer is null)
                 return true;
 
-            // The certificates of the responder are in the pool
-            if (_certificates.Append(issuer).FirstOrDefault(candidate => SignatureTrustEvaluator.IsAuthorized(data, issuer, candidate)) is not { } responder)
-                continue;
+            // The certificates of the responder are in the pool, which can have more of them since the last search
+            issuerDigest ??= GetDigest(issuer);
+            while (_responders.Count < _certificates.Count)
+            {
+                _responders.Add(_certificates[_responders.Count]);
+            }
 
-            if (status == PdfRevocationStatus.Revoked || !SignatureTrustEvaluator.IsRevokedResponder(data, responder, issuer, time, _now, _crls.Select(crl => crl.Content).OfType<CertificateRevocationListData>(), crl => crl.IsSignedBy(issuer)))
+            if (_responders.Find(data, issuer, issuerDigest, cancellationToken) is not { } responder)
+                return false;
+
+            if (status == PdfRevocationStatus.Revoked)
+                return true;
+
+            isResponderRevoked ??= SignatureTrustEvaluator.IsRevokedResponder(data, responder, issuer, time, _now, _crls.Select(crl => crl.Content).OfType<CertificateRevocationListData>(), crl => _signatureChecker.IsSignedBy(crl, issuer, issuerDigest, cancellationToken));
+            if (!isResponderRevoked.Value)
                 return true;
         }
 
@@ -538,14 +569,14 @@ internal sealed class ValidationDataCollector : IDisposable
     }
 
     /// <summary>Whether the verification can find the status of a certificate at a time in a revocation list of its issuer (<see cref="SignatureTrustEvaluator"/>).</summary>
-    private bool GivesStatus(CrlEntry crl, X509Certificate2 certificate, X509Certificate2? issuer, DateTimeOffset time)
-        => crl.Content is { } data && data.GetStatus(certificate, time, _now) != PdfRevocationStatus.Unknown && (issuer is null || data.IsSignedBy(issuer));
+    private bool GivesStatus(CrlEntry crl, X509Certificate2 certificate, X509Certificate2? issuer, DateTimeOffset time, CancellationToken cancellationToken)
+        => crl.Content is { } data && data.GetStatus(certificate, time, _now) != PdfRevocationStatus.Unknown && (issuer is null || _signatureChecker.IsSignedBy(data, issuer, GetDigest(issuer), cancellationToken));
 
     /// <summary>Whether a revocation list is one of the issuer of the certificate.</summary>
     private static bool Covers(CrlEntry crl, X509Certificate2 certificate) => crl.Issuer is not null && crl.Issuer.AsSpan().SequenceEqual(certificate.IssuerName.RawData);
 
     /// <summary>Whether a successful OCSP response has a single response for the certificate: its serial number, and the digest of the name of its issuer (RFC 6960, 4.1.1).</summary>
-    private static bool Covers(OcspEntry ocsp, X509Certificate2 certificate)
+    private static bool Covers(OcspEntry ocsp, X509Certificate2 certificate, IssuerDigests issuerDigests)
     {
         if (!ocsp.Successful)
             return false;
@@ -555,22 +586,12 @@ internal sealed class ValidationDataCollector : IDisposable
             if (!id.SerialNumber.AsSpan().SequenceEqual(certificate.SerialNumberBytes.Span))
                 continue;
 
-            if (Hash(id.HashAlgorithm, certificate.IssuerName.RawData) is { } nameHash && nameHash.AsSpan().SequenceEqual(id.IssuerNameHash))
+            if (issuerDigests.IsName(id.HashAlgorithm, id.IssuerNameHash))
                 return true;
         }
 
         return false;
     }
-
-    [SuppressMessage("Security", "CA5350:Do Not Use Weak Cryptographic Algorithms", Justification = "SHA-1 identifies the certificate in an OCSP request (RFC 6960, 4.1.1; RFC 5019, 2.1.1), it is not used for security")]
-    private static byte[]? Hash(string algorithm, byte[] data) => algorithm switch
-    {
-        Sha1Oid => SHA1.HashData(data),
-        "2.16.840.1.101.3.4.2.1" => SHA256.HashData(data),
-        "2.16.840.1.101.3.4.2.2" => SHA384.HashData(data),
-        "2.16.840.1.101.3.4.2.3" => SHA512.HashData(data),
-        _ => null,
-    };
 
     /// <summary>
     /// An OCSP request of one certificate, without extension nor signature (RFC 6960, 4.1.1): its <c>CertID</c> uses
@@ -591,8 +612,8 @@ internal sealed class ValidationDataCollector : IDisposable
                 writer.WriteNull();
             }
 
-            writer.WriteOctetString(Hash(Sha1Oid, certificate.IssuerName.RawData));
-            writer.WriteOctetString(Hash(Sha1Oid, issuer.PublicKey.EncodedKeyValue.RawData));
+            writer.WriteOctetString(RevocationReader.Hash(Sha1Oid, certificate.IssuerName.RawData));
+            writer.WriteOctetString(RevocationReader.Hash(Sha1Oid, issuer.PublicKey.EncodedKeyValue.RawData));
             writer.WriteInteger(certificate.SerialNumberBytes.Span);
         }
 

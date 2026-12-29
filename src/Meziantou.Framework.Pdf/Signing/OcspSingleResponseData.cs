@@ -35,10 +35,5 @@ internal sealed record OcspSingleResponseData(string HashAlgorithm, byte[] Issue
     };
 
     /// <summary>Whether the single response is for a certificate of an issuer: the digests of the name and of the key of the issuer (RFC 6960, 4.1.1).</summary>
-    public bool IdentifiesIssuer(X509Certificate2 issuer)
-    {
-        var nameHash = RevocationReader.Hash(HashAlgorithm, issuer.SubjectName.RawData);
-        var keyHash = RevocationReader.Hash(HashAlgorithm, issuer.PublicKey.EncodedKeyValue.RawData);
-        return nameHash is not null && keyHash is not null && nameHash.AsSpan().SequenceEqual(IssuerNameHash) && keyHash.AsSpan().SequenceEqual(IssuerKeyHash);
-    }
+    public bool IdentifiesIssuer(IssuerDigests issuer) => issuer.IsName(HashAlgorithm, IssuerNameHash) && issuer.IsKey(HashAlgorithm, IssuerKeyHash);
 }

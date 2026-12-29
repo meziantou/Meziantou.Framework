@@ -25,8 +25,15 @@ internal static class TrustedListSignature
     /// <summary>The most attributes and namespace declarations of an element and of the elements around it: the lists have about 20.</summary>
     private const int MaxAttributesInScope = 1000;
 
+    /// <summary>
+    /// The most characters of the namespaces that the canonicalization writes again: the exclusive canonicalization declares a
+    /// namespace on each element that uses it when its parent does not, however long its name is. The namespaces of the lists
+    /// have about 50 characters: this is more than 600,000 elements that declare one again.
+    /// </summary>
+    internal const long MaxRepeatedNamespaceCharacters = 32 * 1024 * 1024;
+
     /// <summary>Loads a trusted list as a DOM document, without document type definitions nor external resources.</summary>
-    /// <exception cref="InvalidDataException">The document is not well-formed XML, or its elements are nested too deeply or have too many attributes.</exception>
+    /// <exception cref="InvalidDataException">The document is not well-formed XML, or its elements are nested too deeply, or have too many attributes or namespaces.</exception>
     public static XmlDocument Load(byte[] data, long maxCharacters = TrustedListReader.MaxListSize)
     {
         var document = new XmlDocument { PreserveWhitespace = true, XmlResolver = null };
@@ -58,13 +65,18 @@ internal static class TrustedListSignature
     /// Checks the elements of a list before its document is created: the time to create it and to check its signature is
     /// proportional to its size only when each element has few elements around it and few namespaces.
     /// </summary>
-    /// <exception cref="XmlException">The document is not well-formed, or its elements are nested too deeply or have too many attributes.</exception>
-    public static void CheckShape(byte[] data, long maxCharacters = TrustedListReader.MaxListSize)
+    /// <exception cref="XmlException">The document is not well-formed, or its elements are nested too deeply, or have too many attributes or namespaces.</exception>
+    /// <returns>The number of characters of the namespaces that the canonicalization can write again.</returns>
+    public static long CheckShape(byte[] data, long maxCharacters = TrustedListReader.MaxListSize)
     {
         using var reader = CreateReader(data, maxCharacters);
 
         // The attributes of the elements around the current one, and of itself, at the index of its depth
         var attributes = new int[MaxDepth];
+
+        // The namespaces that these elements and their attributes use, by prefix
+        var namespaces = new Dictionary<string, string>?[MaxDepth];
+        var repeatedCharacters = 0L;
         while (reader.Read())
         {
             if (reader.NodeType is not XmlNodeType.Element)
@@ -77,7 +89,35 @@ internal static class TrustedListSignature
             attributes[depth] = (depth > 0 ? attributes[depth - 1] : 0) + reader.AttributeCount;
             if (attributes[depth] > MaxAttributesInScope)
                 throw new XmlException(string.Create(CultureInfo.InvariantCulture, $"An element and the elements around it have more than {MaxAttributesInScope} attributes"));
+
+            var used = namespaces[depth] ??= new Dictionary<string, string>(StringComparer.Ordinal);
+            var parent = depth > 0 ? namespaces[depth - 1] : null;
+            used.Clear();
+            AddNamespace();
+            while (reader.MoveToNextAttribute())
+            {
+                // An attribute without a prefix has no namespace, and the declarations are not attributes that use one
+                if (reader.Prefix is not ("" or "xml" or "xmlns"))
+                {
+                    AddNamespace();
+                }
+            }
+
+            reader.MoveToElement();
+            if (repeatedCharacters > MaxRepeatedNamespaceCharacters)
+                throw new XmlException(string.Create(CultureInfo.InvariantCulture, $"The namespaces that the elements use have more than {MaxRepeatedNamespaceCharacters} characters in total"));
+
+            void AddNamespace()
+            {
+                var (prefix, name) = (reader.Prefix, reader.NamespaceURI);
+                if (used.TryAdd(prefix, name) && !(parent is not null && parent.TryGetValue(prefix, out var parentName) && parentName == name))
+                {
+                    repeatedCharacters += prefix.Length + name.Length;
+                }
+            }
         }
+
+        return repeatedCharacters;
     }
 
     /// <summary>Checks the signature of a trusted list, and returns the certificate that made it.</summary>
@@ -120,9 +160,8 @@ internal static class TrustedListSignature
         if (candidates.Count == 0)
             throw new CryptographicException("The signature of the trusted list has no certificate");
 
-        var trusted = certificates.ToList();
-        var digests = certificateDigests.ToList();
-        var pinned = candidates.FindAll(candidate => IsTrusted(candidate, trusted, digests));
+        var digests = GetDigests(certificates, certificateDigests);
+        var pinned = candidates.FindAll(candidate => digests.Contains(GetDigest(candidate)));
         if (pinned.Count == 0)
             throw new CryptographicException($"The trusted list is signed by '{candidates[0].Subject}', which is not one of the trusted certificates");
 
@@ -265,30 +304,25 @@ internal static class TrustedListSignature
         if (signedXml.KeyInfo is null)
             return result;
 
+        // A certificate that is repeated is checked once: each check canonicalizes the whole list
+        var digests = new HashSet<string>(StringComparer.Ordinal);
         foreach (var clause in signedXml.KeyInfo.OfType<KeyInfoX509Data>())
         {
-            result.AddRange(clause.Certificates?.OfType<X509Certificate2>() ?? []);
+            result.AddRange((clause.Certificates?.OfType<X509Certificate2>() ?? []).Where(certificate => digests.Add(GetDigest(certificate))));
         }
 
         return result;
     }
 
-    private static bool IsTrusted(X509Certificate2 certificate, IEnumerable<X509Certificate2> certificates, IEnumerable<string> certificateDigests)
+    /// <summary>Gets the SHA-256 digest of a certificate, in uppercase hexadecimal.</summary>
+    internal static string GetDigest(X509Certificate2 certificate) => Convert.ToHexString(SHA256.HashData(certificate.RawData));
+
+    /// <summary>Gets the SHA-256 digests of the trusted certificates, in uppercase hexadecimal.</summary>
+    private static HashSet<string> GetDigests(IEnumerable<X509Certificate2> certificates, IEnumerable<string> certificateDigests)
     {
-        foreach (var trusted in certificates)
-        {
-            if (trusted.RawData.AsSpan().SequenceEqual(certificate.RawData))
-                return true;
-        }
-
-        var digest = Convert.ToHexString(SHA256.HashData(certificate.RawData));
-        foreach (var trusted in certificateDigests)
-        {
-            if (string.Equals(trusted.Replace(":", "", StringComparison.Ordinal).Replace(" ", "", StringComparison.Ordinal), digest, StringComparison.OrdinalIgnoreCase))
-                return true;
-        }
-
-        return false;
+        var result = new HashSet<string>(certificates.Select(GetDigest), StringComparer.OrdinalIgnoreCase);
+        result.UnionWith(certificateDigests.Select(digest => digest.Replace(":", "", StringComparison.Ordinal).Replace(" ", "", StringComparison.Ordinal)));
+        return result;
     }
 
     /// <summary>

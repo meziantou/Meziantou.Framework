@@ -498,12 +498,9 @@ public static class PdfSigner
         if (store.GetResolved(PdfName.Create(key)) is not PdfArray array)
             yield break;
 
-        foreach (var item in array)
+        foreach (var (stream, _) in PdfSignatureFields.GetDistinctStreams(array))
         {
-            if (PdfReference.ResolveIfReference(item) is PdfStream stream)
-            {
-                yield return stream.GetDecodedData();
-            }
+            yield return stream.GetDecodedData();
         }
     }
 
@@ -550,16 +547,13 @@ public static class PdfSigner
         var references = new Dictionary<string, PdfReference>(StringComparer.Ordinal);
         if (array is not null)
         {
-            foreach (var item in array)
+            foreach (var (stream, reference) in PdfSignatureFields.GetDistinctStreams(array))
             {
-                if (PdfReference.ResolveIfReference(item) is PdfStream stream)
+                var streamKey = GetStreamKey(stream.GetDecodedData());
+                existing.Add(streamKey);
+                if (reference is not null)
                 {
-                    var streamKey = GetStreamKey(stream.GetDecodedData());
-                    existing.Add(streamKey);
-                    if (item is PdfReference reference)
-                    {
-                        references.TryAdd(streamKey, reference);
-                    }
+                    references.TryAdd(streamKey, reference);
                 }
             }
         }

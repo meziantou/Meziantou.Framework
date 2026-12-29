@@ -1,4 +1,5 @@
 using System.Formats.Asn1;
+using System.Security.Cryptography.X509Certificates;
 
 namespace Meziantou.Framework.Pdf.Signing;
 
@@ -15,6 +16,8 @@ internal sealed class OcspResponseData
     private const string ExtendedRevokeOid = "1.3.6.1.5.5.7.48.1.9";
 
     private static readonly Asn1Tag ExtensionsTag = new(TagClass.ContextSpecific, 1, isConstructed: true);
+
+    private byte[]? _digest;
 
     private OcspResponseData()
     {
@@ -39,6 +42,9 @@ internal sealed class OcspResponseData
     public ReadOnlyMemory<byte>? SignatureParameters { get; private set; }
 
     public byte[] Signature { get; private set; } = [];
+
+    /// <summary>Whether the key of a certificate signed the response.</summary>
+    public bool IsSignedBy(X509Certificate2 responder) => X509Signature.Verify(SignatureAlgorithm, SignatureParameters, responder, SignedData.Span, Signature, ref _digest);
 
     /// <summary>Reads a successful basic OCSP response; <see langword="null"/> when the data is not one.</summary>
     public static OcspResponseData? TryRead(ReadOnlyMemory<byte> data)

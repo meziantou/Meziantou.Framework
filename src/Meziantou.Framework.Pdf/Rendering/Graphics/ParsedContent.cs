@@ -9,18 +9,12 @@ namespace Meziantou.Framework.Pdf.Rendering.Graphics;
 /// </summary>
 internal sealed class ParsedContent
 {
-    private ParsedContent(int length, List<(string Name, PdfObject[] Operands)> operations, Exception? error)
+    private ParsedContent(int length, List<(string Name, PdfObject[] Operands)> operations, long memorySize, Exception? error)
     {
         Length = length;
         Operations = operations;
+        MemorySize = memorySize;
         Error = error;
-
-        // The operands are most of the memory: an object each, and those of an array or a string are counted by the length
-        MemorySize = length * 8L;
-        foreach (var (_, operands) in operations)
-        {
-            MemorySize += 24 + (operands.Length * 40L);
-        }
     }
 
     /// <summary>Gets the size of the operations in memory, measured roughly.</summary>
@@ -40,11 +34,15 @@ internal sealed class ParsedContent
         var operands = new List<PdfObject>();
         var operations = new List<(string Name, PdfObject[] Operands)>();
         Exception? error = null;
+
+        // The bytes of the strings are not longer than the content
+        long memorySize = data.Length;
         try
         {
             while (reader.TryRead(operands, out var name))
             {
                 operations.Add((name, [.. operands]));
+                memorySize += reader.OperationMemory;
             }
         }
         catch (Exception ex) when (RenderCache.IsContentError(ex))
@@ -52,6 +50,6 @@ internal sealed class ParsedContent
             error = ex;
         }
 
-        return new ParsedContent(data.Length, operations, error);
+        return new ParsedContent(data.Length, operations, memorySize, error);
     }
 }

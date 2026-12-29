@@ -3,6 +3,7 @@ using System.Net;
 using System.Numerics;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using Meziantou.Framework.Pdf.Signing;
 
 namespace Meziantou.Framework.Pdf.Tests;
 
@@ -97,6 +98,9 @@ internal sealed class TestCertificateAuthority : HttpMessageHandler
 
     public TimeSpan OcspValidity { get; set; } = TimeSpan.FromDays(7);
 
+    /// <summary>Gets or sets a value indicating whether another key than the one of the responder signs the OCSP responses.</summary>
+    public bool HasWrongOcspSignature { get; set; }
+
     /// <summary>Gets the extensions of the OCSP responses (<c>responseExtensions</c>).</summary>
     public List<X509Extension> OcspResponseExtensions { get; } = [];
 
@@ -136,6 +140,17 @@ internal sealed class TestCertificateAuthority : HttpMessageHandler
         using var certificate = request.Create(_intermediateWithKey, new DateTimeOffset(Intermediate.NotBefore), notAfter ?? new DateTimeOffset(Intermediate.NotAfter), [serialNumber]);
         return certificate.CopyWithPrivateKey(key);
     }
+
+    /// <summary>Creates another certificate of the OCSP responder, with the same name and the same key.</summary>
+    public X509Certificate2 CreateResponder(byte serialNumber)
+    {
+        var request = new CertificateRequest("CN=Test OCSP responder, O=Meziantou", _responderKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension([new Oid("1.3.6.1.5.5.7.3.9")], critical: true));
+        return request.Create(_intermediateWithKey, new DateTimeOffset(Intermediate.NotBefore), new DateTimeOffset(Intermediate.NotAfter), [serialNumber]);
+    }
+
+    /// <summary>Creates the OCSP response of a certificate of the intermediate authority.</summary>
+    public byte[] CreateOcspResponse(X509Certificate2 certificate) => CreateOcspResponse(ValidationDataCollector.CreateOcspRequest(certificate, Intermediate));
 
     /// <summary>Creates a revocation list of the root that revokes the intermediate authority.</summary>
     public byte[] CreateRootCrlWithRevokedIntermediate()
@@ -371,7 +386,7 @@ internal sealed class TestCertificateAuthority : HttpMessageHandler
                 basic.WriteNull();
             }
 
-            basic.WriteBitString(_responderKey.SignData(tbs, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1));
+            basic.WriteBitString((HasWrongOcspSignature ? _rootKey : _responderKey).SignData(tbs, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1));
             using (basic.PushSequence(new Asn1Tag(TagClass.ContextSpecific, 0, isConstructed: true)))
             using (basic.PushSequence())
             {

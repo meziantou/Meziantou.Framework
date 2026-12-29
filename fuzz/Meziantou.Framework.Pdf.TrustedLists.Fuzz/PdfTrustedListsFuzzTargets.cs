@@ -58,6 +58,12 @@ public static class PdfTrustedListsFuzzTargets
             return;
         }
 
+        FuzzAssert.True(TrustedLists.TrustedListSignature.CheckShape(data.ToArray()) <= TrustedLists.TrustedListSignature.MaxRepeatedNamespaceCharacters, "The namespaces of the list are over the limit");
+        foreach (var service in list.Services)
+        {
+            FuzzAssert.Equal(service.Certificates.Count, service.Certificates.Select(certificate => certificate.GetCertHashString(HashAlgorithmName.SHA256)).Distinct(StringComparer.Ordinal).Count(), "A certificate of a service is repeated");
+        }
+
         using var saved = new MemoryStream();
         list.Save(saved);
         FuzzAssert.True(saved.ToArray().AsSpan().SequenceEqual(data), "A saved list is not the list that was read");
@@ -146,6 +152,8 @@ public static class PdfTrustedListsFuzzTargets
             yield return (string.Create(CultureInfo.InvariantCulture, $"levels-{count}"), Encoding.UTF8.GetBytes(string.Concat(Enumerable.Repeat("<a>", count)) + string.Concat(Enumerable.Repeat("</a>", count))));
         }
 
+        yield return ("repeated-namespace", Encoding.UTF8.GetBytes("<a xmlns:n='" + new string('n', 1000) + "'>" + string.Concat(Enumerable.Repeat("<n:b/><b n:c=''/>", 100)) + "</a>"));
+
         foreach (var count in new[] { 1000, 1001 })
         {
             yield return (string.Create(CultureInfo.InvariantCulture, $"attributes-{count}"), Encoding.UTF8.GetBytes("<a" + string.Concat(Enumerable.Range(0, count).Select(i => string.Create(CultureInfo.InvariantCulture, $" b{i}=''"))) + "/>"));
@@ -171,6 +179,7 @@ public static class PdfTrustedListsFuzzTargets
         using var other = CreateCertificate("Other signer", authority: false);
         yield return ("wrong-signing-certificate", Sign(list, signer, signingCertificateDigestOf: other));
         yield return ("other-signer", Sign(list, other));
+        yield return ("repeated-certificates", Sign(list, signer, keyInfoCertificates: [signer, other, signer, other]));
         var document = new XmlDocument { PreserveWhitespace = true };
         document.Load(new MemoryStream(Sign(list, signer)));
         var signature = document.GetElementsByTagName("Signature", "http://www.w3.org/2000/09/xmldsig#")[0]!;

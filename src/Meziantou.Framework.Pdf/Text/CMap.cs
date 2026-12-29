@@ -34,6 +34,11 @@ internal sealed class CMap
     // The decoded length of a CMap: the ones that map all the codes of two bytes have about 2 MiB
     private const int MaxDataLength = 16 * 1024 * 1024;
 
+    // The memory of the operands of an operator: a section has up to 100 mappings (9.7.5.3), but some producers write all the
+    // codes of two bytes in one
+    private const long MaxOperandMemory = 64L * 1024 * 1024;
+    private const int OperandCost = 48;
+
     private readonly List<(int Length, uint Low, uint High)> _codeSpaces = [];
     private readonly Mappings<string> _unicode = new();
     private readonly Mappings<int> _cids = new();
@@ -401,7 +406,7 @@ internal sealed class CMap
     private void ParseInto(byte[] data, int depth)
     {
         var lexer = new PdfLexer(data);
-        var parser = new PdfObjectParser(lexer, objects: null, maxDepth: 32);
+        var parser = new PdfObjectParser(lexer, objects: null, maxDepth: 32) { MaxMemory = MaxOperandMemory };
 
         // The strings are kept as their tokens, and decoded when the block that uses them ends: a CMap of a large
         // character collection has tens of thousands of codes, which would be as many string objects
@@ -413,29 +418,30 @@ internal sealed class CMap
             if (token.Kind == PdfTokenKind.EndOfInput)
                 break;
 
-            if (token.Kind is PdfTokenKind.HexString or PdfTokenKind.LiteralString)
-            {
-                operands.Add(new Operand(token, Value: null));
-                continue;
-            }
-
             if (token.Kind != PdfTokenKind.Keyword)
             {
                 try
                 {
-                    if (parser.ParseValue(token, depth: 0) is { } value)
+                    parser.Charge(OperandCost);
+                    if (token.Kind is PdfTokenKind.HexString or PdfTokenKind.LiteralString)
+                    {
+                        operands.Add(new Operand(token, Value: null));
+                    }
+                    else if (parser.ParseValue(token, depth: 0) is { } value)
                     {
                         operands.Add(new Operand(token, value));
                     }
                 }
-                catch (InvalidPdfContentException)
+                catch (Exception ex) when (ex is InvalidPdfContentException || (ex is PdfResourceLimitException && parser.Memory > MaxOperandMemory))
                 {
+                    // The mappings that were read are used
                     break;
                 }
 
                 continue;
             }
 
+            parser.Memory = 0;
             var keyword = Encoding.ASCII.GetString(lexer.GetBytes(token));
             switch (keyword)
             {

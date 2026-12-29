@@ -49,6 +49,9 @@ public static partial class PdfFuzzTargets
             return;
         }
 
+        var validationData = PdfSignatureVerifier.GetValidationData(file, ReadOptions);
+        FuzzAssert.True(validationData.OcspResponses.Distinct(ByteArrayComparer.Instance).Count() == validationData.OcspResponses.Count, "The validation data has the same OCSP response twice");
+        FuzzAssert.True(validationData.CertificateRevocationLists.Distinct(ByteArrayComparer.Instance).Count() == validationData.CertificateRevocationLists.Count, "The validation data has the same revocation list twice");
         foreach (var signature in signatures)
         {
             FuzzAssert.True(signature.IsTrusted is not null, "The trust of a signature is not evaluated");
@@ -274,8 +277,34 @@ public static partial class PdfFuzzTargets
         var validationData = new PdfValidationData();
         validationData.Certificates.Add(certificate);
         yield return ("validation-data", PdfSigner.AddValidationData(PdfDocument.Open(second), validationData));
-        yield return ("self-issued-intermediate", CreateFileSignedThroughSelfIssuedCertificate(file));
+        var selfIssued = CreateFileSignedThroughSelfIssuedCertificate(file);
+        yield return ("self-issued-intermediate", selfIssued);
+        yield return ("repeated-validation-data", RepeatValidationData(selfIssued));
         yield return ("not-signed", file);
+    }
+
+    /// <summary>Adds the streams of the document security store again, and copies of them, with an OCSP response of the name of the authority.</summary>
+    private static byte[] RepeatValidationData(byte[] file)
+    {
+        var document = PdfDocument.Open(file);
+        var store = (PdfDictionary)document.Catalog.GetResolved(PdfName.Create("DSS"))!;
+        using var authorityKey = RSA.Create(2048);
+        var now = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero);
+        using var authority = new CertificateRequest("CN=Fuzz authority", authorityKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1).CreateSelfSigned(now.AddDays(-1), now.AddYears(2));
+        store[PdfName.Create("OCSPs")] = new PdfArray(document.Objects.Add(new PdfStream([], CreateOcspResponse(authority, authorityKey, now, revoked: false))));
+        foreach (var name in new[] { "Certs", "CRLs", "OCSPs" })
+        {
+            var array = (PdfArray)store.GetResolved(PdfName.Create(name))!;
+            foreach (var item in array.ToArray())
+            {
+                array.Add(item);
+                array.Add(document.Objects.Add(new PdfStream([], ((PdfStream)PdfReference.ResolveIfReference(item)!).GetDecodedData())));
+            }
+        }
+
+        using var stream = new MemoryStream();
+        document.SaveIncremental(stream);
+        return stream.ToArray();
     }
 
     /// <summary>A file whose signer has a certificate of an authority that renewed its key: the certificate of the new key has the name of the root, which signed it.</summary>

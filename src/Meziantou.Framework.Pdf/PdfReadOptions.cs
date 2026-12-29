@@ -12,6 +12,11 @@ public sealed class PdfReadOptions
     public static PdfReadOptions Default { get; } = new();
 
     /// <summary>Gets the maximum length of the decoded data of one stream, and of the content streams of a page together, in bytes. The default is 256 MiB.</summary>
+    /// <remarks>
+    /// It also bounds the memory of the objects read from the decoded data, which take more memory than the data: 4 times this
+    /// length, and at least 256 MiB, for the objects of the object streams of a document, and for the operations of the
+    /// contents of a page that is edited.
+    /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is not positive.</exception>
     public long MaxDecodedStreamLength
     {

@@ -55,6 +55,66 @@ public sealed class CookieJarTests
         Assert.Equal("a=199", GetCookieHeader(jar, "https://s199.example.com/"));
     }
 
+    [Fact]
+    public void SetCookie_LimitsTheLengthOfTheDefaultPathsOfASite()
+    {
+        // The paths of the cookies of a site are at most as long as the ones of 180 cookies with a Path attribute of 1,024 bytes
+        var jar = new CookieJar();
+        jar.SetCookie("https://example.com/", "first=1");
+        for (var i = 0; i < 20; i++)
+        {
+            Assert.True(jar.SetCookie(GetLongUrl("example.com", i, 60_000), $"a{i}=1"));
+        }
+
+        // The cookies with a short path stay, whatever their age
+        Assert.Equal(["a17", "a18", "a19", "first"], jar.GetCookies().Select(cookie => cookie.Name).Order(StringComparer.Ordinal));
+
+        // The cookies that have the same path share it
+        for (var i = 0; i < 100; i++)
+        {
+            jar.SetCookie(GetLongUrl("example.com", 19, 60_000), $"b{i}=1");
+        }
+
+        Assert.Equal(104, jar.GetCookies().Count);
+
+        // The last cookie is stored, whatever its path
+        Assert.True(jar.SetCookie(GetLongUrl("example.com", 20, 500_000), "last=1"));
+        Assert.Equal(["first", "last"], jar.GetCookies().Select(cookie => cookie.Name).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void SetCookie_LimitsTheLengthOfTheDefaultPathsOfTheJar()
+    {
+        var jar = new CookieJar();
+        for (var i = 0; i < 40; i++)
+        {
+            jar.SetCookie($"https://site{i}.example/", "short=1");
+            for (var j = 0; j < 3; j++)
+            {
+                jar.SetCookie(GetLongUrl($"site{i}.example", j, 60_000), "long=1");
+            }
+        }
+
+        var cookies = jar.GetCookies();
+        Assert.Equal(40, cookies.Count(cookie => cookie.Name == "short"));
+        Assert.InRange(cookies.Sum(cookie => (long)cookie.Path.Length), 3_000_000, 3300 * 1024);
+        Assert.Equal("short=1; long=1", string.Join("; ", GetCookieHeader(jar, GetLongUrl("site39.example", 2, 60_000))!.Split("; ").Order(StringComparer.Ordinal).Reverse()));
+    }
+
+    [Fact]
+    public void SetCookie_LongestPathAttributesAreKept()
+    {
+        var jar = new CookieJar();
+        for (var i = 0; i < 180; i++)
+        {
+            Assert.True(jar.SetCookie("https://example.com/", $"a=1; Path=/{i:D3}{new string('a', 1020)}"));
+        }
+
+        Assert.Equal(180, jar.GetCookies().Count);
+    }
+
+    private static string GetLongUrl(string host, int index, int length) => $"https://{host}/{index:D3}{new string('a', length - 4)}/page";
+
     [Theory]
     [InlineData("https://example.com/a/b/c", "/a/b")]
     [InlineData("https://example.com/a", "/")]

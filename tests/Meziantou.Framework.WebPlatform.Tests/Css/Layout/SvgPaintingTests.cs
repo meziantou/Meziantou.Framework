@@ -438,6 +438,63 @@ public sealed class SvgPaintingTests : IDisposable
         Assert.InRange(count, 10_000, 100_000);
     }
 
+    [Theory]
+    [InlineData("clipPath", "clip-path")]
+    [InlineData("mask", "mask")]
+    public void ClipPathsAndMasks_ContentIsPaintedOnceForTheElementsThatReferenceIt(string elementName, string property)
+    {
+        var document = Parse($"""
+            <svg width=800 height=600 style='display: block'>
+              <{elementName} id=r>{string.Concat(Enumerable.Range(0, 20).Select(i => string.Create(CultureInfo.InvariantCulture, $"<circle cx={i * 9} cy=9 r=5 fill=white />")))}</{elementName}>
+              {string.Concat(Enumerable.Range(0, 30).Select(i => string.Create(CultureInfo.InvariantCulture, $"<rect y={i * 10} width={100 + i} height=9 {property}='url(#r)' />")))}
+            </svg>
+            """);
+        var shapes = Items(document).OfType<DrawPathItem>().Where(item => item.Source is SvgCircleElement).ToArray();
+        Assert.Equal(20 * 30, shapes.Length);
+        Assert.Equal(20, shapes.Distinct(ReferenceEqualityComparer.Instance).Count());
+    }
+
+    [Theory]
+    [InlineData("<clipPath id=r0 clipPathUnits=objectBoundingBox><circle r='.5'/><rect width='.4' height='.4'/></clipPath>")]
+    [InlineData("<clipPath id=n0 clipPathUnits=objectBoundingBox><rect width='.7' height='.7'/></clipPath><clipPath id=r0 clip-path='url(#n0)'><circle r=20 /><rect width=9 height=9 /></clipPath>")]
+    [InlineData("<clipPath id=n0 clipPathUnits=objectBoundingBox><circle r='.5'/><rect width='.4' height='.4'/></clipPath><clipPath id=r0><circle r=20 clip-path='url(#n0)' /><rect width=9 height=9 /></clipPath>")]
+    [InlineData("<clipPath id=r0><rect width='50%' height=9 /><text y=20>text</text></clipPath>")]
+    [InlineData("<mask id=r0 maskContentUnits=objectBoundingBox><rect width='.5' height='.5' fill=white /></mask>")]
+    [InlineData("<mask id=n0><rect width=9 height=9 fill=white /></mask><mask id=r0><g mask='url(#n0)'><rect width='50%' height=9 fill=white /></g></mask>")]
+    [InlineData("<pattern id=n0 width='.2' height='.2'><rect width=9 height=9 fill=white /></pattern><mask id=r0><rect width=90 height=90 fill='url(#n0)' /></mask>")]
+    public void ClipPathsAndMasks_ContentIsPaintedForTheContextOfTheElement(string resource)
+    {
+        // The elements have other boxes, transforms and viewports; the content of each one is the same as with a resource of its own
+        var property = resource.Contains("<mask", StringComparison.Ordinal) ? "mask" : "clip-path";
+        string Svg(bool shared)
+        {
+            var svg = new StringBuilder("<svg width=800 height=600 style='display: block'><defs>");
+            string[] shapes =
+            [
+                "<rect width=50 height=40 {0} />",
+                "<rect width=50 height=40 {0} />",
+                "<rect width=70 height=40 {0} />",
+                "<g transform='scale(2)'><rect width=50 height=40 {0} /></g>",
+                "<svg width=300 height=200 viewBox='0 0 30 20'><rect width=50 height=40 {0} /></svg>",
+                "<rect width=50 height=40 {0} />",
+            ];
+            for (var i = 0; i < shapes.Length; i++)
+            {
+                svg.Append(resource.Replace("n0", $"n{i}", StringComparison.Ordinal).Replace("r0", $"r{i}", StringComparison.Ordinal));
+            }
+
+            svg.Append("</defs>");
+            for (var i = 0; i < shapes.Length; i++)
+            {
+                svg.Append(string.Format(CultureInfo.InvariantCulture, shapes[i], $"{property}='url(#r{(shared ? 0 : i)})'"));
+            }
+
+            return svg.Append("</svg>").ToString();
+        }
+
+        Assert.Equal(Dump(Parse(Svg(shared: false))), Dump(Parse(Svg(shared: true))));
+    }
+
     [Theory(DisableParallelization = true)]
     [InlineData("clipPath", "clip-path", 3, false)]
     [InlineData("clipPath", "clip-path", 8, true)]

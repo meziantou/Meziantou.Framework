@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Text;
 using Meziantou.Framework.WebPlatform.Css.Layout;
 using Meziantou.Framework.WebPlatform.Dom;
@@ -463,6 +464,12 @@ internal sealed class DisplayListBuilder
 
         RestoreTo(saveCount);
     }
+
+    /// <summary>Returns the operations appended since <see cref="Count"/> was <paramref name="start"/>, whose saves are restored.</summary>
+    public DisplayItem[] GetItems(int start) => [.. CollectionsMarshal.AsSpan(_items)[start..]];
+
+    /// <summary>Appends operations returned by <see cref="GetItems"/> once more.</summary>
+    public void Append(ReadOnlySpan<DisplayItem> items) => _items.AddRange(items);
 
     /// <summary>Appends an operation that is not a save or a restore.</summary>
     public void Add(DisplayItem item)

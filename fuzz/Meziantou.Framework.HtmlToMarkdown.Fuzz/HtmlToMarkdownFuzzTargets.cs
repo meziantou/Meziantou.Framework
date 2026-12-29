@@ -159,7 +159,11 @@ public static partial class HtmlToMarkdownFuzzTargets
         "\\", "[", "]", "[x](javascript:alert(1))", "![x](y)", "[x][y]", "[x]: y", "[^1]", "[^1]: a", "[ ] ", "[x] ", "https://", "http:", "//", "ftp://", "mailto:", "tel:", "www.", "example.com", "a@example.com", "|-|-|", "| a | b |",
         "&lt;", "&gt;", "&lt;u&gt;", "&lt;https://a.example&gt;", "&lt;!--", "&amp;", "&amp;lt;", "&amp;#42;", "1. ", "2) ", "- ", "* ", "+ ", "# ", "&gt; ", ":   ", "~   ", "***\n", "* * *", "_ _ _", "+---+",
         "<b>", "</b>", "<i>", "</i>", "<a href=\"/a_b\">", "</a>", "<img src=\"i*.png\" alt=\"[x](y)\">", "<span title=\"`*[x](y)|$\n\">", "</span>", "<o:p>", "</o:p>", "<st1:place>", "<b[x](y)>", "<b [x](y) c=d>", "<b @c=\"[x](y)\">", "<!-- c -->", "<!--\n-->",
+        "==", "++", "^", "^^", "^^^ ", "\"\"", "::", "{", "}", "{#id .c}", "{a=b}", "{{ a }}", "a. ", "iv) ",
     ];
+
+    // The text of an element written as raw HTML is not syntax for the extensions of Markdig either
+    private static readonly MarkdownParseOptions[] RawHtmlTextParseOptions = [.. ParseOptions, new() { Extensions = MarkdownExtensions.Advanced }];
 
     /// <summary>
     /// The content of an element passed through as raw HTML is the same once the Markdown is rendered, whatever the block that
@@ -210,7 +214,7 @@ public static partial class HtmlToMarkdownFuzzTargets
         var document = HtmlDocumentParser.ParseDocument("<body>" + container.Replace("{0}", $"<{tag}>{content}</{tag}>", StringComparison.Ordinal) + "</body>");
         var expected = ReadContent(document);
         var markdown = HtmlToMarkdown.Convert(document);
-        foreach (var parseOptions in ParseOptions)
+        foreach (var parseOptions in RawHtmlTextParseOptions)
         {
             // The definitions and the tables are text without their extensions
             var extensions = parseOptions.Extensions | MarkdownExtensions.DefinitionLists;
@@ -321,6 +325,50 @@ public static partial class HtmlToMarkdownFuzzTargets
         }
     }
 
+    private static readonly string[] RawTextTags = ["xmp", "plaintext", "iframe", "noembed", "noframes"];
+
+    /// <summary>
+    /// The text of the elements whose text is not decoded by the browser does not become elements once the Markdown is rendered,
+    /// also when the renderer writes their tags as text (the tag filter of GitHub Flavored Markdown), and the text that a browser
+    /// displays is the same. The first two bytes are the element and its container, and each other byte is a text of
+    /// <see cref="RawHtmlTextTokens"/>, tags included.
+    /// </summary>
+    [FuzzTarget("html-to-markdown-raw-text-element")]
+    [FuzzSeedSource(nameof(GetRawHtmlTextSeeds))]
+    internal static void RawTextElement(ReadOnlySpan<byte> data)
+    {
+        var tag = RawTextTags[FuzzReader.ReadByte(ref data) % RawTextTags.Length];
+        var container = RawHtmlContainers[FuzzReader.ReadByte(ref data) % RawHtmlContainers.Length];
+        var content = new StringBuilder();
+        foreach (var b in data)
+        {
+            content.Append(RawHtmlTextTokens[b % RawHtmlTextTokens.Length]);
+        }
+
+        var document = HtmlDocumentParser.ParseDocument("<body>" + container.Replace("{0}", $"<{tag}>{content}</{tag}>", StringComparison.Ordinal) + "</body>");
+        var markdown = HtmlToMarkdown.Convert(document);
+        foreach (var parseOptions in RawHtmlTextParseOptions)
+        {
+            var extensions = parseOptions.Extensions | MarkdownExtensions.DefinitionLists;
+            if (!extensions.HasFlag(MarkdownExtensions.PipeTables))
+                extensions |= MarkdownExtensions.Tables;
+
+            var html = MarkdownConverter.ToHtml(markdown, new MarkdownParseOptions { Extensions = extensions });
+            var rendered = HtmlDocumentParser.ParseDocument(html);
+            foreach (var element in rendered.Body!.Descendants().OfType<Element>())
+            {
+                var isExpected = element.LocalName is "p" or "br" or "ul" or "ol" or "li" or "blockquote" or "h1" or "table" or "thead" or "tbody" or "tr" or "th" or "td" or "dl" or "dt" or "dd" or "pre" or "iframe" or "noembed" or "noframes"
+                    || (element.LocalName is "a" && element.GetAttribute("href") is { } href && (href.StartsWith("mailto:", StringComparison.Ordinal) || href.StartsWith("xmpp:", StringComparison.Ordinal)));
+                FuzzAssert.True(isExpected, $"The text has the element {element.LocalName} with {extensions}\nHTML: {document.Body!.InnerHtml}\nMarkdown: {markdown}\nRendered: {html}");
+            }
+
+            if (tag is "xmp" or "plaintext")
+                FuzzAssert.Equal(GetText(document), GetText(rendered), $"The text is not the same with {extensions}\nHTML: {document.Body!.InnerHtml}\nMarkdown: {markdown}\nRendered: {html}");
+        }
+
+        static string GetText(Document document) => string.Concat((document.Body!.TextContent ?? "").Where(c => !char.IsWhiteSpace(c)));
+    }
+
     /// <summary>
     /// The size of the Markdown is bounded by the one of the document, whatever the containers around long blocks and the
     /// number of positions that the tables add. The bytes are the options, then a kind of block, a count and a kind of container.
@@ -387,9 +435,9 @@ public static partial class HtmlToMarkdownFuzzTargets
 
         var markdown = HtmlToMarkdown.Convert(html.ToString(), new() { TableSpanHandling = spanHandling });
 
-        // The markers are at most 1,000,000 characters or 16 times the text, and the tables add 500,000 positions and copy
+        // The markers are at most 1,000,000 characters or 4 times the text, and the tables add 500,000 positions and copy
         // 1,000,000 characters
-        var maximumLength = 5_000_000 + (20L * html.Length);
+        var maximumLength = 5_000_000 + (8L * html.Length);
         FuzzAssert.True(markdown.Length <= maximumLength, $"The Markdown has {markdown.Length} characters, for {html.Length} characters of HTML");
 
         void Repeat(string value, int count)

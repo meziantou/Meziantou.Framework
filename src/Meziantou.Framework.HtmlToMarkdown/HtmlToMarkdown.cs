@@ -530,14 +530,15 @@ public static partial class HtmlToMarkdown
     /// Gets the HTML written for an element passed through as raw HTML. A blank line ends an HTML block, and a raw HTML
     /// tag cannot span one, so the blank lines are removed from the copy that is written. In text, where a line can be
     /// significant (in a <c>pre</c> element), an empty comment is inserted on the blank line instead: it renders nothing.
-    /// The blank lines of comments and raw text elements (<c>textarea</c>, <c>title</c>...) are
+    /// The blank lines of comments, <c>textarea</c> and <c>title</c> elements are
     /// removed, because markup there would be read as text. In a heading, a term or a table cell, the HTML is written on one
     /// line.
     /// </summary>
     /// <remarks>
     /// The text between the tags of inline HTML is Markdown, so the characters that Markdown would read there are written as
     /// character references (see <see cref="MarkCharacterReferences"/>), which an HTML block keeps and the browser decodes. The
-    /// elements and the attributes that Markdown does not read as inline HTML are removed: see <see cref="RemoveInvalidTags"/>.
+    /// elements and the attributes that Markdown does not read as inline HTML are removed: see <see cref="RemoveInvalidTags"/>. The
+    /// elements whose text cannot have references are replaced: see <see cref="ReplaceRawTextElements"/>.
     /// The line breaks of the attribute values are always written as character references: in inline HTML, the start of a
     /// line of a value would be escaped, or read as the start of a block.
     /// </remarks>
@@ -555,7 +556,7 @@ public static partial class HtmlToMarkdown
         var referenceMark = GetUnusedCharacter();
         var lineBreak = GetUnusedCharacter();
 
-        var clone = CopyWithoutStrippedElements(element);
+        var clone = ReplaceRawTextElements(CopyWithoutStrippedElements(element));
         var document = element.OwnerDocument!;
         if (context is not RawHtmlContext.HtmlBlock)
             RemoveInvalidTags(clone);
@@ -602,10 +603,13 @@ public static partial class HtmlToMarkdown
             var specialCharacters = context switch
             {
                 RawHtmlContext.HtmlBlock => "`\r",
-                RawHtmlContext.Block => "`\r\\[]*_~:.",
-                RawHtmlContext.SingleLine => "`\r\\[]*_~:.\n",
-                _ => "`\r\\[]*_~:.\n|",
+                RawHtmlContext.Block => "`\r\\[]*_~:.)=+^\"{",
+                RawHtmlContext.SingleLine => "`\r\\[]*_~:.=+^\"{\n",
+                _ => "`\r\\[]*_~:.=+^\"{\n|",
             };
+
+            if (GetNodes(element).Exists(IsReplacedRawTextElement))
+                return false;
 
             // Most elements have none of these characters. The colons, the dots... of the attributes are not rewritten.
             if (html.AsSpan().IndexOfAny(specialCharacters) >= 0)
@@ -615,6 +619,10 @@ public static partial class HtmlToMarkdown
 
                 foreach (var node in GetNodes(element))
                 {
+                    // The texts around an element that is removed are a single text in the copy
+                    if (node != element && IsStrippedElement(node))
+                        return false;
+
                     if (node is Text text && !IsStrippedElement(text.ParentNode!) && MarkCharacterReferences(text.Data, mark: '\0', context).Length != text.Data.Length)
                         return false;
                 }
@@ -638,10 +646,11 @@ public static partial class HtmlToMarkdown
         void RewriteText(Text text, ref bool hasLineBreaks)
         {
             var parentName = text.ParentElement?.LocalName;
-            var isRawText = parentName is "xmp" or "iframe" or "noembed" or "noframes" or "plaintext";
             var isEscapableRawText = parentName is "textarea" or "title";
             var data = NormalizeLineEndings(text.Data);
-            if (!isRawText)
+
+            // The text that is left in the other raw text elements has no syntax
+            if (!IsRawTextElement(text.ParentNode))
                 data = MarkCharacterReferences(data, referenceMark, context);
 
             if (context is RawHtmlContext.HtmlBlock or RawHtmlContext.Block)
@@ -650,7 +659,7 @@ public static partial class HtmlToMarkdown
                 {
                     text.Data = data;
                 }
-                else if (isRawText || isEscapableRawText)
+                else if (isEscapableRawText || IsRawTextElement(text.ParentNode))
                 {
                     text.Data = RemoveBlankLines(data);
                 }
@@ -663,7 +672,7 @@ public static partial class HtmlToMarkdown
                 return;
             }
 
-            if (isRawText)
+            if (IsRawTextElement(text.ParentNode))
             {
                 data = data.Replace('\n', ' ');
             }
@@ -722,6 +731,63 @@ public static partial class HtmlToMarkdown
         }
     }
 
+    /// <summary>
+    /// Replaces the elements whose text the browser does not decode, where a character reference would be displayed as it is. Their
+    /// text would be Markdown, or HTML when the renderer escapes their tags, as the tag filter of GitHub Flavored Markdown does. A
+    /// <c>pre</c> element displays the same as <c>xmp</c> and <c>plaintext</c>. The browsers do not display the text of
+    /// <c>iframe</c>, <c>noembed</c> and <c>noframes</c>: it is removed when it has syntax.
+    /// </summary>
+    private static Element ReplaceRawTextElements(Element root)
+    {
+        foreach (var element in GetNodes(root).Where(IsReplacedRawTextElement).Cast<Element>().ToList())
+        {
+            if (element.LocalName is "iframe" or "noembed" or "noframes")
+            {
+                element.TextContent = "";
+                continue;
+            }
+
+            var document = element.OwnerDocument!;
+            var pre = document.CreateElement("pre");
+            foreach (var attribute in element.Attributes.ToList())
+            {
+                element.RemoveAttributeNode(attribute);
+                pre.SetAttributeNode(attribute);
+            }
+
+            // The parser ignores a line break at the start of a pre element
+            if (element.FirstChild is Text { Data: ['\n' or '\r', ..] })
+                pre.AppendChild(document.CreateComment(""));
+
+            while (element.FirstChild is { } child)
+            {
+                pre.AppendChild(child);
+            }
+
+            if (element == root)
+            {
+                root = pre;
+            }
+            else
+            {
+                element.ParentNode!.ReplaceChild(pre, element);
+            }
+        }
+
+        return root;
+    }
+
+    private static bool IsReplacedRawTextElement(Node node)
+        => IsRawTextElement(node) && (((Element)node).LocalName is "xmp" or "plaintext" || MayHaveSyntax(node.TextContent));
+
+    // The text can be rendered in any context: a text that is only made of words is kept
+    private static bool MayHaveSyntax(string? text)
+        => text is not null && (text.AsSpan().ContainsAny('<', '&', '`') || MarkCharacterReferences(text, mark: '\0', RawHtmlContext.TableCell).Length != text.Length);
+
+    /// <summary>Whether the text of an element is not decoded by the browser, without the elements that are always removed.</summary>
+    private static bool IsRawTextElement(Node? node)
+        => node is HtmlElement { LocalName: "xmp" or "iframe" or "noembed" or "noframes" or "plaintext" };
+
     /// <summary>Gets an element and its descendants, with the content of the templates, which is not one of their children.</summary>
     private static List<Node> GetNodes(Element root)
     {
@@ -739,7 +805,9 @@ public static partial class HtmlToMarkdown
     /// Adds a mark before the characters of a text of an element written as raw HTML that Markdown would read as syntax:
     /// <see cref="WriteCharacterReferences"/> writes them as character references. The characters that cannot start or end
     /// anything are left as they are, so that the text stays readable: a <c>*</c> between two spaces, a <c>_</c> in a word,
-    /// a backslash before a letter. The start of the lines and the dollars, which depend on the rest of the paragraph, are escaped
+    /// a backslash before a letter, a single <c>=</c>. The syntaxes are the ones of CommonMark, of GitHub Flavored Markdown and of
+    /// the extensions of Markdig: marked (<c>==</c>), inserted (<c>++</c>) and superscript (<c>^</c>) text, citations (<c>""</c>), custom
+    /// containers (<c>::</c>), generic attributes (<c>{#id}</c>) and lists numbered by letters (<c>a.</c>). The start of the lines and the dollars, which depend on the rest of the paragraph, are escaped
     /// with it (see <see cref="PostProcessLineStart"/>), and the serializer writes <c>&amp;</c>, <c>&lt;</c> and <c>&gt;</c>. The email
     /// addresses stay as they are, as in the other texts: GitHub Flavored Markdown links them after it decodes the references.
     /// </summary>
@@ -753,6 +821,8 @@ public static partial class HtmlToMarkdown
 
         // The spaces around the line breaks of a cell are removed, and the line breaks are tags
         var canKeepDelimiters = context is not RawHtmlContext.TableCell || !text.Contains('\n', StringComparison.Ordinal);
+        var runEnd = 0;
+        var isSyntaxRun = false;
         var sb = new StringBuilder(text.Length + 16);
         for (var i = 0; i < text.Length; i++)
         {
@@ -778,17 +848,29 @@ public static partial class HtmlToMarkdown
                 case '\\':
                     return index + 1 == text.Length || text[index + 1] is '\n' or '\u00A0' || IsAsciiPunctuation(text[index + 1]);
 
-                case '*' or '~':
-                    return !canKeepDelimiters || index == 0 || index + 1 == text.Length || text[index - 1] is not (' ' or '\t' or '\n') || text[index + 1] is not (' ' or '\t' or '\n');
+                case '*' or '~' or '^':
+                    return !IsBetweenSpaces(index, index + 1);
+
+                // These delimiters have two characters or more
+                case '=' or '+' or '"':
+                    return IsDelimiterRun(index);
+
+                // The start of generic attributes, and of the expressions of the template engines
+                case '{':
+                    var next = text.AsSpan(index + 1).TrimStart();
+                    return next.IsEmpty || char.IsAsciiLetter(next[0]) || next[0] is '#' or '.' or '_' or ':' or '{' or '}';
 
                 case '_':
                     return index == 0 || index + 1 == text.Length || !char.IsAsciiLetterOrDigit(text[index - 1]) || !char.IsAsciiLetterOrDigit(text[index + 1]);
 
                 case ':':
-                    return IsExtendedAutolinkColon(text, index);
+                    return IsDelimiterRun(index) || IsExtendedAutolinkColon(text, index);
 
                 case '.':
-                    return IsExtendedAutolinkDot(text, index);
+                    return IsExtendedAutolinkDot(text, index) || IsAlphabeticListMarker(index);
+
+                case ')':
+                    return IsAlphabeticListMarker(index);
 
                 // Two spaces at the end of a line are a hard line break
                 case ' ':
@@ -797,6 +879,44 @@ public static partial class HtmlToMarkdown
                 default:
                     return false;
             }
+        }
+
+        // The characters are read in order: a run is read once, from its first character
+        bool IsDelimiterRun(int index)
+        {
+            if (index >= runEnd)
+            {
+                runEnd = index + 1;
+                while (runEnd < text.Length && text[runEnd] == text[index])
+                    runEnd++;
+
+                isSyntaxRun = runEnd - index > 1 && !IsBetweenSpaces(index, runEnd);
+            }
+
+            return isSyntaxRun;
+        }
+
+        // Such a delimiter neither opens nor closes anything
+        bool IsBetweenSpaces(int start, int end)
+            => canKeepDelimiters && start > 0 && end < text.Length && text[start - 1] is ' ' or '\t' or '\n' && text[end] is ' ' or '\t' or '\n';
+
+        // The marker of an ordered list numbered by letters or roman numbers, at the start of a line: a. or iv)
+        bool IsAlphabeticListMarker(int index)
+        {
+            if (context is not RawHtmlContext.Block || (index + 1 < text.Length && text[index + 1] is not (' ' or '\t' or '\n')))
+                return false;
+
+            var start = index;
+            while (start > 0 && char.IsAsciiLetter(text[start - 1]))
+                start--;
+
+            if (index - start != 1 && (index == start || text.AsSpan(start, index - start).ContainsAnyExcept("ivxlcdmIVXLCDM")))
+                return false;
+
+            while (start > 0 && text[start - 1] is ' ' or '\t')
+                start--;
+
+            return start > 0 && text[start - 1] is '\n';
         }
 
         // The first line of the text follows a tag
@@ -808,7 +928,7 @@ public static partial class HtmlToMarkdown
     }
 
     // The characters that MarkCharacterReferences may mark
-    private static readonly SearchValues<char> RawHtmlTextSpecialCharacters = SearchValues.Create("`[]|\\*~_:. ");
+    private static readonly SearchValues<char> RawHtmlTextSpecialCharacters = SearchValues.Create("`[]|\\*~_:.) =+^\"{");
 
     /// <summary>
     /// Writes the characters that follow a mark as character references. In a heading, a term or a table cell, the other line

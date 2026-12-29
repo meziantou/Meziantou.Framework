@@ -6100,7 +6100,7 @@ public sealed class HtmlToMarkdownConverterTests
     [Theory]
     [InlineData("<table><tr><td>a</td><td><table><tr><td>x</td><td>y</td></tr></table></td></tr></table>", "| a | x y |\n| --- | --- |", "<table><thead><tr><th>a</th><th>x y</th></tr></thead></table>")]
     [InlineData("<table><tr><td>h</td></tr><tr><td><mark title=\"a|b\">c</mark></td></tr></table>", "| h |\n| --- |\n| <mark title=\"a&#124;b\">c</mark> |", "<table><thead><tr><th>h</th></tr></thead><tbody><tr><td><mark title=\"a&#124;b\">c</mark></td></tr></tbody></table>")]
-    [InlineData("<table><tr><td><mark>a|b</mark><xmp>c|d</xmp></td></tr></table>", "| <mark>a&#124;b</mark><xmp>c\\|d</xmp> |\n| --- |", "<table><thead><tr><th><mark>a|b</mark><xmp>c|d</xmp></th></tr></thead></table>")]
+    [InlineData("<table><tr><td><mark>a|b</mark><xmp>c|d</xmp></td></tr></table>", "| <mark>a&#124;b</mark><pre>c&#124;d</pre> |\n| --- |", "<table><thead><tr><th><mark>a|b</mark><pre>c|d</pre></th></tr></thead></table>")]
     [InlineData("<table><tr></tr></table>", "", "")]
     [InlineData("<table></table>", "", "")]
     [InlineData("<table><tr><td><h2>b</h2><blockquote>c</blockquote><hr><ul><li>d</li><li>e</li></ul></td></tr></table>", "| b<br>c<br>- d<br>- e |\n| --- |", "<table><thead><tr><th>b<br>c<br>- d<br>- e</th></tr></thead></table>")]
@@ -6397,6 +6397,7 @@ public sealed class HtmlToMarkdownConverterTests
         new() { Extensions = Markdown.MarkdownExtensions.Tables | Markdown.MarkdownExtensions.DefinitionLists },
         new() { Extensions = Markdown.MarkdownExtensions.GitHubFlavored | Markdown.MarkdownExtensions.DefinitionLists | Markdown.MarkdownExtensions.Footnotes },
         new() { Extensions = Markdown.MarkdownExtensions.PipeTables | Markdown.MarkdownExtensions.TaskLists | Markdown.MarkdownExtensions.Strikethrough | Markdown.MarkdownExtensions.DefinitionLists | Markdown.MarkdownExtensions.MarkdigAutolinks | Markdown.MarkdownExtensions.Mathematics },
+        new() { Extensions = Markdown.MarkdownExtensions.Advanced },
     ];
 
     [Theory]
@@ -6417,6 +6418,14 @@ public sealed class HtmlToMarkdownConverterTests
     [InlineData("| a | b |\n---|\n: c")]
     [InlineData("a\\\nb  \nc")]
     [InlineData("a\n\n[x]: y\n\n    c")]
+    [InlineData("==a== =b= ===c=== == d ==")]
+    [InlineData("++a++ +b+ C++ i++; ++ d ++")]
+    [InlineData("^a^ 2^10^ ^^b^^ ^ c ^")]
+    [InlineData("\"\"a\"\" \"b\" \"\"\"c\"\"\"")]
+    [InlineData("::a:: std::vector ::: b")]
+    [InlineData("{#id .class title=a} a{.b} {{ c }} {}{d}")]
+    [InlineData("a\n^^^ b\nc\n^^^\n^^ d\n^^e")]
+    [InlineData("a\na. b\niv. c\nB) d")]
     public void RawHtmlText_RendersTheSameText(string text)
     {
         string[] containers =
@@ -6448,6 +6457,13 @@ public sealed class HtmlToMarkdownConverterTests
     [InlineData("<u>*a* ~~b~~ _c_</u>", "<u>&#42;a&#42; &#126;&#126;b&#126;&#126; &#95;c&#95;</u>")]
     [InlineData("<u>a\\*</u>", "<u>a&#92;&#42;</u>")]
     [InlineData("<u>2 * 3, snake_case, ~ 5: a.b (c) C:\\dir, 50% + 1 - x = y! #tag, a@example.com</u>", null)]
+    [InlineData("<u>==a== a == b</u>", "<u>&#61;&#61;a&#61;&#61; a == b</u>")]
+    [InlineData("<u>C++, 1 ++ 2</u>", "<u>C&#43;&#43;, 1 ++ 2</u>")]
+    [InlineData("<u>2^10, 2 ^ 10</u>", "<u>2&#94;10, 2 ^ 10</u>")]
+    [InlineData("<u>\"a\" \"\"b\"\"</u>", "<u>\"a\" &#34;&#34;b&#34;&#34;</u>")]
+    [InlineData("<u>a::b, c: d</u>", "<u>a&#58;&#58;b, c: d</u>")]
+    [InlineData("<u>{.a} {{b}} { 1, 2 } {\"c\": 3}</u>", "<u>&#123;.a} &#123;&#123;b}} { 1, 2 } {\"c\": 3}</u>")]
+    [InlineData("<u>=<script>x</script>=a==</u>", "<u>&#61;&#61;a&#61;&#61;</u>")]
     [InlineData("<u>1. a</u>", null)]
     [InlineData("<u>a|b</u>", null)]
     [InlineData("<u>$5 and $10</u>", null)]
@@ -6464,6 +6480,33 @@ public sealed class HtmlToMarkdownConverterTests
         AssertHtmlToMarkdown(
             "a <u>[<a href=\"x_y*z\" title=\"[a](b)\">b</a>](c) <em>d</em> <img src=\"i.png\" alt=\"*e*\"></u>",
             "a <u>&#91;<a href=\"x_y*z\" title=\"[a](b)\">b</a>&#93;(c) <em>d</em> <img src=\"i.png\" alt=\"*e*\"></u>");
+    }
+
+    // The text of these elements is not decoded by the browser: it cannot have character references
+    [Theory]
+    [InlineData("<div>a <xmp class=\"c\">[x](y) <b> &lt; **z**</xmp></div>", "a <pre class=\"c\">&#91;x&#93;(y) &lt;b&gt; &amp;lt; &#42;&#42;z&#42;&#42;</pre>")]
+    [InlineData("<div>a <mark><plaintext>*b*</div>", "a <mark><pre>&#42;b&#42;&lt;/div&gt;&lt;/body&gt;</pre></mark>")]
+    [InlineData("<div>a <xmp>\n\nb</xmp></div>", "a <pre><!---->\n&#32;<!---->\nb</pre>")]
+    [InlineData("<div>a <iframe src=\"x\"><img src=i onerror=e></iframe></div>", "a <iframe src=\"x\"></iframe>")]
+    [InlineData("<div>a <noembed>[x](y)</noembed><noframes>`b`</noframes></div>", "a <noembed></noembed><noframes></noframes>")]
+    [InlineData("<div>a <iframe src=\"x\">Your browser does not support frames.</iframe></div>", "a <iframe src=\"x\">Your browser does not support frames.</iframe>")]
+    [InlineData("<table><tr><td><mark>a|b</mark><xmp>c|d\ne</xmp></td></tr></table>", "| <mark>a&#124;b</mark><pre>c&#124;d<br>e</pre> |\n| --- |")]
+    public void RawHtml_RawTextIsNotMarkdown(string html, string expectedMarkdown)
+    {
+        AssertHtmlToMarkdown(html, expectedMarkdown);
+
+        // The tag filter of GitHub Flavored Markdown writes the tags of these elements as text
+        var rendered = HtmlDocumentParser.ParseDocument(Markdown.MarkdownConverter.ToHtml(expectedMarkdown, new Markdown.MarkdownParseOptions { Extensions = Markdown.MarkdownExtensions.GitHubFlavored })).Body!;
+        Assert.Empty(rendered.QuerySelectorAll("a, img, strong, em, b, code"));
+    }
+
+    [Fact]
+    public void RawHtml_RawTextOfTheTablesWrittenAsHtmlIsNotHtml()
+    {
+        AssertHtmlToMarkdown(
+            "<table><tr><td colspan=\"2\"><xmp><img src=i></xmp><iframe><img src=i></iframe></td></tr></table>",
+            "<table><tbody><tr><td colspan=\"2\"><pre>&lt;img src=i&gt;</pre><iframe></iframe></td></tr></tbody></table>",
+            new() { ComplexTableHandling = ComplexTableHandling.Html });
     }
 
     // Markdown would read these tags as text, or as an autolink
@@ -6521,15 +6564,29 @@ public sealed class HtmlToMarkdownConverterTests
         var code = string.Concat(Enumerable.Repeat("a\n", 50_000));
         var html = string.Concat(Enumerable.Repeat(start, 64)) + "<pre>" + code + "</pre>" + string.Concat(Enumerable.Repeat(end, 64));
         var markdown = HtmlToMarkdown.Convert(html);
-        Assert.HasCountLessThan(4_000_000, markdown);
+        Assert.HasCountLessThan(1_500_000, markdown);
         Assert.HasCount(50_000, markdown.Split('\n').Where(line => line.Contains('a', StringComparison.Ordinal)));
         Assert.HasCountGreaterThan(5, markdown.Split('\n')[^2]);
     }
 
     [Fact]
+    public void NestedContainers_TheMarkersOfALargeDocumentAreLimitedToFourTimesTheText()
+    {
+        var code = string.Concat(Enumerable.Repeat("a\n", 400_000));
+        var html = string.Concat(Enumerable.Repeat("<ul><li>", 64)) + "<pre>" + code + "</pre>";
+        var markdown = HtmlToMarkdown.Convert(html);
+        Assert.HasCountLessThan(8 * html.Length, markdown);
+
+        // 10 levels of 2 characters are less than 4 times the 6 characters of each line
+        var lines = string.Concat(Enumerable.Repeat("abcde\n", 100_000));
+        var nestedCode = HtmlToMarkdown.Convert(string.Concat(Enumerable.Repeat("<ul><li>", 10)) + "<pre>" + lines + "</pre>");
+        Assert.Equal(new string(' ', 20) + "abcde", nestedCode.Split('\n')[1]);
+    }
+
+    [Fact]
     public void NestedContainers_TheDeepestOnesAreWrittenInTheLastLevel()
     {
-        // 4 levels of 9 characters for each of the 50,000 lines are over the limit, which is about 16 times the text
+        // 4 levels of 9 characters for each of the 50,000 lines are over the limit, which is 1,000,000 characters
         var code = string.Concat(Enumerable.Repeat("a\n", 50_000));
         var html = string.Concat(Enumerable.Repeat("<ol start=\"999000\"><li>", 10)) + "<p>b</p><pre>" + code + "</pre>" + string.Concat(Enumerable.Repeat("</li></ol>", 10)) + "<ul><li>c<ul><li>d</li></ul></li></ul>";
         var lines = HtmlToMarkdown.Convert(html).Split('\n');

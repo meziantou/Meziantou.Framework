@@ -277,26 +277,36 @@ internal static partial class ConformanceWriter
             change("Removed the JavaScript of the document");
         }
 
-        foreach (var page in document.Pages)
+        void RemovePageActions(PdfDictionary page, IEnumerable<PdfDictionary> annotations)
         {
-            RemoveAdditionalActions(page.Dictionary, isFormField: false);
-            foreach (var annotation in page.Annotations)
+            RemoveAdditionalActions(page, isFormField: false);
+            foreach (var annotation in annotations)
             {
-                var isWidget = annotation.Subtype == "Widget";
+                var isWidget = annotation.GetName(PdfNames.Subtype)?.Value == "Widget";
                 if (isWidget)
                 {
-                    if (annotation.Dictionary.Remove(PdfNames.A))
+                    if (annotation.Remove(PdfNames.A))
                     {
                         change("Removed the actions of the widget annotations");
                     }
                 }
                 else
                 {
-                    RemoveAction(annotation.Dictionary, PdfNames.A);
+                    RemoveAction(annotation, PdfNames.A);
                 }
 
-                RemoveAdditionalActions(annotation.Dictionary, isFormField: isWidget);
+                RemoveAdditionalActions(annotation, isFormField: isWidget);
             }
+        }
+
+        foreach (var page in document.Pages)
+        {
+            RemovePageActions(page.Dictionary, page.Annotations.Select(annotation => annotation.Dictionary));
+        }
+
+        foreach (var template in EnumerateTemplatePages(document))
+        {
+            RemovePageActions(template, EnumerateAnnotations(template));
         }
 
         foreach (var (item, _) in EnumerateOutlineItems(document))

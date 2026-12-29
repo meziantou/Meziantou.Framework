@@ -6,12 +6,13 @@ public sealed class PdfOptimizationOptions
     /// <summary>Gets a value indicating whether the document information dictionary and the XMP metadata of the document are removed.</summary>
     public bool RemoveMetadata { get; init; }
 
-    /// <summary>Gets a value indicating whether JavaScript is removed: the scripts of the document, the actions that run scripts (of the document, its pages and their navigation nodes, template pages, annotations, fields and bookmarks) with the actions that follow or precede them, and the scripts of the 3D artworks and of the rich media.</summary>
+    /// <summary>Gets a value indicating whether JavaScript is removed: the scripts of the document, the actions that run scripts (of the document, its pages and their navigation nodes, template pages, annotations, fields and bookmarks) with the actions that follow or precede them, the scripts of the 3D artworks and of the rich media, and those of the XFA form.</summary>
     /// <remarks>
     /// An action that runs a script, itself or in the actions that follow it, is removed as a whole, except in a bookmark, which
-    /// keeps its own action when only those that follow it run a script. These are not removed: the scripts of an XFA form
-    /// (see <see cref="RemoveXfa"/>), the Flash files, the files attached to the document or to a rich media annotation, even
-    /// when they contain scripts (see <see cref="RemoveAttachments"/>), and the links whose address is a <c>javascript:</c> URI.
+    /// keeps its own action when only those that follow it run a script. An action whose address is a <c>javascript:</c> URI runs
+    /// a script: the link keeps its annotation, without its action. All the scripts of the XFA form are removed, whatever their
+    /// language; an XFA form that cannot be read is removed as a whole. These are not removed: the Flash files, and the files
+    /// attached to the document or to a rich media annotation, even when they contain scripts (see <see cref="RemoveAttachments"/>).
     /// </remarks>
     public bool RemoveJavaScript { get; init; }
 

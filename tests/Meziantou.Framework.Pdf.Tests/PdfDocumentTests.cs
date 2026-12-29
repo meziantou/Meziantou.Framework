@@ -3374,6 +3374,78 @@ public sealed class PdfDocumentTests
     }
 
     [Fact]
+    public void PdfAChecksTheActionsAtTheEndOfALongChain()
+    {
+        var document = new PdfDocument { PdfAConformance = PdfAConformance.PdfA2B };
+        document.Pages.Add(PdfSize.A4);
+        var action = new PdfDictionary { [PdfNames.S] = PdfName.Create("Launch") };
+        for (var i = 0; i < 5000; i++)
+        {
+            action = new PdfDictionary { [PdfNames.S] = PdfName.Create("Named"), [PdfNames.N] = PdfName.Create("NextPage"), [PdfNames.Next] = document.Objects.Add(action) };
+        }
+
+        document.Catalog[PdfName.Create("OpenAction")] = document.Objects.Add(action);
+
+        Assert.Contains("PDF/A-2 does not allow the Launch actions: the document (OpenAction) has one", Assert.Throws<InvalidOperationException>(() => document.ToByteArray()).Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("Templates")]
+    [InlineData("Pages")]
+    public void PdfAChecksTheActionsOfTheNamedPages(string nameTree)
+    {
+        // The name tree has 40 levels
+        const int Levels = 40;
+        var tree = Enumerable.Range(0, Levels).Select(i => string.Create(CultureInfo.InvariantCulture, $"<< /Kids [{i + 9} 0 R] >>"));
+        var document = OpenForPdfA(
+            catalogEntries: $"/Names << /{nameTree} 8 0 R >>",
+            pageEntries: "",
+            objects:
+            [
+                "<< /Type /Template /MediaBox [0 0 100 100] /AA << /O << /S /Named /N /NextPage >> >> /Annots [6 0 R 7 0 R] >>",
+                "<< /Type /Annot /Subtype /Link /Rect [0 0 10 10] /F 4 /A << /S /Launch /F (a.exe) >> >>",
+                "<< /Type /Annot /Subtype /Link /Rect [0 0 10 10] /F 4 /A << /S /URI /URI (https://example.com/) >> >>",
+                .. tree,
+                "<< /Names [(Template) 5 0 R] >>",
+            ]);
+        document.PdfAConformance = PdfAConformance.PdfA2B;
+        var message = Assert.Throws<InvalidOperationException>(() => document.ToByteArray()).Message;
+        Assert.Contains("PDF/A-2 does not allow the Launch actions: a Link annotation of a template page has one", message, StringComparison.Ordinal);
+        Assert.Contains("PDF/A-2 does not allow additional actions: a template page has some (AA)", message, StringComparison.Ordinal);
+
+        var result = document.ConvertToPdfA(PdfAConformance.PdfA2B);
+
+        Assert.True(result.Succeeded, string.Join('\n', result.Violations));
+        Assert.Contains("Removed the Launch actions", result.Changes);
+        Assert.Contains("Removed the additional actions (AA)", result.Changes);
+        var saved = Encoding.Latin1.GetString(document.ToByteArray(new PdfSaveOptions { UseObjectStreams = false, CompressStreams = false }));
+        Assert.DoesNotContain("a.exe", saved, StringComparison.Ordinal);
+        Assert.Contains("https://example.com/", saved, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PdfAChecksTheActionsOfTheDeepFieldsAndBookmarks()
+    {
+        var document = new PdfDocument { PdfAConformance = PdfAConformance.PdfA2B };
+        document.Pages.Add(PdfSize.A4);
+        var launch = new PdfDictionary { [PdfNames.S] = PdfName.Create("Launch") };
+        var item = new PdfDictionary { [PdfNames.Title] = PdfString.FromText("Deep"), [PdfNames.A] = launch };
+        var field = new PdfDictionary { [PdfName.Create("T")] = PdfString.FromText("Deep"), [PdfNames.A] = launch.CloneShallow() };
+        for (var i = 0; i < 40; i++)
+        {
+            item = new PdfDictionary { [PdfNames.Title] = PdfString.FromText("Item"), [PdfNames.First] = document.Objects.Add(item) };
+            field = new PdfDictionary { [PdfNames.Kids] = new PdfArray(document.Objects.Add(field)) };
+        }
+
+        document.Catalog[PdfNames.Outlines] = document.Objects.Add(item);
+        document.Catalog[PdfNames.AcroForm] = new PdfDictionary { [PdfName.Create("Fields")] = new PdfArray(document.Objects.Add(field)) };
+
+        var message = Assert.Throws<InvalidOperationException>(() => document.ToByteArray()).Message;
+        Assert.Contains("the outline item 'Deep' has one", message, StringComparison.Ordinal);
+        Assert.Contains("the form field 'Deep' has one", message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void PdfAChecksTheAppearancesOfTheAnnotations()
     {
         var document = new PdfDocument { PdfAConformance = PdfAConformance.PdfA2B };
@@ -7145,6 +7217,52 @@ public sealed class PdfDocumentTests
         Assert.DoesNotContain("app.alert", saved, StringComparison.Ordinal);
         Assert.Contains("model.u3d", saved, StringComparison.Ordinal);
         Assert.HasCount(4, saved.Split("/NextPage"));
+    }
+
+    [Theory]
+    [InlineData("/S /URI /URI (javascript:app.alert\\(1\\))")]
+    [InlineData("/S /URI /URI ( \\001JAVA\\nScript\\t:app.alert\\(1\\))")]
+    [InlineData("/S /URI /URI (\\030javascript:app.alert\\(1\\))")]
+    [InlineData("/S /URI /URI <FEFF006A006100760061007300630072006900700074003A0031>")]
+    [InlineData("/S /SubmitForm /F (javascript:app.alert\\(1\\))")]
+    [InlineData("/S /SubmitForm /F << /FS /URL /F (javascript:app.alert\\(1\\)) >>")]
+    [InlineData("/S /GoToR /F << /F (a.pdf) /UF (javascript:app.alert\\(1\\)) >>")]
+    [InlineData("/S /URI /URI (https://example.com/) /Next << /S /URI /URI (javascript:app.alert\\(1\\)) >>")]
+    public void OptimizerRemovesTheActionsWithAJavaScriptAddress(string action)
+    {
+        var document = OpenWithActions(action, "/S /URI /URI (https://example.com/javascript:kept)");
+
+        var plan = PdfOptimizer.CreatePlan(document, new PdfOptimizationOptions { RemoveJavaScript = true });
+
+        Assert.Equal("Remove the JavaScript action of a Link annotation of the page 1", Assert.Single(plan.Actions).Description);
+        Assert.HasCount(1, PdfOptimizer.Apply(plan));
+        var annotations = PdfDocument.Open(document.ToByteArray()).Pages[0].Annotations;
+        Assert.HasCount(2, annotations);
+        Assert.False(annotations[0].Dictionary.ContainsKey(PdfNames.A));
+        Assert.Equal("https://example.com/javascript:kept", annotations[1].Dictionary.Get<PdfDictionary>(PdfNames.A)!.GetText(PdfNames.URI));
+    }
+
+    [Fact]
+    public void OptimizerRemovesTheJavaScriptBaseAddress()
+    {
+        var document = OpenWithActions("/S /URI /URI (alert\\(1\\))", "/S /URI /URI (page.html)", "/URI << /Base (javascript:) >>");
+
+        Assert.HasCount(1, PdfOptimizer.Apply(PdfOptimizer.CreatePlan(document, new PdfOptimizationOptions { RemoveJavaScript = true })));
+
+        var read = PdfDocument.Open(document.ToByteArray());
+        Assert.False(read.Catalog.Get<PdfDictionary>(PdfNames.URI)!.ContainsKey(PdfName.Create("Base")));
+        Assert.True(read.Pages[0].Annotations[0].Dictionary.ContainsKey(PdfNames.A));
+    }
+
+    private static PdfDocument OpenWithActions(string firstAction, string secondAction, string catalogEntries = "")
+    {
+        return PdfDocument.Open(new HandWrittenPdf()
+            .Add(1, $"<< /Type /Catalog /Pages 2 0 R {catalogEntries} >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Annots [4 0 R 5 0 R] >>")
+            .Add(4, $"<< /Type /Annot /Subtype /Link /Rect [0 0 10 10] /A << {firstAction} >> >>")
+            .Add(5, $"<< /Type /Annot /Subtype /Link /Rect [0 0 10 10] /A << {secondAction} >> >>")
+            .ToArray());
     }
 
     [Fact]

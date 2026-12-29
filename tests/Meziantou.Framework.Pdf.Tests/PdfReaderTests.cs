@@ -519,6 +519,39 @@ public sealed class PdfReaderTests
         Assert.Throws<PdfResourceLimitException>(() => LoadAllObjects(document));
     }
 
+    [Fact]
+    public void TheMemoryOfTheObjectsOfASmallFileIsLimitedByDefault()
+    {
+        // Four streams of about 200 MB of objects, in a file of less than 100 kB
+        var body = "[" + string.Concat(Enumerable.Repeat("[]", 1_900_000)) + "]";
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [] /Count 0 >>");
+        for (var i = 0; i < 4; i++)
+        {
+            file.Add(3 + i, CreateObjectStream([(10 + i, body)]));
+        }
+
+        file.WriteXref = false;
+        var data = file.ToArray();
+        Assert.HasCountLessThan(100_000, data);
+
+        Assert.Throws<PdfResourceLimitException>(() => LoadAllObjects(PdfDocument.Open(data)));
+        LoadAllObjects(PdfDocument.Open(data, new PdfReadOptions { MaxDecodedStreamLength = 512 * 1024 * 1024 }));
+    }
+
+    [Theory]
+    [InlineData(1, 256)]
+    [InlineData(256, 256)]
+    [InlineData(257, 260)]
+    [InlineData(512, 1280)]
+    public void TheMemoryOfTheObjectsOfTheObjectStreamsFollowsTheLimitOfTheStreams(long maxDecodedStreamLength, long expectedMemory)
+    {
+        const long MiB = 1024 * 1024;
+        Assert.Equal(expectedMemory * MiB, new Filters.PdfDecodeLimits(maxDecodedStreamLength * MiB).MaxObjectStreamMemory);
+        Assert.True(new Filters.PdfDecodeLimits(long.MaxValue).MaxObjectStreamMemory > long.MaxValue / 4);
+    }
+
     [Theory]
     [InlineData("Redact")]
     [InlineData("ReplaceText")]

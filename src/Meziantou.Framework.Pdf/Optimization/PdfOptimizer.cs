@@ -50,6 +50,8 @@ public static class PdfOptimizer
     private static readonly PdfName SMaskInDataName = PdfName.Create("SMaskInData");
     private static readonly PdfName IntentName = PdfName.Create("Intent");
     private static readonly PdfName FieldNameKey = PdfName.Create("T");
+    private static readonly PdfName UriName = PdfName.Create("URI");
+    private static readonly PdfName BaseName = PdfName.Create("Base");
     private static readonly PdfName MatteName = PdfName.Create("Matte");
 
     /// <summary>The lists of fields of the form: its fields, and those it calculates.</summary>
@@ -84,7 +86,7 @@ public static class PdfOptimizer
 
         if (options.RemoveJavaScript)
         {
-            PlanJavaScript(document, actions);
+            PlanJavaScript(document, options, actions);
         }
 
         if (options.RemoveAttachments)
@@ -247,12 +249,23 @@ public static class PdfOptimizer
         }
     }
 
-    private static void PlanJavaScript(PdfDocument document, List<PdfOptimizationAction> actions)
+    private static void PlanJavaScript(PdfDocument document, PdfOptimizationOptions options, List<PdfOptimizationAction> actions)
     {
         var catalog = document.Catalog;
         if (catalog.GetResolved(NamesName) is PdfDictionary names && names.ContainsKey(JavaScriptName))
         {
             actions.Add(new PdfOptimizationAction(PdfOptimizationActionKind.RemoveJavaScript, "Remove the scripts of the document (JavaScript name tree)", () => names.Remove(JavaScriptName)));
+        }
+
+        // The addresses of the URI actions are relative to it (12.6.4.8)
+        if (catalog.GetResolved(UriName) is PdfDictionary uri && ScriptActionFinder.IsScriptUri(uri.GetResolved(BaseName)))
+        {
+            actions.Add(new PdfOptimizationAction(PdfOptimizationActionKind.RemoveJavaScript, "Remove the javascript: base address of the links", () => uri.Remove(BaseName)));
+        }
+
+        if (!options.RemoveXfa && catalog.GetResolved(AcroFormName) is PdfDictionary acroForm)
+        {
+            PlanXfaScripts(catalog, acroForm, actions);
         }
 
         // The dictionaries whose actions are planned
@@ -317,6 +330,24 @@ public static class PdfOptimizer
         var outlineItems = PlanOutlineActions(document, finder, actions);
         planned.UnionWith(annotations);
         PlanOtherScripts(document, planned, outlineItems, finder, actions);
+    }
+
+    /// <summary>
+    /// Plans the removal of the scripts of the XFA form, which a viewer runs when it shows this form. A form that cannot be
+    /// read is removed: its scripts cannot be found, and another reader may find them.
+    /// </summary>
+    private static void PlanXfaScripts(PdfDictionary catalog, PdfDictionary acroForm, List<PdfOptimizationAction> actions)
+    {
+        switch (XfaScriptRemover.GetRemoval(acroForm))
+        {
+            case XfaScriptRemoval.RemoveScripts:
+                actions.Add(new PdfOptimizationAction(PdfOptimizationActionKind.RemoveJavaScript, "Remove the scripts of the XFA form", () => XfaScriptRemover.RemoveScripts(acroForm)));
+                break;
+
+            case XfaScriptRemoval.RemoveForm:
+                actions.Add(new PdfOptimizationAction(PdfOptimizationActionKind.RemoveJavaScript, "Remove the XFA form: its scripts cannot be removed alone", () => PdfXfaForm.Remove(catalog, acroForm)));
+                break;
+        }
     }
 
     /// <summary>

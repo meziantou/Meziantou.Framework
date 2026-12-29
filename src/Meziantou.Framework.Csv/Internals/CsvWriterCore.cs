@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -275,6 +276,10 @@ internal sealed class CsvWriterCore<T> : IDisposable, IAsyncDisposable
                     _position = start + value.Length;
                     return;
                 }
+
+                // The value has a character that requires quotes
+                WriteQuotedContent(value);
+                return;
             }
             else if (!_canQuote || !value.ContainsAny(isText ? _textSpecialValues : _specialValues))
             {
@@ -287,28 +292,116 @@ internal sealed class CsvWriterCore<T> : IDisposable, IAsyncDisposable
         WriteContent(value, isText);
     }
 
-    // A value quoted because every value is: the quotes are doubled while the value is copied between them, after a single capacity check
+    // The quotes are doubled while the value is copied between quotes, after a single capacity check
     private void WriteQuoted(ReadOnlySpan<T> value)
     {
+        var quoteCount = value.Count(_quote);
+        var destination = BeginField(checked(value.Length + quoteCount + 2), out _);
+        WriteQuotedContent(value, quoteCount, destination);
+    }
+
+    // The same, when the field has begun
+    private void WriteQuotedContent(ReadOnlySpan<T> value)
+    {
+        var quoteCount = value.Count(_quote);
+        WriteQuotedContent(value, quoteCount, GetSpan(checked(value.Length + quoteCount + 2)));
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void WriteQuotedContent(ReadOnlySpan<T> value, int quoteCount, Span<T> destination)
+    {
         var quote = _quote;
-        var quoteCount = value.Count(quote);
-        var destination = BeginField(checked(value.Length + quoteCount + 2), out var start);
         destination[0] = quote;
         var written = 1;
-        for (; quoteCount > 0; quoteCount--)
+        if (quoteCount == 0)
         {
-            var index = value.IndexOf(quote);
-            value[..(index + 1)].CopyTo(destination[written..]);
-            written += index + 1;
-            destination[written++] = quote;
-            value = value[(index + 1)..];
+            value.CopyTo(destination[written..]);
+            written += value.Length;
+        }
+        else
+        {
+            written += CsvSimd.DoubleQuotes(value, quoteCount, destination[written..], quote);
         }
 
-        value.CopyTo(destination[written..]);
-        written += value.Length;
         destination[written++] = quote;
         _lastFieldLength = written - 2;
-        _position = start + written;
+        _position += written;
+    }
+
+    /// <summary>Gets a value indicating whether <see cref="WriteTextFields"/> can write the next values.</summary>
+    /// <remarks>The first value of the data has its own checks, and some options need other checks for each value: these values are written one by one.</remarks>
+    public bool CanWriteTextFields => _canCopyPlain && !_alwaysQuote && !_checkEdges;
+
+    /// <summary>Writes text values in the current row, as <see cref="WriteUtf16Field"/> does for each value, when <see cref="CanWriteTextFields"/> is true.</summary>
+    /// <remarks>The state is only in locals while the values do not need quotes, so that a value does not wait for the fields stored by the previous one.</remarks>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public void WriteTextFields(ReadOnlySpan<string?> values)
+    {
+        Debug.Assert(CanWriteTextFields);
+        if (values.IsEmpty)
+            return;
+
+        var buffer = Buffer;
+        var separator = _separator;
+        var quote = _quote;
+        var position = _position;
+        var fieldCount = _fieldCount;
+        foreach (var value in values)
+        {
+            var text = value.AsSpan();
+            if (buffer.Length - position <= text.Length)
+            {
+                _position = position;
+                _fieldCount = fieldCount;
+                EnsureCapacity(text.Length + 1);
+                buffer = Buffer;
+            }
+
+            var start = position;
+            if (fieldCount > 0)
+            {
+                buffer[start++] = separator;
+            }
+
+            if (text.IsEmpty)
+            {
+                position = start;
+                fieldCount++;
+                continue;
+            }
+
+            var destination = buffer.AsSpan(start);
+            var isPlain = typeof(T) == typeof(char)
+                ? CsvSimd.TryCopyPlain(unsafe(MemoryMarshal.Cast<char, T>(text)), destination, separator, quote)
+                : CsvSimd.TryCopyPlainAscii(text, unsafe(MemoryMarshal.Cast<T, byte>(destination)), byte.CreateTruncating(separator), byte.CreateTruncating(quote));
+            if (isPlain)
+            {
+                position = start + text.Length;
+                fieldCount++;
+                continue;
+            }
+
+            _position = position;
+            _fieldCount = fieldCount;
+            if (typeof(T) == typeof(char))
+            {
+                // The value has a character that requires quotes
+                WriteQuoted(unsafe(MemoryMarshal.Cast<char, T>(text)));
+            }
+            else
+            {
+                BeginField();
+                WriteNotPlainAsciiContent(text);
+            }
+
+            buffer = Buffer;
+            position = _position;
+            fieldCount = _fieldCount;
+        }
+
+        _position = position;
+        _fieldCount = fieldCount;
+        _lastFieldLength = values[^1]?.Length ?? 0;
     }
 
     public void WriteUtf16Field(ReadOnlySpan<char> value)
@@ -324,29 +417,42 @@ internal sealed class CsvWriterCore<T> : IDisposable, IAsyncDisposable
 
         // When every value is quoted, a value without a quote to double is converted between the quotes. The quote is ASCII: it is the same byte in UTF-8.
         // The space of ASCII text is reserved first: 3 bytes per character only when the text is not ASCII.
-        if (_alwaysQuote && _canQuote && !isEscaped && !value.Contains((char)ushort.CreateTruncating(_quote)))
+        if (_alwaysQuote && _canQuote && !isEscaped)
         {
-            var quoted = unsafe(MemoryMarshal.Cast<T, byte>(BeginField(checked(value.Length + 2), out var quotedStart)));
-            if (Ascii.FromUtf16(value, quoted[1..], out var length) is not OperationStatus.Done)
+            if (!value.Contains((char)ushort.CreateTruncating(_quote)))
             {
-                quoted = unsafe(MemoryMarshal.Cast<T, byte>(GetSpan(checked((value.Length * 3) + 2))));
-                Utf8.FromUtf16(value, quoted[1..], out _, out length, replaceInvalidSequences: true);
+                var quoted = unsafe(MemoryMarshal.Cast<T, byte>(BeginField(checked(value.Length + 2), out var quotedStart)));
+                if (Ascii.FromUtf16(value, quoted[1..], out var length) is not OperationStatus.Done)
+                {
+                    quoted = unsafe(MemoryMarshal.Cast<T, byte>(GetSpan(checked((value.Length * 3) + 2))));
+                    Utf8.FromUtf16(value, quoted[1..], out _, out length, replaceInvalidSequences: true);
+                }
+
+                quoted[0] = byte.CreateTruncating(_quote);
+                quoted[length + 1] = byte.CreateTruncating(_quote);
+                _lastFieldLength = length;
+                _position = quotedStart + length + 2;
+                return;
             }
 
-            quoted[0] = byte.CreateTruncating(_quote);
-            quoted[length + 1] = byte.CreateTruncating(_quote);
-            _lastFieldLength = length;
-            _position = quotedStart + length + 2;
+            BeginField();
+            WriteQuotedUtf16Content(value);
             return;
         }
 
         // Most values are ASCII and need neither quotes nor an escaped formula: they are checked while they are converted. The space of ASCII text is
         // reserved first: 3 bytes per character only when the text is not ASCII, so that a long ASCII value does not grow the buffer 3 times its size.
         var destination = unsafe(MemoryMarshal.Cast<T, byte>(BeginField(value.Length, out var start)));
-        if (_canCopyPlain && !isEscaped && !_alwaysQuote && CsvSimd.TryCopyPlainAscii(value, destination, byte.CreateTruncating(_separator), byte.CreateTruncating(_quote)))
+        if (_canCopyPlain && !isEscaped && !_alwaysQuote)
         {
-            _lastFieldLength = value.Length;
-            _position = start + value.Length;
+            if (CsvSimd.TryCopyPlainAscii(value, destination, byte.CreateTruncating(_separator), byte.CreateTruncating(_quote)))
+            {
+                _lastFieldLength = value.Length;
+                _position = start + value.Length;
+                return;
+            }
+
+            WriteNotPlainAsciiContent(value);
             return;
         }
 
@@ -369,6 +475,55 @@ internal sealed class CsvWriterCore<T> : IDisposable, IAsyncDisposable
         }
 
         CommitField(start, bytesWritten, isText: true);
+    }
+
+    // The field has begun, and CsvSimd.TryCopyPlainAscii has refused its value: it has a character that requires quotes, or it is not ASCII
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void WriteNotPlainAsciiContent(ReadOnlySpan<char> value)
+    {
+        // The characters that require quotes are ASCII when the values can be copied while they are checked
+        Debug.Assert(_canCopyPlain && _utf16TextSpecialValues is not null);
+        if (value.ContainsAny(_utf16TextSpecialValues))
+        {
+            WriteQuotedUtf16Content(value);
+            return;
+        }
+
+        var destination = unsafe(MemoryMarshal.Cast<T, byte>(GetSpan(checked(value.Length * 3))));
+        Utf8.FromUtf16(value, destination, out _, out var bytesWritten, replaceInvalidSequences: true);
+        _lastFieldLength = bytesWritten;
+        _position += bytesWritten;
+    }
+
+    // Converts a value to UTF-8 between quotes. The quote is ASCII: it is the same byte in UTF-8. The space of ASCII text is reserved first: 3 bytes per
+    // character only when the text is not ASCII.
+    private void WriteQuotedUtf16Content(ReadOnlySpan<char> value)
+    {
+        var quoteCount = value.Count((char)ushort.CreateTruncating(_quote));
+        if (quoteCount > 0)
+        {
+            var scratch = unsafe(MemoryMarshal.Cast<T, byte>(GetScratch(value.Length).AsSpan()));
+            if (Ascii.FromUtf16(value, scratch, out var scratchLength) is not OperationStatus.Done)
+            {
+                scratch = unsafe(MemoryMarshal.Cast<T, byte>(GetScratch(checked(value.Length * 3)).AsSpan()));
+                Utf8.FromUtf16(value, scratch, out _, out scratchLength, replaceInvalidSequences: true);
+            }
+
+            WriteQuotedContent(_scratch.AsSpan(0, scratchLength), quoteCount, GetSpan(checked(scratchLength + quoteCount + 2)));
+            return;
+        }
+
+        var destination = unsafe(MemoryMarshal.Cast<T, byte>(GetSpan(checked(value.Length + 2))));
+        if (Ascii.FromUtf16(value, destination[1..], out var length) is not OperationStatus.Done)
+        {
+            destination = unsafe(MemoryMarshal.Cast<T, byte>(GetSpan(checked((value.Length * 3) + 2))));
+            Utf8.FromUtf16(value, destination[1..], out _, out length, replaceInvalidSequences: true);
+        }
+
+        destination[0] = byte.CreateTruncating(_quote);
+        destination[length + 1] = byte.CreateTruncating(_quote);
+        _lastFieldLength = length;
+        _position += length + 2;
     }
 
     public void WriteSpanFormattable<TValue>(TValue value, ReadOnlySpan<char> format, IFormatProvider? provider)
@@ -588,19 +743,25 @@ internal sealed class CsvWriterCore<T> : IDisposable, IAsyncDisposable
             return;
         }
 
-        if (_scratch is null || _scratch.Length < length)
+        var scratch = GetScratch(length);
+        content.CopyTo(scratch);
+        _position = start;
+        WriteContent(scratch.AsSpan(0, length), isText);
+    }
+
+    private T[] GetScratch(int minimumLength)
+    {
+        if (_scratch is null || _scratch.Length < minimumLength)
         {
             if (_scratch is not null)
             {
                 ArrayPool<T>.Shared.Return(_scratch);
             }
 
-            _scratch = ArrayPool<T>.Shared.Rent(Math.Max(length, 256));
+            _scratch = ArrayPool<T>.Shared.Rent(Math.Max(minimumLength, 256));
         }
 
-        content.CopyTo(_scratch);
-        _position = start;
-        WriteContent(_scratch.AsSpan(0, length), isText);
+        return _scratch;
     }
 
     private bool NeedsEscaping(ReadOnlySpan<T> value, bool isText, out bool formula, out bool quote)
@@ -721,18 +882,7 @@ internal sealed class CsvWriterCore<T> : IDisposable, IAsyncDisposable
             destination[written++] = SingleQuote;
         }
 
-        // Most quoted values have no quote to double: the count says it, without searching the value again
-        for (; quoteCount > 0; quoteCount--)
-        {
-            var index = value.IndexOf(quoteChar);
-            value[..(index + 1)].CopyTo(destination[written..]);
-            written += index + 1;
-            destination[written++] = quoteChar;
-            value = value[(index + 1)..];
-        }
-
-        value.CopyTo(destination[written..]);
-        written += value.Length;
+        written += CsvSimd.DoubleQuotes(value, quoteCount, destination[written..], quoteChar);
         destination[written++] = quoteChar;
         _position += written;
     }

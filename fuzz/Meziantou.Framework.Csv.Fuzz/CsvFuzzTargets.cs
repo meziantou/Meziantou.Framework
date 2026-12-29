@@ -180,6 +180,80 @@ public static partial class CsvFuzzTargets
     }
 
     /// <summary>
+    /// <c>options, text</c>: bits 0-5 of <c>options</c> are the number of elements that can be read and written after the text, and bits 6-7 pick the quote.
+    /// The kernels that copy the values give the results of simple loops, in UTF-16 and in UTF-8: the text as the content of a quoted value, whatever the
+    /// elements after it, is unescaped the same way with and without vectors; the text with its quotes doubled is unescaped to the text; a value is
+    /// copied as is only when it has no special character.
+    /// </summary>
+    [FuzzTarget("csv-value-kernels", MaxLength = 8 * 1024)]
+    [FuzzSeedSource(nameof(GetValueKernelsSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void ValueKernels(byte options, string text)
+    {
+        var margin = options & 0x3F;
+        var quote = (options >> 6) switch { 0 => '"', 1 => '\'', 2 => '\0', _ => 'a' };
+        CheckKernels(text.ToCharArray(), quote, ',', '\r', '\n', margin);
+        CheckKernels(Encoding.UTF8.GetBytes(text), (byte)quote, (byte)',', (byte)'\r', (byte)'\n', margin);
+
+        var ascii = new byte[text.Length];
+        var isPlainAscii = !text.AsSpan().ContainsAnyExceptInRange('\0', '\x7F') && !text.AsSpan().ContainsAny([',', quote, '\r', '\n']);
+        FuzzAssert.Equal(isPlainAscii, CsvSimd.TryCopyPlainAscii(text, ascii, (byte)',', (byte)quote), "The check of an ASCII value without special character is wrong");
+        if (isPlainAscii)
+        {
+            FuzzAssert.True(ascii.AsSpan().SequenceEqual(Encoding.UTF8.GetBytes(text)), "The converted value is different");
+        }
+    }
+
+    private static void CheckKernels<T>(T[] value, T quote, T separator, T cr, T lf, int margin)
+        where T : unmanaged, IBinaryInteger<T>
+    {
+        // The elements after the content are quotes, which are not in the value
+        var source = new T[value.Length + margin];
+        source.AsSpan().Fill(quote);
+        value.CopyTo(source, 0);
+        var expected = new List<T>();
+        var position = 0;
+        for (; position < value.Length; position++)
+        {
+            if (value[position] == quote && (++position == value.Length || value[position] != quote))
+                break;
+
+            expected.Add(value[position]);
+        }
+
+        expected.AddRange(value.AsSpan(position));
+        foreach (var vectorized in (bool[])[false, true])
+        {
+            var unescaped = new T[value.Length + margin];
+            var written = CsvSimd.Unescape(source, value.Length, unescaped, quote, vectorized);
+            FuzzAssert.True(unescaped.AsSpan(0, written).SequenceEqual(expected.ToArray()), "The unescaped value is different; vectorized: " + vectorized);
+        }
+
+        var quoteCount = value.AsSpan().Count(quote);
+        var doubled = new T[value.Length + quoteCount];
+        FuzzAssert.Equal(doubled.Length, CsvSimd.DoubleQuotes(value, quoteCount, doubled, quote), "The length of the value with its quotes doubled is wrong");
+        var expectedDoubled = new List<T>();
+        foreach (var item in value)
+        {
+            expectedDoubled.Add(item);
+            if (item == quote)
+            {
+                expectedDoubled.Add(item);
+            }
+        }
+
+        FuzzAssert.True(doubled.AsSpan().SequenceEqual(expectedDoubled.ToArray()), "The quotes are not doubled");
+        var roundTrip = new T[doubled.Length];
+        var roundTripLength = CsvSimd.Unescape(doubled, doubled.Length, roundTrip, quote, vectorized: true);
+        FuzzAssert.True(roundTrip.AsSpan(0, roundTripLength).SequenceEqual(value), "The value does not round-trip");
+
+        var copy = new T[value.Length];
+        var isPlain = !value.AsSpan().ContainsAny([separator, quote, cr, lf]);
+        FuzzAssert.Equal(isPlain, CsvSimd.TryCopyPlain(value, copy, separator, quote), "The check of a value without special character is wrong");
+        FuzzAssert.True(!isPlain || copy.AsSpan().SequenceEqual(value), "The copied value is different");
+    }
+
+    /// <summary>
     /// <c>dialect, chunks, text</c>, as <see cref="Reader"/>; bit 6 of <c>chunks</c> sets <see cref="CsvReaderOptions.ValidateColumnCount"/> and bit 7
     /// trims the spaces around the values. With a bad data handler that accepts every error, the readers return the records of non-strict mode; the errors
     /// are the same whatever the SIMD path, the chunks and whether the data is read asynchronously, they are in the order of the data and point into the
@@ -2269,6 +2343,21 @@ public static partial class CsvFuzzTargets
         yield return FuzzSeed.FromText("pooled-strings-long", [0x00, 0xC0], longPooled);
         yield return FuzzSeed.FromText("pooled-strings-long-chunks", [0x40, 0xD2], longPooled);
         yield return FuzzSeed.FromText("pooled-strings-short", [0x00, 0xCB], pooled);
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetValueKernelsSeeds()
+    {
+        var index = 0;
+        foreach (var (name, text) in GetTexts())
+        {
+            yield return FuzzSeed.FromText("kernels-" + name, [(byte)((index % 5 is 0 ? 0x40 : 0) | (index % 2 is 0 ? 0x20 : index % 32))], text);
+            index++;
+        }
+
+        yield return FuzzSeed.FromText("kernels-quotes", [0x20], new string('"', 100));
+        yield return FuzzSeed.FromText("kernels-odd-quotes", [0x07], new string('"', 65) + "a\"\"b");
+        yield return FuzzSeed.FromText("kernels-long", [0x20], new string('b', 5000) + "\"\"" + new string('c', 300));
+        yield return FuzzSeed.FromText("kernels-long-plain", [0x20], new string('b', 4500));
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetReaderBadDataSeeds()

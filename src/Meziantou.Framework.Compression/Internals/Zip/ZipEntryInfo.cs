@@ -100,8 +100,8 @@ internal sealed class ZipEntryInfo
     /// <summary>Gets a value indicating whether the high 16 bits of the external attributes are a Unix mode (Unix, OS X).</summary>
     public bool HasUnixAttributes => HostSystem is 3 or 19;
 
-    /// <summary>Gets the CRC the content is checked against, or <see langword="null"/> when there is none (AE-2).</summary>
-    public uint? ExpectedCrc => HasAesExtra && AesVendorVersion is 2 ? null : Crc;
+    /// <summary>Gets the CRC the content is checked against, or <see langword="null"/> when there is none (an AES entry with AE-2: the other entries can have the extra field too).</summary>
+    public uint? ExpectedCrc => RawMethod is AesMethod && HasAesExtra && AesVendorVersion is 2 ? null : Crc;
 
     /// <summary>Parses a central directory record.</summary>
     /// <returns>The length of the record.</returns>

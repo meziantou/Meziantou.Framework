@@ -10,6 +10,15 @@ internal sealed class SevenZipCursorSlot : IDisposable
 {
     public SevenZipFolderCursor? Cursor { get; set; }
 
+    /// <summary>Gets or sets the item whose content is <see cref="Content"/>.</summary>
+    public SevenZipFileItem? ContentItem { get; set; }
+
+    /// <summary>
+    /// Gets or sets the content of the last item that was read to know whether it is the target of a link. The decoder is after
+    /// it: without this copy, opening the item would decode its folder again from the start.
+    /// </summary>
+    public byte[]? Content { get; set; }
+
     /// <summary>Gets the lock to hold to read the archive, or <see langword="null"/> when no other thread reads it.</summary>
     public Lock? SourceLock { get; init; }
 

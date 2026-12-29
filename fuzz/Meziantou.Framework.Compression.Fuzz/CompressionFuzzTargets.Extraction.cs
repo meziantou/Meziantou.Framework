@@ -263,6 +263,9 @@ public static partial class CompressionFuzzTargets
             ("hardlink-through-link", [(TarEntryType.HardLink, "b.txt", ExtractionExistingLink + "/file.txt")]),
             ("through-nested-link", [(TarEntryType.Directory, "a/b", ""), (TarEntryType.SymbolicLink, "a/b/link", "../.."), (TarEntryType.RegularFile, "a/b/link/c/evil.txt", "")]),
             ("symlink-missing-directories", [(TarEntryType.SymbolicLink, "link", "a/b/c/d/../../../../../outside"), (TarEntryType.SymbolicLink, "link2", "a/b/c/d")]),
+            ("known-directories", [(TarEntryType.RegularFile, "a/b/c/1.txt", ""), (TarEntryType.SymbolicLink, "a/b/up", "../.."), (TarEntryType.RegularFile, "a/b/c/2.txt", ""), (TarEntryType.SymbolicLink, "a/b/c/link", "../../b/c/../../.."), (TarEntryType.RegularFile, "a/b/up/evil.txt", "")]),
+            ("known-directories-outside", [(TarEntryType.RegularFile, "a/b/c.txt", ""), (TarEntryType.SymbolicLink, "a/b/link", "../../a/b/../../../outside")]),
+            ("known-directories-link", [(TarEntryType.RegularFile, "a/b/c.txt", ""), (TarEntryType.SymbolicLink, "a/b/up", "../.."), (TarEntryType.SymbolicLink, "a/link", "b/up/../outside")]),
         ];
 
         foreach (var (name, entries) in archives)

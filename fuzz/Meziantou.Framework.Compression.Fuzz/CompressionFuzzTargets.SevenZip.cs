@@ -74,8 +74,9 @@ public static partial class CompressionFuzzTargets
     /// <c>options, packed length (UInt16), packed streams, headers</c>: an archive whose signature header has the CRCs of
     /// these headers, so that the reader parses them. The documented exceptions are the same as for <c>7z-read</c>. Opening
     /// the archive and an entry stay under <see cref="ArchiveReaderOptions.MaxMemoryUsage"/>, opening the archive is fast, and
-    /// the asynchronous reads give the same result as the synchronous ones without reading the archive synchronously. Bit 0
-    /// of <c>options</c>: read with the password "password".
+    /// the asynchronous reads give the same result as the synchronous ones without reading the archive synchronously. Reading
+    /// the target of the link of an entry before its content does not change the content. Bit 0 of <c>options</c>: read with
+    /// the password "password".
     /// </summary>
     [FuzzTarget("7z-header", MaxLength = SevenZipHeaderMaxLength)]
     [FuzzSeedSource(nameof(GetSevenZipHeaderSeeds))]
@@ -114,6 +115,7 @@ public static partial class CompressionFuzzTargets
         using var asyncArchive = TryOpenSevenZip(asyncStream, readerOptions);
         FuzzAssert.True(asyncArchive is not null, "The archive cannot be opened twice");
         asyncStream.IsAsyncOnly = true;
+        using var contentArchive = TryOpenSevenZip(new MemoryStream(bytes, writable: false), readerOptions);
         for (var i = 0; i < archive.Entries.Count && i < 20; i++)
         {
             var entry = archive.Entries[i];
@@ -125,6 +127,10 @@ public static partial class CompressionFuzzTargets
             before = GC.GetAllocatedBytesForCurrentThread();
             var expected = ReadContent(() => (entry.LinkTarget, entry.Open()));
             FuzzAssert.True(GC.GetAllocatedBytesForCurrentThread() - before <= 8 * SevenZipMaxMemoryUsage, "Reading an entry allocates more than the limit");
+
+            var direct = ReadContent(() => (null, contentArchive!.Entries[i].Open()));
+            FuzzAssert.Equal(expected.Exception, direct.Exception, "Reading the target of a link changes the error of the content");
+            FuzzAssert.True(SameContent(expected.Content, direct.Content), "Reading the target of a link changes the content");
 
             // The stream completes each read synchronously
             var asyncEntry = asyncArchive.Entries[i];
@@ -398,6 +404,20 @@ public static partial class CompressionFuzzTargets
         [
             0x01, 0x04, 0x06, 0x00, 0x01, 0x09, size, 0x00, 0x07, 0x0B, 0x01, 0x00, 0x01, 0x01, 0x00, 0x0C, size, 0x00, 0x00,
             0x05, 0x01, 0x11, 0x05, 0x00, (byte)'a', 0x00, 0x00, 0x00, 0x15, 0x06, 0x01, 0x00, 0x20, 0x04, 0x00, 0x00, 0x00, 0x00,
+        ]));
+
+        // Two files of a folder, "a" and "b", with the attribute of the links and a content that is not a link
+        yield return ("reparse-points-not-links", CreateHeaderSeed(0, "content!"u8.ToArray(),
+        [
+            0x01, 0x04, 0x06, 0x00, 0x01, 0x09, 0x08, 0x00, 0x07, 0x0B, 0x01, 0x00, 0x01, 0x01, 0x00, 0x0C, 0x08, 0x00, 0x08, 0x0D, 0x02, 0x09, 0x03, 0x00, 0x00,
+            0x05, 0x02, 0x11, 0x09, 0x00, (byte)'a', 0x00, 0x00, 0x00, (byte)'b', 0x00, 0x00, 0x00, 0x15, 0x0A, 0x01, 0x00, 0x20, 0x04, 0x00, 0x00, 0x20, 0x04, 0x00, 0x00, 0x00, 0x00,
+        ]));
+
+        // Many packed streams, and many files in a folder: each one takes a byte
+        yield return ("many-packed-streams", CreateHeaderSeed(0, [], [0x01, 0x04, 0x06, 0x00, 0xA0, 0x00, 0x09, .. new byte[0x2000], 0x00, 0x00, 0x00]));
+        yield return ("many-files", CreateHeaderSeed(0, [],
+        [
+            0x01, 0x04, 0x06, 0x00, 0x01, 0x09, 0x00, 0x00, 0x07, 0x0B, 0x01, 0x00, 0x01, 0x01, 0x00, 0x0C, 0x00, 0x00, 0x08, 0x0D, 0xA8, 0x00, 0x09, .. new byte[0x27FF], 0x00, 0x00, 0x00,
         ]));
     }
 

@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.ExceptionServices;
+using System.Text;
 using Meziantou.Framework.Compression.Internals.Ppmd;
 
 namespace Meziantou.Framework.Compression.Internals.SevenZip;
@@ -50,7 +51,7 @@ internal sealed class SevenZipParallelExtractor
         foreach (var entry in entries)
         {
             // The last of the entries that have the same path must be the one that stays
-            if (!IsSimplePath(entry.FullName) || !paths.Add(entry.FullName.TrimEnd('/')))
+            if (!IsSimplePath(entry.FullName) || GetComparisonKey(entry.FullName.TrimEnd('/')) is not { } key || !paths.Add(key))
                 return false;
 
             if (entry.Item.Folder is not { } folder)
@@ -92,6 +93,33 @@ internal sealed class SevenZipParallelExtractor
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Gets a text that is the same, ignoring the case, for two paths of the same file, or <see langword="null"/> when it cannot be
+    /// computed. The file systems of Apple ignore the way the characters are composed (<c>&#xE9;</c>, or <c>e</c> and an accent)
+    /// and fold the case of whole strings (<c>&#xDF;</c> is <c>ss</c>). A few different files have the same text too, such as
+    /// <c>x&#xB2;</c> and <c>x2</c>: the entries are then extracted by a single thread.
+    /// </summary>
+    [SuppressMessage("Globalization", "MFGS0001:Do not depend on ICU", Justification = "The method returns null when the normalization is not available")]
+    private static string? GetComparisonKey(string path)
+    {
+        if (Ascii.IsValid(path) || !(OperatingSystem.IsMacOS() || OperatingSystem.IsIOS() || OperatingSystem.IsTvOS()))
+            return path;
+
+        // In the invariant globalization mode, every string is reported as normalized
+        if ("e\u0301".IsNormalized(NormalizationForm.FormC))
+            return null;
+
+        try
+        {
+            return path.Normalize(NormalizationForm.FormKD).ToUpperInvariant().Replace("\u00DF", "SS", StringComparison.Ordinal).Replace("\u1E9E", "SS", StringComparison.Ordinal);
+        }
+        catch (ArgumentException)
+        {
+            // The name has a lone surrogate
+            return null;
+        }
     }
 
     /// <summary>Gets the decoder of the thread that extracts a folder.</summary>

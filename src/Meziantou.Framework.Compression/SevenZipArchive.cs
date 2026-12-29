@@ -273,7 +273,8 @@ public sealed partial class SevenZipArchive : Archive
         if (!item.HasStream)
             return new MemoryStream([], writable: false);
 
-        return OpenContent(_stream, item, _parallelExtractor?.GetSlot(item.Folder!) ?? _cursorSlot);
+        var slot = GetSlot(item);
+        return OpenKeptContent(slot, item) ?? OpenContent(_stream, item, slot);
     }
 
     /// <summary>Opens the content of an entry of the archive (not a new one). The entries before it in its folder are decoded asynchronously.</summary>
@@ -284,7 +285,26 @@ public sealed partial class SevenZipArchive : Archive
         if (!item.HasStream)
             return new MemoryStream([], writable: false);
 
-        return await OpenContentAsync(_stream, item, cancellationToken).ConfigureAwait(false);
+        return OpenKeptContent(_cursorSlot, item) ?? await OpenContentAsync(_stream, item, cancellationToken).ConfigureAwait(false);
+    }
+
+    private SevenZipCursorSlot GetSlot(SevenZipFileItem item) => _parallelExtractor?.GetSlot(item.Folder!) ?? _cursorSlot;
+
+    /// <summary>Keeps the content of an item that was read, until another one is kept, so that opening the item does not decode its folder again.</summary>
+    internal void KeepContent(SevenZipFileItem item, byte[] content)
+    {
+        var slot = GetSlot(item);
+        slot.ContentItem = item;
+        slot.Content = content;
+    }
+
+    /// <summary>Opens the content kept by <see cref="KeepContent"/>. Its checksum is verified, as the one of the content that is decoded.</summary>
+    private static ChecksumVerifyingStream? OpenKeptContent(SevenZipCursorSlot slot, SevenZipFileItem item)
+    {
+        if (slot.ContentItem != item)
+            return null;
+
+        return new ChecksumVerifyingStream(new MemoryStream(slot.Content!, writable: false), item.Size, item.Crc, item.Folder!.IsEncrypted);
     }
 
     private async Task<ChecksumVerifyingStream> OpenContentAsync(Stream source, SevenZipFileItem item, CancellationToken cancellationToken)

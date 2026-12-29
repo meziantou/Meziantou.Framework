@@ -17,10 +17,16 @@ internal sealed class SevenZipHeaderReader
     private const int FolderMemory = 512;
     private const int CoderMemory = 128;
 
+    // The size and the digest of a packed stream, while the headers are read
+    private const int PackedStreamMemory = 24;
+
     private readonly byte[] _data;
     private readonly long _maxMemoryUsage;
     private readonly int _maxEntryCount;
     private long _memoryUsage;
+
+    // The number of files whose memory is already counted, from the streams of the folders
+    private int _countedFileCount;
     private int _position;
     private int _end;
 
@@ -206,7 +212,7 @@ internal sealed class SevenZipHeaderReader
     public ulong ReadHeaderKind() => ReadNumber();
 
     /// <summary>Reads the streams of an encoded header (after <see cref="SevenZipPropertyId.EncodedHeader"/>).</summary>
-    public StreamsInfo ReadEncodedHeader() => ReadStreamsInfo();
+    public StreamsInfo ReadEncodedHeader() => ReadStreamsInfo(maxFileCount: int.MaxValue);
 
     /// <summary>Reads a header (after <see cref="SevenZipPropertyId.Header"/>).</summary>
     public SevenZipDatabase ReadHeader(long dataOffset, long streamLength)
@@ -234,14 +240,14 @@ internal sealed class SevenZipHeaderReader
             database.HasUnsupportedProperties = true;
 
             // The data of the "external" properties, which this reader does not support: they are rejected where they are used
-            _ = ReadStreamsInfo();
+            _ = ReadStreamsInfo(_maxEntryCount);
             id = ReadNumber();
         }
 
         StreamsInfo? streams = null;
         if (id == SevenZipPropertyId.MainStreamsInfo)
         {
-            streams = ReadStreamsInfo();
+            streams = ReadStreamsInfo(_maxEntryCount);
             Locate(streams, dataOffset, streamLength);
             database.Folders.AddRange(streams.Folders);
             id = ReadNumber();
@@ -294,7 +300,8 @@ internal sealed class SevenZipHeaderReader
         }
     }
 
-    private StreamsInfo ReadStreamsInfo()
+    /// <param name="maxFileCount">The maximum number of files of the folders.</param>
+    private StreamsInfo ReadStreamsInfo(int maxFileCount)
     {
         var result = new StreamsInfo();
         var id = ReadNumber();
@@ -315,7 +322,7 @@ internal sealed class SevenZipHeaderReader
         result.SubStreamCrcs = result.Folders.ConvertAll(folder => folder.UnpackCrc).ToArray();
         if (id == SevenZipPropertyId.SubStreamsInfo)
         {
-            ReadSubStreamsInfo(result);
+            ReadSubStreamsInfo(result, maxFileCount);
             id = ReadNumber();
         }
 
@@ -338,6 +345,7 @@ internal sealed class SevenZipHeaderReader
     {
         result.PackPosition = ReadSize();
         var count = ReadCount(Remaining);
+        AddMemoryUsage(count, PackedStreamMemory);
         var sizesRead = false;
         var crcsRead = false;
         while (true)
@@ -578,7 +586,7 @@ internal sealed class SevenZipHeaderReader
             throw new InvalidDataException("A coder of a folder of the 7z archive is not used.");
     }
 
-    private void ReadSubStreamsInfo(StreamsInfo result)
+    private void ReadSubStreamsInfo(StreamsInfo result, int maxFileCount)
     {
         var folders = result.Folders;
         var counts = new int[folders.Count];
@@ -610,7 +618,18 @@ internal sealed class SevenZipHeaderReader
             SkipData();
         }
 
-        var sizes = new List<long>();
+        // Every file with content is one of these streams: their number is limited before anything is allocated for them
+        var streamCount = counts.Sum(count => (long)count);
+        if (streamCount > maxFileCount)
+            throw CreateTooManyEntriesException(streamCount);
+
+        AddMemoryUsage(streamCount, FileMemory);
+        if (streamCount > Array.MaxLength)
+            throw new InvalidDataException("A count of the headers of the 7z archive is too large.");
+
+        _countedFileCount = (int)streamCount;
+        var sizes = new long[streamCount];
+        var sizeIndex = 0;
         for (var i = 0; i < folders.Count; i++)
         {
             var count = counts[i];
@@ -629,10 +648,10 @@ internal sealed class SevenZipHeaderReader
                 if (sum < 0 || sum > folderSize)
                     throw new InvalidDataException("The files of a folder of the 7z archive are larger than the folder.");
 
-                sizes.Add(size);
+                sizes[sizeIndex++] = size;
             }
 
-            sizes.Add(folderSize - sum);
+            sizes[sizeIndex++] = folderSize - sum;
         }
 
         if (id == SevenZipPropertyId.Size)
@@ -640,7 +659,7 @@ internal sealed class SevenZipHeaderReader
             id = ReadNumber();
         }
 
-        var crcs = new uint?[sizes.Count];
+        var crcs = new uint?[sizes.Length];
         var crcsRead = false;
         while (id != SevenZipPropertyId.End)
         {
@@ -694,7 +713,7 @@ internal sealed class SevenZipHeaderReader
             folders[i].UnpackStreamCount = counts[i];
         }
 
-        result.SubStreamSizes = [.. sizes];
+        result.SubStreamSizes = sizes;
         result.SubStreamCrcs = crcs;
     }
 
@@ -703,9 +722,9 @@ internal sealed class SevenZipHeaderReader
         var streamCount = streams?.SubStreamSizes.Length ?? 0;
         var fileCount = ReadCount(streamCount + (8L * Remaining));
         if (fileCount > _maxEntryCount)
-            throw new InvalidDataException($"The 7z archive has {fileCount} entries, more than the {_maxEntryCount} entries allowed by MaxEntryCount.");
+            throw CreateTooManyEntriesException(fileCount);
 
-        AddMemoryUsage(fileCount, FileMemory);
+        AddMemoryUsage(Math.Max(0, fileCount - _countedFileCount), FileMemory);
         var propertiesRead = new bool[SevenZipPropertyId.WinAttributes + 1];
         bool[]? emptyStream = null;
         bool[]? emptyFile = null;
@@ -942,6 +961,8 @@ internal sealed class SevenZipHeaderReader
 
         return result;
     }
+
+    private InvalidDataException CreateTooManyEntriesException(long count) => new($"The 7z archive has {count} entries, more than the {_maxEntryCount} entries allowed by MaxEntryCount.");
 
     private static InvalidDataException Truncated() => new("The headers of the 7z archive are truncated.");
 }

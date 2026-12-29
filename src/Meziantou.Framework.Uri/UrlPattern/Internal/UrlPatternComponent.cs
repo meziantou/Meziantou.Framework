@@ -255,7 +255,13 @@ internal sealed class UrlPatternComponent
                     result.Append('(');
                     result.Append(regexpValue);
                     result.Append(')');
-                    result.Append(ConvertModifierToString(part.Modifier));
+
+                    // The spec writes "(.*)?", but ".*" already matches nothing: the quantifier only adds a second way to match
+                    // nothing at the same position, so k optional wildcards would take 2^k times longer to reject an input
+                    if (part.Type is not PartType.FullWildcard)
+                    {
+                        result.Append(ConvertModifierToString(part.Modifier));
+                    }
                 }
                 else
                 {

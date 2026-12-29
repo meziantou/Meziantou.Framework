@@ -334,11 +334,18 @@ public static partial class UriFuzzTargets
     private static int GetMaxInputLength(UrlPattern pattern)
     {
         var groups = 0;
+        var optionalRegexpGroups = 0;
         var isExponential = pattern.HasRegExpGroups;
         for (var i = 0; i < ComponentNames.Length; i++)
         {
             var patternString = GetPatternString(pattern, i);
             groups += patternString.Count(c => c is '*' or ':' or '(');
+
+            // k optional groups ("{ab}?") match n of the texts of the input in C(k, n) ways, which is less than C(n + k, k)
+            groups += patternString.AsSpan().Count("}?");
+
+            // An optional regexp group that can match nothing ("(a*)?") does it in two ways at the same position
+            optionalRegexpGroups += patternString.AsSpan().Count(")?");
 
             // A '*' or '+' modifier repeats a group (a full wildcard '*' only counts as a group)
             isExponential |= patternString.AsSpan().IndexOfAny(":({") >= 0 && patternString.AsSpan().IndexOfAny("*+") >= 0;
@@ -349,9 +356,9 @@ public static partial class UriFuzzTargets
 
         var maxLength = isExponential ? MaxInputLengthWhenExponential : int.MaxValue;
 
-        // The largest n for which 2^n C(n + k, k) (or C(n + k, k)) stays under the budget
+        // The largest n for which 2^n C(n + k, k) (or C(n + k, k)) stays under the budget, multiplied by 2 for each optional regexp group
         var length = 0;
-        var steps = 1.0;
+        var steps = Math.Pow(2, optionalRegexpGroups);
         while (length < maxLength)
         {
             steps = steps * (length + 1 + groups) / (length + 1) * (isExponential ? 2 : 1);
@@ -708,8 +715,9 @@ public static partial class UriFuzzTargets
             }
         }
 
+        // An optional regexp group ("(a*)?") counts twice: when it can match nothing, it does it in two ways at the same position
         public int CountRepetitionCodePoints()
-            => new[] { PatternString, PatternBaseUrl }.Concat(PatternInit ?? []).Sum(value => value?.Count(c => c is '*' or '+') ?? 0);
+            => new[] { PatternString, PatternBaseUrl }.Concat(PatternInit ?? []).Sum(value => value is null ? 0 : value.Count(c => c is '*' or '+') + value.AsSpan().Count(")?"));
 
         public bool ContainsRegExpGroup()
             => (PatternString ?? "").Contains('(', StringComparison.Ordinal) || (PatternInit ?? []).Any(value => value is not null && value.Contains('(', StringComparison.Ordinal));

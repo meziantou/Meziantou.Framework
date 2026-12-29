@@ -9,12 +9,13 @@ namespace Meziantou.Framework.Globbing;
 internal static class GlobParser
 {
     // A brace expression whose alternatives hold a '/' is expanded into one pattern per alternative, and the
-    // expansions multiply. This bounds the number of patterns that a single pattern can expand into.
+    // expansions multiply. This bounds the number of patterns that a single pattern can expand into, including the
+    // ones that still hold a brace expression to expand.
     private const int MaxExpandedPatternCount = 1024;
 
     // The parser and the matcher recurse once per nested brace expression, per expanded brace expression, and per '**'.
     // These limits keep a pattern from overflowing the stack, which would terminate the process.
-    private const int MaxBraceNestingDepth = 64;
+    internal const int MaxBraceNestingDepth = 64;
     private const int MaxExpansionDepth = 64;
     private const int MaxRecursiveWildcardCount = 128;
 
@@ -31,13 +32,11 @@ internal static class GlobParser
     /// </param>
     public static bool TryParse(ReadOnlySpan<char> pattern, GlobDialect dialect, GlobOptions options, bool matchGitDirectoryContent, [NotNullWhen(true)] out Glob? result, [NotNullWhen(false)] out string? errorMessage)
     {
-        var expansionBudget = MaxExpandedPatternCount;
-        return TryParse(pattern, dialect, options, matchGitDirectoryContent, expansionDepth: 0, ref expansionBudget, out result, out errorMessage);
+        return TryParse(pattern, dialect, options, matchGitDirectoryContent, expansionDepth: 0, out result, out errorMessage);
     }
 
     /// <param name="expansionDepth">The number of brace expressions that were expanded to give the pattern.</param>
-    /// <param name="expansionBudget">The number of patterns that brace expressions can still be expanded into.</param>
-    private static bool TryParse(ReadOnlySpan<char> pattern, GlobDialect dialect, GlobOptions options, bool matchGitDirectoryContent, int expansionDepth, ref int expansionBudget, [NotNullWhen(true)] out Glob? result, [NotNullWhen(false)] out string? errorMessage)
+    private static bool TryParse(ReadOnlySpan<char> pattern, GlobDialect dialect, GlobOptions options, bool matchGitDirectoryContent, int expansionDepth, [NotNullWhen(true)] out Glob? result, [NotNullWhen(false)] out string? errorMessage)
     {
         result = null;
         var originalPattern = pattern;
@@ -277,7 +276,7 @@ internal static class GlobParser
                         {
                             // An alternative holds a '/' or a '**', whose meaning depends on the text around the
                             // braces: parse the pattern once per alternative instead.
-                            return TryExpandAlternation(originalPattern, pattern, i, alternationEnd, alternativeRanges, dialect, options, matchGitDirectoryContent, exclude, expansionDepth, ref expansionBudget, out result, out errorMessage);
+                            return TryExpandAlternation(originalPattern, pattern, i, alternationEnd, alternativeRanges, dialect, options, matchGitDirectoryContent, exclude, expansionDepth, out result, out errorMessage);
                         }
 
                         AddSubsegment(ref subSegments, ref currentLiteral, settings.IgnoreCase, alternation);
@@ -617,12 +616,30 @@ internal static class GlobParser
     ///     of the patterns matches.
     /// </summary>
     /// <param name="originalPattern">The pattern given to the parser, which <paramref name="pattern"/> is a part of.</param>
-    private static bool TryExpandAlternation(ReadOnlySpan<char> originalPattern, ReadOnlySpan<char> pattern, int start, int end, List<(int Start, int End)> alternativeRanges, GlobDialect dialect, GlobOptions options, bool matchGitDirectoryContent, bool exclude, int expansionDepth, ref int expansionBudget, [NotNullWhen(true)] out Glob? result, [NotNullWhen(false)] out string? errorMessage)
+    private static bool TryExpandAlternation(ReadOnlySpan<char> originalPattern, ReadOnlySpan<char> pattern, int start, int end, List<(int Start, int End)> alternativeRanges, GlobDialect dialect, GlobOptions options, bool matchGitDirectoryContent, bool exclude, int expansionDepth, [NotNullWhen(true)] out Glob? result, [NotNullWhen(false)] out string? errorMessage)
     {
         result = null;
-        if (expansionDepth >= MaxExpansionDepth)
+
+        // Parsing the patterns costs memory and time, so count them before when the first brace expression is expanded:
+        // the braces that come before it do not need an expansion. When the count is unknown, the text that follows is
+        // invalid, and parsing the first pattern reports the error.
+        var depth = expansionDepth + 1;
+        var patternCount = 0;
+        if (expansionDepth == 0 && BraceExpansionCounter.TryCount(pattern[start..], out var totalPatternCount, out var totalDepth))
+        {
+            depth = totalDepth;
+            patternCount = totalPatternCount;
+        }
+
+        if (depth > MaxExpansionDepth)
         {
             errorMessage = $"the pattern holds more than {MaxExpansionDepth} brace expressions with a '/' or a '**'";
+            return false;
+        }
+
+        if (patternCount > MaxExpandedPatternCount)
+        {
+            errorMessage = $"the brace expressions expand into more than {MaxExpandedPatternCount} patterns";
             return false;
         }
 
@@ -641,19 +658,12 @@ internal static class GlobParser
         var alternatives = new List<Glob>(alternativeRanges.Count);
         foreach (var (alternativeStart, alternativeEnd) in alternativeRanges)
         {
-            expansionBudget--;
-            if (expansionBudget < 0)
-            {
-                errorMessage = $"the brace expressions expand into more than {MaxExpandedPatternCount} patterns";
-                return false;
-            }
-
             var alternative = pattern[alternativeStart..alternativeEnd];
 
             // A '!' that starts the expanded pattern would negate it
             var escapeExclamationMark = prefix.IsEmpty && alternative is ['!', ..];
             var expanded = string.Concat(prefix, escapeExclamationMark ? "\\" : "", alternative, suffix);
-            if (!TryParse(expanded, dialect, options, matchGitDirectoryContent, expansionDepth + 1, ref expansionBudget, out var glob, out errorMessage))
+            if (!TryParse(expanded, dialect, options, matchGitDirectoryContent, expansionDepth + 1, out var glob, out errorMessage))
                 return false;
 
             alternatives.Add(glob);

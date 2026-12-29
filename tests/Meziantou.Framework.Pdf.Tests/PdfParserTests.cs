@@ -198,6 +198,14 @@ public sealed class PdfParserTests
     }
 
     [Fact]
+    public void TheNumberOfTheKeywordsBeforeAnOperatorIsLimited()
+    {
+        var reader = new ContentStreamReader(Encoding.Latin1.GetBytes(string.Concat(Enumerable.Repeat("true ", 2_000_000)) + "op"));
+
+        Assert.Throws<PdfResourceLimitException>(() => reader.TryRead(out _));
+    }
+
+    [Fact]
     public void TheMemoryOfTheOperandsIsCountedForEachOperation()
     {
         // The two operations together are over the limit

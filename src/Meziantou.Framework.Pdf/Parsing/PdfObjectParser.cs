@@ -16,7 +16,7 @@ internal sealed class PdfObjectParser
     internal const int NameCost = 72;
     internal const int StringCost = 80;
     internal const int ArrayCost = 104;
-    private const int DictionaryCost = 176;
+    internal const int DictionaryCost = 176;
     private const int DictionaryEntryCost = 48;
 
     private readonly PdfIndirectObjectCollection? _objects;

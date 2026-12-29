@@ -117,6 +117,7 @@ internal sealed class ContentStreamReader
                     }
                     else if (name is "true" or "false" or "null")
                     {
+                        _parser.Charge(PdfObjectParser.ScalarCost);
                         AddObject(name switch { "true" => PdfBoolean.True, "false" => PdfBoolean.False, _ => PdfNull.Instance });
                         continue;
                     }
@@ -406,7 +407,9 @@ internal sealed class ContentStreamReader
         // BI key value ... ID <data> EI
         var dictionary = new PdfDictionary();
         var hasInvalidContainer = false;
-        _inlineImageParser.Memory = 0;
+
+        // The dictionary, and the string of the data
+        _inlineImageParser.Memory = PdfObjectParser.DictionaryCost + PdfObjectParser.StringCost;
         while (true)
         {
             var token = _lexer.Next();

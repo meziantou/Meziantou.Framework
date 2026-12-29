@@ -530,7 +530,17 @@ internal sealed class SignatureTrustEvaluator : IDisposable
     {
         foreach (var certificate in source)
         {
-            var data = certificate.RawData;
+            byte[] data;
+            try
+            {
+                data = certificate.RawData;
+            }
+            catch (CryptographicException)
+            {
+                // macOS decodes a certificate when it is first used: one that cannot be read identifies nothing
+                continue;
+            }
+
             if (known?.Contains(data) is not true && added.Add(data))
             {
                 certificates.Add(certificate);
@@ -555,6 +565,9 @@ internal sealed class SignatureTrustEvaluator : IDisposable
         {
             var certificate = X509CertificateLoader.LoadCertificate(data);
             _ownedCertificates.Add(certificate);
+
+            // macOS decodes a certificate when it is first used
+            _ = certificate.RawDataMemory;
             return certificate;
         }
         catch (CryptographicException)

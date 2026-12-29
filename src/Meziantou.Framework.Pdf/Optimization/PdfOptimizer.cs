@@ -314,9 +314,9 @@ public static class PdfOptimizer
             }
         }
 
-        PlanOutlineActions(document, planned, finder, actions);
+        var outlineItems = PlanOutlineActions(document, finder, actions);
         planned.UnionWith(annotations);
-        PlanOtherScripts(document, planned, finder, actions);
+        PlanOtherScripts(document, planned, outlineItems, finder, actions);
     }
 
     /// <summary>
@@ -327,9 +327,10 @@ public static class PdfOptimizer
     /// </summary>
     /// <param name="document">The document.</param>
     /// <param name="planned">The dictionaries whose actions are already planned.</param>
+    /// <param name="outlineItems">The items of the outline, whose action <c>/A</c> is already planned.</param>
     /// <param name="finder">What finds the actions that run JavaScript.</param>
     /// <param name="actions">The plan.</param>
-    private static void PlanOtherScripts(PdfDocument document, HashSet<PdfDictionary> planned, ScriptActionFinder finder, List<PdfOptimizationAction> actions)
+    private static void PlanOtherScripts(PdfDocument document, HashSet<PdfDictionary> planned, HashSet<PdfDictionary> outlineItems, ScriptActionFinder finder, List<PdfOptimizationAction> actions)
     {
         var visited = new HashSet<PdfObject>(ReferenceEqualityComparer.Instance);
         var pending = new Stack<PdfObject>();
@@ -374,7 +375,7 @@ public static class PdfOptimizer
 
             if (!planned.Contains(dictionary))
             {
-                PlanActions(dictionary, description, pageIndex: null, finder, actions, objectNumber);
+                PlanActions(dictionary, description, pageIndex: null, finder, actions, objectNumber, onlyAdditionalActions: outlineItems.Contains(dictionary));
             }
 
             foreach (var key in (ReadOnlySpan<PdfName>)[PreviousActionName, NextActionName])
@@ -407,7 +408,8 @@ public static class PdfOptimizer
     /// objects so that the outline is not loaded (a loaded outline is written again when the document is saved), and those
     /// the application set on the items of the loaded outline.
     /// </summary>
-    private static void PlanOutlineActions(PdfDocument document, HashSet<PdfDictionary> planned, ScriptActionFinder finder, List<PdfOptimizationAction> actions)
+    /// <returns>The dictionaries of the items of the file.</returns>
+    private static HashSet<PdfDictionary> PlanOutlineActions(PdfDocument document, ScriptActionFinder finder, List<PdfOptimizationAction> actions)
     {
         var visited = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
 
@@ -439,7 +441,6 @@ public static class PdfOptimizer
             if (!visited.Add(item))
                 continue;
 
-            planned.Add(item);
             if (finder.RunsScript(item.GetResolved(ActionName)))
             {
                 actions.Add(new PdfOptimizationAction(PdfOptimizationActionKind.RemoveJavaScript, $"Remove the JavaScript action of the bookmark {item.GetText(PdfNames.Title)}", () =>
@@ -476,6 +477,8 @@ public static class PdfOptimizer
                 actions.Add(new PdfOptimizationAction(PdfOptimizationActionKind.RemoveJavaScript, $"Remove the JavaScript action of the bookmark {item.Title}", () => RemoveJavaScriptActions(document, item, applyFinder.Value)));
             }
         }
+
+        return visited;
     }
 
     private static bool RemoveJavaScriptActions(PdfDocument document, PdfOutlineItem item, ScriptActionFinder finder)
@@ -515,9 +518,9 @@ public static class PdfOptimizer
     }
 
     /// <summary>Plans the removal of the JavaScript actions of a dictionary: its action (<c>/A</c>) and its additional actions (<c>/AA</c>, 12.6.3).</summary>
-    private static void PlanActions(PdfDictionary owner, string description, int? pageIndex, ScriptActionFinder finder, List<PdfOptimizationAction> actions, int? objectNumber = null)
+    private static void PlanActions(PdfDictionary owner, string description, int? pageIndex, ScriptActionFinder finder, List<PdfOptimizationAction> actions, int? objectNumber = null, bool onlyAdditionalActions = false)
     {
-        if (finder.RunsScript(owner.GetResolved(ActionName)))
+        if (!onlyAdditionalActions && finder.RunsScript(owner.GetResolved(ActionName)))
         {
             actions.Add(new PdfOptimizationAction(PdfOptimizationActionKind.RemoveJavaScript, $"Remove the JavaScript action of {description}", () => owner.Remove(ActionName), pageIndex, objectNumber));
         }

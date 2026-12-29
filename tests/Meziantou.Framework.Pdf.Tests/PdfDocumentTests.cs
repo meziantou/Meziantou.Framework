@@ -7148,6 +7148,24 @@ public sealed class PdfDocumentTests
     }
 
     [Fact]
+    public void OptimizerRemovesTheAdditionalActionsOfAnItemOfTheOutline()
+    {
+        // The item of the outline is also a template page
+        var document = PdfDocument.Open(new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R /Outlines 4 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>")
+            .Add(4, "<< /First 5 0 R /Last 5 0 R /Count 1 >>")
+            .Add(5, "<< /Type /Template /Title (Item) /Parent 4 0 R /A << /S /JavaScript /JS (app.alert\\(1\\)) >> /AA << /O << /S /JavaScript /JS (app.alert\\(1\\)) >> >> >>")
+            .ToArray());
+        var plan = PdfOptimizer.CreatePlan(document, new PdfOptimizationOptions { RemoveJavaScript = true });
+
+        Assert.HasCount(2, plan.Actions);
+        Assert.HasCount(2, PdfOptimizer.Apply(plan));
+        Assert.DoesNotContain("app.alert", Encoding.Latin1.GetString(document.ToByteArray(new PdfSaveOptions { UseObjectStreams = false, CompressStreams = false })), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void OptimizerRemovesTheJavaScriptSetOnTheOutlineSinceItWasRead()
     {
         var source = new PdfDocument();

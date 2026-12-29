@@ -2,21 +2,43 @@ using System.Runtime.ExceptionServices;
 
 namespace Meziantou.Framework.DnsClient.Transport;
 
-/// <summary>Sends the queries of a transport over a connection they share, and opens a new one when it is closed.</summary>
+/// <summary>
+/// Sends the queries of a transport over a connection they share. It opens another one when the connection is closed, or when
+/// many of its queries wait for their response: a server can limit the number of queries it handles at once for a connection,
+/// so a few queries that take long to answer would delay all the next ones.
+/// </summary>
 internal sealed class DnsConnectionPool : IDisposable
 {
     /// <summary>The number of times a query is sent over the shared connection, before it gets its own.</summary>
     private const int MaxSharedAttempts = 2;
 
+    /// <summary>
+    /// The number of queries without a response from which a connection gets no other query while another connection can be
+    /// used. The servers commonly accept 16 queries or more at once.
+    /// </summary>
+    internal const int MaxWaitingQueriesPerConnection = 12;
+
+    /// <summary>
+    /// The number of canceled queries without a response from which a connection gets no other query: the server can still handle
+    /// them, so the next queries go to a new connection.
+    /// </summary>
+    internal const int MaxCanceledQueriesPerConnection = MaxWaitingQueriesPerConnection / 2;
+
+    /// <summary>The maximum number of connections that accept queries. When all of them are busy, the one with the fewest queries is used.</summary>
+    internal const int MaxSharedConnections = 8;
+
     private readonly Lock _lock = new();
     private readonly bool _reuseConnections;
     private readonly Func<DnsSharedConnection> _createConnection;
 
-    /// <summary>Every open connection: the current one, and the ones that complete their last queries.</summary>
+    /// <summary>Every open connection: the shared ones, and the ones that complete their last queries.</summary>
     private readonly HashSet<DnsSharedConnection> _connections = [];
-#pragma warning disable CA2213 // Disposable fields should be disposed - _connections contains it, and Dispose disposes all of them
-    private DnsSharedConnection? _current;
-#pragma warning restore CA2213
+
+    /// <summary>
+    /// The connections that accept queries. The first one that is not busy is used, so the other ones become idle and close
+    /// when there are fewer queries.
+    /// </summary>
+    private readonly List<DnsSharedConnection> _sharedConnections = [];
     private bool _disposed;
 
     public DnsConnectionPool(bool reuseConnections, Func<DnsSharedConnection> createConnection)
@@ -34,7 +56,7 @@ internal sealed class DnsConnectionPool : IDisposable
             for (var attempt = 0; attempt < MaxSharedAttempts; attempt++)
             {
                 var exchange = new DnsExchange(query, cancellationToken);
-                if (AddToCurrentConnection(exchange) is not { } connection)
+                if (AddToSharedConnection(exchange) is not { } connection)
                     break;
 
                 var result = await connection.SendAsync(exchange).ConfigureAwait(false);
@@ -56,7 +78,7 @@ internal sealed class DnsConnectionPool : IDisposable
         lock (_lock)
         {
             _disposed = true;
-            _current = null;
+            _sharedConnections.Clear();
             connections = [.. _connections];
         }
 
@@ -76,23 +98,49 @@ internal sealed class DnsConnectionPool : IDisposable
         return new DnsTransportResponse(result.Response);
     }
 
-    /// <summary>Adds a query to the shared connection. Returns <see langword="null"/> when another query of the connection has the same identifier.</summary>
-    private DnsSharedConnection? AddToCurrentConnection(DnsExchange exchange)
+    /// <summary>Adds a query to a shared connection. Returns <see langword="null"/> when another query has the same identifier.</summary>
+    private DnsSharedConnection? AddToSharedConnection(DnsExchange exchange)
     {
         lock (_lock)
         {
             ObjectDisposedException.ThrowIf(_disposed, typeof(DnsClient));
-            if (_current is not null)
-            {
-                if (_current.TryAdd(exchange, out var isUsable))
-                    return _current;
 
-                if (isUsable)
-                    return null;
+            DnsSharedConnection? leastBusyConnection = null;
+            var leastWaitingQueryCount = int.MaxValue;
+            var isIdentifierUsed = false;
+            for (var i = 0; i < _sharedConnections.Count; i++)
+            {
+                var connection = _sharedConnections[i];
+                switch (connection.TryAdd(exchange, MaxWaitingQueriesPerConnection, out var waitingQueryCount))
+                {
+                    case DnsSharedConnectionAddResult.Added:
+                        return connection;
+
+                    case DnsSharedConnectionAddResult.Closed:
+                        _sharedConnections.RemoveAt(i);
+                        i--;
+                        break;
+
+                    case DnsSharedConnectionAddResult.Busy when waitingQueryCount < leastWaitingQueryCount:
+                        leastBusyConnection = connection;
+                        leastWaitingQueryCount = waitingQueryCount;
+                        break;
+
+                    case DnsSharedConnectionAddResult.IdentifierUsed:
+                        isIdentifierUsed = true;
+                        break;
+                }
             }
 
-            _current = CreateConnection(exchange);
-            return _current;
+            if (isIdentifierUsed)
+                return null;
+
+            if (_sharedConnections.Count >= MaxSharedConnections && leastBusyConnection is not null)
+                return leastBusyConnection.TryAdd(exchange, int.MaxValue, out _) is DnsSharedConnectionAddResult.Added ? leastBusyConnection : null;
+
+            var newConnection = CreateConnection(exchange);
+            _sharedConnections.Add(newConnection);
+            return newConnection;
         }
     }
 
@@ -113,7 +161,7 @@ internal sealed class DnsConnectionPool : IDisposable
     {
         var connection = _createConnection();
         connection.OnClosed = Remove;
-        connection.TryAdd(exchange, out _);
+        connection.TryAdd(exchange, int.MaxValue, out _);
         _connections.Add(connection);
         connection.Start();
         return connection;
@@ -124,10 +172,7 @@ internal sealed class DnsConnectionPool : IDisposable
         lock (_lock)
         {
             _connections.Remove(connection);
-            if (_current == connection)
-            {
-                _current = null;
-            }
+            _sharedConnections.Remove(connection);
         }
     }
 }

@@ -85,9 +85,7 @@ public sealed class MailboxAddress : IEquatable<MailboxAddress>
                 continue;
             }
 
-            var end = tokenizer.Remaining.IndexOf('>');
-            var angle = end < 0 ? tokenizer.Remaining.ToString() : tokenizer.Remaining[..end].ToString();
-            tokenizer.Position += end < 0 ? tokenizer.Remaining.Length : end + 1;
+            var angle = tokenizer.ReadUntilClosingAngleBracket().ToString();
 
             // An obsolete route (@a,@b:local@domain) precedes the address
             var colon = angle.LastIndexOf(':', StringComparison.Ordinal);

@@ -8,6 +8,7 @@ using System.Net.NetworkInformation;
 using System.Net.Quic;
 using System.Net.Security;
 using System.Net.Sockets;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using Meziantou.Extensions.Logging.InMemory;
@@ -1724,6 +1725,95 @@ public sealed class DnsServerIntegrationTests
         Assert.Equal(DnsResponseCode.FormError, response.ResponseCode);
     }
 
+    [Theory]
+    [InlineData(2, true)]
+    [InlineData(ushort.MaxValue, true)]
+    [InlineData(ushort.MaxValue, false)]
+    public async Task RequestProcessor_QueryWithSeveralQuestions_ReturnsFormatErrorWithoutCallingTheHandler(int questionCount, bool hasQuestions)
+    {
+        var handlerCallCount = 0;
+        var holder = new DnsRequestDelegateHolder();
+        holder.SetHandler((context, cancellationToken) =>
+        {
+            handlerCallCount++;
+            return ValueTask.FromResult(context.CreateResponse());
+        });
+        var processor = new DnsRequestProcessor(holder, new DnsServerOptions(), NullLogger<DnsRequestProcessor>.Instance);
+        var query = CreateQueryWithSeveralQuestions(questionCount, hasQuestions ? Math.Min(questionCount, 10_000) : 0);
+
+        var allocatedBytes = GC.GetAllocatedBytesForCurrentThread();
+        var task = processor.ProcessAsync(query, DnsServerProtocol.Tcp, new IPEndPoint(IPAddress.Loopback, 5353), ushort.MaxValue, XunitCancellationToken);
+        allocatedBytes = GC.GetAllocatedBytesForCurrentThread() - allocatedBytes;
+        Assert.True(task.IsCompleted);
+        var responseBytes = await task;
+
+        // The questions are not decoded: 10,000 of them take more than 4 MB
+        Assert.InRange(allocatedBytes, 0, 100_000);
+        Assert.NotNull(responseBytes);
+        var response = DnsMessageEncoder.DecodeQuery(responseBytes);
+        Assert.Equal(1234, response.Id);
+        Assert.True(response.IsResponse);
+        Assert.Equal(DnsResponseCode.FormError, response.ResponseCode);
+        Assert.Empty(response.Questions);
+        Assert.Equal(0, handlerCallCount);
+
+        Assert.NotNull(await processor.ProcessAsync(CreateQueryBytes("example.com", DnsQueryType.A), DnsServerProtocol.Tcp, new IPEndPoint(IPAddress.Loopback, 5353), ushort.MaxValue, XunitCancellationToken));
+        Assert.Equal(1, handlerCallCount);
+    }
+
+    [Theory]
+    [InlineData(0, DnsResponseCode.NoError)]
+    [InlineData(1000, DnsResponseCode.NoError)]
+    [InlineData(5000, DnsResponseCode.FormError)]
+    public async Task RequestProcessor_CompressedLongNames_HaveATotalLimit(int recordCount, DnsResponseCode expectedResponseCode)
+    {
+        var holder = new DnsRequestDelegateHolder();
+        holder.SetHandler((context, cancellationToken) => ValueTask.FromResult(context.CreateResponse()));
+        var processor = new DnsRequestProcessor(holder, new DnsServerOptions(), NullLogger<DnsRequestProcessor>.Instance);
+
+        // The records have no data, and the name of the question
+        var name = string.Join('.', Enumerable.Repeat(new string('a', 49), 5));
+        List<byte> query = [.. CreateQueryBytes(name, DnsQueryType.A)];
+        BinaryPrimitives.WriteUInt16BigEndian(CollectionsMarshal.AsSpan(query)[10..], (ushort)recordCount);
+        for (var i = 0; i < recordCount; i++)
+        {
+            query.AddRange([0xC0, 12, 0, 10, 0, 1, 0, 0, 0, 0, 0, 0]);
+        }
+
+        var responseBytes = await processor.ProcessAsync(query.ToArray(), DnsServerProtocol.Tcp, new IPEndPoint(IPAddress.Loopback, 5353), ushort.MaxValue, XunitCancellationToken);
+
+        Assert.NotNull(responseBytes);
+        Assert.Equal(expectedResponseCode, DnsMessageEncoder.DecodeQuery(responseBytes).ResponseCode);
+    }
+
+    [Fact]
+    public async Task DoH_QueryWithSeveralQuestions_ReturnsFormatError()
+    {
+        await using var app = await StartDohServerAsync();
+        using var httpClient = new HttpClient();
+        using var content = new ByteArrayContent(CreateQueryWithSeveralQuestions(2, 2));
+        content.Headers.ContentType = new("application/dns-message");
+
+        using var response = await httpClient.PostAsync(app.Urls.First() + "/dns-query", content, XunitCancellationToken);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var message = DnsMessageEncoder.DecodeQuery(await response.Content.ReadAsByteArrayAsync(XunitCancellationToken));
+        Assert.Equal(DnsResponseCode.FormError, message.ResponseCode);
+    }
+
+    private static byte[] CreateQueryWithSeveralQuestions(int declaredCount, int count)
+    {
+        // The first question has a long name, which the other ones point to
+        List<byte> query = [.. CreateQueryBytes(string.Join('.', Enumerable.Repeat(new string('a', 49), 5)), DnsQueryType.A)];
+        BinaryPrimitives.WriteUInt16BigEndian(CollectionsMarshal.AsSpan(query)[4..], (ushort)declaredCount);
+        for (var i = 1; i < count; i++)
+        {
+            query.AddRange([0xC0, 12, 0, 1, 0, 1]);
+        }
+
+        return query.ToArray();
+    }
+
     [Fact]
     public async Task DoH_QueryWithSeveralOptRecords_ReturnsBadRequest()
     {
@@ -2333,10 +2423,8 @@ public sealed class DnsServerIntegrationTests
 
         // The connection still works, with a query longer than the first read buffer
         var query = new DnsMessage { Id = 1 };
-        for (var i = 0; i < 200; i++)
-        {
-            query.Questions.Add(new DnsQuestion($"{i}.example.com", DnsQueryType.A));
-        }
+        query.Questions.Add(new DnsQuestion("example.com", DnsQueryType.A));
+        query.AdditionalRecords.Add(new DnsResourceRecord { Name = "example.com", Type = DnsQueryType.TXT, Class = DnsQueryClass.IN, Data = new DnsTxtRecordData { Text = [.. Enumerable.Repeat(new string('a', 200), 20)] } });
 
         await using (var stream = await connection.OpenOutboundStreamAsync(QuicStreamType.Bidirectional, XunitCancellationToken))
         {
@@ -2345,7 +2433,7 @@ public sealed class DnsServerIntegrationTests
             await stream.ReadExactlyAsync(lengthPrefix, XunitCancellationToken);
             var response = new byte[BinaryPrimitives.ReadUInt16BigEndian(lengthPrefix)];
             await stream.ReadExactlyAsync(response, XunitCancellationToken);
-            Assert.HasCount(200, DnsMessageEncoder.DecodeQuery(response).Questions);
+            Assert.Equal("example.com", Assert.Single(DnsMessageEncoder.DecodeQuery(response).Questions).Name);
             Assert.Equal(0, await stream.ReadAsync(new byte[1], XunitCancellationToken));
         }
 

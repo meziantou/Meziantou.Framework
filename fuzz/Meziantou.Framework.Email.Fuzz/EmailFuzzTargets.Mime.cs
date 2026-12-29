@@ -178,6 +178,34 @@ public static partial class EmailFuzzTargets
         FuzzAssert.Equal(string.Join('\n', DescribeEmail(first)), string.Join('\n', DescribeEmail(second)), "The message written from the model reads differently");
         CheckOutlookAddresses(first);
         CheckOutlookHeaders(first);
+
+        // The byte order mark or the mbox line before a message is not a part of it
+        if (MimeParser.GetFilePrefixLength(data) == 0)
+        {
+            CheckDeepMessage(data);
+        }
+    }
+
+    /// <summary>The model does not read a message nested deeper than its limit: it is an attachment with the same bytes, also once it is written and read again.</summary>
+    private static void CheckDeepMessage(ReadOnlySpan<byte> data)
+    {
+        const int MaxDepth = 32;
+        byte[] content = [.. Encoding.ASCII.GetBytes(string.Concat(Enumerable.Repeat("Content-Type: message/rfc822\r\n\r\n", MaxDepth + 1))), .. data];
+        var email = EmailMessage.FromMime(MimeMessage.Load(content, new MimeReadOptions { MaxDepth = MaxDepth + 1 }));
+        FuzzAssert.True(GetDeepestContent(email).Span.SequenceEqual(data), "The content of the deepest message differs");
+        var copy = EmailMessage.FromMime(MimeMessage.Load(email.ToMime().ToByteArray(), new MimeReadOptions { MaxDepth = 1000 }));
+        FuzzAssert.True(GetDeepestContent(copy).Span.SequenceEqual(data), "The content of the deepest message differs once it is written");
+
+        static ReadOnlyMemory<byte> GetDeepestContent(EmailMessage message)
+        {
+            for (var depth = 0; depth < MaxDepth; depth++)
+            {
+                message = message.Attachments is [{ EmbeddedMessage: { } embedded }] ? embedded : throw new FuzzAssertionException("An embedded message is missing");
+            }
+
+            FuzzAssert.True(message.Attachments is [{ EmbeddedMessage: null }], "The deepest message is not an attachment");
+            return message.Attachments[0].Content;
+        }
     }
 
     /// <summary>The other headers of a message are kept in an Outlook item, and a value does not add a header.</summary>
@@ -245,6 +273,7 @@ public static partial class EmailFuzzTargets
         // The parsers of structured values never throw
         _ = MimeDate.Parse(text);
         CheckAddresses(text);
+        CheckTransferEncoding(text);
         _ = MimeContentDisposition.Parse(text).FileName;
         CheckNames(text);
     }
@@ -288,11 +317,34 @@ public static partial class EmailFuzzTargets
 
         // A comment that does not end would have the closing angle bracket
         var tokenizer = new MimeTokenizer(text);
-        if (text.Length < 1000 && MailboxAddress.ParseList(text + ",a@b").Count == 2 && tokenizer.TryReadAddress(inAngleBrackets: false, out var address) && tokenizer.IsAtEnd)
+        if (MailboxAddress.ParseList(text + ",a@b").Count == 2 && tokenizer.TryReadAddress(inAngleBrackets: false, out var address) && tokenizer.IsAtEnd)
         {
             FuzzAssert.Equal(address, MailboxAddress.ParseList(text) is [var bare] ? bare.Address : null, "A valid address is read differently");
             FuzzAssert.Equal(address, MailboxAddress.ParseList("<" + text + ">") is [var angle] ? angle.Address : null, "A valid address is read differently in angle brackets");
+            FuzzAssert.Equal(address, MailboxAddress.ParseList("<(" + new string('>', 2000) + ")" + text + ">") is [var commented] ? commented.Address : null, "A valid address is read differently after a long comment");
             FuzzAssert.Equal(address, MailboxAddress.ParseList(new MailboxAddress("Name", address).ToHeaderValue()) is [{ Name: "Name" } named] ? named.Address : null, "A valid address written with a name is read differently");
+        }
+    }
+
+    /// <summary>The comments around a transfer encoding do not change it, and the header written with a content encoded again has the same encoding.</summary>
+    private static void CheckTransferEncoding(string text)
+    {
+        var header = MimeHeader.CreateRaw("Content-Transfer-Encoding", text);
+        FuzzAssert.Equal(header.TransferEncoding, header.GetValidTransferEncoding().TransferEncoding, "The valid header has another transfer encoding");
+        foreach (var encoding in MimeTransferEncodings)
+        {
+            if (encoding is null)
+            {
+                continue;
+            }
+
+            // What follows the encoding is ignored: a comment, even one that does not end, or a parameter
+            foreach (var value in new[] { $"(a \\) (b))\r\n {encoding} ({text}", $"\"{encoding}\" {text}", $"{encoding};{text}" })
+            {
+                var decorated = MimeHeader.CreateRaw("Content-Transfer-Encoding", value);
+                FuzzAssert.Equal(encoding, decorated.TransferEncoding, "The transfer encoding is not read");
+                FuzzAssert.Equal(encoding, decorated.GetValidTransferEncoding().TransferEncoding, "The valid header has another transfer encoding");
+            }
         }
     }
 
@@ -458,6 +510,11 @@ public static partial class EmailFuzzTargets
         yield return FuzzSeed.FromText("embedded-8bit", "Content-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: message/rfc822\r\nContent-Transfer-Encoding: 8bit\r\n\r\nSubject: y\r\n\r\ncaf\u00E9\r\n--b--\r\n");
         yield return FuzzSeed.FromText("embedded-with-delimiter", "Content-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: message/rfc822\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nSubject: y\r\n\r\n=2D-b\r\nhidden\r\n--b--\r\n");
         yield return FuzzSeed.FromText("line-break-in-encoded-word", "X-Note: =?utf-8?B?SGVsbG8NClgtSW5qZWN0ZWQ6IDE=?=\r\n\r\nText");
+        foreach (var (name, encoding) in new[] { ("comment", "(a (b)) base64\r\n (c)"), ("quoted", "\"base64\""), ("parameter", "base64; x=y"), ("unknown", "x-other (c)") })
+        {
+            yield return FuzzSeed.FromText("transfer-encoding-" + name, $"Content-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Transfer-Encoding: {encoding}\r\n\r\naGVsbG8=\r\n--b\r\nContent-Type: message/rfc822\r\nContent-Transfer-Encoding: {encoding}\r\n\r\nU3ViamVjdDogeA==\r\n--b--\r\n");
+        }
+
         yield return FuzzSeed.FromText("resent-to", "Resent-To: =?utf-8?Q?Smith=2C_J=C3=B6rg?= <joerg@example.com>, bob@example.com\r\n\r\nText");
     }
 
@@ -484,6 +541,9 @@ public static partial class EmailFuzzTargets
         yield return FuzzSeed.FromText("addresses", "\"Smith, John\" <john@example.com>, Team: a@example.com;");
         yield return FuzzSeed.FromText("address-quoted", "\"mallory@evil.example x\"@good.example");
         yield return FuzzSeed.FromText("address-comments", "a . \"b c\" (>) . d@example . com (work)");
+        yield return FuzzSeed.FromText("address-invalid-quoted", "<\"a>b\" (>) c d>, e@example.com");
+        yield return FuzzSeed.FromText("address-long", "<\"" + new string('a', 1100) + ">\"@example.com>, b@example.com");
+        yield return FuzzSeed.FromText("transfer-encoding", "(a) \"Base64\"; x=y");
         yield return FuzzSeed.FromText("address-literal", "user@[IPv6:2001:db8::1]");
         yield return FuzzSeed.FromText("address-words", "a@good.example evil.example, b@good.example \"x\", c d@example.com");
         yield return FuzzSeed.FromText("parameter-name", "name;x=\"y");

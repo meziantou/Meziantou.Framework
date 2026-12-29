@@ -38,14 +38,23 @@ internal sealed class DnsRequestProcessor
     /// <param name="maxResponseSize">The largest reply the transport can carry.</param>
     /// <param name="replyWithFormatError">
     /// Whether an unparseable message should be answered with FORMERR. Transports that have no other way
-    /// to report the problem want this; DoH reports it as an HTTP status instead.
+    /// to report the problem want this; DoH reports it as an HTTP status instead. A message with several
+    /// questions always gets FORMERR.
     /// </param>
     public async ValueTask<byte[]?> ProcessAsync(ReadOnlyMemory<byte> data, DnsServerProtocol protocol, EndPoint remoteEndPoint, int maxResponseSize, CancellationToken cancellationToken, bool replyWithFormatError = true)
     {
+        // RFC 9619: a query has one question at most, so the other ones are not decoded. The opcodes other than QUERY have
+        // one question at most too, or one zone for a dynamic update (RFC 2136 section 3.1.1).
+        if (data.Length >= DnsMessageEncoder.HeaderSize && DnsMessageEncoder.GetQuestionCount(data.Span) is > 1 and var questionCount)
+        {
+            _logger.LogDebug("Rejecting a DNS message from {RemoteEndPoint} that has {QuestionCount} questions", remoteEndPoint, questionCount);
+            return CreateFormatErrorResponse(data.Span, protocol, maxResponseSize);
+        }
+
         DnsMessage query;
         try
         {
-            query = DnsMessageEncoder.DecodeQuery(data.Span);
+            query = DnsMessageEncoder.DecodeQuery(data.Span, DnsMessageEncoder.MaxTotalNameLengthOfQuery);
         }
         catch (DnsProtocolException exception)
         {

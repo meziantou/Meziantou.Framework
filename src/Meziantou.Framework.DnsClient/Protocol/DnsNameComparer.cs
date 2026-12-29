@@ -26,26 +26,33 @@ internal static class DnsNameComparer
     /// <summary>Compares two domain names in DNSSEC canonical order (RFC 4034 section 6.1): label by label, from the rightmost.</summary>
     public static int Compare(string left, string right)
     {
-        var leftLabels = SplitLabels(left);
-        var rightLabels = SplitLabels(right);
-
-        var leftIndex = leftLabels.Length - 1;
-        var rightIndex = rightLabels.Length - 1;
-
-        while (leftIndex >= 0 && rightIndex >= 0)
+        var leftLabels = DnsName.EnumerateLabelsFromTheEnd(left);
+        var rightLabels = DnsName.EnumerateLabelsFromTheEnd(right);
+        while (true)
         {
-            var comparison = CompareLabels(leftLabels[leftIndex], rightLabels[rightIndex]);
-            if (comparison != 0)
-                return comparison;
+            var hasLeftLabel = leftLabels.MoveNext();
+            var hasRightLabel = rightLabels.MoveNext();
+            if (!hasLeftLabel || !hasRightLabel)
+                return hasLeftLabel.CompareTo(hasRightLabel);
 
-            leftIndex--;
-            rightIndex--;
+            var comparison = CompareLabels(leftLabels.Current, rightLabels.Current);
+            if (comparison is not 0)
+                return comparison;
+        }
+    }
+
+    /// <summary>Determines whether <paramref name="ancestor"/> is <paramref name="name"/> or a name above it.</summary>
+    public static bool IsAncestorOrEqual(string ancestor, string name)
+    {
+        var ancestorLabels = DnsName.EnumerateLabelsFromTheEnd(ancestor);
+        var labels = DnsName.EnumerateLabelsFromTheEnd(name);
+        while (ancestorLabels.MoveNext())
+        {
+            if (!labels.MoveNext() || CompareLabels(ancestorLabels.Current, labels.Current) is not 0)
+                return false;
         }
 
-        if (leftIndex == rightIndex)
-            return 0;
-
-        return leftIndex < rightIndex ? -1 : 1;
+        return true;
     }
 
     /// <summary>Compares two labels in presentation format as downcased wire octets.</summary>

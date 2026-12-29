@@ -197,6 +197,95 @@ public sealed class UpstreamDnsClientFactoryTests
         Assert.Contains("does not answer over HTTP/3", Assert.Single(logger.Messages));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    [SuppressMessage("Security", "CA5359:Do Not Disable Certificate Validation", Justification = "The local server has a self-signed certificate")]
+    public async Task HttpUpstream_ManyQueriesWithoutAnswer_DoNotBlockTheNextOnes(bool useHttp3)
+    {
+        global::Xunit.Assert.SkipUnless(!useHttp3 || QuicConnection.IsSupported, "QUIC is not supported");
+
+        // The number of requests that Kestrel handles at once for a connection by default, as many servers
+        const int MaxRequestsPerConnection = 100;
+        using var certificate = CreateCertificate("dns.example");
+        var port = useHttp3 ? GetAvailableUdpPort() : 0;
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.ConfigureKestrel(options =>
+        {
+            options.Limits.Http2.MaxStreamsPerConnection = MaxRequestsPerConnection;
+            options.Listen(IPAddress.Loopback, port, listenOptions =>
+            {
+                listenOptions.Protocols = useHttp3 ? HttpProtocols.Http3 : HttpProtocols.Http2;
+                listenOptions.UseHttps(certificate);
+            });
+        });
+        await using var app = builder.Build();
+        var released = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var received = new SemaphoreSlim(0);
+        var connectionIds = new ConcurrentDictionary<string, bool>(StringComparer.Ordinal);
+        app.MapGet("/held", async (HttpContext context) =>
+        {
+            connectionIds.TryAdd(context.Connection.Id, true);
+            received.Release();
+            await released.Task.WaitAsync(context.RequestAborted);
+            return "held";
+        });
+        app.MapGet("/", (HttpContext context) =>
+        {
+            connectionIds.TryAdd(context.Connection.Id, true);
+            return context.Request.Protocol;
+        });
+        await app.StartAsync(XunitCancellationToken);
+        port = new Uri(app.Urls.Single()).Port;
+
+        await using var bootstrapServer = new FakeBootstrapDnsServer(FakeBootstrapDnsServer.A) { AnsweredIPv4Address = IPAddress.Loopback };
+        var resolver = new BootstrapDnsResolver([bootstrapServer.EndPoint], TimeProvider.System);
+        using var innerHandler = UpstreamDnsClientFactory.CreateHttpHandler(useHttp3: false, resolver, TimeProvider.System, NullLogger.Instance, new SslClientAuthenticationOptions { RemoteCertificateValidationCallback = (_, _, _, _) => true });
+        using var http3Handler = new Http3FallbackHandler(innerHandler, resolver, TimeProvider.System, NullLogger.Instance) { Http3Timeout = TimeSpan.FromMinutes(2) };
+        using var client = new HttpClient(useHttp3 ? http3Handler : innerHandler, disposeHandler: false)
+        {
+            Timeout = TimeSpan.FromMinutes(1),
+            DefaultRequestVersion = HttpVersion.Version20,
+            DefaultVersionPolicy = HttpVersionPolicy.RequestVersionExact,
+        };
+
+        // The first request opens a connection that the other ones share
+        var protocol = useHttp3 ? "HTTP/3" : "HTTP/2";
+        Assert.Equal(protocol, await client.GetStringAsync($"https://dns.example:{port}/", XunitCancellationToken));
+        var tasks = Enumerable.Range(0, MaxRequestsPerConnection).Select(_ => client.GetStringAsync($"https://dns.example:{port}/held", XunitCancellationToken)).ToArray();
+        for (var i = 0; i < tasks.Length; i++)
+        {
+            await received.WaitAsync(XunitCancellationToken);
+        }
+
+        Assert.Equal(protocol, await client.GetStringAsync($"https://dns.example:{port}/", XunitCancellationToken));
+        Assert.All(tasks, task => Assert.False(task.IsCompleted));
+        Assert.HasCount(2, connectionIds);
+
+        released.SetResult();
+        Assert.All(await Task.WhenAll(tasks), content => Assert.Equal("held", content));
+    }
+
+    [Fact]
+    public async Task HttpUpstream_Redirect_IsNotFollowed()
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.ConfigureKestrel(options => options.Listen(IPAddress.Loopback, 0));
+        await using var app = builder.Build();
+        var requestCount = 0;
+        app.MapPost("/dns-query", () => Results.Redirect("/other", permanent: true, preserveMethod: true));
+        app.MapPost("/other", () => Interlocked.Increment(ref requestCount));
+        await app.StartAsync(XunitCancellationToken);
+
+        using var handler = UpstreamDnsClientFactory.CreateHttpHandler(useHttp3: false, bootstrapResolver: null, TimeProvider.System, NullLogger.Instance);
+        using var client = new HttpClient(handler, disposeHandler: false) { Timeout = TimeSpan.FromMinutes(1) };
+        using var content = new StringContent("query");
+        using var response = await client.PostAsync(app.Urls.Single() + "/dns-query", content, XunitCancellationToken);
+
+        Assert.Equal(HttpStatusCode.PermanentRedirect, response.StatusCode);
+        Assert.Equal(0, Volatile.Read(ref requestCount));
+    }
+
     [Fact]
     public async Task Http3FallbackHandler_UsesHttp2UntilHttp3Answers()
     {
@@ -312,8 +401,8 @@ public sealed class UpstreamDnsClientFactoryTests
         request.CertificateExtensions.Add(subjectAlternativeName.Build());
         using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
 
-        // Schannel cannot use the ephemeral key of the created certificate
-        return X509CertificateLoader.LoadPkcs12(certificate.Export(X509ContentType.Pfx), password: null);
+        // Schannel cannot use the ephemeral key of the created certificate. MsQuic built with OpenSSL (macOS, Linux) exports the key.
+        return X509CertificateLoader.LoadPkcs12(certificate.Export(X509ContentType.Pfx), password: null, X509KeyStorageFlags.Exportable);
     }
 
     private static int GetAvailableUdpPort()

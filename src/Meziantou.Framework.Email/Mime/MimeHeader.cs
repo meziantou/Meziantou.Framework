@@ -21,8 +21,30 @@ public sealed class MimeHeader
     /// <summary>Gets the value with its encoded words decoded. It is on one line: the line breaks an encoded word can contain are replaced by spaces.</summary>
     public string Value => MimeEncoding.DecodeHeaderValue(RawValue).ReplaceLineEndings(" ");
 
-    /// <summary>Gets the value of a Content-Transfer-Encoding header in lowercase. It is a token, in which encoded words are not decoded ([RFC 2047] 5).</summary>
-    internal string TransferEncoding => RawValue.ReplaceLineEndings(" ").Trim().ToLowerInvariant();
+    /// <summary>
+    /// Gets the value of a Content-Transfer-Encoding header in lowercase. It is a token, in which encoded words are not decoded
+    /// ([RFC 2047] 5), and that comments can surround ([RFC 2045] 6.1). As email clients do, a token between quotes is read
+    /// without them, and what follows the token, such as a parameter, is ignored.
+    /// </summary>
+    internal string TransferEncoding
+    {
+        get
+        {
+            var tokenizer = new MimeTokenizer(RawValue);
+            var value = tokenizer.ReadValue(";,").Trim();
+            return (value.Length > 0 ? value : RawValue.ReplaceLineEndings(" ").Trim()).ToLowerInvariant();
+        }
+    }
+
+    /// <summary>Returns the header to write with a content encoded again: this one, or a valid one when the value of this one is a known encoding with an invalid syntax, such as <c>"base64"</c> or <c>base64;</c>.</summary>
+    internal MimeHeader GetValidTransferEncoding()
+    {
+        var tokenizer = new MimeTokenizer(RawValue);
+        var token = tokenizer.ReadToken(";,\"");
+        tokenizer.SkipCfws();
+        var encoding = TransferEncoding;
+        return (tokenizer.IsAtEnd && token.Length > 0) || encoding is not ("7bit" or "8bit" or "binary" or "base64" or "quoted-printable") ? this : CreateRaw(Name, encoding);
+    }
 
     /// <summary>The bytes of the header as read, line breaks included, so that writing a message that was read keeps it unchanged.</summary>
     internal byte[]? RawBytes { get; }

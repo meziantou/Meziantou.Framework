@@ -146,6 +146,63 @@ public sealed class EmailMessageTests
         }
     }
 
+    [Theory]
+    [InlineData(31)]
+    [InlineData(32)]
+    [InlineData(33)]
+    [InlineData(40)]
+    public void FromMime_NestedMessages_KeepTheContentOfTheLastOne(int depth)
+    {
+        const string LastMessage = "Subject: last\r\nContent-Type: application/octet-stream; name=a.bin\r\nContent-Disposition: attachment\r\n\r\nPAYLOAD";
+        var source = string.Concat(Enumerable.Repeat("Content-Type: message/rfc822\r\n\r\n", depth)) + LastMessage;
+
+        var email = EmailMessage.FromMime(MimeMessage.Load(System.Text.Encoding.ASCII.GetBytes(source)));
+        CheckAttachments(email);
+
+        // Nothing is lost when the message is written and read again. Each message is written in a multipart: the MIME entities are deeper.
+        CheckAttachments(EmailMessage.FromMime(MimeMessage.Load(email.ToMime().ToByteArray(), new MimeReadOptions { MaxDepth = 200 })));
+
+        void CheckAttachments(EmailMessage message)
+        {
+            var level = 0;
+            var attachment = Assert.Single(message.Attachments);
+            while (attachment.EmbeddedMessage is { } embedded)
+            {
+                level++;
+                attachment = Assert.Single(embedded.Attachments);
+            }
+
+            Assert.Equal(Math.Min(depth, 32), level);
+            if (depth <= 32)
+            {
+                Assert.Equal("a.bin", attachment.FileName);
+                Assert.Equal("PAYLOAD"u8.ToArray(), attachment.Content.ToArray());
+            }
+            else
+            {
+                Assert.Equal("message/rfc822", attachment.ContentType);
+                var content = System.Text.Encoding.ASCII.GetString(attachment.Content.Span);
+                Assert.EndsWith(LastMessage, content, StringComparison.Ordinal);
+                Assert.Equal(depth - 33, content.Split("message/rfc822").Length - 1);
+            }
+        }
+    }
+
+    [Fact]
+    public void ToMime_MessagesNestedDeeperThanTheLimit_Throws()
+    {
+        var email = new EmailMessage { TextBody = "Text" };
+        for (var i = 0; i < 32; i++)
+        {
+            email = new EmailMessage { Attachments = { new EmailAttachment { EmbeddedMessage = email } } };
+        }
+
+        Assert.NotEmpty(email.ToMime().ToByteArray());
+
+        email = new EmailMessage { Attachments = { new EmailAttachment { EmbeddedMessage = email } } };
+        Assert.Throws<InvalidOperationException>(() => email.ToMime());
+    }
+
     [Fact]
     public void ToMime_InlineCalendar_IsNotReadAsCalendarBody()
     {

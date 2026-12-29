@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Net;
 using System.Net.Http.Headers;
 
 namespace Meziantou.Framework.DnsClient.Transport;
@@ -56,6 +57,14 @@ internal sealed class DnsHttpsTransport : IDnsTransport
 
             // RFC 8484 section 8.2: a server could use the cookies to follow a client across its queries and its networks
             UseCookies = false,
+
+            // The queries go to the server of the caller, and to no other one
+            AllowAutoRedirect = false,
+
+            // A server limits the number of requests in progress on a connection, often to 100: without another connection,
+            // the queries that take long to answer would delay all the next ones
+            EnableMultipleHttp2Connections = true,
+            EnableMultipleHttp3Connections = true,
         };
     }
 
@@ -74,6 +83,9 @@ internal sealed class DnsHttpsTransport : IDnsTransport
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/dns-message"));
 
         using var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+        if (IsRedirection(response))
+            throw new HttpRequestException(HttpRequestError.InvalidResponse, $"The DNS over HTTPS server redirects the query to '{response.Headers.Location}' (status code {(int)response.StatusCode}). The redirects are not followed: use the URL of the server that answers the queries.", inner: null, response.StatusCode);
+
         response.EnsureSuccessStatusCode();
 
         if (response.Content.Headers.ContentLength > MaxResponseLength)
@@ -81,6 +93,11 @@ internal sealed class DnsHttpsTransport : IDnsTransport
 
         var body = await ReadBodyAsync(response.Content, cancellationToken).ConfigureAwait(false);
         return new DnsTransportResponse(body, GetAgeInSeconds(response));
+    }
+
+    private static bool IsRedirection(HttpResponseMessage response)
+    {
+        return response.StatusCode is HttpStatusCode.MovedPermanently or HttpStatusCode.Found or HttpStatusCode.SeeOther or HttpStatusCode.TemporaryRedirect or HttpStatusCode.PermanentRedirect;
     }
 
     /// <summary>

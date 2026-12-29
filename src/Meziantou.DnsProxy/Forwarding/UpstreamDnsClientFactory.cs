@@ -143,6 +143,14 @@ internal sealed class UpstreamDnsClientFactory : IUpstreamDnsClientProvider, IDi
         {
             // RFC 8484, 8.2: a cookie would let the server follow the proxy across its queries
             UseCookies = false,
+
+            // The queries go to the configured server, and to no other one
+            AllowAutoRedirect = false,
+
+            // A server limits the number of requests in progress on a connection, often to 100: without another connection,
+            // the queries that take long to answer would delay the ones of every client of the proxy
+            EnableMultipleHttp2Connections = true,
+            EnableMultipleHttp3Connections = true,
         };
 
         if (sslOptions is not null)

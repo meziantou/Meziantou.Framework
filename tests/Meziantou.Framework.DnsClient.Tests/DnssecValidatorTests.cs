@@ -1322,6 +1322,237 @@ public sealed class DnssecValidatorTests
         Assert.Equal(DnssecValidationStatus.Bogus, (await zones.CreateValidator().ValidateAsync(zones.CreateSignedAddressResponse("www.internal", "internal"), XunitCancellationToken)).Status);
     }
 
+    [Theory]
+    [InlineData(null, false, DnssecValidationStatus.Bogus)]
+    [InlineData("signed.example", false, DnssecValidationStatus.Bogus)]
+    [InlineData("example", false, DnssecValidationStatus.Bogus)]
+    [InlineData(".", false, DnssecValidationStatus.Bogus)]
+    [InlineData("signed.example", true, DnssecValidationStatus.Bogus)]
+    [InlineData("example", true, DnssecValidationStatus.Bogus)]
+    public async Task ValidateAsync_SignedZoneBelowAnUnsignedOne_AnInvalidSignatureIsBogusWhateverItsSignerIs(string? signerName, bool onlyZoneAnchor, DnssecValidationStatus expectedStatus)
+    {
+        using var zones = CreateSignedZoneBelowAnUnsignedOne();
+        if (onlyZoneAnchor)
+        {
+            zones.TrustAnchors = [zones.CreateTrustAnchor("signed.example")];
+        }
+
+        var address = CreateAddress("www.signed.example");
+        DnsRecord[] answers = signerName is null ? [address] : [address, CreateInvalidSignature(zones, address, signerName)];
+
+        var result = await zones.CreateValidator().ValidateAsync(CreateMessage("www.signed.example", DnsQueryType.A, answers), XunitCancellationToken);
+
+        Assert.Equal(expectedStatus, result.Status);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ValidateAsync_SignedZoneBelowAnUnsignedOne_IsSecure(bool onlyZoneAnchor)
+    {
+        using var zones = CreateSignedZoneBelowAnUnsignedOne();
+        if (onlyZoneAnchor)
+        {
+            zones.TrustAnchors = [zones.CreateTrustAnchor("signed.example")];
+        }
+
+        var address = CreateAddress("www.signed.example");
+        var validAnswer = zones.SignEach("signed.example", address);
+        Assert.Equal(DnssecValidationStatus.Secure, (await zones.CreateValidator().ValidateAsync(CreateMessage("www.signed.example", DnsQueryType.A, validAnswer), XunitCancellationToken)).Status);
+
+        // Another signature that cannot be checked does not matter
+        var answerWithExtraSignature = CreateMessage("www.signed.example", DnsQueryType.A, [.. validAnswer, CreateInvalidSignature(zones, address, "example")]);
+        Assert.Equal(DnssecValidationStatus.Secure, (await zones.CreateValidator().ValidateAsync(answerWithExtraSignature, XunitCancellationToken)).Status);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("example")]
+    [InlineData("signed.example")]
+    public async Task ValidateAsync_SignedZoneBelowAnUnsignedOne_ADenialItDidNotSignIsBogus(string? signerName)
+    {
+        using var zones = CreateSignedZoneBelowAnUnsignedOne();
+        var nsec = CreateNsec("vvv.signed.example", "zzz.signed.example", [DnsQueryType.A]);
+        DnsRecord[] authorities = signerName is null ? [] : [nsec, CreateInvalidSignature(zones, nsec, signerName)];
+
+        foreach (var responseCode in new[] { DnsResponseCode.NameError, DnsResponseCode.NoError })
+        {
+            var result = await zones.CreateValidator().ValidateAsync(CreateMessage("www.signed.example", DnsQueryType.A, [], authorities, responseCode), XunitCancellationToken);
+            Assert.Equal(DnssecValidationStatus.Bogus, result.Status);
+        }
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("example")]
+    [InlineData("sub.example")]
+    public async Task ValidateAsync_UnsignedZoneAboveASignedOne_IsInsecure(string? signerName)
+    {
+        // The DS record of the signed zone is in the unsigned one
+        using var zones = CreateSignedZoneBelowAnUnsignedOne();
+        var address = CreateAddress("www.sub.example");
+        DnsRecord[] answers = signerName is null ? [address] : [address, CreateInvalidSignature(zones, address, signerName)];
+
+        Assert.Equal(DnssecValidationStatus.Insecure, (await zones.CreateValidator().ValidateAsync(CreateMessage("www.sub.example", DnsQueryType.A, answers), XunitCancellationToken)).Status);
+        Assert.Equal(DnssecValidationStatus.Insecure, (await zones.CreateValidator().ValidateAsync(CreateMessage("signed.example", DnsQueryType.DS, []), XunitCancellationToken)).Status);
+    }
+
+    [Theory]
+    [InlineData(true, DnssecValidationStatus.Insecure)]
+    [InlineData(false, DnssecValidationStatus.Bogus)]
+    public async Task ValidateAsync_CnameFromAnUnsignedZoneToASignedOne(bool isTargetValid, DnssecValidationStatus expectedStatus)
+    {
+        using var zones = CreateSignedZoneBelowAnUnsignedOne();
+        var cname = CreateRecord(new DnsCnameRecord { CanonicalName = "www.signed.example" }, "www.example", DnsQueryType.CNAME);
+        var address = CreateAddress("www.signed.example");
+        var signature = isTargetValid ? zones.Sign("signed.example", [address]) : CreateInvalidSignature(zones, address, "example");
+
+        var result = await zones.CreateValidator().ValidateAsync(CreateMessage("www.example", DnsQueryType.A, [cname, address, signature]), XunitCancellationToken);
+
+        Assert.Equal(expectedStatus, result.Status);
+    }
+
+    [Fact]
+    public async Task ValidateAsync_CnameFromASignedZoneToANameThatDoesNotExistInAnUnsignedOne_IsInsecure()
+    {
+        using var zones = CreateSignedZoneBelowAnUnsignedOne();
+        var cname = CreateRecord(new DnsCnameRecord { CanonicalName = "none.example" }, "www.signed.example", DnsQueryType.CNAME);
+        var nsec = CreateNsec("a.example", "z.example", [DnsQueryType.A]);
+
+        var result = await zones.CreateValidator().ValidateAsync(CreateMessage("www.signed.example", DnsQueryType.A, zones.SignEach("signed.example", cname), [nsec, CreateInvalidSignature(zones, nsec, "example")], DnsResponseCode.NameError), XunitCancellationToken);
+
+        Assert.Equal(DnssecValidationStatus.Insecure, result.Status);
+    }
+
+    [Fact]
+    public async Task ValidateAsync_WildcardAnswerOfASignedZoneBelowAnUnsignedOne_IsSecure()
+    {
+        using var zones = CreateSignedZoneBelowAnUnsignedOne();
+        var wildcard = CreateAddress("*.signed.example");
+        var signature = zones.Sign("signed.example", [wildcard]);
+        var address = CreateAddress("www.signed.example");
+        signature = CopySignature(signature, address.Name);
+        var nsec = zones.SignEach("signed.example", CreateNsec("*.signed.example", "zzz.signed.example", [DnsQueryType.A]));
+
+        Assert.Equal(DnssecValidationStatus.Secure, (await zones.CreateValidator().ValidateAsync(CreateMessage("www.signed.example", DnsQueryType.A, [address, signature], nsec), XunitCancellationToken)).Status);
+        Assert.Equal(DnssecValidationStatus.Bogus, (await zones.CreateValidator().ValidateAsync(CreateMessage("www.signed.example", DnsQueryType.A, [address, signature]), XunitCancellationToken)).Status);
+    }
+
+    /// <summary>The root zone proves that "example" is not signed, and "signed.example" has a trust anchor.</summary>
+    private static SignedZones CreateSignedZoneBelowAnUnsignedOne()
+    {
+        var zones = new SignedZones(".", "signed.example");
+        zones.SetResponse(CreateMessage("example", DnsQueryType.DS, [], zones.SignEach(".", CreateNsec("example", "f", [DnsQueryType.NS, DnsQueryType.NSEC, DnsQueryType.RRSIG]))));
+
+        // Names without a zone cut
+        zones.SetResponse(CreateMessage("www.signed.example", DnsQueryType.DS, [], zones.SignEach("signed.example", CreateNsec("www.signed.example", "x.signed.example", [DnsQueryType.A]))));
+        foreach (var name in new[] { "www.example", "sub.example", "www.sub.example", "none.example" })
+        {
+            zones.SetResponse(CreateMessage(name, DnsQueryType.DS, []));
+        }
+
+        zones.TrustAnchors = [zones.CreateTrustAnchor("."), zones.CreateTrustAnchor("signed.example")];
+        return zones;
+    }
+
+    private static DnsRrsigRecord CreateInvalidSignature(SignedZones zones, DnsRecord record, string signerName)
+    {
+        var signature = zones.Sign(".", [record]);
+        signature.SignerName = signerName;
+        signature.Signature = new byte[64];
+        return signature;
+    }
+
+    private static DnsRrsigRecord CopySignature(DnsRrsigRecord signature, string name)
+    {
+        return CreateRecord(
+            new DnsRrsigRecord
+            {
+                TypeCovered = signature.TypeCovered,
+                Algorithm = signature.Algorithm,
+                Labels = signature.Labels,
+                OriginalTtl = signature.OriginalTtl,
+                SignatureExpiration = signature.SignatureExpiration,
+                SignatureInception = signature.SignatureInception,
+                KeyTag = signature.KeyTag,
+                SignerName = signature.SignerName,
+                Signature = signature.Signature,
+            },
+            name,
+            DnsQueryType.RRSIG);
+    }
+
+    [Fact]
+    public async Task ValidateAsync_ManyLongNames_AllocatesLittleForEachRrset()
+    {
+        // Each link of the chain is compared with each RRset: the names must not be split into their labels each time
+        const int RrsetCount = 1600;
+        using var zones = new SignedZones(".", "example");
+        var parent = string.Join('.', Enumerable.Repeat("a", 118)) + ".example";
+        var answers = new List<DnsRecord>();
+        for (var i = 0; i < 16; i++)
+        {
+            answers.Add(CreateRecord(new DnsCnameRecord { CanonicalName = $"q{i + 1}.{parent}" }, $"q{i}.{parent}", DnsQueryType.CNAME));
+        }
+
+        for (var i = 0; i < RrsetCount; i++)
+        {
+            answers.Add(CreateRecord(new DnsDnameRecord { Target = "x" }, $"d{i}.{parent}", DnsQueryType.DNAME));
+        }
+
+        var message = CreateMessage("q0." + parent, DnsQueryType.A, [.. answers]);
+        var allocatedBytes = GC.GetAllocatedBytesForCurrentThread();
+        var task = zones.CreateValidator().ValidateAsync(message, XunitCancellationToken);
+        allocatedBytes = GC.GetAllocatedBytesForCurrentThread() - allocatedBytes;
+
+        // The validation does not query any zone, so it completes on this thread
+        Assert.True(task.IsCompleted);
+        Assert.Equal(DnssecValidationStatus.Bogus, (await task).Status);
+        Assert.InRange(allocatedBytes, 0, RrsetCount * 10_000L);
+    }
+
+    [Theory]
+    [InlineData("", "")]
+    [InlineData(".", "")]
+    [InlineData("example", "")]
+    [InlineData("example", ".")]
+    [InlineData("example.", "example")]
+    [InlineData("WWW.example", "www.EXAMPLE.")]
+    [InlineData("a.example", "z.example")]
+    [InlineData("z.a.example", "z.example")]
+    [InlineData("yljkjljk.a.example", "Z.a.example")]
+    [InlineData("notexample", "example")]
+    [InlineData("a.b.c", "b.c")]
+    [InlineData("a..b", "a.b")]
+    [InlineData("com.example", "example.com")]
+    public void CanonicalNames_CompareLikeTheirLabels(string left, string right)
+    {
+        var leftLabels = GetLabels(left);
+        var rightLabels = GetLabels(right);
+        Assert.Equal(Math.Sign(CompareLabels(leftLabels, rightLabels)), Math.Sign(DnssecCanonicalizer.CompareCanonicalNames(left, right)));
+        Assert.Equal(Math.Sign(CompareLabels(rightLabels, leftLabels)), Math.Sign(DnssecCanonicalizer.CompareCanonicalNames(right, left)));
+        Assert.Equal(rightLabels.Length <= leftLabels.Length && CompareLabels(leftLabels[^rightLabels.Length..], rightLabels) is 0, DnssecCanonicalizer.IsAncestorOrEqual(right, left));
+        Assert.Equal(leftLabels.Length <= rightLabels.Length && CompareLabels(rightLabels[^leftLabels.Length..], leftLabels) is 0, DnssecCanonicalizer.IsAncestorOrEqual(left, right));
+
+        static string[] GetLabels(string name)
+        {
+            name = name is [.., '.'] ? name[..^1] : name;
+            return name.Length is 0 ? [] : name.ToLowerInvariant().Split('.');
+        }
+
+        static int CompareLabels(string[] left, string[] right)
+        {
+            for (var i = 1; i <= Math.Min(left.Length, right.Length); i++)
+            {
+                var comparison = string.CompareOrdinal(left[^i], right[^i]);
+                if (comparison is not 0)
+                    return comparison;
+            }
+
+            return left.Length.CompareTo(right.Length);
+        }
+    }
+
     [Fact]
     public async Task ValidateAsync_TheClosestTrustAnchorApplies()
     {

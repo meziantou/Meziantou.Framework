@@ -45,6 +45,11 @@ internal static class XmlDocumentLoader
 
                 case XmlNodeType.Element:
                     AddText();
+
+                    // XmlReader accepts the prefix of the namespace declarations, which no element can have, and XmlWriter does not
+                    if (reader.Prefix is "xmlns")
+                        throw new XmlException($"The element '{reader.Name}' has a reserved prefix.");
+
                     var isEmpty = reader.IsEmptyElement;
                     var element = new XElement(XName.Get(reader.LocalName, reader.NamespaceURI));
                     while (reader.MoveToNextAttribute())

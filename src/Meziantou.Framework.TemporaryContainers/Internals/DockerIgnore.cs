@@ -24,22 +24,15 @@ internal sealed class DockerIgnore
     public bool HasExceptions { get; }
 
     /// <summary>Parses the content of a <c>.dockerignore</c> file.</summary>
-    /// <param name="content">The content of the file.</param>
+    /// <param name="content">The content of the file, without its byte order mark: only one is removed, as the docker CLI does.</param>
     /// <param name="alwaysIncludedPaths">The paths, relative to the context, that are never excluded. The docker CLI always sends the Dockerfile and the ignore file.</param>
     /// <exception cref="ContainerRuntimeException">A pattern is not valid. Docker refuses the build too: ignoring the pattern would send what it was meant to exclude.</exception>
     public static DockerIgnore Parse(string content, IEnumerable<string> alwaysIncludedPaths)
     {
         var patterns = new List<Pattern>();
         using var reader = new StringReader(content);
-        var isFirstLine = true;
         while (reader.ReadLine() is { } line)
         {
-            if (isFirstLine)
-            {
-                line = line.TrimStart('\uFEFF');
-                isFirstLine = false;
-            }
-
             // A comment is only recognized at the very beginning of the line, before the whitespace is trimmed.
             if (line.StartsWith('#', StringComparison.Ordinal))
                 continue;

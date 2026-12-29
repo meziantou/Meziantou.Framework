@@ -590,6 +590,47 @@ public sealed class ModelTests
     }
 
     [Fact]
+    public void AttributeTypeNameWithALargeArity()
+    {
+        // The arity is written as commas in the display name. No type has more than 65,535 generic parameters: the number is a part of the name
+        var sample = ReplaceText(CompileAttribute("[Info(typeof(LongTypeName0123456))]"), "\u0017App.LongTypeName0123456", "\u0017App.LongType`1424949531");
+        var attribute = Assert.Single(ArchitectureModel.FromBytes(sample).FindType("App.Sample")!.Attributes);
+        Assert.Equal("App.LongType", Assert.Single(attribute.ConstructorArguments)?.ToString());
+    }
+
+    [Fact]
+    public void AttributeNamedArgumentKindIsACompressedInteger()
+    {
+        // 0x53 (a field), a string (0x0E), and the name of the field. The kind can be written on two bytes: 0x80 0x53
+        var sample = ReplaceText(CompileAttribute("[Info(null, Names = \"v\")]"), "\u0053\u000E\u0005Names", "\u0080\u0053\u000E\u0004Name");
+        var attribute = Assert.Single(ArchitectureModel.FromBytes(sample).FindType("App.Sample")!.Attributes);
+        Assert.Equal("v", attribute.NamedArguments["Name"]);
+    }
+
+    private static byte[] CompileAttribute(string attribute) => TestCompiler.Compile("Sample", $$"""
+        using System;
+        namespace App;
+        public class LongTypeName0123456;
+        public class InfoAttribute(Type? type) : Attribute
+        {
+            public string? Names;
+        }
+        {{attribute}}
+        public class Sample { }
+        """);
+
+    // Replaces bytes of the assembly with as many others, one byte per character
+    private static byte[] ReplaceText(byte[] assembly, string oldText, string newText)
+    {
+        var (oldBytes, newBytes) = (Encoding.Latin1.GetBytes(oldText), Encoding.Latin1.GetBytes(newText));
+        Assert.HasCount(oldBytes.Length, newBytes);
+        var index = assembly.AsSpan().IndexOf(oldBytes);
+        Assert.True(index >= 0);
+        newBytes.CopyTo(assembly, index);
+        return assembly;
+    }
+
+    [Fact]
     public void AttributeValues()
     {
         var architecture = TestCompiler.Load("""

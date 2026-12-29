@@ -435,6 +435,20 @@ public sealed class MockTests(ITestOutputHelper testOutputHelper)
     }
 
     [Theory]
+    [InlineData("http://\uFFFD@e.com/a?b=%7b")]
+    [InlineData("http://\uFFFD@e.com/a?b ")]
+    [InlineData("http://\uFFFD@e.com/a\n")]
+    [InlineData("http://\uFFFD@e.com\n")]
+    public async Task MapGet_AbsoluteUrl_CharacterThatAnIriDoesNotAllow(string url)
+    {
+        // The Uri class of .NET 10 then also changes the path and the query string
+        await using var mock = new HttpClientMock(XUnitLogger.CreateLogger(testOutputHelper));
+        mock.MapGet(url, () => "matched");
+
+        await ExpectString(mock, url, "matched");
+    }
+
+    [Theory]
     [InlineData("https://e.com/users/{id}", "https://e.com/users/42", "42")]
     [InlineData("https://e.com/users/{id}", "https://e.com/users/a%20b", "a b")]
     [InlineData("https://e.com/caf\u00E9/{id}/a%20b", "https://e.com/caf\u00E9/42/a%20b", "42")]
@@ -476,6 +490,9 @@ public sealed class MockTests(ITestOutputHelper testOutputHelper)
     [InlineData("https://e.com/a%00b")]
     [InlineData("https://e.com/{id}%7D")]
     [InlineData("http://[::1];5000/a")]
+    [InlineData("http://[::1]a@e.com/a")]
+    [InlineData("http://@[::1]@[::1]")]
+    [InlineData("http://\uFF3De.com:5000/a")]
     [InlineData("http://*.e.com/a")]
     [InlineData("https://{host}/a")]
     public async Task MapGet_InvalidUrl(string url)

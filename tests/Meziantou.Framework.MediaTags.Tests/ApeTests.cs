@@ -392,6 +392,28 @@ public sealed class ApeTests
     }
 
     [Fact]
+    public void ReadTags_Mp3WithApeTag_ANumberOfZeroIsNotAPositionWithATotal()
+    {
+        // ID3v2.4 tag with TRCK=0 and TPOS=0: a number, until the APE tag gives a total
+        byte[] id3v2 = [.. "ID3"u8, 4, 0, 0, 0, 0, 0, 24, .. "TRCK"u8, 0, 0, 0, 2, 0, 0, 3, (byte)'0', .. "TPOS"u8, 0, 0, 0, 2, 0, 0, 3, (byte)'0'];
+        var apeTag = BuildApeTag(("Track", 0, "0/12"u8.ToArray()), ("Disc", 0, "1/2"u8.ToArray()));
+        var audio = ReadTestFile("id3v1_only.mp3")[..^128];
+        var file = (byte[])[.. id3v2, .. audio, .. apeTag];
+
+        var tags = Read(file, MediaFormat.Mp3);
+        AssertPositions(tags);
+        AssertPositions(Read(Write(file, tags, MediaFormat.Mp3), MediaFormat.Mp3));
+
+        static void AssertPositions(MediaTagInfo tags)
+        {
+            Assert.Null(tags.TrackNumber);
+            Assert.Equal(12, tags.TrackTotal);
+            Assert.Equal(1, tags.DiscNumber);
+            Assert.Equal(2, tags.DiscTotal);
+        }
+    }
+
+    [Fact]
     public void ReadTags_ApeVersion1Tag()
     {
         // An APEv1 tag has no header, and its items are text whatever their flags

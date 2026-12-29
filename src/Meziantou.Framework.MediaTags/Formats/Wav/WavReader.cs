@@ -147,8 +147,8 @@ internal sealed class WavReader : IMediaTagReader
                 case "ITRK":
                     if (tags.TrackNumber is null && TagFieldMapping.TryParseNumberPair(value, out var track, out var trackTotal))
                     {
-                        tags.TrackNumber = track;
                         tags.TrackTotal ??= trackTotal;
+                        tags.TrackNumber = TagFieldMapping.GetPosition(track, tags.TrackTotal);
                     }
                     else
                     {

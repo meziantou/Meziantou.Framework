@@ -80,7 +80,7 @@ internal sealed class CoverageRasterizer : IDisposable
     private const int MinCrossings = 1 << 20;
 
     /// <summary>The crossings of edges a rasterization handles one by one for each of its edges, beyond <see cref="MinCrossings"/>.</summary>
-    private const int MaxCrossingsPerEdge = 64;
+    private const int MaxCrossingsPerEdge = 8;
 
     /// <summary>The number of lines of a row at whose heights a row whose crossings are not handled is sampled.</summary>
     internal const int SampledLinesPerRow = 16;

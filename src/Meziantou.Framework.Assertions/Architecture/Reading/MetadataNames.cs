@@ -91,10 +91,12 @@ internal static class MetadataNames
         return index < 0 ? name : name[..index];
     }
 
+    // The number of a generic parameter is written on 16 bits (ECMA-335, II.22.20). The name of a type in the value of an attribute can be any text: a larger
+    // number is a part of the name.
     public static int GetArity(string name)
     {
         var index = name.IndexOf('`', StringComparison.Ordinal);
-        return index >= 0 && int.TryParse(name.AsSpan(index + 1), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var arity) ? arity : 0;
+        return index >= 0 && int.TryParse(name.AsSpan(index + 1), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var arity) && arity <= ushort.MaxValue ? arity : 0;
     }
 
     // The name of a type of the architecture, as written in a metadata name: "Ns.Outer+Inner`1"

@@ -103,7 +103,16 @@ public static class JsonPathRobustnessFuzzTargets
         {
             foreach (var match in path.EvaluateStream(stream, readerOptions: default, options ?? Options))
             {
-                builder.Append(match.Path).Append('=').Append(match.Value?.ToJsonString() ?? "null").Append('\n');
+                builder.Append(match.Path).Append('=');
+                try
+                {
+                    builder.Append(match.Value?.ToJsonString() ?? "null");
+                }
+                finally
+                {
+                    // A text that is not valid UTF-16 cannot be written, and its match counts
+                    builder.Append('\n');
+                }
             }
         }
         catch (Exception ex) when (ex is JsonException or JsonPathEvaluationException or InvalidOperationException)

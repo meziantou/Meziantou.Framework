@@ -61,9 +61,9 @@ public static class HttpClientMockFuzzTargets
         {
             template = TemplateParser.Parse(mockUrl.RouteTemplate);
         }
-        catch (ArgumentException)
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
         {
-            // ASP.NET Core does not support every path, such as "//" or a path that contains '?'
+            // ASP.NET Core does not support every path, such as "//", a path that contains '?', or one of more than 28 segments
             return;
         }
 

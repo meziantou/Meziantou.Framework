@@ -1068,6 +1068,15 @@ public sealed class ResxGeneratorTest
     }
 
     [Fact]
+    public async Task AFileWithoutNameInTheRootFolder()
+    {
+        // The path of the resource is the root folder, which has no parent
+        var root = FullPath.FromPath(Path.GetPathRoot(FullPath.GetTempPath())!);
+        var result = await GenerateFiles([(root / ".resx", "<root />")], new OptionProvider { ProjectDir = root / "proj", RootNamespace = "Test", ClassName = "Messages" });
+        Assert.Equal("Test", result.GeneratedFileRoot.GetNamespace());
+    }
+
+    [Fact]
     public async Task RootNamespaceIsConvertedToANamespace()
     {
         // The root namespace is the name of the project by default

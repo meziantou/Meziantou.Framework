@@ -823,6 +823,22 @@ public static partial class TdsServerFuzzTargets
             return;
         }
 
+        if (root.DescendantsAndSelf().Any(element => element.Name.Namespace == XNamespace.Xmlns))
+        {
+            // The reader of .NET accepts <xmlns:a/>, and its writer does not
+            try
+            {
+                _ = XmlDocumentLoader.Load(xml, settings, convertCDataToText: false);
+            }
+            catch (XmlException)
+            {
+                return;
+            }
+
+            FuzzAssert.Fail("The loader of the engine accepts an element that cannot be written");
+            return;
+        }
+
         FuzzAssert.True(XNode.DeepEquals(root, XmlDocumentLoader.Load(xml, settings, convertCDataToText: false).Root), "The loader of the engine and .NET must read the same document");
 
         var options = new TdsQueryEngineOptions();

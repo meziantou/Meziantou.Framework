@@ -91,7 +91,8 @@ public static class HtmlToMarkdownRoundTripFuzzTargets
 
     /// <summary>
     /// Removes what the documentation lists in the limitations of the converter: the lists of a table cell, the pipes of the
-    /// code of a table cell, the elements and the text that are directly in a list, the elements in a code, and the checkboxes
+    /// code of a table cell, the elements and the text that are directly in a list, the elements in a code, the blocks and the
+    /// lists that need a blank line in a list or a definition that is in a definition, and the checkboxes
     /// that are not the marker of a task list item. Returns <see langword="null"/> when they are still there once the HTML is
     /// parsed again, or when too many containers are nested.
     /// </summary>
@@ -149,6 +150,10 @@ public static class HtmlToMarkdownRoundTripFuzzTargets
 
             switch (element.LocalName)
             {
+                case "p" or "div" or "section" or "h1" or "h2" or "h3" or "h6" or "hr" or "pre" or "blockquote" or "table" or "dl" or "ul" or "ol" when IsInContainerOfDefinition(element):
+                    Unwrap(element);
+                    break;
+
                 case "ul" or "ol" or "li" when HasAncestor(element, "td", "th"):
                     Unwrap(element);
                     break;
@@ -249,6 +254,17 @@ public static class HtmlToMarkdownRoundTripFuzzTargets
     }
 
     private static bool IsInDefinitionList(Element element) => element.ParentElement is { LocalName: "dl" } or { LocalName: "div", ParentElement.LocalName: "dl" };
+
+    private static bool IsInContainerOfDefinition(Element element)
+    {
+        for (var parent = element.ParentElement; parent is not null; parent = parent.ParentElement)
+        {
+            if (parent.LocalName is "li" or "dd" && HasAncestor(parent, "dd"))
+                return true;
+        }
+
+        return false;
+    }
 
     private static bool HasAncestor(Node node, params ReadOnlySpan<string> names)
     {

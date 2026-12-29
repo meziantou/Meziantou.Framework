@@ -125,7 +125,7 @@ internal sealed class CustomAttributeDecoder
         var namedArgumentCount = _blob.ReadUInt16();
         for (var i = 0; i < namedArgumentCount; i++)
         {
-            if ((CustomAttributeNamedArgumentKind)_blob.ReadByte() is not (CustomAttributeNamedArgumentKind.Field or CustomAttributeNamedArgumentKind.Property))
+            if ((CustomAttributeNamedArgumentKind)_blob.ReadSerializationTypeCode() is not (CustomAttributeNamedArgumentKind.Field or CustomAttributeNamedArgumentKind.Property))
                 throw new BadImageFormatException("The named argument is not a field or a property.");
 
             var type = ReadTypeTag(depth: 0);

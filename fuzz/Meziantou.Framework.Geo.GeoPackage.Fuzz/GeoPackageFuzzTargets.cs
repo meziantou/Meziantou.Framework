@@ -21,6 +21,9 @@ public static class GeoPackageFuzzTargets
 
     private static readonly string FilePath = Path.Combine(Path.GetTempPath(), $"meziantou-geopackage-fuzz-{Environment.ProcessId}.gpkg");
 
+    // The tests run the targets in parallel
+    private static readonly string ViewsFilePath = Path.Combine(Path.GetTempPath(), $"meziantou-geopackage-views-fuzz-{Environment.ProcessId}.gpkg");
+
     private static readonly byte[][] Tokens =
     FuzzDictionary.Binary([
         "SQLite format 3\u0000", "gpkg_contents", "gpkg_geometry_columns", "features", "rtree_", "table_name", "column_name", "data_type", "GP\u0000\u0001", "GP\u0000\u0003", "GP\u0000\u0005", "GP\u0000\u0011", "GP\u0000!",
@@ -170,6 +173,58 @@ public static class GeoPackageFuzzTargets
         FuzzAssert.Equal(Describe(features), Describe(streamed), "GeoPackage.ReadFeaturesAsync returns another feature than GeoPackage.Read");
     }
 
+    /// <summary>
+    /// <c>choices</c>: each byte is a choice of the generator of a file whose feature table is a view, which reads other views,
+    /// subqueries and common table expressions. SQLite merges them in one query: the reader rejects the file before that, or
+    /// SQLite prepares the query in a short time. The tables have no row, and the token stops the query, but not its preparation.
+    /// </summary>
+    [FuzzTarget("geo-geopackage-views", MaxLength = 1024)]
+    [FuzzSeedSource(nameof(GetViewsSeeds))]
+    internal static void ViewsTarget(ReadOnlySpan<byte> data)
+    {
+        var schema = ViewSchemaGenerator.Generate(data);
+        byte[] file;
+        try
+        {
+            file = CreateFile(schema);
+        }
+        catch (SqliteException)
+        {
+            // SQLite only checks the syntax of a view when it is created
+            FuzzAssert.Fail("SQLite rejects the generated schema: " + schema);
+            return;
+        }
+
+        File.WriteAllBytes(ViewsFilePath, file);
+        FuzzAssert.Equal("layer", GeoPackage.GetTables(ViewsFilePath).Single(), "The feature table is not the one of the file");
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(1));
+        try
+        {
+            _ = ReadAll(() => GeoPackage.ReadFeaturesAsync(ViewsFilePath, "layer", cancellationToken: cts.Token));
+        }
+        catch (OperationCanceledException)
+        {
+        }
+
+        var (_, error) = ReadAll(() => GeoPackage.ReadFeaturesAsync(ViewsFilePath, "layer", new GeoPackageReaderOptions { AllowViews = false }));
+        FuzzAssert.True(error is not null, "A read without the views accepts a view");
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetViewsSeeds()
+    {
+        yield return ("empty", []);
+        for (var i = 0; i < 8; i++)
+        {
+            var data = new byte[256];
+            for (var j = 0; j < data.Length; j++)
+            {
+                data[j] = (byte)((((j + 1) * 2654435761L) + (i * 40503L)) >> 13);
+            }
+
+            yield return (string.Create(CultureInfo.InvariantCulture, $"mixed-{i}"), data);
+        }
+    }
+
     private static bool IsFinite(GeoPosition position) => double.IsFinite(position.Longitude) && double.IsFinite(position.Latitude) && double.IsFinite(position.Altitude ?? 0) && double.IsFinite(position.Measure ?? 0);
 
     private static IEnumerable<(string Name, byte[] Data)> GetFileSeeds()
@@ -184,6 +239,11 @@ public static class GeoPackageFuzzTargets
             CREATE VIEW v0 AS SELECT 1 AS fid, NULL AS geom;
             {string.Concat(Enumerable.Range(1, 60).Select(i => string.Create(CultureInfo.InvariantCulture, $"CREATE VIEW v{i} AS SELECT {string.Concat(Enumerable.Repeat("-(", 300))}fid{new string(')', 300)} AS fid, geom FROM v{i - 1};")))}
             CREATE VIEW layer AS SELECT * FROM v60;
+            """));
+        yield return ("views-using-a-column-twice", CreateFile($"""
+            CREATE VIEW v0 AS SELECT 1 AS fid, NULL AS geom;
+            {string.Concat(Enumerable.Range(1, 40).Select(i => string.Create(CultureInfo.InvariantCulture, $"CREATE VIEW v{i} AS SELECT fid + fid AS fid, geom FROM v{i - 1};")))}
+            CREATE VIEW layer AS SELECT * FROM v40;
             """));
         yield return ("full-text-search-of-a-view", CreateFile("CREATE VIEW v AS SELECT 1 AS id, NULL AS geom, 'a' AS name; CREATE VIRTUAL TABLE layer USING fts5(geom, name, content='v', content_rowid='id');"));
     }

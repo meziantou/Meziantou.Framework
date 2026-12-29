@@ -86,6 +86,81 @@ public static class PdfVectorGraphicsFuzzTargets
     }
 
     /// <summary>
+    /// Clipping paths or masks nested in each other: a byte of options, then the number of squares of each level, from the
+    /// outer one. The scene is drawn, unless the levels inside the first one draw more than 20,000 elements.
+    /// </summary>
+    [FuzzTarget("pdf-vectorgraphics-nested-clips", MaxLength = 32)]
+    [FuzzSeedSource(nameof(GetNestedClipsSeeds))]
+    internal static void NestedClipsTarget(byte options, ReadOnlySpan<byte> data)
+    {
+        var usesMasks = (options & 1) != 0;
+        var counts = new List<int>();
+        while (data.Length > 0)
+        {
+            // PDF has clipping paths of one shape, which are not drawn as the other ones
+            counts.Add(2 + (FuzzReader.ReadByte(ref data) % (counts.Count is 0 ? 64 : 24)));
+        }
+
+        SceneGroup? content = null;
+        for (var i = counts.Count - 1; i >= 0; i--)
+        {
+            var group = new SceneGroup();
+            for (var j = 0; j < counts[i]; j++)
+            {
+                group.Add(Clip(new SceneRectangle(j % 5, 0, 10, 10) { Fill = SceneColor.White }, content));
+            }
+
+            content = group;
+        }
+
+        var scene = new Scene(20, 10, "sans-serif");
+        scene.Root.Add(Clip(new SceneRectangle(0, 0, 20, 10) { Fill = SceneColor.Black }, content));
+
+        // Each square of a level draws the root of the content of the next one, its group and its squares
+        var elements = 0d;
+        var draws = 1d;
+        for (var i = 0; i < counts.Count; i++)
+        {
+            elements += i is 0 ? 0 : draws * (counts[i] + 2);
+            draws *= counts[i];
+        }
+
+        try
+        {
+            scene.ToPdf();
+            FuzzAssert.True(elements <= 20_000, $"The nested clipping paths draw {elements} elements");
+        }
+        catch (InvalidOperationException) when (elements > 20_000)
+        {
+        }
+
+        SceneRectangle Clip(SceneRectangle rectangle, SceneGroup? group)
+        {
+            if (group is not null && usesMasks)
+            {
+                rectangle.Mask = new SceneMask();
+                rectangle.Mask.Content.Add(group);
+            }
+            else if (group is not null)
+            {
+                rectangle.ClippingPath = new SceneClipPath();
+                rectangle.ClippingPath.Content.Add(group);
+            }
+
+            return rectangle;
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetNestedClipsSeeds()
+    {
+        yield return ("clips", [0, 1, 2, 3]);
+        yield return ("masks", [1, 1, 2, 3]);
+        yield return ("clips-doubling", [0, .. new byte[31]]);
+        yield return ("masks-doubling", [1, .. new byte[31]]);
+        yield return ("clips-near-the-limit", [0, 60, 16, 14]);
+    }
+
+    /// <summary>
     /// The input picks the paint of a line, its transform, and the transforms of the content of its marker, which paints
     /// with the paint of the line. A gradient or a pattern stays in the coordinates of the line (SVG 2, 13.2): the patterns
     /// of the page that paint the line and its markers have the same matrix.

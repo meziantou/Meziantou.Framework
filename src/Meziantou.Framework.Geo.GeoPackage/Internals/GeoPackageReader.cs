@@ -15,6 +15,12 @@ internal static class GeoPackageReader
     /// </summary>
     private const int MaxExpressionDepth = 50;
 
+    /// <summary>
+    /// The largest number of instructions of a query. SQLite writes the expression of a generated column for each use of the
+    /// column, also in the expression of another one: the number doubles at each column that uses the previous one twice.
+    /// </summary>
+    private const int MaxInstructions = 1_000_000;
+
     // The forms of ISO 8601 that the tools write. The parser of .NET completes a text that has no date with the current one.
     private static readonly string[] DateTimeFormats =
     [
@@ -37,6 +43,7 @@ internal static class GeoPackageReader
         command.CommandText = "SELECT 1 FROM sqlite_master LIMIT 1";
         command.ExecuteNonQuery();
         raw.sqlite3_limit(connection.Handle, raw.SQLITE_LIMIT_EXPR_DEPTH, MaxExpressionDepth);
+        raw.sqlite3_limit(connection.Handle, raw.SQLITE_LIMIT_VDBE_OP, MaxInstructions);
 
         // A virtual table can read a view too, such as an FTS5 table with an external content
         if (options is { AllowViews: false })
@@ -84,9 +91,14 @@ internal static class GeoPackageReader
         }
 
         var allowViews = options is not { AllowViews: false };
-        if (!allowViews)
+        var tableKind = GetObjectKind(connection, table);
+        if (allowViews)
         {
-            switch (GetObjectKind(connection, table))
+            CheckViews(connection, table, tableKind);
+        }
+        else
+        {
+            switch (tableKind)
             {
                 case ObjectKind.View:
                     throw new FormatException($"The feature table '{table}' is a view.");
@@ -143,6 +155,8 @@ internal static class GeoPackageReader
         var query = connection.CreateCommand();
         if (bounds is { } box && primaryKey is not null && GetObjectKind(connection, rtree) is { } kind && (kind is ObjectKind.RTree || (allowViews && kind is not ObjectKind.View)))
         {
+            CheckViews(connection, rtree, kind);
+
             // The R-tree stores 32-bit floats, rounded outward: the features whose bounds intersect the box are kept, maybe a few more
             // The R-tree is searched once per interval of longitudes: it does not use a condition with an OR
             var searches = GetLongitudeIntervals(box).Select((interval, index) =>
@@ -167,6 +181,36 @@ internal static class GeoPackageReader
         }
 
         return new GeoPackageTable(table, query, [.. columns], bounds);
+    }
+
+    /// <summary>Checks the views that a table reads, before SQLite expands them.</summary>
+    /// <exception cref="FormatException">The query that reads the views is too large.</exception>
+    private static void CheckViews(SqliteConnection connection, string table, ObjectKind? kind)
+    {
+        // The view that a virtual table reads is in its arguments, in a form that depends on its module: all the views are checked
+        if (kind is not (ObjectKind.View or ObjectKind.VirtualTable))
+            return;
+
+        var views = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "SELECT name, sql FROM sqlite_master WHERE type = 'view' AND sql IS NOT NULL";
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                views[reader.GetString(0)] = reader.GetString(1);
+            }
+        }
+
+        var analyzer = new GeoPackageViewAnalyzer(views);
+        if (kind is ObjectKind.VirtualTable)
+        {
+            analyzer.CheckAll();
+        }
+        else
+        {
+            analyzer.Check(table);
+        }
     }
 
     // A box that crosses the 180th meridian has an interval on each side, and one that ends on it also touches its other side

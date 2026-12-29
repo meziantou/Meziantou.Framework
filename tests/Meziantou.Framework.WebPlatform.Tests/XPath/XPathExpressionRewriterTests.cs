@@ -131,6 +131,67 @@ public sealed class XPathExpressionRewriterTests
     [Fact]
     public void SiblingPosition_OfAnHtmlElementName() => Assert.Equal(F + "preceding-html-sibling-at(" + H + "a,1,'p')/self::node()", XPathExpressionRewriter.Rewrite("A/preceding-sibling::P[1]"));
 
+    [Theory]
+    [InlineData("//a//b", F + "descendants(//a,'b')")]
+    [InlineData("//a // * / c", F + "descendants(//a ,'*')/ c")]
+    [InlineData("//a//b//text()", F + "descendants(" + F + "descendants(//a,'b'),'text()')")]
+    [InlineData("//a/b//c | //d", F + "descendants(//a/b,'c')| //d")]
+    [InlineData("1 div//a//b", "1 div " + F + "descendants(//a,'b')")]
+    [InlineData("(//a)[1]//b", F + "descendants((//a)[1],'b')")]
+    [InlineData("a/ancestor::*//b", F + "descendants(a/ancestor::*,'b')")]
+    [InlineData("//a//b[@c]", F + "descendants(//a,'b')/self::node()[@c]")]
+    [InlineData("//a//b[@c = ']'] [not(d)]/e", F + "descendants(//a,'b')/self::node()[@c = ']'] [not(d)]/e")]
+    [InlineData("//a//b[starts-with(@c, 'x)')][text() = 'd']", F + "descendants(//a,'b')/self::node()[starts-with(@c, 'x)')][text() = 'd']")]
+    [InlineData("a[.//b//c]", "a[" + F + "descendants(.//b,'c')/self::node()]")]
+    [InlineData("//a//@b", F + "descendants-or-self(//a)/@b")]
+    [InlineData("//a//..", F + "descendants-or-self(//a)/..")]
+    [InlineData("//a//b[1]", F + "descendants-or-self(//a)/b[1]")]
+    [InlineData("//a//b[ last() ]", F + "descendants-or-self(//a)/b[ last() ]")]
+    // The nodes are not inside each other
+    [InlineData("a//b", "a//b")]
+    [InlineData("/a/b//c", "/a/b//c")]
+    [InlineData(".//a", ".//a")]
+    // The predicates may depend on the position
+    [InlineData("//a//b[@c + 1]", "//a//b[@c + 1]")]
+    [InlineData("//a//b[@c][1]", "//a//b[@c][1]")]
+    [InlineData("//a//b[string-length(@c)]", "//a//b[string-length(@c)]")]
+    [InlineData("//a//b[not(position() = 1)]", "//a//b[not(position() = 1)]")]
+    [InlineData("//a//b[@c", "//a//b[@c")]
+    // The namespaces are resolved when the expression is compiled, and the other axes are not replaced
+    [InlineData("//a//x:b", "//a//x:b")]
+    [InlineData("//a//x:*", "//a//x:*")]
+    [InlineData("//a//descendant::b", "//a//descendant::b")]
+    [InlineData("//a//descendant ::b", "//a//descendant ::b")]
+    [InlineData("//a//b [1]", F + "descendants-or-self(//a)/b [1]")]
+    public void Descendants(string expression, string expected) => Assert.Equal(expected, XPathExpressionRewriter.Rewrite(expression, isHtml: false));
+
+    [Fact]
+    public void Descendants_OfAnHtmlElementName() => Assert.Equal(F + "html-descendants(//" + H + "a,'b')", XPathExpressionRewriter.Rewrite("//A//B"));
+
+    [Theory]
+    [InlineData("count(preceding-sibling::p)", F + "count-preceding-siblings('p')")]
+    [InlineData("a[count ( following-sibling :: node ( ) ) = 1]", "a[" + F + "count-following-siblings('node()') = 1]")]
+    [InlineData("a[count(preceding-sibling::*)]", "a[number(" + F + "count-preceding-siblings('*'))]")]
+    [InlineData("a[(count(preceding-sibling::*))][b]", "a[(number(" + F + "count-preceding-siblings('*')))][b]")]
+    [InlineData("count(preceding-sibling::p[1])", "count(" + F + "preceding-sibling-at(.,1,'p')/self::node())")]
+    [InlineData("count(preceding-sibling::p[a])", "count(preceding-sibling::p[a])")]
+    [InlineData("count(preceding-sibling::p/a)", "count(preceding-sibling::p/a)")]
+    [InlineData("count(preceding-sibling::p | a)", "count(preceding-sibling::p | a)")]
+    [InlineData("count(preceding-sibling::x:p)", "count(preceding-sibling::x:p)")]
+    [InlineData("count(../preceding-sibling::p)", "count(../preceding-sibling::p)")]
+    [InlineData("count(preceding::p)", "count(preceding::p)")]
+    [InlineData("sum(preceding-sibling::p)", "sum(preceding-sibling::p)")]
+    public void SiblingCounts(string expression, string expected) => Assert.Equal(expected, XPathExpressionRewriter.Rewrite(expression, isHtml: false));
+
+    [Fact]
+    public void SiblingCount_OfAnHtmlElementName() => Assert.Equal(H + "a[" + F + "count-following-html-siblings('p') < 2]", XPathExpressionRewriter.Rewrite("A[count(following-sibling::P) < 2]"));
+
+    // The location steps of a pattern of XSLT cannot be functions
+    [Theory]
+    [InlineData("//a//b")]
+    [InlineData("a[count(preceding-sibling::p) = 1]")]
+    public void Patterns_KeepTheLocationSteps(string expression) => Assert.Equal(expression, XPathExpressionRewriter.Rewrite(expression, isHtml: false, replaceSiblingSteps: false));
+
     [Fact]
     public void WhitespaceIsPreserved() => Assert.Equal("\t//" + H + "a\r\n[ @b ]", XPathExpressionRewriter.Rewrite("\t//a\r\n[ @b ]"));
 
@@ -145,6 +206,7 @@ public sealed class XPathExpressionRewriterTests
     [InlineData("//a[starts-with(., //b)]", "//a[starts-with(., " + F + "constant(0))]", "string(//b)")]
     [InlineData("//a[. = //b[last()]]", "//a[. = " + F + "constant(0)]", "//b[last()]")]
     [InlineData("//a[//b[//c]]", "//a[boolean(" + F + "constant(1))]", "boolean(//c)", "boolean(//b[boolean(" + F + "constant(0))])")]
+    [InlineData("//a[//b//c]", "//a[boolean(" + F + "constant(0))]", "boolean(" + F + "descendants(//b,'c')/self::node())")]
     [InlineData("//a[. = //b]", "//a[. = //b]")]
     [InlineData("//a[count(b | //b) = 1]", "//a[count(b | //b) = 1]")]
     [InlineData("count(//a)", "count(//a)")]

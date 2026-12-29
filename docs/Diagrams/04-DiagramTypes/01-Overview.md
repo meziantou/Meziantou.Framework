@@ -42,7 +42,8 @@ A diagram that would need too much time or memory is not drawn: [CreateScene](cr
 - the graphs whose edges are too many and too long;
 - the mind maps, the railroad diagrams and the Ishikawa diagrams with more than 256 levels;
 - the railroad, Ishikawa and sequence diagrams with more than 100,000 items, when an item listed at several places counts once per place;
-- the [packet diagrams](17-PacketDiagrams.md) with more than 10,000 rows.
+- the [packet diagrams](17-PacketDiagrams.md) with more than 10,000 rows;
+- the [Gantt charts](13-GanttDiagrams.md) that exclude or include dates, when the date format has no year, month and day of a fixed width (`D MMM YYYY`) and the tasks have more than 1,000,000 days. A date format of more than 100 characters lowers this limit.
 
 Catch this exception when you draw diagrams that come from users.
 

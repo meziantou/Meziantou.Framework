@@ -177,6 +177,8 @@ public sealed class GanttDiagramTests
     [InlineData("[Week] Q YYYY", "Week 1 2024")]
     [InlineData("X", "1709647629")]
     [InlineData("x", "1709647629000")]
+    [InlineData("YYYY-M-D H:m:s.SSS SS S", "2024-3-5 14:7:9.000 00 0")]
+    [InlineData("ddd dd d hh kk k a Z ZZ", "Tue Tu 2 02 14 14 pm +00:00 +0000")]
     public void FormatDates(string format, string expected)
     {
         Assert.Equal(expected, new GanttDateFormat(format).Format(new DateTime(2024, 3, 5, 14, 7, 9)));
@@ -428,6 +430,38 @@ public sealed class GanttDiagramTests
         var allocated = GC.GetAllocatedBytesForCurrentThread();
         GanttSchedule.Compute(diagram);
         Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocated, 0, 20_000_000);
+    }
+
+    [Fact]
+    public void LongTasksComparedWithTheListedDatesAllocateLittle()
+    {
+        // The format does not tell which days are excluded: each of the 730,000 days is formatted, which took 366 MB. The JIT
+        // allocates a little in the code that it has not optimized yet.
+        var diagram = new GanttDiagram { DateFormat = "YYYY Q Do [day of a task whose dates have a long text]" };
+        diagram.Excludes.Add("2014 1 7th day of a task whose dates have a long text");
+        diagram.Excludes.Add("0014-01-08");
+        var task = diagram.AddTask("A");
+        task.Start = new DateTime(14, 1, 6);
+        task.End = new DateTime(2014, 1, 8);
+        GanttSchedule.Compute(diagram);
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        var end = GanttSchedule.Compute(diagram)[0].End;
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocated, 0, 200_000_000);
+        Assert.Equal(new DateTime(2014, 1, 10), end);
+    }
+
+    [Fact]
+    public void LongDateFormatLimitsTheDaysComparedWithTheListedDates()
+    {
+        var diagram = new GanttDiagram { DateFormat = "D" + new string('-', 40_000) };
+        diagram.Excludes.Add("1");
+        var task = diagram.AddTask("A");
+        task.Start = new DateTime(14, 1, 6);
+        task.End = new DateTime(2014, 1, 8);
+        Assert.Throws<InvalidOperationException>(() => diagram.CreateScene());
+
+        task.Start = new DateTime(2014, 1, 6);
+        Assert.NotEmpty(diagram.ToSvg());
     }
 
     [Theory]

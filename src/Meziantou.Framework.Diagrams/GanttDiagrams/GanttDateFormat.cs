@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text;
 
 namespace Meziantou.Framework.Diagrams;
@@ -91,56 +92,133 @@ internal sealed class GanttDateFormat
     /// <param name="offset">The text of the offset, or <see langword="null"/> for UTC.</param>
     private string Format(DateTime date, string? offset)
     {
-        var builder = new StringBuilder();
+        var builder = new DefaultInterpolatedStringHandler(literalLength: 0, formattedCount: 0, CultureInfo.InvariantCulture, stackalloc char[64]);
+        AppendTo(ref builder, date, offset);
+        return builder.ToStringAndClear();
+    }
+
+    /// <summary>Formats a date to a buffer, without allocating a text.</summary>
+    /// <param name="builder">The buffer, which uses the invariant culture.</param>
+    /// <param name="date">The date, at the offset.</param>
+    /// <param name="offset">The text of the offset, or <see langword="null"/> for UTC.</param>
+    public void AppendTo(ref DefaultInterpolatedStringHandler builder, DateTime date, string? offset = null)
+    {
         foreach (var (isToken, value) in _parts)
         {
             if (!isToken)
             {
-                builder.Append(value);
+                builder.AppendLiteral(value);
                 continue;
             }
 
             var hour12 = date.Hour % 12 is 0 ? 12 : date.Hour % 12;
-            builder.Append(value switch
+            switch (value)
             {
-                "YYYY" => date.Year.ToString("0000", CultureInfo.InvariantCulture),
-                "YY" => (date.Year % 100).ToString("00", CultureInfo.InvariantCulture),
-                "MMMM" => MonthNames[date.Month - 1],
-                "MMM" => MonthNames[date.Month - 1][..3],
-                "MM" => date.Month.ToString("00", CultureInfo.InvariantCulture),
-                "M" => date.Month.ToString(CultureInfo.InvariantCulture),
-                "DD" => date.Day.ToString("00", CultureInfo.InvariantCulture),
-                "Do" => date.Day.ToString(CultureInfo.InvariantCulture) + Ordinal(date.Day),
-                "D" => date.Day.ToString(CultureInfo.InvariantCulture),
-                "dddd" => DayNames[(int)date.DayOfWeek],
-                "ddd" => DayNames[(int)date.DayOfWeek][..3],
-                "dd" => DayNames[(int)date.DayOfWeek][..2],
-                "d" => ((int)date.DayOfWeek).ToString(CultureInfo.InvariantCulture),
-                "HH" => date.Hour.ToString("00", CultureInfo.InvariantCulture),
-                "H" => date.Hour.ToString(CultureInfo.InvariantCulture),
-                "hh" => hour12.ToString("00", CultureInfo.InvariantCulture),
-                "h" => hour12.ToString(CultureInfo.InvariantCulture),
-                "kk" => (date.Hour is 0 ? 24 : date.Hour).ToString("00", CultureInfo.InvariantCulture),
-                "k" => (date.Hour is 0 ? 24 : date.Hour).ToString(CultureInfo.InvariantCulture),
-                "mm" => date.Minute.ToString("00", CultureInfo.InvariantCulture),
-                "m" => date.Minute.ToString(CultureInfo.InvariantCulture),
-                "ss" => date.Second.ToString("00", CultureInfo.InvariantCulture),
-                "s" => date.Second.ToString(CultureInfo.InvariantCulture),
-                "SSS" => date.Millisecond.ToString("000", CultureInfo.InvariantCulture),
-                "SS" => (date.Millisecond / 10).ToString("00", CultureInfo.InvariantCulture),
-                "S" => (date.Millisecond / 100).ToString(CultureInfo.InvariantCulture),
-                "Z" => offset ?? "+00:00",
-                "ZZ" => offset ?? "+0000",
-                "A" => date.Hour < 12 ? "AM" : "PM",
-                "a" => date.Hour < 12 ? "am" : "pm",
-                "X" => ((long)Math.Floor((date - UnixEpoch).TotalSeconds)).ToString(CultureInfo.InvariantCulture),
-                "x" => ((long)Math.Floor((date - UnixEpoch).TotalMilliseconds)).ToString(CultureInfo.InvariantCulture),
-                "Q" => (((date.Month - 1) / 3) + 1).ToString(CultureInfo.InvariantCulture),
-                _ => value,
-            });
+                case "YYYY":
+                    builder.AppendFormatted(date.Year, "0000");
+                    break;
+                case "YY":
+                    builder.AppendFormatted(date.Year % 100, "00");
+                    break;
+                case "MMMM":
+                    builder.AppendLiteral(MonthNames[date.Month - 1]);
+                    break;
+                case "MMM":
+                    builder.AppendFormatted(MonthNames[date.Month - 1].AsSpan(0, 3));
+                    break;
+                case "MM":
+                    builder.AppendFormatted(date.Month, "00");
+                    break;
+                case "M":
+                    builder.AppendFormatted(date.Month);
+                    break;
+                case "DD":
+                    builder.AppendFormatted(date.Day, "00");
+                    break;
+                case "Do":
+                    builder.AppendFormatted(date.Day);
+                    builder.AppendLiteral(Ordinal(date.Day));
+                    break;
+                case "D":
+                    builder.AppendFormatted(date.Day);
+                    break;
+                case "dddd":
+                    builder.AppendLiteral(DayNames[(int)date.DayOfWeek]);
+                    break;
+                case "ddd":
+                    builder.AppendFormatted(DayNames[(int)date.DayOfWeek].AsSpan(0, 3));
+                    break;
+                case "dd":
+                    builder.AppendFormatted(DayNames[(int)date.DayOfWeek].AsSpan(0, 2));
+                    break;
+                case "d":
+                    builder.AppendFormatted((int)date.DayOfWeek);
+                    break;
+                case "HH":
+                    builder.AppendFormatted(date.Hour, "00");
+                    break;
+                case "H":
+                    builder.AppendFormatted(date.Hour);
+                    break;
+                case "hh":
+                    builder.AppendFormatted(hour12, "00");
+                    break;
+                case "h":
+                    builder.AppendFormatted(hour12);
+                    break;
+                case "kk":
+                    builder.AppendFormatted(date.Hour is 0 ? 24 : date.Hour, "00");
+                    break;
+                case "k":
+                    builder.AppendFormatted(date.Hour is 0 ? 24 : date.Hour);
+                    break;
+                case "mm":
+                    builder.AppendFormatted(date.Minute, "00");
+                    break;
+                case "m":
+                    builder.AppendFormatted(date.Minute);
+                    break;
+                case "ss":
+                    builder.AppendFormatted(date.Second, "00");
+                    break;
+                case "s":
+                    builder.AppendFormatted(date.Second);
+                    break;
+                case "SSS":
+                    builder.AppendFormatted(date.Millisecond, "000");
+                    break;
+                case "SS":
+                    builder.AppendFormatted(date.Millisecond / 10, "00");
+                    break;
+                case "S":
+                    builder.AppendFormatted(date.Millisecond / 100);
+                    break;
+                case "Z":
+                    builder.AppendLiteral(offset ?? "+00:00");
+                    break;
+                case "ZZ":
+                    builder.AppendLiteral(offset ?? "+0000");
+                    break;
+                case "A":
+                    builder.AppendLiteral(date.Hour < 12 ? "AM" : "PM");
+                    break;
+                case "a":
+                    builder.AppendLiteral(date.Hour < 12 ? "am" : "pm");
+                    break;
+                case "X":
+                    builder.AppendFormatted((long)Math.Floor((date - UnixEpoch).TotalSeconds));
+                    break;
+                case "x":
+                    builder.AppendFormatted((long)Math.Floor((date - UnixEpoch).TotalMilliseconds));
+                    break;
+                case "Q":
+                    builder.AppendFormatted(((date.Month - 1) / 3) + 1);
+                    break;
+                default:
+                    builder.AppendLiteral(value);
+                    break;
+            }
         }
-
-        return builder.ToString();
     }
 
     private static string Ordinal(int day) => (day % 100) switch

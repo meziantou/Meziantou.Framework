@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace Meziantou.Framework.Email.Internals;
@@ -7,11 +8,11 @@ namespace Meziantou.Framework.Email.Internals;
 internal static class MimeParameters
 {
     /// <summary>Parses the parameters that follow the value, after the first ';', in the order in which their names first appear. Continuations and charsets ([RFC 2231]) are resolved, and encoded words ([RFC 2047]) are decoded, except in a boundary.</summary>
-    public static Dictionary<string, string> Parse(ref MimeTokenizer tokenizer)
+    /// <returns>The parameters, or <see langword="null"/> when there are none.</returns>
+    public static Dictionary<string, string>? Parse(ref MimeTokenizer tokenizer)
     {
-        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        var simple = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        var sections = new Dictionary<string, SortedDictionary<int, (string Value, bool Encoded)>>(StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, string>? result = null;
+        Dictionary<string, SortedDictionary<int, (string Value, bool Encoded)>>? sections = null;
         while (!tokenizer.IsAtEnd)
         {
             if (!tokenizer.TryConsume(';'))
@@ -27,7 +28,7 @@ internal static class MimeParameters
                 continue;
             }
 
-            var name = tokenizer.ReadToken("=;");
+            var name = tokenizer.ReadTokenSpan("=;");
             if (name.Length == 0 || !tokenizer.TryConsume('='))
             {
                 continue;
@@ -36,15 +37,24 @@ internal static class MimeParameters
             var value = tokenizer.ReadValue(";");
 
             // name*=charset'language'value, name*0=value, name*1*=value
-            var star = name.IndexOf('*', StringComparison.Ordinal);
+            var star = name.IndexOf('*');
             if (star < 0)
             {
-                simple.TryAdd(name, value);
-                result.TryAdd(name, "");
+                // The first value is kept. The sections of a parameter with the same name replace it, at the end
+                var simpleName = MimeTokenizer.GetTokenString(name);
+                result ??= new(StringComparer.OrdinalIgnoreCase);
+                ref var simpleValue = ref CollectionsMarshal.GetValueRefOrAddDefault(result, simpleName, out var exists);
+                if (!exists)
+                {
+                    // Encoded words are not allowed in parameters (RFC 2047, section 5), but common in file names. The delimiters
+                    // of a multipart have the text of the boundary as it is written
+                    simpleValue = IsBoundary(simpleName) ? value : MimeEncoding.DecodeHeaderValue(value);
+                }
+
                 continue;
             }
 
-            var baseName = name[..star];
+            var baseName = MimeTokenizer.GetTokenString(name[..star]);
             if (baseName.Length == 0)
             {
                 // *=value: a parameter without a name cannot be written
@@ -52,7 +62,7 @@ internal static class MimeParameters
             }
 
             var rest = name[(star + 1)..];
-            var encoded = rest.EndsWith('*', StringComparison.Ordinal) || rest.Length == 0;
+            var encoded = rest.EndsWith('*') || rest.Length == 0;
             var sectionText = rest.TrimEnd('*');
             var section = 0;
             if (sectionText.Length > 0 && !int.TryParse(sectionText, NumberStyles.None, CultureInfo.InvariantCulture, out section))
@@ -60,10 +70,12 @@ internal static class MimeParameters
                 continue;
             }
 
+            sections ??= new(StringComparer.OrdinalIgnoreCase);
             if (!sections.TryGetValue(baseName, out var parts))
             {
                 parts = [];
                 sections[baseName] = parts;
+                result ??= new(StringComparer.OrdinalIgnoreCase);
                 result.TryAdd(baseName, "");
             }
 
@@ -73,19 +85,12 @@ internal static class MimeParameters
             }
         }
 
-        foreach (var (name, value) in simple)
+        if (sections is not null)
         {
-            if (!sections.ContainsKey(name))
+            foreach (var (name, parts) in sections)
             {
-                // Encoded words are not allowed in parameters (RFC 2047, section 5), but common in file names. The delimiters of a
-                // multipart have the text of the boundary as it is written
-                result[name] = IsBoundary(name) ? value : MimeEncoding.DecodeHeaderValue(value);
+                result![name] = Combine(parts);
             }
-        }
-
-        foreach (var (name, parts) in sections)
-        {
-            result[name] = Combine(parts);
         }
 
         return result;

@@ -1,6 +1,5 @@
 using System.Buffers;
 using System.Buffers.Text;
-using System.Runtime.InteropServices;
 using System.Text;
 
 namespace Meziantou.Framework.Email.Internals;
@@ -12,6 +11,8 @@ internal static class MimeEncoding
     public const int MaxUnbrokenLength = 900;
 
     private const string HexDigits = "0123456789ABCDEF";
+
+    private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false);
 
     private static readonly SearchValues<byte> Base64Whitespace = SearchValues.Create(" \t\r\n"u8);
 
@@ -29,7 +30,7 @@ internal static class MimeEncoding
         name = name.Trim().Trim('"');
         if (name.Equals("utf8", StringComparison.OrdinalIgnoreCase) || name.Equals("utf-8", StringComparison.OrdinalIgnoreCase))
         {
-            return new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+            return Utf8;
         }
 
         if (name.Equals("us-ascii", StringComparison.OrdinalIgnoreCase) || name.Equals("ascii", StringComparison.OrdinalIgnoreCase))
@@ -61,12 +62,12 @@ internal static class MimeEncoding
             return encoding.GetString(bytes);
         }
 
-        if (encoding is not null && !System.Text.Unicode.Utf8.IsValid(bytes) && IsMostlyUtf8(bytes))
+        if (System.Text.Unicode.Utf8.IsValid(bytes) || (encoding is not null && IsMostlyUtf8(bytes)))
         {
-            return encoding.GetString(bytes);
+            return Utf8.GetString(bytes);
         }
 
-        return DecodeUtf8OrLatin1(bytes);
+        return Encoding.Latin1.GetString(bytes);
     }
 
     /// <summary>Returns whether a text has at least as many valid as invalid UTF-8 sequences, not counting the ASCII characters: a text in Latin-1 has almost no valid sequence.</summary>
@@ -117,18 +118,30 @@ internal static class MimeEncoding
         var buffer = ArrayPool<byte>.Shared.Rent(GetMaxDecodedBase64Length(data.Length));
         try
         {
-            if (!TryDecodeBase64Lines(data, buffer, out var length))
-            {
-                length = DecodeBase64Lenient(data, buffer);
-            }
-
-            return buffer.AsSpan(0, length).ToArray();
+            return buffer.AsSpan(0, DecodeBase64To(data, buffer)).ToArray();
         }
         finally
         {
             ArrayPool<byte>.Shared.Return(buffer);
         }
     }
+
+    /// <summary>Decodes a text in base64: <see cref="DecodeText"/> of the bytes <see cref="DecodeBase64"/> returns.</summary>
+    public static string DecodeBase64Text(ReadOnlySpan<byte> data, string? charset)
+    {
+        var buffer = ArrayPool<byte>.Shared.Rent(GetMaxDecodedBase64Length(data.Length));
+        try
+        {
+            return DecodeText(buffer.AsSpan(0, DecodeBase64To(data, buffer)), charset);
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
+    }
+
+    /// <summary>Decodes base64 to a buffer of at least <see cref="GetMaxDecodedBase64Length"/> bytes, and returns the number of bytes written.</summary>
+    private static int DecodeBase64To(ReadOnlySpan<byte> data, Span<byte> output) => TryDecodeBase64Lines(data, output, out var length) ? length : DecodeBase64Lenient(data, output);
 
     /// <summary>Decodes base64 one character at a time, as <see cref="DecodeBase64"/> does when its fast path rejects the input.</summary>
     public static byte[] DecodeBase64Lenient(ReadOnlySpan<byte> data)
@@ -277,78 +290,98 @@ internal static class MimeEncoding
         var buffer = ArrayPool<byte>.Shared.Rent(data.Length);
         try
         {
-            var output = buffer.AsSpan(0, data.Length);
-            var length = 0;
-            var literals = 0;
-            for (var i = 0; i < data.Length; i++)
-            {
-                var c = data[i];
-                if (c == '=')
-                {
-                    literals = 0;
-                    if (i + 2 < data.Length && IsHex(data[i + 1]) && IsHex(data[i + 2]))
-                    {
-                        output[length++] = (byte)((HexValue(data[i + 1]) << 4) | HexValue(data[i + 2]));
-                        i += 2;
-                        continue;
-                    }
-
-                    // Soft line break: '=' followed by optional spaces and a line break
-                    var j = i + 1;
-                    while (j < data.Length && data[j] is (byte)' ' or (byte)'\t')
-                    {
-                        j++;
-                    }
-
-                    if (j < data.Length && data[j] is (byte)'\r' or (byte)'\n')
-                    {
-                        if (data[j] == '\r' && j + 1 < data.Length && data[j + 1] == '\n')
-                        {
-                            j++;
-                        }
-
-                        i = j;
-                        continue;
-                    }
-
-                    if (j == data.Length)
-                    {
-                        break;
-                    }
-                }
-                else if (encodedWord && c == '_')
-                {
-                    literals = 0;
-                    output[length++] = (byte)' ';
-                    continue;
-                }
-
-                output[length++] = c;
-
-                // The escapes of an accented text are a few bytes apart, and a vectorized search only pays off on the long runs
-                // of ASCII text: after a few literal bytes, copy the rest of the run at once
-                if (++literals == 16)
-                {
-                    literals = 0;
-                    var remaining = data[(i + 1)..];
-                    var run = encodedWord ? remaining.IndexOfAny((byte)'=', (byte)'_') : remaining.IndexOf((byte)'=');
-                    if (run < 0)
-                    {
-                        run = remaining.Length;
-                    }
-
-                    remaining[..run].CopyTo(output[length..]);
-                    length += run;
-                    i += run;
-                }
-            }
-
-            return output[..length].ToArray();
+            return buffer.AsSpan(0, DecodeQuotedPrintableTo(data, buffer, encodedWord)).ToArray();
         }
         finally
         {
             ArrayPool<byte>.Shared.Return(buffer);
         }
+    }
+
+    /// <summary>Decodes a text in quoted-printable: <see cref="DecodeText"/> of the bytes <see cref="DecodeQuotedPrintable"/> returns.</summary>
+    public static string DecodeQuotedPrintableText(ReadOnlySpan<byte> data, string? charset)
+    {
+        var buffer = ArrayPool<byte>.Shared.Rent(data.Length);
+        try
+        {
+            return DecodeText(buffer.AsSpan(0, DecodeQuotedPrintableTo(data, buffer, encodedWord: false)), charset);
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
+    }
+
+    /// <summary>Decodes quoted-printable to a buffer that is at least as long as the data, and returns the number of bytes written.</summary>
+    private static int DecodeQuotedPrintableTo(ReadOnlySpan<byte> data, Span<byte> destination, bool encodedWord)
+    {
+        var output = destination[..data.Length];
+        var length = 0;
+        var literals = 0;
+        for (var i = 0; i < data.Length; i++)
+        {
+            var c = data[i];
+            if (c == '=')
+            {
+                literals = 0;
+                if (i + 2 < data.Length && IsHex(data[i + 1]) && IsHex(data[i + 2]))
+                {
+                    output[length++] = (byte)((HexValue(data[i + 1]) << 4) | HexValue(data[i + 2]));
+                    i += 2;
+                    continue;
+                }
+
+                // Soft line break: '=' followed by optional spaces and a line break
+                var j = i + 1;
+                while (j < data.Length && data[j] is (byte)' ' or (byte)'\t')
+                {
+                    j++;
+                }
+
+                if (j < data.Length && data[j] is (byte)'\r' or (byte)'\n')
+                {
+                    if (data[j] == '\r' && j + 1 < data.Length && data[j + 1] == '\n')
+                    {
+                        j++;
+                    }
+
+                    i = j;
+                    continue;
+                }
+
+                if (j == data.Length)
+                {
+                    break;
+                }
+            }
+            else if (encodedWord && c == '_')
+            {
+                literals = 0;
+                output[length++] = (byte)' ';
+                continue;
+            }
+
+            output[length++] = c;
+
+            // The escapes of an accented text are a few bytes apart, and a vectorized search only pays off on the long runs
+            // of ASCII text: after a few literal bytes, copy the rest of the run at once
+            if (++literals == 16)
+            {
+                literals = 0;
+                var remaining = data[(i + 1)..];
+                var run = encodedWord ? remaining.IndexOfAny((byte)'=', (byte)'_') : remaining.IndexOf((byte)'=');
+                if (run < 0)
+                {
+                    run = remaining.Length;
+                }
+
+                remaining[..run].CopyTo(output[length..]);
+                length += run;
+                i += run;
+            }
+        }
+
+        return length;
     }
 
     /// <summary>Encodes quoted-printable with lines of at most 76 characters.</summary>
@@ -460,8 +493,21 @@ internal static class MimeEncoding
             return value;
         }
 
-        var result = new StringBuilder(value.Length);
-        var words = new EncodedWordDecoder(result);
+        // A word has fewer bytes than its text has characters: the bytes of all the words fit, then the text of the current one
+        var buffer = ArrayPool<byte>.Shared.Rent(2 * (value.Length + 3));
+        try
+        {
+            return DecodeEncodedWords(value, lastEnd, buffer);
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
+    }
+
+    private static string DecodeEncodedWords(string value, int lastEnd, Span<byte> buffer)
+    {
+        var words = new EncodedWordDecoder(buffer[..(value.Length + 3)], buffer[(value.Length + 3)..]);
         var position = 0;
         var previousWasEncoded = false;
         while (position < value.Length)
@@ -472,10 +518,9 @@ internal static class MimeEncoding
                 break;
             }
 
-            if (!TryReadEncodedWord(value, start, lastEnd, out var charset, out var bytes, out var end))
+            if (!TryReadEncodedWord(value, start, lastEnd, out var charset, out var text, out var isBase64, out var end))
             {
-                words.Flush();
-                result.Append(value, position, start + 2 - position);
+                words.AddText(value.AsSpan(position, start + 2 - position));
                 position = start + 2;
                 previousWasEncoded = false;
                 continue;
@@ -484,23 +529,23 @@ internal static class MimeEncoding
             var between = value.AsSpan(position, start - position);
             if (!(previousWasEncoded && between.IsWhiteSpace()))
             {
-                words.Flush();
-                result.Append(between);
+                words.AddText(between);
             }
 
-            words.Add(charset, bytes);
+            words.AddWord(charset, text, isBase64);
             position = end;
             previousWasEncoded = true;
         }
 
-        words.Flush();
-        return result.Append(value, position, value.Length - position).ToString();
+        words.AddText(value.AsSpan(position));
+        return words.GetResult();
     }
 
-    private static bool TryReadEncodedWord(string value, int start, int lastEnd, out string charset, out byte[] bytes, out int end)
+    private static bool TryReadEncodedWord(string value, int start, int lastEnd, out ReadOnlySpan<char> charset, out ReadOnlySpan<char> text, out bool isBase64, out int end)
     {
-        charset = "";
-        bytes = [];
+        charset = default;
+        text = default;
+        isBase64 = false;
         end = 0;
 
         // =?charset?encoding?text?=
@@ -523,15 +568,15 @@ internal static class MimeEncoding
         }
 
         var textEnd = value.IndexOf("?=", textStart, StringComparison.Ordinal);
-        charset = value[(start + 2)..charsetEnd];
-        var language = charset.IndexOf('*', StringComparison.Ordinal);
+        charset = value.AsSpan((start + 2)..charsetEnd);
+        var language = charset.IndexOf('*');
         if (language >= 0)
         {
             charset = charset[..language];
         }
 
-        var text = Encoding.Latin1.GetBytes(value[textStart..textEnd]);
-        bytes = encodingChar == 'B' ? DecodeBase64(text) : DecodeQuotedPrintable(text, encodedWord: true);
+        text = value.AsSpan(textStart..textEnd);
+        isBase64 = encodingChar == 'B';
         end = textEnd + 2;
         return true;
     }
@@ -545,33 +590,51 @@ internal static class MimeEncoding
     /// allow it): the bytes of the words of the same charset are joined. In UTF-8, a word is joined to the previous one only when
     /// it completes its last character, so that an invalid word does not change how the others are decoded.
     /// </summary>
-    private struct EncodedWordDecoder(StringBuilder result)
+    private ref struct EncodedWordDecoder(Span<byte> bytes, Span<byte> encodedText)
     {
-        private readonly List<byte> _bytes = [];
+        // The bytes of all the words, one after the other: the ones from _start to _end are not in the result yet
+        private readonly Span<byte> _bytes = bytes;
+        private readonly Span<byte> _encodedText = encodedText;
+        private int _start;
+        private int _end;
         private string _charset = "";
+        private bool _isUtf8 = true;
         private int _incompleteLength;
 
-        public void Add(string charset, byte[] bytes)
+        // The result: a string until there is something to append to it
+        private string _result = "";
+        private StringBuilder? _builder;
+
+        public void AddWord(ReadOnlySpan<char> charset, ReadOnlySpan<char> text, bool isBase64)
         {
-            if (_bytes.Count > 0 && !charset.Equals(_charset, StringComparison.OrdinalIgnoreCase))
+            if (!charset.SequenceEqual(_charset))
             {
-                Flush();
+                if (!charset.Equals(_charset, StringComparison.OrdinalIgnoreCase))
+                {
+                    Flush();
+                }
+
+                _charset = MimeTokenizer.GetTokenString(charset);
+                _isUtf8 = GetCharset(_charset) is null or UTF8Encoding;
             }
 
-            _charset = charset;
-            if (GetCharset(charset) is not (null or UTF8Encoding))
+            var encoded = _encodedText[..Encoding.Latin1.GetBytes(text, _encodedText)];
+            var wordStart = _end;
+            var word = _bytes[wordStart..];
+            word = word[..(isBase64 ? DecodeBase64To(encoded, word) : DecodeQuotedPrintableTo(encoded, word, encodedWord: true))];
+            if (!_isUtf8)
             {
-                _bytes.AddRange(bytes);
+                _end += word.Length;
                 return;
             }
 
-            if (_bytes.Count > 0)
+            if (_start < _end)
             {
-                byte[] joined = [.. CollectionsMarshal.AsSpan(_bytes)[^_incompleteLength..], .. bytes];
+                var joined = _bytes[(_end - _incompleteLength)..(_end + word.Length)];
                 var incompleteLength = GetIncompleteUtf8Length(joined);
-                if (System.Text.Unicode.Utf8.IsValid(joined.AsSpan(0, joined.Length - incompleteLength)))
+                if (System.Text.Unicode.Utf8.IsValid(joined[..^incompleteLength]))
                 {
-                    _bytes.AddRange(bytes);
+                    _end += word.Length;
                     _incompleteLength = incompleteLength;
                     if (incompleteLength == 0)
                     {
@@ -584,20 +647,44 @@ internal static class MimeEncoding
                 Flush();
             }
 
-            _incompleteLength = GetIncompleteUtf8Length(bytes);
-            _bytes.AddRange(bytes);
-            if (_incompleteLength == 0 || !System.Text.Unicode.Utf8.IsValid(bytes.AsSpan(0, bytes.Length - _incompleteLength)))
+            _incompleteLength = GetIncompleteUtf8Length(word);
+            _end += word.Length;
+            if (_incompleteLength == 0 || !System.Text.Unicode.Utf8.IsValid(word[..^_incompleteLength]))
             {
                 Flush();
             }
         }
 
-        public void Flush()
+        /// <summary>Adds a text that is not encoded.</summary>
+        public void AddText(ReadOnlySpan<char> text)
         {
-            if (_bytes.Count > 0)
+            Flush();
+            if (!text.IsEmpty)
             {
-                result.Append(DecodeText(CollectionsMarshal.AsSpan(_bytes), _charset));
-                _bytes.Clear();
+                (_builder ??= new StringBuilder(_result)).Append(text);
+            }
+        }
+
+        public string GetResult()
+        {
+            Flush();
+            return _builder?.ToString() ?? _result;
+        }
+
+        private void Flush()
+        {
+            if (_start < _end)
+            {
+                var text = DecodeText(_bytes[_start.._end], _charset);
+                _start = _end;
+                if (_builder is null && _result.Length == 0)
+                {
+                    _result = text;
+                }
+                else
+                {
+                    (_builder ??= new StringBuilder(_result)).Append(text);
+                }
             }
 
             _incompleteLength = 0;

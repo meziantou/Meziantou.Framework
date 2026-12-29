@@ -12,23 +12,33 @@ public sealed class MimeContentDisposition
     /// <summary>The disposition of a part the user saves or opens.</summary>
     public const string Attachment = "attachment";
 
+    private string _disposition;
+
     /// <summary>Initializes a new instance of the <see cref="MimeContentDisposition"/> class.</summary>
     /// <param name="disposition">The disposition, such as <see cref="Attachment"/>.</param>
     /// <exception cref="ArgumentException">The disposition is not a token: it is empty, or has a space, a semicolon...</exception>
     public MimeContentDisposition(string disposition)
+        : this(disposition, new MimeParameterCollection())
     {
         ArgumentNullException.ThrowIfNull(disposition);
         Disposition = disposition;
     }
 
+    /// <summary>Initializes a new instance of the <see cref="MimeContentDisposition"/> class with a disposition that is a valid token.</summary>
+    private MimeContentDisposition(string disposition, MimeParameterCollection parameters)
+    {
+        _disposition = disposition;
+        Parameters = parameters;
+    }
+
     /// <summary>Gets or sets the disposition, such as <c>inline</c> or <c>attachment</c>.</summary>
     public string Disposition
     {
-        get;
+        get => _disposition;
         set
         {
             MimeParameters.ValidateToken(value, "", nameof(value));
-            field = value;
+            _disposition = value;
         }
     }
 
@@ -36,7 +46,7 @@ public sealed class MimeContentDisposition
     public bool IsAttachment => Disposition.Equals(Attachment, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Gets the parameters, with case-insensitive names. Adding a parameter whose name is not a token, such as a name with a space or a semicolon, throws an <see cref="ArgumentException"/>.</summary>
-    public IDictionary<string, string> Parameters { get; } = new MimeParameterCollection();
+    public IDictionary<string, string> Parameters { get; }
 
     /// <summary>Gets or sets the file name.</summary>
     public string? FileName
@@ -63,14 +73,11 @@ public sealed class MimeContentDisposition
         ArgumentNullException.ThrowIfNull(value);
         var tokenizer = new MimeTokenizer(value);
         var disposition = tokenizer.ReadToken(";");
-        var result = new MimeContentDisposition(disposition.Length == 0 ? Attachment : disposition);
-        foreach (var (name, parameter) in MimeParameters.Parse(ref tokenizer))
-        {
-            result.Parameters[name] = parameter;
-        }
-
-        return result;
+        return new MimeContentDisposition(disposition.Length == 0 ? Attachment : disposition, new MimeParameterCollection(MimeParameters.Parse(ref tokenizer)));
     }
+
+    /// <summary>Returns a copy of a disposition that was parsed and not modified.</summary>
+    internal MimeContentDisposition Clone() => new(_disposition, ((MimeParameterCollection)Parameters).Clone());
 
     /// <summary>Returns the value of the header.</summary>
     /// <returns>The value of the header.</returns>

@@ -61,6 +61,7 @@ public static partial class EmailFuzzTargets
 
         var description = DescribeMime(message);
         FuzzAssert.True(message.IsUnchanged, "Reading the members of a message changes it");
+        FuzzAssert.Equal(string.Join('\n', description), string.Join('\n', DescribeMime(message)), "The values that were already read are different");
 
         // A message formatted again reads back the same
         MarkAsChanged(message, depth: 0);

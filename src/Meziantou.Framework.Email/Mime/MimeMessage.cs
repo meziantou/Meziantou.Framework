@@ -25,26 +25,34 @@ public sealed class MimeMessage
     private const string MimeVersion = "MIME-Version";
 
     private readonly bool _parsed;
-    private ReadOnlyMemory<byte>? _source;
-    private int _sourceHeadersVersion;
-    private MimeEntity? _sourceBody;
+
+    // The bytes, the headers and the body that were read
+    private readonly ReadOnlyMemory<byte>? _source;
+    private readonly int _sourceHeadersVersion;
+    private readonly MimeEntity? _sourceBody;
 
     /// <summary>Initializes a new instance of the <see cref="MimeMessage"/> class with an empty text body.</summary>
     public MimeMessage()
     {
+        Headers = new();
         var body = new MimePart();
         body.SetText("");
         Body = body;
     }
 
-    internal MimeMessage(bool parsed)
+    /// <summary>Initializes a new instance of the <see cref="MimeMessage"/> class for a message that is read.</summary>
+    internal MimeMessage(MimeHeaderCollection headers, MimeEntity body, ReadOnlyMemory<byte> source)
     {
-        _parsed = parsed;
-        Body = new MimePart();
+        _parsed = true;
+        Headers = headers;
+        Body = body;
+        _source = source;
+        _sourceHeadersVersion = headers.Version;
+        _sourceBody = body;
     }
 
     /// <summary>Gets the headers of the message, except the Content-* headers, which are the headers of <see cref="Body"/>.</summary>
-    public MimeHeaderCollection Headers { get; } = new();
+    public MimeHeaderCollection Headers { get; }
 
     /// <summary>Gets or sets the body: a text part, a multipart, or any other entity.</summary>
     public MimeEntity Body { get; set; }
@@ -230,19 +238,11 @@ public sealed class MimeMessage
     /// <summary>Gets whether the message was read and not modified since: its headers, its body and its descendants.</summary>
     internal bool IsUnchanged => _source is not null && Headers.Version == _sourceHeadersVersion && ReferenceEquals(Body, _sourceBody) && Body.IsUnchanged;
 
-    /// <summary>Sets the bytes the message was read from, once it is read.</summary>
-    internal void SetSource(ReadOnlyMemory<byte> data)
-    {
-        _source = data;
-        _sourceHeadersVersion = Headers.Version;
-        _sourceBody = Body;
-    }
-
     internal static IEnumerable<MimeEntity> EnumerateLeaves(MimeEntity entity, int depth)
     {
         if (entity is MimeMultipart multipart && depth < 128)
         {
-            foreach (var part in multipart.Parts)
+            foreach (var part in multipart.PartList)
             {
                 foreach (var leaf in EnumerateLeaves(part, depth + 1))
                 {
@@ -256,25 +256,36 @@ public sealed class MimeMessage
         }
     }
 
-    private MimePart? FindBody(string subtype)
+    private MimePart? FindBody(string subtype) => FindBody(Body, subtype, depth: 0);
+
+    /// <summary>Finds the first text part of a subtype among the leaves that <see cref="EnumerateLeaves"/> returns, without allocating.</summary>
+    private static MimePart? FindBody(MimeEntity entity, string subtype, int depth)
     {
-        foreach (var entity in EnumerateLeaves(Body, depth: 0))
+        if (entity is MimeMultipart multipart && depth < 128)
         {
-            if (entity is MimePart part && part.ContentType.IsMimeType("text", subtype) && !part.IsAttachment)
+            foreach (var part in multipart.PartList)
             {
-                return part;
+                if (FindBody(part, subtype, depth + 1) is { } result)
+                {
+                    return result;
+                }
             }
+
+            return null;
         }
 
-        return null;
+        return entity is MimePart leaf && leaf.SharedContentType.IsMimeType("text", subtype) && !leaf.IsAttachment ? leaf : null;
     }
 
     private List<MailboxAddress> GetAddresses(string name)
     {
         var result = new List<MailboxAddress>();
-        foreach (var header in Headers.FindAll(name))
+        for (var i = 0; i < Headers.Count; i++)
         {
-            result.AddRange(MailboxAddress.ParseList(header.RawValue));
+            if (Headers[i].Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+            {
+                MailboxAddress.ParseTo(Headers[i].RawValue, result);
+            }
         }
 
         return result;

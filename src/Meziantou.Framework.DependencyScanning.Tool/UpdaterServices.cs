@@ -7,6 +7,9 @@ internal sealed class UpdaterServices
 {
     public HttpClient HttpClient { get; init; } = SharedHttpClient.InstanceWithAutoRedirect;
 
+    /// <summary>Gets the function that creates a client that only connects to some addresses.</summary>
+    public Func<AddressKinds, Func<string, CancellationToken, Task<IPAddress[]>>, HttpClient> CreateRestrictedHttpClient { get; init; } = static (allowedAddresses, resolveHost) => RegistryTokenService.CreateHttpClient(allowedAddresses, resolveHost);
+
     /// <summary>Gets the time limit of a request, including the download of its body.</summary>
     public TimeSpan RequestTimeout { get; init; } = TimeSpan.FromSeconds(100);
 

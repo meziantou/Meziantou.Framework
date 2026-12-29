@@ -624,6 +624,49 @@ public class PersistenceProvidersTests
         Assert.True(isPayloadShared);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task InMemoryProvider_LookupDoesNotCopyTheEntriesOfTheKey(bool isBounded)
+    {
+        const string PrimaryKey = "GET http://example.com/a";
+        const int EntryCount = 2000;
+        var store = new InMemoryHttpCacheStore(isBounded ? new HttpCacheStoreLimits { MaximumEntryCount = EntryCount } : null);
+        using var originHandler = new CallbackHandler((_, _) =>
+        {
+            var response = CreateCacheableResponse("content");
+            response.Headers.TryAddWithoutValidation("Vary", "Accept-Language");
+            return response;
+        });
+        using var handler = new HttpCachingDelegateHandler(originHandler, store);
+        using var httpClient = new HttpClient(handler);
+
+        await SendAsync("0");
+        var entry = Assert.Single(await store.GetEntriesAsync(PrimaryKey, CancellationToken.None));
+        for (var i = 1; i < EntryCount; i++)
+        {
+            entry.SecondaryKeyHeaders!["Accept-Language"] = i.ToString(CultureInfo.InvariantCulture);
+            await store.SetEntryAsync(PrimaryKey, entry, CancellationToken.None);
+        }
+
+        await SendAsync("10");
+        var allocatedBytes = GC.GetAllocatedBytesForCurrentThread();
+        var lookup = SendAsync("1000");
+        allocatedBytes = GC.GetAllocatedBytesForCurrentThread() - allocatedBytes;
+
+        // Nothing is asynchronous: the whole lookup runs on this thread. A copy of the entries takes 500 bytes for each of them.
+        Assert.True(lookup.IsCompletedSuccessfully);
+        Assert.Equal(1, originHandler.RequestCount);
+        Assert.True(allocatedBytes < EntryCount * 200, $"Allocated {allocatedBytes} bytes");
+
+        async Task SendAsync(string language)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, "http://example.com/a");
+            request.Headers.TryAddWithoutValidation("Accept-Language", language);
+            using var response = await httpClient.SendAsync(request, CancellationToken.None).ConfigureAwait(false);
+        }
+    }
+
     [Fact]
     public async Task InMemoryProviderPruneRemovesExpiredUnusableEntries()
     {

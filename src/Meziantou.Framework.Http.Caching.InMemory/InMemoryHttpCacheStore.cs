@@ -227,38 +227,35 @@ public sealed class InMemoryHttpCacheStore : IHttpCacheStore
 
         cancellationToken.ThrowIfCancellationRequested();
 
-        ImmutableArray<HttpCachePersistenceEntry> entries;
-        if (_lru is null)
-        {
-            if (!_entries.TryGetValue(primaryKey, out entries))
-                return ValueTask.FromResult<IReadOnlyCollection<HttpCachePersistenceEntry>>(Array.Empty<HttpCachePersistenceEntry>());
-        }
-        else
-        {
-            lock (_lru.SyncRoot)
-            {
-                if (!_entries.TryGetValue(primaryKey, out entries))
-                    return ValueTask.FromResult<IReadOnlyCollection<HttpCachePersistenceEntry>>(Array.Empty<HttpCachePersistenceEntry>());
-
-                foreach (var entry in entries)
-                {
-                    _lru.Touch(entry);
-                }
-            }
-        }
+        var entries = GetEntries(primaryKey);
+        if (entries.IsEmpty)
+            return ValueTask.FromResult<IReadOnlyCollection<HttpCachePersistenceEntry>>([]);
 
         // The entries are handed out as clones: HttpCachePersistenceEntry is public and mutable, so a
         // caller must not be able to reach into what the store holds. The payload is shared instead of copied, as copying
         // it is most of the cost of a lookup. The store copied it when the entry was added, and it is exposed as a
         // ReadOnlyMemory<byte>: only a caller that gets the underlying array (MemoryMarshal) can change it, which the
         // documentation of the method forbids.
-        var clonedEntries = new HttpCachePersistenceEntry[entries.Length];
-        for (var i = 0; i < entries.Length; i++)
-        {
-            clonedEntries[i] = CloneSharingPayload(entries[i]);
-        }
+        return ValueTask.FromResult<IReadOnlyCollection<HttpCachePersistenceEntry>>(new SharedHttpCacheEntries(entries, CloneSharingPayload));
+    }
 
-        return ValueTask.FromResult<IReadOnlyCollection<HttpCachePersistenceEntry>>(clonedEntries);
+    private ImmutableArray<HttpCachePersistenceEntry> GetEntries(string primaryKey)
+    {
+        if (_lru is null)
+            return _entries.TryGetValue(primaryKey, out var unboundedEntries) ? unboundedEntries : [];
+
+        lock (_lru.SyncRoot)
+        {
+            if (!_entries.TryGetValue(primaryKey, out var entries))
+                return [];
+
+            foreach (var entry in entries)
+            {
+                _lru.Touch(entry);
+            }
+
+            return entries;
+        }
     }
 
     /// <summary>Copies an entry as <see cref="HttpCachePersistenceEntry.Clone"/> does, except that the copy shares the payload of the entry.</summary>

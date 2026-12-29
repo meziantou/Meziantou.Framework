@@ -1547,6 +1547,61 @@ public sealed class FunctionalTests
         }
     }
 
+    [Fact]
+    public async Task RegistryTokenService_TheAddressIsCheckedWhenTheConnectionIsMade()
+    {
+        await using var server = await RegistryServer.StartAsync(static context => context.Response.WriteAsync("token"));
+        var tokenUri = new Uri($"http://auth.example.com:{server.Url.Port}/token");
+
+        // The first answer is a public address, and the next ones are the local machine
+        var resolutionCount = 0;
+        Task<IPAddress[]> ResolveHost(string host, CancellationToken cancellationToken)
+        {
+            Assert.Equal("auth.example.com", host);
+            resolutionCount++;
+            return Task.FromResult<IPAddress[]>([resolutionCount is 1 ? IPAddress.Parse("203.0.113.1") : IPAddress.Loopback]);
+        }
+
+        var allowedAddresses = await RegistryTokenService.ValidateAsync(new Uri("http://10.0.0.5/"), tokenUri, ResolveHost, XunitCancellationToken);
+        Assert.Equal(AddressKinds.Public, allowedAddresses);
+
+        using var httpClient = RegistryTokenService.CreateHttpClient(allowedAddresses, ResolveHost);
+        var exception = await Assert.ThrowsAsync<HttpRequestException>(() => httpClient.GetStringAsync(tokenUri, XunitCancellationToken));
+        Assert.Contains("on the local machine or network", exception.ToString());
+        Assert.Empty(server.Requests);
+
+        using var localHttpClient = RegistryTokenService.CreateHttpClient(AddressKinds.Public | AddressKinds.Loopback, ResolveHost);
+        Assert.Equal("token", await localHttpClient.GetStringAsync(tokenUri, XunitCancellationToken));
+        Assert.Equal("token", await localHttpClient.GetStringAsync(server.Url, XunitCancellationToken));
+    }
+
+    [Theory]
+    [InlineData("http", "/token")]
+    [InlineData("https", "")]
+    public async Task RegistryTokenService_LocalProxy(string scheme, string expectedPath)
+    {
+        await using var server = await RegistryServer.StartAsync(static context =>
+        {
+            // The tunnel of an https URL is not supported by this server
+            context.Response.StatusCode = HttpMethods.IsConnect(context.Request.Method) ? 400 : 200;
+            return Task.CompletedTask;
+        });
+
+        using var httpClient = RegistryTokenService.CreateHttpClient(AddressKinds.Public, static (host, _) => ResolveFakeHost(host), new System.Net.WebProxy(server.Url));
+        var request = httpClient.GetAsync($"{scheme}://auth.example.com/token", XunitCancellationToken);
+        if (scheme is "http")
+        {
+            using var response = await request;
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        }
+        else
+        {
+            await Assert.ThrowsAsync<HttpRequestException>(() => request);
+        }
+
+        Assert.Equal(expectedPath, server.Requests.First().Path);
+    }
+
     [Theory]
     [InlineData("Dockerfile", "FROM registry.example.com/app:1.0")]
     [InlineData("package.json", """{ "dependencies": { "a": "1.0.0" } }""")]
@@ -2282,6 +2337,7 @@ public sealed class FunctionalTests
     private static UpdaterServices CreateServices(HttpMessageHandler handler, long? maxResponseLength = null) => new()
     {
         HttpClient = new HttpClient(handler, disposeHandler: false),
+        CreateRestrictedHttpClient = (_, _) => new HttpClient(handler, disposeHandler: false),
         MaxResponseLength = maxResponseLength ?? new UpdaterServices().MaxResponseLength,
         ResolveHost = static (host, _) => ResolveFakeHost(host),
         TimeProvider = new FakeTimeProvider(new DateTimeOffset(2026, 6, 3, 0, 0, 0, TimeSpan.Zero)),

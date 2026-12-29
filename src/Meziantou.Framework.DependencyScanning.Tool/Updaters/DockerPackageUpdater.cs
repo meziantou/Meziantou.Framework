@@ -156,10 +156,10 @@ internal sealed class DockerPackageUpdater(UpdaterContext context) : PackageUpda
         }
 
         var tokenUri = BuildTokenUri(realm, service, scope);
-        await RegistryTokenService.ValidateAsync(registryUri, tokenUri, Context.Services.ResolveHost, cancellationToken).ConfigureAwait(false);
+        var allowedAddresses = await RegistryTokenService.ValidateAsync(registryUri, tokenUri, Context.Services.ResolveHost, cancellationToken).ConfigureAwait(false);
 
         using var request = new HttpRequestMessage(HttpMethod.Get, tokenUri);
-        var tokenResult = await Context.HttpClient.SendAsync(request, static (response, cancellationToken) =>
+        var tokenResult = await Context.GetHttpClient(allowedAddresses).SendAsync(request, static (response, cancellationToken) =>
         {
             response.EnsureSuccessStatusCode();
             return response.Content.ReadFromJsonAsync<DockerRegistryToken>(cancellationToken);

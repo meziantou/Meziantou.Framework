@@ -109,4 +109,65 @@ public static class MsQuicFuzzTargets
     private static byte[] Operation(int kind, int size) => [(byte)kind, (byte)size, (byte)(size >> 8)];
 
     private static IEnumerable<byte> Repeat(byte[] operation, int count) => Enumerable.Repeat(operation, count).SelectMany(bytes => bytes);
+
+    /// <summary>
+    /// The limit of the unread data of a connection, whose streams receive and read in an order that the peer and the
+    /// application choose. The same 3-byte operations as <see cref="ReceiveBufferTarget"/>, on the stream given by bits 2-4
+    /// of the kind. The streams hold at most the limit and one block each, a stream without data always gets a block, and
+    /// nothing stays reserved once everything is read.
+    /// </summary>
+    [FuzzTarget("msquic-receive-budget", MaxLength = 1024)]
+    [FuzzSeedSource(nameof(GetReceiveBudgetSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void ReceiveBudgetTarget(ReadOnlySpan<byte> data)
+    {
+        const int MaxConnectionBytes = 300_000;
+        var budget = new MsQuicReceiveBudget(MaxConnectionBytes);
+        Span<int> streams = stackalloc int[8];
+        while (data.Length >= 3)
+        {
+            var kind = data[0];
+            var size = BinaryPrimitives.ReadUInt16LittleEndian(data[1..]) * ((kind & 0x80) != 0 ? 4 : 1);
+            data = data[3..];
+            ref var streamBytes = ref streams[(kind >> 2) & 0x07];
+            if ((kind & 0x03) % 3 == Receive)
+            {
+                var count = Math.Min(size, MaxBufferedBytes - streamBytes);
+                var free = MaxConnectionBytes - budget.ReservedBytes;
+                var granted = budget.Reserve(count, streamBytes);
+                var expected = Math.Max(Math.Min(count, Math.Max(free, 0)), streamBytes == 0 ? Math.Min(count, MsQuicReceiveBudget.MinStreamBytes) : 0);
+                FuzzAssert.Equal(expected, (long)granted, "The stream did not get the bytes that are free");
+                streamBytes += granted;
+            }
+            else
+            {
+                var count = (kind & 0x03) % 3 == Read ? Math.Min(size, streamBytes) : streamBytes;
+                budget.Release(count);
+                streamBytes -= count;
+            }
+
+            var total = 0L;
+            foreach (var bytes in streams)
+            {
+                total += bytes;
+            }
+
+            FuzzAssert.Equal(total, budget.ReservedBytes, "The reserved bytes differ from the bytes of the streams");
+            FuzzAssert.True(total <= MaxConnectionBytes + (streams.Length * MsQuicReceiveBudget.MinStreamBytes), $"The streams hold {total} bytes");
+        }
+
+        foreach (var bytes in streams)
+        {
+            budget.Release(bytes);
+        }
+
+        FuzzAssert.Equal(0L, budget.ReservedBytes, "Bytes stay reserved once everything is read");
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetReceiveBudgetSeeds()
+    {
+        // The cases of MsQuicConnectionTests: the first streams use the limit, and the last one is read to its end
+        yield return ("one-stream", [.. Operation(Receive, 9000), .. Operation(Read, 4000), .. Operation(Receive, 5000), .. Operation(Clear, 0)]);
+        yield return ("last-stream-is-read", [.. Enumerable.Range(0, 8).SelectMany(stream => Operation(Receive | 0x80 | (stream << 2), 15_000)), .. Repeat([.. Operation(Read | (7 << 2), 4096), .. Operation(Receive | (7 << 2), 4096)], 5), .. Operation(Clear, 0), .. Operation(Receive | 0x80 | (7 << 2), 15_000)]);
+    }
 }

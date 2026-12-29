@@ -24,6 +24,12 @@ internal static class OptionValidation
             throw new ArgumentException($"{nameof(WebTransportListenerOptions.MaxStreamReceiveBufferSize)} must be between 4096 and 1073741824.", paramName);
     }
 
+    public static void ValidateMaxConnectionReceiveBufferSize(int maxConnectionReceiveBufferSize, string paramName)
+    {
+        if (maxConnectionReceiveBufferSize is < 4 * 1024 or > 1024 * 1024 * 1024)
+            throw new ArgumentException($"{nameof(WebTransportListenerOptions.MaxConnectionReceiveBufferSize)} must be between 4096 and 1073741824.", paramName);
+    }
+
     public static void ValidateIdleTimeout(TimeSpan idleTimeout, string paramName)
     {
         if (idleTimeout < TimeSpan.Zero)

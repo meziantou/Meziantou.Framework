@@ -15,11 +15,17 @@ public abstract class MsQuicConnectionOptions
 
     /// <summary>
     /// Gets or sets the number of bytes a stream keeps when the application does not read it, from 4 KiB to 1 GiB. Beyond it,
-    /// the peer waits for flow control credit. The default is 256 KiB. The connection has no limit of its own: a peer that
-    /// opens all the streams it can, while the application reads none of them, makes the connection keep this number of
-    /// bytes for each stream (<see cref="MaxInboundBidirectionalStreams"/> plus <see cref="MaxInboundUnidirectionalStreams"/>).
+    /// the peer waits for flow control credit. The default is 256 KiB. <see cref="MaxConnectionReceiveBufferSize"/> limits all the streams together.
     /// </summary>
     public int MaxStreamReceiveBufferSize { get; set; } = DefaultMaxStreamReceiveBufferSize;
+
+    /// <summary>
+    /// Gets or sets the number of bytes that all the streams of the connection keep when the application does not read them, from 4 KiB to
+    /// 1 GiB. Beyond it, a stream only gets data when the application read all the data it has, by blocks of 4 KiB, so that a stream
+    /// that is read never waits for the other ones. The default is 16 MiB. A value lower than <see cref="MaxStreamReceiveBufferSize"/>
+    /// has the effect of that one.
+    /// </summary>
+    public int MaxConnectionReceiveBufferSize { get; set; } = DefaultMaxConnectionReceiveBufferSize;
 
     /// <summary>Gets or sets the time without activity after which the connection is closed. <see cref="TimeSpan.Zero"/> keeps the default of MsQuic (30 seconds).</summary>
     public TimeSpan IdleTimeout { get; set; }
@@ -67,6 +73,8 @@ public abstract class MsQuicConnectionOptions
 
     internal const int DefaultMaxStreamReceiveBufferSize = 256 * 1024;
 
+    internal const int DefaultMaxConnectionReceiveBufferSize = 16 * 1024 * 1024;
+
     // The default of MsQuic
     internal static TimeSpan DefaultHandshakeTimeout => TimeSpan.FromSeconds(10);
 
@@ -80,6 +88,9 @@ public abstract class MsQuicConnectionOptions
 
         if (options.MaxStreamReceiveBufferSize is < 4 * 1024 or > 1024 * 1024 * 1024)
             throw new ArgumentException($"{nameof(MaxStreamReceiveBufferSize)} must be between 4096 and 1073741824.", nameof(options));
+
+        if (options.MaxConnectionReceiveBufferSize is < 4 * 1024 or > 1024 * 1024 * 1024)
+            throw new ArgumentException($"{nameof(MaxConnectionReceiveBufferSize)} must be between 4096 and 1073741824.", nameof(options));
 
         if (options.ReceivedDatagramQueueCapacity < 1)
             throw new ArgumentException($"{nameof(ReceivedDatagramQueueCapacity)} must be at least 1.", nameof(options));

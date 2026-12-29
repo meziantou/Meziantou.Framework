@@ -252,6 +252,9 @@ public sealed class WebTransportSessionTests
         var bufferSizeException = await Assert.ThrowsAsync<ArgumentException>(async () => await WebTransportListener.ListenAsync(new WebTransportListenerOptions { ServerCertificate = certificate, MaxStreamReceiveBufferSize = 4095 }));
         Assert.Contains(nameof(WebTransportListenerOptions.MaxStreamReceiveBufferSize), bufferSizeException.Message);
 
+        var connectionBufferSizeException = await Assert.ThrowsAsync<ArgumentException>(async () => await WebTransportListener.ListenAsync(new WebTransportListenerOptions { ServerCertificate = certificate, MaxConnectionReceiveBufferSize = 4095 }));
+        Assert.Contains(nameof(WebTransportListenerOptions.MaxConnectionReceiveBufferSize), connectionBufferSizeException.Message);
+
         var idleTimeoutException = await Assert.ThrowsAsync<ArgumentException>(async () => await WebTransportListener.ListenAsync(new WebTransportListenerOptions { ServerCertificate = certificate, IdleTimeout = Timeout.InfiniteTimeSpan }));
         Assert.Contains(nameof(WebTransportListenerOptions.IdleTimeout), idleTimeoutException.Message);
     }
@@ -266,6 +269,7 @@ public sealed class WebTransportSessionTests
             (new() { MaxIncomingStreams = -1 }, nameof(WebTransportClientOptions.MaxIncomingStreams)),
             (new() { MaxIncomingStreams = 65536 }, nameof(WebTransportClientOptions.MaxIncomingStreams)),
             (new() { MaxStreamReceiveBufferSize = 4095 }, nameof(WebTransportClientOptions.MaxStreamReceiveBufferSize)),
+            (new() { MaxConnectionReceiveBufferSize = 4095 }, nameof(WebTransportClientOptions.MaxConnectionReceiveBufferSize)),
             (new() { IdleTimeout = Timeout.InfiniteTimeSpan }, nameof(WebTransportClientOptions.IdleTimeout)),
             (new() { ConnectTimeout = TimeSpan.Zero }, nameof(WebTransportClientOptions.ConnectTimeout)),
             (new() { ConnectTimeout = TimeSpan.FromMilliseconds(uint.MaxValue) }, nameof(WebTransportClientOptions.ConnectTimeout)),
@@ -280,11 +284,14 @@ public sealed class WebTransportSessionTests
     [Fact]
     public void Listener_ConnectionOptions()
     {
-        var options = WebTransportListener.CreateConnectionOptions(new WebTransportListenerOptions { MaxIncomingStreams = 10, MaxStreamReceiveBufferSize = 5000 });
+        var options = WebTransportListener.CreateConnectionOptions(new WebTransportListenerOptions { MaxIncomingStreams = 10, MaxStreamReceiveBufferSize = 5000, MaxConnectionReceiveBufferSize = 9000 });
 
         Assert.Equal(10, options.MaxInboundBidirectionalStreams);
         Assert.Equal(13, options.MaxInboundUnidirectionalStreams); // The control stream and the QPACK streams
         Assert.Equal(5000, options.MaxStreamReceiveBufferSize);
+        Assert.Equal(9000, options.MaxConnectionReceiveBufferSize);
+        Assert.Equal(new WebTransportListenerOptions().MaxConnectionReceiveBufferSize, new MsQuicServerConnectionOptions().MaxConnectionReceiveBufferSize);
+        Assert.Equal(new WebTransportClientOptions().MaxConnectionReceiveBufferSize, new MsQuicClientConnectionOptions().MaxConnectionReceiveBufferSize);
         Assert.Equal(new WebTransportListenerOptions().MaxStreamReceiveBufferSize, new MsQuicServerConnectionOptions().MaxStreamReceiveBufferSize);
         Assert.Equal(new WebTransportClientOptions().MaxStreamReceiveBufferSize, new MsQuicClientConnectionOptions().MaxStreamReceiveBufferSize);
     }

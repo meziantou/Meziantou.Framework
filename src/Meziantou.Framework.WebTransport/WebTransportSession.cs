@@ -118,6 +118,7 @@ public sealed class WebTransportSession : IAsyncDisposable
         OptionValidation.ValidateTimeout(options.ConnectTimeout, nameof(WebTransportClientOptions.ConnectTimeout), nameof(options));
         OptionValidation.ValidateMaxIncomingStreams(options.MaxIncomingStreams, nameof(options));
         OptionValidation.ValidateMaxStreamReceiveBufferSize(options.MaxStreamReceiveBufferSize, nameof(options));
+        OptionValidation.ValidateMaxConnectionReceiveBufferSize(options.MaxConnectionReceiveBufferSize, nameof(options));
         OptionValidation.ValidateIdleTimeout(options.IdleTimeout, nameof(options));
         var protocolsHeader = options.Protocols.Count > 0 ? StructuredFieldStrings.SerializeList(options.Protocols) : null;
         var certificateHashes = options.ServerCertificateHashes.ToArray();
@@ -138,6 +139,7 @@ public sealed class WebTransportSession : IAsyncDisposable
             // The control stream and the QPACK streams of the server
             MaxInboundUnidirectionalStreams = Math.Min(ushort.MaxValue, options.MaxIncomingStreams + 3),
             MaxStreamReceiveBufferSize = options.MaxStreamReceiveBufferSize,
+            MaxConnectionReceiveBufferSize = options.MaxConnectionReceiveBufferSize,
             IdleTimeout = options.IdleTimeout,
             CongestionControlAlgorithm = options.CongestionControlAlgorithm,
             ReceivedDatagramQueueCapacity = Math.Max(options.ReceivedDatagramQueueCapacity, 1),

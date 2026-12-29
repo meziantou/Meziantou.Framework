@@ -30,6 +30,7 @@ public sealed class MsQuicStream : Stream
 
     private readonly Lock _receiveLock = new();
     private readonly MsQuicReceiveBuffer _receiveBuffer = new();
+    private readonly MsQuicReceiveBudget _receiveBudget;
     private bool _receiveNeedsEnable;
     private bool _readFinished;
     private Exception? _readException;
@@ -52,7 +53,7 @@ public sealed class MsQuicStream : Stream
     private int _disposed;
 
     // An outbound stream, started by StartAsync
-    internal MsQuicStream(MsQuicApi api, MsQuicConnection connection, MsQuicSafeHandle connectionHandle, MsQuicStreamType type, long defaultErrorCode, TimeSpan disposeTimeout, int maxBufferedBytes)
+    internal MsQuicStream(MsQuicApi api, MsQuicConnection connection, MsQuicSafeHandle connectionHandle, MsQuicStreamType type, long defaultErrorCode, TimeSpan disposeTimeout, int maxBufferedBytes, MsQuicReceiveBudget receiveBudget)
     {
         _api = api;
         _connection = connection;
@@ -62,6 +63,7 @@ public sealed class MsQuicStream : Stream
         _defaultErrorCode = defaultErrorCode;
         _disposeTimeout = disposeTimeout;
         _maxBufferedBytes = maxBufferedBytes;
+        _receiveBudget = receiveBudget;
         if (!_canRead)
         {
             _readsClosed.TrySetResult();
@@ -94,7 +96,7 @@ public sealed class MsQuicStream : Stream
     }
 
     // An inbound stream, from QUIC_CONNECTION_EVENT_PEER_STREAM_STARTED
-    internal MsQuicStream(MsQuicApi api, MsQuicConnection connection, MsQuicSafeHandle connectionHandle, nint handle, int flags, long defaultErrorCode, TimeSpan disposeTimeout, int maxBufferedBytes)
+    internal MsQuicStream(MsQuicApi api, MsQuicConnection connection, MsQuicSafeHandle connectionHandle, nint handle, int flags, long defaultErrorCode, TimeSpan disposeTimeout, int maxBufferedBytes, MsQuicReceiveBudget receiveBudget)
     {
         _api = api;
         _connection = connection;
@@ -104,6 +106,7 @@ public sealed class MsQuicStream : Stream
         _defaultErrorCode = defaultErrorCode;
         _disposeTimeout = disposeTimeout;
         _maxBufferedBytes = maxBufferedBytes;
+        _receiveBudget = receiveBudget;
         _started = true;
         _startCompletion.TrySetResult();
         if (!_canWrite)
@@ -256,6 +259,7 @@ public sealed class MsQuicStream : Stream
                     if (_receiveBuffer.Count > 0)
                     {
                         read = _receiveBuffer.Read(buffer.Span);
+                        _receiveBudget.Release(read);
                         if (_receiveNeedsEnable)
                         {
                             _receiveNeedsEnable = false;
@@ -484,7 +488,7 @@ public sealed class MsQuicStream : Stream
                 {
                     flags |= QuicFlags.StreamShutdownAbortReceive;
                     _readException ??= exception;
-                    _receiveBuffer.Clear();
+                    ClearReceiveBuffer();
                     waiter = _readWaiter;
                     _readWaiter = null;
                 }
@@ -646,6 +650,13 @@ public sealed class MsQuicStream : Stream
         }
 
         _handle.Dispose();
+        lock (_receiveLock)
+        {
+            // The data that was not read counts in the limit of the connection. An event that is running can still add some.
+            _readException ??= new ObjectDisposedException(GetType().FullName);
+            ClearReceiveBuffer();
+        }
+
         _readsClosed.TrySetException(new ObjectDisposedException(GetType().FullName));
         _writesClosed.TrySetException(new ObjectDisposedException(GetType().FullName));
         _ = _readsClosed.Task.Exception;
@@ -780,7 +791,7 @@ public sealed class MsQuicStream : Stream
                         lock (_receiveLock)
                         {
                             _readException ??= exception;
-                            _receiveBuffer.Clear();
+                            ClearReceiveBuffer();
                             waiter = _readWaiter;
                             _readWaiter = null;
                         }
@@ -866,6 +877,13 @@ public sealed class MsQuicStream : Stream
         }
     }
 
+    // The caller holds the lock
+    private void ClearReceiveBuffer()
+    {
+        _receiveBudget.Release(_receiveBuffer.Count);
+        _receiveBuffer.Clear();
+    }
+
     private int HandleReceive(QuicStreamEvent* streamEvent)
     {
         unsafe
@@ -881,7 +899,7 @@ public sealed class MsQuicStream : Stream
                 }
 
                 var available = (ulong)(_maxBufferedBytes - _receiveBuffer.Count);
-                var toCopy = (int)Math.Min(total, available);
+                var toCopy = _receiveBudget.Reserve((int)Math.Min(total, available), _receiveBuffer.Count);
                 var remaining = toCopy;
                 for (var i = 0; i < streamEvent->ReceiveBufferCount && remaining > 0; i++)
                 {

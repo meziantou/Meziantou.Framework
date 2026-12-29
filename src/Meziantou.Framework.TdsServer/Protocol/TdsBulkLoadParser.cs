@@ -1,4 +1,6 @@
+using System.Buffers;
 using System.Buffers.Binary;
+using System.Collections;
 using Meziantou.Framework.Tds.Handler;
 
 namespace Meziantou.Framework.Tds.Protocol;
@@ -17,13 +19,19 @@ internal static class TdsBulkLoadParser
     // name and a status byte.
     private const int ParameterPrefixLength = 2;
 
+    private const int SmallValueLength = 256;
+
     private static readonly byte[] DefaultCollation = [0x09, 0x04, 0xD0, 0x00, 0x34];
 
     /// <summary>Parses the payload, whose COLMETADATA token has the layout of <paramref name="protocol"/>: the user type of a column has 2 bytes before TDS 7.2.</summary>
-    public static (IReadOnlyList<TdsColumn> Columns, IReadOnlyList<IReadOnlyList<object?>> Rows) Parse(ReadOnlySpan<byte> payload, TdsClientProtocol protocol)
+    /// <remarks>
+    /// The rows are read here, so that data that is not valid is rejected before any row is loaded, but they are not kept: a
+    /// row of a few bytes takes about 100 bytes once decoded. They are decoded again from the payload as they are used.
+    /// </remarks>
+    public static (IReadOnlyList<TdsColumn> Columns, IReadOnlyList<IReadOnlyList<object?>> Rows) Parse(byte[] payload, TdsClientProtocol protocol)
     {
         BulkColumn[]? columns = null;
-        var rows = new List<IReadOnlyList<object?>>();
+        var rowPositions = new List<int>();
         var position = 0;
         while (position < payload.Length)
         {
@@ -36,12 +44,13 @@ internal static class TdsBulkLoadParser
 
                 // A row without columns is a single byte, and holds nothing to load
                 case RowToken when columns is { Length: > 0 }:
-                    rows.Add(ReadRow(payload, ref position, columns));
+                    rowPositions.Add(position);
+                    _ = ReadRow(payload, ref position, columns);
                     break;
 
                 case DoneToken:
                     // The client ends the rows with a DONE token, and nothing follows it
-                    return (columns?.Select(column => column.Column).ToArray() ?? [], rows);
+                    return (columns?.Select(column => column.Column).ToArray() ?? [], new BulkRows(payload, columns ?? [], rowPositions));
 
                 default:
                     throw new InvalidDataException($"Unexpected token 0x{token:X2} in the bulk load data.");
@@ -170,30 +179,44 @@ internal static class TdsBulkLoadParser
     private static object?[] ReadRow(ReadOnlySpan<byte> payload, ref int position, BulkColumn[] columns)
     {
         var row = new object?[columns.Length];
+        Span<byte> smallBuffer = stackalloc byte[SmallValueLength];
         for (var i = 0; i < columns.Length; i++)
         {
             var column = columns[i];
             var start = position;
-            byte[] value;
             if (column.ValueKind == ValueKind.Fixed)
             {
-                // A fixed-length value has no length, which the nullable TYPE_INFO used to decode it expects
-                value = [(byte)column.FixedLength, .. ReadBytes(payload, ref position, column.FixedLength)];
+                _ = ReadBytes(payload, ref position, column.FixedLength);
             }
             else
             {
                 SkipValue(payload, ref position, column.ValueKind);
-                value = payload[start..position].ToArray();
             }
 
-            var buffer = new byte[ParameterPrefixLength + column.TypeInfo.Length + value.Length];
-            column.TypeInfo.CopyTo(buffer, ParameterPrefixLength);
-            value.CopyTo(buffer, ParameterPrefixLength + column.TypeInfo.Length);
+            var value = payload[start..position];
+            var valuePosition = ParameterPrefixLength + column.TypeInfo.Length;
+            var length = valuePosition + 1 + value.Length;
+            byte[]? rentedBuffer = null;
+            var buffer = length <= SmallValueLength ? smallBuffer : (rentedBuffer = ArrayPool<byte>.Shared.Rent(length));
+            buffer[..ParameterPrefixLength].Clear();
+            column.TypeInfo.CopyTo(buffer[ParameterPrefixLength..]);
+            if (column.ValueKind == ValueKind.Fixed)
+            {
+                // A fixed-length value has no length, which the nullable TYPE_INFO used to decode it expects
+                buffer[valuePosition++] = (byte)column.FixedLength;
+            }
+
+            value.CopyTo(buffer[valuePosition..]);
+            buffer = buffer[..(valuePosition + value.Length)];
 
             var parameterPosition = 0;
             var parameter = TdsQueryRequestParser.TryParseParameter(buffer, ref parameterPosition)
                 ?? throw new InvalidDataException($"Cannot decode the value of the column '{column.Column.Name}'.");
             row[i] = parameter.Value is DBNull ? null : parameter.Value;
+            if (rentedBuffer is not null)
+            {
+                ArrayPool<byte>.Shared.Return(rentedBuffer);
+            }
         }
 
         return row;
@@ -270,4 +293,49 @@ internal static class TdsBulkLoadParser
     }
 
     private sealed record BulkColumn(TdsColumn Column, byte[] TypeInfo, ValueKind ValueKind, int FixedLength);
+
+    /// <summary>The rows of a payload that <see cref="Parse"/> read: each one is decoded when it is used.</summary>
+    /// <param name="payload">The payload of the message, which nothing else uses.</param>
+    /// <param name="columns">The columns of the rows.</param>
+    /// <param name="positions">The position of the first value of each row.</param>
+    private sealed class BulkRows(byte[] payload, BulkColumn[] columns, List<int> positions) : IReadOnlyList<IReadOnlyList<object?>>
+    {
+        // A handler can read the values of a row with an access to the list for each one, and from several threads
+        private volatile DecodedRow? _lastRow;
+
+        public int Count => positions.Count;
+
+        public IReadOnlyList<object?> this[int index]
+        {
+            get
+            {
+                var lastRow = _lastRow;
+                if (lastRow is null || lastRow.Index != index)
+                {
+                    lastRow = new DecodedRow(index, Decode(index));
+                    _lastRow = lastRow;
+                }
+
+                return lastRow.Values;
+            }
+        }
+
+        public IEnumerator<IReadOnlyList<object?>> GetEnumerator()
+        {
+            for (var i = 0; i < positions.Count; i++)
+            {
+                yield return Decode(i);
+            }
+        }
+
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+
+        private object?[] Decode(int index)
+        {
+            var position = positions[index];
+            return ReadRow(payload, ref position, columns);
+        }
+
+        private sealed record DecodedRow(int Index, object?[] Values);
+    }
 }

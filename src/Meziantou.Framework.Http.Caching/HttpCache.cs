@@ -36,7 +36,7 @@ internal sealed class HttpCache
         for (var i = 0; i < keys.Length; i++)
         {
             // Otherwise, the second key is only looked up when the first one has no match
-            var persistedEntries = metadata is null ? await _persistenceProvider.GetEntriesAsync(keys[i], cancellationToken).ConfigureAwait(false) : metadata[i];
+            var persistedEntries = metadata is null ? await GetEntriesAsync(keys[i], cancellationToken).ConfigureAwait(false) : metadata[i];
             foreach (var candidate in SelectCandidates(persistedEntries, target.Uri, request, matchQuery: i is 1, cancellationToken))
             {
                 var persistedEntry = metadata is null ? candidate : await _persistenceProvider.GetEntryAsync(keys[i], candidate, cancellationToken).ConfigureAwait(false);
@@ -55,6 +55,13 @@ internal sealed class HttpCache
         }
 
         return null;
+    }
+
+    private async ValueTask<IReadOnlyCollection<HttpCachePersistenceEntry>> GetEntriesAsync(string primaryKey, CancellationToken cancellationToken)
+    {
+        // The cache only reads the entries
+        var entries = await _persistenceProvider.GetEntriesAsync(primaryKey, cancellationToken).ConfigureAwait(false);
+        return entries is SharedHttpCacheEntries shared ? shared.Shared : entries;
     }
 
     /// <summary>Gets the entries that can answer the request, the best one first.</summary>

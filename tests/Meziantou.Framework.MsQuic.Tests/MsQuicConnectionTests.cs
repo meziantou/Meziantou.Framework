@@ -396,6 +396,81 @@ public sealed class MsQuicConnectionTests
     }
 
     [Fact]
+    public async Task Connection_KeepsAtMostTheReceiveBufferSize()
+    {
+        const int StreamCount = 12;
+        const int StreamSize = 40_000;
+        const int ConnectionSize = 100_000;
+        const int DataSize = 60_000;
+        await using var quic = await LoopbackQuic.StartAsync(options =>
+        {
+            options.MaxStreamReceiveBufferSize = StreamSize;
+            options.MaxConnectionReceiveBufferSize = ConnectionSize;
+        });
+        var (client, server) = await quic.ConnectAsync();
+        await using var clientConnection = client;
+        await using var serverConnection = server;
+
+        var data = RandomNumberGenerator.GetBytes(DataSize);
+        var streams = new List<MsQuicStream>();
+        var serverStreams = new List<MsQuicStream>();
+        var writeTasks = new List<Task>();
+        for (var i = 0; i < StreamCount; i++)
+        {
+            var stream = await client.OpenOutboundStreamAsync(MsQuicStreamType.Unidirectional);
+            streams.Add(stream);
+            writeTasks.Add(stream.WriteAsync(data, completeWrites: true).AsTask());
+            serverStreams.Add(await server.AcceptInboundStreamAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10)));
+        }
+
+        // Each stream gets data, and the connection does not keep more than its limit and a block for each stream
+        await WaitUntilAsync(() => server.BufferedBytes >= ConnectionSize && serverStreams.TrueForAll(stream => stream.BufferedBytes > 0));
+        Assert.True(server.BufferedBytes <= ConnectionSize + (StreamCount * MsQuicReceiveBudget.MinStreamBytes), $"The connection keeps {server.BufferedBytes} bytes");
+        Assert.Equal(server.BufferedBytes, serverStreams.Sum(stream => (long)stream.BufferedBytes));
+
+        // The last stream is read to its end while the application does not read the other ones
+        await ReadToEndAsync(serverStreams[^1]);
+
+        // The data of a stream that is disposed or aborted does not count anymore
+        await serverStreams[0].DisposeAsync();
+        serverStreams[1].Abort(MsQuicAbortDirection.Read, 1);
+        foreach (var stream in serverStreams[2..^1])
+        {
+            await ReadToEndAsync(stream);
+        }
+
+        Assert.Equal(0, server.BufferedBytes);
+        await Task.WhenAll(writeTasks[2..]).WaitAsync(TimeSpan.FromSeconds(10));
+        foreach (var stream in serverStreams.Concat(streams))
+        {
+            await stream.DisposeAsync();
+        }
+
+        async Task ReadToEndAsync(MsQuicStream stream)
+        {
+            using var received = new MemoryStream();
+            await stream.CopyToAsync(received).WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.Equal(data, received.ToArray());
+        }
+    }
+
+    [Fact]
+    public void ReceiveBudget_StreamWithoutDataAlwaysGetsABlock()
+    {
+        var budget = new MsQuicReceiveBudget(10_000);
+        Assert.Equal(9000, budget.Reserve(9000, streamBytes: 0));
+        Assert.Equal(1000, budget.Reserve(5000, streamBytes: 9000));
+        Assert.Equal(0, budget.Reserve(5000, streamBytes: 1));
+        Assert.Equal(MsQuicReceiveBudget.MinStreamBytes, budget.Reserve(5000, streamBytes: 0));
+        Assert.Equal(10, budget.Reserve(10, streamBytes: 0));
+        Assert.Equal(10_010 + MsQuicReceiveBudget.MinStreamBytes, budget.ReservedBytes);
+
+        budget.Release(9010 + MsQuicReceiveBudget.MinStreamBytes);
+        Assert.Equal(1000, budget.ReservedBytes);
+        Assert.Equal(9000, budget.Reserve(20_000, streamBytes: 1));
+    }
+
+    [Fact]
     public void ReceiveBuffer_SmallAppendsAreCopiedToTheSameSegment()
     {
         var buffer = new MsQuicReceiveBuffer();
@@ -1168,6 +1243,12 @@ public sealed class MsQuicConnectionTests
         {
             RemoteEndPoint = new IPEndPoint(IPAddress.Loopback, 1),
             MaxStreamReceiveBufferSize = 4095,
+            ClientAuthenticationOptions = new SslClientAuthenticationOptions { ApplicationProtocols = [LoopbackQuic.Protocol] },
+        }));
+        await Assert.ThrowsAsync<ArgumentException>(async () => await MsQuicConnection.ConnectAsync(new MsQuicClientConnectionOptions
+        {
+            RemoteEndPoint = new IPEndPoint(IPAddress.Loopback, 1),
+            MaxConnectionReceiveBufferSize = 4095,
             ClientAuthenticationOptions = new SslClientAuthenticationOptions { ApplicationProtocols = [LoopbackQuic.Protocol] },
         }));
     }

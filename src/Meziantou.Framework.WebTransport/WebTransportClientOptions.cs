@@ -54,8 +54,15 @@ public sealed class WebTransportClientOptions
 
     /// <summary>
     /// Gets or sets the number of bytes a stream keeps when the application does not read it, from 4 KiB to 1 GiB. Beyond it,
-    /// the server waits. The default is 256 KiB. With <see cref="MaxIncomingStreams"/>, it bounds the data a connection keeps
-    /// in streams the application does not read: 50 MiB with the default values, as there are two types of streams.
+    /// the server waits. The default is 256 KiB. <see cref="MaxConnectionReceiveBufferSize"/> limits all the streams together.
     /// </summary>
     public int MaxStreamReceiveBufferSize { get; set; } = 256 * 1024;
+
+    /// <summary>
+    /// Gets or sets the number of bytes that all the streams of the connection keep when the application does not read them, from 4 KiB to
+    /// 1 GiB. Beyond it, a stream only gets data when the application read all the data it has, by blocks of 4 KiB, so that a stream
+    /// that is read never waits for the other ones. The default is 16 MiB. A value lower than <see cref="MaxStreamReceiveBufferSize"/>
+    /// has the effect of that one.
+    /// </summary>
+    public int MaxConnectionReceiveBufferSize { get; set; } = 16 * 1024 * 1024;
 }

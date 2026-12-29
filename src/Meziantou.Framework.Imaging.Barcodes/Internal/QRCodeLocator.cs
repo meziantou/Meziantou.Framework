@@ -45,8 +45,9 @@ internal static class QRCodeLocator
             LocateSingleFinder(image, finders, used, results, unread, maximumResults, rmqr: false, cancellationToken);
         }
 
-        // A finder pattern next to the symbols that were read is the one of another symbol, that another threshold may give
-        var symbols = unread.Exists(point => !IsInResult(results, point)) || (results.Count > 0 && finders.Exists(finder => finder.ModuleSize >= 2 * image.Enlargement && !IsWeak(image, finder) && IsSquare(image, finder) && !IsInResult(results, finder.Point)))
+        // A finder pattern next to the symbols that were read is the one of another symbol, that another threshold may give,
+        // even when the noise leaves a single row that finds it
+        var symbols = unread.Exists(point => !IsInResult(results, point)) || (results.Count > 0 && finders.Exists(finder => !IsGrain(image, finder) && IsSquare(image, finder) && !IsInResult(results, finder.Point)))
             ? UnreadSymbols.WithPatterns
             : UnreadSymbols.None;
         if (finders.Exists(finder => UnreadPattern.IsSmall(finder.ModuleSize) && !IsGrain(image, finder) && IsSquare(image, finder) && !IsInResult(results, finder.Point)))
@@ -62,8 +63,10 @@ internal static class QRCodeLocator
     {
         // The grain of a photograph is a few pixels wide: one or two rows often find a pattern in it, that is rarely a
         // square in all the directions. The rows of an enlarged image are more accurate: two of them, before the enlargement,
-        // are enough.
-        var minimumRows = image.Enlargement is 1 && finder.ModuleSize < 2 && finder.GetSquareness(image) < 1 ? 3 : 2 * image.Enlargement;
+        // are enough, or fewer for a square.
+        var minimumRows = image.Enlargement is 1
+            ? (finder.ModuleSize < 2 && finder.GetSquareness(image) < 1 ? 3 : 2)
+            : (IsSquare(image, finder) ? 0 : 2 * image.Enlargement);
         return finder.Count < Math.Max(minimumRows, finder.ModuleSize * MinimumRowsPerModule);
     }
 

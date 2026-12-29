@@ -3005,6 +3005,74 @@ public sealed class ImageRendererTests
     }
 
     [Theory]
+    [InlineData(1.8, 5, 8)] // a single row of the first binary image finds a pattern of the small symbol
+    [InlineData(3.1, 1, 26)] // the reduced image does not show the small symbol, the enlarged one gives it
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void ReadQRCodes_NoisySmallSymbolNextToALargeOne(double moduleSize, double angle, double noise)
+    {
+        const string LargeText = "https://example.com/1";
+        const string SmallText = "https://example.com/a-longer-address-of-a-page/2";
+        (QRCode QRCode, double X, double Y, double ModuleSize, double Angle)[] symbols =
+        [
+            (QRCode.Create(LargeText, ErrorCorrectionLevel.M), 110, 200, 5, 0),
+            (QRCode.Create(SmallText, ErrorCorrectionLevel.M), 320, 200, moduleSize, angle * Math.PI / 180),
+        ];
+
+        // Whether a symbol is read depends on the noise: most of the images must give both
+        var smallCount = 0;
+        for (var seed = 2; seed < 14; seed++)
+        {
+            var random = new Random(seed);
+            using var image = new Image<Gray8>(440, 400);
+            for (var y = 0; y < image.Height; y++)
+            {
+                for (var x = 0; x < image.Width; x++)
+                {
+                    var darkSamples = 0;
+                    foreach (var (qrCode, centerX, centerY, size, radians) in symbols)
+                    {
+                        for (var sample = 0; sample < 9; sample++)
+                        {
+                            var dx = (x + (((sample % 3) + 0.5) / 3) - centerX) / size;
+                            var dy = (y + (((sample / 3) + 0.5) / 3) - centerY) / size;
+                            var column = (int)Math.Floor((dx * Math.Cos(radians)) + (dy * Math.Sin(radians)) + (qrCode.Width / 2.0));
+                            var row = (int)Math.Floor((dy * Math.Cos(radians)) - (dx * Math.Sin(radians)) + (qrCode.Height / 2.0));
+                            if (column >= 0 && row >= 0 && column < qrCode.Width && row < qrCode.Height && qrCode[row, column])
+                            {
+                                darkSamples++;
+                            }
+                        }
+                    }
+
+                    var level = 170 - (darkSamples * 110 / 9.0) + (noise * Math.Sqrt(-2 * Math.Log(1 - random.NextDouble())) * Math.Cos(2 * Math.PI * random.NextDouble()));
+                    image.Frames[0][x, y] = new Gray8((byte)Math.Clamp(level, 0, 255));
+                }
+            }
+
+            var texts = image.ReadQRCodes(new QRCodeReadingOptions { Types = [QRCodeType.Standard], MaximumResults = int.MaxValue }, TestContext.Current.CancellationToken).Select(result => result.Text).ToArray();
+            Assert.Contains(LargeText, texts);
+            smallCount += texts.Contains(SmallText, StringComparer.Ordinal) ? 1 : 0;
+        }
+
+        Assert.InRange(smallCount, 6, 12);
+    }
+
+    [Fact]
+    public void FindTriples_FewRowsOfAnEnlargedImageFindTheSquares()
+    {
+        // The modules are 9 pixels wide in the enlarged image, and the noise leaves 5 rows that find two of the patterns
+        using var qrImage = QRCode.Create("https://www.meziantou.net/", ErrorCorrectionLevel.M).ToImage(new QRCodeRenderOptions { ModuleSize = 3 });
+        using var luminance = Internal.Luminance.Create(qrImage);
+        using var enlarged = luminance.Enlarge(3, ResamplingFilter.Bicubic, TestContext.Current.CancellationToken);
+        Assert.NotNull(enlarged);
+        using var binary = Internal.BinaryImage.CreateLocalBlocks(enlarged, TestContext.Current.CancellationToken);
+        var corners = Internal.PatternFinder.Find(binary, Internal.PatternFinder.FinderRatios, TestContext.Current.CancellationToken).OrderByDescending(finder => finder.Count).Take(3).ToArray();
+        List<Internal.PatternCenter> finders = [corners[0], .. corners[1..].Select(finder => new Internal.PatternCenter(finder.X, finder.Y, finder.ModuleSize, 5))];
+        Assert.All(finders, finder => Assert.InRange(finder.ModuleSize, 8.5, 9.5));
+        Assert.Single(Internal.QRCodeLocator.FindTriples(binary, finders, TestContext.Current.CancellationToken));
+    }
+
+    [Theory]
     [InlineData(20_000, 1)]
     [InlineData(1, 20_000)]
     [InlineData(3000, 40)]

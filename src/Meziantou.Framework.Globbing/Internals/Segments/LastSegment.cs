@@ -20,11 +20,10 @@ internal sealed class LastSegment : Segment
 
     public override bool IsMatch(ref PathReader pathReader)
     {
-        if (_rejectLeadingDot && pathReader.HasSegmentStartingWithDot())
-            return false;
-
+        // The name rejects most of the paths, and it is shorter to read than the whole path
+        var path = pathReader;
         pathReader.ConsumeToLastSegment();
-        return _innerSegment.IsMatch(ref pathReader);
+        return _innerSegment.IsMatch(ref pathReader) && !(_rejectLeadingDot && path.HasSegmentStartingWithDot());
     }
 
     public override bool IsRecursiveMatchAll => true;

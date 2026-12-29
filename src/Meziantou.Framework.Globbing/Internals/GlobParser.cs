@@ -349,7 +349,7 @@ internal static class GlobParser
                 matchLeadingDot.Add(settings.MatchLeadingDot);
             }
 
-            if (segments.Count(segment => segment is RecursiveMatchAllSegment) > MaxRecursiveWildcardCount)
+            if (segments.Count > MaxRecursiveWildcardCount && segments.Count(segment => segment is RecursiveMatchAllSegment) > MaxRecursiveWildcardCount)
             {
                 errorMessage = $"the pattern holds more than {MaxRecursiveWildcardCount} '**'";
                 return false;

@@ -128,10 +128,10 @@ internal sealed class RaggedSegment : Segment
                     continue;
                 }
 
-                var copy = current;
-                if (patternSegment.IsMatch(ref copy))
+                // The position does not have to be saved: when the subsegment does not match, the matcher stops or
+                // restarts from the last '*'
+                if (patternSegment.IsMatch(ref current))
                 {
-                    current = copy;
                     index++;
                     continue;
                 }
@@ -376,18 +376,7 @@ internal sealed class RaggedSegment : Segment
             EndsWithSegment endsWith => endsWith.Value.Length,
             ContainsSegment contains => contains.Value.Length,
 
-            MatchAnyCharacterSegment => 1,
-            MatchAnyTextCharacterSegment => 1,
-            CharacterSetSegment => 1,
-            CharacterSetInverseSegment => 1,
-            CharacterRangeSegment => 1,
-            CharacterRangeInverseSegment => 1,
-            CharacterRangeIgnoreCaseSegment => 1,
-            CharacterRangeIgnoreCaseInverseSegment => 1,
-            CharacterClassSegment => 1,
-            OrSegment => 1,
-
-            _ => 0,
+            _ => IsSingleCharacter(segment) ? 1 : 0,
         };
 
         static int GetMinimumAlternationLength(Segment[][] alternatives)
@@ -400,6 +389,16 @@ internal sealed class RaggedSegment : Segment
 
             return minLength == int.MaxValue ? 0 : minLength;
         }
+    }
+
+    /// <summary>Whether the segment always matches exactly one character.</summary>
+    internal static bool IsSingleCharacter(Segment segment)
+    {
+        return segment is MatchAnyCharacterSegment or MatchAnyTextCharacterSegment
+            or CharacterSetSegment or CharacterSetInverseSegment
+            or CharacterRangeSegment or CharacterRangeInverseSegment
+            or CharacterRangeIgnoreCaseSegment or CharacterRangeIgnoreCaseInverseSegment
+            or CharacterClassSegment or OrSegment;
     }
 
     /// <summary>

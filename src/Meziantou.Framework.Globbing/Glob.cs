@@ -1,7 +1,9 @@
 using Meziantou.Framework.Globbing.Internals;
 
 using System.Buffers;
+using System.Diagnostics;
 using System.IO.Enumeration;
+using System.Runtime.CompilerServices;
 
 namespace Meziantou.Framework.Globbing;
 
@@ -112,6 +114,8 @@ public sealed partial class Glob : IGlobEvaluatable
     // The paths of a git repository are only separated by a '/', on every OS
     private readonly bool _slashSeparatorOnly;
 
+    private readonly PathPrefilter _prefilter;
+
     // The ordinal of each '**' among the '**' of the pattern, which indexes the memo of the matcher
     private readonly int[] _recursiveMatchAllOrdinals;
     private readonly int _recursiveMatchAllCount;
@@ -163,22 +167,41 @@ public sealed partial class Glob : IGlobEvaluatable
         _slashSeparatorOnly = PathReader.UsesSlashSeparatorOnly(dialect);
         Mode = mode;
 
-        _segmentAnchors = new SegmentAnchor?[segments.Length];
-        for (var i = 1; i < segments.Length; i++)
+        if (pathSeparatorAware)
         {
-            if (segments[i - 1] is RecursiveMatchAllSegment && TryGetSegmentAnchor(segments[i], out var anchor))
+            _prefilter = new PathPrefilter(segments);
+        }
+
+        foreach (var segment in segments)
+        {
+            if (segment is RecursiveMatchAllSegment)
             {
-                _segmentAnchors[i] = anchor;
+                _recursiveMatchAllCount++;
             }
         }
 
+        // Only the '**' reads these arrays
+        if (_recursiveMatchAllCount == 0)
+        {
+            _segmentAnchors = [];
+            _recursiveMatchAllOrdinals = [];
+            return;
+        }
+
+        _segmentAnchors = new SegmentAnchor?[segments.Length];
         _recursiveMatchAllOrdinals = new int[segments.Length];
+        var ordinal = 0;
         for (var i = 0; i < segments.Length; i++)
         {
-            if (segments[i] is RecursiveMatchAllSegment)
+            if (segments[i] is not RecursiveMatchAllSegment)
+                continue;
+
+            _recursiveMatchAllOrdinals[i] = ordinal;
+            ordinal++;
+
+            if (i + 1 < segments.Length && TryGetSegmentAnchor(segments[i + 1], out var anchor))
             {
-                _recursiveMatchAllOrdinals[i] = _recursiveMatchAllCount;
-                _recursiveMatchAllCount++;
+                _segmentAnchors[i + 1] = anchor;
             }
         }
     }
@@ -487,54 +510,69 @@ public sealed partial class Glob : IGlobEvaluatable
     internal bool IsMatchCore(ReadOnlySpan<char> directory, ReadOnlySpan<char> filename, PathItemType? itemType)
     {
         if (_alternatives is not null)
-        {
-            foreach (var alternative in _alternatives)
-            {
-                if (alternative.IsMatchCore(directory, filename, itemType))
-                    return true;
-            }
-
-            return false;
-        }
+            return IsAlternativeMatch(_alternatives, directory, filename, itemType);
 
         if (!_pathSeparatorAware && !filename.IsEmpty)
-        {
-            if (directory.IsEmpty)
-                return IsMatchCore(new PathReader(filename, [], itemType, _pathSeparatorAware));
+            return IsTextMatch(directory, filename, itemType);
 
-            // A pattern that is not path-separator aware matches the whole path as one string, so the directory
-            // and the file name are joined in a buffer.
-            var needsSeparator = !PathReader.IsPathSeparator(directory[^1]);
-            var length = directory.Length + (needsSeparator ? 1 : 0) + filename.Length;
-
-            char[]? rented = null;
-            var buffer = length <= StackPathLength ? stackalloc char[StackPathLength] : (rented = ArrayPool<char>.Shared.Rent(length));
-            try
-            {
-                directory.CopyTo(buffer);
-                var index = directory.Length;
-                if (needsSeparator)
-                {
-                    buffer[index] = '/';
-                    index++;
-                }
-
-                filename.CopyTo(buffer[index..]);
-                return IsMatchCore(new PathReader(buffer[..length], [], itemType, _pathSeparatorAware));
-            }
-            finally
-            {
-                if (rented is not null)
-                {
-                    ArrayPool<char>.Shared.Return(rented);
-                }
-            }
-        }
-
-        return IsMatchCore(new PathReader(directory, filename, itemType, _pathSeparatorAware, _slashSeparatorOnly));
+        var pathReader = new PathReader(directory, filename, itemType, _pathSeparatorAware, _slashSeparatorOnly);
+        return IsMatchCore(ref pathReader);
     }
 
-    private bool IsMatchCore(PathReader pathReader)
+    private static bool IsAlternativeMatch(Glob[] alternatives, ReadOnlySpan<char> directory, ReadOnlySpan<char> filename, PathItemType? itemType)
+    {
+        foreach (var alternative in alternatives)
+        {
+            if (alternative.IsMatchCore(directory, filename, itemType))
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>Matches a pattern that is not path-separator aware against a directory and a file name.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)] // The buffer on the stack has a cost for every call of the method that holds it
+    private bool IsTextMatch(ReadOnlySpan<char> directory, ReadOnlySpan<char> filename, PathItemType? itemType)
+    {
+        Debug.Assert(!_pathSeparatorAware);
+
+        if (directory.IsEmpty)
+        {
+            var filenameReader = new PathReader(filename, [], itemType, _pathSeparatorAware);
+            return IsMatchCore(ref filenameReader);
+        }
+
+        // A pattern that is not path-separator aware matches the whole path as one string, so the directory
+        // and the file name are joined in a buffer.
+        var needsSeparator = !PathReader.IsPathSeparator(directory[^1]);
+        var length = directory.Length + (needsSeparator ? 1 : 0) + filename.Length;
+
+        char[]? rented = null;
+        var buffer = length <= StackPathLength ? stackalloc char[StackPathLength] : (rented = ArrayPool<char>.Shared.Rent(length));
+        try
+        {
+            directory.CopyTo(buffer);
+            var index = directory.Length;
+            if (needsSeparator)
+            {
+                buffer[index] = '/';
+                index++;
+            }
+
+            filename.CopyTo(buffer[index..]);
+            var pathReader = new PathReader(buffer[..length], [], itemType, _pathSeparatorAware);
+            return IsMatchCore(ref pathReader);
+        }
+        finally
+        {
+            if (rented is not null)
+            {
+                ArrayPool<char>.Shared.Return(rented);
+            }
+        }
+    }
+
+    private bool IsMatchCore(scoped ref PathReader pathReader)
     {
         if (_matchType is not GlobMatchType.Any)
         {
@@ -560,12 +598,21 @@ public sealed partial class Glob : IGlobEvaluatable
             return pathReader.IsEndOfPath;
         }
 
+        if (!_prefilter.CanMatch(in pathReader))
+            return false;
+
         // With a single '**', each path segment is tried once as the end of the '**', which is already polynomial.
         // With more, the same remainder of the pattern can be tried at the same position from many combinations of
         // the previous '**', so the pairs are recorded to try each of them once.
         if (_recursiveMatchAllCount < 2)
             return IsMatchCore(pathReader, 0, default(MatchMemo));
 
+        return IsMatchWithMemo(in pathReader);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)] // The buffer on the stack has a cost for every call of the method that holds it
+    private bool IsMatchWithMemo(scoped in PathReader pathReader)
+    {
         using var memo = new MatchMemo(_recursiveMatchAllCount, pathReader.MemoPositionCount, stackalloc ulong[MatchMemo.StackWordCount]);
         return IsMatchCore(pathReader, 0, in memo);
     }

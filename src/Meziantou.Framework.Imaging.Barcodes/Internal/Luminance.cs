@@ -1,3 +1,5 @@
+using System.Runtime.Intrinsics;
+
 namespace Meziantou.Framework.Imaging.Barcodes.Internal;
 
 /// <summary>
@@ -20,6 +22,9 @@ internal sealed class Luminance : IDisposable
     public int Width => Image.Width;
 
     public int Height => Image.Height;
+
+    /// <summary>Gets how many times larger the image is than the one to read.</summary>
+    public int Enlargement { get; private init; } = 1;
 
     public static Luminance Create(Image image)
     {
@@ -68,7 +73,7 @@ internal sealed class Luminance : IDisposable
         try
         {
             enlarged.Resize(new ResizeOptions(Width * factor, Height * factor) { Filter = filter }, cancellationToken);
-            return Create(enlarged);
+            return Create(enlarged, factor);
         }
         catch (ImageResourceLimitException)
         {
@@ -86,16 +91,69 @@ internal sealed class Luminance : IDisposable
     /// <summary>Creates an image whose pixels are the mean of the 3x3 pixels around them: the noise is 3 times lower.</summary>
     public Luminance Smooth(CancellationToken cancellationToken)
     {
-        var smoothed = Image.CloneAs<Gray8>();
-        try
+        // The sums of the 3 pixels of each column, with the ones on the left and on the right of the image
+        var pixels = new byte[Pixels.Length];
+        var sums = new ushort[Width + 2];
+        for (var y = 0; y < Height; y++)
         {
-            smoothed.BoxBlur(radius: 1, cancellationToken: cancellationToken);
-            return Create(smoothed);
+            cancellationToken.ThrowIfCancellationRequested();
+            var above = Pixels.AsSpan(Math.Max(y - 1, 0) * Width, Width);
+            var row = Pixels.AsSpan(y * Width, Width);
+            var below = Pixels.AsSpan(Math.Min(y + 1, Height - 1) * Width, Width);
+            SumColumns(above, row, below, sums.AsSpan(1, Width));
+            sums[0] = sums[1];
+            sums[^1] = sums[^2];
+            AverageColumns(sums, pixels.AsSpan(y * Width, Width));
         }
-        catch
+
+        return new Luminance(Imaging.Image.ImportPixelBytes<Gray8>(pixels, Width, Height, configuration: Image.Configuration), pixels) { Enlargement = Enlargement };
+    }
+
+    private static void SumColumns(ReadOnlySpan<byte> above, ReadOnlySpan<byte> row, ReadOnlySpan<byte> below, Span<ushort> sums)
+    {
+        var x = 0;
+        if (Vector128.IsHardwareAccelerated)
         {
-            smoothed.Dispose();
-            throw;
+            for (; x <= row.Length - Vector128<byte>.Count; x += Vector128<byte>.Count)
+            {
+                var (aboveLower, aboveUpper) = Vector128.Widen(Vector128.Create(above.Slice(x, Vector128<byte>.Count)));
+                var (rowLower, rowUpper) = Vector128.Widen(Vector128.Create(row.Slice(x, Vector128<byte>.Count)));
+                var (belowLower, belowUpper) = Vector128.Widen(Vector128.Create(below.Slice(x, Vector128<byte>.Count)));
+                (aboveLower + rowLower + belowLower).CopyTo(sums.Slice(x));
+                (aboveUpper + rowUpper + belowUpper).CopyTo(sums.Slice(x + Vector128<ushort>.Count));
+            }
+        }
+
+        for (; x < row.Length; x++)
+        {
+            sums[x] = (ushort)(above[x] + row[x] + below[x]);
+        }
+    }
+
+    // The mean of 9 pixels, rounded to the nearest level: the product divides exactly all the sums of 9 levels
+    private static void AverageColumns(ReadOnlySpan<ushort> sums, Span<byte> averages)
+    {
+        const uint Rounding = 4;
+        const uint Reciprocal = (65536 / 9) + 1;
+        var x = 0;
+        if (Vector128.IsHardwareAccelerated)
+        {
+            for (; x <= averages.Length - Vector128<byte>.Count; x += Vector128<byte>.Count)
+            {
+                Vector128.Narrow(Average(sums.Slice(x)), Average(sums.Slice(x + Vector128<ushort>.Count))).CopyTo(averages.Slice(x));
+            }
+        }
+
+        for (; x < averages.Length; x++)
+        {
+            averages[x] = (byte)(((sums[x] + (uint)sums[x + 1] + sums[x + 2] + Rounding) * Reciprocal) >> 16);
+        }
+
+        static Vector128<ushort> Average(ReadOnlySpan<ushort> sums)
+        {
+            var sum = Vector128.Create(sums.Slice(0, Vector128<ushort>.Count)) + Vector128.Create(sums.Slice(1, Vector128<ushort>.Count)) + Vector128.Create(sums.Slice(2, Vector128<ushort>.Count)) + Vector128.Create((ushort)Rounding);
+            var (lower, upper) = Vector128.Widen(sum);
+            return Vector128.Narrow((lower * Reciprocal) >> 16, (upper * Reciprocal) >> 16);
         }
     }
 
@@ -201,11 +259,11 @@ internal sealed class Luminance : IDisposable
         }
     }
 
-    private static Luminance Create(Image<Gray8> luminance)
+    private static Luminance Create(Image<Gray8> luminance, int enlargement = 1)
     {
         var pixels = new byte[luminance.Width * luminance.Height];
         luminance.Frames[0].CopyPixelBytesTo(pixels);
-        return new Luminance(luminance, pixels);
+        return new Luminance(luminance, pixels) { Enlargement = enlargement };
     }
 
     public void Dispose() => Image.Dispose();

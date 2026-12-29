@@ -1,3 +1,6 @@
+using System.Numerics;
+using System.Runtime.Intrinsics;
+
 namespace Meziantou.Framework.Imaging.Barcodes.Internal;
 
 /// <summary>
@@ -18,23 +21,23 @@ internal static class PatternFinder
         var centers = new List<PatternCenter>();
         var grid = new CenterGrid();
         var buffer = new int[image.RunBufferLength];
+        var matches = new int[buffer.Length];
         for (var y = 0; y < image.Height; y++)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            // The last 5 runs of the row, the last one dark
             var runs = image.GetRowRuns(y, buffer);
             var x = 0;
-            for (var i = 0; i < runs.Length; i++)
+            var next = 0;
+            foreach (var last in matches.AsSpan(0, FindRatios(runs, ratios, modules, matches)))
             {
-                x += runs[i];
-                if ((i & 1) is 0 || i < 5)
-                    continue;
+                // The end of the last run of the pattern
+                for (; next <= last; next++)
+                {
+                    x += runs[next];
+                }
 
-                var counts = runs.Slice(i - 4, 5);
-                if (!MatchesRatios(counts, ratios, modules))
-                    continue;
-
+                var counts = runs.Slice(last - 4, 5);
                 var centerX = x - counts[4] - counts[3] - (counts[2] / 2.0);
                 var total = counts[0] + counts[1] + counts[2] + counts[3] + counts[4];
                 if (TryConfirm(image, centerX, y + 0.5, ratios, modules, total) is { } center)
@@ -47,31 +50,102 @@ internal static class PatternFinder
         return centers;
     }
 
+    /// <summary>Finds the groups of 5 runs, of which the first and the last ones are dark, that have the widths of a pattern.</summary>
+    /// <param name="runs">The runs of a row, the first one light.</param>
+    /// <param name="ratios">The widths of the runs of the pattern, in modules.</param>
+    /// <param name="modules">The sum of the widths.</param>
+    /// <param name="matches">Receives the index of the last run of each group.</param>
+    /// <returns>The number of groups.</returns>
+    internal static int FindRatios(ReadOnlySpan<int> runs, int[] ratios, int modules, Span<int> matches)
+    {
+        // The dark runs have an odd index
+        const uint DarkRuns = 0b10101010;
+        var count = 0;
+        var i = 4;
+        if (Vector256.IsHardwareAccelerated)
+        {
+            for (; i <= runs.Length - Vector256<int>.Count; i += Vector256<int>.Count)
+            {
+                var first = Vector256.Create(runs.Slice(i - 4, Vector256<int>.Count));
+                var second = Vector256.Create(runs.Slice(i - 3, Vector256<int>.Count));
+                var center = Vector256.Create(runs.Slice(i - 2, Vector256<int>.Count));
+                var fourth = Vector256.Create(runs.Slice(i - 1, Vector256<int>.Count));
+                var last = Vector256.Create(runs.Slice(i, Vector256<int>.Count));
+                var total = first + second + center + fourth + last;
+                var mismatches = Mismatches256(center, ratios[2], modules, total)
+                    | Mismatches256(first, ratios[0], modules, total)
+                    | Mismatches256(second, ratios[1], modules, total)
+                    | Mismatches256(fourth, ratios[3], modules, total)
+                    | Mismatches256(last, ratios[4], modules, total)
+                    | Vector256.LessThan(total, Vector256.Create(modules));
+                for (var bits = ~mismatches.ExtractMostSignificantBits() & DarkRuns; bits is not 0; bits &= bits - 1)
+                {
+                    matches[count++] = i + BitOperations.TrailingZeroCount(bits);
+                }
+            }
+        }
+        else if (Vector128.IsHardwareAccelerated)
+        {
+            for (; i <= runs.Length - Vector128<int>.Count; i += Vector128<int>.Count)
+            {
+                var first = Vector128.Create(runs.Slice(i - 4, Vector128<int>.Count));
+                var second = Vector128.Create(runs.Slice(i - 3, Vector128<int>.Count));
+                var center = Vector128.Create(runs.Slice(i - 2, Vector128<int>.Count));
+                var fourth = Vector128.Create(runs.Slice(i - 1, Vector128<int>.Count));
+                var last = Vector128.Create(runs.Slice(i, Vector128<int>.Count));
+                var total = first + second + center + fourth + last;
+                var mismatches = Mismatches128(center, ratios[2], modules, total)
+                    | Mismatches128(first, ratios[0], modules, total)
+                    | Mismatches128(second, ratios[1], modules, total)
+                    | Mismatches128(fourth, ratios[3], modules, total)
+                    | Mismatches128(last, ratios[4], modules, total)
+                    | Vector128.LessThan(total, Vector128.Create(modules));
+                if (mismatches == Vector128<int>.AllBitsSet)
+                    continue;
+
+                for (var bits = ~mismatches.ExtractMostSignificantBits() & (DarkRuns & 0b1111); bits is not 0; bits &= bits - 1)
+                {
+                    matches[count++] = i + BitOperations.TrailingZeroCount(bits);
+                }
+            }
+        }
+
+        for (i |= 1; i < runs.Length; i += 2)
+        {
+            if (MatchesRatios(runs.Slice(i - 4, 5), ratios, modules))
+            {
+                matches[count++] = i;
+            }
+        }
+
+        return count;
+
+        static Vector256<int> Mismatches256(Vector256<int> counts, int ratio, int modules, Vector256<int> total)
+            => Vector256.GreaterThan(Vector256.Abs((counts * modules) - (total * ratio)) * ToleranceScale, total * GetTolerance(ratio));
+
+        static Vector128<int> Mismatches128(Vector128<int> counts, int ratio, int modules, Vector128<int> total)
+            => Vector128.GreaterThan(Vector128.Abs((counts * modules) - (total * ratio)) * ToleranceScale, total * GetTolerance(ratio));
+    }
+
+    // Each run is as wide as its number of modules, within 0.6 module, or 1.5 modules for the center of a pattern, 3 modules
+    // wide. The width of a module is a fraction of the total: both sides are multiplied by the number of modules.
+    private const int ToleranceScale = 10;
+
+    private static int GetTolerance(int ratio) => ratio is 1 ? 6 : 15;
+
     private static bool MatchesRatios(ReadOnlySpan<int> counts, int[] ratios, int modules)
     {
-        var total = 0;
-        foreach (var count in counts)
-        {
-            if (count is 0)
-                return false;
-
-            total += count;
-        }
-
-        if (total < modules)
-            return false;
-
         // The center is the widest run of the pattern, and the one that rejects the most runs
-        var moduleSize = total / (double)modules;
-        ReadOnlySpan<int> order = [2, 0, 1, 3, 4];
-        foreach (var k in order)
-        {
-            var expected = ratios[k] * moduleSize;
-            if (Math.Abs(counts[k] - expected) > Math.Max(0.5, ratios[k] is 1 ? moduleSize * 0.6 : moduleSize * 1.5))
-                return false;
-        }
+        var total = counts[0] + counts[1] + counts[2] + counts[3] + counts[4];
+        return total >= modules
+            && Matches(counts[2], ratios[2], modules, total)
+            && Matches(counts[0], ratios[0], modules, total)
+            && Matches(counts[1], ratios[1], modules, total)
+            && Matches(counts[3], ratios[3], modules, total)
+            && Matches(counts[4], ratios[4], modules, total);
 
-        return true;
+        static bool Matches(int count, int ratio, int modules, int total)
+            => Math.Abs((count * modules) - (ratio * total)) * ToleranceScale <= GetTolerance(ratio) * total;
     }
 
     // The column through the center must cross the pattern too, with about the same size; then the row through the center
@@ -94,53 +168,24 @@ internal static class PatternFinder
     {
         var px = (int)Math.Floor(x);
         var py = (int)Math.Floor(y);
-        bool IsDark(int offset) => vertical ? image.IsDark(px, py + offset) : image.IsDark(px + offset, py);
-
-        if (!IsDark(0))
+        if (!image.IsDark(px, py))
             return null;
 
         // From the center: the center run, then two runs on each side
-        Span<int> counts = stackalloc int[5];
+        var pixels = image.Pixels;
+        var center = (py * image.Width) + px;
+        var stride = vertical ? image.Width : 1;
+        var (position, length) = vertical ? (py, image.Height) : (px, image.Width);
         var limit = (int)(expectedTotal * MaximumStretch);
-        var offset = 0;
-        while (IsDark(offset) && offset > -limit)
+        Span<int> counts = stackalloc int[5];
+        if (!TryCountRuns(pixels, center, -stride, Math.Min(position + 1, limit), position + 1, out var centerBefore, out counts[1], out counts[0])
+            || !TryCountRuns(pixels, center, stride, Math.Min(length - position, limit), length - position, out var centerAfter, out counts[3], out counts[4]))
         {
-            counts[2]++;
-            offset--;
-        }
-
-        for (var k = 1; k >= 0; k--)
-        {
-            var color = k is 1 ? false : true;
-            while (offset > -limit && IsDark(offset) == color)
-            {
-                counts[k]++;
-                offset--;
-            }
-        }
-
-        var start = offset + 1;
-        offset = 1;
-        while (IsDark(offset) && offset < limit)
-        {
-            counts[2]++;
-            offset++;
-        }
-
-        for (var k = 3; k <= 4; k++)
-        {
-            var color = k is 3 ? false : true;
-            while (offset < limit && IsDark(offset) == color)
-            {
-                counts[k]++;
-                offset++;
-            }
-        }
-
-        // The pattern is followed by a light module on both sides
-        if (IsDark(start - 1) || IsDark(offset))
             return null;
+        }
 
+        // The pixel of the center is in both halves
+        counts[2] = centerBefore + centerAfter - 1;
         if (!MatchesRatios(counts, ratios, modules))
             return null;
 
@@ -148,8 +193,37 @@ internal static class PatternFinder
         if (total > expectedTotal * MaximumStretch || expectedTotal > total * MaximumStretch)
             return null;
 
-        var centerOffset = start + counts[0] + counts[1] + (counts[2] / 2.0);
-        return ((vertical ? py : px) + centerOffset, total);
+        var centerOffset = 1 - centerBefore + (counts[2] / 2.0);
+        return (position + centerOffset, total);
+    }
+
+    // Counts the pixels of the dark, light and dark runs from a pixel, among a number of pixels. The last run must be followed
+    // by a light pixel, or by the edge of the image.
+    private static bool TryCountRuns(ReadOnlySpan<byte> pixels, int start, int step, int limit, int available, out int center, out int light, out int dark)
+    {
+        light = 0;
+        dark = 0;
+        var offset = 0;
+        var index = start;
+        for (; offset < limit && pixels[index] is not 0; offset++)
+        {
+            index += step;
+        }
+
+        center = offset;
+        for (; offset < limit && pixels[index] is 0; offset++)
+        {
+            index += step;
+        }
+
+        light = offset - center;
+        for (; offset < limit && pixels[index] is not 0; offset++)
+        {
+            index += step;
+        }
+
+        dark = offset - center - light;
+        return light > 0 && dark > 0 && (offset == available || pixels[index] is 0);
     }
 
     // Merges the detections of the same pattern on consecutive rows

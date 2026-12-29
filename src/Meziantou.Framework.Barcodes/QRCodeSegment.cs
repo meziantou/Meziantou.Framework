@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using Meziantou.Framework.Barcodes.Internal;
 
 namespace Meziantou.Framework.Barcodes;
@@ -259,7 +260,13 @@ public sealed class QRCodeSegment
         buffer.Append(UnitCount, QRSymbolFormat.GetCharacterCountBits(type, version, EncodingMode));
         if (EncodingMode is EncodingMode.Byte)
         {
-            foreach (var b in _bytes!)
+            var bytes = _bytes.AsSpan();
+            for (; bytes.Length >= sizeof(int); bytes = bytes[sizeof(int)..])
+            {
+                buffer.Append(BinaryPrimitives.ReadInt32BigEndian(bytes), 32);
+            }
+
+            foreach (var b in bytes)
             {
                 buffer.Append(b, 8);
             }

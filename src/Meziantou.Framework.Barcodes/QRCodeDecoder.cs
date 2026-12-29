@@ -226,11 +226,7 @@ public static class QRCodeDecoder
         if (!FormatInfo.TryDecodeFormatInfo(copy1, copy2, out var ecLevel, out var maskPattern))
             return "The format information of the QR code cannot be read.";
 
-        var builder = new MatrixBuilder(version);
-        builder.PlaceFunctionPatternsAndData(new byte[QRCodeVersion.GetTotalCodewords(version)]);
-        Array.Copy(modules, builder.Modules, modules.Length);
-        builder.ApplyMask(maskPattern);
-        var codewords = builder.ReadDataBits(QRCodeVersion.GetTotalCodewords(version));
+        var codewords = MaskEvaluator.ReadCodewords(modules, version, maskPattern);
 
         var (group1Blocks, group1DataCodewords, group2Blocks, group2DataCodewords) = QRCodeVersion.GetBlockInfo(version, ecLevel);
         var correctedErrorCount = CorrectBlocks(codewords, group1Blocks, group1DataCodewords, group2Blocks, group2DataCodewords, QRCodeVersion.GetECCodewordsPerBlock(version, ecLevel), out var data);
@@ -347,52 +343,42 @@ public static class QRCodeDecoder
     /// </summary>
     private static int CorrectBlocks(byte[] codewords, int group1Blocks, int group1DataCodewords, int group2Blocks, int group2DataCodewords, int ecCodewordsPerBlock, out byte[] data)
     {
+        // The codewords of each block are consecutive: its data, then its error correction
         var blockCount = group1Blocks + group2Blocks;
-        var blocks = new int[blockCount][];
-        for (var block = 0; block < blockCount; block++)
-        {
-            blocks[block] = new int[GetDataLength(block) + ecCodewordsPerBlock];
-        }
-
-        var index = 0;
-        var maxDataCodewords = Math.Max(group1DataCodewords, group2DataCodewords);
-        for (var column = 0; column < maxDataCodewords; column++)
-        {
-            for (var block = 0; block < blockCount; block++)
-            {
-                if (column < GetDataLength(block))
-                {
-                    blocks[block][column] = codewords[index++];
-                }
-            }
-        }
-
-        for (var column = 0; column < ecCodewordsPerBlock; column++)
-        {
-            for (var block = 0; block < blockCount; block++)
-            {
-                blocks[block][GetDataLength(block) + column] = codewords[index++];
-            }
-        }
-
-        var correctedErrorCount = 0;
+        Span<byte> buffer = stackalloc byte[ReedSolomonDecoder.MaximumQRCodeBlockLength];
         data = new byte[(group1Blocks * group1DataCodewords) + (group2Blocks * group2DataCodewords)];
+        var correctedErrorCount = 0;
         var dataIndex = 0;
+        var firstErrorCorrection = data.Length;
         for (var block = 0; block < blockCount; block++)
         {
-            var corrected = ReedSolomonDecoder.Correct(BinaryGaloisField.QRCode256, blocks[block], ecCodewordsPerBlock, firstRoot: 0);
+            var dataLength = block < group1Blocks ? group1DataCodewords : group2DataCodewords;
+            var blockCodewords = buffer[..(dataLength + ecCodewordsPerBlock)];
+            for (int column = 0, index = block; column < group1DataCodewords; column++, index += blockCount)
+            {
+                blockCodewords[column] = codewords[index];
+            }
+
+            // The blocks of the second group are longer
+            for (var column = group1DataCodewords; column < dataLength; column++)
+            {
+                blockCodewords[column] = codewords[(group1DataCodewords * blockCount) + ((column - group1DataCodewords) * group2Blocks) + block - group1Blocks];
+            }
+
+            for (int column = dataLength, index = firstErrorCorrection + block; column < blockCodewords.Length; column++, index += blockCount)
+            {
+                blockCodewords[column] = codewords[index];
+            }
+
+            var corrected = ReedSolomonDecoder.CorrectQRCode(blockCodewords, ecCodewordsPerBlock);
             if (corrected < 0)
                 return -1;
 
             correctedErrorCount += corrected;
-            for (var i = 0; i < GetDataLength(block); i++)
-            {
-                data[dataIndex++] = (byte)blocks[block][i];
-            }
+            blockCodewords[..dataLength].CopyTo(data.AsSpan(dataIndex));
+            dataIndex += dataLength;
         }
 
         return correctedErrorCount;
-
-        int GetDataLength(int block) => block < group1Blocks ? group1DataCodewords : group2DataCodewords;
     }
 }

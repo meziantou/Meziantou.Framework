@@ -194,6 +194,16 @@ public static class BarcodesFuzzTargets
         var penalty = MaskEvaluator.EvaluatePenalty(modules, size);
         FuzzAssert.Equal(GetReferenceMaskPenalty(modules, size), penalty, "The penalty of the matrix");
         FuzzAssert.Equal(penalty, MaskEvaluator.EvaluatePenalty(transposed, size), "The penalty of the transposed matrix");
+
+        // The symbols that are evaluated at the same time do not depend on each other
+        bool[][,] symbols = [modules, new bool[size, size], transposed, mirrored, modules, mirrored, new bool[size, size], transposed];
+        var penalties = MaskEvaluator.EvaluatePenalties(symbols, size, maximumLanes: 1);
+        FuzzAssert.Equal(penalty, penalties[0], "The penalty of the first symbol");
+        foreach (var maximumLanes in (ReadOnlySpan<int>)[2, 4])
+        {
+            FuzzAssert.True(penalties.AsSpan().SequenceEqual(MaskEvaluator.EvaluatePenalties(symbols, size, maximumLanes)), $"The penalties of {maximumLanes} symbols at a time");
+        }
+
         FuzzAssert.Equal(penalty, MaskEvaluator.EvaluatePenalty(mirrored, size), "The penalty of the mirrored matrix");
     }
 

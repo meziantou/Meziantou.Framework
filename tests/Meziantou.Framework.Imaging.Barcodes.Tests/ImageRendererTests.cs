@@ -2868,7 +2868,7 @@ public sealed class ImageRendererTests
     public void BinaryImage_RowRuns_MatchThePixelsOfEachRow()
     {
         var random = new Random(42);
-        foreach (var (width, height) in new[] { (1, 1), (1, 3), (7, 1), (16, 5), (17, 9), (23, 17), (200, 12) })
+        foreach (var (width, height) in new[] { (1, 1), (1, 3), (7, 1), (16, 5), (17, 9), (23, 17), (33, 8), (48, 9), (64, 9), (65, 13), (200, 12) })
         {
             // Rows of each kind: light, dark, random, and runs of a few pixels to more than a vector of pixels
             using var binary = CreateBinaryImage(width, height, (x, y) => (y % 4) switch
@@ -2884,6 +2884,192 @@ public sealed class ImageRendererTests
                 Assert.Equal(GetRuns(width, x => binary.IsDark(x, y)), binary.GetRowRuns(y, buffer).ToArray());
             }
         }
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void PatternFinder_FindsTheGroupsOfRunsOfAPattern()
+    {
+        // Runs close to the widths of a pattern, of modules of all sizes, among others
+        var random = new Random(42);
+        var ratios = Internal.PatternFinder.FinderRatios;
+        var total = 0;
+        for (var iteration = 0; iteration < 20_000; iteration++)
+        {
+            var moduleSize = iteration % 100 is 0 ? random.Next(1, 4000) : random.Next(1, 12);
+            var runs = new int[random.Next(0, 60)];
+            for (var i = 0; i < runs.Length; i++)
+            {
+                runs[i] = Math.Max(i is 0 ? 0 : 1, (int)Math.Round((i % 6 is 3 ? 3 : 1) * moduleSize * (0.3 + (1.4 * random.NextDouble())), MidpointRounding.ToEven));
+            }
+
+            var matches = new int[runs.Length + 1];
+            var count = Internal.PatternFinder.FindRatios(runs, ratios, modules: 7, matches);
+            var expected = Enumerable.Range(0, runs.Length).Where(last => last >= 5 && last % 2 is 1 && IsPattern(runs.AsSpan(last - 4, 5))).ToArray();
+            Assert.Equal(expected, matches[..count]);
+            total += count;
+        }
+
+        Assert.InRange(total, 1000, 1_000_000);
+
+        // The width of each run differs from the one of its modules by 0.6 module at most, or 1.5 modules for the center
+        bool IsPattern(ReadOnlySpan<int> counts)
+        {
+            var width = counts[0] + counts[1] + counts[2] + counts[3] + counts[4];
+            for (var i = 0; i < counts.Length; i++)
+            {
+                if (Math.Abs(counts[i] - (ratios[i] * width / 7m)) > (i is 2 ? 1.5m : 0.6m) * width / 7m)
+                    return false;
+            }
+
+            return width >= 7;
+        }
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void Luminance_Smooth_IsTheMeanOfThePixelsAround()
+    {
+        var random = new Random(42);
+        foreach (var (width, height) in new[] { (1, 1), (1, 9), (9, 1), (2, 2), (15, 4), (16, 5), (17, 6), (50, 40), (301, 200) })
+        {
+            using var image = new Image<Gray8>(width, height);
+            for (var y = 0; y < height; y++)
+            {
+                for (var x = 0; x < width; x++)
+                {
+                    image.Frames[0][x, y] = new Gray8((byte)(y % 3 is 0 ? random.Next(250, 256) : random.Next(256)));
+                }
+            }
+
+            using var luminance = Internal.Luminance.Create(image);
+            using var smoothed = luminance.Smooth(TestContext.Current.CancellationToken);
+            image.BoxBlur(radius: 1);
+            var expected = new byte[width * height];
+            image.Frames[0].CopyPixelBytesTo(expected);
+            Assert.Equal(expected, smoothed.Pixels);
+
+            var actual = new byte[width * height];
+            smoothed.Image.Frames[0].CopyPixelBytesTo(actual);
+            Assert.Equal(expected, actual);
+        }
+    }
+
+    [Theory]
+    [InlineData(2, 0)]
+    [InlineData(3, 30)]
+    [InlineData(5, 45)]
+    [InlineData(8, 17)]
+    public void PatternCorners_Squareness_TellsThePatternsFromTheNoise(double moduleSize, double angle)
+    {
+        var (sin, cos) = Math.SinCos(angle * Math.PI / 180);
+        var center = new PointD(50.3, 49.8);
+        using var pattern = CreateBinaryImage(100, 100, (x, y) => GetRing(x, y) is < 1.5 or (>= 2.5 and < 3.5));
+        Assert.InRange(Internal.PatternCorners.GetSquareness(pattern, center, moduleSize), 0.9, 1);
+
+        // The same runs in the row and in the column of the center only
+        using var cross = CreateBinaryImage(100, 100, (x, y) => (Math.Abs(x + 0.5 - center.X) < 1 || Math.Abs(y + 0.5 - center.Y) < 1) && GetRing(x, y) is < 1.5 or (>= 2.5 and < 3.5) && (x + y) % 3 is 0);
+        Assert.InRange(Internal.PatternCorners.GetSquareness(cross, center, moduleSize), 0, 0.5);
+
+        double GetRing(int x, int y)
+        {
+            var (dx, dy) = (x + 0.5 - center.X, y + 0.5 - center.Y);
+            return Math.Max(Math.Abs((dx * cos) + (dy * sin)), Math.Abs((dy * cos) - (dx * sin))) / moduleSize;
+        }
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void ReadQRCodes_TheGrainOfAPhotographIsNotAFinderPattern()
+    {
+        // The local threshold turns the noise of the even areas around the symbol into hundreds of patterns of 7 pixels
+        using var symbol = QRCode.Create("https://www.meziantou.net/", ErrorCorrectionLevel.M).ToImage(new QRCodeRenderOptions { ModuleSize = 5 });
+        using var image = new Image<Gray8>(800, 600);
+        var random = new Random(42);
+        for (var y = 0; y < image.Height; y++)
+        {
+            for (var x = 0; x < image.Width; x++)
+            {
+                var (column, row) = (x - 300, y - 200);
+                var isDark = column >= 0 && row >= 0 && column < symbol.Width && row < symbol.Height && symbol.Frames[0][column, row].R < 128;
+                image.Frames[0][x, y] = new Gray8((byte)((isDark ? 60 : 190) + random.Next(-22, 23)));
+            }
+        }
+
+        using var luminance = Internal.Luminance.Create(image);
+        using var binary = Internal.BinaryImage.CreateLocalBlocks(luminance, TestContext.Current.CancellationToken);
+        var finders = Internal.PatternFinder.Find(binary, Internal.PatternFinder.FinderRatios, TestContext.Current.CancellationToken);
+        Assert.InRange(finders.Count, 100, 10_000);
+        Assert.InRange(Internal.QRCodeLocator.FindTriples(binary, finders, TestContext.Current.CancellationToken).Count, 1, 1000);
+        Assert.Equal("https://www.meziantou.net/", Assert.Single(image.ReadQRCodes(cancellationToken: TestContext.Current.CancellationToken)).Text);
+    }
+
+    [Theory]
+    [InlineData(1.8, 5, 8)] // a single row of the first binary image finds a pattern of the small symbol
+    [InlineData(3.1, 1, 26)] // the reduced image does not show the small symbol, the enlarged one gives it
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void ReadQRCodes_NoisySmallSymbolNextToALargeOne(double moduleSize, double angle, double noise)
+    {
+        const string LargeText = "https://example.com/1";
+        const string SmallText = "https://example.com/a-longer-address-of-a-page/2";
+        (QRCode QRCode, double X, double Y, double ModuleSize, double Angle)[] symbols =
+        [
+            (QRCode.Create(LargeText, ErrorCorrectionLevel.M), 110, 200, 5, 0),
+            (QRCode.Create(SmallText, ErrorCorrectionLevel.M), 320, 200, moduleSize, angle * Math.PI / 180),
+        ];
+
+        // Whether a symbol is read depends on the noise: most of the images must give both
+        var smallCount = 0;
+        for (var seed = 2; seed < 14; seed++)
+        {
+            var random = new Random(seed);
+            using var image = new Image<Gray8>(440, 400);
+            for (var y = 0; y < image.Height; y++)
+            {
+                for (var x = 0; x < image.Width; x++)
+                {
+                    var darkSamples = 0;
+                    foreach (var (qrCode, centerX, centerY, size, radians) in symbols)
+                    {
+                        for (var sample = 0; sample < 9; sample++)
+                        {
+                            var dx = (x + (((sample % 3) + 0.5) / 3) - centerX) / size;
+                            var dy = (y + (((sample / 3) + 0.5) / 3) - centerY) / size;
+                            var column = (int)Math.Floor((dx * Math.Cos(radians)) + (dy * Math.Sin(radians)) + (qrCode.Width / 2.0));
+                            var row = (int)Math.Floor((dy * Math.Cos(radians)) - (dx * Math.Sin(radians)) + (qrCode.Height / 2.0));
+                            if (column >= 0 && row >= 0 && column < qrCode.Width && row < qrCode.Height && qrCode[row, column])
+                            {
+                                darkSamples++;
+                            }
+                        }
+                    }
+
+                    var level = 170 - (darkSamples * 110 / 9.0) + (noise * Math.Sqrt(-2 * Math.Log(1 - random.NextDouble())) * Math.Cos(2 * Math.PI * random.NextDouble()));
+                    image.Frames[0][x, y] = new Gray8((byte)Math.Clamp(level, 0, 255));
+                }
+            }
+
+            var texts = image.ReadQRCodes(new QRCodeReadingOptions { Types = [QRCodeType.Standard], MaximumResults = int.MaxValue }, TestContext.Current.CancellationToken).Select(result => result.Text).ToArray();
+            Assert.Contains(LargeText, texts);
+            smallCount += texts.Contains(SmallText, StringComparer.Ordinal) ? 1 : 0;
+        }
+
+        Assert.InRange(smallCount, 6, 12);
+    }
+
+    [Fact]
+    public void FindTriples_FewRowsOfAnEnlargedImageFindTheSquares()
+    {
+        // The modules are 9 pixels wide in the enlarged image, and the noise leaves 5 rows that find two of the patterns
+        using var qrImage = QRCode.Create("https://www.meziantou.net/", ErrorCorrectionLevel.M).ToImage(new QRCodeRenderOptions { ModuleSize = 3 });
+        using var luminance = Internal.Luminance.Create(qrImage);
+        using var enlarged = luminance.Enlarge(3, ResamplingFilter.Bicubic, TestContext.Current.CancellationToken);
+        Assert.NotNull(enlarged);
+        using var binary = Internal.BinaryImage.CreateLocalBlocks(enlarged, TestContext.Current.CancellationToken);
+        var corners = Internal.PatternFinder.Find(binary, Internal.PatternFinder.FinderRatios, TestContext.Current.CancellationToken).OrderByDescending(finder => finder.Count).Take(3).ToArray();
+        List<Internal.PatternCenter> finders = [corners[0], .. corners[1..].Select(finder => new Internal.PatternCenter(finder.X, finder.Y, finder.ModuleSize, 5))];
+        Assert.All(finders, finder => Assert.InRange(finder.ModuleSize, 8.5, 9.5));
+        Assert.Single(Internal.QRCodeLocator.FindTriples(binary, finders, TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -2965,7 +3151,7 @@ public sealed class ImageRendererTests
         Assert.HasCount(900, finders);
 
         var allocated = GC.GetAllocatedBytesForCurrentThread();
-        var triples = Internal.QRCodeLocator.FindTriples(finders, TestContext.Current.CancellationToken);
+        var triples = Internal.QRCodeLocator.FindTriples(binary, finders, TestContext.Current.CancellationToken);
         Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocated, 0, 64 * 1024 * 1024);
         Assert.InRange(triples.Count, 10_000, 131_072);
 

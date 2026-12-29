@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
 
@@ -36,6 +37,9 @@ internal sealed class BinaryImage : IDisposable
     public int Width { get; }
 
     public int Height { get; }
+
+    /// <summary>Gets how many times larger the image is than the one to read: its grain is as many times larger.</summary>
+    public int Enlargement { get; init; } = 1;
 
     /// <summary>Gets the pixels, row by row: 0 for a light one.</summary>
     public ReadOnlySpan<byte> Pixels => _dark.AsSpan(0, Width * Height);
@@ -76,7 +80,7 @@ internal sealed class BinaryImage : IDisposable
             dark[i] = (byte)(_dark[i] ^ 1);
         }
 
-        return new BinaryImage(Width, Height, dark);
+        return new BinaryImage(Width, Height, dark) { Enlargement = Enlargement };
     }
 
     /// <summary>
@@ -105,7 +109,7 @@ internal sealed class BinaryImage : IDisposable
             dark[i] = pixels[i] <= level ? (byte)1 : (byte)0;
         }
 
-        return new BinaryImage(luminance.Width, luminance.Height, dark);
+        return new BinaryImage(luminance.Width, luminance.Height, dark) { Enlargement = luminance.Enlargement };
     }
 
     /// <summary>Classifies the pixels with a threshold method of the imaging library.</summary>
@@ -133,7 +137,7 @@ internal sealed class BinaryImage : IDisposable
             dark[i] = dark[i] < 128 ? (byte)1 : (byte)0;
         }
 
-        return new BinaryImage(luminance.Width, luminance.Height, dark);
+        return new BinaryImage(luminance.Width, luminance.Height, dark) { Enlargement = luminance.Enlargement };
     }
 
     /// <summary>
@@ -236,7 +240,7 @@ internal sealed class BinaryImage : IDisposable
             }
         }
 
-        return new BinaryImage(width, height, dark);
+        return new BinaryImage(width, height, dark) { Enlargement = luminance.Enlargement };
     }
 
     private const int BlockSize = 8;
@@ -334,42 +338,47 @@ internal sealed class BinaryImage : IDisposable
             return buffer[..1];
         }
 
-        // The columns where the color changes, as for the columns: the runs of a photograph are a few pixels wide. A vector
-        // of pixels equal to the pixels before them has no change, the long runs of a printed symbol are skipped.
+        // The columns where the color changes: a vector of pixels is compared with the pixels before them, so the long runs
+        // of a printed symbol are skipped, and the short ones of a photograph take no branch per pixel
         var row = _dark.AsSpan(y * Width, Width);
-        var changes = 0;
-        var previous = 0;
-        var i = 0;
-        while (i < row.Length)
+        buffer[0] = 0;
+        var changes = row.Length > 0 && row[0] is not 0 ? 1 : 0;
+        var i = 1;
+        if (Vector256.IsHardwareAccelerated)
         {
-            var end = row.Length;
-            if (i > 0 && i + Vector128<byte>.Count <= row.Length)
+            for (; i <= row.Length - Vector256<byte>.Count; i += Vector256<byte>.Count)
             {
-                if (Vector128.Create(row.Slice(i, Vector128<byte>.Count)) == Vector128.Create(row.Slice(i - 1, Vector128<byte>.Count)))
+                var equal = Vector256.Equals(Vector256.Create(row.Slice(i, Vector256<byte>.Count)), Vector256.Create(row.Slice(i - 1, Vector256<byte>.Count)));
+                for (var bits = ~equal.ExtractMostSignificantBits(); bits is not 0; bits &= bits - 1)
                 {
-                    i += Vector128<byte>.Count;
-                    continue;
+                    buffer[changes++] = i + BitOperations.TrailingZeroCount(bits);
                 }
+            }
+        }
 
-                end = i + Vector128<byte>.Count;
-            }
-            else if (i is 0)
+        if (Vector128.IsHardwareAccelerated)
+        {
+            for (; i <= row.Length - Vector128<byte>.Count; i += Vector128<byte>.Count)
             {
-                end = 1;
-            }
+                var different = ~Vector128.Equals(Vector128.Create(row.Slice(i, Vector128<byte>.Count)), Vector128.Create(row.Slice(i - 1, Vector128<byte>.Count)));
+                if (different == Vector128<byte>.Zero)
+                    continue;
 
-            for (; i < end; i++)
-            {
-                var value = row[i] is not 0 ? 1 : 0;
-                buffer[changes] = i;
-                changes += value ^ previous;
-                previous = value;
+                for (var bits = different.ExtractMostSignificantBits(); bits is not 0; bits &= bits - 1)
+                {
+                    buffer[changes++] = i + BitOperations.TrailingZeroCount(bits);
+                }
             }
+        }
+
+        for (; i < row.Length; i++)
+        {
+            buffer[changes] = i;
+            changes += row[i] != row[i - 1] ? 1 : 0;
         }
 
         return RunBuilder.FromChanges(buffer, changes, Width);
     }
-
 
     /// <summary>Gets the runs of a column, from the top, in <paramref name="buffer"/> (see <see cref="GetRowRuns"/>).</summary>
     public ReadOnlySpan<int> GetColumnRuns(int x, Span<int> buffer)

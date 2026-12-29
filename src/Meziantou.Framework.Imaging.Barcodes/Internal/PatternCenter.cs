@@ -5,6 +5,7 @@ internal sealed class PatternCenter(double x, double y, double moduleSize, int c
 {
     private PointD[]? _outerCorners;
     private bool _hasOuterCorners;
+    private double? _squareness;
 
     public double X { get; } = x;
 
@@ -28,4 +29,10 @@ internal sealed class PatternCenter(double x, double y, double moduleSize, int c
 
         return _outerCorners;
     }
+
+    /// <summary>
+    /// Gets how much the pattern looks like the concentric squares of a finder pattern in the image where it was found, from 0
+    /// to 1. It is measured once.
+    /// </summary>
+    public double GetSquareness(BinaryImage image) => _squareness ??= PatternCorners.GetSquareness(image, Point, ModuleSize);
 }

@@ -92,11 +92,18 @@ internal static class GaloisField
     public static byte[] ComputeRemainder(ReadOnlySpan<byte> data, int degree)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(degree);
-        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(degree, GeneratorProducts.Length);
-
         var result = new byte[degree];
+        ComputeRemainder(data, result);
+        return result;
+    }
+
+    /// <summary>Computes the error correction codewords of the data, as many as <paramref name="result"/> holds.</summary>
+    public static void ComputeRemainder(ReadOnlySpan<byte> data, Span<byte> result)
+    {
+        var degree = result.Length;
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(degree, GeneratorProducts.Length, nameof(result));
         if (degree is 0)
-            return result;
+            return;
 
         var products = GetGeneratorProducts(degree);
         switch (GetStride(degree))
@@ -113,8 +120,6 @@ internal static class GaloisField
                 ComputeRemainderInWindow(data, products, result);
                 break;
         }
-
-        return result;
     }
 
     // The remainder of up to 16 bytes (every Micro QR code, and the blocks of most QR codes) stays in a vector: each step

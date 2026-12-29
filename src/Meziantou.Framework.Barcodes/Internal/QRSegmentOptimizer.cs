@@ -139,6 +139,12 @@ internal static class QRSegmentOptimizer
             return singleBitCount is -2 ? null : single;
         }
 
+        if (singleBitCount >= 0 && IsSingleModeOptimal(data, singleMode, type, version, allowKanji))
+        {
+            bitCount = singleBitCount;
+            return single;
+        }
+
         var optimized = ComputeSegments(data, type, version, allowKanji);
         if (optimized is null)
         {
@@ -156,6 +162,58 @@ internal static class QRSegmentOptimizer
 
         bitCount = optimizedBitCount;
         return optimized;
+    }
+
+    /// <summary>
+    /// Gets whether no segmentation of the text takes fewer bits than the mode of the whole text, without looking for the best
+    /// one: <see langword="false"/> means that there can be one.
+    /// </summary>
+    /// <remarks>
+    /// Let H be the size of the smallest indicators. A run of characters that another mode encodes in fewer bits saves at most
+    /// S bits, and a segment of such a mode is in a single run. A segmentation with k of these segments and at least another
+    /// one takes at least (k + 1) * H - k * S bits more than the data in the mode of the whole text, which is at least the
+    /// indicators of that mode when S is at most 2 * H minus these indicators.
+    /// </remarks>
+    private static bool IsSingleModeOptimal(string data, EncodingMode singleMode, QRCodeType type, int version, bool allowKanji)
+    {
+        var minimumHeaderBits = int.MaxValue;
+        foreach (var mode in Modes)
+        {
+            var countBits = QRSymbolFormat.GetCharacterCountBits(type, version, mode);
+            if (countBits >= 0 && (mode is not EncodingMode.Kanji || allowKanji))
+            {
+                minimumHeaderBits = Math.Min(minimumHeaderBits, countBits);
+            }
+        }
+
+        // In sixths of a bit, as in ComputeSegments
+        var modeIndicatorBits = QRSymbolFormat.GetModeIndicatorBits(type, version);
+        var maximumSaving = 6 * ((2 * (modeIndicatorBits + minimumHeaderBits)) - modeIndicatorBits - QRSymbolFormat.GetCharacterCountBits(type, version, singleMode));
+        if (maximumSaving < 0)
+            return false;
+
+        // No mode encodes a digit, or a Kanji character, in fewer bits
+        if (singleMode is EncodingMode.Numeric or EncodingMode.Kanji)
+            return true;
+
+        var saving = 0;
+        foreach (var c in data)
+        {
+            var characterSaving = singleMode is EncodingMode.Alphanumeric
+                ? (char.IsAsciiDigit(c) ? 33 - 20 : 0)
+                : c switch
+                {
+                    _ when char.IsAsciiDigit(c) => 48 - 20,
+                    _ when char.IsAscii(c) => DataAnalyzer.IsAlphanumeric(c) ? 48 - 33 : 0,
+                    _ => allowKanji && DataAnalyzer.IsKanji(c) ? (GetUtf8ByteCount(c, length: 1) * 48) - 78 : 0,
+                };
+
+            saving = characterSaving is 0 ? 0 : saving + characterSaving;
+            if (saving > maximumSaving)
+                return false;
+        }
+
+        return true;
     }
 
     /// <summary>

@@ -45,8 +45,12 @@ internal static class QRCodeLocator
             LocateSingleFinder(image, finders, used, results, unread, maximumResults, rmqr: false, cancellationToken);
         }
 
-        var symbols = unread.Exists(point => !IsInResult(results, point)) ? UnreadSymbols.WithPatterns : UnreadSymbols.None;
-        if (finders.Exists(finder => UnreadPattern.IsSmall(finder.ModuleSize) && !IsInResult(results, finder.Point)))
+        // A finder pattern next to the symbols that were read is the one of another symbol, that another threshold may give,
+        // even when the noise leaves a single row that finds it
+        var symbols = unread.Exists(point => !IsInResult(results, point)) || (results.Count > 0 && finders.Exists(finder => !IsGrain(image, finder) && IsSquare(image, finder) && !IsInResult(results, finder.Point)))
+            ? UnreadSymbols.WithPatterns
+            : UnreadSymbols.None;
+        if (finders.Exists(finder => UnreadPattern.IsSmall(finder.ModuleSize) && !IsGrain(image, finder) && IsSquare(image, finder) && !IsInResult(results, finder.Point)))
         {
             symbols |= UnreadSymbols.WithSmallModules;
         }
@@ -55,7 +59,28 @@ internal static class QRCodeLocator
     }
 
     // Whether few rows find a pattern: it can be a finder pattern that the noise damages, or a texture
-    private static bool IsWeak(PatternCenter finder) => finder.Count < finder.ModuleSize * MinimumRowsPerModule;
+    private static bool IsWeak(BinaryImage image, PatternCenter finder)
+    {
+        // The grain of a photograph is a few pixels wide: one or two rows often find a pattern in it, that is rarely a
+        // square in all the directions. The rows of an enlarged image are more accurate: two of them, before the enlargement,
+        // are enough, or fewer for a square.
+        var minimumRows = image.Enlargement is 1
+            ? (finder.ModuleSize < 2 && finder.GetSquareness(image) < 1 ? 3 : 2)
+            : (IsSquare(image, finder) ? 0 : 2 * image.Enlargement);
+        return finder.Count < Math.Max(minimumRows, finder.ModuleSize * MinimumRowsPerModule);
+    }
+
+    // Whether a pattern looks like the concentric squares of a finder pattern in most directions. The edges of the smallest
+    // patterns are measured to a large part of a module: more of their directions match by chance.
+    private static bool IsSquare(BinaryImage image, PatternCenter finder) => finder.GetSquareness(image) >= finder.ModuleSize switch
+    {
+        < 2 => 0.875,
+        < 3 => 0.7,
+        _ => 0.6,
+    };
+
+    // A pattern of the grain of a photograph: a single row finds it, and its modules are a pixel or so wide
+    private static bool IsGrain(BinaryImage image, PatternCenter finder) => finder.Count < Math.Max(2, image.Enlargement) && finder.ModuleSize < 2 * image.Enlargement;
 
     private static bool IsInResult(List<QRCodeImageResult> results, PointD point)
     {
@@ -70,14 +95,14 @@ internal static class QRCodeLocator
 
     private static void LocateStandard(BinaryImage image, List<PatternCenter> finders, bool[] used, List<QRCodeImageResult> results, List<PointD> unread, int maximumResults, CancellationToken cancellationToken)
     {
-        var triples = FindTriples(finders, cancellationToken);
+        var triples = FindTriples(image, finders, cancellationToken);
 
         // The best triangles first; the textures of a photograph can give many finder-like patterns, and their triangles
         // are not all tried
         var attempts = 0;
         var maximumAttempts = 64 + (4 * Math.Min(finders.Count, MaximumFinders));
         var sampledModules = 0L;
-        foreach (var (_, a, b, c) in triples)
+        foreach (var (score, a, b, c) in triples)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (results.Count >= maximumResults)
@@ -90,6 +115,9 @@ internal static class QRCodeLocator
                 return;
 
             var (topLeft, topRight, bottomLeft) = Orient(finders[a], finders[b], finders[c]);
+            if (score >= DoubtfulScore && !HasTimingPatterns(image, topLeft, topRight, bottomLeft))
+                continue;
+
             var result = TryDecodeStandard(image, topLeft, topRight, bottomLeft, ref sampledModules, out var hasTimingPatterns);
             if (result is null && !hasTimingPatterns && OrientInPerspective(topLeft, topRight, bottomLeft) is { } other)
             {
@@ -123,10 +151,13 @@ internal static class QRCodeLocator
         // The patterns of a photograph, or of an image tiled with them, are not all paired
         const int MaximumCandidates = 12;
         List<int> candidates = [];
-        for (var i = 0; i < finders.Count && candidates.Count < MaximumCandidates; i++)
+        foreach (var i in Enumerable.Range(0, finders.Count).OrderBy(index => IsSquare(image, finders[index]) ? 0 : 1))
         {
+            if (candidates.Count == MaximumCandidates)
+                break;
+
             // As for a symbol that has only one finder pattern: the textures give patterns that few rows find
-            if (!used[i] && finders[i].Count >= finders[i].ModuleSize * MinimumRowsPerModuleOfAPair && !IsInResult(results, finders[i].Point) && finders[i].GetOuterCorners(image) is not null)
+            if (!used[i] && !IsWeak(image, finders[i]) && finders[i].Count >= finders[i].ModuleSize * MinimumRowsPerModuleOfAPair && !IsInResult(results, finders[i].Point) && finders[i].GetOuterCorners(image) is not null)
             {
                 candidates.Add(i);
             }
@@ -140,7 +171,7 @@ internal static class QRCodeLocator
                 if (results.Count >= maximumResults || sampledModules > MaximumSampledModules)
                     return;
 
-                if (a == b || used[a] || used[b] || !CanBeInSameSymbol(finders[a], finders[b]))
+                if (a == b || used[a] || used[b] || (!IsSquare(image, finders[a]) && !IsSquare(image, finders[b])) || !CanBeInSameSymbol(finders[a], finders[b]))
                     continue;
 
                 if (TryDecodeWithTwoFinders(image, finders[a], finders[b], ref sampledModules) is { } result && Add(results, result))
@@ -234,10 +265,10 @@ internal static class QRCodeLocator
     /// with patterns, where the triples would be the cube of the patterns, they are the most likely ones: the patterns that the
     /// most rows cross, their nearest neighbors, and the triangles with the best scores.
     /// </remarks>
-    internal static List<(double Score, int A, int B, int C)> FindTriples(List<PatternCenter> finders, CancellationToken cancellationToken)
+    internal static List<(double Score, int A, int B, int C)> FindTriples(BinaryImage image, List<PatternCenter> finders, CancellationToken cancellationToken)
     {
         // The patterns, in the order they were found
-        var candidates = Enumerable.Range(0, finders.Count).ToArray();
+        var candidates = Enumerable.Range(0, finders.Count).Where(index => !IsGrain(image, finders[index])).ToArray();
         if (candidates.Length > MaximumFinders)
         {
             candidates = [.. candidates.OrderByDescending(index => finders[index].Count).Take(MaximumFinders).Order()];
@@ -247,7 +278,9 @@ internal static class QRCodeLocator
         var triples = new List<(double Score, int A, int B, int C)>();
         var maximumScore = double.PositiveInfinity;
         var stamps = new int[candidates.Length];
-        var isWeak = Array.ConvertAll(candidates, index => IsWeak(finders[index]));
+        var isWeak = Array.ConvertAll(candidates, index => IsWeak(image, finders[index]));
+        var isSquare = Array.ConvertAll(candidates, index => IsSquare(image, finders[index]));
+        var penalties = Array.ConvertAll(candidates, index => 1 - finders[index].GetSquareness(image));
         for (var a = 0; a < candidates.Length; a++)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -263,12 +296,28 @@ internal static class QRCodeLocator
                 if (weakCount is 2)
                     continue;
 
+                var damagedCount = (isWeak[a] || !isSquare[a] ? 1 : 0) + (isWeak[b] || !isSquare[b] ? 1 : 0);
+
                 foreach (var c in neighbors[b])
                 {
                     if (stamps[c] != a + 1 || (weakCount is 1 && isWeak[c]) || !CanBeRightIsosceles(finders[candidates[a]], finders[candidates[b]], finders[candidates[c]]))
                         continue;
 
-                    if (GetTriangleScore(finders[candidates[a]], finders[candidates[b]], finders[candidates[c]]) is not { } score || score > maximumScore)
+                    if (GetTriangleScore(finders[candidates[a]], finders[candidates[b]], finders[candidates[c]]) is not { } score)
+                        continue;
+
+                    // The patterns that are not squares are the ones of the noise and of the textures, or of a symbol whose
+                    // modules are drawn as dots
+                    score += penalties[a] + penalties[b] + penalties[c];
+                    if (damagedCount + (isWeak[c] || !isSquare[c] ? 1 : 0) >= 2)
+                    {
+                        if (weakCount is not 0 || Math.Min(finders[candidates[a]].Count, Math.Min(finders[candidates[b]].Count, finders[candidates[c]].Count)) < MinimumRowsOfADoubtfulPattern * image.Enlargement)
+                            continue;
+
+                        score += DoubtfulScore;
+                    }
+
+                    if (score > maximumScore)
                         continue;
 
                     triples.Add((score, candidates[a], candidates[b], candidates[c]));
@@ -307,8 +356,15 @@ internal static class QRCodeLocator
     // leave fewer of them. The textures of a photograph give many patterns that a single row finds.
     private const double MinimumRowsPerModule = 0.5;
 
+    // The triples of patterns that are not squares are tried after the other ones, when many rows find their patterns
+    private const int MinimumRowsOfADoubtfulPattern = 3;
+    private const double DoubtfulScore = 10;
+
     // The same, for the pairs of finder patterns, and for the symbols that have only one
     private const double MinimumRowsPerModuleOfAPair = 0.75;
+
+    // The only finder pattern of a symbol: half of its directions, as the perspective, the blur and the noise damage the others
+    private const double MinimumSquarenessOfASinglePattern = 0.5;
 
     // More than a thousand symbols in an image
     private const int MaximumFinders = 4096;
@@ -476,16 +532,36 @@ internal static class QRCodeLocator
         return top > left ? (bottomLeft, topLeft, topRight) : (topRight, bottomLeft, topLeft);
     }
 
+    // Whether the modules between the finder patterns alternate, for one of the likely versions
+    private static bool HasTimingPatterns(BinaryImage image, PatternCenter topLeft, PatternCenter topRight, PatternCenter bottomLeft)
+    {
+        const double MinimumScore = 0.75;
+        var version = GetVersionFromCenters(topLeft, topRight, bottomLeft);
+        for (var candidate = Math.Max(1, version - 1); candidate <= Math.Min(40, version + 1); candidate++)
+        {
+            var size = 17 + (4 * candidate);
+            if (Homography.Create([new(3.5, 3.5), new(size - 3.5, 3.5), new(3.5, size - 3.5)], [topLeft.Point, topRight.Point, bottomLeft.Point]) is { } affine && GetTimingPatternScore(image, affine, size) >= MinimumScore)
+                return true;
+        }
+
+        return false;
+    }
+
+    // The finder patterns are 3.5 modules from the edges: their distance gives the number of modules, then the version
+    private static int GetVersionFromCenters(PatternCenter topLeft, PatternCenter topRight, PatternCenter bottomLeft)
+    {
+        var moduleSize = GetTurnedModuleSize(topLeft, topRight, bottomLeft);
+        var estimate = ((topLeft.Point.DistanceTo(topRight.Point) + topLeft.Point.DistanceTo(bottomLeft.Point)) / 2 / moduleSize) + 7;
+        return (int)Math.Round((estimate - 17) / 4, MidpointRounding.AwayFromZero);
+    }
+
     private static QRCodeImageResult? TryDecodeStandard(BinaryImage image, PatternCenter topLeft, PatternCenter topRight, PatternCenter bottomLeft, ref long sampledModules, out bool hasTimingPatterns)
     {
         // The modules between the finder patterns of different symbols can look like damaged timing patterns, not like intact ones
         const double IntactTimingPatternScore = 0.9;
         hasTimingPatterns = false;
 
-        // The finder patterns are 3.5 modules from the edges: their distance gives the number of modules, then the version
-        var moduleSize = GetTurnedModuleSize(topLeft, topRight, bottomLeft);
-        var estimate = ((topLeft.Point.DistanceTo(topRight.Point) + topLeft.Point.DistanceTo(bottomLeft.Point)) / 2 / moduleSize) + 7;
-        var version = (int)Math.Round((estimate - 17) / 4, MidpointRounding.AwayFromZero);
+        var version = GetVersionFromCenters(topLeft, topRight, bottomLeft);
         PointD[]?[]? finderCorners = null;
         Span<int> candidates = stackalloc int[8];
         var candidateCount = 0;
@@ -878,7 +954,7 @@ internal static class QRCodeLocator
                 return;
 
             // The only finder pattern of the symbol
-            if (used[i] || IsWeak(finders[i]))
+            if (used[i] || IsWeak(image, finders[i]) || finders[i].GetSquareness(image) < MinimumSquarenessOfASinglePattern)
                 continue;
 
             // Symbols do not overlap: a finder-like pattern in the modules of a symbol already read (its data can draw one) is

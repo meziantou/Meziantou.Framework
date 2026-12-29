@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Text.Unicode;
 
 namespace Meziantou.Framework.Barcodes.Internal;
@@ -76,7 +77,9 @@ internal static class EciCharacterSets
     /// </param>
     public static string GetText(IEnumerable<QRCodeSegment> segments, bool hasFnc1)
     {
-        var text = new StringBuilder();
+        // Most symbols have a single text, which is not copied
+        var firstText = "";
+        StringBuilder? text = null;
         var pendingBytes = new List<byte>();
         int? assignmentNumber = null;
         foreach (var segment in segments)
@@ -100,13 +103,28 @@ internal static class EciCharacterSets
 
                 default:
                     Flush();
-                    text.Append(hasFnc1 && segment.Mode is QRCodeSegmentMode.Alphanumeric ? QRFnc1.Unescape(segment.Text!) : segment.Text);
+                    Append(hasFnc1 && segment.Mode is QRCodeSegmentMode.Alphanumeric ? QRFnc1.Unescape(segment.Text!) : segment.Text);
                     break;
             }
         }
 
         Flush();
-        return text.ToString();
+        return text?.ToString() ?? firstText;
+
+        void Append(string? value)
+        {
+            if (string.IsNullOrEmpty(value))
+                return;
+
+            if (text is null && firstText.Length is 0)
+            {
+                firstText = value;
+                return;
+            }
+
+            text ??= new StringBuilder(firstText);
+            text.Append(value);
+        }
 
         // A character can span two byte segments, for instance across the symbols of a structured append sequence
         void Flush()
@@ -114,7 +132,7 @@ internal static class EciCharacterSets
             if (pendingBytes.Count is 0)
                 return;
 
-            text.Append(GetString(pendingBytes.ToArray(), assignmentNumber));
+            Append(GetString(CollectionsMarshal.AsSpan(pendingBytes), assignmentNumber));
             pendingBytes.Clear();
         }
     }

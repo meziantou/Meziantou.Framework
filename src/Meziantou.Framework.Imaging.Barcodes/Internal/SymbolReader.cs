@@ -69,8 +69,19 @@ internal static class SymbolReader
             return GetOutcome(unread);
         }
 
-        // The modules of a reduced image are small, which says nothing about the ones of the image
-        LocateOutcome LocateReduced(BinaryImage binary) => GetOutcome(locate(binary, results));
+        // The modules of a reduced image are small, which says nothing about the ones of the image. The symbols that the previous
+        // images show are too small for the reduced one when it does not give them: they are still unread.
+        LocateOutcome LocateReduced(BinaryImage binary)
+        {
+            var (previousOutcome, previousCount) = (outcome, results.Count);
+            GetOutcome(locate(binary, results));
+            if (previousOutcome is LocateOutcome.Partial && results.Count == previousCount)
+            {
+                outcome = LocateOutcome.Partial;
+            }
+
+            return outcome;
+        }
 
         LocateOutcome GetOutcome(UnreadSymbols unread)
         {

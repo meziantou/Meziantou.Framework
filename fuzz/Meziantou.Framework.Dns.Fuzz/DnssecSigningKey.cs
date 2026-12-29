@@ -24,7 +24,10 @@ internal static class DnssecSigningKey
     private static readonly ushort KeyTag = DnssecCanonicalizer.ComputeKeyTag(Dnskey);
 
     /// <summary>Gets the trust anchor of the root zone for the key.</summary>
-    public static DnssecTrustAnchor TrustAnchor { get; } = new(".", KeyTag, Algorithm, 2, DnssecCanonicalizer.ComputeDigest("", Dnskey, 2));
+    public static DnssecTrustAnchor TrustAnchor { get; } = CreateTrustAnchor(".");
+
+    /// <summary>Creates the trust anchor of a zone for the key.</summary>
+    public static DnssecTrustAnchor CreateTrustAnchor(string zoneName) => new(zoneName, KeyTag, Algorithm, 2, DnssecCanonicalizer.ComputeDigest(DnssecCanonicalizer.NormalizeName(zoneName), Dnskey, 2));
 
     /// <summary>Gives the algorithm 13 DNSKEY records the public key, the DS records its digest, and the RRSIG records a signature of the RRset they cover.</summary>
     public static void Sign(DnsResponseMessage message)

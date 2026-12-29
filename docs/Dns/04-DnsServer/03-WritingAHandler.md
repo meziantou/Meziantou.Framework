@@ -54,7 +54,7 @@ DnsRequestDelegate handler = (context, cancellationToken) =>
 | [RemoteEndPoint](cref:Meziantou.Framework.DnsServer.Handler.DnsRequestContext.RemoteEndPoint) | The address and port of the client. For DNS over HTTPS, the remote address of the HTTP connection (`HttpContext.Connection`): behind a reverse proxy, the address of the proxy, unless the forwarded headers middleware replaces it. |
 | [CreateResponse()](cref:Meziantou.Framework.DnsServer.Handler.DnsRequestContext.CreateResponse) | A response with the ID, the opcode, the RD and CD flags and the questions of the query, [NoError](cref:Meziantou.Framework.DnsServer.Protocol.DnsResponseCode.NoError), and an OPT record with the DO flag of the query when the query has one |
 
-A query almost always has one question, but the protocol allows any number: check `Questions.Count` rather than read `Questions[0]` blindly.
+A query has one question, or none, as a query that only asks for a DNS cookie: check `Questions.Count` before you read `Questions[0]`. The server answers a query with several questions with [FormError](cref:Meziantou.Framework.DnsServer.Protocol.DnsResponseCode.FormError), without calling the handler (RFC 9619).
 
 ## Build the response
 

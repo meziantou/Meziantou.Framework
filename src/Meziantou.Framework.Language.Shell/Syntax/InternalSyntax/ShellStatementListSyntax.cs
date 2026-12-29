@@ -62,53 +62,18 @@ internal sealed partial class ShellStatementListSyntax
         return text is [.., '\r' or '\n'] && (statement is PosixHereDocumentSyntax || text.AsSpan().TrimEnd("\r\n") is not [.., '\\' or '`' or '^']);
     }
 
-    /// <summary>Whether <paramref name="statement"/> may end in text that only the end of the line ends.</summary>
+    /// <summary>Whether <paramref name="statement"/> ends in text that only the end of the line ends.</summary>
     /// <remarks>
-    /// That is a quote left open in <c>cmd</c>, and what follows <c>--%</c> in PowerShell. An escaped quote opens one or not
-    /// depending on what is before it, so a line break is written for it too, and for a quote that may be in the name of a
-    /// variable (<c>%"%</c>), where it does not open anything. So is it after a <c>&lt;</c> or a <c>&gt;</c>,
-    /// which <c>&amp;</c> would make another operator.
+    /// That is a quote left open in <c>cmd</c>, and what follows <c>--%</c> in PowerShell. So is it after a <c>&lt;</c> or a
+    /// <c>&gt;</c> of <c>cmd</c>, which <c>&amp;</c> would make another operator.
     /// </remarks>
     private static bool EndsInRawText(GreenNode? statement, bool isCmd)
     {
         var text = statement is null ? "" : statement.ToFullString();
-        var lastLine = text.AsSpan()[(text.AsSpan().LastIndexOfAny(isCmd ? "\n" : "\r\n") + 1)..];
 
         return isCmd
-            ? lastLine.Count('"') % 2 == 1 || lastLine.Contains("^\"", StringComparison.Ordinal) || MayHaveQuoteInVariableReference(lastLine) || lastLine is [.., '<' or '>']
-            : lastLine.Contains("--%", StringComparison.Ordinal);
-    }
-
-    /// <summary>Whether a quote of a cmd line can be between the percent signs of a variable reference.</summary>
-    private static bool MayHaveQuoteInVariableReference(ReadOnlySpan<char> line)
-    {
-        while (line.IndexOf('%') is var start and >= 0)
-        {
-            line = line[(start + 1)..];
-            if (line is ['%' or '*' or (>= '0' and <= '9'), ..])
-            {
-                line = line[1..];
-                continue;
-            }
-
-            // The modifiers and the digit of an argument, as in `%~dp0`
-            if (line is ['~', (>= '0' and <= '9') or (>= 'a' and <= 'z') or (>= 'A' and <= 'Z'), ..])
-            {
-                line = line[1..].TrimStart("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789");
-                continue;
-            }
-
-            var end = line.IndexOf('%');
-            if (end < 0)
-                return false;
-
-            if (line[..end].Contains('"'))
-                return true;
-
-            line = line[(end + 1)..];
-        }
-
-        return false;
+            ? text is [.., '<' or '>'] || CmdParser.MayEndInsideQuotes(text)
+            : text.AsSpan()[(text.AsSpan().LastIndexOfAny("\r\n") + 1)..].Contains("--%", StringComparison.Ordinal);
     }
 
     /// <summary>Whether what is written after <paramref name="statement"/> on its line would be a part of it.</summary>

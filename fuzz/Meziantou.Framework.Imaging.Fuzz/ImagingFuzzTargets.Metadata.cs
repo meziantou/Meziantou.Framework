@@ -304,7 +304,9 @@ public static partial class ImagingFuzzTargets
     {
         try
         {
-            using var text = new StringReader(System.Text.Encoding.UTF8.GetString(data).TrimStart('\uFEFF'));
+            // A single byte order mark is not part of the document: after it, U+FEFF is a character before the root element, which is not well-formed
+            var packet = System.Text.Encoding.UTF8.GetString(data);
+            using var text = new StringReader(packet is ['\uFEFF', ..] ? packet[1..] : packet);
             using var reader = System.Xml.XmlReader.Create(text, new System.Xml.XmlReaderSettings { DtdProcessing = System.Xml.DtdProcessing.Prohibit });
             var document = new System.Xml.XmlDocument { PreserveWhitespace = true, XmlResolver = null };
             document.Load(reader);

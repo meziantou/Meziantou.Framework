@@ -8,6 +8,13 @@ using ClrXPathExpression = System.Xml.XPath.XPathExpression;
 
 namespace Meziantou.Framework.WebPlatform.XPath;
 
+/// <summary>The functions that <see cref="XPathExpressionRewriter"/> uses in the expressions of the pages and of the stylesheets.</summary>
+internal static class XPathFunctions
+{
+    public static IXsltContextFunction? Get(string name) =>
+        (IXsltContextFunction?)XPathStringFunction.Get(name) ?? (IXsltContextFunction?)XPathSiblingFunction.Get(name) ?? (IXsltContextFunction?)XPathSiblingCountFunction.Get(name) ?? XPathDescendantFunction.Get(name);
+}
+
 /// <summary>
 /// The string functions of XPath 1.0 (https://www.w3.org/TR/xpath-10/#section-String-Functions) that build long strings or that
 /// take more than a linear time in System.Xml.XPath. <see cref="XPathExpressionRewriter"/> replaces the calls to the core
@@ -293,16 +300,347 @@ internal sealed class XPathSiblingFunction : IXsltContextFunction
         return result;
     }
 
+    private bool Matches(XPathNavigator node, string nodeTest) => Matches(node, nodeTest, _elementNamespace);
+
     /// <summary>https://www.w3.org/TR/xpath-10/#node-tests</summary>
-    private bool Matches(XPathNavigator node, string nodeTest) => nodeTest switch
+    internal static bool Matches(XPathNavigator node, string nodeTest, string elementNamespace) => nodeTest switch
     {
         "node()" => true,
         "*" => node.NodeType is XPathNodeType.Element,
         "text()" => node.NodeType is XPathNodeType.Text,
         "comment()" => node.NodeType is XPathNodeType.Comment,
         "processing-instruction()" => node.NodeType is XPathNodeType.ProcessingInstruction,
-        _ => node.NodeType is XPathNodeType.Element && node.LocalName == nodeTest && node.NamespaceURI == _elementNamespace,
+        _ => node.NodeType is XPathNodeType.Element && node.LocalName == nodeTest && node.NamespaceURI == elementNamespace,
     };
+}
+
+/// <summary>
+/// Returns the number of the preceding (or of the following) siblings of the context node that match a node test (the argument):
+/// <c>count(preceding-sibling::p)</c>. System.Xml.XPath copies all these siblings to count them.
+/// </summary>
+internal sealed class XPathSiblingCountFunction : IXsltContextFunction
+{
+    public const string FollowingName = "count-following-siblings";
+    public const string PrecedingName = "count-preceding-siblings";
+    public const string HtmlFollowingName = "count-following-html-siblings";
+    public const string HtmlPrecedingName = "count-preceding-html-siblings";
+
+    private readonly bool _isPreceding;
+    private readonly string _elementNamespace;
+
+    private XPathSiblingCountFunction(bool isPreceding, string elementNamespace)
+    {
+        _isPreceding = isPreceding;
+        _elementNamespace = elementNamespace;
+    }
+
+    private static readonly XPathSiblingCountFunction FollowingFunction = new(isPreceding: false, "");
+    private static readonly XPathSiblingCountFunction PrecedingFunction = new(isPreceding: true, "");
+    private static readonly XPathSiblingCountFunction HtmlFollowingFunction = new(isPreceding: false, Namespaces.Html);
+    private static readonly XPathSiblingCountFunction HtmlPrecedingFunction = new(isPreceding: true, Namespaces.Html);
+
+    public static XPathSiblingCountFunction? Get(string name) => name switch
+    {
+        FollowingName => FollowingFunction,
+        PrecedingName => PrecedingFunction,
+        HtmlFollowingName => HtmlFollowingFunction,
+        HtmlPrecedingName => HtmlPrecedingFunction,
+        _ => null,
+    };
+
+    public int Minargs => 1;
+
+    public int Maxargs => 1;
+
+    public XPathResultType ReturnType => XPathResultType.Number;
+
+    public XPathResultType[] ArgTypes => [];
+
+    public object Invoke(XsltContext xsltContext, object[] args, XPathNavigator docContext)
+    {
+        var navigator = (DomXPathNavigator)docContext;
+        return (double)navigator.State.SiblingCounts.Count(navigator, (string)args[0], _elementNamespace, _isPreceding);
+    }
+}
+
+/// <summary>
+/// The numbers of siblings that match a node test, for the <see cref="DomXPathNavigator"/> instances that share it. The ones of the
+/// children of a node that has many children are computed at once, as an expression often counts the siblings of each child.
+/// </summary>
+internal sealed class XPathSiblingCounts
+{
+    // Fewer siblings are counted each time
+    private const int MaxUncachedChildCount = 32;
+
+    private readonly Dictionary<(Node Parent, string NodeTest, string ElementNamespace), int[]> _counts = [];
+    private Document? _document;
+    private int _domVersion;
+
+    public int Count(DomXPathNavigator navigator, string nodeTest, string elementNamespace, bool isPreceding)
+    {
+        navigator.Counter?.Count();
+
+        // (the attributes and the namespace nodes have no siblings)
+        if (navigator.NodeType is XPathNodeType.Attribute or XPathNodeType.Namespace || navigator.CurrentNode is not { ParentNode: { } parent } node)
+            return 0;
+
+        if (isPreceding && !navigator.IsInDataModel)
+            return CountPrecedingSiblingsOfHiddenNode(navigator, nodeTest, elementNamespace);
+
+        if (parent.ChildCount <= MaxUncachedChildCount)
+        {
+            var count = 0;
+            var sibling = navigator.Clone();
+            while (isPreceding ? sibling.MoveToPrevious() : sibling.MoveToNext())
+            {
+                count += XPathSiblingFunction.Matches(sibling, nodeTest, elementNamespace) ? 1 : 0;
+            }
+
+            return count;
+        }
+
+        // (the names and the text of the nodes matter too, not only the tree)
+        var document = node.NodeDocument;
+        if (!ReferenceEquals(_document, document) || _domVersion != document.DomVersion)
+        {
+            _document = document;
+            _domVersion = document.DomVersion;
+            _counts.Clear();
+        }
+
+        ref var counts = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrAddDefault(_counts, (parent, nodeTest, elementNamespace), out _);
+        counts ??= CountChildren(navigator, parent, nodeTest, elementNamespace);
+        var index = node.GetIndex();
+        return isPreceding ? counts[index] : counts[^1] - counts[index + 1];
+    }
+
+    /// <summary>
+    /// The context node of an evaluation can be an empty text node, which is not in the XPath data model: the preceding-sibling axis
+    /// of System.Xml.XPath searches it from the first child of its parent, and does not find it. The number is the one of the nodes
+    /// that this axis selects.
+    /// </summary>
+    private static int CountPrecedingSiblingsOfHiddenNode(DomXPathNavigator navigator, string nodeTest, string elementNamespace)
+    {
+        var count = 0;
+        var sibling = navigator.Clone();
+        sibling.MoveToParent();
+        sibling.MoveToFirstChild();
+        do
+        {
+            count += XPathSiblingFunction.Matches(sibling, nodeTest, elementNamespace) ? 1 : 0;
+        }
+        while (sibling.MoveToNext());
+
+        return count;
+    }
+
+    /// <summary>Returns, for each child, the number of the matching ones that precede it, then the number of all the matching ones.</summary>
+    private static int[] CountChildren(DomXPathNavigator navigator, Node parent, string nodeTest, string elementNamespace)
+    {
+        var result = new int[parent.ChildCount + 1];
+        var count = 0;
+        var index = 0;
+        var node = parent.FirstChild;
+        var child = (DomXPathNavigator)navigator.Clone();
+        child.MoveToParent();
+        for (var found = child.MoveToFirstChild(); found; found = child.MoveToNext())
+        {
+            // The children that are not in the XPath data model, and the text nodes that follow the first one of a run
+            for (; !ReferenceEquals(node, child.CurrentNode); node = node!.NextSibling)
+            {
+                result[index++] = count;
+            }
+
+            result[index++] = count;
+            node = node!.NextSibling;
+            count += XPathSiblingFunction.Matches(child, nodeTest, elementNamespace) ? 1 : 0;
+        }
+
+        result.AsSpan(index).Fill(count);
+        return result;
+    }
+}
+
+/// <summary>
+/// Selects the descendants, that match a node test (the second argument), of the nodes of the first argument: <c>a//b</c>. Without
+/// node test, the nodes of the argument are selected too: <c>a//@b</c>. When some nodes are inside other ones, System.Xml.XPath
+/// visits the descendants of each of them, then sorts them and removes the duplicates: the time is the product of the number of nodes
+/// and of their depth. The function only visits the descendants of the outermost nodes, which contain all the other ones.
+/// </summary>
+internal sealed class XPathDescendantFunction : IXsltContextFunction
+{
+    public const string Name = "descendants";
+    public const string HtmlName = "html-descendants";
+    public const string OrSelfName = "descendants-or-self";
+
+    private readonly bool _orSelf;
+    private readonly string _elementNamespace;
+
+    private XPathDescendantFunction(bool orSelf, string elementNamespace)
+    {
+        _orSelf = orSelf;
+        _elementNamespace = elementNamespace;
+    }
+
+    private static readonly XPathDescendantFunction DescendantFunction = new(orSelf: false, "");
+    private static readonly XPathDescendantFunction HtmlDescendantFunction = new(orSelf: false, Namespaces.Html);
+    private static readonly XPathDescendantFunction DescendantOrSelfFunction = new(orSelf: true, "");
+
+    public static XPathDescendantFunction? Get(string name) => name switch
+    {
+        Name => DescendantFunction,
+        HtmlName => HtmlDescendantFunction,
+        OrSelfName => DescendantOrSelfFunction,
+        _ => null,
+    };
+
+    public int Minargs => _orSelf ? 1 : 2;
+
+    public int Maxargs => Minargs;
+
+    public XPathResultType ReturnType => XPathResultType.NodeSet;
+
+    public XPathResultType[] ArgTypes => [];
+
+    public object Invoke(XsltContext xsltContext, object[] args, XPathNavigator docContext)
+    {
+        if (args[0] is not XPathNodeIterator iterator)
+            throw new XPathException("The expression of a location path does not evaluate to a node-set");
+
+        var nodeTest = _orSelf ? "node()" : (string)args[1];
+
+        // The outermost nodes, and the attributes and namespace nodes: they have no descendants, and are not descendants of their element
+        List<(Node Node, DomXPathNavigatorState State)> roots = [];
+        List<XPathNavigator>? attributes = null;
+        var isSorted = true;
+        Node? lastDescendant = null;
+        while (iterator.MoveNext())
+        {
+            var navigator = (DomXPathNavigator)iterator.Current!;
+            if (navigator.NodeType is XPathNodeType.Attribute or XPathNodeType.Namespace || navigator.CurrentNode is not { } node)
+            {
+                if (_orSelf)
+                {
+                    (attributes ??= []).Add(navigator.Clone());
+                }
+
+                continue;
+            }
+
+            if (roots.Count > 0)
+            {
+                // (the trees of XSLT can have different whitespace nodes)
+                var (last, lastState) = roots[^1];
+                var isSameTree = ReferenceEquals(navigator.State.Stripper, lastState.Stripper);
+                if (isSameTree && IsDescendant(navigator.State.Order, node, last, lastDescendant))
+                {
+                    lastDescendant = node;
+                    continue;
+                }
+
+                // (the nodes selected by an axis such as ancestor can be in the reverse order)
+                var root = node.GetRoot();
+                isSorted = isSorted && isSameTree && ReferenceEquals(root, last.GetRoot()) && !ReferenceEquals(node, last) && navigator.State.Order.IsBefore(root, last, node);
+            }
+
+            roots.Add((node, navigator.State));
+            lastDescendant = null;
+        }
+
+        var descendants = new DescendantIterator(roots, nodeTest, _elementNamespace, _orSelf);
+        if (isSorted && attributes is null)
+            return descendants; // System.Xml.XPath copies the nodes
+
+        var nodes = attributes ?? [];
+        while (descendants.MoveNext())
+        {
+            nodes.Add(descendants.Current!.Clone());
+        }
+
+        return Xslt.XsltNodeSet.FromUnordered(nodes).CreateIterator();
+    }
+
+    private static bool IsDescendant(DocumentOrder order, Node node, Node ancestor, Node? lastDescendant)
+    {
+        if (ancestor.FirstChild is null || node.ParentNode is not { } parent || ReferenceEquals(parent, ancestor.ParentNode))
+            return false;
+
+        if (ReferenceEquals(parent, ancestor) || ReferenceEquals(parent, lastDescendant) || ReferenceEquals(parent, lastDescendant?.ParentNode))
+            return true;
+
+        var root = node.GetRoot();
+        return ReferenceEquals(root, ancestor.GetRoot()) && order.IsDescendant(root, node, ancestor);
+    }
+
+    /// <summary>The nodes of the subtrees that match a node test, in tree order. No subtree contains another one.</summary>
+    private sealed class DescendantIterator(List<(Node Node, DomXPathNavigatorState State)> roots, string nodeTest, string elementNamespace, bool orSelf) : XPathNodeIterator
+    {
+        private DomXPathNavigator? _current;
+        private int _nextRoot;
+        private int _depth = -1;
+        private int _position;
+
+        public override XPathNavigator? Current => _position > 0 ? _current : null;
+
+        public override int CurrentPosition => _position;
+
+        public override XPathNodeIterator Clone()
+        {
+            return new DescendantIterator(roots, nodeTest, elementNamespace, orSelf)
+            {
+                _current = (DomXPathNavigator?)_current?.Clone(),
+                _nextRoot = _nextRoot,
+                _depth = _depth,
+                _position = _position,
+            };
+        }
+
+        public override bool MoveNext()
+        {
+            while (MoveToNextNode())
+            {
+                if ((_depth > 0 || orSelf) && XPathSiblingFunction.Matches(_current!, nodeTest, elementNamespace))
+                {
+                    _position++;
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private bool MoveToNextNode()
+        {
+            if (_depth >= 0 && _current!.MoveToFirstChild())
+            {
+                _depth++;
+                return true;
+            }
+
+            for (; _depth > 0; _depth--)
+            {
+                if (_current!.MoveToNext())
+                    return true;
+
+                _current.MoveToParent();
+            }
+
+            if (_nextRoot == roots.Count)
+            {
+                _depth = -1;
+                return false;
+            }
+
+            var (node, state) = roots[_nextRoot++];
+            if (_current is null || !_current.TryMoveToNode(node, state))
+            {
+                _current = new DomXPathNavigator(node, state);
+            }
+
+            _depth = 0;
+            return true;
+        }
+    }
 }
 
 /// <summary>

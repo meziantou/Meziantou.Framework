@@ -206,7 +206,7 @@ internal sealed class XsltExpressionContext : XsltContext
             return new XsltFunction(this, kind, name);
         }
 
-        if (prefix == RewrittenFunctionPrefix && (XPathStringFunction.Get(name) ?? (IXsltContextFunction?)XPathSiblingFunction.Get(name)) is { } function)
+        if (prefix == RewrittenFunctionPrefix && XPathFunctions.Get(name) is { } function)
             return function;
 
         var ns = NamespaceScope.Lookup(prefix);

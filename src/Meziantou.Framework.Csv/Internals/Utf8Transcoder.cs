@@ -19,7 +19,15 @@ internal static class Utf8Transcoder
         if (Ascii.IsValid(utf8))
             return GetAsciiString(utf8);
 
-        return Encoding.UTF8.GetString(utf8);
+        // A short value is decoded into the stack, then copied: Encoding.GetString reads it twice, to count its characters first
+        return utf8.Length <= StackBufferSize ? GetShortString(utf8) : Encoding.UTF8.GetString(utf8);
+    }
+
+    private static string GetShortString(ReadOnlySpan<byte> utf8)
+    {
+        Span<char> buffer = unsafe(stackalloc char[StackBufferSize]);
+        Utf8.ToUtf16(utf8, buffer, out _, out var charsWritten, replaceInvalidSequences: true);
+        return new string(buffer[..charsWritten]);
     }
 
     /// <summary>Decodes a value that is known to be ASCII into a string.</summary>
@@ -31,6 +39,9 @@ internal static class Utf8Transcoder
     public static string GetAsciiString(ReadOnlySpan<byte> ascii)
     {
         Debug.Assert(Ascii.IsValid(ascii));
+        if (ascii.Length == 1)
+            return AsciiStrings.Get(ascii[0]);
+
         return string.Create(ascii.Length, ascii, (destination, value) => Ascii.ToUtf16(value, destination, out _));
     }
 

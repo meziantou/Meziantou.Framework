@@ -20,6 +20,7 @@ public sealed class EmailAttachment
     public ReadOnlyMemory<byte> Content { get; set; }
 
     /// <summary>Gets or sets the message of an attachment that is a message, or <see langword="null"/> for a file.</summary>
+    /// <remarks><see cref="EmailMessage.FromMime(MimeMessage)"/> reads 32 levels of embedded messages: a deeper one is a <c>message/rfc822</c> attachment without this property, whose <see cref="Content"/> has the bytes of the message.</remarks>
     public EmailMessage? EmbeddedMessage { get; set; }
 
     /// <summary>Returns the file name.</summary>

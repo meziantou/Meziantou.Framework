@@ -1,5 +1,7 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using Meziantou.Framework.Markdown.Parsing;
 using Meziantou.Xunit;
 
@@ -2661,11 +2663,98 @@ public sealed class MarkdownSyntaxTreeTests
         });
     }
 
+    // The patterns of the entities and of the tags, which the scanners of the parser read by hand
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "The fixed seed makes the texts the same for each run")]
+    public void EntitiesAndTagsAreTheOnesOfTheirPatterns()
+    {
+        const string AttributeValue = "(?:[^\"'=<>`\\x00-\\x20]+|'[^']*'|\"[^\"]*\")";
+        const string Attribute = "(?:[ \\t\\n\\v\\f\\r]+[a-zA-Z_:][a-zA-Z0-9:._-]*(?:[ \\t\\n\\v\\f\\r]*=[ \\t\\n\\v\\f\\r]*" + AttributeValue + ")?)";
+        var tag = new Regex("^(?:<[A-Za-z][A-Za-z0-9-]*" + Attribute + "*[ \\t\\n\\v\\f\\r]*/?>|</[A-Za-z][A-Za-z0-9-]*[ \\t\\n\\v\\f\\r]*>)", RegexOptions.CultureInvariant, Timeout.InfiniteTimeSpan);
+        var entity = new Regex("^&(?:#[xX][a-fA-F0-9]{1,6}|#[0-9]{1,7}|[a-zA-Z][a-zA-Z0-9]{1,31});", RegexOptions.CultureInvariant, Timeout.InfiniteTimeSpan);
+        string[] tagParts = ["a", "b-1", " ", "\n", "\v", "/", "=", "\"", "'", ">", "<", "`", "_", ":", ".", "\0", "\u00E9", " c=d", " e='f'", " g=\"h\""];
+        string[] entityParts = ["a", "Z", "9", "f", "#", "x", "X", ";", "&", "12345", "abcdefghij", "\u00E9"];
+        var random = new Random(42);
+        var tagCount = 0;
+        var entityCount = 0;
+        for (var i = 0; i < 20_000; i++)
+        {
+            var tagText = (i % 4 == 0 ? "</" : "<") + (i % 8 == 1 ? "" : "a") + CreateText(tagParts);
+            var tagLength = Scanners.GetHtmlTagLength(tagText);
+            Assert.Equal(tag.Match(tagText).Length, tagLength, tagText);
+            tagCount += tagLength > 0 ? 1 : 0;
+
+            var entityText = "&" + CreateText(entityParts) + (i % 2 == 0 ? ";" : "");
+            var entityLength = Scanners.GetEntityLength(entityText);
+            Assert.Equal(entity.Match(entityText).Length, entityLength, entityText);
+            entityCount += entityLength > 0 ? 1 : 0;
+        }
+
+        Assert.True(tagCount > 1_000);
+        Assert.True(entityCount > 1_000);
+
+        string CreateText(string[] parts) => string.Concat(Enumerable.Range(0, random.Next(9)).Select(_ => parts[random.Next(parts.Length)]));
+    }
+
+    [Theory]
+    [InlineData("a", 31, true)]
+    [InlineData("a", 32, true)]
+    [InlineData("a", 33, false)]
+    [InlineData("#1", 6, true)]
+    [InlineData("#1", 7, true)]
+    [InlineData("#1", 8, false)]
+    [InlineData("#xA", 6, true)]
+    [InlineData("#xA", 7, false)]
+    public void AnEntityHasAMaximumLength(string start, int count, bool isEntity)
+    {
+        var text = "&" + start + new string(start[^1], count - 1) + ";";
+
+        Assert.Equal(isEntity ? text.Length : 0, Scanners.GetEntityLength(text));
+        Assert.Equal(isEntity ? text.Length : 0, Scanners.GetEntityLength(text + "a;"));
+        Assert.Equal(0, Scanners.GetEntityLength(text.AsSpan(0, text.Length - 1)));
+    }
+
+    // The runs of a paragraph do not fit in the first buffer, and the inlines of the links and of the extensions are matched while
+    // the runs before them are still open
+    [Fact]
+    public void ManyDelimiterRunsAreMatchedAroundNestedInlines()
+    {
+        // The renderer writes the content of an extension without a node renderer
+        const string Text = "*a **b [c *d* _e](f) {{g *h* **i}} j** k* ";
+        const string Html = "<em>a <strong>b <a href=\"f\">c <em>d</em> _e</a> g <em>h</em> **i j</strong> k</em>";
+        var options = new MarkdownParseOptions { SyntaxExtensions = [new SpanExtension()] };
+        foreach (var count in (int[])[1, 2, 3, 100])
+        {
+            var tree = MarkdownSyntaxTree.ParseText(Repeat(Text, count), options);
+            Assert.Equal("<p>" + string.Join(' ', Enumerable.Repeat(Html, count)) + "</p>\n", AllHtmlRenderers.ToHtml(tree));
+        }
+    }
+
+    [Fact]
+    public void ManyCharactersOfDelimitersAreMatchedSeparately()
+    {
+        var options = new MarkdownParseOptions { Extensions = MarkdownExtensions.EmphasisExtras | MarkdownExtensions.Citations | MarkdownExtensions.CustomContainers };
+        const string Text = "a* b_ c~ d^ e++ f== g\"\" h:: *a* _b_ ~c~ ^d^ ++e++ ==f== \"\"g\"\" ::h::";
+        const string Html = "<p>a* b_ c~ d^ e++ f== g\"\" h:: <em>a</em> <em>b</em> <sub>c</sub> <sup>d</sup> <ins>e</ins> <mark>f</mark> <cite>g</cite> <span>h</span></p>\n";
+        Assert.Equal(Html.Replace("\"\"", "&quot;&quot;", StringComparison.Ordinal), AllHtmlRenderers.ToHtml(MarkdownSyntaxTree.ParseText(Text, options)));
+    }
+
+    [Theory]
+    [InlineData("[\u00DC \n B]: /u\n\n[\u00FC b] [x][\u00DC  B] [\u00DC B][]", "<p><a href=\"/u\">\u00FC b</a> <a href=\"/u\">x</a> <a href=\"/u\">\u00DC B</a></p>\n")]
+    [InlineData("[A\nB]: /u\n[a b]: /v\n[C]: /w '\nt\n'\n\n[x][a\nb] [c] [d]", "<p><a href=\"/u\">x</a> <a href=\"/w\" title=\"\nt\n\">c</a> [d]</p>\n")]
+    [InlineData("[A|B]: /u\n\n| [x][a\\|b] |\n| --- |\n| [A\\|B] |\n", "<table>\n<thead>\n<tr>\n<th><a href=\"/u\">x</a></th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td><a href=\"/u\">A|B</a></td>\n</tr>\n</tbody>\n</table>\n")]
+    public void ReferencesAreFoundByTheirNormalizedLabel(string text, string expected)
+    {
+        Assert.Equal(expected, AllHtmlRenderers.ToHtml(MarkdownSyntaxTree.ParseText(text, MarkdownParseOptions.GitHubFlavored)));
+    }
+
     // Four times the input takes about four times the time when linear, and sixteen times when quadratic
     [Theory]
     [InlineData("", "_a ", "b* b_ ", "", MarkdownExtensions.None)]
     [InlineData("", "_a ` ", "b* b_ ` ", "", MarkdownExtensions.None)]
     [InlineData("", "![", "[a](b)", "", MarkdownExtensions.None)]
+    [InlineData("", "<a b=c ", "", "", MarkdownExtensions.None)]
+    [InlineData("", "&a", "&#1", "", MarkdownExtensions.None)]
     [InlineData("", "_www.a", "", "", MarkdownExtensions.Autolinks)]
     [InlineData("", "_http://a", "", "", MarkdownExtensions.MarkdigAutolinks)]
     [InlineData("", @"\\$ ", "", "", MarkdownExtensions.Mathematics)]
@@ -3885,6 +3974,39 @@ public sealed class MarkdownSyntaxTreeTests
 
         Assert.Equal("Title\nSome bold text and a link.\nFirst\nSecond\n", MarkdownPlainTextRenderer.ToPlainText(tree));
         #endregion
+    }
+
+    // The references of a document can have the same long destination and title, which plain text does not write
+    [Theory]
+    [InlineData("[a] [b][a] [c](/u \"t\")\n\n[a]: /url \"title\"\n", "a b c\n")]
+    [InlineData("![a] ![*b*][a] ![c](/u \"t\")\n\n[a]: /url \"title\"\n", "a b c\n")]
+    [InlineData("[![a]][a]\n\n[a]: /url \"title\"\n", "a\n")]
+    [InlineData("# Some title\n\n[Some title] ![Some title] [a][Some title]\n", "Some title\nSome title Some title a\n")]
+    [InlineData("<https://example.com> <a@example.com> https://example.com www.example.com\n", "https://example.com a@example.com https://example.com www.example.com\n")]
+    [InlineData("![a](/video.mp4) ABC-12\n", "a ABC-12\n")]
+    public void PlainTextDoesNotFormatTheUrls(string text, string expected)
+    {
+        var parseOptions = new MarkdownParseOptions
+        {
+            Extensions = MarkdownExtensions.Advanced | MarkdownExtensions.JiraLinks,
+            JiraLinks = new MarkdownJiraLinkOptions { BaseUrl = "https://example.com" },
+        };
+        var tree = MarkdownSyntaxTree.ParseText(text, parseOptions);
+        var urlCount = 0;
+        var options = new MarkdownHtmlRendererOptions
+        {
+            LinkRewriter = url =>
+            {
+                urlCount++;
+                return url;
+            },
+        };
+
+        Assert.Equal(expected, MarkdownPlainTextRenderer.ToPlainText(tree, options));
+        Assert.Equal(0, urlCount);
+
+        _ = MarkdownHtmlRenderer.ToHtml(tree, options);
+        Assert.NotEqual(0, urlCount);
     }
 
     [Fact]

@@ -5,9 +5,6 @@ namespace Meziantou.Framework.Email.Internals;
 /// <summary>Reads the lexical tokens of structured header fields ([RFC 5322] 3.2): comments, quoted strings, atoms.</summary>
 internal ref struct MimeTokenizer
 {
-    /// <summary>The number of characters in which an address is searched with its strict syntax: longer than any address, so that a header with many invalid addresses takes a linear time.</summary>
-    private const int MaxAddressLength = 1024;
-
     private readonly ReadOnlySpan<char> _text;
 
     public MimeTokenizer(ReadOnlySpan<char> text)
@@ -79,9 +76,7 @@ internal ref struct MimeTokenizer
     public bool TryReadAddress(bool inAngleBrackets, out string address)
     {
         address = "";
-        var remaining = Remaining;
-        var isTruncated = remaining.Length > MaxAddressLength;
-        var tokenizer = new MimeTokenizer(isTruncated ? remaining[..MaxAddressLength] : remaining);
+        var tokenizer = new MimeTokenizer(Remaining);
         if (inAngleBrackets && !tokenizer.TrySkipRoute())
         {
             return false;
@@ -100,7 +95,7 @@ internal ref struct MimeTokenizer
         }
 
         tokenizer.SkipCfws();
-        if (inAngleBrackets ? !tokenizer.TryConsume('>') : tokenizer.IsAtEnd ? isTruncated : tokenizer.Current is not (',' or ';'))
+        if (inAngleBrackets ? !tokenizer.TryConsume('>') : !tokenizer.IsAtEnd && tokenizer.Current is not (',' or ';'))
         {
             return false;
         }
@@ -108,6 +103,39 @@ internal ref struct MimeTokenizer
         Position += tokenizer.Position;
         address = builder.ToString();
         return true;
+    }
+
+    /// <summary>
+    /// Reads the text until the closing angle bracket, which is consumed. The brackets of the quoted strings and of the comments
+    /// do not count, and a quoted string or a comment that does not end contains the rest of the text. It reads at least what
+    /// <see cref="TryReadAddress"/> read before it failed, so the time to read a list of invalid addresses is linear.
+    /// </summary>
+    public ReadOnlySpan<char> ReadUntilClosingAngleBracket()
+    {
+        var start = Position;
+        while (Position < _text.Length)
+        {
+            switch (_text[Position])
+            {
+                case '>':
+                    Position++;
+                    return _text[start..(Position - 1)];
+
+                case '"':
+                    ReadQuotedString();
+                    break;
+
+                case '(':
+                    TrySkipComment();
+                    break;
+
+                default:
+                    Position++;
+                    break;
+            }
+        }
+
+        return _text[start..];
     }
 
     /// <summary>Skips an obsolete route before an address: <c>@a,@b:</c>.</summary>

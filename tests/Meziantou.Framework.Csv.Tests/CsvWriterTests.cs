@@ -1327,6 +1327,104 @@ public class CsvWriterTests
         return output.ToString();
     }
 
+    [Theory]
+    [InlineData(CsvQuoteMode.AsNeeded, "\"", ',')]
+    [InlineData(CsvQuoteMode.Always, "\"", ',')]
+    [InlineData(CsvQuoteMode.AsNeeded, "'", '\0')]
+    [InlineData(CsvQuoteMode.Always, "\0", ';')]
+    public void WriteRow_SpecialCharactersAtAllPositions(CsvQuoteMode quoteMode, string quote, char separator)
+    {
+        // Values of every length, around the lengths of the vectors and of the parts of the long values, without special character, or with one at each
+        // position. The values are written by the loop of the rows, and one by one.
+        foreach (var length in (int[])[.. Enumerable.Range(0, 40), 63, 64, 65, 255, 256, 257, 4095, 4096, 4097, 8200])
+        {
+            var values = new List<string> { new('a', length), new('é', length), new(quote[0], length) };
+            var step = 1 + (length / 20);
+            for (var position = 0; position < length; position += step)
+            {
+                foreach (var special in (char[])[separator, quote[0], '\r', '\n', 'é', '日', '\u0122', '\uD800'])
+                {
+                    values.Add(new string('a', position) + special + new string('b', length - position - 1));
+                }
+
+                values.Add(new string('a', position) + new string(quote[0], length - position));
+            }
+
+            string[] row = [.. values];
+            var options = new CsvWriterOptions { QuoteMode = quoteMode, Quote = quote[0], Separator = separator, NewLine = "\n", BufferSize = 16 };
+            var expected = string.Join(separator, row.Select(Escape)) + "\n";
+            foreach (var oneByOne in (bool[])[false, true])
+            {
+                var builder = new StringBuilder();
+                using (var writer = CsvWriter.Create(builder, options))
+                {
+                    if (oneByOne)
+                    {
+                        foreach (var value in row)
+                        {
+                            writer.WriteField(value);
+                        }
+
+                        writer.EndRow();
+                    }
+                    else
+                    {
+                        writer.WriteRow(row);
+                    }
+                }
+
+                Assert.Equal(expected, builder.ToString(), $"Length: {length}; one by one: {oneByOne}");
+
+                var buffer = new ArrayBufferWriter<byte>();
+                using (var writer = Utf8CsvWriter.Create(buffer, options))
+                {
+                    if (oneByOne)
+                    {
+                        foreach (var value in row)
+                        {
+                            writer.WriteField(value);
+                        }
+
+                        writer.EndRow();
+                    }
+                    else
+                    {
+                        writer.WriteRow(row);
+                    }
+                }
+
+                Assert.True(buffer.WrittenSpan.SequenceEqual(Encoding.UTF8.GetBytes(expected)), $"UTF-8; length: {length}; one by one: {oneByOne}");
+            }
+        }
+
+        string Escape(string value)
+        {
+            var needsQuotes = quoteMode is CsvQuoteMode.Always || value.AsSpan().ContainsAny([separator, quote[0], '\r', '\n']);
+            return needsQuotes ? quote + value.Replace(quote, quote + quote, StringComparison.Ordinal) + quote : value;
+        }
+    }
+
+    [Fact]
+    public void WriteFields_EmptyValuesAndDisposedWriter()
+    {
+        var builder = new StringBuilder();
+        var writer = CsvWriter.Create(builder, new CsvWriterOptions { NewLine = "\n" });
+        writer.WriteRow("a", "b");
+        writer.WriteRow("");
+        writer.WriteRow([null]);
+        writer.WriteRow("", null);
+        writer.WriteFields("c", "");
+        writer.WriteFields(ReadOnlySpan<string?>.Empty);
+        writer.WriteField("d");
+        writer.WriteFields("e,f", "");
+        writer.EndRow();
+        writer.WriteRow(ReadOnlySpan<string?>.Empty);
+        writer.Dispose();
+
+        Assert.Equal("a,b\n\"\"\n\"\"\n,\nc,,d,\"e,f\",\n\n", builder.ToString());
+        Assert.Throws<ObjectDisposedException>(() => writer.WriteFields("a", "b"));
+    }
+
     private static string WriteUtf8Rows(string[][] rows, CsvWriterOptions options, bool utf8Values)
     {
         var buffer = new ArrayBufferWriter<byte>();

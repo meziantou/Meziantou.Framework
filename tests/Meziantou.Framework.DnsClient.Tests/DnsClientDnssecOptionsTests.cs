@@ -896,8 +896,42 @@ public sealed class DnsClientDnssecOptionsTests
 
         using var handler = DnsHttpsTransport.CreateDefaultHandler();
         Assert.False(handler.UseCookies);
+        Assert.False(handler.AllowAutoRedirect);
+        Assert.True(handler.EnableMultipleHttp2Connections);
+        Assert.True(handler.EnableMultipleHttp3Connections);
         using var transport = new DnsHttpsTransport(new Uri("https://dns.example/dns-query"), handler, HttpVersion.Version20, HttpVersionPolicy.RequestVersionOrLower);
         Assert.Equal(Timeout.InfiniteTimeSpan, transport.HttpClientTimeout);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.MovedPermanently)]
+    [InlineData(HttpStatusCode.Found)]
+    [InlineData(HttpStatusCode.SeeOther)]
+    [InlineData(HttpStatusCode.TemporaryRedirect)]
+    [InlineData(HttpStatusCode.PermanentRedirect)]
+    public async Task HttpsTransport_Redirect_IsNotFollowedAndThrows(HttpStatusCode statusCode)
+    {
+        var requestCount = 0;
+        using var handler = new RespondingHandler(_ =>
+        {
+            requestCount++;
+            var response = new HttpResponseMessage(statusCode);
+            response.Headers.Location = new Uri("http://other.example/dns-query");
+            return response;
+        });
+        using var transport = new DnsHttpsTransport(new Uri("https://dns.example/dns-query"), handler, HttpVersion.Version20, HttpVersionPolicy.RequestVersionOrLower);
+        using var client = new DnsClient(transport, DnsClientProtocol.Https, options: null);
+
+        var exception = await Assert.ThrowsAsync<HttpRequestException>(() => client.QueryAsync("example.com", DnsQueryType.A, XunitCancellationToken));
+
+        Assert.Equal(statusCode, exception.StatusCode);
+        Assert.Contains("http://other.example/dns-query", exception.Message, StringComparison.Ordinal);
+        Assert.Equal(1, requestCount);
+    }
+
+    private sealed class RespondingHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => Task.FromResult(respond(request));
     }
 
     [Theory]

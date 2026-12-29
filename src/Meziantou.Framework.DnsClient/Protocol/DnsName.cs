@@ -173,6 +173,48 @@ internal static class DnsName
     /// <summary>Splits a presentation-format name into its labels, ignoring escaped dots.</summary>
     public static LabelEnumerator EnumerateLabels(ReadOnlySpan<char> name) => new(name);
 
+    /// <summary>Splits a presentation-format name into its labels from the last one to the first one, ignoring escaped dots and a trailing dot.</summary>
+    public static ReverseLabelEnumerator EnumerateLabelsFromTheEnd(ReadOnlySpan<char> name) => new(name);
+
+    [StructLayout(LayoutKind.Auto)]
+    public ref struct ReverseLabelEnumerator
+    {
+        private ReadOnlySpan<char> _remaining;
+        private bool _isCompleted;
+
+        public ReverseLabelEnumerator(ReadOnlySpan<char> name)
+        {
+            _remaining = EndsWithUnescapedDot(name) ? name[..^1] : name;
+            _isCompleted = _remaining.IsEmpty;
+            Current = default;
+        }
+
+        public ReadOnlySpan<char> Current { get; private set; }
+
+        public readonly ReverseLabelEnumerator GetEnumerator() => this;
+
+        public bool MoveNext()
+        {
+            if (_isCompleted)
+                return false;
+
+            for (var end = _remaining.Length; end > 0; end--)
+            {
+                if (EndsWithUnescapedDot(_remaining[..end]))
+                {
+                    Current = _remaining[end..];
+                    _remaining = _remaining[..(end - 1)];
+                    return true;
+                }
+            }
+
+            Current = _remaining;
+            _remaining = [];
+            _isCompleted = true;
+            return true;
+        }
+    }
+
     [StructLayout(LayoutKind.Auto)]
     public ref struct LabelEnumerator
     {

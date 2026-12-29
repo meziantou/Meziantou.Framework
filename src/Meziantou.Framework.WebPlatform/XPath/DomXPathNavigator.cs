@@ -14,6 +14,11 @@ internal sealed class DomXPathNavigator : XPathNavigator
 {
     private static readonly XmlNameTable SharedNameTable = new NameTable();
 
+    // The index of the attribute when the navigator is on the root of the tree of an attribute without owner element: the XPath
+    // engine moves from an attribute to its parent without checking the result (the following axis loops on an attribute that
+    // has no parent)
+    private const int DetachedAttributeRootIndex = -2;
+
     // The current node; for attributes, the owner element and the index of the attribute
     private Node _node;
     private int _attributeIndex = -1;
@@ -22,18 +27,8 @@ internal sealed class DomXPathNavigator : XPathNavigator
     private List<(string Prefix, string Namespace)>? _namespaces;
     private int _namespaceIndex = -1;
 
-    // The root of the tree of an attribute without owner element: the XPath engine moves from an attribute to its parent
-    // without checking the result (the following axis loops on an attribute that has no parent)
-    private bool _detachedAttributeRoot;
-
-    // The whitespace text nodes removed from the tree by the xsl:strip-space declarations of an XSLT stylesheet, if any
-    private readonly IXPathWhitespaceStripper? _stripper;
-
-    // Counts the moves, so that the evaluation of a single expression can be stopped (e.g. by the timeout of an XSLT transformation)
-    private readonly XPathNavigationCounter? _counter;
-
-    // The order of the nodes of the tree, shared with the clones
-    private readonly DocumentOrder _order;
+    // Shared with the clones: the engine clones the navigator for each node that it sorts or keeps, so a navigator is small
+    private readonly DomXPathNavigatorState _state;
 
     public DomXPathNavigator(Node node)
         : this(node, stripper: null)
@@ -46,9 +41,7 @@ internal sealed class DomXPathNavigator : XPathNavigator
     /// </summary>
     public DomXPathNavigator(Node node, IXPathWhitespaceStripper? stripper, XPathNavigationCounter? counter = null)
     {
-        _stripper = stripper;
-        _counter = counter;
-        _order = new DocumentOrder();
+        _state = new DomXPathNavigatorState(stripper, counter);
         if (node is Attr { OwnerElement: { } owner } attr)
         {
             _node = owner;
@@ -64,27 +57,38 @@ internal sealed class DomXPathNavigator : XPathNavigator
         }
     }
 
+    /// <summary>Creates a navigator on a node that is the current node of a navigator with the given state (see <see cref="CurrentNode"/>).</summary>
+    public DomXPathNavigator(Node node, DomXPathNavigatorState state)
+    {
+        _node = node;
+        _state = state;
+    }
+
     private DomXPathNavigator(DomXPathNavigator other)
     {
         _node = other._node;
         _attributeIndex = other._attributeIndex;
         _namespaces = other._namespaces;
         _namespaceIndex = other._namespaceIndex;
-        _detachedAttributeRoot = other._detachedAttributeRoot;
-        _stripper = other._stripper;
-        _counter = other._counter;
-        _order = other._order;
+        _state = other._state;
     }
 
+    private bool IsOnDetachedAttributeRoot => _attributeIndex == DetachedAttributeRootIndex;
+
+    private IXPathWhitespaceStripper? Stripper => _state.Stripper;
+
     /// <summary>The counter of the moves of this navigator and of its clones, if any: the functions of the expressions check the limits with it.</summary>
-    public XPathNavigationCounter? Counter => _counter;
+    public XPathNavigationCounter? Counter => _state.Counter;
+
+    /// <summary>What this navigator shares with its clones.</summary>
+    public DomXPathNavigatorState State => _state;
 
     /// <summary>The DOM node of the current position (the Attr node for attributes, the first Text node of a text run), or null for namespace nodes.</summary>
     public Node? CurrentNode
     {
         get
         {
-            if (_namespaceIndex >= 0 || _detachedAttributeRoot)
+            if (_namespaceIndex >= 0 || IsOnDetachedAttributeRoot)
                 return null;
 
             if (_attributeIndex >= 0)
@@ -101,18 +105,30 @@ internal sealed class DomXPathNavigator : XPathNavigator
     public override XPathNavigator Clone() => new DomXPathNavigator(this);
 
     public override bool IsSamePosition(XPathNavigator other) =>
-        other is DomXPathNavigator navigator && ReferenceEquals(navigator._stripper, _stripper) && ReferenceEquals(navigator._node, _node) && navigator._attributeIndex == _attributeIndex && navigator._namespaceIndex == _namespaceIndex && navigator._detachedAttributeRoot == _detachedAttributeRoot;
+        other is DomXPathNavigator navigator && ReferenceEquals(navigator.Stripper, Stripper) && ReferenceEquals(navigator._node, _node) && navigator._attributeIndex == _attributeIndex && navigator._namespaceIndex == _namespaceIndex;
 
     public override bool MoveTo(XPathNavigator other)
     {
-        if (other is not DomXPathNavigator navigator || !ReferenceEquals(navigator._stripper, _stripper))
+        if (other is not DomXPathNavigator navigator || !ReferenceEquals(navigator.Stripper, Stripper))
             return false;
 
         _node = navigator._node;
         _attributeIndex = navigator._attributeIndex;
         _namespaces = navigator._namespaces;
         _namespaceIndex = navigator._namespaceIndex;
-        _detachedAttributeRoot = navigator._detachedAttributeRoot;
+        return true;
+    }
+
+    /// <summary>Moves to a node that is the current node of a navigator with the given state (see <see cref="CurrentNode"/>), or returns false when this navigator has another state.</summary>
+    public bool TryMoveToNode(Node node, DomXPathNavigatorState state)
+    {
+        if (!ReferenceEquals(_state, state))
+            return false;
+
+        _node = node;
+        _attributeIndex = -1;
+        _namespaces = null;
+        _namespaceIndex = -1;
         return true;
     }
 
@@ -130,14 +146,16 @@ internal sealed class DomXPathNavigator : XPathNavigator
             if (IsOnAttribute)
                 return XPathNodeType.Attribute;
 
-            if (_detachedAttributeRoot)
+            if (IsOnDetachedAttributeRoot)
                 return XPathNodeType.Root;
+
+            if (_node.IsElement)
+                return XPathNodeType.Element;
 
             // (the DOM node type rather than type tests, which walk the class hierarchy of the elements)
             return _node.NodeType switch
             {
                 Node.DocumentNode or Node.DocumentFragmentNode => XPathNodeType.Root,
-                Node.ElementNode => XPathNodeType.Element,
                 Node.TextNode or Node.CDataSectionNode => XPathNodeType.Text,
                 Node.CommentNode => XPathNodeType.Comment,
                 Node.ProcessingInstructionNode => XPathNodeType.ProcessingInstruction,
@@ -157,11 +175,13 @@ internal sealed class DomXPathNavigator : XPathNavigator
             if (IsOnAttribute)
                 return ((Element)_node).GetAttributeLocalName(_attributeIndex);
 
+            if (_node.AsElement is { } element)
+                return element.LocalName;
+
             return _node switch
             {
-                Element element => element.LocalName,
                 ProcessingInstruction pi => pi.Target,
-                Attr attr when !_detachedAttributeRoot => attr.LocalName,
+                Attr attr when !IsOnDetachedAttributeRoot => attr.LocalName,
                 _ => "",
             };
         }
@@ -186,7 +206,7 @@ internal sealed class DomXPathNavigator : XPathNavigator
             {
                 Element element => element.Prefix is null ? element.LocalName : element.Prefix + ":" + element.LocalName,
                 ProcessingInstruction pi => pi.Target,
-                Attr attr when !_detachedAttributeRoot => attr.Name,
+                Attr attr when !IsOnDetachedAttributeRoot => attr.Name,
                 _ => "",
             };
         }
@@ -202,10 +222,12 @@ internal sealed class DomXPathNavigator : XPathNavigator
             if (IsOnAttribute)
                 return ((Element)_node).GetAttributeNamespace(_attributeIndex) ?? "";
 
+            if (_node.AsElement is { } element)
+                return element.NamespaceUri ?? "";
+
             return _node switch
             {
-                Element element => element.NamespaceUri ?? "",
-                Attr attr when !_detachedAttributeRoot => attr.NamespaceUri ?? "",
+                Attr attr when !IsOnDetachedAttributeRoot => attr.NamespaceUri ?? "",
                 _ => "",
             };
         }
@@ -224,7 +246,7 @@ internal sealed class DomXPathNavigator : XPathNavigator
             return _node switch
             {
                 Element element => element.Prefix ?? "",
-                Attr attr when !_detachedAttributeRoot => attr.Prefix ?? "",
+                Attr attr when !IsOnDetachedAttributeRoot => attr.Prefix ?? "",
                 _ => "",
             };
         }
@@ -240,7 +262,7 @@ internal sealed class DomXPathNavigator : XPathNavigator
         get
         {
             // Two node-sets are compared by the values of each pair of nodes, without a move when they are lists of nodes
-            _counter?.Count();
+            Counter?.Count();
             if (IsOnNamespace)
                 return _namespaces![_namespaceIndex].Namespace;
 
@@ -258,7 +280,7 @@ internal sealed class DomXPathNavigator : XPathNavigator
                     var builder = new System.Text.StringBuilder();
                     for (Node? node = text; node is Text current; node = node.NextSibling)
                     {
-                        _counter?.Count();
+                        Counter?.Count();
                         builder.Append(current.Data);
                     }
 
@@ -269,7 +291,7 @@ internal sealed class DomXPathNavigator : XPathNavigator
                     // Comments and processing instructions
                     return characterData.Data;
 
-                case Attr attr when !_detachedAttributeRoot:
+                case Attr attr when !IsOnDetachedAttributeRoot:
                     // An attribute without owner element
                     return attr.Value;
 
@@ -280,14 +302,14 @@ internal sealed class DomXPathNavigator : XPathNavigator
                     var isStripped = false;
                     for (var node = _node.FirstChild; node is not null; node = node.GetNextInTreeOrder(_node))
                     {
-                        _counter?.Count();
+                        Counter?.Count();
                         if (node is not Text current)
                             continue;
 
                         // The whole run of adjacent text nodes is stripped, or none of them
-                        if (_stripper is not null && current.PreviousSibling is not Text)
+                        if (Stripper is not null && current.PreviousSibling is not Text)
                         {
-                            isStripped = _stripper.IsStripped(current);
+                            isStripped = Stripper.IsStripped(current);
                         }
 
                         if (!isStripped)
@@ -306,17 +328,23 @@ internal sealed class DomXPathNavigator : XPathNavigator
     // Tree navigation
     // ----------------------------------------------------------------------------------------------------------------
 
+    /// <summary>Whether the current node is represented in the XPath data model: only the node given to the constructor can be out of it.</summary>
+    public bool IsInDataModel => IsVisible(_node);
+
     /// <summary>
     /// Returns whether the node is represented in the XPath data model (doctypes and empty text runs are not). A text node must be
     /// the first of its run.
     /// </summary>
-    private bool IsVisible(Node node) => node is Element or Comment or ProcessingInstruction || (node is Text text && !IsEmptyTextRun(text) && (_stripper is null || !_stripper.IsStripped(text)));
+    private bool IsVisible(Node node) => node.IsElement || node is Comment or ProcessingInstruction || (node is Text text && !IsEmptyTextRun(text) && (Stripper is null || !Stripper.IsStripped(text)));
+
+    // (a failed type test walks the class hierarchy of the element)
+    private static bool IsText(Node? node) => node is { IsElement: false } and Text;
 
     private bool IsEmptyTextRun(Text firstOfRun)
     {
         for (Node? node = firstOfRun; node is Text current; node = node.NextSibling)
         {
-            _counter?.Count();
+            Counter?.Count();
             if (current.Length > 0)
                 return false;
         }
@@ -327,9 +355,9 @@ internal sealed class DomXPathNavigator : XPathNavigator
     private static Node GetFirstOfTextRun(Text text)
     {
         Node node = text;
-        while (node.PreviousSibling is Text previous)
+        while (IsText(node.PreviousSibling))
         {
-            node = previous;
+            node = node.PreviousSibling!;
         }
 
         return node;
@@ -352,12 +380,12 @@ internal sealed class DomXPathNavigator : XPathNavigator
     private Node? SkipNodeOrTextRun(Node node)
     {
         var sibling = node.NextSibling;
-        if (node is Text)
+        if (IsText(node))
         {
-            while (sibling is Text)
+            while (IsText(sibling))
             {
-                _counter?.Count();
-                sibling = sibling.NextSibling;
+                Counter?.Count();
+                sibling = sibling!.NextSibling;
             }
         }
 
@@ -369,10 +397,10 @@ internal sealed class DomXPathNavigator : XPathNavigator
         var sibling = node.PreviousSibling;
         while (sibling is not null)
         {
-            if (sibling is Text text)
+            if (IsText(sibling))
             {
-                _counter?.Count();
-                var first = (Text)GetFirstOfTextRun(text);
+                Counter?.Count();
+                var first = (Text)GetFirstOfTextRun((Text)sibling);
                 if (IsVisible(first))
                     return first;
 
@@ -393,7 +421,7 @@ internal sealed class DomXPathNavigator : XPathNavigator
 
     public override bool MoveToFirstChild()
     {
-        _counter?.Count();
+        Counter?.Count();
         if (IsOnAttribute || IsOnNamespace)
             return false;
 
@@ -407,7 +435,7 @@ internal sealed class DomXPathNavigator : XPathNavigator
 
     public override bool MoveToNext()
     {
-        _counter?.Count();
+        Counter?.Count();
         if (IsOnAttribute || IsOnNamespace || _node.ParentNode is null || _node is Document or DocumentFragment)
             return false;
 
@@ -421,7 +449,7 @@ internal sealed class DomXPathNavigator : XPathNavigator
 
     public override bool MoveToPrevious()
     {
-        _counter?.Count();
+        Counter?.Count();
         if (IsOnAttribute || IsOnNamespace || _node.ParentNode is null || _node is Document or DocumentFragment)
             return false;
 
@@ -435,7 +463,7 @@ internal sealed class DomXPathNavigator : XPathNavigator
 
     public override bool MoveToParent()
     {
-        _counter?.Count();
+        Counter?.Count();
         if (IsOnAttribute || IsOnNamespace)
         {
             _attributeIndex = -1;
@@ -444,9 +472,9 @@ internal sealed class DomXPathNavigator : XPathNavigator
             return true;
         }
 
-        if (_node is Attr && !_detachedAttributeRoot)
+        if (_node is Attr && !IsOnDetachedAttributeRoot)
         {
-            _detachedAttributeRoot = true;
+            _attributeIndex = DetachedAttributeRootIndex;
             return true;
         }
 
@@ -460,12 +488,11 @@ internal sealed class DomXPathNavigator : XPathNavigator
 
     public override void MoveToRoot()
     {
-        _counter?.Count();
-        _attributeIndex = -1;
+        Counter?.Count();
         _namespaceIndex = -1;
         _namespaces = null;
         _node = _node.GetRoot();
-        _detachedAttributeRoot = _node is Attr;
+        _attributeIndex = _node is Attr ? DetachedAttributeRootIndex : -1;
     }
 
     // ----------------------------------------------------------------------------------------------------------------
@@ -476,8 +503,8 @@ internal sealed class DomXPathNavigator : XPathNavigator
 
     public override bool MoveToFirstAttribute()
     {
-        _counter?.Count();
-        if (_node is not Element element || IsOnAttribute || IsOnNamespace)
+        Counter?.Count();
+        if (_node.AsElement is not { } element || IsOnAttribute || IsOnNamespace)
             return false;
 
         for (var i = 0; i < element.AttributeCount; i++)
@@ -494,7 +521,7 @@ internal sealed class DomXPathNavigator : XPathNavigator
 
     public override bool MoveToNextAttribute()
     {
-        _counter?.Count();
+        Counter?.Count();
         if (!IsOnAttribute)
             return false;
 
@@ -560,7 +587,7 @@ internal sealed class DomXPathNavigator : XPathNavigator
 
     public override bool MoveToFirstNamespace(XPathNamespaceScope namespaceScope)
     {
-        _counter?.Count();
+        Counter?.Count();
         if (_node is not Element element || IsOnAttribute || IsOnNamespace)
             return false;
 
@@ -586,7 +613,7 @@ internal sealed class DomXPathNavigator : XPathNavigator
 
     public override bool MoveToNextNamespace(XPathNamespaceScope namespaceScope)
     {
-        _counter?.Count();
+        Counter?.Count();
         if (!IsOnNamespace || _namespaceIndex + 1 >= _namespaces!.Count)
             return false;
 
@@ -606,14 +633,13 @@ internal sealed class DomXPathNavigator : XPathNavigator
         Node root = _node.GetRoot() as ShadowRoot ?? (Node)_node.NodeDocument;
         for (var node = root.FirstChild; node is not null; node = node.GetNextInTreeOrder(root))
         {
-            _counter?.Count();
+            Counter?.Count();
             if (node is Element element && element.IdValue == id)
             {
                 _node = element;
                 _attributeIndex = -1;
                 _namespaceIndex = -1;
                 _namespaces = null;
-                _detachedAttributeRoot = false;
                 return true;
             }
         }
@@ -642,23 +668,47 @@ internal sealed class DomXPathNavigator : XPathNavigator
             }
 
             // An element precedes its attributes and namespaces, which precede its children
-            return _order.IsBefore(root, _node, other._node) ? XmlNodeOrder.Before : XmlNodeOrder.After;
+            return _state.Order.IsBefore(root, _node, other._node) ? XmlNodeOrder.Before : XmlNodeOrder.After;
         }
 
         // Same element: the element, then its namespace nodes, then its attributes
-        static int Rank(DomXPathNavigator navigator) => navigator._detachedAttributeRoot ? -1 : navigator.IsOnNamespace ? 1 + navigator._namespaceIndex : navigator.IsOnAttribute ? 100000 + navigator._attributeIndex : 0;
+        static int Rank(DomXPathNavigator navigator) => navigator.IsOnDetachedAttributeRoot ? -1 : navigator.IsOnNamespace ? 1 + navigator._namespaceIndex : navigator.IsOnAttribute ? 100000 + navigator._attributeIndex : 0;
         return Rank(this) < Rank(other) ? XmlNodeOrder.Before : XmlNodeOrder.After;
     }
 }
 
+/// <summary>What the clones of a <see cref="DomXPathNavigator"/> share.</summary>
+internal sealed class DomXPathNavigatorState(IXPathWhitespaceStripper? stripper, XPathNavigationCounter? counter)
+{
+    // The whitespace text nodes removed from the tree by the xsl:strip-space declarations of an XSLT stylesheet, if any
+    public IXPathWhitespaceStripper? Stripper { get; } = stripper;
+
+    // Counts the moves, so that the evaluation of a single expression can be stopped (e.g. by the timeout of an XSLT transformation)
+    public XPathNavigationCounter? Counter { get; } = counter;
+
+    public DocumentOrder Order { get; } = new();
+
+    public XPathSiblingCounts SiblingCounts => field ??= new();
+}
+
 /// <summary>
 /// The order of the nodes of a tree, for the <see cref="DomXPathNavigator"/> instances that share it. Comparing two nodes reads
-/// their ancestors: the engine sorts the nodes of an expression, and compares each of them many times. Once the comparisons read as
-/// many nodes as the tree has, the nodes are numbered and the next comparisons compare two numbers.
+/// their ancestors: the engine sorts the nodes of an expression, and compares each of them many times. In a deep tree, once the
+/// comparisons read many more ancestors than the tree has nodes, the nodes are numbered and the next comparisons compare two
+/// numbers. The comparisons of a shallow tree are cheaper than the numbering, whatever their number.
 /// </summary>
 internal sealed class DocumentOrder
 {
+    // The ancestors that a comparison reads at no cost: reading them is as fast as getting two numbers
+    private const int UncountedAncestors = 32;
+
+    // The siblings that are read before getting the position of two siblings
+    private const int NextSiblingCount = 8;
+
     private const int MinVisitedNodes = 1024;
+
+    // The time to number a node, in number of visited ancestors
+    private const int NumberingCostPerNode = 8;
 
     private Dictionary<Node, int>? _indexes;
     private Node? _root;
@@ -667,8 +717,70 @@ internal sealed class DocumentOrder
     private long _visitedNodes;
     private long _nextNumbering = MinVisitedNodes;
 
+    // The last ancestor of IsDescendant() when the nodes are numbered, and the first node that follows its descendants
+    private Node? _ancestor;
+    private Node? _firstAfterDescendants;
+
+    /// <summary>Whether the nodes of the tree are numbered.</summary>
+    public bool IsNumbered => _indexes is not null;
+
     /// <summary>Whether a node is before another node of the same tree (an ancestor is before its descendants).</summary>
     public bool IsBefore(Node root, Node node, Node other)
+    {
+        // The parent knows the order of its children, whatever its depth and their number
+        if (node.ParentNode is { } parent && ReferenceEquals(parent, other.ParentNode))
+        {
+            // (the engine mostly compares a node with one of the next ones)
+            var next = node.NextSibling;
+            for (var i = 0; i < NextSiblingCount && next is not null; i++)
+            {
+                if (ReferenceEquals(next, other))
+                    return true;
+
+                next = next.NextSibling;
+            }
+
+            return parent.IsChildPreceding(node, other);
+        }
+
+        Prepare(root);
+        if (_indexes is not null)
+            return CompareIndexes(_indexes, node, other);
+
+        _visitedNodes += Math.Max(0, node.GetDepth() + other.GetDepth() - UncountedAncestors);
+        return node.IsPreceding(other);
+    }
+
+    /// <summary>Whether a node is a descendant of another node of the same tree.</summary>
+    public bool IsDescendant(Node root, Node node, Node ancestor)
+    {
+        Prepare(root);
+        if (_indexes is not null)
+        {
+            // The descendants are the nodes between the ancestor and the first node that follows them
+            if (!ReferenceEquals(_ancestor, ancestor))
+            {
+                _ancestor = ancestor;
+                _firstAfterDescendants = ancestor.GetNextInTreeOrderSkippingChildren(root);
+            }
+
+            return CompareIndexes(_indexes, ancestor, node) && (_firstAfterDescendants is null || CompareIndexes(_indexes, node, _firstAfterDescendants));
+        }
+
+        var visited = 0;
+        var current = node.ParentNode;
+        while (current is not null && !ReferenceEquals(current, ancestor))
+        {
+            visited++;
+            current = current.ParentNode;
+        }
+
+        _visitedNodes += Math.Max(0, visited - UncountedAncestors);
+        return current is not null;
+    }
+
+    /// <summary>Forgets the numbers when the tree changed, and numbers the nodes after enough comparisons.</summary>
+    private void Prepare(Node root)
     {
         if (!ReferenceEquals(_root, root) || !ReferenceEquals(_document, root.NodeDocument) || _treeVersion != root.NodeDocument.TreeVersion)
         {
@@ -676,6 +788,8 @@ internal sealed class DocumentOrder
             _document = root.NodeDocument;
             _treeVersion = _document.TreeVersion;
             _indexes = null;
+            _ancestor = null;
+            _firstAfterDescendants = null;
             _visitedNodes = 0;
             _nextNumbering = MinVisitedNodes;
         }
@@ -684,26 +798,29 @@ internal sealed class DocumentOrder
         {
             NumberNodes(root);
         }
-
-        if (_indexes is not null)
-            return _indexes[node] < _indexes[other];
-
-        _visitedNodes += node.GetDepth() + other.GetDepth();
-        return node.IsPreceding(other);
     }
 
-    /// <summary>Numbers the nodes, unless the tree has more nodes than the comparisons visited: the numbering is tried again after twice as many.</summary>
+    // The shallow trees are the most common ones: the JIT would optimize the method that they use as if the nodes were never numbered
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static bool CompareIndexes(Dictionary<Node, int> indexes, Node node, Node other) => indexes[node] < indexes[other];
+
+    /// <summary>Numbers the nodes, unless the tree has too many nodes for what the comparisons visited: the numbering is tried again after twice as many.</summary>
     private void NumberNodes(Node root)
     {
-        var indexes = new Dictionary<Node, int>(ReferenceEqualityComparer.Instance);
+        var maxCount = _visitedNodes / NumberingCostPerNode;
+        var count = 0;
         for (Node? node = root; node is not null; node = node.GetNextInTreeOrder(root))
         {
-            if (indexes.Count >= _visitedNodes)
+            if (++count > maxCount)
             {
                 _nextNumbering = _visitedNodes * 2;
                 return;
             }
+        }
 
+        var indexes = new Dictionary<Node, int>(count, ReferenceEqualityComparer.Instance);
+        for (Node? node = root; node is not null; node = node.GetNextInTreeOrder(root))
+        {
             indexes.Add(node, indexes.Count);
         }
 

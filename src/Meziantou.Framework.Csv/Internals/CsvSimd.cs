@@ -15,6 +15,12 @@ namespace Meziantou.Framework.Csv.Internals;
 /// </remarks>
 internal static class CsvSimd
 {
+    private const int MinLongValueLength = 256;
+    private const int LongValueChunkLength = 4096;
+
+    // The number of blocks without quote after which Unescape searches the next quote
+    private const int MaxPlainBlocks = 8;
+
     // On Arm64, the 64-element blocks are four 128-bit vectors (see MatchArm64): building a 64-bit mask from them costs less per element than
     // a 16-bit mask from one vector, which has no movemask instruction
     public static int DefaultVectorSize { get; } =
@@ -191,6 +197,9 @@ internal static class CsvSimd
         ref var source = ref unsafe(MemoryMarshal.GetReference(value));
         ref var target = ref unsafe(MemoryMarshal.GetReference(destination));
         var length = value.Length;
+        if (Vector256.IsHardwareAccelerated && length >= MinLongValueLength)
+            return TryCopyLongPlain(value, destination, separator, quote);
+
         if (Vector128.IsHardwareAccelerated && length >= Vector128<T>.Count)
         {
             var separators = Vector128.Create(separator);
@@ -216,6 +225,9 @@ internal static class CsvSimd
             }
         }
 
+        if (Vector128.IsHardwareAccelerated && length > 0)
+            return TryCopyShortPlain(ref source, ref target, length, separator, quote);
+
         for (var i = 0; i < length; i++)
         {
             var c = unsafe(Unsafe.Add(ref source, i));
@@ -226,6 +238,315 @@ internal static class CsvSimd
         }
 
         return true;
+    }
+
+    // With vectors of more than 128 bits, the searches and the copies of the BCL are faster for long values than one pass by 128 bits. Each chunk is copied while it is in the L1 cache.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static bool TryCopyLongPlain<T>(ReadOnlySpan<T> value, Span<T> destination, T separator, T quote)
+        where T : unmanaged, IBinaryInteger<T>
+    {
+        ReadOnlySpan<T> specials = [separator, quote, T.CreateTruncating('\r'), T.CreateTruncating('\n')];
+        while (!value.IsEmpty)
+        {
+            var chunk = value[..Math.Min(value.Length, LongValueChunkLength)];
+            if (chunk.ContainsAny(specials))
+                return false;
+
+            chunk.CopyTo(destination);
+            value = value[chunk.Length..];
+            destination = destination[chunk.Length..];
+        }
+
+        return true;
+    }
+
+    // Copies a value shorter than a vector: two overlapping reads of 8, 4 or 2 bytes have all its elements, and fill a vector that is compared once.
+    // Every element of the vector is an element of the value, so that a separator or a quote that is U+0000 is not found elsewhere.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool TryCopyShortPlain<T>(ref T source, ref T target, int length, T separator, T quote)
+        where T : unmanaged, IBinaryInteger<T>
+    {
+        ref var sourceBytes = ref unsafe(Unsafe.As<T, byte>(ref source));
+        ref var targetBytes = ref unsafe(Unsafe.As<T, byte>(ref target));
+        var byteLength = length * unsafe(sizeof(T));
+        if (byteLength >= sizeof(ulong))
+        {
+            var last = byteLength - sizeof(ulong);
+            var first8 = unsafe(Unsafe.ReadUnaligned<ulong>(ref sourceBytes));
+            var last8 = unsafe(Unsafe.ReadUnaligned<ulong>(ref Unsafe.Add(ref sourceBytes, last)));
+            if (ContainsSpecial(unsafe(Vector128.Create(first8, last8).As<ulong, T>()), separator, quote))
+                return false;
+
+            unsafe
+            {
+                Unsafe.WriteUnaligned(ref targetBytes, first8);
+                Unsafe.WriteUnaligned(ref Unsafe.Add(ref targetBytes, last), last8);
+            }
+
+            return true;
+        }
+
+        if (byteLength >= sizeof(uint))
+        {
+            var last = byteLength - sizeof(uint);
+            var first4 = unsafe(Unsafe.ReadUnaligned<uint>(ref sourceBytes));
+            var last4 = unsafe(Unsafe.ReadUnaligned<uint>(ref Unsafe.Add(ref sourceBytes, last)));
+            if (ContainsSpecial(unsafe(Vector128.Create(first4 | ((ulong)last4 << 32)).As<ulong, T>()), separator, quote))
+                return false;
+
+            unsafe
+            {
+                Unsafe.WriteUnaligned(ref targetBytes, first4);
+                Unsafe.WriteUnaligned(ref Unsafe.Add(ref targetBytes, last), last4);
+            }
+
+            return true;
+        }
+
+        // One UTF-16 code unit, or 1 to 3 bytes
+        for (var i = 0; i < length; i++)
+        {
+            var c = unsafe(Unsafe.Add(ref source, i));
+            if (c == separator || c == quote || c == T.CreateTruncating('\r') || c == T.CreateTruncating('\n'))
+                return false;
+
+            unsafe { Unsafe.Add(ref target, i) = c; }
+        }
+
+        return true;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool ContainsSpecial<T>(Vector128<T> value, T separator, T quote)
+        where T : unmanaged, IBinaryInteger<T>
+    {
+        return (Vector128.Equals(value, Vector128.Create(separator)) | Vector128.Equals(value, Vector128.Create(quote)) |
+            Vector128.Equals(value, Vector128.Create(T.CreateTruncating('\r'))) | Vector128.Equals(value, Vector128.Create(T.CreateTruncating('\n')))) != Vector128<T>.Zero;
+    }
+
+    /// <summary>Copies the content of a quoted value, after its opening quote: two quotes become one, and the closing quote is removed.</summary>
+    /// <returns>The number of elements written.</returns>
+    /// <remarks>
+    /// <para>
+    /// The text after the closing quote is copied as is, even when it has quotes. The value can have no closing quote.
+    /// <paramref name="source"/> starts with the <paramref name="length"/> elements of the content. The elements after them do not change the result, but
+    /// they can be read: the vectors are used up to the end of the content when 32 elements follow it in <paramref name="source"/> and in
+    /// <paramref name="destination"/>. The elements of <paramref name="destination"/> after the ones written are undefined.
+    /// </para>
+    /// <para>
+    /// Each block is copied, then copied again from the element after each quote to remove, one position before: a pair of quotes costs a load and a
+    /// store, whatever the distance to the next one, instead of a search and a copy of the text between them.
+    /// </para>
+    /// </remarks>
+    public static int Unescape<T>(ReadOnlySpan<T> source, int length, Span<T> destination, T quote, bool vectorized)
+        where T : unmanaged
+    {
+        if (typeof(T) == typeof(byte))
+            return UnescapeCore(unsafe(MemoryMarshal.Cast<T, byte>(source)), length, unsafe(MemoryMarshal.Cast<T, byte>(destination)), unsafe(Unsafe.As<T, byte>(ref quote)), vectorized);
+
+        return UnescapeCore(unsafe(MemoryMarshal.Cast<T, ushort>(source)), length, unsafe(MemoryMarshal.Cast<T, ushort>(destination)), unsafe(Unsafe.As<T, ushort>(ref quote)), vectorized);
+    }
+
+    private static int UnescapeCore<T>(ReadOnlySpan<T> source, int length, Span<T> destination, T quote, bool vectorized)
+        where T : unmanaged, IBinaryInteger<T>
+    {
+        // The slice checks the length of the source
+        var content = source[..length];
+        if (destination.Length < length)
+            throw new ArgumentException("The destination is too short.", nameof(destination));
+
+        ref var sourceRef = ref unsafe(MemoryMarshal.GetReference(source));
+        ref var target = ref unsafe(MemoryMarshal.GetReference(destination));
+        var position = 0;
+        var written = 0;
+        if (Vector128.IsHardwareAccelerated && vectorized)
+        {
+            var size = Vector128<T>.Count;
+            var quotes = Vector128.Create(quote);
+            var plainBlocks = 0;
+
+            // The reads and the writes after a pair of quotes end at most at the end of the next block
+            var end = Math.Min(length, Math.Min(source.Length, destination.Length) - (2 * size) + 1);
+            while (position < end)
+            {
+                var block = unsafe(Vector128.LoadUnsafe(ref sourceRef, (nuint)position));
+                unsafe { block.StoreUnsafe(ref target, (nuint)written); }
+                var matches = Vector128.Equals(block, quotes);
+                if (matches == Vector128<T>.Zero)
+                {
+                    position += size;
+                    written += size;
+
+                    // Long texts without quote: searching the next one with the largest vectors is faster
+                    if (++plainBlocks == MaxPlainBlocks && position < length)
+                    {
+                        plainBlocks = 0;
+                        var nextQuote = content[position..].IndexOf(quote);
+                        var text = content.Slice(position, nextQuote < 0 ? length - position : nextQuote);
+                        text.CopyTo(destination[written..]);
+                        position += text.Length;
+                        written += text.Length;
+                    }
+
+                    continue;
+                }
+
+                plainBlocks = 0;
+
+                // Half of the quotes of a run of quotes stay
+                if (matches == Vector128<T>.AllBitsSet && length - position >= size)
+                {
+                    position += size;
+                    written += size / 2;
+                    continue;
+                }
+
+                var mask = matches.ExtractMostSignificantBits();
+                if (length - position < size)
+                {
+                    // The quotes after the content are not in the value
+                    mask &= (1U << (length - position)) - 1;
+                    if (mask == 0)
+                    {
+                        written += length - position;
+                        position = length;
+                        break;
+                    }
+                }
+
+                var blockTarget = written; // Where the first element of the block would be, with the elements removed before the current one
+                do
+                {
+                    var bit = BitOperations.TrailingZeroCount(mask);
+                    var next = position + bit + 1;
+                    if (next >= length || unsafe(Unsafe.Add(ref sourceRef, next)) != quote)
+                        return blockTarget + bit + CopyRest(content[next..], destination[(blockTarget + bit)..]);
+
+                    if (bit == size - 1)
+                    {
+                        // The second quote of the pair starts the next block
+                        position++;
+                        break;
+                    }
+
+                    blockTarget--;
+                    unsafe { Vector128.LoadUnsafe(ref sourceRef, (nuint)(position + bit + 2)).StoreUnsafe(ref target, (nuint)(blockTarget + bit + 2)); }
+                    mask &= mask - 1;
+                    mask &= mask - 1;
+                }
+                while (mask != 0);
+
+                position += size;
+                written = blockTarget + size;
+            }
+
+            // Without closing quote, the last block can end after the content
+            if (position >= length)
+                return written - (position - length);
+        }
+
+        while (position < length)
+        {
+            var c = unsafe(Unsafe.Add(ref sourceRef, position++));
+            if (c == quote)
+            {
+                if (position >= length || unsafe(Unsafe.Add(ref sourceRef, position)) != quote)
+                    return written + CopyRest(content[position..], destination[written..]);
+
+                position++;
+            }
+
+            unsafe { Unsafe.Add(ref target, written++) = c; }
+        }
+
+        return written;
+    }
+
+    /// <summary>Copies a value to write between quotes: each quote is doubled.</summary>
+    /// <returns>The number of elements written: the length of the value plus its number of quotes.</returns>
+    /// <remarks>
+    /// <paramref name="destination"/> must have at least this length. As in <see cref="Unescape"/>, each block is copied, then copied again from each
+    /// quote, one position after.
+    /// </remarks>
+    public static int DoubleQuotes<T>(ReadOnlySpan<T> value, int quoteCount, Span<T> destination, T quote)
+        where T : unmanaged
+    {
+        if (typeof(T) == typeof(byte))
+            return DoubleQuotesCore(unsafe(MemoryMarshal.Cast<T, byte>(value)), quoteCount, unsafe(MemoryMarshal.Cast<T, byte>(destination)), unsafe(Unsafe.As<T, byte>(ref quote)));
+
+        return DoubleQuotesCore(unsafe(MemoryMarshal.Cast<T, ushort>(value)), quoteCount, unsafe(MemoryMarshal.Cast<T, ushort>(destination)), unsafe(Unsafe.As<T, ushort>(ref quote)));
+    }
+
+    private static int DoubleQuotesCore<T>(ReadOnlySpan<T> value, int quoteCount, Span<T> destination, T quote)
+        where T : unmanaged, IBinaryInteger<T>
+    {
+        // A wrong number of quotes would write after the destination: the number of quotes left is checked before each one is doubled
+        if (destination.Length < value.Length + (long)quoteCount)
+            throw new ArgumentException("The destination is too short.", nameof(destination));
+
+        ref var source = ref unsafe(MemoryMarshal.GetReference(value));
+        ref var target = ref unsafe(MemoryMarshal.GetReference(destination));
+        var length = value.Length;
+        var position = 0;
+        var left = quoteCount;
+        if (Vector128.IsHardwareAccelerated)
+        {
+            var size = Vector128<T>.Count;
+            var quotes = Vector128.Create(quote);
+
+            // The reads from a quote end at most at the end of the next block
+            while (left > 0 && length - position >= 2 * size)
+            {
+                var block = unsafe(Vector128.LoadUnsafe(ref source, (nuint)position));
+                unsafe { block.StoreUnsafe(ref target, (nuint)(position + quoteCount - left)); }
+                var matches = Vector128.Equals(block, quotes);
+                if (matches == Vector128<T>.AllBitsSet && left >= size)
+                {
+                    // The other half of the run of quotes. It ends where the next element is written.
+                    left -= size;
+                    unsafe { block.StoreUnsafe(ref target, (nuint)(position + quoteCount - left)); }
+                }
+                else if (matches != Vector128<T>.Zero)
+                {
+                    var mask = matches.ExtractMostSignificantBits();
+                    do
+                    {
+                        var index = position + BitOperations.TrailingZeroCount(mask);
+                        mask &= mask - 1;
+                        if (--left < 0)
+                            throw new ArgumentOutOfRangeException(nameof(quoteCount));
+
+                        unsafe { Vector128.LoadUnsafe(ref source, (nuint)index).StoreUnsafe(ref target, (nuint)(index + quoteCount - left)); }
+                    }
+                    while (mask != 0);
+                }
+
+                position += size;
+            }
+        }
+
+        while (left > 0 && position < length)
+        {
+            var c = value[position];
+            destination[position + quoteCount - left] = c;
+            if (c == quote)
+            {
+                left--;
+                destination[position + quoteCount - left] = c;
+            }
+
+            position++;
+        }
+
+        // Most values have no quote, or have text after the last one
+        value[position..].CopyTo(destination[(position + quoteCount - left)..]);
+        return length + quoteCount - left;
+    }
+
+    private static int CopyRest<T>(ReadOnlySpan<T> value, Span<T> destination)
+    {
+        value.CopyTo(destination);
+        return value.Length;
     }
 
     /// <summary>Converts an ASCII value that has no separator, quote, CR or LF to UTF-8 in <paramref name="destination"/>.</summary>
@@ -272,6 +593,50 @@ internal static class CsvSimd
 
                 offset += (nuint)Vector128<byte>.Count;
             }
+        }
+
+        // 4 to 15 characters: two overlapping reads of 8 or 4 characters have all of them (see TryCopyShortPlain)
+        if (Vector128.IsHardwareAccelerated && length >= 4)
+        {
+            Vector128<ushort> lower;
+            Vector128<ushort> upper;
+            if (length >= 8)
+            {
+                lower = unsafe(Vector128.LoadUnsafe(ref source));
+                upper = unsafe(Vector128.LoadUnsafe(ref source, (nuint)(length - 8)));
+            }
+            else
+            {
+                ref var sourceBytes = ref unsafe(Unsafe.As<ushort, byte>(ref source));
+                lower = Vector128.Create(unsafe(Unsafe.ReadUnaligned<ulong>(ref sourceBytes)), unsafe(Unsafe.ReadUnaligned<ulong>(ref Unsafe.Add(ref sourceBytes, (length - 4) * sizeof(ushort))))).AsUInt16();
+                upper = lower;
+            }
+
+            if (((lower | upper) & Vector128.Create((ushort)0xFF80)) != Vector128<ushort>.Zero)
+                return false;
+
+            var block = Vector128.Narrow(lower, upper);
+            if (ContainsSpecial(block, separator, quote))
+                return false;
+
+            if (length >= 8)
+            {
+                unsafe
+                {
+                    Unsafe.WriteUnaligned(ref target, block.AsUInt64().ToScalar());
+                    Unsafe.WriteUnaligned(ref Unsafe.Add(ref target, length - 8), block.AsUInt64().GetElement(1));
+                }
+            }
+            else
+            {
+                unsafe
+                {
+                    Unsafe.WriteUnaligned(ref target, block.AsUInt32().ToScalar());
+                    Unsafe.WriteUnaligned(ref Unsafe.Add(ref target, length - 4), block.AsUInt32().GetElement(1));
+                }
+            }
+
+            return true;
         }
 
         for (var i = 0; i < length; i++)

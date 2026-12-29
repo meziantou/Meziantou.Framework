@@ -61,12 +61,13 @@ var client = new DnsClient("dns.example.net", DnsClientProtocol.Tls, new DnsClie
 
 ## Connections
 
-Opening a connection costs one round trip for TCP, and more for TLS and QUIC. With [Tcp](cref:Meziantou.Framework.DnsClient.DnsClientProtocol.Tcp), [Tls](cref:Meziantou.Framework.DnsClient.DnsClientProtocol.Tls) and [Quic](cref:Meziantou.Framework.DnsClient.DnsClientProtocol.Quic), the queries of a client share one connection, so create one client and keep it, rather than one per query:
+Opening a connection costs one round trip for TCP, and more for TLS and QUIC. With [Tcp](cref:Meziantou.Framework.DnsClient.DnsClientProtocol.Tcp), [Tls](cref:Meziantou.Framework.DnsClient.DnsClientProtocol.Tls) and [Quic](cref:Meziantou.Framework.DnsClient.DnsClientProtocol.Quic), the queries of a client share a connection, so create one client and keep it, rather than one per query:
 
 - The first query opens the connection. The queries that run at the same time are sent on it without waiting for each other, and the server can answer them in any order.
+- A server limits the number of queries it handles at once for a connection, commonly to 16 or more. When 12 queries of a connection wait for their response, the next ones use another connection, so a few queries that take long to answer do not delay all the others. A client shares at most 8 connections; when all of them have 12 waiting queries, the next query goes to the one with the fewest. A client with fewer waiting queries keeps using one connection.
 - The connection closes after [ConnectionIdleTimeout](cref:Meziantou.Framework.DnsClient.DnsClientOptions.ConnectionIdleTimeout) (10 seconds by default) without a query in progress, and when the client is disposed. `Timeout.InfiniteTimeSpan` keeps it until the server closes it.
 - When the server closes the connection, the next query opens another one. A query in progress is sent again on a new connection, unless it is the only one the connection carried: it then fails.
-- Canceling a query, or its timeout, does not affect the other queries of the connection.
+- Canceling a query, or its timeout, does not affect the other queries of the connection. The server can still be handling it, so once 6 canceled TCP or TLS queries have no response, the next queries use another connection.
 - A [zone transfer](06-ZoneTransfers.md) has its own connection.
 
 Set [ReuseConnections](cref:Meziantou.Framework.DnsClient.DnsClientOptions.ReuseConnections) to `false` to open a connection for each query, for instance with a server that does not support several queries per connection. These options also apply to the queries that a [Udp](cref:Meziantou.Framework.DnsClient.DnsClientProtocol.Udp) client sends again over TCP. They do not apply to [Https](cref:Meziantou.Framework.DnsClient.DnsClientProtocol.Https), whose connections are managed by its HTTP handler.
@@ -102,7 +103,10 @@ var response = await client.QueryAsync("example.com", DnsQueryType.A);
 ```
 <!-- endref -->
 
-- [HttpHandler](cref:Meziantou.Framework.DnsClient.DnsClientOptions.HttpHandler): the handler of the `HttpClient`, for a proxy, client certificates or connection settings. The client does not dispose it. Without one, the client creates a `SocketsHttpHandler` that renews its connections every two minutes and ignores the cookies of the server. With your own `SocketsHttpHandler`, set `UseCookies` to `false`, unless the server needs them: they let it follow the client across its queries.
+- [HttpHandler](cref:Meziantou.Framework.DnsClient.DnsClientOptions.HttpHandler): the handler of the `HttpClient`, for a proxy, client certificates or connection settings. The client does not dispose it. Without one, the client creates a `SocketsHttpHandler` that renews its connections every two minutes, ignores the cookies of the server, does not follow its redirects, and opens another HTTP/2 or HTTP/3 connection when the current ones have as many requests in progress as the server accepts. With your own `SocketsHttpHandler`, which the client uses as it is:
+  - set `UseCookies` to `false`, unless the server needs them: they let it follow the client across its queries;
+  - set `AllowAutoRedirect` to `false`: otherwise, the server can send the queries to another one. The client throws an `HttpRequestException` for a redirect that the handler does not follow;
+  - set `EnableMultipleHttp2Connections` and `EnableMultipleHttp3Connections` to `true` when many queries run at the same time: a server often accepts 100 requests in progress for a connection, and the next ones wait.
 - [HttpVersion](cref:Meziantou.Framework.DnsClient.DnsClientOptions.HttpVersion): HTTP/2 by default, which every DNS over HTTPS server supports. Requesting HTTP/3 costs a failed QUIC attempt per connection on machines or servers without it.
 - [HttpVersionPolicy](cref:Meziantou.Framework.DnsClient.DnsClientOptions.HttpVersionPolicy): `RequestVersionOrLower` by default, so the client falls back to an older version.
 

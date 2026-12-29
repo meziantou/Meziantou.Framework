@@ -105,6 +105,14 @@ internal static partial class DnsSeeds
             yield return ("udp-large-" + name, [0, 0x03, .. message]);
             yield return ("https-noformerr-" + name, [3, 0x05, .. message]);
         }
+
+        // Many records with the long name of the question
+        var longName = new DnsMessage { Id = 6 };
+        longName.Questions.Add(new DnsQuestion(string.Join('.', Enumerable.Repeat(new string('a', 62), 4)), DnsQueryType.A));
+        byte[] longNames = [1, 0x01, .. DnsMessageEncoder.EncodeResponse(longName), .. Enumerable.Repeat<byte[]>([0xC0, 12, 0, 10, 0, 1, 0, 0, 0, 0, 0, 0], 300).SelectMany(record => record)];
+        longNames[2 + 10] = 300 >> 8;
+        longNames[2 + 11] = 300 & 0xFF;
+        yield return ("tcp-answer-compressed-long-names", longNames);
     }
 
     /// <summary>Each message alone, then 8 of them, whole and cut, with the client that reads the responses and the one that is gone.</summary>
@@ -897,6 +905,7 @@ internal static partial class DnsSeeds
 
         var plainQuery = new DnsMessage { Id = 1, RecursionDesired = true };
         plainQuery.Questions.Add(new DnsQuestion("example.com", DnsQueryType.AAAA));
+        yield return ("query", DnsMessageEncoder.EncodeResponse(plainQuery));
         plainQuery.Questions.Add(new DnsQuestion("Example.COM", DnsQueryType.MX, DnsQueryClass.CH));
         yield return ("query-two-questions", DnsMessageEncoder.EncodeResponse(plainQuery));
 

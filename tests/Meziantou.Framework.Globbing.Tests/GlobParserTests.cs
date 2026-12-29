@@ -424,6 +424,97 @@ public class GlobParserTests
         Assert.True(Glob.Parse("{a/}{b/}c", GlobDialect.Standard).IsMatch("a/b/c"));
     }
 
+    // The patterns that still hold a brace expression count too: {a/,b}{a/,b} gives 2 patterns, then 4
+    [Theory]
+    [InlineData("{a/,b}", 9, "", true)] // 1022 patterns
+    [InlineData("{a/,b}", 9, "{a/}", false)] // 1534 patterns
+    [InlineData("{a/,b}", 9, "{a,b}[{a,**}][!{a,**}]\\{a\\/,b\\}", true)]
+    [InlineData("{a/,b}", 9, "{[}],\\},\\,}", true)]
+    [InlineData("{a/,b}", 9, "{[}],\\/}", false)]
+    [InlineData("{a/,b}", 9, "{a,**}", false)]
+    [InlineData("{a,{b/,c}}", 6, "", false)] // 1456 patterns: 'a', '{b/,c}', 'b/' and 'c' at each level
+    [InlineData("{a,{b/,c}}", 5, "", true)] // 484 patterns
+    [InlineData("{a,{b,c}/}", 9, "", true)]
+    [InlineData("{a/}", 64, "", true)]
+    [InlineData("{a/}", 65, "", false)]
+    public void ExpandedBraces_AreCounted(string unit, int count, string end, bool isValid)
+    {
+        Assert.Equal(isValid, Glob.TryParse(string.Concat(Enumerable.Repeat(unit, count)) + end, GlobDialect.Standard, GlobOptions.None, out _));
+    }
+
+    [Theory]
+    [InlineData(1024, true)]
+    [InlineData(1025, false)]
+    public void ExpandedBraces_AlternativesAreLimited(int count, bool isValid)
+    {
+        var pattern = "{" + string.Join(',', Enumerable.Range(0, count).Select(i => $"a/{i}")) + "}";
+
+        Assert.Equal(isValid, Glob.TryParse(pattern, GlobDialect.Standard, GlobOptions.None, out var glob));
+        if (isValid)
+        {
+            Assert.True(glob!.IsMatch("a/1023"));
+        }
+    }
+
+    // The pattern used to be parsed 1024 times before it was rejected, which allocated 736 MB for the first one
+    [Theory]
+    [InlineData("{?,ad/?,b}ad{?,b}ad{?,b}ad{?,b}ad{?,b}ad{?,b}ad{?,b}ad{?,b}ad{?,b}ad{?,b}ad{?,b}ad{?,b}ad{?,b}ad{?,b}ad{?,b}ad{?,b}ad{?,b}ad{?,b}ad}", 31, "", "more than 1024 patterns")]
+    [InlineData("ad{?,b}", 500, "{a/,b}{a/,b}{a/,b}{a/,b}{a/,b}{a/,b}{a/,b}{a/,b}{a/,b}{a/,b}{a/,b}", "more than 1024 patterns")]
+    [InlineData("{a/}ad{?,b}ad{?,b}ad{?,b}ad{?,b}ad{?,b}ad{?,b}", 80, "", "more than 64 brace expressions")]
+    public void ExpandedBraces_AreRejectedWithoutParsingEveryPattern(string unit, int count, string end, string message)
+    {
+        var pattern = string.Concat(Enumerable.Repeat(unit, count)) + end;
+
+        var allocatedBytes = GC.GetAllocatedBytesForCurrentThread();
+        var exception = Assert.Throws<ArgumentException>(() => Glob.Parse(pattern, GlobDialect.Standard));
+        allocatedBytes = GC.GetAllocatedBytesForCurrentThread() - allocatedBytes;
+
+        Assert.Contains(message, exception.Message, StringComparison.Ordinal);
+        Assert.True(allocatedBytes < 5_000_000, $"{allocatedBytes} bytes allocated");
+    }
+
+    // Each of the 1022 patterns used to have its own segments, which allocated up to 1.3 GB
+    [Theory]
+    [InlineData("*{a,b}", 650)]
+    [InlineData("ad{?,b}", 560)]
+    [InlineData("x?*", 1300)]
+    [InlineData("a?/", 1300)]
+    public void ExpandedBraces_ShareTheirSegments(string unit, int count)
+    {
+        var text = string.Concat(Enumerable.Repeat(unit, count));
+        var pattern = text + string.Concat(Enumerable.Repeat("{a/,b}", 9));
+
+        var allocatedBytes = GC.GetAllocatedBytesForCurrentThread();
+        var glob = Glob.Parse(pattern, GlobDialect.Standard);
+        allocatedBytes = GC.GetAllocatedBytesForCurrentThread() - allocatedBytes;
+
+        Assert.Equal(pattern, glob.ToString());
+        Assert.True(allocatedBytes < 150_000_000, $"{allocatedBytes} bytes allocated");
+    }
+
+    // The patterns are long enough to share their segments, which must not depend on the text around them
+    [Theory]
+    [InlineData("x/./y/../*.cs", "x/n.cs", "x/y/n.cs")]
+    [InlineData("x/**/**/y", "x/z/z/y", "x/z/z/z")]
+    [InlineData("x/**", "x/y/z", "y/x")]
+    [InlineData("x\\/y\\/z", "x/y/z", "x/yz")]
+    [InlineData("x//.y/[.]z", "x/.y/z", "x/.y/.z", false)]
+    [InlineData("**/{.y,z}*/y", "x/.yy/y", "x/.zy/y")]
+    [InlineData("x\\*/x*", "x*/xy", "xy/xy")]
+    public void ExpandedBraces_SharedSegmentsMatch(string end, string matchingEnd, string otherEnd, bool isMatch = true)
+    {
+        // 254 patterns
+        var glob = Glob.Parse(string.Concat(Enumerable.Repeat("{x/,y}", 7)) + "/" + string.Concat(Enumerable.Repeat("name/", 10)) + end, GlobDialect.Standard);
+        var names = string.Concat(Enumerable.Repeat("name/", 10));
+        foreach (var start in (string[])["yyyyyyy/", "x/x/x/x/x/x/x/", "x/yyx/yyy/", "yx/x/yyyx/"])
+        {
+            Assert.Equal(isMatch, glob.IsMatch(start + names + matchingEnd));
+            Assert.False(glob.IsMatch(start + names + otherEnd));
+        }
+
+        Assert.False(glob.IsMatch("yyyyyyz/" + names + matchingEnd));
+    }
+
     [Fact]
     public void Parse_ReportsTheLimitInTheMessage()
     {

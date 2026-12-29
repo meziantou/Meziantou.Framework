@@ -60,6 +60,28 @@ internal static class BenchmarkModels
         public int Score { get; set; }
     }
 
+    internal sealed class BenchmarkServerList
+    {
+        public string? Title { get; set; }
+
+        public bool Enabled { get; set; }
+
+        public double Ratio { get; set; }
+
+        public List<string>? Tags { get; set; }
+
+        public List<BenchmarkServerListItem>? Servers { get; set; }
+    }
+
+    internal sealed class BenchmarkServerListItem
+    {
+        public string? Host { get; set; }
+
+        public int Port { get; set; }
+
+        public string? Description { get; set; }
+    }
+
     // The same keys, read through the constructors (the other keys are skipped)
     internal sealed record BenchmarkRecordConfig(string? Title, long Version, bool Enabled, DateTimeOffset Created, List<BenchmarkPackageRecord>? Packages);
 

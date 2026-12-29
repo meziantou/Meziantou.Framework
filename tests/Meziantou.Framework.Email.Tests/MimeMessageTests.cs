@@ -491,6 +491,66 @@ public sealed class MimeMessageTests
         }
     }
 
+    [Theory]
+    [InlineData("base64", "base64")]
+    [InlineData("BASE64", "base64")]
+    [InlineData("base64 (comment)", "base64")]
+    [InlineData("(comment) base64", "base64")]
+    [InlineData("(a (nested \\) comment) b) Base64 (c)", "base64")]
+    [InlineData("\r\n base64\r\n (folded\r\n comment)", "base64")]
+    [InlineData("base64;", "base64")]
+    [InlineData("base64; x=y", "base64")]
+    [InlineData("base64, base64", "base64")]
+    [InlineData("\"base64\"", "base64")]
+    [InlineData("\"base64\" (comment)", "base64")]
+    [InlineData("x-other (comment)", "x-other")]
+    [InlineData("(comment)", "(comment)")]
+    [InlineData("", "")]
+    public void Load_ContentTransferEncoding_IsReadAsAToken(string value, string expected)
+    {
+        // "Subject: x" in base64
+        const string Content = "U3ViamVjdDogeA==";
+        var text = Assert.IsType<MimePart>(MimeMessage.Load(Encoding.ASCII.GetBytes($"Content-Type: text/plain\r\nContent-Transfer-Encoding: {value}\r\n\r\n{Content}")).Body);
+        Assert.Equal(expected, text.ContentTransferEncoding);
+        Assert.Equal(expected is "base64" ? "Subject: x" : Content, text.GetText());
+
+        var message = Assert.IsType<MimeMessagePart>(MimeMessage.Load(Encoding.ASCII.GetBytes($"Content-Type: message/rfc822\r\nContent-Transfer-Encoding: {value}\r\n\r\n{Content}")).Body);
+        Assert.Equal(expected is "base64" ? "x" : null, message.Message.Subject);
+    }
+
+    [Theory]
+    [InlineData("base64 (comment)", "base64 (comment)")]
+    [InlineData("base64;", "base64")]
+    [InlineData("\"Base64\"", "base64")]
+    [InlineData("\"quoted-printable\"; x=y", "quoted-printable")]
+    public void WriteTo_ContentEncodedAgain_WritesAValidContentTransferEncoding(string value, string expected)
+    {
+        var message = MimeMessage.Load(Encoding.ASCII.GetBytes($"Content-Type: text/plain\r\nContent-Transfer-Encoding: {value}\r\n\r\nAAAA"));
+        var part = Assert.IsType<MimePart>(message.Body);
+        part.SetText("Caf\u00e9");
+
+        var copy = MimeMessage.Load(message.ToByteArray());
+
+        Assert.Equal(expected, copy.Body.Headers.Find("Content-Transfer-Encoding")?.RawValue.Trim());
+        Assert.Equal("Caf\u00e9", Assert.IsType<MimePart>(copy.Body).GetText().TrimEnd('\r', '\n'));
+    }
+
+    [Theory]
+    [InlineData("base64 (comment)")]
+    [InlineData("\"base64\"")]
+    [InlineData("base64;")]
+    public void WriteTo_ChangedEmbeddedMessageWithAContentTransferEncoding_IsReadBack(string value)
+    {
+        var message = MimeMessage.Load(Encoding.ASCII.GetBytes($"Content-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: message/rfc822\r\nContent-Transfer-Encoding: {value}\r\n\r\nU3ViamVjdDogeA==\r\n--b--\r\n"));
+        var embedded = Assert.IsType<MimeMessagePart>(Assert.Single(Assert.IsType<MimeMultipart>(message.Body).Parts));
+        Assert.Equal("x", embedded.Message.Subject);
+        embedded.Message.Subject = "y";
+
+        var copy = MimeMessage.Load(message.ToByteArray());
+
+        Assert.Equal("y", Assert.IsType<MimeMessagePart>(Assert.Single(Assert.IsType<MimeMultipart>(copy.Body).Parts)).Message.Subject);
+    }
+
     [Fact]
     public void WriteTo_NonAsciiBoundary_WritesDelimitersAsRead()
     {
@@ -1016,6 +1076,48 @@ public sealed class MimeMessageTests
     public void Address_ParseList(string value, string expected)
     {
         Assert.Equal(expected, string.Join(';', MailboxAddress.ParseList(value).Select(address => address.Name + "|" + address.Address)));
+    }
+
+    [Theory]
+    [InlineData("<a b \"x>y\" (z>)>, c@example.com", "|a b \"x>y\" (z>);|c@example.com")]
+    [InlineData("A <\"a>b\" c>, c@example.com", "A|\"a>b\" c;|c@example.com")]
+    [InlineData("<a b, c@example.com", "|a b, c@example.com")]
+    public void Address_InvalidAddress_EndsAtTheAngleBracketOutsideOfQuotesAndComments(string value, string expected)
+    {
+        Assert.Equal(expected, string.Join(';', MailboxAddress.ParseList(value).Select(address => address.Name + "|" + address.Address)));
+    }
+
+    [Theory]
+    [InlineData(100)]
+    [InlineData(1023)]
+    [InlineData(1024)]
+    [InlineData(1025)]
+    [InlineData(5000)]
+    public void Address_LongAddress_IsReadAsAShortOne(int length)
+    {
+        var localPart = "\"" + new string('a', length) + ">\"";
+        Assert.Equal([localPart + "@example.com", "b@example.com"], MailboxAddress.ParseList($"<{localPart}@example.com>, b@example.com").Select(address => address.Address));
+        Assert.Equal(["a@example.com", "b@example.com"], MailboxAddress.ParseList($"<a({new string('>', length)})@example.com>, b@example.com").Select(address => address.Address));
+        Assert.Equal([new string('a', length) + "@example.com", "b@example.com"], MailboxAddress.ParseList(new string('a', length) + "@example.com, b@example.com").Select(address => address.Address));
+    }
+
+    [Theory]
+    [InlineData("<")]
+    [InlineData("<\"")]
+    [InlineData("<(")]
+    [InlineData("<a b")]
+    [InlineData("<a b>,")]
+    [InlineData("<\"a\" (b) c>,")]
+    [InlineData("a b,")]
+    [InlineData("a@[,")]
+    [InlineData("<@a,")]
+    [InlineData("\"a\" (b)")]
+    public void Address_ManyInvalidAddresses_AreReadInLinearTime(string pattern)
+    {
+        // Reading 1 MB takes milliseconds. A quadratic reader takes minutes, and the test does not end.
+        var value = string.Concat(Enumerable.Repeat(pattern, 1_000_000 / pattern.Length));
+
+        _ = MailboxAddress.ParseList(value);
     }
 
     [Fact]

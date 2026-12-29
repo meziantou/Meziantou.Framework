@@ -29,6 +29,12 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
     private const int MaxBatchRows = 128;
     private const int MaxDetectionLength = 64 * 1024;
 
+    // The start of a value, before its first quote, is copied at once from this length. A shorter one is copied with the rest of the value.
+    private const int MinUnescapeCopyLength = 32;
+
+    // CsvSimd.Unescape uses vectors up to the end of a value when this number of elements can be read and written after it
+    private const int UnescapeMargin = 32;
+
     // The number of values that CsvSimd.StorePositions can write after the positions
     private const int StorePositionsMargin = 64;
 
@@ -110,6 +116,7 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
     private bool _scanRowHasQuote;
     private int _scanFirstComplexQuoteColumn; // See RowEntry.FirstComplexQuoteColumn
     private ulong _scanOpeningQuotes; // The opening quotes of the block of ScanRecords, in the records it has not ended
+    private ulong _scanQuotedTerminators; // The line terminators in the quoted values of the block of ScanRecords, in the records it has not ended
     private bool _scanBlockIsAscii; // The block of ScanRecords is UTF-8 data whose bytes are all ASCII
     private bool _scanRowIsAscii; // The blocks of the record that ScanRecords reads are UTF-8 data whose bytes are all ASCII
     private int _scanColumnStart;
@@ -1208,8 +1215,8 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
     /// The quotes of a block are resolved from its masks: the elements after an odd number of quotes, counted from the start of the quoted value the
     /// block may start in, are the elements of the quoted values, with their opening quote and without their closing quote (see
     /// <see cref="CsvSimd.PrefixXor"/>). The block is regular when <see cref="ScanAny"/> would read it the same way: each quote that is not escaped
-    /// opens a value, or closes it before a separator, a line terminator or the quote it escapes, and no line terminator is in a quoted value, where
-    /// the lines are counted. Then, only the separators and the line terminators outside the quoted values, and the escaped quotes, are read.
+    /// opens a value, or closes it before a separator, a line terminator or the quote it escapes. Then, only the separators and the line terminators
+    /// outside the quoted values, and the first escaped quote of each record, are read. The line terminators in the quoted values are only counted.
     /// </para>
     /// <para>
     /// It stops at the start of a record: when the batch is full, at a comment, or when a block of the record is not regular, does not fit in the
@@ -1240,10 +1247,12 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
         _scanRowHasQuote = false;
         _scanFirstComplexQuoteColumn = int.MaxValue;
         _scanOpeningQuotes = 0;
+        _scanQuotedTerminators = 0;
+        _scanLineTerminators = 0;
         _scanRowIsAscii = typeof(T) == typeof(byte);
 
         // Only the locals used for each separator are in the loop: the state of the records and of the blocks is in fields, or in a few bits
-        ulong events = 0; // The separators and the line terminators outside the quoted values, and the escaped quotes, not read yet
+        ulong events = 0; // The separators and the line terminators outside the quoted values, and the escaped quotes that matter, not read yet
         ulong separators = 0;
         var offset = 0; // The start of the block, relative to the start of the record
         var nextBlock = rowStart;
@@ -1258,8 +1267,13 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
         {
             if (events == 0)
             {
-                // The opening quotes left in the block are in the record
+                // The opening quotes and the quoted line terminators left in the block are in the record
                 _scanRowHasQuote |= _scanOpeningQuotes != 0;
+                if (_scanQuotedTerminators != 0)
+                {
+                    _scanLineTerminators += BitOperations.PopCount(_scanQuotedTerminators);
+                    _scanQuotedTerminators = 0;
+                }
 
                 var blockStart = nextBlock;
                 var vectorSize = _vectorSize;
@@ -1320,6 +1334,17 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
                     _scanOpeningQuotes = 0;
                     carry = ((specials >> lastBit) & 1) << 1;
                 }
+                else if (quotes == 0 && (carry & CarryQuoted) != 0)
+                {
+                    // The block is in a quoted value: the state at its end is the same, and only its line terminators matter
+                    var quotedTerminators = specials & ~blockSeparators;
+                    if (quotedTerminators != 0)
+                    {
+                        _scanQuotedTerminators = RemoveLineFeedsAfterCarriageReturn(ref dataRef, blockStart, quotedTerminators);
+                    }
+
+                    _scanOpeningQuotes = 0;
+                }
                 else
                 {
                     var quoted = CsvSimd.PrefixXor(quotes) ^ (0UL - ((carry >> 2) & 1));
@@ -1330,15 +1355,14 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
                     var escaped = opening & afterClosing;
                     var valueStarts = (delimiters << 1) | ((carry >> 1) & 1);
                     var blockMask = ulong.MaxValue >> (64 - vectorSize);
+                    var quotedTerminators = specials & ~blockSeparators & ~quotes & quoted;
                     if (!trimQuotes)
                     {
-                        var unexpected = (specials & ~blockSeparators & ~quotes & quoted) // A line terminator in a quoted value
-                            | (afterClosing & ~specials & blockMask) // A closing quote followed by another character
+                        var unexpected = (afterClosing & ~specials & blockMask) // A closing quote followed by another character
                             | (opening & ~escaped & ~valueStarts); // A quote that is not at the start of a value
                         if (unexpected != 0)
                             goto Restart;
 
-                        events = delimiters | escaped;
                         carry = ((closing >> lastBit) & 1) | (((delimiters >> lastBit) & 1) << 1) | (((quoted >> lastBit) & 1) << 2);
                     }
                     else
@@ -1351,8 +1375,7 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
                         var leading = spaces & ~leadingSum;
                         var trailingSum = (afterClosing & spaces) + ((carry & CarryTrailingSpaces) >> 3) + spaces;
                         var trailing = spaces & ~trailingSum;
-                        var unexpected = (specials & ~blockSeparators & ~quotes & quoted) // A line terminator in a quoted value
-                            | (afterClosing & ~specials & ~spaces & blockMask) // A closing quote followed by another character than a space
+                        var unexpected = (afterClosing & ~specials & ~spaces & blockMask) // A closing quote followed by another character than a space
                             | (trailingSum & ~spaces & ~delimiters & blockMask) // Spaces after a closing quote followed by another character than a separator or a line terminator
                             | (opening & ~escaped & ~(leadingSum & ~spaces)); // A quote that is not at the start of a value, after its spaces
                         if (unexpected != 0)
@@ -1361,12 +1384,21 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
                         // ScanAny reports the column of a space after a closing quote as not only quoted (see SetComplexQuote), but the quoted values of
                         // the records are not read from the scan when they are trimmed (see PopRow): the spaces are not events, which would interleave with
                         // the separators
-                        events = delimiters | escaped;
                         carry = ((closing >> lastBit) & 1) | ((((delimiters | leading) >> lastBit) & 1) << 1) | (((quoted >> lastBit) & 1) << 2) | (((trailing >> lastBit) & 1) << 3);
                     }
 
                     separators = blockSeparators & ~quoted;
+                    events = delimiters | escaped;
                     _scanOpeningQuotes = opening;
+                    if (escaped != 0 && _scanFirstComplexQuoteColumn != int.MaxValue)
+                    {
+                        events = RemoveEscapedQuotesOfRecord(events, separators, opening);
+                    }
+
+                    if (quotedTerminators != 0)
+                    {
+                        _scanQuotedTerminators = RemoveLineFeedsAfterCarriageReturn(ref dataRef, blockStart, quotedTerminators);
+                    }
                 }
 
                 continue;
@@ -1406,10 +1438,11 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
             var rowEnd = index + 1;
             if (value != Lf)
             {
-                // An escaped quote: the value of the column is unescaped when it is read
+                // An escaped quote: the value of the column is unescaped when it is read. The next ones of the record are in this column or after it.
                 if (value != Cr)
                 {
                     _scanFirstComplexQuoteColumn = Math.Min(_scanFirstComplexQuoteColumn, columnTotal - columnStart - 1);
+                    events = RemoveEscapedQuotesOfRecord(events, separators, _scanOpeningQuotes);
                     continue;
                 }
 
@@ -1452,6 +1485,16 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
                 _scanOpeningQuotes = openingQuotes & ~recordElements;
             }
 
+            // The line terminators in the quoted values of the record
+            var quotedLines = _scanLineTerminators;
+            var quotedTerminatorsOfBlock = _scanQuotedTerminators;
+            if (quotedTerminatorsOfBlock != 0)
+            {
+                var recordElements = (2UL << bit) - 1;
+                quotedLines += BitOperations.PopCount(quotedTerminatorsOfBlock & recordElements);
+                _scanQuotedTerminators = quotedTerminatorsOfBlock & ~recordElements;
+            }
+
             var columnCount = columnTotal - columnStart - 1;
             if (columnCount > _maxColumnCount)
                 goto Restart;
@@ -1465,7 +1508,8 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
                 columnTotal = columnStart;
             }
 
-            _nextLineNumber++;
+            _nextLineNumber += quotedLines + 1;
+            _scanLineTerminators = 0;
             offset -= rowEnd - rowStart;
             rowStart = rowEnd;
             if (_batchCount == MaxBatchRows || rowStart >= end || (_hasComment && unsafe(Unsafe.Add(ref dataRef, rowStart)) == _comment))
@@ -1487,6 +1531,35 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
         _columnTotal = columnTotal;
         _scanRowStart = rowStart;
         _scanPosition = rowStart;
+    }
+
+    // Only the first escaped quote of a record matters (see RowEntry.FirstComplexQuoteColumn): once it is read, the events lose the other ones up to the
+    // line terminator that ends the record. The quotes that are events are the escaped ones, and all of them are opening quotes for the masks.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static ulong RemoveEscapedQuotesOfRecord(ulong events, ulong separators, ulong openingQuotes)
+    {
+        var lineTerminators = events & ~separators & ~openingQuotes;
+        return events & ~(openingQuotes & (lineTerminators ^ (lineTerminators - 1)));
+    }
+
+    // Keeps one bit for each line of the quoted values: a carriage return and the line feed that follows it end one line. The element before a line
+    // terminator of a quoted value is in the same record: it is an element of the value, or its opening quote.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static ulong RemoveLineFeedsAfterCarriageReturn(ref T dataRef, int blockStart, ulong lineTerminators)
+    {
+        var candidates = lineTerminators & ((lineTerminators << 1) | 1);
+        while (candidates != 0)
+        {
+            var bit = BitOperations.TrailingZeroCount(candidates);
+            candidates &= candidates - 1;
+            var index = blockStart + bit;
+            if (unsafe(Unsafe.Add(ref dataRef, index)) == Lf && unsafe(Unsafe.Add(ref dataRef, index - 1)) == Cr)
+            {
+                lineTerminators &= ~(1UL << bit);
+            }
+        }
+
+        return lineTerminators;
     }
 
     /// <summary>Scans any record, from the saved scan state, until the batch is full or more data is needed.</summary>
@@ -2196,7 +2269,19 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
                 // Most quoted values only open and close: the value is between the quotes, without a call to Unescape
                 var content = span[1..];
                 var quoteIndex = content.IndexOf(_quote);
-                value = quoteIndex >= 0 && quoteIndex == content.Length - 1 ? content[..quoteIndex] : Unescape(index, content, quoteIndex);
+                if (quoteIndex < 0)
+                {
+                    value = content; // Not closed
+                }
+                else if (quoteIndex == content.Length - 1)
+                {
+                    value = content[..quoteIndex];
+                }
+                else
+                {
+                    var start = Unescape(index, raw.Length, content.Length, quoteIndex, out var length);
+                    value = _scratch.AsSpan(start, length);
+                }
             }
 
             if (_trimInside)
@@ -2228,61 +2313,50 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
         return value[start..end];
     }
 
-    // The content is the value after its opening quote, and the quote index is the index of the first quote in the content
-    private ReadOnlySpan<T> Unescape(int index, ReadOnlySpan<T> content, int quoteIndex)
+    // Unescapes a value in the scratch buffer, and returns its start. The content is the value after its opening quote, and
+    // the quote index is the index of the first quote in the content.
+    // It is not inlined: the callers read the values without quotes too, and the JIT compiler stops inlining their other calls when it inlines this one.
+    // It has no span in its signature: on Windows, a span is passed and returned in memory, and reading it just after it is written is slow.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private int Unescape(int index, int rawLength, int contentLength, int quoteIndex, out int length)
     {
-        var quote = _quote;
-        if (quoteIndex < 0)
-            return content; // Not closed
-
         if ((uint)index < (uint)_unescapedValues.Length && _unescapedValues[index].Version == _rowVersion)
         {
-            var cached = _unescapedValues[index];
-            return _scratch.AsSpan(cached.Start, cached.Length);
+            length = _unescapedValues[index].Length;
+            return _unescapedValues[index].Start;
         }
 
         // Each column is unescaped once per record and the unescaped value is never longer than the raw value:
         // the scratch buffer never grows while the values of the current record are in use
-        if (_scratch is null || (_scratchUsed == 0 && _scratch.Length < _rowLength))
+        if (_scratch is null || (_scratchUsed == 0 && _scratch.Length < _rowLength + (long)UnescapeMargin))
         {
             if (_scratch is not null)
             {
                 ArrayPool<T>.Shared.Return(_scratch);
             }
 
-            _scratch = ArrayPool<T>.Shared.Rent(Math.Max(_rowLength, 256));
+            _scratch = ArrayPool<T>.Shared.Rent((int)Math.Clamp(_rowLength + (long)UnescapeMargin, 256, Array.MaxLength));
         }
 
+        // Without trimming, the opening quote is the first element of the column. Otherwise, only spaces are before it.
+        var contentStart = _columnEnds[_rowColumnStart + index + 1] - rawLength + 1;
+        if (_trimOuter)
+        {
+            contentStart += RowSpan[(contentStart - 1)..].IndexOf(_quote);
+        }
+
+        // The next values of the record are read too, so that the end of the value is in a full vector
+        var source = RowSpan.Slice(contentStart, (int)Math.Min(contentLength + (long)UnescapeMargin, _rowLength - contentStart));
         var start = _scratchUsed;
         var destination = _scratch.AsSpan(start);
         var written = 0;
-        while (true)
+        if (quoteIndex >= MinUnescapeCopyLength)
         {
-            // The first quote was found above; the next ones are searched after each escaped quote
-            if (quoteIndex < 0)
-            {
-                content.CopyTo(destination[written..]);
-                written += content.Length;
-                break;
-            }
-
-            content[..quoteIndex].CopyTo(destination[written..]);
-            written += quoteIndex;
-            if (quoteIndex + 1 < content.Length && content[quoteIndex + 1] == quote)
-            {
-                destination[written++] = quote;
-                content = content[(quoteIndex + 2)..];
-                quoteIndex = content.IndexOf(quote);
-                continue;
-            }
-
-            // Closing quote: the rest of the value is literal
-            var rest = content[(quoteIndex + 1)..];
-            rest.CopyTo(destination[written..]);
-            written += rest.Length;
-            break;
+            source[..quoteIndex].CopyTo(destination);
+            written = quoteIndex;
         }
 
+        written += CsvSimd.Unescape(source[written..], contentLength - written, destination[written..], _quote, _vectorSize != 0);
         _scratchUsed += written;
         if (_unescapedValues.Length <= index)
         {
@@ -2290,7 +2364,8 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
         }
 
         _unescapedValues[index] = new UnescapedValue(_rowVersion, start, written);
-        return _scratch.AsSpan(start, written);
+        length = written;
+        return start;
     }
 
     public bool TryGetColumnIndex(string columnName, out int index)
@@ -2315,7 +2390,10 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
             return GetPooledString(_stringPool, value, columnIndex);
 
         if (typeof(T) == typeof(char))
-            return new string(unsafe(MemoryMarshal.Cast<T, char>(value)));
+        {
+            var chars = unsafe(MemoryMarshal.Cast<T, char>(value));
+            return chars.Length == 1 && chars[0] <= '\x7F' ? AsciiStrings.Get(chars[0]) : new string(chars);
+        }
 
         var bytes = unsafe(MemoryMarshal.Cast<T, byte>(value));
         return _rowIsAscii ? Utf8Transcoder.GetAsciiString(bytes) : Utf8Transcoder.GetString(bytes);

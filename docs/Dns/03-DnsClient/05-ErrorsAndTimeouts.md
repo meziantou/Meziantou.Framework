@@ -13,7 +13,7 @@ A DNS error code (NXDOMAIN, SERVFAIL, REFUSED, ...) is a response, not an except
 | `OperationCanceledException` | The `CancellationToken` you passed was canceled. |
 | [DnsProtocolException](cref:Meziantou.Framework.DnsClient.DnsProtocolException) | The response is malformed (for example, a domain name of a record has no end, or the data of a record is longer than its fields), does not answer the query that was sent, or its [TSIG signature or cookie](07-TsigAndCookies.md) is not valid. Over UDP, such a response is ignored instead. |
 | `SocketException`, `IOException` | The transport failed: connection refused, reset, unreachable network (UDP, TCP, TLS, QUIC). |
-| `HttpRequestException` | The DNS over HTTPS request failed, including an HTTP error status. |
+| `HttpRequestException` | The DNS over HTTPS request failed, including an HTTP error status. The client does not follow the redirects: its message then has the URL the server redirects to, and its `StatusCode` the status. |
 | `AuthenticationException` | The TLS handshake failed, for instance because the certificate does not match the host name (DNS over TLS). |
 | `ObjectDisposedException` | The client was disposed. |
 

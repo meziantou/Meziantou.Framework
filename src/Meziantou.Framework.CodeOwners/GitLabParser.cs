@@ -258,7 +258,7 @@ internal static class GitLabParser
 
         private static string Fold(string name)
         {
-            var sb = new StringBuilder(name.Length);
+            using var sb = new PooledStringBuilder(name.Length);
             CaseFolding.AppendFolded(sb, name);
             return sb.ToString();
         }

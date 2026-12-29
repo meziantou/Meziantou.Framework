@@ -1141,6 +1141,36 @@ public sealed class XPathTests
     [InlineData("count(//a[/root])")]
     [InlineData("(//a | //b)[//c][2]")]
     [InlineData("//a[ancestor::*[//b]][@id = //a[last()]/@id]")]
+    [InlineData("//*//a")]
+    [InlineData("//*//a[@id]")]
+    [InlineData("//*//a[not(preceding-sibling::b)][@id = 'a2']")]
+    [InlineData("//*//a[1]")]
+    [InlineData("//*//a[last()]/@id")]
+    [InlineData("//*//@id")]
+    [InlineData("//*//@id/..")]
+    [InlineData("//*//..")]
+    [InlineData("//@id//.")]
+    [InlineData("//*//text()")]
+    [InlineData("//*//node()//comment()")]
+    [InlineData("(//a | //*)//b")]
+    [InlineData("//a/ancestor::*[1]//b")]
+    [InlineData("//a/ancestor-or-self::*[position() < 3]//node()")]
+    [InlineData("//a/preceding::node()[2]//node()")]
+    [InlineData("//*[//root//a]")]
+    [InlineData("count(//*//a) * 2 + 1")]
+    [InlineData("//following-sibling::node()[.//ancestor-or-self::node()//b]")]
+    [InlineData("//following-sibling::node()[count(following-sibling::*)][@id]")]
+    [InlineData("//a[count(preceding-sibling::a) = 1]")]
+    [InlineData("//node()[count(preceding-sibling::node()) mod 2 = 0]")]
+    [InlineData("//node()[count(following-sibling::text()) = 2]")]
+    [InlineData("//a[count(preceding-sibling::a)]")]
+    [InlineData("//a[count(following-sibling::*) > count(preceding-sibling::*)]")]
+    [InlineData("//@id[count(preceding-sibling::node()) = 0]")]
+    [InlineData("//namespace::*[count(following-sibling::*) = 0]")]
+    [InlineData("count(following-sibling::*)")]
+    [InlineData("//*//ancestor :: *")]
+    [InlineData("//* // namespace\n::*")]
+    [InlineData("//a[count ( preceding-sibling\t:: a ) = 1] // b [ @id ]")]
     public void RewrittenExpressions_ReturnTheResultsOfTheOriginalOnes(string expression)
     {
         var document = XmlDocumentParser.ParseDocument("""
@@ -1189,8 +1219,89 @@ public sealed class XPathTests
         Assert.Equal((uint)expected, result.SnapshotLength);
     }
 
+    // The siblings are counted together when the parent has many children
+    [Theory(DisableParallelization = true)]
+    [InlineData("//h2[count(preceding-sibling::h2) < 10]", 10)]
+    [InlineData("//h2[count(following-sibling::h2) < 10]", 10)]
+    [InlineData("//p[count(preceding-sibling::*) mod 2 = 1]", 80_000)]
+    public void SiblingCounts_OfManyNodes_TakeALinearTime(string expression, int expected)
+    {
+        var document = HtmlDocumentParser.ParseDocument("<!DOCTYPE html>" + string.Concat(Enumerable.Repeat("<h2>a</h2> text <p>b</p>", 80_000)));
+        var result = CpuTimeBudget.Run("Evaluating " + expression, TimeSpan.FromSeconds(10), () => document.Evaluate(expression, document, type: XPathResult.OrderedNodeSnapshotType));
+        Assert.Equal((uint)expected, result.SnapshotLength);
+    }
+
+    [Theory]
+    [InlineData(5)]
+    [InlineData(100)]
+    public void SiblingCounts_FollowTheNodesOfTheDocument(int count)
+    {
+        var document = XmlDocumentParser.ParseDocument("<r/>");
+        var root = document.DocumentElement!;
+        for (var i = 0; i < count; i++)
+        {
+            // A run of text nodes is a single node, and an empty one is not a node
+            root.Append("x", "y");
+            root.Append(document.CreateElement("a"), document.CreateTextNode(""), document.CreateElement("b"), document.CreateComment("c"));
+        }
+
+        var last = root.LastElementChild!;
+        Assert.Equal(count, Count("count(preceding-sibling::a)", last));
+        Assert.Equal(count - 1, Count("count(preceding-sibling::b)", last));
+        Assert.Equal((count * 4) - 2, Count("count(preceding-sibling::node())", last));
+        Assert.Equal(count, Count("count(preceding-sibling::text())", last));
+        Assert.Equal(1, Count("count(following-sibling::node())", last));
+        Assert.Equal(count - 1, Count("count(following-sibling::text())", root.FirstChild!));
+        Assert.Equal(count, Count("count(following-sibling::a)", root.ChildNodes[1]!));
+        Assert.Equal(0, Count("count(preceding-sibling::node())", root.ChildNodes[1]!));
+        root.FirstElementChild!.Remove();
+        Assert.Equal(count - 1, Count("count(preceding-sibling::a)", last));
+
+        // The same number as the axis, which selects all the children for an empty text node
+        var empty = root.InsertBefore(document.CreateTextNode(""), root.FirstElementChild);
+        Assert.Equal(Count("count(preceding-sibling::*[true()])", empty), Count("count(preceding-sibling::*)", empty));
+
+        double Count(string expression, Node node) => document.Evaluate(expression, node).NumberValue;
+    }
+
+    // The nodes selected twice by a step are returned once, in the tree order
+    [Theory]
+    [InlineData("a")]
+    [InlineData("node()")]
+    public void NestedDescendants_AreInTreeOrder(string nodeTest)
+    {
+        var random = new Random(42);
+        var document = XmlDocumentParser.ParseDocument("<a/>");
+        List<Element> elements = [document.DocumentElement!];
+#pragma warning disable CA5394 // The tree is reproducible (seeded), not secret
+        for (var i = 0; i < 400; i++)
+        {
+            var element = document.CreateElement(random.Next(3) == 0 ? "b" : "a");
+            elements[random.Next(2) == 0 ? ^1 : random.Next(elements.Count)].Append(element);
+            elements.Add(element);
+        }
+#pragma warning restore CA5394
+
+        var expected = document.Descendants().Where(node => node.ParentNode is not Document && (nodeTest is "node()" || node is Element { LocalName: "a" }));
+        var result = document.Evaluate("//*//" + nodeTest, document, type: XPathResult.OrderedNodeSnapshotType);
+        Assert.Equal(expected, Enumerable.Range(0, (int)result.SnapshotLength).Select(i => result.SnapshotItem((uint)i)!));
+    }
+
+    [Theory(DisableParallelization = true)]
+    [InlineData("count(//div//div)", 29_999)]
+    [InlineData("count(//div//div//div[@id])", 1)]
+    [InlineData("count(//div//div[1])", 29_999)]
+    [InlineData("count(//div//@id/..)", 1)]
+    public void DescendantsOfDeepElements_AreSelectedInLinearTime(string expression, int expected)
+    {
+        var document = HtmlDocumentParser.ParseDocument("<!DOCTYPE html>" + string.Concat(Enumerable.Repeat("<div>", 29_999)) + "<div id=a>");
+        var result = CpuTimeBudget.Run("Evaluating " + expression, TimeSpan.FromSeconds(12), () => document.Evaluate(expression, document, type: XPathResult.NumberType));
+        Assert.Equal(expected, result.NumberValue);
+    }
+
     [Theory(DisableParallelization = true)]
     [InlineData("count(//div//div)", 2_999)]
+    [InlineData("count(//div/descendant::div)", 2_999)]
     [InlineData("count(//div/ancestor::div)", 2_999)]
     [InlineData("count(//div//@id)", 1)]
     public void DeepElements_AreSortedInAReasonableTime(string expression, int expected)
@@ -1200,11 +1311,14 @@ public sealed class XPathTests
         Assert.Equal(expected, result.NumberValue);
     }
 
-    // The nodes are numbered after many comparisons: the order is the same before and after, and follows the changes of the tree
-    [Fact]
-    public void DocumentOrder_IsTheTreeOrder()
+    // The nodes of a deep tree are numbered after many comparisons: the order is the same before and after, and follows the changes of the tree
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(10, false)]
+    [InlineData(60, true)]
+    public void DocumentOrder_IsTheTreeOrder(int depth, bool isNumbered)
     {
-        var document = XmlDocumentParser.ParseDocument("<a><b><c>1</c>2<d><e/></d></b><f/><?g h?><i><j><k/></j></i></a>");
+        var document = XmlDocumentParser.ParseDocument("<a>" + string.Concat(Enumerable.Repeat("<n>", depth)) + "<b><c>1</c>2<d><e/></d></b><f/><?g h?><i><j><k/></j></i>" + string.Concat(Enumerable.Repeat("</n>", depth)) + "</a>");
         var order = new DocumentOrder();
         Check();
         document.DocumentElement!.InsertBefore(document.QuerySelector("i")!, document.DocumentElement.FirstChild);
@@ -1226,7 +1340,25 @@ public sealed class XPathTests
                     }
                 }
             }
+
+            Assert.Equal(isNumbered, order.IsNumbered);
         }
+    }
+
+    // Numbering the nodes of a shallow tree takes more time than its comparisons
+    [Fact]
+    public void DocumentOrder_WideTree_IsNotNumbered()
+    {
+        var document = HtmlDocumentParser.ParseDocument("<!DOCTYPE html><ul>" + string.Concat(Enumerable.Repeat("<li>x<b>y</b></li>", 1_000)) + "</ul>");
+        var order = new DocumentOrder();
+        List<Node> nodes = [.. document.Descendants()];
+        for (var i = 1; i < nodes.Count; i++)
+        {
+            Assert.True(order.IsBefore(document, nodes[i - 1], nodes[i]));
+            Assert.False(order.IsBefore(document, nodes[i], nodes[i / 2]));
+        }
+
+        Assert.False(order.IsNumbered);
     }
 
     // Two node-sets that are lists of nodes are compared without a move
@@ -1389,6 +1521,22 @@ public sealed class XPathTests
     {
         var result = CreateProcessor(stylesheet).TransformToDocument(XmlDocumentParser.ParseDocument(source));
         return new XmlSerializer().SerializeToString(result.DocumentElement!);
+    }
+
+    // The whitespace nodes are stripped from the source document only: the nodes of the expressions are not in the tree of the context node
+    [Fact]
+    public void Xslt_NestedDescendantsOfAnotherTree()
+    {
+        var stylesheet = Stylesheet("""
+            <xsl:strip-space elements="*"/><xsl:output method="text"/>
+            <xsl:variable name="f"><a><xsl:text> </xsl:text><a>1<b/><xsl:text> </xsl:text><b/></a></a></xsl:variable>
+            <xsl:template match="/">
+              <xsl:value-of select="count(exsl:node-set($f)//a//text())"/>,<xsl:value-of select="count(//a//text())"/>,<xsl:value-of select="count((exsl:node-set($f)//a | //a)//b)"/>
+              <xsl:for-each select="exsl:node-set($f)//a">,<xsl:value-of select="count($s//a//text())"/>,<xsl:value-of select="count(.//b[count(preceding-sibling::node()) = 3])"/></xsl:for-each>
+            </xsl:template><xsl:variable name="s" select="/"/>
+            """, """ xmlns:exsl="http://exslt.org/common" """);
+        var fragment = CreateProcessor(stylesheet).TransformToFragment(XmlDocumentParser.ParseDocument("<a> <a>1<b/> <b/></a></a>"), HtmlDocumentParser.ParseDocument("<!DOCTYPE html>"));
+        Assert.Equal("3,1,4,1,1,1,1", fragment.TextContent!.Replace("\n", "", StringComparison.Ordinal).Replace(" ", "", StringComparison.Ordinal));
     }
 
     /// <summary>Transforms a source document with the text output method and returns the text.</summary>

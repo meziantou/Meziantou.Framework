@@ -25,6 +25,9 @@ internal sealed class DnsSharedStreamConnection : DnsSharedConnection
         _connect = connect;
     }
 
+    /// <summary>Gets the number of queries without a response, including the canceled ones: the server is not told that they are canceled.</summary>
+    protected override int WaitingQueryCount => _exchanges.Count;
+
     protected override bool TryRegister(DnsExchange exchange)
     {
         return _exchanges.TryAdd(GetId(exchange.Query), exchange);

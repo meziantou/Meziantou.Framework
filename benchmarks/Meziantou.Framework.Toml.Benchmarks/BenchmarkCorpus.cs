@@ -7,11 +7,25 @@ internal static class BenchmarkCorpus
 {
     // "twitter": the statuses of the twitter.json benchmark, with long strings and nested tables.
     // "config": a configuration file with tables, arrays of tables, dotted keys, inline tables and dates.
+    // The other documents have one kind of content.
     public static byte[] GetUtf8(string name)
     {
-        if (name == "config")
+        var toml = name switch
         {
-            return Encoding.UTF8.GetBytes(CreateConfig(packageCount: 500));
+            "config" => CreateConfig(packageCount: 500),
+            "nested-arrays" => "a = [\n" + Repeat(50, _ => new string('[', 50) + "1" + new string(']', 50) + ",\n") + "]\n",
+            "dotted-keys" => CreateTables("a.b.c = 1\na.b.d = \"x\"\n\"q r\".s = true\nf = { g = 1, h.i = 2, j = {} }\n"),
+            "dates" => CreateTables("odt1 = 1979-05-27T07:32:00Z\nodt2 = 1979-05-27T00:32:00.999999-07:00\nldt = 1979-05-27T07:32:00\nld = 1979-05-27\nlt = 07:32:00.5\n"),
+            "arrays-of-tables" => Repeat(200, _ => "[[products]]\nname = \"Hammer\"\nsku = 738594937\n[[products.variants]]\ncolor = \"red\"\nsize = 1\n[[products.variants]]\ncolor = \"blue\"\nsize = 2\n\n"),
+            "numbers" => CreateTables("i1 = 42\ni2 = -17\ni3 = 1_000\nhex = 0xDEAD_beef\noct = 0o755\nbin = 0b1101\nf1 = 3.1415\nf2 = 6.626e-34\nf3 = -inf\nf4 = nan\nf5 = 5e+22\n"),
+            "strings" => CreateTables("basic = \"I'm a string. \\\"quoted\\\" \\u00E9\\n\"\nliteral = 'C:\\Users\\nodejs'\nmbasic = \"\"\"\nThe quick \\\n   brown fox\"\"\"\nmliteral = '''\nraw 'text'\nhere'''\n"),
+            "non-ascii" => CreateTables("\"clé\" = \"déjà vu à Montréal\"\n\"ключ\" = \"значение ключа\"\n\"鍵\" = \"日本語のテキスト\"\n"),
+            "inline-tables" => Repeat(2, table => $$"""t{{table}} = { {{string.Join(", ", Enumerable.Range(0, 5000).Select(i => $"key{i} = {i}"))}} }""" + "\n"),
+            _ => null,
+        };
+        if (toml is not null)
+        {
+            return Encoding.UTF8.GetBytes(toml);
         }
 
         using var stream = typeof(BenchmarkCorpus).Assembly.GetManifestResourceStream("corpus." + name + ".toml")!;
@@ -19,6 +33,17 @@ internal static class BenchmarkCorpus
         stream.CopyTo(memoryStream);
         return memoryStream.ToArray();
     }
+
+    // A document with one list of tables, read into BenchmarkServers
+    public static string CreateServers(int serverCount, string description)
+    {
+        return "title = \"My app\"\nenabled = true\nratio = 0.75\ntags = [\"one\", \"two\", \"three\"]\n\n" +
+            Repeat(serverCount, i => $"[[servers]]\nhost = \"server{i}.example.com\"\nport = {8000 + i}\ndescription = \"{description}\"\n\n");
+    }
+
+    private static string CreateTables(string content) => Repeat(200, i => $"[item{i}]\n{content}\n");
+
+    private static string Repeat(int count, Func<int, string> createText) => string.Concat(Enumerable.Range(0, count).Select(createText));
 
     public static string CreateConfig(int packageCount)
     {

@@ -8,6 +8,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="../../common/PooledStringBuilder.cs" Link="Internals/PooledStringBuilder.cs" />
     <Compile Include="../Meziantou.Framework.Markdown/Parsing/CaseFolding.cs" Link="CaseFolding.cs" />
     <Compile Include="../Meziantou.Framework.Markdown/Parsing/CaseFolding.g.cs" Link="CaseFolding.g.cs" />
   </ItemGroup>

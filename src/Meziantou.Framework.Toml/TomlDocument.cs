@@ -57,14 +57,14 @@ public sealed partial class TomlDocument : IDisposable
         _isPooled = true;
         _sourceName = sourceName ?? string.Empty;
         _byteOrderMarkLength = utf8.Span.StartsWith((ReadOnlySpan<byte>)[0xEF, 0xBB, 0xBF]) ? 3 : 0;
-        // A row takes 16 to 50 bytes of a usual document. The hash table is sized for it, so it is rarely rebuilt: growing it
-        // rehashes every key. The estimate is capped: a large document can be mostly a long string, with few rows, and the
-        // arrays grow when needed.
+        // A row takes 16 to 50 bytes of a usual document. The hash table is sized for twice as many keys, so that few keys share
+        // a bucket and it is rarely rebuilt: growing it rehashes every key. The estimate is capped: a large document can be mostly a
+        // long string, with few rows, and the arrays grow when needed.
         var estimatedRowCount = Math.Clamp(utf8.Length / 16, 16, MaxEstimatedRowCount);
         _rows = ArrayPool<Row>.Shared.Rent(estimatedRowCount);
         _keys = ArrayPool<KeyData>.Shared.Rent(estimatedRowCount);
         _containers = ArrayPool<ContainerData>.Shared.Rent(Math.Max(16, estimatedRowCount / 4));
-        var bucketCount = (int)BitOperations.RoundUpToPowerOf2((uint)estimatedRowCount);
+        var bucketCount = (int)BitOperations.RoundUpToPowerOf2((uint)estimatedRowCount * 2);
         _buckets = ArrayPool<int>.Shared.Rent(bucketCount);
         _bucketMask = bucketCount - 1;
         _buckets.AsSpan(0, bucketCount).Clear();
@@ -126,7 +126,7 @@ public sealed partial class TomlDocument : IDisposable
         ArgumentNullException.ThrowIfNull(toml);
         options.ThrowIfInputTooLong(toml.Length, "characters");
         var buffer = TranscodeToUtf8(toml, options.SourceName, out var length);
-        return ParseCore(buffer.AsMemory(0, length), buffer, options);
+        return ParseCore(buffer.AsMemory(0, length), buffer, options, isValidUtf8: true);
     }
 
     /// <summary>Parses a UTF-8 TOML document read from a stream.</summary>
@@ -378,6 +378,21 @@ public sealed partial class TomlDocument : IDisposable
 
     internal ReadOnlySpan<byte> GetKeySpan(in KeyData key) => Buffer.Slice(key.KeyStart, key.KeyLength);
 
+    internal string GetKeyName(in Row row, KeyNameCache? cache = null)
+    {
+        ref var key = ref GetKey(row);
+        var utf8 = GetKeySpan(key);
+        if (cache is null || utf8.IsEmpty || !Utf8TomlStringDecoder.IsRaw(key.KeyFlags))
+        {
+            return Utf8TomlStringDecoder.GetString(utf8, key.KeyFlags);
+        }
+
+        return cache.GetName(Buffer, key.KeyStart, key.KeyLength);
+    }
+
+    // Null when the document has few keys
+    internal KeyNameCache? CreateKeyNameCache() => _keyCount >= KeyNameCache.MinDocumentKeyCount ? new KeyNameCache() : null;
+
     internal ReadOnlySpan<byte> GetValueSpan(in Row row) => Buffer.Slice(row.Token.ValueStart, row.Token.ValueLength);
 
     internal TomlDocument Clone()
@@ -400,7 +415,7 @@ public sealed partial class TomlDocument : IDisposable
 
     private int FindChild(int parent, ReadOnlySpan<byte> decodedKey, out int hash)
     {
-        hash = ComputeKeyHash(parent, decodedKey);
+        hash = TomlKeyHash.Compute(parent, decodedKey);
         var keys = _keys!;
         var index = _buckets![hash & _bucketMask] - 1;
         while (index >= 0)
@@ -415,15 +430,6 @@ public sealed partial class TomlDocument : IDisposable
         }
 
         return -1;
-    }
-
-    private static int ComputeKeyHash(int parent, ReadOnlySpan<byte> decodedKey)
-    {
-        // The hash is randomized in each process, so the keys that collide cannot be computed in advance
-        var hash = new HashCode();
-        hash.Add(parent);
-        hash.AddBytes(decodedKey);
-        return hash.ToHashCode();
     }
 
     internal TomlSourceSpan GetSourceSpan(int startOffset, int endOffset)
@@ -553,6 +559,49 @@ public sealed partial class TomlDocument : IDisposable
             }
 
             return column;
+        }
+    }
+
+    // The tables of a document usually have the same keys: the last names read are kept, so most of their strings are created once.
+    // A cache is used by a single thread, with a single document.
+    internal sealed class KeyNameCache
+    {
+        // The keys of a table are different: those of a large table would only replace the entries
+        public const int MaxTableKeyCount = 64;
+
+        private const int EntryCountBits = 8;
+
+        private const int EntryCount = 1 << EntryCountBits;
+
+        // The strings of a smaller document take less memory than the cache
+        public const int MinDocumentKeyCount = EntryCount;
+
+        private readonly Entry[] _entries = new Entry[EntryCount];
+
+        // The key is not empty, and has no escape sequence
+        public string GetName(ReadOnlySpan<byte> buffer, int start, int length)
+        {
+            var utf8 = buffer.Slice(start, length);
+
+            // The multiplication mixes the bytes in the high bits. Two names with the same index replace each other.
+            var value = utf8[0] | ((uint)utf8[length / 2] << 8) | ((uint)utf8[^1] << 16) | ((uint)length << 24);
+            ref var entry = ref _entries[unchecked(value * 2654435769u) >> (32 - EntryCountBits)];
+            if (entry.Name is null || !buffer.Slice(entry.Start, entry.Length).SequenceEqual(utf8))
+            {
+                entry.Start = start;
+                entry.Length = length;
+                entry.Name = Encoding.UTF8.GetString(utf8);
+            }
+
+            return entry.Name;
+        }
+
+        [StructLayout(LayoutKind.Auto)]
+        private struct Entry
+        {
+            public string? Name;
+            public int Start;
+            public int Length;
         }
     }
 

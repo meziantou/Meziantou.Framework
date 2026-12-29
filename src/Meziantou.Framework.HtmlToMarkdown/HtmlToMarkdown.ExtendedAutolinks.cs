@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace Meziantou.Framework;
 
 public static partial class HtmlToMarkdown
@@ -7,19 +9,27 @@ public static partial class HtmlToMarkdown
     /// content of a block: the colon of <c>http://</c>, <c>https://</c>, <c>ftp://</c>, <c>mailto:</c> and <c>tel:</c>, and
     /// the dot of <c>www.</c>. Such a link runs to the next whitespace or <c>&lt;</c>, through the backtick that opens a code
     /// span: the rest of the code span would be read as Markdown or raw HTML. The Markdown is read as a whole, because a URL
-    /// can be split over several elements, such as <c>ht&lt;b&gt;&lt;/b&gt;tps://</c>.
+    /// can be split over several elements, such as <c>ht&lt;b&gt;&lt;/b&gt;tps://</c>. For the same reason, the dollars of the text
+    /// that can start a formula of the mathematics extensions are escaped (see <see cref="FormulaScanner"/>): a formula runs to the
+    /// next dollar that can close it, through the backtick that opens a code span.
     /// </summary>
+    /// <param name="escapeUrls">Whether to escape the starts of the extended autolinks.</param>
+    /// <param name="escapeFormulas">Whether to escape the dollars.</param>
     /// <remarks>
     /// The Markdown is read as these parsers read it, for the constructs the converter writes. These links do not start in
     /// code spans, autolinks and HTML tags, link destinations and titles, and link texts, which are left as they are. The
     /// brackets and the destination of a link that is not read are text, such as a link whose text holds a blank line, or
     /// that is in the text of another link. When the Markdown is not one of these constructs, it is read as text. An escape
-    /// before a colon or a dot renders the same character in text, in a link text, and in a link destination or title.
+    /// before a colon, a dot or a dollar renders the same character in text, in a link text, and in a link destination or title.
     /// </remarks>
-    private static string EscapeExtendedAutolinks(string markdown)
+    private static string EscapeAutolinksAndFormulas(string markdown, bool escapeUrls = true, bool escapeFormulas = true)
     {
-        if (!markdown.Contains(':', StringComparison.Ordinal) && !markdown.Contains("www.", StringComparison.Ordinal))
+        escapeUrls = escapeUrls && (markdown.Contains(':', StringComparison.Ordinal) || markdown.Contains("www.", StringComparison.Ordinal));
+        escapeFormulas = escapeFormulas && markdown.Contains('$', StringComparison.Ordinal);
+        if (!escapeUrls && !escapeFormulas)
             return markdown;
+
+        var formulas = new FormulaScanner(markdown);
 
         StringBuilder? result = null;
         var copied = 0;
@@ -94,12 +104,32 @@ public static partial class HtmlToMarkdown
 
                     break;
 
-                case ':' when activeBrackets == 0 && IsExtendedAutolinkColon(markdown, i):
-                case '.' when activeBrackets == 0 && IsExtendedAutolinkDot(markdown, i):
+                case ':' when escapeUrls && activeBrackets == 0 && IsExtendedAutolinkColon(markdown, i):
+                case '.' when escapeUrls && activeBrackets == 0 && IsExtendedAutolinkDot(markdown, i):
                     result ??= new StringBuilder(markdown.Length + 8);
                     result.Append(markdown, copied, i - copied).Append('\\');
                     copied = i;
                     i++;
+                    break;
+
+                case '$' when escapeFormulas:
+                    var dollarsEnd = i + 1;
+                    while (dollarsEnd < markdown.Length && markdown[dollarsEnd] is '$')
+                        dollarsEnd++;
+
+                    if (!formulas.CanStartFormula(i, dollarsEnd))
+                    {
+                        i = dollarsEnd;
+                        break;
+                    }
+
+                    result ??= new StringBuilder(markdown.Length + 8);
+                    for (; i < dollarsEnd; i++)
+                    {
+                        result.Append(markdown, copied, i - copied).Append('\\');
+                        copied = i;
+                    }
+
                     break;
 
                 default:
@@ -113,6 +143,77 @@ public static partial class HtmlToMarkdown
 
         result.Append(markdown, copied, markdown.Length - copied);
         return result.ToString();
+    }
+
+    /// <summary>
+    /// Finds the dollars that can start a formula. The rules are the ones of Markdig, which Meziantou.Framework.Markdown follows, and
+    /// the ones of Pandoc, which are close to the ones of GitHub: a formula ends in the same paragraph, at a dollar that is not
+    /// after whitespace and not before a digit; in Markdig, it also ends at a dollar after whitespace when it starts before
+    /// whitespace. So the prices stay as they are: <c>$5 and $10</c>, <c>$5-$10</c>, <c>5$ and 10$</c>. Two dollars or more are
+    /// always escaped: alone on a line, they start a block that has no end, and <c>$$$$</c> is a formula.
+    /// </summary>
+    [StructLayout(LayoutKind.Auto)]
+    private struct FormulaScanner(string markdown)
+    {
+        // The last dollars that can end a formula in the paragraph that ends at _paragraphEnd, or -1
+        private int _paragraphEnd = -1;
+        private int _lastEnd;
+        private int _lastEndAfterWhitespace;
+
+        /// <param name="start">The index of the first dollar of the run.</param>
+        /// <param name="end">The index after its last dollar.</param>
+        public bool CanStartFormula(int start, int end)
+        {
+            if (end - start > 1)
+                return true;
+
+            if (start >= _paragraphEnd)
+                ReadParagraph(start);
+
+            var (isBeforeWhitespace, isBeforeText) = GetKind(end);
+            return (isBeforeText && _lastEnd > start) || (isBeforeWhitespace && _lastEndAfterWhitespace > start);
+        }
+
+        // The dollars in the code, in the URLs... are read too: they can end a formula that starts in the text
+        private void ReadParagraph(int start)
+        {
+            _lastEnd = -1;
+            _lastEndAfterWhitespace = -1;
+            var i = start;
+            for (; i < markdown.Length; i++)
+            {
+                if (markdown[i] is '\n' && IsBlankLine(markdown, i + 1))
+                    break;
+
+                if (markdown[i] is not '$')
+                    continue;
+
+                var end = i + 1;
+                while (end < markdown.Length && markdown[end] is '$')
+                    end++;
+
+                var (isAfterWhitespace, isAfterText) = GetKind(i - 1);
+                if (isAfterText && (end == markdown.Length || !char.IsAsciiDigit(markdown[end])))
+                    _lastEnd = i;
+
+                if (isAfterWhitespace && (end == markdown.Length || !char.IsAsciiLetterOrDigit(markdown[end])))
+                    _lastEndAfterWhitespace = i;
+
+                i = end - 1;
+            }
+
+            _paragraphEnd = i;
+        }
+
+        // The parsers do not agree on the whitespace that is not ASCII
+        private readonly (bool IsWhitespace, bool IsText) GetKind(int index)
+        {
+            if (index < 0 || index >= markdown.Length)
+                return (true, false);
+
+            var c = markdown[index];
+            return char.IsWhiteSpace(c) ? (true, !char.IsAscii(c)) : (false, true);
+        }
     }
 
     // The colon after http, https or ftp, whatever their case, and before //, as cmark-gfm reads the letters before the colon

@@ -20,6 +20,7 @@ public static class HtmlToMarkdownRoundTripFuzzTargets
     [
         new() { Extensions = DocumentedExtensions },
         new() { Extensions = MarkdownExtensions.GitHubFlavored | MarkdownExtensions.DefinitionLists },
+        new() { Extensions = DocumentedExtensions | MarkdownExtensions.Mathematics },
     ];
 
     private static readonly string[] Tokens =
@@ -39,7 +40,7 @@ public static class HtmlToMarkdownRoundTripFuzzTargets
         "<a href=\"x\">", "<a href=\"/?a=1&amp;copy;=2&amp;b=(\" title=\"t &quot;|\">", "<a href=\"\" title=\"t\">", "<a href=\"y|z\">", "</a>",
         "<img src=\"i.png\" alt=\"a\">", "<img src=\"j k.png\" alt=\"[*b|\" title=\"t\">",
         "<table>", "</table>", "<caption>", "</caption>", "<thead>", "</thead>", "<tbody>", "</tbody>", "<tr>", "</tr>",
-        "<th>", "</th>", "<td>", "</td>", "<dl>", "</dl>", "<dt>", "</dt>", "<dd>", "</dd>", "<script>s</script>", "<!-- c -->",
+        "<th>", "</th>", "<td>", "</td>", "<dl>", "</dl>", "<dt>", "</dt>", "<dd>", "</dd>", "<script>s</script>", "<!-- c -->", "$$",
     ];
 
     [FuzzTarget("html-to-markdown-round-trip")]

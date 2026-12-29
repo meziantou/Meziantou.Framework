@@ -24,6 +24,9 @@ namespace Meziantou.Framework.Email;
 /// </example>
 public sealed class EmailMessage
 {
+    // The depth of the embedded messages of a model that is read from a MIME message or written to one, as in the Outlook formats
+    private const int MaxEmbeddedMessageDepth = 32;
+
     // The headers the model represents with its own members
     private static readonly HashSet<string> MappedHeaders = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -102,6 +105,7 @@ public sealed class EmailMessage
     public IList<KeyValuePair<string, string>> Headers { get; } = [];
 
     /// <summary>Creates the model of a MIME message. A <c>winmail.dat</c> attachment (<c>application/ms-tnef</c>) is replaced by the attachments of the Outlook item it contains, and gives the bodies the message does not have; a malformed one is kept as an attachment.</summary>
+    /// <remarks>The embedded messages are read up to 32 levels. A deeper one is an attachment without <see cref="EmailAttachment.EmbeddedMessage"/>, whose <see cref="EmailAttachment.Content"/> has the bytes of the message.</remarks>
     /// <param name="message">The message.</param>
     /// <returns>The model.</returns>
     public static EmailMessage FromMime(MimeMessage message)
@@ -196,8 +200,11 @@ public sealed class EmailMessage
                 case MimePart part:
                     attachment.Content = part.GetContent();
                     break;
-                case MimeMessagePart messagePart when depth < 32:
+                case MimeMessagePart messagePart when depth < MaxEmbeddedMessageDepth:
                     attachment.EmbeddedMessage = FromMime(messagePart.Message, depth + 1);
+                    break;
+                case MimeMessagePart messagePart:
+                    attachment.Content = messagePart.Message.ToByteArray();
                     break;
             }
 
@@ -213,6 +220,7 @@ public sealed class EmailMessage
     /// bodies or the attachments were modified since <see cref="FromMapi"/>.
     /// </summary>
     /// <returns>The MIME message.</returns>
+    /// <exception cref="InvalidOperationException">The embedded messages (<see cref="EmailAttachment.EmbeddedMessage"/>) are nested deeper than 32 levels.</exception>
     public MimeMessage ToMime() => ToMime(depth: 0);
 
     private MimeMessage ToMime(int depth)
@@ -553,8 +561,13 @@ public sealed class EmailMessage
     private static MimeEntity CreateAttachmentPart(EmailAttachment attachment, int depth)
     {
         MimeEntity entity;
-        if (attachment.EmbeddedMessage is { } embedded && depth < 32)
+        if (attachment.EmbeddedMessage is { } embedded)
         {
+            if (depth >= MaxEmbeddedMessageDepth)
+            {
+                throw new InvalidOperationException($"The embedded messages are nested deeper than the limit of {MaxEmbeddedMessageDepth} levels.");
+            }
+
             entity = new MimeMessagePart(embedded.ToMime(depth + 1));
         }
         else

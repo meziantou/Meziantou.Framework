@@ -82,7 +82,7 @@ internal sealed class InlineParser
     // The number of brackets of _brackets that are active
     private int _activeBrackets;
 
-    // The number of delimiters of _delimiters by ASCII character (only tracked when _markdigAutolinks is enabled)
+    // The number of delimiters that can open or close by ASCII character (only tracked for the autolinks that depend on it)
     private int[]? _pendingDelimiters;
     private bool _hasPendingDelimiters;
 
@@ -132,9 +132,23 @@ internal sealed class InlineParser
     private readonly List<InlineNode> _nodes = new(16);
     private List<InlineNode>? _pooledNodes;
     private List<InlineNode>? _linkSuffix;
-    private Dictionary<(char, int), int>? _openersBottom;
     private int _usedNodes;
-    private Delimiter? _delimiters;
+
+    // The delimiter runs of the inlines. They are linked by their index: an object for each run would be garbage after each leaf
+    // block, and its links would be references to write.
+    private Delimiter[] _delimiterRuns = [];
+    private int _delimiterRunCount;
+
+    // The index of the last run that can still open or close, or NoDelimiter
+    private const int NoDelimiter = -1;
+    private int _lastDelimiter = NoDelimiter;
+
+    // The lowest delimiter that can open for a closer: see ProcessEmphasis. There are OpenersBottomsPerCharacter positions for each
+    // character, in the order of _openersBottomCharacters.
+    private const int OpenersBottomsPerCharacter = 6;
+    private char[] _openersBottomCharacters = new char[4];
+    private int[] _openersBottoms = new int[4 * OpenersBottomsPerCharacter];
+    private int _openersBottomCharacterCount;
     private Bracket? _brackets;
 
     // Markdig pipe tables: while the inlines of a paragraph are scanned for a table, its pipes are column delimiters. The cells are
@@ -235,6 +249,11 @@ internal sealed class InlineParser
 
         _textStopCharacters = GetTextStopCharacters(extensions);
     }
+
+    // The normalized label of the last bracket or definition read
+    private PooledStringBuilder? _labelBuilder;
+
+    private PooledStringBuilder LabelBuilder => _labelBuilder ??= new PooledStringBuilder(128);
 
     public Dictionary<string, bool> References => _references ??= new(StringComparer.Ordinal);
 
@@ -389,11 +408,11 @@ internal sealed class InlineParser
 
         if (splitLineBreak >= 0)
         {
-            for (var delimiter = _delimiters; delimiter is not null; delimiter = delimiter.Previous)
+            for (var index = _lastDelimiter; index != NoDelimiter; index = _delimiterRuns[index].Previous)
             {
-                if (delimiter.Node.Start > splitLineBreak)
+                if (_delimiterRuns[index].Node.Start > splitLineBreak)
                 {
-                    RemoveDelimiter(delimiter);
+                    RemoveDelimiter(index);
                 }
             }
         }
@@ -469,7 +488,7 @@ internal sealed class InlineParser
     // The inlines that the delimiters make once all of them are read, and the tokens of the inlines
     private void Complete(TreeBuffer output)
     {
-        ProcessEmphasis(stackBottom: null);
+        ProcessEmphasis(NoDelimiter);
         FlattenDeepInlines();
 
         // As in Markdig: the dashes after the emphasis, then the emoji that end with a delimiter, then the quotes are paired
@@ -592,7 +611,7 @@ internal sealed class InlineParser
     }
 
     // Whether Markdig has a container that is open: a delimiter of emphasis or a bracket, in which the next inlines are added
-    private bool HasOpenContainer => _delimiters is not null || _brackets is not null;
+    private bool HasOpenContainer => _lastDelimiter != NoDelimiter || _brackets is not null;
 
     // A pipe is a column delimiter, unless it is in a link
     private void ParsePipe()
@@ -1269,7 +1288,8 @@ internal sealed class InlineParser
         _pendingEmojis?.Clear();
         _attributesOutcomes = null;
         _root = NewNode(SyntaxKind.Paragraph, _pos, _pos);
-        _delimiters = null;
+        _delimiterRunCount = 0;
+        _lastDelimiter = NoDelimiter;
         _brackets = null;
         _activeBrackets = 0;
         if (_hasPendingDelimiters)
@@ -1310,7 +1330,7 @@ internal sealed class InlineParser
         }
 
         var labelEnd = _pos + labelLength;
-        var rawLabel = _text[(_pos + 1)..(labelEnd - 1)];
+        var rawLabel = _text.AsSpan(_pos + 1, labelLength - 2);
         _pos = labelEnd;
         if (Peek() != ':')
         {
@@ -1358,13 +1378,13 @@ internal sealed class InlineParser
             }
         }
 
-        var normalized = Scanners.NormalizeLabel(rawLabel);
+        var normalized = Scanners.NormalizeLabel(rawLabel, LabelBuilder);
         if (normalized.Length == 0)
         {
             return -1;
         }
 
-        References.TryAdd(normalized, value: true);
+        References.GetAlternateLookup<ReadOnlySpan<char>>().TryAdd(normalized, value: true);
 
         definitions ??= [];
         var definition = definitions.Count;
@@ -1812,9 +1832,9 @@ internal sealed class InlineParser
                 return _hasPendingDelimiters && _pendingDelimiters![c] > 0;
             }
 
-            for (var delimiter = _delimiters; delimiter is not null; delimiter = delimiter.Previous)
+            for (var index = _lastDelimiter; index != NoDelimiter; index = _delimiterRuns[index].Previous)
             {
-                if (delimiter.Character == c)
+                if (_delimiterRuns[index].Character == c)
                 {
                     return true;
                 }
@@ -1978,7 +1998,7 @@ internal sealed class InlineParser
             return true;
         }
 
-        if (c == '&' && Scanners.EntityRegex().Match(_text, position, _end - position) is { Success: true, Index: var index } && index == position)
+        if (c == '&' && Scanners.GetEntityLength(_text.AsSpan(position, _end - position)) > 0)
         {
             return true;
         }
@@ -2257,11 +2277,13 @@ internal sealed class InlineParser
 
     private bool ParseAutolink()
     {
-        var length = Match(Scanners.EmailAutolinkRegex());
-        if (length == 0)
+        // Most of the < start a tag: the regexes only read the text that can be an autolink
+        var length = Scanners.GetAutolinkKind(_text.AsSpan(_pos, _end - _pos)) switch
         {
-            length = Match(Scanners.AutolinkRegex());
-        }
+            '@' => Match(Scanners.EmailAutolinkRegex()),
+            ':' => Match(Scanners.AutolinkRegex()),
+            _ => 0,
+        };
 
         if (length == 0)
         {
@@ -2277,7 +2299,7 @@ internal sealed class InlineParser
 
     private bool ParseHtmlTag()
     {
-        var length = CharAt(_pos + 1) is '!' or '?' ? GetHtmlTagLengthWithTerminator() : Match(Scanners.HtmlTagRegex());
+        var length = CharAt(_pos + 1) is '!' or '?' ? GetHtmlTagLengthWithTerminator() : Scanners.GetHtmlTagLength(_text.AsSpan(_pos, _end - _pos));
         if (length == 0)
         {
             return false;
@@ -2332,7 +2354,7 @@ internal sealed class InlineParser
 
     private bool ParseEntity()
     {
-        var length = Match(Scanners.EntityRegex());
+        var length = Scanners.GetEntityLength(_text.AsSpan(_pos, _end - _pos));
         if (length == 0)
         {
             return false;
@@ -2475,7 +2497,7 @@ internal sealed class InlineParser
 
         // The extra emphasis read an entity as the character it stands for, and some punctuation as text: 10^-18^
         var before = start == _textStart ? new Rune('\n') : extra && _root.LastChild is { Kind: SyntaxKind.EntityToken } entity && entity.End == start ? GetLastRune(HtmlEntities.Decode(_text[entity.Start..entity.End])) : GetRuneBefore(start);
-        var after = _pos >= _end ? (_pos < _lookaheadEnd ? GetRuneAt(_pos) : new Rune('\n')) : extra && Match(Scanners.EntityRegex()) is > 0 and var entityLength ? GetFirstRune(HtmlEntities.Decode(_text.Substring(_pos, entityLength))) : GetRuneAt(_pos);
+        var after = _pos >= _end ? (_pos < _lookaheadEnd ? GetRuneAt(_pos) : new Rune('\n')) : extra && Scanners.GetEntityLength(_text.AsSpan(_pos, _end - _pos)) is > 0 and var entityLength ? GetFirstRune(HtmlEntities.Decode(_text.Substring(_pos, entityLength))) : GetRuneAt(_pos);
         var afterIsWhitespace = Scanners.IsUnicodeWhitespace(after);
         var afterIsPunctuation = Scanners.IsUnicodePunctuation(after) && !(extra && IsPunctuationException(after));
         var beforeIsWhitespace = Scanners.IsUnicodeWhitespace(before);
@@ -2517,13 +2539,7 @@ internal sealed class InlineParser
         if (canOpen || canClose)
         {
             node.IsDelimiterRun = true;
-            var delimiter = new Delimiter(c, count, node, canOpen, canClose) { Previous = _delimiters };
-            if (_delimiters is not null)
-            {
-                _delimiters.Next = delimiter;
-            }
-
-            _delimiters = delimiter;
+            AddDelimiter(new Delimiter(c, count, node, canOpen, canClose));
             if (_markdigAutolinks is not null && c < 128)
             {
                 (_pendingDelimiters ??= new int[128])[c]++;
@@ -2558,11 +2574,11 @@ internal sealed class InlineParser
 
     private bool HasReferenceTargets => _references is { Count: > 0 } || _footnotes is { Count: > 0 } || _headingLabels is { Count: > 0 } || SharedReferences is not null || SharedFootnotes is not null || SharedDefinitions is not null;
 
-    private bool IsReference(string label) => (_references is not null && _references.ContainsKey(label)) || SharedReferences?.Contains(label) is true;
+    private bool IsReference(ReadOnlySpan<char> label) => (_references is not null && _references.GetAlternateLookup<ReadOnlySpan<char>>().ContainsKey(label)) || SharedReferences?.Contains(label.ToString()) is true;
 
-    private bool IsFootnote(string label) => (_footnotes is not null && _footnotes.Contains(label)) || SharedFootnotes?.Contains(label) is true;
+    private bool IsFootnote(ReadOnlySpan<char> label) => (_footnotes is not null && _footnotes.GetAlternateLookup<ReadOnlySpan<char>>().Contains(label)) || SharedFootnotes?.Contains(label.ToString()) is true;
 
-    private bool IsHeading(string label) => (_headingLabels is not null && _headingLabels.Contains(label)) || SharedDefinitions?.HeadingLabels.Contains(label) is true;
+    private bool IsHeading(ReadOnlySpan<char> label) => (_headingLabels is not null && _headingLabels.GetAlternateLookup<ReadOnlySpan<char>>().Contains(label)) || SharedDefinitions?.HeadingLabels.Contains(label.ToString()) is true;
 
     // The matcher of the abbreviations of the text and of the document, which is the one of the document when the text has no other
     private AbbreviationMatcher GetAbbreviationMatcher()
@@ -2856,7 +2872,7 @@ internal sealed class InlineParser
         var backtickRunsScannedEnd = _backtickRunsScannedEnd;
         var anchorScanNode = _anchorScanNode;
         var anchorScanIsOpen = _anchorScanIsOpen;
-        var stackBottom = _delimiters;
+        var stackBottom = _lastDelimiter;
         var scanningPipeTable = _scanningPipeTable;
         var pipeTableCell = _pipeTableCell;
         _root = parent;
@@ -3538,7 +3554,7 @@ internal sealed class InlineParser
             _brackets.BracketAfter = true;
         }
 
-        _brackets = new Bracket(node, _brackets, _delimiters, _pos, image);
+        _brackets = new Bracket(node, _brackets, _lastDelimiter, _pos, image);
         _activeBrackets++;
     }
 
@@ -3634,19 +3650,24 @@ internal sealed class InlineParser
 
             if (HasReferenceTargets)
             {
-                string? label = null;
+                ReadOnlySpan<char> label = default;
+                var hasLabel = true;
                 if (labelLength > 2)
                 {
-                    label = _text[(beforeLabel + 1)..(beforeLabel + labelLength - 1)];
+                    label = _text.AsSpan(beforeLabel + 1, labelLength - 2);
                 }
                 else if (!opener.BracketAfter && closeStart - opener.Index <= MaximumLinkLabelLength)
                 {
-                    label = _text[opener.Index..closeStart];
+                    label = _text.AsSpan(opener.Index, closeStart - opener.Index);
+                }
+                else
+                {
+                    hasLabel = false;
                 }
 
                 // A label of a footnote makes a reference to the footnote, as in Markdig, an image included
-                var normalized = label is null ? null : Scanners.NormalizeLabel(label);
-                if (normalized is not null && (IsReference(normalized) || (footnote = IsFootnote(normalized)) || (IsHeading(normalized) && !HasActiveBracketBelow(opener))))
+                var normalized = hasLabel ? Scanners.NormalizeLabel(label, LabelBuilder) : default;
+                if (hasLabel && (IsReference(normalized) || (footnote = IsFootnote(normalized)) || (IsHeading(normalized) && !HasActiveBracketBelow(opener))))
                 {
                     matched = true;
                     if (labelLength >= 2)
@@ -3674,13 +3695,9 @@ internal sealed class InlineParser
         }
 
         var link = NewNode(footnote ? SyntaxKind.FootnoteReference : opener.Image ? SyntaxKind.Image : SyntaxKind.Link, opener.Node.Start, _pos);
-        var current = opener.Node.Next;
-        while (current is not null)
+        if (opener.Node.Next is { } firstContent)
         {
-            var next = current.Next;
-            current.Unlink();
-            link.Append(current);
-            current = next;
+            link.AppendRange(firstContent, _root.LastChild!);
         }
 
         _root.Append(link);
@@ -3899,29 +3916,31 @@ internal sealed class InlineParser
         nodes.Add(NewNode(kind, lineStart, end));
     }
 
-    private void ProcessEmphasis(Delimiter? stackBottom)
+    private void ProcessEmphasis(int stackBottom)
     {
-        if (_delimiters == stackBottom)
+        if (_lastDelimiter == stackBottom)
         {
             return;
         }
 
         // The lowest delimiter that can open for a closer, by character, whether the closer can open, and length modulo 3
         // It is a position: the delimiter there can be used by another closer, and removed.
-        var openersBottom = _openersBottom ??= new Dictionary<(char, int), int>(8);
-        openersBottom.Clear();
+        _openersBottomCharacterCount = 0;
 
-        var closer = _delimiters;
-        while (closer is not null && closer.Previous != stackBottom)
+        // No run is added here: the references to the runs stay valid
+        var runs = _delimiterRuns;
+        var closerIndex = _lastDelimiter;
+        while (closerIndex != NoDelimiter && runs[closerIndex].Previous != stackBottom)
         {
-            closer = closer.Previous;
+            closerIndex = runs[closerIndex].Previous;
         }
 
-        while (closer is not null)
+        while (closerIndex != NoDelimiter)
         {
+            ref var closer = ref runs[closerIndex];
             if (!closer.CanClose)
             {
-                closer = closer.Next;
+                closerIndex = closer.Next;
                 continue;
             }
 
@@ -3929,57 +3948,57 @@ internal sealed class InlineParser
             var extra = IsExtraEmphasis(closer.Character);
             if (extra && closer.Count < GetMinimumCount(closer.Character))
             {
-                var next = closer.Next;
-                RemoveDelimiter(closer);
-                closer = next;
+                RemoveDelimiter(closerIndex);
+                closerIndex = closer.Next;
                 continue;
             }
 
-            var bottomIndex = (closer.Character, (closer.CanOpen ? 3 : 0) + (closer.OriginalCount % 3));
-            var bottom = openersBottom.GetValueOrDefault(bottomIndex, -1);
-            var opener = closer.Previous;
+            ref var bottom = ref GetOpenersBottom(in closer);
+            var openerIndex = closer.Previous;
             var openerFound = false;
-            while (opener is not null && opener != stackBottom && opener.Position >= bottom)
+            while (openerIndex != NoDelimiter && openerIndex != stackBottom && runs[openerIndex].Position >= bottom)
             {
-                var oddMatch = (closer.CanOpen || opener.CanClose) && closer.OriginalCount % 3 != 0 && (opener.OriginalCount + closer.OriginalCount) % 3 == 0;
-                if (opener.Character == closer.Character && opener.CanOpen && !oddMatch && (!extra || opener.Count >= GetMinimumCount(opener.Character)))
+                ref var candidate = ref runs[openerIndex];
+                var oddMatch = (closer.CanOpen || candidate.CanClose) && closer.OriginalCount % 3 != 0 && (candidate.OriginalCount + closer.OriginalCount) % 3 == 0;
+                if (candidate.Character == closer.Character && candidate.CanOpen && !oddMatch && (!extra || candidate.Count >= GetMinimumCount(candidate.Character)))
                 {
                     openerFound = true;
                     break;
                 }
 
-                opener = opener.Previous;
+                openerIndex = candidate.Previous;
             }
 
-            var oldCloser = closer;
             if (!openerFound)
             {
-                closer = closer.Next;
-
                 // The openers below the closer cannot match the closers that follow it
-                openersBottom[bottomIndex] = oldCloser.Position;
-                if (!oldCloser.CanOpen)
+                bottom = closer.Position;
+                if (!closer.CanOpen)
                 {
-                    RemoveDelimiter(oldCloser);
+                    RemoveDelimiter(closerIndex);
                 }
 
+                // A removed run keeps its links
+                closerIndex = closer.Next;
                 continue;
             }
 
+            ref var opener = ref runs[openerIndex];
+
             // A strikethrough is between runs of the same length: other runs of tildes are text
             var tilde = closer.Character == '~' && !extra;
-            if (tilde && opener!.Count != closer.Count)
+            if (tilde && opener.Count != closer.Count)
             {
-                closer = closer.Next;
-                RemoveDelimiter(oldCloser);
-                RemoveDelimiter(opener);
+                RemoveDelimiter(closerIndex);
+                RemoveDelimiter(openerIndex);
+                closerIndex = closer.Next;
                 continue;
             }
 
             var use = tilde ? closer.Count
-                : extra ? Math.Min(Math.Min(opener!.Count, closer.Count), GetMaximumCount(closer.Character))
-                : closer.Count >= 2 && opener!.Count >= 2 ? 2 : 1;
-            var openerNode = opener!.Node;
+                : extra ? Math.Min(Math.Min(opener.Count, closer.Count), GetMaximumCount(closer.Character))
+                : closer.Count >= 2 && opener.Count >= 2 ? 2 : 1;
+            var openerNode = opener.Node;
             var closerNode = closer.Node;
             opener.Count -= use;
             closer.Count -= use;
@@ -4011,13 +4030,9 @@ internal sealed class InlineParser
             openingDelimiter.Value = extensionIndex + 1;
             emphasis.Append(openingDelimiter);
             openerNode.End -= use;
-            var current = openerNode.Next;
-            while (current is not null && current != closerNode)
+            if (openerNode.Next is { } firstContent && firstContent != closerNode)
             {
-                var next = current.Next;
-                current.Unlink();
-                emphasis.Append(current);
-                current = next;
+                emphasis.AppendRange(firstContent, closerNode.Previous!);
             }
 
             emphasis.Append(NewNode(delimiterKind, closerNode.Start, closerNode.Start + use));
@@ -4026,31 +4041,29 @@ internal sealed class InlineParser
 
             // The delimiters between the opener and the closer are text now
             var between = closer.Previous;
-            while (between is not null && between != opener)
+            while (between != NoDelimiter && between != openerIndex)
             {
-                var previous = between.Previous;
                 RemoveDelimiter(between);
-                between = previous;
+                between = runs[between].Previous;
             }
 
             if (opener.Count == 0)
             {
                 openerNode.Unlink();
-                RemoveDelimiter(opener);
+                RemoveDelimiter(openerIndex);
             }
 
             if (closer.Count == 0)
             {
                 closerNode.Unlink();
-                var next = closer.Next;
-                RemoveDelimiter(closer);
-                closer = next;
+                RemoveDelimiter(closerIndex);
+                closerIndex = closer.Next;
             }
         }
 
-        while (_delimiters is not null && _delimiters != stackBottom)
+        while (_lastDelimiter != NoDelimiter && _lastDelimiter != stackBottom)
         {
-            RemoveDelimiter(_delimiters);
+            RemoveDelimiter(_lastDelimiter);
         }
     }
 
@@ -4579,26 +4592,84 @@ internal sealed class InlineParser
         }
     }
 
-    private void RemoveDelimiter(Delimiter delimiter)
+    private void AddDelimiter(Delimiter delimiter)
     {
+        if (_delimiterRunCount == _delimiterRuns.Length)
+        {
+            GrowDelimiterRuns();
+        }
+
+        var index = _delimiterRunCount++;
+        delimiter.Previous = _lastDelimiter;
+        _delimiterRuns[index] = delimiter;
+        if (_lastDelimiter != NoDelimiter)
+        {
+            _delimiterRuns[_lastDelimiter].Next = index;
+        }
+
+        _lastDelimiter = index;
+    }
+
+    private void GrowDelimiterRuns()
+    {
+        var runs = ArrayPool<Delimiter>.Shared.Rent(Math.Max(16, _delimiterRuns.Length * 2));
+        _delimiterRuns.CopyTo(runs, 0);
+        ReleaseDelimiterRuns();
+        _delimiterRuns = runs;
+    }
+
+    // The pool must not keep the nodes that the runs refer to
+    private void ReleaseDelimiterRuns()
+    {
+        if (_delimiterRuns.Length > 0)
+        {
+            ArrayPool<Delimiter>.Shared.Return(_delimiterRuns, clearArray: true);
+            _delimiterRuns = [];
+        }
+    }
+
+    private void RemoveDelimiter(int index)
+    {
+        ref var delimiter = ref _delimiterRuns[index];
         if (_hasPendingDelimiters && delimiter.Character < 128)
         {
             _pendingDelimiters![delimiter.Character]--;
         }
 
-        if (delimiter.Previous is not null)
+        if (delimiter.Previous != NoDelimiter)
         {
-            delimiter.Previous.Next = delimiter.Next;
+            _delimiterRuns[delimiter.Previous].Next = delimiter.Next;
         }
 
-        if (delimiter.Next is null)
+        if (delimiter.Next == NoDelimiter)
         {
-            _delimiters = delimiter.Previous;
+            _lastDelimiter = delimiter.Previous;
         }
         else
         {
-            delimiter.Next.Previous = delimiter.Previous;
+            _delimiterRuns[delimiter.Next].Previous = delimiter.Previous;
         }
+    }
+
+    // Gets the lowest delimiter that can open for the closer, or -1
+    private ref int GetOpenersBottom(in Delimiter closer)
+    {
+        var characters = _openersBottomCharacters.AsSpan(0, _openersBottomCharacterCount);
+        var index = characters.IndexOf(closer.Character);
+        if (index < 0)
+        {
+            index = _openersBottomCharacterCount++;
+            if (index == _openersBottomCharacters.Length)
+            {
+                Array.Resize(ref _openersBottomCharacters, index * 2);
+                Array.Resize(ref _openersBottoms, index * 2 * OpenersBottomsPerCharacter);
+            }
+
+            _openersBottomCharacters[index] = closer.Character;
+            _openersBottoms.AsSpan(index * OpenersBottomsPerCharacter, OpenersBottomsPerCharacter).Fill(-1);
+        }
+
+        return ref _openersBottoms[(index * OpenersBottomsPerCharacter) + (closer.CanOpen ? 3 : 0) + (closer.OriginalCount % 3)];
     }
 
     // Replaces the inlines nested in more inlines than the limit by their tokens, so that the passes that walk the inlines recursively,
@@ -4730,6 +4801,8 @@ internal sealed class InlineParser
         }
 
         _pooledNodes = null;
+        ReleaseDelimiterRuns();
+        _labelBuilder?.Dispose();
     }
 
     private InlineNode NewNode(SyntaxKind kind, int start, int end)
@@ -4786,7 +4859,9 @@ internal sealed class InlineParser
         }
     }
 
-    private sealed class Delimiter(char character, int count, InlineNode node, bool canOpen, bool canClose)
+    /// <summary>A run of delimiters that can open or close an emphasis.</summary>
+    [StructLayout(LayoutKind.Auto)]
+    private struct Delimiter(char character, int count, InlineNode node, bool canOpen, bool canClose)
     {
         public char Character { get; } = character;
 
@@ -4803,9 +4878,9 @@ internal sealed class InlineParser
 
         public bool CanClose { get; } = canClose;
 
-        public Delimiter? Previous { get; set; }
+        public int Previous { get; set; } = NoDelimiter;
 
-        public Delimiter? Next { get; set; }
+        public int Next { get; set; } = NoDelimiter;
     }
 
     /// <param name="Text">The text that was searched.</param>
@@ -4840,7 +4915,7 @@ internal sealed class InlineParser
     [StructLayout(LayoutKind.Auto)]
     private readonly record struct MathEnd(string? Text, int TextEnd, int From, int Start, int End, int WhitespaceStart);
 
-    private sealed class Bracket(InlineNode node, Bracket? previous, Delimiter? previousDelimiter, int index, bool image)
+    private sealed class Bracket(InlineNode node, Bracket? previous, int previousDelimiter, int index, bool image)
     {
         public InlineNode Node { get; } = node;
 
@@ -4849,7 +4924,7 @@ internal sealed class InlineParser
         // The last bracket below this one that is not the one of an image
         public Bracket? PreviousLink { get; } = previous is { Image: true } ? previous.PreviousLink : previous;
 
-        public Delimiter? PreviousDelimiter { get; } = previousDelimiter;
+        public int PreviousDelimiter { get; } = previousDelimiter;
 
         // Where the text of the link starts, after the bracket
         public int Index { get; } = index;

@@ -49,6 +49,7 @@ public sealed class MimeMessagePart : MimeEntity
 
     private void FormatTo(Internals.MimeOutput output)
     {
+        Headers.NormalizeTransferEncoding();
         var encoding = TransferEncoding;
         if (encoding is not ("base64" or "quoted-printable"))
         {

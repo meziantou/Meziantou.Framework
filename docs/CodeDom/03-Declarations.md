@@ -34,7 +34,7 @@ Assert.Contains("class MyClass", code);
 ```
 <!-- endref -->
 
-The names can come from anywhere: a name that is a C# keyword is written with `@`, in the declarations and in the references, and in each part of a namespace. A class named `event` in the namespace `My.class` is referenced as `global::My.@class.@event`. The text of a `using` directive can also be `static System.Math` or `IO = System.IO`.
+The names can come from anywhere: a name that is a C# keyword is written with `@`, in the declarations and in the references, and in each part of a namespace. A class named `event` in the namespace `My.class` is referenced as `global::My.@class.@event`. A contextual keyword such as `from` is written without `@`, except where C# would not read it as a name: a call to a method named `from` is written `from(a, b)`, but `(@from(a, b) * c)` when it is multiplied, because `from(a, b) * c` starts a query expression. The text of a `using` directive can also be `static System.Math` or `IO = System.IO`.
 
 ## Types
 

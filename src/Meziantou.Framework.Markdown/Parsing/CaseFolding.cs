@@ -8,7 +8,7 @@ internal static partial class CaseFolding
 {
     /// <summary>Appends the full case folding of a text, such as <c>ss</c> for <c>ẞ</c> or <c>ff</c> for <c>ﬀ</c>.</summary>
     /// <remarks>A lone surrogate is appended as is.</remarks>
-    public static void AppendFolded(StringBuilder builder, ReadOnlySpan<char> value)
+    public static void AppendFolded(PooledStringBuilder builder, ReadOnlySpan<char> value)
     {
         while (!value.IsEmpty)
         {

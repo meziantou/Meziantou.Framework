@@ -154,7 +154,7 @@ public static partial class CodeDomFuzzTargets
         user.AddMember(new EventFieldDeclaration(name, new TypeReference(user)));
         user.AddMember(new PropertyDeclaration(name, parameter) { Getter = new ReturnStatement(new VariableReferenceExpression(name)) });
         user.AddMember(new PropertyDeclaration("P", type) { Setter = new AssignStatement(new VariableReferenceExpression(name), new CastExpression(new ValueArgumentExpression(), parameter)) });
-        var method = user.AddMember(new MethodDeclaration(name) { ReturnType = parameter, Parameters = { new TypeParameter(name) } });
+        var method = user.AddMember(new MethodDeclaration(name) { Modifiers = Modifiers.Async, ReturnType = parameter, Parameters = { new TypeParameter(name) } });
         method.AddArgument(name, parameter);
         method.Statements =
         [
@@ -162,8 +162,20 @@ public static partial class CodeDomFuzzTargets
             new ExpressionStatement(new MemberReferenceExpression(new VariableReferenceExpression("x"), name).InvokeMethod(new MethodInvokeArgumentExpression(name, new ArgumentReferenceExpression(name)))),
             new ReturnStatement(new BinaryExpression(BinaryOperator.Add, new VariableReferenceExpression(name), new IsInstanceOfTypeExpression(new VariableReferenceExpression(name), type))),
             new TryCatchFinallyStatement { Try = [], Catch = [new CatchClause { ExceptionType = type, ExceptionVariableName = name }] },
+
+            // The places where a contextual keyword can start a query expression, a partial member, a deconstruction or a pattern
+            new ReturnStatement(new BinaryExpression(BinaryOperator.Multiply, CreateCall(new VariableReferenceExpression(name)), new VariableReferenceExpression("y"))),
+            new ReturnStatement(new BinaryExpression(BinaryOperator.Multiply, new AwaitExpression(CreateCall(new VariableReferenceExpression(name))), new VariableReferenceExpression("y"))),
+            new ReturnStatement(new BinaryExpression(BinaryOperator.Multiply, CreateCall(new MemberReferenceExpression(new VariableReferenceExpression("x"), name)), new VariableReferenceExpression("y"))),
+            new AssignStatement(CreateCall(new VariableReferenceExpression(name)), new VariableReferenceExpression("y")),
+            new AssignStatement(CreateCall(new MemberReferenceExpression(new VariableReferenceExpression("x"), name)), new VariableReferenceExpression("y")),
+            new ReturnStatement(new IsInstanceOfTypeExpression(new VariableReferenceExpression("x"), parameter)),
+            new ReturnStatement(new IsInstanceOfTypeExpression(new VariableReferenceExpression("x"), new TypeReference(parameter).MakeArray(1))),
+            new ReturnStatement(new IsInstanceOfTypeExpression(new VariableReferenceExpression("x"), new TypeReference(parameter).MakeNullable())),
         ];
         return unit;
+
+        static MethodInvokeExpression CreateCall(Expression method) => new(method, new VariableReferenceExpression("a"), new VariableReferenceExpression("b"));
     }
 
     private static StatementCollection CreateStatements(ref ReadOnlySpan<byte> data, int depth)

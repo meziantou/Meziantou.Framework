@@ -116,8 +116,14 @@ public partial class CSharpCodeGenerator
     /// </summary>
     private void WriteExpressionInAlternateForm(IndentedTextWriter writer, Expression expression)
     {
+        WriteExpressionInAlternateForm(writer, expression, expression);
+    }
+
+    /// <summary>Writes an expression that contains, or is, an expression whose usual form is not valid at this place.</summary>
+    private void WriteExpressionInAlternateForm(IndentedTextWriter writer, Expression expression, Expression alternateFormExpression)
+    {
         var previous = writer.AlternateFormExpression;
-        writer.AlternateFormExpression = expression;
+        writer.AlternateFormExpression = alternateFormExpression;
         try
         {
             WriteExpression(writer, expression);
@@ -148,6 +154,50 @@ public partial class CSharpCodeGenerator
         }
     }
 
+    /// <summary>Writes the name of a reference. The name of an expression in alternate form is a contextual keyword at this place, so it is escaped.</summary>
+    private void WriteReferenceName(IndentedTextWriter writer, Expression expression, string? name)
+    {
+        if (writer.AlternateFormExpression == expression)
+        {
+            writer.Write("@");
+        }
+
+        WriteIdentifier(writer, name);
+    }
+
+    /// <summary>
+    /// Gets the method of a call that C# does not read as a call when it is the left operand of a multiplication. In
+    /// <c>from(a, b) * c</c> and <c>partial(a, b) * c</c>, <c>(a, b)*</c> is read as a type and <c>c</c> as a name, so the code is a
+    /// query expression or the declaration of a partial member. The latter is also true for <c>x.partial(a, b) * c</c>.
+    /// </summary>
+    private static Expression? GetMethodReadAsKeywordBeforeMultiplication(Expression? expression)
+    {
+        while (expression is AwaitExpression awaitExpression)
+        {
+            expression = awaitExpression.Expression;
+        }
+
+        if (expression is MethodInvokeExpression { Parameters.Count: 0, Arguments.Count: >= 2, Method: { } method } &&
+            (GetSimpleName(method) is "from" or "partial" || method is MemberReferenceExpression { Name: "partial" }))
+        {
+            return method;
+        }
+
+        return null;
+    }
+
+    /// <summary>Gets the name of a reference that has no target.</summary>
+    private static string? GetSimpleName(Expression? expression)
+    {
+        return expression switch
+        {
+            VariableReferenceExpression o => o.Name,
+            ArgumentReferenceExpression o => o.Name,
+            MemberReferenceExpression { TargetObject: null } o => o.Name,
+            _ => null,
+        };
+    }
+
     /// <summary>Gets whether the literal of <paramref name="value"/> starts with a minus sign.</summary>
     private static bool IsNegativeNumber(object? value)
     {
@@ -169,7 +219,19 @@ public partial class CSharpCodeGenerator
         writer.Write("(");
         WriteExpression(writer, expression.Expression);
         writer.Write(" is ");
-        WriteTypeReference(writer, expression.Type);
+
+        // The type is at a place where C# also accepts a pattern
+        var previous = writer.AlternateFormExpression;
+        writer.AlternateFormExpression = expression;
+        try
+        {
+            WriteTypeReference(writer, expression.Type);
+        }
+        finally
+        {
+            writer.AlternateFormExpression = previous;
+        }
+
         writer.Write(")");
     }
 
@@ -219,7 +281,7 @@ public partial class CSharpCodeGenerator
 
     protected virtual void WriteArgumentReferenceExpression(IndentedTextWriter writer, ArgumentReferenceExpression expression)
     {
-        WriteIdentifier(writer, expression.Name);
+        WriteReferenceName(writer, expression, expression.Name);
     }
 
     protected virtual void WriteMemberReferenceExpression(IndentedTextWriter writer, MemberReferenceExpression expression)
@@ -230,7 +292,7 @@ public partial class CSharpCodeGenerator
             writer.Write(".");
         }
 
-        WriteIdentifier(writer, expression.Name);
+        WriteReferenceName(writer, expression, expression.Name);
     }
 
     protected virtual void WriteLiteralExpression(IndentedTextWriter writer, LiteralExpression expression)
@@ -513,6 +575,10 @@ public partial class CSharpCodeGenerator
             // "new T[a] * b" is read as a pointer type
             WriteOperand(writer, expression.LeftExpression);
         }
+        else if (expression is { Operator: BinaryOperator.Multiply, LeftExpression: { } left } && GetMethodReadAsKeywordBeforeMultiplication(left) is { } method)
+        {
+            WriteExpressionInAlternateForm(writer, left, method);
+        }
         else
         {
             WriteExpression(writer, expression.LeftExpression);
@@ -644,7 +710,7 @@ public partial class CSharpCodeGenerator
 
     protected virtual void WriteVariableReferenceExpression(IndentedTextWriter writer, VariableReferenceExpression expression)
     {
-        WriteIdentifier(writer, expression.Name);
+        WriteReferenceName(writer, expression, expression.Name);
     }
 
     protected virtual void WriteAwaitExpression(IndentedTextWriter writer, AwaitExpression expression)

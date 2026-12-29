@@ -17,12 +17,16 @@ internal ref struct DnsWireReader
     private readonly ReadOnlySpan<byte> _message;
     private int _position;
     private int _limit;
+    private int _remainingNameLength;
 
-    public DnsWireReader(ReadOnlySpan<byte> message)
+    /// <param name="message">The message to read.</param>
+    /// <param name="maxTotalNameLength">The maximum number of characters of all the names read from the message.</param>
+    public DnsWireReader(ReadOnlySpan<byte> message, int maxTotalNameLength = int.MaxValue)
     {
         _message = message;
         _position = 0;
         _limit = message.Length;
+        _remainingNameLength = maxTotalNameLength;
     }
 
     public readonly int Position => _position;
@@ -110,6 +114,10 @@ internal ref struct DnsWireReader
         // The labels and the dots between them are shorter than the encoded name, which cannot exceed MaxDomainNameLength bytes
         Span<char> buffer = stackalloc char[MaxDomainNameLength];
         var length = ReadDomainNameCore(buffer, _message, ref _position, _limit);
+        if (length > _remainingNameLength)
+            throw new DnsProtocolException("The domain names of the DNS message are too long once they are decompressed.");
+
+        _remainingNameLength -= length;
         return new string(buffer[..length]);
     }
 

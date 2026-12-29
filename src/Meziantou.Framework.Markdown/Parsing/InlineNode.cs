@@ -99,6 +99,57 @@ internal sealed class InlineNode
         Next = sibling;
     }
 
+    /// <summary>Moves the siblings from <paramref name="first"/> to <paramref name="last"/> to the end of the children of this node.</summary>
+    /// <remarks>The links between the moved nodes do not change, so this writes fewer references than moving the nodes one by one.</remarks>
+    public void AppendRange(InlineNode first, InlineNode last)
+    {
+        var parent = first.Parent!;
+        var before = first.Previous;
+        var after = last.Next;
+        if (before is null)
+        {
+            parent.FirstChild = after;
+        }
+        else
+        {
+            before.Next = after;
+        }
+
+        if (after is null)
+        {
+            parent.LastChild = before;
+        }
+        else
+        {
+            after.Previous = before;
+        }
+
+        var node = first;
+        while (true)
+        {
+            node.Parent = this;
+            if (node == last)
+            {
+                break;
+            }
+
+            node = node.Next!;
+        }
+
+        first.Previous = LastChild;
+        if (LastChild is null)
+        {
+            FirstChild = first;
+        }
+        else
+        {
+            LastChild.Next = first;
+        }
+
+        last.Next = null;
+        LastChild = last;
+    }
+
     public void Unlink()
     {
         if (Parent is null)

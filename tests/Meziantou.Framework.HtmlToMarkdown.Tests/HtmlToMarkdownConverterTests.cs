@@ -2198,12 +2198,12 @@ public sealed class HtmlToMarkdownConverterTests
             new() { UnknownElementHandling = handling });
     }
 
-    // The content is left as an HTML block, without escapes, only when it is a single element written as raw HTML
+    // The text of an element written as raw HTML is written with character references, which an HTML block reads too
     [Theory]
-    [InlineData("<p><x-a>https://example.com/</x-a></p><p>b</p>", "<x-a>https://example.com/</x-a>\n\nb")]
-    [InlineData("<p> <script>1</script><x-a>https://example.com/</x-a> <!-- comment --></p><p>b</p>", "<x-a>https://example.com/</x-a>\n\nb")]
-    [InlineData("<p><x-a>https://example.com/</x-a><x-a>b</x-a></p><p>c</p>", "<x-a>https\\://example.com/</x-a><x-a>b</x-a>\n\nc")]
-    [InlineData("<p><x-a>https://example.com/</x-a> b</p><p>c</p>", "<x-a>https\\://example.com/</x-a> b\n\nc")]
+    [InlineData("<p><x-a>https://example.com/</x-a></p><p>b</p>", "<x-a>https&#58;//example.com/</x-a>\n\nb")]
+    [InlineData("<p> <script>1</script><x-a>https://example.com/</x-a> <!-- comment --></p><p>b</p>", "<x-a>https&#58;//example.com/</x-a>\n\nb")]
+    [InlineData("<p><x-a>https://example.com/</x-a><x-a>b</x-a></p><p>c</p>", "<x-a>https&#58;//example.com/</x-a><x-a>b</x-a>\n\nc")]
+    [InlineData("<p><x-a>https://example.com/</x-a> b</p><p>c</p>", "<x-a>https&#58;//example.com/</x-a> b\n\nc")]
     [InlineData("<p><b>https://example.com/</b></p><p>b</p>", "**https\\://example.com/**\n\nb")]
     public void Paragraph_SingleRawHtmlElement(string html, string expectedMarkdown)
     {
@@ -5818,16 +5818,16 @@ public sealed class HtmlToMarkdownConverterTests
     [Fact]
     public void ExtendedAutolink_RawHtml()
     {
-        // In a paragraph, the text of an element written as raw HTML is Markdown, and its tags are left as they are. A
-        // paragraph that holds only the element can be an HTML block, where a backslash is not an escape.
+        // The text of an element written as raw HTML is Markdown, and its tags are left as they are. A paragraph that holds only
+        // the element can be an HTML block, where a character reference is decoded, but a backslash is not an escape.
         AssertHtmlToMarkdown(
             "<p>a <x-a title=\"https://example.com/\">https://example.com/x</x-a></p><center>https://example.com/x</center>",
-            "a <x-a title=\"https://example.com/\">https\\://example.com/x</x-a>\n\n<center>https://example.com/x</center>");
+            "a <x-a title=\"https://example.com/\">https&#58;//example.com/x</x-a>\n\n<center>https&#58;//example.com/x</center>");
 
         // A table cell is inline content, where the element is inline HTML
         AssertHtmlToMarkdown(
             "<table><tr><th><x-a>https://example.com/x</x-a></th></tr></table>",
-            "| <x-a>https\\://example.com/x</x-a> |\n| --- |");
+            "| <x-a>https&#58;//example.com/x</x-a> |\n| --- |");
     }
 
     // The backticks of two code spans that touch would make a single run, which closes neither: the code would be read as
@@ -6388,5 +6388,184 @@ public sealed class HtmlToMarkdownConverterTests
         var markdown = HtmlToMarkdown.Convert(document, new() { MaxInputLength = 0, MaxElementCount = 0 });
         Assert.Equal(HtmlToMarkdown.Convert(Html), markdown);
         Assert.Equal(Html, document.Body!.InnerHtml);
+    }
+
+    // --- Text of the elements written as raw HTML ---
+
+    private static readonly Markdown.MarkdownParseOptions[] RawHtmlTextParseOptions =
+    [
+        new() { Extensions = Markdown.MarkdownExtensions.Tables | Markdown.MarkdownExtensions.DefinitionLists },
+        new() { Extensions = Markdown.MarkdownExtensions.GitHubFlavored | Markdown.MarkdownExtensions.DefinitionLists | Markdown.MarkdownExtensions.Footnotes },
+        new() { Extensions = Markdown.MarkdownExtensions.PipeTables | Markdown.MarkdownExtensions.TaskLists | Markdown.MarkdownExtensions.Strikethrough | Markdown.MarkdownExtensions.DefinitionLists | Markdown.MarkdownExtensions.MarkdigAutolinks | Markdown.MarkdownExtensions.Mathematics },
+    ];
+
+    [Theory]
+    [InlineData("[x](javascript:alert(1))")]
+    [InlineData("![x](https://example.com/i.png)")]
+    [InlineData("[x][y] [y] [^1]")]
+    [InlineData("&lt;https://example.com/&gt; https://example.com/ www.example.com")]
+    [InlineData("*a* **b** _c_ __d__ ***e***")]
+    [InlineData("~~a~~ ~b~")]
+    [InlineData("\\* \\[ \\&lt;")]
+    [InlineData("$a$ $$b$$ $ c $")]
+    [InlineData("a | b")]
+    [InlineData("&amp;lt;b&amp;gt; &amp;#42;")]
+    [InlineData("`a` ``b``")]
+    [InlineData("a\n- b\n* c\n+ d\n1. e\n# f\n> g")]
+    [InlineData("a\n===\nb\n---\nc\n~~~\nd")]
+    [InlineData("a | b\n--- | ---\nc | d")]
+    [InlineData("| a | b |\n---|\n: c")]
+    [InlineData("a\\\nb  \nc")]
+    [InlineData("a\n\n[x]: y\n\n    c")]
+    public void RawHtmlText_RendersTheSameText(string text)
+    {
+        string[] containers =
+        [
+            "{0}", "<p>a {0} b</p>", "<p>a<br>{0}</p>", "<h2>{0}</h2>", "<h2>a {0}</h2>", "<ul><li>{0}</li><li>a {0}</li></ul>", "<blockquote>{0}</blockquote>",
+            "<table><tr><td>{0}</td><td>a {0}</td></tr><tr><td>{0}</td><td>b</td></tr></table>", "<dl><dt>{0}</dt><dd>{0}</dd></dl>",
+        ];
+
+        foreach (var container in containers)
+        {
+            var html = container.Replace("{0}", $"<x-a>{text}</x-a>", StringComparison.Ordinal);
+            var markdown = HtmlToMarkdown.Convert(html);
+            foreach (var parseOptions in RawHtmlTextParseOptions)
+            {
+                var body = HtmlDocumentParser.ParseDocument(Markdown.MarkdownConverter.ToHtml(markdown, parseOptions)).Body!;
+                var message = $"HTML: {html}\nMarkdown: {markdown}\nRendered: {body.InnerHtml}";
+                var texts = body.QuerySelectorAll("x-a").Select(element => NormalizeText(element.TextContent)).ToArray();
+                Assert.Equal(Enumerable.Repeat(NormalizeText(HtmlDocumentParser.ParseDocument(text).Body!.TextContent), html.Split("<x-a>").Length - 1), texts, message);
+                Assert.Empty(body.QuerySelectorAll("x-a *:not(br)"), message);
+            }
+        }
+
+        // The line breaks of a table cell are elements
+        static string NormalizeText(string? value) => string.Concat((value ?? "").Where(c => !char.IsWhiteSpace(c)));
+    }
+
+    [Theory]
+    [InlineData("<u>[x](y)</u>", "<u>&#91;x&#93;(y)</u>")]
+    [InlineData("<u>*a* ~~b~~ _c_</u>", "<u>&#42;a&#42; &#126;&#126;b&#126;&#126; &#95;c&#95;</u>")]
+    [InlineData("<u>a\\*</u>", "<u>a&#92;&#42;</u>")]
+    [InlineData("<u>2 * 3, snake_case, ~ 5: a.b (c) C:\\dir, 50% + 1 - x = y! #tag, a@example.com</u>", null)]
+    [InlineData("<u>1. a</u>", null)]
+    [InlineData("<u>a|b</u>", null)]
+    [InlineData("<u>$5 and $10</u>", null)]
+    public void RawHtmlText_EscapesOnlyTheSyntax(string html, string? expectedMarkdown)
+    {
+        AssertHtmlToMarkdown("a " + html, "a " + (expectedMarkdown ?? html));
+        AssertHtmlToMarkdown($"<h1>a {html}</h1>", "# a " + (expectedMarkdown ?? html));
+        AssertHtmlToMarkdown($"<ul><li>a {html}</li></ul>", "- a " + (expectedMarkdown ?? html));
+    }
+
+    [Fact]
+    public void RawHtmlText_KeepsTheElementsOfTheContent()
+    {
+        AssertHtmlToMarkdown(
+            "a <u>[<a href=\"x_y*z\" title=\"[a](b)\">b</a>](c) <em>d</em> <img src=\"i.png\" alt=\"*e*\"></u>",
+            "a <u>&#91;<a href=\"x_y*z\" title=\"[a](b)\">b</a>&#93;(c) <em>d</em> <img src=\"i.png\" alt=\"*e*\"></u>");
+    }
+
+    // Markdown would read these tags as text, or as an autolink
+    [Theory]
+    [InlineData("<p>a <o:p>*b*</o:p></p>", @"a \*b\*")]
+    [InlineData("<p>a <javascript:alert(1)>b</p>", "a b")]
+    [InlineData("<p>a <u>b<st1:place>c <i>d</i></st1:place>e</u></p>", "a <u>bc <i>d</i>e</u>")]
+    [InlineData("<p>a <u [x](y) title=\"t\" @click=\"c\">b</u></p>", "a <u title=\"t\">b</u>")]
+    [InlineData("<p>a <u :x=\"1\" _y=\"2\" data-z.w=\"3\">b</u></p>", "a <u :x=\"1\" _y=\"2\" data-z.w=\"3\">b</u>")]
+    public void RawHtml_TagsThatMarkdownDoesNotReadAreRemoved(string html, string expectedMarkdown)
+    {
+        AssertHtmlToMarkdown(html, expectedMarkdown);
+    }
+
+    // --- Formulas ---
+
+    // Two dollars that can hold a formula are escaped, and the prices stay as they are
+    [Theory]
+    [InlineData("price: $5", "price: $5")]
+    [InlineData("$5 and $10", "$5 and $10")]
+    [InlineData("$5-$10", "$5-$10")]
+    [InlineData("5$ and 10$", "5$ and 10$")]
+    [InlineData("a $x$ b", @"a \$x$ b")]
+    [InlineData("a $5 or 6$ b", @"a \$5 or 6$ b")]
+    [InlineData("a $ x $ b", @"a \$ x $ b")]
+    [InlineData("a $$x$$ b", @"a \$\$x\$\$ b")]
+    [InlineData("$$", @"\$\$")]
+    [InlineData("$x <code>a$</code>", @"\$x `a$`")]
+    [InlineData("<code>$x$</code>", "`$x$`")]
+    [InlineData("a $x <u>b$</u>", @"a \$x <u>b$</u>")]
+    [InlineData("<h1>$x$</h1>", @"# \$x$")]
+    [InlineData("<p>$x</p><p>y$</p>", "$x\n\ny$")]
+    [InlineData("<table><tr><td>$1.20</td><td>$10</td></tr></table>", "| $1.20 | $10 |\n| --- | --- |")]
+    [InlineData("<table><tr><td>$a</td><td>b$</td></tr></table>", "| \\$a | b$ |\n| --- | --- |")]
+    public void Formula_IsEscaped(string html, string expectedMarkdown)
+    {
+        AssertHtmlToMarkdown(html, expectedMarkdown);
+
+        var withoutFormulas = Markdown.MarkdownExtensions.PipeTables;
+        Assert.Equal(
+            Markdown.MarkdownConverter.ToHtml(expectedMarkdown, new Markdown.MarkdownParseOptions { Extensions = withoutFormulas }),
+            Markdown.MarkdownConverter.ToHtml(expectedMarkdown, new Markdown.MarkdownParseOptions { Extensions = withoutFormulas | Markdown.MarkdownExtensions.Mathematics }));
+    }
+
+    // --- Limits of the document ---
+
+    [Theory]
+    [InlineData("<ol start=\"999000\"><li>", "</li></ol>")]
+    [InlineData("<ul><li>", "</li></ul>")]
+    [InlineData("<blockquote>", "</blockquote>")]
+    [InlineData("<dl><dt>t</dt><dd>", "</dd></dl>")]
+    public void NestedContainers_TheirMarkersAreLimited(string start, string end)
+    {
+        // Each of the 50,000 lines would start with the markers of 64 containers
+        var code = string.Concat(Enumerable.Repeat("a\n", 50_000));
+        var html = string.Concat(Enumerable.Repeat(start, 64)) + "<pre>" + code + "</pre>" + string.Concat(Enumerable.Repeat(end, 64));
+        var markdown = HtmlToMarkdown.Convert(html);
+        Assert.HasCountLessThan(4_000_000, markdown);
+        Assert.HasCount(50_000, markdown.Split('\n').Where(line => line.Contains('a', StringComparison.Ordinal)));
+        Assert.HasCountGreaterThan(5, markdown.Split('\n')[^2]);
+    }
+
+    [Fact]
+    public void NestedContainers_TheDeepestOnesAreWrittenInTheLastLevel()
+    {
+        // 4 levels of 9 characters for each of the 50,000 lines are over the limit, which is about 16 times the text
+        var code = string.Concat(Enumerable.Repeat("a\n", 50_000));
+        var html = string.Concat(Enumerable.Repeat("<ol start=\"999000\"><li>", 10)) + "<p>b</p><pre>" + code + "</pre>" + string.Concat(Enumerable.Repeat("</li></ol>", 10)) + "<ul><li>c<ul><li>d</li></ul></li></ul>";
+        var lines = HtmlToMarkdown.Convert(html).Split('\n');
+        var level = lines[0].Split("999000. ").Length - 1;
+        Assert.True(level is > 1 and < 10, $"Level: {level}");
+        Assert.Equal(string.Concat(Enumerable.Repeat("999000. ", level)) + "b", lines[0]);
+        Assert.Equal(new string(' ', level * 8) + "a", lines[3]);
+        Assert.Equal("  - d", lines[^1]);
+    }
+
+    [Fact]
+    public void Tables_TheEmptyCellsOfADocumentAreLimited()
+    {
+        // The short rows of each table need 90,000 empty cells: the ones of the first 5 tables are completed
+        var row = "<tr>" + string.Concat(Enumerable.Repeat("<td>a", 300));
+        var html = string.Concat(Enumerable.Repeat($"<table>{row}{string.Concat(Enumerable.Repeat("<tr><td>b", 301))}</table>", 20));
+        var tables = HtmlToMarkdown.Convert(html).Split("\n\n");
+        Assert.HasCount(20, tables);
+        for (var i = 0; i < tables.Length; i++)
+        {
+            Assert.All(tables[i].Split('\n')[2..], line => Assert.Equal(i < 5 ? 301 : 2, line.Count(c => c is '|')));
+        }
+    }
+
+    [Fact]
+    public void TableSpans_TheEmptyCellsOfADocumentAreLimited()
+    {
+        // The spans of each table add 99,900 cells: the ones of the tables after the fifth are ignored
+        var table = "<table>" + string.Concat(Enumerable.Repeat("<tr><td colspan=\"1000\">a</td></tr>", 100)) + "</table>";
+        var html = string.Concat(Enumerable.Repeat(table, 20));
+        foreach (var spanHandling in new[] { TableSpanHandling.EmptyCells, TableSpanHandling.Duplicate })
+        {
+            var tables = HtmlToMarkdown.Convert(html, new() { TableSpanHandling = spanHandling }).Split("\n\n");
+            Assert.HasCount(20, tables);
+            Assert.All(tables[..5], text => Assert.Equal(1001, text.Split('\n')[^1].Count(c => c is '|')));
+            Assert.All(tables[6..], text => Assert.Equal("| a |", text.Split('\n')[^1]));
+        }
     }
 }

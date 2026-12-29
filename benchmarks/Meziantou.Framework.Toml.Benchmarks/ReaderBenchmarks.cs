@@ -11,7 +11,7 @@ public class ReaderBenchmarks
 {
     private byte[] _utf8 = null!;
 
-    [Params("config", "twitter")]
+    [Params("config", "twitter", "nested-arrays", "dotted-keys", "dates", "arrays-of-tables", "numbers", "strings", "non-ascii", "inline-tables")]
     public string Document { get; set; } = null!;
 
     [GlobalSetup]

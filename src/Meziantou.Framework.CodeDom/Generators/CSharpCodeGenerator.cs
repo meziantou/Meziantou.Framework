@@ -52,7 +52,8 @@ public partial class CSharpCodeGenerator
     };
 
     // The reserved keywords, and the contextual keywords that change the meaning of a simple name: "field" in a property accessor
-    // and "await" in an async method. The verbatim form of a name (@name) is always valid.
+    // and "await" in an async method. The verbatim form of a name (@name) is always valid. The contextual keywords that are only
+    // ambiguous in some expressions ("from", "partial", "var", "not") are escaped where these expressions are written.
     private static readonly HashSet<string> Keywords = new(StringComparer.Ordinal)
     {
         "bool", "byte", "sbyte", "short", "ushort", "int", "uint", "long", "ulong", "double", "float", "decimal",
@@ -1573,6 +1574,12 @@ public partial class CSharpCodeGenerator
         }
         else if (type.IsTypeParameter)
         {
+            if (writer.AlternateFormExpression is IsInstanceOfTypeExpression && type.TypeName is "not" or "_")
+            {
+                // "a is not" and "a is _[]" are read as patterns
+                writer.Write("@");
+            }
+
             WriteTypeIdentifier(writer, type.TypeName);
         }
         else if (PredefinedTypes.TryGetValue(type.ClrFullTypeNameWithoutArray, out var keyword))

@@ -581,7 +581,7 @@ internal sealed partial class Painter
         if (shape is null)
             return new DisplayPath();
 
-        var path = DisplayPath.FromSvg(SvgShapeGeometry.GetPath(shape, contentViewport), GetClipRule(shape));
+        var path = SvgSharedGeometry.Get(shape, contentViewport).GetDisplayPath(GetClipRule(shape));
         return BasicShapePaths.Transform(path, SvgUserSpace.GetTransform(shape).Then(GetClipPathContentTransform(clip, space)));
     }
 
@@ -626,6 +626,7 @@ internal sealed partial class Painter
         var paint = new DisplayPaint(DisplayColor.Black);
         foreach (var child in clip.Children)
         {
+            CountWork(ItemWork);
             if (!IsRenderedClipPathChild(child))
                 continue;
 
@@ -660,7 +661,8 @@ internal sealed partial class Painter
             if (geometry is null)
                 continue;
 
-            var path = BasicShapePaths.Transform(DisplayPath.FromSvg(SvgShapeGeometry.GetPath(geometry, contentViewport), GetClipRule(child)), transform.Then(toPainting));
+            var path = BasicShapePaths.Transform(SvgSharedGeometry.Get(geometry, contentViewport).GetDisplayPath(GetClipRule(child)), transform.Then(toPainting));
+            CountWork(path.Points.Count);
             var childClip = GetNestedClipPath(child);
             if (childClip is not null && !active.Contains(childClip))
             {
@@ -1082,7 +1084,7 @@ internal sealed partial class Painter
             if (geometry is null)
                 continue;
 
-            var path = BasicShapePaths.Transform(DisplayPath.FromSvg(SvgShapeGeometry.GetPath(geometry), GetClipRule(child)), transform.Then(toPainting));
+            var path = BasicShapePaths.Transform(SvgSharedGeometry.Get(geometry).GetDisplayPath(GetClipRule(child)), transform.Then(toPainting));
             if (!BasicShapePaths.Contains(path, point))
                 continue;
 

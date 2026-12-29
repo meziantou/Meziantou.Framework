@@ -3,6 +3,7 @@ using Meziantou.Framework.WebPlatform.Css.Cascade;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Infra;
 using Meziantou.Framework.WebPlatform.Rendering;
+using Meziantou.Framework.WebPlatform.Scripting;
 
 namespace Meziantou.Framework.WebPlatform.Css.Layout;
 
@@ -121,6 +122,30 @@ internal sealed partial class Painter
     /// not painted, and the nested documents of the same origin are painted the same way.
     /// </summary>
     private bool _omitsCrossOriginContent;
+
+    /// <summary>The number of units of work (see <see cref="CountWork"/>) between two checks of the limits of the running script and of the token of the host.</summary>
+    private const int WorkPerInterruptCheck = 4096;
+
+    /// <summary>The work of the painting of an item, of an element of an SVG or of a layer of a background, without its path nor its text (see <see cref="CountWork"/>).</summary>
+    private const int ItemWork = 64;
+
+    /// <summary>The check of the limits of the running script and of the token of the host, or null.</summary>
+    private readonly Action? _interruptCheck = RunningScript.InterruptCheck;
+    private int _workBeforeInterruptCheck = WorkPerInterruptCheck;
+
+    /// <summary>
+    /// Counts the work of the painting, in commands of a path or characters of a text, and checks periodically whether it must stop:
+    /// one element can be painted many times (use elements, markers, masks). What was painted is discarded with the painter.
+    /// </summary>
+    private void CountWork(int count)
+    {
+        _workBeforeInterruptCheck -= count;
+        if (_workBeforeInterruptCheck < 0)
+        {
+            _workBeforeInterruptCheck = WorkPerInterruptCheck;
+            _interruptCheck?.Invoke();
+        }
+    }
 
     private Painter(LayoutEngine engine, Document document, PhysicalOffset rootOrigin)
     {
@@ -939,6 +964,7 @@ internal sealed partial class Painter
         _culls = order is not null;
         for (var i = start; i < end; i++)
         {
+            CountWork(ItemWork);
             var item = items[i];
             switch (item.Marker)
             {

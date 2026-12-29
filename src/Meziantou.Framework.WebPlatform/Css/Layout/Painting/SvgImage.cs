@@ -2,6 +2,7 @@ using Meziantou.Framework.WebPlatform.Css.Om;
 using Meziantou.Framework.WebPlatform.Css.Values;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Rendering;
+using Meziantou.Framework.WebPlatform.Scripting;
 
 namespace Meziantou.Framework.WebPlatform.Css.Layout;
 
@@ -115,6 +116,8 @@ internal sealed class SvgImage
         }
         catch (Exception)
         {
+            // The image did not fail when the operation is interrupted
+            RunningScript.CheckInterrupt();
             image.SvgImageFailed = true;
             return null;
         }
@@ -318,6 +321,8 @@ internal sealed class SvgImage
         }
         catch (Exception)
         {
+            // The image did not fail when the operation is interrupted: it is painted by the next one
+            RunningScript.CheckInterrupt();
             list = null;
         }
 

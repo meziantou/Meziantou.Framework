@@ -102,6 +102,24 @@ public sealed class CookiePersistenceTests
         Assert.Equal("remove session", persistence.Log[^1]);
     }
 
+    // The Domain attribute is only checked when a cookie is set
+    [Fact]
+    public void Load_KeepsTheDomainsAndSharesThePaths()
+    {
+        var now = _clock.GetUtcNow();
+        var persistence = new TestCookiePersistence();
+        foreach (var name in new[] { "a", "b" })
+        {
+            persistence.Add(new StoredCookie { Name = name, Value = "1", Domain = "windows.net", Path = new string("/dir".AsSpan()), Expires = now.AddDays(1), CreationTime = now });
+        }
+
+        var jar = new CookieJar(persistence, _clock);
+
+        Assert.Equal("a=1; b=1", GetCookieHeader(jar, "https://a.blob.core.windows.net/dir/"));
+        var cookies = jar.GetCookies();
+        Assert.Same(cookies[0].Path, cookies[1].Path);
+    }
+
     [Fact]
     public void Load_RemovesTheExcessCookies()
     {

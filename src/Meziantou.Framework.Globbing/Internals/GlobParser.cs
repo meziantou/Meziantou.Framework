@@ -983,6 +983,10 @@ internal static class GlobParser
         List<NamedCharacterClass>? classes = null;
         List<int>? ordinaryBrackets = null;
 
+        // The position of the ']' found by the last search of the end of a named class (the length of the pattern when there is
+        // none): the next searches start after the previous ones, so each part of the pattern is searched once
+        var nextClosingBracket = 0;
+
         var i = start + 1;
         var inverse = i < pattern.Length && (pattern[i] == '!' || (pattern[i] == '^' && settings.SupportsCaretNegation));
         if (inverse)
@@ -1028,7 +1032,7 @@ internal static class GlobParser
             {
                 if (pattern[i + 1] == ':' && settings.SupportsNamedCharacterClass)
                 {
-                    var classResult = TryReadNamedCharacterClass(pattern, i, settings.Dialect, out var namedCharacterClass, out var length);
+                    var classResult = TryReadNamedCharacterClass(pattern, i, settings.Dialect, ref nextClosingBracket, out var namedCharacterClass, out var length);
                     if (classResult is BracketExpressionParseResult.Parsed)
                     {
                         // A class cannot start a range, so a '-' that follows it is an ordinary character
@@ -1181,12 +1185,13 @@ internal static class GlobParser
     }
 
     /// <summary>Reads the character class, such as "[:alpha:]", whose '[' is at <paramref name="index"/> and followed by a ':'.</summary>
+    /// <param name="nextClosingBracket">The position of the first ']' after the previous class read in the bracket expression, or the length of the pattern when there is none. It is updated when it is before the class.</param>
     /// <returns>
     ///     <see cref="BracketExpressionParseResult.NotABracketExpression"/> when the text is not a class, in which case
     ///     the '[' is an ordinary character, and <see cref="BracketExpressionParseResult.Invalid"/> when it names an
     ///     unknown class, which makes the pattern unable to match anything.
     /// </returns>
-    private static BracketExpressionParseResult TryReadNamedCharacterClass(ReadOnlySpan<char> pattern, int index, GlobDialect dialect, out NamedCharacterClass result, out int length)
+    private static BracketExpressionParseResult TryReadNamedCharacterClass(ReadOnlySpan<char> pattern, int index, GlobDialect dialect, ref int nextClosingBracket, out NamedCharacterClass result, out int length)
     {
         result = default;
         length = 0;
@@ -1196,11 +1201,16 @@ internal static class GlobParser
         if (dialect is GlobDialect.Git)
         {
             // wildmatch reads up to the next ']', and only sees a class when that ']' follows a ':'
-            var closingBracket = pattern[nameStart..].IndexOf(']');
-            if (closingBracket < 1 || pattern[nameStart + closingBracket - 1] != ':')
+            if (nextClosingBracket < nameStart)
+            {
+                var closingBracket = pattern[nameStart..].IndexOf(']');
+                nextClosingBracket = closingBracket < 0 ? pattern.Length : nameStart + closingBracket;
+            }
+
+            if (nextClosingBracket == nameStart || nextClosingBracket == pattern.Length || pattern[nextClosingBracket - 1] != ':')
                 return BracketExpressionParseResult.NotABracketExpression;
 
-            nameEnd = nameStart + closingBracket - 1;
+            nameEnd = nextClosingBracket - 1;
         }
         else
         {

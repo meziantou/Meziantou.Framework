@@ -203,6 +203,8 @@ internal sealed partial class Painter
         if (element is not SvgElement || !element.IsConnected || context.Depth > MaxSvgDepth)
             return;
 
+        CountWork(ItemWork);
+
         // The elements painted as the content of a use element, a marker or a pattern (in a reference of depth 1 or more), or of a mask
         // of the content of another mask, are counted
         if (context.Depth > 0 || _activeMasks?.Count > 1)
@@ -616,13 +618,15 @@ internal sealed partial class Painter
     /// </summary>
     private void PaintSvgShape(Element element, ComputedStyle style, SvgAffine toGroup, SvgPaintContext context, Element source)
     {
-        var commands = SvgShapeGeometry.GetPath(element, context.Viewport);
+        var geometry = SvgSharedGeometry.Get(element, context.Viewport);
+        var commands = geometry.Commands;
         if (commands.Count == 0)
             return;
 
+        CountWork(commands.Count);
         var visible = style.Layout.Visibility == Visibility.Visible;
         var fillRule = style.GetComputedValue("fill-rule") == "evenodd" ? FillRule.EvenOdd : FillRule.NonZero;
-        var path = DisplayPath.FromSvg(commands, fillRule);
+        var path = geometry.GetDisplayPath(fillRule);
         var antiAlias = IsSvgAntiAliased(style);
         var toRoot = toGroup.Then(_svgBuilderTransform);
         PhysicalRect? boundingBox = null;
@@ -650,7 +654,7 @@ internal sealed partial class Painter
                 }
 
                 case SvgPaintLayer.Stroke when visible && strokePaint is not null:
-                    PaintSvgStroke(path, commands, strokePaint with { AntiAlias = antiAlias }, strokeStyle, style, toGroup, source);
+                    PaintSvgStroke(path, geometry, strokePaint with { AntiAlias = antiAlias }, strokeStyle, style, toGroup, source);
                     break;
 
                 case SvgPaintLayer.Markers:
@@ -690,7 +694,7 @@ internal sealed partial class Painter
     /// in the user space of the element, or in the coordinates of the painting with <c>vector-effect: non-scaling-stroke</c>
     /// (https://svgwg.org/svg2-draft/coords.html#VectorEffects).
     /// </summary>
-    private void PaintSvgStroke(DisplayPath path, List<Svg.SvgPathCommand> commands, DisplayPaint basePaint, SvgStrokeStyle strokeStyle, ComputedStyle style, SvgAffine toGroup, Element source)
+    private void PaintSvgStroke(DisplayPath path, SvgSharedGeometry geometry, DisplayPaint basePaint, SvgStrokeStyle strokeStyle, ComputedStyle style, SvgAffine toGroup, Element source)
     {
         if (!(strokeStyle.Width > 0))
             return;
@@ -716,7 +720,7 @@ internal sealed partial class Painter
             }
             else if (strokeStyle.PathLength is { } pathLength)
             {
-                var length = SvgShapeGeometry.FromCommands(commands).PathGeometry.TotalLength;
+                var length = geometry.PathGeometry.TotalLength;
                 if (pathLength > 0)
                 {
                     var scale = length / pathLength;

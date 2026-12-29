@@ -138,7 +138,7 @@ public static partial class WebPlatformFuzzTargets
     /// <summary>The tokens of the cookies target: the attributes of the Set-Cookie header.</summary>
     private static readonly string[] CookieTokens =
     [
-        "=", ";", "; ", "\n", "Domain=", "Domain=.example.com", "Path=/", "Path=", "Expires=Wed, 21 Oct 2015 07:28:00 GMT", "Max-Age=0",
+        "=", ";", "; ", "\n", "Domain=", "Domain=.example.com", "Domain=windows.net", "Domain=kawasaki.jp", "Domain=github.io", "Path=/", "Path=", "Expires=Wed, 21 Oct 2015 07:28:00 GMT", "Max-Age=0",
         "Max-Age=-1", "Max-Age=99999999999", "Secure", "HttpOnly", "SameSite=Strict", "SameSite=Lax", "SameSite=None", "Partitioned",
         "Priority=High", "__Secure-", "__Host-", "__Http-", "__Host-Http-", "\"", "\t", "\u0000", "%",
     ];
@@ -343,6 +343,10 @@ public static partial class WebPlatformFuzzTargets
         "http://localhost/path",
         "https://sub.example.co.uk/",
         "file:///C:/dir/file",
+        "https://a.blob.core.windows.net/x",
+        "https://city.kawasaki.jp/",
+        "https://a.b.kawasaki.jp/",
+        "https://github.io/",
     ];
 
     /// <summary>The embedded seeds of a target (the resources <c>Seeds/&lt;directory&gt;/*</c>).</summary>
@@ -1468,7 +1472,8 @@ public static partial class WebPlatformFuzzTargets
 
     /// <summary>
     /// Stores the cookies of Set-Cookie headers (one per line, the first byte picks the URL in <see cref="CookieUrls"/>) and
-    /// retrieves them: a cookie that is stored and not expired is returned for the URL when its path matches.
+    /// retrieves them: a cookie that is stored and not expired is returned for the URL when its path matches, and its domain has
+    /// the registrable domain of the host of the URL.
     /// </summary>
     [FuzzTarget("webplatform-cookies")]
     [FuzzSeedSource(nameof(GetCookiesSeeds))]
@@ -1477,6 +1482,7 @@ public static partial class WebPlatformFuzzTargets
     {
         var url = FuzzReader.Pick(CookieUrls, urlIndex);
         var path = DomUrl.Parse(url)!.Pathname;
+        var host = HostParser.Parse(DomUrl.Parse(url)!.Hostname);
         var clock = new FixedTimeProvider();
         var now = clock.GetUtcNow();
         var jar = new CookieJar(clock);
@@ -1495,6 +1501,11 @@ public static partial class WebPlatformFuzzTargets
             var cookie = cookies[0];
             FuzzAssert.True(cookie.Expires is null || (cookie.Expires > now && cookie.Expires <= now.AddDays(400)), $"The cookie of the header {FuzzAssert.Format(header)} expires at {cookie.Expires}");
             FuzzAssert.True(cookie.Path.StartsWith('/', StringComparison.Ordinal), $"The path of the cookie is {FuzzAssert.Format(cookie.Path)}");
+            if (!cookie.HostOnly)
+            {
+                FuzzAssert.True(HasSameRegistrableDomain(host, HostParser.Parse(cookie.Domain)), $"The domain of the cookie of the header {FuzzAssert.Format(header)} is {FuzzAssert.Format(cookie.Domain)} for {url}");
+            }
+
             var retrieved = single.GetCookies(url);
             if (PathMatches(path, cookie.Path))
             {
@@ -1516,6 +1527,9 @@ public static partial class WebPlatformFuzzTargets
         }
 
         static bool IsSameCookie(StoredCookie a, StoredCookie b) => a.Name == b.Name && a.Value == b.Value && a.Domain == b.Domain && a.Path == b.Path && a.HostOnly == b.HostOnly && a.Secure == b.Secure;
+
+        static bool HasSameRegistrableDomain(UrlHost? host, UrlHost? domain)
+            => host is { } a && domain is { } b && (a == b || (PublicSuffixList.GetRegistrableDomain(a) is { } registrableDomain && registrableDomain == PublicSuffixList.GetRegistrableDomain(b)));
 
         // https://httpwg.org/http-extensions/draft-ietf-httpbis-rfc6265bis.html#name-paths-and-path-match
         static bool PathMatches(string requestPath, string cookiePath)

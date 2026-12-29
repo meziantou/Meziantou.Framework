@@ -8,9 +8,10 @@ namespace Meziantou.Framework.WebPlatform.Css.Selectors;
 /// The results that the elements matched by a query (querySelector(), querySelectorAll()) or styled by a <see cref="Cascade.StyleEngine"/>
 /// share, so that they are not computed again for each element: the selectors that depend on the siblings of an element
 /// (<c>:nth-child(An+B of S)</c>, <c>:has()</c> with a subsequent-sibling combinator, the subsequent-sibling combinator), the
-/// descendants searched by <c>:has()</c>, the selector lists nested in <c>:is()</c>, <c>:where()</c> and <c>:not()</c>, and the
-/// auto directionality of <c>:dir()</c>. Without them, matching the children of a
-/// large parent (or the descendants of an anchor of <c>:has()</c> or of a <c>dir=auto</c> element) is quadratic. They are valid while the tree and the states of the elements do not change: a query does
+/// descendants searched by <c>:has()</c>, the selector lists nested in <c>:is()</c>, <c>:where()</c> and <c>:not()</c>, and what
+/// the elements inherit from their ancestors (the directionality of <c>:dir()</c>, the language of <c>:lang()</c>, the editable
+/// content of <c>:read-only</c> and <c>:read-write</c>). Without them, matching the children of a large parent (or the descendants
+/// of an anchor of <c>:has()</c> or of a <c>dir=auto</c> element, or deeply nested elements) is quadratic. They are valid while the tree and the states of the elements do not change: a query does
 /// not change them, and the style engine starts with an empty cache after a change (see <see cref="Use"/>).
 /// </summary>
 /// <remarks>
@@ -33,6 +34,11 @@ internal sealed class SelectorMatchingCache
     private readonly Dictionary<Element, bool?> _autoDirectionalities = [];
     private NestedListResults? _nestedListResults;
 
+    private readonly Dictionary<Element, bool> _directionalities = [];
+    private readonly Dictionary<Element, string?> _languages = [];
+    private readonly Dictionary<(string Language, PseudoClassSelector Selector), bool> _languageMatches = new(LanguageMatchComparer.Instance);
+    private readonly Dictionary<Element, bool> _editableElements = [];
+
     /// <summary>The cache of the query or of the style engine that matches elements on this thread (allocated when it is first used), or null.</summary>
     public static SelectorMatchingCache? Current => s_isActive ? s_current ??= new SelectorMatchingCache() : null;
 
@@ -43,7 +49,8 @@ internal sealed class SelectorMatchingCache
     public static SelectorMatchingCache? GetCurrent(in SelectorContext context) => context.VisitedLink is null ? Current : null;
 
     /// <summary>Whether the cache has no result.</summary>
-    public bool IsEmpty => _nthOfCounts.Count == 0 && _lastHasSiblingAnchors.Count == 0 && _subsequentSiblings.Count == 0 && _hasDescendants.Count == 0 && _autoDirectionalities.Count == 0 && _nestedListResults is null;
+    public bool IsEmpty => _nthOfCounts.Count == 0 && _lastHasSiblingAnchors.Count == 0 && _subsequentSiblings.Count == 0 && _hasDescendants.Count == 0 && _autoDirectionalities.Count == 0 && _directionalities.Count == 0
+        && _languages.Count == 0 && _languageMatches.Count == 0 && _editableElements.Count == 0 && _nestedListResults is null;
 
     /// <summary>Returns the number of element children matching the selector list of <c>:nth-child(An+B of S)</c> before each element child (and all of them, at the end), or null when it is not known.</summary>
     public int[]? GetNthOfCounts(Node parent, SelectorList filter, in SelectorContext context) =>
@@ -88,6 +95,21 @@ internal sealed class SelectorMatchingCache
 
     /// <summary>The auto directionality of the elements (https://html.spec.whatwg.org/multipage/dom.html#auto-directionality).</summary>
     public Dictionary<Element, bool?> AutoDirectionalities => _autoDirectionalities;
+
+    /// <summary>Whether the directionality of the elements is 'ltr' (see <see cref="HtmlElementStates.IsLeftToRight"/>).</summary>
+    public Dictionary<Element, bool> Directionalities => _directionalities;
+
+    /// <summary>The language of the elements (see <see cref="HtmlElementStates.GetLanguage"/>).</summary>
+    public Dictionary<Element, string?> Languages => _languages;
+
+    /// <summary>
+    /// Whether a language matches a <c>:lang()</c> selector. The languages are compared by reference: the elements that inherit a
+    /// language have the same string, and computing the hash code of a long string costs as much as matching it.
+    /// </summary>
+    public Dictionary<(string Language, PseudoClassSelector Selector), bool> LanguageMatches => _languageMatches;
+
+    /// <summary>Whether the elements are editing hosts or editable (see <see cref="Html.Editing.IsEditingHostOrEditable"/>).</summary>
+    public Dictionary<Element, bool> EditableElements => _editableElements;
 
     /// <summary>The results of the nested selector lists that the cache of this thread already has, or null when there is none (the cache is not allocated).</summary>
     public static NestedListResults? CurrentNestedListResults => s_isActive ? s_current?._nestedListResults : null;
@@ -135,6 +157,16 @@ internal sealed class SelectorMatchingCache
         s_isActive = true;
         s_current = cache;
         return scope;
+    }
+
+    /// <summary>Compares the languages and the selectors by reference.</summary>
+    private sealed class LanguageMatchComparer : IEqualityComparer<(string Language, PseudoClassSelector Selector)>
+    {
+        public static LanguageMatchComparer Instance { get; } = new();
+
+        public bool Equals((string Language, PseudoClassSelector Selector) x, (string Language, PseudoClassSelector Selector) y) => ReferenceEquals(x.Language, y.Language) && ReferenceEquals(x.Selector, y.Selector);
+
+        public int GetHashCode((string Language, PseudoClassSelector Selector) obj) => HashCode.Combine(RuntimeHelpers.GetHashCode(obj.Language), RuntimeHelpers.GetHashCode(obj.Selector));
     }
 
     /// <summary>The scope returned by <see cref="Use"/>.</summary>

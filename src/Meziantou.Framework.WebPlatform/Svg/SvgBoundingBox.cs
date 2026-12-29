@@ -217,9 +217,9 @@ internal static class SvgBoundingBox
             case "polyline":
             case "polygon":
             {
-                var commands = SvgShapeGeometry.GetPath(element, viewport);
-                var fillBox = fill ? GetFillBox(commands) : null;
-                return stroke ? Box.Union(fillBox, GetStrokeBox(element, commands, viewport)) : fillBox;
+                var geometry = SvgSharedGeometry.Get(element, viewport);
+                var fillBox = fill ? geometry.FillBox : null;
+                return stroke ? Box.Union(fillBox, GetStrokeBox(element, geometry.Commands, viewport)) : fillBox;
             }
 
             case "path":

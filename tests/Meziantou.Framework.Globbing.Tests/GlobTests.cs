@@ -1206,6 +1206,16 @@ public class GlobTests
     [InlineData("[[:upper:]]", "c", false)]
     [InlineData("x[[:alpha:][:digit:]]", "x5", true)]
     [InlineData("[![:digit:]]", "c", true)]
+    // A "[:" whose next ']' does not follow a ':' is two ordinary characters
+    [InlineData("[[:a][:digit:]]", "ad]", true)]
+    [InlineData("[[:a][:digit:]]", "a5", false)]
+    [InlineData("[[:[:a]", "a", true)]
+    [InlineData("[[:digit:][:x]", "5", true)]
+    [InlineData("[[:digit:][:x]", "x", true)]
+    [InlineData("[[:digit:][:x]", "[", true)]
+    [InlineData("[[:digit:][:alpha:][:x][:y]", "x:", true)]
+    [InlineData("[[:digit:][:alpha:][:x][:y]", "5y", true)]
+    [InlineData("[[:digit:][:alpha:][:x][:y]", "-y", false)]
     // '^' negates a bracket expression, like '!'
     [InlineData("[^a]", "c", true)]
     [InlineData("[^a]", "a", false)]

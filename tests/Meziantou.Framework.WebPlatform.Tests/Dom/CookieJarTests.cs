@@ -94,6 +94,69 @@ public sealed class CookieJarTests
         Assert.Equal(expected ? 1 : 0, jar.GetCookies().Count);
     }
 
+    [Theory]
+    // The domain is a part of the public suffix of the host, but is not itself a public suffix
+    [InlineData("a.blob.core.windows.net", "windows.net", false)]
+    [InlineData("a.blob.core.windows.net", "core.windows.net", false)]
+    [InlineData("a.blob.core.windows.net", ".windows.net", false)]
+    [InlineData("a.blob.core.windows.net", "WINDOWS.net", false)]
+    [InlineData("blob.core.windows.net", "windows.net", false)]
+    [InlineData("a.b.kawasaki.jp", "kawasaki.jp", false)]
+    [InlineData("city.kawasaki.jp", "kawasaki.jp", false)]
+    // The public suffix of the host
+    [InlineData("a.blob.core.windows.net", "blob.core.windows.net", false)]
+    [InlineData("a.example.co.uk", "co.uk", false)]
+    // The registrable domain of the host, or a subdomain
+    [InlineData("a.blob.core.windows.net", "a.blob.core.windows.net", true)]
+    [InlineData("b.a.blob.core.windows.net", "a.blob.core.windows.net", true)]
+    [InlineData("www.city.kawasaki.jp", "city.kawasaki.jp", true)]
+    [InlineData("a.b.example.co.uk", "example.co.uk", true)]
+    [InlineData("a.b.example.co.uk", "b.example.co.uk", true)]
+    // The hosts whose top-level domain is not in the list, and the IP addresses
+    [InlineData("localhost", "localhost", true)]
+    [InlineData("intranet", "intranet", true)]
+    [InlineData("www.example.test", "example.test", true)]
+    [InlineData("www.example.test", "test", false)]
+    [InlineData("127.0.0.1", "127.0.0.1", true)]
+    [InlineData("127.0.0.1", "0.0.1", false)]
+    public void SetCookie_TheDomainHasTheRegistrableDomainOfTheHost(string host, string domain, bool expected)
+    {
+        var jar = new CookieJar();
+        Assert.Equal(expected, jar.SetCookie($"https://{host}/", $"a=1; Domain={domain}"));
+        Assert.Equal(expected ? "a=1" : null, GetCookieHeader(jar, $"https://{host}/"));
+    }
+
+    [Theory]
+    [InlineData("com")]
+    [InlineData("github.io")]
+    [InlineData("blob.core.windows.net")]
+    public void SetCookie_APublicSuffixThatIsTheHost_SetsAHostOnlyCookie(string host)
+    {
+        var jar = new CookieJar();
+        Assert.True(jar.SetCookie($"https://{host}/", $"a=1; Domain={host}"));
+        Assert.True(Assert.Single(jar.GetCookies()).HostOnly);
+        Assert.Null(GetCookieHeader(jar, $"https://www.{host}/"));
+    }
+
+    // The default path is as long as the URL: each cookie had a copy of it
+    [Fact]
+    public void SetCookie_TheCookiesOfADomainShareTheirPath()
+    {
+        var jar = new CookieJar();
+        var directory = "/" + new string('p', 5000);
+        jar.SetCookie($"https://www.example.com{directory}/a", "a=1");
+        jar.SetCookie($"https://www.example.com{directory}/b", "b=1");
+        jar.SetCookie($"https://api.example.com{directory}/c", "c=1");
+        jar.SetCookie("https://www.example.com/other/d", "d=1");
+
+        var cookies = jar.GetCookies().ToDictionary(cookie => cookie.Name, cookie => cookie.Path);
+        Assert.Equal(directory, cookies["a"]);
+        Assert.Same(cookies["a"], cookies["b"]);
+        Assert.Same(cookies["a"], cookies["c"]);
+        Assert.Equal("/other", cookies["d"]);
+        Assert.Equal("a=1; b=1", GetCookieHeader(jar, $"https://www.example.com{directory}/"));
+    }
+
     [Fact]
     public void SetCookie_ASecureCookieCannotBeSetOrOverlaidFromAnInsecureUrl()
     {

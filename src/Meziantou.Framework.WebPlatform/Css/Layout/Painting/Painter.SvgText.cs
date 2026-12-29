@@ -60,6 +60,7 @@ internal sealed partial class Painter
         PhysicalRect? boundingBox = null;
         PhysicalRect? GetBoundingBox() => boundingBox ??= layout.GetBoundingBox(layout.Root) is { } box ? new PhysicalRect(box.MinX, box.MinY, box.MaxX - box.MinX, box.MaxY - box.MinY) : null;
         var highlights = GetSvgTextHighlights(layout, toRoot, context, GetBoundingBox);
+        CountWork(layout.Characters.Length);
         var runs = BuildSvgGlyphRuns(layout, styles, highlights?.Characters);
 
         _builder.Save();
@@ -857,6 +858,7 @@ internal sealed partial class Painter
         var styles = GetSvgTextStyles(layout, text.NodeDocument.GetStyleEngine().GetStyle(text), new SvgPaintContext(default));
         _builder.Save();
         _builder.Transform(DisplayMatrix.FromSvg(toPainting));
+        CountWork(layout.Characters.Length);
         foreach (var run in BuildSvgGlyphRuns(layout, styles))
         {
             if (run.Style.Layout.Visibility != Visibility.Visible)

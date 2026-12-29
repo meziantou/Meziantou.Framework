@@ -492,12 +492,12 @@ internal static partial class PresentationalHints
         // The lengths of the presentation attributes can be unitless numbers (user units)
         if (name == "d")
         {
-            // https://svgwg.org/svg2-draft/paths.html#TheDProperty: the path data, up to the first error, is a path() function
-            var commands = SvgPathData.Parse(value);
-            if (commands.Count > 0)
+            if (element is SvgPathElement path)
             {
-                declarations ??= [];
-                CssStyleDeclaration.ParseDeclarationBlock("d:" + CssPath.Serialize(fillRule: null, commands), declarations, atRule: null);
+                foreach (var snapshot in path.GetPresentationData(value))
+                {
+                    (declarations ??= []).Add(new CssDeclarationEntry(snapshot, important: false));
+                }
             }
 
             return;

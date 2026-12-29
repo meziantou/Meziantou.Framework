@@ -539,6 +539,20 @@ public class GlobParserTests
         }
     }
 
+    // The end of the pattern, or the next ']', was searched again for each "[:": with these lengths, the test would take minutes
+    [Theory]
+    [InlineData("", false)]
+    [InlineData("]", true)]
+    [InlineData(":]", false)]
+    public void Git_UnterminatedCharacterClasses_AreParsedInLinearTime(string end, bool expected)
+    {
+        var pattern = "[" + string.Concat(Enumerable.Repeat("[:", 2_000_000)) + "a" + end;
+        var stopwatch = ThreadCpuStopwatch.StartNew();
+        Assert.Equal(expected, Glob.TryParse(pattern, GlobDialect.Git, GlobOptions.None, out _));
+        var elapsed = stopwatch.Elapsed;
+        Assert.True(elapsed < TimeSpan.FromSeconds(10), $"Parsing {pattern.Length} characters took {elapsed} of CPU time");
+    }
+
     // Each wildcard and each literal moved the parts after it: 1,000,000 characters took more than 30 seconds of CPU time
     [Fact]
     public void ManyWildcardsInASegment_AreParsedInLinearTime()

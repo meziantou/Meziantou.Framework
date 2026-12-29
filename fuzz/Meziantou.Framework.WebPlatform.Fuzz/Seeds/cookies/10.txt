@@ -1,0 +1,3 @@
+#a=1; Domain=windows.net
+b=2; Domain=blob.core.windows.net
+c=3; Domain=a.blob.core.windows.net

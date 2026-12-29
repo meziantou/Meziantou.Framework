@@ -80,9 +80,11 @@ public partial class Document
             if (!originalHost.Serialized.EndsWith("." + hostSuffix.Serialized, StringComparison.Ordinal))
                 return false;
 
-            // The suffix cannot be a public suffix
+            // The suffix cannot be a public suffix, nor the public suffix of the host or a part of it: both have the same registrable
+            // domain. The public suffix of the host can be a domain that is not its own public suffix: the one of
+            // city.kawasaki.jp (an exception of the list) is kawasaki.jp, whose public suffix is jp
             if (hostSuffix.Serialized == Urls.PublicSuffixList.GetPublicSuffix(hostSuffix)
-                || (Urls.PublicSuffixList.GetPublicSuffix(originalHost) is { } originalPublicSuffix && originalPublicSuffix.EndsWith("." + hostSuffix.Serialized, StringComparison.Ordinal)))
+                || (Urls.PublicSuffixList.GetPublicSuffix(originalHost) is { } originalPublicSuffix && originalPublicSuffix.Length >= hostSuffix.Serialized.Length))
             {
                 return false;
             }
@@ -251,6 +253,9 @@ public partial class Document
             {
                 _designMode = true;
 
+                // :read-only and :read-write depend on it
+                IncrementElementStateVersion();
+
                 // The active range is reset to the start of the document (the start of the document element, the editing
                 // host). As in the browsers, an existing selection is kept.
                 if (GetSelection() is { RangeCount: 0 } selection)
@@ -266,9 +271,10 @@ public partial class Document
                     FocusModel.Focus(documentElement);
                 }
             }
-            else if (keyword == "off")
+            else if (keyword == "off" && _designMode)
             {
                 _designMode = false;
+                IncrementElementStateVersion();
             }
         }
     }

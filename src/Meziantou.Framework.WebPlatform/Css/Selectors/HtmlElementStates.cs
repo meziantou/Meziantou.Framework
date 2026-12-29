@@ -165,7 +165,7 @@ internal static class HtmlElementStates
     }
 
     /// <summary>Returns whether the element is an editing host or is editable (contenteditable, designMode).</summary>
-    internal static bool IsEditingHostOrEditable(Element element) => Html.Editing.IsEditingHost(element) || Html.Editing.IsEditable(element);
+    internal static bool IsEditingHostOrEditable(Element element) => Html.Editing.IsEditingHostOrEditable(element, SelectorMatchingCache.Current?.EditableElements);
 
     /// <summary>
     /// :placeholder-shown (https://html.spec.whatwg.org/multipage/semantics-other.html#selector-placeholder-shown): as in
@@ -482,10 +482,49 @@ internal static class HtmlElementStates
                 return language;
         }
 
-        // The pragma-set default language, then the language of the higher-level protocol (the Content-Language header)
-        var document = element.NodeDocument;
-        return document.PragmaSetDefaultLanguage ?? document.ProtocolLanguage;
+        return GetDefaultLanguage(element.NodeDocument);
     }
+
+    /// <summary>
+    /// Returns the language of the element (see <see cref="GetLanguage"/>), with the languages already known of the elements
+    /// matched by a query or styled by a style update: the ancestors are walked once for all of them.
+    /// </summary>
+    public static string? GetSharedLanguage(Element element, Dictionary<Element, string?>? languages)
+    {
+        if (languages is null)
+            return GetLanguage(element);
+
+        if (languages.TryGetValue(element, out var language))
+            return language;
+
+        Node? node = element;
+        while (node is not null && !(node is Element current && (languages.TryGetValue(current, out language) || TryGetOwnLanguage(current, out language))))
+        {
+            node = GetLanguageParent(node);
+        }
+
+        if (node is null)
+        {
+            language = GetDefaultLanguage(element.NodeDocument);
+        }
+
+        var last = node;
+        for (node = element; node is not null; node = GetLanguageParent(node))
+        {
+            if (node is Element walked)
+            {
+                languages[walked] = language;
+            }
+
+            if (ReferenceEquals(node, last))
+                break;
+        }
+
+        return language;
+    }
+
+    /// <summary>The language of the elements without lang attribute: the pragma-set default language, then the language of the higher-level protocol (the Content-Language header).</summary>
+    private static string? GetDefaultLanguage(Document document) => document.PragmaSetDefaultLanguage ?? document.ProtocolLanguage;
 
     /// <summary>The node the language of a node is inherited from (see <see cref="GetLanguage"/>): its parent, or the host of its shadow root.</summary>
     internal static Node? GetLanguageParent(Node node) => node.ParentNode is ShadowRoot shadowRoot ? shadowRoot.Host : node.ParentNode;
@@ -532,41 +571,49 @@ internal static class HtmlElementStates
             return InfraAscii.EqualsIgnoreAsciiCase(dash < 0 ? language : language.AsSpan(0, dash), range);
         }
 
-        var rangeSubtags = range.Split('-');
-        var languageSubtags = language.Split('-');
-        if (languageSubtags.Any(subtag => subtag.Length > 8))
+        if (HasSubtagLongerThan8(language))
             return false;
 
-        if (rangeSubtags[0] != "*" && !InfraAscii.EqualsIgnoreAsciiCase(rangeSubtags[0], languageSubtags[0]))
+        // The subtags are read in place: the range and the language can have many of them
+        var remainingRange = range.AsSpan();
+        var remainingLanguage = language.AsSpan();
+        var rangeSubtag = ReadSubtag(ref remainingRange, out var hasRange);
+        var languageSubtag = ReadSubtag(ref remainingLanguage, out var hasLanguage);
+        if (rangeSubtag is not "*" && !InfraAscii.EqualsIgnoreAsciiCase(rangeSubtag, languageSubtag))
             return false;
 
-        var r = 1;
-        var l = 1;
-        while (r < rangeSubtags.Length)
+        while (hasRange)
         {
-            if (rangeSubtags[r] == "*")
-            {
-                r++;
+            rangeSubtag = ReadSubtag(ref remainingRange, out hasRange);
+            if (rangeSubtag is "*")
                 continue;
-            }
 
-            if (l >= languageSubtags.Length)
-                return false;
-
-            if (InfraAscii.EqualsIgnoreAsciiCase(rangeSubtags[r], languageSubtags[l]))
+            while (true)
             {
-                r++;
-                l++;
-                continue;
+                if (!hasLanguage)
+                    return false;
+
+                languageSubtag = ReadSubtag(ref remainingLanguage, out hasLanguage);
+                if (InfraAscii.EqualsIgnoreAsciiCase(rangeSubtag, languageSubtag))
+                    break;
+
+                // A singleton starts an extension: the subtags that follow it are not skipped
+                if (languageSubtag.Length == 1)
+                    return false;
             }
-
-            if (languageSubtags[l].Length == 1)
-                return false;
-
-            l++;
         }
 
         return true;
+
+        // Reads the subtag before the next hyphen; hasNext is whether there is a hyphen, so another subtag (which can be empty)
+        static ReadOnlySpan<char> ReadSubtag(ref ReadOnlySpan<char> remaining, out bool hasNext)
+        {
+            var dash = remaining.IndexOf('-');
+            hasNext = dash >= 0;
+            var subtag = hasNext ? remaining[..dash] : remaining;
+            remaining = hasNext ? remaining[(dash + 1)..] : default;
+            return subtag;
+        }
     }
 
     private static bool HasSubtagLongerThan8(string language)
@@ -589,34 +636,52 @@ internal static class HtmlElementStates
     /// <summary>Returns true for 'ltr' and false for 'rtl' (https://html.spec.whatwg.org/multipage/dom.html#the-directionality).</summary>
     public static bool IsLeftToRight(Element element)
     {
-        while (true)
+        // The elements matched by a query or styled by a style update share the directionalities: the ancestors are walked once
+        var directionalities = SelectorMatchingCache.Current?.Directionalities;
+        Element? current = element;
+        var result = true;
+        while (current is not null && directionalities?.TryGetValue(current, out result) != true)
         {
-            var state = GetDirState(element);
-            if (state == "ltr")
-                return true;
-
-            if (state == "rtl")
-                return false;
-
-            if (state == "auto" || IsHtml(element, "bdi"))
-                return GetCachedAutoDirectionality(element) ?? true;
-
-            if (IsInput(element, out var type) && type == "tel")
-                return true;
-
-            // The parent directionality
-            switch (element.ParentNode)
+            if (GetOwnDirectionality(current) is { } own)
             {
-                case ShadowRoot shadowRoot:
-                    element = shadowRoot.Host;
+                result = own;
+                break;
+            }
+
+            current = GetDirectionalityParent(current);
+            result = true;
+        }
+
+        if (directionalities is not null)
+        {
+            for (var walked = element; walked is not null; walked = GetDirectionalityParent(walked))
+            {
+                directionalities[walked] = result;
+                if (ReferenceEquals(walked, current))
                     break;
-                case Element parent:
-                    element = parent;
-                    break;
-                default:
-                    return true;
             }
         }
+
+        return result;
+    }
+
+    /// <summary>The element whose directionality is the one of a descendant without own directionality: its parent, or the host of its shadow root.</summary>
+    private static Element? GetDirectionalityParent(Element element) => element.ParentNode is ShadowRoot shadowRoot ? shadowRoot.Host : element.ParentNode as Element;
+
+    /// <summary>The directionality of an element that does not depend on the one of its parent (true for 'ltr'), or null.</summary>
+    private static bool? GetOwnDirectionality(Element element)
+    {
+        var state = GetDirState(element);
+        if (state == "ltr")
+            return true;
+
+        if (state == "rtl")
+            return false;
+
+        if (state == "auto" || IsHtml(element, "bdi"))
+            return GetCachedAutoDirectionality(element) ?? true;
+
+        return IsInput(element, out var type) && type == "tel" ? true : null;
     }
 
     /// <summary>The state of the dir attribute: "ltr", "rtl", "auto", or null (undefined) (https://html.spec.whatwg.org/multipage/dom.html#attr-dir).</summary>

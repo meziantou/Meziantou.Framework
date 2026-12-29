@@ -92,15 +92,27 @@ internal static class SeparatorHelper
 
     /// <summary>
     /// Puts a separator where the text has none and an element that was not there before is now, unless a line break keeps the
-    /// elements apart.
+    /// elements apart. A separator that is there gets a line break when only that ends the element before it.
     /// </summary>
     private static void FillMissingSeparator(List<GreenNode?> items, int index, GreenNode? following, Func<GreenNode?, GreenNode> createSeparator)
     {
+        var previous = items[index - 1];
+        if (items[index] is SyntaxToken { IsMissing: false } separator)
+        {
+            // The language writes a line break rather than a separator after an element that would take what follows
+            if (!HasLineBreak(separator.TrailingTrivia) && !StartsWithLineBreak(following) && createSeparator(previous) is SyntaxToken { IsMissing: true, FullWidth: > 0 } lineBreak)
+            {
+                items[index] = separator.WithTrivia(separator.LeadingTrivia, SyntaxList.Concat(separator.TrailingTrivia, SyntaxList.Concat(lineBreak.LeadingTrivia, lineBreak.TrailingTrivia)));
+            }
+
+            return;
+        }
+
         if (items[index] is not SyntaxToken { IsMissing: true, FullWidth: 0 })
             return;
 
-        var previous = items[index - 1];
-        if (HasLineBreak((previous?.GetLastTerminal() as SyntaxToken)?.TrailingTrivia) || StartsWithLineBreak(following))
+        // A comment or a line continuation in front of the line break would touch the element before it, which may take it as a part of its text
+        if (HasLineBreak((previous?.GetLastTerminal() as SyntaxToken)?.TrailingTrivia) || (StartsWithLineBreak(following) && !StartsWithComment(following)))
             return;
 
         items[index] = createSeparator(previous);
@@ -109,6 +121,22 @@ internal static class SeparatorHelper
     /// <summary>Whether there is a line break in front of the text of <paramref name="node"/>, or at its start as in a here-document.</summary>
     private static bool StartsWithLineBreak(GreenNode? node)
         => node?.GetFirstTerminal() is SyntaxToken token && (HasLineBreak(token.LeadingTrivia) || token.Text is ['\r' or '\n', ..]);
+
+    /// <summary>
+    /// Whether what is in front of the text of <paramref name="node"/> starts with a character that is trivia only because of what
+    /// precedes it, and a part of a word right after one: the <c>#</c> of a comment, a percent sign that cmd ignores, or a
+    /// line continuation.
+    /// </summary>
+    private static bool StartsWithComment(GreenNode? node)
+    {
+        if (node?.GetFirstTerminal() is not SyntaxToken { LeadingTrivia: { FullWidth: > 0 } trivia })
+            return false;
+
+        // cmd ignores a percent sign after the blanks and the delimiters in front of a command, and not after its name
+        var text = trivia.ToFullString();
+
+        return text is ['#' or '`' or '\\', ..] || text.AsSpan().TrimStart(" \t\v\f,;=") is ['%', ..];
+    }
 
     private static bool HasLineBreak(GreenNode? trivia) => trivia is not null && trivia.ToFullString().AsSpan().ContainsAny('\r', '\n');
 

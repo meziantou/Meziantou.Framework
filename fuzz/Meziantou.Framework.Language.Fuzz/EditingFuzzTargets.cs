@@ -61,12 +61,12 @@ public static class EditingFuzzTargets
     private static readonly (int Dialect, string Text)[] Scripts =
     [
         (0, "a & b"), (0, "a &"), (0, "a\nb # c\n"), (0, "cat <<E\nx\nE"), (0, "cat <<E\nx\nE\nb"), (1, "a; b & c"), (2, "a; b"),
-        (3, "a; b\nc"), (4, "a & b\r\nc"), (4, "if exist x (a) & b"), (4, "for %%i in (1 2) do (a)"), (4, ":label\r\na"),
+        (3, "a; b\nc"), (4, "a & b\r\nc"), (4, "if exist x (a) & b"), (4, "for %%i in (1 2) do (a)"), (4, ":label\r\na"), (4, "a | rem x\r\nb"),
     ];
 
     private static readonly string[] Tokens =
     [
-        "{", "}", "[", "]", "(", ")", ":", ",", "\"", "'", "\n", "\r\n", " ", "/*", "*/", "//", "#", ";", "&", "&&", "|", "||", "<", ">", "</", "/>", "=", "<<E\n", "\nE\n", "if ", "for ", "do ", "\"a\":1", "a=1",
+        "{", "}", "[", "]", "(", ")", ":", ",", "\"", "'", "\n", "\r\n", " ", "/*", "*/", "//", "#", ";", "&", "&&", "|", "||", "<", ">", "</", "/>", "=", "<<E\n", "\nE\n", "if ", "for ", "do ", "rem ", "\"a\":1", "a=1",
     ];
 
     private static IEnumerable<(string Name, byte[] Data)> GetEditSeeds()
@@ -166,11 +166,22 @@ public static class EditingFuzzTargets
         // The escape character of the dialect at the end of a statement applies to what is written after it, a line break included
         index %= statements.Count;
         var statementText = statements[index].ToFullString();
-        if (statementText is [.., '\\' or '^' or '`'] || (dialect.Family == ShellDialectFamily.Cmd && statementText.AsSpan().TrimEnd("\r\n") is [.., '^']))
+        if (statementText is [.., '\\' or '^' or '`'] || (dialect.Family == ShellDialectFamily.Cmd && statementText.AsSpan().TrimEnd("\r\n\x1A") is [.., '^']))
             return;
 
-        // A line continuation or a comment that ends the script can be out of the statement, and touch what is written in front of it
-        if (index == statements.Count - 1 && tree.GetRoot().EndOfFileToken.ToFullString() is ['\\' or '^' or '`' or '#', ..])
+        // A line continuation, a comment, or a percent sign that cmd ignores can end the script out of the statement, and touch what is written in front of it
+        var isLast = index == statements.Count - 1;
+        var following = isLast ? tree.GetRoot().EndOfFileToken.ToFullString() : statements[index + 1].GetLeadingTrivia().ToFullString();
+        if (isLast && following is ['\\' or '^' or '`' or '#' or '%', ..])
+            return;
+
+        // In cmd, they can be after the delimiters it ignores, and a caret can be so between two statements too
+        var afterDelimiters = following.AsSpan().TrimStart(",;= \t\v\f");
+        if (dialect.Family == ShellDialectFamily.Cmd && (afterDelimiters is ['^', ..] || (isLast && afterDelimiters is ['%', ..])))
+            return;
+
+        // Nothing runs between the here-documents of one line: a command written there is in the body of the second one
+        if (statements[index] is PosixHereDocumentSyntax && index + 1 < statements.Count && statements[index + 1] is PosixHereDocumentSyntax)
             return;
 
         var updated = tree.GetRoot().InsertNodesAfter(statements[index], [Shell.SyntaxFactory.Command(dialect, "zzz")]).ToFullString();
@@ -186,7 +197,7 @@ public static class EditingFuzzTargets
             var description = statement.ToString().Trim();
 
             // The delimiters that end a cmd command hold nothing, and go with the command in front of them
-            return $"{statement.Kind()} {(dialect.Family == ShellDialectFamily.Cmd ? description.TrimEnd(',', ';', '=') : description)}";
+            return $"{statement.Kind()} {(dialect.Family == ShellDialectFamily.Cmd ? description.TrimEnd(',', ';', '=', ' ', '\t', '\v', '\f') : description)}";
         }
     }
 

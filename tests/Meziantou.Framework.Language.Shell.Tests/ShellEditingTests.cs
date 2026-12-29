@@ -409,6 +409,10 @@ public sealed class ShellEditingTests
     [InlineData(":label", 0, ":label\r\nc")]
     [InlineData("echo \"a", 0, "echo \"a\r\nc")]
     [InlineData("echo \"a\"", 0, "echo \"a\"&c")]
+    [InlineData("echo \"%\"%", 0, "echo \"%\"%\r\nc")]
+    [InlineData("echo \"%1%\"%", 0, "echo \"%1%\"%\r\nc")]
+    [InlineData("echo \"%a%\" \"%b%\"", 0, "echo \"%a%\" \"%b%\"&c")]
+    [InlineData("\"%~dp0x\" \"%1\" %*", 0, "\"%~dp0x\" \"%1\" %*&c")]
     [InlineData("a\r", 0, "a\r&c")]
     [InlineData("goto x<", 0, "goto x<\r\nc")]
     [InlineData("a | @:label", 0, "a | @:label\r\nc")]
@@ -416,15 +420,91 @@ public sealed class ShellEditingTests
     [InlineData("(if exist x (b))", 0, "(if exist x (b))&c")]
     [InlineData("if exist x (a)", 0, "if exist x (a)\r\nc")]
     [InlineData("for %%i in (1 2) do (a)", 0, "for %%i in (1 2) do (a)\r\nc")]
+    [InlineData("if exist x a &\r\nb", 0, "if exist x a &\r\nc &\r\nb")]
+    [InlineData("a|@@%\r\nb", 0, "a|@@&c&%\r\nb")]
+    [InlineData("@ %\r\nb", 0, "@&c& %\r\nb")]
+    [InlineData("a | rem", 0, "a | rem\r\nc")]
+    [InlineData("a|rem\nb", 0, "a|rem\r\nc\nb")]
+    [InlineData("a | REM x", 0, "a | REM x\r\nc")]
+    [InlineData("a | r^em", 0, "a | r^em\r\nc")]
+    [InlineData("a | @rem", 0, "a | @rem\r\nc")]
+    [InlineData("a || rem x", 0, "a || rem x\r\nc")]
+    [InlineData("a && b | rem", 0, "a && b | rem\r\nc")]
+    [InlineData(">out rem", 0, ">out rem\r\nc")]
+    [InlineData("a & b | rem\r\nd", 1, "a & b | rem\r\nc\r\nd")]
+    [InlineData("a | rem\r\nb", 1, "a | rem\r\nb&c")]
+    [InlineData("a | (rem\r\nb)", 0, "a | (rem\r\nb)&c")]
+    [InlineData("a | \"rem\"", 0, "a | \"rem\"&c")]
+    [InlineData("a | remove", 0, "a | remove&c")]
+    [InlineData("echo rem", 0, "echo rem&c")]
     public void InsertingACmdStatementUsesAnAmpersandOrALine(string text, int index, string expected)
         => AssertInsertAfter(text, index, expected, ShellDialect.Cmd);
 
     [Theory]
     [InlineData("a; b", 1, "a; b;c")]
+    [InlineData("\"a\"# comment\nb", 0, "\"a\";c;# comment\nb")]
+    [InlineData("]`\r\n\r\nb", 0, "];c;`\r\n\r\nb")]
     [InlineData("a --% b", 0, "a --% b\nc")]
     [InlineData("a --% b\nd", 0, "a --% b\nc\nd")]
     public void InsertingAPowerShellStatementSeparatesItOnly(string text, int index, string expected)
         => AssertInsertAfter(text, index, expected, ShellDialect.PowerShell);
+
+    [Theory]
+    [InlineData("if exist x a & ", "if exist x a &\r\nc & ")]
+    [InlineData("for %%i in (1 2) do a &", "for %%i in (1 2) do a &\r\nc &")]
+    [InlineData("a &", "a &c &")]
+    public void InsertingAfterACmdStatementThatEndsWithAnAmpersandKeepsTheNewOneOutOfIt(string text, string expected)
+    {
+        var tree = ShellSyntaxTree.ParseText(text, ShellDialect.Cmd);
+        var statement = Assert.Single(tree.GetRoot().Statements.Statements);
+
+        var updated = tree.GetRoot().InsertNodesAfter(statement, [SyntaxFactory.Command(ShellDialect.Cmd, "c")]).ToFullString();
+
+        Assert.Equal(expected, updated);
+        Assert.Equal(2, ShellSyntaxTree.ParseText(updated, ShellDialect.Cmd).GetRoot().Statements.Statements.Count);
+    }
+
+    [Theory]
+    [InlineData("a & b", 0, "a &rem x\r\n b")]
+    [InlineData("a\r\nb", 0, "a&rem x\r\nb")]
+    [InlineData("a\r\nb", 1, "a\r\nb&rem x")]
+    [InlineData("a | rem\r\nb", 0, "a | rem\r\nrem x\r\nb")]
+    public void InsertingACmdRemDoesNotHideTheNextStatement(string text, int index, string expected)
+    {
+        var tree = ShellSyntaxTree.ParseText(text, ShellDialect.Cmd);
+        var statements = tree.GetRoot().Statements.Statements;
+
+        var updated = tree.GetRoot().InsertNodesAfter(statements[index], [SyntaxFactory.Command(ShellDialect.Cmd, "rem", "x")]).ToFullString();
+
+        Assert.Equal(expected, updated);
+        Assert.Equal(
+            statements.Select(statement => statement.ToString()),
+            ShellSyntaxTree.ParseText(updated, ShellDialect.Cmd).GetRoot().Statements.Statements.Select(statement => statement.ToString()));
+    }
+
+    [Fact]
+    public void InsertingBeforeAStatementWritesALineAfterACmdRem()
+    {
+        var tree = ShellSyntaxTree.ParseText("a & b", ShellDialect.Cmd);
+        var statements = tree.GetRoot().Statements.Statements;
+
+        Assert.Equal("a &rem x\r\n b", tree.GetRoot().InsertNodesBefore(statements[1], [SyntaxFactory.Command(ShellDialect.Cmd, "rem", "x")]).ToFullString());
+    }
+
+    [Fact]
+    public void InsertingBeforeAnEmptyZshStatementDoesNotWriteACaseTerminator()
+    {
+        var tree = ShellSyntaxTree.ParseText("a&;", ShellDialect.Zsh);
+
+        var updated = tree.GetRoot().InsertNodesAfter(tree.GetRoot().Statements.Statements[0], [SyntaxFactory.Command(ShellDialect.Zsh, "c")]).ToFullString();
+
+        Assert.Equal("a&c; ;", updated);
+        Assert.Empty(ShellSyntaxTree.ParseText(updated, ShellDialect.Zsh).GetDiagnostics());
+    }
+
+    [Fact]
+    public void InsertingAfterAPosixCommandNamedRemUsesASemicolon()
+        => AssertInsertAfter("a | rem", 0, "a | rem;c", ShellDialect.Bash);
 
     [Fact]
     public void AddingToADetachedStatementListDoesNotCopyAnAmpersand()

@@ -37,6 +37,9 @@ internal static class GreenAccessors
         return builder.ToString();
     }
 
+    /// <summary>The command name, or <see langword="null"/> for a command that only has assignments or redirections.</summary>
+    public static ShellWordSyntax? Name(this ShellCommandSyntax command) => Parts(command.GetSlot(0)).OfType<ShellWordSyntax>().FirstOrDefault();
+
     /// <summary>How many parts a quoted string has.</summary>
     public static int PartCount(this ShellQuotedStringSyntax quoted) => SlotCount(quoted.GetSlot(1));
 

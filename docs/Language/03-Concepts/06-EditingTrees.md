@@ -57,7 +57,7 @@ Assert.Equal("a   z # keep this\n", tree.GetRoot().ReplaceNode(second, replaceme
 
 Some languages lay out what you insert for you: INI and TOML start each new entry on a line of its own, and their documents have methods that set a value the way the surrounding entries are written. See [INI](../06-Ini.md#edit-values) and [TOML](../07-Toml.md#edit-values).
 
-An element added to a separated list gets a separator. It is written like the ones the list has, with their spaces and line breaks but without their comments, or like the language writes it when the list has none. In a shell script it only separates the statements: `;` or a line break, or `&` for `cmd`. A command added after `a & b` does not make `b` run in the background.
+An element added to a separated list gets a separator. It is written like the ones the list has, with their spaces and line breaks but without their comments, or like the language writes it when the list has none. In a shell script it only separates the statements: `;` or a line break, or `&` for `cmd`. After a `cmd` statement that would take the `&` as a part of itself, such as `a | rem comment` or `if exist x (a)`, it is a line break. A command added after `a & b` does not make `b` run in the background.
 
 ## Remove a node
 

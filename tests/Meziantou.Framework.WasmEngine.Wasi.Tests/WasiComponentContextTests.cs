@@ -1598,7 +1598,27 @@ public sealed class WasiComponentContextTests
     [InlineData("ftp://api.example.com")]
     [InlineData("https://api.example.com/path")]
     [InlineData("https://user@api.example.com")]
+    [InlineData("//\u202E/:://\u202E")]
+    [InlineData("https://\u202E")]
+    [InlineData("https://[1:2:3:4:5:6:7:8:/64]")]
+    [InlineData("https://[0:0:0:0:0:0:0:1:/:1%3]:80")]
     public void HttpClient_AllowHosts_Invalid(string host) => Assert.Throws<ArgumentException>(() => WasiHostHttpClientOptions.AllowHosts(host));
+
+    [Theory]
+    [InlineData("", "http://\u202E/")]
+    [InlineData("\u202E", "http://\u202E/")]
+    [InlineData("[1:2:3:4:5:6:7:8:/64]", "http://[1:2:3:4:5:6:7:8:/64]/")]
+    [InlineData("1:2:3:4:5:6:7:8", "http://[1:2:3:4:5:6:7:8:/64]/")]
+    [InlineData("[0:0:0:0:0:0:0:1e:/:1]", "http://[0:0:0:0:0:0:0:1e:/:1]/")]
+    public void HttpClient_AllowHosts_UriWithoutValidHost(string host, string url)
+    {
+        // .NET 11 does not create a URI for the IPv6 addresses that are not valid
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri))
+            return;
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, uri);
+        Assert.False(WasiHostHttpClientOptions.AllowHosts(host)(request));
+    }
 
     [Fact]
     public void HttpClient_TheTraceContextOfTheHostIsNotSent()

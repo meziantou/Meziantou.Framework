@@ -44,6 +44,8 @@ An item of [AllowHosts](cref:Meziantou.Framework.WasmEngine.Wasi.WasiHostHttpCli
 | `https://api.example.com` | `https` on the port 443 of the host |
 | `https://api.example.com:8443` | `https` on this port of the host |
 
+`AllowHosts` throws an `ArgumentException` when the port or the origin of an item is not valid. A request whose URI has no valid host is denied.
+
 The two checks apply to each request. A service of this machine, such as `localhost`, needs both: the host in the `RequestCheck`, and its addresses in the `AddressCheck`:
 
 <!-- ref:../../../tests/Meziantou.Framework.WasmEngine.Wasi.Tests/WasiComponentContextTests.cs;region=WasiHttp_LocalService;format=md-fenced-code-block;dedent=true -->

@@ -70,18 +70,18 @@ public sealed class WasiHostHttpClientOptions
     /// </list>
     /// An IPv6 address with a port is written with brackets (<c>[2001:db8::1]:8443</c>).
     /// </param>
-    /// <exception cref="ArgumentException">A host has a port or a scheme that is not valid, or an origin has a path.</exception>
+    /// <exception cref="ArgumentException">A host has a port or a scheme that is not valid, or an origin has a path or a host that is not valid.</exception>
     public static WasiHttpRequestCheck AllowHosts(params string[] hosts)
     {
         ArgumentNullException.ThrowIfNull(hosts);
         var allowed = hosts.Select(host => ParseAllowedHost(host, nameof(hosts))).ToArray();
-        return request => request.RequestUri is { IsAbsoluteUri: true } uri && Array.Exists(allowed, host => host.Matches(uri));
+        return request => request.RequestUri is { IsAbsoluteUri: true } uri && GetHost(uri) is { } requestHost && Array.Exists(allowed, host => host.Matches(uri, requestHost));
     }
 
     /// <summary>A host of <see cref="AllowHosts"/>: a null scheme or port allows all of them.</summary>
     private sealed record AllowedHost(string? Scheme, string Host, int? Port)
     {
-        public bool Matches(Uri uri) => string.Equals(uri.Host.Trim('[', ']'), Host, StringComparison.OrdinalIgnoreCase)
+        public bool Matches(Uri uri, string uriHost) => string.Equals(uriHost, Host, StringComparison.OrdinalIgnoreCase)
             && (Scheme is null || string.Equals(uri.Scheme, Scheme, StringComparison.OrdinalIgnoreCase))
             && (Port is null || uri.Port == Port);
     }
@@ -90,12 +90,7 @@ public sealed class WasiHostHttpClientOptions
     {
         ArgumentNullException.ThrowIfNull(value, parameterName);
         if (value.Contains("://", StringComparison.Ordinal))
-        {
-            if (!Uri.TryCreate(value, UriKind.Absolute, out var origin) || (origin.Scheme != Uri.UriSchemeHttp && origin.Scheme != Uri.UriSchemeHttps) || origin.PathAndQuery != "/" || origin.Fragment.Length > 0 || origin.UserInfo.Length > 0)
-                throw new ArgumentException("'" + value + "' is not an origin, such as https://api.example.com", parameterName);
-
-            return new AllowedHost(origin.Scheme, NormalizeHost(origin.Host), origin.Port);
-        }
+            return ParseOrigin(value) ?? throw new ArgumentException("'" + value + "' is not an origin, such as https://api.example.com", parameterName);
 
         // The IPv6 addresses are compared without their brackets. An address without brackets has several colons, and no port
         var portStart = value.AsSpan().LastIndexOf(':');
@@ -106,6 +101,42 @@ public sealed class WasiHostHttpClientOptions
             throw new ArgumentException("The port of '" + value + "' is not valid", parameterName);
 
         return new AllowedHost(Scheme: null, NormalizeHost(value[..portStart]), port);
+    }
+
+    private static AllowedHost? ParseOrigin(string value)
+    {
+        try
+        {
+            if (Uri.TryCreate(value, UriKind.Absolute, out var origin)
+                && (origin.Scheme == Uri.UriSchemeHttp || origin.Scheme == Uri.UriSchemeHttps)
+                && GetHost(origin) is { } host
+                && origin is { PathAndQuery: "/", Fragment: "", UserInfo: "" })
+            {
+                return new AllowedHost(origin.Scheme, NormalizeHost(host), origin.Port);
+            }
+        }
+        catch (IndexOutOfRangeException)
+        {
+            // Uri.TryCreate of .NET 10 throws this exception for some strings instead of rejecting them, such as "//\u202E/://"
+        }
+
+        return null;
+    }
+
+    /// <summary>Returns the host of a URI without the brackets of the IPv6 addresses, or null when the URI has no valid host.</summary>
+    private static string? GetHost(Uri uri)
+    {
+        try
+        {
+            // The host is empty when it has only format characters, such as "http://\u202E/"
+            return uri.Host.Trim('[', ']') is { Length: > 0 } host ? host : null;
+        }
+        catch (IndexOutOfRangeException)
+        {
+            // Uri.TryCreate of .NET 10 accepts some IPv6 addresses that are not valid, such as "[1:2:3:4:5:6:7:8:/64]", and
+            // Uri.Host throws this exception when it parses them
+            return null;
+        }
     }
 
     /// <summary>Returns a host as <see cref="Uri.Host"/> writes it, without the brackets of the IPv6 addresses.</summary>

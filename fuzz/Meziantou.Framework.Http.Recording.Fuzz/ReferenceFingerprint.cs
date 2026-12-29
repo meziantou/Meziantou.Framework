@@ -14,6 +14,10 @@ internal static class ReferenceFingerprint
     public static string ReplaceBoundary(string body, string boundary, string replacement)
         => Regex.Replace(body, "(?<![^\n])--" + Regex.Escape(boundary), _ => replacement, RegexOptions.None, Regex.InfiniteMatchTimeout);
 
+    /// <summary>Converts the percent-encodings to upper case. The ones that differ only by their case are equivalent (RFC 3986, section 6.2.2.1).</summary>
+    public static string UppercasePercentEncodings(string value)
+        => Regex.Replace(value, "%[0-9A-Fa-f]{2}", match => match.Value.ToUpperInvariant(), RegexOptions.None, Regex.InfiniteMatchTimeout);
+
     public static string Compute(HttpRecordingEntry entry, bool matchRequestBody, string? multipartBoundary = null)
     {
         var fingerprint = entry.Method.ToUpperInvariant() + " ";
@@ -25,10 +29,10 @@ internal static class ReferenceFingerprint
                 fingerprint += ":" + uri.Port.ToString(CultureInfo.InvariantCulture);
             }
 
-            fingerprint += uri.AbsolutePath;
+            fingerprint += UppercasePercentEncodings(uri.AbsolutePath);
             if (uri.Query.Length > 1)
             {
-                fingerprint += "?" + string.Join('&', ParseAndSort(uri.Query[1..]).Select(parameter => parameter.Key + "=" + parameter.Value));
+                fingerprint += "?" + string.Join('&', ParseAndSort(UppercasePercentEncodings(uri.Query[1..])).Select(parameter => parameter.Key + "=" + parameter.Value));
             }
         }
         else

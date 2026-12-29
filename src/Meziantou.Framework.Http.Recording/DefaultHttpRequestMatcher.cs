@@ -6,7 +6,10 @@ using System.Security.Cryptography;
 namespace Meziantou.Framework.Http.Recording;
 
 /// <summary>Matches requests based on HTTP method, URL with sorted query parameters, and request body.</summary>
-/// <remarks>The boundary of a <c>multipart/*</c> body is ignored: <see cref="MultipartContent"/> generates a random one for each instance.</remarks>
+/// <remarks>
+/// The case of the percent-encodings of the URL is ignored: <c>%7b</c> and <c>%7B</c> are equivalent.
+/// The boundary of a <c>multipart/*</c> body is ignored: <see cref="MultipartContent"/> generates a random one for each instance.
+/// </remarks>
 public sealed class DefaultHttpRequestMatcher : IHttpRequestMatcher
 {
     /// <summary>Replaces the boundary of the multipart bodies. A boundary cannot contain a NUL character.</summary>
@@ -56,10 +59,12 @@ public sealed class DefaultHttpRequestMatcher : IHttpRequestMatcher
                 sb.Append(uri.Port);
             }
 
-            sb.Append(uri.AbsolutePath);
+            // System.Uri changes the case of the percent-encodings ("%7b") only when the URI contains other characters that it
+            // rewrites ("%7e", "é"). The value that a sanitizer masks would otherwise change the fingerprint of the rest of the URI.
+            sb.Append(UppercasePercentEncodings(uri.AbsolutePath));
 
             // Sort query parameters for deterministic matching
-            var query = uri.Query;
+            var query = UppercasePercentEncodings(uri.Query);
             if (query.Length > 1)
             {
                 AppendSortedQueryString(sb, query);
@@ -150,6 +155,34 @@ public sealed class DefaultHttpRequestMatcher : IHttpRequestMatcher
         Span<char> hex = stackalloc char[SHA256.HashSizeInBytes * 2];
         Convert.TryToHexString(hash, hex, out var charsWritten);
         sb.Append(hex[..charsWritten]);
+    }
+
+    /// <summary>Converts the hexadecimal digits of the percent-encodings to upper case, the case that RFC 3986 recommends.</summary>
+    private static string UppercasePercentEncodings(string value)
+    {
+        char[]? result = null;
+        var index = value.IndexOf('%', StringComparison.Ordinal);
+        while (index >= 0 && index + 2 < value.Length)
+        {
+            var first = value[index + 1];
+            var second = value[index + 2];
+            var length = 1;
+            if (char.IsAsciiHexDigit(first) && char.IsAsciiHexDigit(second))
+            {
+                length = 3;
+                if (char.IsAsciiLetterLower(first) || char.IsAsciiLetterLower(second))
+                {
+                    result ??= value.ToCharArray();
+                    result[index + 1] = char.ToUpperInvariant(first);
+                    result[index + 2] = char.ToUpperInvariant(second);
+                }
+            }
+
+            var next = value.AsSpan(index + length).IndexOf('%');
+            index = next < 0 ? -1 : index + length + next;
+        }
+
+        return result is null ? value : new string(result);
     }
 
     /// <summary>Appends the parameters sorted by key then by value.</summary>

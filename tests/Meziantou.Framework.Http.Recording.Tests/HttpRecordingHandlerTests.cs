@@ -771,6 +771,41 @@ public sealed class HttpRecordingHandlerTests
         Assert.Equal("recorded", await response.Content.ReadAsStringAsync());
     }
 
+    // System.Uri only changes the case of the percent-encodings of a URL that contains other characters that it rewrites
+    [Theory]
+    [InlineData("caf%C3%A9", "test")]
+    [InlineData("test", "caf%C3%A9")]
+    [InlineData("secret%7e1", "test")]
+    public async Task UriQueryParameterSanitizer_ReplaysWithAnotherSecret(string recordedSecret, string replayedSecret)
+    {
+        var store = new InMemoryRecordingStore();
+        using (var recordInner = new FakeHttpHandler(HttpStatusCode.OK, "recorded"))
+        using (var recordHandler = CreateHandler(recordInner, store, new HttpRecordingOptions
+        {
+            Mode = HttpRecordingMode.Record,
+            Sanitizers = { new UriQueryParameterSanitizer("user") },
+        }))
+        {
+            using var recordClient = CreateClient(recordHandler);
+            using var recorded = await recordClient.GetAsync($"/api/%7bid%7d?user={recordedSecret}&filter=%7b%22a%22%3a1%7d");
+            await recordHandler.SaveAsync();
+        }
+
+        var entry = Assert.Single(store.SavedEntries);
+        Assert.Contains("?user=***&", entry.RequestUri);
+
+        using var replayInner = new FakeHttpHandler(HttpStatusCode.InternalServerError);
+        using var handler = CreateHandler(replayInner, new InMemoryRecordingStore(store.SavedEntries), new HttpRecordingOptions
+        {
+            Mode = HttpRecordingMode.Replay,
+            Sanitizers = { new UriQueryParameterSanitizer("user") },
+        });
+        using var client = CreateClient(handler);
+
+        using var response = await client.GetAsync($"/api/%7bid%7d?user={replayedSecret}&filter=%7b%22a%22%3a1%7d");
+        Assert.Equal("recorded", await response.Content.ReadAsStringAsync());
+    }
+
     [Fact]
     public async Task RecordMode_StripsCredentialsFromRequestUri()
     {
@@ -1383,6 +1418,8 @@ public sealed class HttpRecordingHandlerTests
     [InlineData("https://example.com/?my+key=secret&my%20key=secret&my%2Bkey=1", "https://example.com/?my+key=***&my%20key=***&my%2Bkey=1")]
     [InlineData("https://example.com/%3Fapi_key=1?api_key=a=b", "https://example.com/%3Fapi_key=1?api_key=***")]
     [InlineData("https://example.com/?api_key", "https://example.com/?api_key")]
+    [InlineData("https://example.com/?api_key=caf%C3%A9%20&a=%20#b", "https://example.com/?api_key=***&a=%20#b")]
+    [InlineData("https://example.com/?a=1&api_key=caf%C3%A9%20", "https://example.com/?a=1&api_key=***")]
     public void UriQueryParameterSanitizer_MasksTheValues(string uri, string expected)
     {
         var entry = new HttpRecordingEntry { Method = "GET", RequestUri = uri, FinalRequestUri = uri, StatusCode = 200 };

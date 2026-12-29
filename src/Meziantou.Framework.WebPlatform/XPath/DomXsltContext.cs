@@ -84,7 +84,7 @@ internal sealed class DomXsltContext : XsltContext
             if (name == XPathConstants.FunctionName && Constants is { } constants)
                 return constants;
 
-            if ((XPathStringFunction.Get(name) ?? (IXsltContextFunction?)XPathSiblingFunction.Get(name)) is { } function)
+            if (XPathFunctions.Get(name) is { } function)
                 return function;
         }
 

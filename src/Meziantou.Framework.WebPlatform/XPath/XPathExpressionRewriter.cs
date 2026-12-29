@@ -12,7 +12,9 @@ internal sealed record RewrittenXPathExpression(string Expression, string HtmlPr
 /// <summary>
 /// Rewrites an XPath 1.0 expression before System.Xml.XPath compiles it. The string functions that System.Xml.XPath cannot stop
 /// are replaced by the ones of <see cref="XPathStringFunction"/>, and the steps that select a sibling by its position by
-/// <see cref="XPathSiblingFunction"/>. The absolute paths in the predicates are evaluated once instead of once for each node (see
+/// <see cref="XPathSiblingFunction"/>. The number of the siblings of a node (<c>count(preceding-sibling::p)</c>) is given by
+/// <see cref="XPathSiblingCountFunction"/>, and the descendants of nodes that can be inside each other (<c>//a//b</c>) are selected by
+/// <see cref="XPathDescendantFunction"/>. The absolute paths in the predicates are evaluated once instead of once for each node (see
 /// <see cref="XPathConstants"/>). The name tests of an expression evaluated against an HTML document are changed too, as required by
 /// https://html.spec.whatwg.org/multipage/infrastructure.html#interactions-with-xpath-and-xslt: unprefixed element name
 /// tests use the HTML namespace as the default element namespace (matched ASCII case-insensitively, as HTML element names
@@ -30,7 +32,7 @@ internal static class XPathExpressionRewriter
     public const string AttributeFunctionName = "attribute-name-matches";
 
     // Each replaced step nests the preceding ones in the arguments of a function, and System.Xml.XPath limits the nesting
-    private const int MaxSiblingFunctions = 16;
+    private const int MaxNestedFunctions = 16;
 
     // Each one is an expression to compile and to clone for each evaluation
     private const int MaxConstants = 16;
@@ -107,7 +109,7 @@ internal static class XPathExpressionRewriter
         var constantStart = -1;
         var operandContext = OperandContext.Other;
         var previousIsBooleanOperator = false;
-        var siblingFunctionCount = 0;
+        var nestedFunctionCount = 0;
         while (index < expression.Length)
         {
             var c = expression[index];
@@ -138,8 +140,7 @@ internal static class XPathExpressionRewriter
             // Literals
             if (c is '"' or '\'')
             {
-                var end = expression.IndexOf(c, index + 1, StringComparison.Ordinal);
-                end = end < 0 ? expression.Length : end + 1;
+                var end = SkipLiteral(expression, index);
                 output.Append(expression, index, end - index);
                 index = end;
                 previous = TokenType.Other;
@@ -273,6 +274,50 @@ internal static class XPathExpressionRewriter
                 {
                     ReplaceConstant(isBooleanEnd: false, isArgumentEnd: false);
                 }
+                else if (length is 2 && replaceSiblingSteps && nestedFunctionCount < MaxNestedFunctions && previous is TokenType.Other or TokenType.Star && CanSelectNestedNodes(output, operandStart))
+                {
+                    var step = SkipWhitespace(expression, index + 2);
+                    if (TryReadNodeTest(expression, step, out var descendantTest, out var descendantEnd))
+                    {
+                        var predicates = ReadPredicates(expression, descendantEnd);
+                        if (predicates is PredicateKind.None or PredicateKind.Boolean)
+                        {
+                            nestedFunctionCount++;
+                            var isHtmlName = IsHtmlName(descendantTest);
+                            InsertFunction(isHtmlName ? XPathDescendantFunction.HtmlName : XPathDescendantFunction.Name);
+                            output.Append(",'").Append(isHtmlName ? InfraAscii.ToAsciiLowercase(descendantTest) : descendantTest).Append("')");
+                            if (predicates is PredicateKind.Boolean || predicateDepth > 0)
+                            {
+                                // System.Xml.XPath does not know the type of the custom functions when it compiles the
+                                // expression: a step gives the type, which changes how the nodes of a predicate are selected
+                                output.Append("/self::node()");
+                            }
+
+                            index = descendantEnd;
+                            previous = TokenType.Other;
+                            pendingAxis = null;
+                            continue;
+                        }
+
+                        length = predicates is PredicateKind.Position ? 1 : 2;
+                    }
+                    else if (step < expression.Length && expression[step] is '@' or '.')
+                    {
+                        length = 1;
+                    }
+
+                    if (length is 1)
+                    {
+                        // The step has the same input: a position is the one among the nodes selected from one node of the input
+                        nestedFunctionCount++;
+                        InsertFunction(XPathDescendantFunction.OrSelfName);
+                        output.Append(")/");
+                        index += 2;
+                        previous = TokenType.Slash;
+                        pendingAxis = null;
+                        continue;
+                    }
+                }
 
                 output.Append(expression, index, length);
                 index += length;
@@ -302,7 +347,7 @@ internal static class XPathExpressionRewriter
                 if (next + 1 < expression.Length && expression[next] == ':' && expression[next + 1] == ':')
                 {
                     // Axis name
-                    if (replaceSiblingSteps && name is "following-sibling" or "preceding-sibling" && siblingFunctionCount < MaxSiblingFunctions && TryReadPositionStep(expression, next + 2, out var nodeTest, out var position, out var stepEnd))
+                    if (replaceSiblingSteps && name is "following-sibling" or "preceding-sibling" && nestedFunctionCount < MaxNestedFunctions && TryReadPositionStep(expression, next + 2, out var nodeTest, out var position, out var stepEnd))
                     {
                         // The input is the path that precedes the step, or the context node; the root node has no sibling
                         var inputLength = output.Length;
@@ -323,8 +368,8 @@ internal static class XPathExpressionRewriter
                                 output.Length = inputLength - 1;
                             }
 
-                            siblingFunctionCount++;
-                            var isHtmlName = htmlPrefix is not null && IsNameStart(nodeTest[0]) && nodeTest is not [.., ')'];
+                            nestedFunctionCount++;
+                            var isHtmlName = IsHtmlName(nodeTest);
                             var functionName = (name, isHtmlName) switch
                             {
                                 ("following-sibling", false) => XPathSiblingFunction.FollowingName,
@@ -334,9 +379,7 @@ internal static class XPathExpressionRewriter
                             };
 
                             // The step after the function sees a single node for each node of the input, as the next predicates
-                            // (an operator name can be followed by a path that starts with '/')
-                            var separator = operandStart > 0 && IsNameChar(output[operandStart - 1]) ? " " : "";
-                            output.Insert(operandStart, separator + functionPrefix + ":" + functionName + "(");
+                            InsertFunction(functionName);
                             output.Append(System.Globalization.CultureInfo.InvariantCulture, $",{position},'{(isHtmlName ? InfraAscii.ToAsciiLowercase(nodeTest) : nodeTest)}')/self::node()");
                             index = stepEnd;
                             previous = TokenType.Other;
@@ -354,6 +397,29 @@ internal static class XPathExpressionRewriter
                 if (next < expression.Length && expression[next] == '(')
                 {
                     // Function name or node type
+                    if (replaceSiblingSteps && name is "count" && previous is not (TokenType.At or TokenType.DoubleColon or TokenType.Slash) && TryReadSiblingAxis(expression, next + 1, out var isPreceding, out var countedNodeTest, out var callEnd))
+                    {
+                        var isHtmlName = IsHtmlName(countedNodeTest);
+                        var functionName = (isPreceding, isHtmlName) switch
+                        {
+                            (false, false) => XPathSiblingCountFunction.FollowingName,
+                            (false, true) => XPathSiblingCountFunction.HtmlFollowingName,
+                            (true, false) => XPathSiblingCountFunction.PrecedingName,
+                            _ => XPathSiblingCountFunction.HtmlPrecedingName,
+                        };
+
+                        // The whole value of a predicate must have the type of count(), which System.Xml.XPath does not know
+                        // for the custom functions when it compiles the expression
+                        var following = SkipWhitespace(expression, callEnd);
+                        var needsType = predicateDepth > 0 && previous is TokenType.LeftBracket or TokenType.LeftParenthesis && following < expression.Length && expression[following] is ']' or ')';
+                        output.Append(needsType ? "number(" : "").Append(functionPrefix).Append(':').Append(functionName);
+                        output.Append("('").Append(isHtmlName ? InfraAscii.ToAsciiLowercase(countedNodeTest) : countedNodeTest).Append(needsType ? "'))" : "')");
+                        index = callEnd;
+                        previous = TokenType.Other;
+                        pendingAxis = null;
+                        continue;
+                    }
+
                     if (XPathStringFunction.Get(name) is { } function && previous is not (TokenType.At or TokenType.DoubleColon or TokenType.Slash))
                     {
                         // System.Xml.XPath does not know the type of the custom functions when it compiles the expression, and
@@ -402,6 +468,16 @@ internal static class XPathExpressionRewriter
 
         return output.ToString();
 
+        // Whether a node test is an element name in the HTML namespace
+        bool IsHtmlName(string nodeTest) => htmlPrefix is not null && IsNameStart(nodeTest[0]) && nodeTest is not [.., ')'];
+
+        // Makes the current operand the first argument of a function (an operator name can be followed by a path that starts with '/')
+        void InsertFunction(string name)
+        {
+            var separator = operandStart > 0 && IsNameChar(output[operandStart - 1]) ? " " : "";
+            output.Insert(operandStart, separator + functionPrefix + ":" + name + "(");
+        }
+
         // Replaces the operand that ends the output when it is a constant
         void ReplaceConstant(bool isBooleanEnd, bool isArgumentEnd)
         {
@@ -410,8 +486,10 @@ internal static class XPathExpressionRewriter
 
             var start = constantStart;
             constantStart = -1;
-            var text = output.ToString(start, output.Length - start).TrimEnd(' ', '\t', '\r', '\n');
-            var isCall = text[0] is not '/';
+            var text = output.ToString(start, output.Length - start).Trim(' ', '\t', '\r', '\n');
+
+            // (the paths that use a function of this class are node-sets, as the ones that they replace)
+            var isCall = text[0] is not '/' && !text.StartsWith(functionPrefix, StringComparison.Ordinal);
             var isBoolean = operandContext is OperandContext.Boolean && isBooleanEnd && (!isCall || text.StartsWith("not", StringComparison.Ordinal) || text.StartsWith("boolean", StringComparison.Ordinal));
             if (isBoolean && !isCall)
             {
@@ -455,47 +533,168 @@ internal static class XPathExpressionRewriter
         return candidate;
     }
 
+    /// <summary>Whether a path can select nodes that are inside each other. The names and the literals can only give false positives.</summary>
+    private static bool CanSelectNestedNodes(StringBuilder output, int pathStart)
+    {
+        var path = output.ToString(pathStart, output.Length - pathStart);
+        return path.Contains("//", StringComparison.Ordinal)
+            || path.Contains("descendant", StringComparison.Ordinal)
+            || path.Contains("ancestor", StringComparison.Ordinal)
+            || path.Contains("following", StringComparison.Ordinal)
+            || path.Contains("preceding", StringComparison.Ordinal);
+    }
+
+    /// <summary>What is known of the predicates of a step, from their text only.</summary>
+    private enum PredicateKind
+    {
+        None,
+
+        /// <summary>The value of each predicate does not depend on the position of the node.</summary>
+        Boolean,
+
+        /// <summary>The first predicate depends on the position of the node.</summary>
+        Position,
+
+        Unknown,
+    }
+
+    /// <summary>
+    /// Returns the kind of the predicates at an index. Only the common ones are recognized: a path (<c>[@a]</c>), its comparison with a
+    /// string (<c>[@a = 'b']</c>), the functions that return a boolean (<c>[contains(@a, 'b')]</c>), and the positions (<c>[1]</c>, <c>[last()]</c>).
+    /// </summary>
+    private static PredicateKind ReadPredicates(string expression, int index)
+    {
+        var kind = PredicateKind.None;
+        while (index < expression.Length && expression[index] is '[')
+        {
+            var start = SkipWhitespace(expression, index + 1);
+            if (start >= expression.Length)
+                return PredicateKind.Unknown;
+
+            var end = start;
+            while (end < expression.Length && (IsNameChar(expression[end]) || expression[end] is '@' or '/' or ':'))
+            {
+                end++;
+            }
+
+            var path = expression.AsSpan(start, end - start);
+            var next = SkipWhitespace(expression, end);
+            var isCall = next < expression.Length && expression[next] is '(';
+            if (kind is PredicateKind.None && (char.IsAsciiDigit(expression[start]) || (isCall && path is "last" or "position")))
+                return PredicateKind.Position;
+
+            if (path.IsEmpty || char.IsAsciiDigit(path[0]) || (path[0] is '.' && path.Length > 1 && char.IsAsciiDigit(path[1])))
+                return PredicateKind.Unknown;
+
+            if (isCall && path is "contains" or "starts-with" or "not" or "boolean")
+            {
+                next = SkipParentheses(expression, next);
+            }
+            else
+            {
+                if (isCall)
+                {
+                    // text() and node() end a path, the other functions can return a number
+                    next = SkipWhitespace(expression, next + 1);
+                    if (path is not "text" and not "node" || next >= expression.Length || expression[next] is not ')')
+                        return PredicateKind.Unknown;
+
+                    next++;
+                }
+
+                next = SkipWhitespace(expression, next);
+                if (next < expression.Length && expression[next] is '=')
+                {
+                    next = SkipWhitespace(expression, next + 1);
+                    if (next >= expression.Length || expression[next] is not ('"' or '\''))
+                        return PredicateKind.Unknown;
+
+                    next = SkipLiteral(expression, next);
+                }
+            }
+
+            next = SkipWhitespace(expression, next);
+            if (next >= expression.Length || expression[next] is not ']')
+                return PredicateKind.Unknown;
+
+            // (the position can be in the arguments of a function)
+            var predicate = expression.AsSpan(start, next - start);
+            if (predicate.Contains("last", StringComparison.Ordinal) || predicate.Contains("position", StringComparison.Ordinal))
+                return PredicateKind.Unknown;
+
+            kind = PredicateKind.Boolean;
+            index = SkipWhitespace(expression, next + 1);
+        }
+
+        return kind;
+    }
+
+    /// <summary>Returns the index that follows a literal.</summary>
+    private static int SkipLiteral(string expression, int index)
+    {
+        var end = expression.IndexOf(expression[index], index + 1, StringComparison.Ordinal);
+        return end < 0 ? expression.Length : end + 1;
+    }
+
+    /// <summary>Returns the index that follows the parenthesis that closes the one at an index.</summary>
+    private static int SkipParentheses(string expression, int index)
+    {
+        var depth = 0;
+        while (index < expression.Length)
+        {
+            switch (expression[index])
+            {
+                case '"' or '\'':
+                    index = SkipLiteral(expression, index);
+                    continue;
+
+                case '(':
+                    depth++;
+                    break;
+
+                case ')' when --depth == 0:
+                    return index + 1;
+            }
+
+            index++;
+        }
+
+        return index;
+    }
+
+    /// <summary>
+    /// Reads the arguments of a function, and its closing parenthesis, when they are the siblings of the context node that match a
+    /// node test (<c>preceding-sibling::p</c>). The name tests with a prefix are not supported: see <see cref="TryReadPositionStep"/>.
+    /// </summary>
+    private static bool TryReadSiblingAxis(string expression, int index, out bool isPreceding, out string nodeTest, out int end)
+    {
+        nodeTest = "";
+        end = 0;
+        var start = SkipWhitespace(expression, index);
+        index = ReadQName(expression, start);
+        var axis = expression.AsSpan(start, index - start);
+        isPreceding = axis is "preceding-sibling";
+        if (!isPreceding && axis is not "following-sibling")
+            return false;
+
+        index = SkipWhitespace(expression, index);
+        if (index + 1 >= expression.Length || expression[index] != ':' || expression[index + 1] != ':' || !TryReadNodeTest(expression, index + 2, out nodeTest, out index))
+            return false;
+
+        end = index + 1;
+        return index < expression.Length && expression[index] == ')';
+    }
+
     /// <summary>
     /// Reads the end of a step whose first predicate is a position (<c>p[1]</c>, <c>node()[2]</c>). The name tests with a
     /// prefix are not supported: the namespaces are resolved when the expression is compiled.
     /// </summary>
     private static bool TryReadPositionStep(string expression, int index, out string nodeTest, out int position, out int end)
     {
-        nodeTest = "";
         position = 0;
         end = 0;
-        index = SkipWhitespace(expression, index);
-        if (index >= expression.Length)
+        if (!TryReadNodeTest(expression, index, out nodeTest, out index))
             return false;
-
-        if (expression[index] == '*')
-        {
-            nodeTest = "*";
-            index++;
-        }
-        else if (IsNameStart(expression[index]))
-        {
-            var start = index;
-            index = ReadQName(expression, index);
-            nodeTest = expression[start..index];
-            if (nodeTest.Contains(':', StringComparison.Ordinal) || (index < expression.Length && expression[index] == ':'))
-                return false;
-        }
-        else
-        {
-            return false;
-        }
-
-        index = SkipWhitespace(expression, index);
-        if (index < expression.Length && expression[index] == '(')
-        {
-            index = SkipWhitespace(expression, index + 1);
-            if (nodeTest is not ("node" or "text" or "comment" or "processing-instruction") || index >= expression.Length || expression[index] != ')')
-                return false;
-
-            nodeTest += "()";
-            index = SkipWhitespace(expression, index + 1);
-        }
 
         if (index >= expression.Length || expression[index] != '[')
             return false;
@@ -515,6 +714,53 @@ internal static class XPathExpressionRewriter
             return false;
 
         end = index + 1;
+        return true;
+    }
+
+    /// <summary>Reads a node test without prefix, and the white space that follows it.</summary>
+    private static bool TryReadNodeTest(string expression, int index, out string nodeTest, out int end)
+    {
+        nodeTest = "";
+        end = 0;
+        index = SkipWhitespace(expression, index);
+        if (index >= expression.Length)
+            return false;
+
+        if (expression[index] == '*')
+        {
+            nodeTest = "*";
+            index++;
+        }
+        else if (IsNameStart(expression[index]))
+        {
+            var start = index;
+            index = ReadQName(expression, index);
+            nodeTest = expression[start..index];
+            if (nodeTest.Contains(':', StringComparison.Ordinal))
+                return false;
+
+            // The name of an axis can be followed by a white space: "a ::b"
+            var next = SkipWhitespace(expression, index);
+            if (next < expression.Length && expression[next] == ':')
+                return false;
+        }
+        else
+        {
+            return false;
+        }
+
+        index = SkipWhitespace(expression, index);
+        if (index < expression.Length && expression[index] == '(')
+        {
+            index = SkipWhitespace(expression, index + 1);
+            if (nodeTest is not ("node" or "text" or "comment" or "processing-instruction") || index >= expression.Length || expression[index] != ')')
+                return false;
+
+            nodeTest += "()";
+            index = SkipWhitespace(expression, index + 1);
+        }
+
+        end = index;
         return true;
     }
 

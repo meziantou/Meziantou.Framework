@@ -1,0 +1,1 @@
+//li[count(preceding-sibling::li) < 2 or count(following-sibling::node()) = 0]

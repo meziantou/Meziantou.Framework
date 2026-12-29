@@ -535,7 +535,7 @@ public static partial class HtmlToMarkdown
             var groups = table.GetGroups();
             if (_options.ComplexTableHandling is ComplexTableHandling.Html && IsComplexTable(table, groups))
             {
-                AddBlock(new RawHtmlBlock(GetRawHtml(table.Element, RawHtmlContext.Block)));
+                AddBlock(new RawHtmlBlock(GetRawHtml(table.Element, RawHtmlContext.HtmlBlock)));
                 return;
             }
 
@@ -951,7 +951,12 @@ public static partial class HtmlToMarkdown
 
         private bool EnterUnknownElement(Element element)
         {
-            switch (_options.UnknownElementHandling)
+            // Markdown would read a tag that it does not support, such as <o:p>, as text or as an autolink
+            var handling = _options.UnknownElementHandling;
+            if (handling is UnknownElementHandling.PassThrough && !IsRawHtmlTagName(element.TagName))
+                handling = UnknownElementHandling.StripKeepContent;
+
+            switch (handling)
             {
                 case UnknownElementHandling.Strip:
                     return false;

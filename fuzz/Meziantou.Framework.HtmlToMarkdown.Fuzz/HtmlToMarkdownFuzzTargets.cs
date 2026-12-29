@@ -14,8 +14,9 @@ namespace Meziantou.Framework.HtmlToMarkdownFuzz;
 /// option asks for the HTML of the input, the rendered Markdown must hold no element and no attribute of the input, and
 /// its only raw HTML is the tags that the converter writes. When the unknown elements are passed through, the rendered
 /// Markdown of the sanitized input must hold no other element than those of the sanitized input, and no event handler.
-/// The Markdown is read with CommonMark, and with the extended autolinks of GitHub Flavored Markdown and of Markdig, which
-/// read a URL of the text through the backtick that starts a code span after it.
+/// The Markdown is read with CommonMark, with the extended autolinks of GitHub Flavored Markdown and of Markdig, which
+/// read a URL of the text through the backtick that starts a code span after it, and with the formulas, which a dollar of the
+/// text can start.
 /// </summary>
 public static partial class HtmlToMarkdownFuzzTargets
 {
@@ -24,6 +25,8 @@ public static partial class HtmlToMarkdownFuzzTargets
         MarkdownParseOptions.Default,
         MarkdownParseOptions.GitHubFlavored,
         new() { Extensions = MarkdownExtensions.MarkdigAutolinks },
+        new() { Extensions = MarkdownExtensions.GitHubFlavored | MarkdownExtensions.Mathematics },
+        new() { Extensions = MarkdownExtensions.PipeTables | MarkdownExtensions.TaskLists | MarkdownExtensions.Strikethrough | MarkdownExtensions.DefinitionLists | MarkdownExtensions.MarkdigAutolinks | MarkdownExtensions.Footnotes | MarkdownExtensions.Mathematics },
     ];
 
     private static readonly string[] Tokens =
@@ -38,6 +41,7 @@ public static partial class HtmlToMarkdownFuzzTargets
         "<input type=checkbox checked>", "&lt;", "&gt;", "&#10;", "&#13;", "<details open ontoggle=x>", "<img src=x onerror=x>",
         "&nbsp;", "&amp;", "\t", "\n", "\r", "~", "^", "++", "`", "\\", "*", "_", "#", "1.", "|", "\"",
         "https://", "http://", "HTTP://", "ftp://", "www.", "mailto:", "tel:", "example.com/", ":", "//", "(", ")", "<object>",
+        "$", "$$", "[", "](", "![", "[^1]", "a@example.com", "<o:p>", "<st1:place>", "<u [x](y)>",
     ];
 
     [FuzzTarget("html-to-markdown")]
@@ -148,6 +152,269 @@ public static partial class HtmlToMarkdownFuzzTargets
         }
     }
 
+    // The texts that Markdown reads as syntax, depending on what is around them, and the elements whose tags are around them
+    private static readonly string[] RawHtmlTextTokens =
+    [
+        "a", "b", "1", " ", "  ", "\n", "\n", "\t", "&nbsp;", "é", "*", "**", "***", "_", "__", "~", "~~", "~~~", "`", "```", "$", "$$", "|", "-", "---", "+", "=", "===", "#", ".", ")", "(", ":", "::: ", "!", "@", "\"", "'", "/",
+        "\\", "[", "]", "[x](javascript:alert(1))", "![x](y)", "[x][y]", "[x]: y", "[^1]", "[^1]: a", "[ ] ", "[x] ", "https://", "http:", "//", "ftp://", "mailto:", "tel:", "www.", "example.com", "a@example.com", "|-|-|", "| a | b |",
+        "&lt;", "&gt;", "&lt;u&gt;", "&lt;https://a.example&gt;", "&lt;!--", "&amp;", "&amp;lt;", "&amp;#42;", "1. ", "2) ", "- ", "* ", "+ ", "# ", "&gt; ", ":   ", "~   ", "***\n", "* * *", "_ _ _", "+---+",
+        "<b>", "</b>", "<i>", "</i>", "<a href=\"/a_b\">", "</a>", "<img src=\"i*.png\" alt=\"[x](y)\">", "<span title=\"`*[x](y)|$\n\">", "</span>", "<o:p>", "</o:p>", "<st1:place>", "<b[x](y)>", "<b [x](y) c=d>", "<b @c=\"[x](y)\">", "<!-- c -->", "<!--\n-->",
+    ];
+
+    /// <summary>
+    /// The content of an element passed through as raw HTML is the same once the Markdown is rendered, whatever the block that
+    /// holds the element: its text, and the elements that it holds. No text becomes a link, an image or another element. The
+    /// first two bytes are the element and its container, and each other byte is a text or a tag of <see cref="RawHtmlTextTokens"/>.
+    /// </summary>
+    [FuzzTarget("html-to-markdown-raw-html-text")]
+    [FuzzSeedSource(nameof(GetRawHtmlTextSeeds))]
+    internal static void RawHtmlText(ReadOnlySpan<byte> data)
+    {
+        var tag = RawHtmlTags[FuzzReader.ReadByte(ref data) % RawHtmlTags.Length];
+        var container = RawHtmlContainers[FuzzReader.ReadByte(ref data) % RawHtmlContainers.Length];
+        var content = new StringBuilder();
+        var openTags = new Stack<string>();
+        foreach (var b in data)
+        {
+            // The parser would move the elements that are not closed, or a link in a link, out of their parent
+            var token = RawHtmlTextTokens[b % RawHtmlTextTokens.Length];
+            if (token is ['<', '/', ..])
+            {
+                if (openTags.Count == 0 || token != $"</{openTags.Peek()}>")
+                    continue;
+
+                openTags.Pop();
+            }
+            else if (token is ['<', not '!', ..] && !token.StartsWith("<img", StringComparison.Ordinal))
+            {
+                var name = token[1..token.IndexOfAny([' ', '>'])];
+                if (openTags.Contains(name))
+                    continue;
+
+                openTags.Push(name);
+            }
+            else if (token.Contains('@', StringComparison.Ordinal) && openTags.Contains("a"))
+            {
+                // GitHub Flavored Markdown links the email addresses of any text, even in a link
+                continue;
+            }
+
+            content.Append(token);
+        }
+
+        while (openTags.TryPop(out var name))
+        {
+            content.Append("</").Append(name).Append('>');
+        }
+
+        var document = HtmlDocumentParser.ParseDocument("<body>" + container.Replace("{0}", $"<{tag}>{content}</{tag}>", StringComparison.Ordinal) + "</body>");
+        var expected = ReadContent(document);
+        var markdown = HtmlToMarkdown.Convert(document);
+        foreach (var parseOptions in ParseOptions)
+        {
+            // The definitions and the tables are text without their extensions
+            var extensions = parseOptions.Extensions | MarkdownExtensions.DefinitionLists;
+            if (!extensions.HasFlag(MarkdownExtensions.PipeTables))
+                extensions |= MarkdownExtensions.Tables;
+
+            var rendered = MarkdownConverter.ToHtml(markdown, new MarkdownParseOptions { Extensions = extensions });
+            var actual = ReadContent(HtmlDocumentParser.ParseDocument(rendered));
+            FuzzAssert.Equal(expected, actual, $"The content is not the same with {extensions}\nHTML: {document.Body!.InnerHtml}\nMarkdown: {markdown}\nRendered: {rendered}");
+        }
+
+        // The words, and the elements that are not the blocks of the container
+        static string ReadContent(Document document)
+        {
+            var sb = new StringBuilder();
+            Read(document.Body!);
+            return sb.ToString().Trim();
+
+            void Read(Node parent)
+            {
+                for (var node = parent.FirstChild; node is not null; node = node.NextSibling)
+                {
+                    if (node is Text text)
+                    {
+                        foreach (var c in text.Data)
+                        {
+                            Append(c);
+                        }
+                    }
+                    else if (node is Element element)
+                    {
+                        // A line break of a table cell is a br. The tags that Markdown does not read are removed.
+                        var isBlock = element.LocalName is "br" or "p" or "ul" or "ol" or "li" or "blockquote" or "h1" or "table" or "thead" or "tbody" or "tr" or "td" or "th" or "dl" or "dt" or "dd" or "center";
+                        // GitHub Flavored Markdown links the email addresses of any text.
+                        var isRemoved = element.LocalName.AsSpan().IndexOfAny(":[") >= 0
+                            || (element.LocalName is "a" && element.GetAttribute("href") is { } href && (href.StartsWith("mailto:", StringComparison.Ordinal) || href.StartsWith("xmpp:", StringComparison.Ordinal)) && href.EndsWith(element.TextContent ?? "", StringComparison.Ordinal));
+                        if (isBlock)
+                        {
+                            Append(' ');
+                        }
+                        else if (!isRemoved)
+                        {
+                            sb.Append('<').Append(element.LocalName).Append('>');
+                        }
+
+                        Read(element);
+                        if (isBlock)
+                        {
+                            Append(' ');
+                        }
+                        else if (!isRemoved)
+                        {
+                            sb.Append("</").Append(element.LocalName).Append('>');
+                        }
+                    }
+                }
+            }
+
+            void Append(char c)
+            {
+                if (!char.IsWhiteSpace(c))
+                {
+                    sb.Append(c);
+                }
+                else if (sb.Length > 0 && sb[^1] is not ' ')
+                {
+                    sb.Append(' ');
+                }
+            }
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetRawHtmlTextSeeds()
+    {
+        // Each token, in each container
+        for (var token = 0; token < RawHtmlTextTokens.Length; token++)
+        {
+            yield return ($"seed-{token:D4}", [(byte)token, (byte)token, (byte)token, 0, (byte)token, 3, (byte)token, 5, (byte)token]);
+        }
+
+        for (var container = 0; container < RawHtmlContainers.Length; container++)
+        {
+            string[] texts = ["[x](javascript:alert(1)) *** ![x](y)", "a@example.com __www.example.com\n- ~~https://", "[x]: y\n| a | b |\n|-|-|\n1. "];
+            for (var i = 0; i < texts.Length; i++)
+            {
+                yield return ($"text-{container:D2}-{i}", [0, (byte)container, .. Encode(texts[i])]);
+            }
+        }
+
+        // The longest token at each position. The other characters are letters.
+        static List<byte> Encode(string text)
+        {
+            var result = new List<byte>();
+            for (var index = 0; index < text.Length;)
+            {
+                var token = 0;
+                for (var i = 1; i < RawHtmlTextTokens.Length; i++)
+                {
+                    if (string.CompareOrdinal(text, index, RawHtmlTextTokens[i], 0, RawHtmlTextTokens[i].Length) == 0 && (RawHtmlTextTokens[i].Length > RawHtmlTextTokens[token].Length || token == 0))
+                        token = i;
+                }
+
+                result.Add((byte)token);
+                index += RawHtmlTextTokens[token].Length;
+            }
+
+            return result;
+        }
+    }
+
+    /// <summary>
+    /// The size of the Markdown is bounded by the one of the document, whatever the containers around long blocks and the
+    /// number of positions that the tables add. The bytes are the options, then a kind of block, a count and a kind of container.
+    /// </summary>
+    [FuzzTarget("html-to-markdown-output-size", MaxLength = 64)]
+    [FuzzSeedSource(nameof(GetOutputSizeSeeds))]
+    internal static void OutputSize(ReadOnlySpan<byte> data)
+    {
+        const int MaximumInputLength = 400_000;
+        string[] starts = ["<ul><li>", "<ol start=999000000><li>", "<blockquote>", "<dl><dt>t</dt><dd>"];
+        string[] ends = ["</ul>", "</ol>", "</blockquote>", "</dl>"];
+
+        var spanHandling = (TableSpanHandling)(FuzzReader.ReadByte(ref data) % 3);
+        var html = new StringBuilder();
+        while (!data.IsEmpty)
+        {
+            var kind = FuzzReader.ReadByte(ref data);
+            var count = FuzzReader.ReadByte(ref data) + 1;
+            var depth = FuzzReader.ReadByte(ref data) % 80;
+            var container = depth % starts.Length;
+            var length = html.Length;
+            Repeat(starts[container], depth);
+            switch (kind % 6)
+            {
+                case 0:
+                    html.Append("<pre>");
+                    Repeat("a\n", count * 100);
+                    html.Append("</pre>");
+                    break;
+
+                case 1:
+                    Repeat("a<br>", count * 50);
+                    break;
+
+                case 2:
+                    Repeat("<p>a</p>", count * 10);
+                    break;
+
+                case 3:
+                    Repeat("<ul><li>a</li></ul>b", count * 10);
+                    break;
+
+                case 4:
+                    html.Append("<table><tr>");
+                    Repeat("<td>a", count);
+                    Repeat("<tr><td>b", 100);
+                    html.Append("</table>");
+                    break;
+
+                default:
+                    html.Append("<table>");
+                    Repeat("<tr><td colspan=1000 rowspan=2>a", count);
+                    html.Append("</table>");
+                    break;
+            }
+
+            Repeat(ends[container], depth);
+            if (html.Length > MaximumInputLength)
+            {
+                html.Length = length;
+                break;
+            }
+        }
+
+        var markdown = HtmlToMarkdown.Convert(html.ToString(), new() { TableSpanHandling = spanHandling });
+
+        // The markers are at most 1,000,000 characters or 16 times the text, and the tables add 500,000 positions and copy
+        // 1,000,000 characters
+        var maximumLength = 5_000_000 + (20L * html.Length);
+        FuzzAssert.True(markdown.Length <= maximumLength, $"The Markdown has {markdown.Length} characters, for {html.Length} characters of HTML");
+
+        void Repeat(string value, int count)
+        {
+            for (var i = 0; i < count; i++)
+            {
+                html.Append(value);
+            }
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetOutputSizeSeeds()
+    {
+        for (byte kind = 0; kind < 6; kind++)
+        {
+            yield return ($"block-{kind}", [1, kind, 10, 3]);
+            for (byte container = 64; container < 68; container++)
+            {
+                yield return ($"nested-block-{kind}-{container}", [(byte)(container % 3), kind, 255, container]);
+            }
+
+            yield return ($"blocks-{kind}", [2, .. Enumerable.Repeat<byte[]>([kind, 99, 0], 20).SelectMany(value => value)]);
+        }
+    }
+
     /// <summary>
     /// When no option asks for the HTML of the input, the converter writes no element and no attribute of the input: once
     /// rendered, the Markdown holds only the elements of the Markdown syntax, and the elements that the converter writes
@@ -238,7 +505,7 @@ public static partial class HtmlToMarkdownFuzzTargets
     private static readonly HashSet<string> MarkdownElements =
     [
         "html", "head", "body", "p", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "pre", "code", "ul", "ol", "li", "hr",
-        "table", "thead", "tbody", "tr", "th", "td", "strong", "em", "del", "a", "img", "input",
+        "table", "thead", "tbody", "tr", "th", "td", "strong", "em", "del", "a", "img", "input", "dl", "dt", "dd",
     ];
 
     private static readonly HashSet<string> MarkdownAttributes = ["href", "src", "alt", "title", "align", "start", "class", "type", "checked", "disabled"];

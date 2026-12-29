@@ -511,7 +511,10 @@ public static partial class HtmlToMarkdown
     /// <summary>Where the HTML of an element written as raw HTML is.</summary>
     private enum RawHtmlContext
     {
-        /// <summary>In a paragraph, or in an HTML block.</summary>
+        /// <summary>In an HTML block, whatever is around the element.</summary>
+        HtmlBlock,
+
+        /// <summary>In a paragraph, or in an HTML block when the element is alone in the paragraph.</summary>
         Block,
 
         /// <summary>In a heading or in a term, where a line break would end the block.</summary>
@@ -532,6 +535,9 @@ public static partial class HtmlToMarkdown
     /// line.
     /// </summary>
     /// <remarks>
+    /// The text between the tags of inline HTML is Markdown, so the characters that Markdown would read there are written as
+    /// character references (see <see cref="MarkCharacterReferences"/>), which an HTML block keeps and the browser decodes. The
+    /// elements and the attributes that Markdown does not read as inline HTML are removed: see <see cref="RemoveInvalidTags"/>.
     /// The line breaks of the attribute values are always written as character references: in inline HTML, the start of a
     /// line of a value would be escaped, or read as the start of a block.
     /// </remarks>
@@ -540,28 +546,20 @@ public static partial class HtmlToMarkdown
     {
         hasLineBreaks = false;
         var html = GetOuterHtmlWithoutStrippedElements(element);
-        var canWriteHtml = context switch
-        {
-            RawHtmlContext.Block => html.AsSpan().IndexOfAny('`', '\r') < 0 && !ContainsBlankLine(html) && !(html.Contains('\n', StringComparison.Ordinal) && HasAttributeWithLineBreak(element)),
-            RawHtmlContext.SingleLine => html.AsSpan().IndexOfAny("`\r\n") < 0,
-            _ => html.AsSpan().IndexOfAny("`\r\n|") < 0,
-        };
-        if (canWriteHtml)
+        if (CanWriteHtml())
             return html;
 
-        // The text between the tags of inline HTML is Markdown: a backtick there would start or end a code span with a
-        // backtick written after the element, and the code would be read as Markdown or raw HTML. It is written as a
-        // character reference, which an HTML block keeps and the browser decodes, except in the raw text elements, where
-        // it is not decoded. The text gets a character that is not in the HTML in its place, as the serializer would
-        // escape the & of the reference. The other characters that Markdown reads are written in the same way.
+        // The text gets a character that is not in the HTML before the characters to write as references, as the serializer
+        // would escape the & of a reference
         var unusedCharacter = '\uE000';
-        var backtick = GetUnusedCharacter();
-        var pipe = GetUnusedCharacter();
+        var referenceMark = GetUnusedCharacter();
         var lineBreak = GetUnusedCharacter();
-        var lineBreakReference = GetUnusedCharacter();
 
         var clone = CopyWithoutStrippedElements(element);
         var document = element.OwnerDocument!;
+        if (context is not RawHtmlContext.HtmlBlock)
+            RemoveInvalidTags(clone);
+
         foreach (var node in GetNodes(clone))
         {
             switch (node)
@@ -569,12 +567,10 @@ public static partial class HtmlToMarkdown
                 case Element el:
                     foreach (var attribute in el.Attributes)
                     {
-                        var value = NormalizeLineEndings(attribute.Value);
-                        value = context switch
-                        {
-                            RawHtmlContext.Block or RawHtmlContext.SingleLine => value.Replace('\n', lineBreakReference),
-                            _ => value.Replace('\n', lineBreakReference).Replace('|', pipe),
-                        };
+                        var value = NormalizeLineEndings(attribute.Value).Replace("\n", referenceMark + "\n", StringComparison.Ordinal);
+                        if (context is RawHtmlContext.TableCell)
+                            value = value.Replace("|", referenceMark + "|", StringComparison.Ordinal);
+
                         if (value != attribute.Value)
                             attribute.Value = value;
                     }
@@ -583,7 +579,7 @@ public static partial class HtmlToMarkdown
 
                 case Comment comment:
                     var commentData = NormalizeLineEndings(comment.Data);
-                    comment.Data = context is RawHtmlContext.Block ? RemoveBlankLines(commentData) : commentData.Replace('\n', ' ');
+                    comment.Data = context is RawHtmlContext.HtmlBlock or RawHtmlContext.Block ? RemoveBlankLines(commentData) : commentData.Replace('\n', ' ');
                     break;
 
                 case Text text:
@@ -599,17 +595,37 @@ public static partial class HtmlToMarkdown
             html = string.Join("<br>", lines);
         }
 
-        html = html.Replace(backtick.ToString(), "&#96;", StringComparison.Ordinal);
-        if (context is not RawHtmlContext.Block)
-            html = html.Replace('\n', ' ');
+        return WriteCharacterReferences(html, referenceMark, context);
 
-        html = html.Replace(lineBreakReference.ToString(), "&#10;", StringComparison.Ordinal);
+        bool CanWriteHtml()
+        {
+            var specialCharacters = context switch
+            {
+                RawHtmlContext.HtmlBlock => "`\r",
+                RawHtmlContext.Block => "`\r\\[]*_~:.",
+                RawHtmlContext.SingleLine => "`\r\\[]*_~:.\n",
+                _ => "`\r\\[]*_~:.\n|",
+            };
 
-        // The table removes the backslash. The pipes that are left are the ones where no reference is decoded.
-        if (context is RawHtmlContext.TableCell)
-            html = html.Replace("|", "\\|", StringComparison.Ordinal).Replace(pipe.ToString(), "&#124;", StringComparison.Ordinal);
+            // Most elements have none of these characters. The colons, the dots... of the attributes are not rewritten.
+            if (html.AsSpan().IndexOfAny(specialCharacters) >= 0)
+            {
+                if (context is RawHtmlContext.HtmlBlock || html.AsSpan().IndexOfAny("`\r|\n") >= 0)
+                    return false;
 
-        return html;
+                foreach (var node in GetNodes(element))
+                {
+                    if (node is Text text && !IsStrippedElement(text.ParentNode!) && MarkCharacterReferences(text.Data, mark: '\0', context).Length != text.Data.Length)
+                        return false;
+                }
+            }
+
+            if (context is not RawHtmlContext.HtmlBlock && HasInvalidTag(element))
+                return false;
+
+            return !html.Contains('\n', StringComparison.Ordinal)
+                || (!ContainsBlankLine(html) && !html.Contains("  \n", StringComparison.Ordinal) && !HasAttributeWithLineBreak(element));
+        }
 
         char GetUnusedCharacter()
         {
@@ -626,9 +642,9 @@ public static partial class HtmlToMarkdown
             var isEscapableRawText = parentName is "textarea" or "title";
             var data = NormalizeLineEndings(text.Data);
             if (!isRawText)
-                data = data.Replace('`', backtick);
+                data = MarkCharacterReferences(data, referenceMark, context);
 
-            if (context is RawHtmlContext.Block)
+            if (context is RawHtmlContext.HtmlBlock or RawHtmlContext.Block)
             {
                 if (!ContainsBlankLine(data))
                 {
@@ -647,16 +663,13 @@ public static partial class HtmlToMarkdown
                 return;
             }
 
-            if (context is RawHtmlContext.TableCell && !isRawText)
-                data = data.Replace('|', pipe);
-
             if (isRawText)
             {
                 data = data.Replace('\n', ' ');
             }
             else if (isEscapableRawText)
             {
-                data = data.Replace('\n', lineBreakReference);
+                data = data.Replace("\n", referenceMark + "\n", StringComparison.Ordinal);
             }
             else if (context is RawHtmlContext.SingleLine)
             {
@@ -673,19 +686,6 @@ public static partial class HtmlToMarkdown
 
         static bool HasAttributeWithLineBreak(Element element)
             => GetNodes(element).OfType<Element>().Any(el => el.Attributes.Any(attribute => attribute.Value.Contains('\n', StringComparison.Ordinal)));
-
-        // The content of a template is not one of its children
-        static List<Node> GetNodes(Element root)
-        {
-            var nodes = root.DescendantsAndSelf().ToList();
-            for (var i = 0; i < nodes.Count; i++)
-            {
-                if (nodes[i] is HtmlTemplateElement template)
-                    nodes.AddRange(template.Content.Descendants());
-            }
-
-            return nodes;
-        }
 
         static void InsertCommentsOnBlankLines(Text text, Document document)
         {
@@ -721,6 +721,181 @@ public static partial class HtmlToMarkdown
             }
         }
     }
+
+    /// <summary>Gets an element and its descendants, with the content of the templates, which is not one of their children.</summary>
+    private static List<Node> GetNodes(Element root)
+    {
+        var nodes = root.DescendantsAndSelf().ToList();
+        for (var i = 0; i < nodes.Count; i++)
+        {
+            if (nodes[i] is HtmlTemplateElement template)
+                nodes.AddRange(template.Content.Descendants());
+        }
+
+        return nodes;
+    }
+
+    /// <summary>
+    /// Adds a mark before the characters of a text of an element written as raw HTML that Markdown would read as syntax:
+    /// <see cref="WriteCharacterReferences"/> writes them as character references. The characters that cannot start or end
+    /// anything are left as they are, so that the text stays readable: a <c>*</c> between two spaces, a <c>_</c> in a word,
+    /// a backslash before a letter. The start of the lines and the dollars, which depend on the rest of the paragraph, are escaped
+    /// with it (see <see cref="PostProcessLineStart"/>), and the serializer writes <c>&amp;</c>, <c>&lt;</c> and <c>&gt;</c>. The email
+    /// addresses stay as they are, as in the other texts: GitHub Flavored Markdown links them after it decodes the references.
+    /// </summary>
+    private static string MarkCharacterReferences(string text, char mark, RawHtmlContext context)
+    {
+        if (context is RawHtmlContext.HtmlBlock)
+            return text.Replace("`", mark + "`", StringComparison.Ordinal);
+
+        if (text.AsSpan().IndexOfAny(RawHtmlTextSpecialCharacters) < 0)
+            return text;
+
+        // The spaces around the line breaks of a cell are removed, and the line breaks are tags
+        var canKeepDelimiters = context is not RawHtmlContext.TableCell || !text.Contains('\n', StringComparison.Ordinal);
+        var sb = new StringBuilder(text.Length + 16);
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (IsSyntax(i))
+                sb.Append(mark);
+
+            sb.Append(text[i]);
+        }
+
+        return sb.ToString();
+
+        bool IsSyntax(int index)
+        {
+            switch (text[index])
+            {
+                case '`' or '[' or ']':
+                    return true;
+
+                case '|':
+                    return context is RawHtmlContext.TableCell;
+
+                // An escape, or a hard line break. A tag, or a no-break space written as a reference, can follow the text.
+                case '\\':
+                    return index + 1 == text.Length || text[index + 1] is '\n' or '\u00A0' || IsAsciiPunctuation(text[index + 1]);
+
+                case '*' or '~':
+                    return !canKeepDelimiters || index == 0 || index + 1 == text.Length || text[index - 1] is not (' ' or '\t' or '\n') || text[index + 1] is not (' ' or '\t' or '\n');
+
+                case '_':
+                    return index == 0 || index + 1 == text.Length || !char.IsAsciiLetterOrDigit(text[index - 1]) || !char.IsAsciiLetterOrDigit(text[index + 1]);
+
+                case ':':
+                    return IsExtendedAutolinkColon(text, index);
+
+                case '.':
+                    return IsExtendedAutolinkDot(text, index);
+
+                // Two spaces at the end of a line are a hard line break
+                case ' ':
+                    return context is RawHtmlContext.Block && index > 0 && index + 1 < text.Length && text[index - 1] is ' ' && text[index + 1] is '\n' && !IsBlankLine(index);
+
+                default:
+                    return false;
+            }
+        }
+
+        // The first line of the text follows a tag
+        bool IsBlankLine(int index)
+        {
+            var start = text.AsSpan(0, index + 1).LastIndexOf('\n') + 1;
+            return start > 0 && text.AsSpan(start, index - start).IsWhiteSpace();
+        }
+    }
+
+    // The characters that MarkCharacterReferences may mark
+    private static readonly SearchValues<char> RawHtmlTextSpecialCharacters = SearchValues.Create("`[]|\\*~_:. ");
+
+    /// <summary>
+    /// Writes the characters that follow a mark as character references. In a heading, a term or a table cell, the other line
+    /// breaks are spaces, and in a table cell the other pipes, which are where no reference is decoded, are escaped: the table
+    /// removes the backslash.
+    /// </summary>
+    private static string WriteCharacterReferences(string html, char mark, RawHtmlContext context)
+    {
+        var sb = new StringBuilder(html.Length + 16);
+        for (var i = 0; i < html.Length; i++)
+        {
+            var c = html[i];
+            if (c == mark)
+            {
+                i++;
+                sb.Append(CultureInfo.InvariantCulture, $"&#{(int)html[i]};");
+            }
+            else if (c is '\n' && context is RawHtmlContext.SingleLine or RawHtmlContext.TableCell)
+            {
+                sb.Append(' ');
+            }
+            else if (c is '|' && context is RawHtmlContext.TableCell)
+            {
+                sb.Append("\\|");
+            }
+            else
+            {
+                sb.Append(c);
+            }
+        }
+
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// Removes the tags that Markdown would not read as inline HTML, and their attributes: the parser of HTML accepts almost any
+    /// character in a name, and Markdown would read such a tag as text, or as an autolink (<c>&lt;st1:place&gt;</c>). The content of
+    /// the elements is kept.
+    /// </summary>
+    private static void RemoveInvalidTags(Element root)
+    {
+        var hasRemovedElements = false;
+        foreach (var element in GetNodes(root).OfType<Element>())
+        {
+            if (element != root && !IsRawHtmlTagName(element.TagName))
+            {
+                while (element.FirstChild is { } child)
+                {
+                    element.ParentNode!.InsertBefore(child, element);
+                }
+
+                element.ParentNode!.RemoveChild(element);
+                hasRemovedElements = true;
+                continue;
+            }
+
+            foreach (var attribute in element.Attributes.Where(attribute => !IsRawHtmlAttributeName(attribute.Name)).ToList())
+            {
+                element.RemoveAttributeNode(attribute);
+            }
+        }
+
+        // Two texts can now be side by side
+        if (hasRemovedElements)
+        {
+            foreach (var template in GetNodes(root).OfType<HtmlTemplateElement>())
+            {
+                template.Content.Normalize();
+            }
+
+            root.Normalize();
+        }
+    }
+
+    private static bool HasInvalidTag(Element root)
+        => GetNodes(root).OfType<Element>().Any(element => !IsRawHtmlTagName(element.TagName) || element.Attributes.Any(attribute => !IsRawHtmlAttributeName(attribute.Name)));
+
+    /// <summary>Gets whether Markdown reads a name as the one of a tag (https://spec.commonmark.org/0.31.2/#tag-name).</summary>
+    private static bool IsRawHtmlTagName(string name)
+        => name.Length > 0 && char.IsAsciiLetter(name[0]) && !name.AsSpan().ContainsAnyExcept(RawHtmlTagNameCharacters);
+
+    /// <summary>Gets whether Markdown reads a name as the one of an attribute (https://spec.commonmark.org/0.31.2/#attribute-name).</summary>
+    private static bool IsRawHtmlAttributeName(string name)
+        => name.Length > 0 && (char.IsAsciiLetter(name[0]) || name[0] is '_' or ':') && !name.AsSpan().ContainsAnyExcept(RawHtmlAttributeNameCharacters);
+
+    private static readonly SearchValues<char> RawHtmlTagNameCharacters = SearchValues.Create("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-");
+    private static readonly SearchValues<char> RawHtmlAttributeNameCharacters = SearchValues.Create("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.:");
 
     private static bool ContainsBlankLine(string value)
     {
@@ -765,6 +940,9 @@ public static partial class HtmlToMarkdown
 
     private const int MaximumTableGridSize = 100_000;
     private const int MaximumDuplicatedTableContentLength = 1_000_000;
+
+    // The empty cells that complete the short rows, and the positions that the spans add, in all the tables of a document
+    private const int MaximumAddedTablePositions = 500_000;
 
     /// <summary>
     /// Parses a colspan or rowspan attribute with the rules for parsing non-negative integers of HTML: leading
@@ -1346,8 +1524,8 @@ public static partial class HtmlToMarkdown
     }
 
     /// <summary>
-    /// Escapes the starts of the extended autolinks of the inline content of a block (see
-    /// <see cref="EscapeExtendedAutolinks"/>), and the constructs that would start a new block when they appear at the
+    /// Escapes the starts of the extended autolinks and of the formulas of the inline content of a block (see
+    /// <see cref="EscapeAutolinksAndFormulas"/>), and the constructs that would start a new block when they appear at the
     /// beginning of a line: list markers such as "1." and "4)", setext heading underlines, delimiter rows of tables,
     /// and the tags that start an HTML block. This runs per line because a line break inside a paragraph
     /// puts text at the start of a line without it being the start of the block. The content made of a single element
@@ -1360,9 +1538,7 @@ public static partial class HtmlToMarkdown
             return text;
         }
 
-        if (!isSingleRawHtmlElement)
-            text = EscapeExtendedAutolinks(text);
-
+        text = EscapeAutolinksAndFormulas(text);
         text = PreventHtmlBlockStarts(text);
         if (!text.Contains('\n', StringComparison.Ordinal))
             return EscapeLineStart(text);
@@ -1431,40 +1607,49 @@ public static partial class HtmlToMarkdown
     private static partial Regex HtmlBlockStartCondition7Regex();
 
     /// <summary>
-    /// Escapes the character that would start a block at the start of a line. The text of a line is already escaped, but not
-    /// for the constructs that depend on the whole line, nor in the elements written as raw HTML.
+    /// Escapes the character that would start a block at the start of a line, after its indentation. The text of a line is already
+    /// escaped, but not for the constructs that depend on the whole line, nor in the elements written as raw HTML.
     /// </summary>
     private static string EscapeLineStart(string line)
     {
-        if (line.Length == 0)
+        var start = line.AsSpan().IndexOfAnyExcept(' ', '\t');
+        if (start < 0)
             return line;
 
-        switch (line[0])
+        var text = line.AsSpan(start);
+        switch (text[0])
         {
             // Ordered list marker: a run of digits followed by '.' or ')'
             case >= '0' and <= '9':
                 var i = 1;
-                while (i < line.Length && char.IsAsciiDigit(line[i]))
+                while (i < text.Length && char.IsAsciiDigit(text[i]))
                     i++;
 
-                return i < line.Length && line[i] is '.' or ')' ? line.Insert(i, "\\") : line;
+                return i < text.Length && text[i] is '.' or ')' ? line.Insert(start + i, "\\") : line;
+
+            // Delimiter row of a table. Markdig reads the hyphens and the colons that are escaped: the pipes are escaped too.
+            case '-' or ':' or '|' when text.Contains('|') && text.Contains('-') && !text.ContainsAnyExcept("-:| \t"):
+                return (text[0] is '|' ? line : line.Insert(start, "\\")).Replace("|", "\\|", StringComparison.Ordinal);
 
             // Setext heading underline
-            case '=' when !line.AsSpan().ContainsAnyExcept("= "):
+            case '=' when !text.ContainsAnyExcept("= \t"):
 
-            // Bullet list marker, definition, delimiter row of a table, setext heading underline and thematic break
-            case '-' or '+' or '*' or ':' when line.Length == 1 || line[1] is ' ' or '\t':
-            case '-' or ':' when !line.AsSpan().ContainsAnyExcept("-:| "):
+            // Bullet list marker, definition, delimiter row of a table without pipes, setext heading underline and thematic break
+            case '-' or '+' or '*' or ':' or '~' when text.Length == 1 || text[1] is ' ' or '\t':
+            case '-' or ':' when !text.ContainsAnyExcept("-: \t"):
+
+            // Border of a grid table
+            case '+' when !text.ContainsAnyExcept("-=:+ \t"):
 
             // Custom container, and fence of a code block
-            case ':' when line.StartsWith(":::", StringComparison.Ordinal):
-            case '~' when line.StartsWith("~~~", StringComparison.Ordinal):
-                return "\\" + line;
+            case ':' when text.StartsWith(":::", StringComparison.Ordinal):
+            case '~' when text.StartsWith("~~~", StringComparison.Ordinal):
+                return line.Insert(start, "\\");
 
             // Heading
             case '#':
-                var level = line.AsSpan().IndexOfAnyExcept('#');
-                return level < 0 || line[level] is ' ' or '\t' ? "\\" + line : line;
+                var level = text.IndexOfAnyExcept('#');
+                return level < 0 || text[level] is ' ' or '\t' ? line.Insert(start, "\\") : line;
 
             default:
                 return line;

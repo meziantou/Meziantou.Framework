@@ -22,6 +22,9 @@ internal abstract class DnsSharedConnection : IDisposable
     private int _sentQueryCount;
     private int _responseCount;
 
+    /// <summary>Gets the number of queries that use the connection: the server did not answer them, and can still handle them. Called with the lock.</summary>
+    protected virtual int WaitingQueryCount => _activeExchanges.Count;
+
     protected DnsSharedConnection(TimeSpan idleTimeout)
     {
         _idleTimeout = idleTimeout;
@@ -59,19 +62,27 @@ internal abstract class DnsSharedConnection : IDisposable
     }
 
     /// <summary>Adds a query to the connection.</summary>
-    /// <returns>Whether the query was added. If not, <paramref name="isUsable"/> tells whether the connection accepts other queries.</returns>
-    public bool TryAdd(DnsExchange exchange, out bool isUsable)
+    /// <param name="exchange">The query.</param>
+    /// <param name="maxWaitingQueryCount">The number of queries without a response from which the connection does not accept the query.</param>
+    /// <param name="waitingQueryCount">The number of queries of the connection without a response, before this one.</param>
+    public DnsSharedConnectionAddResult TryAdd(DnsExchange exchange, int maxWaitingQueryCount, out int waitingQueryCount)
     {
         lock (SyncRoot)
         {
-            isUsable = !_isClosed && !_isRetired;
-            if (!isUsable || !TryRegister(exchange))
-                return false;
+            waitingQueryCount = WaitingQueryCount;
+            if (_isClosed || _isRetired)
+                return DnsSharedConnectionAddResult.Closed;
+
+            if (waitingQueryCount >= maxWaitingQueryCount)
+                return DnsSharedConnectionAddResult.Busy;
+
+            if (!TryRegister(exchange))
+                return DnsSharedConnectionAddResult.IdentifierUsed;
 
             exchange.InitialResponseCount = _responseCount;
             _activeExchanges.Add(exchange);
             _idleTimer?.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
-            return true;
+            return DnsSharedConnectionAddResult.Added;
         }
     }
 
@@ -185,6 +196,13 @@ internal abstract class DnsSharedConnection : IDisposable
             }
 
             mustClose = RemoveActiveExchange(exchange);
+
+            // The queries that nobody waits for keep the connection busy until the server answers them
+            if (!_isRetired && WaitingQueryCount - _activeExchanges.Count >= DnsConnectionPool.MaxCanceledQueriesPerConnection)
+            {
+                _isRetired = true;
+                mustClose = _activeExchanges.Count is 0 && !_isClosed;
+            }
         }
 
         if (mustClose)

@@ -74,12 +74,8 @@ internal static class DnssecCanonicalizer
 
     public static int CountLabels(string name)
     {
-        var normalized = NormalizeName(name);
-        if (normalized.Length is 0)
-            return 0;
-
         var count = 0;
-        foreach (var _ in DnsName.EnumerateLabels(normalized))
+        foreach (var _ in DnsName.EnumerateLabelsFromTheEnd(name))
         {
             count++;
         }
@@ -342,44 +338,9 @@ internal static class DnssecCanonicalizer
         return output.ToArray();
     }
 
-    public static int CompareCanonicalNames(string left, string right)
-    {
-        var leftLabels = GetLabels(left);
-        var rightLabels = GetLabels(right);
-        var leftIndex = leftLabels.Length - 1;
-        var rightIndex = rightLabels.Length - 1;
+    public static int CompareCanonicalNames(string left, string right) => DnsNameComparer.Compare(left, right);
 
-        while (leftIndex >= 0 && rightIndex >= 0)
-        {
-            var comparison = CompareCanonicalLabels(leftLabels[leftIndex], rightLabels[rightIndex]);
-            if (comparison != 0)
-                return comparison;
-
-            leftIndex--;
-            rightIndex--;
-        }
-
-        if (leftIndex == rightIndex)
-            return 0;
-
-        return leftIndex < rightIndex ? -1 : 1;
-    }
-
-    public static bool IsAncestorOrEqual(string ancestorName, string name)
-    {
-        var ancestorLabels = GetLabels(ancestorName);
-        var labels = GetLabels(name);
-        if (ancestorLabels.Length > labels.Length)
-            return false;
-
-        for (var i = 1; i <= ancestorLabels.Length; i++)
-        {
-            if (CompareCanonicalLabels(ancestorLabels[^i], labels[^i]) != 0)
-                return false;
-        }
-
-        return true;
-    }
+    public static bool IsAncestorOrEqual(string ancestorName, string name) => DnsNameComparer.IsAncestorOrEqual(ancestorName, name);
 
     private static string GetSignedOwnerName(string name, byte labels)
     {
@@ -636,11 +597,6 @@ internal static class DnssecCanonicalizer
     private static string[] GetLabels(string name)
     {
         return DnsNameComparer.SplitLabels(NormalizeName(name));
-    }
-
-    private static int CompareCanonicalLabels(string left, string right)
-    {
-        return DnsNameComparer.CompareLabels(left, right);
     }
 
     /// <summary>Orders the records by RDATA, then by their position in the RRset as <see cref="Array.Sort{T}(T[], IComparer{T})"/> is not stable.</summary>

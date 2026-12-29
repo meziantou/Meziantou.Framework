@@ -305,11 +305,12 @@ internal static class DnsClientFuzzTargets
         var exchanges = Enumerable.Range(0, QueryCount).Select(index => new DnsExchange([1, (byte)index], CancellationToken.None)).ToArray();
         foreach (var exchange in exchanges)
         {
-            FuzzAssert.True(connection.TryAdd(exchange, out _), "A new connection must accept the queries");
+            FuzzAssert.Equal(DnsSharedConnectionAddResult.Added, connection.TryAdd(exchange, QueryCount, out _), "A new connection must accept the queries");
         }
 
-        FuzzAssert.False(connection.TryAdd(new DnsExchange([1, 0], CancellationToken.None), out var isUsable), "Two queries with the same identifier must not share a connection");
-        FuzzAssert.True(isUsable, "The connection must accept other queries");
+        FuzzAssert.Equal(DnsSharedConnectionAddResult.IdentifierUsed, connection.TryAdd(new DnsExchange([1, 0], CancellationToken.None), QueryCount + 1, out var waitingQueryCount), "Two queries with the same identifier must not share a connection");
+        FuzzAssert.Equal(QueryCount, waitingQueryCount, "Every query waits for its response");
+        FuzzAssert.Equal(DnsSharedConnectionAddResult.Busy, connection.TryAdd(new DnsExchange([1, QueryCount], CancellationToken.None), QueryCount, out _), "A connection with the maximum number of queries must not accept another one");
 
         connection.Start();
         var results = Task.WhenAll(exchanges.Select(connection.SendAsync)).WaitAsync(TimeSpan.FromSeconds(30)).GetAwaiter().GetResult();
@@ -385,7 +386,8 @@ internal static class DnsClientFuzzTargets
     /// Secure when its NSEC and NSEC3 records get more RRSIG records, of another zone, that do not verify. A response that
     /// is not Secure does not become Secure with more RRSIG records that do not verify. The TTL of the answers of a Secure
     /// response is within what their signatures allow, and the chain of trust that another validation kept gives the same
-    /// verdict: Secure for the response, but not without its RRSIG records.
+    /// verdict: Secure for the response, but not without its RRSIG records. An invalid signature of the zone above the one of
+    /// a record does not make the record Insecure.
     /// </summary>
     [FuzzTarget("dns-client-dnssec-signed")]
     [FuzzSeedSource(nameof(DnsSeeds.GetDnssecSeeds), MemberType = typeof(DnsSeeds))]
@@ -451,6 +453,8 @@ internal static class DnsClientFuzzTargets
             FuzzAssert.True(unsigned.Status is not DnssecValidationStatus.Secure, "A response without its RRSIG records must not validate as Secure");
             unsigned = Validate(messages, [DnssecSigningKey.TrustAnchor], now, cache, out _);
             FuzzAssert.True(unsigned.Status is not DnssecValidationStatus.Secure, "A response without its RRSIG records must not validate as Secure with the chain of trust of the cache");
+
+            CheckInvalidSignatureOfTheParentZone(messages, now);
 
             // Secure covers the whole answer section: an unsigned RRset added to it, for another name or for the question
             // name in another class, was not validated. Neither was an OPT pseudo-record, which only belongs to the
@@ -537,6 +541,45 @@ internal static class DnsClientFuzzTargets
 
             var withExtraSignatures = Validate(messages, [DnssecSigningKey.TrustAnchor], now);
             FuzzAssert.True(withExtraSignatures.Status is not DnssecValidationStatus.Secure, $"A {result.Status} response must not validate as Secure with RRSIG records that do not verify");
+        }
+    }
+
+    /// <summary>
+    /// Checks, for each zone of the chain of trust, that an address of its apex with a signature that does not verify has the
+    /// same status when the signer is the zone above it, which has no trust anchor, as when there is no signature.
+    /// </summary>
+    private static void CheckInvalidSignatureOfTheParentZone(List<DnsResponseMessage?> messages, DateTimeOffset now)
+    {
+        for (var i = 1; i < messages.Count; i++)
+        {
+            if (messages[i]?.Answers.OfType<DnsDnskeyRecord>().FirstOrDefault() is not { } dnskey || DnssecCanonicalizer.NormalizeName(dnskey.Name).Length is 0)
+                continue;
+
+            var address = new DnsARecord { Name = dnskey.Name, RecordType = DnsQueryType.A, RecordClass = DnsQueryClass.IN, TimeToLive = 60, Address = IPAddress.Parse("203.0.113.1") };
+            var signature = new DnsRrsigRecord
+            {
+                Name = dnskey.Name,
+                RecordType = DnsQueryType.RRSIG,
+                RecordClass = DnsQueryClass.IN,
+                TimeToLive = 60,
+                TypeCovered = DnsQueryType.A,
+                Algorithm = 13,
+                Labels = (byte)DnssecCanonicalizer.CountRrsigLabels(dnskey.Name),
+                OriginalTtl = 60,
+                SignatureInception = unchecked((uint)now.ToUnixTimeSeconds() - 60),
+                SignatureExpiration = unchecked((uint)now.ToUnixTimeSeconds() + 60),
+                SignerName = DnssecCanonicalizer.GetParentName(dnskey.Name),
+                Signature = new byte[64],
+            };
+            var status = ValidateAnswers(address);
+            FuzzAssert.True(status is not DnssecValidationStatus.Secure, "An address without a signature must not validate as Secure");
+            FuzzAssert.Equal(status, ValidateAnswers(address, signature), "An invalid signature of the zone above the one of the record must not change the status");
+
+            DnssecValidationStatus ValidateAnswers(params DnsRecord[] answers)
+            {
+                var response = new DnsResponseMessage(messages[0]!.Header) { Questions = [new DnsQuestion(dnskey.Name, DnsQueryType.A)], Answers = answers };
+                return Validate([response, messages[i]], [DnssecSigningKey.CreateTrustAnchor(dnskey.Name)], now).Status;
+            }
         }
     }
 
@@ -1346,11 +1389,18 @@ internal static class DnsClientFuzzTargets
         for (var i = 0; i < count; i++)
         {
             FuzzAssert.Equal(0, DnsNameComparer.Compare(names[i], names[i]), "A name must compare equal to itself");
+            var labels = DnsNameComparer.SplitLabels(names[i]);
             for (var j = 0; j < count; j++)
             {
                 var comparison = Math.Sign(DnsNameComparer.Compare(names[i], names[j]));
                 FuzzAssert.Equal(-comparison, Math.Sign(DnsNameComparer.Compare(names[j], names[i])), $"The comparison of {FuzzAssert.Format(names[i])} and {FuzzAssert.Format(names[j])} must be antisymmetric");
                 FuzzAssert.Equal(comparison is 0, DnsNameComparer.Equals(names[i], names[j]), "Equals must agree with Compare");
+
+                // A name is above another one when it is the end of its labels
+                var otherLabels = DnsNameComparer.SplitLabels(names[j]);
+                var isAncestorOrEqual = labels.Length <= otherLabels.Length && DnsNameComparer.Equals(names[i], string.Join('.', otherLabels[(otherLabels.Length - labels.Length)..]));
+                FuzzAssert.Equal(isAncestorOrEqual, DnsNameComparer.IsAncestorOrEqual(names[i], names[j]), $"Whether {FuzzAssert.Format(names[i])} is above {FuzzAssert.Format(names[j])} must agree with their labels");
+                FuzzAssert.True(!isAncestorOrEqual || comparison <= 0, "A name must come before the names below it");
                 FuzzAssert.Equal(EqualsIgnoreAsciiCase(wireNames[i], wireNames[j]), comparison is 0, $"{FuzzAssert.Format(names[i])} and {FuzzAssert.Format(names[j])} must compare equal exactly when their wire names are equal ignoring ASCII case");
                 for (var k = 0; k < count; k++)
                 {

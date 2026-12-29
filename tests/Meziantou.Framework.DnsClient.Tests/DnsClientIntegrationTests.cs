@@ -12,6 +12,7 @@ using System.Security.Cryptography.X509Certificates;
 using Meziantou.Framework.DnsClient.Transport;
 using Meziantou.Framework.DnsServer.Hosting;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using DnsResponseCode = Meziantou.Framework.DnsClient.Response.DnsResponseCode;
 using ServerHandler = Meziantou.Framework.DnsServer.Handler;
@@ -1622,6 +1623,186 @@ public sealed class DnsClientIntegrationTests
         Assert.Equal(1, server.ConnectionCount);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    [SuppressMessage("Security", "CA5359:Do Not Disable Certificate Validation", Justification = "The local server has a self-signed certificate")]
+    public async Task Stream_ManyQueriesWithoutAnswer_DoNotBlockTheNextOnes(bool useTls)
+    {
+        using var certificate = CreateSelfSignedCertificate();
+        using var heldQueries = new HeldQueries(maxCountPerConnection: 16);
+        await using var server = new ScriptedDnsServer(tcp: (connection, _, cancellationToken) => heldQueries.HandleConnectionAsync(connection, cancellationToken), certificate: useTls ? certificate : null);
+        using IDnsTransport transport = useTls
+            ? new DnsTlsTransport("127.0.0.1", server.EndPoint, DnsConnectionOptions.Default) { RemoteCertificateValidationCallback = (_, _, _, _) => true }
+            : new DnsTcpTransport(server.EndPoint, DnsConnectionOptions.Default);
+        using var client = new DnsClient(transport, useTls ? DnsClientProtocol.Tls : DnsClientProtocol.Tcp, new DnsClientOptions { Timeout = LocalServerTimeout });
+
+        // As many queries as the server handles at once for a connection
+        var tasks = Enumerable.Range(0, 16).Select(i => client.SendAsync(CreateQuery("1.held.example.com", id: (ushort)i), XunitCancellationToken)).ToArray();
+        await heldQueries.WaitForQueriesAsync(tasks.Length);
+        for (var i = 0; i < 5; i++)
+        {
+            Assert.Equal(IPAddress.Parse("192.0.2.2"), GetAddress(await client.SendAsync(CreateQuery("2.example.com", id: (ushort)(100 + i)), XunitCancellationToken)));
+        }
+
+        Assert.All(tasks, task => Assert.False(task.IsCompleted));
+        Assert.Equal(2, server.ConnectionCount);
+
+        heldQueries.Release();
+        Assert.All(await Task.WhenAll(tasks), response => Assert.Equal(IPAddress.Parse("192.0.2.1"), GetAddress(response)));
+        Assert.Equal(2, server.ConnectionCount);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Https_Redirect_IsOnlyFollowedByTheHandlerOfTheCaller(bool useCallerHandler)
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.Logging.ClearProviders();
+        await using var app = builder.Build();
+        app.Urls.Add("http://127.0.0.1:0");
+        var requestCount = 0;
+        app.MapPost("/dns-query", () => Results.Redirect("/other", permanent: true, preserveMethod: true));
+        app.MapPost("/other", async (HttpContext context) =>
+        {
+            Interlocked.Increment(ref requestCount);
+            using var query = new MemoryStream();
+            await context.Request.Body.CopyToAsync(query, context.RequestAborted);
+            return Results.Bytes(ScriptedDnsServer.Answer(query.ToArray()), "application/dns-message");
+        });
+        await app.StartAsync(XunitCancellationToken);
+
+        using var handler = useCallerHandler ? new SocketsHttpHandler() : null;
+        using var transport = new DnsHttpsTransport(new Uri(app.Urls.Single() + "/dns-query"), handler, HttpVersion.Version20, HttpVersionPolicy.RequestVersionOrLower);
+        using var client = new DnsClient(transport, DnsClientProtocol.Https, new DnsClientOptions { Timeout = LocalServerTimeout });
+
+        if (useCallerHandler)
+        {
+            Assert.Equal(IPAddress.Parse("192.0.2.1"), GetAddress(await client.QueryAsync("1.example.com", DnsQueryType.A, XunitCancellationToken)));
+        }
+        else
+        {
+            var exception = await Assert.ThrowsAsync<HttpRequestException>(() => client.QueryAsync("1.example.com", DnsQueryType.A, XunitCancellationToken));
+            Assert.Equal(HttpStatusCode.PermanentRedirect, exception.StatusCode);
+        }
+
+        Assert.Equal(useCallerHandler ? 1 : 0, Volatile.Read(ref requestCount));
+    }
+
+    [Fact]
+    public async Task Tcp_ManyQueriesWithoutAnswer_UseABoundedNumberOfConnections()
+    {
+        using var heldQueries = new HeldQueries(maxCountPerConnection: int.MaxValue);
+        await using var server = new ScriptedDnsServer(tcp: (connection, _, cancellationToken) => heldQueries.HandleConnectionAsync(connection, cancellationToken));
+        using var client = new DnsClient(server.Address, DnsClientProtocol.Tcp, new DnsClientOptions { Timeout = LocalServerTimeout });
+
+        var count = (DnsConnectionPool.MaxSharedConnections * DnsConnectionPool.MaxWaitingQueriesPerConnection) + 50;
+        var tasks = Enumerable.Range(0, count).Select(i => client.SendAsync(CreateQuery("1.held.example.com", id: (ushort)i), XunitCancellationToken)).ToArray();
+        await heldQueries.WaitForQueriesAsync(count);
+        Assert.Equal(DnsConnectionPool.MaxSharedConnections, server.ConnectionCount);
+
+        heldQueries.Release();
+        Assert.All(await Task.WhenAll(tasks), response => Assert.Equal(IPAddress.Parse("192.0.2.1"), GetAddress(response)));
+        await client.SendAsync(CreateQuery("2.example.com", id: 1), XunitCancellationToken);
+        Assert.Equal(DnsConnectionPool.MaxSharedConnections, server.ConnectionCount);
+    }
+
+    [Fact]
+    public async Task Tcp_ManyCanceledQueriesWithoutAnswer_AreNotFollowedByOthersOnTheirConnection()
+    {
+        using var heldQueries = new HeldQueries(maxCountPerConnection: int.MaxValue);
+        await using var server = new ScriptedDnsServer(tcp: (connection, _, cancellationToken) => heldQueries.HandleConnectionAsync(connection, cancellationToken));
+        using var client = new DnsClient(server.Address, DnsClientProtocol.Tcp, new DnsClientOptions { Timeout = LocalServerTimeout });
+
+        for (var i = 0; i < DnsConnectionPool.MaxCanceledQueriesPerConnection; i++)
+        {
+            Assert.InRange(server.ConnectionCount, 0, 1);
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(XunitCancellationToken);
+            var task = client.SendAsync(CreateQuery("1.held.example.com", id: (ushort)i), cts.Token);
+            await heldQueries.WaitForQueriesAsync(1);
+
+            // The connection is alive: it answers another query
+            await client.SendAsync(CreateQuery("2.example.com", id: 100), XunitCancellationToken);
+            await cts.CancelAsync();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => task);
+        }
+
+        await client.SendAsync(CreateQuery("2.example.com", id: 100), XunitCancellationToken);
+        Assert.Equal(2, server.ConnectionCount);
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5359:Do Not Disable Certificate Validation", Justification = "The local server has a self-signed certificate")]
+    public async Task Quic_ManyQueriesWithoutAnswer_DoNotBlockTheNextOnes()
+    {
+        QuicTestHelpers.SkipIfServerTriggersFirewallPrompt();
+        if (!QuicListener.IsSupported || !QuicConnection.IsSupported)
+        {
+            global::Xunit.Assert.Skip("QUIC is not supported on this platform.");
+            return;
+        }
+
+        const int MaxStreams = 16;
+        using var certificate = CreateSelfSignedCertificate();
+        var serverOptions = new QuicServerConnectionOptions
+        {
+            DefaultStreamErrorCode = 0,
+            DefaultCloseErrorCode = 0,
+            MaxInboundBidirectionalStreams = MaxStreams,
+            ServerAuthenticationOptions = new SslServerAuthenticationOptions
+            {
+                ServerCertificate = certificate,
+                ApplicationProtocols = [new SslApplicationProtocol("doq")],
+            },
+        };
+        await using var listener = await QuicListener.ListenAsync(new System.Net.Quic.QuicListenerOptions
+        {
+            ListenEndPoint = QuicTestHelpers.GetUnusedLoopbackEndPoint(),
+            ApplicationProtocols = [new SslApplicationProtocol("doq")],
+            ConnectionOptionsCallback = (_, _, _) => ValueTask.FromResult(serverOptions),
+        }, XunitCancellationToken);
+
+        using var transport = new DnsQuicTransport("127.0.0.1", listener.LocalEndPoint, DnsConnectionOptions.Default)
+        {
+            RemoteCertificateValidationCallback = (_, _, _, _) => true,
+        };
+        using var client = new DnsClient(transport, DnsClientProtocol.Quic, new DnsClientOptions { Timeout = LocalServerTimeout });
+
+        // The first connection is accepted before the second one opens, so their order is known
+        var tasks = StartQueries(DnsConnectionPool.MaxWaitingQueriesPerConnection);
+        await using var firstConnection = await listener.AcceptConnectionAsync(XunitCancellationToken);
+        tasks = [.. tasks, .. StartQueries(MaxStreams - tasks.Length)];
+        await using var secondConnection = await listener.AcceptConnectionAsync(XunitCancellationToken);
+        var nextQuery = client.QueryAsync("2.example.com", DnsQueryType.A, XunitCancellationToken);
+
+#pragma warning disable CA2000 // Dispose objects before losing scope - the QUIC connections own their streams
+        var streams = new List<(QuicStream Stream, byte[] Query)>();
+        for (var i = 0; i < MaxStreams + 1; i++)
+        {
+            // The first connection has as many queries as it can have before the next ones use another connection
+            var connection = streams.Count < DnsConnectionPool.MaxWaitingQueriesPerConnection ? firstConnection : secondConnection;
+            var stream = await connection.AcceptInboundStreamAsync(XunitCancellationToken);
+            streams.Add((stream, (await new DnsStreamConnection(stream, owner: null).ReadMessageAsync(XunitCancellationToken))!));
+        }
+
+        // The next query is answered before the other ones
+        foreach (var (stream, query) in streams.OrderByDescending(item => Protocol.DnsMessageEncoder.DecodeResponse(item.Query).Questions[0].Name, StringComparer.Ordinal))
+        {
+            await new DnsStreamConnection(stream, owner: null).WriteMessageAsync(ScriptedDnsServer.Answer(query), XunitCancellationToken);
+            stream.CompleteWrites();
+            Assert.Equal(IPAddress.Parse("192.0.2.2"), GetAddress(await nextQuery));
+        }
+#pragma warning restore CA2000
+
+        Assert.All(await Task.WhenAll(tasks), response => Assert.Equal(IPAddress.Parse("192.0.2.1"), GetAddress(response)));
+
+        Task<DnsResponseMessage>[] StartQueries(int count)
+        {
+            return Enumerable.Range(0, count).Select(_ => client.QueryAsync("1.example.com", DnsQueryType.A, XunitCancellationToken)).ToArray();
+        }
+    }
+
     [Fact]
     [SuppressMessage("Security", "CA5359:Do Not Disable Certificate Validation", Justification = "The local server has a self-signed certificate")]
     public async Task Quic_Queries_ShareAConnectionAndOpenANewOneWhenItIsClosed()
@@ -1978,6 +2159,73 @@ public sealed class DnsClientIntegrationTests
                 }
                 catch (Exception ex) when (ex is IOException or OperationCanceledException or SocketException)
                 {
+                }
+            }
+        }
+    }
+
+    /// <summary>Handles the connections of a server that answers the queries of the names with a "held" label only once they are released.</summary>
+    private sealed class HeldQueries(int maxCountPerConnection) : IDisposable
+    {
+        private readonly TaskCompletionSource _released = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly SemaphoreSlim _received = new(0);
+
+        public async Task WaitForQueriesAsync(int count)
+        {
+            for (var i = 0; i < count; i++)
+            {
+                await _received.WaitAsync(XunitCancellationToken);
+            }
+        }
+
+        public void Release() => _released.SetResult();
+
+        public void Dispose() => _received.Dispose();
+
+        public async Task HandleConnectionAsync(DnsStreamConnection connection, CancellationToken cancellationToken)
+        {
+            using var writeLock = new SemaphoreSlim(1);
+            var answers = new List<Task>();
+            try
+            {
+                while (await connection.ReadMessageAsync(cancellationToken) is { } query)
+                {
+                    if (!Protocol.DnsMessageEncoder.DecodeResponse(query).Questions[0].Name.Contains(".held.", StringComparison.Ordinal))
+                    {
+                        await AnswerAsync(query);
+                        continue;
+                    }
+
+                    answers.Add(AnswerWhenReleasedAsync(query));
+                    _received.Release();
+                    if (answers.Count >= maxCountPerConnection)
+                    {
+                        // As the servers that do not read more queries until they answer the ones they have
+                        await _released.Task.WaitAsync(cancellationToken);
+                    }
+                }
+            }
+            finally
+            {
+                await Task.WhenAll(answers).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            }
+
+            async Task AnswerWhenReleasedAsync(byte[] query)
+            {
+                await _released.Task.WaitAsync(cancellationToken);
+                await AnswerAsync(query);
+            }
+
+            async Task AnswerAsync(byte[] query)
+            {
+                await writeLock.WaitAsync(cancellationToken);
+                try
+                {
+                    await connection.WriteMessageAsync(ScriptedDnsServer.Answer(query), cancellationToken);
+                }
+                finally
+                {
+                    writeLock.Release();
                 }
             }
         }

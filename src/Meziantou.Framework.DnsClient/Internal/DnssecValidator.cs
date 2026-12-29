@@ -161,7 +161,7 @@ internal sealed class DnssecValidator
                 continue;
             }
 
-            var outcome = await ValidateRrsetAsync(rrset.Records, rrset.Signatures, cancellationToken).ConfigureAwait(false);
+            var outcome = await ValidateRrsetAsync(rrset.Records, rrset.Signatures, isDenial: false, cancellationToken).ConfigureAwait(false);
             outcomes.Add(outcome);
 
             // RFC 4035 5.3.4: an RRset synthesized from a wildcard needs a denial proving the queried name has no
@@ -184,7 +184,11 @@ internal sealed class DnssecValidator
         return ToResult(CombineAll(outcomes));
     }
 
-    private async Task<ValidationOutcome> ValidateRrsetAsync(IReadOnlyList<DnsRecord> rrset, IReadOnlyList<DnsRrsigRecord> signatures, CancellationToken cancellationToken)
+    /// <param name="rrset">The records of the RRset.</param>
+    /// <param name="signatures">The signatures of the RRset.</param>
+    /// <param name="isDenial">Whether the RRset is a part of a denial of existence. The caller then checks that the signer is the zone of the denied name.</param>
+    /// <param name="cancellationToken">A cancellation token.</param>
+    private async Task<ValidationOutcome> ValidateRrsetAsync(IReadOnlyList<DnsRecord> rrset, IReadOnlyList<DnsRrsigRecord> signatures, bool isDenial, CancellationToken cancellationToken)
     {
         if (rrset.Count is 0)
             return ValidationOutcome.Indeterminate(new DnssecValidationIssue(DnssecValidationIssueCode.MissingRecord, "The RRset is empty."));
@@ -194,7 +198,7 @@ internal sealed class DnssecValidator
         {
             // An unsigned RRset is only acceptable in a zone that is provably unsigned. Inside a zone whose keys were
             // validated, a missing RRSIG means the signatures were stripped.
-            var zone = await GetEnclosingZoneAsync(record.Name, cancellationToken).ConfigureAwait(false);
+            var zone = await GetEnclosingZoneAsync(GetNameInZone(record), cancellationToken).ConfigureAwait(false);
             if (zone.Status is DnssecValidationStatus.Insecure)
                 return ValidationOutcome.Insecure(zone.Issues);
 
@@ -214,6 +218,17 @@ internal sealed class DnssecValidator
             }
 
             var keys = await GetValidatedDnsKeysAsync(signature.SignerName, cancellationToken).ConfigureAwait(false);
+            if (!isDenial && keys.Status is DnssecValidationStatus.Insecure or DnssecValidationStatus.Indeterminate)
+            {
+                // The signature cannot be checked, and nothing proves that its signer name is the zone of the RRset: it can be
+                // any name above it, even when a trust anchor makes the zone of the RRset a signed one. This zone decides.
+                var zone = await GetEnclosingZoneAsync(GetNameInZone(record), cancellationToken).ConfigureAwait(false);
+                outcomes.Add(zone.Status is DnssecValidationStatus.Secure
+                    ? ValidationOutcome.Bogus(new DnssecValidationIssue(DnssecValidationIssueCode.InvalidData, $"The RRSIG signer name is not the zone of the RRset, {DnssecCanonicalizer.ToDisplayName(zone.ZoneName)}, which is signed.", record.Name, record.RecordType))
+                    : ValidationOutcome.From(zone.Status, zone.Issues));
+                continue;
+            }
+
             if (keys.Status is not DnssecValidationStatus.Secure)
             {
                 outcomes.Add(ValidationOutcome.From(keys.Status, keys.Issues));
@@ -234,6 +249,26 @@ internal sealed class DnssecValidator
         }
 
         return CombineAny(outcomes);
+    }
+
+    /// <summary>
+    /// Returns a name whose enclosing zone is the one that contains the record. At a zone cut, the DS record and the NSEC
+    /// record of the delegation are in the parent zone (RFC 4035 section 2.4), and so is the NSEC3 record of any name.
+    /// </summary>
+    private static string GetNameInZone(DnsRecord record)
+    {
+        return record switch
+        {
+            DnsNsecRecord nsec when IsDelegation(nsec.TypeBitMaps) => DnssecCanonicalizer.GetParentName(record.Name),
+            DnsNsec3Record => DnssecCanonicalizer.GetParentName(record.Name),
+            _ => GetNameInZone(record.Name, record.RecordType),
+        };
+    }
+
+    /// <summary>Returns a name whose enclosing zone is the one that answers a question: the DS record of a zone is in its parent zone.</summary>
+    private static string GetNameInZone(string questionName, DnsQueryType questionType)
+    {
+        return questionType is DnsQueryType.DS ? DnssecCanonicalizer.GetParentName(questionName) : questionName;
     }
 
     /// <summary>Returns the validated keys of the zone whose apex is <paramref name="zoneName"/>, the signer name of an RRSIG.</summary>
@@ -425,7 +460,7 @@ internal sealed class DnssecValidator
         if (knownKeys is not null)
             return ValidationOutcome.Bogus(issue);
 
-        var zone = await GetEnclosingZoneAsync(questionName, cancellationToken).ConfigureAwait(false);
+        var zone = await GetEnclosingZoneAsync(GetNameInZone(questionName, questionType), cancellationToken).ConfigureAwait(false);
         return zone.Status switch
         {
             DnssecValidationStatus.Insecure => ValidationOutcome.Insecure(zone.Issues),
@@ -470,8 +505,23 @@ internal sealed class DnssecValidator
                 continue;
 
             var validation = knownKeys is null
-                ? await ValidateRrsetAsync(rrset.Records, rrset.Signatures, cancellationToken).ConfigureAwait(false)
+                ? await ValidateRrsetAsync(rrset.Records, rrset.Signatures, isDenial: true, cancellationToken).ConfigureAwait(false)
                 : VerifyRrsetWithKeys(rrset.Records, rrset.Signatures, knownKeys, cancellationToken);
+            if (knownKeys is null && validation.Status is DnssecValidationStatus.Insecure or DnssecValidationStatus.Indeterminate && !IsStoppedByLimit(validation))
+            {
+                // The signer can be any zone above the name, such as an unsigned one, so the zone of the name decides. When it
+                // is signed, the records of the other zones prove nothing: with a CNAME chain, they can be about another name.
+                var zone = await GetEnclosingZoneAsync(GetNameInZone(questionName, questionType), cancellationToken).ConfigureAwait(false);
+                if (zone.Status is not DnssecValidationStatus.Secure)
+                {
+                    validation = ValidationOutcome.From(zone.Status, zone.Issues);
+                }
+                else if (!rrset.Signatures.Any(signature => DnssecCanonicalizer.CompareCanonicalNames(signature.SignerName, zone.ZoneName) is 0))
+                {
+                    continue;
+                }
+            }
+
             outcomes.Add(validation);
             if (validation.Status is not DnssecValidationStatus.Secure)
                 continue;
@@ -565,9 +615,7 @@ internal sealed class DnssecValidator
         // The known keys are the ones of the zone of the name
         if (knownKeys is null)
         {
-            // The DS records of a zone are in its parent zone
-            var name = questionType is DnsQueryType.DS && DnssecCanonicalizer.NormalizeName(questionName).Length > 0 ? DnssecCanonicalizer.GetParentName(questionName) : questionName;
-            var zone = await GetEnclosingZoneAsync(name, cancellationToken).ConfigureAwait(false);
+            var zone = await GetEnclosingZoneAsync(GetNameInZone(questionName, questionType), cancellationToken).ConfigureAwait(false);
             if (zone.Status is DnssecValidationStatus.Insecure)
                 return ValidationOutcome.Insecure(zone.Issues);
 
@@ -612,7 +660,7 @@ internal sealed class DnssecValidator
             if (signatures.Length is 0)
                 continue;
 
-            var validation = await ValidateRrsetAsync(rrset.Records, signatures, cancellationToken).ConfigureAwait(false);
+            var validation = await ValidateRrsetAsync(rrset.Records, signatures, isDenial: true, cancellationToken).ConfigureAwait(false);
             outcomes.Add(validation);
             if (validation.Status is DnssecValidationStatus.Secure)
             {

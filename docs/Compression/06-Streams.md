@@ -164,6 +164,14 @@ Data after the end of a `.lzma` file is ignored. Set [ThrowOnTrailingData](cref:
 
 The files of `compress -b 9` depend on the version of `compress`: when the table is full, the codes grow to 10 bits, as `gzip` and 7-Zip expect, or stay at 9 bits from ncompress 5.1. The files of ncompress 5.1 and later throw an `InvalidDataException`, as with `gzip` and 7-Zip: nothing tells them from the files of ncompress 4.2.4 to 5.0, which are damaged with this option. The other widths (10 to 16, the default) are the same in all the versions.
 
+The `.Z` format has no end marker, no length and no checksum, so `UnixCompressStream` cannot tell that data are truncated: it returns the content up to the cut, then the end of the stream, as `uncompress` does. The same applies to a `.tar.Z` archive. Compare the length or the hash of the file with the ones its source gives when it must be complete.
+
+## Truncated data
+
+[XzStream](cref:Meziantou.Framework.Compression.XzStream), [LzmaStream](cref:Meziantou.Framework.Compression.LzmaStream), [LZipStream](cref:Meziantou.Framework.Compression.LZipStream) and [BZip2Stream](cref:Meziantou.Framework.Compression.BZip2Stream) throw an `InvalidDataException` when the data end before the end of a compressed stream. The content that precedes the cut can be returned first, so do not use it before the end of the stream is reached. Only a cut exactly between two streams that follow each other (`cat a.xz b.xz`) is not reported, because the file is still valid. See [Truncated files](02-GettingStarted.md#truncated-files) for the archives.
+
+By default, the `DeflateStream`, `ZLibStream`, `GZipStream` and `BrotliStream` of .NET return a normal end of stream for truncated data. When your application uses them directly, call `AppContext.SetSwitch("System.IO.Compression.UseStrictValidation", true)` at its start, before it uses one of them, so that they throw an `InvalidDataException`. The switch applies to the whole application, and some servers never end the compressed data they send, so check the HTTP responses that your application decompresses. The library neither sets this switch nor needs it: it reports the truncated archives, `.tar.gz` included, in both cases.
+
 ## Asynchronous reads
 
 `ReadAsync` of all these streams never reads the base stream synchronously, so they can decompress the body of an HTTP request. A read waits for the base stream only when no data can be decompressed from what was already received. After an `IOException` or a cancellation of a read of the base stream, the next read continues where the previous one stopped; after an `InvalidDataException`, the next reads throw the same exception.

@@ -17,7 +17,7 @@ namespace Meziantou.Framework.Compression.Internals.Deflate64;
 /// the bytes it read after the end of the data, from the next byte boundary, so that a reader can find what follows them
 /// (such as the data descriptor of a zip entry) in a stream that cannot seek.
 /// </remarks>
-internal sealed class Deflate64DecoderStream : ResumableDecoderStream
+internal class Deflate64DecoderStream : ResumableDecoderStream
 {
     private const int InputBufferSize = 16 * 1024;
     private const int MaxLiteralLengthCodes = 288;
@@ -27,8 +27,9 @@ internal sealed class Deflate64DecoderStream : ResumableDecoderStream
     // The matches are copied 16 bytes at a time: a copy writes at most this number of bytes after its end
     private const int CopyMargin = 32;
 
-    // An iteration of the fast loop adds 3 times at most 7 bytes to the bit buffer, and reads 8 bytes each time
-    private const int FastInputLength = 24;
+    // An iteration of the fast loop adds 3 times at most 7 bytes to the bit buffer (4 times for the longest lengths of
+    // Deflate64), and reads 8 bytes each time
+    private const int FastInputLength = 32;
     private const int FastLiterals = 3;
 
     // https://www.rfc-editor.org/rfc/rfc1951#section-3.2.5
@@ -146,6 +147,12 @@ internal sealed class Deflate64DecoderStream : ResumableDecoderStream
             throw new InvalidOperationException("The deflate data are not decoded to their end.");
 
         Input.Reset();
+        RestartDecoder();
+    }
+
+    /// <summary>Decodes other data from the current position of the input: they do not refer to the previous ones, whose output is returned.</summary>
+    protected void RestartDecoder()
+    {
         _start = 0;
         _end = 0;
         _state = State.BlockHeader;
@@ -384,8 +391,8 @@ internal sealed class Deflate64DecoderStream : ResumableDecoderStream
         var position = Input.Position;
         var bits = _bits;
         var bitCount = _bitCount;
-        var (literalEntries, literalMainBits, literalSecondBits) = _literalLengthCode.GetTables();
-        var (distanceEntries, distanceMainBits, distanceSecondBits) = _distanceCode.GetTables();
+        var (literalEntries, literalMainBits, literalMainMask, literalSecondMask) = _literalLengthCode.GetTables();
+        var (distanceEntries, distanceMainBits, distanceMainMask, distanceSecondMask) = _distanceCode.GetTables();
         while (true)
         {
             if (_matchDistance > 0)
@@ -400,62 +407,70 @@ internal sealed class Deflate64DecoderStream : ResumableDecoderStream
                 }
             }
 
-            // The fast loop: an iteration has enough input and output, and leaves the other cases to the code after it
-            while (_matchLength is 0 && limit - end >= FastLiterals && inputEnd - position >= FastInputLength)
+            // The fast loop: an iteration has enough input and output, and leaves the other cases to the code after it. It starts
+            // with the entry of the next symbol, whose code is not consumed
+            if (_matchLength is 0 && limit - end >= FastLiterals && inputEnd - position >= FastInputLength)
             {
                 Refill(input, ref position, ref bits, ref bitCount);
-                var symbol = DeflateDecodeTable.Lookup(literalEntries, literalMainBits, literalSecondBits, bits);
-                if ((symbol & DeflateDecodeTable.LiteralFlag) is not 0)
+                var symbol = DeflateDecodeTable.Lookup(literalEntries, literalMainBits, literalMainMask, literalSecondMask, bits);
+                do
                 {
-                    // The 56 bits contain 3 codes of 15 bits
-                    Consume(symbol, ref bits, ref bitCount);
-                    output[end++] = (byte)(symbol >> DeflateDecodeTable.ValueShift);
-                    symbol = DeflateDecodeTable.Lookup(literalEntries, literalMainBits, literalSecondBits, bits);
                     if ((symbol & DeflateDecodeTable.LiteralFlag) is not 0)
                     {
+                        // The 56 bits contain 3 codes of 15 bits
                         Consume(symbol, ref bits, ref bitCount);
                         output[end++] = (byte)(symbol >> DeflateDecodeTable.ValueShift);
-                        symbol = DeflateDecodeTable.Lookup(literalEntries, literalMainBits, literalSecondBits, bits);
+                        symbol = DeflateDecodeTable.Lookup(literalEntries, literalMainBits, literalMainMask, literalSecondMask, bits);
                         if ((symbol & DeflateDecodeTable.LiteralFlag) is not 0)
                         {
                             Consume(symbol, ref bits, ref bitCount);
                             output[end++] = (byte)(symbol >> DeflateDecodeTable.ValueShift);
-                            continue;
+                            symbol = DeflateDecodeTable.Lookup(literalEntries, literalMainBits, literalMainMask, literalSecondMask, bits);
+                            if ((symbol & DeflateDecodeTable.LiteralFlag) is not 0)
+                            {
+                                Consume(symbol, ref bits, ref bitCount);
+                                output[end++] = (byte)(symbol >> DeflateDecodeTable.ValueShift);
+                                Refill(input, ref position, ref bits, ref bitCount);
+                                symbol = DeflateDecodeTable.Lookup(literalEntries, literalMainBits, literalMainMask, literalSecondMask, bits);
+                                continue;
+                            }
                         }
+
+                        Refill(input, ref position, ref bits, ref bitCount);
                     }
 
+                    if (symbol is 0 || (symbol & (DeflateDecodeTable.EndOfBlockFlag | DeflateDecodeTable.InvalidSymbolFlag)) is not 0)
+                        break;
+
+                    var length = ReadValue(symbol, ref bits, ref bitCount);
+                    if (bitCount < DeflateDecodeTable.MaxCodeLength + 14)
+                    {
+                        // Only the longest lengths of Deflate64
+                        Refill(input, ref position, ref bits, ref bitCount);
+                    }
+
+                    symbol = DeflateDecodeTable.Lookup(distanceEntries, distanceMainBits, distanceMainMask, distanceSecondMask, bits);
+                    if (symbol is 0 || (symbol & DeflateDecodeTable.InvalidSymbolFlag) is not 0)
+                    {
+                        _matchLength = length;
+                        break;
+                    }
+
+                    var distance = ReadValue(symbol, ref bits, ref bitCount);
+                    if (distance > end || length > limit - end)
+                    {
+                        _matchLength = length;
+                        SetMatchDistance(distance, end);
+                        break;
+                    }
+
+                    // The processor looks up the next symbol while it copies the match
                     Refill(input, ref position, ref bits, ref bitCount);
+                    symbol = DeflateDecodeTable.Lookup(literalEntries, literalMainBits, literalMainMask, literalSecondMask, bits);
+                    CopyMatch(output, end, distance, length);
+                    end += length;
                 }
-
-                if (symbol is 0 || (symbol & (DeflateDecodeTable.EndOfBlockFlag | DeflateDecodeTable.InvalidSymbolFlag)) is not 0)
-                    break;
-
-                Consume(symbol, ref bits, ref bitCount);
-                var length = ReadValue(symbol, ref bits, ref bitCount);
-                if (bitCount < DeflateDecodeTable.MaxCodeLength + 14)
-                {
-                    // Only the longest lengths of Deflate64
-                    Refill(input, ref position, ref bits, ref bitCount);
-                }
-
-                symbol = DeflateDecodeTable.Lookup(distanceEntries, distanceMainBits, distanceSecondBits, bits);
-                if (symbol is 0 || (symbol & DeflateDecodeTable.InvalidSymbolFlag) is not 0)
-                {
-                    _matchLength = length;
-                    break;
-                }
-
-                Consume(symbol, ref bits, ref bitCount);
-                var distance = ReadValue(symbol, ref bits, ref bitCount);
-                if (distance > end || length > limit - end)
-                {
-                    _matchLength = length;
-                    SetMatchDistance(distance, end);
-                    break;
-                }
-
-                CopyMatch(output, end, distance, length);
-                end += length;
+                while (limit - end >= FastLiterals && inputEnd - position >= FastInputLength);
             }
 
             if (_matchDistance > 0 && end < limit)
@@ -474,11 +489,11 @@ internal sealed class Deflate64DecoderStream : ResumableDecoderStream
 
                 var isDistance = _matchLength > 0;
                 var symbol = isDistance
-                    ? DeflateDecodeTable.Lookup(distanceEntries, distanceMainBits, distanceSecondBits, bits)
-                    : DeflateDecodeTable.Lookup(literalEntries, literalMainBits, literalSecondBits, bits);
+                    ? DeflateDecodeTable.Lookup(distanceEntries, distanceMainBits, distanceMainMask, distanceSecondMask, bits)
+                    : DeflateDecodeTable.Lookup(literalEntries, literalMainBits, literalMainMask, literalSecondMask, bits);
 
                 // Without a code, the next bits can complete a longer one
-                var symbolLength = symbol is 0 ? DeflateDecodeTable.MaxCodeLength : (int)(symbol & DeflateDecodeTable.CodeLengthMask) + (int)((symbol >> DeflateDecodeTable.ExtraBitsShift) & DeflateDecodeTable.ExtraBitsMask);
+                var symbolLength = symbol is 0 ? DeflateDecodeTable.MaxCodeLength : (int)(symbol & DeflateDecodeTable.TotalLengthMask);
                 if (symbolLength <= bitCount)
                 {
                     _end = end;
@@ -488,17 +503,18 @@ internal sealed class Deflate64DecoderStream : ResumableDecoderStream
                     if ((symbol & DeflateDecodeTable.InvalidSymbolFlag) is not 0)
                         throw new InvalidDataException(isDistance ? "The deflate data contain an invalid distance code." : "The deflate data contain an invalid length code.");
 
-                    Consume(symbol, ref bits, ref bitCount);
                     if (isDistance)
                     {
                         SetMatchDistance(ReadValue(symbol, ref bits, ref bitCount), end);
                     }
                     else if ((symbol & DeflateDecodeTable.LiteralFlag) is not 0)
                     {
+                        Consume(symbol, ref bits, ref bitCount);
                         output[end++] = (byte)(symbol >> DeflateDecodeTable.ValueShift);
                     }
                     else if ((symbol & DeflateDecodeTable.EndOfBlockFlag) is not 0)
                     {
+                        Consume(symbol, ref bits, ref bitCount);
                         (Input.Position, _bits, _bitCount) = (position, bits, bitCount);
                         EndBlock();
                         return true;
@@ -541,23 +557,22 @@ internal sealed class Deflate64DecoderStream : ResumableDecoderStream
         bitCount |= 56;
     }
 
-    /// <summary>Consumes the code of a symbol.</summary>
+    /// <summary>Consumes the bits of a symbol.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static void Consume(uint entry, ref ulong bits, ref int bitCount)
     {
-        var length = (int)(entry & DeflateDecodeTable.CodeLengthMask);
-        bits >>= length;
-        bitCount -= length;
+        bits >>= (int)entry;
+        bitCount -= (int)(entry & DeflateDecodeTable.TotalLengthMask);
     }
 
-    /// <summary>Reads the extra bits of a length or of a distance, and returns its value.</summary>
+    /// <summary>Consumes the bits of a length or of a distance, and returns its value.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static int ReadValue(uint entry, ref ulong bits, ref int bitCount)
     {
-        var count = (int)((entry >> DeflateDecodeTable.ExtraBitsShift) & DeflateDecodeTable.ExtraBitsMask);
-        var value = (int)(entry >> DeflateDecodeTable.ValueShift) + (int)((uint)bits & ((1u << count) - 1));
-        bits >>= count;
-        bitCount -= count;
+        // The extra bits follow the code
+        var symbolBits = bits & ((1UL << (int)entry) - 1);
+        var value = (int)(entry >> DeflateDecodeTable.ValueShift) + (int)(symbolBits >> (int)((entry >> DeflateDecodeTable.CodeLengthShift) & DeflateDecodeTable.CodeLengthMask));
+        Consume(entry, ref bits, ref bitCount);
         return value;
     }
 
@@ -637,9 +652,9 @@ internal sealed class Deflate64DecoderStream : ResumableDecoderStream
     private bool TryReadCode(DeflateDecodeTable code, out uint symbol)
     {
         AddBytes();
-        var (entries, mainBits, secondBits) = code.GetTables();
-        var entry = DeflateDecodeTable.Lookup(entries, mainBits, secondBits, _bits);
-        var length = entry is 0 ? DeflateDecodeTable.MaxCodeLength : (int)(entry & DeflateDecodeTable.CodeLengthMask);
+        var (entries, mainBits, mainMask, secondMask) = code.GetTables();
+        var entry = DeflateDecodeTable.Lookup(entries, mainBits, mainMask, secondMask, _bits);
+        var length = entry is 0 ? DeflateDecodeTable.MaxCodeLength : (int)(entry & DeflateDecodeTable.TotalLengthMask);
         symbol = entry >> DeflateDecodeTable.ValueShift;
         if (_bitCount < length)
             return false;
@@ -654,6 +669,15 @@ internal sealed class Deflate64DecoderStream : ResumableDecoderStream
 
     private void AddBytes()
     {
+        if (_bitCount < 32 && Input.End - Input.Position >= sizeof(ulong))
+        {
+            var position = Input.Position;
+            _bits &= (1UL << _bitCount) - 1;
+            Refill(Input.Buffer, ref position, ref _bits, ref _bitCount);
+            Input.Position = position;
+            return;
+        }
+
         while (_bitCount < 32 && Input.Position < Input.End)
         {
             _bits &= (1UL << _bitCount) - 1;

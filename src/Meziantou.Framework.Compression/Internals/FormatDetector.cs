@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
+using Meziantou.Framework.Compression.Internals.GZip;
 using Meziantou.Framework.Compression.Internals.IO;
 using Meziantou.Framework.Compression.Internals.SevenZip;
 using Meziantou.Framework.Compression.Internals.Zstandard;
@@ -196,7 +197,7 @@ internal static class FormatDetector
     {
         return format switch
         {
-            CompressionFormat.GZip => new GZipStream(stream, CompressionMode.Decompress, leaveOpen),
+            CompressionFormat.GZip => new GZipDecoderStream(stream, leaveOpen),
             CompressionFormat.BZip2 => new BZip2Stream(stream, CompressionMode.Decompress, leaveOpen),
             CompressionFormat.Xz => new XzStream(stream, leaveOpen, maxMemoryUsage),
             CompressionFormat.Lzma => new LzmaStream(stream, leaveOpen, maxMemoryUsage),

@@ -1,3 +1,4 @@
+using System.Formats.Tar;
 using System.IO.Compression;
 using System.IO.Pipes;
 using System.Security.Cryptography;
@@ -351,6 +352,95 @@ public sealed class ArchiveFileTests
         }
 
         await Assert.ThrowsAsync<InvalidDataException>(async () => await asyncReader.MoveToNextEntryAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task CompressedTar_GZip_EveryCutThrows()
+    {
+        // Without a check of the end of the gzip data, a cut where the decompressed data end between two entries hides the next
+        // ones, and a cut of the last 20 bytes is not reported
+        var data = CompressGZip(CreateSmallTar());
+        Assert.Equal(["file0", "file1", "file2", "file3"], await ReadEntryNamesAsync(data));
+        for (var length = 0; length < data.Length; length++)
+        {
+            var truncated = data[..length];
+            Assert.Throws<InvalidDataException>(() => ReadEntryNames(truncated));
+            Assert.Throws<InvalidDataException>(() => ArchiveFile.Open(new MemoryStream(truncated)));
+            await Assert.ThrowsAsync<InvalidDataException>(() => ReadEntryNamesAsync(truncated));
+            await Assert.ThrowsAsync<InvalidDataException>(() => ArchiveFile.OpenAsync(new ZipTestData.AsyncOnlyStream(new MemoryStream(truncated), seekable: true), cancellationToken: TestContext.Current.CancellationToken));
+        }
+
+        static List<string> ReadEntryNames(byte[] data)
+        {
+            using var reader = ArchiveReader.Create(ZipTestData.CreateForwardOnlyStream(data, 100));
+            var names = new List<string>();
+            while (reader.MoveToNextEntry())
+            {
+                names.Add(reader.Entry!.FullName);
+            }
+
+            return names;
+        }
+
+        static async Task<List<string>> ReadEntryNamesAsync(byte[] data)
+        {
+            await using var reader = await ArchiveReader.CreateAsync(ZipTestData.CreateAsyncOnlyStream(data, 100), cancellationToken: TestContext.Current.CancellationToken);
+            var names = new List<string>();
+            while (await reader.MoveToNextEntryAsync(TestContext.Current.CancellationToken))
+            {
+                names.Add(reader.Entry!.FullName);
+            }
+
+            return names;
+        }
+    }
+
+    [Fact]
+    public void Tar_CutBetweenEntries_IsAccepted()
+    {
+        // As with tar, the blocks of zeros at the end of an archive are optional. An entry has a header and 1,024 bytes
+        const int EntryLength = 512 + 1024;
+        var data = CreateSmallTar()[..(2 * EntryLength)];
+        using var archive = ArchiveFile.Open(new MemoryStream(data));
+        Assert.Equal(["file0", "file1"], archive.Entries.Select(entry => entry.FullName));
+        Assert.Throws<InvalidDataException>(() => ArchiveFile.Open(new MemoryStream(data[..^1])));
+    }
+
+    [Fact]
+    public void CompressedTar_GZip_ConcatenatedMembersAndPadding()
+    {
+        // As pigz and bgzip write: the members are split anywhere in the archive
+        var tar = CreateSmallTar();
+        byte[] data = [.. CompressGZip(tar[..700]), .. GZipDecoderStreamTests.EmptyMember, .. CompressGZip(tar[700..]), .. new byte[1000]];
+        using var archive = ArchiveFile.Open(new MemoryStream(data));
+        Assert.Equal(["file0", "file1", "file2", "file3"], archive.Entries.Select(entry => entry.FullName));
+
+        using var reader = ArchiveReader.Create(ZipTestData.CreateForwardOnlyStream(data, 100));
+        foreach (var expected in archive.Entries)
+        {
+            Assert.True(reader.MoveToNextEntry());
+            using var content = reader.OpenEntryStream();
+            Assert.Equal(Read(expected), ReadAll(content));
+        }
+
+        Assert.False(reader.MoveToNextEntry());
+    }
+
+    private static byte[] CreateSmallTar()
+    {
+        using var output = new MemoryStream();
+        using (var writer = new TarWriter(output, TarEntryFormat.Ustar, leaveOpen: true))
+        {
+            var random = new BZip2StreamTests.PseudoRandom(1);
+            for (var i = 0; i < 4; i++)
+            {
+                var content = new byte[1024];
+                random.NextBytes(content);
+                writer.WriteEntry(new UstarTarEntry(TarEntryType.RegularFile, "file" + i.ToString(CultureInfo.InvariantCulture)) { DataStream = new MemoryStream(content) });
+            }
+        }
+
+        return output.ToArray();
     }
 
     [Fact]

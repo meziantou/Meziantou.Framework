@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace Meziantou.Framework.Compression.Internals.Deflate64;
 
 /// <summary>
@@ -18,12 +20,15 @@ internal sealed class DeflateDecodeTable
     /// <summary>The entry of a prefix of longer codes: its value is the start of the second table of this prefix.</summary>
     private const uint SecondTableFlag = 0x1000;
 
-    /// <summary>The bits 0 to 3 of an entry: the length of the code.</summary>
-    public const uint CodeLengthMask = 0xF;
+    /// <summary>
+    /// The bits 0 to 5 of an entry: the number of bits of the symbol, which are its code and the extra bits that follow it, to
+    /// add to the value. A shift of a 64-bit integer uses these bits only, so that an entry can be the number of bits to shift.
+    /// </summary>
+    public const uint TotalLengthMask = 0x3F;
 
-    /// <summary>The bits 4 to 8 of an entry: the number of extra bits that follow the code, to add to the value.</summary>
-    public const int ExtraBitsShift = 4;
-    public const uint ExtraBitsMask = 0x1F;
+    /// <summary>The bits 8 to 11 of an entry: the length of the code.</summary>
+    public const int CodeLengthShift = 8;
+    public const uint CodeLengthMask = 0xF;
     public const int ValueShift = 16;
 
     /// <summary>The maximum length of a code.</summary>
@@ -47,7 +52,7 @@ internal sealed class DeflateDecodeTable
     }
 
     /// <summary>Gets the entry of a symbol.</summary>
-    public static uint CreateEntry(int value, int extraBits = 0, uint flags = 0) => ((uint)value << ValueShift) | ((uint)extraBits << ExtraBitsShift) | flags;
+    public static uint CreateEntry(int value, int extraBits = 0, uint flags = 0) => ((uint)value << ValueShift) | (uint)extraBits | flags;
 
     /// <summary>Builds the tables from the lengths of the codes of the symbols (0 for an unused symbol, at most 15).</summary>
     /// <param name="lengths">The lengths of the codes of the symbols.</param>
@@ -90,77 +95,91 @@ internal sealed class DeflateDecodeTable
             }
         }
 
-        // The index is the next bits of the input: the first bit of a code is its lowest bit
+        // The index is the next bits of the input
         var mainBits = Math.Clamp(maxLength, 1, _maxMainBits);
         var secondBits = Math.Max(0, maxLength - mainBits);
         _mainBits = mainBits;
         _secondBits = secondBits;
         var entries = _entries.AsSpan();
         var main = entries[..(1 << mainBits)];
-        main.Clear();
         var end = main.Length;
+
+        // The next code, whose first bit is the lowest one. The codes of a length follow the ones of the previous length
         var code = 0;
         var index = 0;
-        for (var length = 1; length <= maxLength; length++)
+
+        // The table for the codes of a length is the one of the previous length, twice. An entry that is not set is 0
+        main[0] = 0;
+        for (var length = 1; length <= mainBits; length++)
         {
-            for (var i = 0; i < counts[length]; i++)
+            var half = 1 << (length - 1);
+            main[..half].CopyTo(main[half..]);
+            foreach (var symbol in _sorted.AsSpan(index, counts[length]))
             {
-                var entry = symbolEntries[_sorted[index++]] | (uint)length;
-                var reversed = Reverse(code++, length);
-                var table = main;
-                var step = length;
-                if (length > mainBits)
-                {
-                    ref var prefix = ref main[reversed & (main.Length - 1)];
-                    if (prefix is 0)
-                    {
-                        prefix = CreateEntry(end, flags: SecondTableFlag);
-                        entries.Slice(end, 1 << secondBits).Clear();
-                        end += 1 << secondBits;
-                    }
-
-                    table = entries.Slice((int)(prefix >> ValueShift), 1 << secondBits);
-                    reversed >>= mainBits;
-                    step -= mainBits;
-                }
-
-                for (var j = reversed; j < table.Length; j += 1 << step)
-                {
-                    table[j] = entry;
-                }
+                main[code] = CreateCodeEntry(symbolEntries[symbol], length);
+                code = GetNextCode(code, length);
             }
 
-            code <<= 1;
+            index += counts[length];
+        }
+
+        for (var length = mainBits + 1; length <= maxLength; length++)
+        {
+            foreach (var symbol in _sorted.AsSpan(index, counts[length]))
+            {
+                ref var prefix = ref main[code & (main.Length - 1)];
+                if (prefix is 0)
+                {
+                    prefix = CreateEntry(end, flags: SecondTableFlag);
+                    entries.Slice(end, 1 << secondBits).Clear();
+                    end += 1 << secondBits;
+                }
+
+                var table = entries.Slice((int)(prefix >> ValueShift), 1 << secondBits);
+                var entry = CreateCodeEntry(symbolEntries[symbol], length);
+                for (var i = code >> mainBits; i < table.Length; i += 1 << (length - mainBits))
+                {
+                    table[i] = entry;
+                }
+
+                code = GetNextCode(code, length);
+            }
+
+            index += counts[length];
         }
 
         return maxLength > 0;
     }
 
     /// <summary>Gets the tables, to look up codes with <see cref="Lookup"/>.</summary>
-    public (uint[] Entries, int MainBits, int SecondBits) GetTables() => (_entries, _mainBits, _secondBits);
+    public (uint[] Entries, int MainBits, uint MainMask, uint SecondMask) GetTables() => (_entries, _mainBits, (1u << _mainBits) - 1, (1u << _secondBits) - 1);
 
     /// <summary>Returns the entry of the code at the start of <paramref name="bits"/>, or 0 when there is none.</summary>
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
-    public static uint Lookup(uint[] entries, int mainBits, int secondBits, ulong bits)
+    public static uint Lookup(uint[] entries, int mainBits, uint mainMask, uint secondMask, ulong bits)
     {
-        var entry = entries[(int)((uint)bits & ((1u << mainBits) - 1))];
+        var entry = entries[(int)((uint)bits & mainMask)];
         if ((entry & SecondTableFlag) is not 0)
         {
-            entry = entries[(int)((entry >> ValueShift) + ((uint)(bits >> mainBits) & ((1u << secondBits) - 1)))];
+            entry = entries[(int)((entry >> ValueShift) + ((uint)(bits >> mainBits) & secondMask))];
         }
 
         return entry;
     }
 
-    private static int Reverse(int value, int length)
-    {
-        var result = 0;
-        for (var i = 0; i < length; i++)
-        {
-            result = (result << 1) | (value & 1);
-            value >>= 1;
-        }
+    /// <summary>Adds the length of the code to the entry of a symbol.</summary>
+    private static uint CreateCodeEntry(uint symbolEntry, int length) => symbolEntry + (uint)(length | (length << CodeLengthShift));
 
-        return result;
+    /// <summary>Adds 1 to a code whose bits are reversed: the first bit of the code is its lowest bit.</summary>
+    private static int GetNextCode(int code, int length)
+    {
+        var zeros = ~code & ((1 << length) - 1);
+
+        // The last code of the length: no code follows it
+        if (zeros is 0)
+            return 0;
+
+        var bit = 1 << BitOperations.Log2((uint)zeros);
+        return (code & (bit - 1)) | bit;
     }
 }

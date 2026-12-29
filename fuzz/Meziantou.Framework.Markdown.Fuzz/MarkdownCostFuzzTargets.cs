@@ -178,7 +178,9 @@ public static class MarkdownCostFuzzTargets
         TimeSpan Measure(string text)
         {
             var stopwatch = ThreadCpuStopwatch.StartNew();
-            _ = MarkdownHtmlRenderer.ToHtml(MarkdownSyntaxTree.ParseText(text, parseOptions));
+            var tree = MarkdownSyntaxTree.ParseText(text, parseOptions);
+            _ = MarkdownHtmlRenderer.ToHtml(tree);
+            _ = MarkdownPlainTextRenderer.ToPlainText(tree);
             return stopwatch.Elapsed;
         }
     }
@@ -188,7 +190,7 @@ public static class MarkdownCostFuzzTargets
     {
         (byte Options, string Parts)[] texts =
         [
-            (0, "\u00A7_a \u00A7\u00A7b* b_ "), (0, "\u00A7_a ` \u00A7\u00A7b* b_ ` "), (0, "\u00A7![\u00A7\u00A7[a](b)"), (0, "\u00A7[a](b) ["), (0, "a <!--"), (0, "x<?"), (0, "*a **a "), (0, "a**b c* "), (0, "\u00A7[\u00A7a\u00A7]"),
+            (0, "\u00A7_a \u00A7\u00A7b* b_ "), (0, "\u00A7_a ` \u00A7\u00A7b* b_ ` "), (0, "\u00A7![\u00A7\u00A7[a](b)"), (0, "\u00A7[a](b) ["), (0, "a <!--"), (0, "x<?"), (0, "*a **a "), (0, "a**b c* "), (0, "\u00A7[\u00A7a\u00A7]"), (0, "[a]: /u '\u00A7<\u00A7'\n\n\u00A7[a]"), (0, "[a]: /\u00A7\u00E9\u00A7\n\n\u00A7![a]"),
             (1, "_www.a"), (1, "_http://a"), (1, "a@"), (1, "a\u00A7~a \u00A7"), (2, "_http://a"), (2, "(www.a"), (2, "\\\\$ "), (2, "{.a} "), (4, " {a}"), (2, "a|b\n\u00A7:|\u00A7-"), (2, "*[!]: x\n\n\u00A7!"), (2, "*[A]: x\n\n\u00A7A "), (3, "\"a' "), (3, ":) :a:"),
         ];
         return texts.Select((text, i) => FuzzSeed.FromText($"inline-cpu-time-{i + 1}", [text.Options], text.Parts));

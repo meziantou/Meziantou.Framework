@@ -2139,7 +2139,7 @@ internal static partial class MarkdownGreenHtmlRenderer
             var builder = Scratch;
             builder.Clear();
             AppendPlainText(abbreviation, 0, int.MaxValue, builder);
-            if (!GetAbbreviations(_document).GetAlternateLookup<ReadOnlySpan<char>>().TryGetValue(builder.AsSpan(), out var title) || !_limits.TryAddAbbreviation(title))
+            if (_plainText || !GetAbbreviations(_document).GetAlternateLookup<ReadOnlySpan<char>>().TryGetValue(builder.AsSpan(), out var title) || !_limits.TryAddAbbreviation(title))
             {
                 AppendEscaped(builder.AsSpan());
                 return;
@@ -2348,6 +2348,12 @@ internal static partial class MarkdownGreenHtmlRenderer
                 return;
             }
 
+            if (_plainText)
+            {
+                AppendEscaped(token.Text);
+                return;
+            }
+
             _markup.Append("<a href=\"");
             AppendNormalizedUrl(_document.Options.JiraLinks.GetDestination(token.Text));
             _markup.Append('"');
@@ -2379,6 +2385,12 @@ internal static partial class MarkdownGreenHtmlRenderer
         // The start tag of a link, unless it would copy more from its definition than the limits allow
         private bool WriteLinkStart(GreenNode link, GreenNode slot, int closeIndex, int position)
         {
+            // Plain text has the text of the link only. Its target is not read, as many references can have the same long one.
+            if (_plainText)
+            {
+                return true;
+            }
+
             if (!TryReadLinkTarget(slot, closeIndex, isImage: false, out var destination, out var title))
             {
                 return false;
@@ -2389,7 +2401,6 @@ internal static partial class MarkdownGreenHtmlRenderer
             _markup.Append('"');
             AppendLinkAttributes(link, position, title, optionsRel: true, openInNewWindow: false);
             _markup.Append('>');
-            DiscardMarkup();
             return true;
         }
 
@@ -2401,13 +2412,20 @@ internal static partial class MarkdownGreenHtmlRenderer
             }
 
             var closeIndex = GetCloseIndex(slot);
+            if (_plainText)
+            {
+                // The target is not read, as for a link
+                WriteAltText(image, 1, closeIndex);
+                return;
+            }
+
             if (!TryReadLinkTarget(slot, closeIndex, isImage: true, out var destination, out var title))
             {
                 WriteLinkAsText(slot, position, red);
                 return;
             }
 
-            if (_mediaLinks && !_plainText)
+            if (_mediaLinks)
             {
                 var url = destination.ToString();
                 if (TryWriteMedia(url, image, position))
@@ -2431,10 +2449,9 @@ internal static partial class MarkdownGreenHtmlRenderer
             _markup.Append('"');
             AppendTitle(title);
             _markup.Append(" />");
-            DiscardMarkup();
         }
 
-        // The markup that plain text does not write does not grow with the document, whose references can copy the same long title
+        // The markup that plain text does not write does not grow with the document
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void DiscardMarkup()
         {
@@ -2487,14 +2504,14 @@ internal static partial class MarkdownGreenHtmlRenderer
             {
                 destination = definition.Destination;
                 title = definition.Title;
-                return _plainText || _limits.TryAddReference(definition.Destination.Length + (definition.Title?.Length ?? 0));
+                return _limits.TryAddReference(definition.Destination.Length + (definition.Title?.Length ?? 0));
             }
 
             title = null;
             if (GetHeadingIdByLabel(label) is { } headingId)
             {
                 destination = !isImage && _rendererOptions.IdPrefix is { Length: > 0 } idPrefix ? "#" + idPrefix + headingId : MarkdownText.Unescape("#" + headingId);
-                return _plainText || _limits.TryAddReference(headingId.Length);
+                return _limits.TryAddReference(headingId.Length);
             }
 
             destination = [];
@@ -2536,6 +2553,11 @@ internal static partial class MarkdownGreenHtmlRenderer
         // A URL that starts with a scheme
         private void AppendNormalizedUrl(string prefix, ReadOnlySpan<char> uri)
         {
+            if (_plainText)
+            {
+                return;
+            }
+
             if (prefix.Length == 0)
             {
                 AppendNormalizedUrl(uri);

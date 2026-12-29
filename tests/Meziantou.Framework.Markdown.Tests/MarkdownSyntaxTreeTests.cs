@@ -3976,6 +3976,39 @@ public sealed class MarkdownSyntaxTreeTests
         #endregion
     }
 
+    // The references of a document can have the same long destination and title, which plain text does not write
+    [Theory]
+    [InlineData("[a] [b][a] [c](/u \"t\")\n\n[a]: /url \"title\"\n", "a b c\n")]
+    [InlineData("![a] ![*b*][a] ![c](/u \"t\")\n\n[a]: /url \"title\"\n", "a b c\n")]
+    [InlineData("[![a]][a]\n\n[a]: /url \"title\"\n", "a\n")]
+    [InlineData("# Some title\n\n[Some title] ![Some title] [a][Some title]\n", "Some title\nSome title Some title a\n")]
+    [InlineData("<https://example.com> <a@example.com> https://example.com www.example.com\n", "https://example.com a@example.com https://example.com www.example.com\n")]
+    [InlineData("![a](/video.mp4) ABC-12\n", "a ABC-12\n")]
+    public void PlainTextDoesNotFormatTheUrls(string text, string expected)
+    {
+        var parseOptions = new MarkdownParseOptions
+        {
+            Extensions = MarkdownExtensions.Advanced | MarkdownExtensions.JiraLinks,
+            JiraLinks = new MarkdownJiraLinkOptions { BaseUrl = "https://example.com" },
+        };
+        var tree = MarkdownSyntaxTree.ParseText(text, parseOptions);
+        var urlCount = 0;
+        var options = new MarkdownHtmlRendererOptions
+        {
+            LinkRewriter = url =>
+            {
+                urlCount++;
+                return url;
+            },
+        };
+
+        Assert.Equal(expected, MarkdownPlainTextRenderer.ToPlainText(tree, options));
+        Assert.Equal(0, urlCount);
+
+        _ = MarkdownHtmlRenderer.ToHtml(tree, options);
+        Assert.NotEqual(0, urlCount);
+    }
+
     [Fact]
     public void RendersNodesWithNodeRenderers()
     {

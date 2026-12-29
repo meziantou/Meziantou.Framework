@@ -28,7 +28,7 @@ public static partial class CompressionFuzzTargets
     /// <c>data</c>: a zip archive, read by <see cref="ZipArchive"/> with the password <c>password</c>. It rejects
     /// invalid data with an <see cref="InvalidDataException"/> (an <see cref="ArchivePasswordException"/> for a wrong
     /// password, a <see cref="NotSupportedException"/> for a method it does not support), and never throws anything else.
-    /// The content of an entry that reads to its end has the length of the entry.
+    /// The content of an entry that reads to its end has the length of the entry, and its CRC-32 when it is not encrypted.
     /// </summary>
     [FuzzTarget("zip-read", MaxLength = 64 * 1024)]
     [FuzzSeedSource(nameof(GetZipReadSeeds))]
@@ -53,6 +53,10 @@ public static partial class CompressionFuzzTargets
                 if (error is null && complete)
                 {
                     FuzzAssert.Equal(entry.Length, (long)content!.Length, "The content of an entry does not have the length of the entry");
+                    if (!entry.IsEncrypted)
+                    {
+                        FuzzAssert.Equal(entry.Crc32, System.IO.Hashing.Crc32.HashToUInt32(content), "The content of an entry does not have the CRC-32 of the entry");
+                    }
                 }
 
                 try
@@ -487,6 +491,22 @@ public static partial class CompressionFuzzTargets
             using var memory = new MemoryStream();
             stream.CopyTo(memory);
             yield return ("zip-" + resourceName["TestData/".Length..].Replace('/', '-'), memory.ToArray());
+        }
+
+        // The extra field of AES (AE-2, which has no CRC-32) in entries that are not encrypted, with a valid and a wrong CRC-32
+        foreach (var crcMask in new[] { 0u, 1u })
+        {
+            var content = "content"u8.ToArray();
+            byte[] extra = [0x01, 0x99, 7, 0, 2, 0, (byte)'A', (byte)'E', 3, 0, 0];
+            byte[] fields =
+            [
+                20, 0, .. new byte[8], .. BitConverter.GetBytes(System.IO.Hashing.Crc32.HashToUInt32(content) ^ crcMask),
+                .. BitConverter.GetBytes(content.Length), .. BitConverter.GetBytes(content.Length), 1, 0, (byte)extra.Length, 0,
+            ];
+            byte[] local = [.. "PK\u0003\u0004"u8, .. fields, (byte)'a', .. extra, .. content];
+            byte[] central = [.. "PK\u0001\u0002"u8, 20, 0, .. fields, .. new byte[14], (byte)'a', .. extra];
+            byte[] end = [.. "PK\u0005\u0006"u8, 0, 0, 0, 0, 1, 0, 1, 0, .. BitConverter.GetBytes(central.Length), .. BitConverter.GetBytes(local.Length), 0, 0];
+            yield return ($"zip-aes-extra-field-not-encrypted-{crcMask}", [.. local, .. central, .. end]);
         }
     }
 

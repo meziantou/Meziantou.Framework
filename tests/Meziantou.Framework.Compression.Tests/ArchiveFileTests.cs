@@ -1677,6 +1677,48 @@ public sealed class ArchiveFileTests
         Assert.Empty(Directory.GetFileSystemEntries(directory.Path));
     }
 
+    [Theory]
+    [InlineData("name")]
+    [InlineData("symbolic link")]
+    [InlineData("hard link")]
+    public void ExtractToDirectory_ChecksTheDirectoriesOfManyEntriesOnce(string kind)
+    {
+        // Creating a link needs a privilege on Windows
+        global::Xunit.Assert.SkipWhen(OperatingSystem.IsWindows() && kind is "symbolic link", "The test process may not have the privilege");
+        const int Count = 200;
+        var parent = string.Concat(Enumerable.Repeat("a/", 200));
+        var entries = Enumerable.Range(0, Count).Select(i => (System.Formats.Tar.TarEntry)(kind switch
+        {
+            "name" => new System.Formats.Tar.PaxTarEntry(System.Formats.Tar.TarEntryType.RegularFile, $"{parent}{i}"),
+            "symbolic link" => new System.Formats.Tar.PaxTarEntry(System.Formats.Tar.TarEntryType.SymbolicLink, $"{i}") { LinkName = $"{parent}../a/f" },
+            _ => new System.Formats.Tar.PaxTarEntry(System.Formats.Tar.TarEntryType.HardLink, $"{i}") { LinkName = $"{parent}f" },
+        }));
+        using var directory = new ExtractionDirectory();
+        using var archive = ArchiveFile.Open(new MemoryStream(CreateTar([new System.Formats.Tar.PaxTarEntry(System.Formats.Tar.TarEntryType.RegularFile, $"{parent}f"), .. entries])));
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        archive.ExtractToDirectory(directory.Path);
+        allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+
+        // Checking each directory for each entry allocates its path: more than 25 MB
+        Assert.True(allocated < 10_000_000, $"{allocated} bytes are allocated");
+        Assert.True(File.Exists(Path.Combine(directory.Path, kind is "name" ? $"{parent}{Count - 1}" : $"{Count - 1}")));
+    }
+
+    [Fact]
+    public void ExtractToDirectory_RejectsAPathThroughALinkAfterItsDirectoriesAreChecked()
+    {
+        global::Xunit.Assert.SkipWhen(OperatingSystem.IsWindows(), "The test process may not have the privilege");
+        foreach (var last in new[] { TarFile("a/b/link/evil.txt", "evil"), TarSymbolicLink("a/other", "b/link/../../../evil"), TarSymbolicLink("a/other", "b/../../../evil") })
+        {
+            using var directory = new ExtractionDirectory();
+            var destination = Path.Combine(directory.Path, "out");
+            using var archive = ArchiveFile.Open(new MemoryStream(CreateTar(TarFile("a/b/c.txt", "c"), TarSymbolicLink("a/b/link", "../.."), TarFile("a/b/d.txt", "d"), last)));
+            Assert.Throws<IOException>(() => archive.ExtractToDirectory(destination));
+            Assert.HasCount(1, Directory.GetFileSystemEntries(directory.Path));
+            Assert.HasCount(1, Directory.GetFileSystemEntries(destination));
+        }
+    }
+
     [Fact]
     public void ExtractToDirectory_ALinkReplacesAFileAndAFileReplacesALink()
     {

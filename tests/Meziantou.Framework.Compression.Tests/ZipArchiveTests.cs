@@ -367,6 +367,42 @@ public sealed class ZipArchiveTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AesExtraFieldOfAnEntryThatIsNotEncrypted_ChecksTheCrc(bool validCrc)
+    {
+        // AE-2 has no CRC, but only in an entry encrypted with AES
+        var content = "content"u8.ToArray();
+        byte[] extra = [0x01, 0x99, 7, 0, 2, 0, (byte)'A', (byte)'E', 3, 0, 0];
+        var fields = new byte[26];
+        fields[0] = 20;
+        BinaryPrimitives.WriteUInt32LittleEndian(fields.AsSpan(10), System.IO.Hashing.Crc32.HashToUInt32(content) ^ (validCrc ? 0u : 1u));
+        BinaryPrimitives.WriteInt32LittleEndian(fields.AsSpan(14), content.Length);
+        BinaryPrimitives.WriteInt32LittleEndian(fields.AsSpan(18), content.Length);
+        fields[22] = 1;
+        fields[24] = (byte)extra.Length;
+        byte[] local = [.. "PK\u0003\u0004"u8, .. fields, (byte)'a', .. extra, .. content];
+        byte[] central = [.. "PK\u0001\u0002"u8, 20, 0, .. fields, .. new byte[14], (byte)'a', .. extra];
+        byte[] end = [.. "PK\u0005\u0006"u8, 0, 0, 0, 0, 1, 0, 1, 0, .. BitConverter.GetBytes(central.Length), .. BitConverter.GetBytes(local.Length), 0, 0];
+        byte[] data = [.. local, .. central, .. end];
+
+        using var archive = new ZipArchive(new MemoryStream(data));
+        using var reader = ZipArchive.CreateForwardReader(new MemoryStream(data), options: null, leaveOpen: false);
+        Assert.True(reader.MoveToNextEntry());
+        foreach (var open in new Func<Stream>[] { archive.Entries[0].Open, reader.OpenEntryStream })
+        {
+            if (validCrc)
+            {
+                Assert.Equal(content, ZipTestData.ReadAll(open()));
+            }
+            else
+            {
+                Assert.Throws<InvalidDataException>(() => ZipTestData.ReadAll(open()));
+            }
+        }
+    }
+
     [Fact]
     public void NotAZipArchive()
     {

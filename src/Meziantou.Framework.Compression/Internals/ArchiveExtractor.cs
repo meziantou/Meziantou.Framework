@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Text;
 using Meziantou.Framework.Compression.Internals.IO;
 
 namespace Meziantou.Framework.Compression.Internals;
@@ -47,6 +48,8 @@ internal sealed class ArchiveExtractor
     // paths come from the selector), or null when the archive has no hard link
     private readonly Dictionary<string, string>? _extractedFiles;
 
+    private readonly ExtractedDirectories _realDirectories;
+
     private int _entryCount;
     private long _totalSize;
 
@@ -61,6 +64,7 @@ internal sealed class ArchiveExtractor
         _maxTotalSize = options.MaxTotalSize;
         _entryPathSelector = options.EntryPathSelector;
         _extractedFiles = format is ArchiveFormat.Tar or ArchiveFormat.Rar ? new(StringComparer.Ordinal) : null;
+        _realDirectories = new(_rootPrefix.Length);
         Directory.CreateDirectory(_root);
     }
 
@@ -332,16 +336,21 @@ internal sealed class ArchiveExtractor
     /// </summary>
     /// <remarks>
     /// The path is checked from the root, up to the first name that does not exist: nothing exists under it. An archive
-    /// can declare a name of hundreds of thousands of directories, so the path must not be copied for each one of them.
+    /// can declare a name of hundreds of thousands of directories, so the path must not be copied for each one of them. The
+    /// directories that are already known are not checked again: the system reads the whole path each time, and many entries
+    /// can have the same long path.
     /// </remarks>
     private void EnsureNoLinkInPath(string path, string entryName)
     {
-        var position = _rootPrefix.Length;
+        var position = _realDirectories.GetKnownLength(path);
         while (true)
         {
             var length = path.AsSpan(position).IndexOf(Path.DirectorySeparatorChar);
             if (length < 0)
+            {
+                _realDirectories.AddParents(path);
                 return;
+            }
 
             position += length;
             var directory = path[..position];
@@ -375,6 +384,9 @@ internal sealed class ArchiveExtractor
         if (directory.Length > _root.Length)
         {
             Directory.CreateDirectory(directory);
+
+            // GetDestinationPath checked the ones that existed, and no link is created in the meantime
+            _realDirectories.AddParents(path);
         }
     }
 
@@ -509,7 +521,14 @@ internal sealed class ArchiveExtractor
     /// </summary>
     private void EnsureLinkTargetIsUnderRoot(string path, string normalizedTarget, string target)
     {
-        var current = Path.GetDirectoryName(path);
+        // The parent directory exists. The text is changed in place, as a target can have thousands of components.
+        var current = new StringBuilder(Path.GetDirectoryName(path));
+        if (current.Length > 0 && current[^1] == Path.DirectorySeparatorChar)
+        {
+            current.Length--;
+        }
+
+        var directory = _realDirectories.GetParent(path);
         var isRealDirectory = true;
         foreach (var component in normalizedTarget.Split(Path.DirectorySeparatorChar))
         {
@@ -521,10 +540,11 @@ internal sealed class ArchiveExtractor
                 if (!isRealDirectory)
                     throw new IOException($"The symbolic link '{path}' goes up from a link or a path that does not exist, in '{target}'.");
 
-                current = Path.GetDirectoryName(current);
-                if (current is null || !IsRootOrUnderRoot(current))
+                if (directory.Parent is not { } parent)
                     throw new IOException($"The symbolic link '{path}' points outside of the destination directory, to '{target}'.");
 
+                current.Length -= directory.Name.Length + 1;
+                directory = parent;
                 continue;
             }
 
@@ -536,8 +556,20 @@ internal sealed class ArchiveExtractor
 
             if (isRealDirectory && IsUnderRoot(normalized))
             {
-                current = Path.Join(current, normalized.AsSpan(_rootPrefix.Length));
-                isRealDirectory = Directory.Exists(current) && new DirectoryInfo(current).LinkTarget is null;
+                var name = normalized[_rootPrefix.Length..];
+                current.Append(Path.DirectorySeparatorChar).Append(name);
+                if (_realDirectories.GetChild(directory, name) is { } child)
+                {
+                    directory = child;
+                    continue;
+                }
+
+                var childPath = current.ToString();
+                isRealDirectory = Directory.Exists(childPath) && new DirectoryInfo(childPath).LinkTarget is null;
+                if (isRealDirectory)
+                {
+                    directory = _realDirectories.AddChild(directory, name);
+                }
             }
         }
     }

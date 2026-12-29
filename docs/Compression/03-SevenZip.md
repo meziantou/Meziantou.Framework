@@ -70,7 +70,7 @@ The solid blocks of an archive are independent. Set [MaxDegreeOfParallelism](cre
 The entries are extracted one after the other when:
 
 - the archive has a single solid block, which is common for a small archive;
-- two entries have the same path, ignoring the case, or a path contains `.`, `..` or an empty name: the last entry must be the one that stays;
+- two entries have the same path, ignoring the case (on macOS and iOS, also the way the characters are composed: `é`, or `e` and an accent), or a path contains `.`, `..` or an empty name: the last entry must be the one that stays;
 - [EntryPathSelector](cref:Meziantou.Framework.Compression.ArchiveExtractionOptions.EntryPathSelector) is set;
 - the method is `ExtractToDirectoryAsync`;
 - the platform has no threads (the browser and WASI).

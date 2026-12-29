@@ -111,9 +111,12 @@ public sealed class SevenZipArchiveEntry : ArchiveEntry
         {
             if (!_linkTargetRead && !IsNew && MayBeLink)
             {
-                using var stream = Archive.OpenRead(this);
                 var content = new byte[Item.Size];
-                stream.ReadExactly(content);
+                using (var stream = Archive.OpenRead(this))
+                {
+                    stream.ReadExactly(content);
+                }
+
                 SetLinkTarget(content);
             }
 
@@ -125,13 +128,14 @@ public sealed class SevenZipArchiveEntry : ArchiveEntry
     {
         if (!_linkTargetRead && !IsNew && MayBeLink)
         {
+            var content = new byte[Item.Size];
             var stream = await Archive.OpenReadAsync(this, cancellationToken).ConfigureAwait(false);
             await using (stream.ConfigureAwait(false))
             {
-                var content = new byte[Item.Size];
                 await stream.ReadExactlyAsync(content, cancellationToken).ConfigureAwait(false);
-                SetLinkTarget(content);
             }
+
+            SetLinkTarget(content);
         }
 
         return _linkTarget;
@@ -144,6 +148,7 @@ public sealed class SevenZipArchiveEntry : ArchiveEntry
     {
         _linkTarget = IsSymbolicLink ? Encoding.UTF8.GetString(content) : SevenZipReparseData.GetLinkTarget(content);
         _linkTargetRead = true;
+        Archive.KeepContent(Item, content);
     }
 
     private bool IsReparsePoint => Item.Attributes is { } value && !HasUnixMode(value) && (value & SevenZipConstants.ReparsePointAttribute) is not 0;

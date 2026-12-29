@@ -176,8 +176,9 @@ public sealed class ExtensionSpecTests
     // The whitespace around the content of a list item is not significant, as in the tests of the 1.x library
     private static string Compact(string html)
     {
+        // The timeout is long because a loaded machine can suspend the process for more than a second during a short match
         html = html.ReplaceLineEndings("\n").Trim();
-        html = System.Text.RegularExpressions.Regex.Replace(html, @"\s+</li>", "</li>", System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromSeconds(1));
-        return System.Text.RegularExpressions.Regex.Replace(html, @"<li>\s+", "<li>", System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromSeconds(1));
+        html = System.Text.RegularExpressions.Regex.Replace(html, @"\s+</li>", "</li>", System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromMinutes(1));
+        return System.Text.RegularExpressions.Regex.Replace(html, @"<li>\s+", "<li>", System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromMinutes(1));
     }
 }

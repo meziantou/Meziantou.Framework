@@ -561,28 +561,22 @@ internal sealed partial class Painter
     /// area of a single shape without clip path (a clip of the display list); null when the clip needs a mask (several shapes,
     /// texts, nested clip paths). An empty clipPath element clips everything (an empty path).
     /// </summary>
-    private static DisplayPath? GetClipPathElementAsPath(SvgClipPathElement clip, SvgResourceSpace space, SvgOutermostViewport? contentViewport)
+    private DisplayPath? GetClipPathElementAsPath(SvgClipPathElement clip, SvgResourceSpace space, SvgOutermostViewport? contentViewport)
     {
         if (SvgUserSpace.GetComputedValue(clip, "clip-path") is { } nested && nested != "none")
             return null;
 
-        Element? shape = null;
-        foreach (var child in clip.Children)
+        switch (GetClipPathShapes(clip, contentViewport))
         {
-            if (!IsRenderedClipPathChild(child))
-                continue;
+            case []:
+                return new DisplayPath();
 
-            if (shape is not null || child is not SvgGeometryElement || SvgUserSpace.GetComputedValue(child, "clip-path") is { } childClip && childClip != "none")
+            case [{ Child: SvgGeometryElement child, Path: { } path } shape] when SvgUserSpace.GetComputedValue(child, "clip-path") is null or "none":
+                return BasicShapePaths.Transform(path, shape.Transform.Then(GetClipPathContentTransform(clip, space)));
+
+            default:
                 return null;
-
-            shape = child;
         }
-
-        if (shape is null)
-            return new DisplayPath();
-
-        var path = SvgSharedGeometry.Get(shape, contentViewport).GetDisplayPath(GetClipRule(shape));
-        return BasicShapePaths.Transform(path, SvgUserSpace.GetTransform(shape).Then(GetClipPathContentTransform(clip, space)));
     }
 
     /// <summary>
@@ -606,6 +600,19 @@ internal sealed partial class Painter
         if (depth > MaxResourceDepth)
             return;
 
+        var toPainting = GetClipPathContentTransform(clip, space);
+        var contentViewport = GetClipPathContentViewport(clip, space, cssBox);
+        SharedResourceKey? sharedKey = null;
+        if (CanShareResourceContent())
+        {
+            // The clip path of the clipPath element applies in the space of the clipped element
+            sharedKey = new SharedResourceKey(toPainting, contentViewport, GetNestedClipPath(clip) is null ? new SvgResourceSpace(default, space.Viewport, default, 1) : space, _svgBuilderTransform);
+            if (TryAppendSharedResource(clip, sharedKey))
+                return;
+        }
+
+        var start = StartSharedResource();
+
         // A reference to a clipPath element being painted (a reference cycle) is invalid: it is ignored
         var active = _activeClipPaths ??= [];
         active.Add(clip);
@@ -621,15 +628,10 @@ internal sealed partial class Painter
             _builder.SaveLayer(new SaveLayerItem(1, BlendMode.Normal, Filters: null));
         }
 
-        var toPainting = GetClipPathContentTransform(clip, space);
-        var contentViewport = GetClipPathContentViewport(clip, space, cssBox);
         var paint = new DisplayPaint(DisplayColor.Black);
-        foreach (var child in clip.Children)
+        foreach (var shape in GetClipPathShapes(clip, contentViewport))
         {
             CountWork(ItemWork);
-            if (!IsRenderedClipPathChild(child))
-                continue;
-
             if (depth > 0)
             {
                 if (_svgElementInstanceCount >= MaxSvgElementInstances)
@@ -638,32 +640,20 @@ internal sealed partial class Painter
                 _svgElementInstanceCount++;
             }
 
-            Element? geometry = null;
-            var childTransform = SvgUserSpace.GetTransform(child);
-            var transform = childTransform;
-            if (child is SvgGeometryElement)
-            {
-                geometry = child;
-            }
-            else if (child is SvgUseElement && SvgBoundingBox.GetUseTarget(child) is SvgGeometryElement target)
-            {
-                geometry = target;
-                transform = SvgUserSpace.GetTransform(target).Then(SvgUserSpace.GetUseTranslation(child)).Then(transform);
-            }
-
             // The texts clip to the outlines of their glyphs
+            var child = shape.Child;
             if (child is SvgTextElement)
             {
-                PaintSvgTextGlyphs(child, transform.Then(toPainting), paint);
+                PaintSvgTextGlyphs(child, shape.Transform.Then(toPainting), paint);
                 continue;
             }
 
-            if (geometry is null)
+            if (shape.Path is null)
                 continue;
 
-            var path = BasicShapePaths.Transform(SvgSharedGeometry.Get(geometry, contentViewport).GetDisplayPath(GetClipRule(child)), transform.Then(toPainting));
+            var path = BasicShapePaths.Transform(shape.Path, shape.Transform.Then(toPainting));
             CountWork(path.Points.Count);
-            var childClip = GetNestedClipPath(child);
+            var childClip = shape.Clip;
             if (childClip is not null && !active.Contains(childClip))
             {
                 if (_nestedSvgLayerCount >= MaxNestedSvgLayers)
@@ -681,7 +671,7 @@ internal sealed partial class Painter
 
                 // The clip path of a child applies in the user space of the child (the coordinates of the contents of the clipPath
                 // element, with the transform of the child)
-                _builder.Transform(DisplayMatrix.FromSvg(childTransform.Then(toPainting)));
+                _builder.Transform(DisplayMatrix.FromSvg(shape.ChildTransform.Then(toPainting)));
                 PaintClipPathElement(childClip, GetClipPathChildSpace(child, space), cssBox: false, depth + 1);
                 _builder.Restore();
                 _builder.Restore();
@@ -701,6 +691,10 @@ internal sealed partial class Painter
 
         _builder.RestoreTo(saveCount);
         active.RemoveAt(active.Count - 1);
+        if (sharedKey is not null)
+        {
+            ShareResource(clip, sharedKey, start);
+        }
     }
 
     /// <summary>The clipPath elements being painted by <see cref="PaintClipPathElement"/>, from the outermost.</summary>
@@ -926,13 +920,25 @@ internal sealed partial class Painter
             toPainting = new SvgAffine(box.Width, 0, 0, box.Height, box.X, box.Y).Then(toPainting);
         }
 
+        // The content does not depend on the region, which usually depends on the masked element
+        var viewport = GetResourceViewport(mask, space);
+        var sharedKey = CanShareResourceContent() ? new SharedResourceKey(toPainting, viewport, default, _svgBuilderTransform) : null;
         var active = _activeMasks ??= new(ReferenceEqualityComparer.Instance);
         if (!active.Add(mask))
             return;
 
         _builder.Save();
         _builder.Add(new ClipRectItem(space.ToPainting(region)));
-        PaintSvgChildren(mask, mask.NodeDocument.GetStyleEngine().GetStyle(mask), toPainting, new SvgPaintContext(GetResourceViewport(mask, space)) { IsResourceContent = true });
+        if (sharedKey is null || !TryAppendSharedResource(mask, sharedKey))
+        {
+            var start = StartSharedResource();
+            PaintSvgChildren(mask, mask.NodeDocument.GetStyleEngine().GetStyle(mask), toPainting, new SvgPaintContext(viewport) { IsResourceContent = true });
+            if (sharedKey is not null)
+            {
+                ShareResource(mask, sharedKey, start);
+            }
+        }
+
         _builder.Restore();
         active.Remove(mask);
     }

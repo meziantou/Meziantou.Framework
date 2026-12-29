@@ -815,7 +815,7 @@ public sealed class CookieJar
     /// <summary>
     /// Removes the excess cookies (https://httpwg.org/http-extensions/draft-ietf-httpbis-rfc6265bis.html#name-storage-model):
     /// the non-secure cookies of the registrable domain of the domain then its other cookies, then all the cookies, the least
-    /// recently accessed first. The subdomains of a site share the limit of the site.
+    /// recently accessed first. The subdomains of a site share the limit of the site. The length of the paths is limited too.
     /// </summary>
     private void RemoveExcessCookies(string domain, ref List<CookieChange>? changes)
     {
@@ -830,12 +830,44 @@ public sealed class CookieJar
             }
         }
 
+        RemoveLongPaths(_cookies.Where(cookie => cookie.DomainKey == domainKey), MaxCookiesPerDomain, ref changes);
+
         if (_cookies.Count > MaxCookies)
         {
             foreach (var cookie in _cookies.OrderBy(cookie => cookie.LastAccessTime).ThenBy(cookie => cookie.CreationSequence).Take(_cookies.Count - MaxCookies).ToList())
             {
                 _cookies.Remove(cookie);
                 (changes ??= []).Add(new CookieChange(cookie, Deleted: true));
+            }
+        }
+
+        RemoveLongPaths(_cookies, MaxCookies, ref changes);
+    }
+
+    /// <summary>
+    /// Limits the memory of the default paths, which are as long as the URLs that set the cookies: together, the paths of some cookies
+    /// are not longer than the ones of the maximum number of cookies with the longest <c>Path</c> attribute. Only cookies with a
+    /// longer path are removed, the least recently accessed first, and never the last one. The cookies that share a path (see
+    /// <see cref="StoreCookie"/>) count it once.
+    /// </summary>
+    private void RemoveLongPaths(IEnumerable<CookieEntry> cookies, int maxCookies, ref List<CookieChange>? changes)
+    {
+        var maxLength = (long)maxCookies * MaxAttributeValueSize;
+        if (cookies.Sum(cookie => (long)cookie.Path.Length) <= maxLength)
+            return;
+
+        var cookiesByPath = cookies.CountBy<CookieEntry, object>(cookie => cookie.Path, ReferenceEqualityComparer.Instance).ToDictionary(ReferenceEqualityComparer.Instance);
+        var length = cookiesByPath.Keys.Sum(path => (long)((string)path).Length);
+        foreach (var cookie in cookies.Where(cookie => cookie.Path.Length > MaxAttributeValueSize).OrderBy(cookie => cookie.LastAccessTime).ThenBy(cookie => cookie.CreationSequence).SkipLast(1).ToList())
+        {
+            if (length <= maxLength)
+                break;
+
+            _cookies.Remove(cookie);
+            (changes ??= []).Add(new CookieChange(cookie, Deleted: true));
+            if (--cookiesByPath[cookie.Path] == 0)
+            {
+                length -= cookie.Path.Length;
             }
         }
     }

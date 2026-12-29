@@ -207,7 +207,16 @@ public partial class CSharpCodeGenerator
 
     protected virtual void WriteAssignStatement(IndentedTextWriter writer, AssignStatement statement, WriteStatementOptions options)
     {
-        WriteExpression(writer, statement.LeftExpression);
+        if (statement.LeftExpression is MethodInvokeExpression { Parameters.Count: 0, Arguments.Count: > 0, Method: { } method } && GetSimpleName(method) is "var")
+        {
+            // "var(a, b) = c" is read as a deconstruction. A call can be assigned when the method returns a reference.
+            WriteExpressionInAlternateForm(writer, statement.LeftExpression, method);
+        }
+        else
+        {
+            WriteExpression(writer, statement.LeftExpression);
+        }
+
         writer.Write(" = ");
         WriteExpression(writer, statement.RightExpression);
         options.WriteEnd(writer);

@@ -524,6 +524,89 @@ public class GeneratedCodeTests
         CSharpCompiler.CompileWithoutError(unit.ToCsharpString());
     }
 
+    public static TheoryData<string, Statement> ContextualKeywords()
+    {
+        return new TheoryData<string, Statement>
+        {
+            // A type followed by a name, at the start of a query expression or of a partial member
+            { "return (@from(a, b) * c);\n", Return(Multiply(Call(N("from")))) },
+            { "return (@from(a, b) * c);\n", Return(Multiply(Call(new ArgumentReferenceExpression("from")))) },
+            { "return (@from(a, b) * c);\n", Return(Multiply(Call(new MemberReferenceExpression((Expression?)null, "from")))) },
+            { "return (@from(from, from) * c);\n", Return(Multiply(new MethodInvokeExpression(N("from"), N("from"), N("from")))) },
+            { "return (await @from(a, b) * c);\n", Return(Multiply(new AwaitExpression(Call(N("from"))))) },
+            { "return (await await @from(a, b) * c);\n", Return(Multiply(new AwaitExpression(new AwaitExpression(Call(N("from")))))) },
+            { "return (@partial(a, b) * c);\n", Return(Multiply(Call(N("partial")))) },
+            { "return (x.@partial(a, b) * c);\n", Return(Multiply(Call(N("x").Member("partial")))) },
+
+            // A deconstruction
+            { "@var(a, b) = c;\n", new AssignStatement(Call(N("var")), N("c")) },
+            { "@var(a) = c;\n", new AssignStatement(new MethodInvokeExpression(N("var"), N("a")), N("c")) },
+
+            // A pattern
+            { "return (a is @not);\n", Return(new IsInstanceOfTypeExpression(N("a"), new TypeParameter("not"))) },
+            { "return (a is @_[]);\n", Return(new IsInstanceOfTypeExpression(N("a"), new TypeReference(new TypeParameter("_")).MakeArray(1))) },
+
+            // The other places are not ambiguous
+            { "from(a, b);\n", new ExpressionStatement(Call(N("from"))) },
+            { "return (from(a, b) + c);\n", Return(new BinaryExpression(BinaryOperator.Add, Call(N("from")), N("c"))) },
+            { "return (c * from(a, b));\n", Return(new BinaryExpression(BinaryOperator.Multiply, N("c"), Call(N("from")))) },
+            { "return (from(a) * c);\n", Return(Multiply(new MethodInvokeExpression(N("from"), N("a")))) },
+            { "return (from * c);\n", Return(Multiply(N("from"))) },
+            { "return (x.from(a, b) * c);\n", Return(Multiply(Call(N("x").Member("from")))) },
+            { "return (from(a, b).x * c);\n", Return(Multiply(Call(N("from")).Member("x"))) },
+            { "var = c;\n", new AssignStatement(N("var"), N("c")) },
+            { "x.var(a, b) = c;\n", new AssignStatement(Call(N("x").Member("var")), N("c")) },
+            { "return typeof(not);\n", Return(new TypeOfExpression(new TypeParameter("not"))) },
+            { "return (a as not);\n", Return(new ConvertExpression(N("a"), new TypeParameter("not"))) },
+        };
+
+        static VariableReferenceExpression N(string name) => new(name);
+        static MethodInvokeExpression Call(Expression method) => new(method, N("a"), N("b"));
+        static BinaryExpression Multiply(Expression left) => new(BinaryOperator.Multiply, left, N("c"));
+        static ReturnStatement Return(Expression expression) => new(expression);
+    }
+
+    [Theory]
+    [MemberData(nameof(ContextualKeywords))]
+    public void ContextualKeywords_AreEscapedWhereTheyAreAmbiguous(string expectedCode, Statement statement)
+    {
+        var code = statement.ToCsharpString();
+        Assert.Equal(expectedCode, code);
+
+        var tokens = SyntaxDescriber.ParseBody(code, out var errors).DescendantNodesAndTokens().ToList();
+        Assert.Empty(errors, code);
+        Assert.DoesNotContain(tokens, node => node.AsNode() is QueryExpressionSyntax or LocalFunctionStatementSyntax or DeclarationExpressionSyntax or PatternSyntax);
+    }
+
+    [Fact]
+    public void ContextualKeywords_CallTheMethods()
+    {
+        // The names designate the methods and the type parameters, not the C# keywords
+        var statements = new StatementCollection
+        {
+            new AssignStatement(new MethodInvokeExpression(new VariableReferenceExpression("var"), 1, 2), new VariableReferenceExpression("four")),
+            new ReturnStatement(Expression.Add(
+                new BinaryExpression(BinaryOperator.Multiply, new MethodInvokeExpression(new VariableReferenceExpression("from"), 1, 2), new VariableReferenceExpression("four")),
+                new BinaryExpression(BinaryOperator.Multiply, new MethodInvokeExpression(new TypeReferenceExpression(new TypeReference("Program")).Member("partial"), 10, 20), new VariableReferenceExpression("value")))),
+        };
+        var value = CSharpCompiler.Run($$"""
+            public static class Program
+            {
+                private static int value;
+                private static int from(int a, int b) => a + b;
+                private static int partial(int a, int b) => a + b;
+                private static ref int @var(int a, int b) => ref value;
+
+                public static object Run()
+                {
+                    var four = 4;
+                    {{statements.ToCsharpString()}}
+                }
+            }
+            """, "Program", "Run");
+        Assert.Equal(132, value);
+    }
+
     [Theory]
     [InlineData("static System.Math", "using static System.Math;")]
     [InlineData("IO = System.IO", "using IO = System.IO;")]

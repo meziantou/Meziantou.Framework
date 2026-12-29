@@ -118,8 +118,9 @@ internal sealed class RegExpParser
     }
 
     /// <summary>
-    /// Counts the work of the parser (a term, a range of a set, a string of a property...), and checks the limits of the
-    /// running script periodically: a short pattern can need a lot of work, such as thousands of <c>\p{RGI_Emoji}</c>.
+    /// Counts the work of the parser (a term, a range of a set, a string of a property, a character of a token without a
+    /// maximum length such as a group name...), and checks the limits of the running script periodically: a short pattern can
+    /// need a lot of work, such as thousands of <c>\p{RGI_Emoji}</c>, and a single token can have millions of characters.
     /// </summary>
     private void CountWork(int units) => CountWork(ref _uncheckedWork, units);
 
@@ -165,6 +166,7 @@ internal sealed class RegExpParser
         var classDepth = 0;
         for (var i = 0; i < pattern.Length; i++)
         {
+            CountWork(1);
             var c = pattern[i];
             if (c == '\\')
             {
@@ -390,10 +392,7 @@ internal sealed class RegExpParser
         var pattern = _pattern;
         var i = _position + 1;
         var minStart = i;
-        while (i < pattern.Length && char.IsAsciiDigit(pattern[i]))
-        {
-            i++;
-        }
+        i = SkipDigits(i);
 
         var minDigits = pattern.AsSpan(minStart, i - minStart);
         if (minDigits.IsEmpty)
@@ -405,10 +404,7 @@ internal sealed class RegExpParser
         {
             i++;
             var maxStart = i;
-            while (i < pattern.Length && char.IsAsciiDigit(pattern[i]))
-            {
-                i++;
-            }
+            i = SkipDigits(i);
 
             maxDigits = pattern.AsSpan(maxStart, i - maxStart);
             unbounded = maxDigits.IsEmpty;
@@ -430,6 +426,18 @@ internal sealed class RegExpParser
         return true;
     }
 
+    /// <summary>Returns the position after the decimal digits that start at <paramref name="position"/>.</summary>
+    private int SkipDigits(int position)
+    {
+        while (position < _pattern.Length && char.IsAsciiDigit(_pattern[position]))
+        {
+            CountWork(1);
+            position++;
+        }
+
+        return position;
+    }
+
     private static int CompareDecimal(ReadOnlySpan<char> left, ReadOnlySpan<char> right)
     {
         left = left.TrimStart('0');
@@ -445,7 +453,9 @@ internal sealed class RegExpParser
         long value = 0;
         foreach (var c in digits)
         {
-            value = Math.Min((value * 10) + (c - '0'), int.MaxValue);
+            value = (value * 10) + (c - '0');
+            if (value >= int.MaxValue)
+                return int.MaxValue;
         }
 
         return (int)value;
@@ -674,6 +684,7 @@ internal sealed class RegExpParser
             if (!valid)
                 break;
 
+            CountWork(1);
             AppendCodePoint(builder, codePoint);
             position += length;
         }
@@ -732,6 +743,7 @@ internal sealed class RegExpParser
             long value = 0;
             while (i < pattern.Length && char.IsAsciiHexDigit(pattern[i]))
             {
+                CountWork(1);
                 value = Math.Min((value * 16) + HexValue(pattern[i]), CodePointSet.MaxCodePoint + 1L);
                 i++;
             }
@@ -798,11 +810,7 @@ internal sealed class RegExpParser
                     // DecimalEscape: a backreference. Without the "u" or "v" flag, only when there are that many groups;
                     // otherwise it is a legacy octal escape, or an identity escape of 8 and 9
                     var start = _position + 1;
-                    var end = start;
-                    while (end < _pattern.Length && char.IsAsciiDigit(_pattern[end]))
-                    {
-                        end++;
-                    }
+                    var end = SkipDigits(start);
 
                     var number = ParseClampedDecimal(_pattern.AsSpan(start, end - start));
                     if (number <= _totalGroupCount)
@@ -1005,6 +1013,7 @@ internal sealed class RegExpParser
         var equals = -1;
         while (end < _pattern.Length && _pattern[end] != '}')
         {
+            CountWork(1);
             var c = _pattern[end];
             if (c == '=' && equals < 0)
             {

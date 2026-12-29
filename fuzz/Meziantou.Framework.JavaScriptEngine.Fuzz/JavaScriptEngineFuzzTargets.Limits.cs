@@ -39,6 +39,7 @@ public static partial class JavaScriptEngineFuzzTargets
         "new Intl.NumberFormat('fr').format(x)", "new Intl.Collator('fr').compare(x, y)", "new Intl.Segmenter('fr', { granularity: 'word' }).segment(x).containing(1)", "Temporal.Instant.from(x)",
         "new Intl.ListFormat('en').format(x)", "new Intl.ListFormat('en').formatToParts(x)", "(() => { const wrap = new ShadowRealm().evaluate('f => f'); let f = () => { throw new Error(x); }; for (let i = 0; i < 100; i++) f = wrap(f); f(); })()",
         "'a'.replace('a', x)", "'a'.replace(/(?<n>a)/, x)", "'a'.replace(/(?<n>a)/, '$<'.repeat(x.length))", "'a'.replace('a', '$$'.repeat(x.length))", "x % 7n", "y / x",
+        "new RegExp(x)", "new RegExp('(?<' + x + '>a)')", "new RegExp('(?<a>a)\\\\k<' + x + '>')", "new RegExp('a{' + x + '}')", "new RegExp('\\\\u{' + x + '}', 'u')", "new RegExp('\\\\p{' + x + '}', 'u')",
         "eval(x + 'n')", "eval('({' + x + 'n: 1})')", "eval('(class { ' + x + 'n() { } })')", "new Function('({ ' + x + 'n: value }) => value')",
     ];
 

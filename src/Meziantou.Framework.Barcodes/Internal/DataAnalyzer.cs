@@ -15,6 +15,9 @@ internal static class DataAnalyzer
     // GBK, whose two-byte characters include the ones of GB 2312
     private static readonly Encoding StrictGb2312 = Encoding.GetEncoding(936, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback);
 
+    // The characters that can be encoded in Kanji mode, as sets of 256 consecutive characters created on first use
+    private static readonly ulong[]?[] KanjiCharacters = new ulong[]?[256];
+
     private static Encoding GetShiftJisEncoding()
     {
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
@@ -67,40 +70,18 @@ internal static class DataAnalyzer
 
     public static int GetAlphanumericValue(char c)
     {
-        var index = AlphanumericChars.IndexOf(c, StringComparison.Ordinal);
-        if (index < 0)
+        return c switch
         {
-            throw new InvalidOperationException($"Character '{c}' is not valid in alphanumeric mode.");
-        }
-
-        return index;
+            >= '0' and <= '9' => c - '0',
+            >= 'A' and <= 'Z' => c - 'A' + 10,
+            _ when AlphanumericChars.IndexOf(c, StringComparison.Ordinal) is >= 0 and var index => index,
+            _ => throw new InvalidOperationException($"Character '{c}' is not valid in alphanumeric mode."),
+        };
     }
 
-    private static bool IsNumeric(string data)
-    {
-        foreach (var c in data)
-        {
-            if (c is < '0' or > '9')
-            {
-                return false;
-            }
-        }
+    private static bool IsNumeric(string data) => data.Length > 0 && !data.AsSpan().ContainsAnyExceptInRange('0', '9');
 
-        return data.Length > 0;
-    }
-
-    private static bool IsAlphanumeric(string data)
-    {
-        foreach (var c in data)
-        {
-            if (!IsAlphanumeric(c))
-            {
-                return false;
-            }
-        }
-
-        return data.Length > 0;
-    }
+    private static bool IsAlphanumeric(string data) => data.Length > 0 && !data.AsSpan().ContainsAnyExcept(AlphanumericSearchValues);
 
     public static bool IsAlphanumeric(char c) => AlphanumericSearchValues.Contains(c);
 
@@ -111,6 +92,9 @@ internal static class DataAnalyzer
     /// </summary>
     public static bool CanSegmentWithoutEci(string data)
     {
+        if (Ascii.IsValid(data))
+            return true;
+
         foreach (var c in data)
         {
             if (!char.IsAscii(c) && !IsKanji(c))
@@ -159,6 +143,25 @@ internal static class DataAnalyzer
             return false;
         }
 
+        // Two threads may create the same set at the same time: they get equal sets
+        ref var characters = ref KanjiCharacters[c >> 8];
+        var set = Volatile.Read(ref characters);
+        if (set is null)
+        {
+            set = new ulong[256 / 64];
+            for (var i = 0; i < 256; i++)
+            {
+                set[i >> 6] |= (IsKanjiInShiftJis((char)((c & 0xFF00) | i)) ? 1UL : 0UL) << i;
+            }
+
+            Volatile.Write(ref characters, set);
+        }
+
+        return ((set[(c & 0xFF) >> 6] >> c) & 1) is not 0;
+    }
+
+    private static bool IsKanjiInShiftJis(char c)
+    {
         Span<byte> bytes = stackalloc byte[4];
         var byteCount = ShiftJis.GetBytes(new ReadOnlySpan<char>(in c), bytes);
         if (byteCount != 2)

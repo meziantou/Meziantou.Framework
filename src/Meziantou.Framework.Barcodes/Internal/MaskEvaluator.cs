@@ -1,8 +1,11 @@
+using System.Buffers;
 using System.Buffers.Binary;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
 using System.Runtime.Intrinsics.Arm;
+using System.Runtime.Intrinsics.X86;
 
 namespace Meziantou.Framework.Barcodes.Internal;
 
@@ -12,8 +15,8 @@ namespace Meziantou.Framework.Barcodes.Internal;
 /// </summary>
 /// <remarks>
 /// The rows of the matrix are bit sets (bit <c>c</c> is the module of column <c>c</c>), so each rule is evaluated 64
-/// modules at a time with bitwise operations, and without branches that depend on the modules. The bit sets have 64, 128
-/// or 192 bits, the fewest that hold a row of the symbol:
+/// modules at a time with bitwise operations, and without branches that depend on the modules. The vectors hold the same 64
+/// modules of the symbols of 2 or 4 masks (<see cref="IWord{TWord}"/>), so these masks are evaluated at the same time:
 /// <list type="bullet">
 /// <item>Rule 1: each run of 5 or more modules of the same color in a row or column scores 3 + (length - 5).</item>
 /// <item>Rule 2: each 2x2 block of modules of the same color scores 3.</item>
@@ -29,7 +32,9 @@ internal static class MaskEvaluator
     // Every mask pattern only depends on the row modulo 12 (2, 3, 4 and 6 divide 12)
     private const int MaskRowPeriod = 12;
 
-    // The bits of the mask patterns for 192 columns, 3 words per row: mask by mask, then row modulo 12
+    private const int MaskCount = 8;
+
+    // The bits of the mask patterns for 192 columns: row modulo 12, then the 3 words of the row, then mask by mask
     private static readonly ulong[] MaskPatterns = CreateMaskPatterns();
 
     // The bit sets of the layouts have 3 words of 64 bits per row
@@ -42,86 +47,119 @@ internal static class MaskEvaluator
     /// Builds the QR code matrix using the mask pattern with the lowest penalty score among the 8 standard patterns.
     /// </summary>
     /// <remarks>
-    /// The data is placed in bit sets, next to the function patterns of the version. Each candidate mask is applied to the
-    /// bit sets and scored with its format information, and only the matrix of the best mask is written. When several
+    /// The data is placed in bit sets, next to the function patterns of the version. Each candidate mask is applied to a
+    /// copy of the bit sets and scored with its format information, and only the matrix of the best mask is written. When several
     /// masks have the same penalty, the lowest mask number wins.
     /// </remarks>
     public static bool[,] BuildMatrix(byte[] codewords, int version, ErrorCorrectionLevel ecLevel)
     {
         var layout = GetLayout(version);
-        return layout.Size switch
-        {
-            <= 64 => BuildMatrix<Row64>(layout, codewords, ecLevel),
-            <= 128 => BuildMatrix<Row128>(layout, codewords, ecLevel),
-            _ => BuildMatrix<Row192>(layout, codewords, ecLevel),
-        };
-    }
-
-    private static bool[,] BuildMatrix<TRow>(SymbolLayout layout, byte[] codewords, ErrorCorrectionLevel ecLevel)
-        where TRow : unmanaged, IRow<TRow>
-    {
         var size = layout.Size;
         Span<ulong> words = stackalloc ulong[size * WordsPerRow];
         layout.FunctionModules.CopyTo(words);
         PlaceData(words, layout.DataRuns, codewords);
 
-        var valid = FirstBits<TRow>(size);
-        Span<TRow> maskable = stackalloc TRow[size];
-        Span<TRow> masked = stackalloc TRow[size];
-        for (var row = 0; row < size; row++)
-        {
-            maskable[row] = ~CreateRow<TRow>(layout.ReservedModules, row) & valid;
-        }
+        var length = GetSymbolsLength(size);
+        var buffer = ArrayPool<ulong>.Shared.Rent(length);
+        var symbols = buffer.AsSpan(0, length);
+        symbols.Clear();
+        ApplyMasks(layout, words, ecLevel, symbols);
 
-        Span<MatrixBuilder.FormatInfoModule> formatInfoModules = stackalloc MatrixBuilder.FormatInfoModule[MatrixBuilder.FormatInfoModuleCount];
-        MatrixBuilder.GetFormatInfoModules(size, formatInfoModules);
-
+        Span<int> penalties = stackalloc int[MaskCount];
+        EvaluatePenalties(symbols, size, penalties, MaximumLanes);
         var bestMask = 0;
-        var bestPenalty = int.MaxValue;
-        for (var mask = 0; mask < 8; mask++)
+        for (var mask = 1; mask < penalties.Length; mask++)
         {
-            MaskRows(ecLevel, mask, formatInfoModules, words, maskable, masked);
-            var penalty = EvaluatePenalty<TRow>(masked, bestPenalty);
-            if (penalty < bestPenalty)
+            if (penalties[mask] < penalties[bestMask])
             {
-                bestPenalty = penalty;
                 bestMask = mask;
             }
         }
 
-        MaskRows(ecLevel, bestMask, formatInfoModules, words, maskable, masked);
         var matrix = new bool[size, size];
         for (var row = 0; row < size; row++)
         {
-            CopyTo(masked[row], matrix, row, size);
+            // The modules of a row are contiguous bytes of 0 or 1
+            var modules = unsafe(MemoryMarshal.AsBytes(MemoryMarshal.CreateSpan(ref matrix[row, 0], size)));
+            for (var word = 0; word * 64 < size; word++)
+            {
+                WriteBits(modules[(word * 64)..Math.Min(size, (word + 1) * 64)], symbols[GetSymbolsIndex(size, row, word) + bestMask]);
+            }
         }
 
+        ArrayPool<ulong>.Shared.Return(buffer);
         return matrix;
     }
 
-    // Applies the mask to the data modules, and sets the format information of the mask, which is in reserved modules
-    private static void MaskRows<TRow>(ErrorCorrectionLevel ecLevel, int mask, ReadOnlySpan<MatrixBuilder.FormatInfoModule> formatInfoModules, Span<ulong> words, ReadOnlySpan<TRow> maskable, Span<TRow> masked)
-        where TRow : unmanaged, IRow<TRow>
+    // The symbols of the 8 masks: row by row, the words of the row, then mask by mask. Light modules surround them: the
+    // evaluation reads the 10 rows above each row, and the words on the left and on the right of each word.
+    private const int RowsAbove = 10;
+
+    private static int GetStride(int size) => ((size + 63) >> 6) + 1;
+
+    private static int GetSymbolsLength(int size) => (((size + RowsAbove) * GetStride(size)) + 1) * MaskCount;
+
+    private static int GetSymbolsIndex(int size, int row, int word) => (((row + RowsAbove) * GetStride(size)) + word + 1) * MaskCount;
+
+    // Applies each mask to the data modules, and sets the format information of the mask, which is in reserved modules
+    private static void ApplyMasks(SymbolLayout layout, ReadOnlySpan<ulong> words, ErrorCorrectionLevel ecLevel, Span<ulong> symbols)
     {
-        // The format information is written in the words of the modules: a bit at a time, without a row of each type
-        var formatInfo = FormatInfo.GetFormatInfo(ecLevel, mask);
+        for (var row = 0; row < layout.Size; row++)
+        {
+            for (var word = 0; word * 64 < layout.Size; word++)
+            {
+                var index = (row * WordsPerRow) + word;
+                var modules = words[index];
+                var maskable = ~layout.ReservedModules[index] & GetFirstBits(layout.Size - (word * 64));
+                var patterns = MaskPatterns.AsSpan((((row % MaskRowPeriod) * WordsPerRow) + word) * MaskCount, MaskCount);
+                var masked = symbols.Slice(GetSymbolsIndex(layout.Size, row, word), MaskCount);
+                for (var mask = 0; mask < masked.Length; mask += Vector128<ulong>.Count)
+                {
+                    (Vector128.Create(modules) ^ (Vector128.Create(patterns[mask..]) & Vector128.Create(maskable))).CopyTo(masked[mask..]);
+                }
+            }
+        }
+
+        // The modules of the format information are light until then
+        Span<MatrixBuilder.FormatInfoModule> formatInfoModules = stackalloc MatrixBuilder.FormatInfoModule[MatrixBuilder.FormatInfoModuleCount];
+        MatrixBuilder.GetFormatInfoModules(layout.Size, formatInfoModules);
+        Span<ulong> formatInfos = stackalloc ulong[MaskCount];
+        for (var mask = 0; mask < formatInfos.Length; mask++)
+        {
+            formatInfos[mask] = (ulong)FormatInfo.GetFormatInfo(ecLevel, mask);
+        }
+
         foreach (var module in formatInfoModules)
         {
-            ref var word = ref words[(module.Row * WordsPerRow) + (module.Column >> 6)];
-            var bit = 1UL << module.Column;
-            word = ((formatInfo >> module.Bit) & 1) is not 0 ? word | bit : word & ~bit;
+            var masked = symbols.Slice(GetSymbolsIndex(layout.Size, module.Row, module.Column >> 6), MaskCount);
+            for (var mask = 0; mask < masked.Length; mask++)
+            {
+                masked[mask] |= ((formatInfos[mask] >> module.Bit) & 1) << module.Column;
+            }
         }
+    }
 
-        Span<TRow> patterns = stackalloc TRow[MaskRowPeriod];
-        var maskPatterns = MaskPatterns.AsSpan(mask * MaskRowPeriod * WordsPerRow, MaskRowPeriod * WordsPerRow);
-        for (var row = 0; row < patterns.Length; row++)
+    // The largest number of symbols that a vector evaluates at the same time, or 1 without vectors
+    private static int MaximumLanes => Word256.IsSupported ? 4 : Word128.IsSupported ? 2 : 1;
+
+    /// <summary>Evaluates the penalty of 8 symbols of the same size.</summary>
+    /// <param name="symbols">The modules of the symbols, at the indexes that <see cref="GetSymbolsIndex"/> gives.</param>
+    /// <param name="size">The number of modules per side.</param>
+    /// <param name="penalties">Receives the penalty of each symbol.</param>
+    /// <param name="maximumLanes">The number of symbols to evaluate at the same time, when the processor supports it.</param>
+    private static void EvaluatePenalties(ReadOnlySpan<ulong> symbols, int size, Span<int> penalties, int maximumLanes)
+    {
+        if (maximumLanes >= 4 && Word256.IsSupported)
         {
-            patterns[row] = CreateRow<TRow>(maskPatterns, row);
+            EvaluatePenalties<Word256>(symbols, size, penalties);
         }
-
-        for (var row = 0; row < masked.Length; row++)
+        else if (maximumLanes >= 2 && Word128.IsSupported)
         {
-            masked[row] = CreateRow<TRow>(words, row) ^ (patterns[row % MaskRowPeriod] & maskable[row]);
+            EvaluatePenalties<Word128>(symbols, size, penalties);
+        }
+        else
+        {
+            EvaluatePenalties<Word64>(symbols, size, penalties);
         }
     }
 
@@ -143,124 +181,150 @@ internal static class MaskEvaluator
     /// </summary>
     public static int EvaluatePenalty(bool[,] modules, int size)
     {
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(size, MaxSize);
-        return size switch
-        {
-            <= 64 => EvaluatePenalty<Row64>(modules, size),
-            <= 128 => EvaluatePenalty<Row128>(modules, size),
-            _ => EvaluatePenalty<Row192>(modules, size),
-        };
+        var symbols = new bool[MaskCount][,];
+        symbols.AsSpan().Fill(modules);
+        return EvaluatePenalties(symbols, size, MaximumLanes)[0];
     }
 
-    private static int EvaluatePenalty<TRow>(bool[,] modules, int size)
-        where TRow : unmanaged, IRow<TRow>
+    /// <summary>Evaluates the penalty of 8 symbols, at most <paramref name="maximumLanes"/> (1, 2 or 4) at the same time.</summary>
+    public static int[] EvaluatePenalties(bool[][,] symbols, int size, int maximumLanes)
     {
-        Span<TRow> rows = stackalloc TRow[size];
-        for (var row = 0; row < size; row++)
+        ArgumentOutOfRangeException.ThrowIfNotEqual(symbols.Length, MaskCount);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(size, MaxSize);
+        var words = new ulong[GetSymbolsLength(size)];
+        for (var symbol = 0; symbol < symbols.Length; symbol++)
         {
-            rows[row] = FromModules<TRow>(modules, row, size);
+            for (var row = 0; row < size; row++)
+            {
+                for (var column = 0; column < size; column++)
+                {
+                    words[GetSymbolsIndex(size, row, column >> 6) + symbol] |= (symbols[symbol][row, column] ? 1UL : 0UL) << column;
+                }
+            }
         }
 
-        return EvaluatePenalty<TRow>(rows, int.MaxValue);
+        var penalties = new int[MaskCount];
+        EvaluatePenalties(words, size, penalties, maximumLanes);
+        return penalties;
     }
 
-    /// <param name="rows">The rows of the symbol, which is square: bit <c>c</c> of row <c>r</c> is the module (<c>r</c>, <c>c</c>), 1 for dark.</param>
-    /// <param name="limit">
-    /// A penalty from which the exact value does not matter: as every rule adds to the penalty, the evaluation stops when
-    /// the rows evaluated so far reach it, and returns a penalty of at least the limit.
-    /// </param>
-    private static int EvaluatePenalty<TRow>(ReadOnlySpan<TRow> rows, int limit)
-        where TRow : unmanaged, IRow<TRow>
+    private static void EvaluatePenalties<TWord>(ReadOnlySpan<ulong> symbols, int size, Span<int> penalties)
+        where TWord : unmanaged, IWord<TWord>
     {
-        var size = rows.Length;
-        var valid = FirstBits<TRow>(size);
-
-        // The columns that have a column on their right, and on their left
-        var hasRight = FirstBits<TRow>(size - 1);
-        var hasLeft = valid & ~FirstBits<TRow>(1);
-
-        var penalty = 0;
-        var darkCount = 0;
-
-        // Rows of the previous iterations: equal[r] has the columns whose modules of rows r and r - 1 are equal,
-        // fiveEqual[r] those whose modules of rows r - 4 to r are equal
-        var equal1 = default(TRow);
-        var equal2 = default(TRow);
-        var equal3 = default(TRow);
-        var previousFiveEqual = default(TRow);
-        var previousRightEqual = default(TRow);
-        for (var r = 0; r < size; r++)
+        var words = unsafe(MemoryMarshal.Cast<ulong, TWord>(symbols));
+        for (var symbol = 0; symbol < penalties.Length; symbol += TWord.Count)
         {
-            var row = rows[r];
-            var light = ~row & valid;
-            darkCount += row.PopCount();
+            var penalty = default(TWord);
+            var patternCount = default(TWord);
+            var darkCount = default(TWord);
+            for (var word = 0; word * 64 < size; word++)
+            {
+                EvaluateColumns(words[(symbol / TWord.Count)..], size, word, ref penalty, ref patternCount, ref darkCount);
+            }
 
-            // Rule 1, in the row: the columns c whose modules c - 4 to c are equal. A run of length n has n - 4 of them,
-            // and the first one starts the run, so the run scores n - 2.
-            var leftEqual = ~(row ^ row.ShiftUp(1)) & hasLeft;
-            var fiveEqual = leftEqual & leftEqual.ShiftUp(1) & leftEqual.ShiftUp(2) & leftEqual.ShiftUp(3);
-            var fiveEqualStarts = fiveEqual & ~fiveEqual.ShiftUp(1);
+            for (var i = 0; i < TWord.Count; i++)
+            {
+                // Rule 4
+                var darkPercent = ((int)darkCount.GetElement(i) * 100) / (size * size);
+                var prevMultiple = darkPercent - (darkPercent % 5);
+                var nextMultiple = prevMultiple + 5;
+                penalties[symbol + i] = (int)penalty.GetElement(i) + (40 * (int)patternCount.GetElement(i)) + (Math.Min(Math.Abs(prevMultiple - 50) / 5, Math.Abs(nextMultiple - 50) / 5) * 10);
+            }
+        }
+    }
 
-            // Rule 3, in the row: the patterns that start at each column. The modules out of the symbol are neither
-            // dark nor light, so a pattern never extends past the end of the row.
-            var light2 = light & light.ShiftDown(1);
-            var light4 = light2 & light2.ShiftDown(2);
-            var dark3 = row & row.ShiftDown(1) & row.ShiftDown(2);
-            var core = row & light.ShiftDown(1) & dark3.ShiftDown(2) & light.ShiftDown(5) & row.ShiftDown(6);
+    // Evaluates the rules 1 to 3, and counts the dark modules, for the runs, the blocks and the patterns that start in the 64
+    // columns of a word. In the names, next3 has the modules 3 columns after each module, and above3 the ones 3 rows above.
+    // The modules out of the symbol are light: the sets of light modules need a mask, not the ones that have a dark module
+    // at both ends.
+    private static void EvaluateColumns<TWord>(ReadOnlySpan<TWord> words, int size, int word, ref TWord penalty, ref TWord patternCount, ref TWord darkCount)
+        where TWord : unmanaged, IWord<TWord>
+    {
+        var cell = MaskCount / TWord.Count;
+        var stride = GetStride(size) * cell;
+        var firstColumn = word * 64;
+        var valid = TWord.Create(GetFirstBits(size - firstColumn));
+        var hasNext = TWord.Create(GetFirstBits(size - firstColumn - 1));
+        var hasNext10 = TWord.Create(GetFirstBits(size - firstColumn - 10));
+        var hasNext4 = TWord.Create(GetFirstBits(size - firstColumn - 4));
+        var isColumn0 = TWord.Create(word is 0 ? 1UL : 0);
 
-            // A pattern followed by light modules starts with a dark module, and one preceded by light modules with a
-            // light module: no column starts both, and their union has the bits of both
-            var patterns = (core & light4.ShiftDown(7)) | (light4 & core.ShiftDown(4));
+        // Local copies: the JIT keeps them in registers
+        var (penaltySum, patternSum, darkSum) = (penalty, patternCount, darkCount);
+        var aboveNext1 = default(TWord);
+        var index = GetSymbolsIndex(size, 0, word) / TWord.Count;
+        for (var row = 0; row < size; row++, index += stride)
+        {
+            var left = words[index - cell];
+            var modules = words[index];
+            var right = words[index + cell];
 
-            // Rule 2: the blocks of rows r - 1 and r, at columns c and c + 1. No module of row 0 equals the one above it,
-            // as if the row above was its complement.
-            var rightEqual = ~(row ^ row.ShiftDown(1)) & hasRight;
-            var upEqual = ~(row ^ (r > 0 ? rows[r - 1] : ~row)) & valid;
-            var blocks = rightEqual & previousRightEqual & upEqual;
+            var previous1 = (modules << 1) | (left >> 63);
+            var next1 = (modules >> 1) | (right << 63);
+            var next2 = (modules >> 2) | (right << 62);
+            var next3 = (modules >> 3) | (right << 61);
+            var next4 = (modules >> 4) | (right << 60);
+            var next5 = (modules >> 5) | (right << 59);
+            var next6 = (modules >> 6) | (right << 58);
+            var next7 = (modules >> 7) | (right << 57);
+            var next8 = (modules >> 8) | (right << 56);
+            var next9 = (modules >> 9) | (right << 55);
+            var next10 = (modules >> 10) | (right << 54);
+
+            // Rule 1, in the row: the columns whose module and the 4 next ones have the same color. A run of length n has n - 4
+            // of them, and the first one starts the run, so the run scores n - 2.
+            var darkRuns = modules & next1 & next2 & next3 & next4;
+            var lightRuns = hasNext4 & ~(modules | next1 | next2 | next3 | next4);
+            var runCounts = TWord.CountBits(darkRuns | lightRuns);
+            var startCounts = TWord.CountBits((darkRuns & ~previous1) | (lightRuns & (previous1 | isColumn0)));
+
+            // Rule 3, in the row: the patterns 10111010000 and 00001011101 that start at each column
+            var patterns = hasNext10 & next4 & next6 & ~(next1 | next5 | next9)
+                & ((modules & next2 & next3 & ~(next7 | next8 | next10)) | (next7 & next8 & next10 & ~(modules | next2 | next3)));
+
+            // Rule 2: the blocks of this row and of the row above, at each column and the next one
+            var above1 = words[index - stride];
+            var isRow1 = row >= 1 ? hasNext : default;
+            var blocks = (modules & next1 & above1 & aboveNext1) | (isRow1 & ~(modules | next1 | above1 | aboveNext1));
+            aboveNext1 = next1;
 
             // Rule 1, in the columns
-            var columnFiveEqual = upEqual & equal1 & equal2 & equal3;
-            var columnFiveEqualStarts = columnFiveEqual & ~previousFiveEqual;
-            previousFiveEqual = columnFiveEqual;
-            equal3 = equal2;
-            equal2 = equal1;
-            equal1 = upEqual;
+            var above2 = words[index - (2 * stride)];
+            var above3 = words[index - (3 * stride)];
+            var above4 = words[index - (4 * stride)];
+            var above5 = words[index - (5 * stride)];
+            var hasRow4 = row >= 4 ? valid : default;
+            var isRow4 = row is 4 ? valid : default;
+            darkRuns = modules & above1 & above2 & above3 & above4;
+            lightRuns = hasRow4 & ~(modules | above1 | above2 | above3 | above4);
+            runCounts = TWord.AddCounts(runCounts, TWord.CountBits(darkRuns | lightRuns));
+            startCounts = TWord.AddCounts(startCounts, TWord.CountBits((darkRuns & ~above5) | (lightRuns & (above5 | isRow4))));
 
-            // The sets of the same weight in the rows and in the columns are counted together
-            penalty += (3 * blocks.PopCount()) + TRow.PopCount(fiveEqual, columnFiveEqual) + (2 * TRow.PopCount(fiveEqualStarts, columnFiveEqualStarts));
+            // Rule 3, in the columns: the patterns that end at this row
+            var above6 = words[index - (6 * stride)];
+            var above7 = words[index - (7 * stride)];
+            var above8 = words[index - (8 * stride)];
+            var above9 = words[index - (9 * stride)];
+            var above10 = words[index - (10 * stride)];
+            var hasRow10 = row >= 10 ? valid : default;
+            var columnPatterns = hasRow10 & above4 & above6 & ~(above1 | above5 | above9)
+                & ((modules & above2 & above3 & ~(above7 | above8 | above10)) | (above7 & above8 & above10 & ~(modules | above2 | above3)));
 
-            // Rule 3, in the columns: the patterns that end at row r
-            if (r >= 10)
-            {
-                var columnLight4 = light & ~rows[r - 1] & ~rows[r - 2] & ~rows[r - 3];
-                var columnCore = row & ~rows[r - 1] & rows[r - 2] & rows[r - 3] & rows[r - 4] & ~rows[r - 5] & rows[r - 6];
-                var pattern1 = columnLight4 & rows[r - 4] & ~rows[r - 5] & rows[r - 6] & rows[r - 7] & rows[r - 8] & ~rows[r - 9] & rows[r - 10];
-                var pattern2 = columnCore & ~rows[r - 7] & ~rows[r - 8] & ~rows[r - 9] & ~rows[r - 10] & valid;
-                penalty += 40 * TRow.PopCount(patterns, pattern1 | pattern2); // Row r is light in the first pattern, dark in the second
-            }
-            else
-            {
-                penalty += 40 * patterns.PopCount();
-            }
-
-            previousRightEqual = rightEqual;
-            if (penalty >= limit)
-                return penalty;
+            // A block scores 3; a run scores 1 per set of 5 modules, and 2 for its first set
+            var blockCounts = TWord.CountBits(blocks);
+            var twice = TWord.AddCounts(blockCounts, startCounts);
+            penaltySum += TWord.Sum(TWord.AddCounts(TWord.AddCounts(blockCounts, runCounts), TWord.AddCounts(twice, twice)));
+            patternSum += TWord.Sum(TWord.AddCounts(TWord.CountBits(patterns), TWord.CountBits(columnPatterns)));
+            darkSum += TWord.Sum(TWord.CountBits(modules));
         }
 
-        // Rule 4
-        var darkPercent = (darkCount * 100) / (size * size);
-        var prevMultiple = darkPercent - (darkPercent % 5);
-        var nextMultiple = prevMultiple + 5;
-        penalty += Math.Min(Math.Abs(prevMultiple - 50) / 5, Math.Abs(nextMultiple - 50) / 5) * 10;
-
-        return penalty;
+        (penalty, patternCount, darkCount) = (penaltySum, patternSum, darkSum);
     }
 
     private static ulong[] CreateMaskPatterns()
     {
-        var result = new ulong[8 * MaskRowPeriod * WordsPerRow];
-        for (var mask = 0; mask < 8; mask++)
+        var result = new ulong[MaskCount * MaskRowPeriod * WordsPerRow];
+        for (var mask = 0; mask < MaskCount; mask++)
         {
             for (var row = 0; row < MaskRowPeriod; row++)
             {
@@ -268,7 +332,7 @@ internal static class MaskEvaluator
                 {
                     if (MatrixBuilder.IsMasked(mask, row, col))
                     {
-                        result[(((mask * MaskRowPeriod) + row) * WordsPerRow) + (col >> 6)] |= 1UL << col;
+                        result[(((row * WordsPerRow) + (col >> 6)) * MaskCount) + mask] |= 1UL << col;
                     }
                 }
             }
@@ -277,75 +341,28 @@ internal static class MaskEvaluator
         return result;
     }
 
-    private static TRow CreateRow<TRow>(ReadOnlySpan<ulong> words, int row)
-        where TRow : unmanaged, IRow<TRow>
-    {
-        var rowWords = words.Slice(row * WordsPerRow, WordsPerRow);
-        return TRow.Create(rowWords[0], rowWords[1], rowWords[2]);
-    }
-
     /// <summary>Gets the set of the first <paramref name="count"/> bits.</summary>
-    private static TRow FirstBits<TRow>(int count)
-        where TRow : unmanaged, IRow<TRow>
+    private static ulong GetFirstBits(int count) => count switch
     {
-        return TRow.Create(GetFirstBits(count), GetFirstBits(count - 64), GetFirstBits(count - 128));
+        <= 0 => 0,
+        >= 64 => ulong.MaxValue,
+        _ => (1UL << count) - 1,
+    };
 
-        static ulong GetFirstBits(int count) => count switch
-        {
-            <= 0 => 0,
-            >= 64 => ulong.MaxValue,
-            _ => (1UL << count) - 1,
-        };
-    }
-
-    private static TRow FromModules<TRow>(bool[,] modules, int row, int size)
-        where TRow : unmanaged, IRow<TRow>
+    private static void WriteBits(Span<byte> destination, ulong bits)
     {
-        return TRow.Create(ReadBits(modules, row, 0, Math.Min(size, 64)), ReadBits(modules, row, 64, Math.Min(size, 128)), ReadBits(modules, row, 128, size));
-
-        static ulong ReadBits(bool[,] modules, int row, int start, int end)
+        var index = 0;
+        for (; index + 8 <= destination.Length; index += 8)
         {
-            var bits = 0UL;
-            for (var col = start; col < end; col++)
-            {
-                bits |= (modules[row, col] ? 1UL : 0UL) << col;
-            }
-
-            return bits;
-        }
-    }
-
-    private static void CopyTo<TRow>(TRow value, bool[,] modules, int row, int size)
-        where TRow : unmanaged, IRow<TRow>
-    {
-        // The modules of a row are contiguous bytes of 0 or 1
-        var bytes = unsafe(MemoryMarshal.AsBytes(MemoryMarshal.CreateSpan(ref modules[row, 0], size)));
-        WriteBits(bytes[..Math.Min(size, 64)], value.GetBits(0));
-        if (size > 64)
-        {
-            WriteBits(bytes[64..Math.Min(size, 128)], value.GetBits(1));
+            // Byte i of the product has bit i of the byte at bit i; adding 0x7F sets its bit 7 when it is not 0,
+            // without a carry to the next byte
+            var spread = ((((bits >> index) & 0xFF) * 0x0101010101010101UL) & 0x8040201008040201UL) + 0x7F7F7F7F7F7F7F7FUL;
+            BinaryPrimitives.WriteUInt64LittleEndian(destination[index..], (spread >> 7) & 0x0101010101010101UL);
         }
 
-        if (size > 128)
+        for (; index < destination.Length; index++)
         {
-            WriteBits(bytes[128..], value.GetBits(2));
-        }
-
-        static void WriteBits(Span<byte> destination, ulong bits)
-        {
-            var index = 0;
-            for (; index + 8 <= destination.Length; index += 8)
-            {
-                // Byte i of the product has bit i of the byte at bit i; adding 0x7F sets its bit 7 when it is not 0,
-                // without a carry to the next byte
-                var spread = ((((bits >> index) & 0xFF) * 0x0101010101010101UL) & 0x8040201008040201UL) + 0x7F7F7F7F7F7F7F7FUL;
-                BinaryPrimitives.WriteUInt64LittleEndian(destination[index..], (spread >> 7) & 0x0101010101010101UL);
-            }
-
-            for (; index < destination.Length; index++)
-            {
-                destination[index] = (byte)((bits >> index) & 1);
-            }
+            destination[index] = (byte)((bits >> index) & 1);
         }
     }
 
@@ -533,7 +550,6 @@ internal static class MaskEvaluator
         var layout = GetLayout(version);
         var size = layout.Size;
         Span<ulong> words = stackalloc ulong[size * WordsPerRow];
-        var maskPatterns = MaskPatterns.AsSpan(maskPattern * MaskRowPeriod * WordsPerRow, MaskRowPeriod * WordsPerRow);
         for (var row = 0; row < size; row++)
         {
             // The modules of a row are contiguous bytes, 0 for a light one. The mask also flips the function patterns, which
@@ -541,7 +557,7 @@ internal static class MaskEvaluator
             var rowModules = unsafe(MemoryMarshal.AsBytes(MemoryMarshal.CreateReadOnlySpan(ref modules[row, 0], size)));
             for (int word = 0, start = 0; start < size; word++, start += 64)
             {
-                words[(row * WordsPerRow) + word] = ReadBits(rowModules[start..Math.Min(size, start + 64)]) ^ maskPatterns[((row % MaskRowPeriod) * WordsPerRow) + word];
+                words[(row * WordsPerRow) + word] = ReadBits(rowModules[start..Math.Min(size, start + 64)]) ^ MaskPatterns[((((row % MaskRowPeriod) * WordsPerRow) + word) * MaskCount) + maskPattern];
             }
         }
 
@@ -600,183 +616,205 @@ internal static class MaskEvaluator
         }
     }
 
-    /// <summary>A set of bits: the modules of a row, bit <c>c</c> for column <c>c</c>.</summary>
-    private interface IRow<TRow>
-        where TRow : unmanaged, IRow<TRow>
+    /// <summary>64 modules of a row of <see cref="Count"/> symbols: the operations apply to each symbol.</summary>
+    private interface IWord<TWord>
+        where TWord : unmanaged, IWord<TWord>
     {
-        /// <summary>Creates a set from its words of 64 bits, ignoring the words past its size.</summary>
-        static abstract TRow Create(ulong bits0, ulong bits1, ulong bits2);
+        /// <summary>Gets the number of symbols.</summary>
+        static abstract int Count { get; }
 
-        static abstract TRow operator &(TRow left, TRow right);
+        /// <summary>Creates a word that has the same modules for all the symbols.</summary>
+        static abstract TWord Create(ulong value);
 
-        static abstract TRow operator |(TRow left, TRow right);
+        ulong GetElement(int index);
 
-        static abstract TRow operator ^(TRow left, TRow right);
+        /// <summary>
+        /// Counts the bits. The vectors keep a count per byte, from 0 to 8: <see cref="AddCounts"/> adds them, and
+        /// <see cref="Sum"/> gives the total of each symbol, as long as the counts of a byte are less than 256.
+        /// </summary>
+        static abstract TWord CountBits(TWord word);
 
-        static abstract TRow operator ~(TRow value);
+        static abstract TWord AddCounts(TWord left, TWord right);
 
-        /// <summary>Gets a word of 64 bits, or 0 past the size of the set.</summary>
-        ulong GetBits(int index);
+        static abstract TWord Sum(TWord counts);
 
-        /// <summary>Counts the bits of both sets.</summary>
-        static abstract int PopCount(TRow first, TRow second);
+        static abstract TWord operator +(TWord left, TWord right);
 
-        int PopCount();
+        static abstract TWord operator &(TWord left, TWord right);
 
-        /// <summary>Moves each bit to the next column (bit <c>c</c> of the result is bit <c>c - count</c>), for a count from 1 to 63.</summary>
-        TRow ShiftUp(int count);
+        static abstract TWord operator |(TWord left, TWord right);
 
-        /// <summary>Moves each bit to the previous column (bit <c>c</c> of the result is bit <c>c + count</c>), for a count from 1 to 63.</summary>
-        TRow ShiftDown(int count);
+        static abstract TWord operator ^(TWord left, TWord right);
+
+        static abstract TWord operator ~(TWord value);
+
+        static abstract TWord operator <<(TWord value, int count);
+
+        static abstract TWord operator >>(TWord value, int count);
     }
 
-    private readonly struct Row64 : IRow<Row64>
+    /// <summary>A symbol at a time, on the processors without vectors.</summary>
+    private readonly struct Word64 : IWord<Word64>
     {
-        private readonly ulong _bits;
+        private readonly ulong _value;
 
-        private Row64(ulong bits) => _bits = bits;
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private Word64(ulong value) => _value = value;
 
-        public static Row64 Create(ulong bits0, ulong bits1, ulong bits2) => new(bits0);
+        public static int Count => 1;
 
-        public ulong GetBits(int index) => index is 0 ? _bits : 0;
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Word64 Create(ulong value) => new(value);
 
-        public static int PopCount(Row64 first, Row64 second)
-        {
-            // ARM64 counts the bits of a vector register: both words are counted with one move to a vector. The counts of
-            // the bytes are added in 16 bits, as two sets of 128 or 192 bits can have more than 255 bits.
-            if (AdvSimd.Arm64.IsSupported)
-                return AdvSimd.Arm64.AddAcrossWidening(AdvSimd.PopCount(Vector128.Create(first._bits, second._bits).AsByte())).ToScalar();
+        public ulong GetElement(int index) => _value;
 
-            return BitOperations.PopCount(first._bits) + BitOperations.PopCount(second._bits);
-        }
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Word64 CountBits(Word64 word) => new((ulong)BitOperations.PopCount(word._value));
 
-        public int PopCount() => BitOperations.PopCount(_bits);
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Word64 AddCounts(Word64 left, Word64 right) => new(left._value + right._value);
 
-        public Row64 ShiftUp(int count) => new(_bits << count);
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Word64 Sum(Word64 counts) => counts;
 
-        public Row64 ShiftDown(int count) => new(_bits >> count);
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Word64 operator +(Word64 left, Word64 right) => new(left._value + right._value);
 
-        public static Row64 operator &(Row64 left, Row64 right) => new(left._bits & right._bits);
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Word64 operator &(Word64 left, Word64 right) => new(left._value & right._value);
 
-        public static Row64 operator |(Row64 left, Row64 right) => new(left._bits | right._bits);
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Word64 operator |(Word64 left, Word64 right) => new(left._value | right._value);
 
-        public static Row64 operator ^(Row64 left, Row64 right) => new(left._bits ^ right._bits);
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Word64 operator ^(Word64 left, Word64 right) => new(left._value ^ right._value);
 
-        public static Row64 operator ~(Row64 value) => new(~value._bits);
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Word64 operator ~(Word64 value) => new(~value._value);
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Word64 operator <<(Word64 value, int count) => new(value._value << count);
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Word64 operator >>(Word64 value, int count) => new(value._value >> count);
     }
 
-    [StructLayout(LayoutKind.Auto)]
-    private readonly struct Row128 : IRow<Row128>
+    /// <summary>Two symbols at a time.</summary>
+    private readonly struct Word128 : IWord<Word128>
     {
-        private readonly ulong _bits0;
-        private readonly ulong _bits1;
+        private readonly Vector128<ulong> _value;
 
-        private Row128(ulong bits0, ulong bits1)
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private Word128(Vector128<ulong> value) => _value = value;
+
+        public static bool IsSupported => AdvSimd.Arm64.IsSupported || Ssse3.IsSupported;
+
+        public static int Count => 2;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Word128 Create(ulong value) => new(Vector128.Create(value));
+
+        public ulong GetElement(int index) => _value.GetElement(index);
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Word128 CountBits(Word128 word)
         {
-            _bits0 = bits0;
-            _bits1 = bits1;
+            if (AdvSimd.IsSupported)
+                return new(AdvSimd.PopCount(word._value.AsByte()).AsUInt64());
+
+            // The number of bits of each half of a byte
+            var counts = Vector128.Create((byte)0, 1, 1, 2, 1, 2, 2, 3, 1, 2, 2, 3, 2, 3, 3, 4);
+            var low = word._value.AsByte() & Vector128.Create((byte)0xF);
+            var high = (word._value >> 4).AsByte() & Vector128.Create((byte)0xF);
+            return new((Ssse3.Shuffle(counts, low) + Ssse3.Shuffle(counts, high)).AsUInt64());
         }
 
-        public static Row128 Create(ulong bits0, ulong bits1, ulong bits2) => new(bits0, bits1);
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Word128 AddCounts(Word128 left, Word128 right) => new((left._value.AsByte() + right._value.AsByte()).AsUInt64());
 
-        public ulong GetBits(int index) => index switch
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Word128 Sum(Word128 counts)
         {
-            0 => _bits0,
-            1 => _bits1,
-            _ => 0,
-        };
+            if (AdvSimd.IsSupported)
+                return new(AdvSimd.AddPairwiseWidening(AdvSimd.AddPairwiseWidening(AdvSimd.AddPairwiseWidening(counts._value.AsByte()))));
 
-        public static int PopCount(Row128 first, Row128 second)
-        {
-            if (AdvSimd.Arm64.IsSupported)
-            {
-                var counts = AdvSimd.PopCount(Vector128.Create(first._bits0, first._bits1).AsByte()) + AdvSimd.PopCount(Vector128.Create(second._bits0, second._bits1).AsByte());
-                return AdvSimd.Arm64.AddAcrossWidening(counts).ToScalar();
-            }
-
-            return first.PopCount() + second.PopCount();
+            return new(Sse2.SumAbsoluteDifferences(counts._value.AsByte(), Vector128<byte>.Zero).AsUInt64());
         }
 
-        public int PopCount()
-        {
-            // ARM64 counts the bits of a vector register: one count for both words saves moving each of them to a vector
-            if (AdvSimd.Arm64.IsSupported)
-                return AdvSimd.Arm64.AddAcrossWidening(AdvSimd.PopCount(Vector128.Create(_bits0, _bits1).AsByte())).ToScalar();
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Word128 operator +(Word128 left, Word128 right) => new(left._value + right._value);
 
-            return BitOperations.PopCount(_bits0) + BitOperations.PopCount(_bits1);
-        }
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Word128 operator &(Word128 left, Word128 right) => new(left._value & right._value);
 
-        public Row128 ShiftUp(int count) => new(_bits0 << count, (_bits1 << count) | (_bits0 >> (64 - count)));
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Word128 operator |(Word128 left, Word128 right) => new(left._value | right._value);
 
-        public Row128 ShiftDown(int count) => new((_bits0 >> count) | (_bits1 << (64 - count)), _bits1 >> count);
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Word128 operator ^(Word128 left, Word128 right) => new(left._value ^ right._value);
 
-        public static Row128 operator &(Row128 left, Row128 right) => new(left._bits0 & right._bits0, left._bits1 & right._bits1);
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Word128 operator ~(Word128 value) => new(~value._value);
 
-        public static Row128 operator |(Row128 left, Row128 right) => new(left._bits0 | right._bits0, left._bits1 | right._bits1);
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Word128 operator <<(Word128 value, int count) => new(value._value << count);
 
-        public static Row128 operator ^(Row128 left, Row128 right) => new(left._bits0 ^ right._bits0, left._bits1 ^ right._bits1);
-
-        public static Row128 operator ~(Row128 value) => new(~value._bits0, ~value._bits1);
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Word128 operator >>(Word128 value, int count) => new(value._value >> count);
     }
 
-    [StructLayout(LayoutKind.Auto)]
-    private readonly struct Row192 : IRow<Row192>
+    /// <summary>Four symbols at a time.</summary>
+    private readonly struct Word256 : IWord<Word256>
     {
-        private readonly ulong _bits0;
-        private readonly ulong _bits1;
-        private readonly ulong _bits2;
+        private readonly Vector256<ulong> _value;
 
-        private Row192(ulong bits0, ulong bits1, ulong bits2)
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private Word256(Vector256<ulong> value) => _value = value;
+
+        public static bool IsSupported => Avx2.IsSupported;
+
+        public static int Count => 4;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Word256 Create(ulong value) => new(Vector256.Create(value));
+
+        public ulong GetElement(int index) => _value.GetElement(index);
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Word256 CountBits(Word256 word)
         {
-            _bits0 = bits0;
-            _bits1 = bits1;
-            _bits2 = bits2;
+            // The number of bits of each half of a byte
+            var counts = Vector256.Create(Vector128.Create((byte)0, 1, 1, 2, 1, 2, 2, 3, 1, 2, 2, 3, 2, 3, 3, 4));
+            var low = word._value.AsByte() & Vector256.Create((byte)0xF);
+            var high = (word._value >> 4).AsByte() & Vector256.Create((byte)0xF);
+            return new((Avx2.Shuffle(counts, low) + Avx2.Shuffle(counts, high)).AsUInt64());
         }
 
-        public static Row192 Create(ulong bits0, ulong bits1, ulong bits2) => new(bits0, bits1, bits2);
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Word256 AddCounts(Word256 left, Word256 right) => new((left._value.AsByte() + right._value.AsByte()).AsUInt64());
 
-        public ulong GetBits(int index) => index switch
-        {
-            0 => _bits0,
-            1 => _bits1,
-            _ => _bits2,
-        };
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Word256 Sum(Word256 counts) => new(Avx2.SumAbsoluteDifferences(counts._value.AsByte(), Vector256<byte>.Zero).AsUInt64());
 
-        public static int PopCount(Row192 first, Row192 second)
-        {
-            if (AdvSimd.Arm64.IsSupported)
-            {
-                var counts = AdvSimd.PopCount(Vector128.Create(first._bits0, first._bits1).AsByte())
-                    + AdvSimd.PopCount(Vector128.Create(first._bits2, second._bits2).AsByte())
-                    + AdvSimd.PopCount(Vector128.Create(second._bits0, second._bits1).AsByte());
-                return AdvSimd.Arm64.AddAcrossWidening(counts).ToScalar();
-            }
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Word256 operator +(Word256 left, Word256 right) => new(left._value + right._value);
 
-            return first.PopCount() + second.PopCount();
-        }
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Word256 operator &(Word256 left, Word256 right) => new(left._value & right._value);
 
-        public int PopCount()
-        {
-            // ARM64 counts the bits of a vector register, as for Row128
-            if (AdvSimd.Arm64.IsSupported)
-            {
-                var counts = AdvSimd.PopCount(Vector128.Create(_bits0, _bits1).AsByte()) + AdvSimd.PopCount(Vector128.CreateScalar(_bits2).AsByte());
-                return AdvSimd.Arm64.AddAcrossWidening(counts).ToScalar();
-            }
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Word256 operator |(Word256 left, Word256 right) => new(left._value | right._value);
 
-            return BitOperations.PopCount(_bits0) + BitOperations.PopCount(_bits1) + BitOperations.PopCount(_bits2);
-        }
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Word256 operator ^(Word256 left, Word256 right) => new(left._value ^ right._value);
 
-        public Row192 ShiftUp(int count) => new(_bits0 << count, (_bits1 << count) | (_bits0 >> (64 - count)), (_bits2 << count) | (_bits1 >> (64 - count)));
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Word256 operator ~(Word256 value) => new(~value._value);
 
-        public Row192 ShiftDown(int count) => new((_bits0 >> count) | (_bits1 << (64 - count)), (_bits1 >> count) | (_bits2 << (64 - count)), _bits2 >> count);
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Word256 operator <<(Word256 value, int count) => new(value._value << count);
 
-        public static Row192 operator &(Row192 left, Row192 right) => new(left._bits0 & right._bits0, left._bits1 & right._bits1, left._bits2 & right._bits2);
-
-        public static Row192 operator |(Row192 left, Row192 right) => new(left._bits0 | right._bits0, left._bits1 | right._bits1, left._bits2 | right._bits2);
-
-        public static Row192 operator ^(Row192 left, Row192 right) => new(left._bits0 ^ right._bits0, left._bits1 ^ right._bits1, left._bits2 ^ right._bits2);
-
-        public static Row192 operator ~(Row192 value) => new(~value._bits0, ~value._bits1, ~value._bits2);
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Word256 operator >>(Word256 value, int count) => new(value._value >> count);
     }
 }

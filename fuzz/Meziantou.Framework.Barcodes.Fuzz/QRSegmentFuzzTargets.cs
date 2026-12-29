@@ -126,6 +126,19 @@ public static class QRSegmentFuzzTargets
 
         FuzzAssert.Equal(text.Length, end, "The segments cover the text");
         FuzzAssert.Equal(optimum.Value, bitCount, "The segmentation takes the fewest bits");
+        if (!hasFnc1)
+        {
+            var chosen = QRSegmentOptimizer.ChooseSegments(text, type, version, allowSegments: true, allowKanji, out var chosenBitCount);
+            FuzzAssert.True(chosen is not null, "The text has segments");
+            FuzzAssert.Equal(QRSegmentOptimizer.GetBitCount(text, chosen, type, version), chosenBitCount, "The number of bits of the chosen segments");
+
+            // The segmentation that takes the fewest bits may not fit in the character count indicators of a small symbol
+            if (QRSegmentOptimizer.GetBitCount(text, segments, type, version) >= 0)
+            {
+                FuzzAssert.Equal(optimum.Value, chosenBitCount, "The chosen segments take the fewest bits");
+            }
+        }
+
         FuzzAssert.True(hasFnc1 || QRSegmentOptimizer.GetMinimumBitCount(text) <= bitCount, "The minimum number of bits of the text is a lower bound");
     }
 

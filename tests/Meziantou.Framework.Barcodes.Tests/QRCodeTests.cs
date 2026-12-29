@@ -2506,6 +2506,36 @@ public class QRCodeTests
         }
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(4)]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void MaskEvaluator_EvaluatePenalties_MatchesReferenceForEachSymbol(int maximumLanes)
+    {
+        var random = new Random(8);
+        for (var size = 1; size <= 177; size++)
+        {
+            var symbols = new bool[8][,];
+            for (var symbol = 0; symbol < symbols.Length; symbol++)
+            {
+                var repeatPercent = random.Next(0, 101);
+                var modules = new bool[size, size];
+                for (var row = 0; row < size; row++)
+                {
+                    for (var column = 0; column < size; column++)
+                    {
+                        modules[row, column] = column > 0 && random.Next(100) < repeatPercent ? modules[row, column - 1] : random.Next(2) is 0;
+                    }
+                }
+
+                symbols[symbol] = symbol % 2 is 0 ? modules : Transpose(modules);
+            }
+
+            Assert.Equal(symbols.Select(modules => ReferencePenalty.Evaluate(modules, size)).ToArray(), MaskEvaluator.EvaluatePenalties(symbols, size, maximumLanes));
+        }
+    }
+
     [Fact]
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
     public void MaskEvaluator_BuildMatrix_ChoosesTheMaskOfTheReference()
@@ -2736,6 +2766,57 @@ public class QRCodeTests
                 Assert.True(QRSegmentOptimizer.GetMinimumBitCount(data) <= bitCount);
             }
         }
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void QRSegmentOptimizer_ChooseSegments_TakesTheFewestBits()
+    {
+        // Mostly a single kind of characters, with short runs of the others: a single mode is often the best choice
+        string[] alphabet = ["7", "A", "a", "é", "漢", "\U0001F600"];
+        (QRCodeType Type, int Version)[] symbols =
+        [
+            (QRCodeType.Standard, 1), (QRCodeType.Standard, 10), (QRCodeType.Standard, 27),
+            (QRCodeType.MicroQR, 1), (QRCodeType.MicroQR, 2), (QRCodeType.MicroQR, 3), (QRCodeType.MicroQR, 4),
+            (QRCodeType.RMQR, 1), (QRCodeType.RMQR, 12), (QRCodeType.RMQR, 32),
+        ];
+        var random = new Random(9);
+        var singleCount = 0;
+        var splitCount = 0;
+        for (var iteration = 0; iteration < 20_000; iteration++)
+        {
+            var main = alphabet[random.Next(alphabet.Length)];
+            var text = new StringBuilder();
+            var runCount = random.Next(1, 6);
+            for (var run = 0; run < runCount; run++)
+            {
+                text.Insert(text.Length, main, random.Next(0, 12));
+                text.Insert(text.Length, alphabet[random.Next(alphabet.Length)], random.Next(1, 14));
+            }
+
+            var data = text.ToString();
+            var (type, version) = symbols[iteration % symbols.Length];
+            var allowKanji = iteration % 3 is not 0;
+            var expected = ReferenceSegmentOptimizer.ComputeSegments(data, type, version, allowKanji);
+            var actual = QRSegmentOptimizer.ChooseSegments(data, type, version, allowSegments: true, allowKanji, out var bitCount);
+            Assert.Equal(expected is null, actual is null);
+            if (expected is null || actual is null)
+                continue;
+
+            Assert.Equal(QRSegmentOptimizer.GetBitCount(data, expected, type, version), bitCount);
+            Assert.Equal(QRSegmentOptimizer.GetBitCount(data, actual, type, version), bitCount);
+            if (actual.Length is 1)
+            {
+                singleCount++;
+            }
+            else
+            {
+                splitCount++;
+            }
+        }
+
+        Assert.True(singleCount > 1000);
+        Assert.True(splitCount > 1000);
     }
 
     private static bool[,] Transpose(bool[,] modules)

@@ -54,6 +54,70 @@ internal static class PatternCorners
         return FitQuadrilateral(points[..count], center);
     }
 
+    // The directions of the rays of GetSquareness, over a turn
+    private static readonly PointD[] SquarenessRays = CreateSquarenessRays();
+
+    private static PointD[] CreateSquarenessRays()
+    {
+        var rays = new PointD[16];
+        for (var i = 0; i < rays.Length; i++)
+        {
+            var angle = (i + 0.5) * 2 * Math.PI / rays.Length;
+            rays[i] = new PointD(Math.Cos(angle), Math.Sin(angle));
+        }
+
+        return rays;
+    }
+
+    /// <summary>
+    /// Gets the share of the rays from the center of a finder pattern that cross its edges at the expected distances. The edges
+    /// are concentric squares of 3, 5 and 7 modules: along any ray, their distances to the center are in these proportions,
+    /// however the symbol is turned, and stretched by the perspective. The patterns that the noise and the textures draw have
+    /// these proportions along a row and a column, rarely in the other directions.
+    /// </summary>
+    public static double GetSquareness(BinaryImage image, PointD center, double moduleSize)
+    {
+        var step = Math.Clamp(moduleSize / 4, 0.25, 1);
+        var maximum = moduleSize * 9;
+        var matches = 0;
+        foreach (var ray in SquarenessRays)
+        {
+            var (first, second) = (0d, 0d);
+            var changes = 0;
+            var dark = true;
+            for (var distance = step; distance < maximum; distance += step)
+            {
+                if (image.IsDark(center.X + (ray.X * distance), center.Y + (ray.Y * distance)) == dark)
+                    continue;
+
+                dark = !dark;
+                var edge = distance - (step / 2);
+                if (++changes is 1)
+                {
+                    first = edge;
+                }
+                else if (changes is 2)
+                {
+                    second = edge;
+                }
+                else
+                {
+                    // An edge is measured to a pixel or so, and the blur and the ink move it by a part of a module
+                    var unit = edge / 7;
+                    var tolerance = 0.75 + (unit * 0.6);
+                    if (Math.Abs(first - (3 * unit)) <= tolerance && Math.Abs(second - (5 * unit)) <= tolerance)
+                    {
+                        matches++;
+                    }
+
+                    break;
+                }
+            }
+        }
+
+        return matches / (double)SquarenessRays.Length;
+    }
+
     // The loops pick the first point of the largest or smallest value, and compare the values as Enumerable.MaxBy,
     // Enumerable.MinBy and Enumerable.OrderBy do (double.CompareTo)
     private static PointD[]? FitQuadrilateral(ReadOnlySpan<PointD> points, PointD center)

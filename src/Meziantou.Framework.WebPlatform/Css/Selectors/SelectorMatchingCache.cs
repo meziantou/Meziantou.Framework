@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Meziantou.Framework.WebPlatform.Dom;
@@ -33,6 +34,11 @@ internal sealed class SelectorMatchingCache
     private readonly Dictionary<ComplexSelector, (SelectorContext Context, HasDescendantResults Results)> _hasDescendants = [];
     private readonly Dictionary<Element, bool?> _autoDirectionalities = [];
     private NestedListResults? _nestedListResults;
+    private CombinatorResults? _combinatorResults;
+
+    /// <summary>The cache of the last query of this thread, without results, reused by the next one (see <see cref="TryReset"/>).</summary>
+    [ThreadStatic]
+    private static SelectorMatchingCache? s_spare;
 
     private readonly Dictionary<Element, bool> _directionalities = [];
     private readonly Dictionary<Element, string?> _languages = [];
@@ -40,7 +46,15 @@ internal sealed class SelectorMatchingCache
     private readonly Dictionary<Element, bool> _editableElements = [];
 
     /// <summary>The cache of the query or of the style engine that matches elements on this thread (allocated when it is first used), or null.</summary>
-    public static SelectorMatchingCache? Current => s_isActive ? s_current ??= new SelectorMatchingCache() : null;
+    public static SelectorMatchingCache? Current => s_isActive ? s_current ?? Create() : null;
+
+    private static SelectorMatchingCache Create()
+    {
+        var result = s_spare ?? new SelectorMatchingCache();
+        s_spare = null;
+        s_current = result;
+        return result;
+    }
 
     /// <summary>
     /// Returns the cache for the selectors matched in a context, or null when their results are not shared: the ones that depend on
@@ -50,7 +64,7 @@ internal sealed class SelectorMatchingCache
 
     /// <summary>Whether the cache has no result.</summary>
     public bool IsEmpty => _nthOfCounts.Count == 0 && _lastHasSiblingAnchors.Count == 0 && _subsequentSiblings.Count == 0 && _hasDescendants.Count == 0 && _autoDirectionalities.Count == 0 && _directionalities.Count == 0
-        && _languages.Count == 0 && _languageMatches.Count == 0 && _editableElements.Count == 0 && _nestedListResults is null;
+        && _languages.Count == 0 && _languageMatches.Count == 0 && _editableElements.Count == 0 && _nestedListResults is null && _combinatorResults is null or { IsEmpty: true };
 
     /// <summary>Returns the number of element children matching the selector list of <c>:nth-child(An+B of S)</c> before each element child (and all of them, at the end), or null when it is not known.</summary>
     public int[]? GetNthOfCounts(Node parent, SelectorList filter, in SelectorContext context) =>
@@ -111,6 +125,11 @@ internal sealed class SelectorMatchingCache
     /// <summary>Whether the elements are editing hosts or editable (see <see cref="Html.Editing.IsEditingHostOrEditable"/>).</summary>
     public Dictionary<Element, bool> EditableElements => _editableElements;
 
+    /// <summary>The results of the combinators that the cache of this thread already has, or null when there is none (the cache is not allocated).</summary>
+    public static CombinatorResults? CurrentCombinatorResults => s_isActive ? s_current?._combinatorResults : null;
+
+    public CombinatorResults GetOrCreateCombinatorResults() => _combinatorResults ??= new CombinatorResults();
+
     /// <summary>The results of the nested selector lists that the cache of this thread already has, or null when there is none (the cache is not allocated).</summary>
     public static NestedListResults? CurrentNestedListResults => s_isActive ? s_current?._nestedListResults : null;
 
@@ -146,8 +165,25 @@ internal sealed class SelectorMatchingCache
         if (entered)
         {
             s_isActive = false;
-            s_current = null;
+            if (s_current is { } cache)
+            {
+                s_current = null;
+                if (cache.TryReset())
+                {
+                    s_spare = cache;
+                }
+            }
         }
+    }
+
+    /// <summary>
+    /// Removes the results of the combinators, for the next query, and returns true when the cache has no other result: most queries
+    /// need no other one. The size of these results is fixed, so what the thread keeps is small, and it has no reference to the document.
+    /// </summary>
+    private bool TryReset()
+    {
+        _combinatorResults?.Clear();
+        return IsEmpty;
     }
 
     /// <summary>Uses a cache on this thread until the returned scope is disposed: the owner of the cache checks that its results are still valid.</summary>
@@ -246,6 +282,102 @@ internal sealed class NestedListResults
         public override bool Equals([NotNullWhen(true)] object? obj) => obj is Key other && Equals(other);
 
         public override int GetHashCode() => unchecked((((RuntimeHelpers.GetHashCode(_selectors) * 31) + _contextIndex) * 397) ^ RuntimeHelpers.GetHashCode(_element));
+    }
+}
+
+/// <summary>
+/// The last result of the descendant and subsequent-sibling combinators, which try the ancestors or the previous siblings of an
+/// element: the result for an element, itself included, is the result for all the elements whose nearest candidate it is, and it
+/// ends the walk of the ones that reach it. The elements of a query are matched in tree order, so that each one usually tries its
+/// parent, then finds the result of its grandparent. The number of results is fixed: a combinator replaces the result of
+/// another one when they share an entry, which only makes the next walk longer (see also <see cref="NestedListResults"/>).
+/// </summary>
+internal sealed class CombinatorResults
+{
+    /// <summary>The number of combinators that have a result (a power of 2, at most the number of bits of <see cref="_used"/>).</summary>
+    private const int Size = 32;
+
+    private const int MaxContextCount = 4;
+
+    private readonly Entry[] _entries = new Entry[Size];
+    private readonly SelectorContext[] _contexts = new SelectorContext[MaxContextCount];
+    private int _contextCount;
+
+    /// <summary>The entries that have a result: the other ones are not cleared.</summary>
+    private uint _used;
+
+    public bool IsEmpty => _used == 0;
+
+    /// <summary>Returns the first candidate of the last walk of a combinator and its result, or null when it is not known.</summary>
+    public Element? Get(ComplexSelector selector, int index, in SelectorContext context, out SelectorMatcher.MatchResult result)
+    {
+        var id = selector.GetCombinatorId(index);
+        ref readonly var entry = ref _entries[id & (Size - 1)];
+        if (entry.Id == id && ReferenceEquals(entry.Selector, selector) && _contexts[entry.ContextIndex].IsSame(context))
+        {
+            result = entry.Result;
+            return entry.Start;
+        }
+
+        result = default;
+        return null;
+    }
+
+    public void Set(ComplexSelector selector, int index, in SelectorContext context, Element start, SelectorMatcher.MatchResult result)
+    {
+        var contextIndex = GetContextIndex(context);
+        var id = selector.GetCombinatorId(index);
+        ref var entry = ref _entries[id & (Size - 1)];
+        if (!ReferenceEquals(entry.Selector, selector))
+        {
+            entry.Selector = selector;
+        }
+
+        entry.Start = start;
+        entry.Id = id;
+        entry.ContextIndex = (byte)contextIndex;
+        entry.Result = result;
+        _used |= 1u << (id & (Size - 1));
+    }
+
+    public void Clear()
+    {
+        for (var used = _used; used != 0; used &= used - 1)
+        {
+            _entries[BitOperations.TrailingZeroCount(used)] = default;
+        }
+
+        _used = 0;
+        _contexts.AsSpan(0, _contextCount).Clear();
+        _contextCount = 0;
+    }
+
+    private int GetContextIndex(in SelectorContext context)
+    {
+        for (var i = 0; i < _contextCount; i++)
+        {
+            if (_contexts[i].IsSame(context))
+                return i;
+        }
+
+        // (e.g. the scoping roots of a @scope rule)
+        if (_contextCount == MaxContextCount)
+        {
+            Clear();
+        }
+
+        _contexts[_contextCount] = context;
+        return _contextCount++;
+    }
+
+    [StructLayout(LayoutKind.Auto)]
+    private struct Entry
+    {
+        public ComplexSelector? Selector;
+        public Element? Start;
+        public int Id;
+        public byte ContextIndex;
+        public SelectorMatcher.MatchResult Result;
     }
 }
 

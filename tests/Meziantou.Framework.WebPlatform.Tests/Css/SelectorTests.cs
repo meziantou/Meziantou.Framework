@@ -746,6 +746,45 @@ public sealed class SelectorTests
         }
     }
 
+    // The elements of a query share the last result of each combinator (see CombinatorResults): the query matches the same
+    // elements as matches(), whatever the shape of the tree, and it does not use the results of the previous query
+    [Fact]
+    public void NestedPseudoClasses_QueriesAfterChanges()
+    {
+        var random = new Random(42);
+        string[] selectors =
+        [
+            ".a div", ".a ~ div", ".a div ~ div", ".a ~ div div", ".b .a div > div", "div:not(.a div)", "div:not(.a ~ div)",
+            "div:not(:not(.a div))", "div:not(:not(.a ~ div))", "div:not(:not(div:not(:not(.a div)) div))", "div:not(:not(div:not(:not(.a ~ div)) ~ div))",
+            ":is(:is(.a ~ div) div)", ":is(:is(.a div) ~ div)", ":not(:is(.b ~ div) div) ~ .a", ":not(.a div, .b ~ div)", ":not(:not(:not(.a div)))", ":scope div:not(:scope > div div)",
+            // More combinators than the results that are kept
+            Nest("div:not(:not({0} div))", ".a", 40), Nest(":is({0} div, .b ~ div)", ".a", 20),
+        ];
+        foreach (var maxDistance in new[] { 1, 3, 40 })
+        {
+            var document = Parse("<!DOCTYPE html><body>");
+            var elements = new List<Element> { document.Body! };
+            for (var i = 0; i < 60; i++)
+            {
+                var element = document.CreateElement("div");
+#pragma warning disable CA5394 // The tree is reproducible (seeded), not secret
+                elements[Math.Max(0, elements.Count - 1 - random.Next(maxDistance))].AppendChild(element);
+#pragma warning restore CA5394
+                elements.Add(element);
+            }
+
+            foreach (var index in new[] { 1, 5, 30, 5, 1, 59 })
+            {
+                elements[index].ClassName = elements[index].ClassName switch { "" => "a", "a" => "b", _ => "" };
+                foreach (var selector in selectors)
+                {
+                    var expected = document.QuerySelectorAll("*").Cast<Element>().Where(element => SelectorMatcher.Matches(SelectorList.Parse(selector), element, SelectorContext.ForDomApi(document)));
+                    Assert.Equal(expected, document.QuerySelectorAll(selector).Cast<Element>());
+                }
+            }
+        }
+    }
+
     // The results of a nested list depend on the context: the ones of a context are not used for another one
     [Fact]
     public void NestedPseudoClasses_ContextsDoNotShareTheResults()

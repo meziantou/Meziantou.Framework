@@ -82,14 +82,14 @@ internal ref struct MimeTokenizer
             return false;
         }
 
-        var builder = new StringBuilder();
-        if (!tokenizer.TryReadDotted(builder, allowQuotedStrings: true) || !tokenizer.TryConsume('@'))
+        var builder = new SliceBuilder();
+        if (!tokenizer.TryReadDotted(ref builder, allowQuotedStrings: true) || !tokenizer.TryConsume('@'))
         {
             return false;
         }
 
-        builder.Append('@');
-        if (!tokenizer.TryReadDomain(builder))
+        builder.Append(tokenizer._text, tokenizer.Position - 1, tokenizer.Position);
+        if (!tokenizer.TryReadDomain(ref builder))
         {
             return false;
         }
@@ -101,7 +101,7 @@ internal ref struct MimeTokenizer
         }
 
         Position += tokenizer.Position;
-        address = builder.ToString();
+        address = builder.ToString(tokenizer._text);
         return true;
     }
 
@@ -154,7 +154,8 @@ internal ref struct MimeTokenizer
                 continue;
             }
 
-            if (!TryConsume('@') || !TryReadDomain(new StringBuilder()))
+            var domain = new SliceBuilder();
+            if (!TryConsume('@') || !TryReadDomain(ref domain))
             {
                 return false;
             }
@@ -163,12 +164,12 @@ internal ref struct MimeTokenizer
         return true;
     }
 
-    private bool TryReadDomain(StringBuilder builder)
+    private bool TryReadDomain(ref SliceBuilder builder)
     {
         SkipCfws();
         if (IsAtEnd || Current != '[')
         {
-            return TryReadDotted(builder, allowQuotedStrings: false);
+            return TryReadDotted(ref builder, allowQuotedStrings: false);
         }
 
         var start = Position++;
@@ -177,7 +178,7 @@ internal ref struct MimeTokenizer
             var c = _text[Position++];
             if (c == ']')
             {
-                builder.Append(_text[start..Position]);
+                builder.Append(_text, start, Position);
                 return true;
             }
 
@@ -190,7 +191,7 @@ internal ref struct MimeTokenizer
         return false;
     }
 
-    private bool TryReadDotted(StringBuilder builder, bool allowQuotedStrings)
+    private bool TryReadDotted(ref SliceBuilder builder, bool allowQuotedStrings)
     {
         while (true)
         {
@@ -216,13 +217,13 @@ internal ref struct MimeTokenizer
                 return false;
             }
 
-            builder.Append(_text[start..Position]);
+            builder.Append(_text, start, Position);
             if (!TryConsume('.'))
             {
                 return true;
             }
 
-            builder.Append('.');
+            builder.Append(_text, Position - 1, Position);
         }
     }
 
@@ -253,11 +254,16 @@ internal ref struct MimeTokenizer
     }
 
     /// <summary>Returns whether a character can be in an atom ([RFC 5322] 3.2.3), or in an internationalized one ([RFC 6532] 3.2).</summary>
-    public static bool IsAtomCharacter(char c) => !char.IsWhiteSpace(c) && !char.IsControl(c) && !"()<>[]:;@\\,.\"".Contains(c, StringComparison.Ordinal);
+    public static bool IsAtomCharacter(char c) => !char.IsWhiteSpace(c) && !char.IsControl(c) && c is not ('(' or ')' or '<' or '>' or '[' or ']' or ':' or ';' or '@' or '\\' or ',' or '.' or '"');
 
     /// <summary>Returns the last comment of a text, without its parentheses and with its quoted pairs resolved, or <see langword="null"/> when it has none. The parentheses of the quoted strings and of the nested comments are part of them.</summary>
     public static string? GetLastComment(ReadOnlySpan<char> text)
     {
+        if (!text.Contains('('))
+        {
+            return null;
+        }
+
         var start = -1;
         var end = -1;
         var tokenizer = new MimeTokenizer(text);
@@ -316,6 +322,11 @@ internal ref struct MimeTokenizer
     /// <summary>Reads a quoted string, without its quotes and with its quoted pairs resolved. The tokenizer is on the opening quote.</summary>
     public string ReadQuotedString()
     {
+        if (TryReadPlainQuotedString(out var start, out var end))
+        {
+            return GetTokenString(_text[start..end]);
+        }
+
         var builder = new StringBuilder();
         Position++;
         while (Position < _text.Length)
@@ -341,18 +352,89 @@ internal ref struct MimeTokenizer
         return builder.ToString();
     }
 
+    /// <summary>Reads a quoted string whose value is a slice of the text: it has no quoted pair and no line break. Otherwise, the position does not move.</summary>
+    private bool TryReadPlainQuotedString(out int start, out int end)
+    {
+        start = Position + 1;
+        var length = _text[start..].IndexOfAny("\"\\\r\n");
+        if (length < 0)
+        {
+            // The string does not end: it contains the rest of the text
+            end = _text.Length;
+            Position = end;
+            return true;
+        }
+
+        end = start + length;
+        if (_text[end] != '"')
+        {
+            return false;
+        }
+
+        Position = end + 1;
+        return true;
+    }
+
     /// <summary>Reads characters until one of the delimiters or whitespace, after skipping whitespace and comments.</summary>
-    public string ReadToken(ReadOnlySpan<char> delimiters)
+    public string ReadToken(ReadOnlySpan<char> delimiters) => GetTokenString(ReadTokenSpan(delimiters));
+
+    /// <inheritdoc cref="ReadToken" />
+    public ReadOnlySpan<char> ReadTokenSpan(ReadOnlySpan<char> delimiters)
     {
         SkipCfws();
         var start = Position;
-        while (Position < _text.Length && !char.IsWhiteSpace(_text[Position]) && _text[Position] != '(' && delimiters.IndexOf(_text[Position]) < 0)
+        var position = start;
+        while (position < _text.Length && !char.IsWhiteSpace(_text[position]) && _text[position] != '(' && !IsDelimiter(_text[position], delimiters))
         {
-            Position++;
+            position++;
         }
 
-        return _text[start..Position].ToString();
+        Position = position;
+        return _text[start..position];
     }
+
+    /// <summary>Returns whether a character is one of a few delimiters: a loop is faster than a vectorized search, called for each character.</summary>
+    private static bool IsDelimiter(char c, ReadOnlySpan<char> delimiters)
+    {
+        foreach (var delimiter in delimiters)
+        {
+            if (c == delimiter)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Returns a token as a string, without allocating the most common ones.</summary>
+    public static string GetTokenString(ReadOnlySpan<char> token) => token switch
+    {
+        "text" => "text",
+        "plain" => "plain",
+        "html" => "html",
+        "multipart" => "multipart",
+        "mixed" => "mixed",
+        "alternative" => "alternative",
+        "related" => "related",
+        "application" => "application",
+        "octet-stream" => "octet-stream",
+        "charset" => "charset",
+        "boundary" => "boundary",
+        "name" => "name",
+        "filename" => "filename",
+        "attachment" => "attachment",
+        "inline" => "inline",
+        "utf-8" => "utf-8",
+        "UTF-8" => "UTF-8",
+        "us-ascii" => "us-ascii",
+        "iso-8859-1" => "iso-8859-1",
+        "7bit" => "7bit",
+        "8bit" => "8bit",
+        "base64" => "base64",
+        "quoted-printable" => "quoted-printable",
+        _ => token.ToString(),
+    };
 
     /// <summary>Reads a quoted string or a token.</summary>
     public string ReadValue(ReadOnlySpan<char> delimiters)
@@ -369,40 +451,98 @@ internal ref struct MimeTokenizer
     /// <summary>Reads a phrase (words and quoted strings) until one of the delimiters, keeping the spaces between the words.</summary>
     public string ReadPhrase(ReadOnlySpan<char> delimiters)
     {
-        var builder = new StringBuilder();
+        var builder = new SliceBuilder();
         while (true)
         {
             SkipCfws();
-            if (Position >= _text.Length || delimiters.IndexOf(_text[Position]) >= 0)
+            if (Position >= _text.Length || IsDelimiter(_text[Position], delimiters))
             {
                 break;
             }
 
-            string word;
-            if (_text[Position] == '"')
+            var start = Position;
+            var end = start;
+            string? unquoted = null;
+            if (_text[start] == '"')
             {
-                word = ReadQuotedString();
+                if (!TryReadPlainQuotedString(out start, out end))
+                {
+                    unquoted = ReadQuotedString();
+                }
             }
             else
             {
-                var start = Position;
-                while (Position < _text.Length && !char.IsWhiteSpace(_text[Position]) && _text[Position] is not '"' and not '(' && delimiters.IndexOf(_text[Position]) < 0)
+                while (end < _text.Length && !char.IsWhiteSpace(_text[end]) && _text[end] is not '"' and not '(' && !IsDelimiter(_text[end], delimiters))
                 {
-                    Position++;
+                    end++;
                 }
 
-                word = _text[start..Position].ToString();
+                Position = end;
             }
 
-            if (builder.Length > 0)
+            if (!builder.IsEmpty)
             {
-                builder.Append(' ');
+                builder.AppendSpace(_text);
             }
 
-            builder.Append(word);
+            if (unquoted is null)
+            {
+                builder.Append(_text, start, end);
+            }
+            else
+            {
+                builder.Append(_text, unquoted);
+            }
         }
 
-        return builder.ToString();
+        return builder.ToString(_text);
+    }
+
+    /// <summary>Joins slices of a text. The slices that follow each other, as in most values, are not copied.</summary>
+    private struct SliceBuilder
+    {
+        private int _start;
+        private int _end;
+        private StringBuilder? _builder;
+
+        public readonly bool IsEmpty => _builder is null ? _start == _end : _builder.Length == 0;
+
+        public void Append(ReadOnlySpan<char> text, int start, int end)
+        {
+            if (_builder is null && _start == _end)
+            {
+                _start = start;
+                _end = end;
+            }
+            else if (_builder is null && start == _end)
+            {
+                _end = end;
+            }
+            else
+            {
+                GetBuilder(text).Append(text[start..end]);
+            }
+        }
+
+        /// <summary>Appends a value that is not a slice of the text.</summary>
+        public void Append(ReadOnlySpan<char> text, string value) => GetBuilder(text).Append(value);
+
+        /// <summary>Appends a space: the one that follows the last slice, when there is one.</summary>
+        public void AppendSpace(ReadOnlySpan<char> text)
+        {
+            if (_builder is null && _end < text.Length && text[_end] == ' ')
+            {
+                _end++;
+            }
+            else
+            {
+                GetBuilder(text).Append(' ');
+            }
+        }
+
+        private StringBuilder GetBuilder(ReadOnlySpan<char> text) => _builder ??= new StringBuilder().Append(text[_start.._end]);
+
+        public readonly string ToString(ReadOnlySpan<char> text) => _builder?.ToString() ?? text[_start.._end].ToString();
     }
 
     /// <summary>Quotes a value when it contains characters that a token cannot contain ([RFC 2045] 5.1).</summary>

@@ -23,8 +23,13 @@ internal static class MimeDate
             return null;
         }
 
+        int? day = null;
+        int? month = null;
+        int? year = null;
+        TimeSpan? time = null;
+        TimeSpan offset = TimeSpan.Zero;
+
         // Words and numbers, without the comments and the punctuation
-        var tokens = new List<string>();
         var tokenizer = new MimeTokenizer(value);
         while (true)
         {
@@ -40,44 +45,20 @@ internal static class MimeDate
                 continue;
             }
 
-            var token = tokenizer.ReadToken(",");
+            var token = tokenizer.ReadTokenSpan(",");
             if (token.Length == 0)
             {
                 tokenizer.Position++;
                 continue;
             }
 
-            tokens.Add(token);
-        }
-
-        int? day = null;
-        int? month = null;
-        int? year = null;
-        TimeSpan? time = null;
-        TimeSpan offset = TimeSpan.Zero;
-        foreach (var token in tokens)
-        {
-            if (token.Contains(':', StringComparison.Ordinal) && time is null)
+            if (time is null && token.Contains(':'))
             {
-                var parts = token.Split(':');
-                if (parts.Length is 2 or 3 && int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out var hour) && int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out var minute))
-                {
-                    var second = 0;
-                    if (parts.Length == 3 && !int.TryParse(parts[2].Split('.')[0], NumberStyles.None, CultureInfo.InvariantCulture, out second))
-                    {
-                        second = 0;
-                    }
-
-                    if (hour < 24 && minute < 60 && second <= 60)
-                    {
-                        time = new TimeSpan(hour, minute, Math.Min(second, 59));
-                    }
-                }
-
+                time = ParseTime(token);
                 continue;
             }
 
-            if (token.Length == 5 && token[0] is '+' or '-' && int.TryParse(token.AsSpan(1), NumberStyles.None, CultureInfo.InvariantCulture, out var zone))
+            if (token.Length == 5 && token[0] is '+' or '-' && TryParseNumber(token[1..], out var zone))
             {
                 var hours = zone / 100;
                 var minutes = zone % 100;
@@ -89,14 +70,13 @@ internal static class MimeDate
                 continue;
             }
 
-            var monthIndex = Array.FindIndex(Months, m => token.StartsWith(m, StringComparison.OrdinalIgnoreCase));
-            if (monthIndex >= 0 && month is null && token.Length >= 3 && char.IsLetter(token[0]))
+            if (month is null && token.Length >= 3 && char.IsLetter(token[0]) && GetMonth(token) is { } monthNumber)
             {
-                month = monthIndex + 1;
+                month = monthNumber;
                 continue;
             }
 
-            if (int.TryParse(token, NumberStyles.None, CultureInfo.InvariantCulture, out var number))
+            if (TryParseNumber(token, out var number))
             {
                 if (day is null && number is >= 1 and <= 31 && token.Length <= 2)
                 {
@@ -137,17 +117,67 @@ internal static class MimeDate
         }
     }
 
-    private static TimeSpan? GetObsoleteZone(string token) => token.ToUpperInvariant() switch
+    /// <summary>Parses a time such as <c>10:52:37</c>, with optional seconds whose fraction is ignored.</summary>
+    private static TimeSpan? ParseTime(ReadOnlySpan<char> token)
     {
-        "UT" or "UTC" or "GMT" or "Z" => TimeSpan.Zero,
-        "EST" => TimeSpan.FromHours(-5),
-        "EDT" => TimeSpan.FromHours(-4),
-        "CST" => TimeSpan.FromHours(-6),
-        "CDT" => TimeSpan.FromHours(-5),
-        "MST" => TimeSpan.FromHours(-7),
-        "MDT" => TimeSpan.FromHours(-6),
-        "PST" => TimeSpan.FromHours(-8),
-        "PDT" => TimeSpan.FromHours(-7),
-        _ => null,
-    };
+        Span<Range> parts = stackalloc Range[4];
+        var count = token.Split(parts, ':');
+        if (count is not (2 or 3) || !TryParseNumber(token[parts[0]], out var hour) || !TryParseNumber(token[parts[1]], out var minute))
+        {
+            return null;
+        }
+
+        var second = 0;
+        if (count == 3)
+        {
+            var text = token[parts[2]];
+            var dot = text.IndexOf('.');
+            if (!TryParseNumber(dot < 0 ? text : text[..dot], out second))
+            {
+                second = 0;
+            }
+        }
+
+        return hour < 24 && minute < 60 && second <= 60 ? new TimeSpan(hour, minute, Math.Min(second, 59)) : null;
+    }
+
+    private static bool TryParseNumber(ReadOnlySpan<char> text, out int value) => int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out value);
+
+    private static int? GetMonth(ReadOnlySpan<char> token)
+    {
+        for (var i = 0; i < Months.Length; i++)
+        {
+            if (token.StartsWith(Months[i], StringComparison.OrdinalIgnoreCase))
+            {
+                return i + 1;
+            }
+        }
+
+        return null;
+    }
+
+    private static TimeSpan? GetObsoleteZone(ReadOnlySpan<char> token)
+    {
+        Span<char> zone = stackalloc char[3];
+        var length = token.ToUpperInvariant(zone);
+        if (length < 0)
+        {
+            // Longer than the names of the zones
+            return null;
+        }
+
+        return zone[..length] switch
+        {
+            "UT" or "UTC" or "GMT" or "Z" => TimeSpan.Zero,
+            "EST" => TimeSpan.FromHours(-5),
+            "EDT" => TimeSpan.FromHours(-4),
+            "CST" => TimeSpan.FromHours(-6),
+            "CDT" => TimeSpan.FromHours(-5),
+            "MST" => TimeSpan.FromHours(-7),
+            "MDT" => TimeSpan.FromHours(-6),
+            "PST" => TimeSpan.FromHours(-8),
+            "PDT" => TimeSpan.FromHours(-7),
+            _ => null,
+        };
+    }
 }

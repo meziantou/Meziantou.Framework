@@ -1032,6 +1032,103 @@ public sealed class MimeMessageTests
         Assert.Equal(formatted, MailboxAddress.FormatList(MailboxAddress.ParseList(formatted)));
     }
 
+    [Theory]
+    [InlineData("John Doe <a@b>", "John Doe")]
+    [InlineData("John  Doe\t(comment) Jr <a@b>", "John Doe Jr")]
+    [InlineData("\"John Doe\" <a@b>", "John Doe")]
+    [InlineData("\"Doe, \\\"John\\\"\" (comment) <a@b>", "Doe, \"John\"")]
+    [InlineData("\"John\" Doe <a@b>", "John Doe")]
+    [InlineData("John \"\\D\"oe \"Jr\" <a@b>", "John D oe Jr")]
+    [InlineData("John \"\" Doe <a@b>", "John  Doe")]
+    [InlineData("\"\" John <a@b>", "John")]
+    [InlineData("\"\r\n\" John <a@b>", "John")]
+    [InlineData("\"\" <a@b>", null)]
+    public void MailboxAddress_ParseName(string value, string? expected)
+    {
+        var address = Assert.Single(MailboxAddress.ParseList(value));
+        Assert.Equal(expected, address.Name);
+        Assert.Equal("a@b", address.Address);
+    }
+
+    [Theory]
+    [InlineData("a . b @ c . d", "a.b@c.d")]
+    [InlineData("a.(comment)b@c.d", "a.b@c.d")]
+    [InlineData("\"a b\".c@[192.0.2.1]", "\"a b\".c@[192.0.2.1]")]
+    [InlineData("<@x,@y:a.b@c.d>", "a.b@c.d")]
+    public void MailboxAddress_ParseAddress(string value, string expected) => Assert.Equal(expected, Assert.Single(MailboxAddress.ParseList(value)).Address);
+
+    [Fact]
+    public void ReadValues_FollowTheChangesOfTheHeaders()
+    {
+        var message = MimeMessage.Load("Subject: a\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: text/plain; name=a.txt\r\nContent-Disposition: inline\r\n\r\nText\r\n--b\r\nContent-Type: text/html; name=b.html\r\n\r\nHtml\r\n--b--\r\n"u8.ToArray());
+        var part = Assert.IsType<MimePart>(Assert.IsType<MimeMultipart>(message.Body).Parts[0]);
+        Assert.Equal("Text", message.TextBody);
+        Assert.Equal("a.txt", part.FileName);
+        Assert.Empty(message.Attachments);
+
+        part.Headers.Set("Content-Disposition", MimeHeader.CreateRaw("Content-Disposition", "attachment; filename=c.txt"));
+        Assert.Null(message.TextBody);
+        Assert.Equal("c.txt", part.FileName);
+        Assert.Same(part, Assert.Single(message.Attachments));
+
+        part.Headers.RemoveAll("Content-Disposition");
+        part.ContentType = new MimeContentType("text", "html") { Name = "d.html" };
+        Assert.Equal("Text", message.HtmlBody);
+        Assert.Equal("d.html", part.FileName);
+
+        part.Headers.RemoveAll("Content-Type");
+        Assert.Equal("Text", message.TextBody);
+        Assert.Equal("Html", message.HtmlBody);
+        Assert.Null(part.FileName);
+    }
+
+    [Fact]
+    public void ReadValues_AreCopies()
+    {
+        var data = "Content-Type: text/plain; charset=utf-8; name=a.txt\r\nContent-Disposition: attachment; filename=b.txt\r\n\r\nText"u8.ToArray();
+        var message = MimeMessage.Load(data);
+        var body = Assert.IsType<MimePart>(message.Body);
+
+        var contentType = body.ContentType;
+        var names = contentType.Parameters.Keys;
+        contentType.MediaSubtype = "html";
+        contentType.Parameters.Remove("charset");
+        contentType.Parameters["x"] = "y";
+        Assert.Equal(["name", "x"], names.Order(StringComparer.Ordinal));
+        Assert.HasCount(2, contentType.Parameters);
+        Assert.Null(contentType.Charset);
+
+        var disposition = body.ContentDisposition;
+        Assert.NotNull(disposition);
+        disposition.Disposition = "inline";
+        disposition.FileName = "c.txt";
+        Assert.Equal("inline; filename=c.txt", disposition.ToString());
+
+        Assert.Equal("text/plain; charset=utf-8; name=a.txt", body.ContentType.ToString());
+        Assert.Equal("attachment; filename=b.txt", body.ContentDisposition?.ToString());
+        Assert.Equal("b.txt", body.FileName);
+        Assert.True(body.IsAttachment);
+        Assert.Equal(data, message.ToByteArray());
+    }
+
+    [Fact]
+    public void Headers_DoNotChangeWithTheBytesTheyWereReadFrom()
+    {
+        var data = "Subject: Hello\r\nX-Folded: a\r\n b\r\n\r\nText"u8.ToArray();
+        var message = MimeMessage.Load(data);
+        data.AsSpan().Fill((byte)'x');
+        Assert.Equal("Hello", message.Subject);
+        Assert.Equal("a b", message.Headers.Find("X-Folded")?.RawValue);
+        Assert.Equal("X-Folded: a\r\n b\r\n"u8.ToArray(), message.Headers.Find("X-Folded")?.RawBytes);
+    }
+
+    [Fact]
+    public void ContentType_ParametersWithSectionsReplaceTheOtherOnes()
+    {
+        var contentType = MimeContentType.Parse("text/plain; Name=a; x=1; name*1=c; name*0=b; X=2; charset==?utf-8?Q?=C3=A9?=; boundary==?utf-8?Q?a?=");
+        Assert.Equal(["Name=bc", "x=1", "charset=é", "boundary==?utf-8?Q?a?="], contentType.Parameters.Select(parameter => parameter.Key + "=" + parameter.Value));
+    }
+
     [Fact]
     public void ContentType_FormatNonAscii()
     {
@@ -1047,6 +1144,10 @@ public sealed class MimeMessageTests
     [InlineData("Mon, 14 Jul 2025 10:00:00 +0000 (UTC)", "2025-07-14T10:00:00+00:00")]
     [InlineData("31 Feb 2025 10:00:00 +0000", null)]
     [InlineData("not a date", null)]
+    [InlineData("1 July 2003 est 10:52:37.5", "2003-07-01T10:52:37-05:00")]
+    [InlineData("1 Jul 2003 1:2:3:4 10:52:x pDt", "2003-07-01T10:52:00-07:00")]
+    [InlineData("1 Jul 2003 25:00 23:59:60 GMT+1", "2003-07-01T23:59:59+00:00")]
+    [InlineData("1 Jul Aug 103 ::", "2003-07-01T00:00:00+00:00")]
     public void Date_Parse(string value, string? expected)
     {
         Assert.Equal(expected is null ? null : DateTimeOffset.Parse(expected, System.Globalization.CultureInfo.InvariantCulture), MimeDate.Parse(value));

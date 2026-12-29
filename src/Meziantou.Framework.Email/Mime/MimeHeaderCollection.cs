@@ -5,7 +5,19 @@ namespace Meziantou.Framework.Email;
 /// <summary>The header fields of a message or of a MIME part, in their order. The names are compared ignoring case.</summary>
 public sealed class MimeHeaderCollection : IReadOnlyList<MimeHeader>
 {
-    private readonly List<MimeHeader> _headers = [];
+    private readonly List<MimeHeader> _headers;
+
+    /// <summary>Initializes a new instance of the <see cref="MimeHeaderCollection"/> class with no header.</summary>
+    public MimeHeaderCollection()
+    {
+        _headers = [];
+    }
+
+    /// <summary>Initializes a new instance of the <see cref="MimeHeaderCollection"/> class with headers that were read. The collection becomes the owner of the list.</summary>
+    internal MimeHeaderCollection(List<MimeHeader> headers)
+    {
+        _headers = headers;
+    }
 
     /// <summary>Gets a number that changes when the headers do, so that the writer knows whether a message that was read was modified.</summary>
     internal int Version { get; private set; }
@@ -26,7 +38,20 @@ public sealed class MimeHeaderCollection : IReadOnlyList<MimeHeader>
     /// <summary>Returns the first header with a name.</summary>
     /// <param name="name">The name of the header.</param>
     /// <returns>The header, or <see langword="null"/>.</returns>
-    public MimeHeader? Find(string name) => _headers.Find(header => header.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+    public MimeHeader? Find(string name) => Find(_headers, name);
+
+    internal static MimeHeader? Find(List<MimeHeader> headers, string name)
+    {
+        for (var i = 0; i < headers.Count; i++)
+        {
+            if (headers[i].Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+            {
+                return headers[i];
+            }
+        }
+
+        return null;
+    }
 
     /// <summary>Returns the headers with a name, in their order.</summary>
     /// <param name="name">The name of the headers.</param>

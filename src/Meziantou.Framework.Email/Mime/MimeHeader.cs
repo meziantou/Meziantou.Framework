@@ -5,10 +5,20 @@ namespace Meziantou.Framework.Email;
 /// <summary>A header field of a message or of a MIME part.</summary>
 public sealed class MimeHeader
 {
-    internal MimeHeader(string name, string rawValue, byte[]? rawBytes)
+    private object? _parsedValue;
+
+    private MimeHeader(string name, string rawValue)
     {
         Name = name;
         RawValue = rawValue;
+    }
+
+    /// <summary>Initializes a new instance of the <see cref="MimeHeader"/> class with the bytes of a header that was read. Its value is decoded when it is needed.</summary>
+    /// <param name="name">The name of the header.</param>
+    /// <param name="rawBytes">The bytes of the header, with its name and its line breaks.</param>
+    internal MimeHeader(string name, byte[] rawBytes)
+    {
+        Name = name;
         RawBytes = rawBytes;
     }
 
@@ -16,10 +26,38 @@ public sealed class MimeHeader
     public string Name { get; }
 
     /// <summary>Gets the value as it is in the message: unfolded, with its encoded words ([RFC 2047]) and its comments.</summary>
-    public string RawValue { get; }
+    public string RawValue => field ??= MimeParser.DecodeRawValue(RawBytes);
 
     /// <summary>Gets the value with its encoded words decoded. It is on one line: the line breaks an encoded word can contain are replaced by spaces.</summary>
     public string Value => MimeEncoding.DecodeHeaderValue(RawValue).ReplaceLineEndings(" ");
+
+    /// <summary>Gets the value of a Content-Type header, parsed once. It is shared: it must not be modified, nor returned to the user.</summary>
+    internal MimeContentType SharedContentType
+    {
+        get
+        {
+            if (_parsedValue is not MimeContentType value)
+            {
+                _parsedValue = value = MimeContentType.Parse(RawValue);
+            }
+
+            return value;
+        }
+    }
+
+    /// <summary>Gets the value of a Content-Disposition header, parsed once. It is shared: it must not be modified, nor returned to the user.</summary>
+    internal MimeContentDisposition SharedContentDisposition
+    {
+        get
+        {
+            if (_parsedValue is not MimeContentDisposition value)
+            {
+                _parsedValue = value = MimeContentDisposition.Parse(RawValue);
+            }
+
+            return value;
+        }
+    }
 
     /// <summary>
     /// Gets the value of a Content-Transfer-Encoding header in lowercase. It is a token, in which encoded words are not decoded
@@ -58,7 +96,7 @@ public sealed class MimeHeader
     {
         ValidateName(name);
         ArgumentNullException.ThrowIfNull(value);
-        return new MimeHeader(name, MimeEncoding.EncodeHeaderText(value.ReplaceLineEndings(" ")), rawBytes: null);
+        return new MimeHeader(name, MimeEncoding.EncodeHeaderText(value.ReplaceLineEndings(" ")));
     }
 
     /// <summary>Creates a header from a value that is already formatted, such as a list of addresses or a content type.</summary>
@@ -70,7 +108,7 @@ public sealed class MimeHeader
     {
         ValidateName(name);
         ArgumentNullException.ThrowIfNull(rawValue);
-        return new MimeHeader(name, rawValue.ReplaceLineEndings(" "), rawBytes: null);
+        return new MimeHeader(name, rawValue.ReplaceLineEndings(" "));
     }
 
     /// <summary>Checks that a name is a field name ([RFC 5322] 2.2): printable ASCII characters other than the colon, so that it cannot end the header or start another one.</summary>

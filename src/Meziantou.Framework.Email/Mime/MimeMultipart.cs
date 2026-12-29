@@ -18,13 +18,16 @@ public sealed class MimeMultipart : MimeEntity
         ContentType = new MimeContentType("multipart", mediaSubtype);
     }
 
-    internal MimeMultipart(bool parsed)
+    internal MimeMultipart(MimeHeaderCollection headers, MimeContentType? defaultContentType)
+        : base(headers, defaultContentType)
     {
-        _ = parsed;
     }
 
     /// <summary>Gets the parts.</summary>
-    public IList<MimeEntity> Parts { get; } = [];
+    public IList<MimeEntity> Parts => PartList;
+
+    /// <summary>Gets the parts, to enumerate them without allocating.</summary>
+    internal List<MimeEntity> PartList { get; } = [];
 
     /// <summary>Gets or sets the text before the first part, which MIME clients do not show.</summary>
     public ReadOnlyMemory<byte> Preamble
@@ -53,7 +56,7 @@ public sealed class MimeMultipart : MimeEntity
     {
         get
         {
-            if (Parts.Count != _sourceParts.Length || !Preamble.Equals(_sourcePreamble) || !Epilogue.Equals(_sourceEpilogue) || (AreHeadersChanged && ContentType.Boundary != _sourceBoundary))
+            if (Parts.Count != _sourceParts.Length || !Preamble.Equals(_sourcePreamble) || !Epilogue.Equals(_sourceEpilogue) || (AreHeadersChanged && SharedContentType.Boundary != _sourceBoundary))
             {
                 return false;
             }
@@ -76,7 +79,7 @@ public sealed class MimeMultipart : MimeEntity
         _sourceParts = [.. Parts];
         _sourcePreamble = Preamble;
         _sourceEpilogue = Epilogue;
-        _sourceBoundary = ContentType.Boundary;
+        _sourceBoundary = SharedContentType.Boundary;
     }
 
     private protected override void FormatTo(Stream stream)
@@ -117,7 +120,7 @@ public sealed class MimeMultipart : MimeEntity
     private void FormatTo(Internals.MimeOutput output)
     {
         // Encoded as the parser decodes it: a boundary read from raw UTF-8 bytes is written back with the same bytes
-        var delimiter = System.Text.Encoding.UTF8.GetBytes("--" + ContentType.Boundary);
+        var delimiter = System.Text.Encoding.UTF8.GetBytes("--" + SharedContentType.Boundary);
         Internals.MimeWriter.WriteHeaders(output, Headers);
         // The line break before a delimiter belongs to the delimiter ([RFC 2046] 5.1.1)
         if (!Preamble.IsEmpty || HasEmptyPreambleLine)

@@ -15,7 +15,8 @@ public sealed class MimePart : MimeEntity
     {
     }
 
-    internal MimePart(ReadOnlyMemory<byte> rawContent)
+    internal MimePart(ReadOnlyMemory<byte> rawContent, MimeHeaderCollection headers, MimeContentType? defaultContentType)
+        : base(headers, defaultContentType)
     {
         _rawContent = rawContent;
     }
@@ -34,10 +35,10 @@ public sealed class MimePart : MimeEntity
 
     /// <summary>Gets the file name: the filename parameter of the disposition, or the name parameter of the content type.</summary>
     /// <remarks>The name is the one the sender wrote. It is not a safe file name: it can contain directory separators, <c>..</c>, a drive or characters that a file name cannot have. Do not combine it with a path without checking it.</remarks>
-    public string? FileName => ContentDisposition?.FileName ?? ContentType.Name;
+    public string? FileName => SharedContentDisposition?.FileName ?? SharedContentType.Name;
 
     /// <summary>Gets whether the part is an attachment: its disposition is <c>attachment</c>.</summary>
-    public bool IsAttachment => ContentDisposition?.IsAttachment == true;
+    public bool IsAttachment => SharedContentDisposition?.IsAttachment == true;
 
     /// <summary>Returns the decoded content of the part.</summary>
     /// <returns>The content.</returns>
@@ -59,7 +60,23 @@ public sealed class MimePart : MimeEntity
 
     /// <summary>Returns the content decoded as text with the charset of the part (UTF-8 or Latin-1 when it has none).</summary>
     /// <returns>The text.</returns>
-    public string GetText() => MimeEncoding.DecodeText(GetContent(), ContentType.Charset);
+    public string GetText()
+    {
+        var charset = SharedContentType.Charset;
+        if (_content is not null)
+        {
+            return MimeEncoding.DecodeText(_content, charset);
+        }
+
+        // Decode the content without copying it
+        return ContentTransferEncoding switch
+        {
+            "base64" => MimeEncoding.DecodeBase64Text(_rawContent.Span, charset),
+            "quoted-printable" => MimeEncoding.DecodeQuotedPrintableText(_rawContent.Span, charset),
+            "x-uuencode" or "uuencode" or "x-uue" => MimeEncoding.DecodeText(GetContent(), charset),
+            _ => MimeEncoding.DecodeText(_rawContent.Span, charset),
+        };
+    }
 
     /// <summary>Sets the content. The writer encodes it with the transfer encoding, which it chooses when the part has none, so that the reader gets the same bytes.</summary>
     /// <param name="content">The content.</param>
@@ -100,7 +117,7 @@ public sealed class MimePart : MimeEntity
         if ((encoding is null or "7bit" or "8bit" or "binary" && !IsSafe(_content, encoding)) || encoding is not (null or "7bit" or "8bit" or "binary" or "base64" or "quoted-printable"))
         {
             // The content cannot be written as it is, or with its encoding (uuencode): choose an encoding
-            encoding = _isText || IsReadableInQuotedPrintable(_content, ContentType) ? "quoted-printable" : "base64";
+            encoding = _isText || IsReadableInQuotedPrintable(_content, SharedContentType) ? "quoted-printable" : "base64";
             Headers.Set("Content-Transfer-Encoding", MimeHeader.CreateRaw("Content-Transfer-Encoding", encoding));
         }
 

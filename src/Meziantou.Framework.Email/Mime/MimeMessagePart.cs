@@ -15,9 +15,9 @@ public sealed class MimeMessagePart : MimeEntity
         ContentType = new MimeContentType("message", "rfc822");
     }
 
-    internal MimeMessagePart(MimeMessage message, bool parsed)
+    internal MimeMessagePart(MimeMessage message, MimeHeaderCollection headers, MimeContentType? defaultContentType)
+        : base(headers, defaultContentType)
     {
-        _ = parsed;
         Message = message;
     }
 

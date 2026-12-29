@@ -27,9 +27,16 @@ public sealed class MailboxAddress : IEquatable<MailboxAddress>
     public static IReadOnlyList<MailboxAddress> ParseList(string? value)
     {
         var result = new List<MailboxAddress>();
+        ParseTo(value, result);
+        return result;
+    }
+
+    /// <summary>Parses a list of addresses and adds them to <paramref name="result"/>.</summary>
+    internal static void ParseTo(string? value, List<MailboxAddress> result)
+    {
         if (string.IsNullOrWhiteSpace(value))
         {
-            return result;
+            return;
         }
 
         var tokenizer = new MimeTokenizer(value);
@@ -100,8 +107,6 @@ public sealed class MailboxAddress : IEquatable<MailboxAddress>
                 result.Add(new MailboxAddress(MimeEncoding.DecodeHeaderValue(phrase), angle));
             }
         }
-
-        return result;
     }
 
     private static string? GetLastComment(ReadOnlySpan<char> text) =>

@@ -1,3 +1,6 @@
+using System.Buffers;
+using System.Text;
+
 namespace Meziantou.Framework.Email.Internals;
 
 /// <summary>Parses messages ([RFC 5322]) and their MIME structure ([RFC 2045], [RFC 2046]), leniently: a malformed message gives a best-effort tree, not an exception.</summary>
@@ -15,24 +18,10 @@ internal static class MimeParser
     private static MimeMessage ParseMessage(ReadOnlyMemory<byte> data, MimeParseContext context, int depth)
     {
         var position = 0;
-        var headers = ReadHeaders(data, ref position, context.Options.MaxHeaders);
-        var message = new MimeMessage(parsed: true);
         var contentHeaders = new List<MimeHeader>();
-        foreach (var header in headers)
-        {
-            if (header.Name.StartsWith("Content-", StringComparison.OrdinalIgnoreCase))
-            {
-                contentHeaders.Add(header);
-            }
-            else
-            {
-                message.Headers.Add(header);
-            }
-        }
-
-        message.Body = ParseEntity(contentHeaders, data[position..], new MimeContentType("text", "plain"), context, depth);
-        message.SetSource(data);
-        return message;
+        var headers = ReadHeaders(data, ref position, context.Options.MaxHeaders, contentHeaders);
+        var body = ParseEntity(contentHeaders, data[position..], defaultContentType: null, context, depth);
+        return new MimeMessage(new MimeHeaderCollection(headers), body, data);
     }
 
     /// <summary>Returns the length of what a file can have before the headers of its message: a UTF-8 byte order mark, then the separator line of an mbox file.</summary>
@@ -62,24 +51,39 @@ internal static class MimeParser
     {
         var position = 0;
         var headers = ReadHeaders(data, ref position, options.MaxHeaders);
-        var entity = ParseEntity(headers, data[position..], new MimeContentType("text", "plain"), new MimeParseContext(options), depth: 1);
+        var entity = ParseEntity(headers, data[position..], defaultContentType: null, new MimeParseContext(options), depth: 1);
         entity.RawData = data;
         return entity;
     }
 
-    private static MimeEntity ParseEntity(List<MimeHeader> headers, ReadOnlyMemory<byte> content, MimeContentType defaultContentType, MimeParseContext context, int depth)
+    private static MimeEntity ParseEntity(List<MimeHeader> headers, ReadOnlyMemory<byte> content, MimeContentType? defaultContentType, MimeParseContext context, int depth)
     {
-        var contentTypeHeader = headers.Find(header => header.Name.Equals("Content-Type", StringComparison.OrdinalIgnoreCase));
-        var contentType = contentTypeHeader is null ? defaultContentType : MimeContentType.Parse(contentTypeHeader.RawValue);
+        var contentTypeHeader = MimeHeaderCollection.Find(headers, "Content-Type");
+        if (contentTypeHeader is null)
+        {
+            defaultContentType ??= new MimeContentType("text", "plain");
+        }
+
+        var contentType = contentTypeHeader?.SharedContentType ?? defaultContentType!;
+        var headerCollection = new MimeHeaderCollection(headers);
         MimeEntity entity;
         if (contentType.IsMimeType("multipart", "*") && depth < context.Options.MaxDepth)
         {
             // A multipart without a boundary has no parts: its content is its preamble
-            entity = string.IsNullOrEmpty(contentType.Boundary) ? new MimeMultipart(parsed: true) { Preamble = content } : ParseMultipart(content, contentType, context, depth);
+            var multipart = new MimeMultipart(headerCollection, defaultContentType);
+            entity = multipart;
+            if (string.IsNullOrEmpty(contentType.Boundary))
+            {
+                multipart.Preamble = content;
+            }
+            else
+            {
+                ParseMultipart(multipart, content, contentType, context, depth);
+            }
         }
         else if ((contentType.IsMimeType("message", "rfc822") || contentType.IsMimeType("message", "global")) && depth < context.Options.MaxDepth)
         {
-            var encoding = headers.Find(header => header.Name.Equals("Content-Transfer-Encoding", StringComparison.OrdinalIgnoreCase))?.TransferEncoding;
+            var encoding = headerCollection.Find("Content-Transfer-Encoding")?.TransferEncoding;
             var messageContent = encoding switch
             {
                 "base64" => MimeEncoding.DecodeBase64(content.Span),
@@ -88,27 +92,20 @@ internal static class MimeParser
             };
 
             context.AddPart();
-            entity = new MimeMessagePart(ParseMessage(messageContent, context, depth + 1), parsed: true);
+            entity = new MimeMessagePart(ParseMessage(messageContent, context, depth + 1), headerCollection, defaultContentType);
         }
         else
         {
-            entity = new MimePart(content);
+            entity = new MimePart(content, headerCollection, defaultContentType);
         }
 
-        foreach (var header in headers)
-        {
-            entity.Headers.Add(header);
-        }
-
-        entity.DefaultContentType = defaultContentType;
         entity.SetSource(content);
         return entity;
     }
 
-    private static MimeMultipart ParseMultipart(ReadOnlyMemory<byte> content, MimeContentType contentType, MimeParseContext context, int depth)
+    private static void ParseMultipart(MimeMultipart multipart, ReadOnlyMemory<byte> content, MimeContentType contentType, MimeParseContext context, int depth)
     {
-        var multipart = new MimeMultipart(parsed: true);
-        var delimiter = System.Text.Encoding.UTF8.GetBytes("--" + contentType.Boundary);
+        var delimiter = Encoding.UTF8.GetBytes("--" + contentType.Boundary);
         var partDefault = contentType.IsMimeType("multipart", "digest") ? new MimeContentType("message", "rfc822") : new MimeContentType("text", "plain");
         var span = content.Span;
         var position = 0;
@@ -154,8 +151,6 @@ internal static class MimeParser
         {
             multipart.Epilogue = content[position..];
         }
-
-        return multipart;
     }
 
     /// <summary>
@@ -250,8 +245,13 @@ internal static class MimeParser
     }
 
     /// <summary>Reads the header fields until the empty line, which <paramref name="position"/> moves after. A line that is not a header field ends the headers, and starts the body.</summary>
+    /// <param name="data">The headers, and what follows them.</param>
+    /// <param name="position">The position of the first header.</param>
+    /// <param name="maxHeaders">The maximum number of headers.</param>
+    /// <param name="contentHeaders">The list the Content-* headers are added to, or <see langword="null"/> to return them with the others.</param>
+    /// <returns>The headers.</returns>
     /// <exception cref="EmailResourceLimitException">There are more than <paramref name="maxHeaders"/> headers.</exception>
-    public static List<MimeHeader> ReadHeaders(ReadOnlyMemory<byte> data, ref int position, int maxHeaders = int.MaxValue)
+    public static List<MimeHeader> ReadHeaders(ReadOnlyMemory<byte> data, ref int position, int maxHeaders = int.MaxValue, List<MimeHeader>? contentHeaders = null)
     {
         var span = data.Span;
         var headers = new List<MimeHeader>();
@@ -269,7 +269,7 @@ internal static class MimeParser
 
             if (line.IsEmpty)
             {
-                AddHeader(headers, data, headerStart, headerEnd);
+                AddHeader(headers, contentHeaders, span, headerStart, headerEnd);
                 position = next;
                 return headers;
             }
@@ -284,8 +284,8 @@ internal static class MimeParser
             var colon = line.IndexOf((byte)':');
             if (colon > 0 && IsFieldName(line[..colon]))
             {
-                AddHeader(headers, data, headerStart, headerEnd);
-                if (headers.Count >= maxHeaders)
+                AddHeader(headers, contentHeaders, span, headerStart, headerEnd);
+                if (headers.Count + (contentHeaders?.Count ?? 0) >= maxHeaders)
                 {
                     throw new EmailResourceLimitException($"A message or a part has more than {maxHeaders} headers.");
                 }
@@ -300,7 +300,7 @@ internal static class MimeParser
             break;
         }
 
-        AddHeader(headers, data, headerStart, headerEnd);
+        AddHeader(headers, contentHeaders, span, headerStart, headerEnd);
         return headers;
     }
 
@@ -313,41 +313,77 @@ internal static class MimeParser
             return false;
         }
 
-        foreach (var c in name)
-        {
-            if (c is <= 32 or >= 127)
-            {
-                return false;
-            }
-        }
-
-        return true;
+        return !name.ContainsAnyExceptInRange((byte)33, (byte)126);
     }
 
-    private static void AddHeader(List<MimeHeader> headers, ReadOnlyMemory<byte> data, int start, int end)
+    private static void AddHeader(List<MimeHeader> headers, List<MimeHeader>? contentHeaders, ReadOnlySpan<byte> data, int start, int end)
     {
         if (start < 0)
         {
             return;
         }
 
-        var raw = data[start..end].Span;
-        var colon = raw.IndexOf((byte)':');
-        var name = System.Text.Encoding.ASCII.GetString(raw[..colon].TrimEnd(" \t"u8));
-
-        // Unfold: remove the line breaks; the whitespace that follows them stays
-        var value = raw[(colon + 1)..];
-        var unfolded = new byte[value.Length];
-        var length = 0;
-        foreach (var b in value)
+        // The header has its own copy of its bytes, so that it does not keep the message in memory
+        var raw = data[start..end];
+        var name = GetHeaderName(raw[..raw.IndexOf((byte)':')].TrimEnd(" \t"u8));
+        var header = new MimeHeader(name, raw.ToArray());
+        if (contentHeaders is not null && name.StartsWith("Content-", StringComparison.OrdinalIgnoreCase))
         {
-            if (b is not ((byte)'\r' or (byte)'\n'))
-            {
-                unfolded[length++] = b;
-            }
+            contentHeaders.Add(header);
+        }
+        else
+        {
+            headers.Add(header);
+        }
+    }
+
+    /// <summary>Returns the name of a header, without allocating the most common ones.</summary>
+    private static string GetHeaderName(ReadOnlySpan<byte> name)
+    {
+        var knownName = name.Length switch
+        {
+            2 => name[0] == 'T' ? "To" : "Cc",
+            4 => name[0] == 'F' ? "From" : "Date",
+            7 => "Subject",
+            8 => "Received",
+            10 => "Message-ID",
+            12 => name[0] == 'M' ? "MIME-Version" : "Content-Type",
+            19 => "Content-Disposition",
+            25 => "Content-Transfer-Encoding",
+            _ => null,
+        };
+
+        return knownName is not null && Ascii.Equals(name, knownName) ? knownName : Encoding.ASCII.GetString(name);
+    }
+
+    /// <summary>Returns the value of a header from its bytes: unfolded, decoded, and without the whitespace around it.</summary>
+    public static string DecodeRawValue(ReadOnlySpan<byte> rawHeader)
+    {
+        // The whitespace around the value includes its last line break
+        var value = rawHeader[(rawHeader.IndexOf((byte)':') + 1)..].Trim(" \t\r\n"u8);
+        if (value.IndexOfAny((byte)'\r', (byte)'\n') < 0)
+        {
+            return MimeEncoding.DecodeUtf8OrLatin1(value).Trim();
         }
 
-        var text = MimeEncoding.DecodeUtf8OrLatin1(unfolded.AsSpan(0, length)).Trim();
-        headers.Add(new MimeHeader(name, text, raw.ToArray()));
+        // Unfold: remove the line breaks; the whitespace that follows them stays
+        var buffer = ArrayPool<byte>.Shared.Rent(value.Length);
+        try
+        {
+            var length = 0;
+            foreach (var b in value)
+            {
+                if (b is not ((byte)'\r' or (byte)'\n'))
+                {
+                    buffer[length++] = b;
+                }
+            }
+
+            return MimeEncoding.DecodeUtf8OrLatin1(buffer.AsSpan(0, length)).Trim();
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
     }
 }

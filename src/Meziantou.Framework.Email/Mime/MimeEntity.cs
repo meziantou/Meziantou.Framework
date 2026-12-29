@@ -6,17 +6,29 @@ public abstract class MimeEntity
     private ReadOnlyMemory<byte>? _source;
     private int _sourceHeadersVersion;
 
+    private MimeContentType? _defaultContentType;
+
     private protected MimeEntity()
     {
+        Headers = new();
+    }
+
+    /// <summary>Initializes a new instance of the <see cref="MimeEntity"/> class for an entity that is read.</summary>
+    /// <param name="headers">The headers.</param>
+    /// <param name="defaultContentType">The content type of the entity when it has no Content-Type header, or <see langword="null"/> for <c>text/plain</c>.</param>
+    private protected MimeEntity(MimeHeaderCollection headers, MimeContentType? defaultContentType)
+    {
+        Headers = headers;
+        _defaultContentType = defaultContentType;
     }
 
     /// <summary>Gets the headers of the entity: Content-Type, Content-Disposition, Content-Transfer-Encoding...</summary>
-    public MimeHeaderCollection Headers { get; } = new();
+    public MimeHeaderCollection Headers { get; }
 
     /// <summary>Gets or sets the content type. The default is <c>text/plain</c> ([RFC 2045] 5.2).</summary>
     public MimeContentType ContentType
     {
-        get => Headers.Find("Content-Type") is { } header ? MimeContentType.Parse(header.RawValue) : DefaultContentType;
+        get => Headers.Find("Content-Type") is { } header ? header.SharedContentType.Clone() : DefaultContentType;
         set
         {
             ArgumentNullException.ThrowIfNull(value);
@@ -27,9 +39,15 @@ public abstract class MimeEntity
     /// <summary>Gets or sets the content disposition, or <see langword="null"/> when the entity has none.</summary>
     public MimeContentDisposition? ContentDisposition
     {
-        get => Headers.Find("Content-Disposition") is { } header ? MimeContentDisposition.Parse(header.RawValue) : null;
+        get => Headers.Find("Content-Disposition") is { } header ? header.SharedContentDisposition.Clone() : null;
         set => Headers.Set("Content-Disposition", value is null ? null : MimeHeader.CreateRaw("Content-Disposition", value.ToString()));
     }
+
+    /// <summary>Gets the content type without copying it: it must not be modified, nor returned to the user.</summary>
+    internal MimeContentType SharedContentType => Headers.Find("Content-Type")?.SharedContentType ?? DefaultContentType;
+
+    /// <summary>Gets the content disposition without copying it: it must not be modified, nor returned to the user.</summary>
+    internal MimeContentDisposition? SharedContentDisposition => Headers.Find("Content-Disposition")?.SharedContentDisposition;
 
     /// <summary>Gets or sets the identifier of the content, without its angle brackets, which an HTML body references with <c>cid:</c> URLs. The angle brackets and the control characters of the identifier are not written.</summary>
     public string? ContentId
@@ -52,7 +70,18 @@ public abstract class MimeEntity
     }
 
     /// <summary>Gets the content type an entity has when it has no Content-Type header: <c>text/plain</c>, or <c>message/rfc822</c> in a <c>multipart/digest</c>.</summary>
-    internal MimeContentType DefaultContentType { get; set; } = new("text", "plain");
+    private MimeContentType DefaultContentType
+    {
+        get
+        {
+            if (_defaultContentType is null)
+            {
+                Interlocked.CompareExchange(ref _defaultContentType, new MimeContentType("text", "plain"), comparand: null);
+            }
+
+            return _defaultContentType;
+        }
+    }
 
     /// <summary>Gets or sets the bytes the entity was read from, with its headers, when it is a part of a multipart or an entity read alone. An entity that was not modified is written with them, as a signature covers its exact bytes.</summary>
     internal ReadOnlyMemory<byte>? RawData { get; set; }

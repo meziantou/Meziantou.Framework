@@ -104,6 +104,12 @@ internal sealed class ResizePlan : IDisposable
     /// <summary>Gets the number of fractional bits of the 16-bit intermediate rows of the integer path (<see cref="FixedPointResampler.GetPrecision"/>).</summary>
     public int FixedPrecision { get; private set; }
 
+    /// <summary>
+    /// Gets a value indicating whether the frames with translucent pixels take the single-precision path, whose sums are exact
+    /// with these weights (<see cref="DyadicResampler"/>): 8-bit samples with alpha, filtered as stored, with the gather strategy.
+    /// </summary>
+    public bool IsDyadic { get; private set; }
+
     /// <summary>Gets the vertical strategy (filtered resize).</summary>
     public ResizeVerticalStrategy Strategy { get; private set; }
 
@@ -190,6 +196,7 @@ internal sealed class ResizePlan : IDisposable
         if (fixedPoint && Strategy == ResizeVerticalStrategy.Gather)
         {
             PrepareFixedPoint(scope);
+            IsDyadic = HasAlpha && !Resampler.TestForceScalar && DyadicResampler.IsSupported(XWeights, YWeights);
         }
 
         ScratchBytes = scope.LiveBytes - before;

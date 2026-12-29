@@ -743,5 +743,47 @@ public sealed class ExifTiffTests
         Assert.Same(malformed, withMalformed.ExifProfile);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AGeometryChangeRewritesTheDataAsASaveDoes(bool bigEndian)
+    {
+        var size = new Size(70000, 12);
+        var builder = () => new TiffBuilder(bigEndian).ExifIfd(TiffBuilder.Short(0xA002, 4), TiffBuilder.Short(0xA003, 3)).Thumbnail("THUMB"u8.ToArray());
+        var oriented = builder().Ifd0(TiffBuilder.Short(0x0112, 8), TiffBuilder.Rational(0x011A, 300, 1)).Build();
+        var plain = builder().Ifd0(TiffBuilder.Rational(0x011A, 300, 1)).Build();
+        Assert.Equal(ExifTiff.Rewrite(oriented, orientation: null, size, removeThumbnail: true), ExifTiff.RewriteGeometry(oriented, size, normalizeOrientation: false));
+        Assert.Equal(ExifTiff.Rewrite(oriented, ExifOrientation.TopLeft, size, removeThumbnail: true), ExifTiff.RewriteGeometry(oriented, size, normalizeOrientation: true));
+
+        // No orientation is added
+        Assert.Equal(ExifTiff.Rewrite(plain, orientation: null, size, removeThumbnail: true), ExifTiff.RewriteGeometry(plain, size, normalizeOrientation: true));
+        Assert.Null(ExifTiff.RewriteGeometry(plain.AsSpan(0, 12), size, normalizeOrientation: true));
+    }
+
+    [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void TheRangesExtendedWhenTheyAreAddedMergeAsTheRangesAddedOneByOne()
+    {
+        var random = new Random(1);
+        for (var i = 0; i < 2000; i++)
+        {
+            var added = new List<(int Start, int End)>();
+            var extended = new List<(int Start, int End)>();
+            var position = 0;
+            for (var n = random.Next(40); n > 0; n--)
+            {
+                // Values that follow each other, overlap or are anywhere
+                var start = random.Next(4) == 0 ? random.Next(300) : position;
+                position = start + random.Next(1, 12);
+                added.Add((start, position));
+                ExifTiff.ExifStructure.AddRange(extended, start, position);
+                position -= random.Next(3) == 0 ? 1 : 0;
+            }
+
+            Assert.HasCountLessThanOrEqual(added.Count, extended);
+            Assert.Equal(ExifTiff.ExifStructure.Merge(added), ExifTiff.ExifStructure.Merge(extended));
+        }
+    }
+
     private static long ReadIfd0Offset(byte[] data, bool bigEndian) => bigEndian ? BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(4)) : BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(4));
 }

@@ -20,6 +20,10 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// never through an 8-bit intermediate. Floating-point samples are their own working values, and the results are
 /// rounded to the nearest <see cref="float"/> or <see cref="Half"/> without clamping the colors (<see cref="WorkingSamples"/>).
 /// </para>
+/// <para>
+/// Two paths replace the double-precision sums of 8-bit samples when their conditions are met: <see cref="FixedPointResampler"/>
+/// without translucent pixels, and <see cref="DyadicResampler"/> with them, which gives the same samples.
+/// </para>
 /// <para>Cancellation is observed between row bands; the destination is a replacement storage, so a partial result is never visible.</para>
 /// <para>
 /// A frame whose pixels read by the filter (<see cref="ResampleWeights.First"/> to <see cref="ResampleWeights.Last"/> on
@@ -177,6 +181,10 @@ internal static class Resampler
         else if (plan.XFixed is not null && typeof(TSample) == typeof(byte) && alpha is WorkingAlpha.None or WorkingAlpha.Opaque)
         {
             FixedPointResampler.Gather(source, destination, plan, plan.GetScratch(band), start, end, cancellationToken);
+        }
+        else if (plan.IsDyadic && typeof(TSample) == typeof(byte) && alpha is WorkingAlpha.Premultiplied)
+        {
+            DyadicResampler.Gather(source, destination, plan, plan.GetScratch(band), start, end, cancellationToken);
         }
         else if (plan.Strategy == ResizeVerticalStrategy.Gather)
         {

@@ -278,13 +278,7 @@ public sealed class ImageMetadata
         if (ExifProfile is not { } exif)
             return null;
 
-        var data = exif.Data.Span;
-        if (!Internals.ExifTiff.IsValid(data))
-            return exif;
-
-        ExifOrientation? orientation = normalizeOrientation && Internals.ExifTiff.HasOrientationTag(data) ? ExifOrientation.TopLeft : null;
-        var updated = Internals.ExifTiff.Rewrite(data, orientation, newSize, removeThumbnail: true);
-        return new ExifProfile(MetadataBlob.FromOwnedArray(updated));
+        return Internals.ExifTiff.RewriteGeometry(exif.Data.Span, newSize, normalizeOrientation) is { } updated ? new ExifProfile(MetadataBlob.FromOwnedArray(updated)) : exif;
     }
 
     /// <summary>

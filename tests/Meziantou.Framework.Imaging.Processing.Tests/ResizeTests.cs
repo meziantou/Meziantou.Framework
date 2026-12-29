@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Numerics;
 using Meziantou.Framework.Imaging.Drawing;
 using Meziantou.Framework.Imaging.Internals;
 using Meziantou.Framework.Imaging.Metadata;
@@ -1572,6 +1573,44 @@ public sealed class ResizeTests
         Assert.Equal(ResizeVerticalStrategy.Gather, up.Strategy);
         Assert.Equal(4, up.RowCount); // the whole 4-row source
         Assert.True(up.ScratchBytes > 0);
+    }
+
+    [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void TheCentersAndTheBoxContributorsOfAnAxisAreExact()
+    {
+        // The magnitudes are on both sides of the limits of the 64-bit computation (offsets and denominators of 53 bits, steps of 28)
+        var random = new Random(1);
+        var centers = 0;
+        for (var i = 0; i < 20_000; i++)
+        {
+            var axis = i % 2 == 0
+                ? ResampleAxis.FullExtent(random.Next(1, 5000), random.Next(1, 5000))
+                : new ResampleAxis(int.MaxValue, int.MaxValue, random.NextInt64(1L << random.Next(1, 62)), random.NextInt64(1, 1L << random.Next(1, 33)), random.NextInt64(1, 1L << random.Next(1, 62)));
+            var index = random.Next(axis.OutputLength);
+            BigInteger offset = (BigInteger)axis.Offset;
+            var numerator = offset + (((2 * (BigInteger)index) + 1) * axis.Step);
+            var quotient = BigInteger.DivRem(numerator, axis.Denominator, out var remainder);
+            if (quotient <= int.MaxValue)
+            {
+                // A source index: the other quotients of the random axes are not, and may not be exact as doubles
+                centers++;
+                Assert.Equal((double)(long)quotient + ((double)(long)remainder / axis.Denominator) - 0.5, axis.GetCenter(index));
+            }
+
+            // Pixel i contributes when low < (2 i + 1) Denominator <= high
+            var width = BigInteger.Max(axis.Denominator, 2 * (BigInteger)axis.Step);
+            var low = (2 * numerator) - width;
+            var high = (2 * numerator) + width;
+            var (first, last) = axis.GetBoxContributors(index);
+            Assert.True(first <= last);
+            Assert.True(low < ((2 * (BigInteger)first) + 1) * axis.Denominator);
+            Assert.True(low >= ((2 * (BigInteger)first) - 1) * axis.Denominator);
+            Assert.True(high >= ((2 * (BigInteger)last) + 1) * axis.Denominator);
+            Assert.True(high < ((2 * (BigInteger)last) + 3) * axis.Denominator);
+        }
+
+        Assert.True(centers > 12_000, $"{centers} centers were checked");
     }
 
     // -----------------------------------------------------------------------------------------------------------------

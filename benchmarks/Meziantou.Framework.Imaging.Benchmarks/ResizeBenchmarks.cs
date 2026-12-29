@@ -1,6 +1,8 @@
+using System.Buffers.Binary;
 using BenchmarkDotNet.Attributes;
 using Meziantou.Framework.Imaging.Benchmarks.Infrastructure;
 using Meziantou.Framework.Imaging.Benchmarks.Workloads;
+using Meziantou.Framework.Imaging.Metadata;
 
 namespace Meziantou.Framework.Imaging.Benchmarks;
 
@@ -17,6 +19,8 @@ public class ResizeBenchmarks
     private Image<Rgba64> _opaque64 = null!;
     private Image<Rgb24> _rgb24 = null!;
     private Image<Gray8> _gray8 = null!;
+    private Image<Rgba32> _blocks = null!;
+    private Image<Rgba32> _exif = null!;
 
     /// <summary>Gets or sets <see cref="ImageConfiguration.MaxDegreeOfParallelism"/> (1 is the default configuration).</summary>
     [Params(1, 2, 4)]
@@ -33,6 +37,9 @@ public class ResizeBenchmarks
         var flatten = new PixelConversionOptions { BackgroundColor = new Rgba64(0, 0, 0, ushort.MaxValue) };
         _rgb24 = _rgba32.CloneAs<Rgb24>(flatten);
         _gray8 = _rgba32.CloneAs<Gray8>(flatten);
+        _blocks = CreateTranslucentBlocks(384, 256, configuration);
+        _exif = Image.ImportPixelData<Rgba32>(Enumerable.Repeat(new Rgba32(40, 90, 200, 255), 64 * 64).ToArray(), 64, 64, configuration: configuration);
+        _exif.Metadata.ExifProfile = new ExifProfile(new MetadataBlob(CreateLargeExif(16_000)));
     }
 
     [GlobalCleanup]
@@ -44,6 +51,8 @@ public class ResizeBenchmarks
         _opaque64?.Dispose();
         _rgb24?.Dispose();
         _gray8?.Dispose();
+        _blocks?.Dispose();
+        _exif?.Dispose();
     }
 
     [Benchmark(Baseline = true)]
@@ -129,6 +138,63 @@ public class ResizeBenchmarks
     [Benchmark]
     [Workload("1920x1080 -> 640x360 Gray8 Catmull-Rom")]
     public int CatmullRomGray8() => Resize(_gray8, ResamplingFilter.Bicubic, 640, 360);
+
+    [Benchmark]
+    [Workload("384x256 -> 768x512 Rgba32 bilinear, opacity by blocks (upscale)")]
+    public int BilinearDoubleTranslucent() => Resize(_blocks, ResamplingFilter.Bilinear, 768, 512);
+
+    [Benchmark]
+    [Workload("384x256 -> 192x128 Rgba32 box, opacity by blocks")]
+    public int BoxHalfTranslucent() => Resize(_blocks, ResamplingFilter.Box, 192, 128);
+
+    [Benchmark]
+    [Workload("64x64 -> 32x32 opaque Rgba32 box, EXIF block of 512 KB")]
+    public int BoxHalfLargeExif() => Resize(_exif, ResamplingFilter.Box, 32, 32);
+
+    /// <summary>Gradients with a fine texture, whose opacity goes from 0 to 252 by blocks of 8x8 pixels.</summary>
+    private static Image<Rgba32> CreateTranslucentBlocks(int width, int height, ImageConfiguration configuration)
+    {
+        var pixels = new Rgba32[width * height];
+        for (var y = 0; y < height; y++)
+        {
+            for (var x = 0; x < width; x++)
+            {
+                var texture = ((x * 7) ^ (y * 13)) & 15;
+                pixels[(y * width) + x] = new Rgba32((byte)((x * 239 / width) + texture), (byte)((y * 239 / height) + texture), (byte)(((x + y) * 239 / (width + height)) + texture), (byte)(((x / 8) + (y / 8)) % 5 * 63));
+            }
+        }
+
+        return Image.ImportPixelData<Rgba32>(pixels, width, height, configuration: configuration);
+    }
+
+    /// <summary>An EXIF block whose first directory has <paramref name="count"/> values of 8 bytes, and whose thumbnail directory uses the same values.</summary>
+    private static byte[] CreateLargeExif(int count)
+    {
+        const int HeaderSize = 8;
+        const int EntrySize = 12;
+        var directorySize = 2 + (count * EntrySize) + 4;
+        var values = HeaderSize + (2 * directorySize);
+        var data = new byte[values + (count * 8)];
+        "II*\0"u8.CopyTo(data);
+        BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(4), HeaderSize);
+        for (var directory = 0; directory < 2; directory++)
+        {
+            var offset = HeaderSize + (directory * directorySize);
+            BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(offset), (ushort)count);
+            for (var i = 0; i < count; i++)
+            {
+                var entry = data.AsSpan(offset + 2 + (i * EntrySize), EntrySize);
+                BinaryPrimitives.WriteUInt16LittleEndian(entry, (ushort)(1000 + i));
+                BinaryPrimitives.WriteUInt16LittleEndian(entry[2..], 5);
+                BinaryPrimitives.WriteUInt32LittleEndian(entry[4..], 1);
+                BinaryPrimitives.WriteUInt32LittleEndian(entry[8..], (uint)(values + (i * 8)));
+            }
+
+            BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(offset + directorySize - 4), directory is 0 ? (uint)(HeaderSize + directorySize) : 0);
+        }
+
+        return data;
+    }
 
     private static int Resize(Image source, ResamplingFilter filter, int width, int height, ResizeWorkingSpace workingSpace = ResizeWorkingSpace.Encoded)
     {

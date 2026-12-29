@@ -17,6 +17,7 @@ The proxy handles each query in this order, and stops at the first step that ans
 | 4. Filter lists: a rule blocks the name | NXDOMAIN | `Blocked` |
 | 4. Filter lists: a `$dnsrewrite` rule matches | The rewritten answer | `Rewritten` |
 | 5. Cache: the same question was answered recently | The cached answer | `CacheHit` |
+| 6. Upstreams: too many queries of the client wait for the upstreams (`MaxConcurrentUpstreamQueriesPerClient`) | `Refused` | `TooManyUpstreamQueries` |
 | 6. Upstreams: the first upstream that gives an answer | The upstream answer | `Forwarded`, or `UpstreamFailure` |
 | 7. Aliases: a rule blocks a target of the answer of step 5 or 6 | NXDOMAIN | `Blocked` |
 | 7. Aliases: the answer of step 5 or 6 has more than 32 different targets | `ServerFailure` | `TooManyAliases` |

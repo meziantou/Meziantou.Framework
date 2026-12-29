@@ -929,6 +929,42 @@ public sealed class DnsClientDnssecOptionsTests
         Assert.Equal(1, requestCount);
     }
 
+    [Fact]
+    public async Task HttpsTransport_TheQueriesInProgressAreLimited()
+    {
+        using var handler = new HoldingHandler();
+        using var transport = new DnsHttpsTransport(new Uri("https://dns.example/dns-query"), handler, HttpVersion.Version20, HttpVersionPolicy.RequestVersionOrLower);
+        var queries = Enumerable.Range(0, DnsHttpsTransport.MaxConcurrentQueries + 100).Select(_ => transport.SendAsync([0], XunitCancellationToken)).ToArray();
+        Assert.Equal(DnsHttpsTransport.MaxConcurrentQueries, handler.RequestCount);
+
+        // A query that waits can be canceled
+        using var cancellationTokenSource = new CancellationTokenSource();
+        var canceledQuery = transport.SendAsync([0], cancellationTokenSource.Token);
+        await cancellationTokenSource.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => canceledQuery);
+
+        handler.Release();
+        Assert.HasCount(DnsHttpsTransport.MaxConcurrentQueries + 100, await Task.WhenAll(queries));
+        Assert.Equal(DnsHttpsTransport.MaxConcurrentQueries + 100, handler.RequestCount);
+    }
+
+    private sealed class HoldingHandler : HttpMessageHandler
+    {
+        private readonly TaskCompletionSource _released = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _requestCount;
+
+        public int RequestCount => Volatile.Read(ref _requestCount);
+
+        public void Release() => _released.SetResult();
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref _requestCount);
+            await _released.Task.WaitAsync(cancellationToken);
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([0]) };
+        }
+    }
+
     private sealed class RespondingHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => Task.FromResult(respond(request));

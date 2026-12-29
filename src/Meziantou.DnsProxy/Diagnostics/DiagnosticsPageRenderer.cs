@@ -50,6 +50,7 @@ internal static class DiagnosticsPageRenderer
         stringBuilder.Append("<li><span class='mono'>MaxCacheEntries</span>: ").Append(HtmlEncode(options.MaxCacheEntries.ToString(System.Globalization.CultureInfo.InvariantCulture))).Append("</li>");
         stringBuilder.Append("<li><span class='mono'>MaxCacheSizeInBytes</span>: ").Append(HtmlEncode(options.MaxCacheSizeInBytes.ToString(System.Globalization.CultureInfo.InvariantCulture))).Append("</li>");
         stringBuilder.Append("<li><span class='mono'>MaxDnsQueriesPerClientPerMinute</span>: ").Append(HtmlEncode(options.MaxDnsQueriesPerClientPerMinute.ToString(System.Globalization.CultureInfo.InvariantCulture))).Append("</li>");
+        stringBuilder.Append("<li><span class='mono'>MaxConcurrentUpstreamQueriesPerClient</span>: ").Append(HtmlEncode(options.MaxConcurrentUpstreamQueriesPerClient.ToString(System.Globalization.CultureInfo.InvariantCulture))).Append("</li>");
         stringBuilder.Append("<li><span class='mono'>RateLimitIPv6PrefixLength</span>: ").Append(HtmlEncode(options.RateLimitIPv6PrefixLength.ToString(System.Globalization.CultureInfo.InvariantCulture))).Append("</li>");
         stringBuilder.Append("<li><span class='mono'>MaxConcurrentUdpQueries</span>: ").Append(HtmlEncode(options.MaxConcurrentUdpQueries.ToString(System.Globalization.CultureInfo.InvariantCulture))).Append("</li>");
         stringBuilder.Append("<li><span class='mono'>FilterAliases</span>: ").Append(HtmlEncode(options.FilterAliases.ToString())).Append("</li>");

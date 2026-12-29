@@ -72,6 +72,8 @@ Opening a connection costs one round trip for TCP, and more for TLS and QUIC. Wi
 
 Set [ReuseConnections](cref:Meziantou.Framework.DnsClient.DnsClientOptions.ReuseConnections) to `false` to open a connection for each query, for instance with a server that does not support several queries per connection. These options also apply to the queries that a [Udp](cref:Meziantou.Framework.DnsClient.DnsClientProtocol.Udp) client sends again over TCP. They do not apply to [Https](cref:Meziantou.Framework.DnsClient.DnsClientProtocol.Https), whose connections are managed by its HTTP handler.
 
+With [Https](cref:Meziantou.Framework.DnsClient.DnsClientProtocol.Https), the default handler opens another HTTP/2 or HTTP/3 connection when the requests in progress reach the limit of the server, commonly 100 for each connection. At most 800 queries of a client are in progress at the same time, so about 8 connections, and the next queries wait. The time they wait is part of their [Timeout](cref:Meziantou.Framework.DnsClient.DnsClientOptions.Timeout).
+
 ## Padding
 
 Encryption hides the content of a query, but not its size, which often is enough to guess the name. With [Tls](cref:Meziantou.Framework.DnsClient.DnsClientProtocol.Tls), [Https](cref:Meziantou.Framework.DnsClient.DnsClientProtocol.Https) and [Quic](cref:Meziantou.Framework.DnsClient.DnsClientProtocol.Quic), the client adds the EDNS padding option to the queries, so that their size is a multiple of 128 bytes, as RFC 8467 recommends. A server that supports padding then pads its responses too.

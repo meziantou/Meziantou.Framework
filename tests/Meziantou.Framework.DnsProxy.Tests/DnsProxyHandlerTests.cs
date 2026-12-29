@@ -7,6 +7,7 @@ using Meziantou.DnsProxy.Filtering;
 using Meziantou.DnsProxy.Forwarding;
 using Meziantou.DnsProxy.History;
 using Meziantou.DnsProxy.Proxy;
+using Meziantou.Framework.DnsClient;
 using Meziantou.Framework.DnsClient.Query;
 using Meziantou.Framework.DnsClient.Response;
 using Meziantou.Framework.DnsServer.Handler;
@@ -690,6 +691,124 @@ public sealed class DnsProxyHandlerTests
     }
 
     [Fact]
+    public async Task UpstreamQueriesOfAClient_AreLimited()
+    {
+        var firstClient = IPAddress.Parse("192.0.2.1");
+        var secondClient = IPAddress.Parse("192.0.2.2");
+        var answers = new ConcurrentQueue<TaskCompletionSource>();
+        var options = new DnsProxyOptions { MaxConcurrentUpstreamQueriesPerClient = 2 };
+        using var proxy = await InMemoryProxy.CreateAsync(options, async (query, cancellationToken) =>
+        {
+            if (query.Questions[0].Name.StartsWith("held", StringComparison.Ordinal))
+            {
+                var answer = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                answers.Enqueue(answer);
+                await answer.Task.WaitAsync(cancellationToken);
+            }
+
+            return CreateUpstreamResponse(query, CreateRecord(query, DnsQueryType.A, new DnsARecordData { Address = IPAddress.Loopback }));
+        }, rules: []);
+
+        var heldQueries = Enumerable.Range(0, 4).Select(i => proxy.QueryAsync($"held{i}.example.com", client: firstClient)).ToArray();
+        var sharedQuery = proxy.QueryAsync("held0.example.com", client: firstClient);
+        var identicalQuery = proxy.QueryAsync("held2.example.com", client: firstClient);
+        Assert.Equal(["held0.example.com", "held1.example.com"], proxy.UpstreamQueries.Select(query => query.Questions[0].Name));
+
+        // The other clients do not wait
+        Assert.Equal(DnsResponseCode.NoError, (await proxy.QueryAsync("other.example.com", client: secondClient).WaitAsync(TimeSpan.FromSeconds(30))).ResponseCode);
+
+        // Each answer lets the next query of the client start
+        var releasedCount = 0;
+        while (!Task.WhenAll([.. heldQueries, sharedQuery, identicalQuery]).IsCompleted)
+        {
+            if (answers.TryDequeue(out var answer))
+            {
+                releasedCount++;
+                answer.SetResult();
+            }
+
+            await Task.Delay(1, XunitCancellationToken);
+        }
+
+        Assert.Equal(4, releasedCount);
+        Assert.All(await Task.WhenAll([.. heldQueries, sharedQuery, identicalQuery]), response => Assert.Equal(DnsResponseCode.NoError, response.ResponseCode));
+    }
+
+    [Fact]
+    public async Task UpstreamQueriesOfAClient_WaitForALimitedTime()
+    {
+        using var proxy = await InMemoryProxy.CreateAsync(
+            new DnsProxyOptions { MaxConcurrentUpstreamQueriesPerClient = 1 },
+            async (query, cancellationToken) =>
+            {
+                await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+                return CreateUpstreamResponse(query);
+            },
+            rules: [],
+            upstreamQueryWaitTimeout: TimeSpan.FromMilliseconds(1));
+        using var cancellationTokenSource = new CancellationTokenSource();
+
+        var heldQuery = proxy.QueryAsync("held.example.com", cancellationToken: cancellationTokenSource.Token);
+        Assert.Equal(DnsResponseCode.Refused, (await proxy.QueryAsync("example.com")).ResponseCode);
+        Assert.Equal("TooManyUpstreamQueries", proxy.History.GetSnapshot()[0].Result);
+
+        await cancellationTokenSource.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => heldQuery);
+    }
+
+    /// <summary>The upstream has 8 connections of 12 queries: the ones of a client that get no answer leave some to the others.</summary>
+    [Fact]
+    public async Task UnansweredQueriesOfAClient_LeaveConnectionsToTheOtherClients()
+    {
+        var port = GetAvailableTcpPort();
+        using var receivedQueries = new SemaphoreSlim(0);
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.AddDnsServer(options => options.AddTcpListener(port, IPAddress.Loopback));
+        await using var app = builder.Build();
+        app.MapDnsHandler(async (context, cancellationToken) =>
+        {
+            if (context.Query.Questions[0].Name.StartsWith("held", StringComparison.Ordinal))
+            {
+                receivedQueries.Release();
+                await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            }
+
+            return context.CreateResponse();
+        });
+        await app.StartAsync(XunitCancellationToken);
+        using var client = new DnsClient.DnsClient($"127.0.0.1:{port}", DnsClientProtocol.Tcp, new DnsClientOptions { Timeout = TimeSpan.FromSeconds(30) });
+        using var proxy = await InMemoryProxy.CreateAsync(
+            new DnsProxyOptions(),
+            async (query, cancellationToken) =>
+            {
+                await client.SendAsync(query, cancellationToken);
+                return CreateUpstreamResponse(query);
+            },
+            rules: []);
+        using var cancellationTokenSource = new CancellationTokenSource();
+
+        var heldQueries = Enumerable.Range(0, 200).Select(i => proxy.QueryAsync($"held{i}.example.com", client: IPAddress.Parse("192.0.2.1"), cancellationToken: cancellationTokenSource.Token)).ToArray();
+        for (var i = 0; i < new DnsProxyOptions().MaxConcurrentUpstreamQueriesPerClient; i++)
+        {
+            Assert.True(await receivedQueries.WaitAsync(TimeSpan.FromSeconds(30), XunitCancellationToken));
+        }
+
+        var response = await proxy.QueryAsync("example.com", client: IPAddress.Parse("192.0.2.2")).WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.Equal(DnsResponseCode.NoError, response.ResponseCode);
+
+        await cancellationTokenSource.CancelAsync();
+        await Task.WhenAll(heldQueries).ContinueWith(_ => { }, TaskScheduler.Default);
+
+        static int GetAvailableTcpPort()
+        {
+            using var listener = new TcpListener(IPAddress.Loopback, 0);
+            listener.Start();
+            return ((IPEndPoint)listener.LocalEndpoint).Port;
+        }
+    }
+
+    [Fact]
     public async Task ConcurrentIdenticalQueries_TheFirstClientCancels_TheOthersAreAnswered()
     {
         var answer = new TaskCompletionSource<DnsMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -1041,12 +1160,12 @@ public sealed class DnsProxyHandlerTests
         private readonly TemporaryDirectory _cacheDirectory;
         private readonly DnsProxyHandler _handler;
 
-        private InMemoryProxy(DnsProxyOptions proxyOptions, TemporaryDirectory cacheDirectory, FilterEngineProvider filterEngineProvider, Func<DnsQueryMessage, CancellationToken, Task<DnsMessage>> upstream)
+        private InMemoryProxy(DnsProxyOptions proxyOptions, TemporaryDirectory cacheDirectory, FilterEngineProvider filterEngineProvider, Func<DnsQueryMessage, CancellationToken, Task<DnsMessage>> upstream, TimeSpan upstreamQueryWaitTimeout)
         {
             var options = Options.Create(proxyOptions);
             _upstream = upstream;
             _cacheDirectory = cacheDirectory;
-            _rateLimiter = new ClientRateLimiter(options);
+            _rateLimiter = new ClientRateLimiter(options) { UpstreamQueryWaitTimeout = upstreamQueryWaitTimeout };
             History = new RequestHistoryStore(options);
             _handler = new DnsProxyHandler(
                 filterEngineProvider,
@@ -1077,7 +1196,7 @@ public sealed class DnsProxyHandlerTests
 
         public static Task<InMemoryProxy> CreateAsync(Func<DnsQueryMessage, CancellationToken, Task<DnsMessage>> upstream) => CreateAsync(new DnsProxyOptions(), upstream, []);
 
-        private static async Task<InMemoryProxy> CreateAsync(DnsProxyOptions options, Func<DnsQueryMessage, CancellationToken, Task<DnsMessage>> upstream, string[] rules)
+        public static async Task<InMemoryProxy> CreateAsync(DnsProxyOptions options, Func<DnsQueryMessage, CancellationToken, Task<DnsMessage>> upstream, string[] rules, TimeSpan? upstreamQueryWaitTimeout = null)
         {
             var cacheDirectory = TemporaryDirectory.Create();
             options.MaxDnsQueriesPerClientPerMinute = 0;
@@ -1087,14 +1206,14 @@ public sealed class DnsProxyHandlerTests
             var filterEngineProvider = new FilterEngineProvider(httpClientFactory, Options.Create(options), NullLogger<FilterEngineProvider>.Instance);
             await filterEngineProvider.RefreshAsync(CancellationToken.None);
 
-            return new InMemoryProxy(options, cacheDirectory, filterEngineProvider, upstream);
+            return new InMemoryProxy(options, cacheDirectory, filterEngineProvider, upstream, upstreamQueryWaitTimeout ?? TimeSpan.FromMinutes(1));
         }
 
-        public async Task<DnsMessage> QueryAsync(string name, DnsQueryType type = DnsQueryType.A, ushort id = 1, bool checkingDisabled = false, CancellationToken cancellationToken = default)
+        public async Task<DnsMessage> QueryAsync(string name, DnsQueryType type = DnsQueryType.A, ushort id = 1, bool checkingDisabled = false, IPAddress? client = null, CancellationToken cancellationToken = default)
         {
             var query = new DnsMessage { Id = id, RecursionDesired = true, CheckingDisabled = checkingDisabled };
             query.Questions.Add(new DnsQuestion(name, type));
-            return await _handler.HandleAsync(new DnsRequestContext(query, DnsServerProtocol.Udp, new IPEndPoint(IPAddress.Loopback, 12345)), cancellationToken);
+            return await _handler.HandleAsync(new DnsRequestContext(query, DnsServerProtocol.Udp, new IPEndPoint(client ?? IPAddress.Loopback, 12345)), cancellationToken);
         }
 
         public int UpstreamCount { get; set; } = 1;

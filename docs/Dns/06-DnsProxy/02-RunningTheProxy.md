@@ -76,6 +76,7 @@ The settings are in the `DnsProxy` section of the ASP.NET Core configuration. Se
     "MaxCacheEntries": 10000,
     "MaxCacheSizeInBytes": 33554432,
     "MaxDnsQueriesPerClientPerMinute": 600,
+    "MaxConcurrentUpstreamQueriesPerClient": 32,
     "RateLimitIPv6PrefixLength": 64,
     "MaxConcurrentUdpQueries": 4096,
     "FilterAliases": true,

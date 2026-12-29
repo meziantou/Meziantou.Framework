@@ -64,6 +64,20 @@ public static partial class PdfFuzzTargets
         "/Threads", "/B", "/V", "/N", "/T", "/P", "/F", "/Next", "/A", "/S /GoTo", "/S /URI", "/Dest", "/Dests", "/StructTreeRoot", "/StructElem", "/K", "/Pg", "/MCR", "/MCID", "/OBJR", "/Obj", "/ParentTree", "/Nums", "/StructParents", "/Annot", "/Widget", "/Fields",
     ];
 
+    private static readonly string[] NormalizerTokens =
+    [
+        .. PdfTokens,
+        "/ID", "/Info", "/CreationDate", "/ModDate", "/LastModified", "/M", "(D:20260101000000Z)", "/Producer", "/Type /Metadata", "/Subtype /XML", "/Type /Annot", "/Rect", "/Params", "/EmbeddedFile",
+        "/BaseFont", "/FontName", "/ABCDEF+Custom", "/AAAAAA+Custom", "/FontDescriptor", "/Sig",
+    ];
+
+    private static readonly string[] NormalizerXmpTokens =
+    [
+        "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\" x:xmptk=\"1\">", "</x:xmpmeta>", "<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">", "</rdf:RDF>", "<rdf:Description rdf:about=\"uuid:1\">", "</rdf:Description>",
+        " xmlns:xmp=\"http://ns.adobe.com/xap/1.0/\"", " xmlns:xmpMM=\"http://ns.adobe.com/xap/1.0/mm/\"", " xmlns:stEvt=\"http://ns.adobe.com/xap/1.0/sType/ResourceEvent#\"", " xmlns=\"\"", " xml:space=\"preserve\"",
+        "<xmp:CreateDate>", "</xmp:CreateDate>", " xmp:ModifyDate=\"2026\"", "<xmpMM:InstanceID/>", " stEvt:when=\"2026\"", "<rdf:Seq>", "</rdf:Seq>", "<rdf:li>", "</rdf:li>", "<![CDATA[", "]]>", "<?a b?>", "<!-- -->", "&#13;", "&#10;", "&lt;", "\r\n",
+    ];
+
     private static readonly string[] AppearanceTokens =
     [
         "<body>", "</body>", "<p>", "</p>", "<b>", "</b>", "<i>", "</i>", "<span style=\"", "</span>", "<br/>", "<div>", "</div>",

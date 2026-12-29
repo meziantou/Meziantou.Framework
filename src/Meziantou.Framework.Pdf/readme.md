@@ -76,8 +76,9 @@ A fully managed PDF library for .NET, written from ISO 32000-2 (PDF 2.0): read, 
 - **Tools**: a round-trip validator that checks that the writer is deterministic and keeps the pages of a document
   (`PdfRoundTripValidator`, with structural summaries of documents: `PdfDocumentSummary`), an optimizer that plans
   then applies its changes (`PdfOptimizer`: metadata, JavaScript, attachments, thumbnails, comments, forms, bookmarks,
-  layers, unused resources and objects, stream compression, image downsampling), and a sanitizer that repairs harmless
-  issues in one incremental update (`PdfSaveSanitizer`), and a structural comparison of documents
+  layers, unused resources and objects, stream compression, image downsampling), a sanitizer that repairs harmless
+  issues in one incremental update (`PdfSaveSanitizer`), a normalizer that removes the dates, identifiers and producer
+  names that make two files of the same document differ (`PdfNormalizer`), and a structural comparison of documents
   (`PdfDocumentComparer`, `PdfPageElements`: text and its geometry, images, paths, shadings)
 
 ## Create a document

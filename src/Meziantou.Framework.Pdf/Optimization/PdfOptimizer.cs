@@ -211,7 +211,7 @@ public static class PdfOptimizer
         }
     }
 
-    private static bool HasSignatures(PdfDocument document)
+    internal static bool HasSignatures(PdfDocument document)
     {
         try
         {

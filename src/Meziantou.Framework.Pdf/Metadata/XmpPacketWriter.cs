@@ -13,7 +13,7 @@ namespace Meziantou.Framework.Pdf.Metadata;
 /// </summary>
 internal static class XmpPacketWriter
 {
-    private const string MetaNamespace = "adobe:ns:meta/";
+    internal const string MetaNamespace = "adobe:ns:meta/";
     internal const string RdfNamespace = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
     internal const string DublinCoreNamespace = "http://purl.org/dc/elements/1.1/";
     internal const string PdfNamespace = "http://ns.adobe.com/pdf/1.3/";
@@ -243,6 +243,12 @@ internal static class XmpPacketWriter
             new XAttribute(XNamespace.Xmlns + "x", MetaNamespace),
             new XElement(Rdf + "RDF", new XAttribute(XNamespace.Xmlns + "rdf", RdfNamespace), description));
 
+        return WritePacket(root, padding);
+    }
+
+    /// <summary>Writes the packet that has a root element: the same element always gives the same bytes.</summary>
+    internal static byte[] WritePacket(XElement root, int padding)
+    {
         DeclarePrefixesOfXmlnsAttributes(root);
         var settings = new XmlWriterSettings
         {
@@ -361,8 +367,10 @@ internal static class XmpPacketWriter
         => packet.Descendants(Rdf + "RDF").Elements(Rdf + "Description").Where(description => !description.Parent!.Ancestors(Rdf + "Description").Any());
 
     /// <summary>Reads a packet.</summary>
+    /// <param name="packet">The packet.</param>
+    /// <param name="ignoreWhitespace">Whether the whitespace between the elements is left out, so that the packet can be indented again.</param>
     /// <returns>The packet, or <see langword="null"/> when there is none or it is not well-formed.</returns>
-    internal static XDocument? Parse(byte[]? packet)
+    internal static XDocument? Parse(byte[]? packet, bool ignoreWhitespace = false)
     {
         if (packet is null)
             return null;
@@ -372,12 +380,17 @@ internal static class XmpPacketWriter
             DtdProcessing = DtdProcessing.Prohibit,
             XmlResolver = null,
             IgnoreComments = true,
+            IgnoreWhitespace = ignoreWhitespace,
         };
         try
         {
             using var stream = new MemoryStream(packet, writable: false);
             using var reader = XmlReader.Create(stream, settings);
-            return DepthLimitedXmlReader.Load(reader, XmpIdentification.MaxDepth);
+            var document = DepthLimitedXmlReader.Load(reader, XmpIdentification.MaxDepth);
+
+            // The name of an element cannot have the prefix xmlns (Namespaces in XML, 3): the XML reader accepts it, but the
+            // XML writer throws
+            return document.Descendants().Any(element => element.Name.Namespace == XNamespace.Xmlns) ? null : document;
         }
         catch (XmlException)
         {

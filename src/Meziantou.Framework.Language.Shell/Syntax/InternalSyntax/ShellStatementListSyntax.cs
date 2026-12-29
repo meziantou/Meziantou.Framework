@@ -26,13 +26,19 @@ internal sealed partial class ShellStatementListSyntax
             ? null
             : SeparatorHelper.FindReusable(items, item => item.RawKind == (int)kind) ?? SyntaxFactory.Token(kind);
 
+        // The semicolon of an empty statement of zsh and one right in front of it would be the `;;` of a case statement
+        if (separator is GreenToken { RawKind: (int)SyntaxKind.SemicolonToken, TrailingTrivia: null } semicolon && items.Any(item => item is ShellEmptyStatementSyntax))
+        {
+            separator = semicolon.WithTrivia(semicolon.LeadingTrivia, SyntaxFactory.Trivia(SyntaxKind.WhitespaceTrivia, " "));
+        }
+
         return statement =>
         {
             var lastToken = statement?.GetLastTerminal() as GreenToken;
             if (EndsLine(statement, lastToken, isCmd))
                 return SyntaxFactory.MissingToken(kind);
 
-            return separator is null || TakesTheRestOfTheLine(statement, lastToken) || EndsInRawText(statement, isCmd) ? LineBreak(kind, isCmd) : separator;
+            return separator is null || TakesTheRestOfTheLine(statement, lastToken, isCmd) || EndsInRawText(statement, isCmd) ? LineBreak(kind, isCmd) : separator;
         };
     }
 
@@ -59,7 +65,8 @@ internal sealed partial class ShellStatementListSyntax
     /// <summary>Whether <paramref name="statement"/> may end in text that only the end of the line ends.</summary>
     /// <remarks>
     /// That is a quote left open in <c>cmd</c>, and what follows <c>--%</c> in PowerShell. An escaped quote opens one or not
-    /// depending on what is before it, so a line break is written for it too. So is it after a <c>&lt;</c> or a <c>&gt;</c>,
+    /// depending on what is before it, so a line break is written for it too, and for a quote that may be in the name of a
+    /// variable (<c>%"%</c>), where it does not open anything. So is it after a <c>&lt;</c> or a <c>&gt;</c>,
     /// which <c>&amp;</c> would make another operator.
     /// </remarks>
     private static bool EndsInRawText(GreenNode? statement, bool isCmd)
@@ -68,12 +75,44 @@ internal sealed partial class ShellStatementListSyntax
         var lastLine = text.AsSpan()[(text.AsSpan().LastIndexOfAny(isCmd ? "\n" : "\r\n") + 1)..];
 
         return isCmd
-            ? lastLine.Count('"') % 2 == 1 || lastLine.Contains("^\"", StringComparison.Ordinal) || lastLine is [.., '<' or '>']
+            ? lastLine.Count('"') % 2 == 1 || lastLine.Contains("^\"", StringComparison.Ordinal) || MayHaveQuoteInVariableReference(lastLine) || lastLine is [.., '<' or '>']
             : lastLine.Contains("--%", StringComparison.Ordinal);
     }
 
+    /// <summary>Whether a quote of a cmd line can be between the percent signs of a variable reference.</summary>
+    private static bool MayHaveQuoteInVariableReference(ReadOnlySpan<char> line)
+    {
+        while (line.IndexOf('%') is var start and >= 0)
+        {
+            line = line[(start + 1)..];
+            if (line is ['%' or '*' or (>= '0' and <= '9'), ..])
+            {
+                line = line[1..];
+                continue;
+            }
+
+            // The modifiers and the digit of an argument, as in `%~dp0`
+            if (line is ['~', (>= '0' and <= '9') or (>= 'a' and <= 'z') or (>= 'A' and <= 'Z'), ..])
+            {
+                line = line[1..].TrimStart("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789");
+                continue;
+            }
+
+            var end = line.IndexOf('%');
+            if (end < 0)
+                return false;
+
+            if (line[..end].Contains('"'))
+                return true;
+
+            line = line[(end + 1)..];
+        }
+
+        return false;
+    }
+
     /// <summary>Whether what is written after <paramref name="statement"/> on its line would be a part of it.</summary>
-    private static bool TakesTheRestOfTheLine(GreenNode? statement, GreenToken? lastToken)
+    private static bool TakesTheRestOfTheLine(GreenNode? statement, GreenToken? lastToken, bool isCmd)
     {
         if (GreenNodeList.ToArray(lastToken?.TrailingTrivia) is [.., { RawKind: (int)SyntaxKind.SingleLineCommentTrivia or (int)SyntaxKind.CmdRemCommentTrivia or (int)SyntaxKind.CmdDoubleColonCommentTrivia }])
             return true;
@@ -88,6 +127,10 @@ internal sealed partial class ShellStatementListSyntax
             {
                 return true;
             }
+
+            // Where cmd needs a command, as in `a | rem`, a `rem` is one, and it still hides the rest of its line
+            if (isCmd && node is ShellCommandSyntax command && "rem".Equals(command.Name()?.UnquotedValue(), StringComparison.OrdinalIgnoreCase))
+                return true;
         }
 
         return false;

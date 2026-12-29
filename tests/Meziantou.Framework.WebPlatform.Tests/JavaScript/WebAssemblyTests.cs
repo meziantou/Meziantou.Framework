@@ -1049,18 +1049,26 @@ public sealed class WebAssemblyTests : IDisposable
     [Fact]
     public async Task Timeout_InterruptsAnInfiniteLoop()
     {
+        // The timeout is wall-clock time, which the next script can exceed too on a busy machine: it is only set while the
+        // endless code runs
         var bytes = Wasm("""(module (func (export "loop") (loop $l (br $l))))""");
-        using var test = new WebAssemblyTests(new TestScriptEngineOptions { Timeout = TimeSpan.FromMilliseconds(500) });
+        using var test = new WebAssemblyTests(options: null);
+        var engine = (JavaScriptScriptEngine)test._engine;
         var context = test._contexts.Create(new BrowsingContextOptions
         {
-            ScriptEngine = test._engine,
+            ScriptEngine = engine,
             WebAssemblyRuntime = Runtime,
-            UnhandledScriptError = (_, error) => test._errors.Add(error),
+            ConsoleMessage = (_, _) => engine.Engine.Options.Timeout = TimeSpan.FromMilliseconds(500),
+            UnhandledScriptError = (_, error) =>
+            {
+                engine.Engine.Options.Timeout = TestScriptEngines.DefaultTimeout;
+                test._errors.Add(error);
+            },
         });
 
-        var document = context.Navigate("https://example.com/", _ => $"<script>new WebAssembly.Instance(new WebAssembly.Module({bytes})).exports.loop();</script><script>document.title = 'after';</script>");
+        var document = context.Navigate("https://example.com/", _ => $"<script>const instance = new WebAssembly.Instance(new WebAssembly.Module({bytes})); console.log('endless'); instance.exports.loop();</script><script>document.title = 'after';</script>");
         await test._contexts.EventLoop.RunUntilIdleAsync(TestContext.Current.CancellationToken);
-        Assert.Single(test._errors);
+        Assert.Equal(JsTerminationReason.Timeout, Assert.IsType<JsTerminationException>(Assert.Single(test._errors).TerminationException).Reason);
         Assert.Equal("after", document.Title);
     }
 

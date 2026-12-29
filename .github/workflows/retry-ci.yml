@@ -53,11 +53,17 @@ jobs:
             exit 0
           }
 
+          # A job that fails before its first step (a runner that cannot download an action...) says nothing about the change
+          $changeRelatedFailedJobs = @(
+            $retriableFailedJobs
+            | Where-Object { -not ($_.steps | Where-Object { $_.name -eq 'Set up job' -and $_.conclusion -eq 'failure' }) }
+          )
+
           # A pull request from a fork can use a branch named main too
           $isMain = $env:WORKFLOW_HEAD_BRANCH -ceq 'main' -and $env:WORKFLOW_HEAD_REPOSITORY -eq $env:REPOSITORY
-          if (-not $isMain -and $retriableFailedJobs.Count -ge 3) {
-            $failedJobNames = $retriableFailedJobs.name | Sort-Object
-            Write-Host "Skipping retry because $($retriableFailedJobs.Count) jobs failed: $($failedJobNames -join ', ')"
+          if (-not $isMain -and $changeRelatedFailedJobs.Count -ge 3) {
+            $failedJobNames = $changeRelatedFailedJobs.name | Sort-Object
+            Write-Host "Skipping retry because $($changeRelatedFailedJobs.Count) jobs failed: $($failedJobNames -join ', ')"
             exit 0
           }
 

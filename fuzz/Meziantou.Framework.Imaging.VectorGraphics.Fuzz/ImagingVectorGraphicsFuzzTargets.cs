@@ -57,7 +57,9 @@ public static class ImagingVectorGraphicsFuzzTargets
     /// (<c>FeatureSceneBuilder</c>), some of whose values are not valid, is drawn, and drawing the scene twice gives the
     /// same image. The input is the scale, then the elements.
     /// </summary>
-    [FuzzTarget("imaging-vectorgraphics-features")]
+    // The limit of the campaigns (eng/run-fuzz.ps1), instead of the 10 s of the tests: a regression takes about a second
+    // on an idle machine, and more than 10 s on a CI agent that runs several test projects at once
+    [FuzzTarget("imaging-vectorgraphics-features", TimeoutMs = 30_000)]
     [FuzzSeedSource(nameof(GetFeaturesSeeds))]
     internal static void FeaturesTarget(byte options, ReadOnlySpan<byte> data)
     {

@@ -70,6 +70,20 @@ public sealed class OriginTests
         Assert.Equal("www.example.com", document.Domain);
     }
 
+    [Theory]
+    [InlineData("a.blob.core.windows.net", "windows.net")]
+    [InlineData("a.b.kawasaki.jp", "kawasaki.jp")]
+    [InlineData("city.kawasaki.jp", "kawasaki.jp")]
+    public void DocumentDomain_PartOfThePublicSuffix_Throws(string host, string value)
+    {
+        using var scope = new BrowsingContextScope();
+        var document = scope.Create().Navigate($"https://{host}/", _ => "<!doctype html>");
+
+        Assert.Equal("SecurityError", Assert.Throws<DomException>(() => document.Domain = value).Name);
+        document.Domain = host;
+        Assert.Equal(host, document.Domain);
+    }
+
     [Fact]
     public void DocumentDomain_IpAddress_CannotBeRelaxed()
     {

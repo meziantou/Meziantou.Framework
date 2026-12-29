@@ -614,7 +614,9 @@ public sealed class CookieJar
 
         if (domainAttribute.Length > 0)
         {
-            if (!DomainMatches(requestHost, domainAttribute))
+            // As in the browsers, the domain has the registrable domain of the host: it is not a part of the public suffix of the
+            // host (windows.net for a host of blob.core.windows.net)
+            if (!DomainMatches(requestHost, domainAttribute) || !Document.IsRegistrableDomainSuffixOfOrIsEqualTo(domainAttribute, requestHost))
                 return false;
 
             cookie.HostOnly = false;
@@ -690,6 +692,16 @@ public sealed class CookieJar
     private bool StoreCookie(CookieEntry cookie, CookieRequestContext context, bool isSecure, DateTimeOffset now, ref List<CookieChange>? changes)
     {
         EvictExpiredCookies(ref changes);
+
+        // A default path is as long as the URL that sets the cookie: the cookies of a site with the same path share it
+        foreach (var existing in _cookies)
+        {
+            if (existing.DomainKey == cookie.DomainKey && existing.Path == cookie.Path)
+            {
+                cookie.Path = existing.Path;
+                break;
+            }
+        }
 
         // Step 16: a non-secure cookie cannot overlay a secure cookie
         if (!cookie.SecureOnly && !isSecure)
@@ -865,6 +877,7 @@ public sealed class CookieJar
     {
         var now = Now;
         var cookies = new Dictionary<(string Name, string Domain, bool HostOnly, string Path, CookiePartitionKey? PartitionKey), CookieEntry>();
+        var paths = new HashSet<string>(StringComparer.Ordinal);
         foreach (var stored in persistence.LoadCookies())
         {
             if (stored is null || stored.Name is null || stored.Value is null || string.IsNullOrEmpty(stored.Domain) || stored.Path is null || !stored.Path.StartsWith('/', StringComparison.Ordinal))
@@ -880,6 +893,17 @@ public sealed class CookieJar
             cookie.ExpiryTime = stored.Expires is { } expiry ? LimitExpiryTime(expiry) : null;
             cookie.IsPersisted = true;
             cookie.PersistedAccessTime = cookie.LastAccessTime;
+
+            // The cookies with the same path share it (see StoreCookie)
+            if (paths.TryGetValue(cookie.Path, out var path))
+            {
+                cookie.Path = path;
+            }
+            else
+            {
+                paths.Add(cookie.Path);
+            }
+
             cookies[(cookie.Name, cookie.Domain, cookie.HostOnly, cookie.Path, cookie.PartitionKey)] = cookie;
         }
 
@@ -970,11 +994,11 @@ public sealed class CookieJar
         return false;
     }
 
-    /// <summary>Whether a domain attribute is a public suffix (the user agent rejects the public suffixes).</summary>
     /// <summary>The registrable domain of the domain of a cookie, or the domain when it has none (the key of the per-domain limit).</summary>
     internal static string GetDomainKey(string domain)
         => HostParser.Parse(domain) is { } host && PublicSuffixList.GetRegistrableDomain(host) is { } registrableDomain ? registrableDomain : domain;
 
+    /// <summary>Whether a domain attribute is a public suffix (the user agent rejects the public suffixes).</summary>
     private static bool IsPublicSuffix(string domain)
     {
         if (HostParser.Parse(domain) is not { Kind: UrlHostKind.Domain } host)

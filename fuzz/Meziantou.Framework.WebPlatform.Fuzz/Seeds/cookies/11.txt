@@ -1,0 +1,2 @@
+$a=1; Domain=kawasaki.jp
+b=2; Domain=city.kawasaki.jp

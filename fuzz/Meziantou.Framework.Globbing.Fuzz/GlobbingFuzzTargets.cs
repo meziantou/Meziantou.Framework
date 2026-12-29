@@ -1017,6 +1017,8 @@ public static class GlobbingFuzzTargets
             ("alternation-wildcards", GlobDialect.Standard, "*{a,aa}", "c", "a", "b"),
             ("nested-braces", GlobDialect.Standard, "{a,", "", "a", ""),
             ("expanded-braces", GlobDialect.Standard, "{a/}", "b", "a/", "b"),
+            ("expanded-braces-shared-name", GlobDialect.Standard, "x?*", "{a/,b}{a/,b}{a/,b}{a/,b}{a/,b}{a/,b}{a/,b}{a/,b}{a/,b}", "xy", "b/b"),
+            ("expanded-braces-shared-segments", GlobDialect.Standard, "a?/", "{a/,b}{a/,b}{a/,b}{a/,b}{a/,b}{a/,b}{a/,b}**/./.b/../*", "ab/", "a/bbbbbb/c"),
             ("posix-unterminated-brackets", GlobDialect.Posix, "[a", "", "[a", ""),
             ("posix-unterminated-classes", GlobDialect.PosixPath, "[[:alpha:]", "", "[a", ""),
             ("git-recursive-wildcards", GlobDialect.Git, "**/a/", "", "a/", ""),

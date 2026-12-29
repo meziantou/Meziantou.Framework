@@ -473,6 +473,48 @@ public class GlobParserTests
         Assert.True(allocatedBytes < 5_000_000, $"{allocatedBytes} bytes allocated");
     }
 
+    // Each of the 1022 patterns used to have its own segments, which allocated up to 1.3 GB
+    [Theory]
+    [InlineData("*{a,b}", 650)]
+    [InlineData("ad{?,b}", 560)]
+    [InlineData("x?*", 1300)]
+    [InlineData("a?/", 1300)]
+    public void ExpandedBraces_ShareTheirSegments(string unit, int count)
+    {
+        var text = string.Concat(Enumerable.Repeat(unit, count));
+        var pattern = text + string.Concat(Enumerable.Repeat("{a/,b}", 9));
+
+        var allocatedBytes = GC.GetAllocatedBytesForCurrentThread();
+        var glob = Glob.Parse(pattern, GlobDialect.Standard);
+        allocatedBytes = GC.GetAllocatedBytesForCurrentThread() - allocatedBytes;
+
+        Assert.Equal(pattern, glob.ToString());
+        Assert.True(allocatedBytes < 150_000_000, $"{allocatedBytes} bytes allocated");
+    }
+
+    // The patterns are long enough to share their segments, which must not depend on the text around them
+    [Theory]
+    [InlineData("x/./y/../*.cs", "x/n.cs", "x/y/n.cs")]
+    [InlineData("x/**/**/y", "x/z/z/y", "x/z/z/z")]
+    [InlineData("x/**", "x/y/z", "y/x")]
+    [InlineData("x\\/y\\/z", "x/y/z", "x/yz")]
+    [InlineData("x//.y/[.]z", "x/.y/z", "x/.y/.z", false)]
+    [InlineData("**/{.y,z}*/y", "x/.yy/y", "x/.zy/y")]
+    [InlineData("x\\*/x*", "x*/xy", "xy/xy")]
+    public void ExpandedBraces_SharedSegmentsMatch(string end, string matchingEnd, string otherEnd, bool isMatch = true)
+    {
+        // 254 patterns
+        var glob = Glob.Parse(string.Concat(Enumerable.Repeat("{x/,y}", 7)) + "/" + string.Concat(Enumerable.Repeat("name/", 10)) + end, GlobDialect.Standard);
+        var names = string.Concat(Enumerable.Repeat("name/", 10));
+        foreach (var start in (string[])["yyyyyyy/", "x/x/x/x/x/x/x/", "x/yyx/yyy/", "yx/x/yyyx/"])
+        {
+            Assert.Equal(isMatch, glob.IsMatch(start + names + matchingEnd));
+            Assert.False(glob.IsMatch(start + names + otherEnd));
+        }
+
+        Assert.False(glob.IsMatch("yyyyyyz/" + names + matchingEnd));
+    }
+
     [Fact]
     public void Parse_ReportsTheLimitInTheMessage()
     {

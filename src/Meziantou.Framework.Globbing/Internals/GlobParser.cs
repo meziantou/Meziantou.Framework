@@ -13,6 +13,10 @@ internal static class GlobParser
     // ones that still hold a brace expression to expand.
     private const int MaxExpandedPatternCount = 1024;
 
+    // The number of characters to parse from which the expanded patterns share their segments. Below, parsing the segments
+    // again is faster than looking for them.
+    private const int MinSharedExpansionLength = 8192;
+
     // The parser and the matcher recurse once per nested brace expression, per expanded brace expression, and per '**'.
     // These limits keep a pattern from overflowing the stack, which would terminate the process.
     internal const int MaxBraceNestingDepth = 64;
@@ -32,11 +36,12 @@ internal static class GlobParser
     /// </param>
     public static bool TryParse(ReadOnlySpan<char> pattern, GlobDialect dialect, GlobOptions options, bool matchGitDirectoryContent, [NotNullWhen(true)] out Glob? result, [NotNullWhen(false)] out string? errorMessage)
     {
-        return TryParse(pattern, dialect, options, matchGitDirectoryContent, expansionDepth: 0, out result, out errorMessage);
+        return TryParse(pattern, dialect, options, matchGitDirectoryContent, expansionDepth: 0, segmentCache: null, out result, out errorMessage);
     }
 
     /// <param name="expansionDepth">The number of brace expressions that were expanded to give the pattern.</param>
-    private static bool TryParse(ReadOnlySpan<char> pattern, GlobDialect dialect, GlobOptions options, bool matchGitDirectoryContent, int expansionDepth, [NotNullWhen(true)] out Glob? result, [NotNullWhen(false)] out string? errorMessage)
+    /// <param name="segmentCache">The segments that the patterns expanded from the same pattern share, if any.</param>
+    private static bool TryParse(ReadOnlySpan<char> pattern, GlobDialect dialect, GlobOptions options, bool matchGitDirectoryContent, int expansionDepth, ExpandedSegmentCache? segmentCache, [NotNullWhen(true)] out Glob? result, [NotNullWhen(false)] out string? errorMessage)
     {
         result = null;
         var originalPattern = pattern;
@@ -129,20 +134,44 @@ internal static class GlobParser
         // The positions where the items of the previous bracket expressions start, when an unterminated one is valid
         var bracketItems = settings.ReadsUnterminatedBracketAsLiteral && pattern.Contains('[') ? new bool[pattern.Length] : null;
 
+        // The position of the first character of the current path segment, only set when the segments are shared
+        var segmentStart = 0;
+
         Span<char> sbSpan = stackalloc char[128];
         var currentLiteral = new ValueStringBuilder(sbSpan);
         try
         {
             for (var i = 0; i < pattern.Length; i++)
             {
+                if (segmentCache is not null && subSegments is null && currentLiteral.Length == 0)
+                {
+                    segmentStart = i;
+                    if (segmentCache.TryGet(pattern[i..], out var cachedSegment, out var cachedMatchLeadingDot, out var cachedLength))
+                    {
+                        segments.Add(cachedSegment);
+                        matchLeadingDot.Add(cachedMatchLeadingDot);
+                        isAtPatternStart = false;
+
+                        // Skip the segment and the separator that follows it
+                        i += cachedLength;
+                        continue;
+                    }
+                }
+
                 var c = pattern[i];
                 // An escaped separator ('\/', or '%2F' for MSBuild) still separates two segments: escaping an
                 // ordinary character yields the character itself.
                 var separatorLength = GetSeparatorLength(pattern, i, settings);
                 if (separatorLength > 0)
                 {
+                    var hasSegmentText = subSegments is not null || currentLiteral.Length > 0;
                     if (!TryFinishSegmentAtSeparator(segments, matchLeadingDot, ref subSegments, ref currentLiteral, settings, currentSegmentMatchLeadingDot, isAtPatternStart, out errorMessage))
                         return false;
+
+                    if (hasSegmentText)
+                    {
+                        segmentCache?.Add(pattern[segmentStart..i], segments[^1], matchLeadingDot[^1]);
+                    }
 
                     currentSegmentMatchLeadingDot = settings.MatchLeadingDot;
                     i += separatorLength - 1;
@@ -276,7 +305,7 @@ internal static class GlobParser
                         {
                             // An alternative holds a '/' or a '**', whose meaning depends on the text around the
                             // braces: parse the pattern once per alternative instead.
-                            return TryExpandAlternation(originalPattern, pattern, i, alternationEnd, alternativeRanges, dialect, options, matchGitDirectoryContent, exclude, expansionDepth, out result, out errorMessage);
+                            return TryExpandAlternation(originalPattern, pattern, i, alternationEnd, alternativeRanges, dialect, options, matchGitDirectoryContent, exclude, expansionDepth, segmentCache, out result, out errorMessage);
                         }
 
                         AddSubsegment(ref subSegments, ref currentLiteral, settings.IgnoreCase, alternation);
@@ -308,7 +337,12 @@ internal static class GlobParser
                 }
             }
 
+            var endsWithSegmentText = subSegments is not null || currentLiteral.Length > 0;
             FinishSegment(segments, matchLeadingDot, ref subSegments, ref currentLiteral, settings.IgnoreCase, currentSegmentMatchLeadingDot, settings.PathSeparatorAware, settings.SlashSeparatorOnly);
+            if (endsWithSegmentText)
+            {
+                segmentCache?.Add(pattern[segmentStart..], segments[^1], matchLeadingDot[^1]);
+            }
 
             if (gitLabMatchesContent)
             {
@@ -616,7 +650,7 @@ internal static class GlobParser
     ///     of the patterns matches.
     /// </summary>
     /// <param name="originalPattern">The pattern given to the parser, which <paramref name="pattern"/> is a part of.</param>
-    private static bool TryExpandAlternation(ReadOnlySpan<char> originalPattern, ReadOnlySpan<char> pattern, int start, int end, List<(int Start, int End)> alternativeRanges, GlobDialect dialect, GlobOptions options, bool matchGitDirectoryContent, bool exclude, int expansionDepth, [NotNullWhen(true)] out Glob? result, [NotNullWhen(false)] out string? errorMessage)
+    private static bool TryExpandAlternation(ReadOnlySpan<char> originalPattern, ReadOnlySpan<char> pattern, int start, int end, List<(int Start, int End)> alternativeRanges, GlobDialect dialect, GlobOptions options, bool matchGitDirectoryContent, bool exclude, int expansionDepth, ExpandedSegmentCache? segmentCache, [NotNullWhen(true)] out Glob? result, [NotNullWhen(false)] out string? errorMessage)
     {
         result = null;
 
@@ -629,6 +663,10 @@ internal static class GlobParser
         {
             depth = totalDepth;
             patternCount = totalPatternCount;
+            if ((long)patternCount * originalPattern.Length >= MinSharedExpansionLength)
+            {
+                segmentCache = new ExpandedSegmentCache();
+            }
         }
 
         if (depth > MaxExpansionDepth)
@@ -663,7 +701,7 @@ internal static class GlobParser
             // A '!' that starts the expanded pattern would negate it
             var escapeExclamationMark = prefix.IsEmpty && alternative is ['!', ..];
             var expanded = string.Concat(prefix, escapeExclamationMark ? "\\" : "", alternative, suffix);
-            if (!TryParse(expanded, dialect, options, matchGitDirectoryContent, expansionDepth + 1, out var glob, out errorMessage))
+            if (!TryParse(expanded, dialect, options, matchGitDirectoryContent, expansionDepth + 1, segmentCache, out var glob, out errorMessage))
                 return false;
 
             alternatives.Add(glob);

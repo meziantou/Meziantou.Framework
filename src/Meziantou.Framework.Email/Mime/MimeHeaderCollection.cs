@@ -66,6 +66,15 @@ public sealed class MimeHeaderCollection : IReadOnlyList<MimeHeader>
     /// <param name="value">The text, or <see langword="null"/>.</param>
     public void Set(string name, string? value) => Set(name, value is null ? null : MimeHeader.Create(name, value));
 
+    /// <summary>Replaces the Content-Transfer-Encoding header by a valid one when it has a known encoding with an invalid syntax, before a content is encoded again.</summary>
+    internal void NormalizeTransferEncoding()
+    {
+        if (Find("Content-Transfer-Encoding") is { } header && header.GetValidTransferEncoding() is var validHeader && !ReferenceEquals(header, validHeader))
+        {
+            Set("Content-Transfer-Encoding", validHeader);
+        }
+    }
+
     /// <summary>Removes the headers with a name.</summary>
     /// <param name="name">The name of the headers.</param>
     /// <returns>The number of headers removed.</returns>

@@ -43,7 +43,7 @@ var bytes = message.ToByteArray();
 - [SetText](cref:Meziantou.Framework.Email.MimePart.SetText) sets a text: its line breaks are written as CRLF, their form in a message. [SetContent](cref:Meziantou.Framework.Email.MimePart.SetContent) sets bytes: the reader gets the same bytes, so a text with LF line breaks, such as a CSV file, is written in base64. A part whose encoding is `8bit` or `7bit` gets another one when its content cannot be written with it.
 - A multipart gets a random boundary when it has none. It gets a new one when a line of its preamble or of one of its parts starts with its delimiter: a text cannot add a part to the message. And a message gets `MIME-Version: 1.0`.
 
-[EmailMessage.ToMime](cref:Meziantou.Framework.Email.EmailMessage.ToMime) creates the usual structure from the model: the text and HTML bodies in a `multipart/alternative`, the inline images in a `multipart/related` with the HTML body, and the attachments in a `multipart/mixed`.
+[EmailMessage.ToMime](cref:Meziantou.Framework.Email.EmailMessage.ToMime) creates the usual structure from the model: the text and HTML bodies in a `multipart/alternative`, the inline images in a `multipart/related` with the HTML body, and the attachments in a `multipart/mixed`. It throws an `InvalidOperationException` when the embedded messages of the model are nested deeper than 32 levels.
 
 ## Writing a message that was read
 
@@ -54,7 +54,7 @@ When a message is modified, what was not modified keeps its bytes:
 - a header keeps its folding and its encoding;
 - a part keeps its bytes, and so does a multipart or an embedded message with all its descendants: adding a header to a message or an attachment to it does not break the signature of a signed part;
 - a multipart with a modified part, or with a part added or removed, is written again: its delimiters are written with CRLF line breaks and without the white space that followed them;
-- a part whose content is set is encoded again.
+- a part whose content is set is encoded again. Its transfer encoding is kept, and an invalid header such as `base64;` is replaced by a valid one.
 
 A modified embedded message (`message/rfc822`) keeps the transfer encoding `7bit`, `8bit` or `binary`, and gets `8bit` when it is not ASCII any more: [RFC 2046] does not allow another one. One that was read in base64 or in quoted-printable is written in base64: its decoded lines could be the delimiters of an enclosing multipart.
 

@@ -20,7 +20,7 @@ public sealed class MimePart : MimeEntity
         _rawContent = rawContent;
     }
 
-    /// <summary>Gets or sets the transfer encoding of the content, such as <c>base64</c>, <c>quoted-printable</c> or <c>7bit</c>.</summary>
+    /// <summary>Gets or sets the transfer encoding of the content, such as <c>base64</c>, <c>quoted-printable</c> or <c>7bit</c>. It is read in lowercase, without the comments, the quotes and the parameters that its header can have.</summary>
     public string? ContentTransferEncoding
     {
         get => Headers.Find("Content-Transfer-Encoding")?.TransferEncoding;
@@ -95,6 +95,7 @@ public sealed class MimePart : MimeEntity
             return;
         }
 
+        Headers.NormalizeTransferEncoding();
         var encoding = ContentTransferEncoding;
         if ((encoding is null or "7bit" or "8bit" or "binary" && !IsSafe(_content, encoding)) || encoding is not (null or "7bit" or "8bit" or "binary" or "base64" or "quoted-printable"))
         {

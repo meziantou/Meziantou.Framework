@@ -137,6 +137,12 @@ public sealed class CsvWriter : IDisposable, IAsyncDisposable
     /// <param name="values">The values. <see langword="null"/> is written as an empty value.</param>
     public void WriteFields(params ReadOnlySpan<string?> values)
     {
+        if (_core.CanWriteTextFields)
+        {
+            _core.WriteTextFields(values);
+            return;
+        }
+
         foreach (var value in values)
         {
             WriteField(value);

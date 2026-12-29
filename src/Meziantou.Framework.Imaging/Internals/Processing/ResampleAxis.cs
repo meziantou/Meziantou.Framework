@@ -85,9 +85,24 @@ internal readonly record struct ResampleAxis(int SourceLength, int OutputLength,
         return true;
     }
 
+    /// <summary>
+    /// Gets a value indicating whether 64 bits hold every intermediate value of <see cref="GetCenter"/> and
+    /// <see cref="GetBoxContributors"/>, whatever the output pixel: a division of 128-bit integers is many times slower, and
+    /// these methods are called for every output row and column. With an index below 2^31, the largest value is below
+    /// <c>2^54 + 2^61 + 2^54</c>. The integers converted to <see cref="double"/> are
+    /// exact: an index of the source, and a remainder below 2^53.
+    /// </summary>
+    private bool FitsInt64 => Offset < (1L << 53) && Step < (1L << 28) && Denominator < (1L << 53);
+
     /// <summary>Gets the center of output pixel <paramref name="index"/> in source index coordinates: <c>u(d) - 0.5</c> (exact integer part, rounded fraction).</summary>
     public double GetCenter(int index)
     {
+        if (FitsInt64)
+        {
+            var (quotient64, remainder64) = Math.DivRem((long)Offset + (((2L * index) + 1) * Step), Denominator);
+            return (double)quotient64 + ((double)remainder64 / Denominator) - 0.5;
+        }
+
         var numerator = Offset + ((2 * (Int128)index) + 1) * Step;
         var (quotient, remainder) = Int128.DivRem(numerator, Denominator);
         return (double)quotient + ((double)remainder / Denominator) - 0.5;
@@ -104,6 +119,15 @@ internal readonly record struct ResampleAxis(int SourceLength, int OutputLength,
     {
         // With W = max(Denominator, 2 Step), the interval is (L, L + 2W] / (2 Denominator) with
         // L = 2 Offset + (4d + 2) Step - W, and pixel i contributes when L < (2i + 1) Denominator <= L + 2W
+        if (FitsInt64)
+        {
+            var width64 = Math.Max(Denominator, 2 * Step);
+            var low64 = (2 * (long)Offset) + (((4L * index) + 2) * Step) - width64;
+            var first64 = FloorDivide(low64, Denominator);
+            var last64 = FloorDivide(low64 + (2 * width64), Denominator);
+            return (-(-first64 >> 1), (last64 - 1) >> 1);
+        }
+
         var width = Int128.Max(Denominator, 2 * (Int128)Step);
         var low = (2 * Offset) + ((4 * (Int128)index) + 2) * Step - width;
         var high = low + (2 * width);
@@ -112,6 +136,13 @@ internal readonly record struct ResampleAxis(int SourceLength, int OutputLength,
         var first = FloorDivide(low, Denominator);
         var last = FloorDivide(high, Denominator);
         return ((long)-FloorDivide(-first, 2), (long)FloorDivide(last - 1, 2));
+    }
+
+    private static long FloorDivide(long value, long divisor)
+    {
+        Debug.Assert(divisor > 0);
+        var (quotient, remainder) = Math.DivRem(value, divisor);
+        return remainder < 0 ? quotient - 1 : quotient;
     }
 
     private static Int128 FloorDivide(Int128 value, Int128 divisor)

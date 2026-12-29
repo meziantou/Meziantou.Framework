@@ -1,4 +1,5 @@
 using Meziantou.Framework.Fuzzing;
+using Meziantou.Framework.Imaging.Internals;
 
 namespace Meziantou.Framework.Imaging.Fuzz;
 
@@ -81,6 +82,73 @@ public static partial class ImagingFuzzTargets
             image.Frames[0].CopyPixelBytesTo(result);
             return result;
         }
+    }
+
+    /// <summary>
+    /// <see cref="ImageProcessingExtensions.Resize(Image, ResizeOptions, CancellationToken)"/> of translucent 8-bit images: the
+    /// vector loops, and the single-precision path of the weights whose sums are exact (<see cref="DyadicResampler"/>), must
+    /// give the samples of the scalar loops in double precision. A byte of filter, a byte of source width and one of height (1
+    /// to 64), a byte for each output size (a ratio below 128: a double, a half, a quadruple or a quarter, otherwise 1 to 96),
+    /// then the samples of the pixels, repeated when the input is shorter.
+    /// </summary>
+    [FuzzTarget("imaging-resize-translucent")]
+    [FuzzSeedSource(nameof(GetResizeTranslucentSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void ResizeTranslucentTarget(byte filterByte, byte widthByte, byte heightByte, byte outputWidthByte, byte outputHeightByte, ReadOnlySpan<byte> data)
+    {
+        var filter = ResizeFilters[filterByte % ResizeFilters.Length];
+        var width = 1 + (widthByte % 64);
+        var height = 1 + (heightByte % 64);
+        var options = new ResizeOptions(GetOutputLength(width, outputWidthByte), GetOutputLength(height, outputHeightByte)) { Mode = ResizeMode.Stretch, Filter = filter };
+        var pixels = new byte[width * height * 4];
+        for (var i = 0; i < pixels.Length && !data.IsEmpty; i++)
+        {
+            pixels[i] = data[i % data.Length];
+        }
+
+        var expected = Resize(forceScalar: true);
+        var actual = Resize(forceScalar: false);
+        for (var i = 0; i < expected.Length; i++)
+        {
+            FuzzAssert.Equal(expected[i], actual[i], $"Sample {i % 4} of output pixel {i / 4} differs from the scalar resize");
+        }
+
+        static int GetOutputLength(int length, byte value) => value >= 128 ? 1 + (value % 96) : (value % 4) switch
+        {
+            0 => length * 2,
+            1 => Math.Max(length / 2, 1),
+            2 => length * 4,
+            _ => Math.Max(length / 4, 1),
+        };
+
+        byte[] Resize(bool forceScalar)
+        {
+            using var image = Image.ImportPixelBytes<Rgba32>(pixels, width, height);
+            Resampler.TestForceScalar = forceScalar;
+            try
+            {
+                image.Resize(options);
+            }
+            finally
+            {
+                Resampler.TestForceScalar = false;
+            }
+
+            var result = new byte[options.Size.Width * options.Size.Height * 4];
+            image.Frames[0].CopyPixelBytesTo(result);
+            return result;
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetResizeTranslucentSeeds()
+    {
+        yield return ("bilinear-2x", [0, 36, 21, 0, 0, 10, 200, 30, 128, 255, 0, 7, 64, 90, 91, 92, 0]);
+        yield return ("box-half", [3, 31, 63, 1, 1, 1, 2, 3, 77, 254, 255, 253, 77, 128, 127, 0, 77]);
+        yield return ("bilinear-double-and-half", [0, 17, 33, 0, 1, 255, 255, 255, 1, 0, 0, 0, 2, 9, 8, 7, 0]);
+        yield return ("box-quarter", [3, 63, 47, 3, 3, 9, 90, 200, 255, 200, 90, 9, 0]);
+        yield return ("bilinear-4x", [0, 8, 5, 2, 2, 20, 40, 60, 80, 100, 120, 140, 160]);
+        yield return ("bicubic-any-size", [1, 40, 30, 200, 150, 5, 250, 128, 33, 66, 99, 132, 165]);
+        yield return ("single-pixel", [0, 0, 0, 0, 0, 200, 100, 50, 3]);
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetResizeSeeds()

@@ -136,6 +136,25 @@ internal static class ExifTiff
         if (!ExifStructure.TryParse(data, out var structure, out var error))
             throw new InvalidImageContentException("The EXIF profile is malformed: " + error, format);
 
+        return RewriteCore(data, structure, orientation, pixelSize, removeThumbnail, format, resolution);
+    }
+
+    /// <summary>Rewrites EXIF data after a geometry change, parsing it once: its dimension tags are updated and its thumbnail is removed.</summary>
+    /// <param name="data">The source EXIF data. It is not modified.</param>
+    /// <param name="pixelSize">The image dimensions to store in existing dimension tags.</param>
+    /// <param name="normalizeOrientation"><see langword="true"/> to rewrite an existing orientation tag to <see cref="ExifOrientation.TopLeft"/>.</param>
+    /// <returns>The rewritten data (a new array), or <see langword="null"/> when the data is malformed.</returns>
+    public static byte[]? RewriteGeometry(ReadOnlySpan<byte> data, Size pixelSize, bool normalizeOrientation)
+    {
+        if (!ExifStructure.TryParse(data, out var structure, out _))
+            return null;
+
+        ExifOrientation? orientation = normalizeOrientation && ExifStructure.Find(structure.Ifd0, OrientationTag) is not null ? ExifOrientation.TopLeft : null;
+        return RewriteCore(data, structure, orientation, pixelSize, removeThumbnail: true, ImageFormat.Unknown, resolution: null);
+    }
+
+    private static byte[] RewriteCore(ReadOnlySpan<byte> data, ExifStructure structure, ExifOrientation? orientation, Size? pixelSize, bool removeThumbnail, ImageFormat format, ImageResolution? resolution)
+    {
         var result = data.ToArray();
         var length = result.Length;
         var span = result.AsSpan();
@@ -425,8 +444,7 @@ internal static class ExifTiff
         if (start < HeaderSize || start >= length || size == 0)
             return;
 
-        var end = Math.Min((ulong)start + size, (ulong)length);
-        ranges.Add(((int)start, (int)end));
+        ExifStructure.AddRange(ranges, (int)start, (int)Math.Min((ulong)start + size, (ulong)length));
     }
 
     /// <summary>Sets the value of a tag of IFD0: in its entry, or in <paramref name="missing"/> when IFD0 has none.</summary>
@@ -519,7 +537,10 @@ internal static class ExifTiff
     };
 
     [StructLayout(LayoutKind.Auto)]
-    internal readonly record struct IfdEntry(ushort Tag, ushort Type, uint Count, int EntryOffset, int ValueOffset, long ValueByteCount);
+    internal readonly record struct IfdEntry(ushort Tag, ushort Type, uint Count, int EntryOffset, int ValueOffset)
+    {
+        public long ValueByteCount => (long)GetTypeSize(Type) * Count;
+    }
 
     internal sealed class IfdInfo(int offset, List<IfdEntry> entries)
     {
@@ -557,9 +578,9 @@ internal static class ExifTiff
 
         /// <summary>
         /// Gets the bytes used by IFD0 and the Exif/GPS/Interop directories, including their out-of-line values: sorted ranges
-        /// that neither overlap nor touch.
+        /// that neither overlap nor touch. They are computed when they are first read: only the removal of a thumbnail needs them.
         /// </summary>
-        public IReadOnlyList<(int Start, int End)> LiveRanges { get; private set; } = [];
+        public IReadOnlyList<(int Start, int End)> LiveRanges => field ??= GetLiveRanges();
 
         /// <summary>Parses the directories of EXIF data.</summary>
         /// <param name="data">The EXIF data, from the TIFF header.</param>
@@ -600,23 +621,6 @@ internal static class ExifTiff
             if (!firstDirectoryOnly && !TryReadLinkedDirectories(data, result, bigEndian, visited, out error))
                 return false;
 
-            var ranges = new List<(int Start, int End)>();
-            foreach (var live in (ReadOnlySpan<IfdInfo?>)[ifd0, result.ExifIfd, result.GpsIfd, result.InteroperabilityIfd])
-            {
-                if (live is null)
-                    continue;
-
-                ranges.Add((live.Offset, live.End));
-                foreach (var entry in live.Entries)
-                {
-                    if (entry.ValueByteCount > 4)
-                    {
-                        ranges.Add((entry.ValueOffset, (int)(entry.ValueOffset + entry.ValueByteCount)));
-                    }
-                }
-            }
-
-            result.LiveRanges = Merge(ranges);
             structure = result;
             error = null;
             return true;
@@ -664,6 +668,43 @@ internal static class ExifTiff
 
             error = null;
             return true;
+        }
+
+        private List<(int Start, int End)> GetLiveRanges()
+        {
+            var ranges = new List<(int Start, int End)>();
+            foreach (var live in (ReadOnlySpan<IfdInfo?>)[Ifd0, ExifIfd, GpsIfd, InteroperabilityIfd])
+            {
+                if (live is null)
+                    continue;
+
+                AddRange(ranges, live.Offset, live.End);
+                foreach (var entry in live.Entries)
+                {
+                    if (entry.ValueByteCount > 4)
+                    {
+                        AddRange(ranges, entry.ValueOffset, (int)(entry.ValueOffset + entry.ValueByteCount));
+                    }
+                }
+            }
+
+            return Merge(ranges);
+        }
+
+        /// <summary>
+        /// Adds a range to a list that <see cref="Merge"/> then sorts and merges. A range that starts inside the last one, or
+        /// where it ends, extends it: writers store the values of a directory one after the other, so the list stays short.
+        /// </summary>
+        internal static void AddRange(List<(int Start, int End)> ranges, int start, int end)
+        {
+            if (ranges.Count > 0 && ranges[^1] is var last && start >= last.Start && start <= last.End)
+            {
+                ranges[^1] = (last.Start, Math.Max(last.End, end));
+            }
+            else
+            {
+                ranges.Add((start, end));
+            }
         }
 
         internal static List<(int Start, int End)> Merge(List<(int Start, int End)> ranges)
@@ -810,7 +851,7 @@ internal static class ExifTiff
                     valueOffset = (int)outOfLine;
                 }
 
-                entries.Add(new IfdEntry(tag, type, valueCount, entryOffset, valueOffset, byteCount));
+                entries.Add(new IfdEntry(tag, type, valueCount, entryOffset, valueOffset));
             }
 
             ifd = new IfdInfo(start, entries);

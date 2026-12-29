@@ -29,6 +29,8 @@ public static partial class ImagingFuzzTargets
         CheckExifSave(data, structure);
         CheckExifRemoval(data);
         CheckRangeSubtraction(data);
+        var resized = ExifTiff.Rewrite(data, ExifTiff.HasOrientationTag(data) ? ExifOrientation.TopLeft : null, new Size(640, 70000), removeThumbnail: true);
+        FuzzAssert.True(resized.AsSpan().SequenceEqual(ExifTiff.RewriteGeometry(data, new Size(640, 70000), normalizeOrientation: true)), "A resize does not rewrite the block as a save does");
         var result = ExifTiff.Rewrite(data, orientation: null, pixelSize: null, removeThumbnail: true);
         if (structure.Ifd1 is null)
         {

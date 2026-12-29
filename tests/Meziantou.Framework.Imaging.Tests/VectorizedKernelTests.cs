@@ -4176,6 +4176,120 @@ public sealed class VectorizedKernelTests
     }
 
     [Theory]
+    [InlineData(PixelFormat.Rgba32)]
+    [InlineData(PixelFormat.Bgra32)]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void DyadicResizeMatchesTheDoublePrecisionPath(PixelFormat format)
+    {
+        // Every width of the loops and of their tails, and all the windows of 1 to 8 taps whose sums are exact in float
+        var random = new Random((int)format);
+        (int Source, int Output)[] axes = [(1, 2), (2, 1), (2, 4), (4, 2), (3, 6), (6, 3), (10, 5), (7, 14), (9, 18), (22, 11), (32, 16), (16, 32), (37, 74), (74, 37), (5, 5), (12, 48), (48, 12), (64, 8), (8, 64)];
+        var supported = 0;
+        foreach (var filter in new[] { ResamplingFilter.Box, ResamplingFilter.Bilinear })
+        {
+            foreach (var (width, targetWidth) in axes)
+            {
+                foreach (var (height, targetHeight) in axes)
+                {
+                    var options = new ResizeOptions(targetWidth, targetHeight) { Mode = ResizeMode.Stretch, Filter = filter, AllowUpscaling = true };
+                    using (var plan = new ResizePlan(ResizeGeometry.Compute(new Size(width, height), options), filter, ResizeWorkingSpace.Encoded, format))
+                    {
+                        plan.Prepare(AllocationScope.Create(configuration: null));
+                        supported += plan.IsDyadic ? 1 : 0;
+
+                        // Doubling and halving always take this path
+                        if (width != height && (targetWidth == width * 2 || width == targetWidth * 2) && (targetHeight == height * 2 || height == targetHeight * 2))
+                        {
+                            Assert.Equal(Resampler.IsFmaAccelerated && Vector128.IsHardwareAccelerated, plan.IsDyadic);
+                        }
+                    }
+
+                    for (var content = 0; content < 4; content++)
+                    {
+                        var bytes = new byte[width * height * 4];
+                        random.NextBytes(bytes);
+                        for (var i = 0; i < bytes.Length; i += 4)
+                        {
+                            // Alphas of every value, of 0 and 255, close to 0, then the same alpha for all the pixels (many ties)
+                            bytes[i + 3] = content switch
+                            {
+                                0 => bytes[i + 3],
+                                1 => bytes[i + 3] < 128 ? (byte)0 : byte.MaxValue,
+                                2 => (byte)(bytes[i + 3] % 3),
+                                _ => 77,
+                            };
+                        }
+
+                        Assert.Equal(Resize(forceScalar: true), Resize(forceScalar: false));
+
+                        byte[] Resize(bool forceScalar)
+                        {
+                            using var image = ImportBytes(format, bytes, width, height);
+                            Resampler.TestForceScalar = forceScalar;
+                            try
+                            {
+                                image.Resize(options);
+                            }
+                            finally
+                            {
+                                Resampler.TestForceScalar = false;
+                            }
+
+                            var result = new byte[targetWidth * targetHeight * 4];
+                            image.Frames[0].CopyPixelBytesTo(result);
+                            return result;
+                        }
+                    }
+                }
+            }
+        }
+
+        Assert.Equal(Resampler.IsFmaAccelerated && Vector128.IsHardwareAccelerated, supported > 500);
+    }
+
+    [Fact]
+    public void DyadicResizeRoundsEveryQuotientNextToATieAsTheDoublePrecisionPath()
+    {
+        // Every sum of the alphas (n / 128) with, for each tie k + 0.5, the closest colors below and at or above it
+        const int One = 1 << DyadicResampler.MaxFractionBits;
+        var differences = 0;
+        for (var n = 1; n <= byte.MaxValue * One; n++)
+        {
+            for (var k = 0; k < byte.MaxValue; k++)
+            {
+                var above = (((2 * k) + 1) * n + 1) / 2;
+                var below = above - 1;
+                var actual = DyadicResampler.Unpremultiply(Vector128.Create(below / (float)One, above / (float)One, 255f * n / One, n / (float)One));
+                var expected = n < One / 2
+                    ? Vector128<int>.Zero
+                    : Vector128.Create(Round(below, n), Round(above, n), byte.MaxValue, (n + (One / 2)) / One);
+                if (actual != expected || ((2 * below) + n) / (2 * n) != Round(below, n) || ((2 * above) + n) / (2 * n) != Round(above, n))
+                {
+                    differences++;
+                }
+            }
+        }
+
+        Assert.Equal(0, differences);
+
+        static int Round(int color, int alpha) => (int)Math.Floor((color / (double)One / (alpha / (double)One)) + WorkingSamples.RoundingOffset);
+    }
+
+    [Theory]
+    [InlineData(ResamplingFilter.Bicubic, 32, 64)] // negative weights
+    [InlineData(ResamplingFilter.Hermite, 32, 64)] // 2 x 5 fractional bits
+    [InlineData(ResamplingFilter.Bilinear, 32, 96)] // thirds
+    [InlineData(ResamplingFilter.Box, 96, 32)]
+    [InlineData(ResamplingFilter.Box, 128, 8)] // 16 taps
+    public void TheWeightsWhoseSumsAreNotExactKeepTheDoublePrecisionPath(ResamplingFilter filter, int source, int output)
+    {
+        var geometry = ResizeGeometry.Compute(new Size(source, source), new ResizeOptions(output, output) { Mode = ResizeMode.Stretch, Filter = filter, AllowUpscaling = true });
+        using var plan = new ResizePlan(geometry, filter, ResizeWorkingSpace.Encoded, PixelFormat.Rgba32);
+        plan.Prepare(AllocationScope.Create(configuration: null));
+        Assert.False(plan.IsDyadic);
+    }
+
+    [Theory]
     [InlineData(1)]
     [InlineData(3)]
     [InlineData(4)]

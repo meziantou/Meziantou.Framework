@@ -2271,6 +2271,11 @@ thin public types over its `FontFace`.
   0.2% of the samples one unit off, near a boundary; a plan whose error could reach one unit, a large reduction, keeps the
   double path: `FixedPointResampler.GetLargestError`), so the reference comparisons accept either neighbor within
   `ReferenceFilterResult.FixedPointTieWindow` for them; `Resampler.TestDisableFixedPoint` keeps the double path in a test.
+  With translucent pixels, 8-bit resizes in `Encoded` space whose weights are small multiples of a power of two (a box or a
+  bilinear filter that doubles or halves the image) take the `float` path (`DyadicResampler`): the sums are exact, and the
+  quotients are far enough from the ties to be rounded as in the double path, so it gives the same samples. The proof
+  is in the remarks of the class, and `DyadicResizeRoundsEveryQuotientNextToATieAsTheDoublePrecisionPath` checks every tie:
+  a change of its limits (7 fractional bits for both axes together, no negative weight) needs both again.
 - Divisions and square roots of `double` are no faster per element in `Vector128` than in scalar code on Arm64 (Apple
   M series): vectorizing a formula bound by them gains nothing. The threshold of Sauvola (`Thresholder.CompareSauvola`)
   is computed with the reciprocals of its divisions instead: a luma more than 10^-12 of the magnitude of the formula away

@@ -13,25 +13,28 @@ internal static class NormalizedPathBuilder
         "\u0000\u0001\u0002\u0003\u0004\u0005\u0006\u0007\u0008\u0009\u000A\u000B\u000C\u000D\u000E\u000F" +
         "\u0010\u0011\u0012\u0013\u0014\u0015\u0016\u0017\u0018\u0019\u001A\u001B\u001C\u001D\u001E\u001F'\\");
 
-    public static string Build(PathNode? path)
-    {
-        if (path is null)
-        {
-            return "$";
-        }
+    public static string Build(PathNode? path) => path is null ? "$" : Build(new PathNodeStep(path));
 
+    /// <summary>Builds the normalized path of a location that is not the root.</summary>
+    /// <param name="path">The last step of the location.</param>
+    public static string Build<TStep>(TStep path)
+        where TStep : struct, IPathStep<TStep>
+    {
         // The steps are linked from the last one back to the root, so the length is computed first and the string is
         // written from its end
         var length = 1;
-        for (var step = path; step is not null; step = step.Parent)
+        var step = path;
+        do
         {
             length += step.Name is null ? CountDigits(step.Index) + 2 : GetEscapedLength(step.Name) + 4;
         }
+        while (step.TryMoveToParent());
 
         return string.Create(length, path, static (destination, path) =>
         {
             var position = destination.Length;
-            for (var step = path; step is not null; step = step.Parent)
+            var step = path;
+            do
             {
                 if (step.Name is null)
                 {
@@ -52,6 +55,7 @@ internal static class NormalizedPathBuilder
                     destination[--position] = '[';
                 }
             }
+            while (step.TryMoveToParent());
 
             destination[--position] = '$';
         });
@@ -150,4 +154,22 @@ internal static class NormalizedPathBuilder
     }
 
     private static char HexDigit(int value) => (char)(value < 10 ? '0' + value : 'a' + value - 10);
+
+    private struct PathNodeStep(PathNode node) : IPathStep<PathNodeStep>
+    {
+        private PathNode _node = node;
+
+        public readonly string? Name => _node.Name;
+
+        public readonly long Index => _node.Index;
+
+        public bool TryMoveToParent()
+        {
+            if (_node.Parent is null)
+                return false;
+
+            _node = _node.Parent;
+            return true;
+        }
+    }
 }

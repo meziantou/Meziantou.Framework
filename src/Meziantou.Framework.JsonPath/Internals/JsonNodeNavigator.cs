@@ -271,6 +271,10 @@ internal sealed class JsonNodeNavigator : JsonPathNavigator<JsonNode>
     /// </summary>
     private JsonNode? AsContainer(JsonNode? value)
     {
+        // Most values, and faster to test than JsonValue, which is not sealed
+        if (value is JsonObject or JsonArray)
+            return value;
+
         if (value is JsonValue jsonValue && jsonValue.GetValueKind() is JsonValueKind.Object or JsonValueKind.Array)
         {
             if (!_cacheContainers)

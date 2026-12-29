@@ -567,6 +567,96 @@ public sealed class AsfTests
         Assert.Empty(ReadAttributeValues(file, "TotalTracks"));
     }
 
+    [Theory]
+    [InlineData("REPLAYGAIN_TRACK_GAIN", "-3.00 dB", "-5.00 dB", -3)]
+    [InlineData("REPLAYGAIN_TRACK_PEAK", "0.500000", "0.900000", 0.5)]
+    [InlineData("REPLAYGAIN_ALBUM_GAIN", "-3.00 dB", "-5.00 dB", -3)]
+    [InlineData("replaygain_album_peak", "0.500000", "0.900000", 0.5)]
+    public void WriteTags_RepeatedReplayGain_AreKeptUnlessTheGainChanges(string name, string first, string second, double value)
+    {
+        var file = AddAttributes(Write(ReadTestFile("basic.wma"), new MediaTagInfo()), (name, first), (name, second));
+        var tags = Read(file);
+        var expected = tags.ReplayGain;
+        Assert.Equal(value, GetValue(tags));
+
+        for (var i = 0; i < 2; i++)
+        {
+            file = Write(file, tags);
+            tags = Read(file);
+            Assert.Equal(expected, tags.ReplayGain);
+            Assert.Equal([second], ReadAttributeValues(file, name));
+        }
+
+        tags.ReplayGain = new ReplayGainInfo { TrackGain = -1, TrackPeak = 1, AlbumGain = -1, AlbumPeak = 1 };
+        file = Write(file, tags);
+        Assert.Empty(ReadAttributeValues(file, name));
+        Assert.Equal(tags.ReplayGain, Read(file).ReplayGain);
+
+        static double? GetValue(MediaTagInfo tags) => tags.ReplayGain?.TrackGain ?? tags.ReplayGain?.TrackPeak ?? tags.ReplayGain?.AlbumGain ?? tags.ReplayGain?.AlbumPeak;
+    }
+
+    [Theory]
+    [InlineData("WM/Year", 3, 10_000)]
+    [InlineData("WM/Year", 4, long.MaxValue)]
+    [InlineData("WM/Year", 5, 20_000)]
+    [InlineData("WM/TrackNumber", 3, 3_000_000_000)]
+    [InlineData("WM/Track", 3, int.MaxValue)]
+    [InlineData("TotalTracks", 4, 3_000_000_000)]
+    [InlineData("WM/BeatsPerMinute", 3, 3_000_000_000)]
+    public void WriteTags_NumberOutOfTheRangeOfItsProperty_IsANativeField(string name, int dataType, long number)
+    {
+        var data = BitConverter.GetBytes(number)[..(dataType switch { 3 => 4, 4 => 8, _ => 2 })];
+        var record = CreateMetadataRecord(0, 0, name, data, (ushort)dataType);
+        var file = AddToHeaderExtension(Write(ReadTestFile("basic.wma"), new MediaTagInfo()), CreateObject(MetadataLibrary, [1, 0, .. record]));
+        var tags = Read(file);
+        CheckTags(tags);
+
+        tags.Title = "New title";
+        file = Write(file, tags);
+        Assert.True(file.AsSpan().IndexOf(record) >= 0);
+        tags = Read(file);
+        CheckTags(tags);
+
+        // The property is written next to it
+        tags.Year = 2024;
+        tags.TrackNumber = 1;
+        tags.TrackTotal = 2;
+        tags.Bpm = 3;
+        tags = Read(Write(file, tags));
+        Assert.Equal(2024, tags.Year);
+        Assert.Equal(1, tags.TrackNumber);
+        Assert.Equal(2, tags.TrackTotal);
+        Assert.Equal(3, tags.Bpm);
+        Assert.Single(tags.NativeFields!);
+
+        void CheckTags(MediaTagInfo tags)
+        {
+            Assert.Null(tags.Year);
+            Assert.Null(tags.TrackNumber);
+            Assert.Null(tags.TrackTotal);
+            Assert.Null(tags.Bpm);
+            var field = Assert.Single(tags.NativeFields!);
+            Assert.Equal(name, field.Id);
+            Assert.Equal(dataType, field.Flags);
+            Assert.Equal(data, field.Data);
+        }
+    }
+
+    [Theory]
+    [InlineData("A1")]
+    [InlineData("2147483647")]
+    public void WriteTags_UnparsableZeroBasedTrack_IsACustomField(string value)
+    {
+        var file = AddAttributes(Write(ReadTestFile("basic.wma"), new MediaTagInfo()), ("WM/Track", value));
+        for (var i = 0; i < 2; i++)
+        {
+            var tags = Read(file);
+            Assert.Null(tags.TrackNumber);
+            Assert.Equal(value, tags.CustomFields["WM/Track"]);
+            file = Write(file, tags);
+        }
+    }
+
     [Fact]
     public void ReadTags_TheFirstValueIsTheOneOfTheContentDescriptionObjects()
     {

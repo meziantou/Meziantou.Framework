@@ -11,18 +11,19 @@ namespace Meziantou.Framework.MediaTags.Fuzz;
 /// </summary>
 public static partial class MediaTagsFuzzTargets
 {
-    private static readonly string[] AsfTextNames = ["Author", "WM/Genre", "WM/Composer", "WM/AlbumTitle", "MOOD", "mood", "Rating", "Title", "WM/TrackNumber", "WM/PartOfSet", "WM/Year", "Date", "TotalTracks"];
+    private static readonly string[] AsfTextNames = ["Author", "WM/Genre", "WM/Composer", "WM/AlbumTitle", "MOOD", "mood", "Rating", "Title", "WM/TrackNumber", "WM/PartOfSet", "WM/Year", "Date", "TotalTracks", "REPLAYGAIN_TRACK_GAIN", "WM/Track"];
 
     /// <summary>The attributes whose values are stored as text, so changing another field keeps all of them.</summary>
     private static readonly string[] AsfKeptNames = ["Author", "WM/Genre", "WM/Composer", "WM/AlbumTitle", "MOOD", "Rating"];
 
-    private static readonly string[] AsfAttributesTokens = ["2024", "2024-07-26", "3/12", "/12", "A1", "\0", "Rock", "Jazz"];
+    private static readonly string[] AsfAttributesTokens = ["2024", "2024-07-26", "3/12", "/12", "A1", "\0", "Rock", "Jazz", "-3.21 dB"];
 
     private static readonly string[] Mp4KeysTokens = ["title", "artist", "album", "album_artist", "genre", "date", "track", "disc", "compilation", "season_number", "episode_sort", "com.apple.quicktime.title", "com.apple.quicktime.creationdate", "x-key", "3/12", "2024-07-26"];
 
     /// <summary>
-    /// A list of text attributes: a byte whose low 2 bits select the object that stores it (content description, extended content
-    /// description, metadata library), and whose other bits select its name, then its value (<see cref="ReadValueText"/>).
+    /// A list of attributes: a byte whose low 2 bits select the object that stores it (content description, extended content
+    /// description, metadata library), and whose other bits select its name, then its value (<see cref="ReadValueText"/>). When
+    /// the highest bit and the 2 lowest ones are set, the value is a 32-bit integer in the metadata library.
     /// </summary>
     [FuzzTarget("mediatags-asf-attributes")]
     [FuzzSeedSource(nameof(GetAsfAttributesSeeds))]
@@ -33,10 +34,18 @@ public static partial class MediaTagsFuzzTargets
         string? author = null;
         var extended = new List<(string Name, string Value)>();
         var library = new List<(string Name, string Value)>();
+        var numbers = new List<(string Name, uint Value)>();
         while (!data.IsEmpty)
         {
             var selector = FuzzReader.ReadByte(ref data);
             var name = AsfTextNames[(selector >> 2) % AsfTextNames.Length];
+            if ((selector & 0b1000_0011) is 0b1000_0011)
+            {
+                byte[] number = [FuzzReader.ReadByte(ref data), FuzzReader.ReadByte(ref data), FuzzReader.ReadByte(ref data), FuzzReader.ReadByte(ref data)];
+                numbers.Add((name, BinaryPrimitives.ReadUInt32LittleEndian(number)));
+                continue;
+            }
+
             var value = ReadValueText(ref data, ref budget);
             if (Encoding.Unicode.GetByteCount(value) > ushort.MaxValue - 2)
             {
@@ -53,9 +62,9 @@ public static partial class MediaTagsFuzzTargets
         }
 
         // The metadata library is in the header extension object, which comes first
-        var file = BuildAsf(author, extended, library);
+        var file = BuildAsf(author, extended, library, numbers);
         var tags = Read(file);
-        var values = ReadAsfValues(file);
+        var values = ReadAsfValues(file, out _);
         foreach (var name in AsfKeptNames)
         {
             var value = name switch
@@ -71,34 +80,47 @@ public static partial class MediaTagsFuzzTargets
 
         tags.Title = "Changed";
         var written = Write(file, tags);
-        var writtenValues = ReadAsfValues(written);
+        var writtenValues = ReadAsfValues(written, out var writtenNumbers);
         foreach (var name in AsfKeptNames)
         {
             FuzzAssert.Equal(Format(GetValues(values, name)), Format(GetValues(writtenValues, name)), $"Changing the title changes the values of {name}");
         }
 
         // The year is read from both names and written to the first one, with the most detailed date, so only the number of values is the same
-        FuzzAssert.Equal(CountDates(values), CountDates(writtenValues), "Changing the title removes a date");
+        FuzzAssert.Equal(CountDates(values, numbers), CountDates(writtenValues, writtenNumbers), "Changing the title removes a date");
+        FuzzAssert.Equal(GetValues(values, "REPLAYGAIN_TRACK_GAIN").Count, GetValues(writtenValues, "REPLAYGAIN_TRACK_GAIN").Count, "Changing the title removes a gain");
 
         var readBack = Read(written);
         FuzzAssert.Equal(Describe(tags), Describe(readBack), "Changing the title changes the other tags");
 
         // The track number and the track total are read from the same text and written to two attributes, as integers
-        var (numbers, totals) = GetTracks(values);
-        var (writtenNumbers, writtenTotals) = GetTracks(writtenValues);
-        FuzzAssert.True(numbers.All(number => number == readBack.TrackNumber || writtenNumbers.Contains(number)), "Changing the title removes a track number");
+        var (tracks, totals) = GetTracks(values);
+        var (writtenTracks, writtenTotals) = GetTracks(writtenValues);
+        FuzzAssert.True(tracks.All(track => track == readBack.TrackNumber || writtenTracks.Contains(track)), "Changing the title removes a track number");
         FuzzAssert.True(totals.All(total => total == readBack.TrackTotal || writtenTotals.Contains(total)), "Changing the title removes a track total");
+
+        // The year is written as text, and the 0-based track as the track number, which wins when the file has both
+        var writtenNumbersSet = writtenNumbers.ToHashSet();
+        foreach (var number in numbers)
+        {
+            var isKept = writtenNumbersSet.Contains(number)
+                || (number.Name is "WM/Year" && number.Value == readBack.Year)
+                || (number.Name is "WM/Track" && number.Value < int.MaxValue);
+            FuzzAssert.True(isKept, $"Changing the title removes the number {number.Value} of {number.Name}");
+        }
 
         // The order of the attributes of different names can change: a value too long for the extended content description is in the
         // metadata library, which is read after it
         var rewritten = Write(written, readBack);
         FuzzAssert.Equal(written.Length, rewritten.Length, "Writing the tags read from the written file changes its size");
-        FuzzAssert.Equal(FormatByName(writtenValues), FormatByName(ReadAsfValues(rewritten)), "Writing the tags read from the written file changes its values");
+        FuzzAssert.Equal(FormatByName(writtenValues), FormatByName(ReadAsfValues(rewritten, out var rewrittenNumbers)), "Writing the tags read from the written file changes its values");
+
+        FuzzAssert.Equal(string.Join('\n', writtenNumbers.Order()), string.Join('\n', rewrittenNumbers.Order()), "Writing the tags read from the written file changes its numbers");
 
         // A changed field replaces all of its values
         readBack.Artist += "x";
         readBack.Genre = null;
-        writtenValues = ReadAsfValues(Write(written, readBack));
+        writtenValues = ReadAsfValues(Write(written, readBack), out _);
         FuzzAssert.Equal(Format([readBack.Artist]), Format(GetValues(writtenValues, "Author")), "The changed artist does not replace the others");
         FuzzAssert.Equal("", Format(GetValues(writtenValues, "WM/Genre")), "Removing the genre leaves some of its values");
 
@@ -120,7 +142,8 @@ public static partial class MediaTagsFuzzTargets
         static List<string> GetValues(List<(string Name, string Value)> values, string name)
             => [.. values.Where(value => string.Equals(value.Name, name, StringComparison.OrdinalIgnoreCase)).Select(value => value.Value)];
 
-        static int CountDates(List<(string Name, string Value)> values) => GetValues(values, "WM/Year").Count + GetValues(values, "Date").Count;
+        static int CountDates(List<(string Name, string Value)> values, List<(string Name, uint Value)> numbers)
+            => GetValues(values, "WM/Year").Count + GetValues(values, "Date").Count + numbers.Count(number => number.Name is "WM/Year");
 
         static (HashSet<int> Numbers, HashSet<int> Totals) GetTracks(List<(string Name, string Value)> values)
         {
@@ -156,7 +179,7 @@ public static partial class MediaTagsFuzzTargets
 
     private static byte[] AsfObject(string id, byte[] data) => [.. new Guid(id).ToByteArray(), .. BitConverter.GetBytes(24L + data.Length), .. data];
 
-    private static byte[] BuildAsf(string? author, List<(string Name, string Value)> extended, List<(string Name, string Value)> library)
+    private static byte[] BuildAsf(string? author, List<(string Name, string Value)> extended, List<(string Name, string Value)> library, List<(string Name, uint Value)> numbers)
     {
         var authorBytes = String(author ?? "");
         byte[] description = [0, 0, .. UInt16(authorBytes.Length), 0, 0, 0, 0, 0, 0, .. authorBytes];
@@ -166,10 +189,15 @@ public static partial class MediaTagsFuzzTargets
             extendedDescription.AddRange([.. UInt16(String(name).Length), .. String(name), 0, 0, .. UInt16(String(value).Length), .. String(value)]);
         }
 
-        var metadataLibrary = new List<byte>(UInt16(library.Count));
+        var metadataLibrary = new List<byte>(UInt16(library.Count + numbers.Count));
         foreach (var (name, value) in library)
         {
             metadataLibrary.AddRange([0, 0, 0, 0, .. UInt16(String(name).Length), 0, 0, .. BitConverter.GetBytes(String(value).Length), .. String(name), .. String(value)]);
+        }
+
+        foreach (var (name, value) in numbers)
+        {
+            metadataLibrary.AddRange([0, 0, 0, 0, .. UInt16(String(name).Length), 3, 0, 4, 0, 0, 0, .. String(name), .. BitConverter.GetBytes(value)]);
         }
 
         var libraryObject = AsfObject("44231C94-9498-49D1-A141-1D134E457054", [.. metadataLibrary]);
@@ -186,9 +214,11 @@ public static partial class MediaTagsFuzzTargets
         static byte[] UInt16(int value) => BitConverter.GetBytes(checked((ushort)value));
     }
 
-    /// <summary>Reads the texts that are not empty: the author, the extended content description, then the metadata library.</summary>
-    private static List<(string Name, string Value)> ReadAsfValues(byte[] file)
+    /// <summary>Reads the texts that are not empty: the author, the extended content description, then the metadata library. The 32-bit integers are read apart.</summary>
+    private static List<(string Name, string Value)> ReadAsfValues(byte[] file, out List<(string Name, uint Value)> numbers)
     {
+        var integers = new List<(string Name, uint Value)>();
+        numbers = integers;
         var descriptions = new List<(string Name, string Value)>();
         var extended = new List<(string Name, string Value)>();
         var library = new List<(string Name, string Value)>();
@@ -222,6 +252,8 @@ public static partial class MediaTagsFuzzTargets
                             var length = UInt16(data[(offset + 2)..]);
                             if (UInt16(data[offset..]) is 0)
                                 extended.Add((name, String(data.Slice(offset + 4, length))));
+                            else if (UInt16(data[offset..]) is 3)
+                                integers.Add((name, BinaryPrimitives.ReadUInt32LittleEndian(data[(offset + 4)..])));
 
                             offset += 4 + length;
                         }
@@ -236,6 +268,8 @@ public static partial class MediaTagsFuzzTargets
                             var length = BinaryPrimitives.ReadInt32LittleEndian(data[(offset + 8)..]);
                             if (UInt16(data[(offset + 6)..]) is 0)
                                 library.Add((String(data.Slice(offset + 12, nameLength)), String(data.Slice(offset + 12 + nameLength, length))));
+                            else if (UInt16(data[(offset + 6)..]) is 3)
+                                integers.Add((String(data.Slice(offset + 12, nameLength)), BinaryPrimitives.ReadUInt32LittleEndian(data[(offset + 12 + nameLength)..])));
 
                             offset += 12 + nameLength + length;
                         }
@@ -262,11 +296,27 @@ public static partial class MediaTagsFuzzTargets
             [(1, "WM/TrackNumber", "A1"), (1, "WM/TrackNumber", "/1"), (2, "WM/TrackNumber", "/2")],
             [(1, "TotalTracks", "10"), (2, "WM/TrackNumber", "3/12"), (2, "TotalTracks", "11")],
             [(1, "WM/Year", "2024-07-26"), (2, "WM/Year", "2025"), (2, "Date", "2023"), (1, "Date", "unknown")],
+            [(1, "REPLAYGAIN_TRACK_GAIN", "-3.00 dB"), (2, "REPLAYGAIN_TRACK_GAIN", "-5.00 dB"), (2, "WM/Track", "A1")],
             [(1, "WM/Genre", ""), (2, "WM/Genre", "Rock\0Pop"), (2, "Title", "Title"), (1, "Title", "Other")],
         ];
         for (var i = 0; i < seeds.Length; i++)
         {
             yield return (i.ToString(CultureInfo.InvariantCulture), [.. seeds[i].SelectMany(item => (byte[])[(byte)((Array.IndexOf(AsfTextNames, item.Name) << 2) | item.Location), (byte)item.Value.Length, .. Encoding.ASCII.GetBytes(item.Value)])]);
+        }
+
+        // The index of the name is 32 or more, so that the highest bit is set
+        (string Name, uint Value)[] numbers = [("WM/Year", 2024), ("WM/Year", 99_999), ("WM/TrackNumber", 3_000_000_000), ("TotalTracks", 12), ("TotalTracks", uint.MaxValue), ("WM/Track", 4), ("WM/Track", int.MaxValue)];
+        yield return ("numbers", [.. numbers.SelectMany(item => (byte[])[(byte)((GetHighIndex(item.Name) << 2) | 3), .. BitConverter.GetBytes(item.Value)])]);
+
+        static int GetHighIndex(string name)
+        {
+            var index = Array.IndexOf(AsfTextNames, name);
+            while (index < 32)
+            {
+                index += AsfTextNames.Length;
+            }
+
+            return index;
         }
     }
 

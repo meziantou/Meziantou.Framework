@@ -61,6 +61,9 @@ internal sealed class JsBuiltinFunction : JsFunction
     /// <summary>Gets or sets whether the current realm while the function runs is the realm of its caller (see <see cref="JsRealm.CreateFunction(string, int, JsNativeFunction, bool)"/>).</summary>
     public bool RunsInCallerRealm { get; set; }
 
+    /// <summary>Gets whether the function runs this callback (the same instance).</summary>
+    internal bool HasCallback(BuiltinFunctionCallback callback) => ReferenceEquals(_callback, callback);
+
     internal override JsValue Call(JsValue thisValue, ReadOnlySpan<JsValue> arguments)
     {
         var result = Invoke(thisValue, arguments, newTarget: null);

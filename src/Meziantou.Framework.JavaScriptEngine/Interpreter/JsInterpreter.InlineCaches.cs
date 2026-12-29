@@ -305,6 +305,11 @@ internal static partial class JsInterpreter
     private static JsValue CallGetter(JsValue accessor, JsValue receiver)
     {
         var getter = ((AccessorPair)accessor.Cell!).Getter;
+
+        // The length of a typed array is read at each iteration of the loops: the getter is not called, it has no side effect
+        if (receiver.Cell is JsTypedArray typedArray && getter.Cell is JsBuiltinFunction function && function.HasCallback(TypedArrayBuiltins.LengthGetter))
+            return typedArray.GetLengthOrZero();
+
         return getter.IsUndefined ? JsValue.Undefined : getter.AsObject().Call(receiver, []);
     }
 

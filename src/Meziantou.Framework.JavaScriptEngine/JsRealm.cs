@@ -388,11 +388,7 @@ public sealed partial class JsRealm
         var methods = methodTable.Methods;
         var table = new LazyBuiltinMethodTable(this, methods);
         target.ReservePropertiesForBuiltIns(methodTable);
-        for (var i = 0; i < methods.Length; i++)
-        {
-            ref readonly var method = ref methods[i];
-            target.DefineLazy(method.Name, table, i, method.Flags);
-        }
+        target.DefineLazyMethods(methods, table);
     }
 
     /// <summary>

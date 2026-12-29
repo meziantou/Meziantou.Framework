@@ -80,23 +80,50 @@ internal static class GlobalFunctionsBuiltins
             radix = 16;
         }
 
+        // The value is exact while it is less than 2^53: most integers are parsed here
+        const ulong MaxExactInteger = 1UL << 53;
+        ulong small = 0;
         var end = 0;
-        while (end < s.Length && IsDigit(s[end], radix))
+        while (end < s.Length && small < MaxExactInteger / 36)
         {
+            var digit = NumberParsing.GetDigitValue(s[end]);
+            if ((uint)digit >= (uint)radix)
+                break;
+
+            small = (small * (uint)radix) + (uint)digit;
             end++;
         }
 
         if (end == 0)
             return double.NaN;
 
-        var value = ParseIntegerDigits(s[..end], radix);
+        double value = small;
+        if (small >= MaxExactInteger / 36)
+        {
+            end += CountDigits(s[end..], radix);
+            value = ParseIntegerDigits(s[..end], radix);
+        }
+
+        JsEngine.CountCurrentLongWork(end);
         return negative ? -value : value;
     }
 
-    private static bool IsDigit(char c, int radix)
+    /// <summary>Gets the number of characters at the start of the text that are digits in the radix.</summary>
+    private static int CountDigits(ReadOnlySpan<char> text, int radix)
     {
-        var digit = NumberParsing.GetDigitValue(c);
-        return digit >= 0 && digit < radix;
+        if (radix <= 10)
+        {
+            var end = text.IndexOfAnyExceptInRange('0', (char)('0' + radix - 1));
+            return end < 0 ? text.Length : end;
+        }
+
+        var count = 0;
+        while (count < text.Length && (uint)NumberParsing.GetDigitValue(text[count]) < (uint)radix)
+        {
+            count++;
+        }
+
+        return count;
     }
 
     /// <summary>The number closest to the integer written with the digits (round half to even).</summary>
@@ -105,31 +132,7 @@ internal static class GlobalFunctionsBuiltins
         if (radix == 10)
             return double.Parse(digits, NumberStyles.None, CultureInfo.InvariantCulture);
 
-        // Exact while the value is less than 2^53
-        ulong small = 0;
-        var i = 0;
-        for (; i < digits.Length; i++)
-        {
-            if (small >= (1UL << 53) / (ulong)radix)
-                break;
-
-            small = (small * (ulong)radix) + (ulong)NumberParsing.GetDigitValue(digits[i]);
-        }
-
-        if (i == digits.Length)
-            return small;
-
-        var big = new BigInteger(small);
-        for (; i < digits.Length; i++)
-        {
-            big = (big * radix) + NumberParsing.GetDigitValue(digits[i]);
-
-            // The value is at least 2^1024, and the next digits only make it greater: it is rounded to Infinity
-            if (big.GetBitLength() > 1024)
-                return double.PositiveInfinity;
-        }
-
-        return BigIntOperations.ToNumber(big);
+        return NumberParsing.ParseLargeInteger(digits, radix);
     }
 
     /// <summary>parseFloat(string)</summary>

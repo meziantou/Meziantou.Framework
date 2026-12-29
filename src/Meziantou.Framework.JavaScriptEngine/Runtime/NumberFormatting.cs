@@ -1,12 +1,14 @@
 using System.Globalization;
 using System.Numerics;
-using System.Text;
 
 namespace Meziantou.Framework.JavaScriptEngine;
 
 /// <summary>The conversions of numbers to strings (https://tc39.es/ecma262/#sec-numeric-types-number-tostring).</summary>
 internal static class NumberFormatting
 {
+    // The longest results of toFixed ("-", 21 digits, ".", 100 digits), toExponential ("-", 101 digits, ".", "e-324") and toPrecision
+    private const int MaxFormattedLength = 128;
+
     /// <summary>The maximum length of Number::toString(x, 10): "-1.2345678901234567e-308" or "-0.0000012345678901234567".</summary>
     public const int MaxLength = 32;
 
@@ -80,69 +82,68 @@ internal static class NumberFormatting
     /// <summary>Number::toString(x, 10) of a finite non-zero number, from its shortest round-tripping digits.</summary>
     private static int FormatShortest(double value, Span<char> destination)
     {
-        var position = 0;
-        if (value < 0)
+        value.TryFormat(destination, out var written, GetShortestRoundTripFormat(value), CultureInfo.InvariantCulture);
+        var exponentIndex = destination[..written].IndexOf('E');
+
+        // .NET writes an exponent below 1e-4 and from 1e15, JavaScript below 1e-6 and from 1e21: the other numbers have the same text
+        if (exponentIndex < 0)
+            return written;
+
+        // d.dddE+xx: the sign of the exponent is always written, and the exponent has at least 2 digits
+        var isNegativeExponent = destination[exponentIndex + 1] == '-';
+        var exponent = 0;
+        foreach (var c in destination[(exponentIndex + 2)..written])
         {
-            destination[position++] = '-';
-            value = -value;
+            exponent = (exponent * 10) + (c - '0');
         }
 
-        Span<char> digits = stackalloc char[MaxLength];
-        var k = GetShortestDigits(value, digits, out var n);
-        digits = digits[..k];
-        if (k <= n && n <= 21)
+        if (exponent >= (isNegativeExponent ? 7 : 21))
         {
-            digits.CopyTo(destination[position..]);
-            position += k;
-            destination.Slice(position, n - k).Fill('0');
-            position += n - k;
+            destination[exponentIndex] = 'e';
+            if (destination[exponentIndex + 2] == '0')
+            {
+                destination[exponentIndex + 2] = destination[exponentIndex + 3];
+                written--;
+            }
+
+            return written;
         }
-        else if (0 < n && n <= 21)
+
+        var position = value < 0 ? 1 : 0;
+        Span<char> buffer = stackalloc char[MaxLength];
+        buffer[0] = destination[position];
+        var digitCount = 1;
+        if (exponentIndex > position + 1)
         {
-            digits[..n].CopyTo(destination[position..]);
-            position += n;
-            destination[position++] = '.';
-            digits[n..].CopyTo(destination[position..]);
-            position += k - n;
+            var fraction = destination[(position + 2)..exponentIndex];
+            fraction.CopyTo(buffer[1..]);
+            digitCount += fraction.Length;
         }
-        else if (-6 < n && n <= 0)
+
+        var digits = buffer[..digitCount];
+        if (isNegativeExponent)
         {
             destination[position++] = '0';
             destination[position++] = '.';
-            destination.Slice(position, -n).Fill('0');
-            position += -n;
+            destination.Slice(position, exponent - 1).Fill('0');
+            position += exponent - 1;
             digits.CopyTo(destination[position..]);
-            position += k;
+            return position + digitCount;
         }
-        else
+
+        var integerDigitCount = exponent + 1;
+        if (digitCount <= integerDigitCount)
         {
-            var exponent = n - 1;
-            destination[position++] = digits[0];
-            if (k > 1)
-            {
-                destination[position++] = '.';
-                digits[1..].CopyTo(destination[position..]);
-                position += k - 1;
-            }
-
-            destination[position++] = 'e';
-            destination[position++] = exponent < 0 ? '-' : '+';
-            Math.Abs(exponent).TryFormat(destination[position..], out var written, provider: CultureInfo.InvariantCulture);
-            position += written;
+            digits.CopyTo(destination[position..]);
+            destination.Slice(position + digitCount, integerDigitCount - digitCount).Fill('0');
+            return position + integerDigitCount;
         }
 
-        return position;
-    }
-
-    /// <summary>
-    /// Gets the shortest decimal digits that round-trip a positive finite number: value = digits x 10^(n \u2212 digits.Length),
-    /// with no leading nor trailing zero in the digits.
-    /// </summary>
-    public static void GetShortestDigits(double value, out string digits, out int n)
-    {
-        Span<char> buffer = stackalloc char[MaxLength];
-        var length = GetShortestDigits(value, buffer, out n);
-        digits = new string(buffer[..length]);
+        digits[..integerDigitCount].CopyTo(destination[position..]);
+        position += integerDigitCount;
+        destination[position++] = '.';
+        digits[integerDigitCount..].CopyTo(destination[position..]);
+        return position + digitCount - integerDigitCount;
     }
 
     /// <summary>
@@ -450,11 +451,17 @@ internal static class NumberFormatting
     }
 
     /// <summary>
-    /// Gets the integer n of <paramref name="precision"/> digits and the exponent e for which n \u00D7 10^(e \u2212 precision + 1)
-    /// is the closest to a positive finite number (the larger n when two are as close).
+    /// Writes the digits of the integer n of <paramref name="precision"/> digits, and gets the exponent e, for which
+    /// n \u00D7 10^(e \u2212 precision + 1) is the closest to a positive finite number (the larger n when two are as close).
     /// </summary>
-    internal static string GetFixedPrecisionDigits(double value, int precision, out int exponent)
+    private static void GetFixedPrecisionDigits(double value, int precision, Span<char> digits, out int exponent)
     {
+        if (TryGetFixedPrecisionInteger(value, precision, out var integer, out exponent))
+        {
+            integer.TryFormat(digits, out _, provider: CultureInfo.InvariantCulture);
+            return;
+        }
+
         // e is the exponent of the value (10^e <= value < 10^(e + 1)): Math.Log10 can be off by one close to a power of ten,
         // and an exponent too large can give a value of n in range that is not the closest (e.g. 9.999999999999999e-22)
         var e = (int)Math.Floor(Math.Log10(value));
@@ -483,57 +490,161 @@ internal static class NumberFormatting
             else
             {
                 exponent = e;
-                return n.ToString(CultureInfo.InvariantCulture);
+                n.TryFormat(digits, out _, provider: CultureInfo.InvariantCulture);
+                return;
             }
         }
+    }
+
+    // The numbers closest to 10^-20 to 10^38 (10^0 to 10^22 are exact)
+    private const int MinDoublePowerOfTen = -20;
+
+    private static ReadOnlySpan<double> DoublePowersOfTen =>
+    [
+        1e-20, 1e-19, 1e-18, 1e-17, 1e-16, 1e-15, 1e-14, 1e-13, 1e-12, 1e-11, 1e-10, 1e-9, 1e-8, 1e-7, 1e-6, 1e-5, 1e-4, 1e-3, 1e-2, 1e-1,
+        1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19,
+        1e20, 1e21, 1e22, 1e23, 1e24, 1e25, 1e26, 1e27, 1e28, 1e29, 1e30, 1e31, 1e32, 1e33, 1e34, 1e35, 1e36, 1e37, 1e38,
+    ];
+
+    /// <summary>
+    /// <see cref="GetFixedPrecisionDigits"/> in 128-bit integers, exactly and without allocation, for the usual numbers and
+    /// precisions. False when the operands do not fit.
+    /// </summary>
+    private static bool TryGetFixedPrecisionInteger(double value, int precision, out ulong integer, out int exponent)
+    {
+        integer = 0;
+        exponent = 0;
+
+        // n has at most 19 digits, and 10^19 fits in 64 bits
+        if (precision >= PowersOfTen.Length || value is not (> 1e-20 and < 1e38))
+            return false;
+
+        // 2^b <= value < 2^(b + 1): the exponent is floor(b \u00D7 log10(2)), or the next one.
+        Decompose(value, out var significand, out var binaryExponent);
+        exponent = ((binaryExponent + 52) * 78913) >> 18;
+
+        // A number compares to a power of ten as to the number closest to this power, unless they are equal
+        var next = DoublePowersOfTen[exponent + 1 - MinDoublePowerOfTen];
+        if (value >= next)
+        {
+            exponent++;
+            if (value == next && exponent is < 0 or > 22)
+                return false;
+        }
+
+        var scale = precision - 1 - exponent;
+        if (scale >= 0)
+        {
+            if (binaryExponent >= 0)
+            {
+                // The value is an integer, and the result has at most 19 digits. The product is an integer too
+                integer = (significand << binaryExponent) * PowersOfTen[scale];
+                return true;
+            }
+
+            if (!TryRoundScaled(value, scale, out var rounded))
+                return false;
+
+            integer = (ulong)rounded;
+        }
+        else
+        {
+            if (-scale >= PowersOfTen.Length)
+                return false;
+
+            // The divisor is even: the half is an integer, so the fraction of the value does not change the comparison with it
+            var divisor = PowersOfTen[-scale];
+            UInt128 dividend = binaryExponent >= 0 ? (UInt128)significand << binaryExponent : significand >> -binaryExponent;
+            ulong remainder;
+            if (dividend <= ulong.MaxValue)
+            {
+                (integer, remainder) = Math.DivRem((ulong)dividend, divisor);
+            }
+            else
+            {
+                var (quotient, largeRemainder) = UInt128.DivRem(dividend, divisor);
+                integer = (ulong)quotient;
+                remainder = (ulong)largeRemainder;
+            }
+
+            if (remainder >= divisor / 2)
+            {
+                integer++;
+            }
+        }
+
+        // 9.99 rounded to 10.0
+        if (integer == PowersOfTen[precision])
+        {
+            integer = PowersOfTen[precision - 1];
+            exponent++;
+        }
+
+        return true;
     }
 
     /// <summary>The result of Number.prototype.toFixed(fractionDigits) (fractionDigits is between 0 and 100).</summary>
     public static string ToFixed(double value, int fractionDigits)
     {
-        if (double.IsNaN(value) || double.IsInfinity(value))
+        if (double.IsNaN(value) || double.IsInfinity(value) || Math.Abs(value) >= 1e21)
             return ToString(value);
 
-        var sign = "";
+        if (fractionDigits == 0 && value is >= 0 and < 9007199254740992)
+        {
+            // Rounded half up. The difference is exact
+            var integer = Math.Floor(value);
+            return ToString(value - integer >= 0.5 ? integer + 1 : integer);
+        }
+
+        Span<char> buffer = stackalloc char[MaxFormattedLength];
+        var start = 0;
         if (value < 0)
         {
-            sign = "-";
+            buffer[start++] = '-';
             value = -value;
         }
 
-        if (value >= 1e21)
-            return sign + ToString(value);
-
-        string digits;
-        if (value == 0)
+        // The digits of value \u00D7 10^fractionDigits are after the place of the point
+        var digits = buffer[(fractionDigits == 0 ? start : start + 1)..];
+        int length;
+        if (value < 9007199254740992 && value == Math.Floor(value))
         {
-            digits = "0";
-        }
-        else if (value < 9007199254740992 && value == Math.Floor(value))
-        {
-            digits = ((long)value).ToString(CultureInfo.InvariantCulture) + new string('0', fractionDigits);
+            ((ulong)value).TryFormat(digits, out length, provider: CultureInfo.InvariantCulture);
+            digits.Slice(length, fractionDigits).Fill('0');
+            length += fractionDigits;
         }
         else if (TryRoundScaled(value, fractionDigits, out var rounded))
         {
-            digits = rounded.ToString(CultureInfo.InvariantCulture);
+            if (rounded <= ulong.MaxValue)
+            {
+                ((ulong)rounded).TryFormat(digits, out length, provider: CultureInfo.InvariantCulture);
+            }
+            else
+            {
+                rounded.TryFormat(digits, out length, provider: CultureInfo.InvariantCulture);
+            }
         }
         else
         {
-            var n = RoundScaled(value, fractionDigits);
-            digits = n.ToString(CultureInfo.InvariantCulture);
+            RoundScaled(value, fractionDigits).TryFormat(digits, out length, provider: CultureInfo.InvariantCulture);
         }
 
         if (fractionDigits == 0)
-            return sign + digits;
+            return buffer[..(start + length)].ToString();
 
-        var k = digits.Length;
-        if (k <= fractionDigits)
+        // At least a digit before the point
+        var missingZeros = fractionDigits + 1 - length;
+        if (missingZeros > 0)
         {
-            digits = new string('0', fractionDigits + 1 - k) + digits;
-            k = fractionDigits + 1;
+            digits[..length].CopyTo(digits[missingZeros..]);
+            digits[..missingZeros].Fill('0');
+            length = fractionDigits + 1;
         }
 
-        return string.Concat(sign, digits.AsSpan(0, k - fractionDigits), ".", digits.AsSpan(k - fractionDigits));
+        var integerDigits = length - fractionDigits;
+        digits[..integerDigits].CopyTo(buffer[start..]);
+        buffer[start + integerDigits] = '.';
+        return buffer[..(start + length + 1)].ToString();
     }
 
     /// <summary>The result of Number.prototype.toExponential(fractionDigits); a null fractionDigits gives as many digits as necessary.</summary>
@@ -542,38 +653,32 @@ internal static class NumberFormatting
         if (double.IsNaN(value) || double.IsInfinity(value))
             return ToString(value);
 
-        var builder = new StringBuilder();
+        Span<char> buffer = stackalloc char[MaxFormattedLength];
+        var start = 0;
         if (value < 0)
         {
-            builder.Append('-');
+            buffer[start++] = '-';
             value = -value;
         }
 
-        string digits;
-        int exponent;
+        var digits = buffer[(start + 1)..];
+        var length = (fractionDigits ?? 0) + 1;
+        var exponent = 0;
         if (value == 0)
         {
-            digits = new string('0', (fractionDigits ?? 0) + 1);
-            exponent = 0;
+            digits[..length].Fill('0');
         }
-        else if (fractionDigits is { } f)
+        else if (fractionDigits is not null)
         {
-            digits = GetFixedPrecisionDigits(value, f + 1, out exponent);
+            GetFixedPrecisionDigits(value, length, digits, out exponent);
         }
         else
         {
-            GetShortestDigits(value, out digits, out var n);
+            length = GetShortestDigits(value, digits, out var n);
             exponent = n - 1;
         }
 
-        builder.Append(digits[0]);
-        if (digits.Length > 1)
-        {
-            builder.Append('.').Append(digits, 1, digits.Length - 1);
-        }
-
-        AppendExponent(builder, exponent);
-        return builder.ToString();
+        return CreateExponential(buffer, start, length, exponent);
     }
 
     /// <summary>The result of Number.prototype.toPrecision(precision) (precision is between 1 and 100).</summary>
@@ -582,49 +687,58 @@ internal static class NumberFormatting
         if (double.IsNaN(value) || double.IsInfinity(value))
             return ToString(value);
 
-        var sign = "";
+        Span<char> buffer = stackalloc char[MaxFormattedLength];
+        var start = 0;
         if (value < 0)
         {
-            sign = "-";
+            buffer[start++] = '-';
             value = -value;
         }
 
-        string digits;
-        int e;
+        var digits = buffer.Slice(start + 1, precision);
+        var e = 0;
         if (value == 0)
         {
-            digits = new string('0', precision);
-            e = 0;
+            digits.Fill('0');
         }
         else
         {
-            digits = GetFixedPrecisionDigits(value, precision, out e);
+            GetFixedPrecisionDigits(value, precision, digits, out e);
             if (e < -6 || e >= precision)
-            {
-                var builder = new StringBuilder(precision + 8);
-                builder.Append(sign).Append(digits[0]);
-                if (precision != 1)
-                {
-                    builder.Append('.').Append(digits, 1, digits.Length - 1);
-                }
-
-                AppendExponent(builder, e);
-                return builder.ToString();
-            }
+                return CreateExponential(buffer, start, precision, e);
         }
 
         if (e == precision - 1)
-            return sign + digits;
+            return string.Concat(buffer[..start], digits);
 
         if (e >= 0)
-            return string.Concat(sign, digits.AsSpan(0, e + 1), ".", digits.AsSpan(e + 1));
+        {
+            digits[..(e + 1)].CopyTo(buffer[start..]);
+            buffer[start + e + 1] = '.';
+            return buffer[..(start + precision + 1)].ToString();
+        }
 
-        return string.Concat(sign, "0.", new string('0', -(e + 1)), digits);
+        return string.Concat(buffer[..start], "0.00000".AsSpan(0, 1 - e), digits);
     }
 
-    private static void AppendExponent(StringBuilder builder, int exponent)
+    /// <summary>
+    /// Creates the text d.ddde+x: the sign is at the start of the buffer, and the <paramref name="length"/> digits are at
+    /// <paramref name="start"/> + 1.
+    /// </summary>
+    private static string CreateExponential(Span<char> buffer, int start, int length, int exponent)
     {
-        builder.Append('e').Append(exponent < 0 ? '-' : '+').Append(Math.Abs(exponent).ToString(CultureInfo.InvariantCulture));
+        buffer[start] = buffer[start + 1];
+        var position = start + 1;
+        if (length > 1)
+        {
+            buffer[position] = '.';
+            position += length;
+        }
+
+        buffer[position++] = 'e';
+        buffer[position++] = exponent < 0 ? '-' : '+';
+        Math.Abs(exponent).TryFormat(buffer[position..], out var written, provider: CultureInfo.InvariantCulture);
+        return buffer[..(position + written)].ToString();
     }
 
     private static JsString[] CreateSmallIntegerStrings()

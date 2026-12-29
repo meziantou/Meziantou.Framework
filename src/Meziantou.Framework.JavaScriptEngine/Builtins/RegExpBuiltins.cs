@@ -54,6 +54,9 @@ internal static class RegExpBuiltins
         var realm = intrinsics.Realm;
         var prototype = new JsObject(intrinsics.ObjectPrototype);
         var constructor = realm.CreateBuiltinFunction("RegExp", 2, Construct, isConstructor: true);
+
+        // length, name, prototype, escape and Symbol.species
+        constructor.UsePropertyTable(5 + LegacyAccessors.Length);
         constructor.DefineBuiltIn("prototype", prototype, PropertyFlags.None);
         prototype.DefineBuiltIn(ConstructorKey, constructor);
 
@@ -1565,38 +1568,50 @@ internal static class RegExpBuiltins
     // Legacy static properties (https://github.com/tc39/proposal-regexp-legacy-features)
     // ------------------------------------------------------------------------------------------------------------------
 
+    // The keys and the callbacks are shared by the realms
+    private static readonly (PropertyKey Name, BuiltinFunctionCallback Getter, BuiltinFunctionCallback? Setter)[] LegacyAccessors =
+    [
+        ("input", GetLegacyInput, SetLegacyInput),
+        ("$_", GetLegacyInput, SetLegacyInput),
+        ("lastMatch", GetLegacyLastMatch, null),
+        ("$&", GetLegacyLastMatch, null),
+        ("lastParen", GetLegacyLastParen, null),
+        ("$+", GetLegacyLastParen, null),
+        ("leftContext", GetLegacyLeftContext, null),
+        ("$`", GetLegacyLeftContext, null),
+        ("rightContext", GetLegacyRightContext, null),
+        ("$'", GetLegacyRightContext, null),
+        ("$1", CreateLegacyParenGetter(1), null),
+        ("$2", CreateLegacyParenGetter(2), null),
+        ("$3", CreateLegacyParenGetter(3), null),
+        ("$4", CreateLegacyParenGetter(4), null),
+        ("$5", CreateLegacyParenGetter(5), null),
+        ("$6", CreateLegacyParenGetter(6), null),
+        ("$7", CreateLegacyParenGetter(7), null),
+        ("$8", CreateLegacyParenGetter(8), null),
+        ("$9", CreateLegacyParenGetter(9), null),
+    ];
+
     private static void DefineLegacyAccessors(JsRealm realm, JsObject constructor)
     {
-        foreach (var name in (ReadOnlySpan<string>)["input", "$_"])
+        foreach (var (name, getter, setter) in LegacyAccessors)
         {
-            realm.DefineAccessor(constructor, name, GetLegacyInput, SetLegacyInput);
+            realm.DefineAccessor(constructor, name, getter, setter);
         }
+    }
 
-        foreach (var name in (ReadOnlySpan<string>)["lastMatch", "$&"])
-        {
-            realm.DefineAccessor(constructor, name, (f, t, _, _) => GetLegacy(f, t, s => s.LastMatch), setter: null);
-        }
+    private static JsValue GetLegacyLastMatch(JsBuiltinFunction function, JsValue thisValue, ReadOnlySpan<JsValue> arguments, JsObject? newTarget) => GetLegacy(function, thisValue, static s => s.LastMatch);
 
-        foreach (var name in (ReadOnlySpan<string>)["lastParen", "$+"])
-        {
-            realm.DefineAccessor(constructor, name, (f, t, _, _) => GetLegacy(f, t, s => s.LastParen), setter: null);
-        }
+    private static JsValue GetLegacyLastParen(JsBuiltinFunction function, JsValue thisValue, ReadOnlySpan<JsValue> arguments, JsObject? newTarget) => GetLegacy(function, thisValue, static s => s.LastParen);
 
-        foreach (var name in (ReadOnlySpan<string>)["leftContext", "$`"])
-        {
-            realm.DefineAccessor(constructor, name, (f, t, _, _) => GetLegacy(f, t, s => s.LeftContext), setter: null);
-        }
+    private static JsValue GetLegacyLeftContext(JsBuiltinFunction function, JsValue thisValue, ReadOnlySpan<JsValue> arguments, JsObject? newTarget) => GetLegacy(function, thisValue, static s => s.LeftContext);
 
-        foreach (var name in (ReadOnlySpan<string>)["rightContext", "$'"])
-        {
-            realm.DefineAccessor(constructor, name, (f, t, _, _) => GetLegacy(f, t, s => s.RightContext), setter: null);
-        }
+    private static JsValue GetLegacyRightContext(JsBuiltinFunction function, JsValue thisValue, ReadOnlySpan<JsValue> arguments, JsObject? newTarget) => GetLegacy(function, thisValue, static s => s.RightContext);
 
-        for (var i = 1; i <= 9; i++)
-        {
-            var index = i;
-            realm.DefineAccessor(constructor, "$" + i.ToString(CultureInfo.InvariantCulture), (f, t, _, _) => GetLegacy(f, t, s => s.GetParen(index)), setter: null);
-        }
+    private static BuiltinFunctionCallback CreateLegacyParenGetter(int index)
+    {
+        Func<RegExpLegacyStaticProperties, JsString?> slot = s => s.GetParen(index);
+        return (function, thisValue, _, _) => GetLegacy(function, thisValue, slot);
     }
 
     /// <summary>GetLegacyRegExpStaticProperty(%RegExp%, thisValue, internalSlotName)</summary>

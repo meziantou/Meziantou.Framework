@@ -148,6 +148,14 @@ public sealed class NumberBuiltinsTests
     [InlineData(1.7976931348623157e308, "1.7976931348623157e+308")]
     [InlineData(2.9802322387695312e-8, "2.9802322387695312e-8")]
     [InlineData(4.1045368012983762e-289, "4.1045368012983762e-289")]
+    [InlineData(0.00001, "0.00001")]
+    [InlineData(0.000015, "0.000015")]
+    [InlineData(9.5e-7, "9.5e-7")]
+    [InlineData(1e15, "1000000000000000")]
+    [InlineData(1.5e16, "15000000000000000")]
+    [InlineData(999999999999999900000.0, "999999999999999900000")]
+    [InlineData(1.5e-10, "1.5e-10")]
+    [InlineData(1e100, "1e+100")]
     public void ToStringDecimal(double value, string expected)
     {
         using var realm = new TestRealm();
@@ -162,6 +170,68 @@ public sealed class NumberBuiltinsTests
         Assert.Equal(expected + "a", realm.Realm.Execute("x + 'a'").AsString());
         Assert.Equal("(" + expected + ")", realm.Realm.Execute("`(${x})`").AsString());
         Assert.Equal(new string('a', 40) + expected, realm.Realm.Execute("'a'.repeat(40) + x").AsString());
+    }
+
+    // The numbers and the precisions around the limits of the computation in 128 bits, and the numbers rounded to a power
+    // of ten. The expected texts are toExponential(0, 2, 18, 19), then toPrecision(1, 3, 19, 20)
+    [Theory]
+    [InlineData(1e-20, "1e-20 1.00e-20 9.999999999999999452e-21 9.9999999999999994515e-21 1e-20 1.00e-20 9.999999999999999452e-21 9.9999999999999994515e-21")]
+    [InlineData(1.0000000000000001e-20, "1e-20 1.00e-20 1.000000000000000096e-20 1.0000000000000000956e-20 1e-20 1.00e-20 1.000000000000000096e-20 1.0000000000000000956e-20")]
+    [InlineData(1e-19, "1e-19 1.00e-19 9.999999999999999752e-20 9.9999999999999997525e-20 1e-19 1.00e-19 9.999999999999999752e-20 9.9999999999999997525e-20")]
+    [InlineData(1e38, "1e+38 1.00e+38 9.999999999999999775e+37 9.9999999999999997749e+37 1e+38 1.00e+38 9.999999999999999775e+37 9.9999999999999997749e+37")]
+    [InlineData(1.0000000000000001e38, "1e+38 1.00e+38 1.000000000000000166e+38 1.0000000000000001664e+38 1e+38 1.00e+38 1.000000000000000166e+38 1.0000000000000001664e+38")]
+    [InlineData(1e23, "1e+23 1.00e+23 9.999999999999999161e+22 9.9999999999999991611e+22 1e+23 1.00e+23 9.999999999999999161e+22 9.9999999999999991611e+22")]
+    [InlineData(9.995, "1e+1 9.99e+0 9.994999999999999218e+0 9.9949999999999992184e+0 1e+1 9.99 9.994999999999999218 9.9949999999999992184")]
+    [InlineData(99.95, "1e+2 1.00e+2 9.995000000000000284e+1 9.9950000000000002842e+1 1e+2 100 99.95000000000000284 99.950000000000002842")]
+    [InlineData(0.00099995, "1e-3 1.00e-3 9.999500000000001009e-4 9.9995000000000010092e-4 0.001 0.00100 0.0009999500000000001009 0.00099995000000000010092")]
+    [InlineData(1e-7, "1e-7 1.00e-7 9.999999999999999547e-8 9.9999999999999995475e-8 1e-7 1.00e-7 9.999999999999999547e-8 9.9999999999999995475e-8")]
+    [InlineData(123456789012345680000.0, "1e+20 1.23e+20 1.234567890123456840e+20 1.2345678901234568397e+20 1e+20 1.23e+20 1.234567890123456840e+20 1.2345678901234568397e+20")]
+    [InlineData(1.7976931348623157e308, "2e+308 1.80e+308 1.797693134862315708e+308 1.7976931348623157081e+308 2e+308 1.80e+308 1.797693134862315708e+308 1.7976931348623157081e+308")]
+    [InlineData(4503599627370497.5, "5e+15 4.50e+15 4.503599627370498000e+15 4.5035996273704980000e+15 5e+15 4.50e+15 4503599627370498.000 4503599627370498.0000")]
+    [InlineData(2.5, "3e+0 2.50e+0 2.500000000000000000e+0 2.5000000000000000000e+0 3 2.50 2.500000000000000000 2.5000000000000000000")]
+    public void FixedPrecisionLimits(double value, string expected)
+    {
+        using var realm = new TestRealm();
+        realm.Realm.GlobalObject.SetProperty("x", value);
+        Assert.Equal(expected, realm.Realm.Execute("[0, 2, 18, 19].map(d => x.toExponential(d)).concat([1, 3, 19, 20].map(d => x.toPrecision(d))).join(' ')").AsString());
+        Assert.Equal("-" + expected.Replace(" ", " -", StringComparison.Ordinal), realm.Realm.Execute("[0, 2, 18, 19].map(d => (-x).toExponential(d)).concat([1, 3, 19, 20].map(d => (-x).toPrecision(d))).join(' ')").AsString());
+    }
+
+    [Theory]
+    [InlineData(0.49999999999999994, "0")]
+    [InlineData(0.5, "1")]
+    [InlineData(1.5, "2")]
+    [InlineData(2.5, "3")]
+    [InlineData(-0.5, "-1")]
+    [InlineData(-0.4, "-0")]
+    [InlineData(1023.5, "1024")]
+    [InlineData(4503599627370495.5, "4503599627370496")]
+    [InlineData(9007199254740991.0, "9007199254740991")]
+    [InlineData(9007199254740992.0, "9007199254740992")]
+    [InlineData(1e20, "100000000000000000000")]
+    [InlineData(1e21, "1e+21")]
+    public void ToFixedWithoutDigits(double value, string expected)
+    {
+        using var realm = new TestRealm();
+        Assert.Equal(expected, realm.CallWithThis(value, "Number.prototype.toFixed", 0).AsString());
+    }
+
+    // Number, the literals and parseInt read the same digits: around 2^53 / radix and 2^53, where the values stop to be
+    // exact, and the numbers halfway between two doubles, with a digit far after that decides
+    [Theory]
+    [InlineData("0b", 2)]
+    [InlineData("0o", 8)]
+    [InlineData("0x", 16)]
+    public void NonDecimalRounding(string prefix, int radix)
+    {
+        using var realm = new TestRealm();
+        foreach (var value in GlobalFunctionsTests.GetRoundingIntegers(radix))
+        {
+            var text = GlobalFunctionsTests.FormatInteger(value, radix);
+            var expected = double.Parse(value.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
+            Assert.Equal(expected, realm.Call("Number", prefix + text).AsNumber(), text);
+            Assert.Equal(expected, realm.Realm.Execute(prefix + text).AsNumber(), text);
+        }
     }
 
     [Fact]

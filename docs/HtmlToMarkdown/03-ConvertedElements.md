@@ -176,7 +176,11 @@ Assert.Equal("""
 
 `\`, `*`, `_`, `` ` ``, `[`, `]` and `|` are always escaped. `<` and `>` are always written `&lt;` and `&gt;`: a backslash escape has no effect in an HTML block, which an element written as raw HTML can start on the line of the text. `#`, `+` and `-` are escaped at the start of a text, `:` at the start of a line where it would start a definition or a table, a `#` at the end of a heading, `-` in runs of two, `~` where it can start or end a strikethrough, a number followed by `.` or `)` at the start of a line, and `&` when it could start an entity: it is written `&amp;`, so the text `&copy;` does not become `©`. A `!` before a link is escaped, so that the link does not become an image. The rules are conservative: the output can hold an escape that is not needed, such as `\+` after a link, which renders the same.
 
-The URLs of the text stay text: the colon of `http://`, `https://`, `ftp://` (whatever their case), `mailto:` and `tel:`, and the dot of `www.`, are escaped (`https\://example.com`, `www\.example.com`). GitHub Flavored Markdown and Markdig turn such a URL into a link that runs to the next whitespace or `<`, through the backtick that starts a code span after it: the code would be read as Markdown or raw HTML. The URL is escaped even when it is split over several elements, such as `ht<b></b>tps://`. The text of a link, its destination and its title are not escaped, since these URLs do not become links there. The text of an element written as raw HTML is escaped too, except when the element is alone in its paragraph: it can then be an HTML block, where a backslash is not an escape.
+The URLs of the text stay text: the colon of `http://`, `https://`, `ftp://` (whatever their case), `mailto:` and `tel:`, and the dot of `www.`, are escaped (`https\://example.com`, `www\.example.com`). GitHub Flavored Markdown and Markdig turn such a URL into a link that runs to the next whitespace or `<`, through the backtick that starts a code span after it: the code would be read as Markdown or raw HTML. The URL is escaped even when it is split over several elements, such as `ht<b></b>tps://`. The text of a link, its destination and its title are not escaped, since these URLs do not become links there.
+
+A `$` is escaped where it can start a formula, which [some renderers](../Markdown/05-Extensions/12-Mathematics.md) read between two `$`: `$x$` is written `\$x$`. The prices stay as they are, because a formula cannot end before a digit: `$5`, `$5 and $10`. Two `$` in a row are always escaped.
+
+The text of an element written as raw HTML is escaped with character references instead of backslashes: see [Unknown elements](05-UnknownElementsAndUntrustedHtml.md#choose-what-happens-to-unknown-elements).
 
 ## Lists and task lists
 
@@ -280,7 +284,7 @@ Assert.Equal("""
 - A `caption` is a paragraph before the table.
 - A table in a cell is written on the line of the cell: a space separates its cells, and a `<br>` its rows. So are the headings and the block quotes, without their Markdown syntax.
 - A table without cells is not written.
-- The rows that have fewer cells than the longest row are completed with empty cells, unless the table would then be larger than 100,000 cells (rows × columns): the renderers accept the shorter rows.
+- The rows that have fewer cells than the longest row are completed with empty cells, unless the table would then be larger than 100,000 cells (rows × columns), or the tables of the document would then have more than 500,000 empty cells: the renderers accept the shorter rows.
 
 ### Spanned cells
 
@@ -316,7 +320,7 @@ Assert.Equal("""
 
 - The alignment of a spanning header cell applies to every column it spans.
 - As in HTML, `colspan` is at most 1000, and a `rowspan` stops at the end of its `thead`, `tbody` or `tfoot`; `rowspan="0"` spans to that end.
-- A span that would make the table larger than 100,000 cells (rows × columns) is ignored, so that a small document cannot produce a huge table.
+- A span that would make the table larger than 100,000 cells (rows × columns), or that would add cells when the tables of the document already have 500,000 of them without content, is ignored, so that a small document cannot produce a huge table.
 - [Duplicate](cref:Meziantou.Framework.TableSpanHandling.Duplicate) copies at most 1,000,000 characters in a document: the other positions of a span that would copy more are empty, as with [EmptyCells](cref:Meziantou.Framework.TableSpanHandling.EmptyCells).
 
 ### Complex tables

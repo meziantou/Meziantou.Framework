@@ -173,6 +173,10 @@ public static class MarkdownFuzzTargets
         var plainText = MarkdownPlainTextRenderer.ToPlainText(tree, rendererOptions);
         var plainTextWithRenderer = MarkdownPlainTextRenderer.ToPlainText(tree, rendererOptions with { NodeRenderers = [new DecliningNodeRenderer()] });
         FuzzAssert.True(plainTextWithRenderer == plainText, $"With a node renderer that writes no node, the plain text is {FuzzAssert.Format(plainTextWithRenderer)} instead of {FuzzAssert.Format(plainText)}: {FuzzAssert.Format(text)}");
+
+        // Plain text has no URL: none is formatted, as many references can have the same long one
+        var plainTextWithoutUrls = MarkdownPlainTextRenderer.ToPlainText(tree, rendererOptions with { LinkRewriter = static url => throw new InvalidOperationException($"The plain text formats the URL {FuzzAssert.Format(url)}") });
+        FuzzAssert.True(plainTextWithoutUrls == plainText, $"The URL rewriter changes the plain text {FuzzAssert.Format(plainText)} to {FuzzAssert.Format(plainTextWithoutUrls)}: {FuzzAssert.Format(text)}");
     }
 
     // With a node renderer, the renderer goes down the syntax nodes too

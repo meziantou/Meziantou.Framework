@@ -23,8 +23,12 @@ public static partial class HtmlToMarkdown
         // The number of characters that the spans of the tables can still duplicate in the document
         private long _remainingDuplicatedTableContentLength = MaximumDuplicatedTableContentLength;
 
+        // The number of positions without a cell that the tables of the document can still have
+        private long _remainingAddedTablePositions = MaximumAddedTablePositions;
+
         public string Write(List<Block> blocks)
         {
+            ContainerLimiter.Limit(blocks);
             WriteBlocks(blocks, isListItem: false);
             return _sb.ToString();
         }
@@ -285,7 +289,7 @@ public static partial class HtmlToMarkdown
 
         private string GetHeading(Heading heading)
         {
-            var content = EscapeExtendedAutolinks(_inlineWriter.Write(heading.Content, isInTableCell: false, out _));
+            var content = EscapeAutolinksAndFormulas(_inlineWriter.Write(heading.Content, isInTableCell: false, out _));
             if (content is "")
                 return "";
 
@@ -402,14 +406,29 @@ public static partial class HtmlToMarkdown
 
             // Body rows. They can have fewer cells than the header: they are not completed in a large table, so that a small
             // document with a wide row and many short ones cannot produce a huge Markdown.
-            var canCompleteRows = (long)rows.Count * colCount <= MaximumTableGridSize;
+            var cellCount = table.RowGroups.Sum(group => group.Sum(row => row.Cells.Count));
+            var canCompleteRows = CanAddTablePositions(rows.Count, colCount, cellCount);
+            long positionCount = colCount;
             for (var i = 1; i < rows.Count; i++)
             {
+                var rowLength = canCompleteRows ? colCount : Math.Max(1, rows[i].Count);
+                positionCount += rowLength;
                 sb.Append('\n');
-                AppendTableRow(sb, rows[i], canCompleteRows ? colCount : Math.Max(1, rows[i].Count), duplicateSpans);
+                AppendTableRow(sb, rows[i], rowLength, duplicateSpans);
             }
 
+            _remainingAddedTablePositions = Math.Max(0, _remainingAddedTablePositions - Math.Max(0, positionCount - cellCount));
             return sb.ToString();
+        }
+
+        /// <summary>
+        /// Gets whether a table can have a position for each column in each row: the table is not too large, and neither is the
+        /// number of positions without a cell in the document.
+        /// </summary>
+        private bool CanAddTablePositions(int rowCount, int columnCount, int cellCount)
+        {
+            var positionCount = (long)rowCount * columnCount;
+            return positionCount <= MaximumTableGridSize && positionCount - cellCount <= _remainingAddedTablePositions;
         }
 
         /// <summary>
@@ -417,7 +436,8 @@ public static partial class HtmlToMarkdown
         /// a cell fills every position it spans, and the following cells of a row skip the positions that a cell of a
         /// previous row spans, as the table model of HTML does. A position that no cell fills is <see langword="null"/>.
         /// A span that would make the grid larger than <see cref="MaximumTableGridSize"/> (100,000) positions is ignored: the
-        /// cell takes a single position, so that a small document cannot allocate a huge grid and produce a huge Markdown.
+        /// cell takes a single position, so that a small document cannot allocate a huge grid and produce a huge Markdown. So
+        /// is a span when the tables of the document have more than <see cref="MaximumAddedTablePositions"/> positions without a cell.
         /// When <see cref="TableSpanHandling.Duplicate"/> would copy more than <see cref="MaximumDuplicatedTableContentLength"/>
         /// characters in the document, the other positions of the following spans are empty, so that a small document
         /// cannot produce a huge Markdown by duplicating large cells.
@@ -427,6 +447,7 @@ public static partial class HtmlToMarkdown
             var honorSpans = options.TableSpanHandling is not TableSpanHandling.Ignore;
             var duplicateSpans = options.TableSpanHandling is TableSpanHandling.Duplicate;
             var rowCount = groups.Sum(group => group.Count);
+            var cellCount = groups.Sum(group => group.Sum(row => row.Cells.Count));
             var width = 0;
             long spannedPositions = 0;
             var rows = new List<List<TableCell?>>(rowCount);
@@ -453,7 +474,7 @@ public static partial class HtmlToMarkdown
 
                         // The grid is written with as many columns as its widest row, in every row
                         if (!honorSpans
-                            || (long)rowCount * Math.Max(width, column + colSpan) > MaximumTableGridSize
+                            || !CanAddTablePositions(rowCount, Math.Max(width, column + colSpan), cellCount)
                             || spannedPositions + ((long)colSpan * rowSpan) > MaximumTableGridSize)
                         {
                             colSpan = 1;
@@ -504,13 +525,14 @@ public static partial class HtmlToMarkdown
         /// <summary>
         /// Gets the content of a table cell. A row of a pipe table is a single line, so its blocks are separated by
         /// <c>&lt;br&gt;</c>. The cell is inline content, where the elements written as raw HTML are inline HTML: the starts
-        /// of the extended autolinks of its text are escaped.
+        /// of the extended autolinks of its text are escaped. A formula can hold the pipe that ends the cell: the dollars are escaped
+        /// with the whole row.
         /// </summary>
         private string GetTableCellContent(TableRowCell cell)
         {
             var sb = new StringBuilder();
             AppendBlocks(cell.Children, prefix: "");
-            return EscapeExtendedAutolinks(sb.ToString());
+            return EscapeAutolinksAndFormulas(sb.ToString(), escapeFormulas: false);
 
             // Only the paragraphs and the lists are written in a cell: DocumentBuilder reads the text of the other blocks
             void AppendBlocks(List<Block> blocks, string prefix)
@@ -557,14 +579,26 @@ public static partial class HtmlToMarkdown
 
         private static void AppendTableRow(StringBuilder sb, List<TableCell?> row, int colCount, bool duplicateSpans)
         {
+            var start = sb.Length;
+            var hasDollar = false;
             sb.Append('|');
             for (var i = 0; i < colCount; i++)
             {
                 sb.Append(' ');
                 if (i < row.Count && row[i] is { } cell && (!cell.IsSpanned || duplicateSpans))
+                {
                     sb.Append(cell.Content);
+                    hasDollar = hasDollar || cell.Content.Contains('$', StringComparison.Ordinal);
+                }
 
                 sb.Append(" |");
+            }
+
+            if (hasDollar)
+            {
+                var text = EscapeAutolinksAndFormulas(sb.ToString(start, sb.Length - start), escapeUrls: false);
+                sb.Length = start;
+                sb.Append(text);
             }
         }
 

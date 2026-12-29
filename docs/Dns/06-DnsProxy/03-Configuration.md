@@ -68,6 +68,7 @@ By default, the proxy uses six public resolvers, over DNS over HTTPS and DNS ove
     "MaxCacheEntries": 10000,
     "MaxCacheSizeInBytes": 33554432,
     "MaxDnsQueriesPerClientPerMinute": 600,
+    "MaxConcurrentUpstreamQueriesPerClient": 32,
     "RateLimitIPv6PrefixLength": 64,
     "MaxConcurrentUdpQueries": 4096,
     "FilterAliases": true,
@@ -225,6 +226,8 @@ Meziantou.DnsProxy --DnsProxy:CustomRecords:0:Domain=nas.home.arpa --DnsProxy:Cu
 
 - An IPv4 client is identified by its address, whether it reaches a listener on `0.0.0.0` or on `::`.
 - An IPv6 client is identified by the first 64 bits of its address, because a host can use any address of its network. All the machines of a /64 network then share the limit: when the clients of your own network use IPv6, raise the limit, or set `RateLimitIPv6PrefixLength` to 128 to count each address. The link-local addresses (`fe80::/10`) are always counted one by one.
+
+`MaxConcurrentUpstreamQueriesPerClient` (32 by default) limits the queries of each client that wait for the upstreams at the same time, so that a client whose queries get no answer does not use all the connections to the upstreams, which would delay the other clients. The clients are identified as above. The next queries of the client wait for the ones in progress. They get `Refused` after 5 seconds, or when 256 queries of the client already wait. The cached, blocked and custom answers do not count, nor do the queries that wait for the same question of another query. Raise the limit when a client forwards the queries of many machines, such as a router. 0 disables the limit.
 
 `MaxConcurrentUdpQueries` (4096 by default) limits the UDP queries handled at the same time, for all the clients, since the source address of a UDP query can be forged. The queries over the limit are dropped, and the clients send them again.
 

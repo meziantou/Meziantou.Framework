@@ -68,7 +68,13 @@ internal sealed class DnsProxyOptions
 
     public int MaxDnsQueriesPerClientPerMinute { get; set; } = 600;
 
-    /// <summary>The length of the prefix that identifies an IPv6 client for <see cref="MaxDnsQueriesPerClientPerMinute"/>.</summary>
+    /// <summary>
+    /// The number of queries of a client that wait for the upstreams at the same time. The next ones wait for one of them to
+    /// complete, so that the queries of a client that get no answer do not use all the connections to the upstreams.
+    /// </summary>
+    public int MaxConcurrentUpstreamQueriesPerClient { get; set; } = 32;
+
+    /// <summary>The length of the prefix that identifies an IPv6 client for <see cref="MaxDnsQueriesPerClientPerMinute"/> and <see cref="MaxConcurrentUpstreamQueriesPerClient"/>.</summary>
     public int RateLimitIPv6PrefixLength { get; set; } = 64;
 
     /// <summary>The number of UDP queries handled at the same time, for all the clients. The queries over the limit are dropped.</summary>

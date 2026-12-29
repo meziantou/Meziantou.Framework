@@ -74,6 +74,8 @@ public sealed class DnsClientOptions
     /// <remarks>
     /// The default handler does not follow the redirects of the server and ignores its cookies, and it opens several HTTP/2 or
     /// HTTP/3 connections when many queries run at the same time. A handler set here is used with its own settings.
+    /// Whatever the handler, at most 800 queries of the client are in progress at the same time, and the next ones wait: a handler
+    /// that opens several connections has no limit of its own.
     /// </remarks>
     public HttpMessageHandler? HttpHandler { get; set; }
 

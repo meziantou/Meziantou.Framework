@@ -10,6 +10,15 @@ internal sealed class SharedOperations<TKey, TResult>
     private readonly Dictionary<TKey, Operation> _operations = [];
     private readonly Lock _lock = new();
 
+    /// <summary>Gets whether an operation is in progress for a key: <see cref="RunAsync"/> then waits for it.</summary>
+    public bool IsRunning(TKey key)
+    {
+        lock (_lock)
+        {
+            return _operations.ContainsKey(key);
+        }
+    }
+
     /// <summary>Runs <paramref name="operation"/>, or waits for the one that is already in progress for the same key.</summary>
     /// <param name="key">The key of the operation.</param>
     /// <param name="operation">The operation. Its token is canceled when every caller that waits for the result has given up.</param>

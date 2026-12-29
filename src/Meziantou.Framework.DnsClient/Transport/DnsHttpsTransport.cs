@@ -11,6 +11,15 @@ internal sealed class DnsHttpsTransport : IDnsTransport
     /// <summary>A DNS message can never exceed 65535 bytes, so anything larger is not a response worth buffering.</summary>
     private const int MaxResponseLength = 65535;
 
+    /// <summary>
+    /// The maximum number of queries in progress. The HTTP handler opens another HTTP/2 or HTTP/3 connection each time the
+    /// other ones are full, without a limit: with the 100 requests that a server commonly accepts on each, this is 8 connections.
+    /// </summary>
+    internal const int MaxConcurrentQueries = 800;
+
+    // Not disposed: the queries in progress release it after the transport is disposed, and it has no wait handle
+    [SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "The queries in progress release it after the transport is disposed")]
+    private readonly SemaphoreSlim _concurrentQueries = new(MaxConcurrentQueries);
     private readonly HttpClient _httpClient;
     private readonly Uri _endpoint;
     private readonly Version _httpVersion;
@@ -69,6 +78,19 @@ internal sealed class DnsHttpsTransport : IDnsTransport
     }
 
     public async Task<DnsTransportResponse> SendAsync(byte[] query, CancellationToken cancellationToken)
+    {
+        await _concurrentQueries.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await SendCoreAsync(query, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _concurrentQueries.Release();
+        }
+    }
+
+    private async Task<DnsTransportResponse> SendCoreAsync(byte[] query, CancellationToken cancellationToken)
     {
         // RFC 8484: DNS over HTTPS using POST with application/dns-message
         using var content = new ByteArrayContent(query);

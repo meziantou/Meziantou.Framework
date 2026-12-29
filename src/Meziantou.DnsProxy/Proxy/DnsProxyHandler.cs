@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Net;
+using System.Threading.RateLimiting;
 using Meziantou.DnsProxy.Filtering;
 using Meziantou.DnsProxy.Forwarding;
 using Meziantou.DnsProxy.History;
@@ -149,7 +150,27 @@ internal sealed class DnsProxyHandler
 
         string result;
         var cacheKey = DnsResponseCache.CacheKey.Create(question, queryEdnsOptions, context.Query.CheckingDisabled);
-        if (_dnsResponseCache.TryGet(cacheKey, response, out var answers))
+        var isCached = _dnsResponseCache.TryGet(cacheKey, response, out var answers);
+
+        // A client whose queries get no answer must not use all the connections to the upstreams, which the other clients need.
+        // A query that waits for the one of another client does not send anything.
+        RateLimitLease? upstreamQueryLease = null;
+        if (!isCached && !_upstreamQueries.IsRunning(cacheKey))
+        {
+            var leaseTask = _clientRateLimiter.AcquireUpstreamQueryAsync(clientAddress, cancellationToken);
+            var hasWaited = !leaseTask.IsCompleted;
+            upstreamQueryLease = await leaseTask.ConfigureAwait(false);
+            if (!upstreamQueryLease.IsAcquired)
+            {
+                return Complete(response, historyEntryBuilder, DnsResponseCode.Refused, "TooManyUpstreamQueries");
+            }
+
+            // The query that this one waited for can be the same one
+            isCached = hasWaited && _dnsResponseCache.TryGet(cacheKey, response, out answers);
+        }
+
+        using var lease = upstreamQueryLease;
+        if (isCached)
         {
             historyEntryBuilder.Upstream = "Cache";
             result = "CacheHit";

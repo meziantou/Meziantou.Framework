@@ -22,7 +22,7 @@ Default configuration:
 - Block list cache folder: local application data under `meziantou/dnsproxy/block-lists`
 - DNS cache durations: positive `00:05:00`, negative `00:05:00`, maximum `01:00:00`
 - DNS cache size: `10000` entries (`MaxCacheEntries`)
-- Per-client rate limit: `600` queries per minute (`MaxDnsQueriesPerClientPerMinute`)
+- Per-client rate limit: `600` queries per minute (`MaxDnsQueriesPerClientPerMinute`), and `32` queries waiting for the upstreams at the same time (`MaxConcurrentUpstreamQueriesPerClient`)
 - Filter list download: `00:02:00` timeout, `67108864` bytes maximum per list
 - DNSSEC validation: disabled by default (`DnssecValidationMode=None`; use `Local` to enable local validation)
 - Bootstrap DNS servers: Quad9 (`9.9.9.9`, `149.112.112.112`, `2620:fe::fe`, `2620:fe::9`) and Cloudflare (`1.1.1.1`, `1.0.0.1`, `2606:4700:4700::1111`, `2606:4700:4700::1001`)
@@ -101,6 +101,7 @@ Parallel instances:
   - `DnsProxy__MaximumCacheDuration`
   - `DnsProxy__MaxCacheEntries`
   - `DnsProxy__MaxDnsQueriesPerClientPerMinute`
+  - `DnsProxy__MaxConcurrentUpstreamQueriesPerClient`
   - `DnsProxy__DnssecValidationMode`
   - `DnsProxy__CustomRecords__0__Domain`
   - `DnsProxy__CustomRecords__0__Type`

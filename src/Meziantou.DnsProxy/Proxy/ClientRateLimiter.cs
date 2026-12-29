@@ -12,7 +12,11 @@ internal sealed class ClientRateLimiter : IDisposable
     private static readonly object NoLimiterPartitionKey = new();
     private static readonly TimeSpan WindowDuration = TimeSpan.FromMinutes(1);
 
+    /// <summary>The number of queries of a client that can wait for the ones that it already has in progress.</summary>
+    internal const int MaxWaitingQueriesPerClient = 256;
+
     private readonly PartitionedRateLimiter<IPAddress?> _limiter;
+    private readonly PartitionedRateLimiter<IPAddress?> _upstreamQueryLimiter;
 
     public ClientRateLimiter(IOptions<DnsProxyOptions> options)
     {
@@ -35,7 +39,31 @@ internal sealed class ClientRateLimiter : IDisposable
                     Window = WindowDuration,
                 });
         });
+
+        var maxUpstreamQueries = options.Value.MaxConcurrentUpstreamQueriesPerClient;
+        _upstreamQueryLimiter = PartitionedRateLimiter.Create<IPAddress?, object>(clientAddress =>
+        {
+            if (maxUpstreamQueries <= 0 || clientAddress is null)
+            {
+                return RateLimitPartition.GetNoLimiter(NoLimiterPartitionKey);
+            }
+
+            return RateLimitPartition.GetConcurrencyLimiter(
+                (object)GetPartitionAddress(clientAddress, ipv6PrefixLength),
+                _ => new ConcurrencyLimiterOptions
+                {
+                    PermitLimit = maxUpstreamQueries,
+                    QueueLimit = MaxWaitingQueriesPerClient,
+                    QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                });
+        });
     }
+
+    /// <summary>
+    /// Gets how long a query waits for the other ones of its client. The clients commonly send a query again, or give up, after
+    /// 5 seconds.
+    /// </summary>
+    internal TimeSpan UpstreamQueryWaitTimeout { get; init; } = TimeSpan.FromSeconds(5);
 
     public bool TryAcquire(IPAddress? clientAddress)
     {
@@ -43,9 +71,38 @@ internal sealed class ClientRateLimiter : IDisposable
         return lease.IsAcquired;
     }
 
+    /// <summary>
+    /// Waits until the client can send another query to the upstreams. The query is in progress until the lease is disposed.
+    /// The lease is not acquired when too many queries of the client wait, or when this one waited for too long.
+    /// </summary>
+    public ValueTask<RateLimitLease> AcquireUpstreamQueryAsync(IPAddress? clientAddress, CancellationToken cancellationToken)
+    {
+        // Fails when other queries wait, so this one does not overtake them
+        var lease = _upstreamQueryLimiter.AttemptAcquire(clientAddress);
+        if (lease.IsAcquired)
+            return ValueTask.FromResult(lease);
+
+        return WaitAsync(lease);
+
+        async ValueTask<RateLimitLease> WaitAsync(RateLimitLease failedLease)
+        {
+            using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeoutSource.CancelAfter(UpstreamQueryWaitTimeout);
+            try
+            {
+                return await _upstreamQueryLimiter.AcquireAsync(clientAddress, permitCount: 1, timeoutSource.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                return failedLease;
+            }
+        }
+    }
+
     public void Dispose()
     {
         _limiter.Dispose();
+        _upstreamQueryLimiter.Dispose();
     }
 
     /// <summary>

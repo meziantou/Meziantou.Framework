@@ -269,6 +269,48 @@ public sealed class DnsProxyOptionsTests
     }
 
     [Fact]
+    public async Task ClientRateLimiter_LimitsTheUpstreamQueriesPerClient()
+    {
+        using var limiter = new ClientRateLimiter(Options.Create(new DnsProxyOptions { MaxConcurrentUpstreamQueriesPerClient = 1 })) { UpstreamQueryWaitTimeout = TimeSpan.FromMinutes(1) };
+        var address = IPAddress.Parse("2001:db8::1");
+        var lease = await limiter.AcquireUpstreamQueryAsync(address, XunitCancellationToken);
+        Assert.True(lease.IsAcquired);
+
+        // The addresses of a network are the same client
+        var waitingQueries = Enumerable.Range(0, ClientRateLimiter.MaxWaitingQueriesPerClient).Select(_ => limiter.AcquireUpstreamQueryAsync(IPAddress.Parse("2001:db8::2"), XunitCancellationToken).AsTask()).ToArray();
+        Assert.All(waitingQueries, query => Assert.False(query.IsCompleted));
+        using (var refusedLease = await limiter.AcquireUpstreamQueryAsync(address, XunitCancellationToken))
+        {
+            Assert.False(refusedLease.IsAcquired);
+        }
+
+        using (var otherLease = await limiter.AcquireUpstreamQueryAsync(IPAddress.Parse("2001:db8:1::1"), XunitCancellationToken))
+        {
+            Assert.True(otherLease.IsAcquired);
+        }
+
+        foreach (var query in waitingQueries)
+        {
+            Assert.False(query.IsCompleted);
+            lease.Dispose();
+            lease = await query;
+            Assert.True(lease.IsAcquired);
+        }
+
+        lease.Dispose();
+    }
+
+    [Fact]
+    public async Task ClientRateLimiter_UpstreamQueries_ZeroDisablesTheLimit()
+    {
+        using var limiter = new ClientRateLimiter(Options.Create(new DnsProxyOptions { MaxConcurrentUpstreamQueriesPerClient = 0 }));
+        for (var i = 0; i < 1000; i++)
+        {
+            Assert.True((await limiter.AcquireUpstreamQueryAsync(IPAddress.Loopback, XunitCancellationToken)).IsAcquired);
+        }
+    }
+
+    [Fact]
     public void ClientRateLimiter_WhenDisabled_AllowsRequests()
     {
         using var limiter = new ClientRateLimiter(

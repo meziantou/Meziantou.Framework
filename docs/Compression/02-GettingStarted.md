@@ -120,3 +120,17 @@ The archive types have their own methods: [SevenZipArchive.CreateAsync](cref:Mez
 - `InvalidDataException`: the data are not an archive of a supported format, or they are corrupted.
 - [ArchivePasswordException](cref:Meziantou.Framework.Compression.ArchivePasswordException): the archive is encrypted, and [ArchiveReaderOptions.Password](cref:Meziantou.Framework.Compression.ArchiveReaderOptions.Password) is missing or wrong.
 - `NotSupportedException`: the archive uses a method that the library does not support (RAR 1.5, the PKWARE strong encryption of zip, ...).
+
+## Truncated files
+
+A download or a copy that was interrupted leaves a file without its end. The library throws an `InvalidDataException` when it finds that data are missing: when the archive is opened, when the reader moves to the next entry, or when the content of an entry is read. This includes the zip and 7z archives opened with [ArchiveFile.Open](cref:Meziantou.Framework.Compression.ArchiveFile.Open), and the tar archives compressed with gzip, bzip2, XZ, LZMA, lzip or Zstandard, wherever the file is cut.
+
+Some formats have nothing that marks their end, or their tools accept files without it. The library reads these files as the tools do, so it cannot report every cut:
+
+- tar, not compressed: the blocks of zeros at the end of the archive are optional, as for `tar`. An archive cut exactly between two entries is read without an error, and the next entries are missing. A cut inside an entry throws an `InvalidDataException`.
+- .tar.Z: the Unix compress format has no end marker, no length and no checksum, so the archive is read as the tar archive that the remaining data contain: see [Compressed streams](06-Streams.md#unix-compress).
+- RAR: the record at the end of the archive is optional, so a cut between two entries is not reported: see [RAR archives](04-Rar.md#truncated-archives).
+- Compressed files made of several parts that follow each other (`cat a.gz b.gz`): a cut exactly between two parts leaves a valid compressed file. The error, if any, comes from the tar archive inside.
+- zip, read forward only with [ArchiveReader](cref:Meziantou.Framework.Compression.ArchiveReader): the reader stops at the central directory, which follows the last entry, so data missing from the central directory are not reported. All the entries are read.
+
+When a file must be complete, do not rely on the format: compare its length or its hash with the ones its source gives, such as the `Content-Length` header or a published SHA-256.

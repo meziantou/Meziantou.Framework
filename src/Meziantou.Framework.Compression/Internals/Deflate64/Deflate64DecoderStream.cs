@@ -17,7 +17,7 @@ namespace Meziantou.Framework.Compression.Internals.Deflate64;
 /// the bytes it read after the end of the data, from the next byte boundary, so that a reader can find what follows them
 /// (such as the data descriptor of a zip entry) in a stream that cannot seek.
 /// </remarks>
-internal sealed class Deflate64DecoderStream : ResumableDecoderStream
+internal class Deflate64DecoderStream : ResumableDecoderStream
 {
     private const int InputBufferSize = 16 * 1024;
     private const int MaxLiteralLengthCodes = 288;
@@ -146,6 +146,12 @@ internal sealed class Deflate64DecoderStream : ResumableDecoderStream
             throw new InvalidOperationException("The deflate data are not decoded to their end.");
 
         Input.Reset();
+        RestartDecoder();
+    }
+
+    /// <summary>Decodes other data from the current position of the input: they do not refer to the previous ones, whose output is returned.</summary>
+    protected void RestartDecoder()
+    {
         _start = 0;
         _end = 0;
         _state = State.BlockHeader;

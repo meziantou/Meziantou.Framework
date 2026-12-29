@@ -77,6 +77,14 @@ Open an archive from its first volume. An incomplete archive can be opened to re
 
 In both cases, `ExtractToDirectory` throws an `InvalidDataException` before it writes a file. The forward-only reader throws an `InvalidDataException` when it reaches a missing volume. The volumes of RAR 2.x do not store whether another volume follows, unless an entry is split between them.
 
+## Truncated archives
+
+The record that marks the end of a RAR archive is optional: the library, like other tools, accepts an archive without it. An archive cut between two entries, or in the additional data that can follow an entry (comments, NTFS streams, ...), is therefore read without an error, and the next entries are missing. A cut inside a header throws an `InvalidDataException`.
+
+A cut inside the content of an entry throws an `InvalidDataException` when the forward-only reader moves past the entry, or when the content is read. Opening the archive with [RarArchive](cref:Meziantou.Framework.Compression.RarArchive) does not check that the content is there: `Entries` ends with the entry that is cut, and reading its content throws.
+
+When an archive must be complete, compare its length or its hash with the ones its source gives.
+
 ## Encrypted archives
 
 Give the password with [ArchiveReaderOptions.Password](cref:Meziantou.Framework.Compression.ArchiveReaderOptions.Password):

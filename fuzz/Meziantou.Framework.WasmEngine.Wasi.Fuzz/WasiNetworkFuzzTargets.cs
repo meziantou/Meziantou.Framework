@@ -13,7 +13,7 @@ namespace Meziantou.Framework.WasmEngine.Wasi.Fuzz;
 /// <list type="bullet">
 /// <item>The syntax of the HTTP fields, paths, authorities, schemes and content lengths never throws, and agrees with its definitions.</item>
 /// <item>The addresses of the sockets (<c>ip-socket-address</c>) round-trip through <see cref="IPEndPoint"/>, and a scope id does not hide an address from the checks.</item>
-/// <item>The hosts of <see cref="WasiHostHttpClientOptions.AllowHosts"/> allow their own URI, and no other host.</item>
+/// <item>The hosts of <see cref="WasiHostHttpClientOptions.AllowHosts"/> allow their own URI, and no other host. A URI without a valid host is never allowed.</item>
 /// <item>The size of the HTTP fields in the limit is the size of the fields that are not released.</item>
 /// <item>The standard input gives the bytes of the host in order, whatever the reads, the polls and the bytes that are given back.</item>
 /// <item>The sockets of a <see cref="WasiInMemoryNetwork"/> only fail with a <see cref="SocketException"/>, never bind two
@@ -107,15 +107,42 @@ public static class WasiNetworkFuzzTargets
             FuzzAssert.False(check(first) && check(second), "Two hosts are allowed by " + FuzzAssert.Format(text));
 
             // The host as a URI writes it
-            if (Uri.TryCreate("http://" + text + "/", UriKind.Absolute, out var uri) && uri.Authority == text)
+            if (!Uri.TryCreate("http://" + text + "/", UriKind.Absolute, out var uri))
+                continue;
+
+            using var request = new HttpRequestMessage(HttpMethod.Get, uri);
+            var authority = GetAuthority(uri);
+            if (string.IsNullOrEmpty(authority))
             {
-                using var request = new HttpRequestMessage(HttpMethod.Get, uri);
+                FuzzAssert.False(check(request), "A URI without a valid host is allowed by " + FuzzAssert.Format(text));
+            }
+            else if (authority == text)
+            {
                 FuzzAssert.True(check(request), "The host is allowed: " + FuzzAssert.Format(text));
 
                 using var otherPort = new HttpRequestMessage(HttpMethod.Get, new UriBuilder(uri) { Port = uri.Port == 1 ? 2 : 1 }.Uri);
                 FuzzAssert.Equal(uri.IsDefaultPort, check(otherPort), "Another port, with " + FuzzAssert.Format(text));
             }
         }
+    }
+
+    /// <summary>Returns the authority of a URI, or null when its host is not valid.</summary>
+    private static string? GetAuthority(Uri uri)
+    {
+#if NET11_0_OR_GREATER
+        return uri.Authority;
+#else
+        // System.Uri of .NET 10 creates a URI for some IPv6 addresses that are not valid, such as "[1:2:3:4:5:6:7:8:/64]",
+        // and throws an IndexOutOfRangeException when it reads the host. The URI is made by the target
+        try
+        {
+            return uri.Authority;
+        }
+        catch (IndexOutOfRangeException)
+        {
+            return null;
+        }
+#endif
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetFieldsSeeds()

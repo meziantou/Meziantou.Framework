@@ -30,9 +30,13 @@ public sealed class PdfTrustService
         _history = history;
         History = [.. history.Select(state => new PdfTrustServiceHistory(state.ServiceType, state.Status, state.StatusStartingTime, state.ServiceName, state.Certificates))];
         var all = new List<X509Certificate2>(current.Certificates);
-        foreach (var state in history)
+        if (history.Count > 0)
         {
-            all.AddRange(state.Certificates.Where(certificate => !all.Exists(item => item.RawData.AsSpan().SequenceEqual(certificate.RawData))));
+            var digests = new HashSet<string>(all.Select(TrustedListSignature.GetDigest), StringComparer.Ordinal);
+            foreach (var state in history)
+            {
+                all.AddRange(state.Certificates.Where(certificate => digests.Add(TrustedListSignature.GetDigest(certificate))));
+            }
         }
 
         AllCertificates = all;

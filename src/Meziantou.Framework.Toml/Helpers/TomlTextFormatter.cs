@@ -438,8 +438,28 @@ internal static class TomlTextFormatter
         }
 
         Span<byte> buffer = stackalloc byte[64];
-        value.TryFormat(buffer, out var written, "R", CultureInfo.InvariantCulture);
-        WriteFloatWithDecimalPoint(output, buffer[..written]);
+        WriteFloatWithDecimalPoint(output, buffer[..FormatDouble(value, buffer)]);
+    }
+
+    /// <summary>Writes the shortest text that reads back as the same finite value, and returns its length.</summary>
+    /// <param name="value">The finite value to write.</param>
+    /// <param name="destination">The buffer that receives the text: 64 bytes are enough for any value.</param>
+    public static int FormatDouble(double value, Span<byte> destination)
+    {
+        value.TryFormat(destination, out var written, "R", CultureInfo.InvariantCulture);
+
+#if !NET11_0_OR_GREATER
+        // .NET 10 writes one digit too few for 2^-25 and 2^-958. Only a power of two can be affected: the doubles below it are closer than the ones
+        // above it. A text of at most 15 characters is always exact, so the common values (1.0, 0.5, ...) are not parsed.
+        const long MantissaMask = (1L << 52) - 1;
+        if (written > 15 && (BitConverter.DoubleToInt64Bits(value) & MantissaMask) is 0 &&
+            double.Parse(destination[..written], NumberStyles.Float, CultureInfo.InvariantCulture) != value)
+        {
+            value.TryFormat(destination, out written, "G17", CultureInfo.InvariantCulture);
+        }
+#endif
+
+        return written;
     }
 
     public static void WriteSingle(TomlOutputBuffer output, float value)

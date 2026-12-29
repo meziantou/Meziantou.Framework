@@ -43,6 +43,13 @@ public static partial class PdfFuzzTargets
         "/OCProperties", "/OC", "/OCGs", "/D", "/OFF", "/BDC", "/EMC", "/Length", "/Filter", "/FlateDecode",
     ];
 
+    private static readonly string[] OptimizerTokens =
+    [
+        .. PdfTokens,
+        "/S /JavaScript", "/JS (app.alert\\(1\\))", "/S /Rendition", "/S /Named /N /NextPage", "/A", "/Next", "/PresSteps", "/NavNode", "/NA", "/PA", "/Prev",
+        "/Templates", "/Template", "/3DD", "/3D", "/OnInstantiate", "/RichMedia", "/RichMediaSettings", "/Activation", "/Scripts", "/Fields", "/CO", "/Title",
+    ];
+
     private static readonly string[] PdfAConversionTokens =
     [
         .. PdfTokens,
@@ -578,8 +585,8 @@ public static partial class PdfFuzzTargets
     /// in its output.
     /// </summary>
     [FuzzTarget("pdf-optimizer", MaxLength = 16 * 1024)]
-    [FuzzSeedSource(nameof(GetPdfSeeds))]
-    [FuzzDictionary(nameof(PdfTokens))]
+    [FuzzSeedSource(nameof(GetOptimizerSeeds))]
+    [FuzzDictionary(nameof(OptimizerTokens))]
     internal static void Optimizer(ReadOnlySpan<byte> data)
     {
         var bytes = data.ToArray();
@@ -630,7 +637,9 @@ public static partial class PdfFuzzTargets
             var sanitized = PdfDocument.Open(bytes, ReadOptions);
             var options = new PdfOptimizationOptions { RemoveJavaScript = true, RemoveAttachments = true, AllowSignatureInvalidation = true };
             PdfOptimizer.Apply(PdfOptimizer.CreatePlan(sanitized, options));
-            var rest = PdfOptimizer.CreatePlan(PdfDocument.Open(sanitized.ToByteArray(), ReadOptions), options);
+            var withoutScripts = PdfDocument.Open(sanitized.ToByteArray(), ReadOptions);
+            CheckNoScript(withoutScripts);
+            var rest = PdfOptimizer.CreatePlan(withoutScripts, options);
             FuzzAssert.True(rest.Actions.Count == 0, $"The optimizer left something to remove: {string.Join(", ", rest.Actions)}");
         }
         catch (PdfException)
@@ -662,6 +671,81 @@ public static partial class PdfFuzzTargets
 
         FuzzAssert.True(sanitizedFile.Output.Span.StartsWith(bytes), "The sanitizer did not keep the bytes of the file");
         FuzzAssert.False(PdfSaveSanitizer.Sanitize(sanitizedFile.Output, ReadOptions).HasChanges, "The output of the sanitizer still needs repairs");
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetOptimizerSeeds()
+    {
+        foreach (var seed in GetPdfSeeds())
+        {
+            yield return seed;
+        }
+
+        const string Script = "<< /S /JavaScript /JS (app.alert\\(1\\)) >>";
+        const string Named = "<< /S /Named /N /NextPage >>";
+        yield return ("scripts", Encoding.Latin1.GetBytes(
+            "%PDF-1.7\n1 0 obj << /Type /Catalog /Pages 2 0 R /OpenAction << /S /Named /N /NextPage /Next [" + Named + " " + Script + "] >> /Names << /Templates << /Names [(Template) 6 0 R] >> >> >> endobj\n" +
+            "2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n" +
+            "3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /PresSteps 4 0 R /Annots [8 0 R 10 0 R] >> endobj\n" +
+            "4 0 obj << /Type /NavNode /NA " + Script + " /PA " + Named + " /Next 5 0 R >> endobj\n" +
+            "5 0 obj << /Type /NavNode /NA " + Named + " /PA " + Script + " /Prev 4 0 R >> endobj\n" +
+            "6 0 obj << /Type /Template /MediaBox [0 0 100 100] /AA << /O " + Script + " /C " + Named + " >> /Annots [7 0 R] >> endobj\n" +
+            "7 0 obj << /Type /Annot /Subtype /Link /Rect [0 0 10 10] /A " + Script + " >> endobj\n" +
+            "8 0 obj << /Type /Annot /Subtype /3D /Rect [0 0 10 10] /3DD 9 0 R >> endobj\n" +
+            "9 0 obj << /Type /3D /Subtype /U3D /OnInstantiate 11 0 R /Length 3 >> stream\nU3D\nendstream endobj\n" +
+            "10 0 obj << /Type /Annot /Subtype /RichMedia /Rect [0 0 10 10] /RichMediaSettings << /Activation << /Condition /PO /Scripts [12 0 R] >> >> >> endobj\n" +
+            "11 0 obj << /Length 12 >> stream\napp.alert(1)\nendstream endobj\n" +
+            "12 0 obj << /Type /Filespec /F (script.js) /EF << /F 11 0 R >> >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF"));
+    }
+
+    /// <summary>Checks that no object of a document has an action that is a script, or that a script follows.</summary>
+    private static void CheckNoScript(PdfDocument document)
+    {
+        var pending = new Stack<PdfObject>(document.Objects.GetReferences());
+        while (pending.TryPop(out var value))
+        {
+            // The objects of the references are in the list
+            var resolved = value is PdfReference reference ? reference.Resolve() : value;
+            if (resolved is PdfArray array)
+            {
+                foreach (var item in array.Where(item => item is PdfArray or PdfDictionary))
+                {
+                    pending.Push(item);
+                }
+            }
+
+            if ((resolved as PdfDictionary ?? (resolved as PdfStream)?.Dictionary) is not { } dictionary)
+                continue;
+
+            foreach (var (key, item) in dictionary)
+            {
+                if (item is PdfArray or PdfDictionary)
+                {
+                    pending.Push(item);
+                }
+
+                if (key.Value is "A" or "NA" or "PA")
+                {
+                    CheckAction(dictionary.GetResolved(key));
+                }
+                else if (key.Value == "AA" && dictionary.GetResolved(key) is PdfDictionary additional)
+                {
+                    foreach (var trigger in additional.Keys)
+                    {
+                        CheckAction(additional.GetResolved(trigger));
+                    }
+                }
+            }
+        }
+
+        static void CheckAction(PdfObject? value)
+        {
+            // The first actions of the chain: the ones that follow an action are not removed alone
+            for (var i = 0; i < 100 && value is PdfDictionary action; i++)
+            {
+                FuzzAssert.False(action.GetName(PdfNames.S)?.Value == "JavaScript", "The optimizer left a script");
+                value = action.GetResolved(PdfNames.Next);
+            }
+        }
     }
 
     /// <summary>

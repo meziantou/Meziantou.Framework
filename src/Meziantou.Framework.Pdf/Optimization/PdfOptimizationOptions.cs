@@ -6,7 +6,13 @@ public sealed class PdfOptimizationOptions
     /// <summary>Gets a value indicating whether the document information dictionary and the XMP metadata of the document are removed.</summary>
     public bool RemoveMetadata { get; init; }
 
-    /// <summary>Gets a value indicating whether JavaScript is removed: the scripts of the document and the actions that run scripts (of the document, its pages, annotations, fields and bookmarks).</summary>
+    /// <summary>Gets a value indicating whether JavaScript is removed: the scripts of the document, the actions that run scripts (of the document, its pages and their navigation nodes, template pages, annotations, fields and bookmarks) with the actions that follow or precede them, and the scripts of the 3D artworks and of the rich media.</summary>
+    /// <remarks>
+    /// An action that runs a script, itself or in the actions that follow it, is removed as a whole, except in a bookmark, which
+    /// keeps its own action when only those that follow it run a script. These are not removed: the scripts of an XFA form
+    /// (see <see cref="RemoveXfa"/>), the Flash files, the files attached to the document or to a rich media annotation, even
+    /// when they contain scripts (see <see cref="RemoveAttachments"/>), and the links whose address is a <c>javascript:</c> URI.
+    /// </remarks>
     public bool RemoveJavaScript { get; init; }
 
     /// <summary>Gets a value indicating whether the embedded files (of the document, and of any object that has associated files or file specifications) and the file attachment annotations are removed.</summary>

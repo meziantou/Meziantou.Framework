@@ -17,7 +17,6 @@ namespace Meziantou.Framework.Pdf;
 public static class PdfOptimizer
 {
     private const int MinCompressedLength = 32;
-    private const int MaxActionDepth = 64;
 
     private static readonly PdfName NamesName = PdfName.Create("Names");
     private static readonly PdfName JavaScriptName = PdfName.Create("JavaScript");
@@ -30,6 +29,12 @@ public static class PdfOptimizer
     private static readonly PdfName AdditionalActionsName = PdfName.Create("AA");
     private static readonly PdfName ActionName = PdfName.Create("A");
     private static readonly PdfName NextName = PdfName.Create("Next");
+    private static readonly PdfName PreviousActionName = PdfName.Create("PA");
+    private static readonly PdfName NextActionName = PdfName.Create("NA");
+    private static readonly PdfName OnInstantiateName = PdfName.Create("OnInstantiate");
+    private static readonly PdfName RichMediaSettingsName = PdfName.Create("RichMediaSettings");
+    private static readonly PdfName ActivationName = PdfName.Create("Activation");
+    private static readonly PdfName ScriptsName = PdfName.Create("Scripts");
     private static readonly PdfName ThumbName = PdfName.Create("Thumb");
     private static readonly PdfName OpenActionName = PdfName.Create("OpenAction");
     private static readonly PdfName AcroFormName = PdfName.Create("AcroForm");
@@ -45,7 +50,6 @@ public static class PdfOptimizer
     private static readonly PdfName SMaskInDataName = PdfName.Create("SMaskInData");
     private static readonly PdfName IntentName = PdfName.Create("Intent");
     private static readonly PdfName FieldNameKey = PdfName.Create("T");
-    private static readonly PdfName ScriptName = PdfName.Create("JS");
     private static readonly PdfName MatteName = PdfName.Create("Matte");
 
     /// <summary>The lists of fields of the form: its fields, and those it calculates.</summary>
@@ -251,8 +255,11 @@ public static class PdfOptimizer
             actions.Add(new PdfOptimizationAction(PdfOptimizationActionKind.RemoveJavaScript, "Remove the scripts of the document (JavaScript name tree)", () => names.Remove(JavaScriptName)));
         }
 
-        PlanActions(catalog, "the document", pageIndex: null, actions);
-        if (IsJavaScriptAction(catalog.GetResolved(OpenActionName)))
+        // The dictionaries whose actions are planned
+        var planned = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance) { catalog };
+        var finder = new ScriptActionFinder();
+        PlanActions(catalog, "the document", pageIndex: null, finder, actions);
+        if (finder.RunsScript(catalog.GetResolved(OpenActionName)))
         {
             actions.Add(new PdfOptimizationAction(PdfOptimizationActionKind.RemoveJavaScript, "Remove the JavaScript open action of the document", () => catalog.Remove(OpenActionName)));
         }
@@ -260,13 +267,14 @@ public static class PdfOptimizer
         var annotations = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
         ForEachPage(document, (page, index) =>
         {
-            PlanActions(page.Dictionary, $"the page {index + 1}", index, actions);
+            planned.Add(page.Dictionary);
+            PlanActions(page.Dictionary, $"the page {index + 1}", index, finder, actions);
             foreach (var annotation in page.Annotations)
             {
                 // An annotation can be on several pages
                 if (annotations.Add(annotation.Dictionary))
                 {
-                    PlanActions(annotation.Dictionary, $"a {annotation.Subtype} annotation of the page {index + 1}", index, actions);
+                    PlanActions(annotation.Dictionary, $"a {annotation.Subtype} annotation of the page {index + 1}", index, finder, actions);
                 }
             }
         });
@@ -292,9 +300,10 @@ public static class PdfOptimizer
                     if (!items.TryGetResolved<PdfDictionary>(i, out var field) || !visited.Add(field))
                         continue;
 
+                    planned.Add(field);
                     if (!annotations.Contains(field))
                     {
-                        PlanActions(field, field.GetText(FieldNameKey) is { } name ? $"the field {name}" : "a widget that is on no page", pageIndex: null, actions);
+                        PlanActions(field, field.GetText(FieldNameKey) is { } name ? $"the field {name}" : "a widget that is on no page", pageIndex: null, finder, actions);
                     }
 
                     if (field.GetResolved(PdfNames.Kids) is PdfArray kids && visited.Add(kids))
@@ -305,7 +314,92 @@ public static class PdfOptimizer
             }
         }
 
-        PlanOutlineActions(document, actions);
+        PlanOutlineActions(document, planned, finder, actions);
+        planned.UnionWith(annotations);
+        PlanOtherScripts(document, planned, finder, actions);
+    }
+
+    /// <summary>
+    /// Plans the removal of the scripts of the other objects: the navigation nodes of the presentation steps of the pages
+    /// (12.4.4.2), the template pages (12.7.7) and their annotations, the 3D streams (13.6.3) and the rich media annotations
+    /// (13.7), and any other object that has actions. They are found from the objects the file is written from, not from
+    /// their place in the document.
+    /// </summary>
+    /// <param name="document">The document.</param>
+    /// <param name="planned">The dictionaries whose actions are already planned.</param>
+    /// <param name="finder">What finds the actions that run JavaScript.</param>
+    /// <param name="actions">The plan.</param>
+    private static void PlanOtherScripts(PdfDocument document, HashSet<PdfDictionary> planned, ScriptActionFinder finder, List<PdfOptimizationAction> actions)
+    {
+        var visited = new HashSet<PdfObject>(ReferenceEqualityComparer.Instance);
+        var pending = new Stack<PdfObject>();
+        ForEachPage(document, (page, _) => pending.Push(page.Dictionary));
+        pending.Push(document.Trailer);
+        while (pending.TryPop(out var value))
+        {
+            int? objectNumber = null;
+            if (value is PdfReference reference)
+            {
+                objectNumber = reference.ObjectNumber;
+                try
+                {
+                    value = PdfReference.ResolveIfReference(reference);
+                }
+                catch (PdfException)
+                {
+                    continue;
+                }
+            }
+
+            if (value is not (PdfDictionary or PdfArray or PdfStream) || !visited.Add(value))
+                continue;
+
+            if (value is PdfArray array)
+            {
+                foreach (var child in array)
+                {
+                    pending.Push(child);
+                }
+
+                continue;
+            }
+
+            var dictionary = value as PdfDictionary ?? ((PdfStream)value).Dictionary;
+            var description = dictionary.GetName(PdfNames.Type)?.Value switch
+            {
+                "NavNode" => "a navigation node",
+                "Template" => "a template page",
+                _ => objectNumber is { } number ? $"the object {number}" : "a direct object",
+            };
+
+            if (!planned.Contains(dictionary))
+            {
+                PlanActions(dictionary, description, pageIndex: null, finder, actions, objectNumber);
+            }
+
+            foreach (var key in (ReadOnlySpan<PdfName>)[PreviousActionName, NextActionName])
+            {
+                if (finder.RunsScript(dictionary.GetResolved(key)))
+                {
+                    actions.Add(new PdfOptimizationAction(PdfOptimizationActionKind.RemoveJavaScript, $"Remove the JavaScript action /{key.Value} of {description}", () => dictionary.Remove(key), objectNumber: objectNumber));
+                }
+            }
+
+            if (value is PdfStream && dictionary.ContainsKey(OnInstantiateName))
+            {
+                actions.Add(new PdfOptimizationAction(PdfOptimizationActionKind.RemoveJavaScript, $"Remove the script of the 3D artwork of {description}", () => dictionary.Remove(OnInstantiateName), objectNumber: objectNumber));
+            }
+
+            if (dictionary.GetResolved(RichMediaSettingsName) is PdfDictionary settings && settings.GetResolved(ActivationName) is PdfDictionary activation && activation.ContainsKey(ScriptsName))
+            {
+                actions.Add(new PdfOptimizationAction(PdfOptimizationActionKind.RemoveJavaScript, $"Remove the scripts of the rich media of {description}", () => activation.Remove(ScriptsName), objectNumber: objectNumber));
+            }
+
+            foreach (var (_, child) in dictionary)
+            {
+                pending.Push(child);
+            }
+        }
     }
 
     /// <summary>
@@ -313,9 +407,12 @@ public static class PdfOptimizer
     /// objects so that the outline is not loaded (a loaded outline is written again when the document is saved), and those
     /// the application set on the items of the loaded outline.
     /// </summary>
-    private static void PlanOutlineActions(PdfDocument document, List<PdfOptimizationAction> actions)
+    private static void PlanOutlineActions(PdfDocument document, HashSet<PdfDictionary> planned, ScriptActionFinder finder, List<PdfOptimizationAction> actions)
     {
         var visited = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
+
+        // The document can change between the plan and its application
+        var applyFinder = new Lazy<ScriptActionFinder>(() => new ScriptActionFinder());
         var pending = new Stack<PdfDictionary>();
         if (document.Catalog.GetResolved(OutlinesName) is PdfDictionary root)
         {
@@ -342,17 +439,18 @@ public static class PdfOptimizer
             if (!visited.Add(item))
                 continue;
 
-            if (IsJavaScriptAction(item.GetResolved(ActionName)))
+            planned.Add(item);
+            if (finder.RunsScript(item.GetResolved(ActionName)))
             {
                 actions.Add(new PdfOptimizationAction(PdfOptimizationActionKind.RemoveJavaScript, $"Remove the JavaScript action of the bookmark {item.GetText(PdfNames.Title)}", () =>
                 {
-                    if (!IsJavaScriptAction(item.GetResolved(ActionName)))
+                    if (!applyFinder.Value.RunsScript(item.GetResolved(ActionName)))
                         return false;
 
                     item[ActionName] = RemoveJavaScriptActions(item.GetResolved(ActionName) as PdfDictionary);
                     if (loadedItems.Value.TryGetValue(item, out var loaded))
                     {
-                        RemoveJavaScriptActions(document, loaded);
+                        RemoveJavaScriptActions(document, loaded, applyFinder.Value);
                     }
 
                     return true;
@@ -373,16 +471,16 @@ public static class PdfOptimizer
         // The actions that are only in the model: the action of an item that is not saved yet
         foreach (var item in GetLoadedOutlineItems(document))
         {
-            if (item.Action is { } action && IsJavaScriptAction(action.Dictionary) && !(item.Dictionary is { } dictionary && IsJavaScriptAction(dictionary.GetResolved(ActionName))))
+            if (item.Action is { } action && finder.RunsScript(action.Dictionary) && !(item.Dictionary is { } dictionary && finder.RunsScript(dictionary.GetResolved(ActionName))))
             {
-                actions.Add(new PdfOptimizationAction(PdfOptimizationActionKind.RemoveJavaScript, $"Remove the JavaScript action of the bookmark {item.Title}", () => RemoveJavaScriptActions(document, item)));
+                actions.Add(new PdfOptimizationAction(PdfOptimizationActionKind.RemoveJavaScript, $"Remove the JavaScript action of the bookmark {item.Title}", () => RemoveJavaScriptActions(document, item, applyFinder.Value)));
             }
         }
     }
 
-    private static bool RemoveJavaScriptActions(PdfDocument document, PdfOutlineItem item)
+    private static bool RemoveJavaScriptActions(PdfDocument document, PdfOutlineItem item, ScriptActionFinder finder)
     {
-        if (item.Action is not { } action || !IsJavaScriptAction(action.Dictionary))
+        if (item.Action is not { } action || !finder.RunsScript(action.Dictionary))
             return false;
 
         item.Action = PdfAction.Read(document, RemoveJavaScriptActions(action.Dictionary));
@@ -392,7 +490,7 @@ public static class PdfOptimizer
     /// <summary>Gets an action without the actions that follow it when one of them runs JavaScript, or <see langword="null"/> when the action itself runs JavaScript.</summary>
     private static PdfDictionary? RemoveJavaScriptActions(PdfDictionary? action)
     {
-        if (action is null || IsScript(action))
+        if (action is null || ScriptActionFinder.IsScript(action))
             return null;
 
         var result = action.CloneShallow();
@@ -417,18 +515,18 @@ public static class PdfOptimizer
     }
 
     /// <summary>Plans the removal of the JavaScript actions of a dictionary: its action (<c>/A</c>) and its additional actions (<c>/AA</c>, 12.6.3).</summary>
-    private static void PlanActions(PdfDictionary owner, string description, int? pageIndex, List<PdfOptimizationAction> actions)
+    private static void PlanActions(PdfDictionary owner, string description, int? pageIndex, ScriptActionFinder finder, List<PdfOptimizationAction> actions, int? objectNumber = null)
     {
-        if (IsJavaScriptAction(owner.GetResolved(ActionName)))
+        if (finder.RunsScript(owner.GetResolved(ActionName)))
         {
-            actions.Add(new PdfOptimizationAction(PdfOptimizationActionKind.RemoveJavaScript, $"Remove the JavaScript action of {description}", () => owner.Remove(ActionName), pageIndex));
+            actions.Add(new PdfOptimizationAction(PdfOptimizationActionKind.RemoveJavaScript, $"Remove the JavaScript action of {description}", () => owner.Remove(ActionName), pageIndex, objectNumber));
         }
 
         if (owner.GetResolved(AdditionalActionsName) is PdfDictionary additional)
         {
             foreach (var trigger in additional.Keys.ToList())
             {
-                if (IsJavaScriptAction(additional.GetResolved(trigger)))
+                if (finder.RunsScript(additional.GetResolved(trigger)))
                 {
                     actions.Add(new PdfOptimizationAction(PdfOptimizationActionKind.RemoveJavaScript, $"Remove the JavaScript action /{trigger.Value} of {description}", () =>
                     {
@@ -439,55 +537,10 @@ public static class PdfOptimizer
                         }
 
                         return removed;
-                    }, pageIndex));
+                    }, pageIndex, objectNumber));
                 }
             }
         }
-    }
-
-    /// <summary>Gets a value indicating whether an action itself runs JavaScript: a JavaScript action (12.6.4.17), or an action that has a script, such as a rendition action (12.6.4.14).</summary>
-    private static bool IsScript(PdfDictionary action) => action.GetName(PdfNames.S)?.Value == "JavaScript" || action.ContainsKey(ScriptName);
-
-    /// <summary>Gets a value indicating whether an action runs JavaScript, itself or in the actions that follow it (<c>/Next</c>, 12.6.2).</summary>
-    /// <remarks>
-    /// The actions that follow an action form a graph in a broken file (an array that contains itself, through a
-    /// reference, several times): it is walked breadth first, each object once, so that the time is linear in its size.
-    /// Breadth first reaches each object at its smallest depth, so the result is the same as walking every path up to
-    /// <see cref="MaxActionDepth"/>.
-    /// </remarks>
-    private static bool IsJavaScriptAction(PdfObject? value)
-    {
-        if (value is not (PdfDictionary or PdfArray))
-            return false;
-
-        var visited = new HashSet<PdfObject>(ReferenceEqualityComparer.Instance);
-        var pending = new Queue<(PdfObject? Value, int Depth)>();
-        pending.Enqueue((value, 0));
-        while (pending.TryDequeue(out var item))
-        {
-            if (item.Depth > MaxActionDepth || item.Value is not (PdfDictionary or PdfArray) || !visited.Add(item.Value))
-                continue;
-
-            switch (item.Value)
-            {
-                case PdfDictionary action:
-                    if (IsScript(action))
-                        return true;
-
-                    pending.Enqueue((action.GetResolved(NextName), item.Depth + 1));
-                    break;
-
-                case PdfArray array:
-                    for (var i = 0; i < array.Count; i++)
-                    {
-                        pending.Enqueue((array.GetResolved(i), item.Depth + 1));
-                    }
-
-                    break;
-            }
-        }
-
-        return false;
     }
 
     private static void PlanAttachments(PdfDocument document, List<PdfOptimizationAction> actions)

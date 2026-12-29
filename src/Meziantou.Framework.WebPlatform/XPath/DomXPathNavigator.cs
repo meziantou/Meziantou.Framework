@@ -653,12 +653,19 @@ internal sealed class DomXPathNavigator : XPathNavigator
 
 /// <summary>
 /// The order of the nodes of a tree, for the <see cref="DomXPathNavigator"/> instances that share it. Comparing two nodes reads
-/// their ancestors: the engine sorts the nodes of an expression, and compares each of them many times. Once the comparisons read as
-/// many nodes as the tree has, the nodes are numbered and the next comparisons compare two numbers.
+/// their ancestors: the engine sorts the nodes of an expression, and compares each of them many times. In a deep tree, once the
+/// comparisons read many more ancestors than the tree has nodes, the nodes are numbered and the next comparisons compare two
+/// numbers. The comparisons of a shallow tree are cheaper than the numbering, whatever their number.
 /// </summary>
 internal sealed class DocumentOrder
 {
+    // The ancestors that a comparison reads at no cost: reading them is as fast as getting two numbers
+    private const int UncountedAncestors = 32;
+
     private const int MinVisitedNodes = 1024;
+
+    // The time to number a node, in number of visited ancestors
+    private const int NumberingCostPerNode = 8;
 
     private Dictionary<Node, int>? _indexes;
     private Node? _root;
@@ -667,9 +674,16 @@ internal sealed class DocumentOrder
     private long _visitedNodes;
     private long _nextNumbering = MinVisitedNodes;
 
+    /// <summary>Whether the nodes of the tree are numbered.</summary>
+    public bool IsNumbered => _indexes is not null;
+
     /// <summary>Whether a node is before another node of the same tree (an ancestor is before its descendants).</summary>
     public bool IsBefore(Node root, Node node, Node other)
     {
+        // The parent knows the order of its children, whatever its depth and their number
+        if (node.ParentNode is { } parent && ReferenceEquals(parent, other.ParentNode))
+            return parent.IsChildPreceding(node, other);
+
         if (!ReferenceEquals(_root, root) || !ReferenceEquals(_document, root.NodeDocument) || _treeVersion != root.NodeDocument.TreeVersion)
         {
             _root = root;
@@ -686,24 +700,33 @@ internal sealed class DocumentOrder
         }
 
         if (_indexes is not null)
-            return _indexes[node] < _indexes[other];
+            return CompareIndexes(_indexes, node, other);
 
-        _visitedNodes += node.GetDepth() + other.GetDepth();
+        _visitedNodes += Math.Max(0, node.GetDepth() + other.GetDepth() - UncountedAncestors);
         return node.IsPreceding(other);
     }
 
-    /// <summary>Numbers the nodes, unless the tree has more nodes than the comparisons visited: the numbering is tried again after twice as many.</summary>
+    // The shallow trees are the most common ones: the JIT would optimize the method that they use as if the nodes were never numbered
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static bool CompareIndexes(Dictionary<Node, int> indexes, Node node, Node other) => indexes[node] < indexes[other];
+
+    /// <summary>Numbers the nodes, unless the tree has too many nodes for what the comparisons visited: the numbering is tried again after twice as many.</summary>
     private void NumberNodes(Node root)
     {
-        var indexes = new Dictionary<Node, int>(ReferenceEqualityComparer.Instance);
+        var maxCount = _visitedNodes / NumberingCostPerNode;
+        var count = 0;
         for (Node? node = root; node is not null; node = node.GetNextInTreeOrder(root))
         {
-            if (indexes.Count >= _visitedNodes)
+            if (++count > maxCount)
             {
                 _nextNumbering = _visitedNodes * 2;
                 return;
             }
+        }
 
+        var indexes = new Dictionary<Node, int>(count, ReferenceEqualityComparer.Instance);
+        for (Node? node = root; node is not null; node = node.GetNextInTreeOrder(root))
+        {
             indexes.Add(node, indexes.Count);
         }
 

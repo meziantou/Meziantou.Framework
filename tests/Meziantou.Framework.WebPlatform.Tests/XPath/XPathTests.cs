@@ -1200,11 +1200,14 @@ public sealed class XPathTests
         Assert.Equal(expected, result.NumberValue);
     }
 
-    // The nodes are numbered after many comparisons: the order is the same before and after, and follows the changes of the tree
-    [Fact]
-    public void DocumentOrder_IsTheTreeOrder()
+    // The nodes of a deep tree are numbered after many comparisons: the order is the same before and after, and follows the changes of the tree
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(10, false)]
+    [InlineData(60, true)]
+    public void DocumentOrder_IsTheTreeOrder(int depth, bool isNumbered)
     {
-        var document = XmlDocumentParser.ParseDocument("<a><b><c>1</c>2<d><e/></d></b><f/><?g h?><i><j><k/></j></i></a>");
+        var document = XmlDocumentParser.ParseDocument("<a>" + string.Concat(Enumerable.Repeat("<n>", depth)) + "<b><c>1</c>2<d><e/></d></b><f/><?g h?><i><j><k/></j></i>" + string.Concat(Enumerable.Repeat("</n>", depth)) + "</a>");
         var order = new DocumentOrder();
         Check();
         document.DocumentElement!.InsertBefore(document.QuerySelector("i")!, document.DocumentElement.FirstChild);
@@ -1226,7 +1229,25 @@ public sealed class XPathTests
                     }
                 }
             }
+
+            Assert.Equal(isNumbered, order.IsNumbered);
         }
+    }
+
+    // Numbering the nodes of a shallow tree takes more time than its comparisons
+    [Fact]
+    public void DocumentOrder_WideTree_IsNotNumbered()
+    {
+        var document = HtmlDocumentParser.ParseDocument("<!DOCTYPE html><ul>" + string.Concat(Enumerable.Repeat("<li>x<b>y</b></li>", 1_000)) + "</ul>");
+        var order = new DocumentOrder();
+        List<Node> nodes = [.. document.Descendants()];
+        for (var i = 1; i < nodes.Count; i++)
+        {
+            Assert.True(order.IsBefore(document, nodes[i - 1], nodes[i]));
+            Assert.False(order.IsBefore(document, nodes[i], nodes[i / 2]));
+        }
+
+        Assert.False(order.IsNumbered);
     }
 
     // Two node-sets that are lists of nodes are compared without a move

@@ -53,6 +53,16 @@ internal static class X509Signature
     /// </summary>
     public static bool Verify(string algorithm, ReadOnlyMemory<byte>? parameters, X509Certificate2 signer, ReadOnlySpan<byte> data, ReadOnlySpan<byte> signature)
     {
+        byte[]? digest = null;
+        return Verify(algorithm, parameters, signer, data, signature, ref digest);
+    }
+
+    /// <summary>
+    /// Checks the signature of an X.509 structure as <see cref="Verify(string, ReadOnlyMemory{byte}?, X509Certificate2, ReadOnlySpan{byte}, ReadOnlySpan{byte})"/>
+    /// does, and keeps the digest of its data: checking it with another certificate does not hash the data again.
+    /// </summary>
+    public static bool Verify(string algorithm, ReadOnlyMemory<byte>? parameters, X509Certificate2 signer, ReadOnlySpan<byte> data, ReadOnlySpan<byte> signature, ref byte[]? digest)
+    {
         var hash = algorithm switch
         {
             "1.2.840.113549.1.1.5" or "1.2.840.10045.4.1" => HashAlgorithmName.SHA1,
@@ -70,11 +80,19 @@ internal static class X509Signature
             if (algorithm.StartsWith("1.2.840.10045.", StringComparison.Ordinal))
             {
                 using var ecdsa = OpenECDsaPublicKey(signer);
-                return ecdsa?.VerifyData(data, signature, hashAlgorithm, DSASignatureFormat.Rfc3279DerSequence) ?? false;
+                if (ecdsa is null)
+                    return false;
+
+                digest ??= CryptographicOperations.HashData(hashAlgorithm, data);
+                return ecdsa.VerifyHash(digest, signature, DSASignatureFormat.Rfc3279DerSequence);
             }
 
             using var rsa = OpenRSAPublicKey(signer);
-            return rsa?.VerifyData(data, signature, hashAlgorithm, algorithm == RsaPssOid ? RSASignaturePadding.Pss : RSASignaturePadding.Pkcs1) ?? false;
+            if (rsa is null)
+                return false;
+
+            digest ??= CryptographicOperations.HashData(hashAlgorithm, data);
+            return rsa.VerifyHash(digest, signature, hashAlgorithm, algorithm == RsaPssOid ? RSASignaturePadding.Pss : RSASignaturePadding.Pkcs1);
         }
         catch (CryptographicException)
         {

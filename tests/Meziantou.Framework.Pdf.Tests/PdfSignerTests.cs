@@ -3304,7 +3304,7 @@ public sealed class PdfSignerTests
         Assert.Equal(new CertificateRevocation(PdfRevocationStatus.Unknown), GetStatus([], []));
 
         CertificateRevocation GetStatus(List<CertificateRevocationListData> lists, List<OcspResponseData> ocsps)
-            => evaluator.GetRevocationStatus(pki.Signer, pki.Intermediate, time, new SignatureTrustEvaluator.Evidence([pki.Responder], lists, ocsps));
+            => evaluator.GetRevocationStatus(pki.Signer, pki.Intermediate, time, new SignatureTrustEvaluator.Evidence([pki.Responder], lists, ocsps), XunitCancellationToken);
     }
 
     [Fact]
@@ -3376,6 +3376,104 @@ public sealed class PdfSignerTests
         var options = new PdfSignatureVerificationOptions();
         Assert.Single(PdfSignatureVerifier.Verify(signed, options: null, options, XunitCancellationToken));
         Assert.Throws<OperationCanceledException>(() => PdfSignatureVerifier.Verify(signed, options: null, options, new CancellationToken(canceled: true)));
+    }
+
+    [Fact]
+    public void TheDuplicatesOfTheValidationDataAreReadOnce()
+    {
+        const int Copies = 20;
+        using var pki = new TestCertificateAuthority { HasWrongOcspSignature = true };
+        var wrongResponse = pki.CreateOcspResponse(pki.Signer);
+        pki.HasWrongOcspSignature = false;
+        var response = pki.CreateOcspResponse(pki.Signer);
+        var signatureOptions = new PdfSignatureOptions(pki.Signer);
+        signatureOptions.Certificates.Add(pki.Intermediate);
+        var document = PdfDocument.Open(PdfSigner.Sign(CreateDocument(), signatureOptions));
+        document.Catalog[PdfName.Create("DSS")] = new PdfDictionary
+        {
+            [PdfName.Create("Certs")] = CreateArray(pki.Responder.RawData),
+            [PdfName.Create("CRLs")] = CreateArray(pki.RootCrl),
+            [PdfName.Create("OCSPs")] = CreateArray(wrongResponse, response),
+        };
+        using var stream = new MemoryStream();
+        document.SaveIncremental(stream);
+        var file = stream.ToArray();
+
+        var data = PdfSignatureVerifier.GetValidationData(file);
+        Assert.Equal([pki.Responder.RawData], data.Certificates.Select(certificate => certificate.RawData));
+        Assert.Equal([pki.RootCrl], data.CertificateRevocationLists);
+        Assert.Equal([wrongResponse, response], data.OcspResponses);
+
+        var options = new PdfSignatureVerificationOptions();
+        options.TrustedRoots.Add(pki.Root);
+        var signature = Assert.Single(PdfSignatureVerifier.Verify(file, options: null, options, XunitCancellationToken));
+        Assert.True(signature.IsValid, signature.Error);
+        Assert.True(signature.IsTrusted);
+        Assert.Equal(PdfRevocationStatus.Good, signature.RevocationStatus);
+
+        // Both responses, the certificate of the responder, and the list of the root
+        foreach (var certificate in new[] { pki.Responder, pki.Intermediate })
+        {
+            data.Certificates.Add(certificate);
+            data.Certificates.Add(certificate);
+        }
+
+        data.OcspResponses.Add(wrongResponse);
+        using var evaluator = new SignatureTrustEvaluator(options, data);
+        evaluator.Evaluate(signature, XunitCancellationToken);
+        evaluator.Evaluate(signature, XunitCancellationToken);
+        Assert.Equal(PdfRevocationStatus.Good, signature.RevocationStatus);
+        Assert.Equal(4, evaluator.SignatureCheckCount);
+
+        // The same streams many times, and other streams with the same data
+        PdfArray CreateArray(params byte[][] values)
+        {
+            var array = new PdfArray();
+            foreach (var value in values)
+            {
+                for (var i = 0; i < 2; i++)
+                {
+                    var reference = document.Objects.Add(new PdfStream([], value));
+                    for (var j = 0; j < Copies; j++)
+                    {
+                        array.Add(reference);
+                    }
+                }
+            }
+
+            return array;
+        }
+    }
+
+    [Theory]
+    [InlineData(100, 40, PdfRevocationStatus.Good)]
+    [InlineData(41, 40, PdfRevocationStatus.Unknown)] // The last response is good, and is not checked
+    public void TheSignaturesOfTheRevocationDataThatAreCheckedAreLimited(int maxChecks, int wrongChecks, PdfRevocationStatus expected)
+    {
+        const int ResponderCount = 5;
+        using var pki = new TestCertificateAuthority { HasWrongOcspSignature = true };
+        var now = DateTimeOffset.UtcNow;
+        var responses = new List<OcspResponseData>();
+        for (var i = 0; i < wrongChecks / ResponderCount; i++)
+        {
+            pki.OcspTime = now.AddMinutes(-i);
+            responses.Add(OcspResponseData.TryRead(pki.CreateOcspResponse(pki.Signer))!);
+        }
+
+        pki.HasWrongOcspSignature = false;
+        responses.Add(OcspResponseData.TryRead(pki.CreateOcspResponse(pki.Signer))!);
+        var responders = Enumerable.Range(0, ResponderCount).Select(i => pki.CreateResponder((byte)(10 + i))).ToList();
+        using var evaluator = new SignatureTrustEvaluator(new PdfSignatureVerificationOptions(), new PdfValidationData(), maxChecks);
+        var evidence = new SignatureTrustEvaluator.Evidence(responders, [], responses);
+        Assert.Equal(expected, evaluator.GetRevocationStatus(pki.Signer, pki.Intermediate, now, evidence, XunitCancellationToken).Status);
+
+        // Each response with each responder, then the certificate of the responder of the last one
+        Assert.Equal(Math.Min(maxChecks, wrongChecks + 2), evaluator.SignatureCheckCount);
+        Assert.Throws<OperationCanceledException>(() => evaluator.GetRevocationStatus(pki.Signer, pki.Intermediate, now, evidence, new CancellationToken(canceled: true)));
+        foreach (var responder in responders)
+        {
+            responder.Dispose();
+        }
     }
 
     /// <summary>A clock whose timestamps are seconds.</summary>

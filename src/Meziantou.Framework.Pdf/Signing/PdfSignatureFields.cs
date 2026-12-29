@@ -199,4 +199,15 @@ internal static class PdfSignatureFields
 
         return dictionary;
     }
+
+    /// <summary>The streams of an array of the document security store, each one once, with the first reference to it; <see langword="null"/> for a direct object.</summary>
+    public static IEnumerable<(PdfStream Stream, PdfReference? Reference)> GetDistinctStreams(PdfArray array)
+    {
+        var streams = new HashSet<PdfStream>(ReferenceEqualityComparer.Instance);
+        foreach (var item in array)
+        {
+            if (PdfReference.ResolveIfReference(item) is PdfStream stream && streams.Add(stream))
+                yield return (stream, item as PdfReference);
+        }
+    }
 }

@@ -620,8 +620,9 @@ public sealed class EmailMessage
 
     // A part that is not an attachment is the calendar body when it is the first text/calendar part: an inline calendar is
     // written after the alternative of the bodies, rather than with the HTML body, so that it is not read as the calendar body.
+    // An attachment whose identifier cannot be written is not related to the HTML body, which cannot reference it.
     private static bool IsRelatedResource(EmailAttachment attachment) =>
-        attachment.IsInline && attachment.ContentId is not null && attachment.EmbeddedMessage is null && !MimeContentType.Parse(attachment.ContentType).IsMimeType("text", "calendar");
+        attachment.IsInline && MimeEntity.GetWrittenContentId(attachment.ContentId) is not null && attachment.EmbeddedMessage is null && !MimeContentType.Parse(attachment.ContentType).IsMimeType("text", "calendar");
 
     /// <summary>Returns whether the author of an item is its sender: the same address, or the same name with an address that is not an SMTP address, such as the Exchange address of the sender.</summary>
     private static bool IsSameUser(string? authorName, string authorAddress, MailboxAddress? sender) =>

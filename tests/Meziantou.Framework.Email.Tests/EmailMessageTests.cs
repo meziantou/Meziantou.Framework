@@ -160,6 +160,33 @@ public sealed class EmailMessageTests
         Assert.Equal(["image", "resource"], copy.Attachments.Select(attachment => attachment.ContentId).Order(StringComparer.Ordinal));
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("<>")]
+    [InlineData("\u0084")]
+    public void ToMime_InlineAttachmentWithoutUsableContentId_IsNotRelatedToHtmlBody(string contentId)
+    {
+        // The identifier has no character that can be written: the HTML body cannot reference the attachment
+        var email = new EmailMessage { HtmlBody = "<img src='cid:image'>" };
+        email.Attachments.Add(new EmailAttachment { ContentType = "image/gif", ContentId = contentId, IsInline = true, Content = "gif"u8.ToArray() });
+        email.Attachments.Add(new EmailAttachment { ContentType = "image/png", ContentId = "image", IsInline = true, Content = "png"u8.ToArray() });
+
+        var message = email.ToMime();
+
+        var mixed = Assert.IsType<MimeMultipart>(message.Body);
+        Assert.True(mixed.ContentType.IsMimeType("multipart", "mixed"));
+        var related = Assert.IsType<MimeMultipart>(mixed.Parts[0]);
+        Assert.True(related.ContentType.IsMimeType("multipart", "related"));
+        Assert.Equal([null, "image"], related.Parts.Select(part => part.ContentId));
+        Assert.Null(Assert.Single(mixed.Parts.Skip(1)).ContentId);
+
+        // The attachments keep their order when the message is read and written again
+        var first = EmailMessage.FromMime(MimeMessage.Load(message.ToByteArray()));
+        var second = EmailMessage.FromMime(MimeMessage.Load(first.ToMime().ToByteArray()));
+        Assert.Equal(["image/png", "image/gif"], first.Attachments.Select(attachment => attachment.ContentType));
+        Assert.Equal(["image/png", "image/gif"], second.Attachments.Select(attachment => attachment.ContentType));
+    }
+
     [Fact]
     public void FromMapi_SenderWithAddressOfAuthor_KeepsNameOfAuthor()
     {

@@ -3970,7 +3970,8 @@ public sealed partial class NodeJsHostTests
     }
 
     // Terminating a worker thread does not interrupt native code
-    private const string NativeBlockingCode = "require('node:fs').writeSync(1, 'blocked\\n'); require('node:child_process').execFileSync(process.execPath, ['-e', 'setTimeout(() => { }, 600_000)']);";
+    // The module is loaded before writing the marker: loading a module does not belong to the call, so the responsiveness check would not find the process blocked by the call
+    private const string NativeBlockingCode = "const { execFileSync } = require('node:child_process'); require('node:fs').writeSync(1, 'blocked\\n'); execFileSync(process.execPath, ['-e', 'setTimeout(() => { }, 600_000)']);";
 
     // The marker is written synchronously, so it is received even though the event loop is blocked.
     // Waiting for it ensures the call was sent before it is canceled: a call canceled while waiting to be sent never runs.

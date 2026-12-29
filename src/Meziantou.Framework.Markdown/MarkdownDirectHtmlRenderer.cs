@@ -59,6 +59,7 @@ internal static class MarkdownDirectHtmlRenderer
         private readonly PooledStringBuilder _output;
         private PooledStringBuilder? _scratch;
         private PooledStringBuilder? _urlScratch;
+        private PooledStringBuilder? _labelScratch;
 
         private readonly bool _tagFilter;
         private readonly bool _hardLineBreaks;
@@ -116,6 +117,9 @@ internal static class MarkdownDirectHtmlRenderer
 
         private PooledStringBuilder UrlScratch => _urlScratch ??= new PooledStringBuilder(128);
 
+        // The normalized label of a link reference
+        private PooledStringBuilder LabelScratch => _labelScratch ??= new PooledStringBuilder(128);
+
         public override readonly string ToString() => _output.ToString();
 
         public void Dispose()
@@ -123,6 +127,7 @@ internal static class MarkdownDirectHtmlRenderer
             _output.Dispose();
             _scratch?.Dispose();
             _urlScratch?.Dispose();
+            _labelScratch?.Dispose();
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -2061,9 +2066,10 @@ internal static class MarkdownDirectHtmlRenderer
             }
             else
             {
-                var label = ReadReferenceLabel(linkIndex, closeIdx, linkEnd);
-                var normalizedLabel = Scanners.NormalizeLabel(label);
-                var defIdx = GetLinkReferenceDefinition(normalizedLabel);
+                // Reading the definitions uses the buffers that the label can be in
+                var definitions = GetLinkReferenceDefinitions();
+                var normalizedLabel = Scanners.NormalizeLabel(ReadReferenceLabel(linkIndex, closeIdx, linkEnd), LabelScratch);
+                var defIdx = definitions.TryGetValue(normalizedLabel, out var definitionIndex) ? definitionIndex : -1;
                 if (defIdx >= 0)
                 {
                     var (dest, defTitle) = GetDefinitionDestinationAndTitle(defIdx);
@@ -2076,7 +2082,7 @@ internal static class MarkdownDirectHtmlRenderer
                     destinationStr = dest;
                     title = defTitle;
                 }
-                else if (_autoLink && GetHeadingByLabel(normalizedLabel) is >= 0 and var targetHeadingIdx)
+                else if (_autoLink && GetHeadingByLabel(normalizedLabel.ToString()) is >= 0 and var targetHeadingIdx)
                 {
                     var headingId = GetHeadingId(targetHeadingIdx);
                     if (!TryAddReference(headingId.Length))
@@ -2193,7 +2199,7 @@ internal static class MarkdownDirectHtmlRenderer
             }
         }
 
-        private string ReadReferenceLabel(int linkIndex, int closeIdx, int linkEnd)
+        private ReadOnlySpan<char> ReadReferenceLabel(int linkIndex, int closeIdx, int linkEnd)
         {
             if (closeIdx + 1 < linkEnd)
             {
@@ -2201,7 +2207,7 @@ internal static class MarkdownDirectHtmlRenderer
                 {
                     if (_elements[j].Kind == SyntaxKind.LinkLabelToken)
                     {
-                        return GetTokensText(closeIdx + 1, linkEnd, SyntaxKind.LinkLabelToken);
+                        return GetTokensSpan(closeIdx + 1, linkEnd, SyntaxKind.LinkLabelToken);
                     }
                 }
             }
@@ -2218,7 +2224,7 @@ internal static class MarkdownDirectHtmlRenderer
                 }
             }
 
-            return sb.ToString();
+            return sb.AsSpan();
         }
 
         private readonly void AppendTokenSpan(BuildElement tok, PooledStringBuilder sb)
@@ -2234,93 +2240,74 @@ internal static class MarkdownDirectHtmlRenderer
             }
         }
 
-        private readonly string GetTokensText(int start, int end, SyntaxKind kind)
+        // The text of the tokens of a kind, which is a part of the source or the content of Scratch
+        private ReadOnlySpan<char> GetTokensSpan(int start, int end, SyntaxKind kind)
         {
             var firstIdx = -1;
             PooledStringBuilder? sb = null;
             var prevIsKind = false;
-            try
+            for (var i = start; i < end; i++)
             {
-                for (var i = start; i < end; i++)
+                var el = _elements[i];
+                if (!el.IsToken)
                 {
-                    var el = _elements[i];
-                    if (!el.IsToken)
+                    continue;
+                }
+
+                var isKind = el.Kind == kind;
+                if (isKind && firstIdx < 0)
+                {
+                    firstIdx = i;
+                }
+                else if (isKind || (el.Kind == SyntaxKind.LineEndingToken && prevIsKind))
+                {
+                    if (sb is null)
                     {
-                        continue;
+                        sb = Scratch;
+                        sb.Clear();
+                        AppendTokenSpan(_elements[firstIdx], sb);
                     }
 
-                    if (el.Kind == kind)
+                    if (isKind)
                     {
-                        if (firstIdx < 0)
-                        {
-                            firstIdx = i;
-                        }
-                        else
-                        {
-                            if (sb is null)
-                            {
-                                var first = _elements[firstIdx];
-                                sb = new PooledStringBuilder((first.End - first.Start) + (el.End - el.Start) + 8);
-                                AppendTokenSpan(first, sb);
-                            }
-
-                            AppendTokenSpan(el, sb);
-                        }
-
-                        prevIsKind = true;
+                        AppendTokenSpan(el, sb);
                     }
                     else
                     {
-                        if (el.Kind == SyntaxKind.LineEndingToken && prevIsKind)
-                        {
-                            if (sb is null && firstIdx >= 0)
-                            {
-                                var first = _elements[firstIdx];
-                                sb = new PooledStringBuilder((first.End - first.Start) + 16);
-                                AppendTokenSpan(first, sb);
-                            }
-
-                            sb?.Append('\n');
-                        }
-
-                        prevIsKind = false;
+                        sb.Append('\n');
                     }
                 }
 
-                if (sb is not null)
-                {
-                    return sb.ToString();
-                }
+                prevIsKind = isKind;
             }
-            finally
+
+            if (sb is not null)
             {
-                sb?.Dispose();
+                return sb.AsSpan();
             }
 
             if (firstIdx < 0)
             {
-                return "";
+                return default;
             }
 
             var span = SpanOf(_elements[firstIdx]);
-            return _inTableCell && span.Contains("\\|", StringComparison.Ordinal)
-                ? span.ToString().Replace("\\|", "|", StringComparison.Ordinal)
-                : span.ToString();
+            return _inTableCell && span.Contains("\\|", StringComparison.Ordinal) ? UnescapeTablePipes(span, Scratch) : span;
         }
 
-        private int GetLinkReferenceDefinition(string normalizedLabel)
+        private Dictionary<string, int>.AlternateLookup<ReadOnlySpan<char>> GetLinkReferenceDefinitions()
         {
             if (_definitions is null)
             {
                 var defs = new Dictionary<string, int>(StringComparer.Ordinal);
-                CollectLinkReferenceDefinitions(0, defs);
+                CollectLinkReferenceDefinitions(0, defs.GetAlternateLookup<ReadOnlySpan<char>>());
                 _definitions = defs;
             }
 
-            return _definitions.TryGetValue(normalizedLabel, out var idx) ? idx : -1;
+            return _definitions.GetAlternateLookup<ReadOnlySpan<char>>();
         }
 
-        private readonly void CollectLinkReferenceDefinitions(int containerIndex, Dictionary<string, int> defs)
+        private void CollectLinkReferenceDefinitions(int containerIndex, Dictionary<string, int>.AlternateLookup<ReadOnlySpan<char>> defs)
         {
             var end = containerIndex + 1 + _elements[containerIndex].Value;
             var i = containerIndex + 1;
@@ -2336,8 +2323,8 @@ internal static class MarkdownDirectHtmlRenderer
                 var next = i + 1 + el.Value;
                 if (el.Kind == SyntaxKind.LinkReferenceDefinition)
                 {
-                    var rawLabel = GetTokensText(i + 1, next, SyntaxKind.LinkLabelToken);
-                    defs.TryAdd(Scanners.NormalizeLabel(rawLabel), i);
+                    var rawLabel = GetTokensSpan(i + 1, next, SyntaxKind.LinkLabelToken);
+                    defs.TryAdd(Scanners.NormalizeLabel(rawLabel, LabelScratch), i);
                 }
                 else if (IsBlockContainer(el.Kind))
                 {
@@ -2348,7 +2335,7 @@ internal static class MarkdownDirectHtmlRenderer
             }
         }
 
-        private readonly void ReadDefinitionDestinationAndTitle(int defIndex, out string destination, out string? title)
+        private void ReadDefinitionDestinationAndTitle(int defIndex, out string destination, out string? title)
         {
             var end = defIndex + 1 + _elements[defIndex].Value;
             var destIdx = FindDirectToken(defIndex, SyntaxKind.LinkDestinationToken);
@@ -2367,8 +2354,8 @@ internal static class MarkdownDirectHtmlRenderer
                 destination = "";
             }
 
-            var rawTitle = GetTokensText(defIndex + 1, end, SyntaxKind.LinkTitleToken);
-            title = rawTitle.Length < 2 ? null : MarkdownText.Unescape(rawTitle[1..^1]);
+            var rawTitle = GetTokensSpan(defIndex + 1, end, SyntaxKind.LinkTitleToken);
+            title = rawTitle.Length < 2 ? null : MarkdownText.Unescape(rawTitle[1..^1].ToString());
         }
 
         private string GetHeadingId(int headingIndex)

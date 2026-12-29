@@ -295,6 +295,54 @@ public static class MarkdownFuzzTargets
         FuzzSeed.FromText("abbreviation-matcher-no-labels", "\n\nA B\n"),
     ];
 
+    private const string HtmlAttribute = "(?:[ \\t\\n\\v\\f\\r]+[a-zA-Z_:][a-zA-Z0-9:._-]*(?:[ \\t\\n\\v\\f\\r]*=[ \\t\\n\\v\\f\\r]*(?:[^\"'=<>`\\x00-\\x20]+|'[^']*'|\"[^\"]*\"))?)";
+    private static readonly Regex HtmlTagPattern = new("^(?:<[A-Za-z][A-Za-z0-9-]*" + HtmlAttribute + "*[ \\t\\n\\v\\f\\r]*/?>|</[A-Za-z][A-Za-z0-9-]*[ \\t\\n\\v\\f\\r]*>)", RegexOptions.CultureInvariant, Timeout.InfiniteTimeSpan);
+    private static readonly Regex EntityPattern = new("^&(?:#[xX][a-fA-F0-9]{1,6}|#[0-9]{1,7}|[a-zA-Z][a-zA-Z0-9]{1,31});", RegexOptions.CultureInvariant, Timeout.InfiniteTimeSpan);
+    private static readonly string[] ScannerTokens = ["<", "</", ">", "/>", "<a", " b", "=", "='", "=\"", "'", "\"", " ", "\n", "\v", "&", "&#", "&#x", ";", "&amp;", "&#35;", ":", "@", "a@b.c>", "http://a>", "`"];
+
+    // The tags, the entities and the autolinks that the parser reads by hand are the ones of the patterns of the reference implementation
+    [FuzzTarget("markdown-scanners", MaxLength = 256)]
+    [FuzzSeedSource(nameof(GetScannerSeeds))]
+    [FuzzDictionary(nameof(ScannerTokens))]
+    internal static void Scan(string text)
+    {
+        for (var i = 0; i < text.Length; i++)
+        {
+            var rest = text.AsSpan(i);
+            if (rest[0] == '<')
+            {
+                CheckLength(HtmlTagPattern, Parsing.Scanners.GetHtmlTagLength(rest), rest);
+
+                var kind = Parsing.Scanners.GetAutolinkKind(rest);
+                FuzzAssert.True(kind == '@' || !Parsing.Scanners.EmailAutolinkRegex().IsMatch(rest), $"The email autolink at {i} is not read: {FuzzAssert.Format(text)}");
+                FuzzAssert.True(kind == ':' || !Parsing.Scanners.AutolinkRegex().IsMatch(rest), $"The autolink at {i} is not read: {FuzzAssert.Format(text)}");
+            }
+            else if (rest[0] == '&')
+            {
+                CheckLength(EntityPattern, Parsing.Scanners.GetEntityLength(rest), rest);
+            }
+        }
+
+        static void CheckLength(Regex pattern, int length, ReadOnlySpan<char> text)
+        {
+            var expected = 0;
+            foreach (var match in pattern.EnumerateMatches(text))
+            {
+                expected = match.Length;
+            }
+
+            FuzzAssert.True(length == expected, $"The length is {length}, not {expected}: {FuzzAssert.Format(text.ToString())}");
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetScannerSeeds() =>
+    [
+        FuzzSeed.FromText("scanners-tags", "<a><b2/></a ></b\n><a  /><b2\ndata=\"foo\" ><a foo=\"bar\" bam = 'baz <em>\"</em>'\n_boolean zoop:33=zoop:33 />"),
+        FuzzSeed.FromText("scanners-not-tags", "<33> <__> <a h*#ref=\"hi\"> <a href=\"hi'> <a href=hi'>< a><\nfoo><bar/ ><a href='bar'title=title></a href=\"foo\">"),
+        FuzzSeed.FromText("scanners-entities", "&nbsp; &amp; &copy; &#35; &#1234; &#992; &#0; &#X22; &#XD06; &#xcab; &nbsp &x; &#; &#x; &#87654321; &#abcdef0; &ThisIsNotDefined; &hi?;"),
+        FuzzSeed.FromText("scanners-autolinks", "<http://foo.bar.baz> <MAILTO:FOO@BAR.BAZ> <a+b+c:d> <foo@bar.example.com> <foo\\+@bar.example.com> <> <m:abc> <foo.bar.baz>"),
+    ];
+
     private static readonly MarkdownParseOptions[] FormatterParseOptions = [MarkdownParseOptions.Default, MarkdownParseOptions.GitHubFlavored, AllExtensions, AllExtensionsWithPipeTableOptions, AllExtensionsWithoutHtml];
 
     // The default style, and the other choices of each option

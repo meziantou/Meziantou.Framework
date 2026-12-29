@@ -20,20 +20,8 @@ internal static partial class Scanners
     private const string Attribute = "(?:[ \\t\\n\\v\\f\\r]+" + AttributeName + AttributeValueSpec + "?)";
     private const string OpenTag = "<" + TagName + Attribute + "*[ \\t\\n\\v\\f\\r]*/?>";
     private const string CloseTag = "</" + TagName + "[ \\t\\n\\v\\f\\r]*[>]";
-    private const string HtmlComment = "<!-->|<!--->|<!--[\\s\\S]*?-->";
-    private const string ProcessingInstruction = "[<][?][\\s\\S]*?[?][>]";
-    private const string Declaration = "<![A-Za-z]+[^>]*>";
-    private const string CData = "<!\\[CDATA\\[[\\s\\S]*?\\]\\]>";
-    private const string HtmlTag = "(?:" + OpenTag + "|" + CloseTag + "|" + HtmlComment + "|" + ProcessingInstruction + "|" + Declaration + "|" + CData + ")";
 
     private const RegexOptions Options = RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture;
-
-    // A declaration without ">" takes a quadratic time, so InlineParser does not use this regex for the tags that start with "<!" or "<?"
-    [GeneratedRegex("^" + HtmlTag, Options)]
-    public static partial Regex HtmlTagRegex();
-
-    [GeneratedRegex("^&(?:#[xX][a-fA-F0-9]{1,6}|#[0-9]{1,7}|[a-zA-Z][a-zA-Z0-9]{1,31});", Options)]
-    public static partial Regex EntityRegex();
 
     [GeneratedRegex("^<[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*>", Options)]
     public static partial Regex EmailAutolinkRegex();
@@ -47,6 +35,170 @@ internal static partial class Scanners
 
     [GeneratedRegex("^<(?:[^<>\\n\\\\]|\\\\.)*>", Options)]
     public static partial Regex LinkDestinationBracesRegex();
+
+    private static readonly SearchValues<char> EmailLocalPartCharacters = SearchValues.Create("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.!#$%&'*+/=?^_`{|}~-");
+
+    /// <summary>
+    /// Gets which autolink the text, which starts with <c>&lt;</c>, can be: <c>@</c> for an email address, <c>:</c> for a URI, and
+    /// another character when it is not an autolink.
+    /// </summary>
+    /// <remarks>The scheme of a URI has only characters of the local part of an address, so the first other character tells them apart.</remarks>
+    public static char GetAutolinkKind(ReadOnlySpan<char> text)
+    {
+        var length = text[1..].IndexOfAnyExcept(EmailLocalPartCharacters);
+        return length < 0 ? '\0' : text[length + 1];
+    }
+
+    /// <summary>
+    /// Gets the length of the entity or of the numeric character reference that the text starts with, or 0:
+    /// <c>&amp;(?:#[xX][a-fA-F0-9]{1,6}|#[0-9]{1,7}|[a-zA-Z][a-zA-Z0-9]{1,31});</c>.
+    /// </summary>
+    public static int GetEntityLength(ReadOnlySpan<char> text)
+    {
+        if (text.Length < 4 || text[0] != '&')
+        {
+            return 0;
+        }
+
+        int start;
+        int end;
+        if (text[1] != '#')
+        {
+            if (!char.IsAsciiLetter(text[1]))
+            {
+                return 0;
+            }
+
+            start = 2;
+            end = start;
+            while (end < text.Length && end < start + 31 && char.IsAsciiLetterOrDigit(text[end]))
+            {
+                end++;
+            }
+        }
+        else if (text[2] is 'x' or 'X')
+        {
+            start = 3;
+            end = start;
+            while (end < text.Length && end < start + 6 && char.IsAsciiHexDigit(text[end]))
+            {
+                end++;
+            }
+        }
+        else
+        {
+            start = 2;
+            end = start;
+            while (end < text.Length && end < start + 7 && char.IsAsciiDigit(text[end]))
+            {
+                end++;
+            }
+        }
+
+        return end > start && end < text.Length && text[end] == ';' ? end + 1 : 0;
+    }
+
+    /// <summary>Gets the length of the open tag or of the closing tag that the text, which starts with <c>&lt;</c>, starts with, or 0.</summary>
+    /// <remarks>The other raw HTML, such as the comments, is not read here: <see cref="InlineParser"/> looks for its end.</remarks>
+    public static int GetHtmlTagLength(ReadOnlySpan<char> text)
+    {
+        var isClosingTag = text.Length > 1 && text[1] == '/';
+        var i = isClosingTag ? 2 : 1;
+        if (i >= text.Length || !char.IsAsciiLetter(text[i]))
+        {
+            return 0;
+        }
+
+        do
+        {
+            i++;
+        }
+        while (i < text.Length && (char.IsAsciiLetterOrDigit(text[i]) || text[i] == '-'));
+
+        if (isClosingTag)
+        {
+            i = SkipHtmlWhitespace(text, i);
+            return i < text.Length && text[i] == '>' ? i + 1 : 0;
+        }
+
+        while (true)
+        {
+            var afterWhitespace = SkipHtmlWhitespace(text, i);
+            if (afterWhitespace >= text.Length)
+            {
+                return 0;
+            }
+
+            var c = text[afterWhitespace];
+            if (c == '>')
+            {
+                return afterWhitespace + 1;
+            }
+
+            if (c == '/')
+            {
+                return afterWhitespace + 1 < text.Length && text[afterWhitespace + 1] == '>' ? afterWhitespace + 2 : 0;
+            }
+
+            // An attribute is after whitespace
+            if (afterWhitespace == i || !(char.IsAsciiLetter(c) || c is '_' or ':'))
+            {
+                return 0;
+            }
+
+            i = afterWhitespace + 1;
+            while (i < text.Length && (char.IsAsciiLetterOrDigit(text[i]) || text[i] is ':' or '.' or '_' or '-'))
+            {
+                i++;
+            }
+
+            var equals = SkipHtmlWhitespace(text, i);
+            if (equals >= text.Length || text[equals] != '=')
+            {
+                continue;
+            }
+
+            i = SkipHtmlWhitespace(text, equals + 1);
+            if (i >= text.Length)
+            {
+                return 0;
+            }
+
+            if (text[i] is '"' or '\'')
+            {
+                var valueLength = text[(i + 1)..].IndexOf(text[i]);
+                if (valueLength < 0)
+                {
+                    return 0;
+                }
+
+                i += valueLength + 2;
+            }
+            else
+            {
+                var valueStart = i;
+                while (i < text.Length && text[i] is > ' ' and not ('"' or '\'' or '=' or '<' or '>' or '`'))
+                {
+                    i++;
+                }
+
+                if (i == valueStart)
+                {
+                    return 0;
+                }
+            }
+        }
+    }
+
+    private static int SkipHtmlWhitespace(ReadOnlySpan<char> text, int index)
+    {
+        while (index < text.Length && text[index] is ' ' or '\t' or '\n' or '\v' or '\f' or '\r')
+        {
+            index++;
+        }
+
+        return index;
+    }
 
     // The start conditions of the HTML blocks, by type
     [GeneratedRegex("^<(?:script|pre|textarea|style)(?:[ \\t\\n\\v\\f\\r]|>|$)", Options | RegexOptions.IgnoreCase)]
@@ -208,15 +360,37 @@ internal static partial class Scanners
     // case folding, as cmark does, so that [ﬀ] matches [FF] and [ẞ] matches [SS]
     public static string NormalizeLabel(string label)
     {
-        // Most labels are already normalized: ASCII without uppercase letters, whose words are separated by one space
-        if (!label.AsSpan().ContainsAnyExcept(NormalizedLabelCharacters) && !label.StartsWith(' ', StringComparison.Ordinal) && !label.EndsWith(' ', StringComparison.Ordinal) && !label.Contains("  ", StringComparison.Ordinal))
+        if (IsNormalizedLabel(label))
         {
             return label;
         }
 
+        using var builder = new PooledStringBuilder(label.Length);
+        AppendNormalizedLabel(label, builder);
+        return builder.ToString();
+    }
+
+    /// <summary>Normalizes a label without allocating a string: the result is the label itself or the content of <paramref name="builder"/>, which must not contain the label.</summary>
+    public static ReadOnlySpan<char> NormalizeLabel(ReadOnlySpan<char> label, PooledStringBuilder builder)
+    {
+        if (IsNormalizedLabel(label))
+        {
+            return label;
+        }
+
+        builder.Clear();
+        AppendNormalizedLabel(label, builder);
+        return builder.AsSpan();
+    }
+
+    // Most labels are already normalized: ASCII without uppercase letters, whose words are separated by one space
+    private static bool IsNormalizedLabel(ReadOnlySpan<char> label)
+        => !label.ContainsAnyExcept(NormalizedLabelCharacters) && !label.StartsWith(' ') && !label.EndsWith(' ') && !label.Contains("  ", StringComparison.Ordinal);
+
+    private static void AppendNormalizedLabel(ReadOnlySpan<char> label, PooledStringBuilder builder)
+    {
         const string Whitespaces = " \t\r\n";
-        var builder = new StringBuilder(label.Length);
-        var span = label.AsSpan().Trim(Whitespaces);
+        var span = label.Trim(Whitespaces);
         while (true)
         {
             var index = span.IndexOfAny(Whitespaces);
@@ -230,7 +404,5 @@ internal static partial class Scanners
             builder.Append(' ');
             span = span[index..].TrimStart(Whitespaces);
         }
-
-        return builder.ToString();
     }
 }

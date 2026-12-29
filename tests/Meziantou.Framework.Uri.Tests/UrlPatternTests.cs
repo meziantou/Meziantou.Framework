@@ -2552,9 +2552,25 @@ public sealed class UrlPatternTests
     }
 
     [Fact]
+    public async Task OptionalWildcardsNextToRegExpGroup_IsFast()
+    {
+        // A pattern with a regexp group uses the regular expression, and its protocol is matched when it is created. With
+        // "(.*)?", each wildcard doubles the time to reject an input
+        var wildcards = string.Concat(Enumerable.Repeat("{*}?", 30));
+        await Task.Run(() =>
+        {
+            Assert.True(UrlPattern.Create(new UrlPatternInit { Protocol = wildcards + "(b)" }).HasRegExpGroups);
+
+            var pattern = UrlPattern.Create(new UrlPatternInit { Pathname = "/" + wildcards + "(b)" });
+            Assert.False(pattern.IsMatch("https://example.com/aac"));
+            Assert.True(pattern.IsMatch("https://example.com/aab"));
+        }, XunitCancellationToken).WaitAsync(TimeSpan.FromSeconds(30), XunitCancellationToken);
+    }
+
+    [Fact]
     public void Component_PartListMatcherGivesTheMatchOfTheRegularExpression()
     {
-        string[] parts = ["a", "b", "/", "*", "{a}?", "{ab}*", "{/}+", ":x", "{:x}?", "{:x}+", "{:x}*", "{/:x}?", "{/:x}+", "{/:x}*", "{a:x}+", "{:xa}*", "{a:x/}+", "{:x/}*", "{/*}+", "{*a}*", "{b*a}?", "{*}*"];
+        string[] parts = ["a", "b", "/", "*", "{a}?", "{ab}*", "{/}+", ":x", "{:x}?", "{:x}+", "{:x}*", "{/:x}?", "{/:x}+", "{/:x}*", "{a:x}+", "{:xa}*", "{a:x/}+", "{:x/}*", "{/*}+", "{*a}*", "{b*a}?", "{*}*", "{*}?"];
         var random = new Random(8817);
         var matcherCount = 0;
         var matchCount = 0;
@@ -2602,6 +2618,10 @@ public sealed class UrlPatternTests
     [InlineData("/{a:x}*b{a:x2}?", "/a1ba2", "1,2")]
     [InlineData("/{a:x}*b{a:x2}?", "/b", "null,null")]
     [InlineData("/*+", "/a/b/c", "a/b/c")]
+    [InlineData("/{*}?{*}?b", "/ab", "a,null")]
+    [InlineData("/{*}?(b)", "/ab", "a,b")]
+    [InlineData("/{*}?(b)", "/b", "null,b")]
+    [InlineData("/{*}?{*}?(b)", "/ab", "a,null,b")]
     public void Match_PatternThatBacktracks_Groups(string pathname, string input, string expected)
     {
         var result = UrlPattern.Create(new UrlPatternInit { Pathname = pathname }).Match("https://example.com" + input);
@@ -2619,6 +2639,7 @@ public sealed class UrlPatternTests
     [InlineData("https://example.com/*a*a*a*a!", "https://example.com/{a5000}")]
     [InlineData("https://example.com/{a}*{a}*{a}*{a}*!", "https://example.com/{a5000}")]
     [InlineData("https://example.com/{a}?{a}?{a}?{a}?{a}?{a}?{a}?{a}?{a}?{a}?{a}?{a}?{a}?{a}?{a}?{a}?{a}?{a}?{a}?{a}?{a}?{a}?{a}?{a}?{a}?{a}?{a}?{a}?{a}?{a}?!", "https://example.com/{a30}")]
+    [InlineData("https://ex?{*}?{*}?{*}?{*}?{*}?{*}?{*}?{*}?{*}?{*}?{*}?{*}?{*}?{*}?{*}?{*}?!", "https://ex/?{a5000}")]
     [InlineData("https://example.com/\\?id=:id*&x", "https://example.com/?id={a5000}")]
     [InlineData("https://example.com/\\?{&:p}+!", "https://example.com/?{&5000}")]
     [InlineData("https://example.com/#:a:b:c:d!", "https://example.com/#{a5000}")]

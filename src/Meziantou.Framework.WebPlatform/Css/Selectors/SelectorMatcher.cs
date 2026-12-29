@@ -967,19 +967,52 @@ internal static class SelectorMatcher
                 return expected.Length > 0 && actual.Length >= expected.Length && Equals(actual.AsSpan(actual.Length - expected.Length), expected, ignoreCase);
 
             case AttributeOperator.Substring:
-                if (expected.Length == 0)
+                return expected.Length > 0 && SubstringSearch.Contains(actual, expected, ignoreCase);
+        }
+
+        return false;
+    }
+
+    /// <summary>The number of characters of a language and of the ranges of a <c>:lang()</c> selector whose comparison costs less than remembering its result.</summary>
+    private const int MaxDirectLanguageMatchLength = 128;
+
+    /// <summary>
+    /// Whether a language matches a range of a <c>:lang()</c> selector. The result for a long language or for a long list of ranges is
+    /// remembered: the elements that inherit the language share its string.
+    /// </summary>
+    private static bool MatchesLanguage(PseudoClassSelector selector, string language, SelectorMatchingCache? cache)
+    {
+        if (cache is null || IsShortMatch(selector, language))
+            return MatchesLanguageRanges(selector, language);
+
+        if (!cache.LanguageMatches.TryGetValue((language, selector), out var result))
+        {
+            result = MatchesLanguageRanges(selector, language);
+            cache.LanguageMatches[(language, selector)] = result;
+        }
+
+        return result;
+
+        static bool IsShortMatch(PseudoClassSelector selector, string language)
+        {
+            var length = 0;
+            foreach (var range in selector.Strings)
+            {
+                length += language.Length + range.Length;
+                if (length > MaxDirectLanguageMatchLength)
                     return false;
+            }
 
-                if (!ignoreCase)
-                    return actual.Contains(expected, StringComparison.Ordinal);
+            return true;
+        }
+    }
 
-                for (var i = 0; i + expected.Length <= actual.Length; i++)
-                {
-                    if (InfraAscii.EqualsIgnoreAsciiCase(actual.AsSpan(i, expected.Length), expected))
-                        return true;
-                }
-
-                return false;
+    private static bool MatchesLanguageRanges(PseudoClassSelector selector, string language)
+    {
+        foreach (var range in selector.Strings)
+        {
+            if (HtmlElementStates.MatchesLanguageRange(language, range))
+                return true;
         }
 
         return false;
@@ -1106,17 +1139,9 @@ internal static class SelectorMatcher
 
             case PseudoClass.Lang:
             {
-                var language = HtmlElementStates.GetLanguage(element);
-                if (language is null)
-                    return false;
-
-                foreach (var range in selector.Strings)
-                {
-                    if (HtmlElementStates.MatchesLanguageRange(language, range))
-                        return true;
-                }
-
-                return false;
+                var cache = SelectorMatchingCache.Current;
+                var language = HtmlElementStates.GetSharedLanguage(element, cache?.Languages);
+                return language is not null && MatchesLanguage(selector, language, cache);
             }
 
             case PseudoClass.Dir:

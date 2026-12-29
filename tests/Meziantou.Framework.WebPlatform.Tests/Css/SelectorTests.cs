@@ -2,6 +2,7 @@ using System.Globalization;
 using Meziantou.Framework.WebPlatform.Css.Selectors;
 using Meziantou.Framework.WebPlatform.Css.Syntax;
 using Meziantou.Framework.WebPlatform.Dom;
+using Meziantou.Framework.WebPlatform.Infra;
 
 namespace Meziantou.Framework.WebPlatform.Tests.Css;
 
@@ -1076,5 +1077,162 @@ public sealed class SelectorTests
         Assert.True(input.Matches(":dir(rtl)"));
         Assert.True(textArea.Matches(":dir(rtl)"));
         Assert.Equal("ltr", input.GetAttribute("value"));
+    }
+
+    [Theory]
+    [InlineData("en", "en", true)]
+    [InlineData("en", "EN-us", true)]
+    [InlineData("en", "eng", false)]
+    [InlineData("en-US", "en-Latn-US", true)]
+    [InlineData("en-US", "en-x-US", false)] // the subtags after a singleton are not skipped
+    [InlineData("en-x-US", "en-x-US", true)]
+    [InlineData("en-US", "en", false)]
+    [InlineData("*-US", "en-US", true)]
+    [InlineData("*-US", "US", false)]
+    [InlineData("en-*-US", "en-US", true)]
+    [InlineData("en-*", "en", true)]
+    [InlineData("de-Latn-DE", "de-Latn-1996-DE-x", true)]
+    [InlineData("de-Latn-DE", "de-DE-Latn", false)]
+    [InlineData("en-", "en", false)]
+    [InlineData("en-", "en-", true)]
+    [InlineData("en--US", "en--US", true)]
+    [InlineData("en--US", "en-US", false)]
+    [InlineData("en-US", "en--US", true)]
+    [InlineData("en-US", "en-ninechars-US", false)]
+    [InlineData("*", "en", true)]
+    [InlineData("*", "", false)]
+    [InlineData("", "", true)]
+    [InlineData("", "en", false)]
+    public void Lang_MatchesTheSubtags(string range, string language, bool expected)
+    {
+        var document = Parse("<!DOCTYPE html><div id=a><span></span></div>");
+        document.GetElementById("a")!.SetAttribute("lang", language);
+        var selector = $"span:lang(\"{range}\")";
+        Assert.Equal(expected ? 1 : 0, document.QuerySelectorAll(selector).Count);
+        Assert.Equal(expected, document.QuerySelector("span")!.Matches(selector));
+    }
+
+    // The language was split for each element: 16,000 elements and subtags allocated 12 GB
+    [Fact(DisableParallelization = true)]
+    public void Lang_ManyElementsWithALongLanguage_MatchedInLinearTime()
+    {
+        const int Count = 20_000;
+        var document = Parse("<!DOCTYPE html><html lang='en-" + string.Concat(Enumerable.Repeat("abcdefgh-", Count)) + "x'>" + string.Concat(Enumerable.Repeat("<p>x", Count)) + "<p id=a lang=fr>");
+        var (counts, allocated) = CpuTimeBudget.Run("Matching :lang() with a long language", TimeSpan.FromSeconds(5), () =>
+        {
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            int[] result = [document.QuerySelectorAll("p:lang(zh)").Count, document.QuerySelectorAll("p:lang(zh-Hant)").Count, document.QuerySelectorAll("p:lang(en-abcdefgh, fr)").Count];
+            return (result, GC.GetAllocatedBytesForCurrentThread() - before);
+        });
+
+        Assert.Equal([0, 0, Count + 1], counts);
+        Assert.True(allocated < 100_000_000, $"{allocated} bytes allocated");
+    }
+
+    // The ancestors were walked for each element
+    [Fact(DisableParallelization = true)]
+    public void InheritedStates_DeeplyNestedElements_MatchedInLinearTime()
+    {
+        const int Depth = 200_000;
+        var document = Parse("<!DOCTYPE html><style></style><div id=root lang=fr dir=rtl contenteditable></div>");
+        var root = document.GetElementById("root")!;
+        var parent = root;
+        for (var i = 0; i < Depth; i++)
+        {
+            var child = document.CreateElement("b");
+            parent.AppendChild(child);
+            parent = child;
+        }
+
+        var counts = CpuTimeBudget.Run("Matching the inherited states of deeply nested elements", TimeSpan.FromSeconds(5), () => (int[])
+        [
+            document.QuerySelectorAll("b:lang(fr)").Count,
+            document.QuerySelectorAll("b:dir(rtl)").Count,
+            document.QuerySelectorAll("b:read-write").Count,
+            document.QuerySelectorAll("b:read-only").Count,
+        ]);
+        Assert.Equal([Depth, Depth, Depth, 0], counts);
+
+        // A change of an ancestor is visible in the next query
+        root.SetAttribute("lang", "en");
+        root.SetAttribute("dir", "ltr");
+        root.RemoveAttribute("contenteditable");
+        Assert.Empty(document.QuerySelectorAll("b:lang(fr)"));
+        Assert.Empty(document.QuerySelectorAll("b:dir(rtl)"));
+        Assert.Equal(Depth, document.QuerySelectorAll("b:read-only").Count);
+    }
+
+    [Fact]
+    public void ReadWrite_InheritsThroughTheEditableContent()
+    {
+        var document = Parse("""
+            <!DOCTYPE html>
+            <div id=a><i id=b></i></div>
+            <div id=c contenteditable><i id=d><svg id=e><foreignObject id=f><i id=g></i></foreignObject></svg></i>
+              <div id=h contenteditable=false><i id=i></i><i id=j contenteditable=plaintext-only><i id=k></i></i></div>
+              <div id=l inert><i id=m></i></div>
+            </div>
+            """);
+        Assert.Equal(["c", "d", "g", "j", "k"], document.QuerySelectorAll("[id]:read-write").Select(n => ((Element)n).Id));
+        foreach (var element in document.QuerySelectorAll("[id]").Cast<Element>())
+        {
+            Assert.Equal(element.Matches(":read-write"), document.QuerySelectorAll(":read-write").Contains(element));
+        }
+    }
+
+    [Fact]
+    public void ReadWrite_DesignMode_UpdatesTheStyles()
+    {
+        using var scope = new BrowsingContextScope();
+        var document = scope.Create().Navigate("https://example.com/", _ => "<!doctype html><style>p:read-write { order: 1 }</style><p>x</p>");
+        var paragraph = document.QuerySelector("p")!;
+        Assert.Equal("0", document.DefaultView!.GetComputedStyle(paragraph).GetPropertyValue("order"));
+        document.DesignMode = "on";
+        Assert.Equal("1", document.DefaultView!.GetComputedStyle(paragraph).GetPropertyValue("order"));
+        document.DesignMode = "off";
+        Assert.Equal("0", document.DefaultView!.GetComputedStyle(paragraph).GetPropertyValue("order"));
+    }
+
+    // The value was compared at each position of the attribute: 512,000 characters took more than 10 seconds
+    [Theory(DisableParallelization = true)]
+    [InlineData("")]
+    [InlineData(" i")]
+    public void AttributeOperators_LongPeriodicValue_MatchedInLinearTime(string flag)
+    {
+        const int Length = 1_000_000;
+        var document = Parse("<!DOCTYPE html><p>");
+        document.QuerySelector("p")!.SetAttribute("title", new string('a', Length) + "c" + new string('a', Length));
+        var half = new string('a', Length / 2);
+        string[] selectors =
+        [
+            $"[title*='{half}b']", $"[title*='b{half}']", $"[title*='{half}b{half}']", $"[title*='{half}c{half}']",
+            $"[title^='{half}b']", $"[title$='b{half}']", $"[title~='{half}']", $"[title|='{half}']", $"[title='{half}']",
+        ];
+        var counts = CpuTimeBudget.Run("Matching a long periodic value" + flag, TimeSpan.FromSeconds(5), () => selectors.Select(selector => document.QuerySelectorAll(selector.Replace("]", flag + "]", StringComparison.Ordinal)).Count).ToArray());
+        Assert.Equal([0, 0, 0, 1, 0, 0, 0, 0, 0], counts);
+    }
+
+    [Fact]
+    public void AttributeSubstring_IsTheOneOfTheSimpleSearch()
+    {
+        // The letters whose uppercase or lowercase forms are the ones of ASCII letters in Unicode (the Kelvin sign, the long s, the
+        // dotless i) are different letters, and the characters next to the letters in ASCII have no case
+        const string Alphabet = "aAbB@`[{kK\u212As\u017F\u0131";
+#pragma warning disable CA5394 // The inputs are reproducible (seeded), not secret
+        var random = new Random(42);
+        for (var i = 0; i < 20_000; i++)
+        {
+            var alphabet = Alphabet.AsSpan(0, random.Next(2, Alphabet.Length + 1));
+            var text = random.GetString(alphabet, random.Next(0, 200));
+            var value = random.Next(3) == 0 || text.Length == 0 ? random.GetString(alphabet, random.Next(1, 60)) : text[random.Next(text.Length)..];
+            if (random.Next(2) == 0)
+            {
+                value = string.Concat(value.Select(c => char.IsAsciiLetter(c) && random.Next(2) == 0 ? (char)(c ^ 0x20) : c));
+            }
+
+            Assert.Equal(text.Contains(value, StringComparison.Ordinal), SubstringSearch.Contains(text, value, ignoreAsciiCase: false));
+            Assert.Equal(InfraAscii.ToAsciiLowercase(text).Contains(InfraAscii.ToAsciiLowercase(value), StringComparison.Ordinal), SubstringSearch.Contains(text, value, ignoreAsciiCase: true));
+        }
+#pragma warning restore CA5394
     }
 }

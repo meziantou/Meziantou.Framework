@@ -253,6 +253,9 @@ public partial class Document
             {
                 _designMode = true;
 
+                // :read-only and :read-write depend on it
+                IncrementElementStateVersion();
+
                 // The active range is reset to the start of the document (the start of the document element, the editing
                 // host). As in the browsers, an existing selection is kept.
                 if (GetSelection() is { RangeCount: 0 } selection)
@@ -268,9 +271,10 @@ public partial class Document
                     FocusModel.Focus(documentElement);
                 }
             }
-            else if (keyword == "off")
+            else if (keyword == "off" && _designMode)
             {
                 _designMode = false;
+                IncrementElementStateVersion();
             }
         }
     }

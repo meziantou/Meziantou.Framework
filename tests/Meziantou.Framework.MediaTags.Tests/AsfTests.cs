@@ -509,6 +509,64 @@ public sealed class AsfTests
         }
     }
 
+    [Theory]
+    [InlineData(null, 1, "WM/TrackNumber=A1", "WM/TrackNumber=/1", "WM/TrackNumber=/2")]
+    [InlineData(null, 1, "WM/TrackNumber=/1", "WM/TrackNumber=/2")]
+    [InlineData(null, 1, "TotalTracks=1", "WM/TrackNumber=/2")]
+    [InlineData(null, 1, "WM/TrackNumber=/1", "TotalTracks=2")]
+    [InlineData(3, 1, "TotalTracks=1", "WM/TrackNumber=3/2")]
+    [InlineData(3, 1, "WM/TrackNumber=3/1", "TotalTracks=2")]
+    [InlineData(3, 1, "WM/TrackNumber=3", "WM/TrackNumber=/1", "WM/TrackNumber=/2")]
+    [InlineData(3, 1, "WM/TrackNumber=/1", "WM/TrackNumber=3", "WM/TrackNumber=/2")]
+    public void WriteTags_SeveralTrackTotals_AreKeptUnlessTheTotalChanges(int? trackNumber, int trackTotal, params string[] attributes)
+    {
+        // The last attribute is the one whose total is not read
+        var file = AddAttributes(Write(ReadTestFile("basic.wma"), new MediaTagInfo()), [.. attributes.Select(attribute => (attribute.Split('=')[0], attribute.Split('=')[1]))]);
+        var (otherName, otherValue) = (attributes[^1].Split('=')[0], attributes[^1].Split('=')[1]);
+        var tags = Read(file);
+        CheckTags(tags);
+
+        tags.Title = "New title";
+        for (var i = 0; i < 3; i++)
+        {
+            file = Write(file, tags);
+            tags = Read(file);
+            CheckTags(tags);
+            Assert.Equal([otherValue], ReadAttributeValues(file, otherName));
+        }
+
+        tags.TrackNumber = 5;
+        tags.TrackTotal = 6;
+        file = Write(file, tags);
+        Assert.Empty(ReadAttributeValues(file, otherName));
+        tags = Read(file);
+        Assert.Equal(5, tags.TrackNumber);
+        Assert.Equal(6, tags.TrackTotal);
+
+        void CheckTags(MediaTagInfo tags)
+        {
+            Assert.Equal(trackNumber, tags.TrackNumber);
+            Assert.Equal(trackTotal, tags.TrackTotal);
+            Assert.Equal(attributes[0] is "WM/TrackNumber=A1" ? "A1" : null, tags.CustomFields.TryGetValue("WM/TrackNumber", out var customField) ? customField : null);
+        }
+    }
+
+    [Theory]
+    [InlineData("WM/TrackNumber=3/12", "TotalTracks=12")]
+    [InlineData("TotalTracks=12", "WM/TrackNumber=3/12")]
+    public void WriteTags_SameTrackTotalInBothAttributes_IsWrittenOnce(string first, string second)
+    {
+        var file = AddAttributes(Write(ReadTestFile("basic.wma"), new MediaTagInfo()), (first.Split('=')[0], first.Split('=')[1]), (second.Split('=')[0], second.Split('=')[1]));
+
+        file = Write(file, Read(file));
+
+        var tags = Read(file);
+        Assert.Equal(3, tags.TrackNumber);
+        Assert.Equal(12, tags.TrackTotal);
+        Assert.Empty(ReadAttributeValues(file, "WM/TrackNumber"));
+        Assert.Empty(ReadAttributeValues(file, "TotalTracks"));
+    }
+
     [Fact]
     public void ReadTags_TheFirstValueIsTheOneOfTheContentDescriptionObjects()
     {

@@ -106,8 +106,8 @@ internal static class AsfFields
 
             if (attribute.Type != AsfDataType.String)
             {
-                if (AsfAttributes.TryReadNumber(attribute, out var number) && ApplyNumber(attribute.Name, number, tags) && !propertyNames.Add(GetWrittenName(attribute.Name)))
-                    AddOther(otherProperties, GetWrittenName(attribute.Name), attribute);
+                if (AsfAttributes.TryReadNumber(attribute, out var number) && ApplyNumber(attribute.Name, number, tags))
+                    AddProperty(attribute, GetWrittenName(attribute.Name), Matches(attribute.Name, TrackTotal) ? (int)number : null);
 
                 continue;
             }
@@ -119,8 +119,21 @@ internal static class AsfFields
 
             if (TryApplyText(attribute.Name, value, tags))
             {
-                if (!propertyNames.Add(GetWrittenName(attribute.Name)))
-                    AddOther(otherProperties, GetWrittenName(attribute.Name), attribute);
+                var writtenName = GetWrittenName(attribute.Name);
+                int? trackTotal = null;
+                if (Matches(attribute.Name, TrackNumber))
+                {
+                    // The number and the total are written to two attributes. A total alone is only written to the second one.
+                    _ = TagFieldMapping.TryParseNumberPair(value, out var number, out trackTotal);
+                    if (number is null)
+                        writtenName = TrackTotal;
+                }
+                else if (Matches(attribute.Name, TrackTotal))
+                {
+                    trackTotal = int.Parse(value, NumberStyles.None, CultureInfo.InvariantCulture);
+                }
+
+                AddProperty(attribute, writtenName, trackTotal);
             }
             else if (attribute.Name.Length > 0 && !tags.CustomFields.TryAdd(attribute.Name, value))
             {
@@ -130,6 +143,15 @@ internal static class AsfFields
 
         tags.TrackNumber ??= zeroBasedTrack;
         RetainRepeatedAttributes(tags, otherProperties, otherCustomFields);
+
+        // The first attribute of a property is represented by the property, unless its track total is not the one that was read:
+        // the total comes from TotalTracks or from WM/TrackNumber, whichever is first.
+        void AddProperty(AsfAttribute attribute, string writtenName, int? trackTotal)
+        {
+            var isFirst = propertyNames.Add(writtenName);
+            if (!isFirst || (trackTotal is not null && trackTotal != tags.TrackTotal))
+                AddOther(otherProperties, writtenName, attribute);
+        }
     }
 
     /// <summary>Gets the name of the attribute that the property an attribute is read into is written to.</summary>
@@ -278,10 +300,11 @@ internal static class AsfFields
             if (!TagFieldMapping.TryParseNumberPair(value, out var number, out var total))
                 return false;
 
-            if (tags.TrackNumber is null)
+            // A total alone does not depend on the number, which can come from another attribute
+            if (tags.TrackNumber is null || number is null)
             {
                 tags.TrackTotal ??= total;
-                tags.TrackNumber = number;
+                tags.TrackNumber ??= number;
             }
 
             return true;

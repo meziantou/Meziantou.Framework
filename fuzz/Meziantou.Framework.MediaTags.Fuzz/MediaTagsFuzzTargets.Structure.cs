@@ -11,12 +11,12 @@ namespace Meziantou.Framework.MediaTags.Fuzz;
 /// </summary>
 public static partial class MediaTagsFuzzTargets
 {
-    private static readonly string[] AsfTextNames = ["Author", "WM/Genre", "WM/Composer", "WM/AlbumTitle", "MOOD", "mood", "Rating", "Title", "WM/TrackNumber", "WM/PartOfSet", "WM/Year", "Date"];
+    private static readonly string[] AsfTextNames = ["Author", "WM/Genre", "WM/Composer", "WM/AlbumTitle", "MOOD", "mood", "Rating", "Title", "WM/TrackNumber", "WM/PartOfSet", "WM/Year", "Date", "TotalTracks"];
 
     /// <summary>The attributes whose values are stored as text, so changing another field keeps all of them.</summary>
     private static readonly string[] AsfKeptNames = ["Author", "WM/Genre", "WM/Composer", "WM/AlbumTitle", "MOOD", "Rating"];
 
-    private static readonly string[] AsfAttributesTokens = ["2024", "2024-07-26", "3/12", "A1", "\0", "Rock", "Jazz"];
+    private static readonly string[] AsfAttributesTokens = ["2024", "2024-07-26", "3/12", "/12", "A1", "\0", "Rock", "Jazz"];
 
     private static readonly string[] Mp4KeysTokens = ["title", "artist", "album", "album_artist", "genre", "date", "track", "disc", "compilation", "season_number", "episode_sort", "com.apple.quicktime.title", "com.apple.quicktime.creationdate", "x-key", "3/12", "2024-07-26"];
 
@@ -83,6 +83,12 @@ public static partial class MediaTagsFuzzTargets
         var readBack = Read(written);
         FuzzAssert.Equal(Describe(tags), Describe(readBack), "Changing the title changes the other tags");
 
+        // The track number and the track total are read from the same text and written to two attributes, as integers
+        var (numbers, totals) = GetTracks(values);
+        var (writtenNumbers, writtenTotals) = GetTracks(writtenValues);
+        FuzzAssert.True(numbers.All(number => number == readBack.TrackNumber || writtenNumbers.Contains(number)), "Changing the title removes a track number");
+        FuzzAssert.True(totals.All(total => total == readBack.TrackTotal || writtenTotals.Contains(total)), "Changing the title removes a track total");
+
         // The order of the attributes of different names can change: a value too long for the extended content description is in the
         // metadata library, which is read after it
         var rewritten = Write(written, readBack);
@@ -115,6 +121,32 @@ public static partial class MediaTagsFuzzTargets
             => [.. values.Where(value => string.Equals(value.Name, name, StringComparison.OrdinalIgnoreCase)).Select(value => value.Value)];
 
         static int CountDates(List<(string Name, string Value)> values) => GetValues(values, "WM/Year").Count + GetValues(values, "Date").Count;
+
+        static (HashSet<int> Numbers, HashSet<int> Totals) GetTracks(List<(string Name, string Value)> values)
+        {
+            var numbers = new HashSet<int>();
+            var totals = new HashSet<int>();
+            foreach (var value in GetValues(values, "WM/TrackNumber"))
+            {
+                var parts = value.Split('/', 2);
+                AddNumber(numbers, parts[0].Trim());
+                if (parts.Length > 1)
+                    AddNumber(totals, parts[1].Trim());
+            }
+
+            foreach (var value in GetValues(values, "TotalTracks"))
+            {
+                AddNumber(totals, value);
+            }
+
+            return (numbers, totals);
+        }
+
+        static void AddNumber(HashSet<int> numbers, string text)
+        {
+            if (int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var number))
+                numbers.Add(number);
+        }
 
         static string Format(IEnumerable<string> values) => string.Join('\n', values.Select(FuzzAssert.Format));
 
@@ -227,6 +259,8 @@ public static partial class MediaTagsFuzzTargets
             [(2, "WM/Genre", "Rock"), (1, "WM/Genre", "Jazz"), (2, "WM/Composer", "C1"), (2, "WM/Composer", "C2")],
             [(1, "MOOD", "Happy"), (2, "mood", "Sad"), (1, "Rating", "5"), (2, "Rating", "4")],
             [(1, "WM/TrackNumber", "A1"), (2, "WM/TrackNumber", "3/12"), (2, "WM/TrackNumber", "4"), (2, "WM/PartOfSet", "1/2"), (2, "WM/PartOfSet", "x")],
+            [(1, "WM/TrackNumber", "A1"), (1, "WM/TrackNumber", "/1"), (2, "WM/TrackNumber", "/2")],
+            [(1, "TotalTracks", "10"), (2, "WM/TrackNumber", "3/12"), (2, "TotalTracks", "11")],
             [(1, "WM/Year", "2024-07-26"), (2, "WM/Year", "2025"), (2, "Date", "2023"), (1, "Date", "unknown")],
             [(1, "WM/Genre", ""), (2, "WM/Genre", "Rock\0Pop"), (2, "Title", "Title"), (1, "Title", "Other")],
         ];

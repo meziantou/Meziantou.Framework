@@ -410,7 +410,7 @@ internal sealed class JpegXlDequantMatrices : IDisposable
         var index = Math.Min((int)position, bands.Length - 2);
         var a = bands[index];
         var b = bands[index + 1];
-        return a * MathF.Pow(b / a, position - index);
+        return a * (float)Math.Pow(b / a, position - index);
     }
 
     private static void ComputeAfvWeights(Encoding encoding, int channel, Span<float> weights)

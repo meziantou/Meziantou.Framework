@@ -157,6 +157,9 @@ public sealed class CssMinifyFormatterTests
     [InlineData("a { @apply --m(\"b", "a{@apply --m(\"b\");}")]
     // A number of a link parameter rounded to 0 makes the gradient valid: it is written in its canonical form
     [InlineData("a { background-image: url(\"a.svg\" param(--c: linear-gradient(red 1e-28, blue))) }", "a{background-image:url(\"a.svg\" param(--c: linear-gradient(red 0px,blue)))}")]
+    // A negative number rounded to 0 keeps its sign, as in Chromium
+    [InlineData("a { width: calc(10% - 0.0000001em) }", "a{width:calc(10% - 0em)}")]
+    [InlineData("a { width: calc(10% + -0em); height: calc(10% + 0em) }", "a{width:calc(10% - 0em);height:calc(10% + 0em)}")]
     public void Minify_MinifyingTheOutputDoesNotChangeIt(string css, string expected)
     {
         var minified = Minify(css);

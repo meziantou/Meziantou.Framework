@@ -9277,6 +9277,35 @@ public sealed class VectorizedKernelTests
         }
     }
 
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void WebPBoolDecoderIsCompleteWhileTheBytesAfterThePartitionDoNotMatter()
+    {
+        var random = new Random(606);
+        for (var round = 0; round < 2000; round++)
+        {
+            var length = random.Next(1, 12);
+            var data = new byte[length + 64];
+            random.NextBytes(data.AsSpan(0, length));
+            data[0] = (byte)random.Next(0xFF);
+            var partition = new Vp8BoolDecoder(data, 0, length);
+            var withZeros = new Vp8BoolDecoder(data, 0, data.Length);
+            byte[] ones = [.. data.AsSpan(0, length), .. Enumerable.Repeat((byte)0xFF, 64)];
+            var withOnes = new Vp8BoolDecoder(ones, 0, ones.Length);
+            var same = true;
+            for (var i = 0; same; i++)
+            {
+                Assert.True(partition.IsComplete);
+                var probability = i % 2 == 0 ? random.Next(1, 256) : 128;
+                var value = partition.ReadBool(probability);
+                Assert.Equal(value, withZeros.ReadBool(probability));
+                same = value == withOnes.ReadBool(probability);
+            }
+
+            Assert.False(partition.IsComplete);
+        }
+    }
+
     /// <summary>The VP8 boolean decoder of RFC 6386 section 7: a two-byte window in a 32-bit register that reads one byte per 8 shifts.</summary>
     private sealed class ReferenceBoolDecoder
     {

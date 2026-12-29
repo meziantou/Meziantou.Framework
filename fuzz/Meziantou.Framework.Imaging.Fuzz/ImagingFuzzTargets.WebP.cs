@@ -186,7 +186,8 @@ public static partial class ImagingFuzzTargets
     /// <summary>
     /// The entropy coder of the lossy WebP images. The input is the number of bytes to remove from the end of the partition,
     /// then a probability and a value (low bit) for each boolean. The complete partition gives the booleans back and is not
-    /// taken for a truncated one; a truncated one gives the same booleans as long as no byte past its end is counted.
+    /// taken for a truncated one; a truncated one gives the same booleans as long as no byte past its end is counted,
+    /// and is not taken for a complete one when it gives other booleans.
     /// </summary>
     [FuzzTarget("imaging-webp-booleans")]
     [FuzzSeedSource(nameof(GetWebPBooleansSeeds))]
@@ -207,7 +208,7 @@ public static partial class ImagingFuzzTargets
             FuzzAssert.Equal((data[(2 * i) + 1] & 1) != 0, decoder.ReadBool(Math.Max((byte)1, data[2 * i])), $"The boolean {i} differs");
         }
 
-        FuzzAssert.True(decoder.OverrunBytes <= Vp8Decoder.MaxOverrunBytes, $"The complete partition is taken for a truncated one: {decoder.OverrunBytes} bytes past its end");
+        FuzzAssert.True(decoder.IsComplete, $"The complete partition is taken for a truncated one: {decoder.OverrunBytes} bytes past its end");
 
         // What follows the partition in the buffer is not read
         partition.AsSpan(Math.Max(0, partition.Length - removed)).Fill(0xFF);
@@ -216,6 +217,16 @@ public static partial class ImagingFuzzTargets
         {
             FuzzAssert.Equal((data[(2 * i) + 1] & 1) != 0, truncated.ReadBool(Math.Max((byte)1, data[2 * i])), $"The boolean {i} of the truncated partition differs");
         }
+
+        // A truncated partition that is taken for a complete one gives all the booleans back
+        truncated = new Vp8BoolDecoder(partition, 0, Math.Max(0, partition.Length - removed));
+        var differs = false;
+        for (var i = 0; i < count; i++)
+        {
+            differs |= truncated.ReadBool(Math.Max((byte)1, data[2 * i])) != ((data[(2 * i) + 1] & 1) != 0);
+        }
+
+        FuzzAssert.True(!differs || !truncated.IsComplete, "The truncated partition gives other booleans and is taken for a complete one");
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetWebPBooleansSeeds()

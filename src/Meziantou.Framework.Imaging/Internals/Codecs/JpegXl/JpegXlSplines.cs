@@ -437,7 +437,7 @@ internal sealed class JpegXlSplines : IDisposable
         var scaled = position + 0.5f;
         for (var i = 0; i < frequencies.Length; i++)
         {
-            sum += Vector128.Create(1.41421356237309504880f) * (coefficients[i] * Vector128.Create(MathF.Cos(MathF.PI / 32 * frequencies[i] * scaled)));
+            sum += Vector128.Create(1.41421356237309504880f) * (coefficients[i] * Vector128.Create((float)Math.Cos(MathF.PI / 32 * frequencies[i] * scaled)));
         }
 
         return sum;
@@ -458,7 +458,7 @@ internal sealed class JpegXlSplines : IDisposable
         maxColor = MathF.Max(maxColor, MathF.Abs(colorY * intensity));
         maxColor = MathF.Max(maxColor, MathF.Abs(colorB * intensity));
 
-        var maxDistance = MathF.Sqrt(-2f * sigma * sigma * ((MathF.Log(0.1f) * 5) - MathF.Log(maxColor)));
+        var maxDistance = MathF.Sqrt(-2f * sigma * sigma * (float)((Math.Log(0.1) * 5) - Math.Log(maxColor)));
         if (!float.IsFinite(maxDistance))
             return default;
 

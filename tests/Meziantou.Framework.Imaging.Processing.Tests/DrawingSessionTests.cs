@@ -5715,6 +5715,25 @@ public sealed class DrawingSessionTests
         Assert.True(hasShadow);
     }
 
+    [Theory]
+    [InlineData(0, -16_777_216, 0, -1)]
+    [InlineData(0, 16_777_176, 0, 60)]
+    [InlineData(-16_777_216, 0, -1, 0)]
+    [InlineData(16_777_176, 0, 60, 0)]
+    public void ABackdropLayerFarFromTheCanvasDoesNotChangeIt(double x, double y, double translateX, double translateY)
+    {
+        // The transformation moves the rectangle out of the range of the coordinates
+        using var image = new Image<Rgba32>(16, 4, new Rgba32(255, 255, 255));
+        image.Draw(canvas => canvas.Transform(AffineTransform.CreateTranslation(translateX, translateY), moved => moved.BackdropLayer(new ColorMatrixFilter(ColorMatrix.CreateInvert()), new RectangleD(x, y, 40, 40), 1, static _ => { })), Ct);
+        Assert.Equal(new Rgba32(255, 255, 255), image.Frames[0][0, 0]);
+        Assert.Equal(new Rgba32(255, 255, 255), image.Frames[0][15, 3]);
+
+        // A rectangle that is larger than the range still contains the canvas
+        image.Draw(canvas => canvas.Transform(AffineTransform.CreateScale(2, 2), scaled => scaled.BackdropLayer(new ColorMatrixFilter(ColorMatrix.CreateInvert()), new RectangleD(-16_777_216, -16_777_216, 33_554_432, 33_554_432), 1, static _ => { })), Ct);
+        Assert.Equal(new Rgba32(0, 0, 0), image.Frames[0][0, 0]);
+        Assert.Equal(new Rgba32(0, 0, 0), image.Frames[0][15, 3]);
+    }
+
     [Fact]
     public void ABackdropLayerStartsWithWhatIsBehindItFiltered()
     {

@@ -2727,6 +2727,91 @@ public sealed class JpegXlDecoderTests
     }
 
     /// <summary>
+    /// The transfer functions other than sRGB give the same samples on every platform (the hashes are the same on macOS, Linux and
+    /// Windows, with or without FMA), the encoded samples are within the rounding of the exact ones, whatever the length of the row.
+    /// </summary>
+    [Theory]
+    [InlineData("bt709", "BF0D97EC2ACBE5E0")]
+    [InlineData("pq", "A515A0402CDFCBEC")]
+    [InlineData("hlg", "65139665F68FBD10")]
+    [InlineData("gamma", "984475C1F41564FD")]
+    [InlineData("system-gamma", "A3F719D3404E3173")]
+    public void TransferFunctionsAreTheSameOnEveryPlatform(string name, string expectedHash)
+    {
+        var samples = new float[100_003];
+        for (var i = 0; i < samples.Length; i++)
+        {
+            samples[i] = ((uint)i * 2654435761u * (1.5f / 4294967296f)) - 0.25f;
+        }
+
+        samples[0] = 0;
+        samples[1] = 1;
+        var encoded = samples.ToArray();
+        Apply(encoded);
+        for (var i = 0; i < samples.Length; i++)
+        {
+            var expected = Expected(samples[i]);
+            Assert.True(Math.Abs(encoded[i] - expected) <= 1.2e-7 * Math.Max(Math.Abs(expected), 1e-6), $"{samples[i]:R}: {encoded[i]:R} instead of {expected:R}");
+        }
+
+        for (var length = 1; length < 10; length++)
+        {
+            var row = samples.AsSpan(0, length).ToArray();
+            Apply(row);
+            Assert.Equal(encoded.AsSpan(0, length).ToArray(), row);
+        }
+
+        byte[] bytes = [.. encoded.SelectMany(BitConverter.GetBytes)];
+        Assert.Equal(expectedHash, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes))[..16]);
+
+        void Apply(Span<float> row)
+        {
+            switch (name)
+            {
+                case "bt709":
+                    JpegXlTransferFunctions.EncodeBt709(row);
+                    break;
+                case "pq":
+                    JpegXlTransferFunctions.EncodePq(row, 0.1f);
+                    break;
+                case "hlg":
+                    JpegXlTransferFunctions.EncodeHlg(row);
+                    break;
+                case "gamma":
+                    JpegXlTransferFunctions.EncodeGamma(row, 1 / 2.2f);
+                    break;
+                default:
+                    // The luminance is the first component, and the ratio is given by the last one
+                    var ratios = new float[row.Length];
+                    Array.Fill(ratios, 1f);
+                    JpegXlTransferFunctions.ApplyHlgSystemGamma(row.ToArray(), new float[row.Length], ratios, [1f, 0f, 0f], 0.2f);
+                    ratios.CopyTo(row);
+                    break;
+            }
+        }
+
+        double Expected(float value)
+        {
+            var magnitude = Math.Abs((double)value);
+            var sign = value < 0 ? -1 : 1;
+            switch (name)
+            {
+                case "bt709":
+                    return sign * (magnitude < 0.018 ? 4.5 * magnitude : (1.099 * Math.Pow(magnitude, 0.45)) - 0.099);
+                case "pq":
+                    var power = Math.Pow(magnitude * 0.1f, 0.1593017578125);
+                    return sign * Math.Pow((0.8359375 + (18.8515625 * power)) / (1 + (18.6875 * power)), 78.84375);
+                case "hlg":
+                    return sign * (magnitude <= 1.0 / 12 ? Math.Sqrt(3 * magnitude) : (0.17883277 * Math.Log((12 * magnitude) - 0.28466892)) + 0.55991073);
+                case "gamma":
+                    return value <= 1e-5f ? 0 : Math.Pow(value, 1 / 2.2f);
+                default:
+                    return Math.Pow(magnitude, 0.2f);
+            }
+        }
+    }
+
+    /// <summary>
     /// The groups of a frame are decoded by several workers when the configuration allows it (600x300 pixels: six groups,
     /// more than the 65,536 pixels that several workers need), and so are the rows converted from XYB: the pixels are those
     /// of a single worker, for VarDCT frames of one pass and of several, with an alpha channel, and for Modular frames.

@@ -254,10 +254,15 @@ internal sealed partial class DrawingSession
         }
 
         // Written so that a value that is not a number gives the largest rectangle: the edges say what is inside
-        if (!(minX >= -DrawingGuard.MaxCoordinate && minY >= -DrawingGuard.MaxCoordinate && maxX <= DrawingGuard.MaxCoordinate && maxY <= DrawingGuard.MaxCoordinate))
+        if (!(minX <= maxX && minY <= maxY))
             return RectangleD.FromLTRB(-DrawingGuard.MaxCoordinate, -DrawingGuard.MaxCoordinate, DrawingGuard.MaxCoordinate, DrawingGuard.MaxCoordinate);
 
-        return RectangleD.FromLTRB(minX, minY, maxX, maxY);
+        // Only the edges out of the range are moved: a rectangle that is far from the canvas stays far from it
+        return RectangleD.FromLTRB(
+            Math.Clamp(minX, -DrawingGuard.MaxCoordinate, DrawingGuard.MaxCoordinate),
+            Math.Clamp(minY, -DrawingGuard.MaxCoordinate, DrawingGuard.MaxCoordinate),
+            Math.Clamp(maxX, -DrawingGuard.MaxCoordinate, DrawingGuard.MaxCoordinate),
+            Math.Clamp(maxY, -DrawingGuard.MaxCoordinate, DrawingGuard.MaxCoordinate));
     }
 
     /// <summary>

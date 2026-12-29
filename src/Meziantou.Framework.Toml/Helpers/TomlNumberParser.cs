@@ -158,9 +158,23 @@ internal static class TomlNumberParser
     // The exact powers of ten of a double
     private static readonly double[] PowersOfTen = [1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15];
 
-    // A decimal such as 30.5 or -0.25: at most 15 digits, without an exponent. The digits are an integer smaller than 2^53 and
-    // the power of ten is exact, so one division gives the correctly rounded value, the same as double.Parse (Clinger's fast
-    // path). Other numbers return false.
+    // The largest number of digits whose integer, smaller than 2^53, is always an exact double
+    public const int MaxExactDigits = 15;
+
+    // The digits are an integer smaller than 2^53 and the power of ten is exact, so one division gives the correctly rounded value,
+    // the same as double.Parse (Clinger's fast path)
+    public static double CreateExactDouble(long digits, int fractionDigits, bool negative)
+    {
+        var result = (double)digits;
+        if (fractionDigits > 0)
+        {
+            result /= PowersOfTen[fractionDigits];
+        }
+
+        return negative ? -result : result;
+    }
+
+    // A decimal such as 30.5 or -0.25: at most 15 digits, without an exponent. Other numbers return false.
     private static bool TryParseShortDecimal(ReadOnlySpan<byte> text, out double value)
     {
         value = 0;
@@ -185,7 +199,7 @@ internal static class TomlNumberParser
             }
 
             var digit = (uint)(b - '0');
-            if (digit > 9 || digitCount == 15)
+            if (digit > 9 || digitCount == MaxExactDigits)
             {
                 return false;
             }
@@ -203,13 +217,7 @@ internal static class TomlNumberParser
             return false;
         }
 
-        var result = (double)mantissa;
-        if (fractionDigits > 0)
-        {
-            result /= PowersOfTen[fractionDigits];
-        }
-
-        value = negative ? -result : result;
+        value = CreateExactDouble(mantissa, fractionDigits, negative);
         return true;
     }
 

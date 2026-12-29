@@ -13,7 +13,10 @@ namespace Meziantou.Framework.Toml.Helpers;
 internal static class TomlDateTimeParser
 {
     // .NET stores 7 fractional digits (ticks): more precision is truncated, as TOML requires
-    private const int MaxFractionalSecondDigits = 7;
+    public const int MaxFractionalSecondDigits = 7;
+
+    // +07:00
+    public const int OffsetLength = 6;
 
     public static bool LooksLikeDateTime(ReadOnlySpan<byte> text)
     {
@@ -183,6 +186,13 @@ internal static class TomlDateTimeParser
 
         value = new TomlDateTime(new DateTimeOffset(local, offset), precision, kind);
         return true;
+    }
+
+    // text is a numeric offset of a valid date
+    public static TimeSpan ReadOffset(ReadOnlySpan<byte> text)
+    {
+        var minutes = (ReadNumber(text, 1, 2) * 60) + ReadNumber(text, 4, 2);
+        return TimeSpan.FromMinutes(text[0] == '-' ? -minutes : minutes);
     }
 
     private static int DaysInMonth(int year, int month)

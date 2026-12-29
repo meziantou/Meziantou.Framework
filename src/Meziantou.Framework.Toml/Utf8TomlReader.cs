@@ -78,6 +78,9 @@ public ref partial struct Utf8TomlReader
     /// <summary>Gets the name used in the location of errors, such as a file path.</summary>
     internal string? SourceName { get; init; }
 
+    /// <summary>Gets a value indicating whether the whole input is known to be valid UTF-8, so its strings, keys and comments are not validated again.</summary>
+    internal bool IsValidUtf8 { get; init; }
+
     /// <summary>Gets the options of the reader.</summary>
     public readonly Utf8TomlReaderOptions Options => _options;
 
@@ -141,7 +144,9 @@ public ref partial struct Utf8TomlReader
         }
     }
 
-    internal readonly TokenData Token => _token;
+    // The reference is to the last token read, so its content changes with the next Read
+    [UnscopedRef]
+    internal readonly ref readonly TokenData Token => ref _token;
 
     internal readonly ReadOnlySpan<byte> Buffer => _buffer;
 
@@ -294,6 +299,7 @@ public ref partial struct Utf8TomlReader
                     continue;
 
                 case Phase.LineStart:
+                LineStart:
                 {
                     pos = SkipWhitespace(buffer, pos);
                     if (pos >= buffer.Length)
@@ -354,7 +360,7 @@ public ref partial struct Utf8TomlReader
                             {
                                 _state.KeyContext = KeyContext.KeyValue;
                                 _state.Phase = Phase.KeySegment;
-                                continue;
+                                return TryReadKeySegment(pos) || NeedMoreData();
                             }
 
                             throw CreateUnexpectedCharacterError(pos, "Expecting a key, a table header or a comment");
@@ -376,7 +382,7 @@ public ref partial struct Utf8TomlReader
                             pos++;
                             NewLine(pos);
                             _state.Phase = Phase.LineStart;
-                            continue;
+                            goto LineStart;
                         case (byte)'\r':
                             if (!TryConsumeCarriageReturn(ref pos))
                             {
@@ -384,7 +390,7 @@ public ref partial struct Utf8TomlReader
                             }
 
                             _state.Phase = Phase.LineStart;
-                            continue;
+                            goto LineStart;
                         case (byte)'#':
                             if (!TryReadComment(ref pos, trailing: true, out var emitted))
                             {
@@ -434,7 +440,7 @@ public ref partial struct Utf8TomlReader
                     {
                         pos++;
                         _state.Phase = Phase.KeySegment;
-                        continue;
+                        goto case Phase.KeySegment;
                     }
 
                     if (_state.KeyContext == KeyContext.KeyValue)
@@ -446,7 +452,7 @@ public ref partial struct Utf8TomlReader
 
                         pos++;
                         _state.Phase = Phase.Value;
-                        continue;
+                        goto case Phase.Value;
                     }
 
                     if (b != ']')
@@ -474,7 +480,7 @@ public ref partial struct Utf8TomlReader
                     }
 
                     _state.Phase = Phase.LineEnd;
-                    continue;
+                    goto case Phase.LineEnd;
                 }
 
                 case Phase.Value:
@@ -568,7 +574,7 @@ public ref partial struct Utf8TomlReader
                             {
                                 _state.KeyContext = KeyContext.KeyValue;
                                 _state.Phase = Phase.KeySegment;
-                                continue;
+                                return TryReadKeySegment(pos) || NeedMoreData();
                             }
 
                             throw CreateUnexpectedCharacterError(pos, "Expecting a key or `}` in the inline table");
@@ -978,6 +984,11 @@ public ref partial struct Utf8TomlReader
             throw CreateUnexpectedCharacterError(pos, "Expecting a value");
         }
 
+        if (TryReadShortValue(pos, first))
+        {
+            return true;
+        }
+
         if (!TryGetBareRunEnd(pos, out var end))
         {
             return false;
@@ -1003,7 +1014,7 @@ public ref partial struct Utf8TomlReader
         if (end < buffer.Length)
         {
             var next = buffer[end];
-            if (next is not ((byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n' or (byte)',' or (byte)']' or (byte)'}' or (byte)'#'))
+            if (!IsValueDelimiter(next))
             {
                 throw CreateUnexpectedCharacterError(end, "Expecting the end of the value");
             }
@@ -1040,7 +1051,9 @@ public ref partial struct Utf8TomlReader
                 _ => Utf8TomlTokenType.LocalTime,
             };
             flags = dateTime.Kind == TomlDateTimeKind.OffsetDateTimeByZ ? Utf8TomlTokenFlags.UtcOffset : Utf8TomlTokenFlags.None;
-            data = 0;
+
+            // The date and the time as they are written. TryGetTomlDateTime finds the offset and the precision in the text.
+            data = dateTime.DateTime.Ticks;
         }
         else if (first is (byte)'+' or (byte)'-' && text.Length > 1 && TomlDateTimeParser.LooksLikeDateTime(text[1..]))
         {
@@ -1060,6 +1073,92 @@ public ref partial struct Utf8TomlReader
         return true;
     }
 
+    // Reads the usual values in one pass: a boolean, or a decimal number of up to 15 digits without an underscore or an exponent.
+    // Returns false, without reading anything, for the other values and the invalid ones, and when the byte after the value is not in
+    // the buffer.
+    private bool TryReadShortValue(int pos, byte first)
+    {
+        var buffer = _buffer;
+        Utf8TomlTokenType type;
+        long data;
+        int end;
+        if (first is (byte)'t' or (byte)'f')
+        {
+            var isTrue = first == 't';
+            if (!buffer[pos..].StartsWith(isTrue ? "true"u8 : "false"u8))
+            {
+                return false;
+            }
+
+            end = pos + (isTrue ? 4 : 5);
+            type = Utf8TomlTokenType.Boolean;
+            data = isTrue ? 1 : 0;
+        }
+        else
+        {
+            var start = first is (byte)'+' or (byte)'-' ? pos + 1 : pos;
+            long digits = 0;
+            end = ReadDigits(buffer, start, ref digits);
+            var digitCount = end - start;
+            if (digitCount is 0 or > TomlNumberParser.MaxExactDigits || (digitCount > 1 && buffer[start] == '0'))
+            {
+                return false;
+            }
+
+            if (end < buffer.Length && buffer[end] == '.')
+            {
+                var fractionStart = end + 1;
+                end = ReadDigits(buffer, fractionStart, ref digits);
+                var fractionDigits = end - fractionStart;
+                if (fractionDigits == 0 || digitCount + fractionDigits > TomlNumberParser.MaxExactDigits)
+                {
+                    return false;
+                }
+
+                type = Utf8TomlTokenType.Float;
+                data = BitConverter.DoubleToInt64Bits(TomlNumberParser.CreateExactDouble(digits, fractionDigits, first == '-'));
+            }
+            else
+            {
+                type = Utf8TomlTokenType.Integer;
+                data = first == '-' ? -digits : digits;
+            }
+        }
+
+        if (end >= buffer.Length || !IsValueDelimiter(buffer[end]))
+        {
+            return false;
+        }
+
+        SetToken(type, pos, end - pos, pos, end - pos, Utf8TomlTokenFlags.None, data);
+        _consumed = end;
+        _state.Phase = GetPhaseAfterValue();
+        return true;
+    }
+
+    // Stops after one digit more than the exact ones: the caller rejects the number, without reading the rest of a very long one
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static int ReadDigits(ReadOnlySpan<byte> buffer, int pos, ref long value)
+    {
+        buffer = buffer[..Math.Min(buffer.Length, pos + TomlNumberParser.MaxExactDigits + 1)];
+        while ((uint)pos < (uint)buffer.Length)
+        {
+            var digit = (uint)(buffer[pos] - '0');
+            if (digit > 9)
+            {
+                break;
+            }
+
+            value = unchecked((value * 10) + digit);
+            pos++;
+        }
+
+        return pos;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool IsValueDelimiter(byte b) => b is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n' or (byte)',' or (byte)']' or (byte)'}' or (byte)'#';
+
     private readonly bool TryGetBareRunEnd(int pos, out int end)
     {
         var index = IndexOfAnyExceptBare(_buffer[pos..], BareValueBytes, isValue: true);
@@ -1073,6 +1172,27 @@ public ref partial struct Utf8TomlReader
         return true;
     }
 
+    // For each byte: 1 when it can be in a bare key, plus 2 when it can be in a value without quotes
+    private static ReadOnlySpan<byte> BareClasses =>
+    [
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 3, 2, 0,
+        3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 2, 0, 0, 0, 0, 0,
+        0, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3,
+        3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 0, 0, 0, 0, 3,
+        0, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3,
+        3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    ];
+
     // Keys and values are usually short: a loop finds the end of a short one faster than a vectorized search, which takes over
     // after 16 bytes. Returns -1 when every byte matches, like IndexOfAnyExcept.
     private static int IndexOfAnyExceptBare(ReadOnlySpan<byte> span, SearchValues<byte> values, bool isValue)
@@ -1081,7 +1201,7 @@ public ref partial struct Utf8TomlReader
         for (var i = 0; i < length; i++)
         {
             var b = span[i];
-            if (!IsBareKeyByte(b) && !(isValue && b is (byte)'+' or (byte)'.' or (byte)':'))
+            if ((BareClasses[b] & (isValue ? 2 : 1)) == 0)
             {
                 return i;
             }
@@ -1490,7 +1610,7 @@ public ref partial struct Utf8TomlReader
 
     private readonly void ValidateUtf8(ReadOnlySpan<byte> content, int contentStart, string kind)
     {
-        if (!Utf8.IsValid(content))
+        if (!IsValidUtf8 && !Utf8.IsValid(content))
         {
             var invalidIndex = TomlErrorText.GetFirstInvalidUtf8Index(content);
             throw CreateError(contentStart + invalidIndex, $"The {kind} contains bytes that are not valid UTF-8");

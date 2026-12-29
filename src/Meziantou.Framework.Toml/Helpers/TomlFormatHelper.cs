@@ -199,7 +199,8 @@ public static class TomlFormatHelper
             return "-inf";
         }
         // Use a round-trippable format to avoid precision loss when serializing and reading back.
-        return AppendDecimalPoint(value.ToString("R", CultureInfo.InvariantCulture));
+        Span<byte> buffer = stackalloc byte[64];
+        return AppendDecimalPoint(Encoding.ASCII.GetString(buffer[..TomlTextFormatter.FormatDouble(value, buffer)]));
     }
 
 

@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Text;
+using System.Text.Unicode;
 using Meziantou.Framework.Toml.Helpers;
 
 namespace Meziantou.Framework.Toml;
@@ -7,16 +8,17 @@ namespace Meziantou.Framework.Toml;
 public sealed partial class TomlDocument
 {
     private const int StackallocKeyThreshold = 256;
+    private const int StackallocContainerCount = 32;
 
-    // The document returns the rented buffer to the pool when it is disposed
-    internal static TomlDocument ParseOwned(byte[] rentedBuffer, int length, TomlDocumentOptions options) => ParseCore(rentedBuffer.AsMemory(0, length), rentedBuffer, options);
+    // The document returns the rented buffer to the pool when it is disposed. The caller checked that the text is valid UTF-8.
+    internal static TomlDocument ParseOwned(byte[] rentedBuffer, int length, TomlDocumentOptions options) => ParseCore(rentedBuffer.AsMemory(0, length), rentedBuffer, options, isValidUtf8: true);
 
-    private static TomlDocument ParseCore(ReadOnlyMemory<byte> utf8, byte[]? ownedBuffer, TomlDocumentOptions options)
+    private static TomlDocument ParseCore(ReadOnlyMemory<byte> utf8, byte[]? ownedBuffer, TomlDocumentOptions options, bool isValidUtf8 = false)
     {
         var document = new TomlDocument(utf8, ownedBuffer, options.SourceName);
         try
         {
-            document.Build(options);
+            document.Build(options, isValidUtf8 || Utf8.IsValid(utf8.Span));
             return document;
         }
         catch
@@ -26,19 +28,19 @@ public sealed partial class TomlDocument
         }
     }
 
-    private void Build(TomlDocumentOptions options)
+    private void Build(TomlDocumentOptions options, bool isValidUtf8)
     {
         var maxDepth = options.EffectiveMaxDepth;
         var allowDuplicateKeys = options.DuplicateKeyHandling == TomlDuplicateKeyHandling.LastWins;
         var buffer = Buffer;
-        var reader = new Utf8TomlReader(buffer, new Utf8TomlReaderOptions { MaxDepth = options.MaxDepth }) { SourceName = _sourceName };
+        var reader = new Utf8TomlReader(buffer, new Utf8TomlReaderOptions { MaxDepth = options.MaxDepth }) { SourceName = _sourceName, IsValidUtf8 = isValidUtf8 };
 
         // The root table
         AddRow(parent: -1, RowKind.Table, RowFlags.None);
 
-        var containers = ArrayPool<int>.Shared.Rent(16);
+        int[]? rentedContainers = null;
+        Span<int> containers = stackalloc int[StackallocContainerCount];
         var containerCount = 0;
-        var path = new KeyPath();
         try
         {
             var currentTable = RootRow;
@@ -47,7 +49,7 @@ public sealed partial class TomlDocument
             GetKey(_rows![RootRow]).TriviaStart = lastTokenEnd;
             while (reader.Read())
             {
-                var token = reader.Token;
+                ref readonly var token = ref reader.Token;
                 switch (token.Type)
                 {
                     case Utf8TomlTokenType.TableHeader:
@@ -59,22 +61,26 @@ public sealed partial class TomlDocument
                         ref var previousTable = ref GetContainer(_rows![currentTable]);
                         previousTable.SectionEnd = token.Start;
                         previousTable.SectionLastTokenEnd = lastTokenEnd;
-                        path.Clear();
                         var node = RootRow;
+                        var pathStart = -1;
                         while (true)
                         {
                             reader.Read();
-                            var segment = reader.Token;
-                            path.Add(segment);
+                            ref readonly var segment = ref reader.Token;
+                            if (pathStart < 0)
+                            {
+                                pathStart = segment.Start;
+                            }
+
                             if ((segment.Flags & Utf8TomlTokenFlags.LastKeySegment) == Utf8TomlTokenFlags.None)
                             {
-                                node = DefineHeaderPrefix(node, segment, ref path, maxDepth);
+                                node = DefineHeaderPrefix(node, segment, pathStart, maxDepth);
                                 continue;
                             }
 
                             currentTable = isArrayOfTables
-                                ? DefineArrayOfTablesHeader(node, segment, headerToken, ref path, maxDepth, headerTriviaStart)
-                                : DefineTableHeader(node, segment, headerToken, ref path, maxDepth);
+                                ? DefineArrayOfTablesHeader(node, segment, headerToken, pathStart, maxDepth, headerTriviaStart)
+                                : DefineTableHeader(node, segment, headerToken, pathStart, maxDepth);
 
                             // The header ends with ] or ]], which the reader reads with the next token
                             var headerEnd = SkipWhitespace(buffer, segment.Start + segment.Length) + (isArrayOfTables ? 2 : 1);
@@ -92,20 +98,19 @@ public sealed partial class TomlDocument
                     {
                         var node = containerCount > 0 ? containers[containerCount - 1] : currentTable;
                         var keyTriviaStart = lastTokenEnd;
-                        path.Clear();
+                        var pathStart = token.Start;
                         while (true)
                         {
-                            var segment = reader.Token;
-                            path.Add(segment);
+                            ref readonly var segment = ref reader.Token;
                             if ((segment.Flags & Utf8TomlTokenFlags.LastKeySegment) == Utf8TomlTokenFlags.None)
                             {
-                                node = DefineKeyPrefix(node, segment, ref path, maxDepth);
+                                node = DefineKeyPrefix(node, segment, pathStart, maxDepth);
                                 SetKeyTriviaStart(node, ref keyTriviaStart);
                                 reader.Read();
                                 continue;
                             }
 
-                            pendingValue = DefineKey(node, segment, ref path, allowDuplicateKeys);
+                            pendingValue = DefineKey(node, segment, pathStart, allowDuplicateKeys);
                             SetKeyTriviaStart(pendingValue, ref keyTriviaStart);
                             break;
                         }
@@ -136,9 +141,13 @@ public sealed partial class TomlDocument
                         if (containerCount == containers.Length)
                         {
                             var larger = ArrayPool<int>.Shared.Rent(containers.Length * 2);
-                            containers.AsSpan(0, containerCount).CopyTo(larger);
-                            ArrayPool<int>.Shared.Return(containers);
-                            containers = larger;
+                            containers.CopyTo(larger);
+                            if (rentedContainers is not null)
+                            {
+                                ArrayPool<int>.Shared.Return(rentedContainers);
+                            }
+
+                            containers = rentedContainers = larger;
                         }
 
                         containers[containerCount++] = row;
@@ -183,8 +192,10 @@ public sealed partial class TomlDocument
         }
         finally
         {
-            ArrayPool<int>.Shared.Return(containers);
-            path.Dispose();
+            if (rentedContainers is not null)
+            {
+                ArrayPool<int>.Shared.Return(rentedContainers);
+            }
         }
     }
 
@@ -238,7 +249,7 @@ public sealed partial class TomlDocument
         return row;
     }
 
-    private int DefineHeaderPrefix(int parent, in Utf8TomlReader.TokenData segment, ref KeyPath path, int maxDepth)
+    private int DefineHeaderPrefix(int parent, in Utf8TomlReader.TokenData segment, int pathStart, int maxDepth)
     {
         var existing = FindChild(parent, segment, out var hash);
         if (existing < 0)
@@ -251,11 +262,11 @@ public sealed partial class TomlDocument
         {
             RowKind.Table => existing,
             RowKind.ArrayOfTables => GetContainer(row).LastChild,
-            _ => throw CreateKeyAlreadyDefinedException(segment, ref path, existing),
+            _ => throw CreateKeyAlreadyDefinedException(segment, pathStart, existing),
         };
     }
 
-    private int DefineTableHeader(int parent, in Utf8TomlReader.TokenData segment, in Utf8TomlReader.TokenData headerToken, ref KeyPath path, int maxDepth)
+    private int DefineTableHeader(int parent, in Utf8TomlReader.TokenData segment, in Utf8TomlReader.TokenData headerToken, int pathStart, int maxDepth)
     {
         var existing = FindChild(parent, segment, out var hash);
         if (existing < 0)
@@ -277,10 +288,10 @@ public sealed partial class TomlDocument
             return existing;
         }
 
-        throw CreateKeyAlreadyDefinedException(segment, ref path, existing);
+        throw CreateKeyAlreadyDefinedException(segment, pathStart, existing);
     }
 
-    private int DefineArrayOfTablesHeader(int parent, in Utf8TomlReader.TokenData segment, in Utf8TomlReader.TokenData headerToken, ref KeyPath path, int maxDepth, int triviaStart)
+    private int DefineArrayOfTablesHeader(int parent, in Utf8TomlReader.TokenData segment, in Utf8TomlReader.TokenData headerToken, int pathStart, int maxDepth, int triviaStart)
     {
         var array = FindChild(parent, segment, out var hash);
         if (array < 0)
@@ -293,7 +304,7 @@ public sealed partial class TomlDocument
         }
         else if (_rows![array].Kind != RowKind.ArrayOfTables)
         {
-            throw CreateKeyAlreadyDefinedException(segment, ref path, array);
+            throw CreateKeyAlreadyDefinedException(segment, pathStart, array);
         }
 
         var element = AddRow(array, RowKind.Table, RowFlags.None);
@@ -306,7 +317,7 @@ public sealed partial class TomlDocument
         return element;
     }
 
-    private int DefineKeyPrefix(int parent, in Utf8TomlReader.TokenData segment, ref KeyPath path, int maxDepth)
+    private int DefineKeyPrefix(int parent, in Utf8TomlReader.TokenData segment, int pathStart, int maxDepth)
     {
         var existing = FindChild(parent, segment, out var hash);
         if (existing < 0)
@@ -322,10 +333,10 @@ public sealed partial class TomlDocument
             return existing;
         }
 
-        throw CreateKeyAlreadyDefinedException(segment, ref path, existing);
+        throw CreateKeyAlreadyDefinedException(segment, pathStart, existing);
     }
 
-    private int DefineKey(int parent, in Utf8TomlReader.TokenData segment, ref KeyPath path, bool allowDuplicateKeys)
+    private int DefineKey(int parent, in Utf8TomlReader.TokenData segment, int pathStart, bool allowDuplicateKeys)
     {
         var existing = FindChild(parent, segment, out var hash);
         if (existing < 0)
@@ -341,7 +352,7 @@ public sealed partial class TomlDocument
             return existing;
         }
 
-        throw CreateKeyAlreadyDefinedException(segment, ref path, existing);
+        throw CreateKeyAlreadyDefinedException(segment, pathStart, existing);
     }
 
     // The new value replaces the previous one in its row, so it keeps its position in the table
@@ -370,12 +381,10 @@ public sealed partial class TomlDocument
         return table;
     }
 
-    private static readonly Utf8TomlReader.TokenData NoKeyToken = new() { ValueStart = -1 };
-
     private int AddRow(int parent, RowKind kind, RowFlags flags, in Utf8TomlReader.TokenData keyToken, int hash)
     {
-        var keyIndex = AddKey(_rowCount);
-        SetKey(ref _keys![keyIndex], keyToken, hash);
+        ref var key = ref AddKey(out var keyIndex);
+        SetKey(ref key, keyToken, hash);
         AddToBuckets(keyIndex);
         return AddRow(parent, kind, flags, keyIndex);
     }
@@ -386,8 +395,8 @@ public sealed partial class TomlDocument
         var keyIndex = -1;
         if (kind == RowKind.Table)
         {
-            keyIndex = AddKey(_rowCount);
-            SetKey(ref _keys![keyIndex], NoKeyToken, hash: 0);
+            ref var key = ref AddKey(out keyIndex);
+            SetKey(ref key, new Utf8TomlReader.TokenData { ValueStart = -1 }, hash: 0);
         }
 
         return AddRow(parent, kind, flags, keyIndex);
@@ -395,33 +404,38 @@ public sealed partial class TomlDocument
 
     private int AddRow(int parent, RowKind kind, RowFlags flags, int keyIndex)
     {
-        if (_rowCount == _rows!.Length)
+        var rows = _rows!;
+        var index = _rowCount;
+        if (index == rows.Length)
         {
-            Grow(ref _rows, _rowCount);
+            Grow(ref _rows!, index);
+            rows = _rows!;
         }
 
-        var index = _rowCount++;
+        _rowCount = index + 1;
 
         // Every field is set: clearing the row first would write it twice
-        ref var row = ref _rows[index];
-        row.Token = default;
+        ref var row = ref rows[index];
         row.Kind = kind;
         row.Flags = flags;
         row.Parent = parent;
         row.NextSibling = -1;
-
         row.KeyIndex = keyIndex;
+
+        // The caller sets the token of a value
         if (kind != RowKind.Value)
         {
+            row.Token = default;
             AddContainer(ref row);
         }
 
         if (parent >= 0)
         {
-            ref var parentContainer = ref GetContainer(_rows[parent]);
-            if (parentContainer.LastChild >= 0)
+            ref var parentContainer = ref GetContainer(rows[parent]);
+            var previous = parentContainer.LastChild;
+            if (previous >= 0)
             {
-                _rows[parentContainer.LastChild].NextSibling = index;
+                rows[previous].NextSibling = index;
             }
             else
             {
@@ -454,18 +468,20 @@ public sealed partial class TomlDocument
         container.SectionEnd = -1;
     }
 
-    // The caller sets the key
-    private int AddKey(int row)
+    // Adds the key of the next row. The caller sets the key.
+    private ref KeyData AddKey(out int index)
     {
-        if (_keyCount == _keys!.Length)
+        index = _keyCount;
+        if (index == _keys!.Length)
         {
-            Grow(ref _keys, _keyCount);
+            Grow(ref _keys, index);
         }
 
-        ref var key = ref _keys[_keyCount];
-        key.Row = row;
+        _keyCount = index + 1;
+        ref var key = ref _keys[index];
+        key.Row = _rowCount;
         key.NextInBucket = 0;
-        return _keyCount++;
+        return ref key;
     }
 
     private static void SetKey(ref KeyData key, in Utf8TomlReader.TokenData token, int hash)
@@ -561,19 +577,25 @@ public sealed partial class TomlDocument
         }
     }
 
-    private TomlException CreateKeyAlreadyDefinedException(in Utf8TomlReader.TokenData segment, ref KeyPath path, int existing)
+    private TomlException CreateKeyAlreadyDefinedException(in Utf8TomlReader.TokenData segment, int pathStart, int existing)
     {
         var buffer = Buffer;
         var name = new StringBuilder();
-        for (var i = 0; i < path.Count; i++)
+
+        // The segments of the key, up to the invalid one, are read again: only the error needs them
+        var reader = new Utf8TomlReader(buffer[pathStart..(segment.Start + segment.Length)]);
+        while (reader.Read())
         {
-            if (i > 0)
+            if (name.Length > 0)
             {
                 name.Append('.');
             }
 
-            var (start, length) = path[i];
-            name.Append(Encoding.UTF8.GetString(buffer.Slice(start, length)));
+            name.Append(Encoding.UTF8.GetString(reader.TokenSpan));
+            if (pathStart + reader.TokenStartIndex == segment.Start)
+            {
+                break;
+            }
         }
 
         var keyText = TomlErrorText.ToPrintable(Encoding.UTF8.GetBytes(name.ToString()));
@@ -582,42 +604,5 @@ public sealed partial class TomlDocument
             ? $"The key `{keyText}` is already defined at {GetPosition(existingKey.KeyTokenStart)} and cannot be redefined."
             : $"The key `{keyText}` is already defined and cannot be redefined.";
         return new TomlException(GetSourceSpan(segment.Start, segment.Start + segment.Length - 1), message);
-    }
-
-    // The raw segments of the key being defined, for error messages
-    private struct KeyPath : IDisposable
-    {
-        private int[]? _items;
-
-        public int Count { get; private set; }
-
-        public readonly (int Start, int Length) this[int index] => (_items![index * 2], _items[(index * 2) + 1]);
-
-        public void Clear() => Count = 0;
-
-        public void Add(in Utf8TomlReader.TokenData segment)
-        {
-            _items ??= ArrayPool<int>.Shared.Rent(16);
-            if ((Count * 2) + 2 > _items.Length)
-            {
-                var larger = ArrayPool<int>.Shared.Rent(_items.Length * 2);
-                _items.AsSpan(0, Count * 2).CopyTo(larger);
-                ArrayPool<int>.Shared.Return(_items);
-                _items = larger;
-            }
-
-            _items[Count * 2] = segment.Start;
-            _items[(Count * 2) + 1] = segment.Length;
-            Count++;
-        }
-
-        public void Dispose()
-        {
-            if (_items is not null)
-            {
-                ArrayPool<int>.Shared.Return(_items);
-                _items = null;
-            }
-        }
     }
 }

@@ -166,13 +166,42 @@ public ref partial struct Utf8TomlReader
 
     internal static bool TryGetTomlDateTime(ReadOnlySpan<byte> buffer, in TokenData token, out TomlDateTime value)
     {
-        if (token.Type is not (Utf8TomlTokenType.OffsetDateTime or Utf8TomlTokenType.LocalDateTime or Utf8TomlTokenType.LocalDate or Utf8TomlTokenType.LocalTime))
+        const int DateLength = 11; // With the separator before the time
+        const int TimeLength = 8;
+        TomlDateTimeKind kind;
+        var fractionStart = DateLength + TimeLength;
+        var end = token.ValueLength;
+        var offset = TimeSpan.Zero;
+        switch (token.Type)
         {
-            value = default;
-            return false;
+            case Utf8TomlTokenType.OffsetDateTime when (token.Flags & Utf8TomlTokenFlags.UtcOffset) != Utf8TomlTokenFlags.None:
+                kind = TomlDateTimeKind.OffsetDateTimeByZ;
+                end--;
+                break;
+            case Utf8TomlTokenType.OffsetDateTime:
+                kind = TomlDateTimeKind.OffsetDateTimeByNumber;
+                end -= TomlDateTimeParser.OffsetLength;
+                offset = TomlDateTimeParser.ReadOffset(token.GetValue(buffer)[end..]);
+                break;
+            case Utf8TomlTokenType.LocalDateTime:
+                kind = TomlDateTimeKind.LocalDateTime;
+                break;
+            case Utf8TomlTokenType.LocalDate:
+                kind = TomlDateTimeKind.LocalDate;
+                break;
+            case Utf8TomlTokenType.LocalTime:
+                kind = TomlDateTimeKind.LocalTime;
+                fractionStart = TimeLength;
+                break;
+            default:
+                value = default;
+                return false;
         }
 
-        return TomlDateTimeParser.TryParse(token.GetValue(buffer), out value, out _);
+        // The reader validated the text, whose only optional parts are the seconds and their fraction, after a dot
+        var precision = Math.Clamp(end - fractionStart - 1, 0, TomlDateTimeParser.MaxFractionalSecondDigits);
+        value = new TomlDateTime(new DateTimeOffset(token.Data, offset), precision, kind);
+        return true;
     }
 
     /// <summary>Gets the value of the current offset date-time, local date-time or local date as a <see cref="DateTimeOffset"/>.</summary>

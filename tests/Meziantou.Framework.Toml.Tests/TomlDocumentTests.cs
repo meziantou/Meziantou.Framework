@@ -110,6 +110,97 @@ public sealed class TomlDocumentTests
         Assert.Contains("already defined", exception.Message, StringComparison.Ordinal);
     }
 
+    // The message contains the key as it is written, from the start of the dotted key or of the header
+    [Theory]
+    [InlineData("a.b = 1\na.b = 2", "a.b", 2, 3, "(1,3)")]
+    [InlineData("a . \"b c\" = 1\n  a.'b c' = 2", "a.'b c'", 2, 5, "(1,5)")]
+    [InlineData("\"\\u0061\".b.c = 1\na.b = 2", "a.b", 2, 3, "(1,10)")]
+    [InlineData("a.b = 1\na.b.c = 2", "a.b", 2, 3, "(1,3)")]
+    [InlineData("[ x . \"y\" ]\n[x.y]", "x.y", 2, 4, "(1,7)")]
+    [InlineData("x.y = 1\n[x.y.z]", "x.y", 2, 4, "(1,3)")]
+    [InlineData("[x]\ny = [1]\n[[ x.y ]]", "x.y", 3, 6, "(2,1)")]
+    [InlineData("t = { 'é'.b = 1, 'é'.b = 2 }", "'é'.b", 1, 22, "(1,11)")]
+    public void Redefinition_ReportsTheKeyAndItsLocation(string toml, string key, int line, int column, string existingLocation)
+    {
+        foreach (var parse in new Action[] { () => TomlDocument.Parse(toml).Dispose(), () => TomlDocument.Parse(Encoding.UTF8.GetBytes(toml).AsMemory()).Dispose(), () => Nodes.TomlTable.Parse(toml) })
+        {
+            var exception = Assert.Throws<TomlException>(parse);
+            Assert.Contains($"`{key}` is already defined at {existingLocation}", exception.Message, StringComparison.Ordinal);
+            Assert.Equal(line, exception.Line);
+            Assert.Equal(column, exception.Column);
+        }
+    }
+
+    // Keys of every length, which differ by one byte or by their table
+    [Fact]
+    public void Keys_ThatDifferByOneByte_AreDifferent()
+    {
+        var expected = new List<string>();
+        for (var length = 1; length <= 40; length++)
+        {
+            expected.Add(new string('a', length));
+            for (var i = 0; i < length; i++)
+            {
+                expected.Add(new string('a', i) + "b" + new string('a', length - i - 1));
+            }
+        }
+
+        var table = string.Concat(expected.Select((key, index) => FormattableString.Invariant($"{key} = {index}\n")));
+        using var document = TomlDocument.Parse(table + "[t]\n" + table);
+
+        foreach (var element in new[] { document.RootElement, document.RootElement.GetProperty("t") })
+        {
+            Assert.Equal(expected, element.EnumerateTable().Select(property => property.Name).Where(name => name != "t"));
+            for (var i = 0; i < expected.Count; i++)
+            {
+                Assert.Equal(i, element.GetProperty(expected[i]).GetInt64());
+            }
+        }
+    }
+
+    // The names of the keys are shared between the tables of a tree
+    [Fact]
+    public void Tree_TablesWithTheSameKeys_KeepTheirNamesAndTheirOrder()
+    {
+        string[] names = ["name", "nbme", "ncme", "é", "日本語", "a b", "x", new string('k', 300), new string('k', 299) + "l", "with\"quote", "", "port", "pont", "post"];
+        const int TableCount = 100;
+        var builder = new StringBuilder();
+        for (var i = 0; i < TableCount; i++)
+        {
+            builder.Append("[[items]]\n");
+            for (var j = 0; j < names.Length; j++)
+            {
+                var name = names[(i + j) % names.Length];
+                builder.Append(CultureInfo.InvariantCulture, $"\"{name.Replace("\"", "\\\"", StringComparison.Ordinal)}\" = {i}\n");
+            }
+        }
+
+        var toml = builder.ToString();
+        using var document = TomlDocument.Parse(toml);
+        var fromElement = Nodes.TomlNode.Create(document.RootElement);
+        var table = Nodes.TomlTable.Parse(toml);
+        Assert.True(Nodes.TomlNode.DeepEquals(table, fromElement));
+
+        var items = table["items"]!.AsTableArray();
+        Assert.HasCount(TableCount, items);
+        for (var i = 0; i < TableCount; i++)
+        {
+            Assert.Equal(Enumerable.Range(0, names.Length).Select(j => names[(i + j) % names.Length]), items[i].Select(property => property.Key));
+        }
+    }
+
+    [Fact]
+    public void Parse_InvalidUtf8_ReportsTheLocation()
+    {
+        byte[] utf8 = [.. "a = 'é'\nb = \"x"u8, 0xC3, (byte)'"'];
+        var exception = Assert.Throws<TomlException>(() => TomlDocument.Parse(utf8.AsMemory()).Dispose());
+        Assert.Contains("not valid UTF-8", exception.Message, StringComparison.Ordinal);
+        Assert.Equal(2, exception.Line);
+        Assert.Equal(7, exception.Column);
+        Assert.Throws<TomlException>(() => TomlDocument.Parse(new MemoryStream(utf8)).Dispose());
+        Assert.Throws<TomlException>(() => TomlSerializer.Deserialize<Dictionary<string, object>>(utf8));
+    }
+
     [Fact]
     public void DuplicateKeys_LastWins()
     {

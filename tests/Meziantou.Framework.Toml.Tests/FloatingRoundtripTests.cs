@@ -1,3 +1,4 @@
+using System.Globalization;
 using Meziantou.Framework.Toml.Helpers;
 using Meziantou.Framework.Toml.Nodes;
 using Meziantou.Framework.Toml.Serialization;
@@ -46,6 +47,42 @@ public class FloatingRoundtripTests
         Assert.Equal(number, parsedDouble);
         Assert.True((float)number == parsedFloat || double.IsNaN(number), message: $"(f64->f32->str->f64->f32) expected {(float)number:g30} but got {parsedFloat:g30}. \nString form: \n{toml}");
         Assert.Equal((float)number, parsedFloat);
+    }
+
+    [Fact]
+    public void PowersOfTwo_ReadBackAsTheSameDouble()
+    {
+        var table = new TomlTable();
+        for (var exponent = -1074; exponent <= 1023; exponent++)
+        {
+            var value = Math.ScaleB(1, exponent);
+            table["p" + exponent.ToString(CultureInfo.InvariantCulture)] = value;
+            table["n" + exponent.ToString(CultureInfo.InvariantCulture)] = -value;
+            Assert.Equal(value, double.Parse(TomlFormatHelper.ToString(value), CultureInfo.InvariantCulture));
+            Assert.Equal(-value, double.Parse(TomlFormatHelper.ToString(-value), CultureInfo.InvariantCulture));
+        }
+
+        foreach (var toml in new[] { TomlSerializer.Serialize(table), table.ToTomlString() })
+        {
+            var parsed = TomlTable.Parse(toml);
+            Assert.HasCount(table.Count, parsed);
+            foreach (var (key, node) in table)
+            {
+                Assert.Equal(node!.GetValue<double>(), parsed[key]!.GetValue<double>());
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(-25, "2.9802322387695312E-08")]
+    [InlineData(-958, "4.1045368012983762E-289")]
+    public void PowerOfTwoThatNeeds17Digits(int exponent, string expected)
+    {
+        var value = Math.ScaleB(1, exponent);
+        Assert.Equal(expected, TomlFormatHelper.ToString(value));
+        Assert.Equal("-" + expected, TomlFormatHelper.ToString(-value));
+        Assert.Equal("a = " + expected + "\n", new TomlTable { ["a"] = value }.ToTomlString());
+        Assert.Equal("a = " + expected + "\n", TomlSerializer.Serialize(new Dictionary<string, double>(StringComparer.Ordinal) { ["a"] = value }));
     }
 
     [Fact]

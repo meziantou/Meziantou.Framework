@@ -7,4 +7,5 @@ namespace Meziantou.Framework.Toml.Benchmarks;
 [TomlSourceGenerationOptions(PropertyNamingPolicy = TomlKnownNamingPolicy.CamelCase)]
 [TomlSerializable(typeof(BenchmarkConfig))]
 [TomlSerializable(typeof(BenchmarkRecordConfig))]
+[TomlSerializable(typeof(BenchmarkServerList))]
 internal sealed partial class BenchmarkTomlContext : TomlSerializerContext;

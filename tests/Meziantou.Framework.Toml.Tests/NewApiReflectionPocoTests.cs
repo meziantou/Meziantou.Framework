@@ -545,6 +545,43 @@ public class NewApiReflectionPocoTests
             model!["Items"].Select(item => (item.Name, item.Count)));
     }
 
+    // A key is first compared to the name of the member after the one of the previous key
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PropertyNames_InAnyOrder(bool caseInsensitive)
+    {
+        var options = new TomlSerializerOptions { PropertyNameCaseInsensitive = caseInsensitive, PropertyNamingPolicy = TomlNamingPolicy.CamelCase };
+        for (var i = 0; i < 3; i++)
+        {
+            foreach (var toml in new[]
+            {
+                "first = 1\nsecond = 2\n\n[third]\nfirst = 4\nsecond = 5",
+                "second = 2\nfirst = 1\n\n[third]\nsecond = 5\nfirst = 4",
+                "third = { second = 5, first = 4 }\nunknown = 3\nsecond = 2\nfirst = 1",
+                "\"first\" = 1\n\"\\u0073econd\" = 2\nthird.first = 4\nthird.unknown = 'x'\nthird.second = 5",
+            })
+            {
+                var model = TomlSerializer.Deserialize<OrderedModel>(toml, options)!;
+                Assert.Equal((1, 2, 4, 5, null), (model.First, model.Second, model.Third!.First, model.Third.Second, model.Third.Third));
+
+                var record = TomlSerializer.Deserialize<OrderedRecord>(toml, options)!;
+                Assert.Equal((1, 2, 4, 5, null), (record.First, record.Second, record.Third!.First, record.Third.Second, record.Third.Third));
+            }
+        }
+    }
+
+    private sealed class OrderedModel
+    {
+        public int First { get; set; }
+
+        public int Second { get; set; }
+
+        public OrderedModel? Third { get; set; }
+    }
+
+    private sealed record OrderedRecord(int First, int Second, OrderedRecord? Third = null);
+
     private sealed class CaseInsensitiveItem
     {
         public string? Name { get; set; }

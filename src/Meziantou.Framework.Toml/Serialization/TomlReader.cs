@@ -20,6 +20,8 @@ public sealed class TomlReader
 
     private readonly TomlSerializerOptions _options;
     private List<(int Depth, TomlPropertiesMetadata Metadata, string? InlineValueName, string? LastPropertyName)>? _metadataCaptures;
+
+    // The depth of the current token: a table and its properties have the same depth
     private int _depth;
     private readonly TomlSerializationOperationState _operationState;
 
@@ -251,9 +253,7 @@ public sealed class TomlReader
 
         if (_metadataCaptures is not { Count: > 0 } captures)
         {
-            var hasToken = ReadCore();
-            UpdateDepth();
-            return hasToken;
+            return ReadCore();
         }
 
         // The property of a table whose metadata is captured: its name is known before the read, and its value after it
@@ -263,7 +263,6 @@ public sealed class TomlReader
         var nameSpan = isCapturedProperty ? CurrentSpan : null;
         var leadingTrivia = isCapturedProperty ? CurrentLeadingTrivia : null;
         var result = ReadCore();
-        UpdateDepth();
         if (isCapturedProperty)
         {
             TomlPropertyMetadataCapture.Capture(capture.Metadata, name!, nameSpan, leadingTrivia, CurrentTrailingTrivia, TomlPropertyMetadataCapture.GetDisplayKind(this));
@@ -293,25 +292,6 @@ public sealed class TomlReader
         }
 
         return result;
-    }
-
-    // The depth of the current token: a table and its properties have the same depth
-    private void UpdateDepth()
-    {
-        switch (_tokenType)
-        {
-            case TomlTokenType.StartTable or TomlTokenType.StartArray:
-                _depth++;
-                break;
-            case TomlTokenType.EndTable or TomlTokenType.EndArray:
-                _depth--;
-                if (_converterValues is { Count: > 0 })
-                {
-                    EndConverterValues();
-                }
-
-                break;
-        }
     }
 
     // A converter reads its value and the token that follows it, as the built-in converters do: once the last token of the
@@ -422,9 +402,8 @@ public sealed class TomlReader
             case DocumentPhase.Values:
             {
                 ref var frame = ref _frames[_frameCount - 1];
-                ref var row = ref document.GetRow(frame.Row);
-                var isTable = row.Kind is TomlDocument.RowKind.Table or TomlDocument.RowKind.InlineTable;
-                if (isTable && frame.Pending >= 0)
+                var isTable = frame.IsTable;
+                if (frame.Pending >= 0)
                 {
                     var pending = frame.Pending;
                     frame.Pending = -1;
@@ -462,7 +441,13 @@ public sealed class TomlReader
                 var container = frame.Row;
                 _frameCount--;
                 SetToken(isTable ? TomlTokenType.EndTable : TomlTokenType.EndArray, container, TokenSource.ContainerEnd);
-                _currentIsInline = row.Kind is TomlDocument.RowKind.InlineTable or TomlDocument.RowKind.Array;
+                _currentIsInline = document.GetRow(container).Kind is TomlDocument.RowKind.InlineTable or TomlDocument.RowKind.Array;
+                _depth--;
+                if (_converterValues is { Count: > 0 })
+                {
+                    EndConverterValues();
+                }
+
                 if (_frameCount == 0)
                 {
                     _phase = DocumentPhase.End;
@@ -498,7 +483,8 @@ public sealed class TomlReader
                 SetToken(TomlTokenType.StartTable, index, TokenSource.ContainerStart);
                 _currentIsInline = row.Kind == TomlDocument.RowKind.InlineTable;
                 EnsureSufficientExecutionStack();
-                PushFrame(index);
+                PushFrame(index, isTable: true);
+                _depth++;
                 return;
 
             case TomlDocument.RowKind.Array:
@@ -506,11 +492,12 @@ public sealed class TomlReader
                 SetToken(TomlTokenType.StartArray, index, TokenSource.ContainerStart);
                 _currentIsInline = row.Kind == TomlDocument.RowKind.Array;
                 EnsureSufficientExecutionStack();
-                PushFrame(index);
+                PushFrame(index, isTable: false);
+                _depth++;
                 return;
         }
 
-        var token = row.Token;
+        ref var token = ref row.Token;
         var type = token.Type switch
         {
             Utf8TomlTokenType.String => TomlTokenType.String,
@@ -532,14 +519,14 @@ public sealed class TomlReader
         _currentSource = source;
     }
 
-    private void PushFrame(int row)
+    private void PushFrame(int row, bool isTable)
     {
         if (_frameCount == _frames.Length)
         {
             Array.Resize(ref _frames, Math.Max(8, _frames.Length * 2));
         }
 
-        _frames[_frameCount++] = new Frame(row, _document.GetContainer(_document.GetRow(row)).FirstChild);
+        _frames[_frameCount++] = new Frame(row, _document.GetContainer(_document.GetRow(row)).FirstChild, isTable);
     }
 
     // Returns the pooled memory of the document, once the operation reported its errors
@@ -1175,10 +1162,13 @@ public sealed class TomlReader
     }
 
     [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Auto)]
-    private struct Frame(int row, int next)
+    private struct Frame(int row, int next, bool isTable)
     {
-        public int Row = row;
+        public readonly int Row = row;
+        public readonly bool IsTable = isTable;
         public int Next = next;
+
+        // The value of the key just read, or -1
         public int Pending = -1;
     }
 

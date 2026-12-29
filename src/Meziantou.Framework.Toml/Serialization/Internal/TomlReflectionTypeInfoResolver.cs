@@ -839,11 +839,11 @@ internal static class TomlReflectionTypeInfoResolver
         private readonly Dictionary<string, int> _indexByName;
         private readonly Dictionary<string, int>.AlternateLookup<ReadOnlySpan<char>> _indexByNameLookup;
 
-        // The names of the members as the last document wrote them, when they are case-insensitive, and the member after the last one
-        // found: the tables of an array usually have the same keys in the same order. The threads that read a value at the same time
-        // share them, which only makes the hints less useful: a name is always compared before its member is used.
-        private readonly string?[]? _namesInDocument;
-        private int _expectedMember;
+        // The names of the members, as the last document wrote them when they are case-insensitive: the keys of a table are usually in the
+        // order of the members, so each one is compared with the name of the member after the last one found before it is searched. The
+        // threads that read a value at the same time share the names, which only makes the hints less useful: a name is always compared
+        // before its member is used.
+        private readonly string?[] _expectedNames;
         private TomlTypeInfo?[]? _memberTypeInfos;
         private readonly ConstructorInfo? _constructor;
         private ConstructorInvoker? _constructorInvoker;
@@ -883,7 +883,7 @@ internal static class TomlReflectionTypeInfoResolver
                 _members.Count,
                 _nameComparer);
             _indexByNameLookup = _indexByName.GetAlternateLookup<ReadOnlySpan<char>>();
-            _namesInDocument = options.PropertyNameCaseInsensitive ? new string?[_members.Count] : null;
+            _expectedNames = new string?[_members.Count];
 
             _extensionDataIndex = -1;
             _extensionDataValueType = null;
@@ -922,6 +922,8 @@ internal static class TomlReflectionTypeInfoResolver
                 {
                     throw TomlException.CreateConfigurationError($"The TOML key '{name}' is used by the members '{_members[_indexByName[name]].Member.Name}' and '{_members[i].Member.Name}' of '{type.FullName}'.");
                 }
+
+                _expectedNames[i] = name;
             }
 
             _hasRequiredMembers = false;
@@ -1188,6 +1190,7 @@ internal static class TomlReflectionTypeInfoResolver
 
             string? inlineValueName = null;
             string? lastPropertyName = null;
+            var expectedMember = 0;
             reader.Read(); // first property or end
             while (true)
             {
@@ -1211,13 +1214,16 @@ internal static class TomlReflectionTypeInfoResolver
                 // The location and the comments are only computed for the metadata store
                 var leadingTrivia = propertiesMetadata is not null ? reader.CurrentLeadingTrivia : null;
                 var nameSpan = propertiesMetadata is not null ? reader.CurrentSpan : null;
-                var memberIndex = FindMember(reader, out var name);
+                var memberIndex = FindMember(reader, ref expectedMember, out var name);
                 reader.Read(); // value
-                TomlPropertyMetadataCapture.Capture(propertiesMetadata, name, nameSpan, leadingTrivia, reader.CurrentTrailingTrivia, TomlPropertyMetadataCapture.GetDisplayKind(reader));
-                lastPropertyName = name;
-                if (propertiesMetadata is not null && reader.IsInlineContainer)
+                if (propertiesMetadata is not null)
                 {
-                    inlineValueName = name;
+                    TomlPropertyMetadataCapture.Capture(propertiesMetadata, name, nameSpan, leadingTrivia, reader.CurrentTrailingTrivia, TomlPropertyMetadataCapture.GetDisplayKind(reader));
+                    lastPropertyName = name;
+                    if (reader.IsInlineContainer)
+                    {
+                        inlineValueName = name;
+                    }
                 }
 
                 if (memberIndex >= 0)
@@ -1693,6 +1699,7 @@ internal static class TomlReflectionTypeInfoResolver
 
             string? inlineValueName = null;
             string? lastPropertyName = null;
+            var expectedMember = 0;
             reader.Read(); // first property or end
             while (true)
             {
@@ -1716,13 +1723,16 @@ internal static class TomlReflectionTypeInfoResolver
                 // The location and the comments are only computed for the metadata store
                 var leadingTrivia = propertiesMetadata is not null ? reader.CurrentLeadingTrivia : null;
                 var nameSpan = propertiesMetadata is not null ? reader.CurrentSpan : null;
-                var foundMemberIndex = FindMember(reader, out var name);
+                var foundMemberIndex = FindMember(reader, ref expectedMember, out var name);
                 reader.Read(); // value
-                TomlPropertyMetadataCapture.Capture(propertiesMetadata, name, nameSpan, leadingTrivia, reader.CurrentTrailingTrivia, TomlPropertyMetadataCapture.GetDisplayKind(reader));
-                lastPropertyName = name;
-                if (propertiesMetadata is not null && reader.IsInlineContainer)
+                if (propertiesMetadata is not null)
                 {
-                    inlineValueName = name;
+                    TomlPropertyMetadataCapture.Capture(propertiesMetadata, name, nameSpan, leadingTrivia, reader.CurrentTrailingTrivia, TomlPropertyMetadataCapture.GetDisplayKind(reader));
+                    lastPropertyName = name;
+                    if (reader.IsInlineContainer)
+                    {
+                        inlineValueName = name;
+                    }
                 }
 
                 if (foundMemberIndex >= 0 && _members[foundMemberIndex].IgnoreOnRead)
@@ -2100,40 +2110,52 @@ internal static class TomlReflectionTypeInfoResolver
 
         // The name of the current property and the index of its member, or -1. A name without escape sequences is looked up without
         // allocating a string: the key of the member is the same string, or the names of the previous document are, when they
-        // are not written with the case of the member.
-        private int FindMember(TomlReader reader, out string name)
+        // are not written with the case of the member. expectedMember is the member after the last one found in the table.
+        private int FindMember(TomlReader reader, ref int expectedMember, out string name)
         {
-            if (reader.TryGetRawPropertyName(out var utf8) && utf8.Length <= MaxStackallocPropertyNameLength)
+            if (reader.TryGetRawPropertyName(out var utf8))
             {
-                Span<char> chars = stackalloc char[MaxStackallocPropertyNameLength];
-                chars = chars[..Encoding.UTF8.GetChars(utf8, chars)];
-                if (_namesInDocument is { } names)
+                var names = _expectedNames;
+                var index = expectedMember;
+                if ((uint)index < (uint)names.Length && names[index] is { } expectedName && expectedName.Length == utf8.Length && Ascii.Equals(utf8, expectedName))
                 {
-                    var expectedMember = _expectedMember;
-                    if ((uint)expectedMember < (uint)names.Length && names[expectedMember] is { } expectedName && chars.SequenceEqual(expectedName))
-                    {
-                        _expectedMember = expectedMember + 1;
-                        name = expectedName;
-                        return expectedMember;
-                    }
-
-                    if (_indexByNameLookup.TryGetValue(chars, out _, out var member))
-                    {
-                        name = names[member] is { } previousName && chars.SequenceEqual(previousName) ? previousName : reader.PropertyName!;
-                        names[member] = name;
-                        _expectedMember = member + 1;
-                        return member;
-                    }
+                    expectedMember = index + 1;
+                    name = expectedName;
+                    return index;
                 }
-                else if (_indexByNameLookup.TryGetValue(chars, out var key, out var index))
+
+                if (utf8.Length <= MaxStackallocPropertyNameLength && TryFindMember(reader, utf8, out index, out name!))
                 {
-                    name = key;
+                    expectedMember = index + 1;
                     return index;
                 }
             }
 
             name = reader.PropertyName!;
             return _indexByName.TryGetValue(name, out var memberIndex) ? memberIndex : -1;
+        }
+
+        private bool TryFindMember(TomlReader reader, ReadOnlySpan<byte> utf8, out int index, [NotNullWhen(true)] out string? name)
+        {
+            Span<char> chars = stackalloc char[MaxStackallocPropertyNameLength];
+            chars = chars[..Encoding.UTF8.GetChars(utf8, chars)];
+            if (!_indexByNameLookup.TryGetValue(chars, out name, out index))
+            {
+                return false;
+            }
+
+            if (Options.PropertyNameCaseInsensitive)
+            {
+                ref var previousName = ref _expectedNames[index];
+                name = previousName;
+                if (name is null || !chars.SequenceEqual(name))
+                {
+                    name = reader.PropertyName!;
+                    previousName = name;
+                }
+            }
+
+            return true;
         }
 
         private int FindMemberIndexByClrName(string parameterName)

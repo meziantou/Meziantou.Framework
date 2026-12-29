@@ -106,22 +106,35 @@ public sealed class Utf8TomlReaderTests
     [InlineData("a = -9223372036854775808", long.MinValue)]
     [InlineData("a = 9223372036854775807", long.MaxValue)]
     [InlineData("a = 9223372036854775808", null)]
+    [InlineData("a = 0", 0L)]
+    [InlineData("a = -0", 0L)]
+    [InlineData("a = +12", 12L)]
+    [InlineData("a = 123456789012345", 123456789012345L)]
+    [InlineData("a = -1234567890123456", -1234567890123456L)]
     [InlineData("a = 01", null)]
+    [InlineData("a = -01", null)]
+    [InlineData("a = +", null)]
+    [InlineData("a = 1x", null)]
     [InlineData("a = 1__0", null)]
     [InlineData("a = 0X1", null)]
     public void Integers(string toml, long? expected)
     {
-        var bytes = Encoding.UTF8.GetBytes(toml);
-        if (expected is null)
+        // The value ends with the document, or before another token
+        foreach (var suffix in new[] { "", "\n", " ", "\t# c", "\r\n" })
         {
-            Assert.Throws<TomlException>(() => ReadAll(bytes, default));
-            return;
-        }
+            var bytes = Encoding.UTF8.GetBytes(toml + suffix);
+            if (expected is null)
+            {
+                Assert.Throws<TomlException>(() => ReadAll(bytes, default));
+                continue;
+            }
 
-        var reader = new Utf8TomlReader(bytes);
-        reader.Read();
-        reader.Read();
-        Assert.Equal(expected.Value, reader.GetInt64());
+            var reader = new Utf8TomlReader(bytes);
+            reader.Read();
+            reader.Read();
+            Assert.Equal(Utf8TomlTokenType.Integer, reader.TokenType);
+            Assert.Equal(expected.Value, reader.GetInt64());
+        }
     }
 
     [Theory]
@@ -131,21 +144,29 @@ public sealed class Utf8TomlReaderTests
     [InlineData("a = inf", double.PositiveInfinity)]
     [InlineData("a = -inf", double.NegativeInfinity)]
     [InlineData("a = 1.", null)]
+    [InlineData("a = 01.5", null)]
+    [InlineData("a = 1.5.5", null)]
+    [InlineData("a = 1._5", null)]
     [InlineData("a = .1", null)]
     [InlineData("a = 1e400", null)]
     public void Floats(string toml, double? expected)
     {
-        var bytes = Encoding.UTF8.GetBytes(toml);
-        if (expected is null)
+        // The value ends with the document, or before another token
+        foreach (var suffix in new[] { "", "\n", " ", "\t# c", "\r\n" })
         {
-            Assert.Throws<TomlException>(() => ReadAll(bytes, default));
-            return;
-        }
+            var bytes = Encoding.UTF8.GetBytes(toml + suffix);
+            if (expected is null)
+            {
+                Assert.Throws<TomlException>(() => ReadAll(bytes, default));
+                continue;
+            }
 
-        var reader = new Utf8TomlReader(bytes);
-        reader.Read();
-        reader.Read();
-        Assert.Equal(expected.Value, reader.GetDouble());
+            var reader = new Utf8TomlReader(bytes);
+            reader.Read();
+            reader.Read();
+            Assert.Equal(Utf8TomlTokenType.Float, reader.TokenType);
+            Assert.Equal(expected.Value, reader.GetDouble());
+        }
     }
 
     // The reader parses decimals of up to 15 digits itself: the values must be the ones of double.Parse, including -0.0
@@ -200,11 +221,14 @@ public sealed class Utf8TomlReaderTests
 
     private static void AssertFloat(string text)
     {
-        var reader = new Utf8TomlReader(Encoding.UTF8.GetBytes("a = " + text));
-        reader.Read();
-        reader.Read();
         var expected = double.Parse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture);
-        Assert.Equal(BitConverter.DoubleToInt64Bits(expected), BitConverter.DoubleToInt64Bits(reader.GetDouble()));
+        foreach (var suffix in new[] { "", "\n" })
+        {
+            var reader = new Utf8TomlReader(Encoding.UTF8.GetBytes("a = " + text + suffix));
+            reader.Read();
+            reader.Read();
+            Assert.Equal(BitConverter.DoubleToInt64Bits(expected), BitConverter.DoubleToInt64Bits(reader.GetDouble()));
+        }
     }
 
     [Theory]
@@ -223,6 +247,21 @@ public sealed class Utf8TomlReaderTests
     }
 
     [Theory]
+    [InlineData("a = [true,false]", "true", "false")]
+    [InlineData("a = [1,-2.5]", "1", "-2.5")]
+    [InlineData("a = {b=1,c=true}", "1", "true")]
+    [InlineData("a = {b=0.5}#c", "0.5")]
+    public void Values_WithoutSpaces(string toml, params string[] expected)
+    {
+        var tokens = ReadAll(Encoding.UTF8.GetBytes(toml), default);
+        Assert.Equal(expected, tokens.Where(token => token.Type is Utf8TomlTokenType.Integer or Utf8TomlTokenType.Float or Utf8TomlTokenType.Boolean).Select(token => token.Value));
+    }
+
+    [Theory]
+    [InlineData("a = truex\n")]
+    [InlineData("a = tru\n")]
+    [InlineData("a = false.\n")]
+    [InlineData("a = [true false]\n")]
     [InlineData("a = 1\nb = 2 x")]
     [InlineData("a = ")]
     [InlineData("a\n= 1")]

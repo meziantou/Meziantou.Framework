@@ -1076,6 +1076,7 @@ public static partial class TomlFuzzTargets
 
         CheckParents(table, table);
         CheckInlineTable(table, options);
+        CheckRepeatedKeys(table);
 
         var text = table.ToTomlString(options);
         CheckWrittenToml(text, options, "ToTomlString");
@@ -1103,6 +1104,36 @@ public static partial class TomlFuzzTargets
 
         clone.Add(key, 1);
         FuzzAssert.False(TomlNode.DeepEquals(table, clone), "DeepEquals is true for tables that do not have the same keys");
+    }
+
+    // The names of the keys are shared between the tables of a large document: each table keeps its own keys, in their order
+    private static void CheckRepeatedKeys(TomlTable table)
+    {
+        const int MinKeyCount = 300;
+        var names = table.Select(property => property.Key).Take(MinKeyCount).ToArray();
+        if (names.Length == 0)
+            return;
+
+        var items = new TomlTableArray();
+        for (var i = 0; i * names.Length < MinKeyCount; i++)
+        {
+            var item = new TomlTable();
+            for (var j = 0; j < names.Length; j++)
+            {
+                item.Add(names[(i + j) % names.Length], j);
+            }
+
+            items.Add(item);
+        }
+
+        var root = new TomlTable { ["items"] = items };
+        var toml = root.ToTomlString();
+        var reloaded = (TomlTableArray)ParseTable(toml, "ToTomlString")["items"]!;
+        FuzzAssert.Equal(items.Count, reloaded.Count, "The document does not have its tables");
+        for (var i = 0; i < items.Count; i++)
+        {
+            FuzzAssert.True(items[i].Select(property => property.Key).SequenceEqual(reloaded[i].Select(property => property.Key), StringComparer.Ordinal), $"The table {i} does not have its keys: {FuzzAssert.Format(toml)}");
+        }
     }
 
     // Each byte adds, replaces or removes a key: the table has the same keys as a list, in the same order

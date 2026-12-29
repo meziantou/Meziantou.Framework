@@ -345,6 +345,37 @@ public class TomlDateTimeTest
         Assert.NotEqual(new TomlDateTime(morning, 0, TomlDateTimeKind.LocalDateTime), new TomlDateTime(evening, 0, TomlDateTimeKind.LocalDateTime));
     }
 
+    // The values of a document, of its tree and of the reader are the same, whatever the form of the date
+    [Theory]
+    [InlineData("1979-05-27T07:32:00Z", TomlDateTimeKind.OffsetDateTimeByZ, 1979, 5, 27, 7, 32, 0, 0, 0, 0)]
+    [InlineData("1979-05-27 07:32z", TomlDateTimeKind.OffsetDateTimeByZ, 1979, 5, 27, 7, 32, 0, 0, 0, 0)]
+    [InlineData("1979-05-27T00:32:00.999999-07:30", TomlDateTimeKind.OffsetDateTimeByNumber, 1979, 5, 27, 0, 32, 0, 9999990, 6, -450)]
+    [InlineData("1979-05-27t00:32+14:00", TomlDateTimeKind.OffsetDateTimeByNumber, 1979, 5, 27, 0, 32, 0, 0, 0, 840)]
+    [InlineData("1979-05-27T00:32:01.1234567891-00:00", TomlDateTimeKind.OffsetDateTimeByNumber, 1979, 5, 27, 0, 32, 1, 1234567, 7, 0)]
+    [InlineData("1979-05-27T07:32:00.5", TomlDateTimeKind.LocalDateTime, 1979, 5, 27, 7, 32, 0, 5000000, 1, null)]
+    [InlineData("9999-12-31 23:59:59.99999999", TomlDateTimeKind.LocalDateTime, 9999, 12, 31, 23, 59, 59, 9999999, 7, null)]
+    [InlineData("2024-02-29", TomlDateTimeKind.LocalDate, 2024, 2, 29, 0, 0, 0, 0, 0, null)]
+    [InlineData("07:32", TomlDateTimeKind.LocalTime, 1, 1, 1, 7, 32, 0, 0, 0, null)]
+    [InlineData("23:59:59.0010", TomlDateTimeKind.LocalTime, 1, 1, 1, 23, 59, 59, 10000, 4, null)]
+    public void Parse_EveryForm(string text, TomlDateTimeKind kind, int year, int month, int day, int hour, int minute, int second, int ticks, int precision, int? offsetMinutes)
+    {
+        var toml = "a = " + text + "\n";
+        using var document = TomlDocument.Parse(toml);
+        var reader = new Utf8TomlReader(System.Text.Encoding.UTF8.GetBytes(toml));
+        reader.Read();
+        reader.Read();
+        foreach (var value in new[] { document.RootElement.GetProperty("a").GetTomlDateTime(), Nodes.TomlTable.Parse(toml)["a"]!.GetValue<TomlDateTime>(), TomlSerializer.Deserialize<Dictionary<string, TomlDateTime>>(toml)!["a"], reader.GetTomlDateTime() })
+        {
+            Assert.Equal(kind, value.Kind);
+            Assert.Equal(precision, value.SecondPrecision);
+            Assert.Equal(new DateTime(year, month, day, hour, minute, second).AddTicks(ticks), value.DateTime.DateTime);
+            if (offsetMinutes is not null)
+            {
+                Assert.Equal(TimeSpan.FromMinutes(offsetMinutes.Value), value.DateTime.Offset);
+            }
+        }
+    }
+
     [Fact]
     public void Deserialize_LocalTime_HasTheFirstDate()
     {

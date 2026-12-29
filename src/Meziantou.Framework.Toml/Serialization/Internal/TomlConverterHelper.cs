@@ -50,23 +50,28 @@ internal static class TomlConverterHelper
         ArgumentNullException.ThrowIfNull(reader);
         ArgumentNullException.ThrowIfNull(converter);
 
+        if (IsBuiltInConverter(converter))
+        {
+            return ReadBuiltIn(reader, converter);
+        }
+
         var state = reader.CurrentState;
         var diagnosticCount = reader.OperationState.DiagnosticCount;
-        var converterValue = IsBuiltInConverter(converter) ? null : reader.BeginConverterValue();
+        var converterValue = reader.BeginConverterValue();
         try
         {
             var value = converter.Read(reader);
             reader.SkipIfStateUnchanged(state);
-            if (converterValue is not null && !reader.EndConverterValue(converterValue))
+            var isValueRead = reader.EndConverterValue(converterValue);
+            converterValue = null;
+            if (!isValueRead)
             {
-                converterValue = null;
                 throw CreateReadTooMuchOrNotEnoughException(reader, converter, typeof(T), state, diagnosticCount);
             }
 
-            converterValue = null;
             return value;
         }
-        catch (TomlException ex) when (ex.Diagnostics.Count == 0 && !ex.IsConfigurationError && !IsBuiltInConverter(converter))
+        catch (TomlException ex) when (ex.Diagnostics.Count == 0 && !ex.IsConfigurationError)
         {
             throw CreateReadException(reader, converter, typeof(T), ex);
         }
@@ -80,6 +85,22 @@ internal static class TomlConverterHelper
             {
                 reader.EndConverterValue(converterValue);
             }
+        }
+    }
+
+    // The built-in converters read exactly their value, and their errors are not wrapped
+    private static T? ReadBuiltIn<T>(TomlReader reader, TomlConverter<T> converter)
+    {
+        var state = reader.CurrentState;
+        try
+        {
+            var value = converter.Read(reader);
+            reader.SkipIfStateUnchanged(state);
+            return value;
+        }
+        catch (Exception ex) when (ex is not TomlException && ShouldWrapConverterException(ex))
+        {
+            throw CreateReadException(reader, converter, typeof(T), ex);
         }
     }
 

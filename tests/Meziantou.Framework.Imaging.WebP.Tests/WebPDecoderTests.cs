@@ -179,13 +179,16 @@ public sealed class WebPDecoderTests
         }
     }
 
-    [Fact]
-    public void ALossyBitstreamWithoutItsLastBytesNeverGivesOtherPixels()
+    // The last boolean of the second image depends on bits that follow the end of a partition that is two bytes shorter
+    [Theory]
+    [InlineData("lossy-tiny-3x2.webp")]
+    [InlineData("lossy-no-filter-high-quality.webp")]
+    public void ALossyBitstreamWithoutItsLastBytesNeverGivesOtherPixels(string fileName)
     {
         // The sizes of the chunks are the ones of what is left: only the end of the bitstream tells that some is missing
-        var data = File.ReadAllBytes(FixtureRoot.GetDirectory() / "webp" / "lossy-tiny-3x2.webp");
+        var data = File.ReadAllBytes(FixtureRoot.GetDirectory() / "webp" / fileName);
         using var complete = Image.Load<Rgba32>(data);
-        var expected = new Rgba32[3 * 2];
+        var expected = new Rgba32[complete.Width * complete.Height];
         complete.Frames[0].CopyPixelDataTo(expected);
         var size = BinaryPrimitives.ReadInt32LittleEndian(data.AsSpan(16));
         var refused = 0;

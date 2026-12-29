@@ -968,10 +968,10 @@ internal sealed partial class ComputedStyle
             case "margin-top" or "margin-right" or "margin-bottom" or "margin-left" or "padding-top" or "padding-right" or "padding-bottom" or "padding-left":
             {
                 // A length is its used value, unless the block step sizing inserts space in the margins or the paddings
-                // (https://drafts.csswg.org/css-rhythm/#block-step-insert)
+                // (https://drafts.csswg.org/css-rhythm/#block-step-insert), or the layout saturates it
                 // (block-step-size is not inherited: the typed view of the style is not created when no declaration may set it)
                 var isAuto = value == "auto";
-                if (!isAuto && !value.Contains('%', StringComparison.Ordinal) && (!MayHaveNonInheritedValue("block-step-size") || Layout.BlockStep is null))
+                if (!isAuto && !value.Contains('%', StringComparison.Ordinal) && (!MayHaveNonInheritedValue("block-step-size") || Layout.BlockStep is null) && !LengthPercentage.IsSaturated(value, Layout.EffectiveZoom))
                     return null;
 
                 var isPadding = physical[0] == 'p';

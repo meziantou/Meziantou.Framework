@@ -17,8 +17,8 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// <item><description>
 /// Rejected as <see cref="UnsupportedImageFeatureException"/>: interframes and frames that are not shown (a WebP image is a
 /// shown key frame). Rejected as <see cref="InvalidImageContentException"/>: a wrong start code, a version above 3, empty
-/// dimensions, a first partition or partition table extending past the chunk, and a partition read more than
-/// <see cref="MaxOverrunBytes"/> bytes past its end (truncated data).
+/// dimensions, a first partition or partition table extending past the chunk, and a partition whose missing bytes
+/// after its end could change the frame (truncated data, see <see cref="Vp8BoolDecoder.IsComplete"/>).
 /// </description></item>
 /// <item><description>
 /// The color space and clamping bits and the upscaling bits of the dimensions are informative and ignored: reconstruction
@@ -48,13 +48,6 @@ internal sealed class Vp8Decoder : IDisposable
 {
     /// <summary>The length of the key-frame header before the first partition: 3-byte frame tag, start code, dimensions.</summary>
     public const int FrameHeaderLength = 10;
-
-    /// <summary>
-    /// The number of zero bytes a partition may be read past its end. A decision compares the 8 bits of its window, which must
-    /// be in the partition, and then consumes up to 7 bits: the second byte the decoder holds is the only one that may follow
-    /// the end.
-    /// </summary>
-    public const int MaxOverrunBytes = 1;
 
     /// <summary>The number of macroblock rows decoded between two moves of the window of <see cref="Open"/>.</summary>
     public const int WindowMacroblockRows = 8;
@@ -400,7 +393,7 @@ internal sealed class Vp8Decoder : IDisposable
             DecodeMacroblock(mbX, mbY, ref tokens);
         }
 
-        return _header.OverrunBytes <= MaxOverrunBytes && tokens.OverrunBytes <= (_truncatedPartitions[partition] ? 0 : MaxOverrunBytes);
+        return _header.IsComplete && (_truncatedPartitions[partition] ? tokens.OverrunBytes == 0 : tokens.IsComplete);
     }
 
     /// <summary>Applies the loop filter to a reconstructed macroblock row (nothing for -1), once the next one is reconstructed or none follows.</summary>
@@ -488,7 +481,7 @@ internal sealed class Vp8Decoder : IDisposable
 
         _skipEnabled = d.ReadBit() != 0;
         _skipProbability = _skipEnabled ? d.ReadLiteral(8) : 0;
-        if (d.OverrunBytes > MaxOverrunBytes)
+        if (!d.IsComplete)
             throw Invalid("The VP8 frame header is truncated.");
 
         ComputeFilterLevels();

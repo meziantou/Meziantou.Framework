@@ -2038,8 +2038,9 @@ internal static class CssCalc
                         builder.Append(" - ");
                         AppendNode(builder, negateChild.Child, omitParentheses: false);
                     }
-                    else if (child is CssCalcNumericNode { Value: < 0 and > double.NegativeInfinity } negative)
+                    else if (child is CssCalcNumericNode { Value: > double.NegativeInfinity } negative && double.IsNegative(negative.Value))
                     {
+                        // (as in Chromium, -0 too: "10% - 0em" is parsed as the same value)
                         builder.Append(" - ");
                         AppendNumeric(builder, -negative.Value, negative.Unit, omitParentheses: false);
                     }

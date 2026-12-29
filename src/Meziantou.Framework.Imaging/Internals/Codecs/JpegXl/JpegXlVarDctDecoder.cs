@@ -1071,8 +1071,8 @@ internal sealed class JpegXlVarDctDecoder : IDisposable
         var biasNumerator = transformData.QuantBiasNumerator;
 
         // The X and B channels have their own scale of the quantization: a power of 0.8
-        var scaleX = MathF.Pow(0.8f, _frame.XqmScale - 2);
-        var scaleB = MathF.Pow(0.8f, _frame.BqmScale - 2);
+        var scaleX = (float)Math.Pow(0.8f, _frame.XqmScale - 2);
+        var scaleB = (float)Math.Pow(0.8f, _frame.BqmScale - 2);
         var inverseGlobalScale = 65536f / _globalScale;
         for (var y = 0; y < _groupHeight; y++)
         {

@@ -148,6 +148,14 @@ internal sealed class AnchorNameIndex
     /// </summary>
     public bool TryUpdate(Func<ContainerBox, string, Element?> getScope)
     {
+        if (_rebuiltContainers.Count == 0)
+            return true;
+
+        foreach (var candidates in Names.Values)
+        {
+            candidates.Acceptable = null;
+        }
+
         foreach (var container in _rebuiltContainers)
         {
             var isIndexed = Descendants.TryGetValue(container, out var range);
@@ -251,11 +259,95 @@ internal sealed class AnchorCandidates(string name)
     /// <summary>The element that scopes the name of each box of <see cref="Boxes"/>, or null for the ones whose name is not scoped; null until the first search.</summary>
     public Element?[]? Scopes { get; set; }
 
+    /// <summary>The acceptable anchor elements of the containing blocks that have many candidates (see <see cref="AcceptableAnchors"/>).</summary>
+    public Dictionary<AcceptableAnchorsKey, AcceptableAnchors>? Acceptable { get; set; }
+
     public void ResetScopes()
     {
         ByScope = null;
         Unscoped = null;
         Scopes = null;
+        Acceptable = null;
+    }
+}
+
+/// <summary>What the acceptable anchor elements of a name depend on (see <see cref="AcceptableAnchors"/>); the members are compared by reference.</summary>
+/// <param name="ContainingBlock">The containing block of the absolutely positioned boxes.</param>
+/// <param name="LaidOut">The absolutely positioned boxes laid out by the containing block.</param>
+/// <param name="Indices">The candidates: a list of <see cref="AnchorCandidates.ByScope"/> or <see cref="AnchorCandidates.Unscoped"/>.</param>
+internal readonly record struct AcceptableAnchorsKey(ContainerBox ContainingBlock, List<BoxFragment>? LaidOut, List<int> Indices);
+
+/// <summary>
+/// The acceptable anchor elements of a name for the absolutely positioned boxes of a containing block. The boxes of a containing
+/// block are laid out one after the other, and most of the candidates can be in the ones that are not laid out yet, or have a name
+/// of another tree: reading the candidates for each box takes a time quadratic in their number, so each one is read once, and
+/// becomes acceptable with the box that contains it.
+/// </summary>
+internal sealed class AcceptableAnchors
+{
+    /// <summary>The number of fragments of <see cref="AcceptableAnchorsKey.LaidOut"/> whose anchor elements are in <see cref="_indices"/>.</summary>
+    private int _laidOutCount;
+
+    /// <summary>The indices in <see cref="AnchorCandidates.Boxes"/> of the acceptable anchor elements, in tree order, by the tree of their name.</summary>
+    private readonly Dictionary<Node, List<int>> _indices = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>The anchor elements that become acceptable once an absolutely positioned box is laid out.</summary>
+    private readonly Dictionary<ContainerBox, List<(Node Tree, int Index)>> _pending = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>Returns the indices in <see cref="AnchorCandidates.Boxes"/> of the acceptable anchor elements with a name of a tree, in tree order.</summary>
+    public List<int> GetIndices(Node tree) => _indices.GetValueOrDefault(tree) ?? [];
+
+    /// <summary>Adds an anchor element.</summary>
+    /// <param name="tree">The tree of the name.</param>
+    /// <param name="index">The index of the element.</param>
+    /// <param name="laidOutBox">The box that must be laid out for the element to be acceptable, or null.</param>
+    public void Add(Node tree, int index, ContainerBox? laidOutBox)
+    {
+        if (laidOutBox is not null)
+        {
+            ref var pending = ref CollectionsMarshal.GetValueRefOrAddDefault(_pending, laidOutBox, out _);
+            (pending ??= []).Add((tree, index));
+            return;
+        }
+
+        ref var indices = ref CollectionsMarshal.GetValueRefOrAddDefault(_indices, tree, out _);
+        indices ??= [];
+
+        // (the boxes are usually laid out in tree order; an element can have the same name twice)
+        if (indices.Count == 0 || indices[^1] < index)
+        {
+            indices.Add(index);
+        }
+        else if (indices.BinarySearch(index) is var position and < 0)
+        {
+            indices.Insert(~position, index);
+        }
+    }
+
+    /// <summary>
+    /// Adds the anchor elements of the boxes laid out since the last call. Returns false when fragments were removed from the list:
+    /// the candidates must be read again.
+    /// </summary>
+    public bool TryUpdate(List<BoxFragment>? laidOut)
+    {
+        if (laidOut is null)
+            return true;
+
+        if (laidOut.Count < _laidOutCount)
+            return false;
+
+        for (; _laidOutCount < laidOut.Count; _laidOutCount++)
+        {
+            if (!_pending.Remove(laidOut[_laidOutCount].Box, out var pending))
+                continue;
+
+            foreach (var (tree, index) in pending)
+            {
+                Add(tree, index, laidOutBox: null);
+            }
+        }
+
+        return true;
     }
 }
 
@@ -441,15 +533,26 @@ internal sealed class AnchorQuery
         }
 
         var (first, end) = GetAcceptableRange(candidates, single);
-        for (var i = end - 1; i >= first; i--)
-        {
-            _context.Engine.AnchorCandidateReadCount++;
-            var candidate = candidates.Boxes[single[i]];
-            if (HasName(candidate, name) && IsAcceptableAnchor(candidate) && GetAnchorBox(candidate) is not null)
-                return candidate;
-        }
 
-        return null;
+        // (the merged candidates of several scopes are in a new list)
+        var last = others is null ? (int)Math.Max(first, (long)end - _context.Engine.MaxAnchorCandidatesReadForEachBox) : first;
+        if (Find(single, last, end) is { } target)
+            return target;
+
+        return last > first ? Find(GetAcceptableAnchors(candidates, single, first, end).GetIndices(name.Scope), 0, int.MaxValue) : null;
+
+        ContainerBox? Find(List<int> indices, int start, int end)
+        {
+            for (var i = Math.Min(end, indices.Count) - 1; i >= start; i--)
+            {
+                _context.Engine.AnchorCandidateReadCount++;
+                var candidate = candidates.Boxes[indices[i]];
+                if (HasName(candidate, name) && IsAcceptableAnchor(candidate) && GetAnchorBox(candidate) is not null)
+                    return candidate;
+            }
+
+            return null;
+        }
 
         void Add(List<int> indices)
         {
@@ -486,6 +589,36 @@ internal sealed class AnchorQuery
 
             return result;
         }
+    }
+
+    /// <summary>Returns the acceptable anchor elements of a range of candidates for the boxes of the containing block (they may contain the box, whose anchor elements are not acceptable).</summary>
+    private AcceptableAnchors GetAcceptableAnchors(AnchorCandidates candidates, List<int> indices, int first, int end)
+    {
+        var key = new AcceptableAnchorsKey(_candidate.ContainingBlock, _laidOut, indices);
+        candidates.Acceptable ??= [];
+        if (candidates.Acceptable.TryGetValue(key, out var result) && result.TryUpdate(_laidOut))
+            return result;
+
+        result = new AcceptableAnchors();
+        for (var i = first; i < end; i++)
+        {
+            _context.Engine.AnchorCandidateReadCount++;
+            var candidate = candidates.Boxes[indices[i]];
+            if (candidate.Style.Layout.Anchor.AnchorNames is not { } names || IsInSkippedContents(candidate) || !MayBeAcceptableAnchor(candidate, positioned: null, out var laidOutBox))
+                continue;
+
+            foreach (var name in names)
+            {
+                if (string.Equals(name.Name, candidates.Name, StringComparison.Ordinal))
+                {
+                    result.Add(name.Scope, indices[i], laidOutBox);
+                }
+            }
+        }
+
+        result.TryUpdate(_laidOut);
+        candidates.Acceptable[key] = result;
+        return result;
     }
 
     /// <summary>Returns the parent element of the box in the flat tree, or the originating element of a pseudo-element.</summary>
@@ -583,9 +716,15 @@ internal sealed class AnchorQuery
     /// laid out in that order, these are the boxes already laid out by the containing block); or the element generating its containing
     /// block is an acceptable anchor element.
     /// </summary>
-    public bool IsAcceptableAnchor(ContainerBox anchor)
+    public bool IsAcceptableAnchor(ContainerBox anchor) => MayBeAcceptableAnchor(anchor, Box, out var laidOutBox) && (laidOutBox is null || IsLaidOut(laidOutBox));
+
+    /// <summary>Returns whether an element is an acceptable anchor element for a box of the containing block (see <see cref="IsAcceptableAnchor"/>).</summary>
+    /// <param name="anchor">The anchor element.</param>
+    /// <param name="positioned">The absolutely positioned box, whose descendants are not acceptable.</param>
+    /// <param name="laidOutBox">The absolutely positioned box of the same containing block that must be laid out before, or null.</param>
+    private bool MayBeAcceptableAnchor(ContainerBox anchor, ContainerBox? positioned, out ContainerBox? laidOutBox)
     {
-        var positioned = Box;
+        laidOutBox = null;
         var containingBlock = _candidate.ContainingBlock;
         var current = anchor;
         while (true)
@@ -608,7 +747,10 @@ internal sealed class AnchorQuery
                 {
                     var boxContainingBlock = PositionedLayout.FindContainingBlock(box);
                     if (ReferenceEquals(boxContainingBlock, containingBlock))
-                        return IsLaidOut(box);
+                    {
+                        laidOutBox = box;
+                        return true;
+                    }
 
                     next = boxContainingBlock;
                     break;
@@ -680,8 +822,24 @@ internal sealed class AnchorQuery
         return result;
     }
 
+    /// <summary>Returns whether a box is in contents that are not laid out (https://drafts.csswg.org/css-contain-2/#skips-its-contents): it has no fragment.</summary>
+    private bool IsInSkippedContents(ContainerBox box)
+    {
+        for (var ancestor = box.Parent; ancestor is not null && !ReferenceEquals(ancestor, _hostFragment.Box); ancestor = ancestor.Parent)
+        {
+            if (ancestor.HasUnlaidSkippedContents)
+                return true;
+        }
+
+        return false;
+    }
+
     private AnchorBox? ComputeAnchorBox(ContainerBox anchor)
     {
+        // (without this check, the whole fragment tree of the containing block is read)
+        if (IsInSkippedContents(anchor))
+            return null;
+
         _inFixedBox = false;
         PhysicalRect? rect = null;
         List<ContainerBox>? scrollContainers = null;

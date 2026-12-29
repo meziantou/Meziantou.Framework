@@ -892,4 +892,55 @@ public sealed class AnchorPositioningTests : IDisposable
             Assert.Equal((i * 20) + 7, boxes[i].GetBoundingClientRect().Y);
         }
     }
+
+    // Each absolutely positioned box is laid out after the previous ones: the anchors of the next ones are not acceptable yet. The
+    // names of the other shadow trees, and the anchors in contents that are not laid out, are not read for each box either
+    [Theory]
+    [InlineData("<i class=a></i>", "")]
+    [InlineData("<i class=a></i>", "position-try-fallbacks: flip-block, flip-inline")]
+    [InlineData("<div class=w><b class=a></b></div><i></i>", "")]
+    [InlineData("<div class=v><b class=a></b></div><i></i>", "")]
+    [InlineData("<div><template shadowrootmode=open><style>b { display: block; height: 7px; anchor-name: --a } i { position: absolute; width: 20px; height: 5px; position-anchor: --a; top: anchor(bottom) }</style><b></b><i></i></template></div>", "")]
+    public void AnchorName_UsedByManyPositionedBoxes_ReadsEachAnchorOnce(string item, string declarations)
+    {
+        const int Count = 300;
+        var html = $$"""
+            <style>
+              .a { anchor-name: --a }
+              .w { position: absolute; top: 0; width: 20px }
+              .v { content-visibility: hidden }
+              b { display: block; height: 7px }
+              i { position: absolute; width: 20px; height: 5px; position-anchor: --a; top: anchor(bottom, 3px); {{declarations}} }
+            </style>
+            """ + string.Concat(Enumerable.Repeat(item, Count));
+        var document = Parse(html);
+        var engine = document.GetLayoutEngine();
+        engine.EnsureLayout();
+        Assert.InRange(engine.AnchorCandidateReadCount, 1, 150 * Count);
+
+        // The same positions as when each box reads all the anchors
+        var reference = Parse(html);
+        reference.GetLayoutEngine().MaxAnchorCandidatesReadForEachBox = int.MaxValue;
+        Assert.Equal(GetPositions(reference), GetPositions(document));
+
+        static double[] GetPositions(Document document)
+            => [.. document.QuerySelectorAll("i, div").Cast<Element>().Select(element => (element.ShadowRoot?.QuerySelector("i") ?? element).GetBoundingClientRect().Y)];
+    }
+
+    // The anchors in the box itself and the ones of the next boxes are not acceptable
+    [Fact]
+    public void AnchorName_UsedByManyPositionedBoxes_UsesTheLastAcceptableAnchorInTreeOrder()
+    {
+        const int Count = 100;
+        var document = Parse("<style>i { position: absolute; width: 20px; height: 5px } .a { anchor-name: --a } .t { position-anchor: --a; top: anchor(bottom, 0px) } .in { anchor-name: --a }</style>"
+            + "<i class=a id=first style='top: 50px'></i>"
+            + string.Concat(Enumerable.Repeat("<i class=t><b class=in>x</b></i>", Count))
+            + string.Concat(Enumerable.Repeat("<i class=a style='top: 9px'></i>", Count)));
+        var boxes = document.QuerySelectorAll(".t").Cast<Element>().ToArray();
+        Assert.Equal(55, boxes[0].GetBoundingClientRect().Y);
+        for (var i = 1; i < Count; i++)
+        {
+            Assert.Equal(boxes[i - 1].QuerySelector("b")!.GetBoundingClientRect().Bottom, boxes[i].GetBoundingClientRect().Y);
+        }
+    }
 }

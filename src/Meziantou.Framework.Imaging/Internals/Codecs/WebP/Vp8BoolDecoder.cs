@@ -8,7 +8,7 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// <summary>
 /// The boolean entropy decoder of VP8 (RFC 6386 section 7): a binary arithmetic decoder with 8-bit probabilities over one
 /// partition of a fully buffered payload. Bytes past the end of the partition read as zeros and are counted in
-/// <see cref="OverrunBytes"/>, so that the caller can reject partitions that are too short.
+/// <see cref="OverrunBytes"/>. The caller rejects the partitions that are too short with <see cref="IsComplete"/>.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -87,6 +87,28 @@ internal struct Vp8BoolDecoder
             var consumed = ((long)(_position - _start) * 8) - 8 - _bits;
             var read = 2 + (consumed >> 3);
             return (int)Math.Max(0, read - (_end - _start));
+        }
+    }
+
+    /// <summary>
+    /// Gets whether the decoded booleans only depend on the bytes of the partition: any byte after its end gives the same ones.
+    /// </summary>
+    /// <remarks>
+    /// The booleans decoded so far are the same for all the numbers of an interval: the value is the distance to its start, and the
+    /// range is its length. The bits past the end were read as zeros: the booleans depend on them when the same bits set to one
+    /// leave the interval.
+    /// </remarks>
+    public readonly bool IsComplete
+    {
+        get
+        {
+            // The bits of the partition from the first one of the window
+            var consumed = ((long)(_position - _start) * 8) - 8 - _bits;
+            var remaining = ((long)(_end - _start) * 8) - consumed;
+            if (remaining >= 8)
+                return true;
+
+            return remaining > 0 && _value + (1ul << (WindowShift + 8 - (int)remaining)) <= _range << (WindowShift - RangeShift);
         }
     }
 

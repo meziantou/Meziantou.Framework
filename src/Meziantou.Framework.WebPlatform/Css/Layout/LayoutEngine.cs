@@ -93,6 +93,12 @@ internal sealed partial class LayoutEngine
     /// <summary>The number of anchor elements with the name of an anchor query read to find its target (see <see cref="AnchorQuery"/>), for the tests.</summary>
     internal long AnchorCandidateReadCount { get; set; }
 
+    /// <summary>
+    /// The number of anchor candidates read for each absolutely positioned box before the acceptable ones are kept for the boxes of its
+    /// containing block (see <see cref="AcceptableAnchors"/>); the tests change it to compare the two ways.
+    /// </summary>
+    internal int MaxAnchorCandidatesReadForEachBox { get; set; } = 32;
+
     /// <summary>The number of break candidates and of unbreakable intervals read to balance the columns (see <see cref="ColumnBreaker"/>), for the tests.</summary>
     internal long ColumnCandidateReadCount { get; set; }
 

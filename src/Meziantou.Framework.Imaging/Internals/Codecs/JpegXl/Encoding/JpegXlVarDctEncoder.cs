@@ -251,9 +251,9 @@ internal sealed class JpegXlVarDctEncoder : IDisposable
         _distance = GetDistance(quality);
 
         // The X and B channels have their own scale of the quantization: a power of 0.8
-        _hfScale[0] = MathF.Pow(0.8f, frame.XqmScale - 2);
+        _hfScale[0] = (float)Math.Pow(0.8f, frame.XqmScale - 2);
         _hfScale[1] = 1;
-        _hfScale[2] = MathF.Pow(0.8f, frame.BqmScale - 2);
+        _hfScale[2] = (float)Math.Pow(0.8f, frame.BqmScale - 2);
 
         // What the effort searches: the 16x16 transform from 3, the transforms that are not square from 7, the transforms
         // of up to 64 samples per side from 8

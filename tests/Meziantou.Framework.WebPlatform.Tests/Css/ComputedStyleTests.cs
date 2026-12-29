@@ -2586,4 +2586,21 @@ public sealed class ComputedStyleTests : IDisposable
     [Fact]
     public void RandomInIdent_IsAnInteger()
         => Assert.Matches("^a[0-9]+$", Get("<div id=target style='view-transition-name: ident(\"a\" random(1, 1000000))'></div>", "view-transition-name"));
+
+    // The layout saturates the lengths at 2^25px: the used value is the one of the layout
+    [Theory]
+    [InlineData("padding-left: 1e15px", "padding-left", "33554432px")]
+    [InlineData("padding-top: 1e30px", "padding-top", "33554432px")]
+    [InlineData("padding-left: 20000000px; zoom: 2", "padding-left", "16777216px")]
+    [InlineData("margin-left: -1e15px", "margin-left", "-33554432px")]
+    [InlineData("padding-left: 33554432px", "padding-left", "33554432px")]
+    [InlineData("padding-left: 1234.5678px", "padding-left", "1234.5678px")]
+    [InlineData("padding-left: 1e15px; display: none", "padding-left", "1000000000000000px")]
+    public void PaddingAndMargin_LengthLargerThanTheLayout(string style, string property, string expected)
+    {
+        using var context = new BrowsingContext(new BrowsingContextOptions());
+        var document = context.Navigate("https://example.com/", _ => $"<!DOCTYPE html><div id=target style='{style}'><b>x</b></div>");
+        var target = document.QuerySelector("#target")!;
+        Assert.Equal(expected, document.DefaultView!.GetComputedStyle(target).GetPropertyValue(property));
+    }
 }

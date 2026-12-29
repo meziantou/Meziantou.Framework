@@ -60,6 +60,14 @@ internal readonly struct LengthPercentage : IEquatable<LengthPercentage>
     /// <summary>Creates a length in px, saturated at <see cref="MaximumLength"/>.</summary>
     public static LengthPercentage FromPixels(double pixels) => new(Math.Clamp(pixels, -MaximumLength, MaximumLength), 0, hasPercentage: false, calc: null);
 
+    /// <summary>Returns whether a computed length in px is larger than <see cref="MaximumLength"/> once zoomed: its used value is not its computed value.</summary>
+    public static bool IsSaturated(string value, double zoom)
+    {
+        // (most of the lengths are too short to be larger, e.g. 16px: they are not parsed)
+        return (value.Length >= "1e+30px".Length || zoom > 1) && value.EndsWith("px", StringComparison.Ordinal)
+            && TryParseNumber(value.AsSpan(0, value.Length - 2), out var pixels) && Math.Abs(pixels * zoom) > MaximumLength;
+    }
+
     /// <summary>Creates a percentage (50 for 50%).</summary>
     public static LengthPercentage FromPercentage(double percentage) => new(0, percentage, hasPercentage: true, calc: null);
 

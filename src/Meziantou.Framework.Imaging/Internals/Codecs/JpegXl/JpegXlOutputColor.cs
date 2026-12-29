@@ -105,7 +105,7 @@ internal sealed class JpegXlOutputColor
         }
 
         // The samples of an HLG image describe the scene: the system gamma of the display is undone
-        var hlgGamma = (1f / 1.2f) * MathF.Pow(1.111f, -MathF.Log2(_intensityTarget / 1000f));
+        var hlgGamma = (float)(Math.Pow(1.111, -Math.Log2(_intensityTarget / 1000.0)) / 1.2);
         _hlgExponent = hlgGamma - 1;
     }
 
@@ -208,15 +208,7 @@ internal sealed class JpegXlOutputColor
 
         if (_transfer == JpegXlColorEncoding.TransferHlg && MathF.Abs(_hlgExponent) > 0.01f)
         {
-            for (var i = 0; i < x.Length; i++)
-            {
-                // The three rows of a grayscale image are its luminance
-                var luminance = (_luminances[0] * x[i]) + (_luminances[1] * y[i]) + (_luminances[2] * b[i]);
-                var ratio = MathF.Min(MathF.Pow(MathF.Abs(luminance), _hlgExponent), 1e9f);
-                x[i] *= ratio;
-                y[i] *= ratio;
-                b[i] *= ratio;
-            }
+            JpegXlTransferFunctions.ApplyHlgSystemGamma(x, y, b, _luminances, _hlgExponent);
         }
 
         Encode(x);
@@ -394,56 +386,20 @@ internal sealed class JpegXlOutputColor
                 break;
 
             case JpegXlColorEncoding.TransferBt709:
-                for (var i = 0; i < samples.Length; i++)
-                {
-                    var magnitude = MathF.Abs(samples[i]);
-                    var encoded = magnitude < 0.018f ? 4.5f * magnitude : (1.099f * MathF.Pow(magnitude, 0.45f)) - 0.099f;
-                    samples[i] = MathF.CopySign(encoded, samples[i]);
-                }
-
+                JpegXlTransferFunctions.EncodeBt709(samples);
                 break;
 
             case JpegXlColorEncoding.TransferPq:
-            {
-                // SMPTE ST 2084, for a linear sample of 1 at the intensity target of the image
-                const float M1 = 2610f / 16384;
-                const float M2 = 2523f / 4096 * 128;
-                const float C1 = 3424f / 4096;
-                const float C2 = 2413f / 4096 * 32;
-                const float C3 = 2392f / 4096 * 32;
-                var scale = _intensityTarget / 10000f;
-                for (var i = 0; i < samples.Length; i++)
-                {
-                    var power = MathF.Pow(MathF.Abs(samples[i]) * scale, M1);
-                    var encoded = MathF.Pow((C1 + (C2 * power)) / (1 + (C3 * power)), M2);
-                    samples[i] = MathF.CopySign(encoded, samples[i]);
-                }
-
+                // A linear sample of 1 is at the intensity target of the image
+                JpegXlTransferFunctions.EncodePq(samples, _intensityTarget / 10000f);
                 break;
-            }
 
             case JpegXlColorEncoding.TransferHlg:
-            {
-                // ARIB STD-B67
-                const float A = 0.17883277f;
-                const float B = 0.28466892f;
-                const float C = 0.55991073f;
-                for (var i = 0; i < samples.Length; i++)
-                {
-                    var magnitude = MathF.Abs(samples[i]);
-                    var encoded = magnitude <= 1f / 12 ? MathF.Sqrt(3 * magnitude) : (A * MathF.Log((12 * magnitude) - B)) + C;
-                    samples[i] = MathF.CopySign(encoded, samples[i]);
-                }
-
+                JpegXlTransferFunctions.EncodeHlg(samples);
                 break;
-            }
 
             default:
-                for (var i = 0; i < samples.Length; i++)
-                {
-                    samples[i] = samples[i] <= 1e-5f ? 0 : MathF.Pow(samples[i], _gamma);
-                }
-
+                JpegXlTransferFunctions.EncodeGamma(samples, _gamma);
                 break;
         }
     }

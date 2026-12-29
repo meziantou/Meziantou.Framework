@@ -1699,6 +1699,48 @@ public sealed class JsEngineTests
         Assert.True(workBeforeStop < work, $"Work: {workBeforeStop} of {work}");
     }
 
+    // The compiler converts a BigInt literal used as a property key to its decimal digits. As above, the work counted before
+    // the script stops shows that the limits are checked during the conversion. The code is compiled while a script runs: by
+    // eval, by the Function constructor, or by the first call of a function. The hexadecimal digits are parsed in linear time,
+    // and the scripts do nothing else that counts work once the key is converted.
+    [Theory]
+    [InlineData("", "eval('var o = { ' + key + ': 1 }; 1')")]
+    [InlineData("", "eval('var o = class { static ' + key + '() { } }; 1')")]
+    [InlineData("", "eval('var { ' + key + ': o = null } = {}; 1')")]
+    [InlineData("", "new Function('o = { ' + key + ': 1 }; return 1')()")]
+    [InlineData("eval('function f() { o = { ' + key + ': 1 }; return 1; }')", "f()")]
+    public void ExecutionLimits_TimeoutStopsBigIntPropertyKeysBetweenTheirParts(string setup, string code)
+    {
+        setup = "var o = null; var key = '0x' + 'f'.repeat(1 << 19) + 'n'; " + setup;
+
+        long work;
+        using (var engine = new JsEngine(new JsEngineOptions { Timeout = TimeSpan.FromMinutes(5) }))
+        {
+            var realm = engine.CreateRealm();
+            realm.Execute(setup);
+            var start = engine.WorkCounter;
+            Assert.Equal(1, realm.Execute(code).AsNumber());
+            work = engine.WorkCounter - start;
+        }
+
+        using (var engine = new JsEngine())
+        {
+            var realm = engine.CreateRealm();
+            realm.Execute(setup);
+            engine.Options.Timeout = TimeSpan.FromMilliseconds(1);
+            var start = engine.WorkCounter;
+            var exception = Assert.Throws<JsTerminationException>(() => realm.Execute(code));
+            Assert.Equal(JsTerminationReason.Timeout, exception.Reason);
+            var workBeforeStop = engine.WorkCounter - start;
+            Assert.True(workBeforeStop < work, $"Work: {workBeforeStop} of {work}");
+
+            // The code whose compilation was stopped can be compiled again
+            engine.Options.Timeout = null;
+            Assert.Equal(1, realm.Execute(code).AsNumber());
+            Assert.True(realm.Execute("o === null || Object.getOwnPropertyNames(o).includes(BigInt(key.slice(0, -1)).toString())").AsBoolean());
+        }
+    }
+
     [Fact]
     public void ExecutionLimits_TimeoutStopsBuiltins()
     {

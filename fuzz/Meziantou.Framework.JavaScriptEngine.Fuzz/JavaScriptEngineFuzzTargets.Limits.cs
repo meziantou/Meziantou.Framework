@@ -39,6 +39,7 @@ public static partial class JavaScriptEngineFuzzTargets
         "new Intl.NumberFormat('fr').format(x)", "new Intl.Collator('fr').compare(x, y)", "new Intl.Segmenter('fr', { granularity: 'word' }).segment(x).containing(1)", "Temporal.Instant.from(x)",
         "new Intl.ListFormat('en').format(x)", "new Intl.ListFormat('en').formatToParts(x)", "(() => { const wrap = new ShadowRealm().evaluate('f => f'); let f = () => { throw new Error(x); }; for (let i = 0; i < 100; i++) f = wrap(f); f(); })()",
         "'a'.replace('a', x)", "'a'.replace(/(?<n>a)/, x)", "'a'.replace(/(?<n>a)/, '$<'.repeat(x.length))", "'a'.replace('a', '$$'.repeat(x.length))", "x % 7n", "y / x",
+        "eval(x + 'n')", "eval('({' + x + 'n: 1})')", "eval('(class { ' + x + 'n() { } })')", "new Function('({ ' + x + 'n: value }) => value')",
     ];
 
     // The operations that an operation is combined with
@@ -69,6 +70,12 @@ public static partial class JavaScriptEngineFuzzTargets
             {
                 yield return ($"limits-value-{value.ToString(CultureInfo.InvariantCulture)}-{i.ToString(CultureInfo.InvariantCulture)}", [(byte)value, 16, (byte)((value + i) % LimitsValues.Length), 16, .. Enumerable.Range(i, 8).SelectMany(operation => new[] { (byte)1, (byte)operation, (byte)0b0001 })]);
             }
+        }
+
+        // The digits of the literals
+        for (var i = 1; i <= 4; i++)
+        {
+            yield return ("limits-bigint-literal-" + i.ToString(CultureInfo.InvariantCulture), [2, 20, 0, 0, 0, (byte)(LimitsOperations.Length - i), 0b0001]);
         }
 
         yield return ("limits-chain", [0, 20, 1, 20, 5, 0, 0b0001, 5, 8, 0b1001, 5, 8, 0b1001, 4, 4, 0b0010, 6, 1, 0b0001, 7, 3, 0b0110]);

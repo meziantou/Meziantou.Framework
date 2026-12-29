@@ -440,7 +440,7 @@ internal sealed partial class CodeGenerator
             Identifier identifier => new PropertyKey(identifier.Name),
             StringLiteral str => new PropertyKey(str.Value),
             NumericLiteral number => PropertyKey.FromDouble(number.Value),
-            BigIntLiteral bigint => new PropertyKey(bigint.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+            BigIntLiteral bigint => new PropertyKey(BigIntOperations.ToString(bigint.Value, 10)),
             PrivateIdentifier privateIdentifier => new PropertyKey("#" + privateIdentifier.Name),
             _ => throw new InvalidOperationException("Not a static property key: " + key.Type),
         };

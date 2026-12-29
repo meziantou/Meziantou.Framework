@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Net;
 using System.Net.Sockets;
 using Meziantou.Framework.DnsServer.Protocol.Records;
@@ -9,24 +10,39 @@ internal static class DnsMessageEncoder
     /// <summary>The largest response the length-prefixed transports (RFC 7766, RFC 9250) can frame.</summary>
     public const int MaxMessageSize = ushort.MaxValue;
 
+    /// <summary>The size of the header of a message.</summary>
+    public const int HeaderSize = 12;
+
     /// <summary>The highest value a 12-bit RCODE can hold once the EDNS extension bits are included.</summary>
     private const int MaxResponseCode = 0xFFF;
+
+    /// <summary>
+    /// The maximum number of characters of the names of a query. With the compression of the names, a few bytes of the message
+    /// give a name of 253 characters, so a query could otherwise use much more memory than its size.
+    /// </summary>
+    public const int MaxTotalNameLengthOfQuery = 4 * MaxMessageSize;
 
     /// <summary>The TC bit of the header flags.</summary>
     private const ushort TruncatedFlag = 0x0200;
 
     private const int HeaderFlagsPosition = 2;
+    private const int HeaderQuestionCountPosition = 4;
     private const int HeaderAdditionalCountPosition = 10;
 
     /// <summary>The size of the OPT record the server writes, which has no option.</summary>
     private const int OptRecordSize = 11;
 
-    public static DnsMessage DecodeQuery(ReadOnlySpan<byte> data)
+    /// <summary>Gets the number of questions that the header of a message declares.</summary>
+    public static int GetQuestionCount(ReadOnlySpan<byte> data) => BinaryPrimitives.ReadUInt16BigEndian(data[HeaderQuestionCountPosition..]);
+
+    /// <param name="data">The message to decode.</param>
+    /// <param name="maxTotalNameLength">The maximum number of characters of all the names of the message.</param>
+    public static DnsMessage DecodeQuery(ReadOnlySpan<byte> data, int maxTotalNameLength = int.MaxValue)
     {
-        if (data.Length < 12)
+        if (data.Length < HeaderSize)
             throw new DnsProtocolException("DNS message is too short (minimum 12 bytes for header).");
 
-        var reader = new DnsWireReader(data);
+        var reader = new DnsWireReader(data, maxTotalNameLength);
 
         var message = new DnsMessage
         {

@@ -55,7 +55,8 @@ internal static class DnsServerFuzzTargets
     /// after one round, and does not modify the message. The size-limited encoding fits in the limit: it omits the
     /// additional records first, by whole RRsets, then drops all the records and sets TC.
     /// The additional section, whose only OPT record is extracted without being materialized, gives the same records and
-    /// the same exception as when every record is materialized, or an error when it has several OPT records.
+    /// the same exception as when every record is materialized, or an error when it has several OPT records. A message whose
+    /// names are longer than the limit of the decoder is rejected.
     /// </summary>
     [FuzzTarget("dns-server-message")]
     [FuzzSeedSource(nameof(DnsSeeds.GetMessageSeeds), MemberType = typeof(DnsSeeds))]
@@ -75,6 +76,7 @@ internal static class DnsServerFuzzTargets
         }
 
         CheckDecodedMessage(message, data);
+        CheckNameLimit(message, data);
         CheckAdditionalSection(message, error: null, data);
 
         var isRepresentable = IsRepresentable(message, includeRecords: true);
@@ -296,7 +298,7 @@ internal static class DnsServerFuzzTargets
     /// <summary>
     /// The first two bytes select the transport, the handler, the size limits and how malformed messages are answered;
     /// the rest is a message, given to the request processor that every transport uses. It never throws for a handler
-    /// that only answers the questions; it answers a malformed message with FORMERR, ignores a response, answers an
+    /// that only answers the questions; it answers a malformed message, or one with several questions, with FORMERR, ignores a response, answers an
     /// EDNS version other than 0 with BADVERS, and its responses fit the size the transport and the client allow, echo
     /// the ID, the opcode, the RD, CD and DO bits and the questions, and decode with the client.
     /// </summary>
@@ -312,9 +314,12 @@ internal static class DnsServerFuzzTargets
         var transportMaxSize = protocol is DnsServerProtocol.Udp ? options.MaxUdpResponseSize : DnsMessageEncoder.MaxMessageSize;
 
         DnsMessage? query;
+        var hasSeveralQuestions = data.Length >= DnsMessageEncoder.HeaderSize && BinaryPrimitives.ReadUInt16BigEndian(data[4..]) > 1;
         try
         {
-            query = DnsMessageEncoder.DecodeQuery(data);
+            // The processor rejects a message with several questions without decoding them, and one whose names are too long in total
+            query = hasSeveralQuestions ? null : DnsMessageEncoder.DecodeQuery(data, DnsMessageEncoder.MaxTotalNameLengthOfQuery);
+            FuzzAssert.True(query is null || GetTotalNameLength(query) <= DnsMessageEncoder.MaxTotalNameLengthOfQuery, "The names of the query are longer than the limit");
         }
         catch (DnsProtocolException)
         {
@@ -343,7 +348,7 @@ internal static class DnsServerFuzzTargets
         var hasHeader = data.Length >= 12;
         var queryFlags = hasHeader ? BinaryPrimitives.ReadUInt16BigEndian(data[2..]) : 0;
         var isResponse = (queryFlags & 0x8000) is not 0;
-        if (query is null ? !hasHeader || isResponse || !replyWithFormatError : query.IsResponse)
+        if (query is null ? !hasHeader || isResponse || (!replyWithFormatError && !hasSeveralQuestions) : query.IsResponse)
         {
             FuzzAssert.True(response is null, "A response, or a malformed message that cannot get FORMERR, must be dropped");
             return;
@@ -421,6 +426,31 @@ internal static class DnsServerFuzzTargets
         {
             FuzzAssert.Equal(query.Questions.Count * 2, decoded.Answers.Count, "The response must hold the answers of the handler");
         }
+    }
+
+    private static void CheckNameLimit(DnsMessage message, ReadOnlySpan<byte> data)
+    {
+        var length = GetTotalNameLength(message);
+        if (length is 0)
+            return;
+
+        try
+        {
+            _ = DnsMessageEncoder.DecodeQuery(data, length - 1);
+        }
+        catch (DnsProtocolException)
+        {
+            return;
+        }
+
+        throw new FuzzAssertionException($"The names of the message have {length} characters or more, but the decoder accepts them with a lower limit");
+    }
+
+    /// <summary>Returns the number of characters of the names of the questions and of the owners of the records, which are a part of the names the limit counts.</summary>
+    private static int GetTotalNameLength(DnsMessage message)
+    {
+        return message.Questions.Sum(question => question.Name.Length)
+            + message.Answers.Concat(message.Authorities).Concat(message.AdditionalRecords).Sum(record => record.Name.Length);
     }
 
     /// <summary>

@@ -97,8 +97,10 @@ Before the handler runs, the server:
 
 - drops messages that have the QR flag set, which are responses rather than queries (RFC 5625), so two servers cannot be made to answer each other indefinitely;
 - answers a message it cannot parse with [FormError](cref:Meziantou.Framework.DnsServer.Protocol.DnsResponseCode.FormError) (HTTP 400 for DNS over HTTPS), so the client does not wait for a timeout. A message with more than one OPT record is malformed (RFC 6891);
+- answers a message with more than one question with [FormError](cref:Meziantou.Framework.DnsServer.Protocol.DnsResponseCode.FormError), without decoding the questions: a query has one question at most (RFC 9619);
 - answers an EDNS version other than 0 with [BadVersion](cref:Meziantou.Framework.DnsServer.Protocol.DnsResponseCode.BadVersion) (RFC 6891);
 - limits decompressed names to 255 bytes, requires compression pointers to point backwards and follows at most 127 pointers per name, so a crafted message cannot expand without limit or make decoding its names cost millions of pointer hops;
+- limits the names of a query to 262,140 characters in total, four times the size of the largest message: with the compression, a few bytes give a long name, and a query could use much more memory than its size. A longer one is malformed. A usual query has one or two names;
 - for DNS over HTTPS, rejects bodies larger than a DNS message before reading them.
 
 The server does not limit the number of queries per client. A public server needs rate limiting: in the handler, by `context.RemoteEndPoint`, as `Meziantou.DnsProxy` does, or in front of the server.

@@ -699,6 +699,7 @@ internal sealed partial class Painter
     /// <param name="fragment">The fragment of the box, or null for an SVG element (a mask layer).</param>
     private void PaintBackgroundLayer(BoxFragment? fragment, ComputedStyle style, BackgroundLayer layer, PhysicalRect borderBox, Sides<double> border, Sides<double> padding, RoundedRect paintingArea, bool blends, PhysicalRect? layoutBorderBox = null, DisplayPath? shapeClip = null)
     {
+        CountWork(ItemWork);
         if (layer.Image is not { } value || paintingArea.Rect.IsEmpty || PaintedImage.Resolve(_document, style, value, this) is not { } image)
             return;
 

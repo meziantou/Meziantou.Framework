@@ -113,13 +113,19 @@ internal static class MotionPath
         else
         {
             List<SvgPathCommand>? commands;
+            SvgPathGeometry? sharedGeometry = null;
             var relativeToReferenceBox = true;
             if (url is not null)
             {
                 // The shape of an SVG element, in the coordinates of the reference box; as in the browsers, a reference to
                 // another element is a path of one point at the position of the box
-                commands = element is not null && SvgResources.GetReferencedElement(element, url) is Dom.SvgGeometryElement referenced ? SvgShapeGeometry.GetPath(referenced) : null;
-                if (commands is null || commands.Count == 0)
+                var shared = element is not null && SvgResources.GetReferencedElement(element, url) is Dom.SvgGeometryElement referenced ? SvgSharedGeometry.Get(referenced) : null;
+                if (shared is { Commands.Count: > 0 })
+                {
+                    commands = shared.Commands;
+                    sharedGeometry = shared.PathGeometry;
+                }
+                else
                 {
                     commands = [Command('M', 0, 0)];
                     relativeToReferenceBox = false;
@@ -142,7 +148,7 @@ internal static class MotionPath
             if (commands is null || commands.Count == 0)
                 return null;
 
-            var geometry = new SvgPathGeometry(commands);
+            var geometry = sharedGeometry ?? new SvgPathGeometry(commands);
             var length = geometry.TotalLength;
             var distance = GetDistance(style, length);
             if (commands[^1].Type is 'Z' or 'z' && length > 0)

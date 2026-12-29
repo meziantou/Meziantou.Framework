@@ -1223,6 +1223,7 @@ internal sealed partial class StyleEngine
         if (_useInstanceStyles is not null && _useInstanceStyles.TryGetValue(key, out var cached))
             return cached;
 
+        CountStyleWork();
         var previousRoot = _useInstanceRoot;
         _useInstanceRoot = instanceRoot;
         Dictionary<string, CascadedValue> cascaded;

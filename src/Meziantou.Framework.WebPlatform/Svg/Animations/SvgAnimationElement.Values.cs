@@ -608,19 +608,10 @@ public partial class SvgAnimateMotionElement
     /// <summary>The motion path: the geometry of the element referenced by the mpath child, or the path attribute.</summary>
     private SvgPathGeometry? GetMotionPath()
     {
-        List<SvgPathCommand> commands;
         if (GetMPath() is { } mpath)
-        {
-            if (SvgLinking.GetReferencedElement(mpath) is not SvgGeometryElement referenced)
-                return null;
+            return SvgLinking.GetReferencedElement(mpath) is SvgGeometryElement referenced && SvgSharedGeometry.Get(referenced) is { Commands.Count: > 0 } shape ? shape.PathGeometry : null;
 
-            commands = SvgShapeGeometry.GetPath(referenced);
-        }
-        else
-        {
-            commands = SvgPathData.Parse(GetAttributeValue("path") ?? "");
-        }
-
+        var commands = SvgPathData.Parse(GetAttributeValue("path") ?? "");
         return commands.Count == 0 ? null : new SvgPathGeometry(commands);
     }
 

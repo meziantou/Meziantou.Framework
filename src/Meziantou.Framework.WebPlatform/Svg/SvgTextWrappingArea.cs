@@ -282,7 +282,7 @@ internal sealed class SvgTextWrappingArea
         resolved = true;
 
         var fillRule = SvgUserSpace.GetComputedValue(element, "fill-rule") == "evenodd" ? FillRule.EvenOdd : FillRule.NonZero;
-        var path = BasicShapePaths.Transform(DisplayPath.FromSvg(SvgShapeGeometry.GetPath(element, viewport), fillRule), SvgUserSpace.GetTransform(element, viewport));
+        var path = BasicShapePaths.Transform(SvgSharedGeometry.Get(element, viewport).GetDisplayPath(fillRule), SvgUserSpace.GetTransform(element, viewport));
         return Shape.Create(path, element, mode);
     }
 

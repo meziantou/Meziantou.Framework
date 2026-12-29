@@ -20,6 +20,9 @@ internal sealed partial class Painter
     /// <summary>The markers whose content is being painted, with the tile of a pattern they are painted in.</summary>
     private List<(SvgMarkerElement Marker, PatternTile? Tile)>? _activeMarkers;
 
+    /// <summary>The vertices of the shapes with markers, by path data: the instances of a shape in use elements have the same list.</summary>
+    private readonly Dictionary<List<SvgPathCommand>, List<SvgMarkerVertex>> _markerVertices = new(ReferenceEqualityComparer.Instance);
+
     /// <summary>
     /// Paints the markers of a shape (https://svgwg.org/svg2-draft/painting.html#MarkerProperties): marker-start at its first
     /// vertex, marker-mid at the other vertices, marker-end at its last vertex.
@@ -36,7 +39,12 @@ internal sealed partial class Painter
             return;
 
         _patternTile?.AddReferences(new Element?[] { start, mid, end }.OfType<Element>());
-        var vertices = GetMarkerVertices(commands);
+        if (!_markerVertices.TryGetValue(commands, out var vertices))
+        {
+            vertices = GetMarkerVertices(commands);
+            _markerVertices.Add(commands, vertices);
+        }
+
         if (vertices.Count == 0)
             return;
 
@@ -46,6 +54,7 @@ internal sealed partial class Painter
             var marker = i == 0 ? start : i == vertices.Count - 1 ? end : mid;
             if (marker is not null && !IsPaintedMarker(marker))
             {
+                CountWork(ItemWork);
                 PaintSvgMarker(marker, vertices[i], isStart: i == 0, strokeWidth, toGroup, context, contextPaints);
             }
         }

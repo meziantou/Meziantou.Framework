@@ -1,3 +1,4 @@
+using Meziantou.Framework.WebPlatform.Css.Om;
 using Meziantou.Framework.WebPlatform.Css.Syntax;
 using Meziantou.Framework.WebPlatform.Css.Values;
 using Meziantou.Framework.WebPlatform.Html;
@@ -93,6 +94,34 @@ public sealed class SvgBoundingBoxOptions
 
 public partial class SvgGeometryElement
 {
+    private SvgSharedGeometry? _sharedGeometry;
+    private string? _pointsSource;
+    private List<SvgPathCommand>? _points;
+
+    /// <summary>Returns the geometry of the path data of the element, which is kept as long as the path data is the same list (see <see cref="SvgSharedGeometry.Get"/>).</summary>
+    internal SvgSharedGeometry GetSharedGeometry(List<SvgPathCommand> commands)
+    {
+        if (_sharedGeometry is null || !ReferenceEquals(_sharedGeometry.Commands, commands))
+        {
+            _sharedGeometry = new SvgSharedGeometry(commands);
+        }
+
+        return _sharedGeometry;
+    }
+
+    /// <summary>The path data of the points attribute of a polyline or of a polygon (its animated value). The list must not be changed: it is kept as long as the attribute has the same value.</summary>
+    internal List<SvgPathCommand> GetPointsPathData()
+    {
+        var value = GetAnimatedAttributeValue("points");
+        if (_points is null || !string.Equals(value, _pointsSource, StringComparison.Ordinal))
+        {
+            _points = SvgShapeGeometry.ParsePointsPath(value, close: this is SvgPolygonElement);
+            _pointsSource = value;
+        }
+
+        return _points;
+    }
+
     /// <summary>
     /// https://svgwg.org/svg2-draft/types.html#__svg__SVGGeometryElement__isPointInFill: whether the point (in the user space of
     /// the element) is inside the fill of its geometry, with its <c>fill-rule</c> (the points of the boundary are inside). The
@@ -175,10 +204,8 @@ public partial class SvgPathElement
     private string? _computedPathDataSource;
     private List<SvgPathCommand> _computedPathData = [];
     private List<SvgPathCommand>? _computedPathDataAttribute;
-    private List<SvgPathCommand>? _geometryPathData;
-    private SvgPathGeometry? _geometry;
-    private List<SvgPathCommand>? _fillBoundingBoxPathData;
-    private SvgBoundingBox.Box? _fillBoundingBox;
+    private string? _presentationDataSource;
+    private CssLonghandSnapshot[] _presentationData = [];
     private List<SvgPathCommand>? _baseGeometryPathData;
     private SvgPathGeometry? _baseGeometry;
 
@@ -236,31 +263,30 @@ public partial class SvgPathElement
     internal List<SvgPathCommand> GetUsedPathData() => UsedPathData;
 
     /// <summary>Returns the bounding box of the path data that defines the geometry of the element, or null when it is empty.</summary>
-    internal SvgBoundingBox.Box? GetFillBoundingBox()
-    {
-        var pathData = UsedPathData;
-        if (!ReferenceEquals(pathData, _fillBoundingBoxPathData))
-        {
-            _fillBoundingBox = SvgBoundingBox.GetFillBox(pathData);
-            _fillBoundingBoxPathData = pathData;
-        }
+    internal SvgBoundingBox.Box? GetFillBoundingBox() => GetSharedGeometry(UsedPathData).FillBox;
 
-        return _fillBoundingBox;
-    }
+    private SvgPathGeometry Geometry => GetSharedGeometry(UsedPathData).PathGeometry;
 
-    private SvgPathGeometry Geometry
+    /// <summary>
+    /// Returns the values of the declarations of the d attribute, a presentation attribute, for one of its values (the attribute,
+    /// or its animated value). The last ones are kept: the cascade of each instance of the element in a use element needs them.
+    /// </summary>
+    internal ReadOnlySpan<CssLonghandSnapshot> GetPresentationData(string value)
     {
-        get
+        if (!string.Equals(value, _presentationDataSource, StringComparison.Ordinal))
         {
-            var pathData = UsedPathData;
-            if (_geometry is null || !ReferenceEquals(pathData, _geometryPathData))
+            // https://svgwg.org/svg2-draft/paths.html#TheDProperty: the path data, up to the first error, is a path() function
+            var declarations = new List<CssDeclarationEntry>();
+            if (SvgPathData.Parse(value) is { Count: > 0 } commands)
             {
-                _geometry = new SvgPathGeometry(pathData);
-                _geometryPathData = pathData;
+                CssStyleDeclaration.ParseDeclarationBlock("d:" + CssPath.Serialize(fillRule: null, commands), declarations, atRule: null);
             }
 
-            return _geometry;
+            _presentationData = [.. declarations.Select(declaration => declaration.Snapshot)];
+            _presentationDataSource = value;
         }
+
+        return _presentationData;
     }
 
     /// <summary>
@@ -319,8 +345,8 @@ public partial class SvgPathElement
         // a SMIL animation of the attribute (its animated value replaces its presentation attribute) does not change them
         if (UsesDProperty())
         {
-            var geometry = Geometry;
-            return geometry.IsEmpty ? null : _geometryPathData![geometry.GetCommandIndexAtLength(distance)].ToSegment();
+            var geometry = GetSharedGeometry(UsedPathData);
+            return geometry.PathGeometry.IsEmpty ? null : geometry.Commands[geometry.PathGeometry.GetCommandIndexAtLength(distance)].ToSegment();
         }
 
         var pathData = PathData;

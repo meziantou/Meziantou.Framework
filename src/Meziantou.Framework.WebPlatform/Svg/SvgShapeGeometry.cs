@@ -54,7 +54,8 @@ internal sealed class SvgShapeGeometry
 
     /// <summary>
     /// Returns the path data equivalent to a shape, in user units: its geometry properties (or the attributes of the line, the
-    /// polyline and the polygon) resolved in its viewport. A shape that is not rendered because of its size has no path data.
+    /// polyline and the polygon) resolved in its viewport. A shape that is not rendered because of its size has no path data. The
+    /// list must not be changed: the element may keep it (see <see cref="SvgSharedGeometry"/>).
     /// </summary>
     public static List<SvgPathCommand> GetPath(Element element, SvgOutermostViewport? viewport = null)
     {
@@ -108,24 +109,8 @@ internal sealed class SvgShapeGeometry
                 return [Command('M', x1, y1), Command('L', x2, y2)];
             }
 
-            case "polyline":
-            case "polygon":
-            {
-                // https://svgwg.org/svg2-draft/shapes.html#PolylineElement: the points up to the first error, an odd last coordinate is ignored
-                var numbers = ParsePoints(element.GetAnimatedAttributeValue("points"));
-                var commands = new List<SvgPathCommand>();
-                for (var i = 0; i + 1 < numbers.Count; i += 2)
-                {
-                    commands.Add(Command(i == 0 ? 'M' : 'L', numbers[i], numbers[i + 1]));
-                }
-
-                if (element.LocalName == "polygon" && commands.Count > 0)
-                {
-                    commands.Add(Command('Z'));
-                }
-
-                return commands;
-            }
+            case "polyline" or "polygon" when element is SvgGeometryElement points:
+                return points.GetPointsPathData();
 
             case "path" when element is SvgPathElement path:
                 return path.GetUsedPathData();
@@ -173,6 +158,27 @@ internal sealed class SvgShapeGeometry
     private static double? Length(Element element, string property, double percentageBasis) => SvgUserSpace.ResolveLength(element, SvgUserSpace.GetComputedValue(element, property), percentageBasis);
 
     private static SvgPathCommand Command(char type, params double[] values) => new(type, Array.ConvertAll(values, v => (float)v));
+
+    /// <summary>
+    /// Returns the path data of the points attribute of a polyline, or of a polygon (<paramref name="close"/>)
+    /// (https://svgwg.org/svg2-draft/shapes.html#PolylineElement): the points up to the first error, an odd last coordinate is ignored.
+    /// </summary>
+    internal static List<SvgPathCommand> ParsePointsPath(string? value, bool close)
+    {
+        var numbers = ParsePoints(value);
+        var commands = new List<SvgPathCommand>();
+        for (var i = 0; i + 1 < numbers.Count; i += 2)
+        {
+            commands.Add(Command(i == 0 ? 'M' : 'L', numbers[i], numbers[i + 1]));
+        }
+
+        if (close && commands.Count > 0)
+        {
+            commands.Add(Command('Z'));
+        }
+
+        return commands;
+    }
 
     /// <summary>Parses the points attribute up to the first error (https://svgwg.org/svg2-draft/shapes.html#DataTypePoints).</summary>
     private static List<double> ParsePoints(string? value)

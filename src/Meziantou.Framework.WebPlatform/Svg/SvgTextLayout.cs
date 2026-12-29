@@ -1892,43 +1892,17 @@ internal sealed class SvgTextLayout
             if (SvgLinking.GetReferencedElement(textPath) is not SvgGeometryElement referenced)
                 return null;
 
-            var commands = SvgShapeGeometry.GetPath(referenced);
-            if (commands.Count == 0)
+            var shape = SvgSharedGeometry.Get(referenced);
+            if (shape.Commands.Count == 0)
                 return null;
 
-            var transform = SvgUserSpace.GetTransform(referenced);
-            if (!transform.IsIdentity)
-            {
-                commands = TransformPath(SvgPathData.Normalize(commands), transform);
-            }
-
-            var geometry = new SvgPathGeometry(commands);
+            var geometry = shape.GetPathGeometry(SvgUserSpace.GetTransform(referenced));
             if (SvgStrokeStyle.GetPathLength(referenced) is { } pathLength)
             {
                 pathLengthScale = pathLength == 0 ? double.PositiveInfinity : geometry.TotalLength / pathLength;
             }
 
             return geometry;
-        }
-
-        /// <summary>Transforms normalized path data (M, L, C and Z commands, whose transformed control points give the transformed curves).</summary>
-        private static List<SvgPathCommand> TransformPath(List<SvgPathCommand> commands, SvgAffine transform)
-        {
-            var result = new List<SvgPathCommand>(commands.Count);
-            foreach (var command in commands)
-            {
-                var values = new float[command.Values.Length];
-                for (var i = 0; i + 1 < values.Length; i += 2)
-                {
-                    var point = transform.Apply(command.Values[i], command.Values[i + 1]);
-                    values[i] = (float)point.X;
-                    values[i + 1] = (float)point.Y;
-                }
-
-                result.Add(new SvgPathCommand(command.Type, values));
-            }
-
-            return result;
         }
 
         /// <summary>

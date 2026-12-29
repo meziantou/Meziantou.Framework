@@ -4,6 +4,7 @@ using Meziantou.Framework.WebPlatform.Css.Layout;
 using Meziantou.Framework.WebPlatform.Css.Values;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Rendering;
+using Meziantou.Framework.WebPlatform.Scripting;
 using Meziantou.Framework.WebPlatform.Svg;
 using Microsoft.Extensions.Time.Testing;
 
@@ -1092,5 +1093,125 @@ public sealed class SvgPaintingTests : IDisposable
         var document = Parse($"<div style='width: 100px; height: 100px; background: rgb(0, 128, 0)'><svg width=100 height=100 style='display: block; {style}'><rect width=100 height=100 style='mix-blend-mode: difference' /></svg></div>");
         var layers = Items(document).OfType<SaveLayerItem>().ToList();
         Assert.Equal([BlendMode.Normal, BlendMode.Difference], layers.Select(layer => layer.BlendMode));
+    }
+
+    // The path data was parsed for each instance: 1,500 instances of a path of 1,500 points allocated 2.5 GB
+    [Theory]
+    [InlineData("<path id=p d='M0 0L{0}'/>")]
+    [InlineData("<polyline id=p points='{0}'/>")]
+    [InlineData("<polygon id=p points='{0}'/>")]
+    public void Use_ManyInstances_ShareTheGeometry(string shape)
+    {
+        const int Count = 1000;
+        var points = string.Join(' ', Enumerable.Range(0, Count).Select(i => string.Create(CultureInfo.InvariantCulture, $"{i * 7 % 200} {i * 13 % 200}")));
+        var document = Parse($"<svg width=200 height=200><defs>{string.Format(CultureInfo.InvariantCulture, shape, points)}</defs>{string.Concat(Enumerable.Repeat("<use href=#p />", Count))}</svg>");
+        document.GetLayoutEngine().EnsureLayout();
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        var paths = Items(document).OfType<DrawPathItem>().Select(item => item.Path).ToArray();
+        allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+        Assert.Equal(Count, paths.Length);
+        Assert.All(paths, path => Assert.Same(paths[0], path));
+        Assert.True(allocated < 150_000_000, $"{allocated} bytes allocated");
+
+        // The geometry follows the attribute
+        var element = document.GetElementById("p")!;
+        element.SetAttribute(element.LocalName == "path" ? "d" : "points", element.LocalName == "path" ? "M1 2L3 4" : "1 2 3 4");
+        paths = Items(document).OfType<DrawPathItem>().Select(item => item.Path).ToArray();
+        Assert.Equal(Count, paths.Length);
+        Assert.All(paths, path => Assert.StartsWith("M1 2L3 4", path.ToString(), StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void SharedGeometry_FollowsTheFillRuleAndTheProperties()
+    {
+        var document = Parse("""
+            <style>.b { d: path("M5 5H9V9Z") }</style>
+            <svg width=200 height=200>
+              <defs><path id=p d='M0 0H10V10Z'/><clipPath id=c clip-rule=evenodd><use href=#p clip-rule=evenodd /></clipPath></defs>
+              <use href=#p fill-rule=evenodd /><use href=#p /><rect width=20 height=20 clip-path='url(#c)' />
+            </svg>
+            """);
+        var paths = Items(document).OfType<DrawPathItem>().Select(item => item.Path).ToArray();
+        Assert.Equal([FillRule.EvenOdd, FillRule.NonZero], paths.Take(2).Select(path => path.FillRule));
+        Assert.Contains(paths.Skip(2), path => path.FillRule == FillRule.EvenOdd);
+
+        document.GetElementById("p")!.ClassName = "b";
+        Assert.StartsWith("M5 5L9 5", Items(document).OfType<DrawPathItem>().First().Path.ToString(), StringComparison.Ordinal);
+        document.GetElementById("p")!.ClassName = "";
+        Assert.StartsWith("M0 0L10 0", Items(document).OfType<DrawPathItem>().First().Path.ToString(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("<path id=p d='M0 50H100' transform='scale(2)'/>", "<text><textPath href=#p>x</textPath></text>")]
+    [InlineData("<path id=p d='M0 50H100'/>", "<text><textPath href=#p>x</textPath></text>")]
+    public void TextPath_FollowsTheChangesOfThePath(string path, string text)
+    {
+        var document = Parse($"<svg width=200 height=200><defs>{path}</defs>{text}{text}</svg>");
+        var before = Dump(document);
+        document.GetElementById("p")!.SetAttribute("d", "M0 80H100");
+        var after = Dump(document);
+        Assert.NotEqual(before, after);
+        Assert.Equal(Dump(Parse($"<svg width=200 height=200><defs>{path.Replace("50", "80", StringComparison.Ordinal)}</defs>{text}{text}</svg>")), after);
+        if (path.Contains("transform", StringComparison.Ordinal))
+        {
+            document.GetElementById("p")!.SetAttribute("transform", "scale(1)");
+            Assert.NotEqual(after, Dump(document));
+        }
+    }
+
+    [Theory]
+    [InlineData("<defs><path id=p d='M0 0H10V10Z'/></defs>{0}", "<use href=#p />")]
+    [InlineData("<defs><text id=p y=10>x</text></defs>{0}", "<use href=#p />")]
+    [InlineData("{0}", "<rect width=10 height=10 />")]
+    [InlineData("<defs><marker id=m><path d='M0 0H1V1Z'/></marker></defs><polyline marker-mid='url(#m)' points='{0}'/>", "1 2 3 4 ")]
+    [InlineData("<defs><marker id=m></marker></defs><polyline marker-mid='url(#m)' points='{0}'/>", "1 2 3 4 ")]
+    [InlineData("<defs><clipPath id=c>{0}</clipPath></defs><rect width=100 height=100 clip-path='url(#c)'/>", "<rect width=10 height=10 />")]
+    [InlineData("<defs><mask id=c>{0}</mask></defs><rect width=100 height=100 mask='url(#c)'/>", "<rect width=10 height=10 />")]
+    public void Painting_CanceledByTheHost_Stops(string format, string repeated)
+    {
+        var document = Parse($"<svg width=200 height=200>{string.Format(CultureInfo.InvariantCulture, format, string.Concat(Enumerable.Repeat(repeated, 200)))}</svg>");
+        AssertPaintingIsCanceled(document);
+    }
+
+    [Theory]
+    [InlineData("<div style='position: relative; width: 5px; height: 5px; background: red'></div>", 200)]
+    [InlineData("<div style='width: 100px; height: 100px; background-image: LAYERS'></div>", 1)]
+    public void Painting_OfBoxesCanceledByTheHost_Stops(string html, int count)
+    {
+        html = html.Replace("LAYERS", string.Join(',', Enumerable.Repeat("linear-gradient(red, blue)", 200)), StringComparison.Ordinal);
+        AssertPaintingIsCanceled(Parse(string.Concat(Enumerable.Repeat(html, count))));
+    }
+
+    // The styles are computed and the document is laid out before the cancellation: only the painting can stop
+    private static void AssertPaintingIsCanceled(Document document)
+    {
+        var expected = Dump(document);
+        document.GetLayoutEngine().InvalidatePaint();
+        using (var source = new CancellationTokenSource())
+        using (RunningScript.EnterHostOperation(source.Token))
+        {
+            source.Cancel();
+            Assert.Throws<OperationCanceledException>(() => document.GetDisplayList());
+        }
+
+        // The next painting is complete
+        Assert.Equal(expected, Dump(document));
+    }
+
+    [Fact]
+    public void SvgImage_PaintingCanceledByTheHost_IsNotCachedAsAnEmptyImage()
+    {
+        var host = HtmlDocumentParser.ParseDocument("<p>x</p>");
+        var bytes = Encoding.UTF8.GetBytes($"<svg xmlns='http://www.w3.org/2000/svg' width='40' height='20'>{string.Concat(Enumerable.Repeat("<rect width='5' height='5' fill='blue'/>", 200))}</svg>");
+        var image = new PaintImage("data:image/svg+xml,", 40, 20, bytes, "image/svg+xml");
+        var svgImage = SvgImage.Get(image, host)!;
+        using (var source = new CancellationTokenSource())
+        using (RunningScript.EnterHostOperation(source.Token))
+        {
+            source.Cancel();
+            Assert.Throws<OperationCanceledException>(() => svgImage.GetDisplayList(new PhysicalSize(40, 20)));
+        }
+
+        Assert.Equal(200, svgImage.GetDisplayList(new PhysicalSize(40, 20))!.Items.ToArray().OfType<DrawPathItem>().Count());
     }
 }

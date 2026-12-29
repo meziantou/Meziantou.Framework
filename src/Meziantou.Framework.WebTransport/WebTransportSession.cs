@@ -117,6 +117,7 @@ public sealed class WebTransportSession : IAsyncDisposable
         options ??= new WebTransportClientOptions();
         OptionValidation.ValidateTimeout(options.ConnectTimeout, nameof(WebTransportClientOptions.ConnectTimeout), nameof(options));
         OptionValidation.ValidateMaxIncomingStreams(options.MaxIncomingStreams, nameof(options));
+        OptionValidation.ValidateMaxStreamReceiveBufferSize(options.MaxStreamReceiveBufferSize, nameof(options));
         OptionValidation.ValidateIdleTimeout(options.IdleTimeout, nameof(options));
         var protocolsHeader = options.Protocols.Count > 0 ? StructuredFieldStrings.SerializeList(options.Protocols) : null;
         var certificateHashes = options.ServerCertificateHashes.ToArray();
@@ -136,6 +137,7 @@ public sealed class WebTransportSession : IAsyncDisposable
 
             // The control stream and the QPACK streams of the server
             MaxInboundUnidirectionalStreams = Math.Min(ushort.MaxValue, options.MaxIncomingStreams + 3),
+            MaxStreamReceiveBufferSize = options.MaxStreamReceiveBufferSize,
             IdleTimeout = options.IdleTimeout,
             CongestionControlAlgorithm = options.CongestionControlAlgorithm,
             ReceivedDatagramQueueCapacity = Math.Max(options.ReceivedDatagramQueueCapacity, 1),
@@ -276,8 +278,8 @@ public sealed class WebTransportSession : IAsyncDisposable
         => new(WebTransportError.ConnectionFailed, "The server is shutting down: it does not accept new sessions (GOAWAY).", innerException);
 
     // The serverCertificateHashes rules of the WebTransport specification: the SHA-256 hash of the certificate is in the
-    // list, the certificate is valid now, and its validity period is at most 14 days.
-    private static bool IsCertificateHashAllowed(X509Certificate? certificate, byte[][] hashes)
+    // list, the certificate is valid now, its validity period is at most 14 days, and its key is not an RSA key.
+    internal static bool IsCertificateHashAllowed(X509Certificate? certificate, byte[][] hashes)
     {
         if (certificate is not X509Certificate2 certificate2)
             return false;
@@ -286,6 +288,10 @@ public sealed class WebTransportSession : IAsyncDisposable
         var notBefore = certificate2.NotBefore.ToUniversalTime();
         var notAfter = certificate2.NotAfter.ToUniversalTime();
         if (now < notBefore || now > notAfter || notAfter - notBefore > TimeSpan.FromDays(14))
+            return false;
+
+        // The key types of PKCS #1: rsaEncryption, id-RSASSA-PSS...
+        if (certificate2.PublicKey.Oid.Value?.StartsWith("1.2.840.113549.1.1.", StringComparison.Ordinal) is true)
             return false;
 
         var hash = SHA256.HashData(certificate2.RawDataMemory.Span);

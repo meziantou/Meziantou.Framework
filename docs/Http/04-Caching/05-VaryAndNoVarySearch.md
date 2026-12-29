@@ -74,4 +74,5 @@ The entries can be combined: `No-Vary-Search: key-order, params=("utm_source")`.
 - A malformed or unknown header value is ignored: the URLs are compared exactly, as without the header.
 - `No-Vary-Search` and `Vary` combine: a request must match both to be served a stored response.
 - A response stored for the exact URL of a request is preferred over one that only matches thanks to `No-Vary-Search`.
+- The cache stores all the responses of a path together, and compares each of them with the query of a request: the time and the memory of a lookup grow with their number. The same applies to the variants of a URL with `Vary`. When clients choose the queries or the values of the headers, [limit the number of entries](03-CacheStores.md#bounding-the-size-of-a-store) of the store.
 - A `POST`, `PUT`, `DELETE` or `PATCH` request removes every response stored with `No-Vary-Search` for the same path, whatever their query. See [Invalidation](08-Invalidation.md).

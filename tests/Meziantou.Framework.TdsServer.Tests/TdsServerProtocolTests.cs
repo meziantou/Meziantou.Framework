@@ -8340,6 +8340,142 @@ public sealed class TdsServerProtocolTests
         Assert.Equal(0, loadCount);
     }
 
+    [Fact]
+    public async Task RawClient_BulkLoad_RowsWithoutColumns_AreRejected()
+    {
+        var rowCounts = new ConcurrentQueue<int>();
+        var options = new TdsServerOptions
+        {
+            BulkLoadHandler = new TdsBulkLoadHandler
+            {
+                GetTableColumns = (context, cancellationToken) => ValueTask.FromResult<IReadOnlyList<TdsColumn>?>(null),
+                LoadRows = (context, cancellationToken) =>
+                {
+                    rowCounts.Enqueue(context.Rows.Count);
+                    return ValueTask.FromResult(TdsBulkLoadResult.Success());
+                },
+            },
+        };
+        await using var server = await ConnectionServer.StartAsync(hosted: false, options, AcceptAsync, (context, cancellationToken) => ValueTask.FromResult(new TdsQueryResult()));
+        using var client = await RawTdsConnection.LoginAsync(server.Port);
+
+        // COLMETADATA with 0 columns, 2 ROW tokens, DONE
+        Assert.Equal(4804u, await LoadAsync([0x81, 0x00, 0x00, 0xD1, 0xD1, 0xFD, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]));
+        Assert.Empty(rowCounts);
+
+        // Without rows, there is nothing to reject
+        Assert.Null(await LoadAsync([0x81, 0x00, 0x00, 0xFD, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]));
+        Assert.Equal([0], rowCounts);
+
+        async Task<uint?> LoadAsync(byte[] payload)
+        {
+            await client.SendMessageAsync(0x01, RawTdsConnection.CreateSqlBatch("insert bulk [dbo].[T] ([Id] Int)"));
+            _ = await client.ReadMessageAsync();
+            await client.SendMessageAsync(0x07, payload);
+            return RawTdsConnection.GetErrorNumber((await client.ReadMessageAsync()).Payload);
+        }
+    }
+
+    [Fact]
+    public async Task RawClient_Rpc_MaximumNumberOfParameters()
+    {
+        var parameterCounts = new ConcurrentQueue<int>();
+        await using var server = await ConnectionServer.StartAsync(hosted: false, new TdsServerOptions(), AcceptAsync, (context, cancellationToken) =>
+        {
+            Assert.True(context.HasCompleteParameters);
+            parameterCounts.Enqueue(context.Parameters.Count);
+            return ValueTask.FromResult(new TdsQueryResult());
+        });
+        using var client = await RawTdsConnection.LoginAsync(server.Port);
+
+        Assert.Equal(8003u, await SendAsync(2101));
+        Assert.Null(await SendAsync(2100));
+        Assert.Equal([2100], parameterCounts);
+
+        async Task<uint?> SendAsync(int parameterCount)
+        {
+            // The procedure "p", then parameters without a name that hold a null date
+            byte[] parameter = [0x00, 0x00, 0x28, 0x00];
+            await client.SendMessageAsync(0x03, [0x01, 0x00, (byte)'p', 0x00, 0x00, 0x00, .. Enumerable.Repeat(parameter, parameterCount).SelectMany(bytes => bytes)]);
+            return RawTdsConnection.GetErrorNumber((await client.ReadMessageAsync()).Payload);
+        }
+    }
+
+    [Fact]
+    public async Task TlsCertificate_IsDisposedWithTheLastConnectionOfTheServer()
+    {
+        using var tlsCertificateFiles = CreateTlsCertificateFiles();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var options = new TdsServerOptions
+        {
+            TlsPfxPath = tlsCertificateFiles.PfxPath,
+            TlsPfxPassword = tlsCertificateFiles.PfxPassword,
+        };
+        options.AddTcpListener(0, IPAddress.Loopback);
+
+        TdsServer CreateServer() => new(options, AcceptAsync, async (context, cancellationToken) =>
+        {
+            started.TrySetResult();
+            await release.Task;
+            return new TdsQueryResult();
+        });
+
+        var server = CreateServer();
+        await server.StartAsync();
+        var certificate = options.GetTlsCertificate();
+        Assert.NotNull(certificate);
+        using (var client = await RawTdsConnection.LoginAsync(Assert.Single(server.Ports)))
+        {
+            // The handler ignores its cancellation token: the connection is still there once the server is disposed
+            await client.SendMessageAsync(0x01, RawTdsConnection.CreateSqlBatch("SELECT 1"));
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(30));
+            server.Dispose();
+            server.Dispose();
+            Assert.NotEqual(IntPtr.Zero, certificate.Handle);
+        }
+
+        release.SetResult();
+        await WaitForAsync(() => certificate.Handle == IntPtr.Zero);
+
+        // The options can be used again, by several servers
+        using var server2 = CreateServer();
+        using var server3 = CreateServer();
+        await server2.StartAsync();
+        await server3.StartAsync();
+        var newCertificate = options.GetTlsCertificate();
+        Assert.NotNull(newCertificate);
+        server2.Dispose();
+        Assert.NotEqual(IntPtr.Zero, newCertificate.Handle);
+        server3.Dispose();
+        Assert.Equal(IntPtr.Zero, newCertificate.Handle);
+    }
+
+    [Fact]
+    public async Task TlsCertificate_IsDisposedWithTheHost()
+    {
+        using var tlsCertificateFiles = CreateTlsCertificateFiles();
+        TdsServerOptions? options = null;
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.AddTdsServer(serverOptions =>
+        {
+            serverOptions.AddTcpListener(0, IPAddress.Loopback);
+            serverOptions.TlsPfxPath = tlsCertificateFiles.PfxPath;
+            serverOptions.TlsPfxPassword = tlsCertificateFiles.PfxPassword;
+            options = serverOptions;
+        });
+        var app = builder.Build();
+        app.MapTdsAuthenticationHandler(AcceptAsync);
+        app.MapTdsQueryHandler((context, cancellationToken) => ValueTask.FromResult(new TdsQueryResult()));
+        await app.StartAsync();
+        var certificate = options!.GetTlsCertificate();
+        Assert.NotNull(certificate);
+
+        await app.StopAsync();
+        await app.DisposeAsync();
+        Assert.Equal(IntPtr.Zero, certificate.Handle);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

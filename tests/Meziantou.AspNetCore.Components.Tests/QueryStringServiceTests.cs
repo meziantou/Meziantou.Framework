@@ -362,4 +362,20 @@ public sealed class QueryStringServiceTests
         Assert.Contains("inplace=1", navigation.NavigatedTo);
         Assert.Contains("Page=2", navigation.NavigatedTo);
     }
+
+    [Fact]
+    public async Task UpdateQueryString_ManyParameters_AreWrittenOnce()
+    {
+        const int ParameterCount = 4000;
+        var (service, navigation) = Create("https://example.com/page?" + string.Join('&', Enumerable.Repeat("a", ParameterCount)) + "&b=%26&Page=3#title");
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        await service.UpdateQueryString(TestComponent.Create(page: 2));
+
+        // The URL has 12,000 characters
+        Assert.True(GC.GetAllocatedBytesForCurrentThread() - before < 10_000_000);
+        Assert.NotNull(navigation.NavigatedTo);
+        Assert.Equal(ParameterCount, navigation.NavigatedTo.Split("a=").Length - 1);
+        Assert.Contains("&b=%26&Page=2", navigation.NavigatedTo);
+        Assert.EndsWith("#title", navigation.NavigatedTo);
+    }
 }

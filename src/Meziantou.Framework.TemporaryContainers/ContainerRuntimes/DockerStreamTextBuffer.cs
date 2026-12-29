@@ -7,10 +7,14 @@ namespace Meziantou.Framework.TemporaryContainers.Internals;
 /// The daemon cuts frames wherever its reads end, not between characters or lines, so the decoder keeps its state from
 /// one frame to the next, and the decoded characters stay in a pooled buffer until a newline ends them. The part of the
 /// buffer already searched for a newline is not searched again, and the buffer is compacted only once a line has been
-/// read out of it, so a long line delivered in many frames costs a time linear in its length.
+/// read out of it, so a long line delivered in many frames costs a time linear in its length. Only the start of a line
+/// longer than the maximum is kept: a program can write without ever ending a line.
 /// </remarks>
-internal sealed class DockerStreamTextBuffer : IDisposable
+internal sealed class DockerStreamTextBuffer(int maximumLineLength = DockerStreamTextBuffer.DefaultMaximumLineLength) : IDisposable
 {
+    /// <summary>The number of characters kept of a line, with its timestamp.</summary>
+    public const int DefaultMaximumLineLength = 16 * 1024 * 1024;
+
     private const int InitialCapacity = 1024;
 
     private readonly Decoder _decoder = Encoding.UTF8.GetDecoder();
@@ -21,6 +25,9 @@ internal sealed class DockerStreamTextBuffer : IDisposable
 
     /// <summary>Gets the characters decoded and not read yet.</summary>
     public ReadOnlySpan<char> Pending => _chars.AsSpan(_start, _length - _start);
+
+    /// <summary>Gets the characters decoded and not read yet as a line, when the stream ended without a newline. It must be read after <see cref="TryReadLine"/> returned <see langword="false"/>.</summary>
+    public ReadOnlySpan<char> PendingLine => GetLine(_length);
 
     /// <summary>Decodes a payload, after the characters already buffered.</summary>
     /// <param name="bytes">The payload.</param>
@@ -38,16 +45,28 @@ internal sealed class DockerStreamTextBuffer : IDisposable
         var index = _chars.AsSpan(_scanned, _length - _scanned).IndexOf('\n');
         if (index < 0)
         {
+            // One more character than the maximum tells that the line is longer
+            _length = Math.Min(_length, _start + maximumLineLength + 1);
             _scanned = _length;
             line = default;
             return false;
         }
 
         var end = _scanned + index;
-        line = _chars.AsSpan(_start, end - _start).TrimEnd('\r');
+        line = GetLine(end);
         _start = end + 1;
         _scanned = _start;
         return true;
+    }
+
+    private ReadOnlySpan<char> GetLine(int end)
+    {
+        var line = _chars.AsSpan(_start, end - _start);
+        if (line.Length <= maximumLineLength)
+            return line.TrimEnd('\r');
+
+        // The two halves of a surrogate pair are not separated
+        return line[..(char.IsHighSurrogate(line[maximumLineLength - 1]) ? maximumLineLength - 1 : maximumLineLength)];
     }
 
     /// <summary>Discards the characters not read yet.</summary>

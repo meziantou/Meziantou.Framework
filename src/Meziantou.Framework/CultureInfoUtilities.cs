@@ -85,6 +85,10 @@ public static class CultureInfoUtilities
     }
 
     /// <summary>Gets a culture by name or LCID, returning null if not found.</summary>
+    /// <remarks>
+    /// The .NET runtime also creates cultures for names that no culture has, such as <c>en-x-1</c>, and keeps each one until the process ends.
+    /// Compare the name with the names that the application supports when it comes from someone else.
+    /// </remarks>
     public static CultureInfo? GetCulture(string? name)
     {
         if (name is null)

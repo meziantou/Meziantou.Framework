@@ -39,6 +39,7 @@ builder.AddTdsServer(options =>
 - Relative paths are relative to the current directory of the process.
 - Configure one source only: PFX and PEM options together are an error, and so is [TlsPfxPassword](cref:Meziantou.Framework.Tds.TdsServerOptions.TlsPfxPassword) without [TlsPfxPath](cref:Meziantou.Framework.Tds.TdsServerOptions.TlsPfxPath) or one PEM path without the other.
 - The certificate is loaded when the server starts, so a missing file or a wrong password fails at startup with an `InvalidOperationException`, a `FileNotFoundException` or a `CryptographicException`.
+- On Windows, the private key is also in a key container of the user profile while the server runs, because the TLS implementation of Windows cannot use a key that is only in memory. The server deletes it when it stops: dispose the [TdsServer](cref:Meziantou.Framework.Tds.TdsServer), or the host of the ASP.NET Core application (`Run` and `RunAsync` do it). A process that is killed leaves the container.
 - Keep the PFX password out of the source code: read it from the configuration or a secret store.
 
 ## TLS versions and strict encryption

@@ -14,12 +14,19 @@ internal static class TdsCollation
     /// <summary>The wire size of a COLLATION structure.</summary>
     public const int Size = 5;
 
-    private const uint LcidMask = 0x000FFFFF;
+    /// <summary>
+    /// The language of an LCID. Alternate sort orders (German phone book, Chinese stroke count, ...) set the 4 bits above it,
+    /// and they share the code page of the locale they sort differently.
+    /// </summary>
+    private const uint LanguageIdMask = 0x0000FFFF;
 
     /// <summary>Marks the UTF-8 collations introduced by SQL Server 2019.</summary>
     private const uint Utf8Flag = 0x04000000;
 
     private static readonly ConcurrentDictionary<int, Encoding?> EncodingsByCodePage = new();
+
+    // Every value of a bulk load looks up its collation, and the lookup of an unknown language throws an exception
+    private static readonly ConcurrentDictionary<ushort, int> CodePagesByLanguageId = new();
 
     /// <summary>
     /// Returns the encoding the collation names, or <see langword="null"/> when it names a code page this
@@ -36,7 +43,7 @@ internal static class TdsCollation
             return Encoding.UTF8;
         }
 
-        var codePage = sortId is 0 ? GetCodePageFromLcid(info & LcidMask) : GetCodePageFromSortId(sortId);
+        var codePage = sortId is 0 ? CodePagesByLanguageId.GetOrAdd((ushort)(info & LanguageIdMask), GetCodePageFromLanguageId) : GetCodePageFromSortId(sortId);
         if (codePage is 0)
         {
             return null;
@@ -71,45 +78,24 @@ internal static class TdsCollation
         };
     }
 
-    /// <summary>Returns the ANSI code page of a Windows collation, or 0 when the LCID cannot be resolved.</summary>
-    private static int GetCodePageFromLcid(uint lcid)
-    {
-        if (TryGetAnsiCodePage(lcid, out var codePage))
-        {
-            return codePage;
-        }
-
-        // Alternate sort orders (German phone book, Chinese stroke count, ...) set the bits above the locale
-        // id, and they share the code page of the locale they sort differently.
-        return TryGetAnsiCodePage(lcid & 0xFFFF, out codePage) ? codePage : 0;
-    }
-
-    private static bool TryGetAnsiCodePage(uint lcid, out int codePage)
+    /// <summary>Returns the ANSI code page of a Windows collation, or 0 when the language identifier cannot be resolved.</summary>
+    private static int GetCodePageFromLanguageId(ushort languageId)
     {
         // CultureInfo.GetCultureInfo throws ArgumentOutOfRangeException rather than CultureNotFoundException for 0
-        if (lcid is 0)
-        {
-            codePage = 0;
-            return false;
-        }
+        if (languageId is 0)
+            return 0;
 
         try
         {
-            var culture = CultureInfo.GetCultureInfo((int)lcid);
+            var culture = CultureInfo.GetCultureInfo(languageId);
 
             // Invariant globalization resolves every locale id to the invariant culture, whose code page says
             // nothing about the collation. An unknown id can also land on the custom-culture placeholder.
-            if (culture.LCID == (int)lcid)
-            {
-                codePage = culture.TextInfo.ANSICodePage;
-                return codePage is not 0;
-            }
+            return culture.LCID == languageId ? culture.TextInfo.ANSICodePage : 0;
         }
         catch (CultureNotFoundException)
         {
+            return 0;
         }
-
-        codePage = 0;
-        return false;
     }
 }

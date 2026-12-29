@@ -110,12 +110,12 @@ public static class DaemonDataFuzzTargets
         return result;
     }
 
-    /// <summary>The input is the length of the payloads, then a text. The lines are the same as when the whole text is decoded at once.</summary>
+    /// <summary>The input is the maximum length of a line (none for 0), the length of the payloads, then a text. The lines are the same as when the whole text is decoded at once, then cut.</summary>
     [FuzzTarget("temporary-containers-text-buffer")]
     [FuzzSeedSource(nameof(GetTextBufferSeeds))]
-    internal static void TextBuffer(byte payloadLength, ReadOnlySpan<byte> data)
+    internal static void TextBuffer(byte maximumLineLength, byte payloadLength, ReadOnlySpan<byte> data)
     {
-        using var buffer = new DockerStreamTextBuffer();
+        using var buffer = maximumLineLength is 0 ? new DockerStreamTextBuffer() : new DockerStreamTextBuffer(maximumLineLength);
         var lines = new List<string>();
         for (var remaining = data; !remaining.IsEmpty;)
         {
@@ -124,25 +124,63 @@ public static class DaemonDataFuzzTargets
             remaining = remaining[length..];
             while (buffer.TryReadLine(out var line))
                 lines.Add(line.ToString());
+
+            FuzzAssert.True(maximumLineLength is 0 || buffer.Pending.Length <= maximumLineLength + 1, $"The buffer keeps {buffer.Pending.Length} characters of a line of {maximumLineLength} at most");
         }
 
         buffer.Append([], flush: true);
         while (buffer.TryReadLine(out var line))
             lines.Add(line.ToString());
 
-        lines.Add(buffer.Pending.ToString());
+        lines.Add(buffer.PendingLine.ToString());
         var expected = Encoding.UTF8.GetString(data).Split('\n');
-        for (var i = 0; i < expected.Length - 1; i++)
-            expected[i] = expected[i].TrimEnd('\r');
+        for (var i = 0; i < expected.Length; i++)
+        {
+            if (maximumLineLength is 0 || expected[i].Length <= maximumLineLength)
+            {
+                expected[i] = expected[i].TrimEnd('\r');
+            }
+            else
+            {
+                expected[i] = expected[i][..maximumLineLength];
+                if (char.IsHighSurrogate(expected[i][^1]))
+                    expected[i] = expected[i][..^1];
+            }
+        }
 
         FuzzAssert.True(expected.SequenceEqual(lines), $"{FuzzText.Escape(string.Join('\n', lines))} is read instead of {FuzzText.Escape(string.Join('\n', expected))}");
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetTextBufferSeeds()
     {
-        yield return ("lines", [2, .. "first\r\nsecond\n\nend\r"u8]);
-        yield return ("split-character", [0, 0xE2, 0x82, 0xAC, (byte)'\n', 0xF0, 0x9F, 0x98, 0x80]);
-        yield return ("truncated-character", [255, (byte)'a', 0xE2, 0x82]);
+        yield return ("lines", [0, 2, .. "first\r\nsecond\n\nend\r"u8]);
+        yield return ("long-lines", [4, 2, .. "first\r\nfour\r\n\nthe end"u8]);
+        yield return ("split-character", [0, 0, 0xE2, 0x82, 0xAC, (byte)'\n', 0xF0, 0x9F, 0x98, 0x80]);
+        yield return ("truncated-character", [0, 255, (byte)'a', 0xE2, 0x82]);
+        yield return ("cut-character", [2, 1, (byte)'a', 0xF0, 0x9F, 0x98, 0x80, (byte)'\n', (byte)'\r', (byte)'\r', (byte)'\r', (byte)'\r', (byte)'\n']);
+    }
+
+    /// <summary>
+    /// The input is the value of the label of the creation time. A resource with an invalid time is never removed when an age is required, and a
+    /// valid time gives the age.
+    /// </summary>
+    [FuzzTarget("temporary-containers-creation-label", MaxLength = 64)]
+    [FuzzSeedSource(nameof(GetCreationLabelSeeds))]
+    internal static void CreationLabel(string value)
+    {
+        var labels = new Dictionary<string, string>(StringComparer.Ordinal) { [ResourceLabels.Managed] = "1", [ResourceLabels.CreatedAt] = value };
+        var now = new DateTimeOffset(2026, 12, 28, 0, 0, 0, TimeSpan.Zero);
+        var options = new ContainerCleanupOptions { Scope = ContainerCleanupScope.All, MinimumAge = TimeSpan.FromHours(1) };
+        var isRemoved = ContainerRuntime.ShouldRemove(new ManagedResource("id", labels), options, now, isRemoteDaemon: false);
+        var isOld = long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var time) && time >= -62135596800000 && time <= now.AddHours(-1).ToUnixTimeMilliseconds();
+        FuzzAssert.Equal(isOld, isRemoved, $"The resource created at {FuzzText.Escape(value)}");
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetCreationLabelSeeds()
+    {
+        string[] values = ["", "0", "1000", "abc", " 5", "1798416000000", "1798412400000", "1798412400001", "253402300799999", "253402300800000", "-62135596800000", "-62135596800001", "9223372036854775807", "-9223372036854775808", "9223372036854775808"];
+        for (var i = 0; i < values.Length; i++)
+            yield return FuzzSeed.FromText(string.Create(CultureInfo.InvariantCulture, $"time-{i}"), values[i]);
     }
 
     /// <summary>

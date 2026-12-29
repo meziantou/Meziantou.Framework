@@ -39,6 +39,7 @@ public sealed class TdsServerOptions
     private Version _serverVersion = DefaultServerVersion;
     private X509Certificate2? _tlsCertificate;
     private bool _tlsCertificateLoaded;
+    private int _tlsCertificateReferenceCount;
 
     internal List<TdsTcpListenerOptions> TcpListeners { get; } = [];
 
@@ -328,13 +329,39 @@ public sealed class TdsServerOptions
         return this;
     }
 
+    /// <summary>
+    /// Keeps the TLS certificate until <see cref="ReleaseTlsCertificate"/> is called as many times. The servers that use the
+    /// options and their connections hold a reference each.
+    /// </summary>
+    internal void AddTlsCertificateReference()
+    {
+        lock (_tlsCertificateLock)
+        {
+            _tlsCertificateReferenceCount++;
+        }
+    }
+
+    /// <summary>
+    /// Disposes the TLS certificate when nothing uses it anymore: on Windows, the private key of a certificate loaded from a
+    /// file is in a key container of the user profile, which is deleted when the certificate is disposed. A server that
+    /// starts again with the same options loads the files again.
+    /// </summary>
+    internal void ReleaseTlsCertificate()
+    {
+        lock (_tlsCertificateLock)
+        {
+            _tlsCertificateReferenceCount--;
+            if (_tlsCertificateReferenceCount == 0)
+            {
+                _tlsCertificateLoaded = false;
+                _tlsCertificate?.Dispose();
+                _tlsCertificate = null;
+            }
+        }
+    }
+
     internal X509Certificate2? GetTlsCertificate()
     {
-        if (_tlsCertificateLoaded)
-        {
-            return _tlsCertificate;
-        }
-
         lock (_tlsCertificateLock)
         {
             if (_tlsCertificateLoaded)

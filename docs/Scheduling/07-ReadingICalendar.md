@@ -69,7 +69,7 @@ A date-time has one of the three forms of RFC 5545:
 
 The identifier of a `TZID` parameter is resolved, in order:
 
-1. as a time zone of the platform;
+1. as a time zone of the platform; consecutive slashes count as one, so `America//New_York` is the time zone `America/New_York`;
 2. from the `VTIMEZONE` component of the calendar that has this identifier, which gives a `TimeZoneInfo` whose [Id](cref:Meziantou.Framework.Scheduling.Event.Id) is the identifier, so the event is written back with it;
 3. as the IANA identifier, of at most three segments, at the end of a prefixed identifier, such as `/mozilla.org/20050126_1/America/New_York`.
 

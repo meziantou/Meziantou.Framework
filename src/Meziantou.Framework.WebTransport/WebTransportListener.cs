@@ -67,25 +67,10 @@ public sealed class WebTransportListener : IAsyncDisposable
         OptionValidation.ValidateTimeout(options.RequestHeadersTimeout, nameof(WebTransportListenerOptions.RequestHeadersTimeout), nameof(options));
         OptionValidation.ValidateTimeout(options.UnusedConnectionTimeout, nameof(WebTransportListenerOptions.UnusedConnectionTimeout), nameof(options));
         OptionValidation.ValidateMaxIncomingStreams(options.MaxIncomingStreams, nameof(options));
+        OptionValidation.ValidateMaxStreamReceiveBufferSize(options.MaxStreamReceiveBufferSize, nameof(options));
         OptionValidation.ValidateIdleTimeout(options.IdleTimeout, nameof(options));
 
-        var connectionOptions = new MsQuicServerConnectionOptions
-        {
-            EnableDatagrams = true,
-            MaxInboundBidirectionalStreams = options.MaxIncomingStreams,
-            MaxInboundUnidirectionalStreams = Math.Min(ushort.MaxValue, options.MaxIncomingStreams + 3),
-            IdleTimeout = options.IdleTimeout,
-            CongestionControlAlgorithm = options.CongestionControlAlgorithm,
-            ReceivedDatagramQueueCapacity = Math.Max(options.ReceivedDatagramQueueCapacity, 1),
-            DefaultCloseErrorCode = Http3ErrorCode.NoError,
-            DefaultStreamErrorCode = Http3ErrorCode.DefaultStreamError,
-            ServerAuthenticationOptions = new SslServerAuthenticationOptions
-            {
-                ServerCertificate = options.ServerCertificate,
-                ApplicationProtocols = [SslApplicationProtocol.Http3],
-            },
-        };
-
+        var connectionOptions = CreateConnectionOptions(options);
         var listenerOptions = new MsQuicListenerOptions
         {
             ListenEndPoint = options.ListenEndPoint,
@@ -95,6 +80,24 @@ public sealed class WebTransportListener : IAsyncDisposable
         var listener = await MsQuicListener.ListenAsync(listenerOptions, cancellationToken).ConfigureAwait(false);
         return new WebTransportListener(listener, options);
     }
+
+    internal static MsQuicServerConnectionOptions CreateConnectionOptions(WebTransportListenerOptions options) => new()
+    {
+        EnableDatagrams = true,
+        MaxInboundBidirectionalStreams = options.MaxIncomingStreams,
+        MaxInboundUnidirectionalStreams = Math.Min(ushort.MaxValue, options.MaxIncomingStreams + 3),
+        MaxStreamReceiveBufferSize = options.MaxStreamReceiveBufferSize,
+        IdleTimeout = options.IdleTimeout,
+        CongestionControlAlgorithm = options.CongestionControlAlgorithm,
+        ReceivedDatagramQueueCapacity = Math.Max(options.ReceivedDatagramQueueCapacity, 1),
+        DefaultCloseErrorCode = Http3ErrorCode.NoError,
+        DefaultStreamErrorCode = Http3ErrorCode.DefaultStreamError,
+        ServerAuthenticationOptions = new SslServerAuthenticationOptions
+        {
+            ServerCertificate = options.ServerCertificate,
+            ApplicationProtocols = [SslApplicationProtocol.Http3],
+        },
+    };
 
     /// <summary>Waits for the next WebTransport CONNECT request. The requests their client abandoned are skipped.</summary>
     /// <exception cref="ObjectDisposedException">The listener is disposed.</exception>

@@ -102,3 +102,5 @@ When [BulkLoadHandler](cref:Meziantou.Framework.Tds.TdsServerOptions.BulkLoadHan
 ## Large copies
 
 The server receives a batch as a whole before it calls [LoadRows](cref:Meziantou.Framework.Tds.Handler.TdsBulkLoadHandler.LoadRows), so a batch cannot be larger than [MaxMessageSize](cref:Meziantou.Framework.Tds.TdsServerOptions.MaxMessageSize), 16 MiB by default: a larger batch closes the connection. Set `SqlBulkCopy.BatchSize` to copy more data, or raise [MaxMessageSize](cref:Meziantou.Framework.Tds.TdsServerOptions.MaxMessageSize).
+
+The rows of a batch are all in memory when the server calls [LoadRows](cref:Meziantou.Framework.Tds.Handler.TdsBulkLoadHandler.LoadRows), each as an array of values. They take more memory than the message: a few times its size for rows with several values, and up to about 30 times for rows with a single small value, such as an `int` column that is often `NULL`. With the default limit, a batch of such rows can take more than 400 MB. When the clients are not trusted, lower [MaxMessageSize](cref:Meziantou.Framework.Tds.TdsServerOptions.MaxMessageSize), which applies to all the requests.

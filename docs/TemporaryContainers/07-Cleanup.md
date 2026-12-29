@@ -53,7 +53,7 @@ await ContainerRuntime.Docker.CleanupAsync(new ContainerCleanupOptions
 | Option | Default | Effect |
 | --- | --- | --- |
 | [Scope](cref:Meziantou.Framework.TemporaryContainers.ContainerCleanupOptions.Scope) | [Orphaned](cref:Meziantou.Framework.TemporaryContainers.ContainerCleanupScope.Orphaned) | [Orphaned](cref:Meziantou.Framework.TemporaryContainers.ContainerCleanupScope.Orphaned) removes the resources whose creating process is gone; [All](cref:Meziantou.Framework.TemporaryContainers.ContainerCleanupScope.All) removes every resource of the library, except those of the current process. |
-| [MinimumAge](cref:Meziantou.Framework.TemporaryContainers.ContainerCleanupOptions.MinimumAge) | `TimeSpan.Zero` | Only removes the resources at least this old. |
+| [MinimumAge](cref:Meziantou.Framework.TemporaryContainers.ContainerCleanupOptions.MinimumAge) | `TimeSpan.Zero` | Only removes the resources at least this old. A resource whose creation time is missing or is not valid is kept. |
 | [IncludeContainers](cref:Meziantou.Framework.TemporaryContainers.ContainerCleanupOptions.IncludeContainers) | `true` | Removes containers. |
 | [IncludeVolumes](cref:Meziantou.Framework.TemporaryContainers.ContainerCleanupOptions.IncludeVolumes) | `true` | Removes volumes, after the containers. |
 | [IncludeNetworks](cref:Meziantou.Framework.TemporaryContainers.ContainerCleanupOptions.IncludeNetworks) | `true` | Removes networks, after the containers. |

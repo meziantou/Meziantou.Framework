@@ -5,6 +5,7 @@ namespace Meziantou.Framework.Http.Caching.Fuzz;
 public static partial class HttpCachingFuzzTargets
 {
     private const int MaxTrackerSteps = 200;
+    private const int MaxTrackerInvalidations = 8;
 
     private static readonly string[] TrackerKeys = ["GET https://example.com/a", "HEAD https://example.com/a", "GET https://example.com/b", "GET https://example.com/a no-vary-search"];
 
@@ -13,16 +14,19 @@ public static partial class HttpCachingFuzzTargets
     /// of the operations in progress. The steps start and end operations, invalidate keys, write a key at once, start a write
     /// that does not complete, and complete the oldest of these writes. A write runs exactly when its key was not invalidated
     /// since its operation started, an invalidation completes exactly when the writes of its keys that had already started
-    /// are complete, and the tracker forgets the invalidations once no operation is in progress.
+    /// are complete, and the tracker forgets the invalidations once no operation is in progress. When it has too many of them,
+    /// the tracker forgets them too, and the operations in progress do not write any more.
     /// </summary>
     [FuzzTarget("http-caching-invalidation-tracker")]
     [FuzzSeedSource(nameof(GetInvalidationTrackerSeeds))]
     internal static void InvalidationTracker(ReadOnlySpan<byte> data)
     {
-        var tracker = new CacheInvalidationTracker();
+        var tracker = new CacheInvalidationTracker(MaxTrackerInvalidations);
         var operations = new List<TrackedOperation>();
         var pendingWrites = new List<PendingWrite>();
         var invalidations = new List<(Task Task, List<PendingWrite> Writes)>();
+        var expectedInvalidations = new Queue<int>();
+        var invalidationIndex = 0;
         var steps = Math.Min(data.Length, MaxTrackerSteps);
         for (var step = 0; step < steps; step++)
         {
@@ -31,7 +35,7 @@ public static partial class HttpCachingFuzzTargets
             switch (data[step] & 7)
             {
                 case 0:
-                    operations.Add(new TrackedOperation(tracker.BeginOperation()));
+                    operations.Add(new TrackedOperation(tracker.BeginOperation(), invalidationIndex));
                     break;
 
                 case 1 when operation is not null && !pendingWrites.Exists(write => write.Operation == operation):
@@ -45,6 +49,24 @@ public static partial class HttpCachingFuzzTargets
                     foreach (var trackedOperation in operations)
                     {
                         trackedOperation.InvalidatedKeys.UnionWith(keys);
+                    }
+
+                    if (operations.Count > 0)
+                    {
+                        invalidationIndex++;
+                        foreach (var _ in keys)
+                        {
+                            expectedInvalidations.Enqueue(invalidationIndex);
+                        }
+
+                        if (expectedInvalidations.Count > MaxTrackerInvalidations)
+                        {
+                            expectedInvalidations.Clear();
+                            foreach (var trackedOperation in operations)
+                            {
+                                trackedOperation.InvalidatedKeys.UnionWith(TrackerKeys);
+                            }
+                        }
                     }
 
                     break;
@@ -76,10 +98,12 @@ public static partial class HttpCachingFuzzTargets
             }
 
             CheckInvalidations(step);
-            if (operations.Count is 0)
+            while (expectedInvalidations.TryPeek(out var expectedInvalidation) && operations.TrueForAll(tracked => tracked.StartIndex >= expectedInvalidation))
             {
-                FuzzAssert.Equal(0, tracker.InvalidationCount, $"Step {step}: the tracker remembers invalidations, but no operation is in progress");
+                expectedInvalidations.Dequeue();
             }
+
+            FuzzAssert.Equal(expectedInvalidations.Count, tracker.InvalidationCount, $"Step {step}: the tracker remembers the invalidations more recent than the oldest operation in progress");
         }
 
         foreach (var pendingWrite in pendingWrites)
@@ -132,12 +156,16 @@ public static partial class HttpCachingFuzzTargets
         yield return ("two-invalidations-wait", [Begin, PendingWrite, Invalidate, Invalidate, Complete, End]);
         yield return ("several-keys", [Begin, PendingWrite | Key2, InvalidateTwo | Key2 | Operation2, Write, Write | Key1, Complete, End]);
         yield return ("invalidated-twice", [Begin, Invalidate, Begin, Invalidate, End, Write, Begin, Write | Operation1, End, End]);
+        yield return ("too-many-invalidations", [Begin, .. Enumerable.Repeat(Invalidate, MaxTrackerInvalidations + 1), Begin, Write | Key1, Write | Key1 | Operation1, Invalidate | Key1, Write | Operation1, Write | Key1 | Operation1, End, End]);
         yield return ("long-operation", [Begin, Begin, Begin, Invalidate, End | Operation1, Invalidate | Key1, End | Operation1, Write, Write | Key1, Write | Key2, End]);
     }
 
-    private sealed class TrackedOperation(CacheInvalidationTracker.Operation operation)
+    private sealed class TrackedOperation(CacheInvalidationTracker.Operation operation, int startIndex)
     {
         public CacheInvalidationTracker.Operation Operation => operation;
+
+        /// <summary>The number of invalidations before the operation started.</summary>
+        public int StartIndex => startIndex;
 
         public HashSet<string> InvalidatedKeys { get; } = new(StringComparer.Ordinal);
     }

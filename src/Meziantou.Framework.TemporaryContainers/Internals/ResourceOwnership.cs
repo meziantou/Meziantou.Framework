@@ -80,14 +80,27 @@ internal static class ResourceOwnership
 
         // The process id is in use again. Whether it belongs to the owner is decided by the start time; without one in
         // the labels, the resource is left alone rather than removed from under a process that may well be the owner.
-        if (!labels.TryGetValue(ResourceLabels.ProcessStartTime, out var ownerStartTimeText) ||
-            !long.TryParse(ownerStartTimeText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var ownerStartTimeMilliseconds))
-        {
+        if (!TryGetTime(labels, ResourceLabels.ProcessStartTime, out var ownerStartTime))
             return false;
+
+        return (startTime - ownerStartTime).Duration() > StartTimeTolerance;
+    }
+
+    /// <summary>Reads a label that holds a number of milliseconds since the Unix epoch.</summary>
+    /// <returns><see langword="false"/> when there is no such label, or when its value is not a time that <see cref="DateTimeOffset"/> can represent.</returns>
+    public static bool TryGetTime(IReadOnlyDictionary<string, string> labels, string name, out DateTimeOffset value)
+    {
+        if (labels.TryGetValue(name, out var text) &&
+            long.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var milliseconds) &&
+            milliseconds >= DateTimeOffset.MinValue.ToUnixTimeMilliseconds() &&
+            milliseconds <= DateTimeOffset.MaxValue.ToUnixTimeMilliseconds())
+        {
+            value = DateTimeOffset.FromUnixTimeMilliseconds(milliseconds);
+            return true;
         }
 
-        var ownerStartTime = DateTimeOffset.FromUnixTimeMilliseconds(ownerStartTimeMilliseconds);
-        return (startTime - ownerStartTime).Duration() > StartTimeTolerance;
+        value = default;
+        return false;
     }
 
     /// <summary>A resource whose machine was not recorded is compared by host name only, which is not enough when several machines can use the daemon.</summary>

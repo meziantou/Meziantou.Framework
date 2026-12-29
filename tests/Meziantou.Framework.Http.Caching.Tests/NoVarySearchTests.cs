@@ -1,4 +1,5 @@
 using System.Net;
+using Meziantou.Framework.Http.Caching.InMemory;
 
 namespace Meziantou.Framework.Http.Caching.Tests;
 
@@ -547,5 +548,56 @@ public sealed class NoVarySearchTests
                 Content-Type: text/plain; charset=utf-8
               Value: second
             """);
+    }
+
+    [Theory]
+    [InlineData("No-Vary-Search", "params=(\"utm\")")]
+    [InlineData("Vary", "X-Filter")]
+    public async Task WhenAUrlHasManyEntriesThenTheRequestIsNotParsedForEachOfThem(string headerName, string headerValue)
+    {
+        const int EntryCount = 200;
+        var requestCount = 0;
+        using var innerHandler = new StubHandler(() =>
+        {
+            requestCount++;
+            var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("content") };
+            response.Headers.TryAddWithoutValidation("Cache-Control", "max-age=3600");
+            response.Headers.TryAddWithoutValidation(headerName, headerValue);
+            return response;
+        });
+        using var handler = new HttpCachingDelegateHandler(innerHandler, new InMemoryHttpCacheStore());
+        using var client = new HttpClient(handler);
+        for (var i = 0; i < EntryCount; i++)
+        {
+            await SendAsync($"{i}");
+        }
+
+        // The query of the request, and its header, have 300 values
+        var filter = string.Join("&", Enumerable.Range(0, 300).Select(i => $"p{i}=1"));
+        await SendAsync(filter);
+
+        // Everything is in memory: the request is processed by the current thread
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        await SendAsync(filter);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(EntryCount + 1, requestCount);
+        Assert.True(allocated < 2_000_000);
+
+        async Task SendAsync(string value)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, headerName is "Vary" ? "http://example.com/resource" : "http://example.com/resource?" + value + "&utm=" + requestCount);
+            foreach (var item in value.Split('&'))
+            {
+                request.Headers.TryAddWithoutValidation("X-Filter", item);
+            }
+
+            using var response = await client.SendAsync(request, CancellationToken.None);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        }
+    }
+
+    private sealed class StubHandler(Func<HttpResponseMessage> createResponse) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => Task.FromResult(createResponse());
     }
 }

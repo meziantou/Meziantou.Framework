@@ -1093,7 +1093,7 @@ internal sealed partial class DockerApiRuntime : ContainerRuntime
             // one at the start of the line is part of the entry.
             ref var isLineStart = ref logStream is LogStream.Stderr ? ref isStandardErrorLineStart : ref isStandardOutputLineStart;
             var payload = reader.CurrentPayload;
-            if (!isLineStart)
+            if (!isLineStart && !reader.IsContinuation)
                 payload = payload[LogParts.GetTimestampLength(payload)..];
 
             isLineStart = reader.CurrentPayload[^1] is (byte)'\n';
@@ -1164,7 +1164,7 @@ internal sealed partial class DockerApiRuntime : ContainerRuntime
     /// <summary>Reads what is left of a stream that ended without a newline. Trimming the carriage returns mirrors what <see cref="DockerStreamTextBuffer.TryReadLine"/> does for every other line, which matters when the stream stops between the CR and the LF of a CRLF ending.</summary>
     private static LogEntry? TryReadTrailingLogLine(DockerStreamTextBuffer buffer, LogStream stream, bool hasPartTimestamps = false)
     {
-        var line = buffer.Pending.TrimEnd('\r');
+        var line = buffer.PendingLine;
         var entry = buffer.Pending.IsEmpty ? null : ParseLogLine(stream, line, hasPartTimestamps);
         buffer.Clear();
         return entry;

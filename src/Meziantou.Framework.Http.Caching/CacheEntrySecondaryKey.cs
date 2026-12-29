@@ -90,36 +90,22 @@ internal readonly struct CacheEntrySecondaryKey : IEquatable<CacheEntrySecondary
         }
     }
 
-    public bool MatchRequest(HttpRequestMessage request)
+    /// <summary>Adds the values the request has for a header, or records that the request does not have it.</summary>
+    public void AddFromRequest(string name, HttpRequestMessage request)
     {
-        // MatchNone never matches (Vary: *)
-        if (_headers is null)
-            return false;
-
-        // MatchAll (no Vary header) always matches
-        if (_headers.Count is 0)
-            return true;
-
-        // Build secondary key from request and compare
-        var requestKey = new CacheEntrySecondaryKey();
-        foreach (var headerName in _headers.Keys)
+        if (request.Headers.TryGetValues(name, out var values))
         {
-            if (request.Headers.TryGetValues(headerName, out var values))
+            // Values can only be reordered when their field specification says that ordering does not
+            // affect semantics. A generic Vary implementation must preserve the received order.
+            foreach (var value in values)
             {
-                // Values can only be reordered when their field specification says that ordering does not
-                // affect semantics. A generic Vary implementation must preserve the received order.
-                foreach (var value in values)
-                {
-                    requestKey.Add(headerName, value);
-                }
-            }
-            else
-            {
-                requestKey.AddAbsent(headerName);
+                Add(name, value);
             }
         }
-
-        return Equals(requestKey);
+        else
+        {
+            AddAbsent(name);
+        }
     }
 
     public override bool Equals([NotNullWhen(true)] object? obj) => obj is CacheEntrySecondaryKey other && Equals(other);

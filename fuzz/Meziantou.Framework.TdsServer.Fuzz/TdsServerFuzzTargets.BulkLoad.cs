@@ -183,7 +183,7 @@ public static partial class TdsServerFuzzTargets
     private static void BulkLoadRoundTrip(ReadOnlySpan<byte> data)
     {
         var (_, protocol, result) = ReadResult(ref data);
-        if (result.ResultSets.Count == 0)
+        if (result.ResultSets.Count == 0 || result.ResultSets[0].Columns.Count == 0)
             return;
 
         // The parser does not read the text, ntext and image types, which the server sends before TDS 7.2 instead of the (max) types
@@ -296,6 +296,7 @@ public static partial class TdsServerFuzzTargets
             FuzzAssert.True(Enum.IsDefined(column.ColumnType), $"Unexpected column type {column.ColumnType}");
         }
 
+        FuzzAssert.True(bulkLoad.Columns.Count > 0 || bulkLoad.Rows.Count == 0, "Rows without columns must be rejected");
         foreach (var row in bulkLoad.Rows)
         {
             FuzzAssert.Equal(bulkLoad.Columns.Count, row.Count, "A row must have a value per column");
@@ -532,6 +533,7 @@ public static partial class TdsServerFuzzTargets
         yield return Seed("sqlclient-types", Convert.FromHexString(SqlClientBulkLoadTypes));
         yield return Seed("done", [0xFD]);
         yield return Seed("no-column", [0x81, 0x00, 0x00, 0xFD, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]);
+        yield return Seed("rows-without-column", [0x81, 0x00, 0x00, 0xD1, 0xD1, 0xFD]);
         yield return Seed("row-without-metadata", [0xD1, 0xFD]);
         yield return Seed("without-done", [0x81, 0x00, 0x00]);
         yield return Seed("fixed-types", [0x81, 0x0B, 0x00,

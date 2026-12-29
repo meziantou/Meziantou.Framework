@@ -3073,6 +3073,20 @@ public sealed class InternetCalendarTests
         Assert.Equal("America/Argentina/Buenos_Aires", @event.TimeZone.Id);
     }
 
+    [Theory]
+    [InlineData("America///Argentina//Buenos_Aires")]
+    [InlineData("America//Argentina/Buenos_Aires")]
+    [InlineData("America/Argentina////Buenos_Aires")]
+    public void Parse_IgnoresTheConsecutiveSlashesOfATimeZoneIdentifier(string id)
+    {
+        var @event = ParseSingleEvent("DTSTART;TZID=" + id + ":20240102T080000");
+
+        // Another identifier would be another time zone, which stays in memory
+        Assert.NotNull(@event.TimeZone);
+        Assert.Equal("America/Argentina/Buenos_Aires", @event.TimeZone.Id);
+        Assert.Same(ParseSingleEvent("DTSTART;TZID=America/Argentina/Buenos_Aires:20240102T080000").TimeZone, @event.TimeZone);
+    }
+
     [Fact]
     public void Parse_ResolvesTheIanaTimeZoneEndingAMozillaIdentifier()
     {

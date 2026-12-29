@@ -191,14 +191,13 @@ public partial class ContainerRuntime
 
         if (options.MinimumAge > TimeSpan.Zero)
         {
-            if (!labels.TryGetValue(ResourceLabels.CreatedAt, out var createdAtText) ||
-                !long.TryParse(createdAtText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var createdAtMilliseconds))
+            if (!ResourceOwnership.TryGetTime(labels, ResourceLabels.CreatedAt, out var createdAt))
             {
                 // An age that cannot be read is not an age above the threshold.
                 return false;
             }
 
-            if (now - DateTimeOffset.FromUnixTimeMilliseconds(createdAtMilliseconds) < options.MinimumAge)
+            if (now - createdAt < options.MinimumAge)
                 return false;
         }
 

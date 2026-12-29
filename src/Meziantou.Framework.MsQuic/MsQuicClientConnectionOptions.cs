@@ -11,8 +11,9 @@ public sealed class MsQuicClientConnectionOptions : MsQuicConnectionOptions
 
     /// <summary>
     /// Gets or sets the TLS options. <see cref="SslClientAuthenticationOptions.ApplicationProtocols"/> is required;
-    /// <see cref="SslClientAuthenticationOptions.TargetHost"/> defaults to the host of <see cref="RemoteEndPoint"/>. The
-    /// server certificate is validated like <see cref="SslStream"/> does, unless
+    /// <see cref="SslClientAuthenticationOptions.TargetHost"/> defaults to the host of <see cref="RemoteEndPoint"/> when
+    /// it is <see langword="null"/>; no certificate matches an empty one. The server certificate is validated like
+    /// <see cref="SslStream"/> does, unless
     /// <see cref="SslClientAuthenticationOptions.RemoteCertificateValidationCallback"/> decides. Client certificates are
     /// not supported.
     /// </summary>

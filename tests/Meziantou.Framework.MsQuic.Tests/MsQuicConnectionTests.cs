@@ -367,6 +367,35 @@ public sealed class MsQuicConnectionTests
     }
 
     [Fact]
+    public async Task Stream_KeepsAtMostTheReceiveBufferSize()
+    {
+        const int BufferSize = 5000;
+        await using var quic = await LoopbackQuic.StartAsync(options => options.MaxStreamReceiveBufferSize = BufferSize);
+        var (client, server) = await quic.ConnectAsync();
+        await using var clientConnection = client;
+        await using var serverConnection = server;
+
+        var data = RandomNumberGenerator.GetBytes(200_000);
+        await using var stream = await client.OpenOutboundStreamAsync(MsQuicStreamType.Unidirectional);
+        var writeTask = stream.WriteAsync(data, completeWrites: true).AsTask();
+        await using var serverStream = await server.AcceptInboundStreamAsync();
+        await WaitUntilAsync(() => serverStream.BufferedBytes >= BufferSize);
+        Assert.Equal(BufferSize, serverStream.BufferedBytes);
+
+        var received = new MemoryStream();
+        var buffer = new byte[700];
+        int read;
+        while ((read = await serverStream.ReadAsync(buffer).AsTask().WaitAsync(TimeSpan.FromSeconds(10))) > 0)
+        {
+            received.Write(buffer, 0, read);
+            Assert.True(serverStream.BufferedBytes <= BufferSize);
+        }
+
+        await writeTask;
+        Assert.Equal(data, received.ToArray());
+    }
+
+    [Fact]
     public void ReceiveBuffer_SmallAppendsAreCopiedToTheSameSegment()
     {
         var buffer = new MsQuicReceiveBuffer();
@@ -1031,6 +1060,53 @@ public sealed class MsQuicConnectionTests
         Assert.Equal(MsQuicError.HandshakeFailure, exception.Error);
     }
 
+    [Theory]
+    [InlineData("localhost", SslPolicyErrors.None)]
+    [InlineData(null, SslPolicyErrors.None)] // The address of the server, which the certificate also has
+    [InlineData("other.example", SslPolicyErrors.RemoteCertificateNameMismatch)]
+    [InlineData("", SslPolicyErrors.RemoteCertificateNameMismatch)]
+    public async Task Connect_TrustedCertificateMustMatchTheTargetHost(string? targetHost, SslPolicyErrors expectedErrors)
+    {
+        await using var quic = await LoopbackQuic.StartAsync();
+
+        MsQuicClientConnectionOptions CreateOptions(RemoteCertificateValidationCallback? callback)
+        {
+            var options = quic.CreateClientOptions();
+            options.ClientAuthenticationOptions.TargetHost = targetHost;
+            options.ClientAuthenticationOptions.RemoteCertificateValidationCallback = callback;
+            options.ClientAuthenticationOptions.CertificateChainPolicy = new X509ChainPolicy
+            {
+                TrustMode = X509ChainTrustMode.CustomRootTrust,
+                RevocationMode = X509RevocationMode.NoCheck,
+                CustomTrustStore = { quic.Certificate },
+            };
+            return options;
+        }
+
+        // The callback gets the errors, and can accept the certificate
+        SslPolicyErrors? errors = null;
+        var (client, server) = await quic.ConnectAsync(CreateOptions((_, certificate, _, policyErrors) =>
+        {
+            errors = policyErrors;
+            return certificate?.GetCertHashString() == quic.Certificate.GetCertHashString();
+        }));
+        await client.DisposeAsync();
+        await server.DisposeAsync();
+        Assert.Equal(expectedErrors, errors);
+
+        if (expectedErrors is SslPolicyErrors.None)
+        {
+            (client, server) = await quic.ConnectAsync(CreateOptions(callback: null));
+            await client.DisposeAsync();
+            await server.DisposeAsync();
+        }
+        else
+        {
+            var exception = await Assert.ThrowsAsync<MsQuicException>(async () => await MsQuicConnection.ConnectAsync(CreateOptions(callback: null)));
+            Assert.Equal(MsQuicError.HandshakeFailure, exception.Error);
+        }
+    }
+
     [Fact]
     public async Task Connect_ExposesTheConnectionProperties()
     {
@@ -1086,6 +1162,12 @@ public sealed class MsQuicConnectionTests
         {
             RemoteEndPoint = new IPEndPoint(IPAddress.Loopback, 1),
             StreamDisposeTimeout = TimeSpan.FromSeconds(-2),
+            ClientAuthenticationOptions = new SslClientAuthenticationOptions { ApplicationProtocols = [LoopbackQuic.Protocol] },
+        }));
+        await Assert.ThrowsAsync<ArgumentException>(async () => await MsQuicConnection.ConnectAsync(new MsQuicClientConnectionOptions
+        {
+            RemoteEndPoint = new IPEndPoint(IPAddress.Loopback, 1),
+            MaxStreamReceiveBufferSize = 4095,
             ClientAuthenticationOptions = new SslClientAuthenticationOptions { ApplicationProtocols = [LoopbackQuic.Protocol] },
         }));
     }

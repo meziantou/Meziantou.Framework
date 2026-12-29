@@ -19,6 +19,7 @@ The proxy handles each query in this order, and stops at the first step that ans
 | 5. Cache: the same question was answered recently | The cached answer | `CacheHit` |
 | 6. Upstreams: the first upstream that gives an answer | The upstream answer | `Forwarded`, or `UpstreamFailure` |
 | 7. Aliases: a rule blocks a target of the answer of step 5 or 6 | NXDOMAIN | `Blocked` |
+| 7. Aliases: the answer of step 5 or 6 has more than 32 different targets | `ServerFailure` | `TooManyAliases` |
 
 Before these steps, a query with an opcode other than `Query` gets `NotImplemented`, and a query without exactly one question gets `FormError`.
 

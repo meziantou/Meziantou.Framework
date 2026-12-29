@@ -370,7 +370,7 @@ public static partial class TdsServerFuzzTargets
     /// The first byte selects SQLBatch or RPC, whether the client negotiated JSONSUPPORT, and the TDS version of the client.
     /// The rest is the payload of the message.
     /// </summary>
-    [FuzzTarget("tds-request-parser")]
+    [FuzzTarget("tds-request-parser", MaxLength = 12 * 1024)]
     [FuzzSeedSource(nameof(GetRequestParserSeeds))]
     [FuzzDictionary(nameof(MessageTokens))]
     internal static void RequestParser(byte header, ReadOnlySpan<byte> data)
@@ -390,6 +390,8 @@ public static partial class TdsServerFuzzTargets
         else
         {
             FuzzAssert.True(context.RequestType is TdsQueryRequestType.Rpc, "An RPC request must be reported as such");
+            FuzzAssert.True(context.Parameters.Count <= TdsQueryRequestParser.MaxParameterCount, "The number of parameters must be limited");
+            FuzzAssert.False(context.HasTooManyParameters && context.HasCompleteParameters, "A request with too many parameters is not complete");
         }
 
         foreach (var parameter in context.Parameters)
@@ -2128,6 +2130,7 @@ public static partial class TdsServerFuzzTargets
         yield return Seed("rpc-sp-executesql", [1, .. CreateExecuteSqlPayload()]);
         yield return Seed("rpc-all-types", [1, .. CreateAllTypesPayload()]);
         yield return Seed("rpc-all-types-without-json-support", [3, .. CreateAllTypesPayload()]);
+        yield return Seed("rpc-too-many-parameters", [1, .. TdsWire.RpcPayload("p", [.. Enumerable.Repeat(TdsWire.Parameter("", [0x28, 0x00]), TdsQueryRequestParser.MaxParameterCount + 1)])]);
         yield return Seed("rpc-nulls", [1, .. CreateNullsPayload()]);
         yield return Seed("rpc-nulls-without-json-support", [3, .. CreateNullsPayload()]);
         yield return Seed("rpc-by-name", [1, .. TdsWire.RpcPayload("dbo.GetCustomer", TdsWire.Parameter("@id", TdsWire.IntN(8, long.MinValue)))]);

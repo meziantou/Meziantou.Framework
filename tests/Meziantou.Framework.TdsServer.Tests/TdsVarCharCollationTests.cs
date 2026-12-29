@@ -1,3 +1,4 @@
+using Meziantou.Framework.Tds.Protocol;
 using Meziantou.Xunit;
 
 namespace Meziantou.Framework.Tds.Tests;
@@ -32,6 +33,52 @@ public sealed class TdsVarCharCollationTests
 
         Assert.False(context.HasCompleteParameters);
         Assert.Empty(context.Parameters);
+    }
+
+    [Fact, RunIf(globalizationMode: TestGlobalizationMode.NotInvariant)]
+    public async Task RpcParameter_VarChar_WithAnAlternateSortOrder_UsesTheLocaleCodePage()
+    {
+        // The bits above the language identifier select a sort order: Hungarian technical sort (0x1040E), code page 1250
+        var context = await RawTdsClient.SendRpcRequestAsync(CreateVarCharRpcPayload([0x0E, 0x04, 0xD1, 0x00, 0x00], [0xF5]));
+
+        Assert.True(context.HasCompleteParameters);
+        var parameter = Assert.Single(context.Parameters);
+        Assert.Equal("ő", parameter.AsString());
+    }
+
+    [Theory]
+    [InlineData(0x09, 0x04, 0xD2)] // A sort order that English does not have
+    [InlineData(0xFE, 0x7B, 0xD0)] // An unknown language
+    public void Collation_IsResolvedOnce(byte byte0, byte byte1, byte byte2)
+    {
+        // A bulk load resolves the collation of a column for each value
+        var threadId = Environment.CurrentManagedThreadId;
+        var exceptionCount = 0;
+        AppDomain.CurrentDomain.FirstChanceException += OnFirstChanceException;
+        try
+        {
+            var expected = TdsCollation.TryGetEncoding([byte0, byte1, byte2, 0x00, 0x00]);
+            exceptionCount = 0;
+            for (var i = 0; i < 10; i++)
+            {
+                Assert.Same(expected, TdsCollation.TryGetEncoding([byte0, byte1, byte2, 0x00, 0x00]));
+            }
+        }
+        finally
+        {
+            AppDomain.CurrentDomain.FirstChanceException -= OnFirstChanceException;
+        }
+
+        Assert.Equal(0, exceptionCount);
+
+        void OnFirstChanceException(object? sender, System.Runtime.ExceptionServices.FirstChanceExceptionEventArgs e)
+        {
+            // The handler runs on the thread that throws
+            if (Environment.CurrentManagedThreadId == threadId)
+            {
+                exceptionCount++;
+            }
+        }
     }
 
     [Fact]

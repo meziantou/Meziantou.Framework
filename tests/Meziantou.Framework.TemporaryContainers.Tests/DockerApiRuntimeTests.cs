@@ -83,6 +83,86 @@ public sealed class DockerApiRuntimeTests
         Assert.Equal(DateTimeOffset.Parse("2026-08-27T10:11:12.1234568Z", CultureInfo.InvariantCulture), entries[0].Timestamp); // rounded to 100 ns
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ReadLogsAsync_CutsALineThatIsTooLong(bool hasTerminal)
+    {
+        // 100 MB without a newline, then two lines
+        const string Timestamp = "2026-08-27T10:11:12.123456789Z ";
+        var first = CreatePart(Encoding.ASCII.GetBytes(Timestamp));
+        var middle = CreatePart(Enumerable.Repeat((byte)'a', 32 * 1024).ToArray());
+        var end = CreatePart("\r\nnext\nlast"u8.ToArray());
+        var parts = Enumerable.Repeat(middle, 100 * 32).Prepend(first).Append(end);
+
+        using var stream = new ChunkStream(parts);
+        var entries = new List<LogEntry>();
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        await foreach (var entry in hasTerminal ? DockerApiRuntime.ReadRawLogsAsync(stream, XunitCancellationToken) : DockerApiRuntime.ReadMultiplexedLogsAsync(stream, XunitCancellationToken))
+            entries.Add(entry);
+
+        // The buffer, twice as large each time it grows, and the text of the entry
+        allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+        Assert.True(allocated < 256 * 1024 * 1024);
+        Assert.HasCount(3, entries);
+        Assert.HasCount(DockerStreamTextBuffer.DefaultMaximumLineLength - Timestamp.Length, entries[0].Message);
+        Assert.NotNull(entries[0].Timestamp);
+        Assert.Equal(["next", "last"], entries.Skip(1).Select(entry => entry.Message));
+
+        byte[] CreatePart(byte[] payload) => hasTerminal ? payload : BuildRawFrames([(LogStream.Stdout, payload)]);
+    }
+
+    [Theory]
+    [InlineData("0123456789\nab", "0123", "ab")]
+    [InlineData("0123\r\n0123\r", "0123", "0123")]
+    [InlineData("012🎉\r\n0123🎉", "012", "0123")]
+    [InlineData("0123", "0123")]
+    public void TextBuffer_CutsTheLinesAtTheMaximumLength(string text, params string[] expected)
+    {
+        foreach (var length in new[] { 1, 3, 100 })
+        {
+            using var buffer = new DockerStreamTextBuffer(maximumLineLength: 4);
+            var lines = new List<string>();
+            foreach (var chunk in Encoding.UTF8.GetBytes(text).Chunk(length))
+            {
+                buffer.Append(chunk, flush: false);
+                while (buffer.TryReadLine(out var line))
+                    lines.Add(line.ToString());
+
+                Assert.HasCountLessThanOrEqual(5, buffer.Pending);
+            }
+
+            lines.Add(buffer.PendingLine.ToString());
+            Assert.Equal(expected, lines);
+        }
+    }
+
+    [Fact]
+    public async Task ReadMultiplexedLogsAsync_ReadsALongPayloadInParts()
+    {
+        // What follows a part is not the timestamp that the daemon writes at the start of a frame, even when it looks like one
+        const string Timestamp = "2026-08-27T10:11:12.123456789Z ";
+        var line = new string('a', (1024 * 1024) - Timestamp.Length) + Timestamp + new string('b', 3 * 1024 * 1024);
+        var bytes = Encoding.ASCII.GetBytes(Timestamp + line + "\nnext\n");
+        using var stream = new MemoryStream(BuildRawFrames([(LogStream.Stdout, bytes)]));
+        using var reader = new DockerMultiplexedStreamReader(stream);
+        var lengths = new List<int>();
+        while (await reader.ReadFrameAsync(XunitCancellationToken))
+        {
+            Assert.Equal(lengths.Count > 0, reader.IsContinuation);
+            lengths.Add(reader.CurrentPayload.Length);
+        }
+
+        Assert.Equal([1024 * 1024, 1024 * 1024, 1024 * 1024, 1024 * 1024, bytes.Length - (4 * 1024 * 1024)], lengths);
+
+        stream.Position = 0;
+        var entries = new List<LogEntry>();
+        await foreach (var entry in DockerApiRuntime.ReadMultiplexedLogsAsync(stream, XunitCancellationToken))
+            entries.Add(entry);
+
+        Assert.Equal([line, "next"], entries.Select(entry => entry.Message));
+    }
+
     [Fact]
     public async Task ReadMultiplexedLogsAsync_KeepsTheLinesOfEachStreamApart()
     {
@@ -1402,6 +1482,50 @@ public sealed class DockerApiRuntimeTests
         }
 
         return [.. result];
+    }
+
+    /// <summary>A stream whose content is not in memory at once.</summary>
+    private sealed class ChunkStream(IEnumerable<byte[]> chunks) : Stream
+    {
+        private readonly IEnumerator<byte[]> _chunks = chunks.GetEnumerator();
+        private ReadOnlyMemory<byte> _current;
+
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+        public override int Read(byte[] buffer, int offset, int count) => ReadCore(buffer.AsSpan(offset, count));
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) => ValueTask.FromResult(ReadCore(buffer.Span));
+
+        private int ReadCore(Span<byte> buffer)
+        {
+            while (_current.IsEmpty)
+            {
+                if (!_chunks.MoveNext())
+                    return 0;
+
+                _current = _chunks.Current;
+            }
+
+            var length = Math.Min(buffer.Length, _current.Length);
+            _current.Span[..length].CopyTo(buffer);
+            _current = _current[length..];
+            return length;
+        }
+
+        public override void Flush() => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        protected override void Dispose(bool disposing)
+        {
+            _chunks.Dispose();
+            base.Dispose(disposing);
+        }
     }
 
     private sealed class DisposeTracker : IDisposable

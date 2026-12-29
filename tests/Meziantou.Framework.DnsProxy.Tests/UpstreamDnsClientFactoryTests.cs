@@ -138,7 +138,10 @@ public sealed class UpstreamDnsClientFactoryTests
         using var chainPolicyRoot = X509CertificateLoader.LoadCertificate(certificate.RawData);
         var chainPolicy = new X509ChainPolicy { TrustMode = X509ChainTrustMode.CustomRootTrust, RevocationMode = X509RevocationMode.NoCheck };
         chainPolicy.CustomTrustStore.Add(chainPolicyRoot);
-        using var handler = UpstreamDnsClientFactory.CreateHttpHandler(useHttp3: true, resolver, TimeProvider.System, NullLogger.Instance, new SslClientAuthenticationOptions { CertificateChainPolicy = chainPolicy });
+        using var innerHandler = UpstreamDnsClientFactory.CreateHttpHandler(useHttp3: false, resolver, TimeProvider.System, NullLogger.Instance, new SslClientAuthenticationOptions { CertificateChainPolicy = chainPolicy });
+
+        // The server does not support HTTP/2, so a slow machine must have the time to open the HTTP/3 connection
+        using var handler = new Http3FallbackHandler(innerHandler, resolver, TimeProvider.System, NullLogger.Instance) { Http3Timeout = TimeSpan.FromMinutes(1) };
         using var client = new HttpClient(handler)
         {
             DefaultRequestVersion = HttpVersion.Version30,
@@ -519,7 +522,10 @@ public sealed class UpstreamDnsClientFactoryTests
                     continue;
                 }
 
-                var questionEnd = GetQuestionEnd(request.Buffer);
+                // The port can receive a late packet that was sent to its previous owner
+                if (!TryGetQuestionEnd(request.Buffer, out var questionEnd))
+                    continue;
+
                 var queryType = BinaryPrimitives.ReadUInt16BigEndian(request.Buffer.AsSpan(questionEnd - 4));
                 _receivedQueryTypes.Enqueue(queryType);
                 if (_answeredQueryTypes.Contains(queryType))
@@ -530,16 +536,21 @@ public sealed class UpstreamDnsClientFactoryTests
             }
         }
 
-        private static int GetQuestionEnd(byte[] query)
+        private static bool TryGetQuestionEnd(byte[] query, out int questionEnd)
         {
+            questionEnd = 0;
+            if (query.Length < 12 || (query[2] & 0x80) != 0 || BinaryPrimitives.ReadUInt16BigEndian(query.AsSpan(4)) is not 1)
+                return false;
+
             // The 12-byte header is followed by the question: the name as length-prefixed labels, the type and the class
             var offset = 12;
-            while (query[offset] is not 0)
+            while (offset < query.Length && query[offset] is not 0)
             {
                 offset += query[offset] + 1;
             }
 
-            return offset + 5;
+            questionEnd = offset + 5;
+            return questionEnd <= query.Length;
         }
 
         private byte[] CreateResponse(byte[] query, int questionEnd, ushort queryType)

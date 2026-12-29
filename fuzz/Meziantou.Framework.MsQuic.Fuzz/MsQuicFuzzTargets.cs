@@ -11,7 +11,7 @@ namespace Meziantou.Framework.MsQuic.Fuzz;
 /// </summary>
 public static class MsQuicFuzzTargets
 {
-    // The limit of a stream (MsQuicStream.MaxBufferedBytes)
+    // The default limit of a stream (MsQuicConnectionOptions.MaxStreamReceiveBufferSize)
     private const int MaxBufferedBytes = 256 * 1024;
 
     private const byte Receive = 0;

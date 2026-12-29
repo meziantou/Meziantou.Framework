@@ -31,6 +31,7 @@ internal static class TimeZones
     public static bool TryFind(string timeZoneId, [NotNullWhen(returnValue: true)] out TimeZoneInfo? timeZone)
     {
         ArgumentNullException.ThrowIfNull(timeZoneId);
+        timeZoneId = TimeZoneIdentifier.Normalize(timeZoneId);
 
 #if NET6_0_OR_GREATER
         return TimeZoneInfo.TryFindSystemTimeZoneById(timeZoneId, out timeZone);

@@ -161,7 +161,9 @@ builder.AddTdsServer(options =>
 | [MaxConcurrentConnections](cref:Meziantou.Framework.Tds.TdsServerOptions.MaxConcurrentConnections) | none | The number of connections the standalone server serves at once. In an ASP.NET Core application, use the limit of Kestrel. |
 | [MaxMarsSessions](cref:Meziantou.Framework.Tds.TdsServerOptions.MaxMarsSessions) | 100 ([DefaultMaxMarsSessions](cref:Meziantou.Framework.Tds.TdsServerOptions.DefaultMaxMarsSessions)) | The number of MARS sessions a connection can have open at once. |
 
-The server buffers a whole request before it parses it, so [MaxMessageSize](cref:Meziantou.Framework.Tds.TdsServerOptions.MaxMessageSize) bounds the memory a request can make the server allocate, including before the client logs in. A larger request closes the connection. Raise the limit when clients send large SQL batches or parameters.
+The server buffers a whole request before it parses it, so [MaxMessageSize](cref:Meziantou.Framework.Tds.TdsServerOptions.MaxMessageSize) bounds the memory of this buffer, including before the client logs in. A larger request closes the connection. Raise the limit when clients send large SQL batches or parameters.
+
+The values the server decodes for the handlers come on top of the buffer, once the client is logged in. An RPC request has at most 2,100 parameters, as with SQL Server: a request with more gets the error 8003, and the query handler is not called. The rows of a [bulk load](11-BulkLoads.md#large-copies) can take much more memory than the message.
 
 Clients and tools read the server version to know which features the server supports, and some of them reject a server that reports an old version, so the server reports the version of SQL Server 2022 by default. Set [ServerVersion](cref:Meziantou.Framework.Tds.TdsServerOptions.ServerVersion) to mimic another version. The login response only contains the major, minor and build numbers, which must be at most 255, 255 and 65535: `SqlConnection.ServerVersion` reports `16.00.1000` for the default value. The [SQL Server Browser responder](10-ConnectingClients.md#connect-with-an-instance-name) advertises the four parts of the version.
 

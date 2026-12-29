@@ -13,6 +13,7 @@ namespace Meziantou.Framework.WebTransport
         public System.Collections.Generic.IList<System.Collections.Generic.KeyValuePair<string, string>> Headers { get => throw null; }
         public System.TimeSpan IdleTimeout { get => throw null; set { } }
         public int MaxIncomingStreams { get => throw null; set { } }
+        public int MaxStreamReceiveBufferSize { get => throw null; set { } }
         public System.Collections.Generic.IList<string> Protocols { get => throw null; }
         public int ReceivedDatagramQueueCapacity { get => throw null; set { } }
         public System.Net.Security.RemoteCertificateValidationCallback? RemoteCertificateValidationCallback { get => throw null; set { } }
@@ -74,6 +75,7 @@ namespace Meziantou.Framework.WebTransport
         public int? MaxConnections { get => throw null; set { } }
         public int MaxIncomingStreams { get => throw null; set { } }
         public int MaxPendingSessionRequests { get => throw null; set { } }
+        public int MaxStreamReceiveBufferSize { get => throw null; set { } }
         public int ReceivedDatagramQueueCapacity { get => throw null; set { } }
         public System.TimeSpan RequestHeadersTimeout { get => throw null; set { } }
         public System.Security.Cryptography.X509Certificates.X509Certificate2? ServerCertificate { get => throw null; set { } }

@@ -56,7 +56,7 @@ Assert.True(canadianFrench.NeutralEquals(CultureInfo.GetCultureInfo("fr-FR")));
 - [CultureInfoUtilities.UseCulture](cref:Meziantou.Framework.CultureInfoUtilities.UseCulture) sets the current culture and the current UI culture of the thread, runs the delegate, and restores the previous cultures, even when the delegate throws. It takes a culture or a culture name, and an `Action` or a `Func<T>`.
 - The delegate is synchronous. With an `async` lambda, the cultures are restored at the first `await` that does not complete synchronously.
 - [SetCurrentThreadCulture](cref:Meziantou.Framework.CultureInfoUtilities.SetCurrentThreadCulture) sets both cultures without restoring them.
-- [GetCulture](cref:Meziantou.Framework.CultureInfoUtilities.GetCulture) returns a culture from its name or its LCID, or `null` when it does not exist. A number is always read as an LCID.
+- [GetCulture](cref:Meziantou.Framework.CultureInfoUtilities.GetCulture) returns a culture from its name or its LCID, or `null` when it does not exist. A number is always read as an LCID. The .NET runtime keeps each culture it creates until the process ends, and it creates one for many names that no culture has, such as `en-x-1`. When the name comes from someone else, compare it first with the names that the application supports.
 - [GetNeutralCulture](cref:Meziantou.Framework.CultureInfoUtilities.GetNeutralCulture) returns the neutral culture (`fr` for `fr-CA`), and [NeutralEquals](cref:Meziantou.Framework.CultureInfoUtilities.NeutralEquals) tells whether two cultures share the same neutral culture.
 
 Named cultures are not available when the application runs in invariant globalization mode.

@@ -33,6 +33,9 @@ public sealed class TdsQueryContext
     /// </summary>
     public bool HasCompleteParameters { get; init; } = true;
 
+    /// <summary>Gets a value indicating whether the request has more parameters than the server accepts. The query handler does not receive such a request.</summary>
+    internal bool HasTooManyParameters { get; init; }
+
     /// <summary>Gets the authenticated user context associated with this query request.</summary>
     public ClaimsPrincipal? UserContext { get; init; }
 

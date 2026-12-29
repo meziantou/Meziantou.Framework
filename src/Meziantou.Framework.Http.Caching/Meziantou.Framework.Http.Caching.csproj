@@ -9,6 +9,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Meziantou.Framework.Http.Caching.Fuzz" />
+    <InternalsVisibleTo Include="Meziantou.Framework.Http.Caching.Tests" />
   </ItemGroup>
 
 </Project>

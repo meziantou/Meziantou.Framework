@@ -124,6 +124,37 @@ public sealed class DockerRuntimeAdapterTests
     }
 
     [Fact]
+    public async Task GetLogsAsyncSplitsTheLinesThatAreTooLong()
+    {
+        global::Xunit.Assert.SkipWhen(OperatingSystem.IsWindows(), "cmd.exe cannot write a line of this length.");
+
+        const int MaximumLength = DockerStreamTextBuffer.DefaultMaximumLineLength;
+        var executable = CreateScriptCli(
+            posix: $$"""
+                printf '2026-01-02T03:04:06.000000000Z '
+                head -c {{(MaximumLength * 2).ToString(CultureInfo.InvariantCulture)}} /dev/zero | tr '\0' a
+                printf '\n2026-01-02T03:04:07.000000000Z end\n'
+                """,
+            windows: "");
+        try
+        {
+            var runtime = new DockerContainerRuntime(nameof(ContainerRuntime.Docker), DockerContainerRuntime.Flavor.Docker, executable);
+
+            var entries = new List<(int Length, DateTimeOffset? Timestamp)>();
+            await foreach (var entry in runtime.GetLogsAsync("abc", new ContainerLogsOptions { Follow = false }, XunitCancellationToken))
+                entries.Add((entry.Message.Length, entry.Timestamp));
+
+            var timestamp = new DateTimeOffset(2026, 1, 2, 3, 4, 6, TimeSpan.Zero);
+            const int TimestampLength = 31;
+            Assert.Equal([(MaximumLength - TimestampLength, timestamp), (MaximumLength, null), (TimestampLength, null), (3, timestamp.AddSeconds(1))], entries);
+        }
+        finally
+        {
+            File.Delete(executable);
+        }
+    }
+
+    [Fact]
     public async Task GetLogsAsyncSelectsTheNewestEntriesOnWslc()
     {
         // The oldest entry is written last, to the other stream: the last entries are the newest, not the last to arrive.
@@ -1604,6 +1635,8 @@ public sealed class DockerRuntimeAdapterTests
         return path;
     }
 
+    private const string StubProbeVariable = "MEZTC_STUB_PROBE";
+
     internal static string CreateScriptCli(string posix, string windows)
     {
         var path = Path.Combine(Path.GetTempPath(), "MezTC-stub-" + Guid.NewGuid().ToString("N"));
@@ -1615,7 +1648,7 @@ public sealed class DockerRuntimeAdapterTests
         else
         {
             path += ".sh";
-            File.WriteAllText(path, "#!/bin/sh\n" + posix.ReplaceLineEndings("\n") + "\nexit 0\n");
+            File.WriteAllText(path, "#!/bin/sh\n[ -n \"$" + StubProbeVariable + "\" ] && exit 0\n" + posix.ReplaceLineEndings("\n") + "\nexit 0\n");
             File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             WaitUntilExecutable(path);
         }
@@ -1625,7 +1658,8 @@ public sealed class DockerRuntimeAdapterTests
 
     // Linux refuses to run a file that a process has open for writing (ETXTBSY), and a process that another test starts
     // while the stub is written inherits the handle until it runs its own program. Once the stub has run, no process can
-    // hold that handle any more, so the runtime under test starts it reliably.
+    // hold that handle any more, so the runtime under test starts it reliably. This run stops before the commands of the
+    // stub: their output would go to the output of the tests, where a line of millions of characters blocks the CI.
     private static void WaitUntilExecutable(string path)
     {
         const int TextFileBusy = 26;
@@ -1635,7 +1669,9 @@ public sealed class DockerRuntimeAdapterTests
         {
             try
             {
-                using var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = false })!;
+                var startInfo = new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = false };
+                startInfo.Environment[StubProbeVariable] = "1";
+                using var process = System.Diagnostics.Process.Start(startInfo)!;
                 process.WaitForExit();
                 return;
             }

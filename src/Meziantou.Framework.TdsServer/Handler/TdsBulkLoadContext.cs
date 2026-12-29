@@ -36,6 +36,8 @@ public sealed class TdsBulkLoadContext
     /// <remarks>
     /// A value has the .NET type of its column, as the query parameters have: <see cref="int"/> for
     /// <see cref="TdsColumnType.Int32"/>, <see cref="string"/> for <see cref="TdsColumnType.NVarChar"/>, and so on.
+    /// The server gives a list that decodes a row each time it is read, because the values can take 30 times the size of the
+    /// message: enumerate it once, and only keep the rows or the values you need.
     /// </remarks>
     public required IReadOnlyList<IReadOnlyList<object?>> Rows { get; init; }
 

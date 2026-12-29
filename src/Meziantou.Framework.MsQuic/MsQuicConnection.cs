@@ -35,6 +35,7 @@ public sealed class MsQuicConnection : IAsyncDisposable
     private readonly CancellationTokenSource _closedCancellation = new();
     private readonly Channel<MsQuicStream> _inboundStreams = Channel.CreateUnbounded<MsQuicStream>(new UnboundedChannelOptions { SingleWriter = true });
     private Channel<byte[]> _receivedDatagrams = Channel.CreateBounded<byte[]>(new BoundedChannelOptions(1024) { FullMode = BoundedChannelFullMode.DropOldest, SingleWriter = true });
+    private MsQuicReceiveBudget _receiveBudget = new(MsQuicConnectionOptions.DefaultMaxConnectionReceiveBufferSize);
     private MsQuicConnectionOptions? _options;
     private MsQuicSafeHandle? _configuration;
     private SslClientAuthenticationOptions? _clientAuthenticationOptions;
@@ -196,6 +197,7 @@ public sealed class MsQuicConnection : IAsyncDisposable
         _targetHostName = targetHost;
         RemoteEndPoint = remoteEndPoint;
         _receivedDatagrams = CreateDatagramChannel(options);
+        _receiveBudget = CreateReceiveBudget(options);
         _configuration = MsQuicConfiguration.CreateClient(_api, options);
         Start(remoteEndPoint, targetHost);
         _started = true;
@@ -220,6 +222,11 @@ public sealed class MsQuicConnection : IAsyncDisposable
         }
     }
 
+    // A single stream can always use the limit of a stream
+    private static MsQuicReceiveBudget CreateReceiveBudget(MsQuicConnectionOptions options) => new(Math.Max(options.MaxConnectionReceiveBufferSize, options.MaxStreamReceiveBufferSize));
+
+    internal long BufferedBytes => _receiveBudget.ReservedBytes;
+
     internal static MsQuicConnection CreateInbound(MsQuicApi api, nint handle, QuicNewConnectionInfo* info)
     {
         unsafe
@@ -233,6 +240,7 @@ public sealed class MsQuicConnection : IAsyncDisposable
     {
         _options = options;
         _receivedDatagrams = CreateDatagramChannel(options);
+        _receiveBudget = CreateReceiveBudget(options);
         SetConfiguration(configuration);
         await WaitForConnectionAsync(cancellationToken).ConfigureAwait(false);
     }
@@ -297,7 +305,7 @@ public sealed class MsQuicConnection : IAsyncDisposable
 
         // Before creating the stream: the peer sees the identifier of a stream whose opening is canceled later
         cancellationToken.ThrowIfCancellationRequested();
-        var stream = new MsQuicStream(_api, this, _handle, type, _options!.DefaultStreamErrorCode, _options.StreamDisposeTimeout, _options.MaxStreamReceiveBufferSize);
+        var stream = new MsQuicStream(_api, this, _handle, type, _options!.DefaultStreamErrorCode, _options.StreamDisposeTimeout, _options.MaxStreamReceiveBufferSize, _receiveBudget);
         try
         {
             await stream.StartAsync(waitUntilAvailable, cancellationToken).ConfigureAwait(false);
@@ -586,7 +594,7 @@ public sealed class MsQuicConnection : IAsyncDisposable
                         // the connection, so the peer cannot queue more of them (System.Net.Quic sets it too)
                         connectionEvent->PeerStreamStartedFlags |= QuicFlags.StreamOpenDelayIdFcUpdates;
     #pragma warning disable CA2000 // Dispose objects before losing scope: AcceptInboundStreamAsync or DisposeAsync returns it
-                        var stream = new MsQuicStream(_api, this, _handle, connectionEvent->PeerStreamStartedStream, connectionEvent->PeerStreamStartedFlags, _options?.DefaultStreamErrorCode ?? 0, _options?.StreamDisposeTimeout ?? MsQuicConnectionOptions.DefaultStreamDisposeTimeout, _options?.MaxStreamReceiveBufferSize ?? MsQuicConnectionOptions.DefaultMaxStreamReceiveBufferSize);
+                        var stream = new MsQuicStream(_api, this, _handle, connectionEvent->PeerStreamStartedStream, connectionEvent->PeerStreamStartedFlags, _options?.DefaultStreamErrorCode ?? 0, _options?.StreamDisposeTimeout ?? MsQuicConnectionOptions.DefaultStreamDisposeTimeout, _options?.MaxStreamReceiveBufferSize ?? MsQuicConnectionOptions.DefaultMaxStreamReceiveBufferSize, _receiveBudget);
     #pragma warning restore CA2000
                         if (!_inboundStreams.Writer.TryWrite(stream))
                         {

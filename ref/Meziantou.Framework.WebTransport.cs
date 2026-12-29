@@ -12,6 +12,7 @@ namespace Meziantou.Framework.WebTransport
         public System.TimeSpan ConnectTimeout { get => throw null; set { } }
         public System.Collections.Generic.IList<System.Collections.Generic.KeyValuePair<string, string>> Headers { get => throw null; }
         public System.TimeSpan IdleTimeout { get => throw null; set { } }
+        public int MaxConnectionReceiveBufferSize { get => throw null; set { } }
         public int MaxIncomingStreams { get => throw null; set { } }
         public int MaxStreamReceiveBufferSize { get => throw null; set { } }
         public System.Collections.Generic.IList<string> Protocols { get => throw null; }
@@ -72,6 +73,7 @@ namespace Meziantou.Framework.WebTransport
         public Meziantou.Framework.MsQuic.MsQuicCongestionControlAlgorithm CongestionControlAlgorithm { get => throw null; set { } }
         public System.TimeSpan IdleTimeout { get => throw null; set { } }
         public System.Net.IPEndPoint ListenEndPoint { get => throw null; set { } }
+        public int MaxConnectionReceiveBufferSize { get => throw null; set { } }
         public int? MaxConnections { get => throw null; set { } }
         public int MaxIncomingStreams { get => throw null; set { } }
         public int MaxPendingSessionRequests { get => throw null; set { } }

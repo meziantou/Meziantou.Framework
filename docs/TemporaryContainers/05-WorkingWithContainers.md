@@ -149,7 +149,7 @@ await foreach (var entry in container.GetLogsAsync())
 
 [GetLogsAsync](cref:Meziantou.Framework.TemporaryContainers.TemporaryContainer.GetLogsAsync) returns the logs from the creation of the container, then follows the new lines until the container stops. On a running container, the loop does not end on its own: break out of it, or pass a `CancellationToken`. Each [LogEntry](cref:Meziantou.Framework.TemporaryContainers.LogEntry) has the [Message](cref:Meziantou.Framework.TemporaryContainers.LogEntry.Message), the [Stream](cref:Meziantou.Framework.TemporaryContainers.LogEntry.Stream) it was written to ([LogStream.Stdout](cref:Meziantou.Framework.TemporaryContainers.LogStream.Stdout) or [LogStream.Stderr](cref:Meziantou.Framework.TemporaryContainers.LogStream.Stderr)) and, when the runtime reports it, a [Timestamp](cref:Meziantou.Framework.TemporaryContainers.LogEntry.Timestamp).
 
-The Docker Engine API runtime keeps the first 16,777,216 characters of a line, with its timestamp: the rest of a longer line is dropped, so that a program that never writes a newline does not fill the memory.
+The Docker Engine API runtime keeps the first 16,777,216 characters of a line, with its timestamp: the rest of a longer line is dropped, so that a program that never writes a newline does not fill the memory. The runtimes that run a program (`docker`, `podman`, `container`...) have the same limit, but return a longer line as several entries: only the first one has a timestamp.
 
 To read only part of the logs, pass a [ContainerLogsOptions](cref:Meziantou.Framework.TemporaryContainers.ContainerLogsOptions):
 

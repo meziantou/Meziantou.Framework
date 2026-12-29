@@ -68,6 +68,7 @@ public sealed class WebTransportListener : IAsyncDisposable
         OptionValidation.ValidateTimeout(options.UnusedConnectionTimeout, nameof(WebTransportListenerOptions.UnusedConnectionTimeout), nameof(options));
         OptionValidation.ValidateMaxIncomingStreams(options.MaxIncomingStreams, nameof(options));
         OptionValidation.ValidateMaxStreamReceiveBufferSize(options.MaxStreamReceiveBufferSize, nameof(options));
+        OptionValidation.ValidateMaxConnectionReceiveBufferSize(options.MaxConnectionReceiveBufferSize, nameof(options));
         OptionValidation.ValidateIdleTimeout(options.IdleTimeout, nameof(options));
 
         var connectionOptions = CreateConnectionOptions(options);
@@ -87,6 +88,7 @@ public sealed class WebTransportListener : IAsyncDisposable
         MaxInboundBidirectionalStreams = options.MaxIncomingStreams,
         MaxInboundUnidirectionalStreams = Math.Min(ushort.MaxValue, options.MaxIncomingStreams + 3),
         MaxStreamReceiveBufferSize = options.MaxStreamReceiveBufferSize,
+        MaxConnectionReceiveBufferSize = options.MaxConnectionReceiveBufferSize,
         IdleTimeout = options.IdleTimeout,
         CongestionControlAlgorithm = options.CongestionControlAlgorithm,
         ReceivedDatagramQueueCapacity = Math.Max(options.ReceivedDatagramQueueCapacity, 1),

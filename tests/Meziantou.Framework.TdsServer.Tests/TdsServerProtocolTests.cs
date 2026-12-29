@@ -8341,6 +8341,42 @@ public sealed class TdsServerProtocolTests
     }
 
     [Fact]
+    public void BulkLoad_RowsAreDecodedWhenTheyAreUsed()
+    {
+        // COLMETADATA with a nullable int and an nvarchar(max) column, then rows of 14 bytes or more, and DONE
+        const int RowCount = 1000;
+        using var payload = new MemoryStream();
+        payload.Write([0x81, 0x02, 0x00, 0, 0, 0, 0, 0x01, 0x00, 0x26, 0x04, 0x02, (byte)'I', 0, (byte)'d', 0, 0, 0, 0, 0, 0x01, 0x00, 0xE7, 0xFF, 0xFF, 0x09, 0x04, 0xD0, 0x00, 0x34, 0x01, (byte)'N', 0]);
+        for (var i = 0; i < RowCount; i++)
+        {
+            payload.Write(i % 2 is 0 ? [0xD1, 0x00] : [0xD1, 0x04, .. BitConverter.GetBytes(i)]);
+            var text = Encoding.Unicode.GetBytes(new string('a', i));
+            payload.Write([.. BitConverter.GetBytes((ulong)text.Length), .. (text.Length > 0 ? [.. BitConverter.GetBytes(text.Length), .. text] : Array.Empty<byte>()), 0, 0, 0, 0]);
+        }
+
+        payload.Write([0xFD, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        var (columns, rows) = TdsBulkLoadParser.Parse(payload.ToArray(), new TdsClientProtocol(TdsClientProtocol.Tds74, IsJsonSupported: false));
+        Assert.Equal(["Id", "N"], columns.Select(column => column.Name));
+        Assert.HasCount(RowCount, rows);
+        var index = 0;
+        foreach (var row in rows)
+        {
+            object? id = index % 2 is 0 ? null : index;
+            Assert.Equal([id, new string('a', index)], row);
+            Assert.Equal(row, rows[index]);
+            index++;
+        }
+
+        // The parser does not keep the values, which can take 30 times the size of the message
+        var firstRow = rows[0];
+        _ = rows[1];
+        Assert.NotSame(firstRow, rows[0]);
+        Assert.Same(rows[5], rows[5]);
+        Assert.Throws<ArgumentOutOfRangeException>(() => rows[-1]);
+        Assert.Throws<ArgumentOutOfRangeException>(() => rows[RowCount]);
+    }
+
+    [Fact]
     public async Task RawClient_BulkLoad_RowsWithoutColumns_AreRejected()
     {
         var rowCounts = new ConcurrentQueue<int>();
@@ -8474,6 +8510,47 @@ public sealed class TdsServerProtocolTests
         await app.StopAsync();
         await app.DisposeAsync();
         Assert.Equal(IntPtr.Zero, certificate.Handle);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TlsCertificate_TheKeyContainerIsDeletedWithTheServer(bool pem)
+    {
+        global::Xunit.Assert.SkipUnless(OperatingSystem.IsWindows(), "The private key is only in a file of the user profile on Windows");
+
+        using var tlsCertificateFiles = CreateTlsCertificateFiles();
+        var options = new TdsServerOptions();
+        options.AddTcpListener(0, IPAddress.Loopback);
+        if (pem)
+        {
+            options.TlsPemCertificatePath = tlsCertificateFiles.PemCertificatePath;
+            options.TlsPemPrivateKeyPath = tlsCertificateFiles.PemPrivateKeyPath;
+        }
+        else
+        {
+            options.TlsPfxPath = tlsCertificateFiles.PfxPath;
+            options.TlsPfxPassword = tlsCertificateFiles.PfxPassword;
+        }
+
+        using var server = new TdsServer(options, AcceptAsync, (context, cancellationToken) => ValueTask.FromResult(new TdsQueryResult()));
+        await server.StartAsync();
+        string? keyName;
+        using (var key = Assert.IsType<RSACng>(options.GetTlsCertificate()!.GetRSAPrivateKey()))
+        {
+            keyName = key.Key.UniqueName;
+        }
+
+        Assert.NotNull(keyName);
+        Assert.Single(FindKeyFiles(keyName));
+        server.Dispose();
+        Assert.Empty(FindKeyFiles(keyName));
+
+        static string[] FindKeyFiles(string keyName)
+        {
+            var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Microsoft", "Crypto");
+            return Directory.GetFiles(directory, Path.GetFileName(keyName), new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.None });
+        }
     }
 
     [Theory]

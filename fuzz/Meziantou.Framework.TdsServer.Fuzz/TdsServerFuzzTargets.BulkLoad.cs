@@ -280,7 +280,7 @@ public static partial class TdsServerFuzzTargets
     {
         try
         {
-            return TdsBulkLoadParser.Parse(payload, protocol);
+            return TdsBulkLoadParser.Parse(payload.ToArray(), protocol);
         }
         catch (InvalidDataException)
         {
@@ -297,8 +297,11 @@ public static partial class TdsServerFuzzTargets
         }
 
         FuzzAssert.True(bulkLoad.Columns.Count > 0 || bulkLoad.Rows.Count == 0, "Rows without columns must be rejected");
+        var index = 0;
         foreach (var row in bulkLoad.Rows)
         {
+            // The rows are decoded when they are used
+            FuzzAssert.True(row.Select(value => FuzzAssert.Format(value)).SequenceEqual(bulkLoad.Rows[index++].Select(value => FuzzAssert.Format(value))), "A row must have the same values each time it is read");
             FuzzAssert.Equal(bulkLoad.Columns.Count, row.Count, "A row must have a value per column");
             FuzzAssert.False(row.Any(value => value is DBNull), "A SQL NULL must be null, not DBNull");
         }

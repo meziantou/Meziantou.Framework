@@ -4,6 +4,9 @@ namespace Meziantou.Framework.TemporaryContainers.Internals;
 
 internal sealed class ContainerCli
 {
+    /// <summary>The maximum number of characters of a line of the output, which stays in memory until it ends: a program can write without ever ending a line.</summary>
+    private const int MaximumLineLength = DockerStreamTextBuffer.DefaultMaximumLineLength;
+
     private readonly string _executable;
 
     public ContainerCli(ContainerRuntime runtime, string executable)
@@ -34,8 +37,9 @@ internal sealed class ContainerCli
         if (input is not null)
             wrapper = wrapper.WithInputStream(input);
 
+        // Without a callback, the output can be a document that must stay whole
         if (onOutput is not null)
-            wrapper = wrapper.AddOutputStream(OutputTarget.ToTextDelegate(onOutput)).AddErrorStream(OutputTarget.ToTextDelegate(onOutput));
+            wrapper = wrapper.WithMaxLineLength(MaximumLineLength).AddOutputStream(OutputTarget.ToTextDelegate(onOutput)).AddErrorStream(OutputTarget.ToTextDelegate(onOutput));
 
         var result = await wrapper.ExecuteBufferedAsync(cancellationToken).ConfigureAwait(false);
 
@@ -88,11 +92,13 @@ internal sealed class ContainerCli
         return new CliResult(result.ExitCode.Value, standardOutputText.ToString(), standardErrorText.ToString());
     }
 
+    /// <summary>Runs a command and gives each line of its outputs as it is written. A line that is too long is given in several parts.</summary>
     public ProcessInstance ExecuteStreaming(IReadOnlyList<string> args, Action<string> onStandardOutput, Action<string> onStandardError, CancellationToken cancellationToken)
     {
         return ProcessWrapper.Create(_executable)
             .WithArguments(args)
             .WithValidation(ProcessValidationMode.None)
+            .WithMaxLineLength(MaximumLineLength)
             .WithOutputStream(OutputTarget.ToTextDelegate(onStandardOutput))
             .WithErrorStream(OutputTarget.ToTextDelegate(onStandardError))
             .ExecuteAsync(cancellationToken);

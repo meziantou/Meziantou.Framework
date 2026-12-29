@@ -1751,6 +1751,77 @@ public sealed class PdfInteractiveFormTests
 
     private static string[] GetXfaPacketNames(bool singleStream) => singleStream ? ["template", "datasets"] : ["preamble", "template", "datasets", "postamble"];
 
+    private const string XfaScripts = """<template xmlns="http://www.xfa.org/schema/xfa-template/3.3/"><subform name="form1"><variables><script name="v" contentType="application/x-javascript">remaining()</script></variables><field name="a"><event activity="click"><script contentType="application/x-javascript">remaining()</script></event><calculate><script>remaining()</script></calculate></field></subform></template>""";
+
+    private static PdfDocument OpenXfaPackets(params string[] packets)
+    {
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R /NeedsRendering true /AcroForm << /Fields [] /XFA [" + string.Concat(packets.Select((_, i) => string.Create(CultureInfo.InvariantCulture, $"(p{i}) {20 + i} 0 R "))) + "] >> >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 300 300] >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R >>");
+        for (var i = 0; i < packets.Length; i++)
+        {
+            file.Add(20 + i, HandWrittenPdf.Stream(packets[i]));
+        }
+
+        return PdfDocument.Open(file.ToArray());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void OptimizerRemovesTheScriptsOfTheXfaForm(bool singleStream)
+    {
+        // An element of the data can have the name of the scripts
+        const string Data = """<xfa:datasets xmlns:xfa="http://www.xfa.org/schema/xfa-data/1.0/"><xfa:data><form1><script>data</script></form1></xfa:data></xfa:datasets>""";
+        const string Start = "<xdp:xdp xmlns:xdp=\"http://ns.adobe.com/xdp/\">";
+        const string End = "</xdp:xdp>";
+        var document = singleStream ? OpenXfaPackets(Start + XfaScripts + Data + End) : OpenXfaPackets(Start, XfaScripts, Data, End);
+        if (singleStream)
+        {
+            document.Form.Dictionary![PdfXfaForm.XfaName] = document.Form.Dictionary.Get<PdfArray>(PdfXfaForm.XfaName)![1];
+        }
+
+        var options = new PdfOptimizationOptions { RemoveJavaScript = true };
+        var plan = PdfOptimizer.CreatePlan(document, options);
+
+        Assert.Equal("Remove the scripts of the XFA form", Assert.Single(plan.Actions).Description);
+        Assert.HasCount(1, PdfOptimizer.Apply(plan));
+        var saved = document.ToByteArray(new PdfSaveOptions { UseObjectStreams = false, CompressStreams = false });
+        Assert.DoesNotContain("remaining", Encoding.Latin1.GetString(saved), StringComparison.Ordinal);
+        var read = PdfDocument.Open(saved);
+        Assert.Contains("<script>data</script>", Encoding.Latin1.GetString(saved), StringComparison.Ordinal);
+        Assert.Contains("activity=\"click\"", Encoding.Latin1.GetString(saved), StringComparison.Ordinal);
+        Assert.Empty(PdfOptimizer.CreatePlan(read, options).Actions);
+    }
+
+    [Theory]
+    [InlineData("<a", "", true)] // not a document
+    [InlineData("<!DOCTYPE a [<!ENTITY b 'c'>]><a/>", "", true)]
+    [InlineData("<x><template xmlns='http://www.xfa.org/schema/xfa-template/3.3/'><event><script>1", "</script></event></template></x>", true)] // a script in two packets
+    [InlineData("<x><!--", "<a><![CDATA[--><template><script>1</script></template><!--]]></a>--></x>", true)] // a script in the whole document only
+    [InlineData("<x><template xmlns='http://www.xfa.org/schema/xfa-template/3.3/'><event>", "</event></template></x>", false)]
+    [InlineData("<template xmlns='http://www.xfa.org/schema/xfa-template/3.3/'/>", "<config xmlns='http://www.xfa.org/schema/xci/3.0/'><present><script/></present></config>", false)] // no first and last packets
+    public void OptimizerRemovesTheXfaFormWhoseScriptsCannotBeRemovedAlone(string first, string second, bool isRemoved)
+    {
+        var document = OpenXfaPackets(first, second);
+        var plan = PdfOptimizer.CreatePlan(document, new PdfOptimizationOptions { RemoveJavaScript = true });
+
+        PdfOptimizer.Apply(plan);
+
+        Assert.Equal(isRemoved ? ["Remove the XFA form: its scripts cannot be removed alone"] : [], plan.Actions.Select(action => action.Description));
+        Assert.Equal(!isRemoved, document.Form.Dictionary!.ContainsKey(PdfXfaForm.XfaName));
+        Assert.Equal(!isRemoved, document.Catalog.ContainsKey(PdfName.Create("NeedsRendering")));
+    }
+
+    [Fact]
+    public void OptimizerRemovesTheXfaFormOnce()
+    {
+        var plan = PdfOptimizer.CreatePlan(OpenXfaPackets(XfaScripts), new PdfOptimizationOptions { RemoveJavaScript = true, RemoveXfa = true });
+
+        Assert.Equal(PdfOptimizationActionKind.RemoveXfa, Assert.Single(plan.Actions).Kind);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

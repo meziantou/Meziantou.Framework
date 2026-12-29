@@ -28,6 +28,7 @@ internal static partial class ConformanceWriter
     private static readonly PdfName AdditionalActionsName = PdfName.Create("AA");
     private static readonly PdfName OpenActionName = PdfName.Create("OpenAction");
     private static readonly PdfName JavaScriptName = PdfName.Create("JavaScript");
+    private static readonly PdfName TemplatesName = PdfName.Create("Templates");
     private static readonly PdfName FieldsName = PdfName.Create("Fields");
     private static readonly PdfName FieldTypeName = PdfName.Create("FT");
     private static readonly PdfName FieldNameName = PdfName.Create("T");
@@ -205,12 +206,21 @@ internal static partial class ConformanceWriter
     {
         var part = PdfALevel.GetPart(conformance);
         var allowed = GetAllowedActions(conformance);
-        var visited = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
-        void CheckAction(PdfObject? value, string where, int depth)
-        {
-            if (depth > MaxDepth)
-                return;
+        var visited = new HashSet<PdfObject>(ReferenceEqualityComparer.Instance);
+        var pending = new Stack<PdfObject?>();
 
+        // Checks an action and all the ones that follow it, whatever the length of the chain
+        void CheckAction(PdfObject? value, string where)
+        {
+            pending.Push(value);
+            while (pending.TryPop(out var item))
+            {
+                CheckActionItem(item, where);
+            }
+        }
+
+        void CheckActionItem(PdfObject? value, string where)
+        {
             switch (Resolve(value))
             {
                 case PdfDictionary action when visited.Add(action):
@@ -226,12 +236,12 @@ internal static partial class ConformanceWriter
                         }
                     }
 
-                    CheckAction(action[PdfNames.Next], where, depth + 1);
+                    pending.Push(action[PdfNames.Next]);
                     break;
-                case PdfArray actions:
-                    foreach (var item in actions)
+                case PdfArray actions when visited.Add(actions):
+                    for (var i = actions.Count - 1; i >= 0; i--)
                     {
-                        CheckAction(item, where, depth + 1);
+                        pending.Push(actions[i]);
                     }
 
                     break;
@@ -259,18 +269,18 @@ internal static partial class ConformanceWriter
 
             foreach (var (_, action) in additionalActions)
             {
-                CheckAction(action, where, depth: 0);
+                CheckAction(action, where);
             }
         }
 
         var catalog = document.Catalog;
-        CheckAction(catalog.GetResolved(OpenActionName) as PdfDictionary, "the document (OpenAction)", depth: 0);
+        CheckAction(catalog.GetResolved(OpenActionName) as PdfDictionary, "the document (OpenAction)");
         CheckAdditionalActions(catalog, "the document", isFormField: false);
         if (catalog.Get<PdfDictionary>(PdfNames.Names)?.Get<PdfDictionary>(JavaScriptName) is { } scripts)
         {
             foreach (var action in EnumerateNameTreeValues(scripts))
             {
-                CheckAction(action, "the JavaScript of the document", depth: 0);
+                CheckAction(action, "the JavaScript of the document");
             }
         }
 
@@ -288,14 +298,32 @@ internal static partial class ConformanceWriter
                     errors.Add($"PDF/A-{part} does not allow the actions of the widget annotations: {where} has one (A)");
                 }
 
-                CheckAction(annotation.Dictionary[PdfNames.A], where, depth: 0);
+                CheckAction(annotation.Dictionary[PdfNames.A], where);
                 CheckAdditionalActions(annotation.Dictionary, where, isFormField: isWidget);
+            }
+        }
+
+        foreach (var template in EnumerateTemplatePages(document))
+        {
+            CheckAdditionalActions(template, "a template page", isFormField: false);
+            foreach (var annotation in EnumerateAnnotations(template))
+            {
+                var subtype = annotation.GetName(PdfNames.Subtype)?.Value;
+                var where = $"a {subtype} annotation of a template page";
+                var isWidget = subtype == "Widget";
+                if (isWidget && annotation.ContainsKey(PdfNames.A))
+                {
+                    errors.Add($"PDF/A-{part} does not allow the actions of the widget annotations: {where} has one (A)");
+                }
+
+                CheckAction(annotation[PdfNames.A], where);
+                CheckAdditionalActions(annotation, where, isFormField: isWidget);
             }
         }
 
         foreach (var (item, title) in EnumerateOutlineItems(document))
         {
-            CheckAction(item[PdfNames.A], $"the outline item '{title}'", depth: 0);
+            CheckAction(item[PdfNames.A], $"the outline item '{title}'");
         }
 
         foreach (var field in EnumerateFields(document))
@@ -304,7 +332,7 @@ internal static partial class ConformanceWriter
                 continue;
 
             var where = $"the form field '{field.GetText(FieldNameName)}'";
-            CheckAction(field[PdfNames.A], where, depth: 0);
+            CheckAction(field[PdfNames.A], where);
             CheckAdditionalActions(field, where, isFormField: true);
         }
     }
@@ -694,23 +722,30 @@ internal static partial class ConformanceWriter
     {
         var result = new List<PdfDictionary>();
         var visited = new HashSet<PdfObject>(ReferenceEqualityComparer.Instance);
-        void Visit(PdfArray? fields, int depth)
+        var pending = new Stack<(PdfArray Fields, int Index)>();
+        Push(document.Catalog.Get<PdfDictionary>(PdfNames.AcroForm)?.GetResolved(FieldsName));
+        while (pending.TryPop(out var item))
         {
-            if (fields is null || depth > MaxDepth || !visited.Add(fields))
-                return;
+            if (item.Index >= item.Fields.Count)
+                continue;
 
-            foreach (var item in fields)
+            pending.Push((item.Fields, item.Index + 1));
+            if (item.Fields.GetResolved(item.Index) is PdfDictionary field && visited.Add(field))
             {
-                if (PdfReference.ResolveIfReference(item) is PdfDictionary field && visited.Add(field))
-                {
-                    result.Add(field);
-                    Visit(field.GetResolved(PdfNames.Kids) as PdfArray, depth + 1);
-                }
+                result.Add(field);
+                Push(field.GetResolved(PdfNames.Kids));
             }
         }
 
-        Visit(document.Catalog.Get<PdfDictionary>(PdfNames.AcroForm)?.GetResolved(FieldsName) as PdfArray, depth: 0);
         return result;
+
+        void Push(PdfObject? value)
+        {
+            if (value is PdfArray fields && visited.Add(fields))
+            {
+                pending.Push((fields, 0));
+            }
+        }
     }
 
     /// <summary>Gets the dictionaries of the outline items and their titles, as the catalog has them.</summary>
@@ -718,26 +753,29 @@ internal static partial class ConformanceWriter
     {
         var result = new List<(PdfDictionary, string?)>();
         var visited = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
-        void Visit(PdfDictionary parent, int depth)
+        var pending = new Stack<PdfDictionary>();
+        Push(document.Catalog.Get<PdfDictionary>(PdfNames.Outlines)?.GetResolved(PdfNames.First));
+        while (pending.TryPop(out var item))
         {
-            if (depth > MaxDepth)
-                return;
+            if (!visited.Add(item))
+                continue;
 
-            var item = parent.GetResolved(PdfNames.First) as PdfDictionary;
-            while (item is not null && visited.Add(item))
-            {
-                result.Add((item, item.GetText(PdfNames.Title)));
-                Visit(item, depth + 1);
-                item = item.GetResolved(PdfNames.Next) as PdfDictionary;
-            }
-        }
+            result.Add((item, item.GetText(PdfNames.Title)));
 
-        if (document.Catalog.Get<PdfDictionary>(PdfNames.Outlines) is { } outlines)
-        {
-            Visit(outlines, depth: 0);
+            // The items under an item come before the one that follows it
+            Push(item.GetResolved(PdfNames.Next));
+            Push(item.GetResolved(PdfNames.First));
         }
 
         return result;
+
+        void Push(PdfObject? value)
+        {
+            if (value is PdfDictionary item)
+            {
+                pending.Push(item);
+            }
+        }
     }
 
     /// <summary>Gets the values of a name tree (ISO 32000-2, 7.9.6).</summary>
@@ -745,10 +783,12 @@ internal static partial class ConformanceWriter
     {
         var result = new List<PdfObject>();
         var visited = new HashSet<PdfObject>(ReferenceEqualityComparer.Instance);
-        void Visit(PdfDictionary node, int depth)
+        var pending = new Stack<PdfDictionary>();
+        pending.Push(root);
+        while (pending.TryPop(out var node))
         {
-            if (depth > MaxDepth || !visited.Add(node))
-                return;
+            if (!visited.Add(node))
+                continue;
 
             if (node.GetResolved(PdfNames.Names) is PdfArray names && visited.Add(names))
             {
@@ -760,17 +800,60 @@ internal static partial class ConformanceWriter
 
             if (node.GetResolved(PdfNames.Kids) is PdfArray kids && visited.Add(kids))
             {
-                foreach (var kid in kids)
+                for (var i = kids.Count - 1; i >= 0; i--)
                 {
-                    if (PdfReference.ResolveIfReference(kid) is PdfDictionary child)
+                    if (kids.GetResolved(i) is PdfDictionary child)
                     {
-                        Visit(child, depth + 1);
+                        pending.Push(child);
                     }
                 }
             }
         }
 
-        Visit(root, depth: 0);
+        return result;
+    }
+
+    /// <summary>Gets the dictionaries of the named pages of the document that are not in its page tree: the template pages (ISO 32000-2, 12.7.7), and the pages of the <c>/Pages</c> name tree (7.7.4).</summary>
+    private static List<PdfDictionary> EnumerateTemplatePages(PdfDocument document)
+    {
+        var result = new List<PdfDictionary>();
+        if (document.Catalog.Get<PdfDictionary>(PdfNames.Names) is not { } names)
+            return result;
+
+        HashSet<PdfDictionary>? visited = null;
+        foreach (var key in (ReadOnlySpan<PdfName>)[TemplatesName, PdfNames.Pages])
+        {
+            if (names.Get<PdfDictionary>(key) is not { } tree)
+                continue;
+
+            visited ??= new HashSet<PdfDictionary>(document.Pages.Select(page => page.Dictionary), ReferenceEqualityComparer.Instance);
+            foreach (var value in EnumerateNameTreeValues(tree))
+            {
+                if (Resolve(value) is PdfDictionary page && visited.Add(page))
+                {
+                    result.Add(page);
+                }
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>Gets the dictionaries of the annotations of a page that is not in the page tree.</summary>
+    private static List<PdfDictionary> EnumerateAnnotations(PdfDictionary page)
+    {
+        var result = new List<PdfDictionary>();
+        if (page.GetResolved(PdfNames.Annots) is PdfArray annotations)
+        {
+            for (var i = 0; i < annotations.Count; i++)
+            {
+                if (annotations.GetResolved(i) is PdfDictionary annotation)
+                {
+                    result.Add(annotation);
+                }
+            }
+        }
+
         return result;
     }
 

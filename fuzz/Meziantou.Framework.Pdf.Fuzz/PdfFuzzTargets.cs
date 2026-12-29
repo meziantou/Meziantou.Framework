@@ -695,11 +695,38 @@ public static partial class PdfFuzzTargets
             "10 0 obj << /Type /Annot /Subtype /RichMedia /Rect [0 0 10 10] /RichMediaSettings << /Activation << /Condition /PO /Scripts [12 0 R] >> >> >> endobj\n" +
             "11 0 obj << /Length 12 >> stream\napp.alert(1)\nendstream endobj\n" +
             "12 0 obj << /Type /Filespec /F (script.js) /EF << /F 11 0 R >> >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF"));
+
+        const string Template = "<template xmlns=\"http://www.xfa.org/schema/xfa-template/3.3/\"><event><script>1</script></event></template>";
+        yield return ("xfa-scripts", CreateXfa("[(preamble) 4 0 R (template) 5 0 R (postamble) 6 0 R]", "<x>", Template, "</x>"));
+        yield return ("xfa-scripts-single", CreateXfa("4 0 R", "<x>" + Template + "</x>", "", ""));
+
+        static byte[] CreateXfa(string xfa, string first, string second, string third) => Encoding.Latin1.GetBytes(
+            "%PDF-1.7\n1 0 obj << /Type /Catalog /Pages 2 0 R /URI << /Base (javascript:) >> /AcroForm << /Fields [] /XFA " + xfa + " >> >> endobj\n" +
+            "2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n" +
+            "3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Annots [<< /Subtype /Link /Rect [0 0 1 1] /A << /S /URI /URI ( JavaScript:1) >> >>] >> endobj\n" +
+            CreateStream(4, first) + CreateStream(5, second) + CreateStream(6, third) + "trailer << /Root 1 0 R >>\n%%EOF");
+
+        static string CreateStream(int number, string data) => string.Create(CultureInfo.InvariantCulture, $"{number} 0 obj << /Length {data.Length} >> stream\n{data}\nendstream endobj\n");
     }
 
-    /// <summary>Checks that no object of a document has an action that is a script, or that a script follows.</summary>
+    /// <summary>Checks that no object of a document has an action that is a script, or that a script follows, and that its XFA form has no script.</summary>
     private static void CheckNoScript(PdfDocument document)
     {
+        if (document.Form.Xfa is { } xfa)
+        {
+            foreach (var packet in xfa.Packets)
+            {
+                try
+                {
+                    FuzzAssert.False(packet.Load().Descendants().Any(element => element.Name.LocalName == "script" && element.Name.NamespaceName.StartsWith("http://www.xfa.org/schema/xfa-template/", StringComparison.Ordinal)), "The optimizer left a script in the XFA form");
+                }
+                catch (InvalidPdfContentException)
+                {
+                    // The start and the end tags of the root
+                }
+            }
+        }
+
         var pending = new Stack<PdfObject>(document.Objects.GetReferences());
         while (pending.TryPop(out var value))
         {
@@ -743,6 +770,7 @@ public static partial class PdfFuzzTargets
             for (var i = 0; i < 100 && value is PdfDictionary action; i++)
             {
                 FuzzAssert.False(action.GetName(PdfNames.S)?.Value == "JavaScript", "The optimizer left a script");
+                FuzzAssert.False(action.GetText(PdfNames.URI)?.StartsWith("javascript:", StringComparison.OrdinalIgnoreCase) is true, "The optimizer left a javascript: address");
                 value = action.GetResolved(PdfNames.Next);
             }
         }

@@ -42,7 +42,7 @@ internal sealed class PdfFileReader : IPdfObjectLoader
     private const int ParsedBytesFactor = 8;
 
     // The memory of the objects of the object streams: the shortest values take 45 times their decoded length, which can be a
-    // thousand times their length in the file
+    // thousand times their length in the file. A fixed part is added, for the small files that compress well
     private const int ObjectMemoryFactor = 256;
 
     private static readonly PdfName[] TrailerKeys = [PdfNames.Size, PdfNames.Root, PdfNames.Info, PdfNames.ID, PdfNames.Encrypt];
@@ -1151,7 +1151,7 @@ internal sealed class PdfFileReader : IPdfObjectLoader
         return result;
     }
 
-    private long MaxObjectMemory => Math.Max(DecodeLimits.MaxObjectMemory, Math.Min(_input.Length, long.MaxValue / ObjectMemoryFactor) * ObjectMemoryFactor);
+    private long MaxObjectMemory => DecodeLimits.MaxObjectStreamMemory + (Math.Min(_input.Length, long.MaxValue / 4 / ObjectMemoryFactor) * ObjectMemoryFactor);
 
     /// <exception cref="PdfResourceLimitException">The objects of the object streams take more memory than <see cref="MaxObjectMemory"/>.</exception>
     private ParsedObject ParseCompressed(ReadOnlyMemory<byte> data, int start, out int position, out long memory)

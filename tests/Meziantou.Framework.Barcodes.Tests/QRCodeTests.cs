@@ -2357,6 +2357,91 @@ public class QRCodeTests
 
     [Fact]
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void ReedSolomonDecoder_CorrectQRCode_MatchesTheDecoderOfTheOtherSymbols()
+    {
+        var random = new Random(1);
+        for (var iteration = 0; iteration < 5000; iteration++)
+        {
+            var ecCount = random.Next(1, 31);
+            var codewords = new byte[random.Next(1, 150) + ecCount];
+            random.NextBytes(codewords);
+            GaloisField.ComputeRemainder(codewords.AsSpan(0, codewords.Length - ecCount), codewords.AsSpan(codewords.Length - ecCount));
+
+            // More errors than the code corrects, for some of the blocks
+            for (var errorCount = random.Next(0, (ecCount / 2) + 3); errorCount > 0; errorCount--)
+            {
+                codewords[random.Next(codewords.Length)] ^= (byte)random.Next(256);
+            }
+
+            var expected = Array.ConvertAll(codewords, value => (int)value);
+            var expectedCount = ReedSolomonDecoder.Correct(BinaryGaloisField.QRCode256, expected, ecCount, firstRoot: 0);
+            Assert.Equal(expectedCount, ReedSolomonDecoder.CorrectQRCode(codewords, ecCount));
+            Assert.Equal(expected, Array.ConvertAll(codewords, value => (int)value));
+        }
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void MaskEvaluator_ReadCodewords_MatchesTheModulesOfTheMatrixBuilder()
+    {
+        var random = new Random(1);
+        for (var version = 1; version <= 40; version++)
+        {
+            for (var mask = 0; mask < 8; mask++)
+            {
+                var builder = new MatrixBuilder(version);
+                builder.PlaceFunctionPatternsAndData([]);
+                for (var row = 0; row < builder.Size; row++)
+                {
+                    for (var column = 0; column < builder.Size; column++)
+                    {
+                        builder.Modules[row, column] = random.Next(2) is 0;
+                    }
+                }
+
+                var actual = MaskEvaluator.ReadCodewords(builder.Modules, version, mask);
+                builder.ApplyMask(mask);
+                Assert.Equal(builder.ReadDataBits(QRCodeVersion.GetTotalCodewords(version)), actual);
+            }
+        }
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void BitReader_ReadsTheBitsOfTheCodewords()
+    {
+        var random = new Random(1);
+        for (var iteration = 0; iteration < 500; iteration++)
+        {
+            var data = new byte[random.Next(0, 30)];
+            random.NextBytes(data);
+            var bitCount = Math.Max(0, (data.Length * 8) - random.Next(0, 12));
+            var reader = new BitReader(data, bitCount);
+            while (true)
+            {
+                var (position, count) = (reader.Position, random.Next(0, 32));
+                var expected = 0;
+                for (var i = position; i < position + count; i++)
+                {
+                    expected = (expected << 1) | (i < bitCount ? (data[i / 8] >> (7 - (i % 8))) & 1 : 0);
+                }
+
+                Assert.Equal(expected, reader.Peek(count));
+                if (count > bitCount - position)
+                {
+                    Assert.Equal((-1, position), (reader.Read(count), reader.Position));
+                    break;
+                }
+
+                Assert.Equal((expected, position + count), (reader.Read(count), reader.Position));
+                if (count is 0 && position == bitCount)
+                    break;
+            }
+        }
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
     public void MaskEvaluator_EvaluatePenalty_MatchesReference()
     {
         var random = new Random(3);

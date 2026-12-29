@@ -7,7 +7,8 @@ using System.Runtime.Intrinsics.Arm;
 namespace Meziantou.Framework.Barcodes.Internal;
 
 /// <summary>
-/// Chooses the mask of a standard QR code by the penalty rules of ISO/IEC 18004 (7.8.3).
+/// Chooses the mask of a standard QR code by the penalty rules of ISO/IEC 18004 (7.8.3), and reads the codewords of a
+/// masked symbol.
 /// </summary>
 /// <remarks>
 /// The rows of the matrix are bit sets (bit <c>c</c> is the module of column <c>c</c>), so each rule is evaluated 64
@@ -521,6 +522,81 @@ internal static class MaskEvaluator
                 bitIndex += rows * width;
                 remaining -= rows;
             }
+        }
+    }
+
+    /// <summary>
+    /// Reads the codewords of a symbol of a version, whose data modules are masked: the inverse of <see cref="PlaceData"/>.
+    /// </summary>
+    public static byte[] ReadCodewords(bool[,] modules, int version, int maskPattern)
+    {
+        var layout = GetLayout(version);
+        var size = layout.Size;
+        Span<ulong> words = stackalloc ulong[size * WordsPerRow];
+        var maskPatterns = MaskPatterns.AsSpan(maskPattern * MaskRowPeriod * WordsPerRow, MaskRowPeriod * WordsPerRow);
+        for (var row = 0; row < size; row++)
+        {
+            // The modules of a row are contiguous bytes, 0 for a light one. The mask also flips the function patterns, which
+            // the runs of data modules do not read.
+            var rowModules = unsafe(MemoryMarshal.AsBytes(MemoryMarshal.CreateReadOnlySpan(ref modules[row, 0], size)));
+            for (int word = 0, start = 0; start < size; word++, start += 64)
+            {
+                words[(row * WordsPerRow) + word] = ReadBits(rowModules[start..Math.Min(size, start + 64)]) ^ maskPatterns[((row % MaskRowPeriod) * WordsPerRow) + word];
+            }
+        }
+
+        var codewords = new byte[QRCodeVersion.GetTotalCodewords(version)];
+        var codewordIndex = 0;
+        var buffer = 0UL;
+        var bufferedBits = 0;
+        foreach (var run in layout.DataRuns)
+        {
+            var width = run.Width;
+            var shift = run.Shift;
+            var step = run.Step;
+            var index = run.Index;
+            var mask = (1UL << width) - 1;
+            for (var i = run.Count; i > 0; i--)
+            {
+                buffer = (buffer << width) | ((words[index] >> shift) & mask);
+                bufferedBits += width;
+                index += step;
+                if (bufferedBits >= 32 && codewords.Length - codewordIndex >= sizeof(uint))
+                {
+                    bufferedBits -= 32;
+                    BinaryPrimitives.WriteUInt32BigEndian(codewords.AsSpan(codewordIndex), (uint)(buffer >> bufferedBits));
+                    codewordIndex += sizeof(uint);
+                }
+            }
+        }
+
+        // The last codewords. The last data modules, fewer than 8, are in none.
+        for (; codewordIndex < codewords.Length; codewordIndex++)
+        {
+            bufferedBits -= 8;
+            codewords[codewordIndex] = (byte)(buffer >> bufferedBits);
+        }
+
+        return codewords;
+
+        static ulong ReadBits(ReadOnlySpan<byte> modules)
+        {
+            var bits = 0UL;
+            var i = 0;
+            if (Vector128.IsHardwareAccelerated)
+            {
+                for (; i <= modules.Length - Vector128<byte>.Count; i += Vector128<byte>.Count)
+                {
+                    bits |= (ulong)(ushort)~Vector128.Equals(Vector128.Create(modules.Slice(i, Vector128<byte>.Count)), Vector128<byte>.Zero).ExtractMostSignificantBits() << i;
+                }
+            }
+
+            for (; i < modules.Length; i++)
+            {
+                bits |= (modules[i] is not 0 ? 1UL : 0UL) << i;
+            }
+
+            return bits;
         }
     }
 

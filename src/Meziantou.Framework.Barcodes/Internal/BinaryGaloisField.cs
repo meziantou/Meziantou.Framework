@@ -16,7 +16,8 @@ internal sealed class BinaryGaloisField
     private readonly int[]?[] _generators;
     private readonly int[]?[] _generatorLogarithms;
 
-    // _extendedExp[i] is _exp[i % (Size - 1)] below ZeroLogarithm, and 0 after
+    // _extendedExp[i] is _exp[i % (Size - 1)] below ZeroLogarithm, and 0 after: the sum of two logarithms gives the product,
+    // the logarithm of 0 being ZeroLogarithm
     private readonly int[] _extendedExp;
 
     // For the fields of 256 elements, the products of each element by the 16 values of a nibble:
@@ -48,8 +49,9 @@ internal sealed class BinaryGaloisField
         _generatorLogarithms = new int[]?[size];
         _generatorNibbles = new byte[]?[size];
 
-        // ZeroLogarithm (2 * (size - 1)) plus any logarithm (at most size - 2) is past the exponents, where the products are 0
-        _extendedExp = new int[ZeroLogarithm + size - 1];
+        // ZeroLogarithm (2 * (size - 1)) plus any logarithm is past the exponents, where the products are 0
+        _log[0] = ZeroLogarithm;
+        _extendedExp = new int[(2 * ZeroLogarithm) + 1];
         for (var i = 0; i < ZeroLogarithm; i++)
         {
             _extendedExp[i] = _exp[i % (size - 1)];
@@ -92,13 +94,10 @@ internal sealed class BinaryGaloisField
     // A logarithm that gives a product of 0 in the extended exponent table, whatever the logarithm it is added to
     private int ZeroLogarithm => 2 * (Size - 1);
 
-    public int Multiply(int a, int b)
-    {
-        if (a == 0 || b == 0)
-            return 0;
+    public int Multiply(int a, int b) => _extendedExp[_log[a] + _log[b]];
 
-        return _exp[(_log[a] + _log[b]) % (Size - 1)];
-    }
+    /// <summary>Multiplies an element by α^<paramref name="power"/>, for a power from 0 to <see cref="Size"/> - 2.</summary>
+    public int MultiplyByPower(int value, int power) => _extendedExp[_log[value] + power];
 
     /// <summary>Gets α^<paramref name="power"/>, for any power, negative ones included.</summary>
     public int Exp(int power)
@@ -274,7 +273,7 @@ internal sealed class BinaryGaloisField
         var logarithms = new int[degree];
         for (var j = 0; j < logarithms.Length; j++)
         {
-            logarithms[j] = generator[j + 1] is 0 ? ZeroLogarithm : _log[generator[j + 1]];
+            logarithms[j] = _log[generator[j + 1]];
         }
 
         if (degree < _generatorLogarithms.Length)

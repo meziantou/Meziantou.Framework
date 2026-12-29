@@ -39,9 +39,16 @@ public abstract class MimeEntity
         get => Headers.Find("Content-ID")?.RawValue.Trim().TrimStart('<').TrimEnd('>');
         set
         {
-            var id = value is null ? "" : string.Concat(value.Where(c => c is not ('<' or '>' or '\u2028' or '\u2029') && !char.IsControl(c))).Trim();
-            Headers.Set("Content-ID", id.Length == 0 ? null : MimeHeader.CreateRaw("Content-ID", "<" + id + ">"));
+            var id = GetWrittenContentId(value);
+            Headers.Set("Content-ID", id is null ? null : MimeHeader.CreateRaw("Content-ID", "<" + id + ">"));
         }
+    }
+
+    /// <summary>Returns a content identifier as it is written, or <see langword="null"/> when it has no character that can be written: the entity then has no Content-ID.</summary>
+    internal static string? GetWrittenContentId(string? value)
+    {
+        var id = value is null ? "" : string.Concat(value.Where(c => c is not ('<' or '>' or '\u2028' or '\u2029') && !char.IsControl(c))).Trim();
+        return id.Length == 0 ? null : id;
     }
 
     /// <summary>Gets the content type an entity has when it has no Content-Type header: <c>text/plain</c>, or <c>message/rfc822</c> in a <c>multipart/digest</c>.</summary>

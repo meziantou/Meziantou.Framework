@@ -43,7 +43,7 @@ var bytes = message.ToByteArray();
 - [SetText](cref:Meziantou.Framework.Email.MimePart.SetText) sets a text: its line breaks are written as CRLF, their form in a message. [SetContent](cref:Meziantou.Framework.Email.MimePart.SetContent) sets bytes: the reader gets the same bytes, so a text with LF line breaks, such as a CSV file, is written in base64. A part whose encoding is `8bit` or `7bit` gets another one when its content cannot be written with it.
 - A multipart gets a random boundary when it has none. It gets a new one when a line of its preamble or of one of its parts starts with its delimiter: a text cannot add a part to the message. And a message gets `MIME-Version: 1.0`.
 
-[EmailMessage.ToMime](cref:Meziantou.Framework.Email.EmailMessage.ToMime) creates the usual structure from the model: the text and HTML bodies in a `multipart/alternative`, the inline images in a `multipart/related` with the HTML body, and the attachments in a `multipart/mixed`. It throws an `InvalidOperationException` when the embedded messages of the model are nested deeper than 32 levels.
+[EmailMessage.ToMime](cref:Meziantou.Framework.Email.EmailMessage.ToMime) creates the usual structure from the model: the text and HTML bodies in a `multipart/alternative`, the inline images in a `multipart/related` with the HTML body, and the attachments in a `multipart/mixed`. An inline image without a usable [ContentId](cref:Meziantou.Framework.Email.EmailAttachment.ContentId) (empty, or with only angle brackets and control characters) is with the attachments, as the HTML body cannot reference it. It throws an `InvalidOperationException` when the embedded messages of the model are nested deeper than 32 levels.
 
 ## Writing a message that was read
 

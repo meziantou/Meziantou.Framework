@@ -796,6 +796,14 @@ internal static class CalendarConverter
                         return null;
                     }
 
+                    // [RFC 5545] 3.3.10: without BYMONTH, the days of a yearly rule are not in the month of the start. BYMONTHDAY is
+                    // a day of each month, and BYDAY is the nth day of the year, which is in January, or in December for the last one
+                    var hasDaysOfYear = yearly && rule.ByMonth.Count == 0;
+                    if (hasDaysOfYear && rule.ByMonthDay.Count > 0)
+                    {
+                        return null;
+                    }
+
                     pattern.Frequency = yearly ? MapiRecurrenceFrequency.Yearly : MapiRecurrenceFrequency.Monthly;
                     pattern.Period = yearly ? rule.Interval * 12 : rule.Interval;
                     if (rule.ByDay.Count > 0)
@@ -804,6 +812,11 @@ internal static class CalendarConverter
                         var positions = rule.ByDay.Select(day => day.Position).Distinct().ToList();
                         var position = positions is [0] && rule.BySetPosition.Count == 1 ? rule.BySetPosition[0] : positions is [var single] && single != 0 && rule.BySetPosition.Count == 0 ? single : 0;
                         if (position is 0 or < -1 or > 4 || rule.ByMonthDay.Count > 0)
+                        {
+                            return null;
+                        }
+
+                        if (hasDaysOfYear && start.Month != (position == -1 ? 12 : 1))
                         {
                             return null;
                         }

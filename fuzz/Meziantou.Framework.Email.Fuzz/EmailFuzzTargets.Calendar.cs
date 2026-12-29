@@ -155,7 +155,7 @@ public static partial class EmailFuzzTargets
         FuzzAssert.True(recurrence.Exceptions.All(exception => recurrence.DeletedInstanceDates.Contains(exception.OriginalStartDate.Date)), "The original date of an exception is not deleted");
 
         // The day 31 of the pattern is the last day of the shorter months, which the rule skips; the modified occurrences can be cancelled
-        if (recurrence.PatternType is MapiRecurrencePatternType.Month || ev.RecurrenceDates.Count > 0 || start.Value.Year > 4000 || ev.Calendar!.Events.Any(other => other.RecurrenceId is not null))
+        if (recurrence is { PatternType: MapiRecurrencePatternType.Month, DayOfMonth: >= 31 } || ev.RecurrenceDates.Count > 0 || start.Value.Year > 4000 || ev.Calendar!.Events.Any(other => other.RecurrenceId is not null))
         {
             return;
         }

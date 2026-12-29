@@ -16,6 +16,12 @@ public static partial class PdfFuzzTargets
     // Each has the date, or the time: a value written with the format is read back
     private static readonly string[] FormDateFormats = ["mm/dd/yyyy", "m/d/yy", "d-mmm-yyyy", "dddd, mmmm d, yyyy", "ddd d mmm yy", "HH:MM", "h:MM tt", "HH:MM:ss"];
 
+    // The scripts take microseconds, but the time limit is measured with the wall clock: it also counts the time the process does
+    // not run (a suspended virtual machine, a machine without a free core), and any script then exceeds the default of one second.
+    // The number of statements does not depend on the machine: it finds the scripts that do too much work, and the timeout of the
+    // fuzzer finds the ones that hang
+    private static readonly JavaScript.PdfFormScriptOptions FormScriptValueOptions = new() { Timeout = TimeSpan.FromDays(1), MaxStatements = 100_000, ThrowOnScriptError = true };
+
     /// <summary>
     /// The input is a value and a mask, separated by a NUL character. The value is set in fields whose keystroke scripts are
     /// those of the viewers: a number that is accepted is a number and is accepted again as the same number, a date that is
@@ -54,7 +60,7 @@ public static partial class PdfFuzzTargets
             order.Add(AddField(function + "2", "C", $"AFSimple_Calculate('{function}', 'Group.X, Group.Nested.Y');").Reference!);
         }
 
-        using var session = JavaScript.PdfInteractiveFormScriptExtensions.CreateScriptSession(document.Form, new JavaScript.PdfFormScriptOptions { ThrowOnScriptError = true });
+        using var session = JavaScript.PdfInteractiveFormScriptExtensions.CreateScriptSession(document.Form, FormScriptValueOptions);
         for (var style = 0; style <= 4; style++)
         {
             var name = FormattableString.Invariant($"Number{style}");

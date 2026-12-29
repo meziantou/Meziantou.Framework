@@ -259,6 +259,72 @@ public sealed class DynamicMarkupInsertionTests : IDisposable
         Assert.Equal("<p title=\"a&amp;b\">x&lt;y<!-- c --><script>1 < 2</script></p>", document.Body!.InnerHtml);
     }
 
+    // The tokenizer stops at the end of each call, whatever its state, and the nodes already inserted do not depend on the calls
+    [Theory]
+    [InlineData("<!DOCTYPE html PUBLIC \"-//W3C//DTD HTML 4.01//EN\" 'http://www.w3.org/TR/html4/strict.dtd'><p>a")]
+    [InlineData("<!doctype html SYSTEM 'about:legacy-compat' x><!DOCTYPE a pub><!DOCTYPE b s>")]
+    [InlineData("<p title=\"a&amp;b&ampc&amp=&notit;&notin;&#65;&#x1F600;&#;\" b = 'c' d=e&lt f/><br/>x</p  >")]
+    [InlineData("a&amp;b&ampc&notit;&notin;&#65;&#x1F600;&#x;&#0;&;&zz;\0b\r\n\r\nc\r\uD83D\uDE00")]
+    [InlineData("<svg><![CDATA[a]b]]c]]]]><path/></svg><![CDATA[x]]>y")]
+    [InlineData("<!--a--b--!c<!-- d <!--> e--!><!--><!---><!----><!x><?a b?c?><?1></ x></>z")]
+    [InlineData("<script>a<!--b--c<script >d</script >e</scrip--></script x='y'>f")]
+    [InlineData("<textarea>\r\na&l</textare></TEXTAREA><title>&lt;</titl></title/><style><a></styl></style>g")]
+    [InlineData("<table>a<tr>b<td>c</table><select><option>d<plaintext>e</plaintext>&amp;")]
+    public void NetApi_TheNodesDoNotDependOnTheSplits(string html)
+    {
+        var document = Document.CreateHtmlDocument();
+        document.Open();
+        for (var i = 0; i < html.Length; i++)
+        {
+            document.Write(html[i].ToString());
+
+            var prefix = Document.CreateHtmlDocument();
+            prefix.Open();
+            prefix.Write(html[..(i + 1)]);
+            Assert.Equal(prefix.GetHtml(), document.GetHtml());
+        }
+
+        document.Close();
+        var expected = HtmlDocumentParser.ParseDocument(html);
+        Assert.Equal(expected.GetHtml(), document.GetHtml());
+        Assert.Equal(expected.CompatMode, document.CompatMode);
+
+        for (var i = 1; i < html.Length; i++)
+        {
+            var other = Document.CreateHtmlDocument();
+            other.Open();
+            other.Write(html[..i]);
+            other.Write("");
+            other.Write(html[i..]);
+            other.Close();
+            Assert.Equal(expected.GetHtml(), other.GetHtml());
+        }
+    }
+
+    // Each call stops the tokenizer: it must not cost an exception (about 450 bytes, and 1 to 3 microseconds)
+    [Theory]
+    [InlineData("<p title='")]
+    [InlineData("<!--")]
+    [InlineData("<textarea>")]
+    [InlineData("<svg><![CDATA[")]
+    [InlineData("<script><!--")]
+    public void NetApi_Write_AllocatesLittleMemoryPerCall(string start)
+    {
+        const int Count = 10_000;
+        var document = Document.CreateHtmlDocument();
+        document.Open();
+        document.Write(start);
+        document.Write("a");
+        document.Write("a");
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < Count; i++)
+        {
+            document.Write("a");
+        }
+
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocated, 0, Count * 100);
+    }
+
     [Fact]
     public void Write_FromAnSvgScript_RunsTheWrittenInlineScriptDuringTheWrite_AndTheExternalScriptAfterTheScript()
     {

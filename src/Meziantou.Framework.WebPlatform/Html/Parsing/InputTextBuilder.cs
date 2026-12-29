@@ -1,5 +1,3 @@
-using System.Text;
-
 namespace Meziantou.Framework.WebPlatform.Html.Parsing;
 
 /// <summary>
@@ -97,14 +95,6 @@ internal sealed class InputTextBuilder
 
         value.CopyTo(_buffer.AsSpan(_length));
         _length += value.Length;
-    }
-
-    public void Append(StringBuilder value)
-    {
-        foreach (var chunk in value.GetChunks())
-        {
-            Append(chunk.Span);
-        }
     }
 
     public bool Equals(string value) => Span.SequenceEqual(value);

@@ -3566,6 +3566,21 @@ public class YamlSerializerSourceGenerationTests
     }
 
     [Theory]
+    [InlineData("!unknown", false)]
+    [InlineData("!unknown", true)]
+    [InlineData("!unknown null", false)]
+    [InlineData("!unknown null", true)]
+    [InlineData("null", false)]
+    [InlineData("null", true)]
+    public void NullValueOfATypeWithDuplicatedMemberNames_IsNull(string yaml, bool useSourceGeneration)
+    {
+        var options = GetParityOptions(useSourceGeneration) with { IncludeFields = true };
+
+        Assert.Null(YamlSerializer.Deserialize<ParityDuplicatedField>(yaml, options));
+        Assert.Throws<YamlException>(() => YamlSerializer.Deserialize<ParityDuplicatedField>("!unknown {}", options));
+    }
+
+    [Theory]
     [InlineData(nameof(ParityNullability.AllowNull), true, false)]
     [InlineData(nameof(ParityNullability.DisallowNull), false, true)]
     [InlineData(nameof(ParityNullability.MaybeNull), false, true)]

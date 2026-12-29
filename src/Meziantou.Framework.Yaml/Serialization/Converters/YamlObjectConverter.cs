@@ -10,6 +10,7 @@ namespace Meziantou.Framework.Yaml.Serialization.Converters;
 internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCaseShapeProvider, IYamlEmptyTaggedNodeReader
 {
     private Contract? _contract;
+    private StrongBox<PolymorphismModel?>? _polymorphism;
 
     IReadOnlyList<YamlUnionCaseProperty>? IYamlUnionCaseShapeProvider.GetUnionCaseProperties(YamlReaderWriterBase readerWriter, out bool disallowUnmappedProperties)
     {
@@ -92,17 +93,19 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
         if (!reader.IsEmptyTaggedScalar)
             return false;
 
-        Contract contract;
+        // The contract is not created: a tag that selects no derived type is a null value, which is read without
+        // validating the members of the type, as an untagged one.
+        PolymorphismModel? polymorphism;
         try
         {
-            contract = _contract ??= Contract.Create(typeof(T), reader);
+            polymorphism = (_polymorphism ??= new(PolymorphismModel.TryCreate(typeof(T), reader.Options))).Value;
         }
         catch (Exception exception) when (exception is not YamlException)
         {
             throw new YamlException(reader.SourceName, reader.Start, reader.End, exception.Message, exception);
         }
 
-        if (contract.Polymorphism is not { AcceptsTagDiscriminator: true } polymorphism || !polymorphism.TryGetDerivedTypeFromTag(reader.Tag!, out _))
+        if (polymorphism is not { AcceptsTagDiscriminator: true } || !polymorphism.TryGetDerivedTypeFromTag(reader.Tag!, out _))
             return false;
 
         reader.ExpandEmptyTaggedScalar();

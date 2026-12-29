@@ -45,6 +45,9 @@ internal readonly struct BuiltinMethod(PropertyKey name, int length, BuiltinFunc
 {
     public PropertyKey Name { get; } = name;
 
+    /// <summary>Gets the hash code of the name: the realms do not hash it again.</summary>
+    public int NameHash { get; } = name.GetHashCode();
+
     public int Length { get; } = length;
 
     public BuiltinFunctionCallback Callback { get; } = callback;

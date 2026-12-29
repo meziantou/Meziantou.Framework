@@ -1260,4 +1260,19 @@ public sealed class ArrayBuiltinsTests
         // Reading and writing the elements counts 2,000
         Assert.True(engine.WorkCounter - start >= 5000, $"Work: {engine.WorkCounter - start}");
     }
+
+    [Theory]
+    [InlineData("[1.5, -0, 1e21, 1e-7, NaN, 1023, 1024].join()", "1.5,0,1e+21,1e-7,NaN,1023,1024")]
+    [InlineData("[1, , null, undefined, 'a', true, 5n].join('--')", "1--------a--true--5")]
+    [InlineData("[-1.7976931348623157e308, -2.2250738585072014e-308].join('')", "-1.7976931348623157e+308-2.2250738585072014e-308")]
+    [InlineData("[[1, [2, 3]], [], [4]].join(';')", "1,2,3;;4")]
+    [InlineData("[new Array(4).join('ab'), [].join('a'), [7.25].join('a')].join('|')", "ababab||7.25")]
+    [InlineData("var b = [1.5, { toString() { b.length = 2; return [8.5, 9.5].join('/'); } }, 3.5]; b.join()", "1.5,8.5/9.5,")]
+    [InlineData("var t = ''; for (let i = 0; i < 300; i++) t += (i === 0 ? '' : ',') + (i + 0.123456789); Array.from({ length: 300 }, (_, i) => i + 0.123456789).join() === t", "true")]
+    [InlineData("new Float64Array([1.5, -0, 1e21, NaN]).join(' ')", "1.5 0 1e+21 NaN")]
+    public void Join_MixedElements(string code, string expected)
+    {
+        using var engine = new JsEngine();
+        Assert.Equal(expected, JsOperations.ToString(engine.CreateRealm().Execute(code)));
+    }
 }

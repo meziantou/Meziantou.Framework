@@ -662,4 +662,29 @@ public sealed class RegExpBuiltinsTests
         context.Realm.Execute("var s = ('ab' + 'a'.repeat(598) + 'bc').slice(1, -1)");
         Assert.Equal(expected ?? new string('a', 598) + "b-bb,b", JsOperations.ToString(context.Realm.Execute(code)));
     }
+
+    [Fact]
+    public void LegacyAccessors_KeepTheirOrderAndDescriptors()
+    {
+        using var engine = new JsEngine();
+        var first = engine.CreateRealm();
+        const string Code = """
+            [Reflect.ownKeys(RegExp).map(String).join(' '),
+             Object.entries(Object.getOwnPropertyDescriptors(RegExp)).length,
+             ['input', '$_', '$&', '$9'].map(n => { const d = Object.getOwnPropertyDescriptor(RegExp, n); return [d.get.name, d.get.length, d.set?.name, d.enumerable, d.configurable].join() }).join(';'),
+             Object.getOwnPropertyDescriptor(RegExp, '$1').get === Object.getOwnPropertyDescriptor(RegExp, '$2').get].join('|')
+            """;
+        const string Expected = "length name prototype escape input $_ lastMatch $& lastParen $+ leftContext $` rightContext $' $1 $2 $3 $4 $5 $6 $7 $8 $9 Symbol(Symbol.species)";
+        var text = first.Execute(Code).AsString();
+        Assert.StartsWith(Expected + "|23|", text);
+        Assert.EndsWith("|false", text);
+
+        // The callbacks are shared by the realms, and not the matches
+        var second = engine.CreateRealm();
+        Assert.Equal(text, second.Execute(Code).AsString());
+        first.Execute("/(a)(b)/.exec('-ab+')");
+        second.Execute("/(c)/.exec('c')");
+        Assert.Equal("a,b,,ab,b,-,+,-ab+", first.Execute("[RegExp.$1, RegExp.$2, RegExp.$3, RegExp.lastMatch, RegExp['$+'], RegExp['$`'], RegExp[\"$'\"], RegExp.$_].join()").AsString());
+        Assert.Equal("c", second.Execute("RegExp.$1").AsString());
+    }
 }

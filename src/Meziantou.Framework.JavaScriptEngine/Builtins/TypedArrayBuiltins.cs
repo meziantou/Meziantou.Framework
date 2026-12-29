@@ -67,7 +67,7 @@ internal static class TypedArrayBuiltins
         realm.DefineAccessor(prototype, "byteLength", GetByteLength, setter: null);
         realm.DefineAccessor(prototype, "byteOffset", GetByteOffset, setter: null);
         realm.DefineMethods(prototype, PrototypeMethods);
-        realm.DefineAccessor(prototype, "length", GetLength, setter: null);
+        realm.DefineAccessor(prototype, "length", LengthGetter, setter: null);
         realm.DefineMethods(prototype, PrototypeMethods2);
 
         // %TypedArray%.prototype.toString is %Array.prototype.toString%
@@ -560,6 +560,9 @@ internal static class TypedArrayBuiltins
         return typedArray.ByteOffset;
     }
 
+    /// <summary>Gets the callback of the length getter: the interpreter reads the length without calling it.</summary>
+    internal static BuiltinFunctionCallback LengthGetter { get; } = GetLength;
+
     /// <summary>get %TypedArray%.prototype.length</summary>
     private static JsValue GetLength(JsBuiltinFunction function, JsValue thisValue, ReadOnlySpan<JsValue> arguments, JsObject? newTarget)
     {
@@ -857,7 +860,6 @@ internal static class TypedArrayBuiltins
         var output = new JoinBuffer((int)Math.Min((long)length * (separator.Length + 4), 1 << 20));
         try
         {
-            Span<char> number = stackalloc char[NumberFormatting.MaxLength];
             long work = 0;
             for (var k = 0; k < length; k++)
             {
@@ -869,9 +871,7 @@ internal static class TypedArrayBuiltins
                 if (k < validLength)
                 {
                     var element = typedArray.GetElement(k);
-                    var written = isBigInt ? output.Append(JsOperations.ToString(element))
-                        : NumberFormatting.TryGetSmallInteger(element.NumberValue) is { } smallInteger ? output.Append(smallInteger)
-                        : output.Append(number[..NumberFormatting.Format(element.NumberValue, number)]);
+                    var written = isBigInt ? output.Append(JsOperations.ToString(element)) : output.Append(element.NumberValue);
                     work += written + 1;
                 }
 
@@ -889,50 +889,6 @@ internal static class TypedArrayBuiltins
         finally
         {
             output.Dispose();
-        }
-    }
-
-    /// <summary>The characters of the result of %TypedArray%.prototype.join, in a pooled buffer.</summary>
-    private struct JoinBuffer(int capacity) : IDisposable
-    {
-        private char[] _buffer = System.Buffers.ArrayPool<char>.Shared.Rent(Math.Max(capacity, 16));
-        private int _length;
-
-        /// <summary>Appends characters, and returns their number.</summary>
-        public int Append(ReadOnlySpan<char> value)
-        {
-            if (value.Length > _buffer.Length - _length)
-            {
-                Grow(value.Length);
-            }
-
-            value.CopyTo(_buffer.AsSpan(_length));
-            _length += value.Length;
-            return value.Length;
-        }
-
-        private void Grow(int additional)
-        {
-            var required = (long)_length + additional;
-            StringOperations.CheckLength(required);
-            JsEngine.EnsureCurrentCanAllocate(required * sizeof(char));
-            var grown = System.Buffers.ArrayPool<char>.Shared.Rent((int)Math.Min(Math.Max(required, (long)_buffer.Length * 2), JsString.MaxLength));
-            _buffer.AsSpan(0, _length).CopyTo(grown);
-            System.Buffers.ArrayPool<char>.Shared.Return(_buffer);
-            _buffer = grown;
-        }
-
-        public readonly override string ToString()
-        {
-            StringOperations.CheckLength(_length);
-            JsEngine.EnsureCurrentCanAllocate((long)_length * sizeof(char));
-            return new string(_buffer, 0, _length);
-        }
-
-        public void Dispose()
-        {
-            System.Buffers.ArrayPool<char>.Shared.Return(_buffer);
-            _buffer = [];
         }
     }
 

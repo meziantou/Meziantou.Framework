@@ -1213,6 +1213,30 @@ public partial class JsObject : JsCell
         SetOwnSlot(key, new JsValue(value, index), (flags & PropertyFlags.Default) | PropertyFlags.Lazy);
     }
 
+    /// <summary>
+    /// Defines the methods of a table (<see cref="DefineLazy(in PropertyKey, LazyCell, int, PropertyFlags)"/>): the object
+    /// uses a property table (<see cref="ReservePropertiesForBuiltIns"/>), and the names are not array indices.
+    /// </summary>
+    internal void DefineLazyMethods(BuiltinMethod[] methods, LazyCell value)
+    {
+        var properties = (PropertyTable)_map!;
+        for (var i = 0; i < methods.Length; i++)
+        {
+            ref readonly var method = ref methods[i];
+            var flags = (method.Flags & PropertyFlags.Default) | PropertyFlags.Lazy;
+            var position = properties.Find(method.Name, method.NameHash);
+            if (position >= 0)
+            {
+                SetTableEntry(properties, position, new JsValue(value, i), flags);
+                continue;
+            }
+
+            var compactions = properties.Compactions;
+            properties.Add(method.Name, new JsValue(value, i), flags, method.NameHash);
+            OnPropertyAdded(properties.Compactions != compactions);
+        }
+    }
+
     /// <summary>Gets the number of named own properties (the elements excluded).</summary>
     internal int GetOwnPropertyCount()
     {

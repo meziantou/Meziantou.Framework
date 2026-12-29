@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Numerics;
 
 namespace Meziantou.Framework.JavaScriptEngine.Tests.Builtins;
@@ -137,15 +138,56 @@ public sealed class GlobalFunctionsTests
 
         double Parse(BigInteger value) => realm.Call("parseInt", Format(value), radix).AsNumber();
 
-        string Format(BigInteger value)
-        {
-            var builder = new StringBuilder();
-            for (; !value.IsZero; value /= radix)
-            {
-                builder.Insert(0, "0123456789abcdefghijklmnopqrstuvwxyz"[(int)(value % radix)]);
-            }
+        string Format(BigInteger value) => FormatInteger(value, radix);
+    }
 
-            return builder.ToString();
+    // The expected values are rounded from the decimal text
+    [Fact]
+    public void ParseInt_Rounding()
+    {
+        using var realm = new TestRealm();
+        for (var radix = 2; radix <= 36; radix++)
+        {
+            foreach (var value in GetRoundingIntegers(radix))
+            {
+                var text = FormatInteger(value, radix);
+                var expected = double.Parse(value.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
+                Assert.Equal(expected, realm.Call("parseInt", text, radix).AsNumber(), text);
+                Assert.Equal(-expected, realm.Call("parseInt", " -000" + text.ToUpperInvariant() + "_1", radix).AsNumber(), text);
+            }
         }
+    }
+
+    internal static IEnumerable<BigInteger> GetRoundingIntegers(int radix)
+    {
+        // The last value that a digit is added to exactly
+        for (var delta = -1; delta <= 1; delta++)
+        {
+            yield return ((BigInteger.One << 53) / 36) + delta;
+            yield return ((BigInteger.One << 53) / radix) + delta;
+            yield return (BigInteger.One << 53) + delta;
+        }
+
+        foreach (var bits in new[] { 53, 63, 64, 65, 127, 128, 129, 500, 1022, 1023 })
+        {
+            // Between 2^bits and the next number, and between this one and the number after it: rounded to even
+            var ulp = BigInteger.One << (bits - 52);
+            foreach (var number in new[] { BigInteger.One << bits, (BigInteger.One << bits) + ulp, (BigInteger.One << (bits + 1)) - ulp })
+            {
+                for (var delta = -1; delta <= 1; delta++)
+                    yield return number + (ulp / 2) + delta;
+            }
+        }
+    }
+
+    internal static string FormatInteger(BigInteger value, int radix)
+    {
+        var builder = new StringBuilder();
+        for (; !value.IsZero; value /= radix)
+        {
+            builder.Insert(0, "0123456789abcdefghijklmnopqrstuvwxyz"[(int)(value % radix)]);
+        }
+
+        return builder.ToString();
     }
 }

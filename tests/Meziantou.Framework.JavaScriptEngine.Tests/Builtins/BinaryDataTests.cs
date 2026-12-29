@@ -174,6 +174,24 @@ public sealed class BinaryDataTests
     // ArrayBuffer
     // ------------------------------------------------------------------------------------------------------------------
 
+    // The interpreter reads the length without calling the getter: only when it is the getter of %TypedArray%.prototype
+    [Theory]
+    [InlineData("const a = new Int8Array(3); return [run(a), run(a)]", "3,3")]
+    [InlineData("const a = new Int8Array(3); const r = [run(a)]; a.buffer.transfer(); r.push(run(a)); return r", "3,0")]
+    [InlineData("const b = new ArrayBuffer(4, { maxByteLength: 8 }), a = new Int16Array(b); const r = [run(a)]; b.resize(7); r.push(run(a)); b.resize(8); r.push(run(a)); return r", "2,3,4")]
+    [InlineData("const b = new ArrayBuffer(8, { maxByteLength: 8 }), a = new Int8Array(b, 4, 4); const r = [run(a)]; b.resize(6); r.push(run(a)); b.resize(8); r.push(run(a)); return r", "4,0,4")]
+    [InlineData("class A extends Uint8Array { get length() { return 'own ' + super.length; } } return [run(new A(2)), run(new A(2)), run(new Uint8Array(5))]", "own 2,own 2,5")]
+    [InlineData("const a = new Int8Array(3); Object.defineProperty(a, 'length', { value: 9 }); return [run(new Int8Array(3)), run(a)]", "3,9")]
+    [InlineData("const p = Object.getPrototypeOf(Int8Array.prototype), a = new Int8Array(3); const r = [run(a)]; Object.defineProperty(p, 'length', { get() { return 'new'; } }); r.push(run(a)); return r", "3,new")]
+    [InlineData("const o = Object.create(new Int8Array(3)); return [run(new Int8Array(1)), run(o)]", "TypeError")]
+    [InlineData("return [run(new Int8Array(1)), run(Int8Array.prototype)]", "TypeError")]
+    public void TypedArrayLength(string code, string expected)
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        Assert.Equal(expected, realm.Execute("function run(a) { let r; for (let i = 0; i < 5; i++) r = a.length; return r; } (() => { try { return (() => { " + code + " })().join(); } catch (e) { return e.name; } })()").AsString());
+    }
+
     [Fact]
     public void ArrayBuffer_Constructor()
     {

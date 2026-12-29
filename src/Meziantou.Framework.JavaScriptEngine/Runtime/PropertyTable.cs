@@ -157,10 +157,15 @@ internal sealed class PropertyTable : PropertyMap
         return Find(key);
     }
 
-    private static int FindIndexed(int[] index, int[] hashes, Entry[] entries, in PropertyKey key)
+    /// <summary><see cref="Find(in PropertyKey)"/> for a key whose hash code is known.</summary>
+    public int Find(in PropertyKey key, int hash) => _index is { } index ? FindIndexed(index, _hashes!, _entries, key, hash) : Find(key);
+
+    private static int FindIndexed(int[] index, int[] hashes, Entry[] entries, in PropertyKey key) => FindIndexed(index, hashes, entries, key, GetHash(key));
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static int FindIndexed(int[] index, int[] hashes, Entry[] entries, in PropertyKey key, int hash)
     {
         var mask = index.Length - 1;
-        var hash = GetHash(key);
         for (var i = hash & mask; ; i = (i + 1) & mask)
         {
             var slot = index[i];
@@ -230,7 +235,8 @@ internal sealed class PropertyTable : PropertyMap
         }
     }
 
-    public int Add(in PropertyKey key, JsValue value, PropertyFlags flags)
+    /// <summary>Adds a property. The key must not be in the table; <paramref name="hash"/> is its hash code, or 0 to compute it.</summary>
+    public int Add(in PropertyKey key, JsValue value, PropertyFlags flags, int hash = 0)
     {
         if (_lazyIntrinsics is not null)
         {
@@ -274,7 +280,11 @@ internal sealed class PropertyTable : PropertyMap
 
         if (_index is not null)
         {
-            var hash = GetHash(key);
+            if (hash == 0)
+            {
+                hash = GetHash(key);
+            }
+
             _hashes![position] = hash;
             if (Count * 3 > _index.Length * 2)
             {

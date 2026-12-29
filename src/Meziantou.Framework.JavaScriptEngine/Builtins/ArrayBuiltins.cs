@@ -72,13 +72,16 @@ internal static class ArrayBuiltins
         var values = realm.DefineEagerMethod(prototype, "values", 0, (f, t, _, _) => JsArrayIterator.Create(f.Realm, JsOperations.ToObject(t), ArrayIteratorKind.Values));
         realm.DefineMethod(prototype, "with", 2, With);
         prototype.DefineBuiltIn(WellKnownSymbols.Iterator, values);
-        prototype.DefineBuiltIn(WellKnownSymbols.Unscopables, CreateUnscopables(), PropertyFlags.Configurable);
+        prototype.DefineLazy(WellKnownSymbols.Unscopables, UnscopablesFactory, state: null, PropertyFlags.Configurable);
 
         realm.DefineEagerMethod(iteratorPrototype, "next", 0, IteratorNext).IteratorStep = IteratorStep;
         iteratorPrototype.DefineBuiltIn(WellKnownSymbols.ToStringTag, "Array Iterator", PropertyFlags.Configurable);
 
         return (constructor, values, toString, species);
     }
+
+    // Only the with statements read the object
+    private static readonly Func<object?, JsValue> UnscopablesFactory = static _ => CreateUnscopables();
 
     private static JsObject CreateUnscopables()
     {
@@ -699,9 +702,11 @@ internal static class ArrayBuiltins
             return element.IsNullOrUndefined ? JsValue.FromJsString(JsString.Empty) : JsValue.FromJsString(JsOperations.ToJsString(element));
         }
 
-        var result = new StringBuilder();
+        // When the conversion of an element throws, the buffer is not returned to the pool: it is collected
+        var result = new JoinBuffer((int)Math.Min(length * (separator.Length + 8L), 1024));
         for (long k = 0; k < length; k++)
         {
+            var work = 0;
             var next = ArrayOperations.SkipHoles(obj, k, length);
             if (next > k)
             {
@@ -712,26 +717,34 @@ internal static class ArrayBuiltins
                     skipped--;
                 }
 
-                StringOperations.Append(result, separator, skipped);
+                result.Append(separator, skipped);
                 if (next >= length)
                     break;
 
                 k = next;
-                StringOperations.Append(result, separator);
+                work = result.Append(separator) + 1;
             }
             else if (k > 0)
             {
-                StringOperations.Append(result, separator);
+                work = result.Append(separator) + 1;
             }
 
             var element = ArrayOperations.GetElement(obj, k);
-            if (!element.IsNullOrUndefined)
+            if (element.IsNumber)
             {
-                StringOperations.Append(result, JsOperations.ToString(element));
+                work += result.Append(element.NumberValue) + 1;
             }
+            else if (!element.IsNullOrUndefined)
+            {
+                work += result.Append(JsOperations.ToString(element)) + 1;
+            }
+
+            JsEngine.CountCurrentWork(work);
         }
 
-        return result.ToString();
+        var text = result.ToString();
+        result.Dispose();
+        return text;
     }
 
     /// <summary>Array.prototype.map(callback [, thisArg])</summary>

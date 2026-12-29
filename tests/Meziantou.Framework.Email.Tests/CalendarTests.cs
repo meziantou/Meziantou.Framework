@@ -862,6 +862,8 @@ public sealed class CalendarTests
     [InlineData("X-A;X-QUOTED-PRINTABLE:a=", "a=")]
     [InlineData("X-A;ENCODING=QUOTED-PRINTABLE;ENCODING=8BIT:a=", "a=")]
     [InlineData("X-A;ENCODING=QUOTED-PRINTABLE;QUOTED-PRINTABLE:a=3D3D", "a=3D")]
+    [InlineData("X-A;ENCODING=b;QUOTED-PRINTABLE:AA=\r\n EC=0D=0A=20AwQF", "AAECAwQF")]
+    [InlineData("X-A;ENCODING=8BIT;QUOTED-PRINTABLE:a=0D=0A=20b", "a\\n b")]
     public void ICalendar_QuotedPrintable(string line, string expected)
     {
         // Only an encoding in quoted-printable makes "=" at the end of a line a soft line break, and its value is decoded once
@@ -1172,6 +1174,13 @@ public sealed class CalendarTests
     [InlineData("20260101T090000Z", "FREQ=MONTHLY;INTERVAL=100")]
     [InlineData("20260101T090000Z", "FREQ=YEARLY;INTERVAL=1073741824")]
     [InlineData("20260101T090000Z", "FREQ=YEARLY;INTERVAL=9")]
+    [InlineData("20260302T090000Z", "FREQ=YEARLY;BYDAY=4SU")]
+    [InlineData("20260302T090000Z", "FREQ=YEARLY;BYDAY=-1SU")]
+    [InlineData("20260101T090000Z", "FREQ=YEARLY;BYDAY=-1SU")]
+    [InlineData("20261201T090000Z", "FREQ=YEARLY;BYDAY=1SU")]
+    [InlineData("20260302T090000Z", "FREQ=YEARLY;BYDAY=MO,TU;BYSETPOS=2")]
+    [InlineData("20260302T090000Z", "FREQ=YEARLY;BYMONTHDAY=2")]
+    [InlineData("20260331T090000Z", "FREQ=YEARLY;BYMONTHDAY=-1")]
     [InlineData("00010101T000000Z", "FREQ=WEEKLY;WKST=SU")]
     [InlineData("16001231T235959Z", "FREQ=DAILY")]
     [InlineData("45010101T000000Z", "FREQ=DAILY")]
@@ -1180,6 +1189,24 @@ public sealed class CalendarTests
         var builder = CreateEvent($"DTSTART:{start}\r\nRRULE:{rule}").ToMapiAppointmentBuilder();
         Assert.Null(builder.Recurrence);
         Assert.Equal(CalendarDateTime.Parse(start)!.Value.Value, builder.Start);
+    }
+
+    [Theory]
+    [InlineData("20260112T090000Z", "FREQ=YEARLY;BYDAY=2MO;COUNT=4")]
+    [InlineData("20260106T090000Z", "FREQ=YEARLY;BYDAY=MO,TU;BYSETPOS=2;COUNT=4")]
+    [InlineData("20261227T090000Z", "FREQ=YEARLY;BYDAY=-1SU;COUNT=4")]
+    [InlineData("20260322T090000Z", "FREQ=YEARLY;BYMONTH=3;BYDAY=4SU;COUNT=4")]
+    [InlineData("20260302T090000Z", "FREQ=YEARLY;BYMONTH=3;BYMONTHDAY=2;COUNT=4")]
+    [InlineData("20260331T090000Z", "FREQ=YEARLY;BYMONTH=3;BYMONTHDAY=-1;COUNT=4")]
+    public void ToMapiAppointmentBuilder_YearlyRule_KeepsOccurrences(string start, string rule)
+    {
+        // Without BYMONTH, the nth day of the week is the one of the year: Outlook has it only in January, or in December for the last one
+        var ev = CreateEvent($"DTSTART:{start}\r\nRRULE:{rule}");
+        var occurrences = ev.GetOccurrences().ToList();
+        Assert.HasCount(4, occurrences);
+
+        var copy = new VCalendar().AddAppointment(RoundTrip<MapiAppointment>(ev.ToMapiAppointmentBuilder()));
+        Assert.Equal(occurrences, copy.GetOccurrences());
     }
 
     [Theory]

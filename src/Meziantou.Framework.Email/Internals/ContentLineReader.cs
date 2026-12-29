@@ -191,12 +191,13 @@ internal static class ContentLineReader
             }
         }
 
-        if (IsQuotedPrintable(result.Parameters))
+        var isQuotedPrintable = IsQuotedPrintable(result.Parameters);
+        if (isQuotedPrintable)
         {
             // The value becomes a text of vCard 3.0: the bytes in the charset, with ";" and "," kept as they are. All the
             // QUOTED-PRINTABLE encodings are removed: one left would decode the value again when it is read back
             var bytes = MimeEncoding.DecodeQuotedPrintable(Encoding.Latin1.GetBytes(result.Value));
-            result.Value = ContentLineWriter.ReplaceLineBreaks((MimeEncoding.GetCharset(charset) ?? Encoding.UTF8).GetString(bytes), "\\n");
+            result.Value = (MimeEncoding.GetCharset(charset) ?? Encoding.UTF8).GetString(bytes);
             for (var i = result.Parameters.Count - 1; i >= 0; i--)
             {
                 if (IsQuotedPrintable(result.Parameters[i]))
@@ -207,10 +208,15 @@ internal static class ContentLineReader
 
             result.SetParameter("CHARSET", value: null);
         }
-        else if (IsBase64(result.Parameters))
+
+        if (IsBase64(result.Parameters))
         {
-            // The white space of the folded lines is not part of the data
+            // The white space of the folded lines is not part of the data, nor the one of a value in base64 then in quoted-printable
             result.Value = string.Concat(result.Value.Where(c => !char.IsWhiteSpace(c)));
+        }
+        else if (isQuotedPrintable)
+        {
+            result.Value = ContentLineWriter.ReplaceLineBreaks(result.Value, "\\n");
         }
 
         return result;

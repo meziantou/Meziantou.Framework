@@ -137,6 +137,14 @@
       "enabled": false
     },
     {
+      // "local" is not a real image: the tests use it with a fake daemon and never pull it, so the lookup on Docker Hub
+      // fails and adds a warning to the pull requests
+      "matchDatasources": [ "docker" ],
+      "matchPackageNames": [ "local" ],
+      "matchFileNames": [ "tests/**" ],
+      "enabled": false
+    },
+    {
       // The inputs of the YAML tests and benchmarks (the styml-corpus files are generated, see their header): an update
       // changes what is tested. The docker-compose manager matches styml-corpus/compose-m.yaml by its name.
       "matchFileNames": [

@@ -34,10 +34,10 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// </para>
 /// <para>
 /// The edges of a shape can cross each other a number of times that grows with the square of their number (a star of
-/// many points). Past <see cref="MinCrossings"/> crossings, plus <see cref="MaxCrossingsPerEdge"/> for each edge, the
-/// rows that remain (the current one included) are sampled instead (<see cref="ProcessSampledRow"/>): the coverage of a
-/// pixel is the part of <see cref="SampledLinesPerRow"/> lines across its row that is inside, within 1/16 of its area,
-/// in time that grows with the number of edges of the row only.
+/// many points). Past a number of crossings that grows with the pixels and the edges of the rows swept so far
+/// (<see cref="GetMaxCrossings"/>), the rows that remain (the current one included) are sampled instead
+/// (<see cref="ProcessSampledRow"/>): the coverage of a pixel is the part of <see cref="SampledLinesPerRow"/> lines across
+/// its row that is inside, within about 1/16 of its area, in time that grows with the number of edges of the row only.
 /// </para>
 /// <para>
 /// <b>Precision.</b> Everything is computed in double precision with additions, multiplications and divisions only. The
@@ -72,14 +72,19 @@ internal sealed class CoverageRasterizer : IDisposable
     /// <summary>The number of events of the sweep processed between two cancellation checks.</summary>
     private const int EventsPerCancellationCheck = 4096;
 
-    /// <summary>
-    /// The crossings of edges a rasterization handles one by one before <see cref="MaxCrossingsPerEdge"/> crossings per
-    /// edge (see <see cref="ProcessSampledRow"/>): the edges of a shape cross in pairs, so that a few edges that cross
-    /// each other many times would otherwise cost the square of their number.
-    /// </summary>
-    private const int MinCrossings = 1 << 20;
+    /// <summary>The crossings of edges a rasterization handles one by one whatever the size of the shape, beyond <see cref="MaxCrossingsPerEdge"/> crossings per edge.</summary>
+    private const int MinCrossings = 1 << 16;
 
-    /// <summary>The crossings of edges a rasterization handles one by one for each of its edges, beyond <see cref="MinCrossings"/>.</summary>
+    /// <summary>
+    /// The crossings of edges a rasterization handles one by one for each pixel of the rows it swept, from
+    /// <see cref="MinCrossings"/> to <see cref="MaxPixelCrossings"/>: a small shape does not take the time of a large one.
+    /// </summary>
+    private const int MaxCrossingsPerPixel = 64;
+
+    /// <summary>The most crossings of edges a rasterization handles one by one for its pixels: the ones of 128 rows of 128 pixels.</summary>
+    private const int MaxPixelCrossings = 1 << 20;
+
+    /// <summary>The crossings of edges a rasterization handles one by one for each edge of the rows it swept, beyond those of the pixels.</summary>
     private const int MaxCrossingsPerEdge = 8;
 
     /// <summary>The number of lines of a row at whose heights a row whose crossings are not handled is sampled.</summary>
@@ -195,10 +200,10 @@ internal sealed class CoverageRasterizer : IDisposable
     private int _dirtyMax;
     private int _events;
 
-    // The crossings handled one by one since the start of the rasterization, the most it handles, and whether the rows
-    // are sampled instead (ProcessSampledRow)
+    // The crossings handled one by one since the start of the rasterization, the columns of the frame between the sides of
+    // the shape, which bound them (GetMaxCrossings), and whether the rows are sampled instead (ProcessSampledRow)
     private long _crossings;
-    private long _maxCrossings;
+    private int _columnCount;
     private bool _isSampled;
     private CancellationToken _cancellationToken;
 
@@ -292,8 +297,11 @@ internal sealed class CoverageRasterizer : IDisposable
     /// </summary>
     internal bool WalksEveryEdge { get; set; }
 
-    /// <summary>Gets or sets the number of crossings of edges handled one by one, for tests: <see langword="null"/> for <see cref="MinCrossings"/> and <see cref="MaxCrossingsPerEdge"/> for each edge.</summary>
+    /// <summary>Gets or sets the number of crossings of edges handled one by one, for tests: <see langword="null"/> for the number that depends on the shape (<see cref="GetMaxCrossings"/>).</summary>
     internal long? CrossingLimit { get; set; }
+
+    /// <summary>Gets the number of crossings of edges handled one by one since <see cref="Begin(EdgeBuilder, FillRule, bool, CancellationToken)"/>, for tests.</summary>
+    internal long CrossingCount => _crossings;
 
     /// <summary>
     /// Gets or sets a value indicating whether the edges that are all vertical, on whole columns and between whole rows, are
@@ -544,11 +552,11 @@ internal sealed class CoverageRasterizer : IDisposable
         _nextEdge = 0;
         _events = 0;
         _crossings = 0;
-        _maxCrossings = CrossingLimit ?? (MinCrossings + ((long)MaxCrossingsPerEdge * edges.Count));
         _isSampled = false;
         Count = 0;
         var list = edges.Edges;
         var left = double.PositiveInfinity;
+        var right = double.NegativeInfinity;
         foreach (ref readonly var edge in list)
         {
             var first = GetFirstRow(edge);
@@ -559,10 +567,13 @@ internal sealed class CoverageRasterizer : IDisposable
             _firstRow = Math.Min(_firstRow, first);
             _lastRow = Math.Max(_lastRow, end);
             left = Math.Min(left, Math.Min(edge.X0, edge.X1));
+            right = Math.Max(right, Math.Max(edge.X0, edge.X1));
         }
 
         // What is inside after the last edge of a row goes on to the right side of the frame
-        EstimatedPixels = _edgeCount == 0 ? 0 : (long)(_lastRow - _firstRow) * (_width - (int)Math.Clamp(Math.Floor(left), 0, _width));
+        var firstColumn = (int)Math.Clamp(Math.Floor(left), 0, _width);
+        EstimatedPixels = _edgeCount == 0 ? 0 : (long)(_lastRow - _firstRow) * (_width - firstColumn);
+        _columnCount = (int)Math.Clamp(Math.Ceiling(right), 0, _width) - firstColumn;
 
         _row = _firstRow;
         _isRectangle = false;
@@ -1033,6 +1044,22 @@ internal sealed class CoverageRasterizer : IDisposable
     }
 
     /// <summary>
+    /// Gets the most crossings that the rows up to the current one, whose edges have started, handle one by one. The edges of
+    /// a shape cross in pairs, so that a few edges that cross each other many times would otherwise cost the square of their
+    /// number.
+    /// </summary>
+    /// <remarks>
+    /// It grows as the sweep goes down, with the pixels and the edges it passed, instead of being given to the first rows as a
+    /// whole: many outlines on top of each other in a few pixels are sampled once their crossings are out of proportion with
+    /// both. The columns are those of the shape, not of the frame: the size of the image does not change the coverages.
+    /// </remarks>
+    private long GetMaxCrossings(int row)
+    {
+        var pixels = (long)(row - _firstRow + 1) * _columnCount;
+        return CrossingLimit ?? (Math.Clamp(MaxCrossingsPerPixel * pixels, MinCrossings, MaxPixelCrossings) + ((long)MaxCrossingsPerEdge * _nextEdge));
+    }
+
+    /// <summary>
     /// Stops handling the crossings of the edges one by one, in the middle of a row: what the row accumulated is dropped,
     /// the edges of the sweep line become the active edges of <see cref="ProcessSampledRow"/>, which computes this row and
     /// the next ones.
@@ -1067,7 +1094,7 @@ internal sealed class CoverageRasterizer : IDisposable
     }
 
     /// <summary>
-    /// Computes a row of a shape whose edges cross too many times to handle each crossing (<see cref="MaxCrossingsPerEdge"/>):
+    /// Computes a row of a shape whose edges cross too many times to handle each crossing (<see cref="GetMaxCrossings"/>):
     /// the coverage of a pixel is the mean of the parts of <see cref="SampledLinesPerRow"/> lines across it that are inside,
     /// which takes time in proportion to the edges of the row, whatever their crossings.
     /// </summary>
@@ -1207,6 +1234,7 @@ internal sealed class CoverageRasterizer : IDisposable
         if (_lineCount == 0 && startCount == 0)
             return false;
 
+        var maxCrossings = GetMaxCrossings(row);
         SortEvents(startKeys[..startCount], startSlots[..startCount]);
         SortEvents(endKeys[..endCount], endSlots[..endCount]);
         var startIndex = 0;
@@ -1222,7 +1250,7 @@ internal sealed class CoverageRasterizer : IDisposable
             {
                 while (_heapCount > 0 && s.CrossingY[s.Heap[0]] <= y)
                 {
-                    if (++_crossings > _maxCrossings)
+                    if (++_crossings > maxCrossings)
                         return StartSampling(row);
 
                     Swap(ref s, s.Heap[0], y);

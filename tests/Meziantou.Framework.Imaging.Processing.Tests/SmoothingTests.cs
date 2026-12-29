@@ -1,3 +1,5 @@
+using System.Buffers;
+
 namespace Meziantou.Framework.Imaging.Tests;
 
 /// <summary>
@@ -133,9 +135,13 @@ public sealed class SmoothingTests
     [InlineData("spin")]
     public void ACanceledFilterStopsBeforeTheEndOfItsFirstRows(string name)
     {
-        // The rows take much longer than the time before the cancellation. The other filters check the token every 64 rows,
-        // which would be only once in this image, before the first row.
-        using var image = new Image<Rgba32>(16_000, 64, new ImageConfiguration { MaxDegreeOfParallelism = 1 });
+        // The token is canceled by the filter itself, from the first access to the pixels after it wrote its first row: a timer
+        // can fire after the end of the filter on a busy machine. The other filters check the token every 64 rows, which would
+        // be only once in this image, before the first row.
+        const int Size = 64;
+        using var cancellation = new CancellationTokenSource();
+        using var memory = new ObservedMemory(Size * Size * 4);
+        using var image = Image.WrapMemory<Rgba32>(memory.Memory, Size, Size, configuration: new ImageConfiguration { MaxDegreeOfParallelism = 1 });
         for (var x = 0; x < image.Width; x++)
         {
             for (var y = 0; y < image.Height; y++)
@@ -144,28 +150,40 @@ public sealed class SmoothingTests
             }
         }
 
-        using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(200));
+        var firstRow = memory.Bytes.AsSpan(0, Size * 4).ToArray();
+        memory.Accessing = () =>
+        {
+            if (!memory.Bytes.AsSpan(0, firstRow.Length).SequenceEqual(firstRow))
+            {
+                cancellation.Cancel();
+            }
+        };
+
         var exception = Assert.ThrowsAny<OperationCanceledException>(() =>
         {
             switch (name)
             {
                 case "bilateral":
-                    image.BilateralFilter(radius: 20, spatialSigma: 10, rangeSigma: 0.1, cancellationToken: cancellation.Token);
+                    image.BilateralFilter(radius: 3, spatialSigma: 2, rangeSigma: 0.1, cancellationToken: cancellation.Token);
                     break;
                 case "convolve":
-                    image.Convolve(new ConvolutionOptions(new ConvolutionKernel(61, 61, [.. Enumerable.Range(0, 61 * 61).Select(i => (i * i % 7) / 10_000.0)])), cancellation.Token);
+                    image.Convolve(new ConvolutionOptions(new ConvolutionKernel(3, 3, [.. Enumerable.Repeat(1 / 9d, 9)])), cancellation.Token);
                     break;
                 default:
-                    image.RadialBlur(new RadialBlurOptions(RadialBlurKind.Spin, new PointD(8_000, 32), 90) { MaxSampleCount = 256 }, cancellation.Token);
+                    image.RadialBlur(new RadialBlurOptions(RadialBlurKind.Spin, new PointD(32, 32), 90) { MaxSampleCount = 16 }, cancellation.Token);
                     break;
             }
         });
+        memory.Accessing = null;
         Assert.Equal(cancellation.Token, exception.CancellationToken);
 
-        // The rows are written in place, the last one at the end
-        for (var x = 0; x < image.Width; x++)
+        // The rows are written in place: the filter stops a few rows after the cancellation
+        for (var y = 4; y < image.Height; y++)
         {
-            Assert.Equal(GetPixel(x, 63), image.Frames[0][x, 63]);
+            for (var x = 0; x < image.Width; x++)
+            {
+                Assert.Equal(GetPixel(x, y), image.Frames[0][x, y]);
+            }
         }
 
         static Rgba32 GetPixel(int x, int y) => new((byte)((x * 7) + (y * 13)), (byte)(x * x / 5), (byte)(y * 37), 255);
@@ -1150,5 +1168,27 @@ public sealed class SmoothingTests
         Assert.Equal(255, filled.R);
         Assert.Equal(0, filled.G);
         Assert.InRange(filled.A, 1, 254);
+    }
+
+    /// <summary>Memory that calls <see cref="Accessing"/> each time its span is read: once per row for the pixels of an image.</summary>
+    private sealed class ObservedMemory(int length) : MemoryManager<byte>
+    {
+        public byte[] Bytes { get; } = new byte[length];
+
+        public Action? Accessing { get; set; }
+
+        public override Span<byte> GetSpan()
+        {
+            Accessing?.Invoke();
+            return Bytes;
+        }
+
+        public override MemoryHandle Pin(int elementIndex = 0) => throw new NotSupportedException();
+
+        public override void Unpin() => throw new NotSupportedException();
+
+        protected override void Dispose(bool disposing)
+        {
+        }
     }
 }

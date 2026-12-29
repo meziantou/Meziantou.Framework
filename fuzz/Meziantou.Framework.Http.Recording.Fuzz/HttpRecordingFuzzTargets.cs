@@ -25,7 +25,7 @@ public static partial class HttpRecordingFuzzTargets
     private static readonly string[] Queries =
     [
         "", "&", "=", "a", "a=1", "a=1&b=2", "b=2&a=1", "a=2&a=1", "A=1&a=1", "a=1&A=1", "b=1&A=2&a=1", "a=1&", "&a=1", "b=1&&a=1",
-        "b&a", "b=&a==1=2&=3", "é=1&É=1&e=1", "%C3%A9=1&%c3%a9=1", "a=1#b=2&a=1", "\U00010428=1&\U00010400=1", "a\uD800=1&a\uDC00=1",
+        "b&a", "b=&a==1=2&=3", "é=1&É=1&e=1", "%C3%A9=1&%c3%a9=1", "%7b=%5e&%7B=%5E", "%%5e=%255e&%5", "a=%5e&a=%5F&a=%5E&é=1", "a=1#b=2&a=1", "\U00010428=1&\U00010400=1", "a\uD800=1&a\uDC00=1",
         // More than 16 parameters: the sort is not an insertion sort anymore, and the order of the equal parameters changes
         string.Join('&', Enumerable.Range(0, 40).Select(i => (i % 2 is 0 ? "a" : "A") + "=" + (i % 3).ToString(CultureInfo.InvariantCulture))),
     ];

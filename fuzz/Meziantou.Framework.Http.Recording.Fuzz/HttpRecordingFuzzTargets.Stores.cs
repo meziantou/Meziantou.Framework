@@ -76,6 +76,11 @@ public static partial class HttpRecordingFuzzTargets
         if (uri.Scheme is not "http" and not "https" || Uri.CheckHostName(uri.DnsSafeHost) is UriHostNameType.Unknown)
             return;
 
+        // System.Uri removes the "%20" at the end of a URL only when it rewrites other characters of the URL ("%41", "é"), so masking a
+        // value or removing the fragment changes how it parses the rest of the URL. .NET 10 only does it for a fragment
+        if (uri.Query.EndsWith("%20", StringComparison.Ordinal) || uri.Fragment.EndsWith("%20", StringComparison.Ordinal))
+            return;
+
         var entry = new HttpRecordingEntry { Method = "GET", RequestUri = url, FinalRequestUri = url, StatusCode = 200 };
         var sanitizer = new UriQueryParameterSanitizer(name);
         sanitizer.Sanitize(entry);
@@ -99,17 +104,18 @@ public static partial class HttpRecordingFuzzTargets
             if (parameterName.Contains('\uFFFD', StringComparison.Ordinal))
                 continue;
 
-            // A '+' is itself or a space
-            var isSecret = separatorIndex >= 0 &&
-                (string.Equals(parameterName, name, StringComparison.OrdinalIgnoreCase) ||
-                 string.Equals(WebUtility.UrlDecode(parameters[i][..separatorIndex].Replace("+", "%2B", StringComparison.Ordinal)), name, StringComparison.OrdinalIgnoreCase));
-            var expected = isSecret ? parameters[i][..separatorIndex] + "=***" : parameters[i];
+            var expected = IsSecret(parameters[i], name) ? parameters[i][..separatorIndex] + "=***" : parameters[i];
             FuzzAssert.Equal(expected, sanitizedParameters[i], $"The parameter {FuzzAssert.Format(parameters[i])} with the name {FuzzAssert.Format(name)}");
         }
 
         sanitizer.Sanitize(entry);
         FuzzAssert.True(TryCreateUri(entry.RequestUri, out var sanitizedAgainUri), $"The URL sanitized twice {FuzzAssert.Format(entry.RequestUri)} is not valid");
         FuzzAssert.Equal(sanitizedUri.AbsoluteUri, Normalize(sanitizedAgainUri).AbsoluteUri, "Sanitizing a sanitized URL changes it");
+
+        // The value of a secret does not change the recording that a request matches
+        var fingerprint = ComputeSanitizedFingerprint(sanitizer, uri, name, secret: null);
+        FuzzAssert.Equal(fingerprint, ComputeSanitizedFingerprint(sanitizer, uri, name, "1"), "The fingerprint depends on the value of the secret");
+        FuzzAssert.Equal(fingerprint, ComputeSanitizedFingerprint(sanitizer, uri, name, "%C3%A9"), "The fingerprint depends on the non-ASCII value of the secret");
 
         // The message of the exception holds the URL without any value
         var message = new HttpRecordingMissException("GET", url).Message;
@@ -122,6 +128,34 @@ public static partial class HttpRecordingFuzzTargets
             _ => "***",
         });
         FuzzAssert.Equal(string.Join('&', expectedParameters), GetQuery(Normalize(redactedUri)), "The query of the message");
+    }
+
+    /// <summary>Gets a value indicating whether a sanitizer masks the value of a parameter of a query.</summary>
+    private static bool IsSecret(string parameter, string name)
+    {
+        var separatorIndex = parameter.IndexOf('=', StringComparison.Ordinal);
+        if (separatorIndex < 0)
+            return false;
+
+        // A '+' is itself or a space
+        var parameterName = parameter[..separatorIndex];
+        return string.Equals(WebUtility.UrlDecode(parameterName), name, StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(WebUtility.UrlDecode(parameterName.Replace("+", "%2B", StringComparison.Ordinal)), name, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Computes the fingerprint of a request, once sanitized, whose secrets are replaced with another one.</summary>
+    private static string ComputeSanitizedFingerprint(UriQueryParameterSanitizer sanitizer, Uri uri, string name, string? secret)
+    {
+        var url = uri.AbsoluteUri;
+        if (secret is not null && !name.Contains('\uFFFD', StringComparison.Ordinal))
+        {
+            var parameters = GetQuery(uri).Split('&').Select(parameter => IsSecret(parameter, name) ? parameter[..(parameter.IndexOf('=', StringComparison.Ordinal) + 1)] + secret : parameter);
+            url = uri.GetComponents(UriComponents.SchemeAndServer | UriComponents.Path, UriFormat.UriEscaped) + "?" + string.Join('&', parameters);
+        }
+
+        var entry = new HttpRecordingEntry { Method = "GET", RequestUri = url, StatusCode = 200 };
+        sanitizer.Sanitize(entry);
+        return DefaultHttpRequestMatcher.Instance.ComputeFingerprint(entry);
     }
 
     /// <summary>The number of encodings above which a body is not decoded.</summary>
@@ -300,10 +334,14 @@ public static partial class HttpRecordingFuzzTargets
     private static string GetHeaderValue(ref ReadOnlySpan<byte> data)
         => string.Concat(FuzzText.Decode(FuzzReader.ReadUntil(ref data, (byte)'\n')).Where(c => !char.IsControl(c) && !char.IsSurrogate(c))).Trim();
 
-    /// <summary>Parses a URL until it does not change: System.Uri only unescapes the second character of "%25%61" when it parses its own result.</summary>
+    /// <summary>
+    /// Parses a URL until it does not change: System.Uri only unescapes the second character of "%25%61" when it parses its own result.
+    /// The percent-encodings are in upper case: System.Uri only changes their case when it rewrites other characters of the URL ("%41", "é"),
+    /// which can be in a part that the library removes.
+    /// </summary>
     private static Uri Normalize(Uri uri)
     {
-        for (var i = 0; i < 10 && TryCreateUri(uri.AbsoluteUri, out var result); i++)
+        for (var i = 0; i < 10 && TryCreateUri(ReferenceFingerprint.UppercasePercentEncodings(uri.AbsoluteUri), out var result); i++)
         {
             if (result.AbsoluteUri == uri.AbsoluteUri)
                 return result;
@@ -377,7 +415,7 @@ public static partial class HttpRecordingFuzzTargets
         [
             "api_key\nhttps://example.com/?a=1&api_key=secret#fragment", "api_key\nhttps://example.com/?%61pi_key=secret&API_KEY=secret", "my key\nhttps://example.com/?my+key=secret&my%20key=secret&my%2Bkey=1",
             "api_key\nhttps://example.com/%3Fapi_key=1?api_key=a=b", "api_key\nhttps://example.com/?api_key", "sig\nhttps://user:password@example.com:8443/?SIG=%C3%A9&&=&sig==", "é\nhttps://example.com/?é=1&%C3%A9=2&%c3%89=3", "\nhttps://example.com/?=secret",
-            "a+b\nhttps://example.com/?a+b=1&a%2Bb=2&a%20b=3", "a\nhttps://example.com/?dG9rZW4=&secret&a==1", "\nhttps://example.com/??&=", "\nhttps://example.com/?%25%61&=1", "a\nfile:///a?a=1", "a\nmailto:a@example.com?a=1", "a\nnot a url",
+            "a+b\nhttps://example.com/?a+b=1&a%2Bb=2&a%20b=3", "a\nhttps://example.com/?dG9rZW4=&secret&a==1", "\nhttps://example.com/??&=", "\nhttps://example.com/?%25%61&=1", "user\nhttps://example.com/%7bid%7d?user=é&filter=%7b%%5e%7d", "user\nhttps://example.com/%%5e?user=é&%%5e=1#%5e", "a\nfile:///a?a=1", "a\nmailto:a@example.com?a=1", "a\nnot a url",
         ];
         for (var i = 0; i < inputs.Length; i++)
         {
@@ -392,6 +430,7 @@ public static partial class HttpRecordingFuzzTargets
             "https://example.com/api?b=2&a=1\ntext/plain\napplication/json\n\nhello\0{\"id\":1}", "https://user:password@example.com/#token\n\n\n\n\0", "http://example.com:8080/\ntext/plain; charset=iso-8859-1\ntext/plain; charset=iso-8859-1\n\né\0é",
             "\napplication/octet-stream\nimage/png\ngzip\n\u0001\0\u0089PNG", "\n\ntext/plain; charset=\"utf-16\"\nbr\n\0ab", "\nmultipart/form-data; boundary=a\ntext/html\ngzip, br\n--a\r\n\r\nb\r\n--a--\0<p>", "\n\ntext/plain; charset=unknown\nunknown\n\0text",
             "\n\ntext/plain; charset=utf-7\nidentity\n\0+AGE-", "\n\ntext/plain\ndeflate\n\0", "\n\ntext/plain\ngzip,,deflate , gzip\n\0hello",
+            "https://example.com/%%5e?%%5e=%7b#é\n\n\n\n\0",
             "\n\ntext/plain\ngzip, gzip, deflate, br, gzip\n\0hello", "\n\ntext/plain\ngzip, gzip, deflate, br, gzip, gzip\n\0hello",
         ];
         for (var i = 0; i < inputs.Length; i++)

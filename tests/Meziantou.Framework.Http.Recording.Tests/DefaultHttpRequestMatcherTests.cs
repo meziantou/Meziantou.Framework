@@ -58,6 +58,32 @@ public sealed class DefaultHttpRequestMatcherTests
         Assert.Equal(_matcher.ComputeFingerprint(entry1), _matcher.ComputeFingerprint(entry2));
     }
 
+    [Theory]
+    [InlineData("https://example.com/%7bid%7d?%7b=%5e", "https://example.com/%7Bid%7D?%7B=%5E")]
+    [InlineData("https://example.com/%2f?a=%2f", "https://example.com/%2F?a=%2F")]
+    [InlineData("https://example.com/?a=%5F&a=%5e", "https://example.com/?a=%5E&a=%5F")]
+    [InlineData("https://example.com/?a=%%5e", "https://example.com/?a=%25%5E")]
+    [InlineData("https://example.com/?a=%5e#caf\u00E9", "https://example.com/?a=%5e")]
+    public void PercentEncodingsAreCaseInsensitive(string uri1, string uri2)
+    {
+        var entry1 = new HttpRecordingEntry { Method = "GET", RequestUri = uri1, StatusCode = 200 };
+        var entry2 = new HttpRecordingEntry { Method = "GET", RequestUri = uri2, StatusCode = 200 };
+
+        Assert.Equal(_matcher.ComputeFingerprint(entry1), _matcher.ComputeFingerprint(entry2));
+    }
+
+    [Theory]
+    [InlineData("https://example.com/?a=%255e", "https://example.com/?a=%255E")]
+    [InlineData("https://example.com/?a=%7bb", "https://example.com/?a=%7bB")]
+    [InlineData("https://example.com/%7bb", "https://example.com/%7bB")]
+    public void CharactersAfterPercentEncodingsAreCaseSensitive(string uri1, string uri2)
+    {
+        var entry1 = new HttpRecordingEntry { Method = "GET", RequestUri = uri1, StatusCode = 200 };
+        var entry2 = new HttpRecordingEntry { Method = "GET", RequestUri = uri2, StatusCode = 200 };
+
+        Assert.NotEqual(_matcher.ComputeFingerprint(entry1), _matcher.ComputeFingerprint(entry2));
+    }
+
     [Fact]
     public void DifferentPaths_DifferentFingerprint()
     {

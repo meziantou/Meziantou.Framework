@@ -73,7 +73,7 @@ than `Passthrough`: there is nothing to forward a request to. Any other combinat
 A recording is matched by a fingerprint. `DefaultHttpRequestMatcher` uses the HTTP method, the URL with its query
 parameters sorted, and **the request body**. Two `POST`s to the same URL carrying different payloads therefore do not
 match each other, which matters for GraphQL, JSON-RPC, SOAP and batch endpoints. The boundary of a multipart body, which
-is random by default, is ignored.
+is random by default, and the case of the percent-encodings of the URL (`%7b` and `%7B`) are ignored.
 
 If the body varies between runs in a way that should not affect matching (a nonce, a timestamp), match on the URL only:
 

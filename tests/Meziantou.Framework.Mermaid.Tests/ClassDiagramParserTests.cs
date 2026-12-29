@@ -286,6 +286,27 @@ public sealed class ClassDiagramParserTests
     }
 
     [Theory]
+    [InlineData("&#10;", "\n", ClassMemberVisibility.None)]
+    [InlineData("&#32;&#9;", " \t", ClassMemberVisibility.None)]
+    [InlineData("+&nbsp;$", "\u00A0", ClassMemberVisibility.Public)]
+    public void MemberOfWhiteSpace(string text, string expected, ClassMemberVisibility visibility)
+    {
+        var diagram = Parse("classDiagram\nclass A {\n" + text + "\nint id\n}");
+        for (var i = 0; i < 2; i++)
+        {
+            var members = Assert.Single(diagram.Classes).Members;
+            Assert.Equal([expected, "int id"], members.Select(member => member.Text));
+            Assert.Equal(visibility, members[0].Visibility);
+            Assert.Equal(visibility is ClassMemberVisibility.Public, members[0].IsStatic);
+            diagram = Parse(MermaidWriter.Write(diagram));
+        }
+
+        diagram = new ClassDiagram();
+        diagram.AddClass("A").AddMember("");
+        Assert.Throws<ArgumentException>(() => MermaidWriter.Write(diagram));
+    }
+
+    [Theory]
     [InlineData("\u2029")]
     [InlineData("a\u2029")]
     [InlineData("  a b\t ")]

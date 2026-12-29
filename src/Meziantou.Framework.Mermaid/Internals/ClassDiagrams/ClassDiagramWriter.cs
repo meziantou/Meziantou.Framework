@@ -217,7 +217,7 @@ internal static class ClassDiagramWriter
 
         foreach (var member in item.Members)
         {
-            if (member.Text.Trim().Length is 0)
+            if (member.Text.Length is 0)
                 throw new ArgumentException($"An empty member of '{item.Id}' cannot be written as Mermaid.", nameof(item));
 
             builder.AppendIndent(indent + 1).Append(FormatMember(member)).Append('\n');
@@ -230,11 +230,18 @@ internal static class ClassDiagramWriter
     /// Writes a member, its visibility first and its classifiers last. The text is read with the entity codes decoded, so
     /// every character that would read differently is an HTML entity (<c>&amp;#123;</c>, which does not start like a
     /// visibility): the braces, the classifiers and the visibility
-    /// characters where they would be read as such, the line breaks and the comments.
+    /// characters where they would be read as such, the line breaks and the comments. A member of white space only, which
+    /// is an empty line of the box, is written with entities too.
     /// </summary>
     private static string FormatMember(ClassMember member)
     {
         var text = member.Text.Trim();
+        var isWhiteSpace = text.Length is 0;
+        if (isWhiteSpace)
+        {
+            text = member.Text;
+        }
+
         var builder = new StringBuilder();
         builder.Append(member.Visibility switch
         {
@@ -249,7 +256,7 @@ internal static class ClassDiagramWriter
         for (var i = 0; i < text.Length; i++)
         {
             var c = text[i];
-            var encode = c switch
+            var encode = isWhiteSpace || c switch
             {
                 '#' or '&' or '}' or '{' or '\n' or '\r' or '\u2028' or '\u2029' or '\u0085' or ';' => true,
                 '%' => i + 1 < text.Length && text[i + 1] == '%',

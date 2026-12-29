@@ -1605,6 +1605,71 @@ public sealed class JsEngineTests
         }
     }
 
+    // A token of a pattern has no maximum length: each of its characters counts, so the parser checks the limits in the middle
+    // of a token. The limits are checked every 4,096 units of work. The scan of the groups counts the 3,000 characters of the
+    // pattern once: only the work of the token itself reaches the next check.
+    [Theory]
+    [InlineData("(?<", "a", ">x)", "")]
+    [InlineData("(?<a>x)\\k<", "a", ">", "")]
+    [InlineData("a{", "9", "}", "")]
+    [InlineData("a{", "0", "}", "")]
+    [InlineData("a{1,", "9", "}", "")]
+    [InlineData("a{", "9", "", "")]
+    [InlineData("\\", "9", "", "")]
+    [InlineData("\\u{", "0", "61}", "u")]
+    [InlineData("[\\u{", "0", "61}]", "v")]
+    [InlineData("\\p{", "a", "}", "u")]
+    [InlineData("\\p{Script=", "a", "}", "v")]
+    public void ExecutionLimits_CancellationStopsTheRegExpParserInALongToken(string prefix, string repeated, string suffix, string flags)
+    {
+        AssertCancellationStopsTheRegExpParser(prefix + string.Concat(Enumerable.Repeat(repeated, 3000)) + suffix, flags);
+    }
+
+    // The error is at the first character, but the groups of the whole pattern are counted first
+    [Fact]
+    public void ExecutionLimits_CancellationStopsTheScanOfTheRegExpGroups()
+    {
+        AssertCancellationStopsTheRegExpParser(")" + new string('a', 5000), "");
+    }
+
+    private static void AssertCancellationStopsTheRegExpParser(string pattern, string flagsText)
+    {
+        Assert.True(RegExpFlagsExtensions.TryParse(flagsText, out var flags));
+
+        using var cancellation = new CancellationTokenSource();
+        using var engine = new JsEngine(new JsEngineOptions { CancellationToken = cancellation.Token });
+        var realm = engine.CreateRealm();
+        bool? isValid = null;
+        using (engine.Enter())
+        {
+            // The token is canceled in a .NET function, so that no code of the script runs before the parser
+            realm.GlobalObject.SetProperty("parse", realm.CreateFunction("parse", 0, (thisValue, arguments) =>
+            {
+                cancellation.Cancel();
+                isValid = RegExpParser.TryParse(pattern, flags, out _, out _);
+                return JsValue.Undefined;
+            }));
+        }
+
+        var exception = Assert.Throws<JsTerminationException>(() => realm.Execute("parse()"));
+        Assert.Equal(JsTerminationReason.Canceled, exception.Reason);
+        Assert.Null(isValid);
+    }
+
+    [Theory]
+    [InlineData("/a{99999999999999999999}/.test('a'.repeat(100))", false)]
+    [InlineData("/^a{0,99999999999999999999}$/.test('a'.repeat(100))", true)]
+    [InlineData("/^a{2147483647}$/.test('aa')", false)]
+    [InlineData("/^a{00000000000000000000000002}$/.test('aa')", true)]
+    [InlineData("/^a{00000000000000000000000002,3}$/.test('aaa')", true)]
+    [InlineData("/^(a)\\99999999999999999999$/.test('a' + '9'.repeat(20))", true)]
+    [InlineData("/^\\u{0000000000000000000000061}$/u.test('a')", true)]
+    public void RegExp_NumbersWithManyDigits(string code, bool expected)
+    {
+        using var engine = new JsEngine();
+        Assert.Equal(expected, engine.CreateRealm().Execute(code).AsBoolean());
+    }
+
     [Fact]
     public void ExecutionLimits_BuiltinsWithinTheLimits()
     {

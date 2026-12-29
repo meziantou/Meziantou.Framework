@@ -663,6 +663,11 @@ internal static class YamlDictionaryConverterHelper
             return;
         }
 
+        if (TryReadAndApplyMergeAlias<TDictionary, TValue>(reader, ref valueConverter, dictionary, explicitKeys, createDictionary, containerKind))
+        {
+            return;
+        }
+
         YamlMergeKey.ReplayAlias(reader, typeof(TDictionary));
         if (reader.TokenType == YamlTokenType.StartMapping || reader.TokenType == YamlTokenType.Alias)
         {
@@ -681,6 +686,11 @@ internal static class YamlDictionaryConverterHelper
             reader.Read();
             while (reader.TokenType != YamlTokenType.EndSequence)
             {
+                if (TryReadAndApplyMergeAlias<TDictionary, TValue>(reader, ref valueConverter, dictionary, explicitKeys, createDictionary, containerKind))
+                {
+                    continue;
+                }
+
                 YamlMergeKey.ReplayAlias(reader, typeof(TDictionary));
                 if (reader.TokenType != YamlTokenType.StartMapping && reader.TokenType != YamlTokenType.Alias)
                 {
@@ -701,6 +711,37 @@ internal static class YamlDictionaryConverterHelper
         throw new YamlException(reader.SourceName, reader.Start, reader.End, "Merge key value must be a mapping or a sequence of mappings.");
     }
 
+    /// <summary>Applies the mapping of an alias, which is read once for all the merge keys that refer to it when its values can be shared.</summary>
+    /// <returns><see langword="false"/> when the reader is not on such an alias: it did not move.</returns>
+    private static bool TryReadAndApplyMergeAlias<TDictionary, TValue>(
+        YamlReader reader,
+        ref YamlConverter? valueConverter,
+        TDictionary dictionary,
+        HashSet<string>? explicitKeys,
+        Func<YamlSerializerOptions, TDictionary> createDictionary,
+        string containerKind)
+        where TDictionary : class, IDictionary<string, TValue>
+    {
+        // The strings are immutable, and their converter only reads scalars: the values of another type can be objects that
+        // the dictionaries must not share, or depend on the state of a converter
+        if (reader.TokenType != YamlTokenType.Alias || reader.ReferenceReader is null || valueConverter is not YamlStringConverter)
+            return false;
+
+        if (!reader.TryReadMergedAlias<TDictionary>(out var merged))
+        {
+            var reading = reader.StartMergedAlias();
+            YamlMergeKey.ReplayAlias(reader, typeof(TDictionary));
+            merged = ReadStringDictionary<TDictionary, TValue>(reader, ref valueConverter, createDictionary, containerKind)!;
+            if (ComparesKeysWith<TDictionary, TValue>(merged, reader.PropertyNameComparer))
+            {
+                reader.CompleteMergedAlias(reading, typeof(TDictionary), merged, merged.Count);
+            }
+        }
+
+        ApplyMergeDictionary(dictionary, merged, explicitKeys);
+        return true;
+    }
+
     /// <remarks>
     /// A key an earlier mapping of the merge already provided keeps its value, so the merged key is recorded
     /// alongside the explicitly declared ones.
@@ -710,6 +751,26 @@ internal static class YamlDictionaryConverterHelper
         IEnumerable<KeyValuePair<string, TValue>> merged,
         HashSet<string>? explicitKeys)
     {
+        // The dictionaries of the BCL are copied without the calls of the interfaces for each entry
+        if (merged is Dictionary<string, TValue> mergedDictionary && target.GetType() == typeof(Dictionary<string, TValue>))
+        {
+            var targetDictionary = (Dictionary<string, TValue>)target;
+            if (targetDictionary.Count == 0)
+            {
+                targetDictionary.EnsureCapacity(mergedDictionary.Count + 1);
+            }
+
+            foreach (var pair in mergedDictionary)
+            {
+                if (explicitKeys is null || explicitKeys.Add(pair.Key))
+                {
+                    targetDictionary[pair.Key] = pair.Value;
+                }
+            }
+
+            return;
+        }
+
         foreach (var pair in merged)
         {
             if (explicitKeys is not null && !explicitKeys.Add(pair.Key))

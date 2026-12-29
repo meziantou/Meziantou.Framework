@@ -2941,6 +2941,13 @@ public sealed class YamlWriter : YamlReaderWriterBase
                 return false;
             }
 
+            // The other non-ASCII characters that need no escape only had to pass the checks above, so the ones that follow
+            // this one pass them too
+            if (c >= 0x80)
+            {
+                i += CountUnescapedNonAscii(value[(i + 1)..]);
+            }
+
             // The characters of PlainSafeCharacters that follow pass the checks: the loop goes to the next other one
             var next = value[(i + 1)..].IndexOfAnyExcept(PlainSafeCharacters);
             if (next < 0)
@@ -3016,13 +3023,14 @@ public sealed class YamlWriter : YamlReaderWriterBase
             var c = value[i];
             if (char.IsSurrogate(c))
             {
-                if (!char.IsHighSurrogate(c) || i + 1 >= value.Length || !char.IsLowSurrogate(value[i + 1]))
+                run = CountUnescaped(value[i..]);
+                if (run == 0)
                 {
                     throw new YamlException("A scalar contains an unpaired UTF-16 surrogate.");
                 }
 
-                Write(value.Slice(i, 2));
-                i++;
+                Write(value.Slice(i, run));
+                i += run - 1;
                 continue;
             }
 
@@ -3051,12 +3059,71 @@ public sealed class YamlWriter : YamlReaderWriterBase
                     }
                     else
                     {
-                        Write(c);
+                        // The characters of a text that is not ASCII are written by runs too
+                        run = CountUnescaped(value[i..]);
+                        Write(value.Slice(i, run));
+                        i += run - 1;
                     }
                     break;
             }
         }
     }
+
+    /// <summary>Counts the characters at the start of a text that a double-quoted scalar contains as is, ASCII or not.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int CountUnescaped(ReadOnlySpan<char> value)
+    {
+        // The ASCII characters between the other ones, such as spaces, are cheaper to read one by one than to search
+        var asciiCount = 0;
+        for (var i = 0; i < value.Length; i++)
+        {
+            var c = value[i];
+            if (c >= 0x80)
+            {
+                asciiCount = 0;
+                if (IsUnescapedNonAscii(c))
+                    continue;
+
+                if (!char.IsHighSurrogate(c) || i + 1 >= value.Length || !char.IsLowSurrogate(value[i + 1]))
+                    return i;
+
+                i++;
+            }
+            else if (c is < ' ' or '"' or '\\' or '\x7F')
+            {
+                return i;
+            }
+            else if (++asciiCount == 8)
+            {
+                // Back to a text that is ASCII
+                asciiCount = 0;
+                var run = value[(i + 1)..].IndexOfAnyExcept(EscapeFreeCharacters);
+                if (run < 0)
+                    return value.Length;
+
+                i += run;
+            }
+        }
+
+        return value.Length;
+    }
+
+    /// <summary>Counts the characters at the start of a text that are not ASCII, need no escape and are not surrogates.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int CountUnescapedNonAscii(ReadOnlySpan<char> value)
+    {
+        var count = 0;
+        while (count < value.Length && IsUnescapedNonAscii(value[count]))
+        {
+            count++;
+        }
+
+        return count;
+    }
+
+    // The characters from U+0080 that Emitter.IsPrintable accepts, but the line breaks of YAML 1.1 and the byte order mark
+    private static bool IsUnescapedNonAscii(char c)
+        => c is (>= '\u00A0' and < '\u2028') or (> '\u2029' and < '\uD800') or (>= '\uE000' and <= '\uFFFD' and not '\uFEFF');
 
     private void WritePlainScalar(string value)
     {

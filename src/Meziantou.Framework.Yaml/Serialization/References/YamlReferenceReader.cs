@@ -21,6 +21,10 @@ internal sealed class YamlReferenceReader
     private readonly long _maxReplayedNodeCount;
     private long _replayedNodeCount;
 
+    // The dictionaries of the merged mappings have at most this number of entries in total, which bounds the memory they take
+    private const int MaxMergedEntryCount = 16 * 1024;
+    private int _mergedEntryCount;
+
     /// <param name="maxReplayedNodeCount">
     /// The number of nodes replayed aliases may produce in total, which bounds the expansion of merge keys that refer
     /// to mappings that merge other mappings, and of the aliases to nodes that have no value.
@@ -65,15 +69,50 @@ internal sealed class YamlReferenceReader
                 recording.Events.Add(parsingEvent);
                 recording.Depth = 1;
                 recording.NodeCount = 1 + GetTextCost(parsingEvent);
-                _nodeAnchors[anchor] = recording;
+                if (!_nodeAnchors.TryAdd(anchor, recording))
+                {
+                    _nodeAnchors[anchor] = recording;
+                    AnchorVersion++;
+                }
+
                 _recordings[parsingEvent] = recording;
                 _activeRecordings.Add(recording);
             }
-            else
+            else if (_nodeAnchors.Remove(anchor))
             {
-                _nodeAnchors.Remove(anchor);
+                AnchorVersion++;
             }
         }
+    }
+
+    /// <summary>Gets the number of nodes that the aliases replayed.</summary>
+    public long ReplayedNodeCount => _replayedNodeCount;
+
+    /// <summary>
+    /// Gets a number that changes when an alias can refer to another node than before, or when the aliases to the scalars
+    /// count towards the alias expansion limit: a mapping that was read before can give something else when it is read again.
+    /// </summary>
+    public int AnchorVersion { get; private set; }
+
+    /// <summary>Counts the nodes that reading a merged mapping again would replay, when it would give the same entries.</summary>
+    /// <returns><see langword="false"/> when the mapping must be read again: nothing is counted.</returns>
+    public bool TryReplayMergedMapping(MergedMapping merged)
+    {
+        if (merged.AnchorVersion != AnchorVersion || merged.NodeCount > _maxReplayedNodeCount - _replayedNodeCount)
+            return false;
+
+        _replayedNodeCount += merged.NodeCount;
+        return true;
+    }
+
+    /// <summary>Keeps the dictionary that a mapping was read into for a merge key.</summary>
+    public void SetMergedMapping(NodeRecording recording, MergedMapping merged, int entryCount)
+    {
+        if (merged.AnchorVersion != AnchorVersion || entryCount > MaxMergedEntryCount - _mergedEntryCount)
+            return;
+
+        _mergedEntryCount += entryCount;
+        recording.Merged = merged;
     }
 
     /// <summary>Gets the mapping or the sequence an alias refers to now, which <see cref="GetEvents"/> replays.</summary>
@@ -115,7 +154,13 @@ internal sealed class YamlReferenceReader
     /// <returns><see langword="false"/> when the alias exceeds the alias expansion limit.</returns>
     public bool TryChargeScalar(Scalar scalar)
     {
-        _replayedNodeCount += GetTextCost(scalar);
+        var cost = GetTextCost(scalar);
+        if (cost > 0)
+        {
+            _replayedNodeCount += cost;
+            AnchorVersion++;
+        }
+
         return _replayedNodeCount <= _maxReplayedNodeCount;
     }
 
@@ -164,8 +209,14 @@ internal sealed class YamlReferenceReader
             declaration.Recording.Value = value;
         }
 
-        if (!_anchors.TryGetValue(anchor, out var existing) || existing.Declaration.Position <= declaration.Position)
+        var isBound = _anchors.TryGetValue(anchor, out var existing);
+        if (!isBound || existing.Declaration.Position <= declaration.Position)
         {
+            if (isBound && !ReferenceEquals(existing.Scalar, scalar))
+            {
+                AnchorVersion++;
+            }
+
             _anchors[anchor] = new Binding(declaration, value, scalar);
         }
     }
@@ -190,6 +241,7 @@ internal sealed class YamlReferenceReader
         recording.Events.Add(start);
         recording.Events.Add(end);
         _recordings[start] = recording;
+        AnchorVersion++;
         _declarations[anchor] = new Declaration(declaration.Position, recording, IsNodeKnown: true);
 
         // The scalar removed the node that had the anchor: a node that has it now comes after the scalar
@@ -264,5 +316,16 @@ internal sealed class YamlReferenceReader
         public int NodeCount { get; set; }
 
         public bool IsComplete { get; set; }
+
+        /// <summary>Gets or sets the mapping as it was read for a merge key.</summary>
+        public MergedMapping? Merged { get; set; }
     }
+
+    /// <summary>The dictionary that the mapping of an alias was read into for a merge key.</summary>
+    /// <param name="Type">The type of the dictionary.</param>
+    /// <param name="Dictionary">The dictionary.</param>
+    /// <param name="AnchorVersion">The <see cref="YamlReferenceReader.AnchorVersion"/> when the mapping was read.</param>
+    /// <param name="NodeCount">The number of nodes that were replayed to read the mapping, with the ones of its own aliases.</param>
+    /// <param name="Depth">The number of nested levels of the mapping, with the ones of its own aliases.</param>
+    internal sealed record MergedMapping(Type Type, object Dictionary, int AnchorVersion, long NodeCount, int Depth);
 }

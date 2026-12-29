@@ -250,6 +250,30 @@ public sealed class YamlDocumentTests
     }
 
     [Fact]
+    public void Parse_RepeatedTags_AreResolvedWithTheirDirectiveAndTheirEscapes()
+    {
+        var prefix = "tag:example.com,2000:" + new string('x', 500);
+        var document = "- !e!a x\n- !e!a x\n- !a x\n- !a x\n- !!a x\n- !!a x\n- !e!%41 x\n- !e!A x\n- !e!A x\n- !e!%2541 x\n- !e!%2541 x\n- !e!%41 x\n- !e!%C3%A9 x\n- !e!%C3%A9 x\n";
+        string[] suffixes = ["a", "a", "!a", "!a", "tag:yaml.org,2002:a", "tag:yaml.org,2002:a", "A", "A", "A", "%41", "%41", "A", "é", "é"];
+
+        // The second document declares another prefix, with the same length, for the same handle
+        using var parsed = YamlDocument.Parse("%TAG !e! " + prefix + "\n---\n" + document + "...\n%TAG !e! " + prefix.Replace('x', 'y') + "\n---\n" + document);
+        for (var i = 0; i < 2; i++)
+        {
+            var root = parsed.GetDocumentRoot(i);
+            var expectedPrefix = i == 0 ? prefix : prefix.Replace('x', 'y');
+            for (var j = 0; j < suffixes.Length; j++)
+            {
+                Assert.Equal(j is >= 2 and < 6 ? suffixes[j] : expectedPrefix + suffixes[j], root[j].Tag);
+            }
+
+            Assert.Same(root[0].Tag, root[1].Tag);
+            Assert.Same(root[6].Tag, root[8].Tag);
+            Assert.Same(root[6].Tag, root[11].Tag);
+        }
+    }
+
+    [Fact]
     public void Parse_Limits()
     {
         const string Yaml = "a: é\nb: !tag c\n";

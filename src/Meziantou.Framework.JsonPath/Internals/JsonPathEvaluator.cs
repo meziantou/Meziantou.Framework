@@ -57,18 +57,7 @@ internal static class JsonPathEvaluator
                 : new JsonPathResult([]);
         }
 
-        // The matches are built from the nodes directly rather than from a JsonPathResult<JsonNode>, which would be a
-        // second list of the same size
-        var evaluation = new EvaluationNavigator<JsonNode>(JsonNodeNavigator.Instance, options);
-        var nodes = EvaluateNodes(expression, root, evaluation, mode, isPrefix);
-        var matches = new List<JsonPathMatch>(nodes.Count);
-        foreach (var (node, path) in nodes)
-        {
-            evaluation.Check();
-            matches.Add(new JsonPathMatch(node, path));
-        }
-
-        return new JsonPathResult(matches);
+        return new JsonPathResult(EvaluateNodes(expression, root, JsonNodeNavigator.Instance, mode, options, isPrefix));
     }
 
     public static JsonPathResult<TValue> Evaluate<TValue>(
@@ -85,35 +74,106 @@ internal static class JsonPathEvaluator
                 : new JsonPathResult<TValue>([]);
         }
 
-        var evaluation = new EvaluationNavigator<TValue>(navigator, options);
-        var nodes = EvaluateNodes(expression, root, evaluation, mode);
-        var matches = new List<JsonPathMatch<TValue>>(nodes.Count);
-        foreach (var (node, path) in nodes)
-        {
-            evaluation.Check();
-            matches.Add(new JsonPathMatch<TValue>(node, path));
-        }
-
-        return new JsonPathResult<TValue>(matches);
+        return new JsonPathResult<TValue>(EvaluateNodes(expression, root, navigator, mode, options));
     }
 
-    private static NodeSink<TValue> EvaluateNodes<TValue>(JsonPathExpression expression, TValue? root, EvaluationNavigator<TValue> evaluation, JsonPathEvaluationMode mode, bool isPrefix = false)
+    private static NodeList<TValue> EvaluateNodes<TValue>(
+        JsonPathExpression expression,
+        TValue? root,
+        JsonPathNavigator<TValue> navigator,
+        JsonPathEvaluationMode mode,
+        JsonPathEvaluationOptions? options,
+        bool isPrefix = false)
     {
-        var context = new SegmentContext<TValue>(root, evaluation, mode, trackPaths: true, limit: int.MaxValue);
-        NodeSink<TValue> currentNodes = [(root, null)];
+        var evaluation = new EvaluationNavigator<TValue>(navigator, options);
+        var paths = new PathTable(usePool: true);
+        var context = new SegmentContext<TValue>(root, evaluation, mode, paths, trackPaths: true, limit: int.MaxValue);
+        var segments = expression.Segments;
+        var node = root;
+        var location = PathTable.Root;
+        var start = 0;
+        if (mode is JsonPathEvaluationMode.Lax && options is null && !TryApplyFirstSegments(segments, ref node, ref location, in context, out start))
+            return new NodeList<TValue>([], count: 0, paths);
 
-        for (var i = 0; i < expression.Segments.Length; i++)
+        NodeSink<TValue>? currentNodes = null;
+        for (var i = start; i < segments.Length; i++)
         {
-            var result = new NodeSink<TValue>(evaluation, final: !isPrefix && i == expression.Segments.Length - 1);
-            ApplySegment(expression.Segments[i], currentNodes, in context, result);
+            var result = new NodeSink<TValue>(evaluation, final: !isPrefix && i == segments.Length - 1, usePool: true);
+            if (currentNodes is null)
+            {
+                ApplySegment(segments[i], node, location, in context, result);
+            }
+            else
+            {
+                ApplySegment(segments[i], currentNodes, in context, result);
+                currentNodes.ReturnBuffer();
+            }
+
             currentNodes = result;
         }
 
         evaluation.Check();
-        if (expression.Segments.Length is 0 && evaluation.MaximumResults is 0)
+        if (segments.Length is 0 && evaluation.MaximumResults is 0)
             throw new JsonPathEvaluationException("The maximum result count was exceeded.");
 
-        return currentNodes;
+        if (currentNodes is null)
+        {
+            evaluation.Check();
+            return new NodeList<TValue>([new(node, location)], count: 1, paths);
+        }
+
+        // The work of creating the matches
+        evaluation.Check(currentNodes.Count);
+        return currentNodes.ToNodeList(paths);
+    }
+
+    /// <summary>
+    /// Applies the names and the indexes at the start of a query, in lax mode and without a limit. Most queries start with
+    /// names, and each one selects at most one node, so no list is needed until another selector.
+    /// </summary>
+    /// <param name="segments">The segments of the query.</param>
+    /// <param name="node">The root, then the selected node.</param>
+    /// <param name="location">The location of <paramref name="node"/>.</param>
+    /// <param name="context">The evaluation context.</param>
+    /// <param name="count">The number of segments applied.</param>
+    /// <returns><see langword="false"/> when a segment selects nothing, so that the query has no match.</returns>
+    private static bool TryApplyFirstSegments<TValue>(Segment[] segments, ref TValue? node, ref int location, in SegmentContext<TValue> context, out int count)
+    {
+        count = 0;
+        while (count < segments.Length && segments[count] is { Kind: SegmentKind.Child, Selectors: [NameSelector or IndexSelector] })
+        {
+            if (!TryApplySingularSelector(segments[count].Selectors[0], ref node, ref location, in context))
+                return false;
+
+            count++;
+        }
+
+        return true;
+    }
+
+    /// <summary>Applies a name selector or an index selector in lax mode.</summary>
+    private static bool TryApplySingularSelector<TValue>(Selector selector, ref TValue? node, ref int location, in SegmentContext<TValue> context)
+    {
+        var navigator = context.Navigator;
+        if (selector is NameSelector nameSelector)
+        {
+            if (navigator.GetKind(node) is not JsonPathNodeKind.Object || !navigator.TryGetPropertyValue(node, nameSelector.Name, out node))
+                return false;
+
+            location = ExtendWithName(location, nameSelector.Name, in context);
+            return true;
+        }
+
+        if (navigator.GetKind(node) is not JsonPathNodeKind.Array)
+            return false;
+
+        var length = navigator.GetArrayLength(node);
+        var index = NormalizeIndex(((IndexSelector)selector).Index, length);
+        if (index < 0 || index >= length || !navigator.TryGetElement(node, (int)index, out node))
+            return false;
+
+        location = ExtendWithIndex(location, index, in context);
+        return true;
     }
 
     /// <summary>Finds the first match of a query.</summary>
@@ -137,7 +197,7 @@ internal static class JsonPathEvaluator
             return TryEvaluatePath(singular, root, pathNavigator, trackPath, out var node, out var path) ? (true, node, path) : default;
         }
 
-        return EvaluateFirstMatch(expression, root, new EvaluationNavigator<TValue>(navigator, options), mode, trackPath);
+        return EvaluateFirstMatch(expression, root, new EvaluationNavigator<TValue>(navigator, options), mode, trackPath, hasOptions: options is not null);
     }
 
     /// <summary>Follows a path of names and indexes from the root.</summary>
@@ -152,7 +212,7 @@ internal static class JsonPathEvaluator
                 if (navigator.GetKind(node) is not JsonPathNodeKind.Object || !navigator.TryGetPropertyValue(node, segment.Name!, out node))
                     return false;
 
-                path = ExtendWithName(path, segment.Name!, trackPath);
+                path = trackPath ? PathNode.FromName(path, segment.Name!) : null;
             }
             else
             {
@@ -164,7 +224,7 @@ internal static class JsonPathEvaluator
                 if (index < 0 || index >= length || !navigator.TryGetElement(node, (int)index, out node))
                     return false;
 
-                path = ExtendWithIndex(path, index, trackPath);
+                path = trackPath ? PathNode.FromIndex(path, index) : null;
             }
         }
 
@@ -176,45 +236,64 @@ internal static class JsonPathEvaluator
         TValue? root,
         EvaluationNavigator<TValue> evaluation,
         JsonPathEvaluationMode mode,
-        bool trackPath)
+        bool trackPath,
+        bool hasOptions)
     {
         // The path errors of the strict mode name the location of the node
-        var context = new SegmentContext<TValue>(root, evaluation, mode, trackPaths: trackPath || mode is JsonPathEvaluationMode.Strict, limit: int.MaxValue);
+        var paths = trackPath || mode is JsonPathEvaluationMode.Strict ? new PathTable(usePool: false) : null;
+        var context = new SegmentContext<TValue>(root, evaluation, mode, paths, trackPaths: paths is not null, limit: int.MaxValue);
         // Bound continuation depth independently of document depth. Long paths use the iterative pipeline.
         if (mode is JsonPathEvaluationMode.Lax && evaluation.MaximumResults is null && evaluation.MaximumIntermediateResults is null && CanStream(expression))
         {
-            var first = new NodeSink<TValue>(evaluation, final: true, retention: 1);
-            EvaluateNext(0, root, path: null);
-            evaluation.Check();
-            return first.Count > 0 ? (true, first[0].Node, first[0].Path) : default;
+            var firstNode = root;
+            var firstLocation = PathTable.Root;
+            var firstSegment = 0;
+            if (!hasOptions && !TryApplyFirstSegments(expression.Segments, ref firstNode, ref firstLocation, in context, out firstSegment))
+                return default;
 
-            void EvaluateNext(int index, TValue? node, PathNode? path)
+            var first = new NodeSink<TValue>(evaluation, final: true, retention: 1);
+            EvaluateNext(firstSegment, firstNode, firstLocation);
+            evaluation.Check();
+            return first.Count > 0 ? (true, first[0].Value, trackPath ? paths!.CreateNode(first[0].Location) : null) : default;
+
+            void EvaluateNext(int index, TValue? node, int location)
             {
                 if (index == expression.Segments.Length)
                 {
-                    first.Add((node, path));
+                    first.Add(node, location);
                     return;
                 }
 
+                var mark = paths?.GetMark() ?? default;
                 var sink = new NodeSink<TValue>(evaluation, retention: 0,
-                    onNode: match => EvaluateNext(index + 1, match.Node, match.Path), completed: () => first.Count > 0);
+                    onNode: (child, childLocation) =>
+                    {
+                        EvaluateNext(index + 1, child, childLocation);
+                        if (first.Count is 0)
+                        {
+                            // The locations of this child are not used anymore
+                            paths?.Reset(mark);
+                        }
+                    },
+                    completed: () => first.Count > 0);
                 var segmentContext = index == expression.Segments.Length - 1
-                    ? new SegmentContext<TValue>(root, evaluation, mode, trackPath, limit: 1)
+                    ? new SegmentContext<TValue>(root, evaluation, mode, paths, trackPath, limit: 1)
                     : context;
-                ApplySegment(expression.Segments[index], node, path, in segmentContext, sink);
+                ApplySegment(expression.Segments[index], node, location, in segmentContext, sink);
             }
         }
 
-        NodeSink<TValue> nodes = [(root, null)];
+        var nodes = new NodeSink<TValue>();
+        nodes.Add(root, PathTable.Root);
         for (var i = 0; i < expression.Segments.Length; i++)
         {
             var final = i == expression.Segments.Length - 1;
             var result = new NodeSink<TValue>(evaluation, final, retention: final ? 1 : int.MaxValue);
             var segmentContext = final && mode is JsonPathEvaluationMode.Lax && evaluation.MaximumResults is null
-                ? new SegmentContext<TValue>(root, evaluation, mode, trackPath, limit: 1)
+                ? new SegmentContext<TValue>(root, evaluation, mode, paths, trackPath, limit: 1)
                 : context;
             if (final && mode is JsonPathEvaluationMode.Strict && expression.Segments[i].Kind is SegmentKind.Child)
-                segmentContext = new SegmentContext<TValue>(root, evaluation, mode, trackPath, limit: int.MaxValue);
+                segmentContext = new SegmentContext<TValue>(root, evaluation, mode, paths, trackPath, limit: int.MaxValue);
 
             ApplySegment(expression.Segments[i], nodes, in segmentContext, result);
             nodes = result;
@@ -224,7 +303,7 @@ internal static class JsonPathEvaluator
         if (expression.Segments.Length is 0 && evaluation.MaximumResults is 0)
             throw new JsonPathEvaluationException("The maximum result count was exceeded.");
 
-        return nodes.Count > 0 ? (true, nodes[0].Node, nodes[0].Path) : default;
+        return nodes.Count > 0 ? (true, nodes[0].Value, trackPath ? paths!.CreateNode(nodes[0].Location) : null) : default;
     }
 
     private static bool CanStream(JsonPathExpression expression)
@@ -257,28 +336,44 @@ internal static class JsonPathEvaluator
         in SegmentContext<TValue> context,
         NodeSink<TValue> result)
     {
-        foreach (var (node, path) in inputNodes)
+        if (segment is { Kind: SegmentKind.Child, Selectors: [NameSelector nameSelector] } && context.Limit is int.MaxValue && !result.HasDemand)
+        {
+            // The most common segment. Nothing completes the result, so only the selector depends on the node.
+            for (var i = 0; i < inputNodes.Count; i++)
+            {
+                // One for the segment, and one for the selector
+                context.Navigator.Check(2);
+                var node = inputNodes[i];
+                ApplyNameSelector(nameSelector, node.Value, node.Location, in context, result, strictFailure: true);
+            }
+
+            return;
+        }
+
+        // Every node is retained, as another segment follows
+        for (var i = 0; i < inputNodes.Count; i++)
         {
             if (result.IsComplete(context.Limit))
             {
                 break;
             }
 
-            ApplySegment(segment, node, path, in context, result);
+            var node = inputNodes[i];
+            ApplySegment(segment, node.Value, node.Location, in context, result);
         }
     }
 
     private static void ApplySegment<TValue>(
         Segment segment,
         TValue? node,
-        PathNode? path,
+        int location,
         in SegmentContext<TValue> context,
         NodeSink<TValue> result)
     {
         context.Navigator.Check();
         if (segment.Kind is SegmentKind.Child)
         {
-            ApplyChildSegment(segment.Selectors, node, path, in context, result, strictFailure: true);
+            ApplyChildSegment(segment.Selectors, node, location, in context, result, strictFailure: true);
             return;
         }
 
@@ -287,27 +382,18 @@ internal static class JsonPathEvaluator
         var names = segment.DescendantNames;
         if (names is null || !context.Navigator.PropertyLookupMatchesEnumeration || context.Limit is not int.MaxValue || result.HasDemand)
         {
-            VisitDescendants(node, context.Navigator.GetKind(node), path, segment, nameMatches: null, in context, result, depth: 0);
+            VisitDescendants(node, context.Navigator.GetKind(node), location, segment, buffer: null, in context, result, depth: 0);
             return;
         }
 
-        // The matches of an object are no longer needed when its descendants are visited, so a single buffer serves
-        // every object of the walk
-        var nameMatches = ArrayPool<int>.Shared.Rent(names.Names.Length);
-        try
-        {
-            VisitDescendants(node, context.Navigator.GetKind(node), path, segment, nameMatches, in context, result, depth: 0);
-        }
-        finally
-        {
-            ArrayPool<int>.Shared.Return(nameMatches);
-        }
+        using var buffer = new DescendantBuffer<TValue>(names.Names.Length);
+        VisitDescendants(node, context.Navigator.GetKind(node), location, segment, buffer, in context, result, depth: 0);
     }
 
     private static void ApplyChildSegment<TValue>(
         Selector[] selectors,
         TValue? node,
-        PathNode? path,
+        int location,
         in SegmentContext<TValue> context,
         NodeSink<TValue> result,
         bool strictFailure)
@@ -320,18 +406,18 @@ internal static class JsonPathEvaluator
                 return;
             }
 
-            ApplySelector(selector, node, path, in context, result, strictFailure);
+            ApplySelector(selector, node, location, in context, result, strictFailure);
         }
     }
 
     /// <summary>Applies a descendant segment to a node and to its descendants.</summary>
     /// <param name="node">The node.</param>
     /// <param name="kind">The kind of <paramref name="node"/>.</param>
-    /// <param name="path">The path of <paramref name="node"/>.</param>
+    /// <param name="location">The location of <paramref name="node"/>.</param>
     /// <param name="segment">The descendant segment.</param>
-    /// <param name="nameMatches">
-    /// A buffer holding at least one item per name of <see cref="Segment.DescendantNames"/> to match the name selectors
-    /// while enumerating the properties of the objects, or <see langword="null"/> to apply the selectors one at a time.
+    /// <param name="buffer">
+    /// A buffer to match the name selectors while enumerating the properties of the objects, or <see langword="null"/> to
+    /// apply the selectors one at a time.
     /// </param>
     /// <param name="context">The evaluation context.</param>
     /// <param name="result">The selected nodes.</param>
@@ -339,19 +425,19 @@ internal static class JsonPathEvaluator
     private static void VisitDescendants<TValue>(
         TValue? node,
         JsonPathNodeKind kind,
-        PathNode? path,
+        int location,
         Segment segment,
-        int[]? nameMatches,
+        DescendantBuffer<TValue>? buffer,
         in SegmentContext<TValue> context,
         NodeSink<TValue> result,
         int depth)
     {
         if (depth > MaxRecursionDepth)
         {
-            // Only name a location when paths are being tracked; otherwise 'path' is always the root and would
-            // misreport where the limit was hit.
-            var location = context.TrackPaths ? $" at {NormalizedPathBuilder.Build(path)}" : "";
-            throw new JsonPathEvaluationException($"Maximum recursion depth of {MaxRecursionDepth} exceeded{location}. The value is too deeply nested, or the navigator exposes a cycle.");
+            // Only name a location when paths are being tracked; otherwise it is always the root and would misreport
+            // where the limit was hit.
+            var path = context.TrackPaths ? $" at {context.Paths.BuildNormalizedPath(location)}" : "";
+            throw new JsonPathEvaluationException($"Maximum recursion depth of {MaxRecursionDepth} exceeded{path}. The value is too deeply nested, or the navigator exposes a cycle.");
         }
 
         if (depth % StackCheckInterval is 0)
@@ -362,31 +448,26 @@ internal static class JsonPathEvaluator
         var navigator = context.Navigator;
         switch (kind)
         {
-            case JsonPathNodeKind.Object when nameMatches is not null:
+            case JsonPathNodeKind.Object when buffer is not null:
                 // The result has no limit, so nothing completes it before the walk ends
-                var properties = new PropertyBuffer<TValue>();
-                try
+                var start = buffer.Count;
+                ApplyDescendantSelectors(node, location, segment, buffer, in context, result, depth);
+                var end = buffer.Count;
+                for (var i = start; i < end; i++)
                 {
-                    ApplyDescendantSelectors(node, path, segment, nameMatches, in context, result, ref properties);
-                    for (var i = 0; i < properties.Count; i++)
+                    // Visiting a descendant can replace the array of the buffer, so the item is copied
+                    var (property, childKind) = buffer[i];
+                    if (IsVisitedByDescendantSegment(childKind, depth))
                     {
-                        var property = properties[i];
-                        var childKind = navigator.GetKind(property.Value);
-                        if (IsVisitedByDescendantSegment(childKind, depth))
-                        {
-                            VisitDescendants(property.Value, childKind, ExtendWithName(path, property.Name, context.TrackPaths), segment, nameMatches, in context, result, depth + 1);
-                        }
+                        VisitDescendantChild(property.Value, childKind, location, property.Name, index: 0, segment, buffer, in context, result, depth);
                     }
                 }
-                finally
-                {
-                    properties.Dispose();
-                }
 
+                buffer.Truncate(start);
                 break;
 
             case JsonPathNodeKind.Object:
-                ApplyChildSegment(segment.Selectors, node, path, in context, result, strictFailure: false);
+                ApplyChildSegment(segment.Selectors, node, location, in context, result, strictFailure: false);
                 foreach (var property in EnumerateProperties(navigator, node, needsNames: context.TrackPaths))
                 {
                     if (result.IsComplete(context.Limit))
@@ -397,14 +478,14 @@ internal static class JsonPathEvaluator
                     var childKind = navigator.GetKind(property.Value);
                     if (IsVisitedByDescendantSegment(childKind, depth))
                     {
-                        VisitDescendants(property.Value, childKind, ExtendWithName(path, property.Name, context.TrackPaths), segment, nameMatches, in context, result, depth + 1);
+                        VisitDescendantChild(property.Value, childKind, location, property.Name, index: 0, segment, buffer, in context, result, depth);
                     }
                 }
 
                 break;
 
             case JsonPathNodeKind.Array:
-                ApplyChildSegment(segment.Selectors, node, path, in context, result, strictFailure: false);
+                ApplyChildSegment(segment.Selectors, node, location, in context, result, strictFailure: false);
                 var elements = new ArrayElements<TValue>(navigator, node);
                 try
                 {
@@ -423,7 +504,7 @@ internal static class JsonPathEvaluator
                         var childKind = navigator.GetKind(value);
                         if (IsVisitedByDescendantSegment(childKind, depth))
                         {
-                            VisitDescendants(value, childKind, ExtendWithIndex(path, i, context.TrackPaths), segment, nameMatches, in context, result, depth + 1);
+                            VisitDescendantChild(value, childKind, location, name: null, i, segment, buffer, in context, result, depth);
                         }
                     }
                 }
@@ -436,6 +517,47 @@ internal static class JsonPathEvaluator
 
             // Every selector requires an object or an array, and a primitive value has no descendants, so nothing
             // is selected. A descendant segment never reports a path error, even in strict mode.
+        }
+    }
+
+    /// <summary>Applies a descendant segment to a member or an element of a node.</summary>
+    /// <param name="node">The member or the element.</param>
+    /// <param name="kind">The kind of <paramref name="node"/>.</param>
+    /// <param name="parentLocation">The location of the parent.</param>
+    /// <param name="name">The name of the member, or <see langword="null"/> for an element.</param>
+    /// <param name="index">The index of the element.</param>
+    /// <param name="segment">The descendant segment.</param>
+    /// <param name="buffer">The buffer of <see cref="VisitDescendants"/>.</param>
+    /// <param name="context">The evaluation context.</param>
+    /// <param name="result">The selected nodes.</param>
+    /// <param name="parentDepth">The depth of the parent.</param>
+    private static void VisitDescendantChild<TValue>(
+        TValue? node,
+        JsonPathNodeKind kind,
+        int parentLocation,
+        string? name,
+        int index,
+        Segment segment,
+        DescendantBuffer<TValue>? buffer,
+        in SegmentContext<TValue> context,
+        NodeSink<TValue> result,
+        int parentDepth)
+    {
+        if (!context.TrackPaths)
+        {
+            VisitDescendants(node, kind, parentLocation, segment, buffer, in context, result, parentDepth + 1);
+            return;
+        }
+
+        var paths = context.Paths;
+        var mark = paths.GetMark();
+        var count = result.Count;
+        var location = name is null ? paths.AddIndex(parentLocation, index) : paths.AddName(parentLocation, name);
+        VisitDescendants(node, kind, location, segment, buffer, in context, result, parentDepth + 1);
+        if (result.Count == count)
+        {
+            // Nothing is selected below the node, so its location and the ones of its descendants are not used
+            paths.Reset(mark);
         }
     }
 
@@ -469,36 +591,41 @@ internal static class JsonPathEvaluator
     /// enumerated once, both to match the name selectors and to visit the descendants, instead of looking up each name.
     /// </summary>
     /// <param name="node">The object.</param>
-    /// <param name="path">The path of <paramref name="node"/>.</param>
+    /// <param name="location">The location of <paramref name="node"/>.</param>
     /// <param name="segment">The descendant segment.</param>
-    /// <param name="nameMatches">A buffer holding at least one item per name of <see cref="Segment.DescendantNames"/>.</param>
+    /// <param name="buffer">Receives the properties to visit, and the ones that the name selectors select.</param>
     /// <param name="context">The evaluation context.</param>
     /// <param name="result">The selected nodes.</param>
-    /// <param name="properties">Receives the properties of <paramref name="node"/>, to visit its descendants.</param>
+    /// <param name="depth">The depth of <paramref name="node"/>.</param>
     private static void ApplyDescendantSelectors<TValue>(
         TValue? node,
-        PathNode? path,
+        int location,
         Segment segment,
-        int[] nameMatches,
+        DescendantBuffer<TValue> buffer,
         in SegmentContext<TValue> context,
         NodeSink<TValue> result,
-        ref PropertyBuffer<TValue> properties)
+        int depth)
     {
         var names = segment.DescendantNames!;
-        var matches = nameMatches.AsSpan(0, names.Names.Length);
-        matches.Fill(-1);
+        var matches = buffer.Matches;
+        matches.AsSpan().Fill(-1);
 
         // The last property with a name wins, as it does for TryGetPropertyValue
         var navigator = context.Navigator;
         foreach (var property in EnumerateProperties(navigator, node))
         {
+            var kind = navigator.GetKind(property.Value);
             var slot = names.GetSlot(property.Name);
             if (slot >= 0)
             {
-                matches[slot] = properties.Count;
+                matches[slot] = buffer.Count;
+            }
+            else if (!IsVisitedByDescendantSegment(kind, depth))
+            {
+                continue;
             }
 
-            properties.Add(property);
+            buffer.Add(property, kind);
         }
 
         // The selectors apply in their order, whatever the order of the properties
@@ -509,11 +636,11 @@ internal static class JsonPathEvaluator
             var slot = names.SelectorSlots[i];
             if (slot < 0)
             {
-                ApplySelector(selectors[i], node, path, in context, result, strictFailure: false);
+                ApplySelector(selectors[i], node, location, in context, result, strictFailure: false);
             }
             else if (matches[slot] >= 0)
             {
-                result.Add((properties[matches[slot]].Value, ExtendWithName(path, names.Names[slot], context.TrackPaths)));
+                result.Add(buffer[matches[slot]].Property.Value, ExtendWithName(location, names.Names[slot], in context));
             }
         }
     }
@@ -521,7 +648,7 @@ internal static class JsonPathEvaluator
     private static void ApplySelector<TValue>(
         Selector selector,
         TValue? node,
-        PathNode? path,
+        int location,
         in SegmentContext<TValue> context,
         NodeSink<TValue> result,
         bool strictFailure)
@@ -529,19 +656,19 @@ internal static class JsonPathEvaluator
         switch (selector)
         {
             case NameSelector nameSelector:
-                ApplyNameSelector(nameSelector, node, path, in context, result, strictFailure);
+                ApplyNameSelector(nameSelector, node, location, in context, result, strictFailure);
                 break;
             case WildcardSelector:
-                ApplyWildcardSelector(node, path, in context, result, strictFailure);
+                ApplyWildcardSelector(node, location, in context, result, strictFailure);
                 break;
             case IndexSelector indexSelector:
-                ApplyIndexSelector(indexSelector, node, path, in context, result, strictFailure);
+                ApplyIndexSelector(indexSelector, node, location, in context, result, strictFailure);
                 break;
             case SliceSelector sliceSelector:
-                ApplySliceSelector(sliceSelector, node, path, in context, result, strictFailure);
+                ApplySliceSelector(sliceSelector, node, location, in context, result, strictFailure);
                 break;
             case FilterSelector filterSelector:
-                ApplyFilterSelector(filterSelector, node, path, in context, result, strictFailure);
+                ApplyFilterSelector(filterSelector, node, location, in context, result, strictFailure);
                 break;
         }
     }
@@ -549,7 +676,7 @@ internal static class JsonPathEvaluator
     private static void ApplyNameSelector<TValue>(
         NameSelector selector,
         TValue? node,
-        PathNode? path,
+        int location,
         in SegmentContext<TValue> context,
         NodeSink<TValue> result,
         bool strictFailure)
@@ -560,21 +687,21 @@ internal static class JsonPathEvaluator
             if (!navigator.TryGetPropertyValue(node, selector.Name, out var value))
             {
                 if (ReportsPathErrors(in context, strictFailure))
-                    ThrowPathEvaluationError(path, $"Object member '{selector.Name}' does not exist");
+                    ThrowPathEvaluationError(in context, location, $"Object member '{selector.Name}' does not exist");
                 return;
             }
 
-            result.Add((value, ExtendWithName(path, selector.Name, context.TrackPaths)));
+            result.Add(value, ExtendWithName(location, selector.Name, in context));
             return;
         }
 
         if (ReportsPathErrors(in context, strictFailure))
-            ThrowPathEvaluationError(path, $"Name selector '{selector.Name}' requires an object");
+            ThrowPathEvaluationError(in context, location, $"Name selector '{selector.Name}' requires an object");
     }
 
     private static void ApplyWildcardSelector<TValue>(
         TValue? node,
-        PathNode? path,
+        int location,
         in SegmentContext<TValue> context,
         NodeSink<TValue> result,
         bool strictFailure)
@@ -590,7 +717,7 @@ internal static class JsonPathEvaluator
                         return;
                     }
 
-                    result.Add((property.Value, ExtendWithName(path, property.Name, context.TrackPaths)));
+                    result.Add(property.Value, ExtendWithName(location, property.Name, in context));
                 }
 
                 break;
@@ -600,7 +727,7 @@ internal static class JsonPathEvaluator
                 if ((result.HasDemand || context.Limit is 1) && navigator.GetArrayLength(node) > 0)
                 {
                     if (navigator.TryGetElement(node, 0, out var first))
-                        result.Add((first, ExtendWithIndex(path, 0, context.TrackPaths)));
+                        result.Add(first, ExtendWithIndex(location, 0, in context));
 
                     if (result.IsComplete(context.Limit))
                         return;
@@ -623,7 +750,7 @@ internal static class JsonPathEvaluator
                             continue;
                         }
 
-                        result.Add((value, ExtendWithIndex(path, i, context.TrackPaths)));
+                        result.Add(value, ExtendWithIndex(location, i, in context));
                     }
                 }
                 finally
@@ -635,7 +762,7 @@ internal static class JsonPathEvaluator
 
             default:
                 if (ReportsPathErrors(in context, strictFailure))
-                    ThrowPathEvaluationError(path, "Wildcard selector requires an object or an array");
+                    ThrowPathEvaluationError(in context, location, "Wildcard selector requires an object or an array");
                 break;
         }
     }
@@ -643,7 +770,7 @@ internal static class JsonPathEvaluator
     private static void ApplyIndexSelector<TValue>(
         IndexSelector selector,
         TValue? node,
-        PathNode? path,
+        int location,
         in SegmentContext<TValue> context,
         NodeSink<TValue> result,
         bool strictFailure)
@@ -652,7 +779,7 @@ internal static class JsonPathEvaluator
         if (navigator.GetKind(node) is not JsonPathNodeKind.Array)
         {
             if (ReportsPathErrors(in context, strictFailure))
-                ThrowPathEvaluationError(path, $"Index selector [{selector.Index}] requires an array");
+                ThrowPathEvaluationError(in context, location, $"Index selector [{selector.Index}] requires an array");
             return;
         }
 
@@ -661,18 +788,18 @@ internal static class JsonPathEvaluator
         var index = NormalizeIndex(selector.Index, length);
         if (index >= 0 && index < length && navigator.TryGetElement(node, (int)index, out var value))
         {
-            result.Add((value, ExtendWithIndex(path, index, context.TrackPaths)));
+            result.Add(value, ExtendWithIndex(location, index, in context));
             return;
         }
 
         if (ReportsPathErrors(in context, strictFailure))
-            ThrowPathEvaluationError(path, $"Array index [{selector.Index}] is out of range");
+            ThrowPathEvaluationError(in context, location, $"Array index [{selector.Index}] is out of range");
     }
 
     private static void ApplySliceSelector<TValue>(
         SliceSelector selector,
         TValue? node,
-        PathNode? path,
+        int location,
         in SegmentContext<TValue> context,
         NodeSink<TValue> result,
         bool strictFailure)
@@ -681,7 +808,7 @@ internal static class JsonPathEvaluator
         if (navigator.GetKind(node) is not JsonPathNodeKind.Array)
         {
             if (ReportsPathErrors(in context, strictFailure))
-                ThrowPathEvaluationError(path, "Slice selector requires an array");
+                ThrowPathEvaluationError(in context, location, "Slice selector requires an array");
             return;
         }
 
@@ -721,7 +848,7 @@ internal static class JsonPathEvaluator
         var elements = new ArrayElements<TValue>(navigator, node, useDirectAccess, isReverse: step < 0);
         try
         {
-            AddSliceElements(ref elements, path, lower, upper, step, in context, result);
+            AddSliceElements(ref elements, location, lower, upper, step, in context, result);
         }
         finally
         {
@@ -731,7 +858,7 @@ internal static class JsonPathEvaluator
 
     private static void AddSliceElements<TValue>(
         ref ArrayElements<TValue> elements,
-        PathNode? path,
+        int location,
         long lower,
         long upper,
         long step,
@@ -749,7 +876,7 @@ internal static class JsonPathEvaluator
 
                 if (elements.TryGet((int)i, out var value))
                 {
-                    result.Add((value, ExtendWithIndex(path, i, context.TrackPaths)));
+                    result.Add(value, ExtendWithIndex(location, i, in context));
                 }
 
                 if (step >= upper - i)
@@ -771,7 +898,7 @@ internal static class JsonPathEvaluator
 
                 if (elements.TryGet((int)i, out var value))
                 {
-                    result.Add((value, ExtendWithIndex(path, i, context.TrackPaths)));
+                    result.Add(value, ExtendWithIndex(location, i, in context));
                 }
 
                 if (step <= lower - i)
@@ -843,7 +970,7 @@ internal static class JsonPathEvaluator
     private static void ApplyFilterSelector<TValue>(
         FilterSelector selector,
         TValue? node,
-        PathNode? path,
+        int location,
         in SegmentContext<TValue> context,
         NodeSink<TValue> result,
         bool strictFailure)
@@ -863,7 +990,7 @@ internal static class JsonPathEvaluator
 
                     if (EvaluateLogicalExpression(selector.Expression, property.Value, root, navigator))
                     {
-                        result.Add((property.Value, ExtendWithName(path, property.Name, context.TrackPaths)));
+                        result.Add(property.Value, ExtendWithName(location, property.Name, in context));
                     }
                 }
 
@@ -874,7 +1001,7 @@ internal static class JsonPathEvaluator
                 if ((result.HasDemand || context.Limit is 1) && navigator.GetArrayLength(node) > 0)
                 {
                     if (navigator.TryGetElement(node, 0, out var first) && EvaluateLogicalExpression(selector.Expression, first, root, navigator))
-                        result.Add((first, ExtendWithIndex(path, 0, context.TrackPaths)));
+                        result.Add(first, ExtendWithIndex(location, 0, in context));
 
                     if (result.IsComplete(context.Limit))
                         return;
@@ -899,7 +1026,7 @@ internal static class JsonPathEvaluator
 
                         if (EvaluateLogicalExpression(selector.Expression, value, root, navigator))
                         {
-                            result.Add((value, ExtendWithIndex(path, i, context.TrackPaths)));
+                            result.Add(value, ExtendWithIndex(location, i, in context));
                         }
                     }
                 }
@@ -912,29 +1039,27 @@ internal static class JsonPathEvaluator
 
             default:
                 if (ReportsPathErrors(in context, strictFailure))
-                    ThrowPathEvaluationError(path, "Filter selector requires an object or an array");
+                    ThrowPathEvaluationError(in context, location, "Filter selector requires an object or an array");
                 break;
         }
     }
 
-    /// <summary>Extends a path with a member name, or returns it untouched when path tracking is off.</summary>
-    /// <param name="path">The path so far.</param>
+    /// <summary>Extends a location with a member name, or returns it untouched when paths are not tracked.</summary>
+    /// <param name="location">The location so far.</param>
     /// <param name="name">The member name.</param>
-    /// <param name="trackPaths">Whether the caller will read the resulting paths.</param>
-    /// <returns>The extended path, or <paramref name="path"/> when tracking is off.</returns>
-    private static PathNode? ExtendWithName(PathNode? path, string name, bool trackPaths)
+    /// <param name="context">The evaluation context.</param>
+    private static int ExtendWithName<TValue>(int location, string name, in SegmentContext<TValue> context)
     {
-        return trackPaths ? PathNode.FromName(path, name) : path;
+        return context.TrackPaths ? context.Paths.AddName(location, name) : location;
     }
 
-    /// <summary>Extends a path with an array index, or returns it untouched when path tracking is off.</summary>
-    /// <param name="path">The path so far.</param>
+    /// <summary>Extends a location with an array index, or returns it untouched when paths are not tracked.</summary>
+    /// <param name="location">The location so far.</param>
     /// <param name="index">The array index.</param>
-    /// <param name="trackPaths">Whether the caller will read the resulting paths.</param>
-    /// <returns>The extended path, or <paramref name="path"/> when tracking is off.</returns>
-    private static PathNode? ExtendWithIndex(PathNode? path, long index, bool trackPaths)
+    /// <param name="context">The evaluation context.</param>
+    private static int ExtendWithIndex<TValue>(int location, long index, in SegmentContext<TValue> context)
     {
-        return trackPaths ? PathNode.FromIndex(path, index) : path;
+        return context.TrackPaths ? context.Paths.AddIndex(location, (int)index) : location;
     }
 
     /// <summary>Gets whether a selector that selects nothing reports a path error.</summary>
@@ -945,9 +1070,10 @@ internal static class JsonPathEvaluator
     }
 
     [DoesNotReturn]
-    private static void ThrowPathEvaluationError(PathNode? path, string error)
+    private static void ThrowPathEvaluationError<TValue>(in SegmentContext<TValue> context, int location, string error)
     {
-        throw new JsonPathEvaluationException($"Path error at {NormalizedPathBuilder.Build(path)}: {error}");
+        // The strict mode always creates the table
+        throw new JsonPathEvaluationException($"Path error at {context.Paths!.BuildNormalizedPath(location)}: {error}");
     }
 
     /// <summary>Tests a filter expression on a node, as a filter selector does.</summary>
@@ -1589,24 +1715,24 @@ internal static class JsonPathEvaluator
         if (segments.Length is 0)
         {
             var single = new NodeSink<TValue>(navigator, retention: countOnly ? 0 : int.MaxValue);
-            single.Add((startNode, null));
+            single.Add(startNode, PathTable.Root);
             return single;
         }
 
         // Only the last segment produces the query's nodes, so it alone may stop early; an intermediate segment
         // that stopped would drop nodes the next segments could still select from.
-        var intermediate = new SegmentContext<TValue>(root, navigator, JsonPathEvaluationMode.Lax, trackPaths: false, limit: int.MaxValue);
-        var last = new SegmentContext<TValue>(root, navigator, JsonPathEvaluationMode.Lax, trackPaths: false, limit);
+        var intermediate = new SegmentContext<TValue>(root, navigator, JsonPathEvaluationMode.Lax, paths: null, trackPaths: false, limit: int.MaxValue);
+        var last = new SegmentContext<TValue>(root, navigator, JsonPathEvaluationMode.Lax, paths: null, trackPaths: false, limit);
 
         // The first segment starts from a single node, so apply it directly rather than through a one-item list.
         var nodes = new NodeSink<TValue>(navigator, retention: segments.Length is 1 && countOnly ? 0 : int.MaxValue);
         if (segments.Length is 1)
         {
-            ApplySegment(segments[0], startNode, path: null, in last, nodes);
+            ApplySegment(segments[0], startNode, PathTable.Root, in last, nodes);
             return nodes;
         }
 
-        ApplySegment(segments[0], startNode, path: null, in intermediate, nodes);
+        ApplySegment(segments[0], startNode, PathTable.Root, in intermediate, nodes);
         for (var i = 1; i < segments.Length - 1; i++)
         {
             nodes = ApplySegment(segments[i], nodes, in intermediate);
@@ -1791,7 +1917,7 @@ internal static class JsonPathEvaluator
                 break;
             }
 
-            result.Add((node, null));
+            result.Add(node, PathTable.Root);
         }
 
         return result;
@@ -1816,7 +1942,7 @@ internal static class JsonPathEvaluator
                 JsonPathFunctionType.Logical => JsonPathFunctionArgument<TValue>.FromLogical(
                     EvaluateLogicalExpression((LogicalExpression)argument.Value!, currentNode, root, navigator)),
                 JsonPathFunctionType.Nodes => JsonPathFunctionArgument<TValue>.FromNodes(
-                    ResolveFunctionArgumentAsNodes(argument, currentNode, root, navigator, int.MaxValue).Select(node => node.Node)),
+                    ResolveFunctionArgumentAsNodes(argument, currentNode, root, navigator, int.MaxValue).Values),
                 _ => throw new InvalidOperationException("Invalid custom function parameter type."),
             };
         }
@@ -1956,7 +2082,7 @@ internal static class JsonPathEvaluator
 
         var nodes = ResolveFunctionArgumentAsNodes(func.Arguments[0], currentNode, root, navigator, limit: 2);
         var found = nodes.Count is 1;
-        var result = found ? nodes[0].Node : default;
+        var result = found ? nodes[0].Value : default;
         if (navigator.IsPure && IsRootInvariantQuery(func.Arguments[0].Value))
             navigator.Values.Add(func, (found, result));
 
@@ -2124,7 +2250,7 @@ internal static class JsonPathEvaluator
                 var nodes = EvaluateFilterQuery(query, currentNode, root, navigator, limit: 2);
                 if (nodes.Count is 1)
                 {
-                    return ResolvedValue<TValue>.FromNode(nodes[0].Node);
+                    return ResolvedValue<TValue>.FromNode(nodes[0].Value);
                 }
 
                 return ResolvedValue<TValue>.FromNothing();
@@ -2160,7 +2286,7 @@ internal static class JsonPathEvaluator
             return EvaluateFunctionAsNodes(func, currentNode, root, navigator, limit);
         }
 
-        return [];
+        return new NodeSink<TValue>();
     }
 
     private static string? GetStringFromValue<TValue>(in ResolvedValue<TValue> value, EvaluationNavigator<TValue> navigator)
@@ -2228,11 +2354,12 @@ internal static class JsonPathEvaluator
     /// <summary>The parts of a segment evaluation that do not change from one node to the next.</summary>
     private readonly struct SegmentContext<TValue>
     {
-        public SegmentContext(TValue? root, EvaluationNavigator<TValue> navigator, JsonPathEvaluationMode mode, bool trackPaths, int limit)
+        public SegmentContext(TValue? root, EvaluationNavigator<TValue> navigator, JsonPathEvaluationMode mode, PathTable? paths, bool trackPaths, int limit)
         {
             Root = root;
             Navigator = navigator;
             Mode = mode;
+            Paths = paths;
             TrackPaths = trackPaths;
             Limit = limit;
         }
@@ -2243,7 +2370,11 @@ internal static class JsonPathEvaluator
 
         public JsonPathEvaluationMode Mode { get; }
 
+        /// <summary>Gets the locations of the nodes, or <see langword="null"/> when nothing needs a path.</summary>
+        public PathTable? Paths { get; }
+
         /// <summary>Gets whether the caller reads the paths of the resulting nodes.</summary>
+        [MemberNotNullWhen(true, nameof(Paths))]
         public bool TrackPaths { get; }
 
         /// <summary>Gets the number of result nodes after which the evaluation stops.</summary>
@@ -2423,70 +2554,91 @@ internal static class JsonPathEvaluator
         public readonly void Dispose() => _enumerator?.Dispose();
     }
 
-    /// <summary>The properties of an object, in a pooled buffer that the caller must return by disposing this instance.</summary>
-    private struct PropertyBuffer<TValue> : IDisposable
+    /// <summary>
+    /// The properties that a descendant segment still has to visit, of the current object and of the objects around it, in a
+    /// pooled buffer that the caller must return by disposing this instance.
+    /// </summary>
+    private sealed class DescendantBuffer<TValue>(int nameCount) : IDisposable
     {
         private const int InitialCapacity = 16;
 
-        private JsonPathProperty<TValue>[]? _buffer;
+        private (JsonPathProperty<TValue> Property, JsonPathNodeKind Kind)[] _items = ArrayPool<(JsonPathProperty<TValue>, JsonPathNodeKind)>.Shared.Rent(InitialCapacity);
+
+        /// <summary>
+        /// Gets the index in this buffer of the property that each name of <see cref="Segment.DescendantNames"/> selects. It
+        /// is no longer needed when the descendants of an object are visited, so it serves every object of the walk.
+        /// </summary>
+        public int[] Matches { get; } = new int[nameCount];
 
         public int Count { get; private set; }
 
-        public readonly JsonPathProperty<TValue> this[int index] => _buffer![index];
+        public (JsonPathProperty<TValue> Property, JsonPathNodeKind Kind) this[int index] => _items[index];
 
-        public void Add(JsonPathProperty<TValue> property)
+        public void Add(JsonPathProperty<TValue> property, JsonPathNodeKind kind)
         {
-            if (_buffer is null)
+            if (Count == _items.Length)
             {
-                _buffer = ArrayPool<JsonPathProperty<TValue>>.Shared.Rent(InitialCapacity);
-            }
-            else if (Count == _buffer.Length)
-            {
-                var larger = ArrayPool<JsonPathProperty<TValue>>.Shared.Rent(_buffer.Length * 2);
-                _buffer.AsSpan().CopyTo(larger);
-                Return(_buffer);
-                _buffer = larger;
+                Grow();
             }
 
-            _buffer[Count] = property;
+            _items[Count] = (property, kind);
             Count++;
+        }
+
+        /// <summary>Removes the last properties.</summary>
+        public void Truncate(int count)
+        {
+            // Clear the items so the pool does not keep the names and the values alive
+            _items.AsSpan(count, Count - count).Clear();
+            Count = count;
         }
 
         public void Dispose()
         {
-            if (_buffer is not null)
-            {
-                Return(_buffer);
-                _buffer = null;
-                Count = 0;
-            }
+            Truncate(0);
+            ArrayPool<(JsonPathProperty<TValue>, JsonPathNodeKind)>.Shared.Return(_items);
+            _items = [];
         }
 
-        private readonly void Return(JsonPathProperty<TValue>[] buffer)
+        private void Grow()
         {
-            // Clear the buffer so the pool does not keep the names and the values alive
-            buffer.AsSpan(0, Count).Clear();
-            ArrayPool<JsonPathProperty<TValue>>.Shared.Return(buffer);
+            var items = _items;
+            var larger = ArrayPool<(JsonPathProperty<TValue>, JsonPathNodeKind)>.Shared.Rent(items.Length * 2);
+            items.AsSpan().CopyTo(larger);
+            _items = larger;
+            ArrayPool<(JsonPathProperty<TValue>, JsonPathNodeKind)>.Shared.Return(items, clearArray: true);
         }
     }
 
-    private sealed class NodeSink<TValue> : IEnumerable<(TValue? Node, PathNode? Path)>
+    /// <summary>The nodes a segment selects, and their locations in the <see cref="PathTable"/> of the evaluation.</summary>
+    private sealed class NodeSink<TValue>
     {
-        private readonly List<(TValue? Node, PathNode? Path)> _nodes = [];
         private readonly EvaluationNavigator<TValue>? _evaluation;
         private readonly int? _maximum;
         private readonly bool _final;
+        private readonly bool _usePool;
         private readonly int _retention;
-        private readonly Action<(TValue? Node, PathNode? Path)>? _onNode;
+        private readonly Action<TValue?, int>? _onNode;
         private readonly Func<bool>? _completed;
+        private SelectedNode<TValue>[] _nodes = [];
+        private int _retainedCount;
+
+        /// <summary>Whether the sink only keeps the nodes, without a limit.</summary>
+        private readonly bool _keepsEveryNode;
 
         public NodeSink()
         {
             _retention = int.MaxValue;
         }
 
+        /// <param name="evaluation">The evaluation.</param>
+        /// <param name="final">Whether the nodes are the results of the query.</param>
+        /// <param name="retention">The number of nodes to keep.</param>
+        /// <param name="onNode">Called with each node and its location.</param>
+        /// <param name="completed">Gets whether the caller needs no other node.</param>
+        /// <param name="usePool">Whether the caller calls <see cref="ReturnBuffer"/> or <see cref="ToNodeList"/>.</param>
         public NodeSink(EvaluationNavigator<TValue> evaluation, bool final = false, int retention = int.MaxValue,
-            Action<(TValue? Node, PathNode? Path)>? onNode = null, Func<bool>? completed = null)
+            Action<TValue?, int>? onNode = null, Func<bool>? completed = null, bool usePool = false)
         {
             _evaluation = evaluation;
             _maximum = final ? evaluation.MaximumResults : evaluation.MaximumIntermediateResults;
@@ -2494,19 +2646,36 @@ internal static class JsonPathEvaluator
             _retention = retention;
             _onNode = onNode;
             _completed = completed;
+            _usePool = usePool;
+            _keepsEveryNode = _maximum is null && retention is int.MaxValue && onNode is null;
         }
 
         public int Count { get; private set; }
 
-        public (TValue? Node, PathNode? Path) this[int index] => _nodes[index];
-
         public bool HasDemand => _completed is not null;
+
+        public IEnumerable<TValue?> Values => _nodes.Take(_retainedCount).Select(node => node.Value);
+
+        public SelectedNode<TValue> this[int index] => _nodes[index];
 
         public bool IsComplete(int limit) => Count >= limit || (_completed?.Invoke() ?? false);
 
-        public void Add((TValue? Node, PathNode? Path) node)
+        public void Add(TValue? node, int location)
         {
             _evaluation?.Check();
+            if (_keepsEveryNode && _retainedCount < _nodes.Length)
+            {
+                _nodes[_retainedCount] = new(node, location);
+                _retainedCount++;
+                Count++;
+                return;
+            }
+
+            AddCore(node, location);
+        }
+
+        private void AddCore(TValue? node, int location)
+        {
             if (_maximum is { } maximum && Count >= maximum)
                 throw new JsonPathEvaluationException(_final ? "The maximum result count was exceeded." : "The maximum intermediate result count was exceeded.");
 
@@ -2514,14 +2683,34 @@ internal static class JsonPathEvaluator
                 throw new JsonPathEvaluationException("The result count exceeds the supported range.");
 
             Count++;
-            if (_nodes.Count < _retention)
-                _nodes.Add(node);
+            var index = _retainedCount;
+            if (index < _retention)
+            {
+                if (index == _nodes.Length)
+                {
+                    PooledArray.Grow(ref _nodes, index, _usePool);
+                }
 
-            _onNode?.Invoke(node);
+                _nodes[index] = new(node, location);
+                _retainedCount = index + 1;
+            }
+
+            _onNode?.Invoke(node, location);
         }
 
-        public IEnumerator<(TValue? Node, PathNode? Path)> GetEnumerator() => _nodes.GetEnumerator();
+        /// <summary>Ends the use of the nodes.</summary>
+        public void ReturnBuffer()
+        {
+            PooledArray.Return(_nodes);
+            _nodes = [];
+        }
 
-        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+        /// <summary>Gets the nodes, and ends the use of this instance and the changes of the table.</summary>
+        public NodeList<TValue> ToNodeList(PathTable paths)
+        {
+            paths.Complete(_nodes.AsSpan(0, _retainedCount));
+            PooledArray.Trim(ref _nodes, _retainedCount);
+            return new NodeList<TValue>(_nodes, _retainedCount, paths);
+        }
     }
 }

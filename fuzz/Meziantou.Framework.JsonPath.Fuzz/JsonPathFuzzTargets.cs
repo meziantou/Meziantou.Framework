@@ -820,6 +820,13 @@ public static class JsonPathFuzzTargets
             var json = test.TryGetProperty("document", out var value) ? value.GetRawText() : SampleDocument;
             yield return (test.GetProperty("name").GetString()!, [.. FuzzText.Encode(test.GetProperty("selector").GetString()!), Separator, .. FuzzText.Encode(json)]);
         }
+
+        // The buffers of the results grow, and the locations that no match uses are removed, only when there are many of them
+        var items = string.Join(',', Enumerable.Range(0, 100).Select(i => i % 25 is 7 ? $$"""{"i":{{i}},"é'\\":[{{i}},{ }] }""" : $$"""{"i":{{i}},"o":{"p":[{ }] } }"""));
+        foreach (var expression in (string[])["$.a[*].i", """$.a[*]['é\'\\'][0]""", "$.a[::-1]['i','o'].p", "$..i", """$..['é\'\\',0]""", "$.a[?@.i > 90]..p", "$.a[*].missing"])
+        {
+            yield return ("many " + expression, [.. FuzzText.Encode(expression), Separator, .. FuzzText.Encode($$"""{"a":[{{items}}]}""")]);
+        }
     }
 
     /// <summary>A minimal object model, built from a <see cref="JsonNode"/>, that the custom navigator walks.</summary>

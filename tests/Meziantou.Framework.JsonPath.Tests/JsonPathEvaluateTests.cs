@@ -3956,6 +3956,153 @@ public sealed class JsonPathEvaluateTests
         Assert.Same(result[0].Path, result[0].Path);
     }
 
+    [Theory]
+    [InlineData("$.a[*].id", 1_000)]
+    [InlineData("$.a[::-1].id", 1_000)]
+    [InlineData("$.a[10:100:7].id", 13)]
+    [InlineData("$.a[*]['clé é']", 1_000)]
+    [InlineData("$.a[*]['id','clé é','missing']", 2_000)]
+    [InlineData("$.a[*]['l\\n\\'\\\\'].x", 10)]
+    [InlineData("$.a[*].rare[*][*]", 10)]
+    [InlineData("$..rare..deep", 10)]
+    [InlineData("$..['rare','id']", 1_010)]
+    [InlineData("$.a[*].*", 2_020)]
+    [InlineData("$.a[?@.rare].rare[0].deep", 10)]
+    [InlineData("$.a[*].missing", 0)]
+    [InlineData("$.a[*].id.missing", 0)]
+    [InlineData("$..missing", 0)]
+    [InlineData("$.missing[*].id", 0)]
+    [InlineData("$.empty[*]", 0)]
+    [InlineData("$.a[2000:]", 0)]
+    [InlineData("$.a", 1)]
+    [InlineData("$", 1)]
+    public void Evaluate_ManyMatches_PathsAndValuesAreTheOnesOfTheirPath(string query, int expectedCount)
+    {
+        var array = new JsonArray();
+        for (var i = 0; i < 1_000; i++)
+        {
+            var item = new JsonObject { ["id"] = i, ["clé é"] = i + 1 };
+            if (i % 100 is 42)
+            {
+                item["rare"] = new JsonArray(new JsonObject { ["deep"] = i });
+                item["l\n'\\"] = new JsonObject { ["x"] = i };
+            }
+
+            array.Add(item);
+        }
+
+        var root = new JsonObject { ["a"] = array, ["empty"] = new JsonArray() };
+        using var document = JsonDocument.Parse(root.ToJsonString());
+        var path = JsonPath.Parse(query);
+
+        // The options use the general evaluation for every segment
+        var options = new JsonPathEvaluationOptions { MaximumWork = 10_000_000, MaximumResults = expectedCount };
+        var matches = path.Evaluate(root);
+        Assert.HasCount(expectedCount, matches);
+        Assert.HasCount(expectedCount, matches.Select(match => match.Path).ToHashSet(StringComparer.Ordinal));
+        foreach (var match in matches)
+        {
+            Assert.Same(match.Value, Assert.Single(JsonPath.Parse(match.Path).Evaluate(root)).Value);
+        }
+
+        var expected = matches.Select(match => (match.Path, match.Value!.ToJsonString())).ToArray();
+        Assert.Equal(expected, path.Evaluate(root, options).Select(match => (match.Path, match.Value!.ToJsonString())));
+        Assert.Equal(expected, path.Evaluate(root, JsonPathEvaluationMode.Lax).Select(match => (match.Path, match.Value!.ToJsonString())));
+        Assert.Equal(expected, path.Evaluate(document).Select(match => (match.Path, JsonNode.Parse(match.Value.GetRawText())!.ToJsonString())));
+        Assert.Equal(expected, path.Evaluate(document, options).Select(match => (match.Path, JsonNode.Parse(match.Value.GetRawText())!.ToJsonString())));
+        Assert.Equal(expected.Length > 0, path.TryEvaluateFirst(root, out var first));
+        Assert.Equal(expected.Length > 0 ? expected[0].Path : "$", first.Path);
+    }
+
+    [Fact]
+    public void Evaluate_Path_DoesNotDependOnTheChangesOfTheDocument()
+    {
+        var root = JsonNode.Parse("""{"a":[{"é":1},{"é":2},{"é":3}]}""")!;
+        var matches = JsonPath.Parse("$.a[*]['é']").Evaluate(root);
+        var second = matches[1].Value;
+        var enumerator = matches.GetEnumerator();
+        Assert.True(enumerator.MoveNext());
+
+        root["a"]!.AsArray().RemoveAt(0);
+        root["a"]![0]!.AsObject().Remove("é");
+        root.AsObject().Remove("a");
+
+        Assert.Equal(["$['a'][0]['é']", "$['a'][1]['é']", "$['a'][2]['é']"], matches.Select(match => match.Path));
+        Assert.Same(second, matches[1].Value);
+        Assert.True(enumerator.MoveNext());
+        Assert.Equal("$['a'][1]['é']", enumerator.Current.Path);
+    }
+
+    [Theory]
+    [InlineData("$.a[*]")]
+    [InlineData("$.a")]
+    [InlineData("$.missing")]
+    [InlineData("$.a[*].missing")]
+    public void Evaluate_ResultIsAList(string query)
+    {
+        var root = JsonNode.Parse("""{"a":[1,2,3]}""");
+        using var document = JsonDocument.Parse("""{"a":[1,2,3]}""");
+        Test(JsonPath.Parse(query).Evaluate(root), match => match.Path);
+        Test(JsonPath.Parse(query).Evaluate(document), match => match.Path);
+
+        static void Test<T>(IReadOnlyList<T> matches, Func<T, string> getPath)
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => matches[-1]);
+            Assert.Throws<ArgumentOutOfRangeException>(() => matches[matches.Count]);
+
+            var enumerator = (System.Collections.IEnumerator)matches.GetEnumerator();
+            Assert.Throws<InvalidOperationException>(() => enumerator.Current);
+            for (var pass = 0; pass < 2; pass++)
+            {
+                for (var i = 0; i < matches.Count; i++)
+                {
+                    Assert.True(enumerator.MoveNext());
+                    Assert.Equal(getPath(matches[i]), getPath((T)enumerator.Current!));
+                }
+
+                Assert.False(enumerator.MoveNext());
+                Assert.False(enumerator.MoveNext());
+                Assert.Throws<InvalidOperationException>(() => enumerator.Current);
+                enumerator.Reset();
+            }
+        }
+    }
+
+    [Fact]
+    public async Task Evaluate_Path_CanBeReadFromSeveralThreads()
+    {
+        var root = new JsonArray([.. Enumerable.Range(0, 2_000).Select(i => (JsonNode)new JsonObject { ["a"] = i })]);
+        var matches = JsonPath.Parse("$[*].a").Evaluate(root);
+        var expected = Enumerable.Range(0, 2_000).Select(i => string.Create(CultureInfo.InvariantCulture, $"$[{i}]['a']")).ToArray();
+        var results = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => Task.Run(() => matches.Select(match => match.Path).ToArray())));
+        foreach (var paths in results)
+        {
+            Assert.Equal(expected, paths);
+        }
+    }
+
+    [Theory]
+    [InlineData("$.a[*].id", 60_000)]
+    [InlineData("$..id", 60_000)]
+    [InlineData("$.a[*].missing", 4_000)]
+    [InlineData("$..missing", 4_000)]
+    public void Evaluate_AllocatesLittlePerMatch(string query, int maximumAllocatedBytes)
+    {
+        var root = new JsonObject { ["a"] = new JsonArray([.. Enumerable.Range(0, 1_000).Select(i => (JsonNode)new JsonObject { ["id"] = i })]) };
+        var path = JsonPath.Parse(query);
+
+        // The buffers come from a pool, that a garbage collection can empty at any time, so the smallest value counts
+        var allocated = long.MaxValue;
+        for (var i = 0; i < 20; i++)
+        {
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            _ = path.Evaluate(root);
+            allocated = Math.Min(allocated, GC.GetAllocatedBytesForCurrentThread() - before);
+        }
+
+        Assert.InRange(allocated, 0, maximumAllocatedBytes);
+    }
+
     [Fact]
     public void Evaluate_Path_IsCorrectForCustomNavigatorAndEscapedNames()
     {

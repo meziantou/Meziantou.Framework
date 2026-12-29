@@ -212,7 +212,7 @@ internal static class SelectorMatcher
     private static bool MatchesArgument(SelectorList argument, Element element, in SelectorContext context)
         => argument.MatchesNestedListsRepeatedly || (argument.TriesSeveralElements && s_nestedLists is { MatchCount: > 0 })
             ? MatchesListOnce(argument, element, context)
-            : MatchesList(argument, element, context);
+            : argument.SingleCompound is { } compound && StackGuard.HasSufficientStack ? MatchesCompound(compound, element, context) : MatchesList(argument, element, context);
 
     /// <summary>
     /// Matches the parent selector of a nesting selector, the selector of the parent style rule (https://drafts.csswg.org/css-nesting/#nest-selector).
@@ -438,11 +438,11 @@ internal static class SelectorMatcher
 
             case Combinator.Descendant:
             {
-                // When the selector fails completely for an ancestor, it fails for the next ones too: their ancestors were tried
-                for (var ancestor = GetParentElement(node, context); ancestor is not null; ancestor = GetParentElement(ancestor, context))
+                var parent = GetParentElement(node, context);
+                if (parent is not null)
                 {
-                    var result = MatchFrom(selector, index - 1, ancestor, context, anchor);
-                    if (result is MatchResult.Matches or MatchResult.FailsCompletely)
+                    var result = MatchCandidates(selector, index, parent, context, anchor, ancestors: true);
+                    if (result != MatchResult.FailsLocally)
                         return result;
                 }
 
@@ -485,6 +485,87 @@ internal static class SelectorMatcher
     }
 
     /// <summary>
+    /// Matches the compound selectors on the left of a descendant or subsequent-sibling combinator against its candidates: an
+    /// element, then its ancestors or its previous siblings. Returns <see cref="MatchResult.FailsLocally"/> when it fails locally for all of them.
+    /// </summary>
+    private static MatchResult MatchCandidates(ComplexSelector selector, int index, Element start, in SelectorContext context, Element? anchor, bool ancestors)
+    {
+        // The first candidates often match, and most walks are short: when the candidates are cheap to match, the last result of the
+        // combinator is only used once a walk of the query was long
+        var candidate = start;
+        if (!selector.HasNestedListBeforeCombinator)
+        {
+            var count = 0;
+            do
+            {
+                var result = MatchFrom(selector, index - 1, candidate, context, anchor);
+                if (EndsWalk(result, ancestors))
+                    return result;
+
+                if (GetNextCandidate(candidate, context, ancestors) is not { } next)
+                    return MatchResult.FailsLocally;
+
+                candidate = next;
+                count++;
+            }
+            while (count < MaxDirectCandidateCount && SelectorMatchingCache.CurrentCombinatorResults is null);
+        }
+
+        return MatchCandidatesOnce(selector, index, start, candidate, context, anchor, ancestors);
+    }
+
+    /// <summary>The number of candidates that are matched before the results of the combinators are remembered, when they are cheap to match.</summary>
+    private const int MaxDirectCandidateCount = 4;
+
+    /// <summary>
+    /// Matches the candidates of a combinator from <paramref name="next"/>: the ones from <paramref name="start"/> to it, if any,
+    /// failed locally. In a query, the last result of the combinator (see <see cref="CombinatorResults"/>) ends the walk at the
+    /// candidate it is known for, and the result of this walk replaces it.
+    /// </summary>
+    private static MatchResult MatchCandidatesOnce(ComplexSelector selector, int index, Element start, Element next, in SelectorContext context, Element? anchor, bool ancestors)
+    {
+        // (the results depend on the anchor of :has(), and on the link of a visited style)
+        var useResults = anchor is null && context.VisitedLink is null;
+        Element? knownStart = null;
+        var knownResult = MatchResult.FailsLocally;
+        if (useResults)
+        {
+            knownStart = SelectorMatchingCache.CurrentCombinatorResults?.Get(selector, index, context, out knownResult);
+            if (ReferenceEquals(knownStart, start))
+                return knownResult;
+        }
+
+        var result = MatchResult.FailsLocally;
+        for (var candidate = next; candidate is not null; candidate = GetNextCandidate(candidate, context, ancestors))
+        {
+            if (ReferenceEquals(candidate, knownStart))
+            {
+                result = knownResult;
+                break;
+            }
+
+            var candidateResult = MatchFrom(selector, index - 1, candidate, context, anchor);
+            if (EndsWalk(candidateResult, ancestors))
+            {
+                result = candidateResult;
+                break;
+            }
+        }
+
+        if (useResults)
+        {
+            SelectorMatchingCache.Current?.GetOrCreateCombinatorResults().Set(selector, index, context, start, result);
+        }
+
+        return result;
+    }
+
+    private static Element? GetNextCandidate(Element candidate, in SelectorContext context, bool ancestors) => ancestors ? GetParentElement(candidate, context) : PreviousElementSibling(candidate);
+
+    /// <summary>Whether the result of a candidate is the one of the combinator: when the selector fails completely for a candidate, it fails for the next ones too, because their own candidates were tried.</summary>
+    private static bool EndsWalk(MatchResult result, bool ancestors) => result is MatchResult.Matches or MatchResult.FailsCompletely || (!ancestors && result == MatchResult.FailsAllSiblings);
+
+    /// <summary>
     /// Whether the compound selectors on the left of the combinator at <paramref name="index"/> are only the scoping root of an
     /// implicit @scope rule whose root is a tree root (see <see cref="SelectorContext.ScopesTreeRoot"/>): the root node, which is
     /// not an element, is the parent of the elements at the top of the tree.
@@ -515,6 +596,13 @@ internal static class SelectorMatcher
                 return MatchSubsequentSiblingsCached(selector, index, element, parent, context, cache, results);
         }
 
+        if (cache is null)
+        {
+            var previous = PreviousElementSibling(node);
+            var siblingResult = previous is null ? MatchResult.FailsLocally : MatchCandidates(selector, index, previous, context, anchor, ancestors: false);
+            return siblingResult == MatchResult.FailsLocally ? MatchResult.FailsAllSiblings : siblingResult;
+        }
+
         // When the selector fails for all the siblings of a sibling, it fails for the next ones too: their previous siblings were tried
         var count = 0;
         for (var sibling = PreviousElementSibling(node); sibling is not null; sibling = PreviousElementSibling(sibling))
@@ -525,7 +613,7 @@ internal static class SelectorMatcher
 
             if (++count == MinCachedElementIndexChildCount)
             {
-                cache?.SetSubsequentSiblings(node.ParentNode!, selector, index, context, results: null);
+                cache.SetSubsequentSiblings(node.ParentNode!, selector, index, context, results: null);
             }
         }
 
@@ -635,6 +723,22 @@ internal static class SelectorMatcher
         if (node.AsElement is not { } element)
             return false;
 
+        // (the rare cases are in another method: this one is called for each element that a selector tries)
+        if (ignorePseudoElements || (context.ShadowHost is { } shadowHost && ReferenceEquals(element, shadowHost)))
+            return MatchesHostOrOriginatingElement(compound, element, context, ignorePseudoElements);
+
+        foreach (var selector in compound.Selectors)
+        {
+            if (!MatchesSimple(selector, element, context))
+                return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>Matches a compound selector against the shadow host of the context, or against the originating element of its pseudo-elements.</summary>
+    private static bool MatchesHostOrOriginatingElement(CompoundSelector compound, Element element, in SelectorContext context, bool ignorePseudoElements)
+    {
         // The shadow host is featureless in the context of its shadow tree (https://drafts.csswg.org/css-scoping/#host-element-in-tree)
         var featureless = context.ShadowHost is not null && ReferenceEquals(element, context.ShadowHost);
         var stateContext = default(SelectorContext);
@@ -834,33 +938,17 @@ internal static class SelectorMatcher
                 return element.NodeDocument.Mode == DocumentMode.Quirks ? InfraAscii.EqualsIgnoreAsciiCase(elementId, id.Id) : elementId == id.Id;
 
             case ClassSelector classSelector:
-            {
-                var quirks = element.NodeDocument.Mode == DocumentMode.Quirks;
-                foreach (var className in element.GetStyleClassNames())
-                {
-                    if (quirks ? InfraAscii.EqualsIgnoreAsciiCase(className, classSelector.ClassName) : className == classSelector.ClassName)
-                        return true;
-                }
-
-                return false;
-            }
+                return MatchesClass(classSelector, element);
 
             case ClassPrefixSelector classPrefix:
-            {
-                // Like a class selector, the prefix is matched ASCII case-insensitively in quirks mode (https://github.com/w3c/csswg-drafts/issues/14787)
-                var quirks = element.NodeDocument.Mode == DocumentMode.Quirks;
-                var prefix = classPrefix.Prefix;
-                foreach (var className in element.GetStyleClassNames())
-                {
-                    if (className.Length > prefix.Length && className[prefix.Length] != '-' && (quirks ? InfraAscii.EqualsIgnoreAsciiCase(className.AsSpan(0, prefix.Length), prefix) : className.StartsWith(prefix, StringComparison.Ordinal)))
-                        return true;
-                }
-
-                return false;
-            }
+                return MatchesClassPrefix(classPrefix, element);
 
             case AttributeSelector attribute:
                 return MatchesAttribute(attribute, element);
+
+            // (as in MatchesPseudoClass, without the cost of calling this large method at each level of the nested lists)
+            case PseudoClassSelector { Kind: PseudoClass.Is or PseudoClass.Where or PseudoClass.Not } logical:
+                return MatchesArgument(logical.Argument!, element, context) == (logical.Kind != PseudoClass.Not);
 
             case PseudoClassSelector pseudoClass:
                 return MatchesPseudoClass(pseudoClass, element, context);
@@ -869,6 +957,32 @@ internal static class SelectorMatcher
                 // Pseudo-elements never match elements
                 return false;
         }
+    }
+
+    private static bool MatchesClass(ClassSelector selector, Element element)
+    {
+        var quirks = element.NodeDocument.Mode == DocumentMode.Quirks;
+        foreach (var className in element.GetStyleClassNames())
+        {
+            if (quirks ? InfraAscii.EqualsIgnoreAsciiCase(className, selector.ClassName) : className == selector.ClassName)
+                return true;
+        }
+
+        return false;
+    }
+
+    private static bool MatchesClassPrefix(ClassPrefixSelector selector, Element element)
+    {
+        // Like a class selector, the prefix is matched ASCII case-insensitively in quirks mode (https://github.com/w3c/csswg-drafts/issues/14787)
+        var quirks = element.NodeDocument.Mode == DocumentMode.Quirks;
+        var prefix = selector.Prefix;
+        foreach (var className in element.GetStyleClassNames())
+        {
+            if (className.Length > prefix.Length && className[prefix.Length] != '-' && (quirks ? InfraAscii.EqualsIgnoreAsciiCase(className.AsSpan(0, prefix.Length), prefix) : className.StartsWith(prefix, StringComparison.Ordinal)))
+                return true;
+        }
+
+        return false;
     }
 
     // ----------------------------------------------------------------------------------------------------------------

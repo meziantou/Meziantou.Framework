@@ -115,6 +115,7 @@ public sealed class SelectorList
     {
         Selectors = ImmutableCollectionsMarshal.AsImmutableArray(selectors);
         UnparsedSelectors = unparsedSelectors is null ? [] : ImmutableCollectionsMarshal.AsImmutableArray(unparsedSelectors);
+        SingleCompound = selectors is [{ Compounds: [{ HasPseudoElement: false } compound] }] ? compound : null;
     }
 
     /// <summary>Gets the complex selectors of the list, in source order.</summary>
@@ -143,6 +144,12 @@ public sealed class SelectorList
     private SelectorListTraits MatchingTraits => _matchingTraits != SelectorListTraits.None ? _matchingTraits : _matchingTraits = ComputeMatchingTraits();
 
     private SelectorListTraits _matchingTraits;
+
+    /// <summary>
+    /// The compound selector of a list that only has this one, without pseudo-element (e.g. <c>:not(div)</c> or <c>:not(:not(div p))</c>),
+    /// or null: matching the list is matching this compound selector.
+    /// </summary>
+    internal CompoundSelector? SingleCompound { get; }
 
     private SelectorListTraits ComputeMatchingTraits()
     {
@@ -260,6 +267,39 @@ public sealed class ComplexSelector
         Compounds = ImmutableCollectionsMarshal.AsImmutableArray(compounds);
         Combinators = ImmutableCollectionsMarshal.AsImmutableArray(combinators);
         RelativeCombinator = relativeCombinator;
+        _lastCombinatorId = combinators.Length == 0 ? 0 : Interlocked.Add(ref s_lastCombinatorId, combinators.Length);
+        HasNestedListBeforeCombinator = ComputeHasNestedListBeforeCombinator(compounds);
+    }
+
+    /// <summary>The identifier of the last combinator of all the selectors created.</summary>
+    private static int s_lastCombinatorId;
+
+    private readonly int _lastCombinatorId;
+
+    /// <summary>
+    /// Returns the identifier of the combinator on the left of a compound selector. The selectors parsed one after the other, such
+    /// as the ones nested in each other, have consecutive identifiers (see <see cref="CombinatorResults"/>).
+    /// </summary>
+    internal int GetCombinatorId(int compoundIndex) => unchecked(_lastCombinatorId - Combinators.Length + compoundIndex);
+
+    /// <summary>
+    /// Whether a compound selector on the left of a combinator matches the selector list of a pseudo-class or of a parent rule:
+    /// trying it against several elements multiplies the work at each level.
+    /// </summary>
+    internal bool HasNestedListBeforeCombinator { get; }
+
+    private static bool ComputeHasNestedListBeforeCombinator(CompoundSelector[] compounds)
+    {
+        foreach (var compound in compounds.AsSpan(0, compounds.Length - 1))
+        {
+            foreach (var simple in compound.Selectors)
+            {
+                if (simple is NestingSelector or PseudoClassSelector { Argument: not null })
+                    return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>The compound selectors, left to right.</summary>

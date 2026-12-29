@@ -24,6 +24,9 @@ internal sealed class JsSegmenterObject(JsObject prototype) : JsObject(prototype
 /// </summary>
 internal sealed class SegmentBoundaries
 {
+    /// <summary>The callback of the segmentations: a segment can be as long as the text, and the limits are checked while it is read.</summary>
+    public static readonly Action<int> CountWork = static count => JsEngine.CountCurrentWork(count);
+
     private readonly List<int> _boundaries;
     private readonly List<byte>? _wordKinds;
 
@@ -34,10 +37,10 @@ internal sealed class SegmentBoundaries
         switch (granularity)
         {
             case SegmenterGranularity.Grapheme:
-                foreach (var range in Unicode.EnumerateGraphemeClusters(text))
+                foreach (var range in Unicode.EnumerateGraphemeClusters(text, CountWork))
                 {
                     JsEngine.CountCurrentStep(ref steps);
-                    _boundaries.Add(range.End.Value);
+                    Add(_boundaries, range.End.Value);
                 }
 
                 break;
@@ -48,14 +51,26 @@ internal sealed class SegmentBoundaries
                 break;
 
             default:
-                foreach (var range in Unicode.EnumerateSentenceBoundaries(text))
+                foreach (var range in Unicode.EnumerateSentenceBoundaries(text, CountWork))
                 {
                     JsEngine.CountCurrentWork(range.End.Value - _boundaries[^1]);
-                    _boundaries.Add(range.End.Value);
+                    Add(_boundaries, range.End.Value);
                 }
 
                 break;
         }
+    }
+
+    /// <summary>Adds an item to a list: the memory limit is checked before the list grows.</summary>
+    public static void Add<T>(List<T> list, T item)
+        where T : struct
+    {
+        if (list.Count == list.Capacity)
+        {
+            JsEngine.EnsureCurrentCanAllocate(2L * list.Capacity * System.Runtime.CompilerServices.Unsafe.SizeOf<T>());
+        }
+
+        list.Add(item);
     }
 
     /// <summary>Gets the index of the segment that contains a code unit (0 &lt;= index &lt; length).</summary>

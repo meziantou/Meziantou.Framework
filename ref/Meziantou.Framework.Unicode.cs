@@ -59,10 +59,12 @@ namespace Meziantou.Framework
         public static bool AreConfusable(string a, string b) => throw null;
         public static bool AreConfusable(string a, string b, Meziantou.Framework.UnicodeBidiDirection direction) => throw null;
         public static Meziantou.Framework.UnicodeGraphemeClusterEnumerator EnumerateGraphemeClusters(System.ReadOnlySpan<char> text) => throw null;
+        public static Meziantou.Framework.UnicodeGraphemeClusterEnumerator EnumerateGraphemeClusters(System.ReadOnlySpan<char> text, System.Action<int>? progress) => throw null;
         public static Meziantou.Framework.UnicodeLineBreakEnumerator EnumerateLineBreaks(System.ReadOnlySpan<char> text, Meziantou.Framework.UnicodeLineBreakStrictness strictness = Meziantou.Framework.UnicodeLineBreakStrictness.Strict, Meziantou.Framework.UnicodeWordBreakBehavior wordBreak = Meziantou.Framework.UnicodeWordBreakBehavior.Normal) => throw null;
         public static Meziantou.Framework.UnicodeLineBreakEnumerator EnumerateLineBreaks(System.ReadOnlySpan<char> text, Meziantou.Framework.LineBreakDictionary? dictionary, Meziantou.Framework.UnicodeLineBreakStrictness strictness = Meziantou.Framework.UnicodeLineBreakStrictness.Strict, Meziantou.Framework.UnicodeWordBreakBehavior wordBreak = Meziantou.Framework.UnicodeWordBreakBehavior.Normal) => throw null;
         public static Meziantou.Framework.UnicodeScriptRunEnumerator EnumerateScriptRuns(System.ReadOnlySpan<char> text) => throw null;
         public static Meziantou.Framework.UnicodeSentenceEnumerator EnumerateSentenceBoundaries(System.ReadOnlySpan<char> text) => throw null;
+        public static Meziantou.Framework.UnicodeSentenceEnumerator EnumerateSentenceBoundaries(System.ReadOnlySpan<char> text, System.Action<int>? progress) => throw null;
         public static Meziantou.Framework.UnicodeWordEnumerator EnumerateWordBoundaries(System.ReadOnlySpan<char> text) => throw null;
         public static Meziantou.Framework.UnicodeCharacterInfo? GetCharacterInfo(System.Text.Rune rune) => throw null;
         public static Meziantou.Framework.UnicodeCharacterInfo? GetCharacterInfo(char value) => throw null;

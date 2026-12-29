@@ -113,3 +113,26 @@ Chinese, Japanese, Thai, Lao, Khmer and Burmese are written without spaces betwe
 ## Sentences
 
 [Unicode.EnumerateSentenceBoundaries](cref:Meziantou.Framework.Unicode.EnumerateSentenceBoundaries) applies the default rules: the spaces after the terminal punctuation belong to the sentence. There is no list of abbreviations: `Mr. Smith` is two sentences, while `e.g. the` (a full stop before a lowercase word), `U.S.A.` and `3.14` are not broken.
+
+## Segment untrusted text
+
+A segment has no maximum length: a letter followed by a million combining marks is one grapheme cluster, and the enumerator reads it at once. [EnumerateGraphemeClusters](cref:Meziantou.Framework.Unicode.EnumerateGraphemeClusters) and [EnumerateSentenceBoundaries](cref:Meziantou.Framework.Unicode.EnumerateSentenceBoundaries) take an optional callback, which they call about every 65,536 UTF-16 code units inside a long segment. Throw an exception from the callback to stop the enumeration, after a timeout or a cancellation:
+
+<!-- ref:../../tests/Meziantou.Framework.Unicode.Tests/UnicodeTests.cs;region=Unicode_SegmentationProgress;format=md-fenced-code-block;dedent=true -->
+```csharp
+// One grapheme cluster and one sentence of a million characters
+var text = "a" + new string('\u0301', 1_000_000);
+
+using var cancellation = new CancellationTokenSource();
+cancellation.Cancel();
+
+Assert.Throws<OperationCanceledException>(() =>
+{
+    foreach (Range cluster in Unicode.EnumerateGraphemeClusters(text, _ => cancellation.Token.ThrowIfCancellationRequested()))
+    {
+    }
+});
+```
+<!-- endref -->
+
+The callback is not called between two short segments: check the timeout in your loop too.

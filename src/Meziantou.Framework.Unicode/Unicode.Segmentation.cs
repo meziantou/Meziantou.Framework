@@ -22,7 +22,9 @@ public static partial class Unicode
     /// <para>An unpaired surrogate is a cluster on its own.</para>
     /// </remarks>
     /// <seealso href="https://www.unicode.org/reports/tr29/" />
-    public static int GetGraphemeClusterLength(ReadOnlySpan<char> text)
+    public static int GetGraphemeClusterLength(ReadOnlySpan<char> text) => GetGraphemeClusterLength(text, progress: null);
+
+    internal static int GetGraphemeClusterLength(ReadOnlySpan<char> text, Action<int>? progress)
     {
         if (text.IsEmpty)
             return 0;
@@ -35,7 +37,7 @@ public static partial class Unicode
         if (text[0] < MinGraphemeExtendingCodePoint && text[1] < MinGraphemeExtendingCodePoint)
             return text[0] == '\r' && text[1] == '\n' ? 2 : 1;
 
-        return GetGraphemeClusterLengthCore(text);
+        return GetGraphemeClusterLengthCore(text, progress);
     }
 
     // Rules GB3 to GB9b only depend on the classes of the two code points around a position: bit n of
@@ -45,10 +47,10 @@ public static partial class Unicode
     private static readonly uint[] GraphemeJoins = CreateGraphemePairTable(joins: true);
     private static readonly uint[] GraphemeBreaks = CreateGraphemePairTable(joins: false);
 
-    private static int GetGraphemeClusterLengthCore(ReadOnlySpan<char> text)
+    private static int GetGraphemeClusterLengthCore(ReadOnlySpan<char> text, Action<int>? progress = null)
     {
         var tuple = UnicodeProperties.GetSegmentationTuple(DecodeAt(text, 0, out var index));
-        return GetGraphemeClusterLengthCore(text, tuple, index, out _);
+        return GetGraphemeClusterLengthCore(text, tuple, index, out _, progress);
     }
 
     /// <summary>Gets the length of the first extended grapheme cluster of a text, whose first code point is already read.</summary>
@@ -56,9 +58,11 @@ public static partial class Unicode
     /// <param name="tuple">The segmentation tuple of the first code point of <paramref name="text"/>.</param>
     /// <param name="index">The length of the first code point.</param>
     /// <param name="next">The segmentation tuple of the code point that follows the cluster, with its length in bits 16 and up; -1 at the end of the text.</param>
+    /// <param name="progress">Called every <see cref="ProgressInterval"/> code units of a longer cluster.</param>
     /// <returns>The length of the cluster.</returns>
-    internal static int GetGraphemeClusterLengthCore(ReadOnlySpan<char> text, int tuple, int index, out int next)
+    internal static int GetGraphemeClusterLengthCore(ReadOnlySpan<char> text, int tuple, int index, out int next, Action<int>? progress = null)
     {
+        var nextProgress = progress is null ? int.MaxValue : ProgressInterval;
         var previous = tuple & 0x1F;
 
         // GB12 and GB13: the number of regional indicators that end at the previous code point.
@@ -105,10 +109,24 @@ public static partial class Unicode
 
             previous = current;
             index += length;
+            if (index >= nextProgress)
+            {
+                ReportProgress(progress, index, ref nextProgress);
+            }
         }
 
         next = -1;
         return index;
+    }
+
+    // The segments of most texts are far shorter: the callback is not called for them
+    private const int ProgressInterval = 1 << 16;
+
+    /// <summary>Reports the code units of a segment that were read since the last report.</summary>
+    private static void ReportProgress(Action<int>? progress, int index, ref int nextProgress)
+    {
+        progress?.Invoke(index - (nextProgress - ProgressInterval));
+        nextProgress = index > int.MaxValue - ProgressInterval ? int.MaxValue : index + ProgressInterval;
     }
 
     private static uint[] CreateGraphemePairTable(bool joins)
@@ -161,7 +179,19 @@ public static partial class Unicode
     /// <returns>An enumerator of the range of each cluster, in order; the ranges cover the whole text.</returns>
     /// <remarks>See <see cref="GetGraphemeClusterLength(ReadOnlySpan{char})"/> for the definition of a cluster. The enumeration does not allocate.</remarks>
     /// <seealso href="https://www.unicode.org/reports/tr29/" />
-    public static UnicodeGraphemeClusterEnumerator EnumerateGraphemeClusters(ReadOnlySpan<char> text) => new(text);
+    public static UnicodeGraphemeClusterEnumerator EnumerateGraphemeClusters(ReadOnlySpan<char> text) => new(text, progress: null);
+
+    /// <summary>Enumerates the extended grapheme clusters of a text, and reports the progress inside the long ones.</summary>
+    /// <param name="text">The text.</param>
+    /// <param name="progress">
+    /// A callback that is called regularly while the enumerator looks for the end of a cluster of more than 65,536 UTF-16 code
+    /// units, with the number of code units read since the previous call. It is not called for the shorter ones. An
+    /// exception it throws stops the enumeration, and is thrown by <see cref="UnicodeGraphemeClusterEnumerator.MoveNext"/>.
+    /// </param>
+    /// <returns>An enumerator of the range of each cluster, in order; the ranges cover the whole text.</returns>
+    /// <remarks>A single cluster can be as long as the text. Use the callback to stop the enumeration of an untrusted text after a timeout or a cancellation.</remarks>
+    /// <seealso href="https://www.unicode.org/reports/tr29/" />
+    public static UnicodeGraphemeClusterEnumerator EnumerateGraphemeClusters(ReadOnlySpan<char> text, Action<int>? progress) => new(text, progress);
 
     /// <summary>Enumerates the segments that the word boundaries of a text delimit.</summary>
     /// <param name="text">The text.</param>
@@ -193,7 +223,19 @@ public static partial class Unicode
     /// <para>The enumeration does not allocate.</para>
     /// </remarks>
     /// <seealso href="https://www.unicode.org/reports/tr29/" />
-    public static UnicodeSentenceEnumerator EnumerateSentenceBoundaries(ReadOnlySpan<char> text) => new(text);
+    public static UnicodeSentenceEnumerator EnumerateSentenceBoundaries(ReadOnlySpan<char> text) => new(text, progress: null);
+
+    /// <summary>Enumerates the sentences of a text, and reports the progress inside the long ones.</summary>
+    /// <param name="text">The text.</param>
+    /// <param name="progress">
+    /// A callback that is called regularly while the enumerator looks for the end of a sentence of more than 65,536 UTF-16 code
+    /// units, with the number of code units read since the previous call. It is not called for the shorter ones. An
+    /// exception it throws stops the enumeration, and is thrown by <see cref="UnicodeSentenceEnumerator.MoveNext"/>.
+    /// </param>
+    /// <returns>An enumerator of the range of each sentence, in order; the ranges cover the whole text.</returns>
+    /// <remarks>A single sentence can be as long as the text. Use the callback to stop the enumeration of an untrusted text after a timeout or a cancellation.</remarks>
+    /// <seealso href="https://www.unicode.org/reports/tr29/" />
+    public static UnicodeSentenceEnumerator EnumerateSentenceBoundaries(ReadOnlySpan<char> text, Action<int>? progress) => new(text, progress);
 
     /// <summary>Enumerates the positions where a line can or must break.</summary>
     /// <param name="text">The text.</param>
@@ -629,12 +671,12 @@ public static partial class Unicode
     }
 
     /// <summary>Gets the length of the first sentence of a text.</summary>
-    internal static int GetSentenceLength(ReadOnlySpan<char> text) => GetSentenceLength(text, skipContinuations: true);
+    internal static int GetSentenceLength(ReadOnlySpan<char> text, Action<int>? progress) => GetSentenceLength(text, skipContinuations: true, progress);
 
     /// <summary>Gets the length of the first sentence of a text, applying the rules to every code point: the reference of the tests of <see cref="SkipSentenceContinuation"/>.</summary>
-    internal static int GetSentenceLengthByRules(ReadOnlySpan<char> text) => GetSentenceLength(text, skipContinuations: false);
+    internal static int GetSentenceLengthByRules(ReadOnlySpan<char> text) => GetSentenceLength(text, skipContinuations: false, progress: null);
 
-    private static int GetSentenceLength(ReadOnlySpan<char> text, bool skipContinuations)
+    private static int GetSentenceLength(ReadOnlySpan<char> text, bool skipContinuations, Action<int>? progress)
     {
         if (text.IsEmpty)
             return 0;
@@ -649,16 +691,35 @@ public static partial class Unicode
         // ends with, or Other when it does not end with such a sequence, and whether the sequence has a space.
         var terminal = previous is SentenceBreak.ATerm or SentenceBreak.STerm ? previous : SentenceBreak.Other;
         var hasSpace = false;
+        var nextProgress = progress is null ? int.MaxValue : ProgressInterval;
 
         while (index < text.Length)
         {
+            if (index >= nextProgress)
+            {
+                ReportProgress(progress, index, ref nextProgress);
+            }
+
             if (skipContinuations && terminal is SentenceBreak.Other && actualPrevious is not (SentenceBreak.Sep or SentenceBreak.CR or SentenceBreak.LF))
             {
                 // Most of a sentence is not after a terminal punctuation: only a paragraph separator or a terminal
                 // punctuation can change that.
-                index = SkipSentenceContinuation(text, index, ref previous);
+                // Without a callback, the limit is the end of the text.
+                var limit = Math.Min(text.Length, nextProgress);
+                if (limit < text.Length && char.IsLowSurrogate(text[limit]))
+                {
+                    limit++;
+                }
+
+                index = SkipSentenceContinuation(text[..limit], index, ref previous);
                 if (index >= text.Length)
                     break;
+
+                if (index >= limit)
+                {
+                    actualPrevious = previous;
+                    continue;
+                }
 
                 actualPrevious = previous;
             }
@@ -680,7 +741,7 @@ public static partial class Unicode
                 index += length;
                 continue;
             }
-            else if (!IsSentenceJoined(beforePrevious, previous, next, terminal, hasSpace, text, index))
+            else if (!IsSentenceJoined(beforePrevious, previous, next, terminal, hasSpace, text, index, progress))
             {
                 break;
             }
@@ -794,7 +855,7 @@ public static partial class Unicode
     }
 
     /// <summary>Applies the rules SB6 to SB11 to the classes around a position.</summary>
-    private static bool IsSentenceJoined(SentenceBreak beforePrevious, SentenceBreak previous, SentenceBreak next, SentenceBreak terminal, bool hasSpace, ReadOnlySpan<char> text, int index)
+    private static bool IsSentenceJoined(SentenceBreak beforePrevious, SentenceBreak previous, SentenceBreak next, SentenceBreak terminal, bool hasSpace, ReadOnlySpan<char> text, int index, Action<int>? progress)
     {
         // SB6
         if (previous is SentenceBreak.ATerm && next is SentenceBreak.Numeric)
@@ -822,17 +883,23 @@ public static partial class Unicode
 
         // SB8 is applied last because it looks ahead: when it does not apply, SB11 breaks, and when it does, the text
         // no longer ends with SATerm Close* Sp*, so the lookahead is never repeated over the same characters.
-        return terminal is SentenceBreak.ATerm && IsFollowedByLowercase(text, index);
+        return terminal is SentenceBreak.ATerm && IsFollowedByLowercase(text, index, progress);
     }
 
     /// <summary>
     /// Determines whether a text continues with [^OLetter Upper Lower ParaSep SATerm]* Lower: whether the
     /// full stop before it is followed by a lowercase word (rule SB8).
     /// </summary>
-    private static bool IsFollowedByLowercase(ReadOnlySpan<char> text, int index)
+    private static bool IsFollowedByLowercase(ReadOnlySpan<char> text, int index, Action<int>? progress)
     {
+        var nextProgress = progress is null || index > int.MaxValue - ProgressInterval ? int.MaxValue : index + ProgressInterval;
         while (index < text.Length)
         {
+            if (index >= nextProgress)
+            {
+                ReportProgress(progress, index, ref nextProgress);
+            }
+
             switch (UnicodeProperties.GetSentenceBreak(DecodeAt(text, index, out var length)))
             {
                 case SentenceBreak.Lower:

@@ -599,10 +599,7 @@ internal sealed class JsonParser
                     break;
             }
 
-            while (position < text.Length && char.IsAsciiDigit(text[position]))
-            {
-                position++;
-            }
+            position = NumberParsing.SkipDigits(text, position);
         }
 
         var isInteger = true;
@@ -616,10 +613,7 @@ internal sealed class JsonParser
                 return Fail("Unterminated fractional number");
             }
 
-            while (position < text.Length && char.IsAsciiDigit(text[position]))
-            {
-                position++;
-            }
+            position = NumberParsing.SkipDigits(text, position);
         }
 
         if (position < text.Length && (text[position] == 'e' || text[position] == 'E'))
@@ -637,10 +631,7 @@ internal sealed class JsonParser
                 return Fail("Exponent part is missing a number");
             }
 
-            while (position < text.Length && char.IsAsciiDigit(text[position]))
-            {
-                position++;
-            }
+            position = NumberParsing.SkipDigits(text, position);
         }
 
         _position = position;
@@ -652,7 +643,7 @@ internal sealed class JsonParser
             return negative ? -result : result;
         }
 
-        return double.Parse(text.AsSpan(start, position - start), NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint | NumberStyles.AllowExponent, CultureInfo.InvariantCulture);
+        return NumberParsing.ParseDecimalLiteral(text.AsSpan(start, position - start));
     }
 
     private bool TryReadLiteral(string literal)

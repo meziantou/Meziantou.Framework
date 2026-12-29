@@ -165,21 +165,21 @@ internal static class LocaleBuiltins
         List<string>? variantSubtags = null;
         if (variants is not null)
         {
-            if (variants.Length == 0)
+            var subtags = LanguageTag.SplitSubtags(variants);
+            if (subtags is null)
                 ThrowHelper.ThrowRangeError("Invalid variants : " + variants);
 
-            variantSubtags = [];
-            var uniqueVariants = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var variant in variants.ToLowerInvariant().Split('-'))
+            var steps = 0;
+            foreach (var variant in subtags)
             {
+                JsEngine.CountCurrentStep(ref steps);
                 if (!LanguageTag.IsVariantSubtag(variant))
                     ThrowHelper.ThrowRangeError("Invalid variants : " + variants);
-
-                if (!uniqueVariants.Add(variant))
-                    ThrowHelper.ThrowRangeError("Duplicate variants : " + variants);
-
-                variantSubtags.Add(variant);
             }
+
+            variantSubtags = [.. subtags];
+            if (LanguageTag.HasDuplicates(variantSubtags))
+                ThrowHelper.ThrowRangeError("Duplicate variants : " + variants);
         }
 
         tag.Language = language.ToLowerInvariant();

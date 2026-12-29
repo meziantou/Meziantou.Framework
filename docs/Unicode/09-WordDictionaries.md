@@ -99,6 +99,8 @@ Assert.Equal(["ພາສາ", "ລາວ", "ງ່າຍ"], SplitWords("ພາ�
 
 The engines are stateless and can be used by several threads at the same time.
 
+A run is segmented as a whole, which takes a time proportional to its length. To stop the segmentation of a long untrusted run, give a callback to [FindBreaks](cref:Meziantou.Framework.IcuDictionaryBreakEngine.FindBreaks): it is called regularly with the number of UTF-16 code units processed since the previous call, and the exceptions it throws stop the segmentation.
+
 ## Word lists
 
 [IcuWordDictionary.Get](cref:Meziantou.Framework.IcuWordDictionary.Get) gives the list of a language. A list is loaded the first time it is used: an application that only segments Thai text only loads the Thai list.

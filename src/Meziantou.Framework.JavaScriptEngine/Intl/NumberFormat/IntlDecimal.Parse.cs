@@ -56,8 +56,9 @@ internal readonly partial struct IntlDecimal
                 _ => 2,
             };
 
+            // The value is less than 2^1024: only the zeros before it can be long
             var value = BigInteger.Zero;
-            foreach (var c in span[2..])
+            foreach (var c in span[2..].TrimStart('0'))
             {
                 value = (value * radix) + NumberParsing.GetDigitValue(c);
             }
@@ -72,12 +73,15 @@ internal readonly partial struct IntlDecimal
             span = span[1..];
         }
 
+        JsEngine.EnsureCurrentCanAllocate((long)span.Length * sizeof(char));
         var digits = new StringBuilder(span.Length);
+        var steps = 0;
         var exponent = 0;
         var index = 0;
         while (index < span.Length && char.IsAsciiDigit(span[index]))
         {
             digits.Append(span[index++]);
+            JsEngine.CountCurrentStep(ref steps);
         }
 
         if (index < span.Length && span[index] == '.')
@@ -87,6 +91,7 @@ internal readonly partial struct IntlDecimal
             {
                 digits.Append(span[index++]);
                 exponent--;
+                JsEngine.CountCurrentStep(ref steps);
             }
         }
 
@@ -104,6 +109,7 @@ internal readonly partial struct IntlDecimal
             while (index < span.Length && char.IsAsciiDigit(span[index]))
             {
                 value = Math.Min((value * 10) + (span[index++] - '0'), 100_000_000);
+                JsEngine.CountCurrentStep(ref steps);
             }
 
             exponent += (int)(exponentNegative ? -value : value);

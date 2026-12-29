@@ -1,3 +1,6 @@
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+
 namespace Meziantou.Framework;
 
 /// <summary>
@@ -82,16 +85,31 @@ public abstract class IcuDictionaryBreakEngine
     /// and the range of the run; the engines of this package are given the run.
     /// </remarks>
     /// <exception cref="ArgumentException"><paramref name="breakPositions"/> is too small.</exception>
-    public int FindBreaks(ReadOnlySpan<char> text, Span<int> breakPositions)
+    public int FindBreaks(ReadOnlySpan<char> text, Span<int> breakPositions) => FindBreaks(text, breakPositions, progress: null);
+
+    /// <summary>Finds the boundaries between the words of a run of characters the engine handles, and reports the progress.</summary>
+    /// <param name="text">The run: characters the engine handles (<see cref="Handles"/>). It is segmented as a whole: the result for a text that has other characters is not specified.</param>
+    /// <param name="breakPositions">The buffer that receives the positions, in increasing order. A position is the index of the UTF-16 code unit of <paramref name="text"/> where a word starts, other than the start of the text. As many elements as the length of the text are always enough.</param>
+    /// <param name="progress">
+    /// A callback that is called regularly during the segmentation of a long run, with the number of UTF-16 code units
+    /// processed since the previous call. It is not called for a short run. An engine can process the run several times, so
+    /// the sum of the values can be greater than the length of the run. An exception it throws stops the segmentation, and
+    /// is thrown by this method.
+    /// </param>
+    /// <returns>The number of positions written; 0 when the run is one word (or too short to have two words).</returns>
+    /// <remarks>The segmentation of a run cannot be divided. Use the callback to stop the segmentation of an untrusted text after a timeout or a cancellation.</remarks>
+    /// <exception cref="ArgumentException"><paramref name="breakPositions"/> is too small.</exception>
+    public int FindBreaks(ReadOnlySpan<char> text, Span<int> breakPositions, Action<int>? progress)
     {
         if (text.Length < 2)
             return 0;
 
-        return FindBreaksCore(text, breakPositions);
+        var reporter = new ProgressReporter(progress);
+        return FindBreaksCore(text, breakPositions, ref reporter);
     }
 
     /// <summary>Finds the boundaries inside a run of at least two code units (<c>divideUpDictionaryRange</c>).</summary>
-    private protected abstract int FindBreaksCore(ReadOnlySpan<char> text, Span<int> breakPositions);
+    private protected abstract int FindBreaksCore(ReadOnlySpan<char> text, Span<int> breakPositions, ref ProgressReporter progress);
 
     private protected static void AddBreak(Span<int> breakPositions, ref int count, int position)
     {
@@ -137,5 +155,56 @@ public abstract class IcuDictionaryBreakEngine
         }
 
         return position;
+    }
+
+    /// <summary>Calls the callback of the caller once per <see cref="Interval"/> code units. It is mutable: pass it by reference.</summary>
+    [StructLayout(LayoutKind.Auto)]
+    private protected struct ProgressReporter(Action<int>? callback)
+    {
+        private const int Interval = 1 << 14;
+
+        private int _pending;
+        private int _reportedPosition;
+
+        public readonly bool HasCallback => callback is not null;
+
+        /// <summary>Counts code units that were processed (at most a few tens of thousands at once).</summary>
+        public void Report(int count)
+        {
+            _pending += count;
+            if (_pending >= Interval)
+            {
+                Flush();
+            }
+        }
+
+        /// <summary>Reports the code units up to a position, except the ones that are already reported: an engine can go back.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public void ReportPosition(int position)
+        {
+            if (position > _reportedPosition)
+            {
+                Report(position - _reportedPosition);
+                _reportedPosition = position;
+            }
+        }
+
+        /// <summary>Counts an iteration of a loop over the code points: they are reported by parts, so that the loop only tests its index.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public void ReportIteration(int index)
+        {
+            const int PartLength = 4096;
+            if ((index & (PartLength - 1)) == PartLength - 1)
+            {
+                Report(PartLength);
+            }
+        }
+
+        private void Flush()
+        {
+            var pending = _pending;
+            _pending = 0;
+            callback?.Invoke(pending);
+        }
     }
 }

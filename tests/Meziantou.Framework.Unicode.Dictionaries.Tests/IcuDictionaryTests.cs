@@ -323,6 +323,43 @@ public sealed class IcuDictionaryTests
     }
 
     [Theory]
+    [InlineData("東京都に住んでいます")]
+    [InlineData("ﾃﾞｰﾀを東京に送る")]
+    [InlineData("\U00020B9Fる日本語")]
+    [InlineData("\u3300漢")]
+    [InlineData("漢\uFF9E")]
+    [InlineData("ภาษาไทยง่ายนิดเดียว")]
+    [InlineData("ก")]
+    [InlineData("ພາສາລາວງ່າຍ")]
+    [InlineData("ភាសាខ្មែរ")]
+    [InlineData("မြန်မာဘာသာ")]
+    public void FindBreaks_ReportsTheProgress(string text)
+    {
+        var engine = IcuDictionaryBreakEngine.GetEngine(char.ConvertToUtf32(text, 0))!;
+        text = string.Concat(Enumerable.Repeat(text, 70_000 / text.Length));
+        var expected = new int[text.Length];
+        var expectedCount = engine.FindBreaks(text, expected);
+
+        long progress = 0;
+        var breaks = new int[text.Length];
+        var count = engine.FindBreaks(text, breaks, value => progress += value);
+        Assert.Equal(expected[..expectedCount], breaks[..count]);
+        Assert.True(progress >= text.Length / 8, $"Progress: {progress}");
+
+        // The exceptions of the callback stop the segmentation
+        var calls = 0;
+        Assert.Throws<OperationCanceledException>(() => engine.FindBreaks(text, breaks, _ =>
+        {
+            calls++;
+            throw new OperationCanceledException();
+        }));
+        Assert.Equal(1, calls);
+
+        count = engine.FindBreaks(text, breaks);
+        Assert.Equal(expected[..expectedCount], breaks[..count]);
+    }
+
+    [Theory]
     [InlineData(127)]
     [InlineData(128)]
     [InlineData(129)]

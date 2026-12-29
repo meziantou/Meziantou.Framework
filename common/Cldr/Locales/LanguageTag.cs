@@ -1,3 +1,7 @@
+using System.Buffers;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+
 namespace Meziantou.Framework.Globalization.Cldr;
 
 /// <summary>
@@ -6,8 +10,10 @@ namespace Meziantou.Framework.Globalization.Cldr;
 /// canonical case. <see cref="Canonicalize"/> applies the canonicalization of UTS 35 (aliases, order of the variants,
 /// of the extensions and of the keywords).
 /// </summary>
-internal sealed class LanguageTag
+internal sealed partial class LanguageTag
 {
+    private static readonly SearchValues<char> TagCharacters = SearchValues.Create("-0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz");
+
     public string Language { get; set; } = "";
 
     /// <summary>Gets or sets the script subtag (title case), or an empty string.</summary>
@@ -43,24 +49,148 @@ internal sealed class LanguageTag
     /// <summary>Gets or sets the subtags of the private use extension, after "x-", or null.</summary>
     public string? PrivateUse { get; set; }
 
+    /// <summary>Counts a step of a loop over the subtags. A JavaScript engine checks its limits there: a tag can be as long as a string.</summary>
+    static partial void CountStep(ref int steps);
+
+    /// <summary>Checks the memory limit of a JavaScript engine before a large allocation.</summary>
+    static partial void EnsureCanAllocate(long byteCount);
+
+    /// <summary>Gets the subtags in lower case; null when a character or the length of a subtag is not valid.</summary>
+    internal static string[]? SplitSubtags(string value)
+    {
+        if (value.AsSpan().ContainsAnyExcept(TagCharacters))
+            return null;
+
+        // Checked before anything is allocated
+        var steps = 0;
+        var count = 1;
+        var length = 0;
+        foreach (var c in value)
+        {
+            CountStep(ref steps);
+            if (c != '-')
+            {
+                length++;
+                if (length > 8)
+                    return null;
+
+                continue;
+            }
+
+            if (length == 0)
+                return null;
+
+            count++;
+            length = 0;
+        }
+
+        if (length == 0)
+            return null;
+
+        // The text in lower case, the array, and the subtags: a string of at most 8 characters takes at most 40 bytes
+        EnsureCanAllocate(((long)value.Length * sizeof(char)) + (count * 48L));
+        value = value.ToLowerInvariant();
+        var result = new string[count];
+        var start = 0;
+        for (var i = 0; i < result.Length; i++)
+        {
+            CountStep(ref steps);
+            var subtagLength = value.AsSpan(start).IndexOf('-');
+            result[i] = subtagLength < 0 ? value[start..] : value.Substring(start, subtagLength);
+            start += subtagLength + 1;
+        }
+
+        return result;
+    }
+
+    /// <summary>Joins subtags with "-".</summary>
+    private static string Join(string[] subtags, int start, int count)
+    {
+        if (count <= 1024)
+            return string.Join('-', subtags, start, count);
+
+        var steps = 0;
+        var builder = new StringBuilder();
+        for (var i = 0; i < count; i++)
+        {
+            CountStep(ref steps);
+            if (i > 0)
+            {
+                builder.Append('-');
+            }
+
+            builder.Append(subtags[start + i]);
+        }
+
+        EnsureCanAllocate((long)builder.Length * sizeof(char));
+        return builder.ToString();
+    }
+
+    /// <summary>Gets the number of leading subtags of 3 to 8 characters.</summary>
+    private static int CountTypeSubtags(string[] subtags, int start)
+    {
+        var steps = 0;
+        var index = start;
+        while (index < subtags.Length && subtags[index].Length is >= 3 and <= 8)
+        {
+            CountStep(ref steps);
+            index++;
+        }
+
+        return index - start;
+    }
+
+    /// <summary>Sorts a list; the order of the items that are equal is not specified, as with <see cref="List{T}.Sort(Comparison{T})"/>.</summary>
+    internal static void Sort<T>(List<T> items, Comparison<T> comparison)
+    {
+        const int RunLength = 4096;
+        if (items.Count <= RunLength)
+        {
+            items.Sort(comparison);
+            return;
+        }
+
+        // A merge sort of sorted runs: List.Sort cannot be stopped, and an exception of the comparison would be wrapped
+        EnsureCanAllocate(2L * items.Count * Unsafe.SizeOf<T>());
+        var steps = 0;
+        var source = items.ToArray();
+        for (var start = 0; start < source.Length; start += RunLength)
+        {
+            source.AsSpan(start, Math.Min(RunLength, source.Length - start)).Sort(comparison);
+            for (var i = 0; i < RunLength; i++)
+            {
+                CountStep(ref steps);
+            }
+        }
+
+        var buffer = new T[source.Length];
+        for (long width = RunLength; width < source.Length; width *= 2)
+        {
+            for (long start = 0; start < source.Length; start += 2 * width)
+            {
+                var middle = (int)Math.Min(start + width, source.Length);
+                var end = (int)Math.Min(start + (2 * width), source.Length);
+                var left = (int)start;
+                var right = middle;
+                for (var output = left; output < end; output++)
+                {
+                    CountStep(ref steps);
+                    buffer[output] = left < middle && (right >= end || comparison(source[left], source[right]) <= 0) ? source[left++] : source[right++];
+                }
+            }
+
+            (source, buffer) = (buffer, source);
+        }
+
+        source.CopyTo(CollectionsMarshal.AsSpan(items));
+    }
+
     /// <summary>Parses a language tag; returns null when it is not structurally valid.</summary>
     public static LanguageTag? Parse(string tag)
     {
-        if (tag.Length == 0)
+        var subtags = SplitSubtags(tag);
+        if (subtags is null)
             return null;
-
-        foreach (var c in tag)
-        {
-            if (!char.IsAsciiLetterOrDigit(c) && c != '-')
-                return null;
-        }
-
-        var subtags = tag.ToLowerInvariant().Split('-');
-        foreach (var subtag in subtags)
-        {
-            if (subtag.Length == 0 || subtag.Length > 8)
-                return null;
-        }
 
         var result = new LanguageTag();
         var index = 0;
@@ -79,15 +209,11 @@ internal sealed class LanguageTag
             if (singleton == 'x')
             {
                 var start = index;
-                while (index < subtags.Length)
-                {
-                    index++;
-                }
-
+                index = subtags.Length;
                 if (start == index)
                     return null;
 
-                result.PrivateUse = string.Join('-', subtags, start, index - start);
+                result.PrivateUse = Join(subtags, start, index - start);
                 break;
             }
 
@@ -112,15 +238,17 @@ internal sealed class LanguageTag
 
                 default:
                     var start = index;
+                    var steps = 0;
                     while (index < subtags.Length && subtags[index].Length >= 2)
                     {
+                        CountStep(ref steps);
                         index++;
                     }
 
                     if (start == index)
                         return null;
 
-                    result.OtherExtensions.Add(new(singleton, string.Join('-', subtags, start, index - start)));
+                    result.OtherExtensions.Add(new(singleton, Join(subtags, start, index - start)));
                     break;
             }
         }
@@ -157,41 +285,58 @@ internal sealed class LanguageTag
     private static bool ParseVariants(string[] subtags, ref int index, LanguageTag result)
     {
         var start = index;
+        var steps = 0;
         while (index < subtags.Length && IsVariantSubtag(subtags[index]))
         {
+            CountStep(ref steps);
             result.Variants.Add(subtags[index]);
             index++;
         }
 
         // Nearly every tag has no variant, or a single one
         var count = index - start;
-        return count < 2 || new HashSet<string>(result.Variants, StringComparer.Ordinal).Count == count;
+        return count < 2 || !HasDuplicates(result.Variants);
+    }
+
+    /// <summary>Determines whether a subtag is several times in a list.</summary>
+    internal static bool HasDuplicates(List<string> subtags) => GetDistinctSubtags(subtags).Count != subtags.Count;
+
+    private static HashSet<string> GetDistinctSubtags(List<string> subtags)
+    {
+        // An entry (24 bytes) and a bucket (4 bytes) per subtag
+        EnsureCanAllocate(subtags.Count * 28L);
+        var result = new HashSet<string>(subtags.Count, StringComparer.Ordinal);
+        var steps = 0;
+        foreach (var subtag in subtags)
+        {
+            CountStep(ref steps);
+            result.Add(subtag);
+        }
+
+        return result;
     }
 
     private static bool ParseUnicodeExtension(string[] subtags, ref int index, LanguageTag result)
     {
         var start = index;
         result.HasUnicodeExtension = true;
-        while (index < subtags.Length && subtags[index].Length is >= 3 and <= 8)
-        {
-            result.Attributes.Add(subtags[index]);
-            index++;
-        }
+        var attributeCount = CountTypeSubtags(subtags, index);
+        result.Attributes.AddRange(subtags.AsSpan(index, attributeCount));
+        index += attributeCount;
 
+        var steps = 0;
         while (index < subtags.Length && subtags[index].Length == 2)
         {
+            CountStep(ref steps);
             var key = subtags[index];
             if (!char.IsAsciiLetter(key[1]))
                 return false;
 
             index++;
             var typeStart = index;
-            while (index < subtags.Length && subtags[index].Length is >= 3 and <= 8)
-            {
-                index++;
-            }
+            index += CountTypeSubtags(subtags, index);
 
-            result.Keywords.Add(new(key, string.Join('-', subtags, typeStart, index - typeStart)));
+            result.Keywords.Add(new(key, Join(subtags, typeStart, index - typeStart)));
         }
 
         return index > start && (index >= subtags.Length || subtags[index].Length == 1);
@@ -212,23 +357,22 @@ internal sealed class LanguageTag
             result.TransformedLanguage = tlang;
         }
 
+        var steps = 0;
         while (index < subtags.Length && subtags[index].Length == 2)
         {
+            CountStep(ref steps);
             var key = subtags[index];
             if (!char.IsAsciiLetter(key[0]) || !char.IsAsciiDigit(key[1]))
                 return false;
 
             index++;
             var valueStart = index;
-            while (index < subtags.Length && subtags[index].Length is >= 3 and <= 8)
-            {
-                index++;
-            }
+            index += CountTypeSubtags(subtags, index);
 
             if (valueStart == index)
                 return false;
 
-            result.TransformedFields.Add(new(key, string.Join('-', subtags, valueStart, index - valueStart)));
+            result.TransformedFields.Add(new(key, Join(subtags, valueStart, index - valueStart)));
         }
 
         return index > start && (index >= subtags.Length || subtags[index].Length == 1);
@@ -275,8 +419,10 @@ internal sealed class LanguageTag
             return false;
 
         var start = 0;
+        var steps = 0;
         for (var i = 0; i <= value.Length; i++)
         {
+            CountStep(ref steps);
             if (i == value.Length || value[i] == '-')
             {
                 var length = i - start;
@@ -410,16 +556,18 @@ internal sealed class LanguageTag
             // Duplicate attributes and keywords: the first one is kept
             if (Attributes.Count > 1)
             {
-                var attributes = new List<string>(new HashSet<string>(Attributes, StringComparer.Ordinal));
-                attributes.Sort(StringComparer.Ordinal);
+                var attributes = new List<string>(GetDistinctSubtags(Attributes));
+                Sort(attributes, string.CompareOrdinal);
                 Attributes.Clear();
                 Attributes.AddRange(attributes);
             }
 
             var keywords = new List<KeyValuePair<string, string>>(Keywords.Count);
             var keys = new HashSet<string>(StringComparer.Ordinal);
+            var steps = 0;
             foreach (var keyword in Keywords)
             {
+                CountStep(ref steps);
                 if (keys.Add(keyword.Key))
                 {
                     var value = LocaleCanonicalizer.CanonicalizeUnicodeValue(keyword.Key, keyword.Value);
@@ -440,14 +588,16 @@ internal sealed class LanguageTag
             }
 
             var fields = new List<KeyValuePair<string, string>>(TransformedFields.Count);
+            var steps = 0;
             foreach (var field in TransformedFields)
             {
+                CountStep(ref steps);
                 fields.Add(new(field.Key, LocaleCanonicalizer.CanonicalizeTransformedValue(field.Key, field.Value)));
             }
 
             // Duplicate tfields are kept, and sorted by value (as ICU does): List.Sort is not stable, so a sort by key
             // only would put them in an arbitrary order, which a second canonicalization could change
-            fields.Sort(static (a, b) => string.CompareOrdinal(a.Key, b.Key) switch
+            Sort(fields, static (a, b) => string.CompareOrdinal(a.Key, b.Key) switch
             {
                 0 => string.CompareOrdinal(a.Value, b.Value),
                 var result => result,
@@ -499,19 +649,23 @@ internal sealed class LanguageTag
             builder.Append("-x-").Append(PrivateUse);
         }
 
+        EnsureCanAllocate((long)builder.Length * sizeof(char));
         return builder.ToString();
     }
 
     private void AppendUnicode(StringBuilder builder)
     {
+        var steps = 0;
         builder.Append("-u");
         foreach (var attribute in Attributes)
         {
+            CountStep(ref steps);
             builder.Append('-').Append(attribute);
         }
 
         foreach (var keyword in Keywords)
         {
+            CountStep(ref steps);
             builder.Append('-').Append(keyword.Key);
             if (keyword.Value.Length > 0)
             {
@@ -529,8 +683,10 @@ internal sealed class LanguageTag
             AppendLanguageId(builder, TransformedLanguage);
         }
 
+        var steps = 0;
         foreach (var field in TransformedFields)
         {
+            CountStep(ref steps);
             builder.Append('-').Append(field.Key).Append('-').Append(field.Value);
         }
     }
@@ -548,8 +704,10 @@ internal sealed class LanguageTag
             builder.Append('-').Append(tag.Region);
         }
 
+        var steps = 0;
         foreach (var variant in tag.Variants)
         {
+            CountStep(ref steps);
             builder.Append('-').Append(variant);
         }
     }

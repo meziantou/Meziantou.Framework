@@ -1642,6 +1642,7 @@ internal sealed class RegExpParser
             var codePoints = new List<int>();
             for (var i = 0; i < text.Length; i++)
             {
+                CountWork(1);
                 if (char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
                 {
                     codePoints.Add(char.ConvertToUtf32(text[i], text[i + 1]));
@@ -1664,6 +1665,7 @@ internal sealed class RegExpParser
             var items = new RegExpNode[sequence.Length];
             for (var i = 0; i < sequence.Length; i++)
             {
+                CountWork(1);
                 items[i] = new RegExpCharNode(sequence[i], ignoreCase);
             }
 

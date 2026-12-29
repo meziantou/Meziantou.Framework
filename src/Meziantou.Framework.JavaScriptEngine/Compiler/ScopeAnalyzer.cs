@@ -495,6 +495,7 @@ internal sealed partial class ScopeAnalyzer
         // The private names of the class
         foreach (var element in node.Body)
         {
+            CompilerStack.CountNode();
             var key = element switch
             {
                 MethodDefinition method => method.Key,
@@ -522,6 +523,7 @@ internal sealed partial class ScopeAnalyzer
         var hasDecorators = node.HasDecorators();
         foreach (var element in node.Body)
         {
+            CompilerStack.CountNode();
             // The decorators of an element are evaluated with its key, in the class scope. The state of the decoration
             // (the decorators, then the initializers they add) is in a hidden binding read by the field initializers. In
             // a decorated class, the elements that are not fields are defined after the evaluation of all the elements:

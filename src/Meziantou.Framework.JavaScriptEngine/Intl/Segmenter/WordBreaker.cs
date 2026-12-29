@@ -48,15 +48,15 @@ internal static class WordBreaker
                     // RuleBasedBreakIterator::DictionaryCache: the boundaries of the engines, and the end of the segment
                     if (foundBreaks[^1] < end)
                     {
-                        foundBreaks.Add(end);
+                        SegmentBoundaries.Add(foundBreaks, end);
                     }
 
                     foreach (var position in foundBreaks)
                     {
                         if (position > start)
                         {
-                            boundaries.Add(position);
-                            kinds.Add((byte)kind);
+                            SegmentBoundaries.Add(boundaries, position);
+                            SegmentBoundaries.Add(kinds, (byte)kind);
                         }
                     }
 
@@ -65,8 +65,8 @@ internal static class WordBreaker
                 }
             }
 
-            boundaries.Add(end);
-            kinds.Add((byte)kind);
+            SegmentBoundaries.Add(boundaries, end);
+            SegmentBoundaries.Add(kinds, (byte)kind);
             start = end;
         }
     }
@@ -80,12 +80,14 @@ internal static class WordBreaker
     {
         var foundBreakCount = 0;
         var position = start;
+        var steps = 0;
         int[]? runBreaks = null;
         while (true)
         {
             var codePoint = -1;
             while (position < end)
             {
+                JsEngine.CountCurrentStep(ref steps);
                 codePoint = DecodeAt(text, position, out var length);
                 if (GetProperties(codePoint).HasFlag(WordFlags.Dictionary))
                     break;
@@ -102,19 +104,30 @@ internal static class WordBreaker
             while (position < end && engines.Handles(engine, DecodeAt(text, position, out var length)))
             {
                 position += length;
+                JsEngine.CountCurrentStep(ref steps);
             }
 
             if (engine is not null)
             {
-                if (runBreaks is null || runBreaks.Length < position - runStart)
+                var run = text.AsSpan(runStart, position - runStart);
+                if (runBreaks is null || runBreaks.Length < run.Length)
                 {
-                    runBreaks = new int[Math.Max(position - runStart, 64)];
+                    JsEngine.EnsureCurrentCanAllocate((long)run.Length * sizeof(int));
+                    runBreaks = new int[Math.Max(run.Length, 64)];
                 }
 
-                var count = engine.FindBreaks(text.AsSpan(runStart, position - runStart), runBreaks);
+                if (engine.DictionaryKind is IcuWordDictionaryKind.ChineseJapanese)
+                {
+                    // The buffers of the engine: three integers per character, and the text normalized to NFKC with the
+                    // positions of its characters. A squared word (U+3300) is up to 6 characters.
+                    const int BytesPerCharacter = 24;
+                    JsEngine.EnsureCurrentCanAllocate((long)run.Length * BytesPerCharacter * (run.ContainsAnyInRange('\u3200', '\u33FF') ? 6 : 1));
+                }
+
+                var count = engine.FindBreaks(run, runBreaks, SegmentBoundaries.CountWork);
                 for (var i = 0; i < count; i++)
                 {
-                    foundBreaks.Add(runStart + runBreaks[i]);
+                    SegmentBoundaries.Add(foundBreaks, runStart + runBreaks[i]);
                 }
 
                 foundBreakCount += count;
@@ -142,8 +155,10 @@ internal static class WordBreaker
         // ^$Regional_Indicator $ExFm* $Regional_Indicator: the number of regional indicators of the segment
         var regionalIndicators = current.Class is WordClass.RegionalIndicator ? 1 : 0;
 
+        var steps = 0;
         while (index < text.Length)
         {
+            JsEngine.CountCurrentStep(ref steps);
             var next = GetProperties(DecodeAt(text, index, out var length));
             if (actualPrevious.Class is WordClass.CR && next.Class is WordClass.LF)
             {
@@ -326,8 +341,10 @@ internal static class WordBreaker
     /// <summary>Gets the class of the next character that is not Extend, Format or ZWJ, or Other at the end of the text.</summary>
     private static WordClass PeekClass(ReadOnlySpan<char> text, int index)
     {
+        var steps = 0;
         while (index < text.Length)
         {
+            JsEngine.CountCurrentStep(ref steps);
             var value = GetProperties(DecodeAt(text, index, out var length)).Class;
             if (!IsExtendOrFormat(value))
                 return value;

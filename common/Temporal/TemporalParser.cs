@@ -30,19 +30,26 @@ internal enum TemporalParseGoal : byte
 /// A hand-written parser of the RFC 9557 / ISO 8601 grammar of Temporal (https://tc39.es/proposal-temporal/#sec-temporal-iso8601grammar).
 /// Each goal symbol must match the whole string (ParseText).
 /// </summary>
-internal static class TemporalParser
+internal static partial class TemporalParser
 {
+    // The part of the key of an unknown annotation that is in the message of an error
+    private const int MaxReportedKeyLength = 256;
+
     private static readonly TemporalParseGoal[] AllGoals = [TemporalParseGoal.ZonedDateTime, TemporalParseGoal.DateTime, TemporalParseGoal.Instant, TemporalParseGoal.Time, TemporalParseGoal.MonthDay, TemporalParseGoal.YearMonth];
 
     /// <summary>The goals of ParseTemporalCalendarString and ParseTemporalTimeZoneString.</summary>
     public static ReadOnlySpan<TemporalParseGoal> AnyGoal => AllGoals;
 
-    [StructLayout(LayoutKind.Auto)]
-    private struct Annotation
+    /// <summary>Counts a step of a loop over the characters. A JavaScript engine checks its limits there: the text can be as long as a string.</summary>
+    static partial void CountStep(ref int steps);
+
+    /// <summary>Checks the memory limit of a JavaScript engine before a large allocation.</summary>
+    static partial void EnsureCanAllocate(long byteCount);
+
+    private static string GetPart(string text, int start, int end)
     {
-        public string Key;
-        public string Value;
-        public bool Critical;
+        EnsureCanAllocate((long)(end - start) * sizeof(char));
+        return text[start..end];
     }
 
     /// <summary>The parse nodes found while parsing a string.</summary>
@@ -62,7 +69,13 @@ internal static class TemporalParser
         public string? OffsetString;
         public bool OffsetHasSeconds;
         public string? TimeZoneAnnotation;
-        public List<Annotation>? Annotations;
+
+        /// <summary>The value of the first calendar annotation (u-ca).</summary>
+        public string? Calendar;
+        public bool IsCalendarCritical;
+
+        /// <summary>The error of the first annotation that is not accepted. It is reported only when the whole text matches the goal.</summary>
+        public string? AnnotationError;
 
         public void Reset()
         {
@@ -80,7 +93,9 @@ internal static class TemporalParser
             OffsetString = null;
             OffsetHasSeconds = false;
             TimeZoneAnnotation = null;
-            Annotations?.Clear();
+            Calendar = null;
+            IsCalendarCritical = false;
+            AnnotationError = null;
         }
     }
 
@@ -106,36 +121,14 @@ internal static class TemporalParser
             if (!TryParseGoal(text, goal, nodes, out var yearMonthWithoutDay, out var monthDayWithoutYear))
                 continue;
 
-            // Annotations
-            string? calendar = null;
-            var calendarWasCritical = false;
-            if (nodes.Annotations is not null)
+            if (nodes.AnnotationError is not null)
             {
-                foreach (var annotation in nodes.Annotations)
-                {
-                    if (annotation.Key == "u-ca")
-                    {
-                        if (calendar is null)
-                        {
-                            calendar = annotation.Value;
-                            calendarWasCritical = annotation.Critical;
-                        }
-                        else if (annotation.Critical || calendarWasCritical)
-                        {
-                            result = null;
-                            error = "Invalid ISO string '" + text + "': conflicting calendar annotations";
-                            return false;
-                        }
-                    }
-                    else if (annotation.Critical)
-                    {
-                        result = null;
-                        error = "Invalid ISO string '" + text + "': unknown critical annotation '" + annotation.Key + "'";
-                        return false;
-                    }
-                }
+                result = null;
+                error = "Invalid ISO string '" + text + "': " + nodes.AnnotationError;
+                return false;
             }
 
+            var calendar = nodes.Calendar;
             if ((yearMonthWithoutDay || monthDayWithoutYear) && calendar is not null && !string.Equals(calendar, "iso8601", StringComparison.OrdinalIgnoreCase))
             {
                 result = null;
@@ -693,7 +686,7 @@ internal static class TemporalParser
         if (p >= text.Length || text[p] != ']')
             return false;
 
-        nodes.TimeZoneAnnotation = text[start..p];
+        nodes.TimeZoneAnnotation = GetPart(text, start, p);
         position = p + 1;
         return true;
     }
@@ -711,8 +704,11 @@ internal static class TemporalParser
     private static bool ParseTimeZoneIanaName(string text, ref int position)
     {
         var p = position;
+        var steps = 0;
         while (true)
         {
+            CountStep(ref steps);
+
             // TZLeadingChar ::: Alpha . _
             if (p >= text.Length || !(IsAlpha(text[p]) || text[p] is '.' or '_'))
                 return false;
@@ -722,6 +718,7 @@ internal static class TemporalParser
             // TZChar ::: TZLeadingChar DecimalDigit - +
             while (p < text.Length && (IsAlpha(text[p]) || IsDigit(text[p]) || text[p] is '.' or '_' or '-' or '+'))
             {
+                CountStep(ref steps);
                 p++;
             }
 
@@ -739,8 +736,10 @@ internal static class TemporalParser
     // Annotations ::: Annotation+
     private static void ParseAnnotations(string text, ref int position, ParseNodes nodes)
     {
+        var steps = 0;
         while (ParseAnnotation(text, ref position, nodes))
         {
+            CountStep(ref steps);
         }
     }
 
@@ -765,12 +764,14 @@ internal static class TemporalParser
             return false;
 
         p++;
+        var steps = 0;
         while (p < text.Length && text[p] is (>= 'a' and <= 'z') or '_' or '-' or (>= '0' and <= '9'))
         {
+            CountStep(ref steps);
             p++;
         }
 
-        var key = text[keyStart..p];
+        var keyEnd = p;
         if (p >= text.Length || text[p] != '=')
             return false;
 
@@ -779,12 +780,28 @@ internal static class TemporalParser
         if (!ParseAnnotationValue(text, ref p))
             return false;
 
-        var value = text[valueStart..p];
         if (p >= text.Length || text[p] != ']')
             return false;
 
-        nodes.Annotations ??= [];
-        nodes.Annotations.Add(new Annotation { Key = key, Value = value, Critical = critical });
+        // The other annotations are ignored: they are not kept, a text can have millions of them
+        var key = text.AsSpan(keyStart, keyEnd - keyStart);
+        if (key.SequenceEqual("u-ca"))
+        {
+            if (nodes.Calendar is null)
+            {
+                nodes.Calendar = GetPart(text, valueStart, p);
+                nodes.IsCalendarCritical = critical;
+            }
+            else if (critical || nodes.IsCalendarCritical)
+            {
+                nodes.AnnotationError ??= "conflicting calendar annotations";
+            }
+        }
+        else if (critical)
+        {
+            nodes.AnnotationError ??= string.Concat("unknown critical annotation '", key[..Math.Min(key.Length, MaxReportedKeyLength)], "'");
+        }
+
         position = p + 1;
         return true;
     }
@@ -793,11 +810,14 @@ internal static class TemporalParser
     private static bool ParseAnnotationValue(string text, ref int position)
     {
         var p = position;
+        var steps = 0;
         while (true)
         {
+            CountStep(ref steps);
             var start = p;
             while (p < text.Length && (IsAlpha(text[p]) || IsDigit(text[p])))
             {
+                CountStep(ref steps);
                 p++;
             }
 
@@ -940,19 +960,21 @@ internal static class TemporalParser
 
         // DurationDate: Y, M, W, D in order, each optional
         var hasDate = false;
+        var steps = 0;
         var stage = 0;
         while (p < text.Length && IsDigit(text[p]))
         {
             var start = p;
             while (p < text.Length && IsDigit(text[p]))
             {
+                CountStep(ref steps);
                 p++;
             }
 
             if (p >= text.Length)
                 return false;
 
-            var digits = text[start..p];
+            var digits = GetPart(text, start, p);
             var designator = char.ToUpperInvariant(text[p]);
             var designatorStage = designator switch
             {
@@ -1001,10 +1023,11 @@ internal static class TemporalParser
                 var start = p;
                 while (p < text.Length && IsDigit(text[p]))
                 {
+                    CountStep(ref steps);
                     p++;
                 }
 
-                var digits = text[start..p];
+                var digits = GetPart(text, start, p);
                 var fraction = "";
                 if (p < text.Length && text[p] is '.' or ',')
                 {

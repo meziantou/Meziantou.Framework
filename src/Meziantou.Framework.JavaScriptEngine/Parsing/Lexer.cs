@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Collections.Frozen;
 using System.Globalization;
 using System.Numerics;
@@ -339,8 +340,10 @@ internal sealed class Lexer
         var start = token.Start;
         var pos = start + 1;
         var inClass = false;
+        var steps = 0;
         while (true)
         {
+            JsEngine.CountCurrentStep(ref steps);
             if (pos >= text.Length || IsLineTerminator(text[pos]))
                 Raise(start, "Invalid regular expression: missing /");
 
@@ -370,6 +373,7 @@ internal sealed class Lexer
         var flagsStart = pos;
         while (pos < text.Length)
         {
+            JsEngine.CountCurrentStep(ref steps);
             var c = text[pos];
             if (c < 128)
             {
@@ -392,6 +396,7 @@ internal sealed class Lexer
         }
 
         _pos = pos;
+        JsEngine.EnsureCurrentCanAllocate((long)(pos - start) * sizeof(char));
         return new Token
         {
             Kind = TokenKind.RegularExpression,
@@ -441,8 +446,10 @@ internal sealed class Lexer
             SkipLineComment(2);
         }
 
+        var steps = 0;
         while (_pos < text.Length)
         {
+            JsEngine.CountCurrentStep(ref steps);
             var c = text[_pos];
             switch (c)
             {
@@ -511,48 +518,33 @@ internal sealed class Lexer
         return newLine;
     }
 
+    private static readonly SearchValues<char> LineTerminators = SearchValues.Create(['\n', '\r', '\u2028', '\u2029']);
+
     private void SkipLineComment(int length)
     {
-        var text = _text;
-        var pos = _pos + length;
-        while (pos < text.Length && !IsLineTerminator(text[pos]))
+        var comment = _text.AsSpan(_pos + length);
+        var end = comment.IndexOfAny(LineTerminators);
+        if (end < 0)
         {
-            pos++;
+            end = comment.Length;
         }
 
-        _pos = pos;
+        JsEngine.CountCurrentVectorizedWork((long)end * sizeof(char));
+        _pos += length + end;
     }
 
     private bool SkipBlockComment()
     {
-        var text = _text;
-        var start = _pos;
-        var pos = _pos + 2;
-        var newLine = false;
-        while (true)
-        {
-            if (pos >= text.Length)
-                Raise(start, "Unterminated comment");
+        var comment = _text.AsSpan(_pos + 2);
+        var end = comment.IndexOf("*/", StringComparison.Ordinal);
+        if (end < 0)
+            Raise(_pos, "Unterminated comment");
 
-            var c = text[pos];
-            if (c == '*' && CharAt(pos + 1) == '/')
-            {
-                pos += 2;
-                break;
-            }
-
-            if (IsLineTerminator(c))
-            {
-                newLine = true;
-            }
-
-            pos++;
-        }
-
-        _pos = pos;
+        JsEngine.CountCurrentVectorizedWork((long)end * sizeof(char));
+        _pos += end + 4;
 
         // A SingleLineHTMLCloseComment can follow a MultiLineComment that contains a line terminator
-        return newLine;
+        return comment[..end].ContainsAny(LineTerminators);
     }
 
     private Token ScanPrivateName(ref Token token)
@@ -579,12 +571,17 @@ internal sealed class Lexer
         return token;
     }
 
+    private const int MaxFastIdentifierLength = 4096;
+
     private Token ScanIdentifier(ref Token token)
     {
         var text = _text;
         var start = _pos;
         var pos = _pos;
-        while (pos < text.Length)
+
+        // The slow path checks the limits while it scans a longer identifier
+        var limit = Math.Min(text.Length, pos + MaxFastIdentifierLength);
+        while (pos < limit)
         {
             var c = text[pos];
             if (c < 128 && (AsciiIdentifierFlags[c] & 2) != 0)
@@ -603,6 +600,9 @@ internal sealed class Lexer
         }
 
         _pos = pos;
+        if (pos - start == MaxFastIdentifierLength)
+            return ScanIdentifierSlow(ref token, start);
+
         token.End = pos;
         var span = text.AsSpan(start, pos - start);
         if (span.Length is >= 2 and <= 10 && span[0] is >= 'a' and <= 'z' && KeywordLookup.TryGetValue(span, out var kind))
@@ -623,8 +623,10 @@ internal sealed class Lexer
         builder.Append(text, start, _pos - start);
         var escaped = false;
         var first = _pos == start;
+        var steps = 0;
         while (_pos < text.Length)
         {
+            JsEngine.CountCurrentStep(ref steps);
             var c = text[_pos];
             int cp;
             if (c == '\\')
@@ -665,6 +667,7 @@ internal sealed class Lexer
         }
 
         token.End = _pos;
+        JsEngine.EnsureCurrentCanAllocate((long)builder.Length * sizeof(char));
         var name = Intern(builder.ToString());
         if (escaped)
         {
@@ -690,6 +693,7 @@ internal sealed class Lexer
             var pos = _pos + 1;
             var value = 0;
             var digits = 0;
+            var steps = 0;
             while (pos < text.Length && HexValue(text[pos]) is var d and >= 0)
             {
                 value = (value * 16) + d;
@@ -698,6 +702,7 @@ internal sealed class Lexer
 
                 digits++;
                 pos++;
+                JsEngine.CountCurrentStep(ref steps);
             }
 
             if (digits == 0 || CharAt(pos) != '}')
@@ -724,16 +729,30 @@ internal sealed class Lexer
         return result;
     }
 
+    // The limits are checked between the parts of this length of a long string
+    private const int ChunkLength = 1 << 16;
+
     private Token ScanString(ref Token token, char quote)
     {
         var text = _text;
         var start = _pos;
         var pos = _pos + 1;
-        while (pos < text.Length)
+        var limit = Math.Min(text.Length, pos + ChunkLength);
+        while (true)
         {
+            if (pos >= limit)
+            {
+                if (pos >= text.Length)
+                    break;
+
+                JsEngine.CountCurrentWork(ChunkLength);
+                limit = Math.Min(text.Length, pos + ChunkLength);
+            }
+
             var c = text[pos];
             if (c == quote)
             {
+                JsEngine.EnsureCurrentCanAllocate((long)(pos - start) * sizeof(char));
                 _pos = pos + 1;
                 token.Kind = TokenKind.StringLiteral;
                 token.End = _pos;
@@ -751,8 +770,10 @@ internal sealed class Lexer
         builder.Append(text, start + 1, pos - start - 1);
         _pos = pos;
         token.Kind = TokenKind.StringLiteral;
+        var steps = 0;
         while (true)
         {
+            JsEngine.CountCurrentStep(ref steps);
             if (_pos >= text.Length)
                 Raise(start, "Invalid or unexpected token");
 
@@ -778,6 +799,7 @@ internal sealed class Lexer
         }
 
         token.End = _pos;
+        JsEngine.EnsureCurrentCanAllocate((long)builder.Length * sizeof(char));
         token.Value = builder.ToString();
         return token;
     }
@@ -973,8 +995,10 @@ internal sealed class Lexer
         var builder = GetBuilder();
         bool tail;
         var hasCarriageReturn = false;
+        var steps = 0;
         while (true)
         {
+            JsEngine.CountCurrentStep(ref steps);
             if (_pos >= text.Length)
                 Raise(start, "Unterminated template literal");
 
@@ -1028,6 +1052,8 @@ internal sealed class Lexer
             token.Flags |= TokenFlags.TemplateTail;
         }
 
+        // The value and the raw text
+        JsEngine.EnsureCurrentCanAllocate(((long)builder.Length + (_pos - start)) * sizeof(char));
         token.Value = (token.Flags & TokenFlags.InvalidEscape) != 0 ? null : builder.ToString();
         var rawStart = start + 1;
         var rawEnd = _pos - (tail ? 1 : 2);
@@ -1036,6 +1062,7 @@ internal sealed class Lexer
             var raw = GetBuilder();
             for (var i = rawStart; i < rawEnd; i++)
             {
+                JsEngine.CountCurrentStep(ref steps);
                 var ch = text[i];
                 if (ch == '\r')
                 {
@@ -1111,6 +1138,7 @@ internal sealed class Lexer
                 // LegacyOctalIntegerLiteral or NonOctalDecimalIntegerLiteral
                 var pos = _pos + 1;
                 var isOctal = true;
+                var steps = 0;
                 while (pos < text.Length && IsDecimalDigit(text[pos]))
                 {
                     if (text[pos] >= '8')
@@ -1119,6 +1147,7 @@ internal sealed class Lexer
                     }
 
                     pos++;
+                    JsEngine.CountCurrentStep(ref steps);
                 }
 
                 if (Strict)
@@ -1224,7 +1253,7 @@ internal sealed class Lexer
             }
         }
 
-        token.Number = double.Parse(RemoveSeparators(span, stackalloc char[64]), NumberStyles.AllowDecimalPoint | NumberStyles.AllowExponent, CultureInfo.InvariantCulture);
+        token.Number = NumberParsing.ParseDecimalLiteral(RemoveSeparators(span, stackalloc char[64]));
         return token;
     }
 
@@ -1235,12 +1264,15 @@ internal sealed class Lexer
 
         if (buffer.Length < span.Length)
         {
+            JsEngine.EnsureCurrentCanAllocate((long)span.Length * sizeof(char));
             buffer = new char[span.Length];
         }
 
         var length = 0;
+        var steps = 0;
         foreach (var c in span)
         {
+            JsEngine.CountCurrentStep(ref steps);
             if (c != '_')
             {
                 buffer[length++] = c;
@@ -1275,8 +1307,10 @@ internal sealed class Lexer
         var text = _text;
         var any = false;
         var lastWasSeparator = false;
+        var steps = 0;
         while (_pos < text.Length)
         {
+            JsEngine.CountCurrentStep(ref steps);
             var c = text[_pos];
             if (c == '_')
             {

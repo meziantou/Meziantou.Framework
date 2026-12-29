@@ -16,6 +16,7 @@ namespace Meziantou.Framework
         public static Meziantou.Framework.IcuDictionaryBreakEngine Thai { get => throw null; }
         internal IcuDictionaryBreakEngine() { }
         public int FindBreaks(System.ReadOnlySpan<char> text, System.Span<int> breakPositions) => throw null;
+        public int FindBreaks(System.ReadOnlySpan<char> text, System.Span<int> breakPositions, System.Action<int>? progress) => throw null;
         public static Meziantou.Framework.IcuDictionaryBreakEngine? GetEngine(int codePoint) => throw null;
         public abstract bool Handles(int codePoint);
     }

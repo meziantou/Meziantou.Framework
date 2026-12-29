@@ -58,7 +58,7 @@ value in the struct (no allocation) with `Cell == NumberCell.Instance`; every ot
 
 Strings: `JsString.Create(string)`, `JsString.Concat(a, b)` (ropes), `jsString.ToString()` flattens. Use
 `JsValue.FromJsString(s)` to wrap one. A string longer than `JsString.MaxLength` must throw a RangeError (check with
-`JsString.CanConcat`).
+`JsString.CanConcat`). The maximum is half of the one of .NET, so that a message can contain a string of any length.
 
 A template literal builds its string once: `OpCode.TemplateToString` converts each substitution right after it is
 evaluated (a number stays a number) and keeps the length of the string so far on the stack, so the RangeError of a too

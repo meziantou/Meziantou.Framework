@@ -365,6 +365,16 @@ public sealed class BigIntBuiltinsTests
     }
 
     [Theory]
+    [InlineData("((1n << 1073741820n) - 1n).toString(2)")]
+    [InlineData("(1n << 536870888n).toString(2)")]
+    [InlineData("(-(1n << 536870887n)).toString(2)")]
+    public void ToString_LongerThanTheMaximumLengthOfAString(string code)
+    {
+        using var realm = new TestRealm();
+        Assert.Equal("RangeError", realm.GetErrorName(() => realm.Realm.Execute(code)));
+    }
+
+    [Theory]
     [InlineData("(2n ** 1048575n).toString(2).length", 1048576)]
     [InlineData("((-2n) ** 1048575n).toString(2).length", 1048577)]
     [InlineData("(3n ** 661577n).toString(2).length", 1048575)]

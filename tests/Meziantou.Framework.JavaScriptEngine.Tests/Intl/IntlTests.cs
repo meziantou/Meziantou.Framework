@@ -411,6 +411,24 @@ public sealed class IntlTests
         Assert.Equal(expected, Evaluate($"Array.from(new Intl.Segmenter('en', {{ granularity: '{granularity}' }}).segment('{text}'), s => s.segment + (s.isWordLike ? '*' : '')).join('|')"));
     }
 
+    // The lists of more than 4,096 subtags are sorted by parts
+    [Fact]
+    public void LongLocales()
+    {
+        Assert.Equal("true,true,true,RangeError,RangeError,RangeError", Evaluate("""
+            const subtags = Array.from({ length: 10000 }, (_, i) => 'a' + (10000 + i * 7919 % 10000)), sorted = subtags.toSorted().join('-'), text = subtags.join('-').toUpperCase();
+            const name = f => { try { f(); return 'none'; } catch (e) { return e.name; } };
+            [
+              Intl.getCanonicalLocales('en-' + text)[0] === 'en-' + sorted,
+              Intl.getCanonicalLocales('en-u-' + text + '-A12345')[0] === 'en-u-' + sorted,
+              new Intl.Locale('en', { variants: text }).toString() === 'en-' + sorted,
+              name(() => Intl.getCanonicalLocales('en-' + text + '-A12345')),
+              name(() => new Intl.Locale('en', { variants: text + '-A12345' })),
+              name(() => new Intl.Locale('en', { variants: 'abcde--abcdf' })),
+            ].join();
+            """));
+    }
+
     [Fact]
     public void Segmenter_Containing()
     {

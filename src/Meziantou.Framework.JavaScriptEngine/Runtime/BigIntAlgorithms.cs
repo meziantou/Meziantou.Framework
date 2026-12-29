@@ -540,12 +540,15 @@ internal static class BigIntAlgorithms
     /// <summary>Extracts the digits from the bits directly (radix 2^bitsPerDigit).</summary>
     private static string FormatPowerOfTwoRadix(BigInteger magnitude, long bitLength, int bitsPerDigit, bool negative)
     {
-        var digitCount = (int)((bitLength + bitsPerDigit - 1) / bitsPerDigit);
-        var length = digitCount + (negative ? 1 : 0);
-        JsEngine.EnsureCurrentCanAllocate(length * sizeof(char));
-        JsEngine.CountCurrentWork(length);
+        var longLength = ((bitLength + bitsPerDigit - 1) / bitsPerDigit) + (negative ? 1 : 0);
+        if (longLength > JsString.MaxLength)
+        {
+            StringOperations.ThrowInvalidLength();
+        }
 
+        var length = (int)longLength;
         var byteCount = magnitude.GetByteCount(isUnsigned: true);
+        JsEngine.EnsureCurrentCanAllocate(((long)length * sizeof(char)) + byteCount);
         var bytes = ArrayPool<byte>.Shared.Rent(byteCount + 1);
         try
         {
@@ -561,13 +564,19 @@ internal static class BigIntAlgorithms
                 }
 
                 var digitCount = span.Length - offset;
-                for (var i = 0; i < digitCount; i++)
+                const int PartLength = 1 << 14;
+                for (var start = 0; start < digitCount; start += PartLength)
                 {
-                    // A digit has at most 5 bits: it spans at most 2 bytes
-                    var bitPosition = (long)i * state.BitsPerDigit;
-                    var byteIndex = (int)(bitPosition >> 3);
-                    var word = state.Bytes[byteIndex] | (state.Bytes[byteIndex + 1] << 8);
-                    span[span.Length - 1 - i] = DigitChars[(word >> (int)(bitPosition & 7)) & mask];
+                    var end = Math.Min(start + PartLength, digitCount);
+                    JsEngine.CountCurrentWork(end - start);
+                    for (var i = start; i < end; i++)
+                    {
+                        // A digit has at most 5 bits: it spans at most 2 bytes
+                        var bitPosition = (long)i * state.BitsPerDigit;
+                        var byteIndex = (int)(bitPosition >> 3);
+                        var word = state.Bytes[byteIndex] | (state.Bytes[byteIndex + 1] << 8);
+                        span[span.Length - 1 - i] = DigitChars[(word >> (int)(bitPosition & 7)) & mask];
+                    }
                 }
             });
         }

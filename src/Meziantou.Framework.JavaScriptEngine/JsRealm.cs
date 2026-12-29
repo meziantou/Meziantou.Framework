@@ -325,6 +325,10 @@ public sealed partial class JsRealm
     /// <summary>Creates a native error object of this realm.</summary>
     internal JsObject CreateError(ErrorType type, string message)
     {
+        // A message contains the value that is not valid, which can be a very long string: the message is copied in the
+        // stack trace and in the exception
+        JsEngine.CountCurrentVectorizedWork((long)message.Length * sizeof(char));
+        JsEngine.EnsureCurrentCanAllocate((long)message.Length * sizeof(char));
         var error = new JsErrorObject(Intrinsics.GetErrorPrototype(type));
         error.DefineBuiltIn("message", message);
         error.CaptureStackTrace(Engine);

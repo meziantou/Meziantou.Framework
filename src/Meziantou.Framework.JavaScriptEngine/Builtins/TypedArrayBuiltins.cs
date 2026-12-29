@@ -1253,9 +1253,9 @@ internal static class TypedArrayBuiltins
         {
             // The values are sorted in an array of 8-byte values, read and written back in two passes
             JsEngine.EnsureCurrentCanAllocate((long)count * sizeof(long));
-            JsEngine.CountCurrentWork(2L * count);
         }
 
+        var steps = 0;
         switch (type)
         {
             case TypedArrayElementType.Uint8:
@@ -1267,12 +1267,14 @@ internal static class TypedArrayBuiltins
                     var values = new ulong[count];
                     for (var i = 0; i < count; i++)
                     {
+                        JsEngine.CountCurrentStep(ref steps);
                         values[i] = littleEndian ? BinaryPrimitives.ReadUInt64LittleEndian(bytes[(i * 8)..]) : BinaryPrimitives.ReadUInt64BigEndian(bytes[(i * 8)..]);
                     }
 
                     SortInterruptibly(values, Comparer<ulong>.Default);
                     for (var i = 0; i < count; i++)
                     {
+                        JsEngine.CountCurrentStep(ref steps);
                         if (littleEndian)
                         {
                             BinaryPrimitives.WriteUInt64LittleEndian(bytes[(i * 8)..], values[i]);
@@ -1293,12 +1295,14 @@ internal static class TypedArrayBuiltins
                     var values = new double[count];
                     for (var i = 0; i < count; i++)
                     {
+                        JsEngine.CountCurrentStep(ref steps);
                         values[i] = BinaryDataOperations.RawBytesToNumeric(type, bytes[(i * elementSize)..], littleEndian).NumberValue;
                     }
 
                     SortInterruptibly(values, new NumberComparer());
                     for (var i = 0; i < count; i++)
                     {
+                        JsEngine.CountCurrentStep(ref steps);
                         BinaryDataOperations.NumberToRawBytes(type, values[i], bytes[(i * elementSize)..], littleEndian);
                     }
 
@@ -1311,6 +1315,7 @@ internal static class TypedArrayBuiltins
                     var values = new long[count];
                     for (var i = 0; i < count; i++)
                     {
+                        JsEngine.CountCurrentStep(ref steps);
                         values[i] = type == TypedArrayElementType.BigInt64
                             ? (littleEndian ? BinaryPrimitives.ReadInt64LittleEndian(bytes[(i * 8)..]) : BinaryPrimitives.ReadInt64BigEndian(bytes[(i * 8)..]))
                             : (long)BinaryDataOperations.RawBytesToNumeric(type, bytes[(i * elementSize)..], littleEndian).NumberValue;
@@ -1319,6 +1324,7 @@ internal static class TypedArrayBuiltins
                     SortInterruptibly(values, Comparer<long>.Default);
                     for (var i = 0; i < count; i++)
                     {
+                        JsEngine.CountCurrentStep(ref steps);
                         if (type == TypedArrayElementType.BigInt64)
                         {
                             if (littleEndian)
@@ -1399,13 +1405,19 @@ internal static class TypedArrayBuiltins
                 int left = start, right = middle, output = start;
                 while (left < middle && right < end)
                 {
-                    buffer[output++] = comparer.Compare(source[right], source[left]) < 0 ? source[right++] : source[left++];
+                    // Neither run can end before the end of the part
+                    var partEnd = output + Math.Min(SortRunLength, Math.Min(middle - left, end - right));
+                    JsEngine.CountCurrentWork(partEnd - output);
+                    while (output < partEnd)
+                    {
+                        buffer[output++] = comparer.Compare(source[right], source[left]) < 0 ? source[right++] : source[left++];
+                    }
                 }
 
                 Array.Copy(source, left, buffer, output, middle - left);
                 output += middle - left;
                 Array.Copy(source, right, buffer, output, end - right);
-                JsEngine.CountCurrentWork(end - start);
+                JsEngine.CountCurrentVectorizedWork((middle - left + end - right) * 8L);
             }
 
             (source, buffer) = (buffer, source);

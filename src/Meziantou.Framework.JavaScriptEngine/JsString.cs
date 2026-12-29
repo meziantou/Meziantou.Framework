@@ -16,8 +16,8 @@ namespace Meziantou.Framework.JavaScriptEngine;
 [DebuggerDisplay("{ToString()}")]
 internal sealed class JsString : JsCell, IEquatable<JsString>
 {
-    /// <summary>The maximum length of a string (the maximum length of a .NET string).</summary>
-    public const int MaxLength = 0x3FFFFFDF;
+    /// <summary>The maximum length of a string, the one of V8: half of the maximum length of a .NET string, so that the message of an error can contain a string of any length.</summary>
+    public const int MaxLength = 0x1FFFFFE8;
 
     // Concatenations shorter than this are flattened immediately
     private const int MinRopeLength = 64;

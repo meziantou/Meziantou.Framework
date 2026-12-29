@@ -129,16 +129,20 @@ public static class WasiNetworkFuzzTargets
     /// <summary>Returns the authority of a URI, or null when its host is not valid.</summary>
     private static string? GetAuthority(Uri uri)
     {
+#if NET11_0_OR_GREATER
+        return uri.Authority;
+#else
+        // System.Uri of .NET 10 creates a URI for some IPv6 addresses that are not valid, such as "[1:2:3:4:5:6:7:8:/64]",
+        // and throws an IndexOutOfRangeException when it reads the host. The URI is made by the target
         try
         {
             return uri.Authority;
         }
         catch (IndexOutOfRangeException)
         {
-            // System.Uri of .NET 10 creates a URI for some IPv6 addresses that are not valid, such as
-            // "[1:2:3:4:5:6:7:8:/64]", and throws this exception when it reads the host. The URI is made by the target
             return null;
         }
+#endif
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetFieldsSeeds()

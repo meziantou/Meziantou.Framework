@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Sockets;
@@ -105,38 +106,58 @@ public sealed class WasiHostHttpClientOptions
 
     private static AllowedHost? ParseOrigin(string value)
     {
-        try
+        if (TryCreateUri(value, out var origin)
+            && (origin.Scheme == Uri.UriSchemeHttp || origin.Scheme == Uri.UriSchemeHttps)
+            && GetHost(origin) is { } host
+            && origin is { PathAndQuery: "/", Fragment: "", UserInfo: "" })
         {
-            if (Uri.TryCreate(value, UriKind.Absolute, out var origin)
-                && (origin.Scheme == Uri.UriSchemeHttp || origin.Scheme == Uri.UriSchemeHttps)
-                && GetHost(origin) is { } host
-                && origin is { PathAndQuery: "/", Fragment: "", UserInfo: "" })
-            {
-                return new AllowedHost(origin.Scheme, NormalizeHost(host), origin.Port);
-            }
-        }
-        catch (IndexOutOfRangeException)
-        {
-            // Uri.TryCreate of .NET 10 throws this exception for some strings instead of rejecting them, such as "//\u202E/://"
+            return new AllowedHost(origin.Scheme, NormalizeHost(host), origin.Port);
         }
 
         return null;
     }
 
-    /// <summary>Returns the host of a URI without the brackets of the IPv6 addresses, or null when the URI has no valid host.</summary>
-    private static string? GetHost(Uri uri)
+    private static bool TryCreateUri(string value, [NotNullWhen(true)] out Uri? uri)
     {
+#if NET11_0_OR_GREATER
+        return Uri.TryCreate(value, UriKind.Absolute, out uri);
+#else
+        // On .NET 10, Uri.TryCreate throws an IndexOutOfRangeException for some strings instead of rejecting them, such as
+        // "//\u202E/://"
         try
         {
-            // The host is empty when it has only format characters, such as "http://\u202E/"
-            return uri.Host.Trim('[', ']') is { Length: > 0 } host ? host : null;
+            return Uri.TryCreate(value, UriKind.Absolute, out uri);
         }
         catch (IndexOutOfRangeException)
         {
-            // Uri.TryCreate of .NET 10 accepts some IPv6 addresses that are not valid, such as "[1:2:3:4:5:6:7:8:/64]", and
-            // Uri.Host throws this exception when it parses them
+            uri = null;
+            return false;
+        }
+#endif
+    }
+
+    /// <summary>Returns the host of a URI without the brackets of the IPv6 addresses, or null when the URI has no valid host.</summary>
+    private static string? GetHost(Uri uri)
+    {
+        string host;
+#if NET11_0_OR_GREATER
+        host = uri.Host;
+#else
+        // On .NET 10, Uri.TryCreate accepts some IPv6 addresses that are not valid, such as "[1:2:3:4:5:6:7:8:/64]", and
+        // Uri.Host throws an IndexOutOfRangeException when it parses them
+        try
+        {
+            host = uri.Host;
+        }
+        catch (IndexOutOfRangeException)
+        {
             return null;
         }
+#endif
+
+        // The host is empty when it has only format characters, such as "http://\u202E/"
+        host = host.Trim('[', ']');
+        return host.Length > 0 ? host : null;
     }
 
     /// <summary>Returns a host as <see cref="Uri.Host"/> writes it, without the brackets of the IPv6 addresses.</summary>

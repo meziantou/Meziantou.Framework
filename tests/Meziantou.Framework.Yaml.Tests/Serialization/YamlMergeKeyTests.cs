@@ -422,6 +422,85 @@ public sealed class YamlMergeKeyTests
         }
     }
 
+    // The mapping of an alias is read once for all the merge keys of the dictionaries of strings, but not for the ones of a
+    // type that inherits from the dictionary: both must read the same entries in the same order, and report the same errors
+    [Theory]
+    [InlineData("a: &a {x: 1, y: 2}\nb: &b {<<: *a, y: 3, z: 4}\nc: &c {w: 0, <<: *b, x: 5}\nd: {<<: [*c, *a], y: ~}\ne: {<<: *c}\nf: {<<: *b, <<: *c}\n")]
+    [InlineData("a: &a {x: 1}\nb: &b {<<: *a}\nc: {<<: *b}\na2: &a {x: 2, y: 2}\nd: {<<: *b}\ne: {<<: *b}\n")]
+    [InlineData("s: {k: &s 1}\na: &a {x: *s}\nb: {<<: *a}\nt: {k: &s 2}\nc: {<<: *a}\nd: {<<: *a}\n")]
+    [InlineData("a: &a {x: 1}\nb: &b {<<: *a}\nc: {<<: *b}\nt: {k: &a text}\nd: {<<: *b}\n")]
+    [InlineData("a: &a {x: 1}\nb: &b {<<: [&a {x: 2}, {y: 3}]}\nc: {<<: *b}\nd: {<<: [*a, *b, *a]}\ne: {<<: *b}\n")]
+    [InlineData("a: &a {x: 1, X: 2, <<: ~}\nb: {X: 3, <<: *a}\nc: {<<: *a, x: 4}\n")]
+    [InlineData("a: &a {x: 1, x: 2}\nb: &b {<<: *a, x: 3, x: 4}\nc: {<<: *b}\nd: {<<: *b}\n")]
+    [InlineData("a: &a {x: 1}\nb: {<<: *a}\nc: &c {<<: *c}\n")]
+    [InlineData("a: &a {x: 1}\nb: {<<: *a}\nc: {<<: *unknown}\n")]
+    public void Deserialize_MergeAliasesInDictionariesOfStrings_ReadTheSameEntriesWhenTheyAreShared(string yaml)
+    {
+        foreach (var duplicateKeyHandling in Enum.GetValues<YamlDuplicateKeyHandling>())
+        {
+            CheckSharedMerges(yaml, new YamlSerializerOptions { ReferenceHandling = YamlReferenceHandling.Preserve, DuplicateKeyHandling = duplicateKeyHandling });
+            CheckSharedMerges(yaml, new YamlSerializerOptions { DuplicateKeyHandling = duplicateKeyHandling });
+        }
+    }
+
+    [Fact]
+    public void Deserialize_SharedMergeAliases_CountTowardsTheLimitsAsIfTheyWereRead()
+    {
+        var chain = "m0: &m0 {k: v}\n"
+            + string.Concat(Enumerable.Range(1, 10).Select(i => string.Create(CultureInfo.InvariantCulture, $"m{i}: &m{i} {{<<: *m{i - 1}, k{i}: v}}\n")));
+        var star = "a: &a {x: 1}\nb: &b {<<: [*a, *a], y: 2}\n" + string.Concat(Enumerable.Range(1, 5).Select(i => string.Create(CultureInfo.InvariantCulture, $"m{i}: {{<<: [*b, *a]}}\n")));
+
+        // The alias to the long text, which counts, is read right after the merged mapping
+        var longText = "s: {k: &s " + new string('z', 1000) + "}\na: &a {x: 1}\n" + string.Concat(Enumerable.Range(1, 4).Select(i => string.Create(CultureInfo.InvariantCulture, $"m{i}: {{<<: *a, *s : v}}\n")));
+
+        foreach (var yaml in new[] { chain, star, longText })
+        {
+            var succeeded = false;
+            for (var limit = 1; !succeeded; limit++)
+            {
+                succeeded = CheckSharedMerges(yaml, new YamlSerializerOptions { ReferenceHandling = YamlReferenceHandling.Preserve, MaxAliasExpansionNodeCount = limit });
+            }
+
+            succeeded = false;
+            for (var maxDepth = 1; !succeeded; maxDepth++)
+            {
+                succeeded = CheckSharedMerges(yaml, new YamlSerializerOptions { ReferenceHandling = YamlReferenceHandling.Preserve, MaxDepth = maxDepth });
+            }
+        }
+    }
+
+    private static bool CheckSharedMerges(string yaml, YamlSerializerOptions options)
+    {
+        var expected = Capture<UnsharedDictionary>(yaml, options, out var expectedError);
+        var actual = Capture<Dictionary<string, string?>>(yaml, options, out var actualError);
+        Assert.Equal(expectedError?.Replace(typeof(UnsharedDictionary).ToString(), typeof(Dictionary<string, string>).ToString(), StringComparison.Ordinal), actualError);
+        Assert.Equal(expected, actual);
+        return actual is not null;
+
+        static string[]? Capture<T>(string yaml, YamlSerializerOptions options, out string? error)
+            where T : Dictionary<string, string?>
+        {
+            try
+            {
+                error = null;
+                return [.. YamlSerializer.Deserialize<Dictionary<string, T>>(yaml, options)!.SelectMany(mapping => mapping.Value.Select(entry => mapping.Key + "." + entry.Key + "=" + (entry.Value ?? "<null>")))];
+            }
+            catch (YamlException exception)
+            {
+                error = exception.Message;
+                return null;
+            }
+        }
+    }
+
+    internal sealed class UnsharedDictionary : Dictionary<string, string?>
+    {
+        public UnsharedDictionary()
+            : base(StringComparer.Ordinal)
+        {
+        }
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

@@ -82,7 +82,7 @@ internal sealed class Utf8YamlTokenSource
     private bool _documentMarkerRead;
 
     // The strings of the tags of the nodes, shared by the nodes that have the same tag
-    private HashSet<string>? _sharedTags;
+    private Utf8YamlReader.SharedTags? _sharedTags;
 
     // The tokens read by the last reader, handed out one at a time. They are relative to the buffer at _batchBufferIndex.
     private BatchedToken[] _batch = RentBatch();

@@ -895,6 +895,27 @@ public sealed class YamlWriterTests
         }
     }
 
+    [Fact]
+    public void NonAsciiStrings_OnlyEscapeTheCharactersThatNeedIt()
+    {
+        // The run of characters before and after each one is ASCII or not, and has various lengths
+        foreach (var run in new[] { "", "é", "日本", "a", "abc é", "é abcdefghijklmnopqrstuvwxyz ", "👨\u200D👩 ", "abcdefghijklmnopqrstuvwxyz日本語日本語日本語" })
+        {
+            for (var c = 0x80; c <= 0xFFFF; c = c is 0x2FF ? 0x1FF0 : c is 0x20FF ? 0xD7F0 : c is 0xD7FF ? 0xE000 : c is 0xE00F ? 0xFE00 : c + 1)
+            {
+                var isEscaped = c is < 0xA0 or 0x2028 or 0x2029 or 0xFEFF or 0xFFFE or 0xFFFF;
+                var text = "a: " + run + (char)c + run;
+                var expected = "\"a: " + run + (isEscaped ? "\\u" + c.ToString("X4", CultureInfo.InvariantCulture) : ((char)c).ToString()) + run + "\"\n";
+                Assert.Equal(expected, YamlSerializer.Serialize(text));
+
+                // Without the indicator, the string is plain when it needs no escape
+                text = "z" + run + (char)c + run + "z";
+                var isPlain = !isEscaped && !run.Contains('\u200D', StringComparison.Ordinal);
+                Assert.Equal(isPlain, YamlSerializer.Serialize(text) == text + "\n");
+            }
+        }
+    }
+
     [Theory]
     [InlineData(0xD800)]
     [InlineData(0xDBFF)]

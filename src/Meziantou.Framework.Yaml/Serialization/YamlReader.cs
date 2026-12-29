@@ -419,6 +419,32 @@ public sealed class YamlReader : YamlReaderWriterBase
         return true;
     }
 
+    /// <summary>
+    /// Reads the current alias, of a merge key, as the dictionary that its mapping was already read into, when reading the
+    /// mapping again would give the same entries: the reader is then after the alias. Otherwise, it does not move.
+    /// </summary>
+    /// <param name="dictionary">When successful, receives the dictionary that <see cref="CompleteMergedAlias"/> was called with.</param>
+    /// <remarks>
+    /// Without it, a mapping that merges a mapping that merges another one, and so on, is read again with all of them for
+    /// each alias. The replayed nodes and their depth count towards the limits as if the mapping was read.
+    /// </remarks>
+    internal bool TryReadMergedAlias<TDictionary>([NotNullWhen(true)] out TDictionary? dictionary)
+        where TDictionary : class
+    {
+        dictionary = _state.TryReadMergedAlias(typeof(TDictionary)) as TDictionary;
+        return dictionary is not null;
+    }
+
+    /// <summary>Prepares <see cref="CompleteMergedAlias"/>, before the mapping of the current alias is read.</summary>
+    internal MergedAliasReading StartMergedAlias() => _state.StartMergedAlias();
+
+    /// <summary>Keeps the dictionary that the mapping of an alias was read into, for <see cref="TryReadMergedAlias"/>.</summary>
+    /// <param name="reading">The value that <see cref="StartMergedAlias"/> returned when the reader was on the alias.</param>
+    /// <param name="type">The type to ask for in <see cref="TryReadMergedAlias"/>.</param>
+    /// <param name="dictionary">The dictionary, which must not change, and whose values must be immutable and only depend on the nodes of the mapping.</param>
+    /// <param name="entryCount">The number of entries of the dictionary.</param>
+    internal void CompleteMergedAlias(MergedAliasReading reading, Type type, object dictionary, int entryCount) => _state.CompleteMergedAlias(reading, type, dictionary, entryCount);
+
     /// <summary>Registers an anchored value for later alias resolution.</summary>
     /// <param name="anchor">The anchor name, without the <c>&amp;</c> prefix.</param>
     /// <param name="value">The anchored value instance.</param>
@@ -989,6 +1015,9 @@ public sealed class YamlReader : YamlReaderWriterBase
         private readonly bool _jsonSchemaStrict;
         private readonly bool _recordMappings;
         private readonly int _maxDepth;
+
+        // The greatest depth since StartMergedAlias
+        private int _deepest;
         private Stack<ReplayFrame>? _replays;
 
         // The alias event of a buffered node read last, and the mapping or sequence it referred to when the node was read
@@ -1065,6 +1094,41 @@ public sealed class YamlReader : YamlReaderWriterBase
             _replays ??= new Stack<ReplayFrame>();
             _replays.Push(new ReplayFrame(events, keepsAnchors ? ReplayedAnchors.Kept : ReplayedAnchors.None));
             Read();
+        }
+
+        // An alias of a buffered node refers to the node that it referred to when the node was buffered, which can be another
+        // one than the node it refers to in a mapping that is read again, once an anchor is declared twice
+        private bool CanShareMergedAliases => _bufferedAlias is null || ReferenceReader!.AnchorVersion == 0;
+
+        public object? TryReadMergedAlias(Type type)
+        {
+            if (!CanShareMergedAliases || GetAliasedNode(Alias!) is not { Merged: { } merged })
+                return null;
+
+            // When a limit is exceeded, the mapping is read again: the error is the one of the alias that exceeds it
+            if (merged.Type != type || merged.Depth > _maxDepth - Depth || !ReferenceReader!.TryReplayMergedMapping(merged))
+                return null;
+
+            _deepest = Math.Max(_deepest, Depth + merged.Depth);
+            Read();
+            return merged.Dictionary;
+        }
+
+        public MergedAliasReading StartMergedAlias()
+        {
+            var reading = new MergedAliasReading(CanShareMergedAliases ? GetAliasedNode(Alias!) : null, ReferenceReader!.ReplayedNodeCount, ReferenceReader.AnchorVersion, Depth, _deepest);
+            _deepest = Depth;
+            return reading;
+        }
+
+        public void CompleteMergedAlias(MergedAliasReading reading, Type type, object dictionary, int entryCount)
+        {
+            if (reading.Node is not null)
+            {
+                ReferenceReader!.SetMergedMapping(reading.Node, new YamlReferenceReader.MergedMapping(type, dictionary, reading.AnchorVersion, ReferenceReader.ReplayedNodeCount - reading.ReplayedNodeCount, _deepest - reading.Depth), entryCount);
+            }
+
+            _deepest = Math.Max(_deepest, reading.Deepest);
         }
 
         /// <summary>Replaces the current scalar with an empty mapping that has its tag and its anchor, and moves to its start.</summary>
@@ -1466,6 +1530,8 @@ public sealed class YamlReader : YamlReaderWriterBase
             if (++Depth > _maxDepth)
                 throw YamlDepthHelper.CreateMaxDepthExceededException(_maxDepth, Start, End, SourceName);
 
+            _deepest = Math.Max(_deepest, Depth);
+
             try
             {
                 System.Runtime.CompilerServices.RuntimeHelpers.EnsureSufficientExecutionStack();
@@ -1781,6 +1847,10 @@ public sealed class YamlReader : YamlReaderWriterBase
             return low;
         }
     }
+
+    /// <summary>The state of the reader on an alias of a merge key, before the mapping it refers to is read.</summary>
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Auto)]
+    internal readonly record struct MergedAliasReading(YamlReferenceReader.NodeRecording? Node, long ReplayedNodeCount, int AnchorVersion, int Depth, int Deepest);
 
     internal readonly record struct RecordedAlias(int EventIndex, YamlReferenceReader.NodeRecording? Node);
 }

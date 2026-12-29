@@ -181,7 +181,7 @@ public sealed class YamlDocument : IDisposable
         var rootTagDirectives = new List<Utf8YamlReader.TagDirectiveSet?>();
         Utf8YamlReader.TagDirectiveSet? tagDirectives = null;
         List<string?>? tags = null;
-        HashSet<string>? sharedTags = null;
+        Utf8YamlReader.SharedTags? sharedTags = null;
         Span<int> inlineStack = stackalloc int[64];
         var stack = inlineStack;
         int[]? rentedStack = null;

@@ -9,7 +9,8 @@ namespace Meziantou.Framework.Yaml.Fuzz;
 /// aliases and the duplicate keys, with a parameterless constructor or not, with the reflection-based serializer or the
 /// source-generated one. A dictionary reads the merged mappings as dictionaries before it copies their entries, and an
 /// object reads their entries directly into its members. A populated member has the items of its initial value, then the ones
-/// of the only key that provides its value.
+/// of the only key that provides its value. A dictionary of strings shares the merged mappings that several aliases refer to:
+/// it has the same entries, in the same order, and the same errors as a type of dictionary that does not.
 /// </summary>
 internal static class YamlMergeFuzzTarget
 {
@@ -57,11 +58,35 @@ internal static class YamlMergeFuzzTarget
             }
         }
 
+        // The limits are low enough to be reached by the aliases
+        var sharedOptions = new YamlSerializerOptions
+        {
+            ReferenceHandling = YamlReferenceHandling.Preserve,
+            DuplicateKeyHandling = options.DuplicateKeyHandling,
+            MaxAliasExpansionNodeCount = optionsIndex < 64 ? 10_000 : optionsIndex / 4,
+            MaxDepth = optionsIndex < 128 ? 64 : 2 + (optionsIndex % 7),
+        };
+        FuzzAssert.Equal(ReadStrings<UnsharedDictionary>(yaml, sharedOptions), ReadStrings<Dictionary<string, string?>>(yaml, sharedOptions), "The dictionaries that share their merged mappings are different");
+
         Dictionary<string, Dictionary<string, int>?>? Read(bool useContext) => ReadObjects<Dictionary<string, int>>(useContext);
 
         Dictionary<string, T?>? ReadObjects<T>(bool useContext)
             where T : class
             => Capture(() => useContext ? YamlSerializer.Deserialize<Dictionary<string, T?>>(yaml, context) : YamlSerializer.Deserialize<Dictionary<string, T?>>(yaml, options));
+    }
+
+    private static string ReadStrings<T>(string yaml, YamlSerializerOptions options)
+        where T : Dictionary<string, string?>
+    {
+        try
+        {
+            return string.Join('\n', (YamlSerializer.Deserialize<Dictionary<string, T?>>(yaml, options) ?? []).Select(mapping => mapping.Key + ": " + (mapping.Value is null ? "~" : string.Join(", ", mapping.Value.Select(entry => "'" + entry.Key + "' = " + (entry.Value is null ? "~" : "'" + entry.Value + "'"))))));
+        }
+        catch (YamlException exception)
+        {
+            // The runtime writes the full name of a type, or only its name, in the errors of the invalid casts
+            return exception.Message.Replace(typeof(T).ToString(), "dictionary", StringComparison.Ordinal).Replace(nameof(UnsharedDictionary), "dictionary", StringComparison.Ordinal);
+        }
     }
 
     // A dictionary also reads the values that an explicit key replaces, so an object can accept a document that the
@@ -122,11 +147,14 @@ internal static class YamlMergeFuzzTarget
             "x: {<<: {a: ~, b: [1]}, a: [1], b: ~}\n",
             "x: {<<: {a: [1], c: [2]}, a: [3]}\n",
             "x: {<<: {c: [1], b: [2]}, c: [3]}\n",
+            "m0: &a {a: 1}\nm1: &b {<<: *a, b: 2}\nm2: &c {<<: *b, c: 3}\nm3: {<<: *c}\nm4: {<<: [*c, *b]}\n",
+            "m0: &a {a: 1}\nm1: &b {<<: *a}\nm2: {<<: *b}\nm3: &a {a: 2}\nm4: {<<: *b}\nm5: {<<: *b}\n",
+            "m0: {a: &a 1}\nm1: &b {a: *a}\nm2: {<<: *b}\nm3: {a: &a 2}\nm4: {<<: *b}\n",
         ];
 
         for (var i = 0; i < documents.Length; i++)
         {
-            for (byte option = 0; option < 3; option++)
+            foreach (byte option in (byte[])[0, 1, 2, 70, 142])
             {
                 yield return FuzzSeed.FromText(string.Create(CultureInfo.InvariantCulture, $"merge-{i}-{option}"), [option], documents[i]);
             }
@@ -170,6 +198,14 @@ internal static class YamlMergeFuzzTarget
         [YamlPropertyName("b")]
         [YamlObjectCreationHandling(YamlObjectCreationHandling.Populate)]
         public List<int>? B { get; set; } = [7];
+    }
+
+    internal sealed class UnsharedDictionary : Dictionary<string, string?>
+    {
+        public UnsharedDictionary()
+            : base(StringComparer.Ordinal)
+        {
+        }
     }
 
     internal sealed record MergeRecord([property: YamlPropertyName("a")] int? A = null, [property: YamlPropertyName("b")] int? B = null, [property: YamlPropertyName("c")] int? C = null);

@@ -2501,8 +2501,19 @@ public ref struct Utf8YamlReader
 
     private static bool TryDecodeTag(ReadOnlySpan<byte> value, Span<byte> destination, out int written)
     {
+        // Most tags have no escape, and the prefix of a %TAG directive can be long: it is decoded for every tag
+        var copied = value.IndexOf((byte)'%');
+        if (copied < 0)
+        {
+            copied = value.Length;
+        }
+
         written = 0;
-        for (var i = 0; i < value.Length; i++)
+        if (!value[..copied].TryCopyTo(destination))
+            return false;
+
+        written = copied;
+        for (var i = copied; i < value.Length; i++)
         {
             var c = value[i];
             if (c == '%')
@@ -2538,18 +2549,15 @@ public ref struct Utf8YamlReader
     /// <summary>Gets the tag of the current node resolved with the %TAG directives, such as <c>tag:yaml.org,2002:str</c>; <c>!</c> for the non-specific tag; <see langword="null"/> without tag.</summary>
     public readonly string? GetTag()
     {
-        HashSet<string>? sharedTags = null;
+        SharedTags? sharedTags = null;
         return GetTag(ref sharedTags, sharesTags: false);
     }
 
-    // The tags of a document that are kept to share their strings: past this number, the other tags get their own string
-    private const int MaxSharedTagCount = 1024;
-
     /// <summary>Gets the tag of the current node like <see cref="GetTag()"/>, with one string for the nodes that have the same tag.</summary>
     /// <param name="sharedTags">The strings of the tags already read, created when it is needed.</param>
-    internal readonly string? GetTag(ref HashSet<string>? sharedTags) => GetTag(ref sharedTags, sharesTags: true);
+    internal readonly string? GetTag(ref SharedTags? sharedTags) => GetTag(ref sharedTags, sharesTags: true);
 
-    private readonly string? GetTag(ref HashSet<string>? sharedTags, bool sharesTags)
+    private readonly string? GetTag(ref SharedTags? sharedTags, bool sharesTags)
     {
         if (_token.Properties.TagStart < 0)
             return null;
@@ -2560,6 +2568,7 @@ public ref struct Utf8YamlReader
 
         ReadOnlySpan<byte> prefix;
         ReadOnlySpan<byte> suffix;
+        TagDirective? directive = null;
         if (tag[1] == '<')
         {
             prefix = default;
@@ -2570,12 +2579,17 @@ public ref struct Utf8YamlReader
             var secondBang = tag[1..].IndexOf((byte)'!');
             var handle = secondBang < 0 ? tag[..1] : tag[..(secondBang + 2)];
             suffix = tag[handle.Length..];
-            prefix = FindTagDirective(handle) is { } directive ? directive.Prefix : handle.Length == 2 ? CoreTagPrefix : "!"u8;
+            directive = FindTagDirective(handle);
+            prefix = directive is not null ? directive.Prefix : handle.Length == 2 ? CoreTagPrefix : "!"u8;
+
+            // The nodes that have the same tag usually write it the same way: the string is then found without the prefix
+            if (sharedTags is not null && sharedTags.TryGetRecent(directive, prefix.Length, suffix, out var recent))
+                return recent;
         }
 
         // The URI escapes of the prefix and of the suffix are decoded
         var maxLength = prefix.Length + suffix.Length;
-        Span<byte> buffer = maxLength <= 256 ? stackalloc byte[256] : new byte[maxLength];
+        Span<byte> buffer = maxLength <= 256 ? stackalloc byte[256] : maxLength <= 1024 ? stackalloc byte[1024] : new byte[maxLength];
         _ = TryDecodeTag(prefix, buffer, out var prefixLength);
         _ = TryDecodeTag(suffix, buffer[prefixLength..], out var suffixLength);
         var utf8 = buffer[..(prefixLength + suffixLength)];
@@ -2583,17 +2597,13 @@ public ref struct Utf8YamlReader
             return Encoding.UTF8.GetString(utf8);
 
         // A UTF-8 text has at most one UTF-16 character per byte
-        Span<char> chars = utf8.Length <= 256 ? stackalloc char[256] : new char[utf8.Length];
+        Span<char> chars = utf8.Length <= 256 ? stackalloc char[256] : utf8.Length <= 1024 ? stackalloc char[1024] : new char[utf8.Length];
         ReadOnlySpan<char> text = chars[..Encoding.UTF8.GetChars(utf8, chars)];
-        sharedTags ??= new HashSet<string>(StringComparer.Ordinal);
-        var lookup = sharedTags.GetAlternateLookup<ReadOnlySpan<char>>();
-        if (lookup.TryGetValue(text, out var shared))
-            return shared;
-
-        var result = text.ToString();
-        if (sharedTags.Count < MaxSharedTagCount)
+        sharedTags ??= new SharedTags();
+        var result = sharedTags.GetOrAdd(text);
+        if (tag[1] != '<')
         {
-            sharedTags.Add(result);
+            sharedTags.SetRecent(directive, prefix.Length, suffix, result);
         }
 
         return result;
@@ -3917,6 +3927,82 @@ public ref struct Utf8YamlReader
         public TokenData Pending;
         public TagDirectiveSet? TagDirectives;
         public long NodeCount;
+    }
+
+    /// <summary>The strings of the tags of a document, so that the nodes that have the same tag share one string.</summary>
+    internal sealed class SharedTags
+    {
+        // The tags that are kept to share their strings: past this number, the other tags get their own string
+        private const int MaxTagCount = 1024;
+        private const int RecentTagCount = 16;
+
+        private readonly HashSet<string> _tags = new(StringComparer.Ordinal);
+
+        // The tags read last, by their suffix. An entry has no copy of the bytes of the suffix: they are the end of the tag.
+        // They are only kept once a tag is repeated.
+        private RecentTag[]? _recentTags;
+        private bool _hasRepeatedTag;
+
+        public string GetOrAdd(ReadOnlySpan<char> tag)
+        {
+            if (_tags.GetAlternateLookup<ReadOnlySpan<char>>().TryGetValue(tag, out var shared))
+            {
+                _hasRepeatedTag = true;
+                return shared;
+            }
+
+            var result = tag.ToString();
+            if (_tags.Count < MaxTagCount)
+            {
+                _tags.Add(result);
+            }
+
+            return result;
+        }
+
+        /// <summary>Finds the tag that <see cref="SetRecent"/> added for the same prefix and suffix.</summary>
+        /// <param name="directive">The directive of the prefix, or <see langword="null"/> for a predefined prefix.</param>
+        /// <param name="prefixLength">The length of the prefix, which tells the predefined prefixes apart.</param>
+        /// <param name="suffix">The suffix, as written.</param>
+        /// <param name="tag">When successful, receives the tag.</param>
+        public bool TryGetRecent(TagDirective? directive, int prefixLength, ReadOnlySpan<byte> suffix, [NotNullWhen(true)] out string? tag)
+        {
+            if (_recentTags is not null && !suffix.IsEmpty)
+            {
+                ref var entry = ref _recentTags[GetRecentIndex(suffix)];
+                if (entry.Tag is not null &&
+                    ReferenceEquals(entry.Directive, directive) &&
+                    entry.PrefixLength == prefixLength &&
+                    Ascii.Equals(suffix, entry.Tag.AsSpan(entry.SuffixStart)))
+                {
+                    tag = entry.Tag;
+                    return true;
+                }
+            }
+
+            tag = null;
+            return false;
+        }
+
+        public void SetRecent(TagDirective? directive, int prefixLength, ReadOnlySpan<byte> suffix, string tag)
+        {
+            // The characters of a suffix without escape are ASCII, and are the end of the tag as they are. The text of an
+            // escaped suffix is not the one of the tag, so it must not be compared with it.
+            if (!_hasRepeatedTag || suffix.IsEmpty || suffix.Contains((byte)'%'))
+                return;
+
+            _recentTags ??= new RecentTag[RecentTagCount];
+            _recentTags[GetRecentIndex(suffix)] = new RecentTag(directive, prefixLength, tag.Length - suffix.Length, tag);
+        }
+
+        private static int GetRecentIndex(ReadOnlySpan<byte> suffix)
+        {
+            var hash = (uint)suffix.Length + suffix[0] + ((uint)suffix[^1] * 3) + ((uint)suffix[suffix.Length >> 1] * 5);
+            return (int)((hash ^ (hash >> 4)) % RecentTagCount);
+        }
+
+        [StructLayout(LayoutKind.Auto)]
+        private readonly record struct RecentTag(TagDirective? Directive, int PrefixLength, int SuffixStart, string? Tag);
     }
 
     /// <summary>A %TAG directive: the handle, such as <c>!e!</c>, and the prefix it stands for.</summary>

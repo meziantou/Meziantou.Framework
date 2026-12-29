@@ -129,9 +129,11 @@ public static partial class CsvFuzzTargets
         }
 
         var expected = ReadUtf16(CsvReader.CreateFromString(text, options));
+        var expectedPositions = ReadPositions(text, options with { VectorSize = 0 });
         foreach (var vectorSize in VectorSizes)
         {
             FuzzAssert.Equal(expected, ReadUtf16(CsvReader.CreateFromString(text, options with { VectorSize = vectorSize })), "A SIMD path reads different records; vector size: " + vectorSize.ToString(CultureInfo.InvariantCulture));
+            FuzzAssert.Equal(expectedPositions, ReadPositions(text, options with { VectorSize = vectorSize }), "A SIMD path gives different line numbers or positions; vector size: " + vectorSize.ToString(CultureInfo.InvariantCulture));
         }
 
         FuzzAssert.Equal(expected, ReadUtf16(CsvReader.Create(new ChunkedTextReader(text, new ChunkSizer(chunks)), options)), "Reading the text in chunks gives different records");
@@ -2128,6 +2130,19 @@ public static partial class CsvFuzzTargets
 
         var bytes = Convert.ToBase64String(record.Bytes ?? []);
         return string.Create(CultureInfo.InvariantCulture, $"{FuzzText.Escape(text)}|{record.Number}|{record.Ratio?.ToString("R", CultureInfo.InvariantCulture) ?? "null"}|{record.Kind}|{record.Date?.ToString("O", CultureInfo.InvariantCulture) ?? "null"}|{record.Flag}|{bytes}");
+    }
+
+    // The line numbers count the line terminators of the quoted values
+    private static string ReadPositions(string text, CsvReaderOptions options)
+    {
+        var result = new StringBuilder();
+        using var reader = CsvReader.CreateFromString(text, options);
+        while (reader.Read())
+        {
+            result.Append(CultureInfo.InvariantCulture, $"{reader.RowIndex} {reader.LineNumber} {reader.Position}\n");
+        }
+
+        return result.ToString();
     }
 
     private static string ReadUtf16(CsvReader reader, bool async = false)

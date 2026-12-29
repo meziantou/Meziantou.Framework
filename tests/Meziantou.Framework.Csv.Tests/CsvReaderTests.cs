@@ -1655,6 +1655,120 @@ public class CsvReaderTests
 
     [Theory]
     [MemberData(nameof(ReaderKinds))]
+    public void QuotedLineTerminatorsAtAllPositions(ReaderKind kind, int vectorSize)
+    {
+        // The line terminators of the quoted values are counted, wherever they are in the SIMD blocks: a carriage return and the line feed after it, which
+        // can be in the next block, are one line. The last value of a record is followed by records in the same block.
+        foreach (var newLine in (string[])["\n", "\r\n", "\r", "\n\r", "\r\r\n\n"])
+        {
+            var lineCount = newLine is "\n\r" ? 2 : newLine is "\r\r\n\n" ? 3 : 1;
+            foreach (var trim in (CsvTrimOptions[])[CsvTrimOptions.None, CsvTrimOptions.Outer])
+            {
+                for (var length = 0; length < 140; length++)
+                {
+                    var value = new string('a', length) + newLine + "b";
+                    var text = $"\"{value}\",\"\"\"{newLine}\"\"\",c\r\nd,\"{newLine}\"\ne\n\"{value}{value}\"\nf";
+                    string[][] expected = [[value, $"\"{newLine}\"", "c"], ["d", newLine], ["e"], [value + value], ["f"]];
+                    long[] expectedLines = [1, 2 + (2 * lineCount), 3 + (3 * lineCount), 4 + (3 * lineCount), 5 + (5 * lineCount)];
+
+                    var options = new CsvReaderOptions { HasHeaderRow = false, VectorSize = vectorSize, Trim = trim, BufferSize = length % 2 is 0 ? 1 + (length % 13) : CsvReaderOptions.DefaultBufferSize };
+                    Assert.Equal(Describe(expected), Describe(ReadAll(text, kind, options)), $"Input: {text}");
+                    Assert.Equal(expectedLines, ReadLineNumbers(text, kind, options), $"Input: {text}");
+                }
+            }
+        }
+
+        static List<long> ReadLineNumbers(string text, ReaderKind kind, CsvReaderOptions options)
+        {
+            var result = new List<long>();
+            if (kind is ReaderKind.Utf16Memory or ReaderKind.Utf16TextReader or ReaderKind.Utf16ChunkedTextReader)
+            {
+                using var reader = kind is ReaderKind.Utf16Memory ? CsvReader.CreateFromString(text, options) : CsvReader.Create(new StringReader(text), options);
+                while (reader.Read())
+                {
+                    result.Add(reader.LineNumber);
+                }
+            }
+            else
+            {
+                var bytes = Encoding.UTF8.GetBytes(text);
+                using var reader = kind is ReaderKind.Utf8Memory ? Utf8CsvReader.Create(bytes, options) : Utf8CsvReader.Create(new MemoryStream(bytes), options);
+                while (reader.Read())
+                {
+                    result.Add(reader.LineNumber);
+                }
+            }
+
+            return result;
+        }
+    }
+
+    [Fact]
+    public void Unescape_VectorizedAndScalar()
+    {
+        // The vectorized path gives the values of a simple loop, whatever the elements after the content, for every length and in runs of quotes
+#pragma warning disable CA5394 // The data of the test is not security sensitive
+        var random = new Random(42);
+        for (var i = 0; i < 20_000; i++)
+        {
+            var content = new char[random.Next(i % 50 is 0 ? 1000 : 80)];
+            var quotePercent = random.Next(4) switch { 0 => 2, 1 => 20, 2 => 80, _ => 100 };
+            for (var j = 0; j < content.Length; j++)
+            {
+                content[j] = random.Next(100) < quotePercent ? '"' : (char)('a' + random.Next(26));
+            }
+
+            // Pairs of quotes, so that the content does not end at its first quotes
+            var text = i % 4 is 0 ? new string(content) : new string(content).Replace("\"", "\"\"", StringComparison.Ordinal) + (i % 4 is 1 ? "" : "\"");
+            var expected = new StringBuilder();
+            var position = 0;
+            for (; position < text.Length; position++)
+            {
+                if (text[position] == '"' && (++position == text.Length || text[position] != '"'))
+                    break;
+
+                expected.Append(text[position]);
+            }
+
+            expected.Append(text.AsSpan(position));
+            var source = text + new string(i % 3 is 0 ? '"' : ',', random.Next(40));
+            foreach (var vectorized in (bool[])[false, true])
+            {
+                var destination = new char[text.Length + random.Next(40)];
+                var written = CsvSimd.Unescape(source.AsSpan(), text.Length, destination, '"', vectorized);
+                Assert.Equal(expected.ToString(), new string(destination, 0, written), $"Input: {text}");
+
+                var utf8Destination = new byte[text.Length + random.Next(40)];
+                written = CsvSimd.Unescape(Encoding.UTF8.GetBytes(source).AsSpan(), text.Length, utf8Destination, (byte)'"', vectorized);
+                Assert.Equal(expected.ToString(), Encoding.UTF8.GetString(utf8Destination, 0, written), $"Input: {text}");
+            }
+        }
+#pragma warning restore CA5394
+
+        Assert.Throws<ArgumentException>(() => CsvSimd.Unescape("abc".AsSpan(), 3, new char[2], '"', vectorized: true));
+    }
+
+    [Fact]
+    public void ToStringArray_OneCharacter()
+    {
+        // The strings of one ASCII character are shared, the other ones are not in the table
+        foreach (var poolStrings in (bool[])[false, true])
+        {
+            var options = new CsvReaderOptions { HasHeaderRow = false, PoolStrings = poolStrings };
+            var values = Enumerable.Range(0, 0x100).Select(c => (char)c).Where(c => c is not (',' or '"' or '\r' or '\n')).Append('\u0141').Append('日').Select(c => c.ToString()).ToArray();
+            var text = string.Join(',', values);
+            using var reader = CsvReader.CreateFromString(text, options);
+            Assert.True(reader.Read());
+            Assert.Equal(values, reader.Current.ToStringArray());
+
+            using var utf8Reader = Utf8CsvReader.Create(Encoding.UTF8.GetBytes(text), options);
+            Assert.True(utf8Reader.Read());
+            Assert.Equal(values, utf8Reader.Current.ToStringArray());
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(ReaderKinds))]
     public void NullSeparatorAndQuote(ReaderKind kind, int vectorSize)
     {
         // The SIMD path narrows the code units from U+8000 to 0x00: a separator or a quote U+0000 must not match them

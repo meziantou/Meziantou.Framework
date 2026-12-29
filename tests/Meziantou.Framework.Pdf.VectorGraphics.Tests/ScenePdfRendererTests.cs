@@ -1064,6 +1064,63 @@ public sealed class ScenePdfRendererTests
         Assert.True(IsWhite(pixels[10, 75]), "between the shapes of the inner clipping path");
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void NestedClippingPathsAndMasksHaveALimit(bool useMasks)
+    {
+        // Two elements of 16,000 squares each: the limit is the one of an element
+        Assert.Single(CreateScene([400, 40]).ToPdf().Pages);
+
+        var exception = Assert.Throws<InvalidOperationException>(() => CreateScene([400, 60]).ToPdf());
+        Assert.Contains("20000", exception.Message, StringComparison.Ordinal);
+
+        // The work doubles at each level
+        Assert.Throws<InvalidOperationException>(() => CreateScene([.. Enumerable.Repeat(2, 40)]).ToPdf());
+
+        // A clipping path in no other one has no limit
+        Assert.Single(CreateScene([21_000]).ToPdf().Pages);
+
+        Scene CreateScene(int[] counts)
+        {
+            SceneGroup? content = null;
+            foreach (var count in counts.Reverse())
+            {
+                var group = new SceneGroup();
+                for (var i = 0; i < count; i++)
+                {
+                    group.Add(Clip(new SceneRectangle(0, 0, 10, 10) { Fill = SceneColor.White }, content));
+                }
+
+                content = group;
+            }
+
+            var scene = new Scene(10, 10, "sans-serif");
+            scene.Root.Add(Clip(new SceneRectangle(0, 0, 5, 5) { Fill = SceneColor.Black }, content));
+            scene.Root.Add(Clip(new SceneRectangle(5, 5, 5, 5) { Fill = SceneColor.Black }, content));
+            return scene;
+        }
+
+        SceneRectangle Clip(SceneRectangle element, SceneGroup? content)
+        {
+            if (content is null)
+                return element;
+
+            if (useMasks)
+            {
+                element.Mask = new SceneMask();
+                element.Mask.Content.Add(content);
+            }
+            else
+            {
+                element.ClippingPath = new SceneClipPath();
+                element.ClippingPath.Content.Add(content);
+            }
+
+            return element;
+        }
+    }
+
     [Fact]
     public void NestedClippingPathsAndMasksOfTexts()
     {

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Meziantou.Framework.Fonts;
@@ -26,6 +27,10 @@ internal sealed class ScenePdfWriter(PdfPage page, PdfContentBuilder content, Sc
     private const double HelveticaStrikeoutPosition = 0.3;
     private const double HelveticaLineThickness = 0.05;
 
+    // The clipping paths and the masks nested in each other are drawn for each element they apply to: the work can double at
+    // each level. The limit is the one of the images (Imaging.VectorGraphics).
+    private const int MaxNestedMaskElements = 20_000;
+
     private static readonly ConditionalWeakTable<SceneFontFace, EmbeddedFont> EmbeddedFonts = [];
     private static readonly ConditionalWeakTable<SceneImage, LoadedImage> Images = [];
 
@@ -47,6 +52,11 @@ internal sealed class ScenePdfWriter(PdfPage page, PdfContentBuilder content, Sc
 
     // While the silhouettes of a clipping path are drawn: every paint is opaque black, and the texts are not stroked
     private int _silhouetteDepth;
+
+    // The number of masks and of clipping paths, nested in each other, whose content is being drawn, and the number of
+    // elements that the ones nested in the first one drew
+    private int _maskDepth;
+    private int _nestedMaskElements;
 
     // The fill and the stroke of the shape whose marker is being drawn, which the context paints paint with
     private ContextPaintValue _contextFill;
@@ -198,6 +208,7 @@ internal sealed class ScenePdfWriter(PdfPage page, PdfContentBuilder content, Sc
             return;
         }
 
+        CountMaskElement();
         AddLink(element);
 
         opacity = Math.Min(opacity, 1);
@@ -239,6 +250,21 @@ internal sealed class ScenePdfWriter(PdfPage page, PdfContentBuilder content, Sc
         {
             Restore();
         }
+    }
+
+    private void EnterMask()
+    {
+        if (_maskDepth++ is 0)
+        {
+            _nestedMaskElements = 0;
+        }
+    }
+
+    // Counts an element that is about to be drawn, when it is in a mask or a clipping path that is in another one
+    private void CountMaskElement()
+    {
+        if (_maskDepth > 1 && ++_nestedMaskElements > MaxNestedMaskElements)
+            throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture, $"The clipping paths and the masks nested in the ones of an element draw more than {MaxNestedMaskElements} elements."));
     }
 
     // The link of an element is an annotation of the page over what it draws. The contents of a mask and of a pattern
@@ -704,6 +730,7 @@ internal sealed class ScenePdfWriter(PdfPage page, PdfContentBuilder content, Sc
 
             _hiddenDepth++;
             _silhouetteDepth++;
+            EnterMask();
             PdfForm form;
             try
             {
@@ -724,6 +751,7 @@ internal sealed class ScenePdfWriter(PdfPage page, PdfContentBuilder content, Sc
             }
             finally
             {
+                _maskDepth--;
                 _silhouetteDepth--;
                 _hiddenDepth--;
             }
@@ -780,6 +808,7 @@ internal sealed class ScenePdfWriter(PdfPage page, PdfContentBuilder content, Sc
     private void DrawSilhouette(SceneElement element)
     {
         RuntimeHelpers.EnsureSufficientExecutionStack();
+        CountMaskElement();
         if (element is SceneRectangle or SceneCircle or ScenePath or SceneText && element.ClippingPath is { } clippingPath)
         {
             Save();
@@ -880,6 +909,7 @@ internal sealed class ScenePdfWriter(PdfPage page, PdfContentBuilder content, Sc
         box = contentBox;
 
         _hiddenDepth++;
+        EnterMask();
         PdfForm form;
         try
         {
@@ -887,6 +917,7 @@ internal sealed class ScenePdfWriter(PdfPage page, PdfContentBuilder content, Sc
         }
         finally
         {
+            _maskDepth--;
             _hiddenDepth--;
         }
 

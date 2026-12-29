@@ -349,6 +349,82 @@ public sealed class GeoPackageTests
             """;
     }
 
+    [Theory]
+    [InlineData("SELECT fid + fid AS fid, geom FROM {0}")]
+    [InlineData("SELECT fid AS \"FID\", geom FROM (SELECT [fid] /* fid */ + `fid` AS fid, geom FROM {0}) WHERE \"fid\" > 0")]
+    [InlineData("WITH a AS (SELECT * FROM {0}), b(x, y) AS NOT MATERIALIZED (SELECT CASE WHEN fid IS DISTINCT FROM 5 THEN fid END, geom FROM a) SELECT x fid, y geom FROM b")]
+    [InlineData("SELECT (SELECT y + y FROM (SELECT p.fid AS y)) AS fid, geom FROM main.{0} AS p")]
+    [InlineData("SELECT abs(fid) AS n, max(fid, 1) AS fid, geom FROM '{0}' WHERE n + n > 0")]
+    [InlineData("SELECT a.fid + b.fid AS fid, a.geom FROM {0} a JOIN {0} b ON a.fid = b.fid")]
+    public async Task Read_NestedViews_ColumnsUsedSeveralTimes(string view)
+    {
+        // SQLite copies the expression of a column for each of its uses: the size of the query doubles at each view
+        await using var large = await TestDatabase.CreateAsync(CreateNestedViews(view, 40));
+        Assert.Equal(["layer"], GeoPackage.GetTables(large.Path));
+        Assert.Throws<FormatException>(() => GeoPackage.Read(large.Path));
+        await Assert.ThrowsAsync<FormatException>(async () => await GeoPackage.ReadFeaturesAsync(large.Path, cancellationToken: TestContext.Current.CancellationToken).ToListAsync(TestContext.Current.CancellationToken));
+
+        // An application cannot limit this work on its own connection
+        using var connection = new SqliteConnection($"Data Source={large.Path};Pooling=False");
+        connection.Open();
+        Assert.Throws<FormatException>(() => GeoPackage.Read(connection));
+
+        await using var small = await TestDatabase.CreateAsync(CreateNestedViews(view, 3));
+        Assert.Single(GeoPackage.Read(small.Path));
+    }
+
+    [Fact]
+    public async Task Read_NestedViews_ColumnsUsedOnce()
+    {
+        // Many columns, tables and views, whose size is the sum of the ones of the views
+        var columns = string.Join(", ", Enumerable.Range(0, 50).Select(i => string.Create(CultureInfo.InvariantCulture, $"c{i} + 1 AS c{i}")));
+        await using var file = await TestDatabase.CreateAsync($"""
+            CREATE TABLE t({string.Join(", ", Enumerable.Range(0, 50).Select(i => string.Create(CultureInfo.InvariantCulture, $"c{i} INTEGER DEFAULT 0")))});
+            {CreateNestedViews($"SELECT p.fid, p.geom, {columns.Replace("c0 + 1 AS c0", "p.c0", StringComparison.Ordinal)} FROM {{0}} AS p", 30, "SELECT 1 AS fid, NULL AS geom, * FROM t")}
+            INSERT INTO t(c0) VALUES (5);
+            """);
+        var feature = Assert.Single(GeoPackage.Read(file.Path));
+        Assert.Equal(5L, feature.Properties["c0"]);
+        Assert.Equal(30L, feature.Properties["c49"]);
+    }
+
+    [Fact]
+    public async Task Read_VirtualTable_ColumnsOfViewsUsedSeveralTimes()
+    {
+        await using var file = await TestDatabase.CreateAsync(CreateNestedViews("SELECT fid + fid AS fid, geom FROM {0}", 40)
+            .Replace("CREATE VIEW layer AS SELECT * FROM v40;", "CREATE VIRTUAL TABLE layer USING fts5(geom, content='v40', content_rowid='fid');", StringComparison.Ordinal));
+        Assert.Throws<FormatException>(() => GeoPackage.Read(file.Path));
+    }
+
+    [Fact]
+    public async Task Read_GeneratedColumnsUsedSeveralTimes()
+    {
+        // SQLite writes the instructions of a generated column for each of its uses
+        await using var file = await TestDatabase.CreateAsync(CreateFile(19));
+        Assert.Throws<FormatException>(() => GeoPackage.Read(file.Path));
+
+        await using var small = await TestDatabase.CreateAsync(CreateFile(5));
+        Assert.Equal(32L, Assert.Single(GeoPackage.Read(small.Path)).Properties["n"]);
+
+        static string CreateFile(int count) => $"""
+            CREATE TABLE gpkg_contents(table_name TEXT, data_type TEXT); INSERT INTO gpkg_contents VALUES('layer', 'features');
+            CREATE TABLE gpkg_geometry_columns(table_name TEXT, column_name TEXT); INSERT INTO gpkg_geometry_columns VALUES('layer', 'geom');
+            CREATE TABLE t(fid INTEGER PRIMARY KEY, geom BLOB, c0 AS (fid){string.Concat(Enumerable.Range(1, count).Select(i => string.Create(CultureInfo.InvariantCulture, $", c{i} AS (c{i - 1} + c{i - 1})")))});
+            CREATE VIEW layer AS SELECT geom, c{count.ToString(CultureInfo.InvariantCulture)} AS n FROM t;
+            INSERT INTO t(fid) VALUES (1);
+            """;
+    }
+
+    /// <summary>Creates a file whose layer is the last view of a chain. "{0}" is the name of the previous view.</summary>
+    private static string CreateNestedViews(string view, int count, string first = "SELECT 1 AS fid, NULL AS geom")
+        => $"""
+            CREATE TABLE gpkg_contents(table_name TEXT, data_type TEXT); INSERT INTO gpkg_contents VALUES('layer', 'features');
+            CREATE TABLE gpkg_geometry_columns(table_name TEXT, column_name TEXT); INSERT INTO gpkg_geometry_columns VALUES('layer', 'geom');
+            CREATE VIEW v0 AS {first};
+            {string.Concat(Enumerable.Range(1, count).Select(i => string.Create(CultureInfo.InvariantCulture, $"CREATE VIEW v{i} AS {view.Replace("{0}", string.Create(CultureInfo.InvariantCulture, $"v{i - 1}"), StringComparison.Ordinal)};")))}
+            CREATE VIEW layer AS SELECT * FROM v{count.ToString(CultureInfo.InvariantCulture)};
+            """;
+
     [Fact]
     public async Task Read_DeepExpressionsOutsideOfTheQuery()
     {

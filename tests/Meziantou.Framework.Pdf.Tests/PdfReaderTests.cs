@@ -540,6 +540,18 @@ public sealed class PdfReaderTests
     }
 
     [Fact]
+    public void TheOperandsOfACMapThatNoOperatorUsesAreLimited()
+    {
+        // The mappings before the operands are used
+        var file = HandWrittenPdf.CreateSimple("A")
+            .Add(6, CreateCompressedStream("1 beginbfchar <41> <0042> endbfchar " + string.Concat(Enumerable.Repeat("()", 7_000_000)), ""));
+        var data = Encoding.Latin1.GetString(file.ToArray()).Replace("/WinAnsiEncoding", "/WinAnsiEncoding /ToUnicode 6 0 R", StringComparison.Ordinal);
+        var document = PdfDocument.Open(Encoding.Latin1.GetBytes(data));
+
+        AssertAllocates(400_000_000, () => Assert.Equal("B", document.Pages[0].ExtractText().Trim()));
+    }
+
+    [Fact]
     public void ALargeArrayOfAnObjectStreamIsRead()
     {
         var file = new HandWrittenPdf()

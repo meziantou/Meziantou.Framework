@@ -20,6 +20,12 @@ public static class EditingFuzzTargets
 
     private const int MaxTextLength = 4096;
 
+    /// <summary>
+    /// What cmd ignores between two commands: the delimiters, the blanks, and the lone carriage returns. The line feed of a
+    /// <c>\r\n</c> is not in the set, so trimming never goes past a line break.
+    /// </summary>
+    private const string CmdIgnoredCharacters = ",;= \t\v\f\r";
+
     private static readonly (string DiagnosticPrefix, Func<string, SyntaxTree> Parse)[] Languages =
     [
         ("JSON", text => JsonSyntaxTree.ParseText(text)),
@@ -175,8 +181,8 @@ public static class EditingFuzzTargets
         if (isLast && following is ['\\' or '^' or '`' or '#' or '%', ..])
             return;
 
-        // In cmd, they can be after the delimiters it ignores, and a caret can be so between two statements too
-        var afterDelimiters = following.AsSpan().TrimStart(",;= \t\v\f");
+        // In cmd, they can be after the delimiters and the lone carriage returns it ignores, and a caret can be so between two statements too
+        var afterDelimiters = following.AsSpan().TrimStart(CmdIgnoredCharacters);
         if (dialect.Family == ShellDialectFamily.Cmd && (afterDelimiters is ['^', ..] || (isLast && afterDelimiters is ['%', ..])))
             return;
 
@@ -196,8 +202,8 @@ public static class EditingFuzzTargets
         {
             var description = statement.ToString().Trim();
 
-            // The delimiters that end a cmd command hold nothing, and go with the command in front of them
-            return $"{statement.Kind()} {(dialect.Family == ShellDialectFamily.Cmd ? description.TrimEnd(',', ';', '=', ' ', '\t', '\v', '\f') : description)}";
+            // The delimiters and the lone carriage returns that end a cmd command hold nothing, and go with the command in front of them
+            return $"{statement.Kind()} {(dialect.Family == ShellDialectFamily.Cmd ? description.AsSpan().TrimEnd(CmdIgnoredCharacters) : description)}";
         }
     }
 

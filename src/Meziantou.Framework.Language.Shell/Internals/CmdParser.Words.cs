@@ -676,6 +676,50 @@ internal sealed partial class CmdParser
     }
 
     /// <summary>
+    /// Returns whether a quote is still open at the end of <paramref name="text"/>, which is one or several whole commands.
+    /// What is written after it on the same line would be quoted text, operators included.
+    /// </summary>
+    internal static bool MayEndInsideQuotes(string text)
+    {
+        // Only a quote of the last line can be open, because a line break closes them
+        var lineStart = text.AsSpan().LastIndexOfAny('\n', EndOfFileCharacter) + 1;
+        if (!text.AsSpan(lineStart).Contains('"'))
+            return false;
+
+        var parser = new CmdParser(SourceText.From(text), new ShellParseOptions(Red.ShellDialect.Cmd));
+        if (parser.EndsInsideQuotes(lineStart))
+            return true;
+
+        // A caret at the end of the previous line escapes the quote that starts this one, unless the caret is in a comment.
+        // The caller has a separator that works in both cases, so there is no need to know which one it is
+        return text[lineStart] == '"'
+            && text.AsSpan(0, lineStart).TrimEnd("\r\n\x1A") is [.., '^']
+            && parser.EndsInsideQuotes(lineStart + 1);
+    }
+
+    private bool EndsInsideQuotes(int position)
+    {
+        var inQuotes = false;
+        while (position < _text.Length)
+        {
+            var value = _text[position];
+            if (value == '"')
+            {
+                inQuotes = !inQuotes;
+            }
+
+            position += value switch
+            {
+                '%' => MeasurePercentReference(position),
+                '^' when !inQuotes => MeasureEscapeSequence(position),
+                _ => 1,
+            };
+        }
+
+        return inQuotes;
+    }
+
+    /// <summary>
     /// Returns the position after the redirection whose operator is at <paramref name="position"/>, what cmd ignores
     /// after it, and the redirections with an escaped operator that follow it.
     /// </summary>

@@ -14,7 +14,7 @@ public static partial class HtmlToMarkdown
         private const long MaximumPrefixLength = 1_000_000;
 
         // In a larger document, the prefixes can be this number of times as long as the content
-        private const int MaximumPrefixRatio = 16;
+        private const int MaximumPrefixRatio = 4;
 
         // The length of the prefixes that the containers of each depth write
         private readonly List<long> _prefixLengths = [];

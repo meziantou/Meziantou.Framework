@@ -5,8 +5,8 @@ using System.Runtime.Intrinsics;
 namespace Meziantou.Framework.Imaging.Internals;
 
 /// <summary>
-/// Copies the samples of one plane of a planar page to their place in rows of whole pixels. The planes are decoded one after
-/// the other into the same block, so each of them is written on its own between the samples of the others.
+/// Copies the samples of one plane of a planar page, or of one channel of a PSD document, to their place in rows of whole
+/// pixels. The planes are decoded one after the other, so each of them is written on its own between the samples of the others.
 /// </summary>
 internal static class TiffPlaneInterleaver
 {
@@ -23,6 +23,12 @@ internal static class TiffPlaneInterleaver
     /// <param name="bytesPerSample">The number of bytes of a sample.</param>
     public static void Interleave(ReadOnlySpan<byte> source, Span<byte> destination, int plane, int samplesPerPixel, int bytesPerSample)
     {
+        if (samplesPerPixel == 1)
+        {
+            source.CopyTo(destination);
+            return;
+        }
+
         var done = 0;
         if (UseVectors && bytesPerSample is 1 or 2 or 4 && samplesPerPixel is > 1 and <= MaxSamplesPerPixel && source.Length >= Vector128<byte>.Count)
         {

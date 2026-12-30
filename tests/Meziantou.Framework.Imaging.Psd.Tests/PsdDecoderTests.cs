@@ -763,6 +763,41 @@ public sealed class PsdDecoderTests
     }
 
     [Theory]
+    [InlineData(8, 1)]
+    [InlineData(8, 2)]
+    [InlineData(8, 3)]
+    [InlineData(8, 4)]
+    [InlineData(16, 1)]
+    [InlineData(16, 2)]
+    [InlineData(16, 3)]
+    [InlineData(16, 4)]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void ChannelsAreGatheredIntoPixelsAtEveryWidth(int depth, int channels)
+    {
+        // The channels are gathered several samples at a time, then one by one: every width up to three vectors
+        var random = new Random((depth * 10) + channels);
+        var hasAlpha = channels is 2 or 4;
+        var max = (1 << depth) - 1;
+        for (var width = 1; width <= 49; width++)
+        {
+            const int Height = 3;
+            var samples = Enumerable.Range(0, width * Height * channels).Select(i => (ushort)(hasAlpha && i % channels == channels - 1 ? max : random.Next(max + 1))).ToArray();
+            var planes = depth == 8 ? PsdFileBuilder.Planes8([.. samples.Select(v => (byte)v)], channels) : PsdFileBuilder.Planes16(samples, channels);
+            var builder = new PsdFileBuilder(width, Height, depth, channels < 3 ? Grayscale : Rgb, planes) { Compression = width % 2 };
+            if (hasAlpha)
+            {
+                builder.LayerCount = -1;
+            }
+
+            using var image = Image.Load(builder.Build());
+            var scale = 65535 / max;
+            var expected = Enumerable.Range(0, width * Height).SelectMany(p => new[] { 0, 1, 2, 3 }.Select(c =>
+                c == 3 ? 65535 : samples[(p * channels) + (channels < 3 ? 0 : c)] * scale));
+            Assert.Equal(expected, GetRgba64(image));
+        }
+    }
+
+    [Theory]
     [InlineData(new byte[0])]
     [InlineData(new byte[] { 7 })]
     [InlineData(new byte[] { 0, 7, 0 })]

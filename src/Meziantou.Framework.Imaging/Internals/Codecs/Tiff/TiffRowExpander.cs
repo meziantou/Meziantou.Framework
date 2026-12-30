@@ -75,6 +75,9 @@ internal sealed class TiffRowExpander : IDisposable
         _inkConversion = inkConversion?.BindLookupTables(scope);
         _nativeInks = nativeInks;
         SourcePixelFormat = nativeInks ? GetCmykPixelFormat(page) : page.SourcePixelFormat;
+        KeepsSamples = page.BitsPerSample == 8
+            && !page.IsPalette && !page.IsCmyk && !page.IsCieLab && !page.IsFloatingPoint && !(page.IsYCbCr && page.IsPlanar)
+            && (page.SamplesPerPixel >= 3 || (page.SamplesPerPixel == 1 && !page.IsWhiteIsZero));
         if (page.IsPalette)
         {
             _palette = CreatePalette(page, scope);
@@ -97,6 +100,12 @@ internal sealed class TiffRowExpander : IDisposable
 
     /// <summary>Gets the number of bytes of one expanded row.</summary>
     public int ExpandedRowLength => _width * PixelFormats.GetBytesPerPixel(SourcePixelFormat);
+
+    /// <summary>
+    /// Gets a value indicating whether the decoded rows already are pixels of <see cref="SourcePixelFormat"/>, so that
+    /// <see cref="Expand"/> only copies them: 8-bit gray, RGB and RGBA samples.
+    /// </summary>
+    public bool KeepsSamples { get; }
 
     /// <summary>Gets the CMYK pixel format that holds the inks of a CMYK page as they are.</summary>
     /// <param name="page">The CMYK page.</param>

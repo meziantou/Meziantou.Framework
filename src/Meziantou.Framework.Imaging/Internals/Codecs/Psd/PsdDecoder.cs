@@ -12,7 +12,7 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// <para>
 /// The image data stores the channels one after the other, so a pixel is only known once every channel is read: the
 /// samples of the color channels and of the transparency channel are gathered in a staging image of the samples as they
-/// are stored (native byte order), and turned into the rows of the source layout at the end. A bitmap sample of 1 is
+/// are stored (32-bit samples in native byte order), and turned into the rows of the source layout at the end. A bitmap sample of 1 is
 /// black. The channels after the color channels and the transparency channel (saved selections, spot colors) are not
 /// part of the composite and are skipped.
 /// </para>
@@ -204,21 +204,11 @@ internal sealed class PsdDecoder : IImageDecodeObserver
                 break;
 
             case 8:
-                for (var x = 0; x < width; x++)
-                {
-                    target[(x * stride) + slot] = row[x];
-                }
-
-                break;
-
             case 16:
             {
-                var samples = unsafe(MemoryMarshal.Cast<byte, ushort>(target));
-                for (var x = 0; x < width; x++)
-                {
-                    samples[(x * stride) + slot] = BinaryPrimitives.ReadUInt16BigEndian(row[(x * 2)..]);
-                }
-
+                // The 16-bit samples stay big-endian until the row is converted
+                var bytesPerSample = structure.Depth / 8;
+                TiffPlaneInterleaver.Interleave(row[..(width * bytesPerSample)], target[..(width * stride * bytesPerSample)], slot, stride, bytesPerSample);
                 break;
             }
 
@@ -367,6 +357,11 @@ internal sealed class PsdDecoder : IImageDecodeObserver
         if (structure.Depth == 16)
         {
             var samples = unsafe(MemoryMarshal.Cast<byte, ushort>(stored))[..(width * stride)];
+            if (BitConverter.IsLittleEndian)
+            {
+                BinaryPrimitives.ReverseEndianness(samples, samples);
+            }
+
             if (_hasAlphaChannel)
             {
                 RemoveMatte(samples, colors);

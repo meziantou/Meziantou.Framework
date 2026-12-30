@@ -1,3 +1,5 @@
+using System.Buffers.Binary;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
 
@@ -191,7 +193,10 @@ internal sealed class AnimationCompositor : IDisposable
     /// <param name="x">The canvas column of the first pixel.</param>
     /// <param name="y">The canvas row.</param>
     /// <param name="indices">The palette index of each pixel.</param>
-    /// <param name="palette">The 256 colors, packed <see cref="PixelFormat.Rgba32"/> pixels in native byte order.</param>
+    /// <param name="palette">
+    /// The 256 colors, packed <see cref="PixelFormat.Rgba32"/> pixels in native byte order. With <see cref="AnimationBlend.Over"/>,
+    /// each color is opaque or 0 (transparent black), which keeps the canvas.
+    /// </param>
     /// <exception cref="ArgumentOutOfRangeException">A pixel lies outside the frame region (codec bug).</exception>
     public void WriteIndexedPixels(scoped in PixelLease canvas, int x, int y, ReadOnlySpan<byte> indices, ReadOnlySpan<uint> palette)
     {
@@ -216,28 +221,66 @@ internal sealed class AnimationCompositor : IDisposable
         palette = palette[..256];
         if (_blend == AnimationBlend.Source)
         {
-            for (var i = 0; i < row.Length; i++)
-            {
-                row[i] = palette[indices[i]];
-            }
-
+            WriteColors(row, indices, palette);
             return;
         }
 
-        Span<byte> color = stackalloc byte[sizeof(uint)];
+        WriteOpaqueColors(row, indices, palette);
+    }
+
+    /// <summary>
+    /// Writes the color of each index over the canvas, where a color is opaque or transparent black. There is no branch on the
+    /// transparency, which depends on the pixels and is not predictable.
+    /// </summary>
+    private static void WriteOpaqueColors(Span<uint> row, ReadOnlySpan<byte> indices, ReadOnlySpan<uint> palette)
+    {
+        palette = palette[..256];
+        indices = indices[..row.Length];
         for (var i = 0; i < row.Length; i++)
         {
+            // All the bits of the mask are the ones of the alpha, which are the same
             var value = palette[indices[i]];
-            var alpha = BitConverter.IsLittleEndian ? value >> 24 : value & 0xFF;
-            if (alpha == byte.MaxValue)
+            var mask = (uint)((int)(BitConverter.IsLittleEndian ? value : value << 24) >> 31);
+            row[i] = value | (row[i] & ~mask);
+        }
+    }
+
+    /// <summary>Writes the color of each index, eight at a time: the indices are read together.</summary>
+    private static void WriteColors(Span<uint> row, ReadOnlySpan<byte> indices, ReadOnlySpan<uint> palette)
+    {
+        var i = 0;
+        if (palette.Length >= 256 && indices.Length >= row.Length)
+        {
+            // A byte is always an index of the palette: no bound to check
+            ref var source = ref unsafe(MemoryMarshal.GetReference(indices));
+            ref var target = ref unsafe(MemoryMarshal.GetReference(row));
+            ref var colors = ref unsafe(MemoryMarshal.GetReference(palette));
+            for (; i <= row.Length - 8; i += 8)
             {
-                row[i] = value;
+                unsafe
+                {
+                    var group = Unsafe.ReadUnaligned<ulong>(ref Unsafe.Add(ref source, i));
+                    if (!BitConverter.IsLittleEndian)
+                    {
+                        group = BinaryPrimitives.ReverseEndianness(group);
+                    }
+
+                    ref var pixels = ref Unsafe.Add(ref target, i);
+                    pixels = Unsafe.Add(ref colors, (byte)group);
+                    Unsafe.Add(ref pixels, 1) = Unsafe.Add(ref colors, (byte)(group >> 8));
+                    Unsafe.Add(ref pixels, 2) = Unsafe.Add(ref colors, (byte)(group >> 16));
+                    Unsafe.Add(ref pixels, 3) = Unsafe.Add(ref colors, (byte)(group >> 24));
+                    Unsafe.Add(ref pixels, 4) = Unsafe.Add(ref colors, (byte)(group >> 32));
+                    Unsafe.Add(ref pixels, 5) = Unsafe.Add(ref colors, (byte)(group >> 40));
+                    Unsafe.Add(ref pixels, 6) = Unsafe.Add(ref colors, (byte)(group >> 48));
+                    Unsafe.Add(ref pixels, 7) = Unsafe.Add(ref colors, (byte)(group >> 56));
+                }
             }
-            else if (alpha != 0)
-            {
-                unsafe { MemoryMarshal.Write(color, in value); }
-                BlendOver8(color, unsafe(MemoryMarshal.AsBytes(row.Slice(i, 1))));
-            }
+        }
+
+        for (; i < row.Length; i++)
+        {
+            row[i] = palette[indices[i]];
         }
     }
 

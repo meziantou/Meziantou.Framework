@@ -96,6 +96,50 @@ public sealed class TiffCodecTests
         Assert.Equal([new Gray8(255), new Gray8(0)], Decode<Gray8>(data));
     }
 
+    [Theory]
+    [InlineData(1, 0, false)]
+    [InlineData(1, 1, false)]
+    [InlineData(1, 1, true)]
+    [InlineData(2, 1, false)]
+    [InlineData(3, 2, false)]
+    [InlineData(3, 2, true)]
+    [InlineData(4, 2, false)]
+    [InlineData(4, 2, true)]
+    public void SamplesLoadedInAnotherPixelFormatAreTheOnesOfThePage(int samplesPerPixel, int photometric, bool tiled)
+    {
+        // The rows that already are pixels are converted without being expanded first; the others are expanded (inverted or
+        // widened).
+        const int Width = 37;
+        const int Height = 21;
+        var data = new TiffFileBuilder().AddPage(new TiffPageSpec
+        {
+            Width = Width,
+            Height = Height,
+            SamplesPerPixel = samplesPerPixel,
+            Photometric = photometric,
+            ExtraSamples = samplesPerPixel is 2 or 4 ? [2] : null,
+            RowsPerStrip = 8,
+            TileWidth = tiled ? 16 : null,
+            TileLength = tiled ? 16 : null,
+            Samples = [.. Enumerable.Range(0, Width * Height * samplesPerPixel).Select(i => (byte)((i * 7) + (i / 256)))],
+        }).Build();
+        using var image = Image.Load(data);
+        using var expected = image.CloneAs<Rgba64>();
+        using var actual = Image.Load<Rgba64>(data);
+        for (var y = 0; y < Height; y++)
+        {
+            for (var x = 0; x < Width; x++)
+            {
+                Assert.Equal(expected.Frames[0][x, y], actual.Frames[0][x, y]);
+                if (samplesPerPixel >= 3)
+                {
+                    var sample = ((y * Width) + x) * samplesPerPixel;
+                    Assert.Equal((byte)((sample * 7) + (sample / 256)) * 257, actual.Frames[0][x, y].R);
+                }
+            }
+        }
+    }
+
     [Fact]
     public void RgbAndRgbaSamplesDecodeToTheirLosslessRepresentation()
     {

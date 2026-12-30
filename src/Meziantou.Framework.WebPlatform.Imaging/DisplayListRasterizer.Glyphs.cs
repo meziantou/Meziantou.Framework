@@ -50,10 +50,18 @@ internal sealed partial class DisplayListRasterizer
         {
             var glyphCount = imagingFont.GlyphCount;
             var length = 0;
+
+            // The glyphs of a long run that the bitmap cannot show are skipped, as the runs are
+            var reach = 0d;
+            var culls = count >= MinCulledRunLength && blur == 0 && CanCull && CanCullPaint(draw.Paint) && TryGetInkBounds(draw, out _, out reach);
+            var margin = culls ? GetBitmapMargin(reach) : 0;
             for (var i = 0; i < count; i++)
             {
                 var glyph = run.Glyphs[i];
                 var position = run.Positions[i];
+                if (culls && IsOutsideOfBitmap(position, margin))
+                    continue;
+
                 // The glyphs beyond the range of the coordinates of the drawing API are not drawn
                 if (glyph >= glyphCount || !(Math.Abs(position.X) <= PathConversions.MaxCoordinate && Math.Abs(position.Y) <= PathConversions.MaxCoordinate))
                     continue;

@@ -59,6 +59,18 @@ public sealed class RadialGradientBrush : GradientBrush
         FocalPoint = center;
     }
 
+    /// <summary>Initializes a brush with stops that other brushes use too.</summary>
+    internal RadialGradientBrush(PointD center, double radius, GradientStopList stops)
+        : base(stops)
+    {
+        DrawingGuard.Point(center, nameof(center));
+        DrawingGuard.Length(radius, nameof(radius));
+        Center = center;
+        Radius = radius;
+        RadiusY = radius;
+        FocalPoint = center;
+    }
+
     /// <summary>Initializes a new instance of the <see cref="RadialGradientBrush"/> class whose color is constant on ellipses around a point.</summary>
     /// <param name="center">The position of offset 0, in canvas coordinates.</param>
     /// <param name="radiusX">The half-axis along x of the ellipse of offset 1. Must be zero or positive.</param>

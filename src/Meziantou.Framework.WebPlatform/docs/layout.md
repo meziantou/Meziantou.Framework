@@ -5673,7 +5673,10 @@ something asks for the display list (`LayoutEngine.PaintCount` for the tests).
   stops back by 10^-9, as the position of the center on the line is rounded), the repeating gradients use the repeat spread (the conic ones are replicated over the
   turn). The positions and the sizes are clamped to ±2^25px (the largest length of Blink), and a radial gradient whose center
   or stops are further than 10^6px from its box (e.g. `calc(infinity * 1px)`) is painted as a solid color when its box has a
-  single color (the single-precision numbers of the shaders cannot place its stops).
+  single color (the single-precision numbers of the shaders cannot place its stops). The layers of a `background-image` value
+  and their gradients are parsed once per painting (`ParseImageLayers`, `GetGradientImage`), and the boxes of the same size
+  share the shader: the rendering backend converts the stops once per array. A gradient that uses `currentcolor`, or whose
+  element has another zoom, has its own stops.
 - **`image-set()` and `cross-fade()`** ([CSS Images 4](https://drafts.csswg.org/css-images-4/#image-set-notation),
   `CssImageSet`, `PaintedImage.CrossFadeImage`): the options of an image set whose `type()` is not a supported image type
   are removed, then the ones that repeat a resolution; the option with the smallest resolution that is not smaller than the
@@ -5978,7 +5981,10 @@ in document order (the [painter's model](https://svgwg.org/svg2-draft/render.htm
   (`MaxSvgElementInstances`, 100,000, as librsvg limits the instantiated elements): k references per level would otherwise
   paint k^depth instances. The elements over the limit are not painted. The tile of a `pattern` is painted once for the
   elements that it fills with the same size and transform (`Painter.SvgPatternTiles.cs`): its elements count once for all of
-  them, but the tiles nested in it count for each one.
+  them, but the tiles nested in it count for each one. A text counts as one element, plus one for each run of glyphs after
+  the first one, and the characters of the texts painted this way are limited too (`MaxSvgTextInstanceCharacters`,
+  10,000,000). The runs of glyphs, the bounding box and the decorations of a text are computed once per layout and shared by
+  its instances (`SvgTextShapes`); the colors, the opacity and the shadows are those of each instance.
   The URL references of the `href` attributes (`SvgLinking`: `use`, the paint server templates, `textPath`, `mpath`,
   `filter`) are [processed as URLs](https://svgwg.org/svg2-draft/linking.html#processingURL): the leading and trailing white
   space is stripped, a URL that only differs from the URL of the document by its fragment is a same-document reference, and
@@ -5995,7 +6001,8 @@ in document order (the [painter's model](https://svgwg.org/svg2-draft/render.htm
   fallback (an invalid reference, a non-invertible transform, a pattern without tile): the linear and radial gradients
   (`gradientUnits`, `gradientTransform` = the `transform` property of the gradient, `spreadMethod`, the focal circle
   `fx`/`fy`/`fr`, the stops clamped and increasing, interpolated unpremultiplied, `color-interpolation: linearRGB` expanded
-  into stops, a single stop or a vector of zero length paint a color) and the patterns (`patternUnits`, `patternContentUnits`,
+  into stops, a single stop or a vector of zero length paint a color; the stops of a gradient are computed once per painting
+  and shared by the shapes and the texts that use it, `GetGradientStops`) and the patterns (`patternUnits`, `patternContentUnits`,
   `viewBox`/`preserveAspectRatio`, `patternTransform`: the tile is a `DisplayList` painted with the content of the template
   that has children, repeated by a `TiledShader` of a `DisplayListShader`), the attributes inherited through `href`
   (`GetTemplateChain`). The object bounding box comes from `SvgBoundingBox.ComputeContent` (also for the content of the

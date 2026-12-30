@@ -368,6 +368,103 @@ public static partial class ImagingFuzzTargets
     }
 
     /// <summary>
+    /// The stops of a gradient are converted to the pixels of the frame once for the drawings that follow each other with the same
+    /// stops, and the stops around a pixel are found by a binary search: brushes that share their stops must paint the same pixels
+    /// as brushes that have their own, and the search must find the stop that a walk of all of them finds. The input is a byte of
+    /// format, one of number of stops of each of the two gradients, then the bytes the generator reads the stops and the drawings from.
+    /// </summary>
+    [FuzzTarget("imaging-gradient-stops")]
+    [FuzzSeedSource(nameof(GetGradientStopSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void GradientStopsTarget(byte formatByte, byte firstCount, byte secondCount, ReadOnlySpan<byte> data)
+    {
+        const int Size = 24;
+        var format = FuzzReader.Pick(DrawableFormats, formatByte);
+        var input = new DrawingInput(data.ToArray());
+        GradientStop[][] stops = [CreateStops(firstCount), CreateStops(secondCount)];
+        foreach (var list in stops)
+        {
+            var values = new double[list.Length * GradientEvaluator.ValuesPerStop];
+            for (var i = 0; i < list.Length; i++)
+            {
+                values[i * GradientEvaluator.ValuesPerStop] = list[i].Offset;
+            }
+
+            for (var i = 0; i < 8; i++)
+            {
+                var t = input.Chance(50) ? list[input.Next(list.Length)].Offset : list[0].Offset + ((1 - list[0].Offset) * input.NextDouble());
+                FuzzAssert.Equal(Array.FindLastIndex(list, stop => stop.Offset <= t), GradientEvaluator.FindStop(values, list.Length - 1, t), "The last stop whose offset is not greater than the parameter");
+            }
+        }
+
+        using var separate = CreateDrawingImage(format, Size, Size, configuration: null, input);
+        using var shared = separate.Clone();
+        GradientStopList[] lists = [new(stops[0]), new(stops[1])];
+        var commands = input.Remaining();
+        try
+        {
+            separate.Draw(canvas => Paint(canvas, new DrawingInput(commands), isShared: false));
+            shared.Draw(canvas => Paint(canvas, new DrawingInput(commands), isShared: true));
+        }
+        catch (UnsupportedImageFeatureException exception) when (PixelFormats.IsFloatingPoint(format) && exception.Feature == DrawingKernels.OutOfRangeColorFeature)
+        {
+            return;
+        }
+
+        FuzzAssert.True(GetPixelBytes(separate.Frames[0]).AsSpan().SequenceEqual(GetPixelBytes(shared.Frames[0])), $"The brushes that share their stops paint other pixels ({format})");
+
+        GradientStop[] CreateStops(int count)
+        {
+            var offsets = new double[count + 1];
+            for (var i = 0; i < offsets.Length; i++)
+            {
+                offsets[i] = input.Chance(30) ? input.Next(5) / 4.0 : input.NextDouble();
+            }
+
+            Array.Sort(offsets);
+            return [.. offsets.Select(offset => new GradientStop(offset, CreateDrawingColor(input)))];
+        }
+
+        void Paint(DrawingCanvas canvas, DrawingInput input, bool isShared)
+        {
+            for (var i = 0; i < 6; i++)
+            {
+                var gradient = input.Next(2);
+                var (own, list) = (stops[gradient], lists[gradient]);
+                var spreadMode = (GradientSpreadMode)input.Next(4);
+                var colorSpace = input.Chance(25) ? (GradientColorSpace)input.Next(Enum.GetValues<GradientColorSpace>().Length) : GradientColorSpace.Encoded;
+                var start = new PointD(input.Next(Size), input.Next(Size));
+                var end = new PointD(input.Next(Size), input.Next(Size));
+                var radius = input.Next(Size);
+                GradientBrush brush = input.Next(3) switch
+                {
+                    0 => isShared ? new LinearGradientBrush(start, end, list) { SpreadMode = spreadMode, ColorSpace = colorSpace } : new LinearGradientBrush(start, end, own) { SpreadMode = spreadMode, ColorSpace = colorSpace },
+                    1 => isShared ? new RadialGradientBrush(start, radius, list) { SpreadMode = spreadMode, ColorSpace = colorSpace } : new RadialGradientBrush(start, radius, own) { SpreadMode = spreadMode, ColorSpace = colorSpace },
+                    _ => isShared ? new SweepGradientBrush(start, 0, 15 * radius, list) { SpreadMode = spreadMode, ColorSpace = colorSpace } : new SweepGradientBrush(start, 0, 15 * radius, own) { SpreadMode = spreadMode, ColorSpace = colorSpace },
+                };
+                var rectangle = new RectangleD(input.Next(Size), input.Next(Size), input.Next(1, Size), input.Next(1, Size));
+                if (input.Chance(20))
+                {
+                    canvas.Layer(0.5, layer => layer.FillRectangle(brush, rectangle));
+                }
+                else
+                {
+                    canvas.FillRectangle(brush, rectangle);
+                }
+            }
+        }
+    }
+
+    /// <summary>The seeds of <see cref="GradientStopsTarget"/>: gradients of one stop to hundreds, in formats of 8 and 16 bits and of floating-point numbers.</summary>
+    private static IEnumerable<(string Name, byte[] Data)> GetGradientStopSeeds()
+    {
+        for (var i = 0; i < 24; i++)
+        {
+            yield return ($"gradients-{i}", [(byte)i, (byte)(i * 11), (byte)(i % 3), .. CreateDrawingSeedBytes((uint)(5000 + i), 4000)]);
+        }
+    }
+
+    /// <summary>
     /// After the events of a height, the sweep passes quickly over the edges whose winding number did not change and
     /// computes again only the crossings of the pairs of neighbors that are new or that cross: the coverages must be those
     /// of the walk that updates every edge and every pair it passes (<see cref="CoverageRasterizer.WalksEveryEdge"/>), bit

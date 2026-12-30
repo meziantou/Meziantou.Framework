@@ -27,6 +27,9 @@ internal sealed partial class DisplayListRasterizer
     /// <summary>The number of patterns whose tiles contain the items (see <see cref="MaxPatternDepth"/>).</summary>
     private readonly int _patternDepth;
 
+    /// <summary>The converted stops of the gradients.</summary>
+    private readonly GradientStopCache _gradientStops;
+
     private DisplayList _list = DisplayList.Empty;
     private int _index;
 
@@ -50,7 +53,8 @@ internal sealed partial class DisplayListRasterizer
     /// <param name="floatTarget">Whether solid paints retain floating-point components.</param>
     /// <param name="wideTarget">Whether the bitmap has components of more than 8 bits.</param>
     /// <param name="patternDepth">The number of patterns whose tiles contain the display list.</param>
-    public DisplayListRasterizer(ImagingRenderingBackend backend, RenderingColorSpace colorSpace, bool floatTarget = false, bool wideTarget = true, int patternDepth = 0)
+    /// <param name="gradientStops">The stops converted by the rasterizer whose items contain the display list, in the same color space, or null.</param>
+    public DisplayListRasterizer(ImagingRenderingBackend backend, RenderingColorSpace colorSpace, bool floatTarget = false, bool wideTarget = true, int patternDepth = 0, GradientStopCache? gradientStops = null)
     {
         _backend = backend;
         _colorSpace = colorSpace;
@@ -58,6 +62,7 @@ internal sealed partial class DisplayListRasterizer
         _floatTarget = floatTarget;
         _wideTarget = wideTarget;
         _patternDepth = patternDepth;
+        _gradientStops = gradientStops ?? new GradientStopCache(colorSpace);
     }
 
     /// <summary>
@@ -135,7 +140,7 @@ internal sealed partial class DisplayListRasterizer
     }
 
     /// <summary>Draws a display list in a new state of the walker (a pattern, an image of a filter).</summary>
-    private void DrawNested(D.DrawingCanvas canvas, DisplayList displayList, DisplayMatrix matrix, int patternDepth) => new DisplayListRasterizer(_backend, _colorSpace, wideTarget: _wideTarget, patternDepth: patternDepth).Draw(canvas, displayList, matrix);
+    private void DrawNested(D.DrawingCanvas canvas, DisplayList displayList, DisplayMatrix matrix, int patternDepth) => new DisplayListRasterizer(_backend, _colorSpace, wideTarget: _wideTarget, patternDepth: patternDepth, gradientStops: _gradientStops).Draw(canvas, displayList, matrix);
 
     /// <summary>
     /// Draws the items of the current scope, up to the restore that ends it (which is consumed) or to the end of the display

@@ -1178,6 +1178,82 @@ public sealed class SvgPaintingTests : IDisposable
         Assert.All(paths, path => Assert.StartsWith("M1 2L3 4", path.ToString(), StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData("<linearGradient id=g>STOPS</linearGradient>", "<rect width=10 height=10 fill='url(#g)' />", 3)]
+    [InlineData("<linearGradient id=g>STOPS</linearGradient>", "<rect width=10 height=10 stroke='url(#g)' fill=none />", 3)]
+    [InlineData("<radialGradient id=g>STOPS</radialGradient>", "<rect width=10 height=10 fill='url(#g)' />", 3)]
+    [InlineData("<linearGradient id=g color-interpolation=linearRGB>STOPS</linearGradient>", "<rect width=10 height=10 fill='url(#g)' />", 33)]
+    [InlineData("<linearGradient id=h>STOPS</linearGradient><linearGradient id=g href='#h' x1='.2' />", "<rect width=10 height=10 fill='url(#g)' />", 3)]
+    [InlineData("<linearGradient id=g>STOPS</linearGradient>", "<text fill='url(#g)'><tspan x=1 y=10>x</tspan><tspan x=2 y=20>x</tspan></text>", 3)]
+    public void Gradient_StopsAreSharedByTheElementsPaintedWithIt(string gradient, string element, int expectedStopCount)
+    {
+        gradient = gradient.Replace("STOPS", "<stop stop-color=red /><stop offset='50%' stop-color='rgb(0, 128, 0)' stop-opacity='.5' /><stop id=s offset=1 stop-color=blue />", StringComparison.Ordinal);
+        var document = Parse($"<svg width=200 height=200>{gradient}{string.Concat(Enumerable.Repeat(element, 20))}</svg>");
+        var stops = GetStops(document);
+        Assert.Equal(expectedStopCount, stops.Length);
+        Assert.Equal(DisplayColor.FromRgb(0, 0, 255), stops[^1].Color);
+        Assert.Equal(new GradientStop(0.5, DisplayColor.FromRgb(0, 128, 0).MultiplyAlpha(0.5)), stops[expectedStopCount / 2]);
+
+        // The next painting follows the changes of the stops
+        document.GetElementById("s")!.SetAttribute("stop-color", "lime");
+        Assert.Equal(DisplayColor.FromRgb(0, 255, 0), GetStops(document)[^1].Color);
+        document.GetElementById("s")!.Remove();
+        Assert.Equal(0.5, GetStops(document)[^1].Offset);
+
+        static GradientStop[] GetStops(Document document)
+        {
+            var stops = Items(document).Select(item => item switch
+            {
+                DrawPathItem path => path.Paint.Shader,
+                DrawGlyphsItem glyphs => glyphs.Paint.Shader,
+                _ => null,
+            }).OfType<GradientShader>().Select(shader => shader.Stops).ToArray();
+            Assert.InRange(stops.Length, 20, 40);
+            Assert.All(stops, item => Assert.Same(stops[0], item));
+            return stops[0];
+        }
+    }
+
+    [Fact]
+    public void Use_ManyInstances_ShareTheGlyphsAndTheDecorationsOfTheText()
+    {
+        const string Text = "<text id=t x=5 y=20 text-decoration=underline>abc<tspan rotate='10 20' fill=red>def</tspan></text>";
+        var document = Parse($"<svg width=200 height=200><defs>{Text}</defs>{string.Concat(Enumerable.Range(0, 30).Select(i => string.Create(CultureInfo.InvariantCulture, $"<use href='#t' x={i} fill='rgb({i}, 0, 0)' />")))}</svg>");
+        var glyphs = Items(document).OfType<DrawGlyphsItem>().ToArray();
+        var runCount = glyphs.Length / 30;
+        Assert.InRange(runCount, 2, 6);
+        Assert.Equal(runCount * 30, glyphs.Length);
+        Assert.Equal(runCount, glyphs.Select(item => item.Run).Distinct(ReferenceEqualityComparer.Instance).Count());
+        Assert.Single(Items(document).OfType<DrawPathItem>().Select(item => item.Path).Distinct(ReferenceEqualityComparer.Instance));
+
+        // Each instance has its own style
+        for (var i = 0; i < 30; i++)
+        {
+            Assert.Equal(DisplayColor.FromRgb((byte)i, 0, 0), glyphs[i * runCount].Paint.Color);
+            Assert.Equal(DisplayColor.FromRgb(255, 0, 0), glyphs[(i * runCount) + 1].Paint.Color);
+        }
+
+        // An instance is painted as a text that is not shared
+        var expected = Items(Parse($"<svg width=200 height=200>{Text}</svg>")).OfType<DrawGlyphsItem>().Select(item => (item.Run.Text, string.Join(' ', item.Run.Positions)));
+        Assert.Equal(expected, glyphs.Take(runCount).Select(item => (item.Run.Text, string.Join(' ', item.Run.Positions))));
+
+        document.GetElementById("t")!.FirstChild!.NodeValue = "xyz";
+        Assert.StartsWith("xyz", Items(document).OfType<DrawGlyphsItem>().First().Run.Text, StringComparison.Ordinal);
+    }
+
+    [Theory(DisableParallelization = true)]
+    [InlineData("<use href='#t' />", "x", 200_000, 60, 50)] // 10,000,000 characters
+    [InlineData("<use href='#t' />", "<tspan>x</tspan>", 1000, 150, 100)] // 100,000 elements
+    [InlineData("<rect width=9 height=9 clip-path='url(#c)' transform='translate(INDEX)' />", "x", 200_000, 60, 50)]
+    public void Text_PaintedByReferenceIsLimited(string reference, string content, int count, int referenceCount, int expectedCount)
+    {
+        var text = $"<text id=t>{string.Concat(Enumerable.Repeat(content, count))}</text>";
+        var references = string.Concat(Enumerable.Range(0, referenceCount).Select(i => reference.Replace("INDEX", i.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)));
+        var document = Parse($"<svg width=100 height=100><defs>{text}<clipPath id=c>{text.Replace("id=t", "", StringComparison.Ordinal)}</clipPath></defs>{references}</svg>");
+        var painted = Items(document).OfType<DrawGlyphsItem>().Sum(item => (long)item.Run.Glyphs.Length) / count;
+        Assert.InRange(painted, expectedCount - 1, expectedCount);
+    }
+
     [Fact]
     public void SharedGeometry_FollowsTheFillRuleAndTheProperties()
     {
@@ -1220,6 +1296,9 @@ public sealed class SvgPaintingTests : IDisposable
     [InlineData("<defs><path id=p d='M0 0H10V10Z'/></defs>{0}", "<use href=#p />")]
     [InlineData("<defs><text id=p y=10>x</text></defs>{0}", "<use href=#p />")]
     [InlineData("{0}", "<rect width=10 height=10 />")]
+    [InlineData("<text>{0}</text>", "<tspan x=1 y=10>x</tspan>")]
+    [InlineData("<defs><clipPath id=c><text>{0}</text></clipPath></defs><rect width=100 height=100 clip-path='url(#c)'/>", "<tspan x=1 y=10>x</tspan>")]
+    [InlineData("<linearGradient id=g>{0}</linearGradient><rect width=100 height=100 fill='url(#g)'/>", "<stop stop-color=red />")]
     [InlineData("<defs><marker id=m><path d='M0 0H1V1Z'/></marker></defs><polyline marker-mid='url(#m)' points='{0}'/>", "1 2 3 4 ")]
     [InlineData("<defs><marker id=m></marker></defs><polyline marker-mid='url(#m)' points='{0}'/>", "1 2 3 4 ")]
     [InlineData("<defs><clipPath id=c>{0}</clipPath></defs><rect width=100 height=100 clip-path='url(#c)'/>", "<rect width=10 height=10 />")]

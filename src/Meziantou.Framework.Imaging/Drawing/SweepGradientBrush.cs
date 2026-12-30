@@ -51,6 +51,21 @@ public sealed class SweepGradientBrush : GradientBrush
         EndAngle = endAngle;
     }
 
+    /// <summary>Initializes a brush with stops that other brushes use too.</summary>
+    internal SweepGradientBrush(PointD center, double startAngle, double endAngle, GradientStopList stops)
+        : base(stops)
+    {
+        DrawingGuard.Point(center, nameof(center));
+        DrawingGuard.Angle(startAngle, nameof(startAngle));
+        DrawingGuard.Angle(endAngle, nameof(endAngle));
+        if (endAngle < startAngle)
+            throw new ArgumentOutOfRangeException(nameof(endAngle), endAngle, "The end angle must not be less than the start angle.");
+
+        Center = center;
+        StartAngle = startAngle;
+        EndAngle = endAngle;
+    }
+
     /// <summary>Gets the point the half-lines start at.</summary>
     public PointD Center { get; }
 

@@ -56,6 +56,17 @@ internal abstract class PaintedImage
         return transform is { } matrix ? translation.PreConcat(matrix) : translation;
     }
 
+    /// <summary>Creates the image of a gradient function, or returns null when it is not a valid gradient.</summary>
+    /// <param name="function">The gradient function.</param>
+    /// <param name="style">The style of the element that paints the image.</param>
+    /// <param name="dependsOnStyle">Whether the colors depend on the style, and not only on the function.</param>
+    internal static PaintedImage? CreateGradient(CssFunction function, ComputedStyle style, out bool dependsOnStyle)
+    {
+        var gradient = CssGradient.Parse(function, style);
+        dependsOnStyle = gradient is null or { UsesCurrentColor: true };
+        return gradient is null ? null : new GradientImage(gradient);
+    }
+
     /// <summary>
     /// Resolves an &lt;image&gt; value of a computed value (e.g. a layer of <c>background-image</c>, <c>list-style-image</c>,
     /// <c>border-image-source</c>): a <c>url()</c> of an image fetched by <see cref="CssImageFetching"/>, a gradient, <c>image()</c>
@@ -81,7 +92,7 @@ internal abstract class PaintedImage
             {
                 var name = InfraAscii.ToAsciiLowercase(function.Name);
                 if (name.EndsWith("gradient", StringComparison.Ordinal))
-                    return CssGradient.Parse(function, style) is { } gradient ? new GradientImage(gradient) : null;
+                    return painter is not null ? painter.GetGradientImage(function, style) : CreateGradient(function, style, out _);
 
                 if (name is "image-set" or "-webkit-image-set")
                 {
@@ -510,7 +521,20 @@ internal abstract class PaintedImage
     /// <summary>A gradient (https://drafts.csswg.org/css-images-4/#gradients): no natural dimensions.</summary>
     private sealed class GradientImage(CssGradient gradient) : PaintedImage
     {
-        public override DisplayShader? CreateShader(PhysicalSize size) => gradient.CreateShader(size);
+        private PhysicalSize _size;
+        private DisplayShader? _shader;
+
+        // The boxes that have the same background often have the same size: they share the stops of the shader
+        public override DisplayShader? CreateShader(PhysicalSize size)
+        {
+            if (_shader is null || _size != size)
+            {
+                _shader = gradient.CreateShader(size);
+                _size = size;
+            }
+
+            return _shader;
+        }
     }
 
     /// <summary>A solid color image (<c>image(color)</c>): no natural dimensions.</summary>

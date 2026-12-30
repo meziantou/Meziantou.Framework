@@ -8,9 +8,6 @@ namespace Meziantou.Framework.WebPlatform.Imaging;
 
 internal sealed partial class DisplayListRasterizer
 {
-    /// <summary>The number of stops added between two stops whose alphas differ, for the gradients interpolated without premultiplied alpha.</summary>
-    private const int StraightAlphaSteps = 16;
-
     /// <summary>The number of patterns that can be drawn inside each other, as in the drawing API, which throws for the next one: it is not painted.</summary>
     private const int MaxPatternDepth = 8;
 
@@ -55,7 +52,7 @@ internal sealed partial class DisplayListRasterizer
         switch (shader)
         {
             case LinearGradientShader linear:
-                return new D.LinearGradientBrush(ToPoint(linear.Start), ToPoint(linear.End), GetStops(linear))
+                return new D.LinearGradientBrush(ToPoint(linear.Start), ToPoint(linear.End), _gradientStops.Get(linear))
                 {
                     SpreadMode = ToSpreadMode(linear.Spread),
                     Transform = transform,
@@ -65,7 +62,7 @@ internal sealed partial class DisplayListRasterizer
                 };
 
             case RadialGradientShader radial:
-                return new D.RadialGradientBrush(ToPoint(radial.EndCenter), Math.Max(0, radial.EndRadius), GetStops(radial))
+                return new D.RadialGradientBrush(ToPoint(radial.EndCenter), Math.Max(0, radial.EndRadius), _gradientStops.Get(radial))
                 {
                     FocalPoint = ToPoint(radial.StartCenter),
                     FocalRadius = Math.Max(0, radial.StartRadius),
@@ -80,7 +77,7 @@ internal sealed partial class DisplayListRasterizer
             {
                 // The start angle is in radians, clockwise from the x axis (the y axis points down)
                 var start = double.IsFinite(conic.StartAngle) ? conic.StartAngle * 180 / Math.PI : 0;
-                return new D.SweepGradientBrush(ToPoint(conic.Center), start, start + 360, GetStops(conic))
+                return new D.SweepGradientBrush(ToPoint(conic.Center), start, start + 360, _gradientStops.Get(conic))
                 {
                     SpreadMode = ToSpreadMode(conic.Spread),
                     Transform = transform,
@@ -237,72 +234,6 @@ internal sealed partial class DisplayListRasterizer
         {
             canvas.FillRectangle(brush, new RectangleD(0, 0, tileSize.Width, tileSize.Height));
         }
-    }
-
-    /// <summary>The distance on the gradient line, larger than the rounding errors, that a hard stop is moved back by (see <see cref="GetStops"/>).</summary>
-    private const double HardStopTieBias = 1e-9;
-
-    /// <summary>The stops of a gradient, in the color space of the bitmap.</summary>
-    private D.GradientStop[] GetStops(GradientShader gradient)
-    {
-        var stops = gradient.Stops;
-        if (stops.Length == 0)
-            return [new D.GradientStop(0, default(Rgba64)), new D.GradientStop(1, default(Rgba64))];
-
-        var result = new List<D.GradientStop>(stops.Length);
-        var previousOffset = 0d;
-        for (var i = 0; i < stops.Length; i++)
-        {
-            // The offsets are between 0 and 1, in increasing order
-            var offset = double.IsNaN(stops[i].Offset) ? previousOffset : Math.Clamp(stops[i].Offset, previousOffset, 1);
-            var color = stops[i].Color;
-            if (!gradient.InterpolatesPremultiplied && i > 0 && result.Count > 0)
-            {
-                // The colors are interpolated without premultiplied alpha (the canvas and SVG gradients): the drawing API
-                // interpolates premultiplied colors, so the interpolation of the straight colors is sampled by more stops
-                var previous = stops[i - 1].Color;
-                if (previous.A != color.A && offset > previousOffset)
-                {
-                    for (var step = 1; step < StraightAlphaSteps; step++)
-                    {
-                        var t = (float)step / StraightAlphaSteps;
-                        var mixed = new DisplayColor(Lerp(previous.R, color.R, t), Lerp(previous.G, color.G, t), Lerp(previous.B, color.B, t), Lerp(previous.A, color.A, t));
-                        result.Add(new D.GradientStop(previousOffset + ((offset - previousOffset) * t), ColorSpaces.ToRgba64(mixed, _colorSpace)));
-                    }
-                }
-            }
-
-            result.Add(new D.GradientStop(offset, ColorSpaces.ToRgba64(color, _colorSpace)));
-            previousOffset = offset;
-        }
-
-        // The pixels whose center is exactly on a hard stop have the color that follows it, whatever the rounding of their position
-        // on the gradient line (e.g. a diagonal of pixels of a gradient at 45deg): the hard stops are moved back by less than
-        // what a pixel can show
-        for (var i = 0; i < result.Count;)
-        {
-            var offset = result[i].Offset;
-            var end = i + 1;
-            while (end < result.Count && result[end].Offset == offset)
-            {
-                end++;
-            }
-
-            if (end - i > 1 && offset is > 0 and < 1)
-            {
-                var moved = Math.Max(offset - HardStopTieBias, i > 0 ? result[i - 1].Offset : 0);
-                for (var j = i; j < end; j++)
-                {
-                    result[j] = new D.GradientStop(moved, result[j].Color);
-                }
-            }
-
-            i = end;
-        }
-
-        return [.. result];
-
-        static float Lerp(float from, float to, float t) => from + ((to - from) * t);
     }
 
     private static D.GradientSpreadMode ToSpreadMode(SpreadMode spread) => spread switch

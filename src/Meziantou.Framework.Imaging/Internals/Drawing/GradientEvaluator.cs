@@ -70,7 +70,7 @@ internal sealed class GradientEvaluator : PaintEvaluator, IDisposable
     /// three components in the color space of the gradient, from 0 to 1, then the three color samples multiplied by the
     /// alpha, and the differences to the next stop: of the premultiplied samples, of the offset and of the alpha.
     /// </summary>
-    private const int ValuesPerStop = 17;
+    internal const int ValuesPerStop = 17;
 
     // Where the values computed from a stop and the next one are, among those of the stop
     private const int Premultiplied = 9;
@@ -87,6 +87,12 @@ internal sealed class GradientEvaluator : PaintEvaluator, IDisposable
     private readonly AllocationScope _scope;
     private PooledBuffer? _stops;
     private int _stopCapacity;
+
+    // What _stops was computed from
+    private GradientStop[]? _convertedStops;
+    private Type? _convertedFrameType;
+    private IccPipeline? _convertedPipeline;
+    private GradientColorSpace _convertedColorSpace;
     private PooledBuffer? _colors;
     private PooledBuffer? _samples;
     private PooledBuffer? _parameters;
@@ -184,6 +190,7 @@ internal sealed class GradientEvaluator : PaintEvaluator, IDisposable
         {
             _stops?.Dispose();
             _stops = null;
+            _convertedStops = null;
             _stopCapacity = 0;
             _stops = ResampleWeights.Rent<double>(_scope, (long)stops.Length * ValuesPerStop);
             _stopCapacity = stops.Length;
@@ -208,46 +215,7 @@ internal sealed class GradientEvaluator : PaintEvaluator, IDisposable
 
         // A step of a sample larger than 8 bits does not show: only a frame of 8 bits per component is dithered
         _dither = brush.Dither && frame is not null && max == byte.MaxValue;
-        var values = Stops;
-        var transparent = true;
-        for (var i = 0; i < stops.Length; i++)
-        {
-            var color = frame is null ? new DrawingColor(stops[i].Color.R, stops[i].Color.G, stops[i].Color.B, stops[i].Color.A) : frame.ConvertDrawingColor(PaintColorConverter.Convert(_paintPipeline, stops[i].Color));
-            var entry = values.Slice(i * ValuesPerStop, ValuesPerStop);
-            entry[0] = stops[i].Offset;
-            entry[1] = color.Alpha;
-            entry[2] = color.C0;
-            entry[3] = color.C1;
-            entry[4] = color.C2;
-            transparent &= color.Alpha == 0;
-            if (_colorSpace != GradientColorSpace.Encoded)
-            {
-                ToColorSpace(stops[i].Color, entry[5..]);
-            }
-        }
-
-        // What the interpolation between two stops computes for every pixel, computed once: the same products and
-        // differences
-        for (var i = 0; i < stops.Length; i++)
-        {
-            var entry = values.Slice(i * ValuesPerStop, ValuesPerStop);
-            entry[Premultiplied] = entry[2] * entry[1];
-            entry[Premultiplied + 1] = entry[3] * entry[1];
-            entry[Premultiplied + 2] = entry[4] * entry[1];
-        }
-
-        for (var i = 0; i + 1 < stops.Length; i++)
-        {
-            var entry = values.Slice(i * ValuesPerStop, ValuesPerStop);
-            var next = values.Slice((i + 1) * ValuesPerStop, ValuesPerStop);
-            entry[PremultipliedStep] = next[Premultiplied] - entry[Premultiplied];
-            entry[PremultipliedStep + 1] = next[Premultiplied + 1] - entry[Premultiplied + 1];
-            entry[PremultipliedStep + 2] = next[Premultiplied + 2] - entry[Premultiplied + 2];
-            entry[OffsetStep] = next[0] - entry[0];
-            entry[AlphaStep] = next[1] - entry[1];
-        }
-
-        _isTransparent = transparent;
+        ConvertStops(brush.StopArray, frame);
         switch (brush)
         {
             case LinearGradientBrush linear:
@@ -334,6 +302,88 @@ internal sealed class GradientEvaluator : PaintEvaluator, IDisposable
                 _degenerate = true;
             }
         }
+    }
+
+    /// <summary>
+    /// Converts the stops to the pixel format of the frame, with what the interpolation between two stops computes for every
+    /// pixel. The stops of the previous brush are kept when they are the same ones: the same gradient often paints many shapes.
+    /// </summary>
+    private void ConvertStops(GradientStop[] stops, ImageFrame? frame)
+    {
+        var frameType = frame?.GetType();
+        if (ReferenceEquals(_convertedStops, stops) && _convertedFrameType == frameType && ReferenceEquals(_convertedPipeline, _paintPipeline) && _convertedColorSpace == _colorSpace)
+            return;
+
+        _convertedStops = null;
+        var values = Stops;
+        var transparent = true;
+        for (var i = 0; i < stops.Length; i++)
+        {
+            var color = frame is null ? new DrawingColor(stops[i].Color.R, stops[i].Color.G, stops[i].Color.B, stops[i].Color.A) : frame.ConvertDrawingColor(PaintColorConverter.Convert(_paintPipeline, stops[i].Color));
+            var entry = values.Slice(i * ValuesPerStop, ValuesPerStop);
+            entry[0] = stops[i].Offset;
+            entry[1] = color.Alpha;
+            entry[2] = color.C0;
+            entry[3] = color.C1;
+            entry[4] = color.C2;
+            transparent &= color.Alpha == 0;
+            if (_colorSpace != GradientColorSpace.Encoded)
+            {
+                ToColorSpace(stops[i].Color, entry[5..]);
+            }
+        }
+
+        // What the interpolation between two stops computes for every pixel, computed once: the same products and
+        // differences
+        for (var i = 0; i < stops.Length; i++)
+        {
+            var entry = values.Slice(i * ValuesPerStop, ValuesPerStop);
+            entry[Premultiplied] = entry[2] * entry[1];
+            entry[Premultiplied + 1] = entry[3] * entry[1];
+            entry[Premultiplied + 2] = entry[4] * entry[1];
+        }
+
+        for (var i = 0; i + 1 < stops.Length; i++)
+        {
+            var entry = values.Slice(i * ValuesPerStop, ValuesPerStop);
+            var next = values.Slice((i + 1) * ValuesPerStop, ValuesPerStop);
+            entry[PremultipliedStep] = next[Premultiplied] - entry[Premultiplied];
+            entry[PremultipliedStep + 1] = next[Premultiplied + 1] - entry[Premultiplied + 1];
+            entry[PremultipliedStep + 2] = next[Premultiplied + 2] - entry[Premultiplied + 2];
+            entry[OffsetStep] = next[0] - entry[0];
+            entry[AlphaStep] = next[1] - entry[1];
+        }
+
+        _isTransparent = transparent;
+        _convertedStops = stops;
+        _convertedFrameType = frameType;
+        _convertedPipeline = _paintPipeline;
+        _convertedColorSpace = _colorSpace;
+    }
+
+    /// <summary>
+    /// Returns the last stop whose offset is not greater than a parameter that is not less than the offset of the first stop:
+    /// a binary search, for the first pixel of a run and for the pixels that are far apart on the gradient.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    internal static int FindStop(ReadOnlySpan<double> stops, int last, double t)
+    {
+        var low = 0;
+        var high = last;
+        while (low < high)
+        {
+            var middle = low + ((high - low + 1) >> 1);
+            if (stops[middle * ValuesPerStop] <= t)
+            {
+                low = middle;
+            }
+            else
+            {
+                high = middle - 1;
+            }
+        }
+
+        return low;
     }
 
     /// <summary>Computes the colors of a run of pixels: four samples per pixel, laid out as <see cref="DrawingColor"/>.</summary>
@@ -453,12 +503,15 @@ internal sealed class GradientEvaluator : PaintEvaluator, IDisposable
                 // The segment of the first lane, found as the scalar code finds it
                 if (stops[index * ValuesPerStop] > t0)
                 {
-                    index = 0;
+                    index = FindStop(stops, last, t0);
                 }
-
-                while (index < last && stops[(index + 1) * ValuesPerStop] <= t0)
+                else if (index < last && stops[(index + 1) * ValuesPerStop] <= t0)
                 {
                     index++;
+                    if (index < last && stops[(index + 1) * ValuesPerStop] <= t0)
+                    {
+                        index = FindStop(stops, last, t0);
+                    }
                 }
 
                 if (index < last)
@@ -535,15 +588,18 @@ internal sealed class GradientEvaluator : PaintEvaluator, IDisposable
         }
 
         // The last stop whose offset is not greater than the parameter. The offsets increase: the search goes on
-        // from the stop of the previous pixel when its offset is not greater either, and starts again otherwise.
+        // from the stop of the previous pixel to the next one, and is a binary search otherwise.
         if (stops[index * ValuesPerStop] > t)
         {
-            index = 0;
+            index = FindStop(stops, last, t);
         }
-
-        while (index < last && stops[(index + 1) * ValuesPerStop] <= t)
+        else if (index < last && stops[(index + 1) * ValuesPerStop] <= t)
         {
             index++;
+            if (index < last && stops[(index + 1) * ValuesPerStop] <= t)
+            {
+                index = FindStop(stops, last, t);
+            }
         }
 
         if (index == last)
@@ -654,6 +710,7 @@ internal sealed class GradientEvaluator : PaintEvaluator, IDisposable
         _parameters?.Dispose();
         _parameters = null;
         _stops = null;
+        _convertedStops = null;
         _colors = null;
         _samples = null;
         _brush = null;
@@ -1218,12 +1275,7 @@ internal sealed class GradientEvaluator : PaintEvaluator, IDisposable
                 continue;
             }
 
-            var index = 0;
-            while (index < last && stops[(index + 1) * ValuesPerStop] <= t)
-            {
-                index++;
-            }
-
+            var index = FindStop(stops, last, t);
             if (index == last || colorStops[index].Color == colorStops[index + 1].Color)
             {
                 samples[i] = colorStops[index].Color;

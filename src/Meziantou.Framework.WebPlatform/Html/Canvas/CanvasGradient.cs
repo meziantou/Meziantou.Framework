@@ -42,6 +42,10 @@ public sealed class CanvasGradient
     // The hue interpolation method set by hueInterpolationMethod
     private string _hueInterpolationMethod = "shorter";
 
+    // The shader of the last paint, for the size of the bitmap (see GetInterpolatedStops), or null when the gradient was changed
+    private DisplayShader? _shader;
+    private (int Width, int Height) _shaderBitmapSize;
+
     internal CanvasGradient(CanvasGradientKind kind, double[] geometry, CanvasRenderingContext2DBase context)
     {
         _kind = kind;
@@ -78,6 +82,7 @@ public sealed class CanvasGradient
 
         _stops.Insert(index, new GradientStop(offset, parsed.Color));
         _stopColors.Insert(index, CssColorConversion.FromColor(parsed.CssColor));
+        _shader = null;
         _allLegacy &= parsed.CssColor.LegacyRgb || parsed.CssColor.Function is "hsl" or "hwb";
     }
 
@@ -101,6 +106,7 @@ public sealed class CanvasGradient
             if (value is "srgb" or "hsl" or "hwb" or "srgb-linear" or "display-p3" or "display-p3-linear" or "a98-rgb" or "prophoto-rgb" or "rec2020" or "lab" or "oklab" or "lch" or "oklch" or "xyz" or "xyz-d50" or "xyz-d65")
             {
                 _colorInterpolationMethod = value;
+                _shader = null;
             }
         }
     }
@@ -122,6 +128,7 @@ public sealed class CanvasGradient
             if (value is "shorter" or "longer" or "increasing" or "decreasing")
             {
                 _hueInterpolationMethod = value;
+                _shader = null;
             }
         }
     }
@@ -130,7 +137,20 @@ public sealed class CanvasGradient
     /// Returns the shader of the gradient (https://html.spec.whatwg.org/multipage/canvas.html#interpolation): the colors are
     /// interpolated without premultiplying the alpha. Returns null when nothing is painted (no color stop, or a degenerate gradient).
     /// </summary>
+    /// <remarks>The paints share the shader, and so its stops, until the gradient is changed.</remarks>
     internal DisplayShader? CreateShader()
+    {
+        var bitmapSize = (Context.Bitmap.Width, Context.Bitmap.Height);
+        if (_shader is null || _shaderBitmapSize != bitmapSize)
+        {
+            _shader = CreateShaderCore();
+            _shaderBitmapSize = bitmapSize;
+        }
+
+        return _shader;
+    }
+
+    private DisplayShader? CreateShaderCore()
     {
         if (_stops.Count == 0)
             return null;

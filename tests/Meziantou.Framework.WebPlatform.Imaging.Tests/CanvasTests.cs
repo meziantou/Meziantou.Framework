@@ -69,6 +69,34 @@ public sealed class CanvasTests : IDisposable
     }
 
     [Fact]
+    public void Gradient_ChangedBetweenTwoPaints()
+    {
+        var (_, _, context) = Create(200);
+        var gradient = context.CreateLinearGradient(0, 0, 100, 0);
+        gradient.AddColorStop(0, "rgb(255, 0, 0)");
+        context.FillStyle = gradient;
+        context.FillRect(0, 0, 100, 10);
+        context.FillRect(0, 10, 100, 10);
+        Assert.Equal([255, 0, 0, 255], GetPixel(context, 99, 5));
+        Assert.Equal([255, 0, 0, 255], GetPixel(context, 99, 15));
+
+        gradient.AddColorStop(1, "rgb(0, 0, 255)");
+        context.FillRect(0, 0, 100, 10);
+        Assert.Equal([1, 0, 254, 255], GetPixel(context, 99, 5));
+        Assert.Equal([255, 0, 0, 255], GetPixel(context, 99, 15));
+        var middle = GetPixel(context, 50, 5);
+#pragma warning disable WEBPLATEXP0019 // The interpolation methods of the gradients are experimental
+        gradient.ColorInterpolationMethod = "oklch";
+        context.FillRect(0, 0, 100, 10);
+        var polar = GetPixel(context, 50, 5);
+        Assert.NotEqual(middle, polar);
+        gradient.HueInterpolationMethod = "longer";
+#pragma warning restore WEBPLATEXP0019
+        context.FillRect(0, 0, 100, 10);
+        Assert.NotEqual(polar, GetPixel(context, 50, 5));
+    }
+
+    [Fact]
     public void GetContext_ReturnsTheSameContext()
     {
         var (_, canvas, context) = Create();

@@ -17,6 +17,12 @@ internal sealed partial class Painter
     /// <summary>The parsed background layers of the styles painted by this painter.</summary>
     private Dictionary<ComputedStyle, BackgroundLayer[]>? _backgroundLayers;
 
+    /// <summary>The parsed lists of images of the <c>background-image</c> and <c>mask-image</c> properties, which many styles can have in common.</summary>
+    private Dictionary<string, List<List<CssComponentValue>>>? _imageLayers;
+
+    /// <summary>The last gradient image of each gradient function, which the boxes that have the same background share.</summary>
+    private Dictionary<CssFunction, (PaintedImage? Image, ComputedStyle Style, bool DependsOnStyle)>? _gradientImages;
+
     /// <summary>The boxes of the background (https://drafts.csswg.org/css-backgrounds/#typedef-visual-box).</summary>
     private enum BackgroundBox : byte
     {
@@ -57,6 +63,35 @@ internal sealed partial class Painter
     {
         /// <summary>The effective zoom of the style (the computed lengths are multiplied by it).</summary>
         public double Zoom { get; init; } = 1;
+    }
+
+    /// <summary>Parses the list of the images of a <c>background-image</c> or <c>mask-image</c> property. The same value gives the same component values.</summary>
+    private List<List<CssComponentValue>> ParseImageLayers(string value)
+    {
+        _imageLayers ??= [];
+        if (!_imageLayers.TryGetValue(value, out var layers))
+        {
+            layers = ValueMatcher.SplitAtCommas(ValueMatcher.RemoveWhitespace(CssParser.ParseListOfComponentValues(value)));
+            _imageLayers.Add(value, layers);
+        }
+
+        return layers;
+    }
+
+    /// <summary>
+    /// Returns the image of a gradient function for a style, or null when it is not a valid gradient. The image is the one of the
+    /// previous style when the gradient is the same: its lengths are zoomed by the same factor, and its colors do not depend on
+    /// <c>currentcolor</c>.
+    /// </summary>
+    internal PaintedImage? GetGradientImage(CssFunction function, ComputedStyle style)
+    {
+        _gradientImages ??= new(ReferenceEqualityComparer.Instance);
+        if (_gradientImages.TryGetValue(function, out var known) && (ReferenceEquals(known.Style, style) || (!known.DependsOnStyle && known.Style.Layout.EffectiveZoom == style.Layout.EffectiveZoom)))
+            return known.Image;
+
+        var image = PaintedImage.CreateGradient(function, style, out var dependsOnStyle);
+        _gradientImages[function] = (image, style, dependsOnStyle);
+        return image;
     }
 
     /// <summary>
@@ -1108,7 +1143,7 @@ internal sealed partial class Painter
         if (_backgroundLayers.TryGetValue(style, out var cached))
             return cached;
 
-        var images = ValueMatcher.SplitAtCommas(ValueMatcher.RemoveWhitespace(CssParser.ParseListOfComponentValues(style.GetComputedValue("background-image"))));
+        var images = ParseImageLayers(style.GetComputedValue("background-image"));
         var positionsX = CssBackgrounds.SplitList(style.GetComputedValue("background-position-x"));
         var positionsY = CssBackgrounds.SplitList(style.GetComputedValue("background-position-y"));
         var sizes = CssBackgrounds.SplitList(style.GetComputedValue("background-size"));

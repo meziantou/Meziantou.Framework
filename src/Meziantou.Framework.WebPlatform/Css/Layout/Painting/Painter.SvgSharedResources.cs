@@ -50,17 +50,21 @@ internal sealed partial class Painter
             return false;
 
         // Near a limit, the content is painted again: it is painted in part
-        if ((content.Size.Elements > 0 && _svgElementInstanceCount + content.Size.Elements > MaxSvgElementInstances) || (content.Size.Layers > 0 && _nestedSvgLayerCount + content.Size.Layers > MaxNestedSvgLayers))
+        if ((content.Size.Elements > 0 && _svgElementInstanceCount + content.Size.Elements > MaxSvgElementInstances) || (content.Size.Layers > 0 && _nestedSvgLayerCount + content.Size.Layers > MaxNestedSvgLayers)
+            || content.Size.Characters > MaxSvgTextInstanceCharacters - _svgTextInstanceCharacterCount)
+        {
             return false;
+        }
 
         _svgElementInstanceCount += content.Size.Elements;
         _nestedSvgLayerCount += content.Size.Layers;
+        _svgTextInstanceCharacterCount += content.Size.Characters;
         CountWork(content.Items.Length);
         _builder.Append(content.Items);
         return true;
     }
 
-    private SharedResourceStart StartSharedResource() => new(_builder.Count, new PaintedContentSize(_svgElementInstanceCount, _nestedSvgLayerCount), _patternTiles?.Count ?? 0);
+    private SharedResourceStart StartSharedResource() => new(_builder.Count, GetPaintedContentSize(), _patternTiles?.Count ?? 0);
 
     /// <summary>Keeps the operations appended since <paramref name="start"/> for the next elements that reference the resource.</summary>
     private void ShareResource(Element resource, SharedResourceKey key, SharedResourceStart start)
@@ -70,7 +74,7 @@ internal sealed partial class Painter
         if ((_patternTiles?.Count ?? 0) != start.PatternTileCount || _svgElementInstanceCount >= MaxSvgElementInstances || _nestedSvgLayerCount >= MaxNestedSvgLayers)
             return;
 
-        var size = new PaintedContentSize(_svgElementInstanceCount, _nestedSvgLayerCount) - start.Size;
+        var size = GetPaintedContentSize() - start.Size;
         (_sharedResourceContents ??= new(ReferenceEqualityComparer.Instance))[resource] = new SharedResourceContent(key, _builder.GetItems(start.ItemCount), size);
     }
 

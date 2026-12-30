@@ -87,6 +87,9 @@ internal sealed class CssGradient
     {
     }
 
+    /// <summary>Whether a color of the gradient is computed from the color of the style (<c>currentcolor</c>).</summary>
+    public bool UsesCurrentColor { get; private set; }
+
     /// <summary>Parses a gradient function of a computed value, or returns null when it is not a valid gradient.</summary>
     public static CssGradient? Parse(CssFunction function, ComputedStyle style)
     {
@@ -158,7 +161,7 @@ internal sealed class CssGradient
                 continue;
             }
 
-            var color = ParseColor(style, segment[0], out var isLegacy);
+            var color = gradient.ParseColor(style, segment[0], out var isLegacy);
             if (color is null)
                 return null;
 
@@ -203,12 +206,13 @@ internal sealed class CssGradient
     }
 
     /// <summary>Parses a color of a stop in the color space of its definition (currentcolor is the color of the style).</summary>
-    private static CssColorComponents? ParseColor(ComputedStyle style, CssComponentValue value, out bool isLegacy)
+    private CssColorComponents? ParseColor(ComputedStyle style, CssComponentValue value, out bool isLegacy)
     {
         isLegacy = true;
         CssColor? color;
         if (GetIdent(value) == "currentcolor")
         {
+            UsesCurrentColor = true;
             color = CssValueComputer.ParseCssColorValue(style.GetUsedValue("color"));
         }
         else
@@ -217,6 +221,7 @@ internal sealed class CssGradient
             var serialized = CssSerializer.SerializeValue([value], property: null);
             if (serialized.Contains("currentcolor", StringComparison.Ordinal))
             {
+                UsesCurrentColor = true;
                 serialized = CssValueComputer.ResolveCurrentColor(style, "background-color", serialized, style.GetUsedValue("color"));
             }
 

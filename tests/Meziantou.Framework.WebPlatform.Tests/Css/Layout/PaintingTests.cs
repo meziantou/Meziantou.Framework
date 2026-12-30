@@ -852,6 +852,24 @@ public sealed class PaintingTests : IDisposable
     }
 
     [Fact]
+    public void Gradients_BoxesWithTheSameBackgroundShareTheStops()
+    {
+        var document = Parse("""
+            <style>div { width: 10px; height: 10px; background: linear-gradient(rgb(255, 0, 0), currentcolor) } .a { background: linear-gradient(in oklch, rgb(255, 0, 0) 4px, rgb(0, 0, 255)) }</style>
+            <div class=a style='margin: 1px'></div><div class=a style='margin: 2px'></div><div class=a style='margin: 3px; height: 20px'></div><div class=a style='margin: 4px; zoom: 2'></div>
+            <div style='color: rgb(0, 128, 0)'></div><div style='color: rgb(0, 0, 255)'></div>
+            """);
+        var gradients = document.GetDisplayList()!.Items.ToArray().OfType<DrawRectItem>().Select(item => Assert.IsType<LinearGradientShader>(item.Paint.Shader)).ToArray();
+        Assert.Equal(6, gradients.Length);
+        Assert.Same(gradients[0].Stops, gradients[1].Stops);
+
+        // The stops in px depend on the size and on the zoom, the current color on the style
+        Assert.Equal([0.4, 0.4, 0.2, 0.4], gradients.Take(4).Select(gradient => Math.Round(gradient.Stops[0].Offset, 6, MidpointRounding.ToEven)));
+        Assert.Equal(20, gradients[2].End.Y, 6);
+        Assert.Equal(["#008000", "#0000ff"], gradients.Skip(4).Select(gradient => gradient.Stops[^1].Color.ToString()));
+    }
+
+    [Fact]
     public void Gradients_CurrentColorInColorFunctions()
     {
         var document = Parse("<div style='width: 10px; height: 10px; color: rgb(0, 128, 0); background: linear-gradient(color-mix(in srgb, currentcolor, red 0%), rgb(from currentcolor r g b))'></div>");

@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Meziantou.Framework.WebPlatform.Css.Cascade;
 using Meziantou.Framework.WebPlatform.Css.Fonts;
 using Meziantou.Framework.WebPlatform.Css.Values;
@@ -15,7 +16,65 @@ internal sealed partial class Painter
 {
     /// <summary>A run of glyphs of an SVG text drawn in one coordinate system (the glyphs of the characters with the same axes and the same font).</summary>
     /// <param name="Highlight">The index of the state of the highlights of the characters of the run (see <see cref="SvgTextHighlights"/>), or -1.</param>
-    private sealed record SvgGlyphRun(GlyphRun Run, MatchedFont Font, SvgAffine Frame, Element Element, ComputedStyle Style, int Highlight, CharacterData? TextNode, int TextOffset);
+    private sealed record SvgGlyphRun(GlyphRun Run, MatchedFont Font, SvgAffine Frame, Element Element, int Highlight, CharacterData? TextNode, int TextOffset);
+
+    /// <summary>
+    /// What the painting of a text only computes from its layout, whatever the styles of its elements: an instance of the text in a
+    /// use element has its own styles, but the same glyphs at the same positions.
+    /// </summary>
+    private sealed class SvgTextShapes(SvgTextLayout layout)
+    {
+        private List<SvgGlyphRun>? _runs;
+        private Dictionary<SvgDecorationKey, DisplayPath>? _decorations;
+        private bool _hasBoundingBox;
+
+        /// <summary>The runs of the glyphs that are not in a highlight.</summary>
+        public List<SvgGlyphRun> Runs => _runs ??= BuildSvgGlyphRuns(layout);
+
+        /// <summary>The bounding box of the text in its user space.</summary>
+        public PhysicalRect? BoundingBox
+        {
+            get
+            {
+                if (!_hasBoundingBox)
+                {
+                    field = layout.GetBoundingBox(layout.Root) is { } box ? new PhysicalRect(box.MinX, box.MinY, box.MaxX - box.MinX, box.MaxY - box.MinY) : null;
+                    _hasBoundingBox = true;
+                }
+
+                return field;
+            }
+        }
+
+        /// <summary>Returns the path of the decorations of a text content element.</summary>
+        public DisplayPath GetDecorations(SvgDecorationKey key)
+        {
+            _decorations ??= [];
+            if (!_decorations.TryGetValue(key, out var path))
+            {
+                path = BuildSvgTextDecorations(layout, key);
+                _decorations.Add(key, path);
+            }
+
+            return path;
+        }
+    }
+
+    /// <summary>The decorations of a text content element: the lines, their thickness and the distances of the center of the underline, of the top of the overline and of the center of the line-through from the baseline.</summary>
+    [StructLayout(LayoutKind.Auto)]
+    private readonly record struct SvgDecorationKey(Element Element, TextDecorationLines Lines, double Thickness, double Underline, double Overline, double LineThrough);
+
+    /// <summary>
+    /// The maximum number of characters of the texts painted in one paint as the content of the use elements, the markers, the
+    /// patterns, the masks and the clip paths: they are drawn again for each reference. The texts over the limit are not painted.
+    /// </summary>
+    internal const int MaxSvgTextInstanceCharacters = 10_000_000;
+
+    /// <summary>The number of characters counted by <see cref="MaxSvgTextInstanceCharacters"/>.</summary>
+    private int _svgTextInstanceCharacterCount;
+
+    /// <summary>The shapes of the texts painted by reference, which are shared by their instances.</summary>
+    private Dictionary<SvgTextLayout, SvgTextShapes>? _svgTextShapes;
 
     /// <summary>
     /// How the characters of a text content element that are in the same highlights are painted
@@ -56,12 +115,14 @@ internal sealed partial class Painter
             return;
 
         var styles = GetSvgTextStyles(layout, style, context);
+        ComputedStyle GetStyle(SvgGlyphRun run) => styles.TryGetValue(run.Element, out var runStyle) ? runStyle : run.Element.NodeDocument.GetStyleEngine().GetStyle(run.Element);
+
+        var shapes = GetSvgTextShapes(layout, isShared: IsSvgTextInstance(context));
         var toRoot = toGroup.Then(_svgBuilderTransform);
-        PhysicalRect? boundingBox = null;
-        PhysicalRect? GetBoundingBox() => boundingBox ??= layout.GetBoundingBox(layout.Root) is { } box ? new PhysicalRect(box.MinX, box.MinY, box.MaxX - box.MinX, box.MaxY - box.MinY) : null;
+        PhysicalRect? GetBoundingBox() => shapes.BoundingBox;
         var highlights = GetSvgTextHighlights(layout, toRoot, context, GetBoundingBox);
         CountWork(layout.Characters.Length);
-        var runs = BuildSvgGlyphRuns(layout, styles, highlights?.Characters);
+        var runs = highlights is null ? shapes.Runs : BuildSvgGlyphRuns(layout, highlights.Characters);
 
         _builder.Save();
         _builder.Transform(DisplayMatrix.FromSvg(toGroup));
@@ -98,19 +159,19 @@ internal sealed partial class Painter
         // (with the opacities of the element)
         (DisplayPaint? Fill, DisplayPaint? Stroke) GetRunPaints(SvgGlyphRun run)
         {
-            var (fill, stroke) = GetPaints(run.Element, run.Style);
+            var (fill, stroke) = GetPaints(run.Element, GetStyle(run));
             if (run.Highlight < 0)
                 return (fill, stroke);
 
             var state = highlights!.States[run.Highlight];
             if (state.HasFill)
             {
-                fill = state.Fill is null ? null : state.Fill with { Color = state.Fill.Color.MultiplyAlpha(GetNumber(run.Style, "fill-opacity")) };
+                fill = state.Fill is null ? null : state.Fill with { Color = state.Fill.Color.MultiplyAlpha(GetNumber(GetStyle(run), "fill-opacity")) };
             }
 
             if (state.HasStroke)
             {
-                stroke = state.Stroke is null ? null : state.Stroke with { Color = state.Stroke.Color.MultiplyAlpha(GetNumber(run.Style, "stroke-opacity")) };
+                stroke = state.Stroke is null ? null : state.Stroke with { Color = state.Stroke.Color.MultiplyAlpha(GetNumber(GetStyle(run), "stroke-opacity")) };
             }
 
             return (fill, stroke);
@@ -122,7 +183,7 @@ internal sealed partial class Painter
 
         SvgStrokeStyle GetRunStrokeStyle(SvgGlyphRun run)
         {
-            var strokeStyle = SvgStrokeStyle.FromElement(run.Element, context.Viewport, run.Style);
+            var strokeStyle = SvgStrokeStyle.FromElement(run.Element, context.Viewport, GetStyle(run));
             if (run.Highlight >= 0 && highlights!.States[run.Highlight].StrokeWidthStyle is { } widthStyle)
             {
                 strokeStyle = strokeStyle with { Width = SvgStrokeStyle.FromElement(run.Element, context.Viewport, widthStyle).Width };
@@ -134,7 +195,7 @@ internal sealed partial class Painter
             // https://svgwg.org/svg2-draft/coords.html#VectorEffects: the width and the dashes are lengths of the host
             // coordinate space. The glyphs and their shadows are stroked in the user space of the text, where these lengths are
             // divided by the scale (as in the browsers, also when the scale is not uniform)
-            var scale = GetMarkerStrokeWidth(strokeStyle with { Width = 1 }, run.Style, toRoot);
+            var scale = GetMarkerStrokeWidth(strokeStyle with { Width = 1 }, GetStyle(run), toRoot);
             return strokeStyle with { Width = strokeStyle.Width * scale, DashArray = strokeStyle.DashArray?.Select(dash => dash * scale).ToArray(), DashOffset = strokeStyle.DashOffset * scale };
         }
 
@@ -150,12 +211,14 @@ internal sealed partial class Painter
         // that is painted; the shadow of the stroke is tested by css/css-text-decor/text-shadow/svg-stroke.html)
         foreach (var run in runs)
         {
-            if (run.Style.Layout.Visibility != Visibility.Visible)
+            CountWork(ItemWork);
+            var runStyle = GetStyle(run);
+            if (runStyle.Layout.Visibility != Visibility.Visible)
                 continue;
 
             // The shadows of the highlights are under the shadows of the text (as in Chromium, see
             // css/css-pseudo/svg-text-selection-shadow.html), from the bottom highlight
-            var shadows = run.Style.Layout.Paint.TextShadows;
+            var shadows = runStyle.Layout.Paint.TextShadows;
             if (run.Highlight >= 0 && highlights!.States[run.Highlight].Shadows is { Count: > 0 } highlightShadows)
             {
                 var all = new List<Shadow>(shadows ?? []);
@@ -179,17 +242,19 @@ internal sealed partial class Painter
                 if (shadow.Color.IsTransparent)
                     continue;
 
+                CountWork(ItemWork);
+
                 var shadowPaint = new DisplayPaint(shadow.Color) { BlurSigma = shadow.Blur / 2 };
                 _builder.Save();
                 _builder.Transform(DisplayMatrix.Translation(shadow.X, shadow.Y).PreConcat(DisplayMatrix.FromSvg(run.Frame)));
                 if (fill is not null && !fill.Color.IsTransparent)
                 {
-                    AddGlyphRun(run.Run, GetFontPalette(run.Style, run.Font), shadowPaint with { Color = shadow.Color.MultiplyAlpha(fill.Color.A) }, colorize: false, new GlyphSource(source, IsDecoration: true));
+                    AddGlyphRun(run.Run, GetFontPalette(runStyle, run.Font), shadowPaint with { Color = shadow.Color.MultiplyAlpha(fill.Color.A) }, colorize: false, new GlyphSource(source, IsDecoration: true));
                 }
 
                 if (stroke is not null && !stroke.Color.IsTransparent && strokeStyle is { Width: > 0 })
                 {
-                    AddGlyphRun(run.Run, GetFontPalette(run.Style, run.Font), shadowPaint with { Color = shadow.Color.MultiplyAlpha(stroke.Color.A), Style = PaintStyle.Stroke, Stroke = ToStrokeStyle(strokeStyle) }, colorize: false, new GlyphSource(source, IsDecoration: true));
+                    AddGlyphRun(run.Run, GetFontPalette(runStyle, run.Font), shadowPaint with { Color = shadow.Color.MultiplyAlpha(stroke.Color.A), Style = PaintStyle.Stroke, Stroke = ToStrokeStyle(strokeStyle) }, colorize: false, new GlyphSource(source, IsDecoration: true));
                 }
 
                 _builder.Restore();
@@ -203,10 +268,12 @@ internal sealed partial class Painter
             if (layer == SvgPaintLayer.Markers)
                 continue;
 
-            PaintSvgTextDecorations(layout, styles, GetDecorationPaints, TextDecorationLines.Underline | TextDecorationLines.Overline, layer, source);
+            PaintSvgTextDecorations(layout, shapes, styles, GetDecorationPaints, TextDecorationLines.Underline | TextDecorationLines.Overline, layer, source);
             foreach (var run in runs)
             {
-                if (run.Style.Layout.Visibility != Visibility.Visible)
+                CountWork(ItemWork);
+                var runStyle = GetStyle(run);
+                if (runStyle.Layout.Visibility != Visibility.Visible)
                     continue;
 
                 var (fill, stroke) = GetRunPaints(run);
@@ -219,22 +286,74 @@ internal sealed partial class Painter
                 {
                     SaveSvgTextGroup(groupOpacity, run.Element);
                     _builder.Transform(DisplayMatrix.FromSvg(run.Frame));
-                    AddGlyphRun(run.Run, GetFontPalette(run.Style, run.Font), TransformSvgPaint(fill, inverseFrame), colorize: true, GetGlyphSource(run, isDecoration: false));
+                    AddGlyphRun(run.Run, GetFontPalette(runStyle, run.Font), TransformSvgPaint(fill, inverseFrame), colorize: true, GetGlyphSource(run, isDecoration: false));
                     _builder.Restore();
                 }
                 else if (layer == SvgPaintLayer.Stroke && stroke is not null && !stroke.Color.IsTransparent && GetRunStrokeStyle(run) is { Width: > 0 } strokeStyle)
                 {
                     SaveSvgTextGroup(groupOpacity, run.Element);
                     _builder.Transform(DisplayMatrix.FromSvg(run.Frame));
-                    AddGlyphRun(run.Run, GetFontPalette(run.Style, run.Font), TransformSvgPaint(stroke, inverseFrame) with { Style = PaintStyle.Stroke, Stroke = ToStrokeStyle(strokeStyle) }, colorize: false, GetGlyphSource(run, isDecoration: fill is not null && !fill.Color.IsTransparent));
+                    AddGlyphRun(run.Run, GetFontPalette(runStyle, run.Font), TransformSvgPaint(stroke, inverseFrame) with { Style = PaintStyle.Stroke, Stroke = ToStrokeStyle(strokeStyle) }, colorize: false, GetGlyphSource(run, isDecoration: fill is not null && !fill.Color.IsTransparent));
                     _builder.Restore();
                 }
             }
 
-            PaintSvgTextDecorations(layout, styles, GetDecorationPaints, TextDecorationLines.LineThrough, layer, source);
+            PaintSvgTextDecorations(layout, shapes, styles, GetDecorationPaints, TextDecorationLines.LineThrough, layer, source);
         }
 
         _builder.Restore();
+    }
+
+    /// <summary>Whether a text is painted by reference: again for each reference.</summary>
+    private bool IsSvgTextInstance(SvgPaintContext context) => context.Depth > 0 || context.IsResourceContent || _activeMasks is { Count: > 0 };
+
+    /// <summary>Returns the shapes of a text, which the instances of the text share.</summary>
+    private SvgTextShapes GetSvgTextShapes(SvgTextLayout layout, bool isShared)
+    {
+        if (!isShared)
+            return new SvgTextShapes(layout);
+
+        _svgTextShapes ??= new(ReferenceEqualityComparer.Instance);
+        if (!_svgTextShapes.TryGetValue(layout, out var shapes))
+        {
+            shapes = new SvgTextShapes(layout);
+            _svgTextShapes.Add(layout, shapes);
+        }
+
+        return shapes;
+    }
+
+    /// <summary>
+    /// Counts a text painted by reference in the limits of the elements (each run of glyphs, or each text content element when there
+    /// are more of them, is an operation of the display list for each reference) and of the characters. Returns false when the text
+    /// must not be painted.
+    /// </summary>
+    private bool TryCountSvgTextInstance(Element text, SvgPaintContext context)
+    {
+        if (!IsSvgTextInstance(context) || SvgTextLayout.Get(text, context.Viewport, inResource: context.IsResourceContent || context.UseInstanceRoot is not null) is not { } layout)
+            return true;
+
+        // (the text element itself is counted as the other elements)
+        if (context.Depth > 0 || _activeMasks?.Count > 1)
+        {
+            var count = Math.Max(GetSvgTextShapes(layout, isShared: true).Runs.Count, layout.Elements.Count) - 1;
+            if (count > MaxSvgElementInstances - _svgElementInstanceCount)
+                return false;
+
+            _svgElementInstanceCount += Math.Max(count, 0);
+        }
+
+        return TryCountSvgTextCharacters(layout);
+    }
+
+    /// <summary>Counts the characters of a text painted by reference, or returns false when the text must not be painted.</summary>
+    private bool TryCountSvgTextCharacters(SvgTextLayout layout)
+    {
+        if (layout.Characters.Length > MaxSvgTextInstanceCharacters - _svgTextInstanceCharacterCount)
+            return false;
+
+        _svgTextInstanceCharacterCount += layout.Characters.Length;
+        return true;
     }
 
     /// <summary>Saves the state, in a layer of an opacity (the group opacity of a text content element, https://drafts.csswg.org/css-color-4/#transparency) when it is not 1.</summary>
@@ -258,6 +377,10 @@ internal sealed partial class Painter
     private double? GetUniformSvgTextOpacity(Element text, ComputedStyle style, SvgPaintContext context)
     {
         if (SvgTextLayout.Get(text, context.Viewport, inResource: context.IsResourceContent || context.UseInstanceRoot is not null) is not { } layout || layout.Characters.Length == 0)
+            return null;
+
+        // The opacity of the text element itself is not one of them
+        if (layout.Elements.Count <= 1)
             return null;
 
         var styles = GetSvgTextStyles(layout, style, context);
@@ -300,7 +423,7 @@ internal sealed partial class Painter
     /// Returns the styles of the text content elements of a text (their element instances in a use-element shadow tree inherit from
     /// the instance of their parent).
     /// </summary>
-    private static Dictionary<Element, ComputedStyle> GetSvgTextStyles(SvgTextLayout layout, ComputedStyle rootStyle, SvgPaintContext context)
+    private Dictionary<Element, ComputedStyle> GetSvgTextStyles(SvgTextLayout layout, ComputedStyle rootStyle, SvgPaintContext context)
     {
         var styles = new Dictionary<Element, ComputedStyle>(ReferenceEqualityComparer.Instance) { [layout.Root] = rootStyle };
         foreach (var element in layout.Elements)
@@ -308,6 +431,7 @@ internal sealed partial class Painter
             if (styles.ContainsKey(element))
                 continue;
 
+            CountWork(ItemWork);
             if (context is { UseInstanceRoot: { } root } && element.ParentNode is Element parent && styles.TryGetValue(parent, out var parentStyle))
             {
                 styles[element] = element.NodeDocument.GetStyleEngine().GetUseInstanceStyle(element, parentStyle, root);
@@ -328,7 +452,7 @@ internal sealed partial class Painter
     /// axis of the progression is scaled for the glyphs stretched by <c>lengthAdjust="spacingAndGlyphs"</c>.
     /// </summary>
     /// <param name="highlights">The state of the highlights of each character (a run has a single state), or null.</param>
-    private static List<SvgGlyphRun> BuildSvgGlyphRuns(SvgTextLayout layout, Dictionary<Element, ComputedStyle> styles, int[]? highlights = null)
+    private static List<SvgGlyphRun> BuildSvgGlyphRuns(SvgTextLayout layout, int[]? highlights = null)
     {
         var result = new List<SvgGlyphRun>();
         var ids = new List<ushort>();
@@ -443,7 +567,7 @@ internal sealed partial class Painter
                 var scaleX = runUpright ? 1 : runScale;
                 var scaleY = runUpright ? runScale : 1;
                 var frame = new SvgAffine(runX.X * scaleX, runX.Y * scaleX, runY.X * scaleY, runY.Y * scaleY, 0, 0);
-                result.Add(new SvgGlyphRun(new GlyphRun(runFont, [.. ids], [.. positions], text.ToString()), runMatchedFont, frame, runElement, styles.TryGetValue(runElement, out var style) ? style : runElement.NodeDocument.GetStyleEngine().GetStyle(runElement), runHighlight, runTextNode, runTextOffset));
+                result.Add(new SvgGlyphRun(new GlyphRun(runFont, [.. ids], [.. positions], text.ToString()), runMatchedFont, frame, runElement, runHighlight, runTextNode, runTextOffset));
             }
 
             ids.Clear();
@@ -761,7 +885,7 @@ internal sealed partial class Painter
     /// the lines of an element are painted under (or through) the glyph cells of its characters, at the positions of the primary font
     /// of the element, filled and stroked with the paints of the element.
     /// </summary>
-    private void PaintSvgTextDecorations(SvgTextLayout layout, Dictionary<Element, ComputedStyle> styles, Func<Element, ComputedStyle, (DisplayPaint? Fill, DisplayPaint? Stroke)> getPaints, TextDecorationLines lines, SvgPaintLayer layer, Element source)
+    private void PaintSvgTextDecorations(SvgTextLayout layout, SvgTextShapes shapes, Dictionary<Element, ComputedStyle> styles, Func<Element, ComputedStyle, (DisplayPaint? Fill, DisplayPaint? Stroke)> getPaints, TextDecorationLines lines, SvgPaintLayer layer, Element source)
     {
         foreach (var element in layout.Elements)
         {
@@ -786,7 +910,7 @@ internal sealed partial class Painter
             }
 
             applied &= lines;
-            if (applied == TextDecorationLines.None || !layout.TryGetRange(element, out var start, out var count))
+            if (applied == TextDecorationLines.None || !layout.TryGetRange(element, out _, out var count))
                 continue;
 
             var (fill, stroke) = getPaints(element, style);
@@ -796,32 +920,10 @@ internal sealed partial class Painter
             var metrics = style.PrimaryFontMetrics;
             var fontUnits = metrics.FontUnitMetrics;
             var thickness = fontUnits.UnderlineThickness > 0 ? fontUnits.UnderlineThickness * metrics.Scale : style.FontSize / 10;
-            var path = new DisplayPath();
-            for (var i = start; i < start + count; i++)
-            {
-                ref readonly var character = ref layout.Characters[i];
-                if (character.IsHidden || !character.IsClusterStart || character.Advance <= 0)
-                    continue;
-
-                var baseline = character.BaselineOffset;
-                if ((applied & TextDecorationLines.Underline) != TextDecorationLines.None)
-                {
-                    var top = fontUnits.UnderlinePosition != 0 ? -fontUnits.UnderlinePosition * metrics.Scale : thickness;
-                    AddDecoration(path, character, baseline + top - (thickness / 2), thickness);
-                }
-
-                if ((applied & TextDecorationLines.Overline) != TextDecorationLines.None)
-                {
-                    AddDecoration(path, character, baseline - metrics.Ascent, thickness);
-                }
-
-                if ((applied & TextDecorationLines.LineThrough) != TextDecorationLines.None)
-                {
-                    var center = fontUnits.StrikeoutPosition != 0 ? -(fontUnits.StrikeoutPosition * metrics.Scale) + (fontUnits.StrikeoutThickness * metrics.Scale / 2) : -metrics.XHeight / 2;
-                    AddDecoration(path, character, baseline + center - (thickness / 2), thickness);
-                }
-            }
-
+            var underline = fontUnits.UnderlinePosition != 0 ? -fontUnits.UnderlinePosition * metrics.Scale : thickness;
+            var lineThrough = fontUnits.StrikeoutPosition != 0 ? -(fontUnits.StrikeoutPosition * metrics.Scale) + (fontUnits.StrikeoutThickness * metrics.Scale / 2) : -metrics.XHeight / 2;
+            CountWork(count);
+            var path = shapes.GetDecorations(new SvgDecorationKey(element, applied, thickness, underline, metrics.Ascent, lineThrough));
             if (path.IsEmpty)
                 continue;
 
@@ -835,6 +937,39 @@ internal sealed partial class Painter
                 _builder.Add(new DrawPathItem(path, stroke with { Style = PaintStyle.Stroke, Stroke = ToStrokeStyle(strokeStyle) with { Dashes = null } }) { Source = source });
             }
         }
+    }
+
+    /// <summary>Builds the path of the decorations of a text content element: the lines under, over or through the glyph cells of its characters.</summary>
+    private static DisplayPath BuildSvgTextDecorations(SvgTextLayout layout, SvgDecorationKey key)
+    {
+        var path = new DisplayPath();
+        if (!layout.TryGetRange(key.Element, out var start, out var count))
+            return path;
+
+        for (var i = start; i < start + count; i++)
+        {
+            ref readonly var character = ref layout.Characters[i];
+            if (character.IsHidden || !character.IsClusterStart || character.Advance <= 0)
+                continue;
+
+            var baseline = character.BaselineOffset;
+            if ((key.Lines & TextDecorationLines.Underline) != TextDecorationLines.None)
+            {
+                AddDecoration(path, character, baseline + key.Underline - (key.Thickness / 2), key.Thickness);
+            }
+
+            if ((key.Lines & TextDecorationLines.Overline) != TextDecorationLines.None)
+            {
+                AddDecoration(path, character, baseline - key.Overline, key.Thickness);
+            }
+
+            if ((key.Lines & TextDecorationLines.LineThrough) != TextDecorationLines.None)
+            {
+                AddDecoration(path, character, baseline + key.LineThrough - (key.Thickness / 2), key.Thickness);
+            }
+        }
+
+        return path;
 
         static void AddDecoration(DisplayPath path, in SvgTextCharacter character, double top, double thickness)
         {
@@ -855,18 +990,23 @@ internal sealed partial class Painter
         if (SvgTextLayout.Get(text, inResource: true) is not { } layout || layout.Characters.Length == 0)
             return;
 
+        if (!TryCountSvgTextCharacters(layout))
+            return;
+
         var styles = GetSvgTextStyles(layout, text.NodeDocument.GetStyleEngine().GetStyle(text), new SvgPaintContext(default));
         _builder.Save();
         _builder.Transform(DisplayMatrix.FromSvg(toPainting));
         CountWork(layout.Characters.Length);
-        foreach (var run in BuildSvgGlyphRuns(layout, styles))
+        foreach (var run in GetSvgTextShapes(layout, isShared: true).Runs)
         {
-            if (run.Style.Layout.Visibility != Visibility.Visible)
+            CountWork(ItemWork);
+            var runStyle = styles.TryGetValue(run.Element, out var elementStyle) ? elementStyle : run.Element.NodeDocument.GetStyleEngine().GetStyle(run.Element);
+            if (runStyle.Layout.Visibility != Visibility.Visible)
                 continue;
 
             _builder.Save();
             _builder.Transform(DisplayMatrix.FromSvg(run.Frame));
-            AddGlyphRun(run.Run, GetFontPalette(run.Style, run.Font), paint, colorize: false, text);
+            AddGlyphRun(run.Run, GetFontPalette(runStyle, run.Font), paint, colorize: false, text);
             _builder.Restore();
         }
 

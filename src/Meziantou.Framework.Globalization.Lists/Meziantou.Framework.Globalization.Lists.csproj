@@ -3,7 +3,7 @@
   <PropertyGroup>
     <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
     <RootNamespace>Meziantou.Framework.Globalization</RootNamespace>
-    <Version>1.0.1</Version>
+    <Version>1.0.2</Version>
     <Description>Format lists of items ("a, b, and c", "a or b") in hundreds of locales, with the data of the Unicode CLDR. The result does not depend on ICU or on the operating system.</Description>
     <PackageTags>globalization, internationalization, i18n, localization, list, cldr, unicode</PackageTags>
     <IsAotCompatible>true</IsAotCompatible>

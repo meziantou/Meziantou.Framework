@@ -3,7 +3,7 @@
   <PropertyGroup>
     <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
     <RootNamespace>Meziantou.Framework.Globalization</RootNamespace>
-    <Version>1.0.1</Version>
+    <Version>1.0.2</Version>
     <Description>The conventions of a locale from the Unicode CLDR: first day of the week, weekend, hour cycle, calendars, numbering system, time zones, text direction, and the canonical, maximized and minimized forms of its language tag. The result does not depend on ICU or on the operating system.</Description>
     <PackageTags>globalization, internationalization, i18n, locale, bcp47, week, calendar, cldr, unicode</PackageTags>
     <IsAotCompatible>true</IsAotCompatible>

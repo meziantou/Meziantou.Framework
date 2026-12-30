@@ -15,6 +15,9 @@ public static partial class EmailFuzzTargets
 {
     private static readonly Lazy<X509Certificate2> SmimeCertificate = new(CreateSmimeCertificate);
 
+    // AES-128, AES-256, triple DES and DES
+    private static readonly string[] SmimeContentAlgorithms = ["2.16.840.1.101.3.4.1.2", "2.16.840.1.101.3.4.1.42", "1.2.840.113549.3.7", "1.3.14.3.2.7"];
+
     private static readonly byte[][] SmimeTokens =
     FuzzDictionary.Binary([
         "Content-Type: multipart/signed; protocol=\"application/pkcs7-signature\"; micalg=sha-256; boundary=b\r\n", "Content-Type: application/pkcs7-signature\r\n",
@@ -30,6 +33,50 @@ public static partial class EmailFuzzTargets
     {
         var message = MimeMessage.Load(data.ToArray());
         CheckSmime(message.Body, depth: 0);
+    }
+
+    /// <summary>
+    /// The first byte selects the algorithm of an enveloped data, and the rest is the key encrypted for the certificate, of any
+    /// length: the content is decrypted only with the key it was encrypted with, or by chance to another content, and the
+    /// failures all have the same message.
+    /// </summary>
+    [FuzzTarget("smime-decrypt-key", MaxLength = 256)]
+    [FuzzSeedSource(nameof(GetSmimeKeySeeds))]
+    internal static void SmimeDecryptKey(byte algorithm, ReadOnlySpan<byte> key)
+    {
+        using var publicKey = SmimeCertificate.Value.GetRSAPublicKey()!;
+        var envelope = new EnvelopedCms(new ContentInfo("Content-Type: text/plain\r\n\r\nHello\r\n"u8.ToArray()), new AlgorithmIdentifier(new Oid(FuzzReader.Pick(SmimeContentAlgorithms, algorithm))));
+        envelope.Encrypt(new CmsRecipient(SmimeCertificate.Value));
+        var content = envelope.Encode();
+        envelope.Decode(content);
+
+        // PKCS #1 v1.5 adds at least 11 bytes
+        var maxLength = (publicKey.KeySize / 8) - 11;
+        var encryptedKey = publicKey.Encrypt(key.Length > maxLength ? key[..maxLength] : key, RSAEncryptionPadding.Pkcs1);
+        encryptedKey.CopyTo(content, content.AsSpan().IndexOf(envelope.RecipientInfos[0].EncryptedKey));
+        try
+        {
+            Smime.Decrypt(CreatePkcs7Part(content, "enveloped-data"), [SmimeCertificate.Value]);
+        }
+        catch (CryptographicException ex)
+        {
+            FuzzAssert.Equal("The content cannot be decrypted.", ex.Message, "The message tells why the content cannot be decrypted");
+        }
+        catch (InvalidEmailDataException)
+        {
+            // A content decrypted by chance
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetSmimeKeySeeds()
+    {
+        for (byte algorithm = 0; algorithm < SmimeContentAlgorithms.Length; algorithm++)
+        {
+            foreach (var length in (int[])[0, 1, 8, 16, 24, 32, 200])
+            {
+                yield return ($"algorithm-{algorithm}-key-{length}", [algorithm, .. new byte[length]]);
+            }
+        }
     }
 
     private static void CheckSmime(MimeEntity entity, int depth)

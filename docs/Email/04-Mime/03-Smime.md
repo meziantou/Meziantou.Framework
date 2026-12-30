@@ -89,7 +89,7 @@ A clear-signed content is checked on the bytes it was read from, with the white 
 
 The encryption hides the content, but does not protect it from changes: somebody who has the encrypted message can modify parts of it without the key, and nothing tells it when the message is decrypted. Only a signature of the decrypted entity tells who wrote it and that it was not modified. Do not load the remote images or follow the links of a decrypted content that is not signed: a modified message can use them to send its text to somebody else.
 
-A malformed content throws an [InvalidEmailDataException](cref:Meziantou.Framework.Email.InvalidEmailDataException), and a content that none of the certificates can decrypt a `CryptographicException`.
+A malformed content throws an [InvalidEmailDataException](cref:Meziantou.Framework.Email.InvalidEmailDataException), and a content that none of the certificates can decrypt a `CryptographicException`. Its message is the same for all the reasons, such as a certificate that is not the one of a recipient or an encrypted key that is not valid. The `InnerException` has the reason: write it to a log, but do not send it back to the sender of the message, who could use it to find what another message contains.
 
 ## Signed messages of Outlook
 

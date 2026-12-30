@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Security.Cryptography;
+using System.Security.Cryptography.Pkcs;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -373,6 +374,36 @@ public sealed class PdfDocumentTests
         var exception = Assert.Throws<UnsupportedPdfFeatureException>(() => PdfDocument.Open(file, new PdfReadOptions { Certificate = certificate }));
         Assert.Contains("RSA key transport", exception.Message, StringComparison.Ordinal);
         Assert.Throws<ArgumentException>("certificate", () => new PdfEncryptionRecipient(certificate));
+    }
+
+    [Theory]
+    [InlineData("2.16.840.1.101.3.4.1.42")] // AES-256
+    [InlineData("1.2.840.113549.3.7")] // Triple DES
+    [InlineData("1.3.14.3.2.7")] // DES
+    public void AKeyOfAnInvalidLengthIsReportedAsAPassword(string algorithm)
+    {
+        using var certificate = LoadPubSecCertificate("recipient1");
+        using var publicKey = certificate.GetRSAPublicKey()!;
+        var cms = new EnvelopedCms(new ContentInfo(new byte[24]), new System.Security.Cryptography.Pkcs.AlgorithmIdentifier(new Oid(algorithm)));
+        cms.Encrypt(new CmsRecipient(certificate));
+        var content = cms.Encode();
+        var read = new EnvelopedCms();
+        read.Decode(content);
+        var offset = content.AsSpan().IndexOf(read.RecipientInfos[0].EncryptedKey);
+
+        Assert.True(Open().IsEncrypted);
+        foreach (var length in (int[])[0, 1, 7, 11, 40, 200])
+        {
+            publicKey.Encrypt(new byte[length], RSAEncryptionPadding.Pkcs1).CopyTo(content, offset);
+            Assert.Throws<PdfPasswordException>(() => Open());
+        }
+
+        PdfDocument Open()
+        {
+            var file = HandWrittenPdf.CreateSimple();
+            file.Trailer = "<< /Size {size} /Root 1 0 R /Encrypt << /Filter /Adobe.PubSec /SubFilter /adbe.pkcs7.s4 /V 2 /R 3 /Length 128 /Recipients [<" + Convert.ToHexString(content) + ">] >> >>";
+            return PdfDocument.Open(file.ToArray(), new PdfReadOptions { Certificate = certificate });
+        }
     }
 
     [Fact]

@@ -149,7 +149,10 @@ public static class Smime
     /// <exception cref="InvalidOperationException">The entity is not encrypted.</exception>
     /// <exception cref="InvalidEmailDataException">The encrypted content is malformed.</exception>
     /// <exception cref="UnsupportedEmailFeatureException">The content uses authenticated encryption (<c>authEnveloped-data</c>), which the library does not support.</exception>
-    /// <exception cref="CryptographicException">No certificate can decrypt the content: none of them is the certificate of a recipient with its private key.</exception>
+    /// <exception cref="CryptographicException">
+    /// The content cannot be decrypted: no certificate is the certificate of a recipient with its private key, or the encrypted key or the
+    /// content is not valid. The message is the same in all the cases; the <see cref="Exception.InnerException"/> has the reason.
+    /// </exception>
     public static MimeEntity Decrypt(MimeEntity entity, X509Certificate2Collection certificates, MimeReadOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(entity);
@@ -171,8 +174,9 @@ public static class Smime
         {
             cms.Decrypt(certificates);
         }
-        catch (Exception ex) when (ex is not CryptographicException && IsCmsException(ex))
+        catch (Exception ex) when (IsCmsException(ex))
         {
+            // The same message for all the failures: the one of .NET tells whether the padding of the encrypted key is valid
             throw new CryptographicException("The content cannot be decrypted.", ex);
         }
 

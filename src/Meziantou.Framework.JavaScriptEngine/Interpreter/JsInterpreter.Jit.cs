@@ -46,6 +46,12 @@ internal static partial class JsInterpreter
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void RunJitCode(Frame frame, JsEngine engine) => frame.Code.JitCode!(frame, engine);
 
+    /// <summary>
+    /// Counts an exit of a compiled code that keeps the values of its loops with calls in a buffer: each exit copies the
+    /// values to the frame, and the next entry copies them back (<see cref="FunctionTemplate.CountJitCodeExit"/>).
+    /// </summary>
+    internal static void JitCountExit(Frame frame, JsEngine engine) => frame.Code.CountJitCodeExit(engine.CompilationThreshold);
+
     // ---- Constants and stack -----------------------------------------------------------------------------------------
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

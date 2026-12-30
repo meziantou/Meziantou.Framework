@@ -30,8 +30,8 @@ internal delegate void JitCode(Frame frame, JsEngine engine);
 /// <para>
 /// The compiled code is an accelerator of the interpreter, not a separate execution model: the state is in the frame
 /// (registers, operand stack, environment, position) whenever the interpreter runs, so the interpreter can take over at
-/// any instruction. In a function with a loop that stays in the compiled code (no call that pushes a frame), the
-/// registers and the operand stack are in a local buffer of the compiled method while it runs
+/// any instruction. In a function with a loop that stays in the compiled code (no call that pushes a frame, or
+/// calls that rarely do: <see cref="JsInterpreter.JitCountExit"/>), the registers and the operand stack are in a local buffer of the compiled method while it runs
 /// (<see cref="JitFrameBuffers"/>), whose stores need no write barrier: the buffer is copied from the frame at the entry
 /// points, and the values that changed are copied back before an instruction of the interpreter, when the compiled code
 /// returns, and in an exception filter. In the smaller functions, the values are in separate locals, which the .NET JIT
@@ -150,6 +150,9 @@ internal sealed class JitCompiler
     private ulong[]? _shadowRegisters;
     private ulong[]? _shadowStack;
 
+    // Whether the values are in the buffer only because of loops with calls (see JsInterpreter.JitCountExit)
+    private bool _countsExits;
+
     // Whether the values are in separate locals without a buffer (see IsLeaf)
     private bool _isLeaf;
     private LocalBuilder _synced = null!;
@@ -262,6 +265,7 @@ internal sealed class JitCompiler
         }
 
         var hasLoopWithoutCall = false;
+        var hasLoopWithCall = false;
         while (pending.TryPop(out var item))
         {
             var (pc, depth) = item;
@@ -296,6 +300,7 @@ internal sealed class JitCompiler
 
                     _isEntryPoint[target] = true;
                     hasLoopWithoutCall |= !HasFrameExit(target, pc);
+                    hasLoopWithCall |= !HasSuspension(target, pc);
                 }
             }
 
@@ -316,8 +321,11 @@ internal sealed class JitCompiler
 
         // The buffer is copied from the frame when the code is entered, and back when it leaves for a call that pushes a
         // frame: it saves the write barriers of the loops that stay in the compiled code. Elsewhere, the code writes most
-        // slots once per copy, and the copies cost more than the write barriers.
-        if (!hasLoopWithoutCall)
+        // slots once per copy, and the copies cost more than the write barriers. A loop with calls stays in the compiled code
+        // when it calls built-ins and compiled functions, which is only known when it runs: its code counts the times it
+        // leaves for the interpreter, and is replaced by the code that keeps the values in the frame when it often does.
+        _countsExits = !hasLoopWithoutCall && hasLoopWithCall && !_key.KeepsValuesInFrame;
+        if (!hasLoopWithoutCall && !_countsExits)
         {
             _bufferType = null;
             if (IsLeaf())
@@ -610,6 +618,18 @@ internal sealed class JitCompiler
         for (var pc = start; pc <= end; pc += 1 + BytecodeBuilder.GetOperandCount((OpCode)_code[pc]))
         {
             if (IsFrameExit((OpCode)_code[pc]))
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>Gets whether the instructions from <paramref name="start"/> to <paramref name="end"/> include one that suspends the frame: it leaves the compiled code each time.</summary>
+    private bool HasSuspension(int start, int end)
+    {
+        for (var pc = start; pc <= end; pc += 1 + BytecodeBuilder.GetOperandCount((OpCode)_code[pc]))
+        {
+            if ((OpCode)_code[pc] is OpCode.GeneratorStart or OpCode.Yield or OpCode.Await)
                 return true;
         }
 
@@ -1924,6 +1944,13 @@ internal sealed class JitCompiler
     /// </summary>
     private void EmitExit(int pc, int d, int calleeDepth = -1)
     {
+        if (_countsExits && (OpCode)_code[pc] != OpCode.Return)
+        {
+            _il.Emit(EmitOpCodes.Ldarg_0);
+            _il.Emit(EmitOpCodes.Ldarg_1);
+            EmitCall(nameof(JsInterpreter.JitCountExit));
+        }
+
         // The interpreter reads the result of a return, and the whole frame after the other instructions
         EmitSpillFrame(pc, registers: (OpCode)_code[pc] != OpCode.Return, d);
         if (calleeDepth >= 0 && HasLocalValues)

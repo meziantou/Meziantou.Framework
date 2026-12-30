@@ -109,19 +109,7 @@ internal sealed class FunctionTemplate
         if (!IsJitCompilationAttempted)
         {
             IsJitCompilationAttempted = true;
-            var compile = Interpreter.JitCompiler.IsSupported ? JsEngineTelemetry.StartCompile(JsCodeKind.Jit, traced: false) : default;
-            Interpreter.JitCode? jitCode;
-            bool isLeaf;
-            try
-            {
-                jitCode = Interpreter.JitCodeCache.Shared.GetOrCompile(this, out isLeaf);
-            }
-            catch (Exception ex) when (compile.Fail(ex))
-            {
-                throw;
-            }
-
-            compile.Stop();
+            var jitCode = GetOrCompileJitCode(keepsValuesInFrame: false, out var isLeaf);
             if (jitCode is not null)
             {
                 Interlocked.CompareExchange(ref _jitCode, jitCode, comparand: null);
@@ -137,6 +125,62 @@ internal sealed class FunctionTemplate
         }
 
         return JitCode;
+    }
+
+    // The exits of the compiled code before it is replaced, for each call or iteration that compiles a function: the
+    // functions called by a loop are first interpreted until they are hot too, which must not count
+    private const int JitCodeExitFactor = 4;
+
+    private int _jitCodeExitCount;
+
+    /// <summary>
+    /// Counts an exit of the compiled code for the interpreter, in a function whose loops with calls keep their values in a
+    /// buffer. A function that often exits (it calls functions that are not compiled, or that the compiled code cannot
+    /// call) gets the code that keeps the values in the frame instead: it has the same entry points, so the running calls
+    /// continue in it (the count is not synchronized: an estimate).
+    /// </summary>
+    internal void CountJitCodeExit(int compilationThreshold)
+    {
+        var limit = (long)compilationThreshold * JitCodeExitFactor;
+        if (_jitCodeExitCount > limit)
+            return;
+
+        _jitCodeExitCount++;
+        if (_jitCodeExitCount > limit)
+        {
+            ReplaceJitCode();
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void ReplaceJitCode()
+    {
+        if (GetOrCompileJitCode(keepsValuesInFrame: true, out _) is not { } jitCode)
+            return;
+
+        // (a function whose direct calls are disabled stays so)
+        Volatile.Write(ref _jitCode, jitCode);
+        if (DirectJitCode is not null)
+        {
+            Volatile.Write(ref _directJitCode, jitCode);
+        }
+    }
+
+    private Interpreter.JitCode? GetOrCompileJitCode(bool keepsValuesInFrame, out bool isLeaf)
+    {
+        var compile = Interpreter.JitCompiler.IsSupported ? JsEngineTelemetry.StartCompile(JsCodeKind.Jit, traced: false) : default;
+        Interpreter.JitCode? jitCode;
+        try
+        {
+            jitCode = Interpreter.JitCodeCache.Shared.GetOrCompile(this, out isLeaf, keepsValuesInFrame);
+        }
+        catch (Exception ex) when (compile.Fail(ex))
+        {
+            throw;
+        }
+
+        compile.Stop();
+        return jitCode;
     }
 
     public required SourceText Source { get; init; }

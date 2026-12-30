@@ -289,6 +289,9 @@ internal sealed class CoverageRasterizer : IDisposable
     /// <summary>Gets a value indicating whether every coverage of <see cref="Coverage"/> is <see cref="FullCoverage"/>, as in each row of a rectangle of whole pixels.</summary>
     public bool IsFullyCovered => _isRectangle;
 
+    /// <summary>Gets the number of pixels of a rectangle of whole pixels (<see cref="IsFullyCovered"/>), before the first call to <see cref="MoveNext"/>.</summary>
+    public long RectanglePixels => _isRectangle ? (long)(_lastRow - _firstRow) * Count : 0;
+
     /// <summary>
     /// Gets or sets a value indicating whether the walk after the events of a height updates every edge it passes and
     /// computes again when every pair of neighbors it passes crosses, as it did before it skipped those whose answer

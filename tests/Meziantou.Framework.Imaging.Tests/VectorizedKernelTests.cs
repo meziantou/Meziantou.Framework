@@ -7301,35 +7301,81 @@ public sealed class VectorizedKernelTests
     }
 
     [Fact]
-    public void DrawingSamplesBlendedWithIntegersMatchTheFormulasForEveryPair()
+    public void DrawingSamplesBlendedWithoutDoublesMatchTheFormulasForEveryPairAndWidthOfVectors()
     {
-        Check<BlendFunctions.MultiplyBlend>(BlendMode.Multiply);
-        Check<BlendFunctions.ScreenBlend>(BlendMode.Screen);
-        Check<BlendFunctions.OverlayBlend>(BlendMode.Overlay);
-        Check<BlendFunctions.DarkenBlend>(BlendMode.Darken);
-        Check<BlendFunctions.LightenBlend>(BlendMode.Lighten);
-        Check<BlendFunctions.HardLightBlend>(BlendMode.HardLight);
-        Check<BlendFunctions.DifferenceBlend>(BlendMode.Difference);
-        Check<BlendFunctions.ExclusionBlend>(BlendMode.Exclusion);
-
-        static void Check<TBlend>(BlendMode blend)
-            where TBlend : BlendFunctions.ISeparableBlend
+        // The proof of the separable modes of SampleBlendFunctions: the 65,536 pairs of a sample and an opaque backdrop
+        const int Length = 256;
+        var coverage = new uint[Length];
+        coverage.AsSpan().Fill(CoverageRasterizer.FullCoverage);
+        var paint = new ushort[Length * 4];
+        var backdrop = new ushort[Length * 4];
+        var expected = new ushort[Length * 4];
+        for (var d = 0; d < Length; d++)
         {
-            Assert.True(TBlend.BlendsSamples);
+            backdrop.AsSpan(d * 4, 3).Fill((ushort)d);
+            backdrop[(d * 4) + 3] = 255;
+        }
+
+        for (var blend = BlendMode.Multiply; blend < BlendMode.Hue; blend++)
+        {
             for (var s = 0; s < 256; s++)
             {
-                for (var d = 0; d < 256; d += Vector128<ushort>.Count)
+                for (var d = 0; d < Length; d++)
                 {
-                    var actual = TBlend.BlendSamples(Vector128.Create((ushort)s), Vector128.Create((ushort)d) + Vector128<ushort>.Indices);
-                    for (var lane = 0; lane < Vector128<ushort>.Count; lane++)
-                    {
-                        // The rounding of CompositeBlendedScalar
-                        var expected = Math.Floor((BlendFunctions.Blend(blend, s / 255.0, (d + lane) / 255.0) * 255) + 0.5 + (1.0 / 1048576));
-                        if (expected != actual[lane])
-                            Assert.Fail($"{blend} of {s} and {d + lane}: {actual[lane]} instead of {expected}");
-                    }
+                    paint.AsSpan(d * 4, 3).Fill((ushort)s);
+                    paint[(d * 4) + 3] = 200;
+                    BlendWithTheReference(blend, paint.AsSpan(d * 4, 4), backdrop.AsSpan(d * 4, 4), isBlueFirst: false, 255, expected.AsSpan(d * 4, 4));
                 }
+
+                CheckBlendedSamples(expected, blend, paint, backdrop, coverage, isBlueFirst: false);
             }
+        }
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void DrawingColorsBlendedWithoutDoublesMatchTheFormulasForEveryWidthOfVectors()
+    {
+        // The modes that take a whole color, on opaque pixels: the ends of the range, colors close to a gray (small
+        // denominators, components just out of the range) and any color
+        var random = new Random(20261230);
+        const int Length = 256;
+        var coverage = new uint[Length];
+        coverage.AsSpan().Fill(CoverageRasterizer.FullCoverage);
+        var paint = new ushort[Length * 4];
+        var backdrop = new ushort[Length * 4];
+        var expected = new ushort[Length * 4];
+        for (var blend = BlendMode.Hue; blend <= BlendMode.Luminosity; blend++)
+        {
+            for (var round = 0; round < 300; round++)
+            {
+                for (var i = 0; i < Length; i++)
+                {
+                    Next(random, paint.AsSpan(i * 4, 4));
+                    Next(random, backdrop.AsSpan(i * 4, 4));
+                    BlendWithTheReference(blend, paint.AsSpan(i * 4, 4), backdrop.AsSpan(i * 4, 4), isBlueFirst: round % 2 == 0, 255, expected.AsSpan(i * 4, 4));
+                }
+
+                CheckBlendedSamples(expected, blend, paint, backdrop, coverage, isBlueFirst: round % 2 == 0);
+            }
+        }
+
+        static void Next(Random random, Span<ushort> color)
+        {
+            ReadOnlySpan<byte> ends = [0, 1, 2, 127, 128, 253, 254, 255];
+            var kind = random.Next(3);
+            var gray = random.Next(256);
+            for (var c = 0; c < 3; c++)
+            {
+                color[c] = (ushort)(kind switch
+                {
+                    0 => ends[random.Next(ends.Length)],
+                    1 => Math.Clamp(gray + random.Next(-2, 3), 0, 255),
+                    _ => random.Next(256),
+                });
+            }
+
+            color[3] = 255;
         }
     }
 
@@ -7469,40 +7515,10 @@ public sealed class VectorizedKernelTests
                     DrawingKernels.BlendColors<DoubleLanes256, Vector256<double>>(blend, wide, isSingle: false, backdrop, coverage, (ushort)max, isBlueFirst);
                     ClearTransparentColors(wide);
                     Assert.Equal(expected, wide);
-                }
-            }
-        }
-
-        static void BlendWithTheReference(BlendMode blend, ReadOnlySpan<ushort> paint, ReadOnlySpan<ushort> backdrop, bool isBlueFirst, int max, Span<ushort> result)
-        {
-            // The color of a paint without opacity is unspecified
-            result.Clear();
-            if (paint[3] == 0)
-                return;
-
-            var red = isBlueFirst ? 2 : 0;
-            double scale = max;
-            Span<double> s = [paint[red] / scale, paint[1] / scale, paint[2 - red] / scale];
-            Span<double> d = [backdrop[red] / scale, backdrop[1] / scale, backdrop[2 - red] / scale];
-            Span<double> b = stackalloc double[3];
-            BlendFunctions.Blend(blend, s, d, b);
-            var opacity = backdrop[3] / scale;
-            ReadOnlySpan<int> indices = [red, 1, 2 - red];
-            for (var c = 0; c < 3; c++)
-            {
-                result[indices[c]] = (ushort)Math.Clamp(Math.Floor(((((1 - opacity) * s[c]) + (opacity * b[c])) * max) + 0.5 + (1.0 / 1048576)), 0, max);
-            }
-
-            result[3] = paint[3];
-        }
-
-        static void ClearTransparentColors(Span<ushort> colors)
-        {
-            for (var i = 0; i < colors.Length; i += 4)
-            {
-                if (colors[i + 3] == 0)
-                {
-                    colors.Slice(i, 4).Clear();
+                    if (max == byte.MaxValue)
+                    {
+                        CheckBlendedSamples(expected, blend, colors, backdrop, coverage, isBlueFirst);
+                    }
                 }
             }
         }
@@ -7593,6 +7609,64 @@ public sealed class VectorizedKernelTests
                             Assert.Fail($"{blend} of ({s[0]:R}, {s[1]:R}, {s[2]:R}) and ({d[0]:R}, {d[1]:R}, {d[2]:R}): component {c} is {actual[c][lane]:R} instead of {expected[c]:R}");
                     }
                 }
+            }
+        }
+    }
+
+    private static void BlendWithTheReference(BlendMode blend, ReadOnlySpan<ushort> paint, ReadOnlySpan<ushort> backdrop, bool isBlueFirst, int max, Span<ushort> result)
+    {
+        // The color of a paint without opacity is unspecified
+        result.Clear();
+        if (paint[3] == 0)
+            return;
+
+        var red = isBlueFirst ? 2 : 0;
+        double scale = max;
+        Span<double> s = [paint[red] / scale, paint[1] / scale, paint[2 - red] / scale];
+        Span<double> d = [backdrop[red] / scale, backdrop[1] / scale, backdrop[2 - red] / scale];
+        Span<double> b = stackalloc double[3];
+        BlendFunctions.Blend(blend, s, d, b);
+        var opacity = backdrop[3] / scale;
+        ReadOnlySpan<int> indices = [red, 1, 2 - red];
+        for (var c = 0; c < 3; c++)
+        {
+            result[indices[c]] = (ushort)Math.Clamp(Math.Floor(((((1 - opacity) * s[c]) + (opacity * b[c])) * max) + 0.5 + (1.0 / 1048576)), 0, max);
+        }
+
+        result[3] = paint[3];
+    }
+
+    private static void ClearTransparentColors(Span<ushort> colors)
+    {
+        for (var i = 0; i < colors.Length; i += 4)
+        {
+            if (colors[i + 3] == 0)
+            {
+                colors.Slice(i, 4).Clear();
+            }
+        }
+    }
+
+    /// <summary>Blends 8-bit samples with every width of vectors: the processor computes those it does not have by software.</summary>
+    private static void CheckBlendedSamples(ushort[] expected, BlendMode blend, ushort[] paint, ushort[] backdrop, uint[] coverage, bool isBlueFirst)
+    {
+        Check<SampleLanes128, Vector128<ushort>, Vector128<float>>(expected, blend, paint, backdrop, coverage, isBlueFirst);
+        Check<SampleLanes256, Vector256<ushort>, Vector256<float>>(expected, blend, paint, backdrop, coverage, isBlueFirst);
+        Check<SampleLanes512, Vector512<ushort>, Vector512<float>>(expected, blend, paint, backdrop, coverage, isBlueFirst);
+
+        static void Check<TLanes, TWords, TFloats>(ushort[] expected, BlendMode blend, ushort[] paint, ushort[] backdrop, uint[] coverage, bool isBlueFirst)
+            where TLanes : ISampleLanes<TWords, TFloats>
+            where TWords : unmanaged
+            where TFloats : unmanaged
+        {
+            var actual = new ushort[paint.Length];
+            DrawingKernels.BlendSamples<TLanes, TWords, TFloats>(blend, paint, isSingle: false, backdrop, coverage, actual, isBlueFirst);
+            ClearTransparentColors(actual);
+            if (!expected.AsSpan().SequenceEqual(actual))
+            {
+                var sample = expected.AsSpan().CommonPrefixLength(actual);
+                var pixel = sample / 4 * 4;
+                Assert.Fail($"{blend} of ({paint[pixel]}, {paint[pixel + 1]}, {paint[pixel + 2]}) and ({backdrop[pixel]}, {backdrop[pixel + 1]}, {backdrop[pixel + 2]}, {backdrop[pixel + 3]}) with {typeof(TLanes).Name}: component {sample % 4} is {actual[sample]} instead of {expected[sample]}");
             }
         }
     }

@@ -1,5 +1,4 @@
 using System.Runtime.CompilerServices;
-using System.Runtime.Intrinsics;
 using Meziantou.Framework.Imaging.Drawing;
 
 namespace Meziantou.Framework.Imaging.Internals;
@@ -177,18 +176,9 @@ internal static class BlendFunctions
     /// <remarks>The components are from 0 to 1: the minimum and the maximum of two of them have a single definition.</remarks>
     internal interface ISeparableBlend
     {
-        /// <summary>
-        /// Gets a value indicating whether <see cref="BlendSamples"/> gives the blended 8-bit samples: those of
-        /// <see cref="BlendFunctions.Blend(BlendMode, double, double)"/>, rounded to the nearest, for every pair of samples.
-        /// </summary>
-        static virtual bool BlendsSamples => false;
-
         static abstract TVector Blend<TLanes, TVector>(TVector s, TVector d)
             where TLanes : IDoubleLanes<TVector>
             where TVector : unmanaged;
-
-        /// <summary>Blends 8-bit samples (0 to 255 in 16-bit lanes) with those of an opaque backdrop.</summary>
-        static virtual Vector128<ushort> BlendSamples(Vector128<ushort> s, Vector128<ushort> d) => throw new NotSupportedException();
     }
 
     /// <summary>
@@ -201,15 +191,9 @@ internal static class BlendFunctions
         /// <summary>Gets a value indicating whether the red, green and blue components play different roles.</summary>
         static abstract bool DependsOnComponentOrder { get; }
 
-        /// <inheritdoc cref="ISeparableBlend.BlendsSamples"/>
-        static virtual bool BlendsSamples => false;
-
         static abstract void Blend<TLanes, TVector>(in Color<TVector> s, in Color<TVector> d, out Color<TVector> result)
             where TLanes : IDoubleLanes<TVector>
             where TVector : unmanaged;
-
-        /// <inheritdoc cref="ISeparableBlend.BlendSamples"/>
-        static virtual Vector128<ushort> BlendSamples(Vector128<ushort> s, Vector128<ushort> d) => throw new NotSupportedException();
     }
 
     /// <summary>The components of the colors of several pixels, one vector per component.</summary>
@@ -227,8 +211,6 @@ internal static class BlendFunctions
     {
         public static bool DependsOnComponentOrder => false;
 
-        public static bool BlendsSamples => TBlend.BlendsSamples;
-
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static void Blend<TLanes, TVector>(in Color<TVector> s, in Color<TVector> d, out Color<TVector> result)
             where TLanes : IDoubleLanes<TVector>
@@ -237,9 +219,6 @@ internal static class BlendFunctions
                 TBlend.Blend<TLanes, TVector>(s.Red, d.Red),
                 TBlend.Blend<TLanes, TVector>(s.Green, d.Green),
                 TBlend.Blend<TLanes, TVector>(s.Blue, d.Blue));
-
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Vector128<ushort> BlendSamples(Vector128<ushort> s, Vector128<ushort> d) => TBlend.BlendSamples(s, d);
     }
 
     internal readonly struct HueBlend : IColorBlend
@@ -367,82 +346,49 @@ internal static class BlendFunctions
         }
     }
 
-    /// <summary><c>round(product / 255)</c>, for a product up to 65,407: no quotient is half way, since 255 is odd.</summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static Vector128<ushort> DivideBy255(Vector128<ushort> product)
-    {
-        var biased = product + Vector128.Create((ushort)128);
-        return (biased + (biased >>> 8)) >>> 8;
-    }
-
     internal readonly struct MultiplyBlend : ISeparableBlend
     {
-        public static bool BlendsSamples => true;
-
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static TVector Blend<TLanes, TVector>(TVector s, TVector d)
             where TLanes : IDoubleLanes<TVector>
             where TVector : unmanaged
             => TLanes.Multiply(s, d);
-
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Vector128<ushort> BlendSamples(Vector128<ushort> s, Vector128<ushort> d) => DivideBy255(s * d);
     }
 
     internal readonly struct ScreenBlend : ISeparableBlend
     {
-        public static bool BlendsSamples => true;
-
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static TVector Blend<TLanes, TVector>(TVector s, TVector d)
             where TLanes : IDoubleLanes<TVector>
             where TVector : unmanaged
             => TLanes.Subtract(TLanes.Add(s, d), TLanes.Multiply(s, d));
-
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Vector128<ushort> BlendSamples(Vector128<ushort> s, Vector128<ushort> d) => s + d - DivideBy255(s * d);
     }
 
     internal readonly struct OverlayBlend : ISeparableBlend
     {
-        public static bool BlendsSamples => true;
-
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static TVector Blend<TLanes, TVector>(TVector s, TVector d)
             where TLanes : IDoubleLanes<TVector>
             where TVector : unmanaged
             => HardLightBlend.Blend<TLanes, TVector>(d, s);
-
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Vector128<ushort> BlendSamples(Vector128<ushort> s, Vector128<ushort> d) => HardLightBlend.BlendSamples(d, s);
     }
 
     internal readonly struct DarkenBlend : ISeparableBlend
     {
-        public static bool BlendsSamples => true;
-
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static TVector Blend<TLanes, TVector>(TVector s, TVector d)
             where TLanes : IDoubleLanes<TVector>
             where TVector : unmanaged
             => TLanes.Min(s, d);
-
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Vector128<ushort> BlendSamples(Vector128<ushort> s, Vector128<ushort> d) => Vector128.Min(s, d);
     }
 
     internal readonly struct LightenBlend : ISeparableBlend
     {
-        public static bool BlendsSamples => true;
-
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static TVector Blend<TLanes, TVector>(TVector s, TVector d)
             where TLanes : IDoubleLanes<TVector>
             where TVector : unmanaged
             => TLanes.Max(s, d);
-
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Vector128<ushort> BlendSamples(Vector128<ushort> s, Vector128<ushort> d) => Vector128.Max(s, d);
     }
 
     internal readonly struct ColorDodgeBlend : ISeparableBlend
@@ -477,8 +423,6 @@ internal static class BlendFunctions
 
     internal readonly struct HardLightBlend : ISeparableBlend
     {
-        public static bool BlendsSamples => true;
-
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static TVector Blend<TLanes, TVector>(TVector s, TVector d)
             where TLanes : IDoubleLanes<TVector>
@@ -490,16 +434,6 @@ internal static class BlendFunctions
             var shifted = TLanes.Subtract(doubled, TLanes.Create(1));
             var high = TLanes.Subtract(TLanes.Add(shifted, d), TLanes.Multiply(shifted, d));
             return TLanes.Select(TLanes.LessThanOrEqual(s, TLanes.Create(0.5)), low, high);
-        }
-
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Vector128<ushort> BlendSamples(Vector128<ushort> s, Vector128<ushort> d)
-        {
-            // The branch that is not selected may overflow
-            var max = Vector128.Create((ushort)byte.MaxValue);
-            var low = DivideBy255((s * d) << 1);
-            var high = max - DivideBy255(((max - s) * (max - d)) << 1);
-            return Vector128.ConditionalSelect(Vector128.LessThanOrEqual(s, Vector128.Create((ushort)127)), low, high);
         }
     }
 
@@ -522,35 +456,19 @@ internal static class BlendFunctions
 
     internal readonly struct DifferenceBlend : ISeparableBlend
     {
-        public static bool BlendsSamples => true;
-
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static TVector Blend<TLanes, TVector>(TVector s, TVector d)
             where TLanes : IDoubleLanes<TVector>
             where TVector : unmanaged
             => TLanes.Abs(TLanes.Subtract(d, s));
-
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Vector128<ushort> BlendSamples(Vector128<ushort> s, Vector128<ushort> d) => Vector128.Max(s, d) - Vector128.Min(s, d);
     }
 
     internal readonly struct ExclusionBlend : ISeparableBlend
     {
-        public static bool BlendsSamples => true;
-
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static TVector Blend<TLanes, TVector>(TVector s, TVector d)
             where TLanes : IDoubleLanes<TVector>
             where TVector : unmanaged
             => TLanes.Subtract(TLanes.Add(s, d), TLanes.Multiply(TLanes.Multiply(TLanes.Create(2), s), d));
-
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Vector128<ushort> BlendSamples(Vector128<ushort> s, Vector128<ushort> d)
-        {
-            // 2 s d does not fit 16 bits for the light backdrops: s + d - 2 s d / M is also d - s + 2 s (M - d) / M
-            var low = s + d - DivideBy255((s * d) << 1);
-            var high = d - s + DivideBy255((s * (Vector128.Create((ushort)byte.MaxValue) - d)) << 1);
-            return Vector128.ConditionalSelect(Vector128.LessThanOrEqual(d, Vector128.Create((ushort)127)), low, high);
-        }
     }
 }

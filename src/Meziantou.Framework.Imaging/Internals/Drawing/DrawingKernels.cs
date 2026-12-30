@@ -2246,53 +2246,73 @@ internal static class DrawingKernels
 
     /// <summary>
     /// <see cref="CompositeBlendedScalar"/> for color pixels: the pixels of a chunk are copied as four 16-bit samples, whatever
-    /// their format, so that one kernel (<see cref="BlendColors{TBlend, TLanes, TVector}"/>) blends them all.
+    /// their format, so that one kernel blends them all: <see cref="BlendSamples(BlendMode, ReadOnlySpan{ushort}, bool, ReadOnlySpan{ushort}, ReadOnlySpan{uint}, Span{ushort}, bool)"/>
+    /// for 8-bit samples, <see cref="BlendColors{TBlend, TLanes, TVector}"/> for the others.
     /// </summary>
     /// <remarks>
-    /// The buffers are not cleared, a run may be a few pixels long: what they hold after the pixels of a chunk is blended
-    /// with them when it completes a block, and never read.
+    /// The buffers are not cleared, a run may be a few pixels long: only the pixels that complete the last block of a chunk
+    /// are, which are blended with them and never read.
     /// </remarks>
     [SkipLocalsInit]
     private static void CompositeBlendedVector<TSample>(Span<TSample> samples, int channels, ReadOnlySpan<uint> coverage, scoped in DrawingSource source, bool isBlueFirst)
         where TSample : unmanaged, IBinaryInteger<TSample>, IMinMaxValue<TSample>
     {
         // A multiple of BlendedBlockSize: the kernel blends whole blocks, the last one beyond the end of the run
-        const int ChunkSize = 64;
+        const int ChunkSize = 256;
         var max = ushort.CreateTruncating(TSample.MaxValue);
         var isSingle = source.Colors.IsEmpty;
         var color = source.Color;
         var singlePaint = color.C0 | ((ulong)color.C1 << 16) | ((ulong)color.C2 << 32) | ((ulong)color.Alpha << 48);
-        Span<ushort> paint = unsafe(stackalloc ushort[ChunkSize * 4]);
+        Span<ushort> paintBuffer = unsafe(stackalloc ushort[ChunkSize * 4]);
+        Span<ushort> blended = unsafe(stackalloc ushort[ChunkSize * 4]);
         Span<ushort> backdrop = unsafe(stackalloc ushort[ChunkSize * 4]);
+        if (isSingle)
+        {
+            var paints = unsafe(MemoryMarshal.Cast<ushort, ulong>(paintBuffer));
+            paints[..Math.Min(GetWholeBlocks(coverage.Length), ChunkSize)].Fill(singlePaint);
+        }
+
         for (var start = 0; start < coverage.Length; start += ChunkSize)
         {
             var count = Math.Min(ChunkSize, coverage.Length - start);
-            if (isSingle)
-            {
-                // The previous chunk left its blended colors. The first block is filled whole: the kernel reads the paint in it
-                var paints = unsafe(MemoryMarshal.Cast<ushort, ulong>(paint));
-                paints[..Math.Max(count, BlendedBlockSize)].Fill(singlePaint);
-            }
-            else
-            {
-                source.Colors.Slice(start * 4, count * 4).CopyTo(paint);
-            }
-
+            var wholeCount = GetWholeBlocks(count);
             var pixels = samples.Slice(start * channels, count * channels);
             var chunkCoverage = coverage.Slice(start, count);
             ReadBackdrop(pixels, channels, backdrop, max);
-            if (Vector256.IsHardwareAccelerated)
+
+            // Opaque pixels, which do not make the kernels leave their fastest path
+            backdrop[(count * 4)..(wholeCount * 4)].Fill(max);
+
+            // The paint is read where it is, except the last pixels, which do not make a whole block
+            scoped ReadOnlySpan<ushort> paint = paintBuffer;
+            if (!isSingle)
             {
-                BlendColors<DoubleLanes256, Vector256<double>>(source.Blend, paint, isSingle, backdrop, chunkCoverage, max, isBlueFirst);
+                if (count == wholeCount)
+                {
+                    paint = source.Colors.Slice(start * 4, count * 4);
+                }
+                else
+                {
+                    source.Colors.Slice(start * 4, count * 4).CopyTo(paintBuffer);
+                    paintBuffer[(count * 4)..(wholeCount * 4)].Clear();
+                }
+            }
+
+            if (max == byte.MaxValue)
+            {
+                BlendSamples(source.Blend, paint, isSingle, backdrop, chunkCoverage, blended, isBlueFirst);
             }
             else
             {
-                BlendColors<DoubleLanes128, Vector128<double>>(source.Blend, paint, isSingle, backdrop, chunkCoverage, max, isBlueFirst);
+                paint[..(wholeCount * 4)].CopyTo(blended);
+                BlendColors(source.Blend, blended, isSingle, backdrop, chunkCoverage, max, isBlueFirst);
             }
 
             // The pixels without coverage are not written: their entry is not read
-            CompositeCore(pixels, channels, chunkCoverage, new DrawingSource(paint[..(count * 4)], source.Mode));
+            CompositeCore(pixels, channels, chunkCoverage, new DrawingSource(blended[..(count * 4)], source.Mode));
         }
+
+        static int GetWholeBlocks(int count) => (count + BlendedBlockSize - 1) / BlendedBlockSize * BlendedBlockSize;
 
         // The samples of the pixels, those without alpha being opaque
         static void ReadBackdrop(ReadOnlySpan<TSample> pixels, int channels, Span<ushort> backdrop, ushort max)
@@ -2324,7 +2344,28 @@ internal static class DrawingKernels
 
         static void WidenSamples(ReadOnlySpan<byte> pixels, Span<ushort> backdrop)
         {
+            // Stores as wide as the loads of the blend kernels: a load does not wait for several stores
             var i = 0;
+            if (Vector512.IsHardwareAccelerated)
+            {
+                for (; i <= pixels.Length - Vector512<byte>.Count; i += Vector512<byte>.Count)
+                {
+                    var (low, high) = Vector512.Widen(Vector512.Create(pixels[i..]));
+                    low.CopyTo(backdrop[i..]);
+                    high.CopyTo(backdrop[(i + Vector512<ushort>.Count)..]);
+                }
+            }
+
+            if (Vector256.IsHardwareAccelerated)
+            {
+                for (; i <= pixels.Length - Vector256<byte>.Count; i += Vector256<byte>.Count)
+                {
+                    var (low, high) = Vector256.Widen(Vector256.Create(pixels[i..]));
+                    low.CopyTo(backdrop[i..]);
+                    high.CopyTo(backdrop[(i + Vector256<ushort>.Count)..]);
+                }
+            }
+
             for (; i <= pixels.Length - Vector128<byte>.Count; i += Vector128<byte>.Count)
             {
                 var (low, high) = Vector128.Widen(Vector128.Create(pixels[i..]));
@@ -2339,8 +2380,187 @@ internal static class DrawingKernels
         }
     }
 
+    /// <summary>The largest number of pixels that <see cref="BlendSamples{TBlend, TLanes, TWords, TFloats}"/> blends together, a multiple of the others.</summary>
+    internal const int BlendedBlockSize = 16;
+
     /// <summary>The number of pixels that <see cref="BlendColors{TBlend, TLanes, TVector}"/> blends or skips together.</summary>
-    internal const int BlendedBlockSize = 4;
+    private const int ColorBlockSize = 4;
+
+    /// <summary>
+    /// Mixes the color of the paint of each 8-bit pixel with the color of the pixel: the samples that
+    /// <see cref="BlendColors(BlendMode, Span{ushort}, bool, ReadOnlySpan{ushort}, ReadOnlySpan{uint}, ushort, bool)"/> gives,
+    /// with the formulas of <see cref="SampleBlendFunctions"/> for the blocks of opaque pixels.
+    /// </summary>
+    /// <remarks>The paint of a pixel without coverage is unspecified. The spans of samples hold whole blocks of <see cref="BlendedBlockSize"/> pixels.</remarks>
+    private static void BlendSamples(BlendMode mode, ReadOnlySpan<ushort> paint, bool isSingle, ReadOnlySpan<ushort> backdrop, ReadOnlySpan<uint> coverage, Span<ushort> blended, bool isBlueFirst)
+    {
+        if (Vector512.IsHardwareAccelerated)
+        {
+            BlendSamples<SampleLanes512, Vector512<ushort>, Vector512<float>>(mode, paint, isSingle, backdrop, coverage, blended, isBlueFirst);
+        }
+        else if (Vector256.IsHardwareAccelerated)
+        {
+            BlendSamples<SampleLanes256, Vector256<ushort>, Vector256<float>>(mode, paint, isSingle, backdrop, coverage, blended, isBlueFirst);
+        }
+        else
+        {
+            BlendSamples<SampleLanes128, Vector128<ushort>, Vector128<float>>(mode, paint, isSingle, backdrop, coverage, blended, isBlueFirst);
+        }
+    }
+
+    /// <summary>Chooses the blend mode of <see cref="BlendSamples{TBlend, TLanes, TWords, TFloats}"/>.</summary>
+    internal static void BlendSamples<TLanes, TWords, TFloats>(BlendMode mode, ReadOnlySpan<ushort> paint, bool isSingle, ReadOnlySpan<ushort> backdrop, ReadOnlySpan<uint> coverage, Span<ushort> blended, bool isBlueFirst)
+        where TLanes : ISampleLanes<TWords, TFloats>
+        where TWords : unmanaged
+        where TFloats : unmanaged
+    {
+        switch (mode)
+        {
+            case BlendMode.Screen:
+                BlendSamples<SampleBlendFunctions.WordSampleBlend<SampleBlendFunctions.ScreenBlend>, TLanes, TWords, TFloats>(mode, paint, isSingle, backdrop, coverage, blended, isBlueFirst);
+                break;
+
+            case BlendMode.Overlay:
+                BlendSamples<SampleBlendFunctions.WordSampleBlend<SampleBlendFunctions.OverlayBlend>, TLanes, TWords, TFloats>(mode, paint, isSingle, backdrop, coverage, blended, isBlueFirst);
+                break;
+
+            case BlendMode.Darken:
+                BlendSamples<SampleBlendFunctions.WordSampleBlend<SampleBlendFunctions.DarkenBlend>, TLanes, TWords, TFloats>(mode, paint, isSingle, backdrop, coverage, blended, isBlueFirst);
+                break;
+
+            case BlendMode.Lighten:
+                BlendSamples<SampleBlendFunctions.WordSampleBlend<SampleBlendFunctions.LightenBlend>, TLanes, TWords, TFloats>(mode, paint, isSingle, backdrop, coverage, blended, isBlueFirst);
+                break;
+
+            case BlendMode.ColorDodge:
+                BlendSamples<SampleBlendFunctions.ComponentSampleBlend<SampleBlendFunctions.ColorDodgeBlend>, TLanes, TWords, TFloats>(mode, paint, isSingle, backdrop, coverage, blended, isBlueFirst);
+                break;
+
+            case BlendMode.ColorBurn:
+                BlendSamples<SampleBlendFunctions.ComponentSampleBlend<SampleBlendFunctions.ColorBurnBlend>, TLanes, TWords, TFloats>(mode, paint, isSingle, backdrop, coverage, blended, isBlueFirst);
+                break;
+
+            case BlendMode.HardLight:
+                BlendSamples<SampleBlendFunctions.WordSampleBlend<SampleBlendFunctions.HardLightBlend>, TLanes, TWords, TFloats>(mode, paint, isSingle, backdrop, coverage, blended, isBlueFirst);
+                break;
+
+            case BlendMode.SoftLight:
+                BlendSamples<SampleBlendFunctions.ComponentSampleBlend<SampleBlendFunctions.SoftLightBlend>, TLanes, TWords, TFloats>(mode, paint, isSingle, backdrop, coverage, blended, isBlueFirst);
+                break;
+
+            case BlendMode.Difference:
+                BlendSamples<SampleBlendFunctions.WordSampleBlend<SampleBlendFunctions.DifferenceBlend>, TLanes, TWords, TFloats>(mode, paint, isSingle, backdrop, coverage, blended, isBlueFirst);
+                break;
+
+            case BlendMode.Exclusion:
+                BlendSamples<SampleBlendFunctions.WordSampleBlend<SampleBlendFunctions.ExclusionBlend>, TLanes, TWords, TFloats>(mode, paint, isSingle, backdrop, coverage, blended, isBlueFirst);
+                break;
+
+            case BlendMode.Hue:
+                BlendSamples<SampleBlendFunctions.HueBlend, TLanes, TWords, TFloats>(mode, paint, isSingle, backdrop, coverage, blended, isBlueFirst);
+                break;
+
+            case BlendMode.Saturation:
+                BlendSamples<SampleBlendFunctions.SaturationBlend, TLanes, TWords, TFloats>(mode, paint, isSingle, backdrop, coverage, blended, isBlueFirst);
+                break;
+
+            case BlendMode.Color:
+                BlendSamples<SampleBlendFunctions.ColorBlend, TLanes, TWords, TFloats>(mode, paint, isSingle, backdrop, coverage, blended, isBlueFirst);
+                break;
+
+            case BlendMode.Luminosity:
+                BlendSamples<SampleBlendFunctions.LuminosityBlend, TLanes, TWords, TFloats>(mode, paint, isSingle, backdrop, coverage, blended, isBlueFirst);
+                break;
+
+            default:
+                BlendSamples<SampleBlendFunctions.WordSampleBlend<SampleBlendFunctions.MultiplyBlend>, TLanes, TWords, TFloats>(mode, paint, isSingle, backdrop, coverage, blended, isBlueFirst);
+                break;
+        }
+    }
+
+    /// <summary>Blends the blocks of opaque pixels, of two vectors each; the others go through narrower blocks, then through <see cref="BlendColors{TBlend, TLanes, TVector}"/>.</summary>
+    private static void BlendSamples<TBlend, TLanes, TWords, TFloats>(BlendMode mode, ReadOnlySpan<ushort> paint, bool isSingle, ReadOnlySpan<ushort> backdrop, ReadOnlySpan<uint> coverage, Span<ushort> blended, bool isBlueFirst)
+        where TBlend : SampleBlendFunctions.ISampleBlend
+        where TLanes : ISampleLanes<TWords, TFloats>
+        where TWords : unmanaged
+        where TFloats : unmanaged
+    {
+        var blockSize = TLanes.WordCount / 2;
+        var alphaMask = TLanes.CreatePixels(0xFFFF_0000_0000_0000);
+        var opaque = TLanes.CreatePixels((ulong)byte.MaxValue << 48);
+        var swapsComponents = TBlend.DependsOnComponentOrder && isBlueFirst;
+
+        // The first pixel of the blocks that are not opaque and not blended yet
+        var pending = -1;
+        for (var start = 0; start < coverage.Length; start += blockSize)
+        {
+            if (start <= coverage.Length - blockSize && TLanes.AreZero(coverage[start..]))
+                continue;
+
+            var blockBackdrop = backdrop.Slice(start * 4, blockSize * 4);
+            var d0 = TLanes.LoadWords(blockBackdrop);
+            var d1 = TLanes.LoadWords(blockBackdrop[TLanes.WordCount..]);
+            if (!TLanes.AreEqual(TLanes.And(TLanes.And(d0, d1), alphaMask), opaque))
+            {
+                if (pending < 0)
+                {
+                    pending = start;
+                }
+
+                continue;
+            }
+
+            if (pending >= 0)
+            {
+                BlendMixedSamples<TBlend>(mode, pending, start, blockSize, paint, isSingle, backdrop, coverage, blended, isBlueFirst);
+                pending = -1;
+            }
+
+            var blockPaint = paint.Slice(start * 4, blockSize * 4);
+            var s0 = TLanes.LoadWords(blockPaint);
+            var s1 = TLanes.LoadWords(blockPaint[TLanes.WordCount..]);
+            TBlend.Blend<TLanes, TWords, TFloats>(s0, s1, d0, d1, swapsComponents, out var b0, out var b1);
+            var block = blended.Slice(start * 4, blockSize * 4);
+            TLanes.StoreWords(TLanes.Select(alphaMask, s0, b0), block);
+            TLanes.StoreWords(TLanes.Select(alphaMask, s1, b1), block[TLanes.WordCount..]);
+        }
+
+        if (pending >= 0)
+        {
+            BlendMixedSamples<TBlend>(mode, pending, coverage.Length, blockSize, paint, isSingle, backdrop, coverage, blended, isBlueFirst);
+        }
+    }
+
+    /// <summary>The blocks from <paramref name="start"/> to <paramref name="end"/> of <see cref="BlendSamples{TBlend, TLanes, TWords, TFloats}"/> that are not opaque: a call of its own, so that its loop keeps its vectors in registers.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void BlendMixedSamples<TBlend>(BlendMode mode, int start, int end, int blockSize, ReadOnlySpan<ushort> paint, bool isSingle, ReadOnlySpan<ushort> backdrop, ReadOnlySpan<uint> coverage, Span<ushort> blended, bool isBlueFirst)
+        where TBlend : SampleBlendFunctions.ISampleBlend
+    {
+        if (blockSize > ColorBlockSize)
+        {
+            BlendSamples<TBlend, SampleLanes128, Vector128<ushort>, Vector128<float>>(mode, paint[(start * 4)..], isSingle, backdrop[(start * 4)..], coverage[start..end], blended[(start * 4)..], isBlueFirst);
+        }
+        else
+        {
+            // The blocks of BlendColors are those of the narrowest vectors
+            var blocks = blended.Slice(start * 4, (end - start + ColorBlockSize - 1) / ColorBlockSize * ColorBlockSize * 4);
+            paint.Slice(start * 4, blocks.Length).CopyTo(blocks);
+            BlendColors(mode, blocks, isSingle, backdrop[(start * 4)..], coverage[start..end], byte.MaxValue, isBlueFirst);
+        }
+    }
+
+    /// <summary>Blends the colors with the widest vectors of the processor: see <see cref="BlendColors{TBlend, TLanes, TVector}"/>.</summary>
+    private static void BlendColors(BlendMode mode, Span<ushort> paint, bool isSingle, ReadOnlySpan<ushort> backdrop, ReadOnlySpan<uint> coverage, ushort max, bool isBlueFirst)
+    {
+        if (Vector256.IsHardwareAccelerated)
+        {
+            BlendColors<DoubleLanes256, Vector256<double>>(mode, paint, isSingle, backdrop, coverage, max, isBlueFirst);
+        }
+        else
+        {
+            BlendColors<DoubleLanes128, Vector128<double>>(mode, paint, isSingle, backdrop, coverage, max, isBlueFirst);
+        }
+    }
 
     /// <summary>Chooses the blend mode of <see cref="BlendColors{TBlend, TLanes, TVector}"/>.</summary>
     internal static void BlendColors<TLanes, TVector>(BlendMode mode, Span<ushort> paint, bool isSingle, ReadOnlySpan<ushort> backdrop, ReadOnlySpan<uint> coverage, ushort max, bool isBlueFirst)
@@ -2441,7 +2661,6 @@ internal static class DrawingKernels
         var one = TLanes.Create(1);
         var half = TLanes.Create(0.5);
         var bias = TLanes.Create(1.0 / 1048576);
-        var blendsSamples = TBlend.BlendsSamples && max == byte.MaxValue;
         var alphaMask = Vector128.Create(0xFFFF_0000_0000_0000).AsUInt16();
         var opaque = Vector128.Create((ulong)max << 48).AsUInt16();
         var swapsComponents = TBlend.DependsOnComponentOrder && isBlueFirst;
@@ -2453,30 +2672,24 @@ internal static class DrawingKernels
             ReadColor(paint, maxes, swapsComponents, out singleColor, out _);
         }
 
-        for (var start = 0; start < coverage.Length; start += BlendedBlockSize)
+        for (var start = 0; start < coverage.Length; start += ColorBlockSize)
         {
-            if (start <= coverage.Length - BlendedBlockSize && Vector128.Create(coverage[start..]) == Vector128<uint>.Zero)
+            if (start <= coverage.Length - ColorBlockSize && Vector128.Create(coverage[start..]) == Vector128<uint>.Zero)
                 continue;
 
-            var blockPaint = paint.Slice(start * 4, BlendedBlockSize * 4);
-            var blockBackdrop = backdrop.Slice(start * 4, BlendedBlockSize * 4);
+            var blockPaint = paint.Slice(start * 4, ColorBlockSize * 4);
+            var blockBackdrop = backdrop.Slice(start * 4, ColorBlockSize * 4);
             var s0 = Vector128.Create((ReadOnlySpan<ushort>)blockPaint);
             var s1 = Vector128.Create((ReadOnlySpan<ushort>)blockPaint[Vector128<ushort>.Count..]);
             var d0 = Vector128.Create(blockBackdrop);
             var d1 = Vector128.Create(blockBackdrop[Vector128<ushort>.Count..]);
             var isOpaque = (d0 & d1 & alphaMask) == opaque;
-            if (blendsSamples && isOpaque)
-            {
-                Vector128.ConditionalSelect(alphaMask, s0, TBlend.BlendSamples(s0, d0)).CopyTo(blockPaint);
-                Vector128.ConditionalSelect(alphaMask, s1, TBlend.BlendSamples(s1, d1)).CopyTo(blockPaint[Vector128<ushort>.Count..]);
-                continue;
-            }
 
             // The paint is kept where it is transparent, or the pixels are: often for whole rows of a layer
             if (((s0 | s1) & alphaMask) == Vector128<ushort>.Zero || (!isOpaque && ((d0 | d1) & alphaMask) == Vector128<ushort>.Zero))
                 continue;
 
-            for (var i = 0; i < BlendedBlockSize; i += TLanes.Count)
+            for (var i = 0; i < ColorBlockSize; i += TLanes.Count)
             {
                 var lanePaint = blockPaint.Slice(i * 4, TLanes.Count * 4);
                 ReadColor(blockBackdrop.Slice(i * 4, TLanes.Count * 4), maxes, swapsComponents, out var d, out var backdropSample);

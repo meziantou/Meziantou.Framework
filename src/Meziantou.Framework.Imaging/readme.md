@@ -626,8 +626,8 @@ workers, only these operations use them, on images of at least 65,536 pixels:
 - encoded only: the blocks of the block-compressed formats of DDS and KTX 2.0 textures, by rows of blocks;
 - decoded only: the tiles and the rows of the wavefront of HEIC pictures that start at entry points (`HeicEncoder` writes
   such rows for its large still images), and the post-processing filters of AVIF images (by row bands);
-- drawn: the shapes, images and layers whose rows may cover at least 131,072 pixels, by batches of rows while the
-  calling thread sweeps the next rows: with antialiasing, the sweep only finds where the boundary of each row is, and
+- drawn: the shapes, images and layers whose rows may cover at least 131,072 pixels (32,768 for a rectangle
+  on whole pixels painted with a blend mode), by batches of rows while the calling thread sweeps the next rows: with antialiasing, the sweep only finds where the boundary of each row is, and
   the workers compute the coverages of the row from it and composite it (texts and clip masks stay sequential, and so do
   the rectangles on whole pixels and the shapes drawn without antialiasing that are painted with an opaque solid color,
   or a solid color with `CompositeMode.Source`, without clip or opacity: they are written as fast as their coverages

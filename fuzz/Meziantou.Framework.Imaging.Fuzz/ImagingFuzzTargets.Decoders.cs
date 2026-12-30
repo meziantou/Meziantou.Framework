@@ -192,7 +192,10 @@ public static partial class ImagingFuzzTargets
         yield return ("noise-300x258", Convert.FromBase64String("/woICFaChOJCEDCBKABQwQsMAAAAAAAAAAAMMAABBRiAQAK1nyAAABUakgQUDAAAYAEw4cJFCTYAkHMEE2pgTk0XeWp9/UNI/w9BFwjIkTcIwXeDiTUAEAYQC1DggvhxP26McZESg5dAFGIMAA1gLVsAQAgoDB6vY9XhFwKFH1CkRxeMz/YLAEmavhxI0nD3Q5IGkowwNQABc08OUZIA"));
     }
 
-    [FuzzTarget("imaging-jpeg2000", MaxLength = 8 * 1024)]
+    // The timeout is the one of the campaigns (eng/run-fuzz.ps1), for the replay of the regressions named timeout-*: it starts
+    // a process for them, whose first execution takes about 1 s of CPU time (the JIT, then the AVIF encoder in unoptimized
+    // code). The default timeout of 10 s is elapsed time: it expired when other tests kept the cores of the machine busy
+    [FuzzTarget("imaging-jpeg2000", MaxLength = 8 * 1024, TimeoutMs = 30_000)]
     [FuzzSeedSource(nameof(GetJpeg2000FileSeeds))]
     [FuzzSeedSource(nameof(GetJpeg2000TileSeeds))]
     [FuzzDictionary(nameof(Jpeg2000DecoderTokens))]

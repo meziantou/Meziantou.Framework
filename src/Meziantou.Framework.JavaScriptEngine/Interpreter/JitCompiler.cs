@@ -30,10 +30,10 @@ internal delegate void JitCode(Frame frame, JsEngine engine);
 /// <para>
 /// The compiled code is an accelerator of the interpreter, not a separate execution model: the state is in the frame
 /// (registers, operand stack, environment, position) whenever the interpreter runs, so the interpreter can take over at
-/// any instruction. In a function with a loop that stays in the compiled code (no call that pushes a frame, or
-/// calls that rarely do: <see cref="JsInterpreter.JitCountExit"/>), the registers and the operand stack are in a local buffer of the compiled method while it runs
-/// (<see cref="JitFrameBuffers"/>), whose stores need no write barrier: the buffer is copied from the frame at the entry
-/// points, and the values that changed are copied back before an instruction of the interpreter, when the compiled code
+/// any instruction. In a function with a loop that stays in the compiled code (no call that pushes a frame, or calls that
+/// rarely do: <see cref="JsInterpreter.JitCountExit"/>), the registers and the operand stack are in a local buffer of the
+/// compiled method while it runs (<see cref="JitFrameBuffers"/>), whose stores need no write barrier: the buffer is copied
+/// from the frame at the entry points, and the values that changed are copied back before an instruction of the interpreter, when the compiled code
 /// returns, and in an exception filter. In the smaller functions, the values are in separate locals, which the .NET JIT
 /// keeps in CPU registers (a buffer whose address is taken stays in memory, and each value read after a write waits for
 /// the store), and the buffer gets the values that changed before each instruction that may throw: the exception filter
@@ -2210,7 +2210,6 @@ internal sealed class JitCompiler
         EmitSlotValue(d - 1);
         _il.Emit(EmitOpCodes.Call, op == OpCode.Add ? AddOperator : BinaryOperator);
         _il.Emit(EmitOpCodes.Call, StoreResult);
-
         _il.MarkLabel(end);
     }
 

@@ -765,8 +765,10 @@ public static class UnicodeIdna
             var bias = InitialBias;
             for (var index = lastDelimiter + 1; index < input.Length;)
             {
-                var oldI = i;
-                var w = 1;
+                // The limit is on the delta, as in the encoder, and not on the position it is added to: the encoder does not
+                // know this sum, which exceeds int.MaxValue for some of the deltas that it writes.
+                var delta = 0L;
+                var w = 1L;
                 for (var k = Base; ; k += Base)
                 {
                     if (index >= input.Length)
@@ -776,27 +778,26 @@ public static class UnicodeIdna
                     if (digit >= Base)
                         return false;
 
-                    if (digit > (int.MaxValue - i) / w)
+                    // The digits that another one follows are not 0, so w is at most 35 * int.MaxValue: this cannot overflow
+                    delta += digit * w;
+                    if (delta > int.MaxValue)
                         return false;
 
-                    i += digit * w;
                     var t = k <= bias ? TMin : k >= bias + TMax ? TMax : k - bias;
                     if (digit < t)
                         break;
 
-                    if (w > int.MaxValue / (Base - t))
-                        return false;
-
                     w *= Base - t;
                 }
 
-                bias = Adapt(i - oldI, count + 1, oldI == 0);
-                if (i / (count + 1) > int.MaxValue - n)
+                bias = Adapt((int)delta, count + 1, firstTime: count == basicLength);
+                var (quotient, remainder) = Math.DivRem(i + delta, count + 1);
+                if (quotient > 0x10FFFF - n)
                     return false;
 
-                n += i / (count + 1);
-                i %= count + 1;
-                if (n > 0x10FFFF || n is >= 0xD800 and <= 0xDFFF)
+                n += (int)quotient;
+                i = (int)remainder;
+                if (n is >= 0xD800 and <= 0xDFFF)
                     return false;
 
                 values[count] = n;
@@ -965,10 +966,10 @@ public static class UnicodeIdna
             return true;
         }
 
-        /// <summary>Adds the code points smaller than <c>n</c> that the scan of RFC 3492 counts one by one, and fails when <c>delta</c> reaches <see cref="int.MaxValue"/>.</summary>
+        /// <summary>Adds the code points smaller than <c>n</c> that the scan of RFC 3492 counts one by one, and fails when <c>delta</c> exceeds <see cref="int.MaxValue"/>.</summary>
         private static bool TryAddDelta(ref int delta, int count)
         {
-            if (count > 0 && count >= int.MaxValue - delta)
+            if (count > int.MaxValue - delta)
                 return false;
 
             delta += count;

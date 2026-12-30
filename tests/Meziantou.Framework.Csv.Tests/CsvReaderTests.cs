@@ -1861,6 +1861,66 @@ public class CsvReaderTests
 
     [Theory]
     [MemberData(nameof(ReaderKinds))]
+    public void WideRecordsOfDifferentLengths(ReaderKind kind, int vectorSize)
+    {
+        // The array of the positions gets full at the start, in the middle and at the end of a record, with and without quotes in the next records
+        var options = new CsvReaderOptions { HasHeaderRow = false };
+        foreach (var quoted in (bool[])[false, true])
+        {
+            for (var padding = 0; padding < 4; padding++)
+            {
+                var sb = new StringBuilder();
+                for (var i = 0; i < 40; i++)
+                {
+                    sb.Append('a', padding);
+                    sb.Append(',', i * 37 % 1500);
+                    sb.Append(quoted && i % 7 == 6 ? "\"b\"\"\"" : "b").Append(i % 3 == 0 ? "\r\n" : "\n");
+                }
+
+                var text = sb.ToString();
+                Assert.Equal(ReadSnapshot(text, kind, options with { VectorSize = 0 }), ReadSnapshot(text, kind, options with { VectorSize = vectorSize }));
+                var limited = options with { MaxColumnCount = 700 };
+                Assert.Equal(ReadSnapshot(text, kind, limited with { VectorSize = 0 }), ReadSnapshot(text, kind, limited with { VectorSize = vectorSize }));
+            }
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(ReaderKinds))]
+    public void ShortQuotedValuesWithQuotesAtAnyPosition(ReaderKind kind, int vectorSize)
+    {
+        // Every sequence of 6 quotes and characters, regular or not, at the start and at the end of the values around the lengths of the blocks that
+        // unescape the short values. The value is followed by many characters, or by the end of the data.
+        const int PatternLength = 6;
+        var options = new CsvReaderOptions { HasHeaderRow = false };
+        for (var pattern = 0; pattern < 1 << PatternLength; pattern++)
+        {
+            var part = string.Create(PatternLength, pattern, static (span, pattern) =>
+            {
+                for (var i = 0; i < span.Length; i++)
+                {
+                    span[i] = ((pattern >> i) & 1) != 0 ? '"' : (char)('a' + i);
+                }
+            });
+
+            foreach (var length in (int[])[0, 1, 2, 3, 8, 9, 10, 11, 24, 25, 26, 27, 56, 57, 58])
+            {
+                var padding = new string('z', length);
+                foreach (var value in (string[])[part + padding, padding + part])
+                {
+                    foreach (var end in (string[])["", ",\"\"\"\"," + new string('y', 70)])
+                    {
+                        var text = "\"" + value + "\"" + end;
+                        var expected = ReadSnapshot(text, kind, options with { VectorSize = 0 });
+                        Assert.Equal(expected, ReadSnapshot(text, kind, options with { VectorSize = vectorSize }), $"Input: {text}");
+                    }
+                }
+            }
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(ReaderKinds))]
     public void ValuesOfRecordReadInAnyOrder(ReaderKind kind, int vectorSize)
     {
         // The unescaped values of a record stay valid while the other values are read, in any order and several times, and the raw values do not change

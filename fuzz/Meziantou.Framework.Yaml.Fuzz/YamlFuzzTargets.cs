@@ -811,6 +811,16 @@ public static class YamlFuzzTargets
         }
     }
 
+    // The reader reads an incomplete line again from its start, so the caller must give it more and more data, as
+    // Utf8YamlTokenSource does: a constant number of bytes makes the time quadratic in the length of the line. The input is
+    // still cut every few bytes in the lines of usual lengths.
+    private static int GetNextAvailableLength(int unconsumed, int chunkSize, int remaining)
+    {
+        const int MaxLengthReadByChunks = 256;
+        var added = unconsumed < MaxLengthReadByChunks ? chunkSize : Math.Max(chunkSize, unconsumed / 8);
+        return Math.Min(unconsumed + added, remaining);
+    }
+
     // The positions of the tokens, read in one buffer (chunkSize 0) or in parts like a stream
     private static string ReadUtf8ReaderPositions(byte[] utf8, int chunkSize)
     {
@@ -833,7 +843,7 @@ public static class YamlFuzzTargets
             var consumed = reader.BytesConsumed;
             state = reader.CurrentState;
             start += consumed;
-            available = Math.Min(available - consumed + chunkSize, utf8.Length - start);
+            available = GetNextAvailableLength(available - consumed, chunkSize, utf8.Length - start);
         }
     }
 
@@ -861,7 +871,7 @@ public static class YamlFuzzTargets
                 var consumed = reader.BytesConsumed;
                 state = reader.CurrentState;
                 start += consumed;
-                available = Math.Min(available - consumed + chunkSize, utf8.Length - start);
+                available = GetNextAvailableLength(available - consumed, chunkSize, utf8.Length - start);
             }
         }
         catch (YamlException ex)

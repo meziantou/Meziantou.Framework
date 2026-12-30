@@ -4842,6 +4842,33 @@ public sealed class UnicodeTests
         Assert.Equal(text, decoded);
     }
 
+    // The delta of U+10FF71 is close to int.MaxValue, and its sum with the position of U+0080 exceeds it
+    [Theory]
+    [InlineData(0, "bub53649585s")]
+    [InlineData(125, "bub06749585s")] // int.MaxValue - 1
+    [InlineData(126, "bub16749585s")] // int.MaxValue
+    public void Punycode_RoundTripsLargeDeltas(int position, string encodedCodePoints)
+    {
+        var decoded = new string('a', position) + "\U0010FF71" + new string('a', 1926 - position) + "\u0080";
+        var encoded = new string('a', 1926) + "-" + encodedCodePoints;
+        Assert.True(UnicodeIdna.TryEncodePunycode(decoded, out var actualEncoded));
+        Assert.Equal(encoded, actualEncoded);
+        Assert.True(UnicodeIdna.TryDecodePunycode(encoded, out var actualDecoded));
+        Assert.Equal(decoded, actualDecoded);
+
+        var options = new UnicodeIdnaOptions { VerifyDnsLength = false };
+        Assert.Equal(UnicodeIdna.ToUnicode(decoded, options, out _), UnicodeIdna.ToUnicode("xn--" + encoded, options, out _));
+    }
+
+    [Fact]
+    public void Punycode_RejectsDeltasThatOverflow()
+    {
+        // int.MaxValue + 1
+        var decoded = new string('a', 127) + "\U0010FF71" + new string('a', 1926 - 127) + "\u0080";
+        Assert.False(UnicodeIdna.TryEncodePunycode(decoded, out _));
+        Assert.False(UnicodeIdna.TryDecodePunycode(new string('a', 1926) + "-bub26749585s", out _));
+    }
+
     [Theory]
     [InlineData("B\u00FCcher.example")]
     [InlineData("xn--bcher-kva.example")]

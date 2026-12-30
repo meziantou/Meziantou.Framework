@@ -77,7 +77,8 @@ The screenshots are compared with the ones of Playwright by `ChromiumDiff --rend
 - The rasterizer culls what the bitmap cannot show (`DisplayListRasterizer.Culling.cs`): a rectangle, a rounded rectangle,
   a ring or a glyph run whose bounds, spread by the reach of its stroke and its blur (and, for the glyphs, by the larger of
   4 ems and the `head` box of the font), are outside of the bitmap is skipped, and so is the scope of a rounded or path clip
-  outside of it. Nothing is culled under a 3D transform, in a layer with filters or backdrop filters, in the nested
+  outside of it. The glyphs of a run of 64 glyphs or more that is partly in the bitmap are skipped one by one, when it has no
+  blur. Nothing is culled under a 3D transform, in a layer with filters or backdrop filters, in the nested
   rasterizers (patterns, filter images), for the operators that change the pixels where the drawing is transparent (copy,
   clear, ...), nor for the fonts with color or bitmap glyphs. The pixels are the same as without culling (the unit test
   `Viewport_DrawingsOutsideOfTheViewportAreCulledWithoutChangingThePixels` and the `webplatform-raster-culling` fuzz
@@ -343,7 +344,8 @@ sample is published with Native AOT on CI), and the same document gives the same
   filter is the pixels under the border box (`BackdropLayer`), clipped to the rounded border box; the filters of the
   element apply to it after the backdrop filters.
 - **Paints**: the colors, the gradients (linear, radial between two circles, conic: the brushes of the drawing API; the
-  gradients interpolated without premultiplied alpha, those of the canvases and of SVG, are sampled by more stops), the
+  gradients interpolated without premultiplied alpha, those of the canvases and of SVG, are sampled by more stops; the stops
+  are converted once per array of stops, `GradientStopCache`, and the paints that share the array share them), the
   images (`ImageBrush`, with the spread of each axis and the source rectangle of a border image slice) and the patterns
   (`PatternBrush`: the tiles of the backgrounds, the display lists of the SVG images and patterns, the `filter()` images; a
   tile is drawn where the canvas shows it). The operators and the blend modes are those of

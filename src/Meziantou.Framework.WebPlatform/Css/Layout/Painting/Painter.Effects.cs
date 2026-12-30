@@ -729,7 +729,7 @@ internal sealed partial class Painter
     /// <param name="ClipBox">The keyword of <c>mask-clip</c>.</param>
     private sealed record MaskLayer(BackgroundLayer Layer, BlendMode Composite, string Mode, bool NoClip, string OriginBox, string ClipBox);
 
-    private static bool HasMaskLayers(ComputedStyle style)
+    private bool HasMaskLayers(ComputedStyle style)
     {
         var value = style.GetComputedValue("mask-image");
         if (value is "none" or "")
@@ -765,9 +765,9 @@ internal sealed partial class Painter
     }
 
     /// <summary>Returns the layers of the mask of a style (the lists of the mask properties are repeated to the number of images, https://drafts.fxtf.org/css-masking/#layering).</summary>
-    private static MaskLayer[] GetMaskLayers(ComputedStyle style)
+    private MaskLayer[] GetMaskLayers(ComputedStyle style)
     {
-        var images = ValueMatcher.SplitAtCommas(ValueMatcher.RemoveWhitespace(CssParser.ParseListOfComponentValues(style.GetComputedValue("mask-image"))));
+        var images = ParseImageLayers(style.GetComputedValue("mask-image"));
         var positions = CssBackgrounds.SplitList(style.GetComputedValue("mask-position"));
         var sizes = CssBackgrounds.SplitList(style.GetComputedValue("mask-size"));
         var repeats = CssBackgrounds.SplitList(style.GetComputedValue("mask-repeat"));

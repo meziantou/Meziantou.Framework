@@ -24,6 +24,16 @@ public sealed class LinearGradientBrush : GradientBrush
         End = end;
     }
 
+    /// <summary>Initializes a brush with stops that other brushes use too.</summary>
+    internal LinearGradientBrush(PointD start, PointD end, GradientStopList stops)
+        : base(stops)
+    {
+        DrawingGuard.Point(start, nameof(start));
+        DrawingGuard.Point(end, nameof(end));
+        Start = start;
+        End = end;
+    }
+
     /// <summary>Gets the position of offset 0.</summary>
     public PointD Start { get; }
 

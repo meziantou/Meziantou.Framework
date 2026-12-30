@@ -24,6 +24,9 @@ internal sealed partial class DisplayListRasterizer
     /// <summary>The ink of a glyph is in this many ems around its origin, unless the box of the glyphs of the font is larger.</summary>
     private const double GlyphInkReach = 4;
 
+    /// <summary>The number of glyphs from which the glyphs of a run are culled one by one.</summary>
+    private const int MinCulledRunLength = 64;
+
     /// <summary>Whether the drawings outside of the bitmap are skipped (in the top-level rasterizer, outside of the layers with filters).</summary>
     private bool _culls;
 
@@ -193,10 +196,24 @@ internal sealed partial class DisplayListRasterizer
         var minY = Math.Min(m.B * left, m.B * right) + Math.Min(m.D * top, m.D * bottom) + m.F;
         var maxY = Math.Max(m.B * left, m.B * right) + Math.Max(m.D * top, m.D * bottom) + m.F;
 
-        // The Frobenius norm of the linear part bounds the length of a transformed vector of length 1
-        var scale = Math.Sqrt((m.A * m.A) + (m.B * m.B) + (m.C * m.C) + (m.D * m.D));
-        var margin = (reach * scale) + CullingMargin;
+        var margin = GetBitmapMargin(reach);
         return maxX + margin < 0 || maxY + margin < 0 || minX - margin > _cullingWidth || minY - margin > _cullingHeight;
+    }
+
+    /// <summary>Whether a point of the items, spread by a margin in pixels of the bitmap, is outside of the bitmap. A coordinate that is not a finite number is never outside.</summary>
+    private bool IsOutsideOfBitmap(PhysicalOffset point, double margin)
+    {
+        var x = (_matrix.A * point.X) + (_matrix.C * point.Y) + _matrix.E;
+        var y = (_matrix.B * point.X) + (_matrix.D * point.Y) + _matrix.F;
+        return x + margin < 0 || y + margin < 0 || x - margin > _cullingWidth || y - margin > _cullingHeight;
+    }
+
+    /// <summary>Returns the longest distance on the bitmap that the transform can map a distance to, with <see cref="CullingMargin"/>.</summary>
+    private double GetBitmapMargin(double reach)
+    {
+        // The Frobenius norm of the linear part bounds the length of a transformed vector of length 1
+        var m = _matrix;
+        return (reach * Math.Sqrt((m.A * m.A) + (m.B * m.B) + (m.C * m.C) + (m.D * m.D))) + CullingMargin;
     }
 
     /// <summary>Draws the items of a layer, culled unless the filters of the layer can move the pixels outside of the bitmap into it.</summary>

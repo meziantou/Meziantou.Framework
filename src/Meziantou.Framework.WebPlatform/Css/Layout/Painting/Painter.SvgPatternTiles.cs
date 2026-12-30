@@ -18,13 +18,16 @@ internal sealed partial class Painter
     [StructLayout(LayoutKind.Auto)]
     private readonly record struct PatternTileKey(Element ContentElement, SvgAffine ContentTransform, PhysicalSize Size, SvgOutermostViewport Viewport, int Depth, int FilterImageDepth);
 
-    /// <summary>The elements and the layers painted by some content, which <see cref="MaxSvgElementInstances"/> and <see cref="MaxNestedSvgLayers"/> limit.</summary>
+    /// <summary>
+    /// The elements, the layers and the characters of the texts painted by some content, which <see cref="MaxSvgElementInstances"/>,
+    /// <see cref="MaxNestedSvgLayers"/> and <see cref="MaxSvgTextInstanceCharacters"/> limit.
+    /// </summary>
     [StructLayout(LayoutKind.Auto)]
-    private readonly record struct PaintedContentSize(int Elements, int Layers)
+    private readonly record struct PaintedContentSize(int Elements, int Layers, int Characters)
     {
-        public static PaintedContentSize operator +(PaintedContentSize a, PaintedContentSize b) => new(a.Elements + b.Elements, a.Layers + b.Layers);
+        public static PaintedContentSize operator +(PaintedContentSize a, PaintedContentSize b) => new(a.Elements + b.Elements, a.Layers + b.Layers, a.Characters + b.Characters);
 
-        public static PaintedContentSize operator -(PaintedContentSize a, PaintedContentSize b) => new(a.Elements - b.Elements, a.Layers - b.Layers);
+        public static PaintedContentSize operator -(PaintedContentSize a, PaintedContentSize b) => new(a.Elements - b.Elements, a.Layers - b.Layers, a.Characters - b.Characters);
     }
 
     /// <summary>A tile of a pattern, painted or being painted.</summary>
@@ -99,6 +102,9 @@ internal sealed partial class Painter
         }
     }
 
+    /// <summary>Returns what this painter has painted so far.</summary>
+    private PaintedContentSize GetPaintedContentSize() => new(_svgElementInstanceCount, _nestedSvgLayerCount, _svgTextInstanceCharacterCount);
+
     /// <summary>
     /// Returns the content of the tile of a pattern, painted for this element or for a previous one, or null when a limit is reached.
     /// </summary>
@@ -111,16 +117,20 @@ internal sealed partial class Painter
             // else k references per level of nested patterns would draw k^depth tiles. The content of the tile itself is not
             // counted for an element of the document: the number of drawn elements is limited by the size of the document
             var added = _patternTile is null ? tile.NestedTilesSize : tile.Size;
-            if ((added.Elements > 0 && _svgElementInstanceCount >= MaxSvgElementInstances) || (added.Layers > 0 && _nestedSvgLayerCount >= MaxNestedSvgLayers))
+            if ((added.Elements > 0 && _svgElementInstanceCount >= MaxSvgElementInstances) || (added.Layers > 0 && _nestedSvgLayerCount >= MaxNestedSvgLayers)
+                || added.Characters > MaxSvgTextInstanceCharacters - _svgTextInstanceCharacterCount)
+            {
                 return null;
+            }
 
             _svgElementInstanceCount += added.Elements;
             _nestedSvgLayerCount += added.Layers;
+            _svgTextInstanceCharacterCount += added.Characters;
             _patternTile?.AddNestedTile(tile);
             return tile.Content;
         }
 
-        var before = new PaintedContentSize(_svgElementInstanceCount, _nestedSvgLayerCount);
+        var before = GetPaintedContentSize();
         tile = new PatternTile(chain, _patternTile, context.ContextPaints, _activeMasks is { Count: > 0 } ? [.. _activeMasks] : []);
         _patternTile = tile;
         try
@@ -140,7 +150,7 @@ internal sealed partial class Painter
             _patternTile = tile.Parent;
         }
 
-        tile.Size = new PaintedContentSize(_svgElementInstanceCount, _nestedSvgLayerCount) - before;
+        tile.Size = GetPaintedContentSize() - before;
         tile.Parent?.AddNestedTile(tile);
         if (!tile.DependsOnParents)
         {

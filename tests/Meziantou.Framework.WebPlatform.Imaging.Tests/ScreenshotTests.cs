@@ -1703,7 +1703,7 @@ public sealed class ScreenshotTests : IDisposable
     private static string CreateDocumentOfOverflowingDrawings()
     {
         // A long and wide document whose drawings reach beyond their boxes: text overflowing its box (large, slanted, emboldened,
-        // stroked, compressed, vertical), shadows, blurs, transforms, 3D transforms, filters that move the pixels (a drop shadow
+        // stroked, compressed, vertical, in long lines), shadows, blurs, transforms, 3D transforms, filters that move the pixels (a drop shadow
         // cast from outside of the viewport), backdrop filters, blend modes, rounded clips and dashed rounded borders
         var html = new System.Text.StringBuilder("""
             <style>
@@ -1723,8 +1723,12 @@ public sealed class ScreenshotTests : IDisposable
               .backdrop { backdrop-filter: blur(4px) invert(1); width: 70px; height: 70px }
               .vertical { writing-mode: vertical-rl; font-size: 30px }
               .blurred { filter: blur(12px); background: green; width: 30px; height: 30px }
+              .long { white-space: pre; font-style: italic; -webkit-text-stroke: 2px olive }
             </style>
             """);
+
+        // The glyphs of a long run are culled one by one
+        var longText = string.Concat(Enumerable.Repeat("Égjf Wq ", 30));
         for (var i = 0; i < 14; i++)
         {
             var x = (i * 37) % 160;
@@ -1743,6 +1747,7 @@ public sealed class ScreenshotTests : IDisposable
                   <div class=backdrop style="left: {x + 330}px; top: 190px"></div>
                   <div class=vertical style="left: {x + 620}px; top: 0">Vertical <span style="text-combine-upright: all">2026</span></div>
                   <div class=blurred style="left: {x + 960}px; top: 245px"></div>
+                  <div class=long style="left: {x}px; top: 90px">{longText}</div>
                 </div>
                 """);
         }

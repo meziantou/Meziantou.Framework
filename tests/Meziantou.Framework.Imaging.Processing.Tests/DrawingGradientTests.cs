@@ -33,6 +33,76 @@ public sealed class DrawingGradientTests
     }
 
     [Fact]
+    public void AGradientOfManyStopsIsEvaluatedAtTheStopsAroundEachPixel()
+    {
+        // 1000 stops on 100 pixels, whose colors are a scale of grays repeated each 200 stops, some of them at the same offset: a
+        // pixel has the color of the last stop before its center, interpolated with the next one
+        var stops = Enumerable.Range(0, 1000).Select(i => new GradientStop(i / 3 * 3 / 1000d, new Rgba32((byte)(i % 200), (byte)(i % 200), (byte)(i % 200)))).ToArray();
+        int[] order = [0, 57, 3, 99, 58, 12, 13, 98];
+        using var image = Fill(100, 2, new LinearGradientBrush(new PointD(0, 0), new PointD(100, 0), stops));
+        foreach (var x in order)
+        {
+            var t = (x + 0.5) / 100;
+            var index = Array.FindLastIndex(stops, stop => stop.Offset <= t);
+            var (from, to) = (stops[index], index + 1 < stops.Length ? stops[index + 1] : stops[index]);
+            var u = to.Offset > from.Offset ? (t - from.Offset) / (to.Offset - from.Offset) : 0;
+            var expected = (from.Color.R + (u * (to.Color.R - (double)from.Color.R))) / 257;
+            Assert.Equal(expected, image.Frames[0][x, 0].Value, 0.51);
+
+            // Each pixel alone: the search does not start from the stop of the previous pixel
+            using var pixel = Fill(1, 1, new LinearGradientBrush(new PointD(-x, 0), new PointD(100 - x, 0), stops));
+            Assert.Equal(image.Frames[0][x, 0].Value, pixel.Frames[0][0, 0].Value);
+        }
+    }
+
+    [Fact]
+    public void ABrushUsedSeveralTimesPaintsTheSameAsNewBrushes()
+    {
+        // The stops of a brush are converted once for the drawings that follow each other, unless something else changes
+        GradientStop[] first = [new(0, new Rgba32(255, 0, 0)), new(1, new Rgba32(0, 0, 255, 100))];
+        GradientStop[] second = [new(0, new Rgba32(0, 255, 0)), new(1, new Rgba32(255, 255, 255))];
+        var firstStops = new GradientStopList(first);
+        var secondStops = new GradientStopList(second);
+        AssertSame<Rgba32>();
+        AssertSame<Rgba64>();
+        AssertSame<Gray8>();
+
+        void AssertSame<TPixel>()
+            where TPixel : unmanaged
+        {
+            using var expected = Paint(isShared: false);
+            using var actual = Paint(isShared: true);
+            for (var y = 0; y < 40; y++)
+            {
+                for (var x = 0; x < 40; x++)
+                {
+                    Assert.Equal(expected.Frames[0][x, y], actual.Frames[0][x, y]);
+                }
+            }
+
+            Image<TPixel> Paint(bool isShared)
+            {
+                var image = new Image<TPixel>(40, 40);
+                image.Draw(canvas =>
+                {
+                    canvas.FillRectangle(Linear(first, firstStops, default), new RectangleD(0, 0, 10, 10));
+                    canvas.FillRectangle(Linear(first, firstStops, default), new RectangleD(10, 0, 10, 10));
+                    canvas.FillRectangle(Linear(second, secondStops, default), new RectangleD(20, 0, 10, 10));
+                    canvas.FillRectangle(Linear(first, firstStops, GradientColorSpace.Oklab), new RectangleD(0, 10, 10, 10));
+                    canvas.FillRectangle(Linear(first, firstStops, default), new RectangleD(10, 10, 10, 10));
+                    canvas.Layer(0.5, layer => layer.FillRectangle(Linear(first, firstStops, default), new RectangleD(5, 5, 20, 20)));
+                    canvas.FillRectangle(isShared ? new RadialGradientBrush(new PointD(20, 20), 15, firstStops) : new RadialGradientBrush(new PointD(20, 20), 15, first), new RectangleD(20, 20, 20, 20));
+                    canvas.FillRectangle(isShared ? new SweepGradientBrush(new PointD(10, 30), 0, 360, secondStops) : new SweepGradientBrush(new PointD(10, 30), 0, 360, second), new RectangleD(0, 20, 20, 20));
+                }, Ct);
+                return image;
+
+                LinearGradientBrush Linear(GradientStop[] stops, GradientStopList list, GradientColorSpace colorSpace)
+                    => isShared ? new LinearGradientBrush(new PointD(0, 0), new PointD(40, 10), list) { ColorSpace = colorSpace } : new LinearGradientBrush(new PointD(0, 0), new PointD(40, 10), stops) { ColorSpace = colorSpace };
+            }
+        }
+    }
+
+    [Fact]
     public void ARadialGradientFollowsTheDistanceToItsCenter()
     {
         // Center (0.5, 0.5), radius 10. The center of the pixel (3, 4) is at (3, 4) from it: distance 5, parameter 1/2,

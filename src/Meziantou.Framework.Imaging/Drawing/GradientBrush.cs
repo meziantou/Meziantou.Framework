@@ -24,16 +24,13 @@ public abstract class GradientBrush : Brush
 
     private protected GradientBrush(ReadOnlySpan<GradientStop> stops)
     {
-        if (stops.IsEmpty)
-            throw new ArgumentException("A gradient needs at least one stop.", nameof(stops));
+        _stops = GradientStopList.CopyValidated(stops);
+    }
 
-        for (var i = 1; i < stops.Length; i++)
-        {
-            if (stops[i].Offset < stops[i - 1].Offset)
-                throw new ArgumentException("The offsets of the stops must not decrease.", nameof(stops));
-        }
-
-        _stops = stops.ToArray();
+    /// <summary>Initializes a brush with stops that other brushes use too: they are neither validated nor copied.</summary>
+    private protected GradientBrush(GradientStopList stops)
+    {
+        _stops = stops.Stops;
     }
 
     /// <summary>Gets the stops, in increasing order of offset.</summary>
@@ -108,4 +105,10 @@ public abstract class GradientBrush : Brush
 
     /// <summary>Gets the stops without copying them.</summary>
     internal ReadOnlySpan<GradientStop> StopSpan => _stops;
+
+    /// <summary>
+    /// Gets the array of the stops, which never changes: the brushes that have the same array have the same stops (see
+    /// <see cref="GradientStopList"/>).
+    /// </summary>
+    internal GradientStop[] StopArray => _stops;
 }

@@ -331,6 +331,9 @@ internal sealed partial class Painter
             toGroup = elementTransform.Then(parentToGroup);
         }
 
+        if (localName == "text" && !TryCountSvgTextInstance(element, context))
+            return;
+
         var opacity = GetOpacity(style);
         var uniformTextOpacity = false;
         if (localName == "text" && GetUniformSvgTextOpacity(element, style, context) is { } textOpacity and < 1)

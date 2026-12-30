@@ -139,6 +139,13 @@ public static partial class WebPlatformFuzzTargets
         yield return CreateRasterCullingSeed("all-middle", flags: 1, scrollTop: 37, scrollLeft: 25, document);
         yield return CreateRasterCullingSeed("all-bottom", flags: 0, scrollTop: 80, scrollLeft: 120, document);
 
+        // The glyphs of the long runs are culled one by one, and the shapes share the stops of a gradient and the glyphs of a text
+        const string Gradient = "<linearGradient id=g gradientTransform='rotate(30)'><stop stop-color=red /><stop offset='.4' stop-color=blue stop-opacity='.3' /><stop offset=1 stop-color=lime /></linearGradient>";
+        var words = string.Concat(Enumerable.Repeat("Égj Wq ", 40));
+        yield return CreateRasterCullingSeed("long-run", flags: 0, scrollTop: 0, scrollLeft: 60, $"<div style='width: 3000px; height: 400px; white-space: pre; font: italic 30px/1 serif'>{words}\n<span style='-webkit-text-stroke: 3px red; text-shadow: 3px 40px blue'>{words}</span></div>");
+        yield return CreateRasterCullingSeed("long-vertical-run", flags: 1, scrollTop: 50, scrollLeft: 0, $"<div style='width: 100px; height: 3000px; white-space: pre; font: 25px/1 serif; writing-mode: vertical-rl'>{words}</div>");
+        yield return CreateRasterCullingSeed("shared-gradient-and-text", flags: 0, scrollTop: 0, scrollLeft: 0, $"<svg width=400 height=400>{Gradient}<text id=t x=-300 y=30 fill='url(#g)' text-decoration=underline>{words}<tspan x=5 y=60 rotate='10 20 30'>{words}</tspan></text><use href='#t' x=20 y=70 stroke='url(#g)' /><rect y=90 width=50 height=50 fill='url(#g)' opacity='.5' /><circle cx=90 cy=110 r=30 fill='url(#g)' stroke='url(#g)' stroke-width=5 /></svg>");
+
         // The patterns that are nested too deeply are not painted
         var patterns = string.Concat(Enumerable.Range(1, 10).Select(static index => $"<pattern id=p{index} width=10 height=10 patternUnits=userSpaceOnUse><rect width=10 height=5 fill=blue /><rect y=5 width=10 height=5 fill='{(index == 10 ? "lime" : $"url(#p{index + 1})")}' /></pattern>"));
         yield return CreateRasterCullingSeed("nested-patterns", flags: 0, scrollTop: 0, scrollLeft: 0, $"<svg width=60 height=60>{patterns}<rect width=60 height=60 fill='url(#p1)' /></svg>");

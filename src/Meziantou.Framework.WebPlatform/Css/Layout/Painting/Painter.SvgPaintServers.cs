@@ -16,6 +16,9 @@ internal sealed partial class Painter
     /// <summary>The maximum nesting of the elements painted by feImage primitives.</summary>
     private const int MaxFilterImageDepth = 4;
 
+    /// <summary>The stops of the gradient elements, or null for the ones without stop element, which use the ones of their template.</summary>
+    private Dictionary<Element, GradientStop[]?>? _gradientStops;
+
     /// <summary>The number of elements being painted for feImage primitives.</summary>
     private int _filterImageDepth;
 
@@ -130,16 +133,15 @@ internal sealed partial class Painter
     /// Creates the paint of a linear or radial gradient (https://svgwg.org/svg2-draft/pservers.html#Gradients): its stops (of the
     /// first gradient of the template chain that has stops), its geometry in its units, its transform and its spread method.
     /// </summary>
-    private static DisplayPaint? CreateGradientPaint(Element gradient, Element element, Func<PhysicalRect?> getBoundingBox, SvgPaintContext context)
+    private DisplayPaint? CreateGradientPaint(Element gradient, Element element, Func<PhysicalRect?> getBoundingBox, SvgPaintContext context)
     {
         var chain = GetTemplateChain(gradient);
-        var stopsElement = chain.Find(static item => item.Children.Any(static child => child is SvgStopElement)) ?? gradient;
-        var stops = GetGradientStops(stopsElement, out var linearRgb);
-        if (stops.Count == 0)
+        var stops = GetGradientStops(chain);
+        if (stops.Length == 0)
             return null;
 
         // A single stop paints its color
-        if (stops.Count == 1)
+        if (stops.Length == 1)
             return new DisplayPaint(stops[0].Color);
 
         var objectBoundingBox = GetTemplateAttribute(chain, "gradientUnits") != "userSpaceOnUse";
@@ -160,13 +162,7 @@ internal sealed partial class Painter
             _ => SpreadMode.Pad,
         };
 
-        if (linearRgb)
-        {
-            stops = ExpandLinearRgbStops(stops);
-        }
-
         var (width, height) = SvgUserSpace.GetViewportSize(element, context.Viewport);
-        var gradientStops = stops.ToArray();
         GradientShader shader;
         if (gradient is SvgLinearGradientElement)
         {
@@ -180,7 +176,7 @@ internal sealed partial class Painter
             if (x1 == x2 && y1 == y2)
                 return new DisplayPaint(stops[^1].Color);
 
-            shader = new LinearGradientShader(new PhysicalOffset(x1, y1), new PhysicalOffset(x2, y2), gradientStops, spread);
+            shader = new LinearGradientShader(new PhysicalOffset(x1, y1), new PhysicalOffset(x2, y2), stops, spread);
         }
         else
         {
@@ -207,17 +203,44 @@ internal sealed partial class Painter
             if (r == 0)
                 return new DisplayPaint(stops[^1].Color);
 
-            shader = new RadialGradientShader(new PhysicalOffset(fx, fy), fr, new PhysicalOffset(cx, cy), r, gradientStops, spread);
+            shader = new RadialGradientShader(new PhysicalOffset(fx, fy), fr, new PhysicalOffset(cx, cy), r, stops, spread);
         }
 
         return new DisplayPaint(DisplayColor.Black) { Shader = shader with { InterpolatesPremultiplied = false, LocalTransform = transform.IsIdentity ? null : DisplayMatrix.FromSvg(transform) } };
     }
 
     /// <summary>
+    /// Returns the stops of the first gradient of a template chain that has stops, interpolated in sRGB. They are computed once for
+    /// the elements and the glyphs painted with the gradient, whose shaders share the array.
+    /// </summary>
+    private GradientStop[] GetGradientStops(List<Element> chain)
+    {
+        _gradientStops ??= new(ReferenceEqualityComparer.Instance);
+        foreach (var gradient in chain)
+        {
+            if (!_gradientStops.TryGetValue(gradient, out var stops))
+            {
+                if (gradient.Children.Any(static child => child is SvgStopElement))
+                {
+                    var list = GetGradientStops(gradient, out var linearRgb);
+                    stops = linearRgb && list.Count > 1 ? ExpandLinearRgbStops(list) : [.. list];
+                }
+
+                _gradientStops.Add(gradient, stops);
+            }
+
+            if (stops is not null)
+                return stops;
+        }
+
+        return [];
+    }
+
+    /// <summary>
     /// Returns the stops of a gradient (https://svgwg.org/svg2-draft/pservers.html#StopElement): their offsets clamped to [0, 1] and
     /// increasing, their <c>stop-color</c> with <c>stop-opacity</c>; and whether the colors are interpolated in linearRGB.
     /// </summary>
-    private static List<GradientStop> GetGradientStops(Element gradient, out bool linearRgb)
+    private List<GradientStop> GetGradientStops(Element gradient, out bool linearRgb)
     {
         var stops = new List<GradientStop>();
         var engine = gradient.NodeDocument.GetStyleEngine();
@@ -227,6 +250,8 @@ internal sealed partial class Painter
         {
             if (child is not SvgStopElement || !child.IsConnected)
                 continue;
+
+            CountWork(ItemWork);
 
             var offset = 0d;
             if (child.GetAnimatedAttributeValue("offset") is { } value)
@@ -256,7 +281,7 @@ internal sealed partial class Painter
     /// Expands the stops of a gradient interpolated in linearRGB (https://svgwg.org/svg2-draft/painting.html#ColorInterpolationProperty)
     /// into stops interpolated in sRGB: colors interpolated in linearRGB between each pair of stops.
     /// </summary>
-    private static List<GradientStop> ExpandLinearRgbStops(List<GradientStop> stops)
+    private static GradientStop[] ExpandLinearRgbStops(List<GradientStop> stops)
     {
         var result = new List<GradientStop>((stops.Count * LinearRgbInterpolationSteps) + 1) { stops[0] };
         for (var i = 1; i < stops.Count; i++)
@@ -275,7 +300,7 @@ internal sealed partial class Painter
             }
         }
 
-        return result;
+        return [.. result];
 
         static float Interpolate(float from, float to, double t) => (float)ToSrgb(ToLinear(from) + ((ToLinear(to) - ToLinear(from)) * t));
 

@@ -12,7 +12,7 @@ An encoder is only in the output when the application refers to it. Create the e
 These calls choose the format when the application runs, so they keep every encoder:
 
 - [Save](cref:Meziantou.Framework.Imaging.Image.Save) with a path and no encoder
-- [ImageEncoder.Create](cref:Meziantou.Framework.Imaging.Formats.ImageEncoder.Create), [ImageEncoder.FromFileExtension](cref:Meziantou.Framework.Imaging.Formats.ImageEncoder.FromFileExtension) and [ImageEncoder.FromPath](cref:Meziantou.Framework.Imaging.Formats.ImageEncoder.FromPath)
+- [ImageEncoder.Create](cref:Meziantou.Framework.Imaging.Formats.ImageEncoder.Create) and [ImageEncoder.FromFileExtension](cref:Meziantou.Framework.Imaging.Formats.ImageEncoder.FromFileExtension)
 
 ## Decoders
 

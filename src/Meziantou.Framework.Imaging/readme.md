@@ -222,7 +222,7 @@ image.Frames[0].Save("first.jpg",                         // JPEG stores one fra
 ### Trimming and NativeAOT
 
 - **Encoders** are only kept when the application refers to them. Pass an encoder (`new AvifEncoder()`) to `Save`: `Save(path)`
-  without an encoder and the `ImageEncoder.Create`, `FromFileExtension` and `FromPath` methods choose it at run time and keep all of them.
+  without an encoder and the `ImageEncoder.Create` and `ImageEncoder.FromFileExtension` methods choose it at run time and keep all of them.
 - **Decoders** are all kept by default, as the format is detected from the content. `MeziantouFrameworkImagingDecoders` lists the
   formats to read (names of `ImageFormat` members, or `None`); the other decoders are removed:
 

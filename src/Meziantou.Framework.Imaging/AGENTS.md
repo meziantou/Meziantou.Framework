@@ -285,8 +285,9 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
 - **No `System.Xml` in the code that every load or save reaches.** The XML reader and the HTTP client it refers to add 4 MB to a native
   executable (`AotTests` checks that they are not there). `XmpPacketReconciler` reads the packets with `XmlScanner`, which accepts and rejects the
   same documents as `XmlReader`: the `imaging-xml-scanner` fuzz target compares the two, and the edits with the ones of the former implementation
-  (`XmlReaderXmpPacketReconciler`, in the fuzz project). The features that still use `System.Xml` are the SVG glyphs, the auxiliary images of JPEG
-  files and the gain map of `JpegEncoder`, whose assembler is only referred to by the initializer of `GainMap`.
+  (`XmlReaderXmpPacketReconciler`, in the fuzz project). `GainMapMetadataReader` and `GainMapMetadataWriter` use it too, and the
+  `imaging-gain-map-xmp` target compares them with their former implementation (`XmlDocumentGainMapMetadata`). Only text still uses `System.Xml`:
+  the SVG glyphs, and the fontconfig files that list the installed fonts on Linux.
 - **PNG effort 9** (`PngEncoder.Effort`; `PngOptimizedEncoderSession`, a session of its own): the default session must keep writing the
   same bytes, so the search never goes through it. Candidates are compressed to a byte counter
   (`PngImageDataEncoder.StartSource` with `count: true`), in bands, and the winner is compressed again for real; nothing

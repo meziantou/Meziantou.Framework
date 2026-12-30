@@ -323,6 +323,16 @@ public sealed class MetadataWritePlanTests
         Assert.Equal(CreateXmp("""<rdf:Description xmlns:tiff="http://ns.adobe.com/tiff/1.0/" tiff:Orientation="1" tiff:ImageWidth="8" tiff:ImageLength="16"/>""", "", "\n"), Encoding.UTF8.GetString(saved.Metadata.XmpProfile!.Data.Span));
     }
 
+    [Fact]
+    public void TheTextsAroundARemovedXmpPropertyAreNotJoinedIntoTheEndOfACDataSection()
+    {
+        // ]]> in a text is not well-formed
+        const string Namespaces = """xmlns:h="http://ns.adobe.com/hdr-gain-map/1.0/" xmlns:C="http://ns.google.com/photos/1.0/container/" xmlns:I="http://ns.google.com/photos/1.0/container/item/" """;
+        const string Directory = """<C:Directory><C:Item I:Semantic="GainMap"/></C:Directory>""";
+        var packet = CreateXmp($"<rdf:Description {Namespaces}>]]<h:a/>{Directory}>]<h:a/>]>]<h:a/>a</rdf:Description>", "", "\n");
+        Assert.Equal(CreateXmp($"<rdf:Description {Namespaces}>]]&gt;]&#93;>]a</rdf:Description>", "", "\n"), Reconcile(packet, ExifOrientation.TopLeft));
+    }
+
     private static string CreateXmp(string description, string prefix, string lineBreak)
         => $"{prefix}<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">{lineBreak} <rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">{lineBreak}{lineBreak}  {description}{lineBreak} </rdf:RDF></x:xmpmeta>{lineBreak}";
 

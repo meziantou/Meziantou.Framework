@@ -1,6 +1,6 @@
 using System.Buffers.Binary;
 using System.Text;
-using System.Xml;
+using System.Text.Unicode;
 using Meziantou.Framework.Imaging.Metadata;
 
 namespace Meziantou.Framework.Imaging.Internals;
@@ -133,67 +133,107 @@ internal static class GainMapMetadataWriter
     }
 
     // The properties of the gain map namespaces that the packet already has (a file that was read, then written again) are
-    // replaced: they are removed from every description, and the new description is added to the RDF element
+    // replaced: they are removed from every description, and the new description is added to the RDF element. The other bytes
+    // of the packet are kept as they are
     private static byte[] Merge(ReadOnlySpan<byte> packet, string description)
     {
-        var document = new XmlDocument { PreserveWhitespace = true, XmlResolver = null };
         if (packet.IsEmpty)
-        {
-            document.LoadXml($"<x:xmpmeta xmlns:x=\"{XmpMetaNamespace}\"><rdf:RDF xmlns:rdf=\"{RdfNamespace}\"/></x:xmpmeta>");
-        }
-        else
-        {
-            try
-            {
-                var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null };
-                using var stream = new MemoryStream(packet.ToArray(), writable: false);
-                using var reader = XmlReader.Create(stream, settings);
-                document.Load(reader);
-            }
-            catch (XmlException exception)
-            {
-                throw new InvalidImageContentException($"The XMP packet is not well-formed ({exception.Message}).", ImageFormat.Unknown, exception);
-            }
-        }
+            return Encoding.UTF8.GetBytes($"<x:xmpmeta xmlns:x=\"{XmpMetaNamespace}\"><rdf:RDF xmlns:rdf=\"{RdfNamespace}\">{description}</rdf:RDF></x:xmpmeta>");
 
-        var rdf = document.GetElementsByTagName("RDF", RdfNamespace).Cast<XmlElement>().FirstOrDefault()
-            ?? throw new InvalidImageContentException("The XMP packet has no rdf:RDF element.", ImageFormat.Unknown);
+        if (!Utf8.IsValid(packet))
+            throw new InvalidImageContentException("The XMP packet is not valid UTF-8.", ImageFormat.Unknown);
 
-        foreach (var existing in rdf.ChildNodes.OfType<XmlElement>().ToList())
+        // A byte order mark is not part of the document
+        var text = Encoding.UTF8.GetString(packet);
+        var scanner = new XmlScanner(text, start: text is ['\uFEFF', ..] ? 1 : 0);
+        var builder = new StringBuilder(text.Length + description.Length);
+        var position = 0;
+        var rdfDepth = -1;
+        var isMerged = false;
+        var inDescription = false;
+        while (scanner.Read())
         {
-            if (existing.LocalName is not "Description" || existing.NamespaceURI is not RdfNamespace)
+            // Only the first RDF element is changed, but the whole packet is checked
+            if (isMerged)
                 continue;
 
-            foreach (var attribute in existing.Attributes.Cast<XmlAttribute>().Where(IsGainMapNode).ToList())
+            if (scanner.NodeType is XmlScannerNodeType.EndElement)
             {
-                existing.Attributes.Remove(attribute);
+                if (scanner.Depth == rdfDepth)
+                {
+                    Replace(scanner.Start, scanner.Start, description);
+                    isMerged = true;
+                }
             }
-
-            foreach (var child in existing.ChildNodes.OfType<XmlElement>().Where(IsGainMapNode).ToList())
+            else if (scanner.NodeType is XmlScannerNodeType.Element)
             {
-                existing.RemoveChild(child);
+                if (rdfDepth < 0)
+                {
+                    if (scanner is not { LocalName: "RDF", NamespaceUri: RdfNamespace })
+                        continue;
+
+                    rdfDepth = scanner.Depth;
+                    if (scanner.IsEmptyElement)
+                    {
+                        Replace(scanner.End - "/>".Length, scanner.End, $">{description}</{scanner.QualifiedName}>");
+                        isMerged = true;
+                    }
+                }
+                else if (scanner.Depth == rdfDepth + 1)
+                {
+                    inDescription = scanner is { LocalName: "Description", NamespaceUri: RdfNamespace };
+                    if (inDescription)
+                    {
+                        RemoveAttributes();
+                    }
+                }
+                else if (inDescription && scanner.Depth == rdfDepth + 2 && IsGainMapNamespace(scanner.NamespaceUri))
+                {
+                    RemoveElement();
+                }
             }
         }
 
-        var fragment = new XmlDocument { XmlResolver = null };
-        fragment.LoadXml(description);
-        rdf.AppendChild(document.ImportNode(fragment.DocumentElement!, deep: true));
+        if (scanner.IsMalformed)
+            throw new InvalidImageContentException("The XMP packet is not well-formed.", ImageFormat.Unknown);
 
-        using var output = new MemoryStream();
-        var writerSettings = new XmlWriterSettings
-        {
-            Encoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false),
-            OmitXmlDeclaration = document.FirstChild is not XmlDeclaration,
-        };
+        if (!isMerged)
+            throw new InvalidImageContentException("The XMP packet has no rdf:RDF element.", ImageFormat.Unknown);
 
-        using (var writer = XmlWriter.Create(output, writerSettings))
+        return Encoding.UTF8.GetBytes(builder.Append(text, position, text.Length - position).ToString());
+
+        void Replace(int start, int end, string replacement)
         {
-            document.Save(writer);
+            builder.Append(text, position, start - position).Append(replacement);
+            position = end;
         }
 
-        return output.ToArray();
+        void RemoveAttributes()
+        {
+            foreach (var attribute in scanner.Attributes)
+            {
+                if (IsGainMapNamespace(scanner.GetNamespaceUri(attribute)))
+                {
+                    // With the whitespace that precedes it, and its closing quote
+                    Replace(text.AsSpan(0, attribute.Start).TrimEnd().Length, attribute.ValueEnd + 1, "");
+                }
+            }
+        }
 
-        static bool IsGainMapNode(XmlNode node) => IsGainMapNamespace(node.NamespaceURI);
+        void RemoveElement()
+        {
+            var start = scanner.Start;
+            if (!scanner.IsEmptyElement)
+            {
+                var depth = scanner.Depth;
+                while (scanner.Read() && !(scanner.NodeType is XmlScannerNodeType.EndElement && scanner.Depth == depth))
+                {
+                }
+            }
+
+            Replace(start, scanner.End, "");
+            XmlScanner.AppendJoinedText(builder, text, ref position);
+        }
     }
 
     /// <summary>Determines whether a namespace is one of the properties that this class writes.</summary>

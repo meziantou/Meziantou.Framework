@@ -274,20 +274,10 @@ public sealed class JpegEncoder : ImageEncoder
     public GainMap? GainMap
     {
         get => _gainMap;
-        init
-        {
-            _gainMap = value;
-            GainMapAssembler = value is null ? null : (output, primary, gainMapFile) => JpegGainMapAssembler.Write(output, primary.Span, gainMapFile, value.Metadata);
-        }
+        init => _gainMap = value;
     }
 
     private GainMap? _gainMap;
-
-    /// <summary>
-    /// Gets the method that writes the file from the primary image and the gain map image. Only the initializer of <see cref="GainMap"/>
-    /// refers to it, so that the trimmer removes it, with the XML code it needs, from an application that writes no gain map.
-    /// </summary>
-    internal Action<ImageOutputBuffer, ReadOnlyMemory<byte>, byte[]>? GainMapAssembler { get; private init; }
 
     /// <inheritdoc />
     private protected override void PrepareGainMapImageSettings(Size imageSize, Size gainMapSize)

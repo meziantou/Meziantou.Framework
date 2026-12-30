@@ -1,4 +1,5 @@
 using Meziantou.Framework.Barcodes.Internal;
+using Meziantou.Framework.Barcodes.Internal.MicroQR;
 using Meziantou.Framework.Barcodes.Internal.RMQR;
 using Meziantou.Framework.Imaging;
 using Meziantou.Framework.Imaging.Barcodes;
@@ -2510,6 +2511,7 @@ public class QRCodeTests
     [InlineData(1)]
     [InlineData(2)]
     [InlineData(4)]
+    [InlineData(8)]
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
     public void MaskEvaluator_EvaluatePenalties_MatchesReferenceForEachSymbol(int maximumLanes)
     {
@@ -2549,14 +2551,22 @@ public class QRCodeTests
                 {
                     var codewords = new byte[QRCodeVersion.GetTotalCodewords(version)];
                     random.NextBytes(codewords);
-                    Assert.Equal(ReferencePenalty.BuildMatrix(codewords, version, ecLevel), MaskEvaluator.BuildMatrix(codewords, version, ecLevel));
+                    Assert.Equal(ReferencePenalty.BuildMatrix(codewords, version, ecLevel), BuildMatrix(codewords, version, ecLevel));
                 }
 
                 // Fewer codewords than the symbol holds: the data modules after the last bit stay light
                 var partial = new byte[random.Next(QRCodeVersion.GetTotalCodewords(version))];
                 random.NextBytes(partial);
-                Assert.Equal(ReferencePenalty.BuildMatrix(partial, version, ecLevel), MaskEvaluator.BuildMatrix(partial, version, ecLevel));
+                Assert.Equal(ReferencePenalty.BuildMatrix(partial, version, ecLevel), BuildMatrix(partial, version, ecLevel));
             }
+        }
+
+        // The value of the bytes after the codewords does not matter
+        static bool[,] BuildMatrix(byte[] codewords, int version, ErrorCorrectionLevel ecLevel)
+        {
+            var padding = new byte[QRSymbolLayout.CodewordPadding];
+            padding.AsSpan().Fill(0xFF);
+            return MaskEvaluator.BuildMatrix([.. codewords, .. padding], version, ecLevel).ToArray();
         }
     }
 
@@ -2620,6 +2630,154 @@ public class QRCodeTests
             }
 
             Assert.Equal(expected, GaloisField.ComputeRemainder(data, degree));
+        }
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void GaloisField_ComputeRemainders_MatchesTheRemainderOfEachBlock()
+    {
+        var random = new Random(5);
+        for (var iteration = 0; iteration < 2000; iteration++)
+        {
+            var degree = 1 + (iteration % 32);
+            var shortBlockCount = random.Next(0, 12);
+            var longBlockCount = random.Next(shortBlockCount is 0 ? 1 : 0, 12);
+            var shortBlockLength = random.Next(1, 60);
+            var blockCount = shortBlockCount + longBlockCount;
+            var data = new byte[(blockCount * shortBlockLength) + longBlockCount];
+            random.NextBytes(data);
+
+            var expected = new List<byte>();
+            var start = 0;
+            for (var block = 0; block < blockCount; block++)
+            {
+                var length = shortBlockLength + (block < shortBlockCount ? 0 : 1);
+                expected.AddRange(GaloisField.ComputeRemainder(data.AsSpan(start, length), degree));
+                start += length;
+            }
+
+            var actual = new byte[blockCount * degree];
+            GaloisField.ComputeRemainders(data, shortBlockCount, shortBlockLength, longBlockCount, actual, degree);
+            Assert.Equal(expected.ToArray(), actual);
+        }
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void ModuleMatrix_KeepsTheModules()
+    {
+        var random = new Random(1);
+        for (var iteration = 0; iteration < 1000; iteration++)
+        {
+            var (height, width) = iteration is 0 ? (177, 177) : (random.Next(1, 178), random.Next(1, 178));
+            var modules = CreateRandomModules(random, height, width);
+            var matrix = ModuleMatrix.FromArray(modules);
+            Assert.Equal((height, width), (matrix.Height, matrix.Width));
+            Assert.Equal(modules, matrix.ToArray());
+            Assert.Throws<IndexOutOfRangeException>(() => matrix[height, 0]);
+            Assert.Throws<IndexOutOfRangeException>(() => matrix[0, width]);
+            Assert.Throws<IndexOutOfRangeException>(() => matrix[-1, 0]);
+            Assert.Throws<IndexOutOfRangeException>(() => matrix[0, -1]);
+            for (var i = 0; i < 100; i++)
+            {
+                var (row, column) = (random.Next(height), random.Next(width));
+                Assert.Equal(modules[row, column], matrix[row, column]);
+            }
+        }
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void QRSymbolLayout_PlaceData_ReadDataGivesBackTheCodewords()
+    {
+        var random = new Random(1);
+        for (var iteration = 0; iteration < 3; iteration++)
+        {
+            for (var version = 1; version <= 40; version++)
+            {
+                Check(QRSymbolLayout.Get(version), QRCodeVersion.GetTotalCodewords(version));
+            }
+
+            for (var version = 1; version <= 32; version++)
+            {
+                Check(QRSymbolLayout.GetRMQR(version), RMQRVersion.GetTotalCodewords(version));
+            }
+
+            // The symbols M1 and M3 have 4 bits fewer than their codewords
+            foreach (var version in new[] { 2, 4 })
+            {
+                Check(QRSymbolLayout.GetMicroQR(version), MicroQRVersion.GetTotalCodewords(version));
+            }
+        }
+
+        void Check(QRSymbolLayout layout, int codewordCount)
+        {
+            var codewords = new byte[codewordCount];
+            random.NextBytes(codewords);
+            var columns = new ulong[layout.Width * QRSymbolLayout.WordsPerColumn];
+            layout.PlaceData([.. codewords, .. new byte[QRSymbolLayout.CodewordPadding]], columns);
+
+            // Only the data modules are changed
+            for (var i = 0; i < columns.Length; i++)
+            {
+                Assert.Equal(0UL, columns[i] & ~layout.DataModules[i]);
+            }
+
+            var actual = new byte[codewordCount];
+            layout.ReadData(columns, actual);
+            Assert.Equal(codewords, actual);
+        }
+    }
+
+    [Theory]
+    [InlineData(ErrorCorrectionLevel.M)]
+    [InlineData(ErrorCorrectionLevel.H)]
+    public void CreateRMQR_MatchesTheModulesOfTheMatrixBuilder(ErrorCorrectionLevel ecLevel)
+    {
+        for (var version = 1; version <= 32; version++)
+        {
+            var options = new RMQRCodeOptions { Height = RMQRVersion.GetHeight(version), Width = RMQRVersion.GetWidth(version) };
+            var text = "13579"[..Math.Min(5, RMQRVersion.GetDataCodewords(version, ecLevel) - 2)];
+            var qrCode = QRCode.CreateRMQR(text, ecLevel, options);
+            Assert.Equal(version, qrCode.Version);
+
+            var buffer = new BitBuffer();
+            QRSymbolFormat.Write(buffer, [QRCodeSegment.CreateNumeric(text)], QRCodeType.RMQR, version);
+            DataEncoderHelper.AddTerminatorAndPadding(buffer, RMQRVersion.GetDataCodewords(version, ecLevel) * 8, RMQRVersion.GetTerminatorBits());
+            var builder = new RMQRMatrixBuilder(version);
+            builder.Build(RMQREncoder.AddErrorCorrection(buffer.ToByteArray(), version, ecLevel), ecLevel);
+            Assert.Equal(builder.Modules, qrCode.GetModules());
+        }
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void BitBuffer_AppendBytes_MatchesByteByByte()
+    {
+        var random = new Random(7);
+        for (var iteration = 0; iteration < 1000; iteration++)
+        {
+            // Every number of bits before the bytes, in a buffer that is full or not
+            var buffer = new BitBuffer(new byte[random.Next(0, 100)]);
+            var expected = new BitBuffer();
+            for (var i = 0; i < 3; i++)
+            {
+                var bitCount = random.Next(0, 33);
+                var value = random.Next();
+                var bytes = new byte[random.Next(0, 60)];
+                random.NextBytes(bytes);
+                buffer.Append(value, bitCount);
+                buffer.Append(bytes);
+                expected.Append(value, bitCount);
+                foreach (var b in bytes)
+                {
+                    expected.Append(b, 8);
+                }
+            }
+
+            Assert.Equal(expected.BitCount, buffer.BitCount);
+            Assert.Equal(expected.ToByteArray(), buffer.ToByteArray());
         }
     }
 
@@ -2763,7 +2921,7 @@ public class QRCodeTests
             if (actual is not null)
             {
                 var bitCount = actual.Sum(segment => QRSymbolFormat.GetModeIndicatorBits(type, version) + QRSymbolFormat.GetCharacterCountBits(type, version, segment.Mode) + segment.GetDataBitCount(data));
-                Assert.True(QRSegmentOptimizer.GetMinimumBitCount(data) <= bitCount);
+                Assert.True(QRSegmentOptimizer.GetMinimumBitCount(data, DataAnalyzer.DetermineMode(data, allowKanji)) <= bitCount);
             }
         }
     }
@@ -2798,7 +2956,7 @@ public class QRCodeTests
             var (type, version) = symbols[iteration % symbols.Length];
             var allowKanji = iteration % 3 is not 0;
             var expected = ReferenceSegmentOptimizer.ComputeSegments(data, type, version, allowKanji);
-            var actual = QRSegmentOptimizer.ChooseSegments(data, type, version, allowSegments: true, allowKanji, out var bitCount);
+            var actual = QRSegmentOptimizer.ChooseSegments(data, DataAnalyzer.DetermineMode(data, allowKanji), type, version, allowSegments: true, allowKanji, out var bitCount);
             Assert.Equal(expected is null, actual is null);
             if (expected is null || actual is null)
                 continue;
@@ -2817,6 +2975,21 @@ public class QRCodeTests
 
         Assert.True(singleCount > 1000);
         Assert.True(splitCount > 1000);
+    }
+
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    private static bool[,] CreateRandomModules(Random random, int height, int width)
+    {
+        var modules = new bool[height, width];
+        for (var row = 0; row < height; row++)
+        {
+            for (var column = 0; column < width; column++)
+            {
+                modules[row, column] = random.Next(2) is 0;
+            }
+        }
+
+        return modules;
     }
 
     private static bool[,] Transpose(bool[,] modules)

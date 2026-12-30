@@ -1,3 +1,6 @@
+using System.Buffers;
+using System.Runtime.CompilerServices;
+
 namespace Meziantou.Framework.Barcodes.Internal;
 
 /// <summary>
@@ -12,12 +15,46 @@ namespace Meziantou.Framework.Barcodes.Internal;
 internal static class QRSegmentOptimizer
 {
     private const int ModeCount = 4;
+    private const int NumericState = 0;
+    private const int AlphanumericState = 1;
+    private const int ByteState = 2;
+    private const int KanjiState = 3;
     private const int Unreachable = int.MaxValue / 2;
+
+    // The costs of a character in sixths of a bit, so that they are integers. A character of the byte mode has 1 to 4 bytes.
+    private const int DigitCost = 20;
+    private const int AlphanumericCost = 33;
+    private const int ByteCost = 48;
+    private const int KanjiCost = 78;
+
+    // For each ASCII character, the bits that its cheapest mode saves over the byte mode
+    private static readonly byte[] AsciiByteSavings = CreateAsciiByteSavings();
 
     private static ReadOnlySpan<EncodingMode> Modes => [EncodingMode.Numeric, EncodingMode.Alphanumeric, EncodingMode.Byte, EncodingMode.Kanji];
 
-    public static (QRSegment[] Segments, int Version) Optimize(string data, ErrorCorrectionLevel ecLevel, int minVersion, int maxVersion, int headerBitCount, bool allowSegments, bool allowKanji)
+    private static byte[] CreateAsciiByteSavings()
     {
+        var result = new byte[128];
+        for (var i = 0; i < result.Length; i++)
+        {
+            result[i] = (char)i switch
+            {
+                >= '0' and <= '9' => ByteCost - DigitCost,
+                var c when DataAnalyzer.IsAlphanumeric(c) => ByteCost - AlphanumericCost,
+                _ => 0,
+            };
+        }
+
+        return result;
+    }
+
+    public static (QRSegment[] Segments, int Version) Optimize(string data, ErrorCorrectionLevel ecLevel, int minVersion, int maxVersion, int? eciAssignmentNumber)
+    {
+        // With an ECI designator, the encoding of the bytes is explicit: readers do not guess it, and Kanji mode is not used
+        var allowKanji = eciAssignmentNumber is null;
+        var singleMode = DataAnalyzer.DetermineMode(data, allowKanji);
+        var allowSegments = eciAssignmentNumber is not null || DataAnalyzer.CanSegmentWithoutEci(data, singleMode);
+        var headerBitCount = eciAssignmentNumber is { } number ? DataEncoder.GetEciBitCount(number) : 0;
         QRSegment[]? segments = null;
         var bitCount = -1;
         var lastGroupVersion = 0;
@@ -38,13 +75,13 @@ internal static class QRSegmentOptimizer
                 // The capacity grows with the version: when the largest version of the range cannot hold the data, no
                 // version of the range can
                 var lastVersion = Math.Min(groupVersion, maxVersion);
-                if (IsLongerThan(data, (QRCodeVersion.GetDataCodewords(lastVersion, ecLevel) * 8) - headerBitCount, ref minimumBitCount))
+                if (IsLongerThan(data, singleMode, (QRCodeVersion.GetDataCodewords(lastVersion, ecLevel) * 8) - headerBitCount, ref minimumBitCount))
                 {
                     version = lastVersion;
                     continue;
                 }
 
-                segments = ChooseSegments(data, QRCodeType.Standard, version, allowSegments, allowKanji, out bitCount);
+                segments = ChooseSegments(data, singleMode, QRCodeType.Standard, version, allowSegments, allowKanji, out bitCount);
             }
 
             if (bitCount >= 0 && headerBitCount + bitCount <= QRCodeVersion.GetDataCodewords(version, ecLevel) * 8)
@@ -122,15 +159,15 @@ internal static class QRSegmentOptimizer
     /// Chooses the segments of a text in a symbol of the given type and version.
     /// </summary>
     /// <param name="data">The text.</param>
+    /// <param name="singleMode">The mode that encodes the whole text (<see cref="DataAnalyzer.DetermineMode(string, bool)"/>).</param>
     /// <param name="type">The type of symbol.</param>
     /// <param name="version">The version of the symbol, which sets the sizes of the character count indicators.</param>
     /// <param name="allowSegments"><see langword="false"/> to encode the whole text in a single mode.</param>
     /// <param name="allowKanji"><see langword="false"/> to never use Kanji mode.</param>
     /// <param name="bitCount">The number of bits of the segments, or -1 when a count does not fit in its indicator.</param>
     /// <returns>The segments, or <see langword="null"/> when the version cannot encode a character of the text.</returns>
-    public static QRSegment[]? ChooseSegments(string data, QRCodeType type, int version, bool allowSegments, bool allowKanji, out int bitCount)
+    public static QRSegment[]? ChooseSegments(string data, EncodingMode singleMode, QRCodeType type, int version, bool allowSegments, bool allowKanji, out int bitCount)
     {
-        var singleMode = DataAnalyzer.DetermineMode(data, allowKanji);
         QRSegment[] single = [new QRSegment(singleMode, 0, data.Length)];
         var singleBitCount = QRSymbolFormat.GetCharacterCountBits(type, version, singleMode) < 0 ? -2 : GetBitCount(data, single, type, version);
         if (!allowSegments)
@@ -168,27 +205,36 @@ internal static class QRSegmentOptimizer
     /// Gets whether no segmentation of the text takes fewer bits than the mode of the whole text, without looking for the best
     /// one: <see langword="false"/> means that there can be one.
     /// </summary>
+    private static bool IsSingleModeOptimal(string data, EncodingMode singleMode, QRCodeType type, int version, bool allowKanji)
+    {
+        // The size of the smallest indicators of the other modes
+        var modeIndicatorBits = QRSymbolFormat.GetModeIndicatorBits(type, version);
+        var otherHeaderBits = int.MaxValue;
+        foreach (var mode in Modes)
+        {
+            var countBits = QRSymbolFormat.GetCharacterCountBits(type, version, mode);
+            if (countBits >= 0 && mode != singleMode && (mode is not EncodingMode.Kanji || allowKanji))
+            {
+                otherHeaderBits = Math.Min(otherHeaderBits, modeIndicatorBits + countBits);
+            }
+        }
+
+        var singleHeaderBits = modeIndicatorBits + QRSymbolFormat.GetCharacterCountBits(type, version, singleMode);
+        return singleMode is EncodingMode.Byte
+            ? IsByteModeOptimal(data, singleHeaderBits, otherHeaderBits, allowKanji)
+            : IsTextModeOptimal(data, singleMode, singleHeaderBits, Math.Min(singleHeaderBits, otherHeaderBits));
+    }
+
     /// <remarks>
     /// Let H be the size of the smallest indicators. A run of characters that another mode encodes in fewer bits saves at most
     /// S bits, and a segment of such a mode is in a single run. A segmentation with k of these segments and at least another
     /// one takes at least (k + 1) * H - k * S bits more than the data in the mode of the whole text, which is at least the
     /// indicators of that mode when S is at most 2 * H minus these indicators.
     /// </remarks>
-    private static bool IsSingleModeOptimal(string data, EncodingMode singleMode, QRCodeType type, int version, bool allowKanji)
+    private static bool IsTextModeOptimal(string data, EncodingMode singleMode, int singleHeaderBits, int minimumHeaderBits)
     {
-        var minimumHeaderBits = int.MaxValue;
-        foreach (var mode in Modes)
-        {
-            var countBits = QRSymbolFormat.GetCharacterCountBits(type, version, mode);
-            if (countBits >= 0 && (mode is not EncodingMode.Kanji || allowKanji))
-            {
-                minimumHeaderBits = Math.Min(minimumHeaderBits, countBits);
-            }
-        }
-
         // In sixths of a bit, as in ComputeSegments
-        var modeIndicatorBits = QRSymbolFormat.GetModeIndicatorBits(type, version);
-        var maximumSaving = 6 * ((2 * (modeIndicatorBits + minimumHeaderBits)) - modeIndicatorBits - QRSymbolFormat.GetCharacterCountBits(type, version, singleMode));
+        var maximumSaving = 6 * ((2 * minimumHeaderBits) - singleHeaderBits);
         if (maximumSaving < 0)
             return false;
 
@@ -199,16 +245,7 @@ internal static class QRSegmentOptimizer
         var saving = 0;
         foreach (var c in data)
         {
-            var characterSaving = singleMode is EncodingMode.Alphanumeric
-                ? (char.IsAsciiDigit(c) ? 33 - 20 : 0)
-                : c switch
-                {
-                    _ when char.IsAsciiDigit(c) => 48 - 20,
-                    _ when char.IsAscii(c) => DataAnalyzer.IsAlphanumeric(c) ? 48 - 33 : 0,
-                    _ => allowKanji && DataAnalyzer.IsKanji(c) ? (GetUtf8ByteCount(c, length: 1) * 48) - 78 : 0,
-                };
-
-            saving = characterSaving is 0 ? 0 : saving + characterSaving;
+            saving = char.IsAsciiDigit(c) ? saving + AlphanumericCost - DigitCost : 0;
             if (saving > maximumSaving)
                 return false;
         }
@@ -216,11 +253,51 @@ internal static class QRSegmentOptimizer
         return true;
     }
 
+    /// <remarks>
+    /// Only the byte mode encodes the characters that no other mode encodes in fewer bits: they split the other ones into runs.
+    /// A segmentation that uses segments of other modes in k of the runs has at least the indicators of k of these segments,
+    /// and of a byte segment between two runs, before the first one unless it starts the text, and after the last one unless
+    /// it ends the text. The byte mode has the indicators of one byte segment. So no segmentation takes fewer bits when each
+    /// run saves at most the indicators of the two modes, or of the other mode only for a run at an end of the text.
+    /// </remarks>
+    private static bool IsByteModeOptimal(string data, int byteHeaderBits, int otherHeaderBits, bool allowKanji)
+    {
+        // In sixths of a bit, as in ComputeSegments
+        var maximumSaving = 6 * (otherHeaderBits + byteHeaderBits);
+        var maximumSavingAtEnd = 6 * otherHeaderBits;
+        var savings = AsciiByteSavings;
+        var saving = 0;
+        var isFirstRun = true;
+        foreach (var c in data)
+        {
+            var characterSaving = c < savings.Length ? savings[c]
+                : allowKanji && DataAnalyzer.IsKanji(c) ? (GetUtf8ByteCount(c, length: 1) * ByteCost) - KanjiCost
+                : 0;
+            if (characterSaving is 0)
+            {
+                if (isFirstRun && saving > maximumSavingAtEnd)
+                    return false;
+
+                isFirstRun = false;
+                saving = 0;
+                continue;
+            }
+
+            saving += characterSaving;
+            if (saving > maximumSaving)
+                return false;
+        }
+
+        return saving <= (isFirstRun ? maximumSavingAtEnd - (6 * byteHeaderBits) : maximumSavingAtEnd);
+    }
+
     /// <summary>
     /// Gets whether every segmentation of the text, whatever the symbol, takes more than a number of bits.
     /// </summary>
+    /// <param name="singleMode">The mode that encodes the whole text (<see cref="DataAnalyzer.DetermineMode(string, bool)"/>).</param>
+    /// <param name="bitCount">The number of bits.</param>
     /// <param name="minimumBitCount">The result of <see cref="GetMinimumBitCount"/> for the text, or -1 when not computed yet.</param>
-    public static bool IsLongerThan(string data, int bitCount, ref int minimumBitCount)
+    public static bool IsLongerThan(string data, EncodingMode singleMode, int bitCount, ref int minimumBitCount)
     {
         // A code unit takes at most 24 bits (a character of 3 bytes in UTF-8), so a text short enough is never longer
         if ((long)data.Length * 24 <= bitCount)
@@ -228,7 +305,7 @@ internal static class QRSegmentOptimizer
 
         if (minimumBitCount < 0)
         {
-            minimumBitCount = GetMinimumBitCount(data);
+            minimumBitCount = GetMinimumBitCount(data, singleMode);
         }
 
         return minimumBitCount > bitCount;
@@ -238,26 +315,33 @@ internal static class QRSegmentOptimizer
     /// Gets a number of bits that no segmentation of the text goes below, whatever the symbol: each code point costs at
     /// least the bits of its cheapest mode, and the segments also have a header.
     /// </summary>
-    public static int GetMinimumBitCount(string data)
+    public static int GetMinimumBitCount(string data, EncodingMode singleMode)
     {
-        // In sixths of a bit, as in ComputeSegments
-        var cost = 0L;
-        var index = 0;
+        // In sixths of a bit, as in ComputeSegments. No mode encodes a digit, or a Kanji character, in fewer bits than its own.
+        var index = singleMode is EncodingMode.Numeric or EncodingMode.Kanji ? data.Length : 0;
+        var cost = (long)index * (singleMode is EncodingMode.Numeric ? DigitCost : KanjiCost);
+        var savings = AsciiByteSavings;
         while (index < data.Length)
         {
             var c = data[index];
-            var length = char.IsHighSurrogate(c) && index + 1 < data.Length && char.IsLowSurrogate(data[index + 1]) ? 2 : 1;
-            cost += c switch
+            if (c < savings.Length)
             {
-                _ when char.IsAsciiDigit(c) => 20,
-                _ when DataAnalyzer.IsAlphanumeric(c) => 33,
-                _ when length is 1 && DataAnalyzer.IsKanji(c) => 78,
-                _ => GetUtf8ByteCount(c, length) * 48,
-            };
+                cost += ByteCost - savings[c];
+                index++;
+                continue;
+            }
+
+            var length = GetCodePointLength(data, index);
+            cost += length is 1 && DataAnalyzer.IsKanji(c) ? KanjiCost : GetUtf8ByteCount(c, length) * ByteCost;
             index += length;
         }
 
         return (int)Math.Min(int.MaxValue, (cost + 5) / 6);
+    }
+
+    private static int GetCodePointLength(string data, int index)
+    {
+        return char.IsHighSurrogate(data[index]) && index + 1 < data.Length && char.IsLowSurrogate(data[index + 1]) ? 2 : 1;
     }
 
     // The number of bytes of a code point in UTF-8: a lone surrogate is encoded as U+FFFD, in 3 bytes
@@ -291,112 +375,205 @@ internal static class QRSegmentOptimizer
             headerCosts[mode] = countBits < 0 || (mode is 3 && !allowKanji) ? Unreachable : (QRSymbolFormat.GetModeIndicatorBits(type, version) + countBits) * 6;
         }
 
-        // charModes[unit * ModeCount + state] is the mode of the code point when the state after it is 'state', or -1
-        var unitStarts = new int[data.Length];
-        var charModes = new sbyte[data.Length * ModeCount];
-        var unitCount = 0;
-        Span<int> previousCosts = stackalloc int[ModeCount];
-        Span<int> stayCosts = stackalloc int[ModeCount];
-        headerCosts.CopyTo(previousCosts);
-
-        var index = 0;
-        while (index < data.Length)
+        // modes[i] has a byte for each state (Numeric in the lowest one): the mode of the code point that starts at i when the
+        // state after it is this one
+        uint[]? rented = null;
+        var modes = data.Length <= 128 ? stackalloc uint[128] : (rented = ArrayPool<uint>.Shared.Rent(data.Length));
+        var state = headerCosts[ByteState] < Unreachable ? ComputeStates(data, headerCosts, hasFnc1, modes) : ComputeStatesWithoutByteMode(data, headerCosts, hasFnc1, modes);
+        var result = state < 0 ? null : GetSegments(data, modes, state);
+        if (rented is not null)
         {
-            var c = data[index];
-            var length = char.IsHighSurrogate(c) && index + 1 < data.Length && char.IsLowSurrogate(data[index + 1]) ? 2 : 1;
-
-            // The cost of continuing the segment of each mode with the code point, or Unreachable when the mode cannot
-            // encode it
-            stayCosts[0] = previousCosts[0] < Unreachable && char.IsAsciiDigit(c) ? previousCosts[0] + 20 : Unreachable;
-            stayCosts[1] = previousCosts[1] < Unreachable && (DataAnalyzer.IsAlphanumeric(c) || (hasFnc1 && c is QRFnc1.Separator)) ? previousCosts[1] + (hasFnc1 && c is '%' ? 66 : 33) : Unreachable;
-            stayCosts[2] = previousCosts[2] < Unreachable ? previousCosts[2] + (GetUtf8ByteCount(c, length) * 48) : Unreachable;
-            stayCosts[3] = previousCosts[3] < Unreachable && length is 1 && DataAnalyzer.IsKanji(c) ? previousCosts[3] + 78 : Unreachable;
-
-            // Ending the segment after this code point rounds its cost up to a whole bit. The cheapest segment to end
-            // before a segment of another mode is the cheapest one, or the second cheapest for the mode of the cheapest
-            // one; the lowest mode wins a tie.
-            var best = -1;
-            var bestCost = Unreachable;
-            var second = -1;
-            var secondCost = Unreachable;
-            for (var from = 0; from < ModeCount; from++)
-            {
-                if (stayCosts[from] >= Unreachable)
-                    continue;
-
-                var cost = (stayCosts[from] + 5) / 6 * 6;
-                if (cost < bestCost)
-                {
-                    second = best;
-                    secondCost = bestCost;
-                    best = from;
-                    bestCost = cost;
-                }
-                else if (cost < secondCost)
-                {
-                    second = from;
-                    secondCost = cost;
-                }
-            }
-
-            // No mode of the symbol encodes the character
-            if (best < 0)
-                return null;
-
-            // Start a new segment after this code point to switch to another mode, when it costs less than staying
-            var modes = charModes.AsSpan(unitCount * ModeCount, ModeCount);
-            for (var to = 0; to < ModeCount; to++)
-            {
-                var cost = stayCosts[to];
-                var mode = cost < Unreachable ? (sbyte)to : (sbyte)-1;
-                var (from, fromCost) = best != to ? (best, bestCost) : (second, secondCost);
-                if (headerCosts[to] < Unreachable && from >= 0 && fromCost + headerCosts[to] < cost)
-                {
-                    cost = fromCost + headerCosts[to];
-                    mode = (sbyte)from;
-                }
-
-                previousCosts[to] = cost;
-                modes[to] = mode;
-            }
-
-            unitStarts[unitCount] = index;
-            unitCount++;
-            index += length;
+            ArrayPool<uint>.Shared.Return(rented);
         }
 
-        var state = 0;
-        for (var mode = 1; mode < ModeCount; mode++)
-        {
-            if (previousCosts[mode] < previousCosts[state])
-            {
-                state = mode;
-            }
-        }
+        return result;
+    }
 
+    private static QRSegment[] GetSegments(string data, ReadOnlySpan<uint> modes, int state)
+    {
         // Walk back from the last code point, and merge the code points of the same mode
         var segments = new List<QRSegment>();
         var end = data.Length;
         var segmentMode = -1;
-        for (var unit = unitCount - 1; unit >= 0; unit--)
+        for (var index = data.Length; index > 0;)
         {
-            var mode = charModes[(unit * ModeCount) + state];
+            var start = index - 1;
+            if (start > 0 && char.IsLowSurrogate(data[start]) && char.IsHighSurrogate(data[start - 1]))
+            {
+                start--;
+            }
+
+            var mode = (int)(modes[start] >> (8 * state)) & 0xFF;
             if (mode != segmentMode)
             {
                 if (segmentMode >= 0)
                 {
-                    segments.Add(new QRSegment(Modes[segmentMode], unitStarts[unit + 1], end - unitStarts[unit + 1]));
-                    end = unitStarts[unit + 1];
+                    segments.Add(new QRSegment(Modes[segmentMode], index, end - index));
+                    end = index;
                 }
 
                 segmentMode = mode;
             }
 
             state = mode;
+            index = start;
         }
 
         segments.Add(new QRSegment(Modes[segmentMode], 0, end));
         segments.Reverse();
         return [.. segments];
+    }
+
+    /// <summary>Computes the best states for a symbol that has all the modes, or all but the Kanji mode, and returns the last one.</summary>
+    private static int ComputeStates(string data, ReadOnlySpan<int> headerCosts, bool hasFnc1, Span<uint> modes)
+    {
+        var (numericHeader, alphanumericHeader, byteHeader, kanjiHeader) = (headerCosts[NumericState], headerCosts[AlphanumericState], headerCosts[ByteState], headerCosts[KanjiState]);
+
+        // The cost of each state. The header of the Kanji mode can be Unreachable, and then so is the cost of the state.
+        var (numericCost, alphanumericCost, byteCost, kanjiCost) = (numericHeader, alphanumericHeader, byteHeader, kanjiHeader);
+        var savings = AsciiByteSavings;
+        for (var index = 0; index < data.Length;)
+        {
+            var c = data[index];
+            var length = 1;
+            var encodedByteCost = ByteCost;
+            var isKanji = false;
+            var isDigit = false;
+            var isAlphanumeric = false;
+            if (c < savings.Length)
+            {
+                isDigit = savings[c] is ByteCost - DigitCost;
+                isAlphanumeric = savings[c] is not 0 || (hasFnc1 && c is QRFnc1.Separator);
+            }
+            else
+            {
+                length = GetCodePointLength(data, index);
+                encodedByteCost = GetUtf8ByteCount(c, length) * ByteCost;
+                isKanji = kanjiHeader < Unreachable && length is 1 && DataAnalyzer.IsKanji(c);
+            }
+
+            // The segment can end after the code point, in each mode that encodes it
+            byteCost += encodedByteCost;
+            var byteEnd = GetEnd(byteCost, ByteState);
+            uint numericMode, alphanumericMode, byteMode, kanjiMode;
+            if (isDigit)
+            {
+                numericCost += DigitCost;
+                alphanumericCost += AlphanumericCost;
+                var numericEnd = GetEnd(numericCost, NumericState);
+                var alphanumericEnd = GetEnd(alphanumericCost, AlphanumericState);
+                var textEnd = Math.Min(numericEnd, alphanumericEnd);
+                (numericCost, numericMode) = ContinueOrSwitch(numericCost, NumericState, Math.Min(alphanumericEnd, byteEnd), numericHeader);
+                (alphanumericCost, alphanumericMode) = ContinueOrSwitch(alphanumericCost, AlphanumericState, Math.Min(numericEnd, byteEnd), alphanumericHeader);
+                (byteCost, byteMode) = ContinueOrSwitch(byteCost, ByteState, textEnd, byteHeader);
+                (kanjiCost, kanjiMode) = Switch(Math.Min(textEnd, byteEnd), kanjiHeader);
+            }
+            else if (isAlphanumeric)
+            {
+                alphanumericCost += hasFnc1 && c is '%' ? 2 * AlphanumericCost : AlphanumericCost;
+                var alphanumericEnd = GetEnd(alphanumericCost, AlphanumericState);
+                var end = Math.Min(alphanumericEnd, byteEnd);
+                (numericCost, numericMode) = Switch(end, numericHeader);
+                (alphanumericCost, alphanumericMode) = ContinueOrSwitch(alphanumericCost, AlphanumericState, byteEnd, alphanumericHeader);
+                (byteCost, byteMode) = ContinueOrSwitch(byteCost, ByteState, alphanumericEnd, byteHeader);
+                (kanjiCost, kanjiMode) = Switch(end, kanjiHeader);
+            }
+            else if (isKanji)
+            {
+                kanjiCost += KanjiCost;
+                var kanjiEnd = GetEnd(kanjiCost, KanjiState);
+                var end = Math.Min(kanjiEnd, byteEnd);
+                (numericCost, numericMode) = Switch(end, numericHeader);
+                (alphanumericCost, alphanumericMode) = Switch(end, alphanumericHeader);
+                (byteCost, byteMode) = ContinueOrSwitch(byteCost, ByteState, kanjiEnd, byteHeader);
+                (kanjiCost, kanjiMode) = ContinueOrSwitch(kanjiCost, KanjiState, byteEnd, kanjiHeader);
+            }
+            else
+            {
+                (numericCost, numericMode) = Switch(byteEnd, numericHeader);
+                (alphanumericCost, alphanumericMode) = Switch(byteEnd, alphanumericHeader);
+                byteMode = ByteState;
+                (kanjiCost, kanjiMode) = Switch(byteEnd, kanjiHeader);
+            }
+
+            modes[index] = numericMode | (alphanumericMode << 8) | (byteMode << 16) | (kanjiMode << 24);
+            index += length;
+        }
+
+        return GetBestState([numericCost, alphanumericCost, byteCost, kanjiCost]);
+    }
+
+    private static int GetBestState(ReadOnlySpan<int> costs)
+    {
+        var state = 0;
+        for (var mode = 1; mode < costs.Length; mode++)
+        {
+            if (costs[mode] < costs[state])
+            {
+                state = mode;
+            }
+        }
+
+        return state;
+    }
+
+    /// <summary>
+    /// Computes the best states for the Micro QR codes M1 and M2, which have the numeric mode, and the alphanumeric mode in M2.
+    /// Returns the last state, or -1 when no mode encodes a character.
+    /// </summary>
+    private static int ComputeStatesWithoutByteMode(string data, ReadOnlySpan<int> headerCosts, bool hasFnc1, Span<uint> modes)
+    {
+        var (numericHeader, alphanumericHeader) = (headerCosts[NumericState], headerCosts[AlphanumericState]);
+        var (numericCost, alphanumericCost) = (numericHeader, alphanumericHeader);
+        for (var index = 0; index < data.Length; index++)
+        {
+            var c = data[index];
+            var isAlphanumeric = alphanumericHeader < Unreachable && (DataAnalyzer.IsAlphanumeric(c) || (hasFnc1 && c is QRFnc1.Separator));
+            var isDigit = char.IsAsciiDigit(c);
+            if (!isAlphanumeric && !isDigit)
+                return -1;
+
+            uint numericMode = NumericState;
+            uint alphanumericMode = AlphanumericState;
+            numericCost += DigitCost;
+            if (isAlphanumeric)
+            {
+                alphanumericCost += hasFnc1 && c is '%' ? 2 * AlphanumericCost : AlphanumericCost;
+                var numericEnd = GetEnd(numericCost, NumericState);
+                var alphanumericEnd = GetEnd(alphanumericCost, AlphanumericState);
+                if (isDigit)
+                {
+                    (numericCost, numericMode) = ContinueOrSwitch(numericCost, NumericState, alphanumericEnd, numericHeader);
+                    (alphanumericCost, alphanumericMode) = ContinueOrSwitch(alphanumericCost, AlphanumericState, numericEnd, alphanumericHeader);
+                }
+                else
+                {
+                    (numericCost, numericMode) = Switch(alphanumericEnd, numericHeader);
+                }
+            }
+
+            modes[index] = numericMode | (alphanumericMode << 8);
+        }
+
+        return alphanumericCost < numericCost ? AlphanumericState : NumericState;
+    }
+
+    /// <summary>
+    /// Gets the end of a segment after a code point: its cost, rounded up to a whole bit, and the mode in the 2 lowest bits. The
+    /// smallest end is the cheapest one, and the one of the lowest mode when the costs are equal.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static int GetEnd(int cost, int state) => ((int)((uint)(cost + 5) / 6) * (6 * ModeCount)) | state;
+
+    // Starts a segment of another mode after an end
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static (int Cost, uint Mode) Switch(int end, int headerCost) => (Math.Min(Unreachable, (end / ModeCount) + headerCost), (uint)end % ModeCount);
+
+    // Starts a segment of another mode after an end when it costs less than going on with the segment
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static (int Cost, uint Mode) ContinueOrSwitch(int cost, int state, int end, int headerCost)
+    {
+        var switchCost = (end / ModeCount) + headerCost;
+        return switchCost < cost ? (switchCost, (uint)end % ModeCount) : (cost, (uint)state);
     }
 }

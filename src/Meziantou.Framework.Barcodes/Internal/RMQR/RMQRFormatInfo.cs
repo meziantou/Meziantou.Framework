@@ -76,4 +76,30 @@ internal static class RMQRFormatInfo
             _ => throw new ArgumentOutOfRangeException(nameof(ecLevel), $"rMQR only supports EC levels M and H, got {ecLevel}."),
         };
     }
+
+    /// <summary>Places the two copies of the format information in the columns of a symbol (<see cref="QRSymbolLayout"/>), whose modules must be light.</summary>
+    /// <remarks>
+    /// The 18 bits start with 3 modules, then follow 3 columns of 5 modules, the last bit of a column being in its first row.
+    /// The first copy is next to the finder pattern: the column 11 has its first bits, and the column 8 its last ones. The first
+    /// bits of the second copy are in a row, above the finder sub-pattern.
+    /// </remarks>
+    public static void Place(Span<ulong> columns, int height, int width, ErrorCorrectionLevel ecLevel, int version)
+    {
+        var finderSide = (ulong)GetFinderSideFormatInfo(ecLevel, version);
+        Column(columns, 11) |= (finderSide >> 15) << 1;
+        Column(columns, 10) |= ((finderSide >> 10) & 0x1F) << 1;
+        Column(columns, 9) |= ((finderSide >> 5) & 0x1F) << 1;
+        Column(columns, 8) |= (finderSide & 0x1F) << 1;
+
+        var subFinderSide = (ulong)GetSubFinderSideFormatInfo(ecLevel, version);
+        var row = height - 6;
+        Column(columns, width - 3) |= ((subFinderSide >> 17) & 1) << row;
+        Column(columns, width - 4) |= ((subFinderSide >> 16) & 1) << row;
+        Column(columns, width - 5) |= ((subFinderSide >> 15) & 1) << row;
+        Column(columns, width - 6) |= ((subFinderSide >> 10) & 0x1F) << row;
+        Column(columns, width - 7) |= ((subFinderSide >> 5) & 0x1F) << row;
+        Column(columns, width - 8) |= (subFinderSide & 0x1F) << row;
+
+        static ref ulong Column(Span<ulong> columns, int column) => ref columns[column * QRSymbolLayout.WordsPerColumn];
+    }
 }

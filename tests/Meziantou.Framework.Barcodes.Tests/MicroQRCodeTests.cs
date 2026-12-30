@@ -1,3 +1,4 @@
+using Meziantou.Framework.Barcodes.Internal;
 using Meziantou.Framework.Barcodes.Internal.MicroQR;
 using Meziantou.Framework.SnapshotTesting;
 
@@ -437,25 +438,42 @@ public class MicroQRCodeTests
 
     [Fact]
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
-    public void EvaluateMaskScore_MatchesTheScoreOfTheMaskedSymbol()
+    public void Create_MatchesTheModulesOfTheMatrixBuilder()
     {
         var random = new Random(7);
-        foreach (var (version, ecLevel) in new[] { (1, ErrorCorrectionLevel.L), (2, ErrorCorrectionLevel.L), (2, ErrorCorrectionLevel.M), (3, ErrorCorrectionLevel.L), (3, ErrorCorrectionLevel.M), (4, ErrorCorrectionLevel.L), (4, ErrorCorrectionLevel.M), (4, ErrorCorrectionLevel.Q) })
+        foreach (var (version, ecLevel, digitCount) in new[] { (1, ErrorCorrectionLevel.L, 5), (2, ErrorCorrectionLevel.L, 10), (2, ErrorCorrectionLevel.M, 8), (3, ErrorCorrectionLevel.L, 23), (3, ErrorCorrectionLevel.M, 18), (4, ErrorCorrectionLevel.L, 35), (4, ErrorCorrectionLevel.M, 30), (4, ErrorCorrectionLevel.Q, 21) })
         {
-            for (var iteration = 0; iteration < 20; iteration++)
+            for (var iteration = 0; iteration < 50; iteration++)
             {
-                var codewords = new byte[MicroQRVersion.GetTotalCodewords(version)];
-                random.NextBytes(codewords);
-                var builder = new MicroQRMatrixBuilder(version);
-                builder.PlaceFunctionPatternsAndData(codewords, ecLevel);
+                // The symbol is full, so its data has no padding after the terminator
+                var text = string.Concat(Enumerable.Range(0, digitCount).Select(_ => (char)('0' + random.Next(10))));
+                var qrCode = QRCode.CreateMicroQR(text, ecLevel, new MicroQRCodeOptions { MinimumVersion = version, MaximumVersion = version });
+
+                var buffer = new BitBuffer();
+                QRSymbolFormat.Write(buffer, [QRCodeSegment.CreateNumeric(text)], QRCodeType.MicroQR, version);
+                buffer.Append(0, Math.Min(MicroQRVersion.GetTerminatorBits(version), MicroQRVersion.GetDataBitCapacity(version, ecLevel) - buffer.BitCount));
+                var data = new byte[MicroQRVersion.GetDataCodewords(version, ecLevel)];
+                buffer.ToByteArray().CopyTo(data, 0);
+                byte[] codewords = [.. data, .. GaloisField.ComputeRemainder(data, MicroQRVersion.GetECCodewords(version, ecLevel))];
+
+                // The mask of the highest score, and the first one of them
+                bool[,]? expected = null;
+                var bestScore = -1;
                 for (var mask = 0; mask < 4; mask++)
                 {
-                    var score = builder.EvaluateMaskScore(mask);
+                    var builder = new MicroQRMatrixBuilder(version);
+                    builder.PlaceFunctionPatternsAndData(codewords, ecLevel);
                     builder.ApplyMask(mask);
                     builder.PlaceFormatInfo(ecLevel, mask);
-                    Assert.Equal(MicroQRMatrixBuilder.EvaluateMaskScore(builder.Modules, builder.Size), score);
-                    builder.ApplyMask(mask);
+                    var score = MicroQRMatrixBuilder.EvaluateMaskScore(builder.Modules, builder.Size);
+                    if (score > bestScore)
+                    {
+                        bestScore = score;
+                        expected = builder.Modules;
+                    }
                 }
+
+                Assert.Equal(expected!, qrCode.GetModules());
             }
         }
     }

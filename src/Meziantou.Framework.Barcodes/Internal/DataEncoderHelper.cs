@@ -1,3 +1,5 @@
+using System.Buffers;
+
 namespace Meziantou.Framework.Barcodes.Internal;
 
 /// <summary>
@@ -5,92 +7,107 @@ namespace Meziantou.Framework.Barcodes.Internal;
 /// </summary>
 internal static class DataEncoderHelper
 {
-    public static void EncodeNumeric(BitBuffer buffer, string data)
+    /// <summary>Writes a segment of text: its mode and character count indicators, then its characters.</summary>
+    public static void WriteSegment(BitBuffer buffer, ReadOnlySpan<char> text, EncodingMode mode, QRCodeType type, int version)
     {
-        var i = 0;
-        while (i + 2 < data.Length)
+        var count = mode is EncodingMode.Byte ? Encoding.UTF8.GetByteCount(text) : text.Length;
+        WriteSegmentHeader(buffer, mode, count, type, version);
+        if (mode is not EncodingMode.Byte)
         {
-            var value = ((data[i] - '0') * 100) + ((data[i + 1] - '0') * 10) + (data[i + 2] - '0');
-            buffer.Append(value, 10);
-            i += 3;
+            EncodeText(buffer, text, mode);
+            return;
         }
 
-        if (i + 1 < data.Length)
+        byte[]? rented = null;
+        var bytes = count <= 256 ? stackalloc byte[256] : (rented = ArrayPool<byte>.Shared.Rent(count));
+        buffer.Append(bytes[..Encoding.UTF8.GetBytes(text, bytes)]);
+        if (rented is not null)
         {
-            var value = ((data[i] - '0') * 10) + (data[i + 1] - '0');
-            buffer.Append(value, 7);
-        }
-        else if (i < data.Length)
-        {
-            var value = data[i] - '0';
-            buffer.Append(value, 4);
+            ArrayPool<byte>.Shared.Return(rented);
         }
     }
 
-    public static void EncodeAlphanumeric(BitBuffer buffer, string data)
+    public static void WriteSegmentHeader(BitBuffer buffer, EncodingMode mode, int characterCount, QRCodeType type, int version)
     {
-        var i = 0;
-        while (i + 1 < data.Length)
-        {
-            var value = (DataAnalyzer.GetAlphanumericValue(data[i]) * 45) + DataAnalyzer.GetAlphanumericValue(data[i + 1]);
-            buffer.Append(value, 11);
-            i += 2;
-        }
-
-        if (i < data.Length)
-        {
-            buffer.Append(DataAnalyzer.GetAlphanumericValue(data[i]), 6);
-        }
+        buffer.Append(QRSymbolFormat.GetModeIndicatorValue(type, version, mode), QRSymbolFormat.GetModeIndicatorBits(type, version));
+        buffer.Append(characterCount, QRSymbolFormat.GetCharacterCountBits(type, version, mode));
     }
 
-    public static void EncodeByte(BitBuffer buffer, string data)
-    {
-        var bytes = Encoding.UTF8.GetBytes(data);
-        foreach (var b in bytes)
-        {
-            buffer.Append(b, 8);
-        }
-    }
-
-    public static void EncodeKanji(BitBuffer buffer, string data)
-    {
-        var sjisBytes = DataAnalyzer.GetShiftJisBytes(data);
-        for (var i = 0; i < sjisBytes.Length; i += 2)
-        {
-            var value = (sjisBytes[i] << 8) | sjisBytes[i + 1];
-
-            if (value is >= 0x8140 and <= 0x9FFC)
-            {
-                value -= 0x8140;
-            }
-            else
-            {
-                value -= 0xC140;
-            }
-
-            value = ((value >> 8) * 0xC0) + (value & 0xFF);
-            buffer.Append(value, 13);
-        }
-    }
-
-    public static void EncodeData(BitBuffer buffer, string data, EncodingMode mode)
+    /// <summary>Writes the characters of a segment of text, in a mode that is not the byte mode.</summary>
+    public static void EncodeText(BitBuffer buffer, ReadOnlySpan<char> text, EncodingMode mode)
     {
         switch (mode)
         {
             case EncodingMode.Numeric:
-                EncodeNumeric(buffer, data);
+                EncodeNumeric(buffer, text);
                 break;
             case EncodingMode.Alphanumeric:
-                EncodeAlphanumeric(buffer, data);
-                break;
-            case EncodingMode.Byte:
-                EncodeByte(buffer, data);
+                EncodeAlphanumeric(buffer, text);
                 break;
             case EncodingMode.Kanji:
-                EncodeKanji(buffer, data);
+                EncodeKanji(buffer, text);
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(mode));
+        }
+    }
+
+    private static void EncodeNumeric(BitBuffer buffer, ReadOnlySpan<char> text)
+    {
+        for (; text.Length >= 9; text = text[9..])
+        {
+            buffer.Append((GetNumber(text[..3]) << 20) | (GetNumber(text[3..6]) << 10) | GetNumber(text[6..9]), 30);
+        }
+
+        for (; text.Length >= 3; text = text[3..])
+        {
+            buffer.Append(GetNumber(text[..3]), 10);
+        }
+
+        if (text.Length is 2)
+        {
+            buffer.Append(((text[0] - '0') * 10) + (text[1] - '0'), 7);
+        }
+        else if (text.Length is 1)
+        {
+            buffer.Append(text[0] - '0', 4);
+        }
+
+        static int GetNumber(ReadOnlySpan<char> digits) => (digits[0] * 100) + (digits[1] * 10) + digits[2] - ('0' * 111);
+    }
+
+    private static void EncodeAlphanumeric(BitBuffer buffer, ReadOnlySpan<char> text)
+    {
+        for (; text.Length >= 2; text = text[2..])
+        {
+            buffer.Append((DataAnalyzer.GetAlphanumericValue(text[0]) * 45) + DataAnalyzer.GetAlphanumericValue(text[1]), 11);
+        }
+
+        if (text.Length is 1)
+        {
+            buffer.Append(DataAnalyzer.GetAlphanumericValue(text[0]), 6);
+        }
+    }
+
+    private static void EncodeKanji(BitBuffer buffer, ReadOnlySpan<char> text)
+    {
+        for (; !text.IsEmpty; text = text[1..])
+        {
+            var value = DataAnalyzer.GetKanjiValue(text[0]);
+            if (value < 0)
+                break;
+
+            buffer.Append(value, 13);
+        }
+
+        if (text.IsEmpty)
+            return;
+
+        // The segments read from a symbol can have other characters, which are in Shift JIS too
+        var bytes = DataAnalyzer.GetShiftJisBytes(text);
+        for (var i = 0; i < bytes.Length; i += 2)
+        {
+            buffer.Append(DataAnalyzer.GetKanjiValue(bytes[i], bytes[i + 1]), 13);
         }
     }
 
@@ -115,6 +132,11 @@ internal static class DataEncoderHelper
         }
 
         // Add pad bytes to fill capacity
+        while (totalDataBits - buffer.BitCount >= 32)
+        {
+            buffer.Append(unchecked((int)0xEC11EC11), 32);
+        }
+
         var padIndex = 0;
         while (buffer.BitCount < totalDataBits)
         {

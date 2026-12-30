@@ -37,7 +37,7 @@ public static class QRCodeRenderer
         }
 
         return SymbolSceneBuilder.Create(new SymbolSceneContent(
-            qrCode.Modules,
+            qrCode.GetModules(),
             moduleSize,
             moduleSize,
             options.QuietZoneModules,

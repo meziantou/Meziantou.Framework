@@ -19,6 +19,22 @@ internal static class MicroQRFormatInfo
         return encoded ^ FormatMask;
     }
 
+    /// <summary>Places the format information in the columns of a symbol (<see cref="QRSymbolLayout"/>), whose modules must be light.</summary>
+    /// <remarks>
+    /// The 15 bits run around the corner of the separator (ISO/IEC 18004, Figure 26): bits 14 to 7 along row 8 from column 1
+    /// to column 8, then bits 6 to 0 up column 8 from row 7 to row 1.
+    /// </remarks>
+    public static void Place(Span<ulong> columns, int symbolNumber, int maskPattern)
+    {
+        var formatInfo = (ulong)GetFormatInfo(symbolNumber, maskPattern);
+        for (var column = 1; column < 8; column++)
+        {
+            columns[column * QRSymbolLayout.WordsPerColumn] |= ((formatInfo >> (15 - column)) & 1) << 8;
+        }
+
+        columns[8 * QRSymbolLayout.WordsPerColumn] |= (formatInfo & 0xFF) << 1;
+    }
+
     /// <summary>
     /// Finds the format information of a symbol of <paramref name="version"/> closest to the bits read from it. BCH(15,5)
     /// corrects up to 3 bit errors.

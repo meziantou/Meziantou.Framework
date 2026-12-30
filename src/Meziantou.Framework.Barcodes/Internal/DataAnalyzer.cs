@@ -15,8 +15,26 @@ internal static class DataAnalyzer
     // GBK, whose two-byte characters include the ones of GB 2312
     private static readonly Encoding StrictGb2312 = Encoding.GetEncoding(936, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback);
 
-    // The characters that can be encoded in Kanji mode, as sets of 256 consecutive characters created on first use
-    private static readonly ulong[]?[] KanjiCharacters = new ulong[]?[256];
+    // The values of the ASCII characters in alphanumeric mode, or NotAlphanumeric
+    private const byte NotAlphanumeric = 0xFF;
+
+    private static readonly byte[] AlphanumericValues = CreateAlphanumericValues();
+
+    // The values of the characters in Kanji mode plus 1, or 0 for the characters that cannot be encoded: an array for each
+    // block of 256 consecutive characters, created on first use
+    private static readonly ushort[]?[] KanjiValues = new ushort[]?[256];
+
+    private static byte[] CreateAlphanumericValues()
+    {
+        var result = new byte[128];
+        result.AsSpan().Fill(NotAlphanumeric);
+        for (var i = 0; i < AlphanumericChars.Length; i++)
+        {
+            result[AlphanumericChars[i]] = (byte)i;
+        }
+
+        return result;
+    }
 
     private static Encoding GetShiftJisEncoding()
     {
@@ -70,29 +88,25 @@ internal static class DataAnalyzer
 
     public static int GetAlphanumericValue(char c)
     {
-        return c switch
-        {
-            >= '0' and <= '9' => c - '0',
-            >= 'A' and <= 'Z' => c - 'A' + 10,
-            _ when AlphanumericChars.IndexOf(c, StringComparison.Ordinal) is >= 0 and var index => index,
-            _ => throw new InvalidOperationException($"Character '{c}' is not valid in alphanumeric mode."),
-        };
+        return IsAlphanumeric(c) ? AlphanumericValues[c] : throw new InvalidOperationException($"Character '{c}' is not valid in alphanumeric mode.");
     }
 
     private static bool IsNumeric(string data) => data.Length > 0 && !data.AsSpan().ContainsAnyExceptInRange('0', '9');
 
     private static bool IsAlphanumeric(string data) => data.Length > 0 && !data.AsSpan().ContainsAnyExcept(AlphanumericSearchValues);
 
-    public static bool IsAlphanumeric(char c) => AlphanumericSearchValues.Contains(c);
+    public static bool IsAlphanumeric(char c) => c < AlphanumericValues.Length && AlphanumericValues[c] is not NotAlphanumeric;
 
     /// <summary>
     /// Checks if a text without an ECI designator can be split into segments: its byte segments hold UTF-8 that readers
     /// decode by guessing the encoding of each segment, and a short UTF-8 segment can be guessed as another encoding
     /// (zbarimg reads "Café " as EUC-JP). The segments are safe when the text only has ASCII and Kanji characters.
     /// </summary>
-    public static bool CanSegmentWithoutEci(string data)
+    /// <param name="data">The text.</param>
+    /// <param name="singleMode">The mode that encodes the whole text (<see cref="DetermineMode(string, bool)"/>).</param>
+    public static bool CanSegmentWithoutEci(string data, EncodingMode singleMode)
     {
-        if (Ascii.IsValid(data))
+        if (singleMode is not EncodingMode.Byte || Ascii.IsValid(data))
             return true;
 
         foreach (var c in data)
@@ -135,66 +149,86 @@ internal static class DataAnalyzer
     /// Kanji mode with either the JIS X 0208 table or its Microsoft variant (code page 932, which .NET uses), so the
     /// character must also be in JIS X 0208 (the Microsoft extensions are not) and have the same code point in both tables.
     /// </remarks>
-    public static bool IsKanji(char c)
+    public static bool IsKanji(char c) => GetKanjiValue(c) >= 0;
+
+    /// <summary>
+    /// Gets the 13-bit value of a character in Kanji mode (ISO/IEC 18004, 7.4.6), or -1 when <see cref="IsKanji(char)"/> is
+    /// <see langword="false"/>.
+    /// </summary>
+    public static int GetKanjiValue(char c)
     {
         // Shift JIS encodes ASCII characters in a single byte
         if (char.IsAscii(c) || char.IsSurrogate(c))
         {
-            return false;
+            return -1;
         }
 
-        // Two threads may create the same set at the same time: they get equal sets
-        ref var characters = ref KanjiCharacters[c >> 8];
-        var set = Volatile.Read(ref characters);
-        if (set is null)
+        // Two threads may create the same array at the same time: they get equal arrays
+        ref var block = ref KanjiValues[c >> 8];
+        var values = Volatile.Read(ref block);
+        if (values is null)
         {
-            set = new ulong[256 / 64];
-            for (var i = 0; i < 256; i++)
+            values = new ushort[256];
+            for (var i = 0; i < values.Length; i++)
             {
-                set[i >> 6] |= (IsKanjiInShiftJis((char)((c & 0xFF00) | i)) ? 1UL : 0UL) << i;
+                values[i] = (ushort)(GetKanjiValueFromShiftJis((char)((c & 0xFF00) | i)) + 1);
             }
 
-            Volatile.Write(ref characters, set);
+            Volatile.Write(ref block, values);
         }
 
-        return ((set[(c & 0xFF) >> 6] >> c) & 1) is not 0;
+        return values[c & 0xFF] - 1;
     }
 
-    private static bool IsKanjiInShiftJis(char c)
+    private static int GetKanjiValueFromShiftJis(char c)
     {
         Span<byte> bytes = stackalloc byte[4];
         var byteCount = ShiftJis.GetBytes(new ReadOnlySpan<char>(in c), bytes);
         if (byteCount != 2)
         {
-            return false;
+            return -1;
         }
 
         var value = (bytes[0] << 8) | bytes[1];
         if (value is not ((>= 0x8140 and <= 0x9FFC) or (>= 0xE040 and <= 0xEBBF)))
         {
-            return false;
+            return -1;
         }
 
         // The rows of JIS X 0208: 1 to 8 (symbols, letters, kana), 16 to 84 (kanji). Row 13 holds the NEC special characters.
         var row = ((bytes[0] - (bytes[0] <= 0x9F ? 0x81 : 0xC1)) * 2) + (bytes[1] >= 0x9F ? 2 : 1);
         if (row is (> 8 and < 16) or > 84)
         {
-            return false;
+            return -1;
         }
 
         // The codes that readers decode to different characters, depending on their table: ― — \ ～ 〜 ‖ ∥ − － ¢ ￠ £ ￡ ¬ ￢
         if (value is 0x815C or 0x815F or 0x8160 or 0x8161 or 0x817C or 0x8191 or 0x8192 or 0x81CA)
         {
-            return false;
+            return -1;
         }
 
         Span<char> decoded = stackalloc char[2];
-        return ShiftJis.GetChars(bytes[..2], decoded) == 1 && decoded[0] == c;
+        return ShiftJis.GetChars(bytes[..2], decoded) == 1 && decoded[0] == c ? GetKanjiValue(bytes[0], bytes[1]) : -1;
+    }
+
+    /// <summary>Gets the 13-bit value of a Shift JIS character of 2 bytes in Kanji mode (ISO/IEC 18004, 7.4.6).</summary>
+    public static int GetKanjiValue(byte first, byte second)
+    {
+        var value = ((first << 8) | second) - (((first << 8) | second) is >= 0x8140 and <= 0x9FFC ? 0x8140 : 0xC140);
+        return ((value >> 8) * 0xC0) + (value & 0xFF);
     }
 
     public static byte[] GetShiftJisBytes(string data)
     {
         return ShiftJis.GetBytes(data);
+    }
+
+    public static byte[] GetShiftJisBytes(ReadOnlySpan<char> data)
+    {
+        var result = new byte[ShiftJis.GetByteCount(data)];
+        ShiftJis.GetBytes(data, result);
+        return result;
     }
 
     public static byte[] GetGb2312Bytes(string data)

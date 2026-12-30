@@ -31,7 +31,7 @@ public static class QRCodeDecoder
     public static QRCodeDecodeResult Decode(QRCode qrCode)
     {
         ArgumentNullException.ThrowIfNull(qrCode);
-        return Decode(qrCode.Modules);
+        return Decode(qrCode.GetModules());
     }
 
     /// <summary>Reads the data of a QR code from its modules.</summary>

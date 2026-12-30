@@ -128,7 +128,7 @@ public static class QRSegmentFuzzTargets
         FuzzAssert.Equal(optimum.Value, bitCount, "The segmentation takes the fewest bits");
         if (!hasFnc1)
         {
-            var chosen = QRSegmentOptimizer.ChooseSegments(text, type, version, allowSegments: true, allowKanji, out var chosenBitCount);
+            var chosen = QRSegmentOptimizer.ChooseSegments(text, DataAnalyzer.DetermineMode(text, allowKanji), type, version, allowSegments: true, allowKanji, out var chosenBitCount);
             FuzzAssert.True(chosen is not null, "The text has segments");
             FuzzAssert.Equal(QRSegmentOptimizer.GetBitCount(text, chosen, type, version), chosenBitCount, "The number of bits of the chosen segments");
 
@@ -139,7 +139,7 @@ public static class QRSegmentFuzzTargets
             }
         }
 
-        FuzzAssert.True(hasFnc1 || QRSegmentOptimizer.GetMinimumBitCount(text) <= bitCount, "The minimum number of bits of the text is a lower bound");
+        FuzzAssert.True(hasFnc1 || QRSegmentOptimizer.GetMinimumBitCount(text, DataAnalyzer.DetermineMode(text, allowKanji)) <= bitCount, "The minimum number of bits of the text is a lower bound");
     }
 
     private static int? GetOptimalBitCount(string text, QRCodeType type, int version, bool allowKanji, bool hasFnc1)

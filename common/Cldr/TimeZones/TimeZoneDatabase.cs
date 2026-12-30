@@ -135,7 +135,9 @@ internal sealed partial class TimeZoneDatabase
     /// <summary>Finds an identifier, ignoring the ASCII case (GetAvailableNamedTimeZoneIdentifier).</summary>
     public bool TryGetTimeZone(string identifier, out TimeZoneIdentifier result)
     {
-        if (!_identifiers.TryGetValue(identifier, out var entry))
+        // The hash of a very long string is not computed: the identifiers have a few tens of characters
+        const int MaxLength = 256;
+        if (identifier.Length > MaxLength || !_identifiers.TryGetValue(identifier, out var entry))
         {
             result = default;
             return false;

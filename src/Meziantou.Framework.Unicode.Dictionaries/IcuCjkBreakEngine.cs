@@ -44,10 +44,10 @@ internal sealed class IcuCjkBreakEngine : IcuDictionaryBreakEngine
     }
 
     [SuppressMessage("Interoperability", "CA1416:Validate platform compatibility", Justification = "FormKC and FormKD are unsupported by string.Normalize on the browser; UnicodeNormalization implements every form itself")]
-    private protected override int FindBreaksCore(ReadOnlySpan<char> text, Span<int> breakPositions)
+    private protected override int FindBreaksCore(ReadOnlySpan<char> text, Span<int> breakPositions, ref ProgressReporter progress)
     {
-        if (UnicodeNormalization.IsNormalized(text, NormalizationForm.FormKC))
-            return FindBreaks(text.Length, text, inputMap: default, breakPositions);
+        if (IsNormalized(text, ref progress))
+            return FindBreaks(text.Length, text, inputMap: default, breakPositions, ref progress);
 
         var run = new NormalizedRun(stackalloc char[StackBufferLength], stackalloc int[StackBufferLength + 1]);
         try
@@ -59,6 +59,7 @@ internal sealed class IcuCjkBreakEngine : IcuDictionaryBreakEngine
                 if (TryReadHalfwidthKatakana(text, ref index, out var katakana))
                 {
                     run.Append(katakana, chunkStart);
+                    progress.Report(index - chunkStart);
                     continue;
                 }
 
@@ -67,12 +68,14 @@ internal sealed class IcuCjkBreakEngine : IcuDictionaryBreakEngine
                 while (index < text.Length && !HasNfkcBoundaryBefore(IcuWordDictionary.DecodeAt(text, index, out length)))
                 {
                     index += length;
+                    progress.Report(length);
                 }
 
+                progress.Report(length);
                 run.AppendChunk(text[chunkStart..index], chunkStart);
             }
 
-            return FindBreaks(text.Length, run.Text, run.Complete(text.Length), breakPositions);
+            return FindBreaks(text.Length, run.Text, run.Complete(text.Length), breakPositions, ref progress);
         }
         finally
         {
@@ -80,14 +83,41 @@ internal sealed class IcuCjkBreakEngine : IcuDictionaryBreakEngine
         }
     }
 
+    /// <summary>Determines whether a run is normalized to NFKC.</summary>
+    /// <remarks>A run is normalized when its parts are, if there is a normalization boundary between them: a long run is read by parts when there is a callback to call between them.</remarks>
+    [SuppressMessage("Interoperability", "CA1416:Validate platform compatibility", Justification = "FormKC and FormKD are unsupported by string.Normalize on the browser; UnicodeNormalization implements every form itself")]
+    private static bool IsNormalized(ReadOnlySpan<char> text, ref ProgressReporter progress)
+    {
+        const int PartLength = 1 << 15;
+        while (progress.HasCallback && text.Length > PartLength)
+        {
+            // Not between the surrogates of a pair either
+            var end = PartLength;
+            while (end < text.Length && (char.IsLowSurrogate(text[end]) || !HasNfkcBoundaryBefore(IcuWordDictionary.DecodeAt(text, end, out _))))
+            {
+                end++;
+                progress.Report(1);
+            }
+
+            if (!UnicodeNormalization.IsNormalized(text[..end], NormalizationForm.FormKC))
+                return false;
+
+            progress.Report(PartLength);
+            text = text[end..];
+        }
+
+        return UnicodeNormalization.IsNormalized(text, NormalizationForm.FormKC);
+    }
+
     /// <summary>Finds the breaks of the normalized text.</summary>
     /// <param name="textLength">The length of the text of the run.</param>
     /// <param name="inString">The text of the run, normalized to NFKC.</param>
     /// <param name="inputMap">The index in the text of the run of each index of <paramref name="inString"/> and of its end, or an empty span when it is the same index.</param>
     /// <param name="breakPositions">The buffer that receives the positions.</param>
-    private int FindBreaks(int textLength, ReadOnlySpan<char> inString, ReadOnlySpan<int> inputMap, Span<int> breakPositions)
+    /// <param name="progress">The progress of the segmentation.</param>
+    private int FindBreaks(int textLength, ReadOnlySpan<char> inString, ReadOnlySpan<int> inputMap, Span<int> breakPositions, ref ProgressReporter progress)
     {
-        var codePointCount = CountCodePoints(inString);
+        var codePointCount = CountCodePoints(inString, ref progress);
         var bufferLength = codePointCount + 1;
         var hasSupplementaryCharacters = codePointCount != inString.Length;
         if (bufferLength <= StackBufferLength)
@@ -98,10 +128,10 @@ internal sealed class IcuCjkBreakEngine : IcuDictionaryBreakEngine
             Span<int> boundaries = stackalloc int[StackBufferLength];
             if (hasSupplementaryCharacters)
             {
-                CreateCodePointMap(inString, inputMap, codePointMap[..bufferLength]);
+                CreateCodePointMap(inString, inputMap, codePointMap[..bufferLength], ref progress);
             }
 
-            return FindBestSegmentation(textLength, inString, hasSupplementaryCharacters ? codePointMap[..bufferLength] : inputMap, bestSnlp[..bufferLength], prev[..bufferLength], boundaries[..bufferLength], breakPositions);
+            return FindBestSegmentation(textLength, inString, hasSupplementaryCharacters ? codePointMap[..bufferLength] : inputMap, bestSnlp[..bufferLength], prev[..bufferLength], boundaries[..bufferLength], breakPositions, ref progress);
         }
 
         var rentedCodePointMap = hasSupplementaryCharacters ? ArrayPool<int>.Shared.Rent(bufferLength) : null;
@@ -112,11 +142,11 @@ internal sealed class IcuCjkBreakEngine : IcuDictionaryBreakEngine
         {
             if (rentedCodePointMap is not null)
             {
-                CreateCodePointMap(inString, inputMap, rentedCodePointMap.AsSpan(0, bufferLength));
+                CreateCodePointMap(inString, inputMap, rentedCodePointMap.AsSpan(0, bufferLength), ref progress);
                 inputMap = rentedCodePointMap.AsSpan(0, bufferLength);
             }
 
-            return FindBestSegmentation(textLength, inString, inputMap, rentedBestSnlp.AsSpan(0, bufferLength), rentedPrev.AsSpan(0, bufferLength), rentedBoundaries.AsSpan(0, bufferLength), breakPositions);
+            return FindBestSegmentation(textLength, inString, inputMap, rentedBestSnlp.AsSpan(0, bufferLength), rentedPrev.AsSpan(0, bufferLength), rentedBoundaries.AsSpan(0, bufferLength), breakPositions, ref progress);
         }
         finally
         {
@@ -136,19 +166,21 @@ internal sealed class IcuCjkBreakEngine : IcuDictionaryBreakEngine
     /// <param name="inString">The normalized text.</param>
     /// <param name="inputMap">The index in the text of the run of each index of <paramref name="inString"/> and of its end, or an empty span when it is the same index.</param>
     /// <param name="codePointMap">The buffer that receives the index in the text of the run of each code point of <paramref name="inString"/> and of its end.</param>
-    private static void CreateCodePointMap(ReadOnlySpan<char> inString, ReadOnlySpan<int> inputMap, Span<int> codePointMap)
+    /// <param name="progress">The progress of the segmentation.</param>
+    private static void CreateCodePointMap(ReadOnlySpan<char> inString, ReadOnlySpan<int> inputMap, Span<int> codePointMap, ref ProgressReporter progress)
     {
         var codeUnitIndex = 0;
         for (var codePointIndex = 0; codePointIndex < codePointMap.Length; codePointIndex++)
         {
             codePointMap[codePointIndex] = inputMap.IsEmpty ? codeUnitIndex : inputMap[codeUnitIndex];
             codeUnitIndex = MoveIndex32(inString, codeUnitIndex, 1);
+            progress.ReportIteration(codePointIndex);
         }
     }
 
     /// <summary>Finds the breaks of the normalized text, and converts them to positions in the text of the run.</summary>
     /// <remarks>The length of the three buffers is the number of code points of the normalized text, plus one. Their content is not read before it is written.</remarks>
-    private int FindBestSegmentation(int textLength, ReadOnlySpan<char> inString, ReadOnlySpan<int> inputMap, Span<uint> bestSnlp, Span<int> prev, Span<int> boundaries, Span<int> breakPositions)
+    private int FindBestSegmentation(int textLength, ReadOnlySpan<char> inString, ReadOnlySpan<int> inputMap, Span<uint> bestSnlp, Span<int> prev, Span<int> boundaries, Span<int> breakPositions, ref ProgressReporter progress)
     {
         var codePointCount = bestSnlp.Length - 1;
 
@@ -169,6 +201,7 @@ internal sealed class IcuCjkBreakEngine : IcuDictionaryBreakEngine
         var isPreviousKatakana = false;
         for (var i = 0; i < codePointCount; i++, ix = MoveIndex32(inString, ix, 1))
         {
+            progress.ReportIteration(i);
             if (bestSnlp[i] == uint.MaxValue)
                 continue;
 
@@ -238,6 +271,7 @@ internal sealed class IcuCjkBreakEngine : IcuDictionaryBreakEngine
         {
             for (var i = codePointCount; i > 0; i = prev[i])
             {
+                progress.ReportIteration(boundaryCount);
                 boundaries[boundaryCount++] = i;
             }
         }
@@ -250,6 +284,7 @@ internal sealed class IcuCjkBreakEngine : IcuDictionaryBreakEngine
         var breakCount = 0;
         for (var i = boundaryCount - 1; i >= 0; i--)
         {
+            progress.ReportIteration(i);
             var codePointPosition = boundaries[i];
             var textPosition = inputMap.IsEmpty ? codePointPosition : inputMap[codePointPosition];
 
@@ -312,11 +347,12 @@ internal sealed class IcuCjkBreakEngine : IcuDictionaryBreakEngine
         return true;
     }
 
-    private static int CountCodePoints(ReadOnlySpan<char> value)
+    private static int CountCodePoints(ReadOnlySpan<char> value, ref ProgressReporter progress)
     {
         var count = 0;
         for (var index = 0; index < value.Length; index = MoveIndex32(value, index, 1))
         {
+            progress.ReportIteration(count);
             count++;
         }
 

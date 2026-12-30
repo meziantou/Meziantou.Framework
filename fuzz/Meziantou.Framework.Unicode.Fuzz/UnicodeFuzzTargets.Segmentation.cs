@@ -12,6 +12,36 @@ public static partial class UnicodeFuzzTargets
     // The sentence boundaries of each case of SentenceBreakTest.txt, by the text of the case
     private static readonly Lazy<Dictionary<string, string>> SentenceBreakTestCases = new(() => GetBreakTestCases("SentenceBreakTest.txt.gz"));
 
+    /// <summary>The segments are the same with and without a callback, which cuts the reading of a long segment: the input is around the cut.</summary>
+    [FuzzTarget("unicode-segmentation-progress")]
+    [FuzzSeedSource(nameof(GetSegmentationSeeds))]
+    [FuzzDictionary(nameof(TextTokens))]
+    [FuzzDictionary(nameof(SegmentationTokens))]
+    internal static void SegmentationProgress(string text)
+    {
+        const int ProgressInterval = 1 << 16;
+        text = "a" + new string('\u0301', ProgressInterval - 1 - Math.Min(text.Length / 2, 1000)) + text;
+        Action<int> progress = static count => FuzzAssert.True(count > 0, "The progress is not positive");
+
+        var clusters = Unicode.EnumerateGraphemeClusters(text);
+        foreach (var cluster in Unicode.EnumerateGraphemeClusters(text, progress))
+        {
+            FuzzAssert.True(clusters.MoveNext(), "The callback adds a grapheme cluster");
+            FuzzAssert.Equal(clusters.Current, cluster, "The callback changes the grapheme clusters");
+        }
+
+        FuzzAssert.False(clusters.MoveNext(), "The callback removes a grapheme cluster");
+
+        var sentences = Unicode.EnumerateSentenceBoundaries(text);
+        foreach (var sentence in Unicode.EnumerateSentenceBoundaries(text, progress))
+        {
+            FuzzAssert.True(sentences.MoveNext(), "The callback adds a sentence");
+            FuzzAssert.Equal(sentences.Current, sentence, "The callback changes the sentences");
+        }
+
+        FuzzAssert.False(sentences.MoveNext(), "The callback removes a sentence");
+    }
+
     /// <summary>
     /// Grapheme clusters, word segments, sentences and script runs are contiguous, non-empty and cover the text; a script
     /// run never ends inside a grapheme cluster, and the sentences of a case of SentenceBreakTest.txt are those of the case. The line breaks are increasing, the last one is the end of the text and is

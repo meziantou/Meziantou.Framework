@@ -2387,7 +2387,7 @@ public sealed class UnicodeTests
                     text[i] = (char)((value >> (7 * i)) & 0x7F);
                 }
 
-                if (Unicode.GetSentenceLength(text) != Unicode.GetSentenceLengthByRules(text))
+                if (Unicode.GetSentenceLength(text, progress: null) != Unicode.GetSentenceLengthByRules(text))
                 {
                     Assert.Fail($"Text: {string.Join(' ', text.ToArray().Select(c => ((int)c).ToString("X2", CultureInfo.InvariantCulture)))}");
                 }
@@ -2420,7 +2420,7 @@ public sealed class UnicodeTests
             for (var start = 0; start < text.Length; start++)
             {
                 var segment = text.AsSpan(start);
-                Assert.Equal(Unicode.GetSentenceLengthByRules(segment), Unicode.GetSentenceLength(segment));
+                Assert.Equal(Unicode.GetSentenceLengthByRules(segment), Unicode.GetSentenceLength(segment, progress: null));
             }
         }
     }
@@ -2576,6 +2576,78 @@ public sealed class UnicodeTests
         }
 
         Assert.Equal(expected, sentences.ToArray());
+    }
+
+    // The code points around the position where the progress is reported: the segments are the same as without a callback
+    [Theory]
+    [InlineData("\u0301", "b. C")]
+    [InlineData("\U0001E947", "\U0001E923. \U0001E900")]
+    [InlineData("\u0301", ".\u0301 \u0301b")]
+    [InlineData("\u200D", "\U0001F468\u200D\U0001F469. A")]
+    [InlineData("\u094D", "\u0915\u094D\u0937\r\n\r")]
+    public void Segmentation_ReportsTheProgress(string repeated, string end)
+    {
+        for (var offset = -4; offset <= 4; offset++)
+        {
+            var text = "a" + string.Concat(Enumerable.Repeat(repeated, (65_536 + offset) / repeated.Length)) + end + new string(' ', 70_000) + "c";
+            var expectedClusters = new List<Range>();
+            foreach (var range in Unicode.EnumerateGraphemeClusters(text))
+            {
+                expectedClusters.Add(range);
+            }
+
+            var expectedSentences = new List<Range>();
+            foreach (var range in Unicode.EnumerateSentenceBoundaries(text))
+            {
+                expectedSentences.Add(range);
+            }
+
+            var progress = new List<int>();
+            var clusters = new List<Range>();
+            foreach (var range in Unicode.EnumerateGraphemeClusters(text, progress.Add))
+            {
+                clusters.Add(range);
+            }
+
+            Assert.Equal(expectedClusters, clusters);
+            Assert.InRange(progress.Sum(), 0, text.Length);
+
+            progress.Clear();
+            var sentences = new List<Range>();
+            foreach (var range in Unicode.EnumerateSentenceBoundaries(text, progress.Add))
+            {
+                sentences.Add(range);
+            }
+
+            Assert.Equal(expectedSentences, sentences);
+            Assert.NotEmpty(progress);
+        }
+    }
+
+    [Fact]
+    public void Segmentation_TheProgressCallbackStopsTheEnumeration()
+    {
+        #region Unicode_SegmentationProgress
+        // One grapheme cluster and one sentence of a million characters
+        var text = "a" + new string('\u0301', 1_000_000);
+
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+
+        Assert.Throws<OperationCanceledException>(() =>
+        {
+            foreach (Range cluster in Unicode.EnumerateGraphemeClusters(text, _ => cancellation.Token.ThrowIfCancellationRequested()))
+            {
+            }
+        });
+        #endregion
+
+        Assert.Throws<OperationCanceledException>(() =>
+        {
+            foreach (var _ in Unicode.EnumerateSentenceBoundaries(text, _ => cancellation.Token.ThrowIfCancellationRequested()))
+            {
+            }
+        });
     }
 
     [Fact]

@@ -4,12 +4,14 @@ namespace Meziantou.Framework;
 public ref struct UnicodeSentenceEnumerator
 {
     private readonly ReadOnlySpan<char> _text;
+    private readonly Action<int>? _progress;
     private int _start;
     private int _end;
 
-    internal UnicodeSentenceEnumerator(ReadOnlySpan<char> text)
+    internal UnicodeSentenceEnumerator(ReadOnlySpan<char> text, Action<int>? progress)
     {
         _text = text;
+        _progress = progress;
     }
 
     /// <summary>Gets the range of the current sentence in the text.</summary>
@@ -27,7 +29,7 @@ public ref struct UnicodeSentenceEnumerator
             return false;
 
         _start = _end;
-        _end += Unicode.GetSentenceLength(_text[_start..]);
+        _end += Unicode.GetSentenceLength(_text[_start..], _progress);
         return true;
     }
 }

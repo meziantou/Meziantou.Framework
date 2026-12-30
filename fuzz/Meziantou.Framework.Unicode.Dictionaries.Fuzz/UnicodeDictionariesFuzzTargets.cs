@@ -113,6 +113,34 @@ public static class UnicodeDictionariesFuzzTargets
         }
     }
 
+    /// <summary>The breaks of a long run are the same with and without a callback: the Chinese and Japanese engine reads the run by parts for the callback.</summary>
+    [FuzzTarget("unicode-dictionaries-progress")]
+    [FuzzSeedSource(nameof(GetSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Progress(byte options, string text)
+    {
+        const int MinLength = 40_000;
+        var engine = Lists[options % Lists.Length].Engine;
+        var run = new StringBuilder();
+        foreach (var rune in text.EnumerateRunes())
+        {
+            if (engine.Handles(rune.Value))
+            {
+                run.Append(rune);
+            }
+        }
+
+        if (run.Length == 0)
+            return;
+
+        text = string.Concat(Enumerable.Repeat(run.ToString(), (MinLength / run.Length) + 1));
+        var expected = new int[text.Length];
+        var expectedCount = engine.FindBreaks(text, expected);
+        var actual = new int[text.Length];
+        var actualCount = engine.FindBreaks(text, actual, static count => FuzzAssert.True(count > 0, "The progress is not positive"));
+        FuzzAssert.True(expected.AsSpan(0, expectedCount).SequenceEqual(actual.AsSpan(0, actualCount)), "The callback changes the breaks");
+    }
+
     /// <summary>
     /// The breaks of the Chinese and Japanese engine in a run of the characters it handles are the ones of the run normalized to
     /// NFKC, at the start of the characters they come from: the engine normalizes most characters without the normalization of a text.

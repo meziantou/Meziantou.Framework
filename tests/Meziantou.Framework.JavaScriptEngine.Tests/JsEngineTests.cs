@@ -816,9 +816,9 @@ public sealed class JsEngineTests
         using var engine = new JsEngine(new JsEngineOptions { EnableCompilation = enableCompilation, CompilationThreshold = 1 });
         var realm = engine.CreateRealm();
         var result = realm.Execute("""
-            const max = 0x3FFFFFDF;
+            const max = 0x1FFFFFE8;
             function make(n) { let r = ''; let p = 'x'; while (n) { if (n & 1) r += p; n = Math.floor(n / 2); if (n) p += p; } return r; }
-            const almost = make(max - 1), full = make(max), half = make(2 ** 29);
+            const almost = make(max - 1), full = make(max), half = make(2 ** 28);
             function run() {
               const log = [];
               const test = f => { try { return String(f()); } catch (e) { return e.constructor.name + ':' + e.message; } };
@@ -839,7 +839,7 @@ public sealed class JsEngineTests
             [run(), run()].join(' ');
             """).AsString();
 
-        const string Expected = "1073741791,RangeError:Invalid string length,RangeError:Invalid string length,1073741791,RangeError:Invalid string length,1073741791,RangeError:Invalid string length,RangeError:Invalid string length,RangeError:Invalid string length,RangeError:Invalid string length,";
+        const string Expected = "536870888,RangeError:Invalid string length,RangeError:Invalid string length,536870888,RangeError:Invalid string length,536870888,RangeError:Invalid string length,RangeError:Invalid string length,RangeError:Invalid string length,RangeError:Invalid string length,";
         Assert.Equal(Expected + " " + Expected, result);
     }
 
@@ -1475,14 +1475,14 @@ public sealed class JsEngineTests
     // A built-in function has no interrupt point: it checks the memory limit before a large allocation, and while its
     // result grows. Without these checks, each script allocates gigabytes.
     [Theory]
-    [InlineData("'abc'.padStart(933886059)")]
-    [InlineData("'abc'.padEnd(933886059, 'xy')")]
-    [InlineData("'abc'.repeat(300000000)")]
-    [InlineData("try { 'a'.repeat(1e9) } catch { }")]
-    [InlineData("let s = 'a'; for (let i = 0; i < 29; i++) s += s; s.at(-1)")]
+    [InlineData("'abc'.padStart(466943029)")]
+    [InlineData("'abc'.padEnd(466943029, 'xy')")]
+    [InlineData("'abc'.repeat(150000000)")]
+    [InlineData("try { 'a'.repeat(5e8) } catch { }")]
+    [InlineData("let s = 'a'; for (let i = 0; i < 28; i++) s += s; s.at(-1)")]
     [InlineData("'a'.repeat(1 << 16).replaceAll('a', 'b'.repeat(400))")]
     [InlineData("'a'.repeat(1 << 16).replace(/a/g, '$&'.repeat(200))")]
-    [InlineData("Array(1e7).join('x'.repeat(100))")]
+    [InlineData("Array(5e6).join('x'.repeat(100))")]
     [InlineData("Array(1e8).join('x')")]
     [InlineData("new Uint8Array(1e8).join('x'.repeat(100))")]
     [InlineData("JSON.stringify(Array(1e8))")]
@@ -1814,7 +1814,8 @@ public sealed class JsEngineTests
         Assert.Equal(JsTerminationReason.Timeout, exception.Reason);
     }
 
-    // The work is counted while the keys are listed, and not only before: the list can have two billion keys
+    // The work is counted while the operation runs, and not only before or after: a list can have two billion keys, and a
+    // string half a billion characters
     [Theory]
     [InlineData("value = new Uint8Array(1 << 20)", "Object.getOwnPropertySymbols(value)")]
     [InlineData("value = new String('a'.repeat(1 << 20))", "Object.getOwnPropertySymbols(value)")]
@@ -1822,7 +1823,42 @@ public sealed class JsEngineTests
     [InlineData("value = '$x'.repeat(1 << 19)", "'x'.replace('x', value)")]
     [InlineData("value = '$9'.repeat(1 << 19)", "'x'.replace(/x/, value)")]
     [InlineData("value = '$<>'.repeat(1 << 19)", "'x'.replace(/(?<n>x)/, value)")]
-    public void ExecutionLimits_KeyListsAndReplacementTemplatesCheckTheLimitsWhileTheyRun(string setup, string code)
+    [InlineData("value = 'a%'.repeat(1 << 19)", "unescape(value)")]
+    [InlineData("value = 'a%41'.repeat(1 << 19)", "decodeURIComponent(value)")]
+    [InlineData("value = 'a '.repeat(1 << 19)", "encodeURIComponent(value)")]
+    [InlineData("value = 'a '.repeat(1 << 19)", "escape(value)")]
+    [InlineData("value = '0.' + '0'.repeat(1 << 21)", "Number(value)")]
+    [InlineData("value = '1'.repeat(1 << 21)", "Number(value)")]
+    [InlineData("value = '1'.repeat(1 << 21)", "JSON.parse(value)")]
+    [InlineData("value = '1.' + '1'.repeat(1 << 21)", "parseFloat(value)")]
+    [InlineData("value = 'z'.repeat(1 << 21)", "parseInt(value, 36)")]
+    [InlineData("value = ' '.repeat(1 << 21)", "Number(value)")]
+    [InlineData("value = (1n << 2097152n) - 1n", "value.toString(2)")]
+    [InlineData("value = new Uint16Array(1 << 21)", "value.sort()")]
+    [InlineData("value = new Float32Array(1 << 21)", "value.sort()")]
+    [InlineData("value = '1'.repeat(1 << 21)", "eval(value)")]
+    [InlineData("value = '0x' + '1'.repeat(1 << 21)", "eval(value)")]
+    [InlineData("value = 'var ' + 'a'.repeat(1 << 21)", "eval(value)")]
+    [InlineData("value = 'var ' + '\\u00E9'.repeat(1 << 21)", "eval(value)")]
+    [InlineData("value = 'class A { #' + 'a'.repeat(1 << 21) + ' }'", "eval(value)")]
+    [InlineData("value = '\\'' + 'a'.repeat(1 << 21) + '\\''", "eval(value)")]
+    [InlineData("value = '\\'' + '\\\\a'.repeat(1 << 20) + '\\''", "eval(value)")]
+    [InlineData("value = '`' + 'a'.repeat(1 << 21) + '`'", "eval(value)")]
+    [InlineData("value = '/' + 'a'.repeat(1 << 21) + '/'", "eval(value)")]
+    [InlineData("value = '\\n'.repeat(1 << 21)", "eval(value)")]
+    [InlineData("value = 'a' + '\\u0301'.repeat(1 << 21)", "new Intl.Segmenter('en').segment(value).containing(0)")]
+    [InlineData("value = 'a' + '\\u0301'.repeat(1 << 21)", "new Intl.Segmenter('en', { granularity: 'sentence' }).segment(value).containing(0)")]
+    [InlineData("value = 'a' + '\\u0301'.repeat(1 << 21)", "new Intl.Segmenter('en', { granularity: 'word' }).segment(value).containing(0)")]
+    [InlineData("value = '\\u0E01'.repeat(1 << 20)", "new Intl.Segmenter('th', { granularity: 'word' }).segment(value).containing(0)")]
+    [InlineData("value = '\\u6F22'.repeat(1 << 20)", "new Intl.Segmenter('zh', { granularity: 'word' }).segment(value).containing(0)")]
+    [InlineData("value = 'en-x' + '-a'.repeat(1 << 20)", "Intl.getCanonicalLocales(value)")]
+    [InlineData("value = 'en' + '-abcde'.repeat(1 << 18)", "try { Intl.getCanonicalLocales(value) } catch { }")]
+    [InlineData("value = 'abcde' + '-abcde'.repeat(1 << 18)", "try { new Intl.Locale('en', { variants: value }) } catch { }")]
+    [InlineData("value = 'abcde' + '-abcde'.repeat(1 << 18)", "new Intl.Locale('en', { calendar: value })")]
+    [InlineData("value = '2020-01-01' + '[a=b]'.repeat(1 << 19)", "Temporal.PlainDate.from(value)")]
+    [InlineData("value = '2020-01-01[a=' + 'a'.repeat(1 << 21) + ']'", "Temporal.PlainDate.from(value)")]
+    [InlineData("value = 'P' + '0'.repeat(1 << 21) + 'D'", "Temporal.Duration.from(value)")]
+    public void ExecutionLimits_LongOperationsCheckTheLimitsWhileTheyRun(string setup, string code)
     {
         var script = JsPreparedScript.Parse(code);
         using var cancellation = new CancellationTokenSource();
@@ -1840,6 +1876,47 @@ public sealed class JsEngineTests
         var exception = Assert.Throws<JsTerminationException>(() => realm.Execute(script));
         Assert.Equal(JsTerminationReason.Timeout, exception.Reason);
         Assert.InRange(engine.WorkCounter - start, 0, 1 << 18);
+    }
+
+    // The memory limit is checked before the large buffers of an operation are created, and not only once it returns
+    [Theory]
+    [InlineData("'2020-01-01' + '[a=b]'.repeat(1e6)", "Temporal.PlainDate.from(value)")]
+    [InlineData("'P' + '9'.repeat(1e7) + 'D'", "try { Temporal.Duration.from(value) } catch { }")]
+    [InlineData("'\\u0E01'.repeat(5e6)", "new Intl.Segmenter('th', { granularity: 'word' }).segment(value).containing(0)")]
+    [InlineData("'\\u6F22'.repeat(5e6)", "new Intl.Segmenter('zh', { granularity: 'word' }).segment(value).containing(0)")]
+    [InlineData("'\\u3300'.repeat(1e6)", "new Intl.Segmenter('ja', { granularity: 'word' }).segment(value).containing(0)")]
+    [InlineData("'en-' + 'abcde-'.repeat(1e6) + 'abcde'", "try { Intl.getCanonicalLocales(value) } catch { }")]
+    [InlineData("'en-u-' + 'abcde-'.repeat(1e6) + 'abcde'", "Intl.getCanonicalLocales(value)")]
+    [InlineData("(1n << 120000000n)", "value + 1n")]
+    [InlineData("(1n << 120000000n)", "~value")]
+    [InlineData("(1n << 120000000n)", "value >> 1n")]
+    [InlineData("(1n << 120000000n)", "1n << 100000000n")]
+    [InlineData("(1n << 120000000n)", "BigInt.asIntN(100000000, value)")]
+    [InlineData("(1n << 120000000n)", "BigInt.asUintN(100000000, -1n)")]
+    [InlineData("'\\u0301'.repeat(2e6)", "value.normalize('NFD')")]
+    [InlineData("'class A{' + Array.from({ length: 5e4 }, (_, i) => '#a' + i + ';').join('') + '}'", "eval(value)")]
+    [InlineData("'[\\\\q{' + 'a'.repeat(5e5) + '|' + 'a'.repeat(5e5) + 'b}]'", "new RegExp(value, 'v')")]
+    public void ExecutionLimits_LongOperationsCheckTheMemoryLimitBeforeTheyAllocate(string setup, string code)
+    {
+        const long Limit = 16 * 1024 * 1024;
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        realm.Execute("var value = " + setup + "; if (typeof value === 'string') value.indexOf('\\0');");
+        var script = JsPreparedScript.Parse(code);
+
+        engine.Options.MemoryLimit = Limit;
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        try
+        {
+            realm.Execute(script);
+        }
+        catch (JsTerminationException ex)
+        {
+            Assert.Equal(JsTerminationReason.MemoryLimit, ex.Reason);
+        }
+
+        allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+        Assert.True(allocated < Limit * 3 / 2, $"Allocated: {allocated} bytes");
     }
 
     // The search of a literal prefix or of the first characters of a pattern has no backtracking step: it counts the

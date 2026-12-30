@@ -56,7 +56,7 @@ internal sealed class IcuComplexContextBreakEngine : IcuDictionaryBreakEngine
     public override bool Handles(int codePoint)
         => (uint)codePoint <= 0x10FFFF && UnicodeProperties.GetLineBreakClass(codePoint) == UnicodeLineBreakClass.ComplexContext && UnicodeScripts.GetScript(codePoint) == _script;
 
-    private protected override int FindBreaksCore(ReadOnlySpan<char> text, Span<int> breakPositions)
+    private protected override int FindBreaksCore(ReadOnlySpan<char> text, Span<int> breakPositions, ref ProgressReporter progress)
     {
         var rangeEnd = text.Length;
 
@@ -77,6 +77,8 @@ internal sealed class IcuComplexContextBreakEngine : IcuDictionaryBreakEngine
         int current;
         while ((current = position) < rangeEnd)
         {
+            progress.ReportPosition(current);
+
             var cpWordLength = 0;
             var cuWordLength = 0;
 
@@ -117,6 +119,7 @@ internal sealed class IcuComplexContextBreakEngine : IcuDictionaryBreakEngine
                         var pc = Next32(text, ref position);
                         var pcSize = position - pcIndex;
                         chars += pcSize;
+                        progress.ReportPosition(current + cuWordLength + chars);
                         remaining -= pcSize;
                         if (remaining <= 0)
                             break;
@@ -154,6 +157,7 @@ internal sealed class IcuComplexContextBreakEngine : IcuDictionaryBreakEngine
             {
                 Next32(text, ref position);
                 cuWordLength += position - currentPosition;
+                progress.ReportPosition(position);
             }
 
             // Thai: look ahead for possible suffixes if a dictionary word does not follow. We do this in code rather than

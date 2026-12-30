@@ -118,9 +118,11 @@ internal static class GlobalFunctionsBuiltins
         }
 
         var count = 0;
+        var steps = 0;
         while (count < text.Length && (uint)NumberParsing.GetDigitValue(text[count]) < (uint)radix)
         {
             count++;
+            JsEngine.CountCurrentStep(ref steps);
         }
 
         return count;
@@ -130,7 +132,7 @@ internal static class GlobalFunctionsBuiltins
     internal static double ParseIntegerDigits(ReadOnlySpan<char> digits, int radix)
     {
         if (radix == 10)
-            return double.Parse(digits, NumberStyles.None, CultureInfo.InvariantCulture);
+            return NumberParsing.ParseDecimalLiteral(digits);
 
         return NumberParsing.ParseLargeInteger(digits, radix);
     }
@@ -157,20 +159,12 @@ internal static class GlobalFunctionsBuiltins
             return negative ? double.NegativeInfinity : double.PositiveInfinity;
 
         var integerStart = i;
-        while (i < s.Length && char.IsAsciiDigit(s[i]))
-        {
-            i++;
-        }
+        i = NumberParsing.SkipDigits(s, i);
 
         var integerDigits = i - integerStart;
         if (i < s.Length && s[i] == '.')
         {
-            var j = i + 1;
-            while (j < s.Length && char.IsAsciiDigit(s[j]))
-            {
-                j++;
-            }
-
+            var j = NumberParsing.SkipDigits(s, i + 1);
             if (integerDigits > 0 || j > i + 1)
             {
                 i = j;
@@ -189,30 +183,26 @@ internal static class GlobalFunctionsBuiltins
             }
 
             var exponentStart = j;
-            while (j < s.Length && char.IsAsciiDigit(s[j]))
-            {
-                j++;
-            }
-
+            j = NumberParsing.SkipDigits(s, j);
             if (j > exponentStart)
             {
                 i = j;
             }
         }
 
-        JsEngine.CountCurrentLongWork(i);
-        return double.Parse(s[..i], NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint | NumberStyles.AllowExponent, CultureInfo.InvariantCulture);
+        return NumberParsing.ParseDecimalLiteral(s[..i]);
     }
 
     private static ReadOnlySpan<char> TrimLeadingWhiteSpace(ReadOnlySpan<char> value)
     {
         var start = 0;
+        var steps = 0;
         while (start < value.Length && NumberParsing.IsWhiteSpaceOrLineTerminator(value[start]))
         {
             start++;
+            JsEngine.CountCurrentStep(ref steps);
         }
 
-        JsEngine.CountCurrentLongWork(start);
         return value[start..];
     }
 
@@ -255,12 +245,13 @@ internal static class GlobalFunctionsBuiltins
     {
         var s = value.ToString();
         var k = 0;
+        var steps = 0;
         while (k < s.Length && (IsUriUnreserved(s[k]) || extraUnescaped.Contains(s[k], StringComparison.Ordinal)))
         {
             k++;
+            JsEngine.CountCurrentStep(ref steps);
         }
 
-        JsEngine.CountCurrentLongWork(s.Length);
         if (k == s.Length)
             return value;
 
@@ -270,6 +261,7 @@ internal static class GlobalFunctionsBuiltins
         Span<byte> octets = stackalloc byte[4];
         for (; k < s.Length; k++)
         {
+            JsEngine.CountCurrentStep(ref steps);
             var c = s[k];
             if (IsUriUnreserved(c) || extraUnescaped.Contains(c, StringComparison.Ordinal))
             {
@@ -318,9 +310,11 @@ internal static class GlobalFunctionsBuiltins
 
         JsEngine.EnsureCurrentCanAllocate((long)s.Length * sizeof(char));
         var builder = new StringBuilder(s.Length);
+        var steps = 0;
         builder.Append(s, 0, k);
         for (; k < s.Length; k++)
         {
+            JsEngine.CountCurrentStep(ref steps);
             var c = s[k];
             if (c != '%')
             {
@@ -441,12 +435,13 @@ internal static class GlobalFunctionsBuiltins
         var value = JsOperations.ToJsString(arguments.Length > 0 ? arguments[0] : default);
         var s = value.ToString();
         var k = 0;
+        var steps = 0;
         while (k < s.Length && IsEscapeUnescaped(s[k]))
         {
             k++;
+            JsEngine.CountCurrentStep(ref steps);
         }
 
-        JsEngine.CountCurrentLongWork(s.Length);
         if (k == s.Length)
             return JsValue.FromJsString(value);
 
@@ -455,6 +450,7 @@ internal static class GlobalFunctionsBuiltins
         builder.Append(s, 0, k);
         for (; k < s.Length; k++)
         {
+            JsEngine.CountCurrentStep(ref steps);
             var c = s[k];
             if (IsEscapeUnescaped(c))
             {
@@ -487,9 +483,11 @@ internal static class GlobalFunctionsBuiltins
 
         JsEngine.EnsureCurrentCanAllocate((long)s.Length * sizeof(char));
         var builder = new StringBuilder(s.Length);
+        var steps = 0;
         builder.Append(s, 0, k);
         for (; k < s.Length; k++)
         {
+            JsEngine.CountCurrentStep(ref steps);
             var c = s[k];
             if (c == '%')
             {

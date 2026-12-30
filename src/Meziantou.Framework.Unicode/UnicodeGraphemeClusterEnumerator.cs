@@ -4,12 +4,14 @@ namespace Meziantou.Framework;
 public ref struct UnicodeGraphemeClusterEnumerator
 {
     private readonly ReadOnlySpan<char> _text;
+    private readonly Action<int>? _progress;
     private int _start;
     private int _end;
 
-    internal UnicodeGraphemeClusterEnumerator(ReadOnlySpan<char> text)
+    internal UnicodeGraphemeClusterEnumerator(ReadOnlySpan<char> text, Action<int>? progress)
     {
         _text = text;
+        _progress = progress;
     }
 
     /// <summary>Gets the range of the current cluster in the text.</summary>
@@ -27,7 +29,7 @@ public ref struct UnicodeGraphemeClusterEnumerator
             return false;
 
         _start = _end;
-        _end += Unicode.GetGraphemeClusterLength(_text[_start..]);
+        _end += Unicode.GetGraphemeClusterLength(_text[_start..], _progress);
         return true;
     }
 }

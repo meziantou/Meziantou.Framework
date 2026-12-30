@@ -43,6 +43,7 @@ internal sealed partial class CodeGenerator
         // Each evaluation of the class creates new private names
         foreach (var variable in classScope.OrderedVariables)
         {
+            CompilerStack.CountNode();
             if (variable.Kind == VariableKind.PrivateName)
             {
                 _builder.Emit(OpCode.CreatePrivateName, _builder.AddConstant(variable.Name));
@@ -82,6 +83,7 @@ internal sealed partial class CodeGenerator
 
         foreach (var element in node.Body)
         {
+            CompilerStack.CountNode();
             switch (element)
             {
                 case MethodDefinition { Kind: MethodKind.Constructor }:
@@ -210,6 +212,7 @@ internal sealed partial class CodeGenerator
     {
         foreach (var element in node.Body)
         {
+            CompilerStack.CountNode();
             var applies = element switch
             {
                 MethodDefinition { Kind: not MethodKind.Constructor } method => !fields && method.Static == isStatic,
@@ -452,6 +455,7 @@ internal sealed partial class CodeGenerator
         EnterScope(_function.LexicalScope!);
         foreach (var element in node.Body)
         {
+            CompilerStack.CountNode();
             switch (element)
             {
                 case PropertyDefinition field when field.Static == isStatic:

@@ -34,7 +34,7 @@ internal static class LocaleCanonicalizer
             tag.Region = tag.Region.ToUpperInvariant();
         }
 
-        tag.Variants.Sort(StringComparer.Ordinal);
+        LanguageTag.Sort(tag.Variants, string.CompareOrdinal);
         var data = Data;
         for (var iteration = 0; iteration < 32; iteration++)
         {
@@ -67,7 +67,7 @@ internal static class LocaleCanonicalizer
                         tag.Variants.Add(variant);
                     }
 
-                    tag.Variants.Sort(StringComparer.Ordinal);
+                    LanguageTag.Sort(tag.Variants, string.CompareOrdinal);
                     changed = true;
                     break;
                 }
@@ -218,7 +218,7 @@ internal static class LocaleCanonicalizer
                 }
             }
 
-            tag.Variants.Sort(StringComparer.Ordinal);
+            LanguageTag.Sort(tag.Variants, string.CompareOrdinal);
         }
     }
 

@@ -192,9 +192,19 @@ internal static class BigIntOperations
 
         CountWork(value, 4);
         var n = (int)bits;
+        var bytes = (long)n / 8;
+        JsEngine.EnsureCurrentCanAllocate(bytes * 2);
         var modulus = BigInteger.One << n;
-        var mod = value & (modulus - 1);
-        return mod >= modulus >> 1 ? mod - modulus : mod;
+        JsEngine.EnsureCurrentCanAllocate(bytes * 2);
+        var mask = modulus - 1;
+        EnsureCanAllocateResult(value);
+        var mod = value & mask;
+        JsEngine.EnsureCurrentCanAllocate(bytes * 2);
+        if (mod < modulus >> 1)
+            return mod;
+
+        JsEngine.EnsureCurrentCanAllocate(bytes * 2);
+        return mod - modulus;
     }
 
     /// <summary>BigInt.asUintN(bits, bigint) once the arguments are converted.</summary>
@@ -212,7 +222,13 @@ internal static class BigIntOperations
 
         CountWork(value, 2);
         CountWork((long)bits * 3);
-        return value & ((BigInteger.One << (int)bits) - 1);
+        var bytes = (long)bits / 8;
+        JsEngine.EnsureCurrentCanAllocate(bytes * 2);
+        var modulus = BigInteger.One << (int)bits;
+        JsEngine.EnsureCurrentCanAllocate(bytes * 2);
+        var mask = modulus - 1;
+        EnsureCanAllocateResult(value, mask);
+        return value & mask;
     }
 
     // ------------------------------------------------------------------------------------------------------------------
@@ -223,6 +239,7 @@ internal static class BigIntOperations
     public static BigInteger UnaryMinus(BigInteger x)
     {
         CountWork(x);
+        JsEngine.EnsureCurrentCanAllocate((long)x.GetBitLength() / 8);
         return -x;
     }
 
@@ -230,7 +247,10 @@ internal static class BigIntOperations
     public static BigInteger BitwiseNot(BigInteger x)
     {
         CountWork(x, 2);
-        return -x - BigInteger.One;
+        JsEngine.EnsureCurrentCanAllocate((long)x.GetBitLength() / 8);
+        var negated = -x;
+        EnsureCanAllocateResult(negated);
+        return negated - BigInteger.One;
     }
 
     /// <summary>BigInt::exponentiate(base, exponent)</summary>
@@ -321,11 +341,15 @@ internal static class BigIntOperations
         JsEngine.CountCurrentLongWork((long)(work / 32) + (dividendBits / 64));
     }
 
+    /// <summary>Checks the memory limit before an operation whose result is about as large as its largest operand: the runtime computes it in a buffer of the same size, which it creates when the pool has none.</summary>
+    private static void EnsureCanAllocateResult(in BigInteger x, in BigInteger y = default) => JsEngine.EnsureCurrentCanAllocate(Math.Max((long)x.GetBitLength(), (long)y.GetBitLength()) / 4);
+
     /// <summary>BigInt::add(x, y)</summary>
     public static BigInteger Add(BigInteger x, BigInteger y)
     {
         CountWork(x);
         CountWork(y);
+        EnsureCanAllocateResult(x, y);
         return CheckSize(x + y);
     }
 
@@ -334,6 +358,7 @@ internal static class BigIntOperations
     {
         CountWork(x);
         CountWork(y);
+        EnsureCanAllocateResult(x, y);
         return CheckSize(x - y);
     }
 
@@ -350,6 +375,7 @@ internal static class BigIntOperations
                 return x.Sign < 0 ? BigInteger.MinusOne : BigInteger.Zero;
 
             CountWork(x);
+            EnsureCanAllocateResult(x);
             return x >> (int)-y;
         }
 
@@ -359,6 +385,7 @@ internal static class BigIntOperations
             return ThrowSizeExceeded();
 
         CountWork((long)x.GetBitLength() + (long)y);
+        JsEngine.EnsureCurrentCanAllocate(((long)x.GetBitLength() + (long)y) / 4);
         return x << (int)y;
     }
 
@@ -373,6 +400,7 @@ internal static class BigIntOperations
     {
         CountWork(x);
         CountWork(y);
+        EnsureCanAllocateResult(x, y);
         return x & y;
     }
 
@@ -381,6 +409,7 @@ internal static class BigIntOperations
     {
         CountWork(x);
         CountWork(y);
+        EnsureCanAllocateResult(x, y);
         return x | y;
     }
 
@@ -389,6 +418,7 @@ internal static class BigIntOperations
     {
         CountWork(x);
         CountWork(y);
+        EnsureCanAllocateResult(x, y);
         return x ^ y;
     }
 

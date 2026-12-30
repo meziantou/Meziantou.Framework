@@ -250,12 +250,22 @@ internal static class StringOperations
         while (start < value.Length)
         {
             var end = start + NormalizationChunkLength;
+            var steps = 0;
             while (end < value.Length && !IsNormalizationBoundary(value, end))
             {
+                JsEngine.CountCurrentStep(ref steps);
                 end++;
             }
 
             end = Math.Min(end, value.Length);
+
+            // A chunk is much longer when it has no boundary: its copy, the lists of its code points and the result take up to
+            // 24 bytes per code unit
+            if (end - start > 2 * NormalizationChunkLength)
+            {
+                JsEngine.EnsureCurrentCanAllocate((end - start) * 24L);
+            }
+
             var chunk = value.Substring(start, end - start);
             var normalized = UnicodeNormalization.Normalize(chunk, form);
             JsEngine.CountCurrentWork(end - start);

@@ -344,6 +344,51 @@ public sealed class NumberBuiltinsTests
 
     // parse-number-fxx-test-data (https://github.com/nigeltao/parse-number-fxx-test-data): decimal strings with the bits of
     // the closest float64. Corpus/ParseNumberFxx.md says how the sample is made, and how to fetch and run the whole corpus.
+    // The literals of more than 4,096 characters are shortened before the runtime parses them
+    [Fact]
+    public void LongDecimalLiterals()
+    {
+        var zeros = new string('0', 5000);
+        var digits = string.Concat(Enumerable.Repeat("1234567890", 500));
+
+        // Halfway between 1 and the next number: only the last digit tells how to round
+        const string Halfway = "1.00000000000000011102230246251565404236316680908203125";
+        string[] literals =
+        [
+            zeros, zeros + "." + zeros, "." + zeros + "1", "1" + zeros, zeros + "12.5" + zeros, digits, digits + "." + digits, "0." + digits, "." + zeros + digits,
+            digits + "e-4990", "0." + zeros + "15e5001", "0." + zeros + "15E+" + zeros + "5001", "15" + zeros + "e-5000", "1" + zeros + "e-5400", "1e" + new string('9', 5000), "1e-" + new string('9', 5000), "0e" + new string('9', 5000),
+            Halfway + zeros, Halfway + zeros + "1", "1.00000000000000033306690738754696212708950042724609375" + zeros, "4.9406564584124654e-324" + "", "2" + zeros + "e-5324", "3" + zeros + "e-5324", "17976931348623157" + zeros + "e-4708", "17976931348623159" + zeros + "e-4708",
+        ];
+
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        foreach (var literal in literals)
+        {
+            var expected = BitConverter.DoubleToInt64Bits(double.Parse(literal, CultureInfo.InvariantCulture));
+            var name = literal.Length + ": " + literal[..Math.Min(literal.Length, 20)];
+            Assert.Equal(expected, BitConverter.DoubleToInt64Bits(NumberParsing.StringToNumber(literal)), name);
+            Assert.Equal(expected | long.MinValue, BitConverter.DoubleToInt64Bits(NumberParsing.StringToNumber("-" + literal)), name);
+            using (engine.Enter())
+            {
+                realm.GlobalObject.SetProperty("literal", literal);
+            }
+
+            Assert.Equal(expected, BitConverter.DoubleToInt64Bits(realm.Evaluate("parseFloat(literal + 'x')").AsNumber()), name);
+            if (literal[0] is not '0' || literal[1] is '.' or 'e')
+            {
+                Assert.Equal(expected, BitConverter.DoubleToInt64Bits(realm.Evaluate("(0, eval)(literal)").AsNumber()), name);
+                if (literal[0] is not '.')
+                {
+                    Assert.Equal(expected, BitConverter.DoubleToInt64Bits(realm.Evaluate("JSON.parse(literal)").AsNumber()), name);
+                }
+            }
+        }
+
+        Assert.True(double.IsNaN(NumberParsing.StringToNumber(digits + "x")));
+        Assert.True(double.IsNaN(NumberParsing.StringToNumber(digits + "e")));
+        Assert.True(double.IsNaN(NumberParsing.StringToNumber(digits + ".1.")));
+    }
+
     [Fact]
     public void ParseNumberFxx_Sample()
     {

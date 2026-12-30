@@ -40,6 +40,9 @@ public static partial class JavaScriptEngineFuzzTargets
         "new Intl.ListFormat('en').format(x)", "new Intl.ListFormat('en').formatToParts(x)", "(() => { const wrap = new ShadowRealm().evaluate('f => f'); let f = () => { throw new Error(x); }; for (let i = 0; i < 100; i++) f = wrap(f); f(); })()",
         "'a'.replace('a', x)", "'a'.replace(/(?<n>a)/, x)", "'a'.replace(/(?<n>a)/, '$<'.repeat(x.length))", "'a'.replace('a', '$$'.repeat(x.length))", "x % 7n", "y / x",
         "new RegExp(x)", "new RegExp('(?<' + x + '>a)')", "new RegExp('(?<a>a)\\\\k<' + x + '>')", "new RegExp('a{' + x + '}')", "new RegExp('\\\\u{' + x + '}', 'u')", "new RegExp('\\\\p{' + x + '}', 'u')",
+        "parseInt(x, 36)", "JSON.parse(x)", "eval(x)", "eval('var ' + x)", "eval('class A { #' + x + ' }')", "eval('`' + x + '`')", "eval('/' + x + '/')", "eval('/*' + x + '*/')", "x.toString(2)", "x.sort()", "x.toSorted()",
+        "new Intl.Segmenter('th', { granularity: 'word' }).segment('\\u0E01'.repeat(x.length)).containing(1)", "new Intl.Segmenter('zh', { granularity: 'word' }).segment('\\u6F22'.repeat(x.length)).containing(1)", "new Intl.Segmenter('en').segment('a' + '\\u0301'.repeat(x.length)).containing(1)", "new Intl.Segmenter('en', { granularity: 'sentence' }).segment(x).containing(1)",
+        "Intl.getCanonicalLocales('en' + '-abcde'.repeat(x.length / 8))", "Intl.getCanonicalLocales('en-x' + '-a'.repeat(x.length / 2))", "new Intl.Locale('en', { variants: 'abcde-'.repeat(x.length / 8) + 'abcdf' })", "Temporal.PlainDate.from('2020-01-01' + '[a=b]'.repeat(x.length / 8))", "Temporal.Duration.from('P' + x + 'D')",
         "eval(x + 'n')", "eval('({' + x + 'n: 1})')", "eval('(class { ' + x + 'n() { } })')", "new Function('({ ' + x + 'n: value }) => value')",
     ];
 

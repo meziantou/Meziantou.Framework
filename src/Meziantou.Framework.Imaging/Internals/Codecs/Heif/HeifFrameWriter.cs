@@ -6,6 +6,10 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// </summary>
 internal sealed class HeifFrameWriter : IDisposable
 {
+    // The pixels that a worker converts at least (about 20 microseconds), and the rows of a band
+    private const long MinPixelsPerWorker = 32 * 1024;
+    private const int MinRowsPerBand = 8;
+
     private readonly ImageCodecContext _context;
     private readonly HeifYuvConverter _converter;
     private readonly Av1PooledArray<ushort> _rows;
@@ -89,47 +93,82 @@ internal sealed class HeifFrameWriter : IDisposable
     /// <param name="start">The first row of the clean aperture to write.</param>
     /// <param name="end">The row of the clean aperture after the last one to write.</param>
     /// <param name="maxDegreeOfParallelism">
-    /// The largest number of workers that convert bands of the rows at the same time, when there are enough of them and the
-    /// sink stores them as they are converted; 1 converts them on the calling thread.
+    /// The largest number of workers that convert bands of the rows at the same time, when there are enough of them; 1 converts
+    /// them on the calling thread.
     /// </param>
-    /// <exception cref="ImageResourceLimitException">The rows of the workers exceed the live-allocation limit.</exception>
     public void WriteRows(DecodedFrameSink sink, HeifPlanarImage color, HeifPlanarImage? alpha, int start, int end, int maxDegreeOfParallelism = 1)
     {
-        var width = _width;
-        var pixelRow = _pixels.RawBuffer.AsSpan(0, width * _converter.BytesPerPixel);
-        var whole = _crop.X is 0 && _crop.Width == width;
+        var whole = _crop.X is 0 && _crop.Width == _width;
         using var target = sink.LeaseCurrentFrame();
 
-        // The rows that the sink stores without conversion are converted in place when the clean aperture keeps them whole:
-        // a large image is converted by bands of rows, each with chroma rows of its own
+        // The rows that the sink stores without conversion are converted in place when the clean aperture keeps them whole
         var direct = whole && end > start && !sink.GetDirectRow(target, start).IsEmpty;
-        var workers = direct ? RowBands.GetWorkerCount(new Size(width, end - start), maxDegreeOfParallelism) : 1;
-        if (workers > 1)
-        {
-            using var chroma = Av1PooledArray<ushort>.Rent(_context.Scope, 2L * width * workers, clear: false);
-            var storage = target.Storage;
-            RowBands.RunParallelInBandOrder(workers, band =>
-            {
-                var rows = chroma.Span.Slice(2 * width * band, 2 * width);
-                var bandEnd = start + RowBands.GetBandStart(end - start, band + 1, workers);
-                for (var y = start + RowBands.GetBandStart(end - start, band, workers); y < bandEnd; y++)
-                {
-                    ConvertRow(color, alpha, y, rows, storage.GetRowSpanCore(y));
-                }
-            });
-
+        if (TryWriteRowsConcurrently(sink, target.Storage, color, alpha, start, end, direct, maxDegreeOfParallelism))
             return;
-        }
 
         for (var y = start; y < end; y++)
         {
-            var row = direct ? sink.GetDirectRow(target, y) : pixelRow;
-            ConvertRow(color, alpha, y, _rows.Span, row);
-            if (!direct)
-            {
-                sink.WriteRow(target, y, pixelRow.Slice(_crop.X * _converter.BytesPerPixel, _crop.Width * _converter.BytesPerPixel));
-            }
+            WriteRow(sink, target.Storage, color, alpha, y, direct, _rows.Span, _pixels.RawBuffer);
         }
+    }
+
+    // Converts bands of rows at the same time, each worker with chroma rows and a row of pixels of its own. The rows are converted
+    // on the calling thread when the memory of the workers exceeds the live-allocation limit
+    private bool TryWriteRowsConcurrently(DecodedFrameSink sink, PixelStorage target, HeifPlanarImage color, HeifPlanarImage? alpha, int start, int end, bool direct, int maxDegreeOfParallelism)
+    {
+        var workers = sink.CanWriteRowsConcurrently ? RowBands.GetLightWorkerCount(new Size(_width, end - start), maxDegreeOfParallelism, MinPixelsPerWorker) : 1;
+        if (workers <= 1)
+            return false;
+
+        var pixelsLength = direct ? 0 : _width * _converter.BytesPerPixel;
+        Av1PooledArray<ushort>? chroma = null;
+        Av1PooledArray<byte>? pixels = null;
+        try
+        {
+            try
+            {
+                chroma = Av1PooledArray<ushort>.Rent(_context.Scope, 2L * _width * workers, clear: false);
+                pixels = Av1PooledArray<byte>.Rent(_context.Scope, (long)pixelsLength * workers, clear: false);
+            }
+            catch (ImageResourceLimitException)
+            {
+                return false;
+            }
+
+            var bands = RowBands.GetBandCount((end - start) / MinRowsPerBand, workers);
+            RowBands.RunParallelInItemOrder(bands, workers, (band, worker) =>
+            {
+                var rows = chroma.Span.Slice(2 * _width * worker, 2 * _width);
+                var pixelRow = pixels.Span.Slice(pixelsLength * worker, pixelsLength);
+                var bandEnd = start + RowBands.GetBandStart(end - start, band + 1, bands);
+                for (var y = start + RowBands.GetBandStart(end - start, band, bands); y < bandEnd; y++)
+                {
+                    WriteRow(sink, target, color, alpha, y, direct, rows, pixelRow);
+                }
+            });
+
+            return true;
+        }
+        finally
+        {
+            pixels?.Dispose();
+            chroma?.Dispose();
+        }
+    }
+
+    // Converts the row y of the clean aperture in the frame, or in pixelRow and then to the pixels of the frame
+    private void WriteRow(DecodedFrameSink sink, PixelStorage target, HeifPlanarImage color, HeifPlanarImage? alpha, int y, bool direct, Span<ushort> rows, Span<byte> pixelRow)
+    {
+        if (direct)
+        {
+            ConvertRow(color, alpha, y, rows, target.GetRowSpanCore(y));
+            return;
+        }
+
+        var bytesPerPixel = _converter.BytesPerPixel;
+        pixelRow = pixelRow[..(_width * bytesPerPixel)];
+        ConvertRow(color, alpha, y, rows, pixelRow);
+        sink.WriteRow(target, y, pixelRow.Slice(_crop.X * bytesPerPixel, _crop.Width * bytesPerPixel));
     }
 
     // Converts the row y of the clean aperture to pixels of the coded width; rows receives the two rows of chroma samples

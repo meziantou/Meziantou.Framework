@@ -24,6 +24,12 @@ internal ref partial struct HevcSliceCoder
             return HevcSubstreamOutcome.None;
 
         var workerCount = Math.Min(_maxWorkers, count);
+        if (_pps.EntropyCodingSyncEnabledFlag && !_pps.TilesEnabledFlag)
+        {
+            // A row of the wavefront stays two coding tree blocks behind the row above it: more workers would only wait
+            workerCount = Math.Min(workerCount, (_picWidthInCtbsY + 1) / 2);
+        }
+
         var workers = _workers!;
 
         // Everything a worker uses is rented on the calling thread, before the workers start

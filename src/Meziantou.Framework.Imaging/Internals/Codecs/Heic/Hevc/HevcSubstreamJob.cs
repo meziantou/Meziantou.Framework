@@ -13,12 +13,15 @@ internal sealed class HevcSubstreamJob : IDisposable
 {
     private const int SlotLength = HevcContextLayout.Count + 4;
 
-    private readonly object _gate = new();
     private readonly int[] _progress;
+
+    // Only the substream k + 1 waits for the substream k: each substream has a gate of its own, and the address that the one
+    // that waits for it needs (int.MaxValue when none waits), so that a block that is decoded wakes no other worker
+    private readonly object[] _gates;
+    private readonly int[] _awaited;
     private readonly Av1PooledArray<byte> _slots;
     private int _next;
     private int _stopAfter = int.MaxValue;
-    private int _waiters;
 
     public HevcSubstreamJob(AllocationScope scope, int count)
     {
@@ -35,6 +38,13 @@ internal sealed class HevcSubstreamJob : IDisposable
         Tools = new HevcTools[count];
         HasStoredWppContexts = new bool[count];
         _progress = new int[count];
+        _awaited = new int[count];
+        Array.Fill(_awaited, int.MaxValue);
+        _gates = new object[count];
+        for (var i = 0; i < count; i++)
+        {
+            _gates[i] = new object();
+        }
 
         // For each substream, the context variables stored for the next row (clause 9.3.2.4), then those at its end
         _slots = Av1PooledArray<byte>.Rent(scope, 2L * count * SlotLength);
@@ -120,17 +130,20 @@ internal sealed class HevcSubstreamJob : IDisposable
     /// <summary>Records that a substream decoded the coding tree blocks before <paramref name="nextCtbAddrInTs"/>, or <see cref="int.MaxValue"/> when it stops.</summary>
     public void Publish(int substream, int nextCtbAddrInTs)
     {
+        // The progress is written before the awaited address is read, and the substream that waits writes the address before it
+        // reads the progress again: one of the two threads sees what the other one wrote
         Interlocked.Exchange(ref _progress[substream], nextCtbAddrInTs);
-        if (Volatile.Read(ref _waiters) > 0)
+        if (nextCtbAddrInTs > Volatile.Read(ref _awaited[substream]))
         {
-            lock (_gate)
+            var gate = _gates[substream];
+            lock (gate)
             {
-                Monitor.PulseAll(_gate);
+                Monitor.Pulse(gate);
             }
         }
     }
 
-    /// <summary>Waits until a substream decoded the coding tree block <paramref name="ctbAddrInTs"/>, or stopped.</summary>
+    /// <summary>Waits until a substream decoded the coding tree block <paramref name="ctbAddrInTs"/>, or stopped. Only the substream after it waits for a substream.</summary>
     [SuppressMessage("Interoperability", "CA1416:Validate platform compatibility", Justification = "The substreams are decoded concurrently only when the platform has threads: HevcSliceCoder decodes them sequentially on the browser")]
     public void WaitFor(int substream, int ctbAddrInTs)
     {
@@ -145,22 +158,16 @@ internal sealed class HevcSubstreamJob : IDisposable
                 return;
         }
 
-        lock (_gate)
+        var gate = _gates[substream];
+        lock (gate)
         {
-            // The count is incremented before the progress is read again, and the progress is written before the count is
-            // read: one of the two threads sees what the other one wrote
-            Interlocked.Increment(ref _waiters);
-            try
+            Interlocked.Exchange(ref _awaited[substream], ctbAddrInTs);
+            while (Volatile.Read(ref _progress[substream]) <= ctbAddrInTs)
             {
-                while (Volatile.Read(ref _progress[substream]) <= ctbAddrInTs)
-                {
-                    Monitor.Wait(_gate);
-                }
+                Monitor.Wait(gate);
             }
-            finally
-            {
-                Interlocked.Decrement(ref _waiters);
-            }
+
+            Volatile.Write(ref _awaited[substream], int.MaxValue);
         }
     }
 

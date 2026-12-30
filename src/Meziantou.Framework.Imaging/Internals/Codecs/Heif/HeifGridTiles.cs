@@ -55,6 +55,7 @@ internal static class HeifGridTiles
     /// <param name="canCopy">Whether the samples of the tile given first, which has the same item, are still there when the turn of the second one comes.</param>
     /// <param name="copy">Uses the samples of the tile given first for the second one.</param>
     /// <param name="sharesBatch">Whether a tile may be decoded in the batch that starts at another one; every tile when omitted.</param>
+    /// <param name="endBatch">Called on the calling thread once the tiles of a batch are consumed, before other tiles are decoded: it releases the tiles that <paramref name="consume"/> kept.</param>
     /// <param name="selection">The indexes of the tiles to decode, in the order of the tiles (a region, <see cref="HeifGridWindow"/>); every tile when omitted.</param>
     public static void Decode<TPrepared, TDecoded>(
         ImageCodecContext context,
@@ -67,6 +68,7 @@ internal static class HeifGridTiles
         Func<int, int, bool> canCopy,
         Action<int, int> copy,
         Func<int, int, bool>? sharesBatch = null,
+        Action? endBatch = null,
         int[]? selection = null)
     {
         var tileCount = selection?.Length ?? image.Tiles.Length;
@@ -88,6 +90,7 @@ internal static class HeifGridTiles
                 {
                     charge(index);
                     consume(index, decode(prepare(index), context.Tracker));
+                    endBatch?.Invoke();
                 }
 
                 placed[image.Tiles[index]] = index;
@@ -205,6 +208,8 @@ internal static class HeifGridTiles
                     owned[k] = false;
                     consume(index, decoded[k]);
                 }
+
+                endBatch?.Invoke();
             }
             finally
             {

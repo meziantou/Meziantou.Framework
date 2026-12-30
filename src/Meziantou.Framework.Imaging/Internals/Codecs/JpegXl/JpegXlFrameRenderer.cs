@@ -27,6 +27,9 @@ internal sealed class JpegXlFrameRenderer : IDisposable
     // The units (WorkBudget) of a sample of the canvas that a frame smaller than the image is blended on
     private const int UnitsPerCanvasSample = 1;
 
+    // The rows that a band of the color transform has at least
+    private const int MinRowsPerBand = 8;
+
     private readonly JpegXlImageHeader _image;
     private readonly WorkBudget _work;
     private readonly AllocationScope _scope;
@@ -102,8 +105,13 @@ internal sealed class JpegXlFrameRenderer : IDisposable
     /// <param name="invisibleFrameIndex">The number of frames that are not shown since the last frame that is shown, this one included.</param>
     /// <param name="isIntermediate">Whether the samples are those of a part of the sections of the frame: the frame is then not kept for the frames that refer to it.</param>
     /// <param name="layerCapture">Called with the samples of a regular frame after its color transform, before it is blended, at the size of the frame; the buffer is only valid during the call.</param>
+    /// <param name="defersColorTransform">
+    /// Whether the color transform of an image that is only written may be left to the caller
+    /// (<see cref="JpegXlImageBuffer.PendingRowTransform"/>): the samples of a large image, which are larger than the caches of the
+    /// processor, are then read once.
+    /// </param>
     /// <returns>The image to show, of the size of the image, which the caller disposes; <see langword="null"/> when the frame is not shown.</returns>
-    public JpegXlImageBuffer? Render(JpegXlDecodedFrame decoded, JpegXlFrameHeader frame, bool isDisplayed, uint visibleFrameIndex, uint invisibleFrameIndex, bool isIntermediate = false, Action<JpegXlImageBuffer>? layerCapture = null)
+    public JpegXlImageBuffer? Render(JpegXlDecodedFrame decoded, JpegXlFrameHeader frame, bool isDisplayed, uint visibleFrameIndex, uint invisibleFrameIndex, bool isIntermediate = false, Action<JpegXlImageBuffer>? layerCapture = null, bool defersColorTransform = false)
     {
         ArgumentNullException.ThrowIfNull(decoded);
         ArgumentNullException.ThrowIfNull(frame);
@@ -151,7 +159,21 @@ internal sealed class JpegXlFrameRenderer : IDisposable
                 SetReference(frame.SaveAsReference, buffer.Clone(_scope));
             }
 
-            ApplyColorTransform(buffer, frame);
+            if (defersColorTransform && isDisplayed && !canBeReferenced && layerCapture is null && !NeedsBlending(frame))
+            {
+                if (buffer.ColorChannelCount == 3)
+                {
+                    var pending = buffer;
+                    buffer.PendingRowTransform = y => ConvertRow(pending, frame, y);
+                }
+
+                buffer.IsBeforeColorTransform = false;
+            }
+            else
+            {
+                ApplyColorTransform(buffer, frame);
+            }
+
             if (frame.IsRegular)
             {
                 layerCapture?.Invoke(buffer);
@@ -547,18 +569,18 @@ internal sealed class JpegXlFrameRenderer : IDisposable
 
         // Each row is converted on its own: a large frame is converted by bands of rows, at the same time
         var workers = RowBands.GetWorkerCount(new Size(buffer.Width, buffer.Height), _maxDegreeOfParallelism);
-        if (workers == 1)
+        var bands = RowBands.GetBandCount(buffer.Height / MinRowsPerBand, workers);
+        if (bands == 1)
         {
             ConvertRows(buffer, frame, 0, buffer.Height);
             return;
         }
 
-        RowBands.RunParallel(workers, band => ConvertRows(buffer, frame, RowBands.GetBandStart(buffer.Height, band, workers), RowBands.GetBandStart(buffer.Height, band + 1, workers)));
+        RowBands.RunParallelInItemOrder(bands, workers, (band, _) => ConvertRows(buffer, frame, RowBands.GetBandStart(buffer.Height, band, bands), RowBands.GetBandStart(buffer.Height, band + 1, bands)));
     }
 
     private void ConvertRows(JpegXlImageBuffer buffer, JpegXlFrameHeader frame, int start, int end)
     {
-        var isGray = _image.ColorEncoding.IsGray;
         for (var y = start; y < end; y++)
         {
             if (((y - start) & 63) == 0)
@@ -566,26 +588,32 @@ internal sealed class JpegXlFrameRenderer : IDisposable
                 _cancellationToken.ThrowIfCancellationRequested();
             }
 
-            var first = buffer.GetRow(0, y);
-            var second = buffer.GetRow(1, y);
-            var third = buffer.GetRow(2, y);
-            if (_outputColor is not null)
+            ConvertRow(buffer, frame, y);
+        }
+    }
+
+    private void ConvertRow(JpegXlImageBuffer buffer, JpegXlFrameHeader frame, int y)
+    {
+        var isGray = _image.ColorEncoding.IsGray;
+        var first = buffer.GetRow(0, y);
+        var second = buffer.GetRow(1, y);
+        var third = buffer.GetRow(2, y);
+        if (_outputColor is not null)
+        {
+            _outputColor.Apply(first, second, third);
+        }
+        else if (frame.IsYCbCr)
+        {
+            JpegXlColorTransform.YCbCrToRgb(first, second, third);
+            if (isGray)
             {
-                _outputColor.Apply(first, second, third);
-            }
-            else if (frame.IsYCbCr)
-            {
-                JpegXlColorTransform.YCbCrToRgb(first, second, third);
-                if (isGray)
-                {
-                    second.CopyTo(first);
-                }
-            }
-            else if (isGray)
-            {
-                // Three channels without a color transform: the gray samples are the second one
                 second.CopyTo(first);
             }
+        }
+        else if (isGray)
+        {
+            // Three channels without a color transform: the gray samples are the second one
+            second.CopyTo(first);
         }
     }
 

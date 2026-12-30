@@ -24,6 +24,9 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// </remarks>
 internal sealed class PixelStorage
 {
+    // Zeroing takes a millisecond for a few tens of megabytes: smaller storages are not worth the workers
+    private const long MinBytesForConcurrentClear = 8 * 1024 * 1024;
+
     private static long s_nextId;
 
     private readonly PooledBuffer[] _slabs;
@@ -218,7 +221,8 @@ internal sealed class PixelStorage
     /// <see langword="false"/> when the caller writes every row before anything reads the storage, and disposes of it when
     /// it fails before: the slabs are then not zeroed, unless the rows have padding between them, which nothing writes.
     /// </param>
-    internal static PixelStorage Create(StorageOwner owner, PixelStorageLayout layout, AllocationKind kind, AllocationReservation? reservation, bool clear = true)
+    /// <param name="maxDegreeOfParallelism">The largest number of workers that zero the slabs of a large storage.</param>
+    internal static PixelStorage Create(StorageOwner owner, PixelStorageLayout layout, AllocationKind kind, AllocationReservation? reservation, bool clear = true, int maxDegreeOfParallelism = 1)
     {
         var scope = owner.Scope;
         if (!layout.TryGetCapacity(scope.Pool, out var capacity))
@@ -241,6 +245,12 @@ internal sealed class PixelStorage
 
             var fullLength = (int)layout.FullSlabLength;
             clear |= layout.Stride != layout.RowLength;
+            var clearsConcurrently = clear && maxDegreeOfParallelism > 1 && slabs.Length > 1 && capacity >= MinBytesForConcurrentClear;
+            if (clearsConcurrently)
+            {
+                clear = false;
+            }
+
             for (; rented < slabs.Length - 1; rented++)
             {
                 slabs[rented] = reservation.Rent(fullLength, clear);
@@ -248,6 +258,11 @@ internal sealed class PixelStorage
 
             slabs[rented] = reservation.Rent((int)layout.LastSlabLength, clear);
             rented++;
+            if (clearsConcurrently)
+            {
+                RowBands.RunParallelInItemOrder(slabs.Length, maxDegreeOfParallelism, (i, _) => slabs[i].Span.Clear());
+            }
+
             return new PixelStorage(owner, layout, slabs, capacity);
         }
         catch

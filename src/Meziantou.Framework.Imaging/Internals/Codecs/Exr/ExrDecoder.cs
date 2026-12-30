@@ -40,6 +40,10 @@ internal sealed class ExrDecoder : IImageDecodeObserver
     private const int ChunksPerWorker = 2;
     private const int BatchBytesPerWorker = 1 << 20;
 
+    // The stored data of a batch is copied to buffers of this size (or of the largest chunk), rented as they are needed: a
+    // small file needs only one, and the pool keeps them
+    private const int BatchSegmentBytes = 4 << 20;
+
     // The units of the work budget of an ignored channel in a line of a chunk, and those a pixel of the data window covers:
     // the ignored channels of a layered file cost less than its pixels unless there are thousands of them in narrow chunks
     private const int IgnoredChannelLineUnits = 8;
@@ -56,6 +60,11 @@ internal sealed class ExrDecoder : IImageDecodeObserver
     private PooledBuffer? _data;
     private Image? _staging;
     private bool _frameStarted;
+
+    // Whether the chunks are converted straight to the pixels of the frame, through a row per worker, without a staging image
+    private bool _convertsChunks;
+    private PooledBuffer? _rows;
+    private int _rowLength;
     private LinePlanes _planes;
 
     public ExrDecoder(ImageDecodeRequest request, ImageCodecContext context)
@@ -102,6 +111,29 @@ internal sealed class ExrDecoder : IImageDecodeObserver
             BatchChunkCount = (int)count;
             BatchByteCount = (int)bytes;
         }
+
+        _convertsChunks = CanConvertChunks(_sink, _header, out _rowLength);
+    }
+
+    /// <summary>
+    /// Determines whether the pixels of a chunk may be converted before the other chunks are decoded: the conversion needs
+    /// nothing of the whole image and never fails, so the errors are those of a staging image. A sequential reader keeps the
+    /// staging image, which leaves the destination of its caller untouched when the decoding fails, and so does HTJ2K, whose
+    /// work budget must not count the pixels of the frame before its chunks are decoded.
+    /// </summary>
+    private bool CanConvertChunks(DecodedFrameSink sink, ExrHeader header, out int rowLength)
+    {
+        rowLength = 0;
+        var plan = sink.Plan;
+        if (plan.IsIdentity || plan.RequiresValidation || plan.RequiresPeak || plan.ConvertsCmykColors || _context.Sequential is not null || header.IsDeep || header.Compression is ExrCompressionMethod.Htj2k256 or ExrCompressionMethod.Htj2k32)
+            return false;
+
+        var length = Math.Min(header.IsTiled ? header.TileWidth : header.DataWindow.Width, header.ImageWindow.Width) * (header.UsesHalfPixels ? 8 : 16);
+        if (length * _workers > CheckedSizes.MaxBufferLength)
+            return false;
+
+        rowLength = (int)length;
+        return true;
     }
 
     /// <summary>
@@ -169,8 +201,7 @@ internal sealed class ExrDecoder : IImageDecodeObserver
             return;
 
         var count = batch.Count;
-        batch.Count = 0;
-        batch.Bytes = 0;
+        batch.Clear();
         var failures = batch.Failures;
         Array.Clear(failures, 0, count);
         var cancellationToken = _context.CancellationToken;
@@ -192,7 +223,7 @@ internal sealed class ExrDecoder : IImageDecodeObserver
                     try
                     {
                         cancellationToken.ThrowIfCancellationRequested();
-                        DecodeChunk(decompressor, buffer, storage, batch.Indexes[k], new ArraySegment<byte>(batch.Stored.RawBuffer, batch.Starts[k], batch.Lengths[k]));
+                        DecodeChunk(decompressor, buffer, storage, batch.Indexes[k], batch.Chunks[k], GetConversionRow(worker));
                     }
                     catch (Exception exception)
                     {
@@ -235,19 +266,17 @@ internal sealed class ExrDecoder : IImageDecodeObserver
         // The state of the workers is released before the conversion allocates the frame
         _batch?.Dispose();
         _batch = null;
+        _rows?.Dispose();
+        _rows = null;
         if (_staging is { } staging)
         {
             // The peak of a tone mapping, and the samples a conversion rejects, are those of the whole image
             var frame = staging.FrameCore(0);
-            Image.PrepareConversion(sink.Plan, [frame]);
+            Image.PrepareConversion(sink.Plan, [frame], sink.GetRowWorkerCount());
             sink.BeginFrame(FrameDuration.Zero);
             _frameStarted = true;
             using var source = frame.GetStorage().AcquireLease();
-            using var destination = sink.LeaseCurrentFrame();
-            for (var y = 0; y < source.Height; y++)
-            {
-                sink.WriteRow(destination, y, source.GetRowBytes(y));
-            }
+            sink.WriteRows(source.Storage);
         }
         else if (!_frameStarted)
         {
@@ -274,6 +303,8 @@ internal sealed class ExrDecoder : IImageDecodeObserver
         _data = null;
         _staging?.Dispose();
         _staging = null;
+        _rows?.Dispose();
+        _rows = null;
         _batch?.Dispose();
         _batch = null;
     }
@@ -302,9 +333,10 @@ internal sealed class ExrDecoder : IImageDecodeObserver
 
     /// <summary>
     /// Writes the uncompressed data of a chunk to the pixels of the image it covers: the lines and the columns of the chunk
-    /// outside the image window are not written.
+    /// outside the image window are not written. The pixels are written to <paramref name="conversionRow"/> first when it is not
+    /// empty, and converted from there.
     /// </summary>
-    private static void WriteChunk(ExrHeader header, in LinePlanes planes, PixelStorage target, in ExrChunkLayout layout, int x0, int y0, ReadOnlySpan<byte> uncompressed)
+    private void WriteChunk(ExrHeader header, in LinePlanes planes, PixelStorage target, in ExrChunkLayout layout, int x0, int y0, ReadOnlySpan<byte> uncompressed, Span<byte> conversionRow)
     {
         var image = header.ImageWindow;
         var first = Math.Max(x0, image.MinX);
@@ -313,13 +345,18 @@ internal sealed class ExrDecoder : IImageDecodeObserver
             return;
 
         var bytesPerPixel = header.UsesHalfPixels ? 8 : 16;
-        var column = (int)(first - (long)image.MinX) * bytesPerPixel;
+        var column = (int)(first - (long)image.MinX);
         var count = (int)(last - first + 1);
+        if (!conversionRow.IsEmpty)
+        {
+            conversionRow = conversionRow[..(count * bytesPerPixel)];
+        }
+
         var channels = header.Channels;
         var position = 0;
         if (planes.IsSupported)
         {
-            WriteChunkPlanes(header, planes, target, layout, y0, uncompressed, first - x0, column, count);
+            WriteChunkPlanes(header, planes, target, layout, y0, uncompressed, first - x0, column, count, conversionRow);
             return;
         }
 
@@ -340,7 +377,16 @@ internal sealed class ExrDecoder : IImageDecodeObserver
                 continue;
 
             var row = target.GetRowSpanCore((int)(y - image.MinY));
-            WriteLine(header, layout, line, uncompressed[start..position], first - x0, row.Slice(column, count * bytesPerPixel), count);
+            if (conversionRow.IsEmpty)
+            {
+                WriteLine(header, layout, line, uncompressed[start..position], first - x0, row.Slice(column * bytesPerPixel, count * bytesPerPixel), count);
+                continue;
+            }
+
+            // A missing color channel is not written
+            conversionRow.Clear();
+            WriteLine(header, layout, line, uncompressed[start..position], first - x0, conversionRow, count);
+            ConvertPixels(conversionRow, row, column, count);
         }
     }
 
@@ -348,8 +394,9 @@ internal sealed class ExrDecoder : IImageDecodeObserver
     /// Writes the lines of a chunk whose channels are those of <paramref name="planes"/>: each line holds a plane of samples per
     /// channel, of the width of the chunk.
     /// </summary>
-    private static void WriteChunkPlanes(ExrHeader header, in LinePlanes planes, PixelStorage target, in ExrChunkLayout layout, int y0, ReadOnlySpan<byte> uncompressed, int firstColumn, int column, int count)
+    private void WriteChunkPlanes(ExrHeader header, in LinePlanes planes, PixelStorage target, in ExrChunkLayout layout, int y0, ReadOnlySpan<byte> uncompressed, int firstColumn, int column, int count, Span<byte> conversionRow)
     {
+        var bytesPerPixel = header.UsesHalfPixels ? 8 : 16;
         var image = header.ImageWindow;
         var lineLength = planes.LineBytes * layout.Width;
         for (var line = 0; line < layout.Lines; line++)
@@ -358,6 +405,8 @@ internal sealed class ExrDecoder : IImageDecodeObserver
             if (y < image.MinY || y > image.MaxY)
                 continue;
 
+            var row = target.GetRowSpanCore((int)(y - image.MinY));
+            var pixels = conversionRow.IsEmpty ? row.Slice(column * bytesPerPixel, count * bytesPerPixel) : conversionRow;
             var samples = uncompressed.Slice(line * lineLength, lineLength);
             if (planes.IsSingle)
             {
@@ -367,24 +416,37 @@ internal sealed class ExrDecoder : IImageDecodeObserver
                     samples.Slice((planes.Green * layout.Width) + (firstColumn * Size), count * Size),
                     samples.Slice((planes.Blue * layout.Width) + (firstColumn * Size), count * Size),
                     planes.Alpha >= 0 ? samples.Slice((planes.Alpha * layout.Width) + (firstColumn * Size), count * Size) : [],
-                    unsafe(MemoryMarshal.Cast<byte, float>(target.GetRowSpanCore((int)(y - image.MinY)).Slice(column, count * 16))));
-                continue;
-            }
-
-            var red = unsafe(MemoryMarshal.Cast<byte, ushort>(samples.Slice((planes.Red * layout.Width) + (firstColumn * 2), count * 2)));
-            var green = unsafe(MemoryMarshal.Cast<byte, ushort>(samples.Slice((planes.Green * layout.Width) + (firstColumn * 2), count * 2)));
-            var blue = unsafe(MemoryMarshal.Cast<byte, ushort>(samples.Slice((planes.Blue * layout.Width) + (firstColumn * 2), count * 2)));
-            var row = target.GetRowSpanCore((int)(y - image.MinY));
-            if (planes.Alpha >= 0)
-            {
-                var alpha = unsafe(MemoryMarshal.Cast<byte, ushort>(samples.Slice((planes.Alpha * layout.Width) + (firstColumn * 2), count * 2)));
-                ExrLineKernels.WriteFloatPixels(red, green, blue, alpha, unsafe(MemoryMarshal.Cast<byte, float>(row.Slice(column, count * 16))));
+                    unsafe(MemoryMarshal.Cast<byte, float>(pixels)));
             }
             else
             {
-                ExrLineKernels.WriteHalfPixels(red, green, blue, unsafe(MemoryMarshal.Cast<byte, ushort>(row.Slice(column, count * 8))));
+                var red = unsafe(MemoryMarshal.Cast<byte, ushort>(samples.Slice((planes.Red * layout.Width) + (firstColumn * 2), count * 2)));
+                var green = unsafe(MemoryMarshal.Cast<byte, ushort>(samples.Slice((planes.Green * layout.Width) + (firstColumn * 2), count * 2)));
+                var blue = unsafe(MemoryMarshal.Cast<byte, ushort>(samples.Slice((planes.Blue * layout.Width) + (firstColumn * 2), count * 2)));
+                if (planes.Alpha >= 0)
+                {
+                    var alpha = unsafe(MemoryMarshal.Cast<byte, ushort>(samples.Slice((planes.Alpha * layout.Width) + (firstColumn * 2), count * 2)));
+                    ExrLineKernels.WriteFloatPixels(red, green, blue, alpha, unsafe(MemoryMarshal.Cast<byte, float>(pixels)));
+                }
+                else
+                {
+                    ExrLineKernels.WriteHalfPixels(red, green, blue, unsafe(MemoryMarshal.Cast<byte, ushort>(pixels)));
+                }
+            }
+
+            if (!conversionRow.IsEmpty)
+            {
+                ConvertPixels(conversionRow, row, column, count);
             }
         }
+    }
+
+    /// <summary>Converts pixels of the staging layout to those of a row of the frame that start at <paramref name="column"/>.</summary>
+    private void ConvertPixels(ReadOnlySpan<byte> pixels, Span<byte> row, int column, int count)
+    {
+        var plan = _sink!.Plan;
+        var bytesPerPixel = PixelFormats.GetBytesPerPixel(plan.DestinationFormat);
+        _ = plan.ConvertRow(pixels, row.Slice(column * bytesPerPixel, count * bytesPerPixel));
     }
 
     /// <summary>
@@ -506,20 +568,20 @@ internal sealed class ExrDecoder : IImageDecodeObserver
         _decompressor!.Decompress(stored, uncompressed, layout);
         using (var lease = AcquireTarget())
         {
-            WriteChunk(header, _planes, lease.Storage, layout, x0, y0, uncompressed);
+            WriteChunk(header, _planes, lease.Storage, layout, x0, y0, uncompressed, GetConversionRow(worker: 0));
         }
 
         _context.CancellationToken.ThrowIfCancellationRequested();
     }
 
     /// <summary>Decodes a chunk of the batch on a worker, and writes its samples.</summary>
-    private void DecodeChunk(ExrChunkDecompressor decompressor, PooledBuffer buffer, PixelStorage target, long index, ArraySegment<byte> stored)
+    private void DecodeChunk(ExrChunkDecompressor decompressor, PooledBuffer buffer, PixelStorage target, long index, ArraySegment<byte> stored, Span<byte> conversionRow)
     {
         var header = _header!;
         var layout = GetChunk(header, index, out var x0, out var y0);
         var uncompressed = buffer.Span[..layout.GetDataLength()];
         decompressor.Decompress(stored, uncompressed, layout);
-        WriteChunk(header, _planes, target, layout, x0, y0, uncompressed);
+        WriteChunk(header, _planes, target, layout, x0, y0, uncompressed, conversionRow);
     }
 
     /// <summary>
@@ -574,7 +636,12 @@ internal sealed class ExrDecoder : IImageDecodeObserver
     private PixelLease AcquireTarget()
     {
         var sink = _sink!;
-        if (!sink.Plan.IsIdentity)
+        if (_convertsChunks && !_frameStarted)
+        {
+            _convertsChunks = TryStartConversion(sink);
+        }
+
+        if (!sink.Plan.IsIdentity && !_convertsChunks)
         {
             _staging ??= CreateStagingImage();
             return _staging.FrameCore(0).GetStorage().AcquireLease();
@@ -589,27 +656,45 @@ internal sealed class ExrDecoder : IImageDecodeObserver
         return sink.LeaseCurrentFrame();
     }
 
+    /// <summary>
+    /// Starts the frame that the chunks are converted to. A frame that exceeds a limit goes through the staging image, so
+    /// that an error of a chunk still comes before the one of the limit.
+    /// </summary>
+    private bool TryStartConversion(DecodedFrameSink sink)
+    {
+        try
+        {
+            _rows = _context.Scope.Rent(_rowLength * _workers, AllocationKind.DecoderState, clear: false);
+            sink.BeginFrame(FrameDuration.Zero);
+            _frameStarted = true;
+            return true;
+        }
+        catch (ImageResourceLimitException)
+        {
+            _rows?.Dispose();
+            _rows = null;
+            return false;
+        }
+    }
+
+    /// <summary>Gets the row a worker writes the pixels of a chunk to before they are converted, or an empty span when they are not.</summary>
+    private Span<byte> GetConversionRow(int worker) => _convertsChunks ? _rows!.Span.Slice(worker * _rowLength, _rowLength) : default;
+
     /// <summary>Copies a chunk to the batch, which is decoded once it is full; a chunk larger than a batch is decoded alone.</summary>
     private void AddToBatch(ExrHeader header, long index, ReadOnlySpan<byte> stored)
     {
         var batch = _batch ??= CreateBatch(header);
-        if (stored.Length > batch.Stored.Length - batch.Bytes)
+        if (stored.Length > BatchByteCount - batch.Bytes || !batch.TryAdd(index, stored))
         {
             DecodeBatch();
-            if (stored.Length > batch.Stored.Length)
+            if (stored.Length > BatchByteCount || !batch.TryAdd(index, stored))
             {
                 DecodeAlone(header, index, stored);
                 return;
             }
         }
 
-        stored.CopyTo(batch.Stored.Span[batch.Bytes..]);
-        batch.Indexes[batch.Count] = index;
-        batch.Starts[batch.Count] = batch.Bytes;
-        batch.Lengths[batch.Count] = stored.Length;
-        batch.Count++;
-        batch.Bytes += stored.Length;
-        if (batch.Count == batch.Indexes.Length)
+        if (batch.Count == batch.Chunks.Length)
         {
             DecodeBatch();
         }
@@ -617,7 +702,7 @@ internal sealed class ExrDecoder : IImageDecodeObserver
 
     /// <summary>
     /// Rents the state of every worker on the calling thread, before any chunk is decoded: the state of the first worker and
-    /// the frame, in the order of one worker, then the state of the other workers and the batch.
+    /// the frame, in the order of one worker, then the state of the other workers, as many as the live-allocation limit allows.
     /// </summary>
     private ChunkBatch CreateBatch(ExrHeader header)
     {
@@ -632,16 +717,23 @@ internal sealed class ExrDecoder : IImageDecodeObserver
             _ = ExrB44.GetFromPerceptualTable();
         }
 
-        var batch = new ChunkBatch(_workers, BatchChunkCount);
+        var segmentLength = (int)Math.Min(Math.Max(Math.Min(header.FirstLevelChunkCount * header.MaxChunkDataLength, BatchSegmentBytes), Math.Max(header.MaxChunkDataLength, 1)), BatchByteCount);
+        var batch = new ChunkBatch(_context.Scope, segmentLength, _workers, BatchChunkCount);
+        var workers = 1;
         try
         {
-            for (var worker = 1; worker < _workers; worker++)
+            for (; workers < _workers; workers++)
             {
-                batch.Decompressors[worker] = new ExrChunkDecompressor(_context, header.Compression, (int)header.MaxChunkDataLength);
-                batch.Buffers[worker] = _context.Scope.Rent((int)Math.Max(header.MaxChunkDataLength, 1), AllocationKind.DecoderState, clear: false);
+                batch.Decompressors[workers] = new ExrChunkDecompressor(_context, header.Compression, (int)header.MaxChunkDataLength);
+                batch.Buffers[workers] = _context.Scope.Rent((int)Math.Max(header.MaxChunkDataLength, 1), AllocationKind.DecoderState, clear: false);
             }
-
-            batch.Stored = _context.Scope.Rent(BatchByteCount, AllocationKind.DecoderState, clear: false);
+        }
+        catch (ImageResourceLimitException)
+        {
+            // The memory of the workers never fails a file that one worker decodes
+            batch.Decompressors[workers]?.Dispose();
+            batch.Decompressors[workers] = null;
+            _workers = workers;
         }
         catch
         {
@@ -709,13 +801,22 @@ internal sealed class ExrDecoder : IImageDecodeObserver
     /// <summary>The chunks the workers decode at once, and the state of the workers other than the first one.</summary>
     private sealed class ChunkBatch : IDisposable
     {
-        public ChunkBatch(int workers, int capacity)
+        private readonly AllocationScope _scope;
+        private readonly int _segmentLength;
+        private readonly List<PooledBuffer> _segments = [];
+
+        // The segment that receives the next chunk, and the bytes of it that are used
+        private int _segment;
+        private int _position;
+
+        public ChunkBatch(AllocationScope scope, int segmentLength, int workers, int capacity)
         {
+            _scope = scope;
+            _segmentLength = segmentLength;
             Decompressors = new ExrChunkDecompressor?[workers];
             Buffers = new PooledBuffer?[workers];
             Indexes = new long[capacity];
-            Starts = new int[capacity];
-            Lengths = new int[capacity];
+            Chunks = new ArraySegment<byte>[capacity];
             Failures = new Exception?[capacity];
         }
 
@@ -725,26 +826,64 @@ internal sealed class ExrDecoder : IImageDecodeObserver
         /// <summary>Gets the buffer of the uncompressed data of each worker (none for the first one).</summary>
         public PooledBuffer?[] Buffers { get; }
 
-        /// <summary>Gets or sets the stored data of the chunks, one after the other.</summary>
-        public PooledBuffer Stored { get; set; } = null!;
-
         /// <summary>Gets the indexes of the chunks in the offset table.</summary>
         public long[] Indexes { get; }
 
-        /// <summary>Gets the position of the stored data of each chunk in <see cref="Stored"/>.</summary>
-        public int[] Starts { get; }
-
-        /// <summary>Gets the length of the stored data of each chunk.</summary>
-        public int[] Lengths { get; }
+        /// <summary>Gets the stored data of the chunks, in the segments of the batch.</summary>
+        public ArraySegment<byte>[] Chunks { get; }
 
         /// <summary>Gets the error of each chunk of the batch being decoded.</summary>
         public Exception?[] Failures { get; }
 
-        /// <summary>Gets or sets the number of chunks in the batch.</summary>
-        public int Count { get; set; }
+        /// <summary>Gets the number of chunks in the batch.</summary>
+        public int Count { get; private set; }
 
-        /// <summary>Gets or sets the number of bytes of <see cref="Stored"/> the chunks hold.</summary>
-        public int Bytes { get; set; }
+        /// <summary>Gets the number of bytes of stored data the chunks hold.</summary>
+        public int Bytes { get; private set; }
+
+        /// <summary>Copies the stored data of a chunk to the batch.</summary>
+        /// <returns><see langword="false"/> when no segment can hold them: the chunk is larger than a segment, or another segment would exceed the live-allocation limit.</returns>
+        public bool TryAdd(long index, ReadOnlySpan<byte> stored)
+        {
+            if (stored.Length > _segmentLength)
+                return false;
+
+            if (_segment < _segments.Count && stored.Length > _segmentLength - _position)
+            {
+                _segment++;
+                _position = 0;
+            }
+
+            if (_segment == _segments.Count)
+            {
+                try
+                {
+                    _segments.Add(_scope.Rent(_segmentLength, AllocationKind.DecoderState, clear: false));
+                }
+                catch (ImageResourceLimitException)
+                {
+                    return false;
+                }
+            }
+
+            var chunk = new ArraySegment<byte>(_segments[_segment].RawBuffer, _position, stored.Length);
+            stored.CopyTo(chunk);
+            Indexes[Count] = index;
+            Chunks[Count] = chunk;
+            Count++;
+            Bytes += stored.Length;
+            _position += stored.Length;
+            return true;
+        }
+
+        /// <summary>Empties the batch; the data of its chunks stay in place until the next one is added.</summary>
+        public void Clear()
+        {
+            Count = 0;
+            Bytes = 0;
+            _segment = 0;
+            _position = 0;
+        }
 
         public void Dispose()
         {
@@ -758,8 +897,13 @@ internal sealed class ExrDecoder : IImageDecodeObserver
                 buffer?.Dispose();
             }
 
-            Stored?.Dispose();
-            Count = 0;
+            foreach (var segment in _segments)
+            {
+                segment.Dispose();
+            }
+
+            _segments.Clear();
+            Clear();
         }
     }
 }

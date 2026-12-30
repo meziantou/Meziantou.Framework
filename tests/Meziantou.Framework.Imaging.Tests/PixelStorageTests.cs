@@ -13,6 +13,47 @@ public sealed class PixelStorageTests
     private static StorageOwner CreateOwner(long limit = long.MaxValue, SlabPool? pool = null)
         => new(new AllocationScope(new ImageResourceLimits { MaxLiveAllocationBytes = limit }, pool ?? new SlabPool()));
 
+    [Fact(DisableParallelization = true)]
+    public void ALargeImageDoesNotWaitForTheBlockedThreadsOfThePool()
+    {
+        // The workers that zero the image are behind these work items: they start once all of them have started
+        var blockers = ThreadPool.ThreadCount + Environment.ProcessorCount + 50;
+        var started = 0;
+        var startedAtTheEnd = blockers;
+        using var ended = new CountdownEvent(blockers);
+        using var release = new ManualResetEventSlim();
+        for (var i = 0; i < blockers; i++)
+        {
+            ThreadPool.UnsafeQueueUserWorkItem(
+                _ =>
+                {
+                    Interlocked.Increment(ref started);
+                    release.Wait();
+                    ended.Signal();
+                },
+                state: null);
+        }
+
+        try
+        {
+            // The thread of the test can be one of the pool, which starts the work items it queued itself
+            var thread = new Thread(() =>
+            {
+                using var image = new Image<Rgba32>(4096, 1024, new ImageConfiguration { MaxDegreeOfParallelism = 4 });
+                startedAtTheEnd = Volatile.Read(ref started);
+            });
+            thread.Start();
+            thread.Join();
+        }
+        finally
+        {
+            release.Set();
+            ended.Wait();
+        }
+
+        Assert.InRange(startedAtTheEnd, 0, blockers - 1);
+    }
+
     [Theory]
     [InlineData(1)]
     [InlineData(int.MaxValue)]
@@ -55,6 +96,30 @@ public sealed class PixelStorageTests
         var buffer = owner.Scope.Rent(100, AllocationKind.Temporary);
         Assert.Throws<InvalidOperationException>(buffer.Dispose);
         Assert.Equal(0, owner.Scope.LiveBytes);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(16)]
+    public void ALargeStorageIsZeroedWhateverTheNumberOfWorkers(int workers)
+    {
+        // 3000 x 1500 pixels of 4 bytes: 18 MB, in 5 slabs, that the pool gives back dirty
+        var pool = new SlabPool();
+        var layout = PixelStorageLayout.Create(3000, 1500, 4, new PixelStorageLayoutOptions());
+        for (var i = 0; i < 2; i++)
+        {
+            var owner = CreateOwner(pool: pool);
+            var storage = owner.Allocate(layout, AllocationKind.ImagePixels, reservation: null, clear: true, workers);
+            Assert.Equal(5, storage.SlabCount);
+            for (var y = 0; y < 1500; y++)
+            {
+                Assert.False(storage.GetRowSpanCore(y).ContainsAnyExcept((byte)0));
+                storage.GetRowSpanCore(y).Fill(0xFF);
+            }
+
+            storage.Dispose();
+        }
     }
 
     private sealed class ThrowingAllocator : ImageBufferAllocator

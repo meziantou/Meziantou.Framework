@@ -2378,7 +2378,14 @@ thin public types over its `FontFace`.
   worker): the loop filter and CDEF are 25% of the decoding time of our default-effort output and 39% at quality 40,
   which decode 1.27x and 1.45x faster with 8 workers (the bound is ~1.5x). The HEVC in-loop filters
   run by bands of rows too (`HevcDeblockingFilter.Apply`, `HevcSampleAdaptiveOffset.Apply`), whatever the substreams of
-  the picture. The JPEG XL encoder and
+  the picture. The operations that cost little per pixel (these filters, the conversion of the rows by `HeifFrameWriter`,
+  the copy of the tiles in the planes of a HEIC image) get fewer workers on a small image
+  (`RowBands.GetLightWorkerCount`: starting a worker costs more than converting a few thousand pixels) and several bands
+  per worker (`RowBands.GetBandCount`), so that they do not wait for a worker on a slow or shared processor. Run them with
+  `RowBands.RunParallelInItemOrder`, which does not wait for the workers that the thread pool has not started: with
+  `Parallel.For`, zeroing an image took seconds when the threads of the pool were blocked. The memory
+  they add for their workers must not fail a file that one worker decodes: catch the `ImageResourceLimitException` of
+  that rental and run on the calling thread. The JPEG XL encoder and
   decoder code the groups of a frame of at least 65,536 pixels concurrently (`JpegXlGroupWorkers`): a worker is a copy of
   `JpegXlVarDctEncoder` or `JpegXlVarDctDecoder` that shares the arrays of the frame, writes them only in the rectangle of
   its group, and owns its working memory; what is computed on first use (matrices, orders, ranks) is computed before the
@@ -2389,7 +2396,12 @@ thin public types over its `FontFace`.
   (`JpegXlRestorationFilters`), each with its own pipeline: they filter in place, so the rows a band reads around it (the
   sum of the reaches of the filters, 7 rows at most) are copied before any band starts, and each filter of a band also
   produces the rows around it that the next filters read (`RestorationFiltersMatchTheFiltersAppliedToTheWholeFrame`
-  splits frames down to bands of one row). The codecs below (issue #3752) follow the same contract: the input parser
+  splits frames down to bands of one row). The LF groups of the decoder are decoded by `JpegXlGroupWorkers` too, each with
+  a bit reader of its own. The rows are computed and stored by bands (`DecodedFrameSink.WriteRows`, which any decoder with
+  random access to its samples can use), and the conversion of a frame from XYB is deferred to that step
+  (`JpegXlImageBuffer.PendingRowTransform`) when nothing else reads the converted samples: a row is converted while it is in
+  the cache. The planes of a large frame (143 MB for 12 megapixels) are not pooled: an experiment that kept them saved 1.5
+  to 3 ms of 27 with 12 workers and was slower with one. The codecs below (issue #3752) follow the same contract: the input parser
   and the `InputResourceTracker` stay on the calling thread, every worker's state is rented on the calling thread before
   the work starts, and the bytes, the pixels and the error (the first failing unit in order, a cancellation first) are
   those of one worker. A codec called by an already-parallel caller (a JPEG or JPEG 2000 block of a TIFF, a tile of a
@@ -2420,7 +2432,13 @@ thin public types over its `FontFace`.
     for the slowest strip of each batch and a last batch of a few strips cost a 1080p Deflate page 25% on 24 threads.
   - OpenEXR (`ExrDecoder`, `ExrEncoderCodec`): a chunk is compressed on its own and covers pixels no other chunk covers
     (one offset per index, and a chunk carries its coordinates). The chunks are copied to a batch (at least 2 chunks and
-    1 MiB per worker) that the workers decode, each with its own `ExrChunkDecompressor`. The structure parser has the
+    1 MiB per worker) that the workers decode, each with its own `ExrChunkDecompressor`. The data of a batch are in
+    segments of 4 MiB (or of the largest chunk), rented as they are needed: the pool keeps no buffer above 8 MiB, and one
+    of 24 MiB per file made a small file slower with 24 workers than with 4. A conversion that cannot fail and needs nothing
+    of the whole image (HALF channels to `RgbaFloat`) is applied to each chunk (`ExrDecoder.CanConvertChunks`): the staging
+    image cost as much as the decompression with several workers. The others keep it, and convert it by bands
+    (`DecodedFrameSink.WriteRows`). The frame or the workers that exceed the live-allocation limit fall back to the
+    staging image or to fewer workers. The structure parser has the
     batch decoded before it asks for more input or throws (`ExrStructureParser.NeedChunkBytes`, the catch in `Parse`), so a
     pending chunk never outlives a `Parse` call; its requests read the next batch ahead, so a stream gives it whole. The
     encoder checks the samples by row bands (`RunParallelInBandOrder`) and compresses batches of chunks into slots as
@@ -2452,6 +2470,8 @@ thin public types over its `FontFace`.
     entry point (its tiles, and its rows of the wavefront). A substream starts with initialized or synchronized contexts
     and SliceQpY, and reads no block of another tile; a row of the wavefront waits until the row above has decoded the
     next column (or its tile's last), and starts from the contexts that row stored after its second coding tree block.
+    `HevcSubstreamJob` has a monitor per substream, and publishing a block wakes the row below only when that row waits for
+    this block: with one monitor for the picture, every block woke every waiting row, and 24 workers were slower than 12.
     The entry points and the errors are then checked in substream order, as the sequential decoding does. When a slice
     segment ends before its last entry point (kvazaar), the blocks decoded past its end are reset to their
     `BeginPicture` state (`HevcPictureState.ClearCodingTreeBlocks`). Slices or slice segments that each hold one tile or

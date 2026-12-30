@@ -35,6 +35,9 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// </remarks>
 internal sealed class HevcDecoder : IDisposable
 {
+    // The luma samples that a worker of an in-loop filter has at least: the filters take about 20 microseconds for them
+    private const long MinFilterSamplesPerWorker = 64 * 1024;
+
     private static readonly AsyncLocal<bool> TestIgnoreMinimumSizeValue = new();
 
     private readonly AllocationScope _scope;
@@ -460,7 +463,7 @@ internal sealed class HevcDecoder : IDisposable
         if (TestIgnoreMinimumSize)
             return MaxDegreeOfParallelism;
 
-        return RowBands.GetWorkerCount(new Size(sps.PicWidthInLumaSamples, sps.PicHeightInLumaSamples), MaxDegreeOfParallelism);
+        return RowBands.GetLightWorkerCount(new Size(sps.PicWidthInLumaSamples, sps.PicHeightInLumaSamples), MaxDegreeOfParallelism, MinFilterSamplesPerWorker);
     }
 
     // Clause 8.3.4 "Decoding process for reference picture lists construction"

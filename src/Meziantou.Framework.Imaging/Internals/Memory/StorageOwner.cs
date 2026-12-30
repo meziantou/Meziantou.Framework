@@ -85,10 +85,10 @@ internal sealed class StorageOwner
         => Allocate(PixelStorageLayout.Create(width, height, bytesPerPixel, options), kind, reservation: null);
 
     /// <summary>Allocates zeroed pixel storage, drawing on <paramref name="reservation"/> when it covers the storage.</summary>
-    internal PixelStorage Allocate(PixelStorageLayout layout, AllocationKind kind, AllocationReservation? reservation, bool clear = true)
+    internal PixelStorage Allocate(PixelStorageLayout layout, AllocationKind kind, AllocationReservation? reservation, bool clear = true, int maxDegreeOfParallelism = 1)
     {
         ThrowIfDisposed();
-        var storage = PixelStorage.Create(this, layout, kind, reservation, clear);
+        var storage = PixelStorage.Create(this, layout, kind, reservation, clear, maxDegreeOfParallelism);
         lock (_lock)
         {
             if (!_disposed)

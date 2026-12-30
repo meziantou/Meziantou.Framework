@@ -469,7 +469,8 @@ internal sealed class JpegXlVarDctDecoder : IDisposable
     /// <summary>
     /// Reads the HF metadata of an LF group: a Modular image that holds the factors of the chroma from luma prediction, the
     /// transform and the quantization factor of each block that starts a transform, and the sharpness of the
-    /// edge-preserving filter.
+    /// edge-preserving filter. Several workers may read different LF groups at the same time (and their LF coefficients,
+    /// <see cref="ReadLfCoefficients"/>): each one writes the blocks of its LF group only.
     /// </summary>
     public void ReadHfMetadata(JpegXlBitReader reader, int lfGroup, ModularReader readModular)
     {
@@ -515,6 +516,7 @@ internal sealed class JpegXlVarDctDecoder : IDisposable
         var blockInfo = _blockInfo!.Span;
         var quantField = _quantField!.Span;
         var sharpness = _sharpness!.Span;
+        var largestTransformSize = 0;
         var next = 0;
         for (var y = 0; y < height; y++)
         {
@@ -567,9 +569,16 @@ internal sealed class JpegXlVarDctDecoder : IDisposable
                 }
 
                 blockInfo[position] = (byte)(BlockFirst + transform);
-                _largestTransformSize = Math.Max(_largestTransformSize, blocksWide * blocksHigh * 64);
+                largestTransformSize = Math.Max(largestTransformSize, blocksWide * blocksHigh * 64);
                 next++;
             }
+        }
+
+        // The LF groups may be read at the same time: the size is the largest one of all of them
+        var current = Volatile.Read(ref _largestTransformSize);
+        while (largestTransformSize > current)
+        {
+            current = Interlocked.CompareExchange(ref _largestTransformSize, largestTransformSize, current);
         }
     }
 

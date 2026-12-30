@@ -32,6 +32,12 @@ internal sealed class JpegXlImageBuffer : IDisposable
     /// <summary>Gets or sets a value indicating whether the color channels are samples that the color transform of the image has not converted.</summary>
     public bool IsBeforeColorTransform { get; set; }
 
+    /// <summary>
+    /// Gets or sets the color transform of a row, in place, when it is not applied yet: the caller applies it once to each row
+    /// before it reads the row (<see cref="JpegXlFrameRenderer.Render"/>).
+    /// </summary>
+    public Action<int>? PendingRowTransform { get; set; }
+
     /// <summary>Allocates the samples of a channel.</summary>
     public void Allocate(int channel, AllocationScope scope)
     {

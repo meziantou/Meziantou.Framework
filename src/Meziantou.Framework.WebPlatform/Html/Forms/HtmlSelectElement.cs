@@ -159,10 +159,11 @@ public partial class HtmlSelectElement
         {
             while (_next is { } node)
             {
-                // The options in a selectedcontent are not options of the select (see GetNearestAncestorSelect)
+                // The options in a selectedcontent are not options of the select (see GetNearestAncestorSelect). The nearest
+                // boundary of a visited optgroup is the select, or an optgroup in the select: the others are skipped.
                 var skipDescendants = node is Element { IsHtmlNamespace: true } element &&
                     (element.TagId is TagId.Select or TagId.Hr or TagId.Option or TagId.Datalist or TagId.Selectedcontent ||
-                     (element.TagId == TagId.Optgroup && select.HasOptgroupAncestorBetween(element)));
+                     (element.TagId == TagId.Optgroup && SelectAncestorCache.GetNearestBoundary(element) is { TagId: TagId.Optgroup }));
 
                 _next = skipDescendants ? node.GetNextInTreeOrderSkippingChildren(select) : node.GetNextInTreeOrder(select);
                 if (node is HtmlOptionElement option)
@@ -281,17 +282,6 @@ public partial class HtmlSelectElement
         }
 
         public readonly HtmlOptionElement[] ToArray() => Single is { } single ? [single] : _options is null ? [] : [.. _options];
-    }
-
-    private bool HasOptgroupAncestorBetween(Element optgroup)
-    {
-        for (var ancestor = optgroup.ParentNode; ancestor is not null && !ReferenceEquals(ancestor, this); ancestor = ancestor.ParentNode)
-        {
-            if (ancestor is Element { IsHtmlNamespace: true, TagId: TagId.Optgroup })
-                return true;
-        }
-
-        return false;
     }
 
     /// <summary>https://html.spec.whatwg.org/multipage/form-elements.html#selectedness-setting-algorithm</summary>
@@ -482,7 +472,7 @@ public partial class HtmlSelectElement
     }
 
     /// <summary>The number of selectedcontent elements whose nearest select ancestor is the element.</summary>
-    internal int SelectedContentCount => _selectedContents?.Count ?? 0;
+    internal int SelectedContentCount => (_selectedContents?.Count ?? 0) - _removedSelectedContentCount;
 
     /// <summary>Called by the HTML and XML parsers when the element is pushed onto their stack of open elements.</summary>
     internal void OnPushedOntoStackOfOpenElements(SelectedContentCopyBudget selectedContentCopyBudget)
@@ -572,9 +562,83 @@ public partial class HtmlSelectElement
 
         _selectedContentUpdateQueued = false;
         _selectedContentUpdatePending = false;
+        if (SelectedContentCount == 0 || SelectedContentCopyBudget is { IsDisabled: true })
+            return;
+
+        if (!HasSelectedContentToCopy())
+        {
+            ClearDescendantSelectedContentElements();
+            return;
+        }
+
+        _filledSelectedContents = null;
         foreach (var selectedContent in GetDescendantSelectedContentElements())
         {
             selectedContent.Update(this);
+        }
+    }
+
+    /// <summary>Whether an update of the descendant selectedcontent elements copies nodes, or only removes their children.</summary>
+    private bool HasSelectedContentToCopy()
+    {
+        if (GetSelectedOption() is not { } option)
+            return false;
+
+        if (SelectedContentCopyBudget is { IsExhausted: true })
+        {
+            _isSelectedContentCopyRefused = true;
+            return false;
+        }
+
+        for (var child = option.FirstChild; child is not null; child = child.NextSibling)
+        {
+            if (!HtmlSelectedContentElement.IsExcludedFromSelectedContent(child))
+                return true;
+        }
+
+        return false;
+    }
+
+    // The selectedcontent elements that may have children since the last update that removed the children of all of them, or
+    // null when the last update copied an option. The next update that copies nothing only visits these elements: a select can
+    // have many selectedcontent elements and many options whose insertion updates them.
+    private List<HtmlSelectedContentElement>? _filledSelectedContents;
+
+    /// <summary>Identifies the content of <see cref="_filledSelectedContents"/> (see <see cref="HtmlSelectedContentElement.FilledVersion"/>).</summary>
+    private int _filledSelectedContentsVersion;
+
+    /// <summary>Called when a selectedcontent element of the select may have children, or must be updated.</summary>
+    internal void OnSelectedContentFilled(HtmlSelectedContentElement selectedContent)
+    {
+        if (_filledSelectedContents is null || selectedContent.FilledVersion == _filledSelectedContentsVersion)
+            return;
+
+        selectedContent.FilledVersion = _filledSelectedContentsVersion;
+        _filledSelectedContents.Add(selectedContent);
+    }
+
+    private void ClearDescendantSelectedContentElements()
+    {
+        List<HtmlSelectedContentElement> selectedContents;
+        if (_filledSelectedContents is null)
+        {
+            selectedContents = GetDescendantSelectedContentElements();
+        }
+        else if (_filledSelectedContents.Count == 0)
+        {
+            return;
+        }
+        else
+        {
+            selectedContents = _filledSelectedContents.FindAll(IsUpdatedSelectedContent);
+            selectedContents.Sort(static (left, right) => ReferenceEquals(left, right) ? 0 : left.IsPrecedingNearbyNode(right) ? -1 : 1);
+        }
+
+        _filledSelectedContents = [];
+        _filledSelectedContentsVersion++;
+        foreach (var selectedContent in selectedContents)
+        {
+            selectedContent.Clear();
         }
     }
 
@@ -586,30 +650,131 @@ public partial class HtmlSelectElement
         if (IsOnStackOfOpenElements)
             return;
 
+        if (SelectedContentCount == 0)
+            return;
+
+        _filledSelectedContents = null;
+        var options = GetListOfOptions();
         foreach (var selectedContent in GetDescendantSelectedContentElements())
         {
-            selectedContent.CloneOptions(this);
+            selectedContent.CloneOptions(this, options);
         }
     }
 
-    // The selectedcontent elements whose nearest select ancestor is the element, in no particular order
-    private List<HtmlSelectedContentElement>? _selectedContents;
+    // The selectedcontent elements whose nearest select ancestor is the element (null for the ones that were removed). The first
+    // ones are in tree order.
+    private List<HtmlSelectedContentElement?>? _selectedContents;
+    private int _orderedSelectedContentCount;
+    private int _removedSelectedContentCount;
 
     /// <summary>Called when the element becomes the nearest select ancestor of a selectedcontent element.</summary>
-    internal void AddSelectedContent(HtmlSelectedContentElement selectedContent) => (_selectedContents ??= []).Add(selectedContent);
+    internal void AddSelectedContent(HtmlSelectedContentElement selectedContent)
+    {
+        _selectedContents ??= [];
+        selectedContent.IndexInSelect = _selectedContents.Count;
+        selectedContent.FilledVersion = -1;
+        _selectedContents.Add(selectedContent);
+    }
 
     /// <summary>Called when the element is no longer the nearest select ancestor of a selectedcontent element.</summary>
-    internal void RemoveSelectedContent(HtmlSelectedContentElement selectedContent) => _selectedContents?.Remove(selectedContent);
+    internal void RemoveSelectedContent(HtmlSelectedContentElement selectedContent)
+    {
+        _selectedContents![selectedContent.IndexInSelect] = null;
+        _removedSelectedContentCount++;
+        if (_removedSelectedContentCount == _selectedContents.Count)
+        {
+            _selectedContents = null;
+            _filledSelectedContents = null;
+            _orderedSelectedContentCount = 0;
+            _removedSelectedContentCount = 0;
+        }
+    }
+
+    /// <summary>Called when a node of the element is moved: the order of its selectedcontent elements may change.</summary>
+    internal void OnSelectedContentMayBeMoved() => _orderedSelectedContentCount = 0;
 
     private List<HtmlSelectedContentElement> GetDescendantSelectedContentElements()
     {
-        if (_selectedContents is not { Count: > 0 })
-            return [];
+        var result = new List<HtmlSelectedContentElement>(SelectedContentCount);
+        if (_selectedContents is null)
+            return result;
 
-        // An element that is being removed can still be in the list
-        var selectedContents = _selectedContents.FindAll(selectedContent => !selectedContent.Disabled && IsAncestorOf(selectedContent));
-        selectedContents.Sort(static (left, right) => ReferenceEquals(left, right) ? 0 : left.IsPreceding(right) ? -1 : 1);
-        return selectedContents;
+        OrderSelectedContents(_selectedContents);
+        foreach (var selectedContent in _selectedContents)
+        {
+            if (IsUpdatedSelectedContent(selectedContent!))
+            {
+                result.Add(selectedContent!);
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>Sorts the selectedcontent elements in tree order. The parser inserts most of them in this order.</summary>
+    private void OrderSelectedContents(List<HtmlSelectedContentElement?> selectedContents)
+    {
+        if (_removedSelectedContentCount > 0)
+        {
+            // The order of the other elements does not change
+            var orderedCount = 0;
+            for (var i = 0; i < _orderedSelectedContentCount; i++)
+            {
+                orderedCount += selectedContents[i] is null ? 0 : 1;
+            }
+
+            selectedContents.RemoveAll(static selectedContent => selectedContent is null);
+            _orderedSelectedContentCount = orderedCount;
+            _removedSelectedContentCount = 0;
+            UpdateIndexes();
+        }
+
+        var isOrdered = true;
+        for (var i = Math.Max(1, _orderedSelectedContentCount); i < selectedContents.Count && isOrdered; i++)
+        {
+            isOrdered = selectedContents[i - 1]!.IsPrecedingNearbyNode(selectedContents[i]!);
+        }
+
+        _orderedSelectedContentCount = selectedContents.Count;
+        if (isOrdered)
+            return;
+
+        // The elements that are being removed, which are not in the tree, are the last ones
+        var elements = new HashSet<HtmlSelectedContentElement>(selectedContents!);
+        selectedContents.Clear();
+        for (var node = FirstChild; node is not null && elements.Count > 0; node = node.GetNextInTreeOrder(this))
+        {
+            if (node is HtmlSelectedContentElement selectedContent && elements.Remove(selectedContent))
+            {
+                selectedContents.Add(selectedContent);
+            }
+        }
+
+        selectedContents.AddRange(elements);
+        UpdateIndexes();
+
+        void UpdateIndexes()
+        {
+            for (var i = 0; i < selectedContents.Count; i++)
+            {
+                selectedContents[i]!.IndexInSelect = i;
+            }
+        }
+    }
+
+    /// <summary>Whether the updates change a selectedcontent element of the list. An element that is being removed can still be in the list.</summary>
+    private bool IsUpdatedSelectedContent(HtmlSelectedContentElement selectedContent)
+    {
+        if (selectedContent.Disabled || !ReferenceEquals(selectedContent.NearestSelectAncestor, this))
+            return false;
+
+        var ancestor = SelectAncestorCache.GetNearestSelectedContentBoundary(selectedContent);
+        while (ancestor is not null && !ReferenceEquals(ancestor, this))
+        {
+            ancestor = SelectAncestorCache.GetNearestSelectedContentBoundary(ancestor);
+        }
+
+        return ancestor is not null;
     }
 
     /// <summary>
@@ -929,6 +1094,9 @@ public partial class HtmlOptionElement
     internal override void MovingSteps(bool isSubtreeRoot, Node oldAncestor)
     {
         base.MovingSteps(isSubtreeRoot, oldAncestor);
+
+        // The selectedcontent elements moved with the option have not run their steps yet
+        CachedNearestAncestorSelect?.OnSelectedContentMayBeMoved();
         DeselectOtherOptionsOfNewSelect();
         var selects = UpdateNearestAncestorSelect();
 
@@ -1009,8 +1177,14 @@ public partial class HtmlSelectedContentElement
     /// <summary>The most selectedcontent elements of a select that are all updated when another one is inserted.</summary>
     private const int MaxUpdatedSelectedContents = 100;
 
-    // The select returned by the last disabledness recalculation
-    private HtmlSelectElement? _nearestSelectAncestor;
+    /// <summary>The select returned by the last disabledness recalculation.</summary>
+    internal HtmlSelectElement? NearestSelectAncestor { get; private set; }
+
+    /// <summary>The position of the element in the list of its nearest select ancestor.</summary>
+    internal int IndexInSelect { get; set; }
+
+    /// <summary>The version of the list of filled elements of its nearest select ancestor that contains the element (see <see cref="HtmlSelectElement.OnSelectedContentFilled"/>).</summary>
+    internal int FilledVersion { get; set; } = -1;
 
     // Whether the element was inserted in a document and its post-connection steps have not updated it yet: an update of its
     // select made in between (e.g. by the post-connection steps of an option inserted before it) leaves nothing to do
@@ -1021,34 +1195,26 @@ public partial class HtmlSelectedContentElement
     {
         HtmlSelectElement? nearestSelectAncestor = null;
         Disabled = false;
-        for (var ancestor = SelectAncestorCache.GetNearestBoundary(this); ancestor is not null; ancestor = SelectAncestorCache.GetNearestBoundary(ancestor))
+        for (var ancestor = SelectAncestorCache.GetNearestSelectedContentBoundary(this); ancestor is not null; ancestor = SelectAncestorCache.GetNearestSelectedContentBoundary(ancestor))
         {
-            if (ancestor is HtmlSelectElement select)
+            if (ancestor is HtmlSelectElement select && nearestSelectAncestor is null)
             {
-                if (nearestSelectAncestor is null)
-                {
-                    nearestSelectAncestor = select;
-                    continue;
-                }
-
-                Disabled = true;
-                break;
+                nearestSelectAncestor = select;
+                continue;
             }
 
-            if (ancestor is HtmlOptionElement or HtmlSelectedContentElement)
-            {
-                Disabled = true;
-                break;
-            }
+            Disabled = true;
+            break;
         }
 
-        if (!ReferenceEquals(_nearestSelectAncestor, nearestSelectAncestor))
+        if (!ReferenceEquals(NearestSelectAncestor, nearestSelectAncestor))
         {
-            _nearestSelectAncestor?.RemoveSelectedContent(this);
-            _nearestSelectAncestor = nearestSelectAncestor;
+            NearestSelectAncestor?.RemoveSelectedContent(this);
+            NearestSelectAncestor = nearestSelectAncestor;
             nearestSelectAncestor?.AddSelectedContent(this);
         }
 
+        nearestSelectAncestor?.OnSelectedContentFilled(this);
         return nearestSelectAncestor;
     }
 
@@ -1058,6 +1224,18 @@ public partial class HtmlSelectedContentElement
         RecalculateDisabledness();
         _postConnectionUpdatePending = IsConnected;
     }
+
+    internal override void ChildrenChangedSteps(bool childrenInserted)
+    {
+        base.ChildrenChangedSteps(childrenInserted);
+        if (FirstChild is not null)
+        {
+            OnFilled();
+        }
+    }
+
+    /// <summary>Called when the element has children: the next update of its select must replace them.</summary>
+    internal void OnFilled() => NearestSelectAncestor?.OnSelectedContentFilled(this);
 
     /// <summary>
     /// The post-connection steps (https://html.spec.whatwg.org/multipage/form-elements.html#the-selectedcontent-element): a
@@ -1118,7 +1296,8 @@ public partial class HtmlSelectedContentElement
     internal override void MovingSteps(bool isSubtreeRoot, Node oldAncestor)
     {
         base.MovingSteps(isSubtreeRoot, oldAncestor);
-        var oldSelect = _nearestSelectAncestor;
+        var oldSelect = NearestSelectAncestor;
+        oldSelect?.OnSelectedContentMayBeMoved();
         var wasDisabled = Disabled;
         var select = RecalculateDisabledness();
         if (Disabled || select is null)
@@ -1144,21 +1323,34 @@ public partial class HtmlSelectedContentElement
             option = null;
         }
 
+        if (option is null)
+        {
+            Clear();
+            return;
+        }
+
         // The update is not an operation with [CEReactions]: the reactions of the clones (their upgrade, enqueued when they are
         // cloned) and the ones of the removed and inserted nodes go to the same element queue, the current one or the backup
         // element queue, in the order they are enqueued. Replacing the children does not push its own element queue, which
         // would run the reactions of the removal before the upgrade of the clones.
         using var reactionsScope = CEReactionsScope.EnterWithoutPush();
-        if (option is null)
-        {
-            ReplaceAll(null);
-            return;
-        }
 
         // Clone an option into a selectedcontent (https://html.spec.whatwg.org/multipage/form-elements.html#clone-an-option-into-a-selectedcontent)
         var fragment = new DocumentFragment(option.NodeDocument);
         CloneOptionChildren(option, fragment);
-        ReplaceAll(fragment);
+        ReplaceAll(fragment, isNewNode: true);
+    }
+
+    /// <summary>Updates the element when there is nothing to copy.</summary>
+    internal void Clear()
+    {
+        _postConnectionUpdatePending = false;
+        if (FirstChild is null)
+            return;
+
+        // See Update for the custom element reactions
+        using var reactionsScope = CEReactionsScope.EnterWithoutPush();
+        ReplaceAll(null);
     }
 
     /// <summary>
@@ -1166,16 +1358,23 @@ public partial class HtmlSelectedContentElement
     /// contains a clone of every option of the multiple select, with the selectedness of its option (the user agent style
     /// sheet hides the clones that do not match :checked).
     /// </summary>
-    internal void CloneOptions(HtmlSelectElement select)
+    /// <param name="select">The nearest select ancestor.</param>
+    /// <param name="options">The list of options of the select.</param>
+    internal void CloneOptions(HtmlSelectElement select, List<HtmlOptionElement> options)
     {
         _postConnectionUpdatePending = false;
         if (select.SelectedContentCopyBudget is { IsDisabled: true })
             return;
 
-        var options = select.GetListOfOptions();
         if (!select.TryReserveSelectedContentCopy(CollectionsMarshal.AsSpan(options), includesOptions: true, this))
         {
             options = [];
+        }
+
+        if (options.Count == 0)
+        {
+            Clear();
+            return;
         }
 
         // See Update for the custom element reactions
@@ -1190,7 +1389,7 @@ public partial class HtmlSelectedContentElement
             fragment.AppendChildCore(optionClone);
         }
 
-        ReplaceAll(fragment);
+        ReplaceAll(fragment, isNewNode: true);
     }
 
     /// <summary>https://html.spec.whatwg.org/multipage/form-elements.html#update-the-selectedness-of-a-selectedcontent's-cloned-options</summary>

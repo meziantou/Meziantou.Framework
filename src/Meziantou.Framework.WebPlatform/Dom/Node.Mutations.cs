@@ -750,7 +750,9 @@ public abstract partial class Node
     }
 
     /// <summary>https://dom.spec.whatwg.org/#concept-node-replace-all</summary>
-    internal void ReplaceAll(Node? node)
+    /// <param name="node">The node that replaces the children, or null.</param>
+    /// <param name="isNewNode">Whether the caller created the node, and nothing else references it: it cannot contain this node, whose ancestors are not visited.</param>
+    internal void ReplaceAll(Node? node, bool isNewNode = false)
     {
         using var ceReactions = CEReactionsScope.Enter();
 
@@ -789,7 +791,11 @@ public abstract partial class Node
             {
                 // The unload event handlers of the child navigables may have changed the tree (e.g. moved this node into the
                 // node): the checks are done again before the insertion, as in the browsers
-                EnsurePreInsertValidity(node, child: null);
+                if (!isNewNode)
+                {
+                    EnsurePreInsertValidity(node, child: null);
+                }
+
                 Insert(node, child: null, suppressObservers: true);
                 inserted = true;
             }
@@ -1039,6 +1045,9 @@ public abstract partial class Node
 
         var newPreviousSibling = child is not null ? child._previousSibling : newParent._lastChild;
         newParent.LinkChild(node, child);
+
+        // The moving steps of an option can update the selectedcontent elements, before the children changed steps run
+        (newParent as HtmlSelectedContentElement)?.OnFilled();
 
         // The node stays connected, but it may move between the document tree and a shadow tree (see GetRoot)
         if (node._isConnected && node._isInShadowTree != (newParent is ShadowRoot || newParent._isInShadowTree))

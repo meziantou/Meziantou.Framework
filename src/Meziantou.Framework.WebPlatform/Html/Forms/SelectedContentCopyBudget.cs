@@ -98,7 +98,14 @@ internal sealed class SelectedContentCopyBudget
                 var node = item.Node;
                 Push(node.NextSibling, item.Depth, item.ExcludesElements);
                 if (item.ExcludesElements && HtmlSelectedContentElement.IsExcludedFromSelectedContent(node))
+                {
+                    // The node is not copied, but each copy visits it: an option can contain many of them
+                    nodeCount++;
+                    if (nodeCount > maxNodeCount)
+                        return Fail(budget);
+
                     continue;
+                }
 
                 if (!Count(node, item.Depth))
                     return Fail(budget);

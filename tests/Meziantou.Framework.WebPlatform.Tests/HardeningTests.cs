@@ -509,6 +509,10 @@ public sealed class HardeningTests
     [InlineData("<select>", "<div>", "<option>")]
     [InlineData("<select><optgroup disabled>", "<div>", "<option>")]
     [InlineData("", "<div>", "<selectedcontent></selectedcontent>")]
+    [InlineData("<select><option>a</option>", "<div>", "<selectedcontent></selectedcontent>")]
+    [InlineData("<select><option>a</option>", "<table><tr><td>", "<selectedcontent></selectedcontent>")]
+    [InlineData("<select>", "<datalist>", "<selectedcontent></selectedcontent>")]
+    [InlineData("", "<optgroup><div>", "<selectedcontent></selectedcontent>")]
     public void Html_ManyTokensInDeepElements_AreParsedInLinearTime(string prefix, string open, string token)
     {
         // Each token searches an element in the stack of open elements, or in the ancestors of the inserted element, whose
@@ -713,10 +717,57 @@ public sealed class HardeningTests
         Assert.Equal((uint)Count, document.GetElementsByTagName("selectedcontent").Length);
     }
 
-    [Fact(DisableParallelization = true)]
-    public void Html_ManyOptionsInDeeplyNestedElements_AreInsertedInLinearTime()
+    [Theory(DisableParallelization = true)]
+    [InlineData("<select>", "<option selected>a</option>")]
+    [InlineData("<select>", "<option selected></option>")]
+    [InlineData("<select>", "<option selected><script></script></option>")]
+    [InlineData("<select>", "<selectedcontent>a</selectedcontent><option selected></option>")]
+    [InlineData("<select multiple>", "<option selected>a</option>")]
+    public void Html_ManyOptionsAfterManySelectedContents_AreParsedInLinearTime(string select, string token)
     {
-        var html = string.Concat(Enumerable.Repeat("<div>", Depth)) + "x" + string.Concat(Enumerable.Repeat("<option>", Depth));
+        // Each selected option updates all the selectedcontent elements
+        const int Count = 50_000;
+        var html = select + string.Concat(Enumerable.Repeat("<selectedcontent></selectedcontent>", Count)) + string.Concat(Enumerable.Repeat(token, Count));
+        var document = CpuTimeBudget.Run($"Parsing many {token} after many selectedcontent elements", TimeSpan.FromSeconds(6), () => HtmlDocumentParser.ParseDocument(html));
+        Assert.Equal((uint)Count, document.GetElementsByTagName("option").Length);
+        Assert.All(document.GetElementsByTagName("selectedcontent").OfType<Element>(), selectedContent => Assert.Null(selectedContent.FirstChild));
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void Html_ManyOptionsAfterDeeplyNestedSelectedContents_AreParsedInLinearTime()
+    {
+        const int Count = 50_000;
+        var html = "<select>" + string.Concat(Enumerable.Repeat("<div>", Count)) + string.Concat(Enumerable.Repeat("<selectedcontent></selectedcontent>", 50)) + string.Concat(Enumerable.Repeat("<option selected>a</option>", Count));
+        var document = CpuTimeBudget.Run("Parsing many options after nested selectedcontent elements", TimeSpan.FromSeconds(6), () => HtmlDocumentParser.ParseDocument(html));
+        Assert.Equal((uint)Count, document.GetElementsByTagName("option").Length);
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void Html_ManyScriptsInAnOptionWithManySelectedContents_AreParsedInLinearTime()
+    {
+        // The scripts are not copied
+        const int Count = 50_000;
+        var html = "<select><option selected>a" + string.Concat(Enumerable.Repeat("<script></script>", Count)) + "</option>" + string.Concat(Enumerable.Repeat("<selectedcontent></selectedcontent>", Count));
+        var document = CpuTimeBudget.Run("Copying an option that contains many scripts", TimeSpan.FromSeconds(6), () => HtmlDocumentParser.ParseDocument(html));
+        Assert.Equal((uint)Count, document.GetElementsByTagName("selectedcontent").Length);
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void SelectOptions_InManyDeeplyNestedOptgroups_AreEnumeratedInLinearTime()
+    {
+        const int Count = 100_000;
+        var html = "<select>" + string.Concat(Enumerable.Repeat("<div>", Count)) + string.Concat(Enumerable.Repeat("<optgroup><option></option></optgroup>", Count));
+        var select = (HtmlSelectElement)HtmlDocumentParser.ParseDocument(html).QuerySelector("select")!;
+        var length = CpuTimeBudget.Run("Enumerating the options of nested optgroups", TimeSpan.FromSeconds(4), () => select.Options.Length);
+        Assert.Equal((uint)Count, length);
+    }
+
+    [Theory(DisableParallelization = true)]
+    [InlineData("<select><selectedcontent></selectedcontent><option>a</option></select>")]
+    [InlineData("<option>")]
+    public void Html_ManyOptionsInDeeplyNestedElements_AreInsertedInLinearTime(string token)
+    {
+        var html = string.Concat(Enumerable.Repeat("<div>", Depth)) + "x" + string.Concat(Enumerable.Repeat(token, Depth));
         var body = CpuTimeBudget.Run("Inserting many options in nested elements", TimeSpan.FromSeconds(6), () =>
         {
             var document = HtmlDocumentParser.ParseDocument("<!DOCTYPE html>");

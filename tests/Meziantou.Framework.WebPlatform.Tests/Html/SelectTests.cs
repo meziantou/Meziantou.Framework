@@ -269,4 +269,81 @@ public sealed class SelectTests
         option = (HtmlOptionElement)document.GetElementById("x")!;
         Assert.Equal(expected, option.CachedNearestAncestorSelect?.Id);
     }
+
+    [Fact]
+    public void SelectedContents_AreEmptiedAgainWhenTheirChildrenChange()
+    {
+        var select = Parse("<select><selectedcontent></selectedcontent><selectedcontent></selectedcontent><option id=a>a</option><option id=b></option></select>");
+        var document = select.NodeDocument;
+        var selectedContents = select.QuerySelectorAll("selectedcontent").OfType<HtmlSelectedContentElement>().ToArray();
+        Pick("b");
+        Check("");
+
+        // Nothing is copied: only the elements that have children are updated
+        selectedContents[1].TextContent = "x";
+        selectedContents[0].InnerHtml = "<i>y</i>";
+        Pick("b");
+        Check("");
+
+        selectedContents[1].AppendChild(document.CreateElement("p"));
+        Pick("a");
+        Check("a");
+        Pick("b");
+        Check("");
+
+        // An element is moved to the select
+        var other = document.CreateElement("selectedcontent");
+        other.TextContent = "z";
+        document.Body!.AppendChild(other);
+        select.MoveBefore(other, select.FirstChild);
+        Assert.Equal("", other.InnerHtml);
+        Check("");
+        Pick("a");
+        Assert.Equal("a", other.InnerHtml);
+        Check("a");
+
+        void Pick(string id) => ((HtmlOptionElement)document.GetElementById(id)!).Selected = true;
+
+        void Check(string expected) => Assert.All(selectedContents, selectedContent => Assert.Equal(expected, selectedContent.InnerHtml));
+    }
+
+    [Fact]
+    public void SelectedContents_AreUpdatedInTreeOrder()
+    {
+        var select = Parse("<select><div id=d1></div><div id=d2><selectedcontent id=a></selectedcontent></div><selectedcontent id=b></selectedcontent><option>1</option><option></option></select>");
+        var document = select.NodeDocument;
+        var observer = new MutationObserver((_, _) => { });
+        Check("a b");
+
+        var c = document.CreateElement("selectedcontent");
+        c.Id = "c";
+        document.GetElementById("d1")!.AppendChild(c);
+        Check("c a b");
+
+        select.MoveBefore(document.GetElementById("d1")!, null);
+        Check("a b c");
+
+        document.GetElementById("d2")!.Remove();
+        Check("b c");
+
+        select.InsertBefore(document.GetElementById("d1")!, select.FirstChild);
+        Check("c b");
+
+        void Check(string expected)
+        {
+            foreach (var index in new[] { 1, 0, 1 })
+            {
+                // The elements are filled in another order
+                foreach (var selectedContent in select.QuerySelectorAll("selectedcontent").OfType<Element>().Reverse())
+                {
+                    selectedContent.TextContent = "x";
+                }
+
+                observer.Observe(select, new MutationObserverInit { ChildList = true, Subtree = true });
+                select.SelectedIndex = index;
+                Assert.Equal(expected, string.Join(' ', observer.TakeRecords().Select(record => ((Element)record.Target).Id)));
+                observer.Disconnect();
+            }
+        }
+    }
 }

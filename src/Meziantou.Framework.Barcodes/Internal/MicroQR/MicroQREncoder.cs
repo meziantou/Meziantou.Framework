@@ -134,6 +134,31 @@ internal static class MicroQREncoder
         }
     }
 
+    /// <summary>Reads the codewords of a symbol. The 4-bit data codeword of the versions M1 and M3 has its bits in the high nibble.</summary>
+    public static void ReadCodewords(bool[,] modules, int version, ErrorCorrectionLevel ecLevel, int maskPattern, Span<byte> codewords)
+    {
+        var layout = QRSymbolLayout.GetMicroQR(version);
+        Span<ulong> columns = stackalloc ulong[layout.FunctionModules.Length];
+        ModuleMatrix.ReadColumns(modules, columns, QRSymbolLayout.WordsPerColumn);
+        ApplyMask(columns, version, maskPattern);
+        layout.ReadData(columns, codewords);
+        if (version % 2 is 1)
+        {
+            InsertHalfCodeword(codewords, MicroQRVersion.GetDataCodewords(version, ecLevel) - 1);
+        }
+    }
+
+    // The inverse of RemoveHalfCodeword
+    private static void InsertHalfCodeword(Span<byte> codewords, int index)
+    {
+        for (var i = codewords.Length - 1; i > index; i--)
+        {
+            codewords[i] = (byte)((codewords[i - 1] << 4) | (codewords[i] >> 4));
+        }
+
+        codewords[index] &= 0xF0;
+    }
+
     /// <summary>
     /// Builds the Micro QR matrix using the mask with the highest score, per ISO/IEC 18004 section 7.8.3.2.
     /// </summary>

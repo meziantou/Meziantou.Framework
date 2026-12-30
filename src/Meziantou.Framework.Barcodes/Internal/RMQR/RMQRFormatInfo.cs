@@ -102,4 +102,16 @@ internal static class RMQRFormatInfo
 
         static ref ulong Column(Span<ulong> columns, int column) => ref columns[column * QRSymbolLayout.WordsPerColumn];
     }
+
+    /// <summary>Reads the two copies of the format information from the columns of a symbol: the inverse of <see cref="Place"/>.</summary>
+    public static (int FinderSide, int SubFinderSide) Read(ReadOnlySpan<ulong> columns, int height, int width)
+    {
+        var row = height - 6;
+        var finderSide = (Get(columns, 11, 1, 3) << 15) | (Get(columns, 10, 1, 5) << 10) | (Get(columns, 9, 1, 5) << 5) | Get(columns, 8, 1, 5);
+        var subFinderSide = (Get(columns, width - 3, row, 1) << 17) | (Get(columns, width - 4, row, 1) << 16) | (Get(columns, width - 5, row, 1) << 15)
+            | (Get(columns, width - 6, row, 5) << 10) | (Get(columns, width - 7, row, 5) << 5) | Get(columns, width - 8, row, 5);
+        return (finderSide, subFinderSide);
+
+        static int Get(ReadOnlySpan<ulong> columns, int column, int row, int count) => (int)(columns[column * QRSymbolLayout.WordsPerColumn] >> row) & ((1 << count) - 1);
+    }
 }

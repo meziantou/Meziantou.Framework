@@ -1,3 +1,4 @@
+using System.Buffers;
 using Meziantou.Framework.Barcodes.Internal.MicroQR;
 
 namespace Meziantou.Framework.Barcodes.Internal;
@@ -11,7 +12,7 @@ internal static class QRBitstreamReader
     private const string AlphanumericCharacters = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:";
 
     /// <summary>Reads the segments, or returns an error message.</summary>
-    public static string? TryRead(byte[] dataCodewords, int dataBitCount, QRCodeType type, int version, List<QRCodeSegment> segments, out QRCodeStructuredAppend? structuredAppend, out bool isGs1, out string? applicationIndicator)
+    public static string? TryRead(ReadOnlySpan<byte> dataCodewords, int dataBitCount, QRCodeType type, int version, List<QRCodeSegment> segments, out QRCodeStructuredAppend? structuredAppend, out bool isGs1, out string? applicationIndicator)
     {
         structuredAppend = null;
         isGs1 = false;
@@ -73,7 +74,7 @@ internal static class QRBitstreamReader
                     break;
 
                 case EncodingMode.Eci:
-                    var assignmentNumber = ReadEciDesignator(reader);
+                    var assignmentNumber = ReadEciDesignator(ref reader);
                     if (assignmentNumber < 0)
                         return "The ECI designator is not valid.";
 
@@ -90,7 +91,7 @@ internal static class QRBitstreamReader
                     if (subset is not 1)
                         return $"The subset {subset} of the Hanzi mode is not supported.";
 
-                    var hanziError = ReadHanziSegment(reader, hanziCount, segments);
+                    var hanziError = ReadHanziSegment(ref reader, hanziCount, segments);
                     if (hanziError is not null)
                         return hanziError;
 
@@ -101,7 +102,7 @@ internal static class QRBitstreamReader
                     if (characterCount < 0)
                         return "The data ends in a character count indicator.";
 
-                    var error = ReadSegment(reader, mode.Value, characterCount, segments);
+                    var error = ReadSegment(ref reader, mode.Value, characterCount, segments);
                     if (error is not null)
                         return error;
 
@@ -163,7 +164,7 @@ internal static class QRBitstreamReader
     };
 
     // ISO/IEC 18004, 7.4.2.2: 0bbbbbbb, 10bbbbbb bbbbbbbb, or 110bbbbb bbbbbbbb bbbbbbbb
-    private static int ReadEciDesignator(BitReader reader)
+    private static int ReadEciDesignator(ref BitReader reader)
     {
         var first = reader.Read(8);
         if (first < 0)
@@ -191,111 +192,144 @@ internal static class QRBitstreamReader
         return -1;
     }
 
-    private static string? ReadSegment(BitReader reader, EncodingMode mode, int characterCount, List<QRCodeSegment> segments)
+    private static string? ReadSegment(ref BitReader reader, EncodingMode mode, int characterCount, List<QRCodeSegment> segments)
     {
         switch (mode)
         {
-            case EncodingMode.Numeric:
-            {
-                var digits = new char[characterCount];
-                for (var i = 0; i < characterCount; i += 3)
-                {
-                    var groupLength = Math.Min(3, characterCount - i);
-                    var value = reader.Read(groupLength switch { 3 => 10, 2 => 7, _ => 4 });
-                    if (value < 0)
-                        return "The data ends in a numeric segment.";
-
-                    if (value >= groupLength switch { 3 => 1000, 2 => 100, _ => 10 })
-                        return "A numeric segment has a group of digits out of range.";
-
-                    for (var j = groupLength - 1; j >= 0; j--)
-                    {
-                        digits[i + j] = (char)('0' + (value % 10));
-                        value /= 10;
-                    }
-                }
-
-                segments.Add(QRCodeSegment.FromDecoded(EncodingMode.Numeric, new string(digits), bytes: null, eciAssignmentNumber: 0));
-                return null;
-            }
-
-            case EncodingMode.Alphanumeric:
-            {
-                var characters = new char[characterCount];
-                for (var i = 0; i < characterCount; i += 2)
-                {
-                    if (i + 1 < characterCount)
-                    {
-                        var value = reader.Read(11);
-                        if (value < 0)
-                            return "The data ends in an alphanumeric segment.";
-
-                        if (value >= 45 * 45)
-                            return "An alphanumeric segment has a pair of characters out of range.";
-
-                        characters[i] = AlphanumericCharacters[value / 45];
-                        characters[i + 1] = AlphanumericCharacters[value % 45];
-                    }
-                    else
-                    {
-                        var value = reader.Read(6);
-                        if (value < 0)
-                            return "The data ends in an alphanumeric segment.";
-
-                        if (value >= 45)
-                            return "An alphanumeric segment has a character out of range.";
-
-                        characters[i] = AlphanumericCharacters[value];
-                    }
-                }
-
-                segments.Add(QRCodeSegment.FromDecoded(EncodingMode.Alphanumeric, new string(characters), bytes: null, eciAssignmentNumber: 0));
-                return null;
-            }
-
             case EncodingMode.Byte:
             {
                 if (characterCount * 8 > reader.Remaining)
                     return "The data ends in a byte segment.";
 
                 var bytes = new byte[characterCount];
-                for (var i = 0; i < characterCount; i++)
-                {
-                    bytes[i] = (byte)reader.Read(8);
-                }
-
+                reader.Read(bytes);
                 segments.Add(QRCodeSegment.FromDecoded(EncodingMode.Byte, text: null, bytes, eciAssignmentNumber: 0));
                 return null;
             }
 
+            // The values are read without checking the end of the data
+            case EncodingMode.Kanji when characterCount * 13 > reader.Remaining:
+                return "The data ends in a Kanji segment.";
+
             default:
             {
-                // ISO/IEC 18004, 7.4.6: the 13-bit value is the Shift JIS code minus 0x8140 or 0xC140, in base 0xC0
-                if (characterCount * 13 > reader.Remaining)
-                    return "The data ends in a Kanji segment.";
-
-                var shiftJis = new byte[characterCount * 2];
-                for (var i = 0; i < characterCount; i++)
+                char[]? rented = null;
+                var characters = characterCount <= 256 ? stackalloc char[256] : (rented = ArrayPool<char>.Shared.Rent(characterCount));
+                characters = characters[..characterCount];
+                var error = mode switch
                 {
-                    var value = reader.Read(13);
-                    var code = ((value / 0xC0) << 8) | (value % 0xC0);
-                    code += code < 0x1F00 ? 0x8140 : 0xC140;
-                    shiftJis[2 * i] = (byte)(code >> 8);
-                    shiftJis[(2 * i) + 1] = (byte)code;
+                    EncodingMode.Numeric => ReadNumeric(ref reader, characters),
+                    EncodingMode.Alphanumeric => ReadAlphanumeric(ref reader, characters),
+                    _ => ReadKanji(ref reader, characters),
+                };
+
+                if (error is null)
+                {
+                    segments.Add(QRCodeSegment.FromDecoded(mode, new string(characters), bytes: null, eciAssignmentNumber: 0));
                 }
 
-                var text = DataAnalyzer.GetShiftJisString(shiftJis);
-                if (text is null)
-                    return "A Kanji segment has a character that is not in the Shift JIS character set.";
+                if (rented is not null)
+                {
+                    ArrayPool<char>.Shared.Return(rented);
+                }
 
-                segments.Add(QRCodeSegment.FromDecoded(EncodingMode.Kanji, text, bytes: null, eciAssignmentNumber: 0));
-                return null;
+                return error;
             }
         }
     }
 
+    private static string? ReadNumeric(ref BitReader reader, scoped Span<char> digits)
+    {
+        const string OutOfRangeError = "A numeric segment has a group of digits out of range.";
+        for (; digits.Length >= 9 && reader.Remaining >= 30; digits = digits[9..])
+        {
+            var groups = reader.Read(30);
+            var (first, second, third) = (groups >> 20, (groups >> 10) & 0x3FF, groups & 0x3FF);
+            if (first >= 1000 || second >= 1000 || third >= 1000)
+                return OutOfRangeError;
+
+            WriteDigits(first, digits);
+            WriteDigits(second, digits[3..]);
+            WriteDigits(third, digits[6..]);
+        }
+
+        while (!digits.IsEmpty)
+        {
+            var groupLength = Math.Min(3, digits.Length);
+            var value = reader.Read(groupLength switch { 3 => 10, 2 => 7, _ => 4 });
+            if (value < 0)
+                return "The data ends in a numeric segment.";
+
+            if (value >= groupLength switch { 3 => 1000, 2 => 100, _ => 10 })
+                return OutOfRangeError;
+
+            for (var i = groupLength - 1; i >= 0; i--)
+            {
+                digits[i] = (char)('0' + (value % 10));
+                value /= 10;
+            }
+
+            digits = digits[groupLength..];
+        }
+
+        return null;
+
+        static void WriteDigits(int value, Span<char> digits)
+        {
+            // value / 10, for a value below 1000
+            var tens = (value * 205) >> 11;
+            var hundreds = (tens * 205) >> 11;
+            digits[2] = (char)('0' + value - (tens * 10));
+            digits[1] = (char)('0' + tens - (hundreds * 10));
+            digits[0] = (char)('0' + hundreds);
+        }
+    }
+
+    private static string? ReadAlphanumeric(ref BitReader reader, scoped Span<char> characters)
+    {
+        for (; characters.Length >= 2; characters = characters[2..])
+        {
+            var value = reader.Read(11);
+            if (value < 0)
+                return "The data ends in an alphanumeric segment.";
+
+            if (value >= 45 * 45)
+                return "An alphanumeric segment has a pair of characters out of range.";
+
+            var (first, second) = Math.DivRem((uint)value, 45);
+            characters[1] = AlphanumericCharacters[(int)second];
+            characters[0] = AlphanumericCharacters[(int)first];
+        }
+
+        if (!characters.IsEmpty)
+        {
+            var value = reader.Read(6);
+            if (value < 0)
+                return "The data ends in an alphanumeric segment.";
+
+            if (value >= 45)
+                return "An alphanumeric segment has a character out of range.";
+
+            characters[0] = AlphanumericCharacters[value];
+        }
+
+        return null;
+    }
+
+    private static string? ReadKanji(ref BitReader reader, scoped Span<char> characters)
+    {
+        for (var i = 0; i < characters.Length; i++)
+        {
+            characters[i] = DataAnalyzer.GetKanjiCharacter(reader.Read(13));
+            if (characters[i] is '\0')
+                return "A Kanji segment has a character that is not in the Shift JIS character set.";
+        }
+
+        return null;
+    }
+
     // GB/T 18284: the 13-bit value is the GB 2312 code minus 0xA1A1 or 0xA6A1, in base 0x60
-    private static string? ReadHanziSegment(BitReader reader, int characterCount, List<QRCodeSegment> segments)
+    private static string? ReadHanziSegment(ref BitReader reader, int characterCount, List<QRCodeSegment> segments)
     {
         if (characterCount * 13 > reader.Remaining)
             return "The data ends in a Hanzi segment.";

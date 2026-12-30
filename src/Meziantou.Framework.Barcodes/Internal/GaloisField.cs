@@ -70,6 +70,12 @@ internal static class GaloisField
         return Exp[(Log[a] + Log[b]) % 255];
     }
 
+    /// <summary>Divides an element by one that is not 0.</summary>
+    public static byte Divide(byte a, byte b) => a is 0 ? (byte)0 : Exp[(Log[a] + 255 - Log[b]) % 255];
+
+    /// <summary>Gets α^<paramref name="power"/>, for a power from 0 to 254.</summary>
+    public static byte GetPower(int power) => Exp[power];
+
     public static byte[] GenerateGeneratorPolynomial(int degree)
     {
         var polynomial = new byte[] { 1 };
@@ -187,6 +193,12 @@ internal static class GaloisField
         var products = GetGeneratorProducts(degree);
         var isShort = GetStride(degree) is 16;
         var blockCount = shortBlockCount + longBlockCount;
+        if (blockCount is 1)
+        {
+            ComputeRemainder(data, results[..degree]);
+            return;
+        }
+
         Span<byte> remainders = stackalloc byte[4 * 32];
         for (var block = 0; block < blockCount; block += 4)
         {
@@ -348,6 +360,23 @@ internal static class GaloisField
     internal static Vector128<byte> ShiftLeft(Vector128<byte> value)
     {
         return Vector128.Shuffle(value, Vector128.Create((byte)1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16));
+    }
+
+    // Moves each byte to the previous lane, and sets the last lane to the first byte of the next vector
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static Vector128<byte> ShiftLeft(Vector128<byte> value, Vector128<byte> next) => Shift(value, next, 1);
+
+    // Moves each byte to the next lane, and sets the first lane to the last byte of the previous vector
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static Vector128<byte> ShiftRight(Vector128<byte> value, Vector128<byte> previous)
+    {
+        if (AdvSimd.IsSupported)
+            return AdvSimd.ExtractVector128(previous, value, 15);
+
+        if (Ssse3.IsSupported)
+            return Ssse3.AlignRight(value, previous, 15);
+
+        return Vector128.Shuffle(value, Vector128.Create((byte)0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14)).WithElement(0, previous.GetElement(15));
     }
 
     // Moves each byte 1 or 2 lanes before, and sets the last lanes to the first bytes of the next vector

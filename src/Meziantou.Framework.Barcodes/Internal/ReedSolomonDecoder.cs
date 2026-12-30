@@ -36,43 +36,6 @@ internal static class ReedSolomonDecoder
         return errors.Length;
     }
 
-    /// <summary>The largest number of codewords of a block of a QR code.</summary>
-    public const int MaximumQRCodeBlockLength = 255;
-
-    /// <summary>Corrects a block of a QR code, a Micro QR code or an rMQR code in place, as <see cref="Correct"/>.</summary>
-    /// <remarks>
-    /// Most blocks have no error: their error correction codewords are the ones of their data. The syndromes of the other
-    /// ones are those of the difference, which has fewer codewords than the block.
-    /// </remarks>
-    public static int CorrectQRCode(Span<byte> codewords, int errorCorrectionCount)
-    {
-        Span<byte> expected = stackalloc byte[errorCorrectionCount];
-        var errorCorrection = codewords[^errorCorrectionCount..];
-        GaloisField.ComputeRemainder(codewords[..^errorCorrectionCount], expected);
-        if (errorCorrection.SequenceEqual(expected))
-            return 0;
-
-        Span<int> difference = stackalloc int[errorCorrectionCount];
-        for (var i = 0; i < difference.Length; i++)
-        {
-            difference[i] = errorCorrection[i] ^ expected[i];
-        }
-
-        var field = BinaryGaloisField.QRCode256;
-        Span<int> syndromes = stackalloc int[errorCorrectionCount];
-        ComputeSyndromes(field, difference, firstRoot: 0, syndromes);
-        var errors = FindErrors(field, codewords.Length, syndromes, firstRoot: 0);
-        if (errors is null)
-            return -1;
-
-        foreach (var (index, value) in errors)
-        {
-            codewords[index] ^= (byte)value;
-        }
-
-        return errors.Length;
-    }
-
     /// <summary>Finds the errors that have the syndromes: the index of the codewords, and the values to add to them.</summary>
     /// <returns>The errors, or <see langword="null"/> when there are too many of them to correct.</returns>
     private static (int Index, int Value)[]? FindErrors(BinaryGaloisField field, int codewordCount, ReadOnlySpan<int> syndromes, int firstRoot)

@@ -61,6 +61,14 @@ public class EncodingBenchmarks
     [Benchmark]
     public QRCode QRCode_Utf8() => QRCode.Create(Utf8, ErrorCorrectionLevel.M);
 
+    // Version 7 (45x45): the ECI designator of UTF-8 precedes the text
+    [Benchmark]
+    public QRCode QRCode_Utf8Eci() => QRCode.Create(Utf8, ErrorCorrectionLevel.M, new QRCodeOptions { EciAssignmentNumber = 26 });
+
+    // The text of QRCode_Text with the highest error correction level
+    [Benchmark]
+    public QRCode QRCode_HighErrorCorrection() => QRCode.Create(Text, ErrorCorrectionLevel.H);
+
     [Benchmark]
     public QRCode MicroQR() => QRCode.CreateMicroQR("0123456789ABCDEF", ErrorCorrectionLevel.L);
 

@@ -1,5 +1,7 @@
 using System.Buffers.Binary;
 using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
+using System.Runtime.Intrinsics.Arm;
 using System.Runtime.Intrinsics.X86;
 using Meziantou.Framework.Barcodes.Internal.MicroQR;
 using Meziantou.Framework.Barcodes.Internal.RMQR;
@@ -277,53 +279,52 @@ internal sealed class QRSymbolLayout
     /// <summary>Reads the codewords from the unmasked data modules: the inverse of <see cref="PlaceData"/>.</summary>
     public void ReadData(ReadOnlySpan<ulong> columns, Span<byte> codewords)
     {
+        const int MaximumRows = 32;
+
+        // The bits that are not in a codeword yet, first bit in the highest one, then 0
         var buffer = 0UL;
         var bufferedBits = 0;
-        var index = 0;
         foreach (var run in _dataRuns)
         {
             var left = columns.Slice(run.Column * WordsPerColumn, WordsPerColumn);
+            var right = run.IsPair ? columns.Slice((run.Column + 1) * WordsPerColumn, WordsPerColumn) : left;
             var row = run.FirstRow;
-            for (var remainingRows = run.Count; remainingRows > 0;)
+            for (var remainingRows = run.Count; remainingRows > 0; remainingRows -= MaximumRows)
             {
-                // 32 bits at most, which the buffer has room for
-                var rowCount = Math.Min(remainingRows, run.IsPair ? 16 : 32);
+                var rowCount = Math.Min(remainingRows, MaximumRows);
                 var firstRow = run.IsUpward ? row - rowCount + 1 : row;
                 var bits = Get(left, firstRow, rowCount);
                 var count = rowCount;
                 if (run.IsPair)
                 {
                     // The first bit is the module on the right
-                    var right = Get(columns.Slice((run.Column + 1) * WordsPerColumn, WordsPerColumn), firstRow, rowCount);
-                    bits = run.IsUpward ? ScatterToEvenBits(bits) | (ScatterToEvenBits(right) << 1) : ScatterToEvenBits(right) | (ScatterToEvenBits(bits) << 1);
+                    var rightBits = Get(right, firstRow, rowCount);
+                    bits = run.IsUpward ? Interleave(bits, rightBits) : Interleave(rightBits, bits);
                     count *= 2;
                 }
 
-                if (!run.IsUpward)
-                {
-                    bits = ReverseBits(bits) >> (64 - count);
-                }
-
-                buffer = (buffer << count) | bits;
+                bits = run.IsUpward ? bits << (64 - count) : ReverseBits(bits);
+                buffer |= bits >> bufferedBits;
                 bufferedBits += count;
-                if (bufferedBits >= 32 && codewords.Length - index >= sizeof(uint))
+                if (bufferedBits >= 64)
                 {
-                    bufferedBits -= 32;
-                    BinaryPrimitives.WriteUInt32BigEndian(codewords[index..], (uint)(buffer >> bufferedBits));
-                    index += sizeof(uint);
+                    BinaryPrimitives.WriteUInt64BigEndian(codewords, buffer);
+                    codewords = codewords[sizeof(ulong)..];
+                    bufferedBits -= 64;
+
+                    // The last bits of the chunk: none when the buffer was empty
+                    buffer = bufferedBits is 0 ? 0 : bits << (count - bufferedBits);
                 }
 
                 row += run.IsUpward ? -rowCount : rowCount;
-                remainingRows -= rowCount;
             }
         }
 
-        // The last codewords. The last data modules, fewer than 8, are in none.
-        for (; index < codewords.Length; index++)
+        // The last data modules, fewer than 8, are in no codeword. The last codeword of some Micro QR codes has 4 bits.
+        for (var i = 0; i < codewords.Length; i++)
         {
-            // The last codeword of some Micro QR codes has 4 bits
-            bufferedBits -= 8;
-            codewords[index] = (byte)(bufferedBits >= 0 ? buffer >> bufferedBits : buffer << -bufferedBits);
+            codewords[i] = (byte)(buffer >> 56);
+            buffer <<= 8;
         }
 
         static ulong Get(ReadOnlySpan<ulong> column, int row, int count)
@@ -333,8 +334,25 @@ internal sealed class QRSymbolLayout
         }
     }
 
+    /// <summary>Moves the bit <c>i</c> of a value to the bit <c>2 * i</c>, and the one of another value to the bit <c>2 * i + 1</c>, for the 32 first bits.</summary>
+    private static ulong Interleave(ulong even, ulong odd)
+    {
+        if (AdvSimd.IsSupported)
+        {
+            // The square of a polynomial over GF(2) has the bits of the polynomial, with 0 between them
+            var values = Vector64.Create((uint)even, (uint)odd).AsByte();
+            var squares = AdvSimd.PolynomialMultiplyWideningLower(values, values).AsUInt64();
+            return squares.GetElement(0) | (squares.GetElement(1) << 1);
+        }
+
+        return ScatterToEvenBits(even) | (ScatterToEvenBits(odd) << 1);
+    }
+
     private static ulong ReverseBits(ulong value)
     {
+        if (ArmBase.Arm64.IsSupported)
+            return ArmBase.Arm64.ReverseElementBits(value);
+
         value = ((value >> 1) & EvenBits) | ((value & EvenBits) << 1);
         value = ((value >> 2) & 0x3333333333333333) | ((value & 0x3333333333333333) << 2);
         value = ((value >> 4) & 0x0F0F0F0F0F0F0F0F) | ((value & 0x0F0F0F0F0F0F0F0F) << 4);

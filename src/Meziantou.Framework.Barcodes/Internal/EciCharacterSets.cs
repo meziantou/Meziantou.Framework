@@ -75,19 +75,26 @@ internal static class EciCharacterSets
     /// Whether a FNC1 mode indicator precedes the data: a <c>%</c> of an alphanumeric segment is then a FNC1 separator, which
     /// reads as a GS character, and <c>%%</c> is a <c>%</c>.
     /// </param>
-    public static string GetText(IEnumerable<QRCodeSegment> segments, bool hasFnc1)
+    public static string GetText(ReadOnlySpan<QRCodeSegment> segments, bool hasFnc1)
     {
-        // Most symbols have a single text, which is not copied
+        // Most symbols have a single segment
+        if (segments is [{ Mode: QRCodeSegmentMode.Byte } single])
+            return GetString(single.Bytes.Span, assignmentNumber: null);
+
+        // Many of the other ones have a single text, which is not copied
         var firstText = "";
         StringBuilder? text = null;
-        var pendingBytes = new List<byte>();
+
+        // The bytes of consecutive byte segments: those of the first one, and a copy of all of them when there are others
+        var firstBytes = ReadOnlyMemory<byte>.Empty;
+        List<byte>? pendingBytes = null;
         int? assignmentNumber = null;
         foreach (var segment in segments)
         {
             switch (segment.Mode)
             {
                 case QRCodeSegmentMode.Byte:
-                    pendingBytes.AddRange(segment.Bytes.Span);
+                    AddBytes(segment.Bytes);
                     break;
 
                 case QRCodeSegmentMode.Eci:
@@ -111,6 +118,18 @@ internal static class EciCharacterSets
         Flush();
         return text?.ToString() ?? firstText;
 
+        void AddBytes(ReadOnlyMemory<byte> bytes)
+        {
+            if (firstBytes.IsEmpty)
+            {
+                firstBytes = bytes;
+                return;
+            }
+
+            pendingBytes ??= [.. firstBytes.Span];
+            pendingBytes.AddRange(bytes.Span);
+        }
+
         void Append(string? value)
         {
             if (string.IsNullOrEmpty(value))
@@ -129,11 +148,12 @@ internal static class EciCharacterSets
         // A character can span two byte segments, for instance across the symbols of a structured append sequence
         void Flush()
         {
-            if (pendingBytes.Count is 0)
+            if (firstBytes.IsEmpty)
                 return;
 
-            Append(GetString(CollectionsMarshal.AsSpan(pendingBytes), assignmentNumber));
-            pendingBytes.Clear();
+            Append(GetString(pendingBytes is null ? firstBytes.Span : CollectionsMarshal.AsSpan(pendingBytes), assignmentNumber));
+            firstBytes = default;
+            pendingBytes = null;
         }
     }
 

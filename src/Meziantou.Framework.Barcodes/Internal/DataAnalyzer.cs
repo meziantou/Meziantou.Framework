@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Buffers.Binary;
 
 namespace Meziantou.Framework.Barcodes.Internal;
 
@@ -23,6 +24,10 @@ internal static class DataAnalyzer
     // The values of the characters in Kanji mode plus 1, or 0 for the characters that cannot be encoded: an array for each
     // block of 256 consecutive characters, created on first use
     private static readonly ushort[]?[] KanjiValues = new ushort[]?[256];
+
+    // The characters of the 13-bit values of the Kanji mode, or '\0' for the values that are not a single character: an array for
+    // each block of 256 consecutive values, created on first use
+    private static readonly char[]?[] KanjiCharacters = new char[]?[32];
 
     private static byte[] CreateAlphanumericValues()
     {
@@ -249,6 +254,45 @@ internal static class DataAnalyzer
         {
             return null;
         }
+    }
+
+    /// <summary>
+    /// Decodes a 13-bit value of the Kanji mode (ISO/IEC 18004, 7.4.6), or returns '\0' when it is not a single character in
+    /// Shift JIS.
+    /// </summary>
+    public static char GetKanjiCharacter(int value)
+    {
+        // Two threads may create the same array at the same time: they get equal arrays
+        ref var block = ref KanjiCharacters[value >> 8];
+        var characters = Volatile.Read(ref block);
+        if (characters is null)
+        {
+            characters = new char[256];
+            Span<byte> bytes = stackalloc byte[2];
+            Span<char> decoded = stackalloc char[4];
+            for (var i = 0; i < characters.Length; i++)
+            {
+                GetShiftJisBytes((value & ~0xFF) | i, bytes);
+
+                // The fallback skips the first byte when the pair is not a character: the second one can be a character of 1 byte
+                if (ShiftJis.GetChars(bytes, decoded) is 1 && ShiftJis.GetByteCount(decoded[..1]) is 2)
+                {
+                    characters[i] = decoded[0];
+                }
+            }
+
+            Volatile.Write(ref block, characters);
+        }
+
+        return characters[value & 0xFF];
+    }
+
+    /// <summary>Gets the Shift JIS code of a 13-bit value of the Kanji mode: the value is the code minus 0x8140 or 0xC140, in base 0xC0.</summary>
+    public static void GetShiftJisBytes(int kanjiValue, Span<byte> bytes)
+    {
+        var code = ((kanjiValue / 0xC0) << 8) | (kanjiValue % 0xC0);
+        code += code < 0x1F00 ? 0x8140 : 0xC140;
+        BinaryPrimitives.WriteUInt16BigEndian(bytes, (ushort)code);
     }
 
     /// <summary>Decodes Shift JIS bytes, or returns <see langword="null"/> when they are not valid Shift JIS.</summary>

@@ -41,6 +41,8 @@ internal static class FormatInfo
             {
                 bestDistance = distance;
                 bestIndex = i;
+                if (distance is 0)
+                    break;
             }
         }
 

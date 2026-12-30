@@ -1,6 +1,9 @@
 using System.Buffers.Binary;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
+using System.Runtime.Intrinsics.Arm;
+using System.Runtime.Intrinsics.X86;
 
 namespace Meziantou.Framework.Barcodes.Internal;
 
@@ -118,37 +121,119 @@ internal sealed class ModuleMatrix
     }
 
     /// <summary>Reads the bit sets of the columns of a matrix of up to 192 rows. The words after the last row are 0.</summary>
+    /// <remarks>
+    /// Blocks of 64 rows and 16 columns: a comparison gives a bit of 16 columns, so 8 of them give a byte of each column, and
+    /// interleaving 8 vectors of bytes gives the words. The columns after the last one are ignored.
+    /// </remarks>
     public static void ReadColumns(bool[,] modules, Span<ulong> columns, int wordsPerColumn)
     {
         var height = modules.GetLength(0);
         var width = modules.GetLength(1);
         columns.Clear();
-        Span<byte> bytes = stackalloc byte[width];
-        for (var firstRow = 0; firstRow < height; firstRow += 8)
+        if (modules.Length is 0)
+            return;
+
+        // The modules are contiguous bytes, by row, 0 for a light one
+        var bytes = unsafe(MemoryMarshal.AsBytes(MemoryMarshal.CreateReadOnlySpan(ref modules[0, 0], modules.Length)));
+        for (var firstColumn = 0; firstColumn < width; firstColumn += Vector128<byte>.Count)
         {
-            // The 8 modules of each column, one bit per row. The modules of a row are contiguous bytes, 0 for a light one.
-            bytes.Clear();
-            for (var row = firstRow; row < Math.Min(height, firstRow + 8); row++)
+            for (var firstRow = 0; firstRow < height; firstRow += 64)
             {
-                var rowModules = unsafe(MemoryMarshal.AsBytes(MemoryMarshal.CreateReadOnlySpan(ref modules[row, 0], width)));
-                var bit = (byte)(1 << (row & 7));
-                var column = 0;
-                for (; column <= rowModules.Length - Vector128<byte>.Count; column += Vector128<byte>.Count)
-                {
-                    var isLight = Vector128.Equals(Vector128.Create(rowModules[column..]), Vector128<byte>.Zero);
-                    (Vector128.Create(bytes[column..]) | Vector128.AndNot(Vector128.Create(bit), isLight)).CopyTo(bytes[column..]);
-                }
+                var index = (firstColumn * wordsPerColumn) + (firstRow >> 6);
+                var (low04, high04) = Zip(ReadRows(bytes, firstRow, firstColumn, height, width), ReadRows(bytes, firstRow + 32, firstColumn, height, width));
+                var (low15, high15) = Zip(ReadRows(bytes, firstRow + 8, firstColumn, height, width), ReadRows(bytes, firstRow + 40, firstColumn, height, width));
+                var (low26, high26) = Zip(ReadRows(bytes, firstRow + 16, firstColumn, height, width), ReadRows(bytes, firstRow + 48, firstColumn, height, width));
+                var (low37, high37) = Zip(ReadRows(bytes, firstRow + 24, firstColumn, height, width), ReadRows(bytes, firstRow + 56, firstColumn, height, width));
+                WriteWords(low04, low15, low26, low37, columns, index, wordsPerColumn);
+                WriteWords(high04, high15, high26, high37, columns, index + (8 * wordsPerColumn), wordsPerColumn);
+            }
+        }
+    }
 
-                for (; column < rowModules.Length; column++)
-                {
-                    bytes[column] |= rowModules[column] is not 0 ? bit : (byte)0;
-                }
+    // Reads 8 rows of 16 columns: a byte per column, first row in the lowest bit
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector128<byte> ReadRows(ReadOnlySpan<byte> modules, int firstRow, int firstColumn, int height, int width)
+    {
+        var result = Vector128<byte>.Zero;
+        var bit = Vector128<byte>.One;
+        var endRow = Math.Min(height, firstRow + 8);
+        var start = (firstRow * width) + firstColumn;
+        for (var row = firstRow; row < endRow; row++)
+        {
+            var isLight = Vector128.Equals(ReadModules(modules, start), Vector128<byte>.Zero);
+            result |= Vector128.AndNot(bit, isLight);
+            bit += bit;
+            start += width;
+        }
+
+        return result;
+    }
+
+    // The modules after the end of the row are those of the next one. Only the last rows have fewer than 16 modules after them.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector128<byte> ReadModules(ReadOnlySpan<byte> modules, int start)
+    {
+        return start <= modules.Length - Vector128<byte>.Count ? Vector128.Create(modules.Slice(start, Vector128<byte>.Count)) : ReadLastModules(modules[start..]);
+    }
+
+    private static Vector128<byte> ReadLastModules(ReadOnlySpan<byte> modules)
+    {
+        Span<byte> padded = stackalloc byte[Vector128<byte>.Count];
+        padded.Clear();
+        modules.CopyTo(padded);
+        return Vector128.Create(padded);
+    }
+
+    // Writes the words of 8 columns, whose bytes 0 to 7 are interleaved by pairs: 0 and 4, 1 and 5, 2 and 6, 3 and 7
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void WriteWords(Vector128<byte> bytes04, Vector128<byte> bytes15, Vector128<byte> bytes26, Vector128<byte> bytes37, Span<ulong> columns, int index, int wordsPerColumn)
+    {
+        var (low0246, high0246) = Zip(bytes04, bytes26);
+        var (low1357, high1357) = Zip(bytes15, bytes37);
+        var (words01, words23) = Zip(low0246, low1357);
+        var (words45, words67) = Zip(high0246, high1357);
+        Write(words01, columns, index, wordsPerColumn);
+        Write(words23, columns, index + (2 * wordsPerColumn), wordsPerColumn);
+        Write(words45, columns, index + (4 * wordsPerColumn), wordsPerColumn);
+        Write(words67, columns, index + (6 * wordsPerColumn), wordsPerColumn);
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        static void Write(Vector128<byte> words, Span<ulong> columns, int index, int wordsPerColumn)
+        {
+            if (index < columns.Length)
+            {
+                columns[index] = GetWord(words, 0);
             }
 
-            for (int column = 0, index = firstRow >> 6; column < bytes.Length; column++, index += wordsPerColumn)
+            if (index + wordsPerColumn < columns.Length)
             {
-                columns[index] |= (ulong)bytes[column] << firstRow;
+                columns[index + wordsPerColumn] = GetWord(words, 1);
             }
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        static ulong GetWord(Vector128<byte> words, [ConstantExpected] int index)
+        {
+            var word = words.AsUInt64().GetElement(index);
+            return BitConverter.IsLittleEndian ? word : BinaryPrimitives.ReverseEndianness(word);
+        }
+    }
+
+    // Interleaves the bytes of two vectors
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static (Vector128<byte> Low, Vector128<byte> High) Zip(Vector128<byte> left, Vector128<byte> right)
+    {
+        if (AdvSimd.Arm64.IsSupported)
+            return (AdvSimd.Arm64.ZipLow(left, right), AdvSimd.Arm64.ZipHigh(left, right));
+
+        if (Sse2.IsSupported)
+            return (Sse2.UnpackLow(left, right), Sse2.UnpackHigh(left, right));
+
+        return (Interleave(left.GetLower(), right.GetLower()), Interleave(left.GetUpper(), right.GetUpper()));
+
+        static Vector128<byte> Interleave(Vector64<byte> left, Vector64<byte> right)
+        {
+            return Vector128.Shuffle(Vector128.Create(left, right), Vector128.Create((byte)0, 8, 1, 9, 2, 10, 3, 11, 4, 12, 5, 13, 6, 14, 7, 15));
         }
     }
 }

@@ -477,4 +477,37 @@ public class MicroQRCodeTests
             }
         }
     }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void ReadCodewords_MatchesTheModulesOfTheMatrixBuilder()
+    {
+        var random = new Random(1);
+        for (var version = 1; version <= 4; version++)
+        {
+            foreach (var ecLevel in new[] { ErrorCorrectionLevel.L, ErrorCorrectionLevel.M, ErrorCorrectionLevel.Q })
+            {
+                if (!MicroQRVersion.IsECLevelSupported(version, ecLevel))
+                    continue;
+
+                for (var mask = 0; mask < 4; mask++)
+                {
+                    var builder = new MicroQRMatrixBuilder(version);
+                    builder.PlaceFunctionPatternsAndData([], ecLevel);
+                    for (var row = 0; row < builder.Size; row++)
+                    {
+                        for (var column = 0; column < builder.Size; column++)
+                        {
+                            builder.Modules[row, column] = random.Next(2) is 0;
+                        }
+                    }
+
+                    var actual = new byte[MicroQRVersion.GetTotalCodewords(version)];
+                    MicroQREncoder.ReadCodewords(builder.Modules, version, ecLevel, mask, actual);
+                    builder.ApplyMask(mask);
+                    Assert.Equal(builder.ReadDataBits(ecLevel), actual);
+                }
+            }
+        }
+    }
 }

@@ -2358,13 +2358,13 @@ public class QRCodeTests
 
     [Fact]
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
-    public void ReedSolomonDecoder_CorrectQRCode_MatchesTheDecoderOfTheOtherSymbols()
+    public void QRReedSolomonDecoder_Correct_MatchesTheDecoderOfTheOtherSymbols()
     {
         var random = new Random(1);
-        for (var iteration = 0; iteration < 5000; iteration++)
+        for (var iteration = 0; iteration < 20000; iteration++)
         {
             var ecCount = random.Next(1, 31);
-            var codewords = new byte[random.Next(1, 150) + ecCount];
+            var codewords = new byte[random.Next(1, 256 - ecCount) + ecCount];
             random.NextBytes(codewords);
             GaloisField.ComputeRemainder(codewords.AsSpan(0, codewords.Length - ecCount), codewords.AsSpan(codewords.Length - ecCount));
 
@@ -2374,10 +2374,21 @@ public class QRCodeTests
                 codewords[random.Next(codewords.Length)] ^= (byte)random.Next(256);
             }
 
+            var data = codewords.AsSpan(..^ecCount);
+            var difference = GaloisField.ComputeRemainder(data, ecCount);
+            for (var i = 0; i < ecCount; i++)
+            {
+                difference[i] ^= codewords[data.Length + i];
+            }
+
+            // The blocks that have no error are not corrected
+            if (!difference.AsSpan().ContainsAnyExcept((byte)0))
+                continue;
+
             var expected = Array.ConvertAll(codewords, value => (int)value);
             var expectedCount = ReedSolomonDecoder.Correct(BinaryGaloisField.QRCode256, expected, ecCount, firstRoot: 0);
-            Assert.Equal(expectedCount, ReedSolomonDecoder.CorrectQRCode(codewords, ecCount));
-            Assert.Equal(expected, Array.ConvertAll(codewords, value => (int)value));
+            Assert.Equal(expectedCount, QRReedSolomonDecoder.Correct(data, difference));
+            Assert.Equal(expected[..data.Length], Array.ConvertAll(data.ToArray(), value => (int)value));
         }
     }
 
@@ -2400,10 +2411,74 @@ public class QRCodeTests
                     }
                 }
 
-                var actual = MaskEvaluator.ReadCodewords(builder.Modules, version, mask);
+                var actual = new byte[QRCodeVersion.GetTotalCodewords(version)];
+                MaskEvaluator.ReadCodewords(builder.Modules, version, mask, actual);
                 builder.ApplyMask(mask);
                 Assert.Equal(builder.ReadDataBits(QRCodeVersion.GetTotalCodewords(version)), actual);
             }
+        }
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void RMQRFormatInfo_Read_MatchesTheCoordinatesOfTheMatrixBuilder()
+    {
+        var random = new Random(1);
+        for (var version = 1; version <= 32; version++)
+        {
+            var (height, width) = (RMQRVersion.GetHeight(version), RMQRVersion.GetWidth(version));
+            var modules = CreateRandomModules(random, height, width);
+            var columns = new ulong[width * QRSymbolLayout.WordsPerColumn];
+            ModuleMatrix.ReadColumns(modules, columns, QRSymbolLayout.WordsPerColumn);
+            var expected = (Read(RMQRMatrixBuilder.GetFinderSideFormatCoordinates()), Read(new RMQRMatrixBuilder(version).GetSubFinderSideFormatCoordinates()));
+            Assert.Equal(expected, RMQRFormatInfo.Read(columns, height, width));
+
+            int Read((int Row, int Column)[] coordinates) => coordinates.Aggregate(0, (bits, module) => (bits << 1) | (modules[module.Row, module.Column] ? 1 : 0));
+        }
+    }
+
+    [Fact]
+    public void DataAnalyzer_GetKanjiCharacter_MatchesTheShiftJisDecoder()
+    {
+        var validCount = 0;
+        var bytes = new byte[2];
+        for (var value = 0; value < 8192; value++)
+        {
+            DataAnalyzer.GetShiftJisBytes(value, bytes);
+            var expected = DataAnalyzer.GetShiftJisString(bytes) ?? "\0";
+            Assert.Equal(expected, DataAnalyzer.GetKanjiCharacter(value).ToString());
+            validCount += expected is "\0" ? 0 : 1;
+        }
+
+        Assert.True(validCount > 6000);
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void BitReader_ReadsBytesFromAnyPosition()
+    {
+        var random = new Random(1);
+        for (var iteration = 0; iteration < 2000; iteration++)
+        {
+            var data = new byte[random.Next(1, 60)];
+            random.NextBytes(data);
+            var bitCount = (data.Length * 8) - random.Next(0, 8);
+            var position = random.Next(0, Math.Min(bitCount, 31) + 1);
+            var expectedReader = new BitReader(data, bitCount);
+            var reader = new BitReader(data, bitCount);
+            expectedReader.Read(position);
+            reader.Read(position);
+
+            var actual = new byte[random.Next(0, (reader.Remaining / 8) + 1)];
+            var expected = new byte[actual.Length];
+            for (var i = 0; i < expected.Length; i++)
+            {
+                expected[i] = (byte)expectedReader.Read(8);
+            }
+
+            reader.Read(actual);
+            Assert.Equal(expected, actual);
+            Assert.Equal(expectedReader.Position, reader.Position);
         }
     }
 

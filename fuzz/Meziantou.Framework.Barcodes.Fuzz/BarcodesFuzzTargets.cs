@@ -349,6 +349,62 @@ public static class BarcodesFuzzTargets
         }
     }
 
+    // The first byte is the number of error correction codewords, and the second one the number of errors. Each error is 2 bytes:
+    // its position and its value. The rest is the data. The vectors must correct, or reject, the same blocks as the decoder of
+    // the other fields, which computes one coefficient at a time.
+    [FuzzTarget("barcodes-qrcode-error-correction")]
+    [FuzzSeedSource(nameof(GetQRCodeErrorCorrectionSeeds))]
+    internal static void QRCodeErrorCorrectionTarget(byte errorCorrectionByte, byte errorCountByte, ReadOnlySpan<byte> bytes)
+    {
+        var errorCorrectionCount = 1 + (errorCorrectionByte % QRReedSolomonDecoder.MaximumErrorCorrectionCodewords);
+        var errors = bytes[..(2 * Math.Min(errorCountByte % 20, bytes.Length / 2))];
+        var data = bytes[errors.Length..].ToArray();
+        if (data.Length is 0)
+            return;
+
+        data = data[..Math.Min(data.Length, QRReedSolomonDecoder.MaximumBlockLength - errorCorrectionCount)];
+        byte[] codewords = [.. data, .. GaloisField.ComputeRemainder(data, errorCorrectionCount)];
+        for (var i = 0; i < errors.Length; i += 2)
+        {
+            codewords[errors[i] % codewords.Length] ^= errors[i + 1];
+        }
+
+        var corrected = codewords.AsSpan(0, data.Length).ToArray();
+        var difference = GaloisField.ComputeRemainder(corrected, errorCorrectionCount);
+        for (var i = 0; i < difference.Length; i++)
+        {
+            difference[i] ^= codewords[data.Length + i];
+        }
+
+        if (!difference.AsSpan().ContainsAnyExcept((byte)0))
+            return;
+
+        var expected = Array.ConvertAll(codewords, codeword => (int)codeword);
+        var expectedCount = ReedSolomonDecoder.Correct(BinaryGaloisField.QRCode256, expected, errorCorrectionCount, firstRoot: 0);
+        FuzzAssert.Equal(expectedCount, QRReedSolomonDecoder.Correct(corrected, difference), "The number of corrected codewords");
+        for (var i = 0; i < corrected.Length; i++)
+        {
+            FuzzAssert.Equal(expected[i], corrected[i], $"The codeword {i}");
+        }
+
+        if (errors.Length <= errorCorrectionCount)
+        {
+            FuzzAssert.True(corrected.AsSpan().SequenceEqual(data), "The data of a block that has few enough errors");
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetQRCodeErrorCorrectionSeeds()
+    {
+        foreach (var errorCorrectionCount in new[] { 2, 7, 10, 16, 17, 22, 30 })
+        {
+            foreach (var errorCount in new[] { 1, errorCorrectionCount / 2, (errorCorrectionCount / 2) + 1 })
+            {
+                var errors = Enumerable.Range(0, errorCount).SelectMany(i => new[] { (byte)(i * 3), (byte)(i + 1) });
+                yield return ($"error-correction-{errorCorrectionCount}-{errorCount}", [(byte)(errorCorrectionCount - 1), (byte)errorCount, .. errors, .. Encoding.ASCII.GetBytes("HELLO WORLD 0123456789 HELLO WORLD 0123456789")]);
+            }
+        }
+    }
+
     // The first byte selects the error correction level (0 to 8); the rest is the data, 2 bytes per codeword (0 to 928), at
     // most as many as a symbol holds with that level. The data followed by its error correction is a codeword of the
     // Reed-Solomon code: the correction finds no error.
@@ -511,7 +567,17 @@ public static class BarcodesFuzzTargets
         var columns = new ulong[layout.Width * QRSymbolLayout.WordsPerColumn];
         ModuleMatrix.ReadColumns(modules, columns, QRSymbolLayout.WordsPerColumn);
         if (type is QRCodeType.MicroQR && version % 2 is 1)
+        {
+            // The decoder expands the data codeword of 4 bits
+            var actualCodewords = new byte[MicroQRVersion.GetTotalCodewords(version)];
+            var builder = new MicroQRMatrixBuilder(version);
+            builder.PlaceFunctionPatternsAndData([], ErrorCorrectionLevel.L);
+            Array.Copy(modules, builder.Modules, modules.Length);
+            builder.ApplyMask(versionByte / 4 % 4);
+            MicroQREncoder.ReadCodewords(modules, version, ErrorCorrectionLevel.L, versionByte / 4 % 4, actualCodewords);
+            FuzzAssert.True(builder.ReadDataBits(ErrorCorrectionLevel.L).AsSpan().SequenceEqual(actualCodewords), "The codewords of a symbol that has a codeword of 4 bits");
             return;
+        }
 
         var codewords = new byte[type switch { QRCodeType.Standard => QRCodeVersion.GetTotalCodewords(version), QRCodeType.MicroQR => MicroQRVersion.GetTotalCodewords(version), _ => RMQRVersion.GetTotalCodewords(version) }];
         layout.ReadData(columns, codewords);

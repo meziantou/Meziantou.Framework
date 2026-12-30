@@ -463,16 +463,14 @@ internal static class MaskEvaluator
     };
 
     /// <summary>Reads the codewords of a symbol of a version, whose data modules are masked.</summary>
-    public static byte[] ReadCodewords(bool[,] modules, int version, int maskPattern)
+    public static void ReadCodewords(bool[,] modules, int version, int maskPattern, Span<byte> codewords)
     {
         // The mask does not flip the function patterns, which are not read
         var layout = QRSymbolLayout.Get(version);
         Span<ulong> columns = stackalloc ulong[layout.Width * QRSymbolLayout.WordsPerColumn];
         ModuleMatrix.ReadColumns(modules, columns, QRSymbolLayout.WordsPerColumn);
         ApplyMask(layout, columns, maskPattern);
-        var codewords = new byte[QRCodeVersion.GetTotalCodewords(version)];
         layout.ReadData(columns, codewords);
-        return codewords;
     }
 
     /// <summary>64 modules of a column of <see cref="Count"/> symbols: the operations apply to each symbol.</summary>

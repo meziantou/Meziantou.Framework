@@ -43,6 +43,10 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// </remarks>
 internal abstract class DecodedFrameSink : IDisposable
 {
+    // The pixels that a worker of WriteRows writes at least (about 20 microseconds), and the rows of a band
+    private const long MinPixelsPerWorker = 32 * 1024;
+    private const int MinRowsPerBand = 8;
+
     private protected DecodedFrameSink(ImageCodecContext context, ImageDecodeRequest request, ImageFormat format, Size canvas, PixelFormat defaultPixelFormat, PixelFormat sourcePixelFormat, IccProfile? iccProfile)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -207,6 +211,79 @@ internal abstract class DecodedFrameSink : IDisposable
     /// workers of a decoder write different rows of the frame at the same time (<see cref="CanWriteRowsConcurrently"/>).
     /// </summary>
     public void WriteRow(PixelStorage storage, int y, ReadOnlySpan<byte> sourceRow) => WriteRow(sourceRow, storage.GetRowSpanCore(y));
+
+    /// <summary>Computes the pixels of a row, in the layout of <see cref="SourcePixelFormat"/>; several threads may call it at the same time.</summary>
+    /// <param name="y">The row index.</param>
+    /// <param name="row">Receives exactly <c>Canvas.Width</c> pixels; it holds unspecified data.</param>
+    public delegate void RowSource(int y, Span<byte> row);
+
+    /// <summary>
+    /// Writes every row of the current frame, from samples that are all decoded: the rows of a large frame are computed and
+    /// converted by several workers (<see cref="ImageConfiguration.MaxDegreeOfParallelism"/>). The pixels and the errors are those
+    /// of the rows written one after the other.
+    /// </summary>
+    /// <param name="source">Computes a row, in the frame itself when the rows are stored without conversion.</param>
+    /// <exception cref="UnsupportedImageFeatureException">A row has non-opaque pixels and the destination has no alpha and no background is configured.</exception>
+    public void WriteRows(RowSource source)
+    {
+        var height = Canvas.Height;
+        var rowLength = Plan.IsIdentity ? 0 : checked(Canvas.Width * PixelFormats.GetBytesPerPixel(SourcePixelFormat));
+        var workers = GetRowWorkerCount();
+        using var target = LeaseCurrentFrame();
+        var storage = target.Storage;
+        using var rows = RentRows(rowLength, ref workers);
+        if (workers == 1)
+        {
+            WriteBand(0, height, rows.RawBuffer);
+            return;
+        }
+
+        var bands = RowBands.GetBandCount(height / MinRowsPerBand, workers);
+        RowBands.RunParallelInItemOrder(bands, workers, (band, worker) => WriteBand(RowBands.GetBandStart(height, band, bands), RowBands.GetBandStart(height, band + 1, bands), rows.RawBuffer.AsSpan(rowLength * worker)));
+
+        void WriteBand(int start, int end, Span<byte> row)
+        {
+            row = row[..rowLength];
+            for (var y = start; y < end; y++)
+            {
+                if (((y - start) & 63) == 0)
+                {
+                    Context.CancellationToken.ThrowIfCancellationRequested();
+                }
+
+                if (rowLength == 0)
+                {
+                    source(y, storage.GetRowSpanCore(y));
+                }
+                else
+                {
+                    source(y, row);
+                    WriteRow(storage, y, row);
+                }
+            }
+        }
+    }
+
+    /// <summary>Gets the number of workers that convert the rows of a frame.</summary>
+    private int GetRowWorkerCount() => CanWriteRowsConcurrently ? RowBands.GetLightWorkerCount(Canvas, Context.Configuration.EffectiveMaxDegreeOfParallelism, MinPixelsPerWorker) : 1;
+
+    // Rents a row per worker; the rows are written on the calling thread when the ones of the workers exceed the live-allocation limit
+    private PooledBuffer RentRows(int rowLength, ref int workers)
+    {
+        if (workers > 1 && (long)rowLength * workers <= int.MaxValue)
+        {
+            try
+            {
+                return Context.Scope.Rent(rowLength * workers, AllocationKind.DecoderState, clear: false);
+            }
+            catch (ImageResourceLimitException)
+            {
+            }
+        }
+
+        workers = 1;
+        return Context.Scope.Rent(rowLength, AllocationKind.DecoderState, clear: false);
+    }
 
     private void WriteRow(ReadOnlySpan<byte> sourceRow, Span<byte> destination)
     {

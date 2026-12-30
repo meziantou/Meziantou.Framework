@@ -300,17 +300,32 @@ internal sealed class JpegXlFrameDecoder
             // An LF group holds the LF coefficients of a VarDCT frame, the Modular channels that are subsampled by 8 or more
             // in both directions, then the HF metadata of a VarDCT frame
             var tree = globalTree;
-            JpegXlVarDctDecoder.ModularReader readModular = (image, streamIndex) => JpegXlModularDecoder.Decode(_reader, image, streamIndex, tree, int.MaxValue, undoTransforms: true, _work, _scope, _cancellationToken);
             var lfDimension = groupDimension * 8;
-            for (var group = 0; group < lfGroupCount; group++)
+
+            // The LF groups do not depend on each other either: a worker only needs a reader of its own
+            var lfWorkers = JpegXlGroupWorkers.GetWorkerCount(_maxDegreeOfParallelism, lfGroupCount, (long)frame.Width * frame.Height);
+            if (lfWorkers == 1)
             {
-                BeginSection(1 + group);
-                varDct?.ReadLfCoefficients(_reader, group, readModular);
+                for (var group = 0; group < lfGroupCount; group++)
+                {
+                    DecodeLfGroup(_reader, group);
+                }
+            }
+            else
+            {
+                JpegXlGroupWorkers.Run(lfWorkers, lfGroupCount, group => DecodeLfGroup(new JpegXlBitReader(), group));
+            }
+
+            void DecodeLfGroup(JpegXlBitReader reader, int group)
+            {
+                JpegXlVarDctDecoder.ModularReader readModular = (image, streamIndex) => JpegXlModularDecoder.Decode(reader, image, streamIndex, tree, int.MaxValue, undoTransforms: true, _work, _scope, _cancellationToken);
+                BeginSection(reader, 1 + group);
+                varDct?.ReadLfCoefficients(reader, group, readModular);
                 var x = (int)(group % frame.LfGroupColumns) * (long)lfDimension;
                 var y = (int)(group / frame.LfGroupColumns) * (long)lfDimension;
-                DecodeGroup(_reader, modular, globalTree, x, y, lfDimension, minShift: 3, maxShift: int.MaxValue, streamIndex: 1 + lfGroupCount + group);
-                varDct?.ReadHfMetadata(_reader, group, readModular);
-                EndSection();
+                DecodeGroup(reader, modular, tree, x, y, lfDimension, minShift: 3, maxShift: int.MaxValue, streamIndex: 1 + lfGroupCount + group);
+                varDct?.ReadHfMetadata(reader, group, readModular);
+                reader.EnsureNotOverrun();
             }
 
             if (_lfImageOnly)

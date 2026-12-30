@@ -2813,35 +2813,105 @@ public sealed class JpegXlDecoderTests
 
     /// <summary>
     /// The groups of a frame are decoded by several workers when the configuration allows it (600x300 pixels: six groups,
-    /// more than the 65,536 pixels that several workers need), and so are the rows converted from XYB: the pixels are those
-    /// of a single worker, for VarDCT frames of one pass and of several, with an alpha channel, and for Modular frames.
+    /// more than the 65,536 pixels that several workers need), and so are its LF groups (2,500 pixels: two of them), the rows
+    /// converted from XYB and the ones that are written: the pixels are those of a single worker, for VarDCT frames of one
+    /// pass and of several, with an alpha channel, and for Modular frames.
     /// </summary>
     [Theory]
-    [InlineData(false, false)]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
-    public void FramesDecodedByWorkersHaveThePixelsOfOneWorker(bool lossy, bool progressive)
+    [InlineData(600, false, false)]
+    [InlineData(600, true, false)]
+    [InlineData(600, true, true)]
+    [InlineData(2500, false, false)]
+    [InlineData(2500, true, false)]
+    [InlineData(2500, true, true)]
+    public void FramesDecodedByWorkersHaveThePixelsOfOneWorker(int width, bool lossy, bool progressive)
     {
-        var pixels = new Rgba32[600 * 300];
-        for (var y = 0; y < 300; y++)
+        var data = CreateNoisyFile(width, lossy, progressive);
+        AssertFormat<Rgba32>();
+        AssertFormat<Rgba64>();
+        AssertFormat<RgbaFloat>();
+        using var native = Image.Load(data);
+        Assert.Equal(PixelFormat.Rgba32, native.PixelFormat);
+
+        void AssertFormat<TPixel>()
+            where TPixel : unmanaged
         {
-            for (var x = 0; x < 600; x++)
+            using var expected = Image.Load<TPixel>(data);
+            foreach (var workers in (int[])[2, 4, 16])
             {
-                var noise = (byte)(((uint)((x * 73856093) ^ (y * 19349663)) * 2654435761u) >> 24);
-                pixels[(y * 600) + x] = new Rgba32((byte)(x + (noise >> 3)), (byte)((y * 2) + (x / 7)), noise, (byte)((x / 20) % 3 == 0 ? 255 : x + y));
+                using var decoded = Image.Load<TPixel>(data, new ImageDecodeOptions { Configuration = new ImageConfiguration { MaxDegreeOfParallelism = workers } });
+                Assert.Equal(GetFramePixels(expected.Frames[0]), GetFramePixels(decoded.Frames[0]));
+            }
+        }
+    }
+
+    /// <summary>A damaged file gives the same pixels or the same error whatever the number of workers, wherever the damage is: several LF groups and several groups may fail.</summary>
+    [Fact]
+    public void DamagedFramesFailWithTheSameErrorWhateverTheNumberOfWorkers()
+    {
+        var data = CreateNoisyFile(2500, lossy: true, progressive: false);
+        var failures = 0;
+        for (var i = 0; i < 60; i++)
+        {
+            // Half of the changes are in the first sections: the LF groups
+            var damaged = data.ToArray();
+            for (var change = 0; change < 3; change++)
+            {
+                var hash = (uint)((i * 3) + change + 1) * 2654435761u;
+                var length = (i % 2 is 0 ? data.Length / 8 : data.Length) - 40;
+                damaged[40 + (int)((hash >> 3) % (uint)length)] ^= (byte)(1 << (int)(hash & 7));
+            }
+
+            var expected = GetOutcome(damaged, workers: 1);
+            failures += expected.Error is null ? 0 : 1;
+            foreach (var workers in (int[])[2, 16])
+            {
+                var actual = GetOutcome(damaged, workers);
+                Assert.Equal(expected.Error, actual.Error);
+                Assert.Equal(expected.Pixels, actual.Pixels);
             }
         }
 
-        using var image = Image.ImportPixelData<Rgba32>(pixels, 600, 300);
+        Assert.NotEqual(0, failures);
+
+        static (string? Error, Rgba32[]? Pixels) GetOutcome(byte[] data, int workers)
+        {
+            try
+            {
+                using var image = Image.Load<Rgba32>(data, new ImageDecodeOptions { Configuration = new ImageConfiguration { MaxDegreeOfParallelism = workers } });
+                return (null, GetFramePixels(image.Frames[0]));
+            }
+            catch (ImageException exception)
+            {
+                return ($"{exception.GetType()}: {exception.Message}", null);
+            }
+        }
+    }
+
+    private static TPixel[] GetFramePixels<TPixel>(ImageFrame<TPixel> frame)
+        where TPixel : unmanaged
+    {
+        var pixels = new TPixel[frame.Width * frame.Height];
+        frame.CopyPixelDataTo(pixels);
+        return pixels;
+    }
+
+    private static byte[] CreateNoisyFile(int width, bool lossy, bool progressive)
+    {
+        var pixels = new Rgba32[width * 300];
+        for (var y = 0; y < 300; y++)
+        {
+            for (var x = 0; x < width; x++)
+            {
+                var noise = (byte)(((uint)((x * 73856093) ^ (y * 19349663)) * 2654435761u) >> 24);
+                pixels[(y * width) + x] = new Rgba32((byte)(x + (noise >> 3)), (byte)((y * 2) + (x / 7)), noise, (byte)((x / 20) % 3 == 0 ? 255 : x + y));
+            }
+        }
+
+        using var image = Image.ImportPixelData<Rgba32>(pixels, width, 300);
         using var output = new MemoryStream();
         image.Save(output, new Formats.JpegXlEncoder { Compression = lossy ? Formats.JpegXlCompression.Lossy : Formats.JpegXlCompression.Lossless, Progressive = progressive });
-        var data = output.ToArray();
-        using var expected = Image.Load<Rgba64>(data);
-        foreach (var workers in (int[])[2, 4, 16])
-        {
-            using var decoded = Image.Load<Rgba64>(data, new ImageDecodeOptions { Configuration = new ImageConfiguration { MaxDegreeOfParallelism = workers } });
-            Assert.Equal(GetPixels(expected.Frames[0]), GetPixels(decoded.Frames[0]));
-        }
+        return output.ToArray();
     }
 
     /// <summary>

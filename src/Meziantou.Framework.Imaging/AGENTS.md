@@ -2384,7 +2384,12 @@ thin public types over its `FontFace`.
   (`JpegXlRestorationFilters`), each with its own pipeline: they filter in place, so the rows a band reads around it (the
   sum of the reaches of the filters, 7 rows at most) are copied before any band starts, and each filter of a band also
   produces the rows around it that the next filters read (`RestorationFiltersMatchTheFiltersAppliedToTheWholeFrame`
-  splits frames down to bands of one row). The codecs below (issue #3752) follow the same contract: the input parser
+  splits frames down to bands of one row). The LF groups of the decoder are decoded by `JpegXlGroupWorkers` too, each with
+  a bit reader of its own. The rows are computed and stored by bands (`DecodedFrameSink.WriteRows`, which any decoder with
+  random access to its samples can use), and the conversion of a frame from XYB is deferred to that step
+  (`JpegXlImageBuffer.PendingRowTransform`) when nothing else reads the converted samples: a row is converted while it is in
+  the cache. The planes of a large frame (143 MB for 12 megapixels) are not pooled: an experiment that kept them saved 1.5
+  to 3 ms of 27 with 12 workers and was slower with one. The codecs below (issue #3752) follow the same contract: the input parser
   and the `InputResourceTracker` stay on the calling thread, every worker's state is rented on the calling thread before
   the work starts, and the bytes, the pixels and the error (the first failing unit in order, a cancellation first) are
   those of one worker. A codec called by an already-parallel caller (a JPEG or JPEG 2000 block of a TIFF, a tile of a

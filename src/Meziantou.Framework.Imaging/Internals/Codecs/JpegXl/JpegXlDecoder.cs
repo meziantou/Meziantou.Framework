@@ -251,7 +251,7 @@ internal sealed class JpegXlDecoder : JpegXlDecodeObserver, IPartialFrameRendere
             else
             {
                 _renderer ??= new JpegXlFrameRenderer(header, structure.XybIccOutput, _context.Tracker.Work, _context.Scope, _context.CancellationToken, _context.Configuration.EffectiveMaxDegreeOfParallelism);
-                using var canvas = _renderer.Render(decoded, frame, isDisplayed, _visibleFrameIndex, _invisibleFrameIndex);
+                using var canvas = _renderer.Render(decoded, frame, isDisplayed, _visibleFrameIndex, _invisibleFrameIndex, defersColorTransform: _inkConversion is null && !header.IsAlphaPremultiplied);
                 if (canvas is null)
                     return true;
 
@@ -667,13 +667,10 @@ internal sealed class JpegXlDecoder : JpegXlDecodeObserver, IPartialFrameRendere
         base.Dispose(disposing);
     }
 
-    private void WriteFrame(DecodedFrameSink sink, JpegXlImageHeader header, JpegXlModularImage channels)
+    private static void WriteFrame(DecodedFrameSink sink, JpegXlImageHeader header, JpegXlModularImage channels)
     {
         var format = sink.SourcePixelFormat;
         var width = (int)header.Width;
-        var height = (int)header.Height;
-        var bytesPerPixel = PixelFormats.GetBytesPerPixel(format);
-        var row = RentRow(checked(width * bytesPerPixel));
 
         var colorCount = header.ColorChannelCount;
         var alphaIndex = header.AlphaChannelIndex;
@@ -686,14 +683,8 @@ internal sealed class JpegXlDecoder : JpegXlDecodeObserver, IPartialFrameRendere
         var second = colorCount == 3 ? channels.Channels[1] : first;
         var third = colorCount == 3 ? channels.Channels[2] : first;
 
-        using var target = sink.LeaseCurrentFrame();
-        for (var y = 0; y < height; y++)
+        sink.WriteRows((y, row) =>
         {
-            if ((y & 63) == 0)
-            {
-                _context.CancellationToken.ThrowIfCancellationRequested();
-            }
-
             var a = first.GetRow(y);
             var b = second.GetRow(y);
             var c = third.GetRow(y);
@@ -741,9 +732,7 @@ internal sealed class JpegXlDecoder : JpegXlDecodeObserver, IPartialFrameRendere
                     break;
                 }
             }
-
-            sink.WriteRow(target, y, row);
-        }
+        });
     }
 
     /// <summary>
@@ -846,9 +835,6 @@ internal sealed class JpegXlDecoder : JpegXlDecodeObserver, IPartialFrameRendere
         }
 
         var width = canvas.Width;
-        var height = canvas.Height;
-        var bytesPerPixel = PixelFormats.GetBytesPerPixel(format);
-        var row = RentRow(checked(width * bytesPerPixel));
         var is16Bit = PixelFormats.GetBitsPerComponent(format) == 16;
         var targetMax = is16Bit ? ushort.MaxValue : byte.MaxValue;
         var isGrayFormat = PixelFormats.IsGrayscale(format);
@@ -856,13 +842,9 @@ internal sealed class JpegXlDecoder : JpegXlDecodeObserver, IPartialFrameRendere
         var alphaIndex = header.AlphaChannelIndex;
         var alphaChannel = alphaIndex >= 0 ? canvas.ColorChannelCount + alphaIndex : -1;
 
-        using var target = sink.LeaseCurrentFrame();
-        for (var y = 0; y < height; y++)
+        sink.WriteRows((y, row) =>
         {
-            if ((y & 63) == 0)
-            {
-                _context.CancellationToken.ThrowIfCancellationRequested();
-            }
+            canvas.PendingRowTransform?.Invoke(y);
 
             // A grayscale image has a single color channel: it is replicated when the pixel format has three
             var first = canvas.GetRow(0, y);
@@ -901,9 +883,7 @@ internal sealed class JpegXlDecoder : JpegXlDecodeObserver, IPartialFrameRendere
             {
                 WriteCanvasRow(first, second, third, alphaRow, hasAlphaFormat, alphaChannel >= 0, row);
             }
-
-            sink.WriteRow(target, y, row);
-        }
+        });
     }
 
     /// <summary>
@@ -944,24 +924,16 @@ internal sealed class JpegXlDecoder : JpegXlDecodeObserver, IPartialFrameRendere
     /// (half-precision pixels round them to the nearest half-precision number); a gray level is repeated in the three colors,
     /// and an image without alpha is opaque.
     /// </summary>
-    private void WriteFloatingPointCanvas(DecodedFrameSink sink, JpegXlImageHeader header, JpegXlImageBuffer canvas, int colorChannelCount)
+    private static void WriteFloatingPointCanvas(DecodedFrameSink sink, JpegXlImageHeader header, JpegXlImageBuffer canvas, int colorChannelCount)
     {
         var format = sink.SourcePixelFormat;
         var width = canvas.Width;
-        var height = canvas.Height;
-        var bytesPerPixel = PixelFormats.GetBytesPerPixel(format);
-        var row = RentRow(checked(width * bytesPerPixel));
         var alphaIndex = header.AlphaChannelIndex;
         var alphaChannel = alphaIndex >= 0 ? canvas.ColorChannelCount + alphaIndex : -1;
 
-        using var target = sink.LeaseCurrentFrame();
-        for (var y = 0; y < height; y++)
+        sink.WriteRows((y, row) =>
         {
-            if ((y & 63) == 0)
-            {
-                _context.CancellationToken.ThrowIfCancellationRequested();
-            }
-
+            canvas.PendingRowTransform?.Invoke(y);
             var first = canvas.GetRow(0, y);
             var second = colorChannelCount == 3 ? canvas.GetRow(1, y) : first;
             var third = colorChannelCount == 3 ? canvas.GetRow(2, y) : first;
@@ -988,9 +960,7 @@ internal sealed class JpegXlDecoder : JpegXlDecodeObserver, IPartialFrameRendere
                     samples[(x * 4) + 3] = alphaChannel < 0 ? 1f : alphaRow[x];
                 }
             }
-
-            sink.WriteRow(target, y, row);
-        }
+        });
     }
 
     /// <summary>

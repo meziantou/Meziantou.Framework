@@ -141,7 +141,7 @@ internal sealed class PooledBufferPool
 
             ref var slots = ref allSlots[threadIndex];
             Volatile.Write(ref slots.LastUsed, Environment.TickCount64);
-            var index = slots.Count - 1;
+            var index = Volatile.Read(ref slots.Count) - 1;
             if ((uint)index < SlotValues.Length)
             {
                 ref var value = ref slots.Values[index];
@@ -215,7 +215,7 @@ internal sealed class PooledBufferPool
 
             ref var slots = ref allSlots[threadIndex];
             Volatile.Write(ref slots.LastUsed, Environment.TickCount64);
-            var index = slots.Count;
+            var index = Volatile.Read(ref slots.Count);
             if ((uint)index < SlotValues.Length)
             {
                 // The streams that share the bucket can have different limits
@@ -236,15 +236,16 @@ internal sealed class PooledBufferPool
                 return;
 
             // The bytes of the array are counted, so it must not replace Reserved: they would be counted twice
-            if (slots.Count < SlotValues.Length)
+            if (Volatile.Read(ref slots.Count) < SlotValues.Length)
             {
-                slots.UpdateCount();
-                if (slots.Count < SlotValues.Length)
+                // Do not read Count again: another thread that has the same slots can change it at any time
+                var index = slots.UpdateCount();
+                if (index < SlotValues.Length)
                 {
-                    ref var value = ref slots.Values[slots.Count];
+                    ref var value = ref slots.Values[index];
                     if (value is null && Interlocked.CompareExchange(ref value, array, null) is null)
                     {
-                        slots.Count++;
+                        slots.Count = index + 1;
                         return;
                     }
                 }
@@ -323,18 +324,22 @@ internal sealed class PooledBufferPool
         {
             public long LastUsed;
 
-            /// <summary>The number of arrays at the start of the slots. Another thread can make it wrong: it is only a hint.</summary>
+            /// <summary>
+            /// The number of arrays at the start of the slots. Another thread can change it at any time and make it wrong: it is
+            /// only a hint, to read once and to check before using it as an index.
+            /// </summary>
             public int Count;
 
             public SlotValues Values;
 
-            public void UpdateCount()
+            public int UpdateCount()
             {
                 var count = SlotValues.Length;
                 while (count > 0 && Values[count - 1] is not byte[])
                     count--;
 
                 Count = count;
+                return count;
             }
         }
 

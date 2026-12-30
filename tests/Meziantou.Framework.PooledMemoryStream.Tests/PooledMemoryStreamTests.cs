@@ -1551,7 +1551,9 @@ public sealed class PooledMemoryStreamTests
         var pool = CreatePool();
         var exchanged = new ConcurrentQueue<byte[]>();
         var errors = 0;
-        var threads = new Thread[8];
+
+        // The pool has about one set of slots per processor, so with more threads, several of them use the same slots
+        var threads = new Thread[Math.Clamp(Environment.ProcessorCount * 3, 8, 200)];
         for (var i = 0; i < threads.Length; i++)
         {
             var id = (byte)(i + 1);

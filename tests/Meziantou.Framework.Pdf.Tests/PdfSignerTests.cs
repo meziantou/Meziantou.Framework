@@ -3337,6 +3337,107 @@ public sealed class PdfSignerTests
     }
 
     [Fact]
+    public async Task TheSignatureOfACertificateWithAnUnreadableExtensionIsNotTrusted()
+    {
+        using var pki = new TestCertificateAuthority();
+        using var httpClient = new HttpClient(pki, disposeHandler: false);
+        var signed = PdfSigner.Sign(CreateDocument(), new PdfSignatureOptions(pki.Signer));
+        var file = ReplaceCertificate(signed, pki.Signer.RawData);
+
+        var options = new PdfSignatureVerificationOptions();
+        options.TrustedRoots.Add(pki.Root);
+        options.ExtraCertificates.Add(pki.Intermediate);
+        Assert.True(PdfSignatureVerifier.Verify(signed, options: null, options).Single().IsTrusted);
+        var signature = PdfSignatureVerifier.Verify(file, options: null, options).Single();
+        Assert.False(signature.IsTrusted);
+
+        var validationDataOptions = new PdfValidationDataOptions { DownloadMissingData = true, HttpClient = httpClient };
+        validationDataOptions.Certificates.Add(pki.Root);
+        var withValidationData = await PdfSigner.AddValidationDataAsync(PdfDocument.Open(file), validationDataOptions, XunitCancellationToken);
+        Assert.False(PdfSignatureVerifier.Verify(withValidationData, options: null, options).Single().IsTrusted);
+    }
+
+    [Fact]
+    public async Task ACertificateWithAnUnreadableExtensionIsNotAnEvidence()
+    {
+        // The certificate of the OCSP responder is embedded in the signature: its extension gives the usage of the responder
+        using var pki = new TestCertificateAuthority();
+        using var httpClient = new HttpClient(pki, disposeHandler: false);
+        var signatureOptions = new PdfSignatureOptions(pki.Signer);
+        signatureOptions.Certificates.Add(pki.Intermediate);
+        signatureOptions.Certificates.Add(pki.Responder);
+        var signed = PdfSigner.Sign(CreateDocument(), signatureOptions);
+        var file = ReplaceCertificate(signed, pki.Responder.RawData);
+
+        var options = new PdfSignatureVerificationOptions();
+        options.TrustedRoots.Add(pki.Root);
+        var validationDataOptions = new PdfValidationDataOptions { DownloadMissingData = true, HttpClient = httpClient };
+        validationDataOptions.Certificates.Add(pki.Root);
+        var withValidationData = await PdfSigner.AddValidationDataAsync(PdfDocument.Open(file), validationDataOptions, XunitCancellationToken);
+        var signature = PdfSignatureVerifier.Verify(withValidationData, options: null, options).Single(item => !item.IsDocumentTimestamp);
+        if (OperatingSystem.IsWindows())
+        {
+            // The signature is checked without this certificate: the OCSP response has another copy of it
+            Assert.True(signature.IsValid, signature.Error);
+            Assert.True(signature.IsTrusted);
+            Assert.Equal(PdfRevocationStatus.Good, signature.RevocationStatus);
+        }
+        else
+        {
+            // SignedCms does not read the certificates of the signature when one of them is malformed
+            Assert.False(signature.IsValid);
+            Assert.False(signature.IsTrusted is true);
+        }
+
+        var malformed = MakeExtensionUnreadable(pki.Responder.RawData);
+        Assert.ThrowsAny<CryptographicException>(() => X509CertificateReader.Load(malformed));
+        using var collector = new ValidationDataCollector(new PdfValidationDataOptions());
+        Assert.Null(collector.AddCertificate(malformed));
+        Assert.NotNull(collector.AddCertificate(pki.Responder.RawData));
+    }
+
+    [Fact]
+    public async Task TheTimestampOfACertificateWithAnUnreadableExtensionIsNotValid()
+    {
+        using var certificate = CreateCertificate("rsa");
+        using var authority = new TestTimestampAuthority(new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero));
+        using var httpClient = new HttpClient(authority);
+        var signed = await PdfSigner.SignAsync(CreateDocument(), new PdfSignatureOptions(certificate) { TimestampAuthority = new Uri("http://timestamp.example.com/"), HttpClient = httpClient }, XunitCancellationToken);
+        var timestamped = await PdfSigner.TimestampAsync(PdfDocument.Open(PdfSigner.Sign(CreateDocument(), new PdfSignatureOptions(certificate))), new PdfTimestampOptions(new Uri("http://timestamp.example.com/")) { HttpClient = httpClient }, XunitCancellationToken);
+        foreach (var file in new[] { signed, timestamped })
+        {
+            var malformed = ReplaceCertificate(file, authority.Certificate.RawData);
+            var signature = PdfSignatureVerifier.Verify(malformed, options: null, new PdfSignatureVerificationOptions())[^1];
+            Assert.False(signature.IsValid);
+            Assert.False(signature.IsTrusted);
+            Assert.NotEmpty(await PdfSigner.AddValidationDataAsync(PdfDocument.Open(malformed), new PdfValidationDataOptions(), XunitCancellationToken));
+        }
+    }
+
+    /// <summary>Makes the first extension of a certificate that a signature embeds unreadable.</summary>
+    private static byte[] ReplaceCertificate(byte[] file, byte[] certificate)
+    {
+        var index = file.AsSpan().IndexOf(Encoding.ASCII.GetBytes(Convert.ToHexString(certificate)));
+        Assert.True(index >= 0);
+        var result = (byte[])file.Clone();
+        Encoding.ASCII.GetBytes(Convert.ToHexString(MakeExtensionUnreadable(certificate))).CopyTo(result, index);
+        return result;
+    }
+
+    /// <summary>
+    /// Makes the last byte of the object identifier of the first extension of a certificate say that another byte follows: macOS
+    /// and OpenSSL do not read the certificate, and Windows reads an extension without identifier, which .NET refuses.
+    /// </summary>
+    private static byte[] MakeExtensionUnreadable(byte[] certificate)
+    {
+        var result = (byte[])certificate.Clone();
+        var index = result.AsSpan().IndexOf((ReadOnlySpan<byte>)[0x06, 0x03, 0x55, 0x1D]);
+        Assert.True(index >= 0);
+        result[index + 4] |= 0x80;
+        return result;
+    }
+
+    [Fact]
     public void TheTimeOfTheOnlineChecksIsShared()
     {
         var clock = new ManualTimeProvider();

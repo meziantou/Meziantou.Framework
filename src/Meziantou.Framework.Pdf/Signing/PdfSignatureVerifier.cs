@@ -226,7 +226,7 @@ public static class PdfSignatureVerifier
         {
             try
             {
-                result.Certificates.Add(X509CertificateLoader.LoadCertificate(data));
+                result.Certificates.Add(X509CertificateReader.Load(data));
             }
             catch (CryptographicException)
             {

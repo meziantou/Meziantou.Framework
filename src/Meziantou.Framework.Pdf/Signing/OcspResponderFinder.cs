@@ -120,7 +120,7 @@ internal sealed class OcspResponderFinder(EvidenceSignatureChecker checker, bool
     {
         try
         {
-            foreach (var extension in certificate.Extensions)
+            foreach (var extension in X509CertificateReader.GetExtensions(certificate))
             {
                 // .NET decodes the extension when its usages are read
                 if (extension is X509EnhancedKeyUsageExtension usage && usage.EnhancedKeyUsages.Cast<Oid>().Any(oid => oid.Value == OcspSigningOid))

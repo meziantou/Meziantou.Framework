@@ -296,7 +296,7 @@ internal sealed class CertificateRevocationListData
         var result = new List<byte[]>();
         try
         {
-            if (certificate.Extensions[CrlDistributionPointsOid] is { } extension)
+            if (X509CertificateReader.GetExtensions(certificate)[CrlDistributionPointsOid] is { } extension)
             {
                 // DistributionPoint ::= SEQUENCE { distributionPoint [0] OPTIONAL, reasons [1] OPTIONAL, cRLIssuer [2] GeneralNames OPTIONAL }
                 var points = new AsnReader(extension.RawData, AsnEncodingRules.BER).ReadSequence();
@@ -331,7 +331,7 @@ internal sealed class CertificateRevocationListData
                 result.Add(writer.Encode());
             }
         }
-        catch (AsnContentException)
+        catch (Exception ex) when (ex is AsnContentException or CryptographicException)
         {
             // The points that cannot be read have no name
         }
@@ -362,7 +362,7 @@ internal sealed class CertificateRevocationListData
     {
         try
         {
-            return certificate.Extensions[BasicConstraintsOid] is { } extension && new X509BasicConstraintsExtension(extension, extension.Critical).CertificateAuthority;
+            return X509CertificateReader.GetExtensions(certificate)[BasicConstraintsOid] is { } extension && new X509BasicConstraintsExtension(extension, extension.Critical).CertificateAuthority;
         }
         catch (CryptographicException)
         {

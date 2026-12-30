@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Xml;
 using System.Xml.Linq;
+using Meziantou.Framework.Pdf.Signing;
 
 namespace Meziantou.Framework.Pdf.TrustedLists;
 
@@ -153,10 +154,7 @@ internal static class TrustedListReader
             {
                 try
                 {
-                    var certificate = X509CertificateLoader.LoadCertificate(Convert.FromBase64String(value));
-
-                    // macOS decodes a certificate when its properties are first read: without this, a malformed one throws in the lookups
-                    _ = certificate.SubjectName;
+                    var certificate = X509CertificateReader.Load(Convert.FromBase64String(value));
                     if (digests.Add(TrustedListSignature.GetDigest(certificate)))
                     {
                         result.Add(certificate);

@@ -5,6 +5,7 @@ using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Xml;
 using Meziantou.Framework.Pdf.Signing;
+using Meziantou.Xunit;
 using static Meziantou.Framework.Pdf.TrustedLists.TestTrustedListBuilder;
 
 namespace Meziantou.Framework.Pdf.TrustedLists.Tests;
@@ -671,6 +672,50 @@ public sealed class PdfTrustedListTests
 
         Assert.NotNull(status);
         Assert.Equal(authority.Thumbprint, Assert.Single(status.TrustAnchors).Thumbprint);
+    }
+
+    [Fact]
+    public void ACertificateWithAnUnreadableExtensionIdentifiesNoService()
+    {
+        using var authority = CreateCertificate("Qualified CA", authority: true);
+        using var malformed = CreateCertificate("Malformed CA", authority: true);
+        using var signer = CreateSigner(authority, "Jane Doe");
+
+        // The last byte of the object identifier of the first extension says that another byte follows: macOS and OpenSSL do not
+        // read the certificate, and Windows reads an extension without identifier, which .NET refuses
+        var malformedData = malformed.RawData;
+        var index = malformedData.AsSpan().IndexOf((ReadOnlySpan<byte>)[0x06, 0x03, 0x55, 0x1D]);
+        Assert.True(index >= 0);
+        malformedData[index + 4] |= 0x80;
+
+        // The history of the services has key identifiers, which are compared to the ones of the certificates
+        var xml = CreateList("FR", [new Service(malformed, Withdrawn, DateTimeOffset.UtcNow.AddYears(1)) { History = [(Granted, LongAgo)] }, new Service(authority, Granted, LongAgo) { AdditionalInformation = [ForeSignatures] }]);
+        var malformedXml = xml.Replace(Convert.ToBase64String(malformed.RawData), Convert.ToBase64String(malformedData), StringComparison.Ordinal);
+        Assert.NotEqual(xml, malformedXml);
+
+        var list = PdfTrustedList.Load(new MemoryStream(Encoding.UTF8.GetBytes(malformedXml)));
+        Assert.Empty(list.Services[0].Certificates);
+        var status = list.GetTrustService(signer, [], DateTimeOffset.UtcNow);
+        Assert.NotNull(status);
+        Assert.Equal(authority.Thumbprint, Assert.Single(status.TrustAnchors).Thumbprint);
+    }
+
+    [Fact, RunIf(TestOperatingSystems.Windows)]
+    public void TheExtensionsThatWindowsCannotReadAreUnknown()
+    {
+        // The certificates that the application gives are not checked when they are loaded. The other systems do not load this one
+        using var authority = CreateCertificate("Qualified CA", authority: true);
+        var data = authority.RawData;
+        data[data.AsSpan().IndexOf((ReadOnlySpan<byte>)[0x06, 0x03, 0x55, 0x1D]) + 4] |= 0x80;
+        using var certificate = X509CertificateLoader.LoadCertificate(data);
+
+        Assert.False(CertificateHelpers.TryGetPolicies(certificate, out _));
+        Assert.False(CertificateHelpers.TryGetKeyUsages(certificate, out _));
+        Assert.False(CertificateHelpers.IsTimestampAuthority(certificate));
+        Assert.Equal(new X509SubjectKeyIdentifierExtension(authority.PublicKey, critical: false).SubjectKeyIdentifierBytes.ToArray(), CertificateHelpers.GetKeyIdentifier(certificate).ToArray());
+
+        var service = Assert.Single(Load(new Service(authority, Withdrawn, DateTimeOffset.UtcNow.AddYears(1)) { History = [(Granted, LongAgo)] }).Services);
+        Assert.NotNull(service.GetStatus(certificate, DateTimeOffset.UtcNow, authority));
     }
 
     [Fact]

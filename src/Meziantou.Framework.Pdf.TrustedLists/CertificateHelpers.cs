@@ -1,6 +1,7 @@
 using System.Formats.Asn1;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using Meziantou.Framework.Pdf.Signing;
 
 namespace Meziantou.Framework.Pdf.TrustedLists;
 
@@ -20,11 +21,11 @@ internal static class CertificateHelpers
     public static bool TryGetPolicies(X509Certificate2 certificate, out HashSet<string>? policies)
     {
         policies = null;
-        if (certificate.Extensions[CertificatePoliciesOid] is not { } extension)
-            return true;
-
         try
         {
+            if (X509CertificateReader.GetExtensions(certificate)[CertificatePoliciesOid] is not { } extension)
+                return true;
+
             var result = new HashSet<string>(StringComparer.Ordinal);
             var reader = new AsnReader(extension.RawData, AsnEncodingRules.DER).ReadSequence();
             while (reader.HasData)
@@ -36,7 +37,7 @@ internal static class CertificateHelpers
             policies = result;
             return true;
         }
-        catch (AsnContentException)
+        catch (Exception ex) when (ex is AsnContentException or CryptographicException)
         {
             return false;
         }
@@ -52,7 +53,7 @@ internal static class CertificateHelpers
         try
         {
             // .NET decodes the extension when its usages are read
-            usages = certificate.Extensions.OfType<X509KeyUsageExtension>().FirstOrDefault()?.KeyUsages;
+            usages = X509CertificateReader.GetExtensions(certificate).OfType<X509KeyUsageExtension>().FirstOrDefault()?.KeyUsages;
             return true;
         }
         catch (CryptographicException)
@@ -66,7 +67,7 @@ internal static class CertificateHelpers
     {
         try
         {
-            return certificate.Extensions.OfType<X509EnhancedKeyUsageExtension>().Any(extension => extension.EnhancedKeyUsages.Cast<Oid>().Any(oid => oid.Value == TimeStampingOid));
+            return X509CertificateReader.GetExtensions(certificate).OfType<X509EnhancedKeyUsageExtension>().Any(extension => extension.EnhancedKeyUsages.Cast<Oid>().Any(oid => oid.Value == TimeStampingOid));
         }
         catch (CryptographicException)
         {
@@ -80,7 +81,7 @@ internal static class CertificateHelpers
     {
         try
         {
-            if (certificate.Extensions.OfType<X509SubjectKeyIdentifierExtension>().FirstOrDefault() is { } extension)
+            if (X509CertificateReader.GetExtensions(certificate).OfType<X509SubjectKeyIdentifierExtension>().FirstOrDefault() is { } extension)
                 return extension.SubjectKeyIdentifierBytes;
         }
         catch (CryptographicException)

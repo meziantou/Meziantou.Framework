@@ -16,7 +16,8 @@ namespace Meziantou.Framework.Sanitizers.Fuzz;
 /// <c>&lt;</c>) and no <c>&lt;</c> in text. No link (<c>a</c>, <c>area</c> or <c>form</c>) gives the page it opens
 /// <c>window.opener</c>: its rel value has no opener keyword, a form or a link with an href or a target has the noopener
 /// keyword (a base element of the page can give it a target), and a link with a target has the noreferrer keyword. The output has no carriage return, which a browser would read back as a line feed. The output is also
-/// stable: sanitizing it again changes nothing, so a browser reads it back as the same elements.
+/// stable: sanitizing it again changes nothing, so a browser reads it back as the same elements, and it stays in the box
+/// of the page that contains it, also when this box is in a list item.
 /// </summary>
 public static class HtmlSanitizerFuzzTargets
 {
@@ -40,6 +41,9 @@ public static class HtmlSanitizerFuzzTargets
     ];
 
     private const int ConfigurationLength = 12;
+
+    // Where a page can have the box that contains the output: in its body, or in an item or a cell
+    private static readonly string[] PagePlaces = ["", "<ul><li>", "<dl><dd>", "<dl><dt>", "<table><tbody><tr><td>"];
 
     // The library removes these elements with their content, or unwraps them, whatever the configuration, so a start tag
     // of one of them in the output is a failure: the tokenizer reads their content with other rules (raw text, foreign
@@ -209,6 +213,25 @@ public static class HtmlSanitizerFuzzTargets
         sanitizer.MaxTotalAttributeLength = int.MaxValue;
         var twice = sanitizer.SanitizeHtmlFragment(sanitized);
         FuzzAssert.Equal(sanitized, twice, "Sanitizing the output again changes it");
+
+        string? content = null;
+        foreach (var place in PagePlaces)
+        {
+            var page = HtmlDocumentParser.ParseDocument($"<!DOCTYPE html>{place}<div>{sanitized}</div><hr>");
+            var end = page.Body!.LastChild!;
+            while (end.LastChild is { } lastChild)
+            {
+                end = lastChild;
+            }
+
+            // The end tag of the box closes it, so the hr element that follows the box in the page is its next sibling
+            var box = end.PreviousSibling as Element;
+            FuzzAssert.True(end is Element { LocalName: "hr" } && box is { LocalName: "div" }, $"The output leaves its box in a page that contains '{place}': {FuzzAssert.Format(page.Body.InnerHtml)}");
+
+            // The body gives the reference: the line feed that starts a pre element is not in the content of the box
+            content ??= box.InnerHtml;
+            FuzzAssert.Equal(content, box.InnerHtml, $"The page that contains '{place}' changes the output");
+        }
     }
 
     /// <summary>
@@ -930,6 +953,8 @@ public static class HtmlSanitizerFuzzTargets
             "<a href=x rel='NoOpener  NOREFERRER' target=_blank>x</a>", "<a href=x rel='opener'>x</a>", "<map><area href=x target=_blank rel=opener></map>", "<p rel=opener target=_blank>x</p>",
             "<select><button><selectedcontent></selectedcontent></button><option selected><i>a</i></option></select>",
             string.Concat(Enumerable.Repeat("<select><button><selectedcontent></selectedcontent></button><option selected><template>", 16)) + "<i>a</i>",
+            "<li>a</li>", "<dd>a</dd>", "<dt>a</dt>", "<li><b>a</b><li>b", "<div><li>a</li></div>", "<address><b><li>a</li></b></address>", "<div><li>a<ul><li>b</li></ul></li></div>",
+            "<dl><div><dt>a</dt><dd>b</dd></div></dl>", "<ul><li><dd>a</dd></li></ul>", "<blockquote><li>a</li></blockquote>", "<menu><li>a</li></menu>",
         ];
 
         return fragments;

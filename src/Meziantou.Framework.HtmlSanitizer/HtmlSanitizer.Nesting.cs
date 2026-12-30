@@ -40,6 +40,12 @@ public sealed partial class HtmlSanitizer
         // The parent is the content of a template that only contains parts of a table of one kind, which the parser
         // accepts there (see HasOnlyOneKindOfTableParts)
         TemplateContent = 1 << 9,
+
+        // The page can insert the output in a box of a list item, such as "<ul><li><div>" or "<dl><dd><div>". The search
+        // for the open item goes through the div, so an li (or a dd or dt) with no list around it would close the item of
+        // the page: the output is read as if it were in both items. The other special elements, such as a list, a
+        // blockquote or a cell, stop the search, so what they contain cannot reach the page.
+        Page = ListItem | DefinitionItem,
     }
 
     private const OpenElements InScope = OpenElements.Button | OpenElements.Nobr | OpenElements.Select | OpenElements.Ruby | OpenElements.Paragraph;

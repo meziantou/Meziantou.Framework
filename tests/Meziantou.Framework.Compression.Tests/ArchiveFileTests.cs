@@ -1964,6 +1964,188 @@ public sealed class ArchiveFileTests
         static string[] GetNames(string path) => [.. Directory.GetFileSystemEntries(path, "*", SearchOption.AllDirectories).Select(entry => Path.GetRelativePath(path, entry)).Order(StringComparer.Ordinal)];
     }
 
+    [Theory]
+    [InlineData("file", "a/b/c/f", 3)]
+    [InlineData("file", "f", 0)]
+    [InlineData("file", "./a//./x/../b/f", 2)]
+    [InlineData("directory", "a/b/c", 3)]
+    [InlineData("directory", "a/b/c/", 3)]
+    [InlineData("directory", "./a/x/../b/.", 2)]
+    [InlineData("symbolic link", "a/b/link", 2)]
+    [InlineData("hard link", "a/b/link", 2)]
+    public async Task ExtractionOptions_MaxDirectoryDepth(string kind, string path, int depth)
+    {
+        // Creating a link needs a privilege on Windows
+        global::Xunit.Assert.SkipWhen(OperatingSystem.IsWindows() && kind is "symbolic link", "The test process may not have the privilege");
+        using var directory = new ExtractionDirectory();
+        System.Formats.Tar.TarEntry entry = kind switch
+        {
+            "file" => TarFile(path, "content"),
+            "directory" => TarDirectory(path),
+            "symbolic link" => TarSymbolicLink(path, "target"),
+            _ => TarHardLink(path, "first.txt"),
+        };
+        var data = CreateTar(TarFile("first.txt", "first"), entry, TarFile("last.txt", "last"));
+        var index = 0;
+        foreach (var useReader in new[] { false, true })
+        {
+            foreach (var useAsync in new[] { false, true })
+            {
+                var destination = Path.Combine(directory.Path, $"allowed{index}");
+                await ExtractAsync(destination, depth, useReader, useAsync);
+                Assert.True(File.Exists(Path.Combine(destination, "last.txt")));
+                Assert.Equal(depth, GetDirectoryDepth(destination));
+
+                if (depth > 0)
+                {
+                    // The entries before the refused one are extracted, and the refused one does not create any directory
+                    destination = Path.Combine(directory.Path, $"refused{index}");
+                    var exception = await Assert.ThrowsAsync<InvalidDataException>(() => ExtractAsync(destination, depth - 1, useReader, useAsync));
+                    Assert.Contains($"{depth} nested directories", exception.Message, StringComparison.Ordinal);
+                    Assert.Equal([Path.Combine(destination, "first.txt")], Directory.GetFileSystemEntries(destination));
+                }
+
+                index++;
+            }
+        }
+
+        async Task ExtractAsync(string destination, int maxDepth, bool useReader, bool useAsync)
+        {
+            var options = new ArchiveExtractionOptions { MaxDirectoryDepth = maxDepth };
+            using var archive = useReader ? null : ArchiveFile.Open(new MemoryStream(data));
+            using var reader = useReader ? ArchiveReader.Create(new MemoryStream(data)) : null;
+            if (useAsync)
+            {
+                await (archive?.ExtractToDirectoryAsync(destination, options, TestContext.Current.CancellationToken) ?? reader!.ExtractToDirectoryAsync(destination, options, TestContext.Current.CancellationToken));
+            }
+            else
+            {
+                archive?.ExtractToDirectory(destination, options);
+                reader?.ExtractToDirectory(destination, options);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task ExtractionOptions_MaxDirectoryDepth_StaticMethods()
+    {
+        using var directory = new ExtractionDirectory();
+        var zip = Path.Combine(directory.Path, "archive.zip");
+        await using (var archive = ZipFile.Open(zip, ZipArchiveMode.Create))
+        {
+            await using var stream = archive.CreateEntry("a/b/file.txt").Open();
+            await stream.WriteAsync("content"u8.ToArray(), TestContext.Current.CancellationToken);
+        }
+
+        var sevenZip = Path.Combine(directory.Path, "archive.7z");
+        await using (var archive = SevenZipFile.Open(sevenZip, SevenZipArchiveMode.Create))
+        {
+            await using var stream = archive.CreateEntry("a/b/file.txt").Open();
+            await stream.WriteAsync("content"u8.ToArray(), TestContext.Current.CancellationToken);
+        }
+
+        // The entries of the RAR archive are renamed
+        var rar = GetPath("Rar/libarchive-rar5-compressed.rar");
+        var cancellationToken = TestContext.Current.CancellationToken;
+        Func<string, ArchiveExtractionOptions, Task>[] extractions =
+        [
+            (destination, options) => Run(() => ArchiveFile.ExtractToDirectory(zip, destination, options)),
+            (destination, options) => ArchiveFile.ExtractToDirectoryAsync(zip, destination, options, cancellationToken: cancellationToken),
+            (destination, options) => Run(() => ZipFile.ExtractToDirectory(zip, destination, options)),
+            (destination, options) => ZipFile.ExtractToDirectoryAsync(zip, destination, options, cancellationToken: cancellationToken),
+            (destination, options) => Run(() => SevenZipFile.ExtractToDirectory(sevenZip, destination, options)),
+            (destination, options) => SevenZipFile.ExtractToDirectoryAsync(sevenZip, destination, options, cancellationToken: cancellationToken),
+            (destination, options) => Run(() => RarFile.ExtractToDirectory(rar, destination, options)),
+            (destination, options) => RarFile.ExtractToDirectoryAsync(rar, destination, options, cancellationToken: cancellationToken),
+        ];
+        for (var i = 0; i < extractions.Length; i++)
+        {
+            foreach (var threads in new[] { 1, 4 })
+            {
+                var count = 0;
+                Func<ArchiveEntry, string?> selector = _ => $"a/b/{Interlocked.Increment(ref count)}";
+                var refused = Path.Combine(directory.Path, $"refused{i}-{threads}");
+                await Assert.ThrowsAsync<InvalidDataException>(() => extractions[i](refused, new ArchiveExtractionOptions { MaxDirectoryDepth = 1, MaxDegreeOfParallelism = threads, EntryPathSelector = selector }));
+                Assert.Empty(Directory.GetFileSystemEntries(refused));
+
+                var allowed = Path.Combine(directory.Path, $"allowed{i}-{threads}");
+                await extractions[i](allowed, new ArchiveExtractionOptions { MaxDirectoryDepth = 2, MaxDegreeOfParallelism = threads, EntryPathSelector = selector });
+                Assert.Equal(2, GetDirectoryDepth(allowed));
+            }
+        }
+
+        static Task Run(Action action)
+        {
+            action();
+            return Task.CompletedTask;
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ExtractionOptions_MaxDirectoryDepth_Parallel(bool useAsync)
+    {
+        using var directory = new ExtractionDirectory();
+        using var stream = new MemoryStream();
+        await using (var archive = new SevenZipArchive(stream, SevenZipArchiveMode.Create, leaveOpen: true, readerOptions: null, new SevenZipCompressionOptions { Solid = false }))
+        {
+            for (var i = 0; i < 20; i++)
+            {
+                await using var content = archive.CreateEntry($"{i}/b/file.txt").Open();
+                await content.WriteAsync("content"u8.ToArray(), TestContext.Current.CancellationToken);
+            }
+        }
+
+        await ExtractAsync("allowed", 2);
+        Assert.HasCount(20, Directory.GetFiles(Path.Combine(directory.Path, "allowed"), "*", SearchOption.AllDirectories));
+        await Assert.ThrowsAsync<InvalidDataException>(() => ExtractAsync("refused", 1));
+        Assert.Empty(Directory.GetFileSystemEntries(Path.Combine(directory.Path, "refused")));
+
+        async Task ExtractAsync(string name, int maxDepth)
+        {
+            stream.Position = 0;
+            using var archive = ArchiveFile.Open(stream, leaveOpen: true);
+            var options = new ArchiveExtractionOptions { MaxDirectoryDepth = maxDepth, MaxDegreeOfParallelism = 4 };
+            if (useAsync)
+            {
+                await archive.ExtractToDirectoryAsync(Path.Combine(directory.Path, name), options, TestContext.Current.CancellationToken);
+            }
+            else
+            {
+                archive.ExtractToDirectory(Path.Combine(directory.Path, name), options);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(1001)]
+    [InlineData(16_000)]
+    public async Task ExtractToDirectory_DefaultMaxDirectoryDepth(int depth)
+    {
+        // The limit is checked before the system refuses the length of the path
+        using var directory = new ExtractionDirectory();
+        var data = CreateTar(new System.Formats.Tar.PaxTarEntry(System.Formats.Tar.TarEntryType.RegularFile, string.Concat(Enumerable.Repeat("a/", depth)) + "f"));
+        using var archive = ArchiveFile.Open(new MemoryStream(data));
+        Assert.Throws<InvalidDataException>(() => archive.ExtractToDirectory(directory.Path));
+        await Assert.ThrowsAsync<InvalidDataException>(() => archive.ExtractToDirectoryAsync(directory.Path, cancellationToken: TestContext.Current.CancellationToken));
+
+        using var reader = ArchiveReader.Create(new MemoryStream(data));
+        Assert.True(reader.MoveToNextEntry());
+        Assert.Throws<InvalidDataException>(() => reader.WriteEntryToDirectory(directory.Path));
+        await Assert.ThrowsAsync<InvalidDataException>(() => reader.WriteEntryToDirectoryAsync(directory.Path, cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Empty(Directory.GetFileSystemEntries(directory.Path));
+    }
+
+    /// <summary>Gets the number of nested directories under a directory.</summary>
+    private static int GetDirectoryDepth(string path)
+    {
+        return new DirectoryInfo(path).EnumerateDirectories("*", SearchOption.AllDirectories)
+            .Select(child => Path.GetRelativePath(path, child.FullName).Count(c => c == Path.DirectorySeparatorChar) + 1)
+            .DefaultIfEmpty(0)
+            .Max();
+    }
+
     [Fact]
     public void ArchiveExtractor_ExtractFileFromSeveralThreads()
     {
@@ -2010,9 +2192,11 @@ public sealed class ArchiveFileTests
         Assert.False(options.OverwriteFiles);
         Assert.Equal(int.MaxValue, options.MaxEntryCount);
         Assert.Equal(long.MaxValue, options.MaxTotalSize);
+        Assert.Equal(1000, options.MaxDirectoryDepth);
         Assert.Equal(1, options.MaxDegreeOfParallelism);
         Assert.Throws<ArgumentOutOfRangeException>(() => options.MaxEntryCount = -1);
         Assert.Throws<ArgumentOutOfRangeException>(() => options.MaxTotalSize = -1);
+        Assert.Throws<ArgumentOutOfRangeException>(() => options.MaxDirectoryDepth = -1);
         Assert.Throws<ArgumentOutOfRangeException>(() => options.MaxDegreeOfParallelism = 0);
     }
 
@@ -2140,9 +2324,10 @@ public sealed class ArchiveFileTests
         {
             OverwriteFiles = true,
 
-            // An archive that has more entries, or more content, throws an InvalidDataException
+            // An archive that has more entries, more content, or more nested directories, throws an InvalidDataException
             MaxEntryCount = 10_000,
             MaxTotalSize = 1024 * 1024 * 1024,
+            MaxDirectoryDepth = 100,
 
             // Extracts the text files only
             EntryPathSelector = entry => entry.FullName.EndsWith(".txt", StringComparison.Ordinal) ? entry.FullName : null,

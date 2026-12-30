@@ -37,6 +37,7 @@ internal sealed class ArchiveExtractor
     private readonly bool _overwrite;
     private readonly int _maxEntryCount;
     private readonly long _maxTotalSize;
+    private readonly int _maxDirectoryDepth;
     private readonly Func<ArchiveEntry, string?>? _entryPathSelector;
     private readonly Lock _entryPathSelectorLock = new();
     private readonly List<(string Path, DateTimeOffset? LastWriteTime, UnixFileMode? Permissions)> _directories = [];
@@ -62,6 +63,7 @@ internal sealed class ArchiveExtractor
         _overwrite = options.OverwriteFiles;
         _maxEntryCount = options.MaxEntryCount;
         _maxTotalSize = options.MaxTotalSize;
+        _maxDirectoryDepth = options.MaxDirectoryDepth;
         _entryPathSelector = options.EntryPathSelector;
         _extractedFiles = format is ArchiveFormat.Tar or ArchiveFormat.Rar ? new(StringComparer.Ordinal) : null;
         _realDirectories = new(_rootPrefix.Length);
@@ -303,6 +305,7 @@ internal sealed class ArchiveExtractor
             throw new IOException($"The entry '{name}' would be extracted outside of the destination directory.");
 
         EnsurePathLength(path);
+        EnsureDirectoryDepth(path, entry.IsDirectory);
         EnsureNoLinkInPath(path, name);
         return path;
     }
@@ -369,6 +372,20 @@ internal sealed class ArchiveExtractor
     {
         if (path.Length > MaxPathLength)
             throw new PathTooLongException($"The path of an entry has {path.Length} characters, which is more than the maximum, {MaxPathLength}.");
+    }
+
+    /// <summary>Rejects an entry that needs too many nested directories, before any of them is created.</summary>
+    private void EnsureDirectoryDepth(string path, bool isDirectory)
+    {
+        var depth = Path.TrimEndingDirectorySeparator(path.AsSpan(_rootPrefix.Length)).Count(Path.DirectorySeparatorChar);
+        if (isDirectory)
+        {
+            depth++;
+        }
+
+        // The name of the entry is not in the message, as it can have thousands of characters
+        if (depth > _maxDirectoryDepth)
+            throw new InvalidDataException($"The path of an entry has {depth} nested directories, which is more than the maximum, {_maxDirectoryDepth}.");
     }
 
     private bool IsUnderRoot(string path) => path.Length > _rootPrefix.Length && path.StartsWith(_rootPrefix, PathComparison);

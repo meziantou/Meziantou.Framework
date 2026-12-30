@@ -7,9 +7,10 @@ namespace Meziantou.Framework.Compression;
 /// {
 ///     OverwriteFiles = true,
 ///
-///     // An archive that has more entries, or more content, throws an InvalidDataException
+///     // An archive that has more entries, more content, or more nested directories, throws an InvalidDataException
 ///     MaxEntryCount = 10_000,
 ///     MaxTotalSize = 1024 * 1024 * 1024,
+///     MaxDirectoryDepth = 100,
 ///
 ///     // Extracts the text files only
 ///     EntryPathSelector = entry =&gt; entry.FullName.EndsWith(".txt", StringComparison.Ordinal) ? entry.FullName : null,
@@ -53,6 +54,27 @@ public sealed class ArchiveExtractionOptions
             field = value;
         }
     } = long.MaxValue;
+
+    /// <summary>
+    /// Gets or sets the maximum number of nested directories that the path of an entry can have under the destination
+    /// directory. The directory of a directory entry is counted, and the <c>.</c> and <c>..</c> segments are resolved first:
+    /// <c>a/b/file.txt</c>, <c>a/b/</c> and <c>./a/c/../b/</c> have 2 directories. The extraction throws an
+    /// <see cref="InvalidDataException"/> before it creates a directory for an entry over the limit. The default is 1,000.
+    /// </summary>
+    /// <remarks>
+    /// The operating system can have a lower limit: the length of a path is limited to about 1,000 bytes on macOS and
+    /// 4,000 bytes on Linux. Many applications cannot open or delete a tree of several thousands of nested directories,
+    /// <see cref="Directory.Delete(string, bool)"/> included.
+    /// </remarks>
+    public int MaxDirectoryDepth
+    {
+        get;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            field = value;
+        }
+    } = 1000;
 
     /// <summary>
     /// Gets or sets a function that returns the path of an entry, relative to the destination directory, or

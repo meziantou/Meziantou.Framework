@@ -3,7 +3,7 @@
   <PropertyGroup>
     <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
     <RootNamespace>Meziantou.Framework.Globalization</RootNamespace>
-    <Version>1.0.1</Version>
+    <Version>1.0.2</Version>
     <Description>Format measures ("42.5 km/h", "3 kilograms"), compact numbers ("1.2K", "3,4 Mio.") and durations ("1 hr, 30 min", "1:30:00") in hundreds of locales, with the data of the Unicode CLDR. The result does not depend on ICU or on the operating system.</Description>
     <PackageTags>globalization, internationalization, i18n, localization, units, measure, compact number, duration, cldr, unicode</PackageTags>
     <IsAotCompatible>true</IsAotCompatible>

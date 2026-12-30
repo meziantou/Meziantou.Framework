@@ -202,6 +202,8 @@ the Imaging backend only.
   linear and radial gradients are shading patterns whose function interpolates their stops; the colors of their transparent
   stops are the colors next to them (PDF interpolates the colors and the alphas separately, CSS premultiplied), the stops of
   a repeating linear gradient are repeated over the shape, and the alphas of stops that differ are a luminosity soft mask.
+  The functions of the same stops are written once in the document (`GradientFunctionCache`): the shadings of the shapes refer
+  to them, and so do the functions that repeat them, one for each number of periods.
   The image patterns, the background tiles and the SVG patterns and images (`DisplayListShader`) are tiling patterns whose
   tile is written with the same writer (vector graphics).
 - A glyph run is shown with `PdfContentBuilder.ShowGlyphs`: the glyph ids of the font file of the layout at the positions

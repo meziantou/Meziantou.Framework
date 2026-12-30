@@ -211,7 +211,7 @@ public abstract class PdfFunction
         return new PostScriptFunction(trimmed, domain.ToArray(), range.ToArray());
     }
 
-    /// <summary>Gets the object of the function in a document: a dictionary, or a reference to a stream.</summary>
+    /// <summary>Gets the object of the function in a document: a dictionary, or a reference to a stream or to a stitching function.</summary>
     internal abstract PdfObject GetObject(PdfDocument document);
 
     /// <summary>Adds the entries every function has: <c>/FunctionType</c>, <c>/Domain</c>, <c>/Range</c>.</summary>
@@ -255,12 +255,18 @@ public abstract class PdfFunction
 
         internal override PdfObject GetObject(PdfDocument document)
         {
+            // The size of the function grows with its intervals: the shadings that use it share its object
+            if (document.SharedResources.TryGetValue(this, out var reference))
+                return reference;
+
             var dictionary = new PdfDictionary();
             AddCommonEntries(dictionary, 3);
             dictionary[PdfName.Create("Functions")] = new PdfArray(functions.Select(function => function.GetObject(document)));
             dictionary[PdfName.Create("Bounds")] = PdfArray.FromNumbers(GetWrittenBounds(bounds, Domain));
             dictionary[PdfName.Create("Encode")] = PdfArray.FromNumbers(encode);
-            return dictionary;
+            reference = document.Objects.Add(dictionary);
+            document.SharedResources[this] = reference;
+            return reference;
         }
 
         /// <summary>

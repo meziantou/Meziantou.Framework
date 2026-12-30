@@ -539,6 +539,65 @@ public sealed class PdfPrintTests : IDisposable
         AssertColorsOfTheRasterizer(context, tolerance: 3);
     }
 
+    [Theory]
+    [InlineData("repeat", "x1=-30 x2=10")]
+    [InlineData("reflect", "x1=-30 x2=10")]
+    [InlineData("reflect", "x1=-70 x2=-30")]
+    [InlineData("reflect", "x1=0 x2=300")]
+    [InlineData("reflect", "x1=-300 x2=0")]
+    public void PrintToPdf_RepeatedGradientsOfSvgHaveTheColorsOfTheRasterizer(string spread, string line)
+    {
+        var context = _pages.Load(PageStyle + $"<svg width=200 height=150 style='display: block'><linearGradient id=g gradientUnits=userSpaceOnUse {line} spreadMethod={spread}><stop offset=0.1 stop-color=red /><stop offset=0.4 stop-color=yellow stop-opacity=0.3 /><stop offset=0.4 stop-color=lime /><stop offset=0.8 stop-color=blue stop-opacity=0.8 /></linearGradient><rect width=200 height=150 fill='url(#g)' /></svg>");
+
+        AssertColorsOfTheRasterizer(context, tolerance: 3);
+    }
+
+    // One function for the colors and one for the alphas. A repeated gradient has other functions, which refer to them, for each
+    // number of periods: the shapes have the same one
+    [Theory]
+    [InlineData("<linearGradient id=g>", "", 1)]
+    [InlineData("<linearGradient id=g>", "stop-opacity=0.5", 2)]
+    [InlineData("<radialGradient id=g>", "stop-opacity=0.5", 2)]
+    [InlineData("<linearGradient id=g x2=0.25 spreadMethod=repeat>", "", 2)]
+    [InlineData("<linearGradient id=g x2=0.25 spreadMethod=repeat>", "stop-opacity=0.5", 4)]
+    [InlineData("<linearGradient id=g x2=0.25 spreadMethod=reflect>", "stop-opacity=0.5", 4)]
+    public void PrintToPdf_TheShapesShareTheFunctionsOfTheirGradient(string gradient, string opacity, int expected)
+    {
+        var svg = gradient + $"<stop offset=0 stop-color=red /><stop offset=0.3 stop-color=lime {opacity} /><stop offset=1 stop-color=blue /></{gradient[1..15]}>";
+
+        var single = CountFunctions(1);
+        var many = CountFunctions(40);
+
+        Assert.Equal(expected, single.Stitching);
+        Assert.Equal(single, many);
+
+        (int Stitching, int Exponential) CountFunctions(int shapeCount)
+        {
+            // The shapes are on two pages, painted one after the other
+            var shapes = string.Concat(Enumerable.Range(0, shapeCount).Select(i => $"<rect x={i % 10 * 16} y={i / 10 * 70} width=16 height=16 fill='url(#g)' />"));
+            var context = _pages.Load(PageStyle + $"<svg width=200 height=300 style='display: block'>{svg}{shapes}</svg>");
+            var pdf = context.PrintToPdf();
+            Assert.Equal(2, pdf.Pages.Count);
+            return CountPdfFunctions(pdf);
+        }
+    }
+
+    [Fact]
+    public void PrintToPdf_TheBoxesShareTheFunctionsOfTheirGradient()
+    {
+        // The boxes have several sizes
+        var boxes = string.Concat(Enumerable.Range(1, 20).Select(i => $"<div style='width: {i * 5}px; height: 7px; background: linear-gradient(90deg, red, rgba(0, 0, 255, 0.2) 30%, lime)'></div>"));
+        var context = _pages.Load(PageStyle + boxes);
+
+        Assert.Equal(2, CountPdfFunctions(context.PrintToPdf()).Stitching);
+    }
+
+    private static (int Stitching, int Exponential) CountPdfFunctions(PdfDocument document)
+    {
+        var content = System.Text.Encoding.Latin1.GetString(document.ToByteArray(new PdfSaveOptions { CompressStreams = false, UseObjectStreams = false }));
+        return (content.Split("/FunctionType 3").Length - 1, content.Split("/FunctionType 2").Length - 1);
+    }
+
     // The PDF viewers of macOS clip the group of a soft mask to the numbers of the page box: in other coordinates than those of
     // the page, the gradients of its right and of its bottom are opaque
     [Theory]

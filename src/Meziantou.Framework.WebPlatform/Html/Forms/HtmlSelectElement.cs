@@ -792,12 +792,12 @@ public partial class HtmlOptionElement
             if (HasAttributeWithLocalName("disabled"))
                 return true;
 
-            for (var ancestor = ParentElement; ancestor is not null; ancestor = ancestor.ParentElement)
+            for (var ancestor = SelectAncestorCache.GetNearestBoundary(this); ancestor is not null; ancestor = SelectAncestorCache.GetNearestBoundary(ancestor))
             {
-                if (ancestor.IsHtmlNamespace && ancestor.TagId is TagId.Select or TagId.Hr or TagId.Datalist or TagId.Option)
+                if (ancestor.TagId is TagId.Select or TagId.Hr or TagId.Datalist or TagId.Option)
                     return false;
 
-                if (ancestor.IsHtml(TagId.Optgroup))
+                if (ancestor.TagId is TagId.Optgroup)
                     return ancestor.HasAttributeWithLocalName("disabled");
             }
 
@@ -811,23 +811,18 @@ public partial class HtmlOptionElement
     /// <summary>https://html.spec.whatwg.org/multipage/form-elements.html#option-element-nearest-ancestor-select</summary>
     internal static HtmlSelectElement? GetNearestAncestorSelect(Element element)
     {
-        Element? ancestorOptgroup = null;
-        for (var ancestor = element.ParentElement; ancestor is not null; ancestor = ancestor.ParentElement)
+        var hasOptgroup = false;
+        for (var ancestor = SelectAncestorCache.GetNearestBoundary(element); ancestor is not null; ancestor = SelectAncestorCache.GetNearestBoundary(ancestor))
         {
-            // The options cloned into a selectedcontent are not associated with the select
-            if (ancestor.IsHtmlNamespace && ancestor.TagId is TagId.Datalist or TagId.Hr or TagId.Option or TagId.Selectedcontent)
-                return null;
-
-            if (ancestor.IsHtml(TagId.Optgroup))
-            {
-                if (ancestorOptgroup is not null)
-                    return null;
-
-                ancestorOptgroup = ancestor;
-            }
-
             if (ancestor is HtmlSelectElement select)
                 return select;
+
+            // The other boundaries are the datalist, hr and option elements, and the selectedcontent elements: the options
+            // cloned into them are not associated with the select
+            if (ancestor.TagId is not TagId.Optgroup || hasOptgroup)
+                return null;
+
+            hasOptgroup = true;
         }
 
         return null;
@@ -1026,7 +1021,7 @@ public partial class HtmlSelectedContentElement
     {
         HtmlSelectElement? nearestSelectAncestor = null;
         Disabled = false;
-        for (var ancestor = ParentElement; ancestor is not null; ancestor = ancestor.ParentElement)
+        for (var ancestor = SelectAncestorCache.GetNearestBoundary(this); ancestor is not null; ancestor = SelectAncestorCache.GetNearestBoundary(ancestor))
         {
             if (ancestor is HtmlSelectElement select)
             {

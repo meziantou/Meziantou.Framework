@@ -157,4 +157,116 @@ public sealed class SelectTests
         Assert.Equal(0, select.SelectedIndex);
         Assert.Equal("XY", select.Value);
     }
+
+    /// <summary>Creates nested elements, more than the number of ancestors that are visited for each option.</summary>
+    private static (HtmlElement First, HtmlElement Last) CreateNestedElements(Document document)
+    {
+        var first = (HtmlElement)document.CreateElement("div");
+        var last = first;
+        for (var i = 0; i < 50; i++)
+        {
+            last = (HtmlElement)last.AppendChild(document.CreateElement("div"));
+        }
+
+        return (first, last);
+    }
+
+    [Fact]
+    public void Options_InDeeplyNestedElements_AreAssociatedWithTheirNearestSelect()
+    {
+        var document = HtmlDocumentParser.ParseDocument("<select id=a></select><select id=b></select>");
+        var a = document.GetElementById("a")!;
+        var b = document.GetElementById("b")!;
+        var (first, last) = CreateNestedElements(document);
+        var (outerFirst, outerLast) = CreateNestedElements(document);
+        var option = (HtmlOptionElement)last.AppendChild(document.CreateElement("option"));
+        Check(null);
+
+        // The topmost element is inserted in another one, then in a select
+        outerLast.AppendChild(first);
+        Check(null);
+        a.AppendChild(outerFirst);
+        Check(a);
+
+        // An element in the middle of the ancestors is moved, removed and inserted
+        b.AppendChild(first);
+        Check(b);
+        outerLast.MoveBefore(first, null);
+        Check(a);
+        first.Remove();
+        Check(null);
+
+        foreach (var name in new[] { "datalist", "hr", "option", "selectedcontent" })
+        {
+            var boundary = document.CreateElement(name);
+            outerLast.AppendChild(boundary);
+            boundary.AppendChild(first);
+            Check(null);
+            outerLast.AppendChild(first);
+            Check(a);
+            boundary.Remove();
+        }
+
+        // An option can be in one optgroup, not in nested ones
+        var outerGroup = document.CreateElement("optgroup");
+        var group = document.CreateElement("optgroup");
+        outerLast.AppendChild(group);
+        group.AppendChild(first);
+        Check(a);
+        Assert.False(option.IsDisabled);
+        group.ToggleAttribute("disabled");
+        Assert.True(option.IsDisabled);
+        outerLast.AppendChild(outerGroup);
+        outerGroup.AppendChild(group);
+        Check(null);
+        outerLast.AppendChild(first);
+        Check(a);
+        Assert.False(option.IsDisabled);
+
+        // The nodes are changed while they are in another document
+        var otherDocument = HtmlDocumentParser.ParseDocument("<select id=c></select>");
+        otherDocument.Body!.AppendChild(first);
+        Check(null);
+        otherDocument.GetElementById("c")!.AppendChild(first);
+        Check(otherDocument.GetElementById("c"));
+        document.Body!.AppendChild(first);
+        Check(null);
+
+        // The select that contains the host of a shadow tree is not an ancestor
+        var host = document.CreateElement("div");
+        b.AppendChild(host);
+        host.AttachShadow(new ShadowRootInit { Mode = ShadowRootMode.Open }).AppendChild(first);
+        Check(null);
+
+        void Check(Element? expected)
+        {
+            Assert.Same(expected, option.CachedNearestAncestorSelect);
+            var inserted = (HtmlOptionElement)last.AppendChild(last.NodeDocument.CreateElement("option"));
+            Assert.Same(expected, inserted.CachedNearestAncestorSelect);
+            inserted.Remove();
+            Assert.Null(inserted.CachedNearestAncestorSelect);
+        }
+    }
+
+    [Theory]
+    [InlineData("x{0}<option id=x>", null)]
+    [InlineData("<select id=a>{0}<option id=x>", "a")]
+    [InlineData("<select id=a>{0}</select><option id=x>", null)]
+    [InlineData("<select id=a><optgroup>{0}<option id=x>", "a")]
+    [InlineData("<select id=a><datalist>{0}<option id=x>", null)]
+    [InlineData("{0}<select id=a><option>a</select><option id=x>", null)]
+    [InlineData("<select id=a>{0}<table><option id=x>", "a")]
+    [InlineData("{0}<table><tr><td><select id=a><table><option id=x>", "a")]
+    [InlineData("<select id=a>{0}<option>a</option><b><p><option>b</option></b><option id=x>", "a")]
+    public void Parse_OptionInDeeplyNestedElements_IsAssociatedWithItsSelect(string format, string? expected)
+    {
+        var html = string.Format(System.Globalization.CultureInfo.InvariantCulture, format, string.Concat(Enumerable.Repeat("<div>", 100)));
+        var document = HtmlDocumentParser.ParseDocument(html);
+        var option = (HtmlOptionElement)document.GetElementById("x")!;
+        Assert.Equal(expected, option.CachedNearestAncestorSelect?.Id);
+
+        document.Body!.InnerHtml = html;
+        option = (HtmlOptionElement)document.GetElementById("x")!;
+        Assert.Equal(expected, option.CachedNearestAncestorSelect?.Id);
+    }
 }

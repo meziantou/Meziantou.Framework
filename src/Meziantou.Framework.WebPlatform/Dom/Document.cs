@@ -308,6 +308,20 @@ public partial class Document : Node
     /// <summary>Incremented when a node is removed from its parent (also to be moved): the ancestors of the nodes do not change otherwise.</summary>
     internal int RemovalVersion { get; private set; }
 
+    // The cache is not used by most documents, and must not keep the removed nodes alive: the garbage collector can discard it
+    private WeakReference<SelectAncestorCache>? _selectAncestorCache;
+
+    internal SelectAncestorCache GetOrCreateSelectAncestorCache()
+    {
+        if (_selectAncestorCache is null || !_selectAncestorCache.TryGetTarget(out var cache))
+        {
+            cache = new SelectAncestorCache();
+            _selectAncestorCache = new(cache);
+        }
+
+        return cache;
+    }
+
     /// <summary>
     /// Incremented when an <c>id</c> or a <c>name</c> attribute of an element of the document changes: with the elements of a
     /// collection, it invalidates its named properties (see <see cref="HtmlCollection"/>), which only depend on these attributes.
@@ -341,6 +355,10 @@ public partial class Document : Node
         if (removed)
         {
             RemovalVersion++;
+            if (_selectAncestorCache is not null && _selectAncestorCache.TryGetTarget(out var selectAncestorCache))
+            {
+                selectAncestorCache.OnRemoved(child);
+            }
         }
 
         // (the insertion and the removal of a connected node visit its descendants, unlike the ones of a disconnected node)
@@ -931,6 +949,7 @@ public partial class Document : Node
         StyleSheetOwnersVersion++;
         _domVersion++;
         IdOrNameAttributeVersion++;
+        oldDocument._selectAncestorCache = null;
 
         // The shadow roots of the adopted nodes keep their ID maps, which the new document must maintain
         if (oldDocument.HasIdMaps)

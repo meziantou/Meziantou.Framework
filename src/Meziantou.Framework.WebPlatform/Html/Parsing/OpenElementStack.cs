@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Infra;
@@ -41,6 +42,9 @@ internal sealed class OpenElementStack
         public int LastInsertionMode;
         public int LastHtml;
     }
+
+    // The debug builds check the searches of the small stacks
+    private const int MaxCheckedElements = 256;
 
     // Enum.GetValues allocates an array at each call
     private static readonly int TagIdCount = Enum.GetValues<TagId>().Length;
@@ -109,7 +113,17 @@ internal sealed class OpenElementStack
         element.IsOnParserStack = true;
     }
 
-    public int IndexOf(Element element) => _elements.LastIndexOf(element);
+    /// <summary>The position of the element, or -1. The elements that are not on the stack are not searched.</summary>
+    public int IndexOf(Element element)
+    {
+        if (!element.IsOnParserStack)
+        {
+            Debug.Assert(_elements.Count > MaxCheckedElements || !_elements.Contains(element));
+            return -1;
+        }
+
+        return _elements.LastIndexOf(element);
+    }
 
     /// <summary>The position of the last HTML element with the tag, or -1.</summary>
     public int GetLast(TagId tagId)

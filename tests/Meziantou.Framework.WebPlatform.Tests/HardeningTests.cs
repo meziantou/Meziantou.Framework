@@ -501,9 +501,18 @@ public sealed class HardeningTests
     [InlineData("", "<span>", "</body>")]
     [InlineData("<table>", "<span>", "a<tr>")]
     [InlineData("", "<template>", "<html>")]
+    [InlineData("", "<div>", "<a>")]
+    [InlineData("", "<div>", "<b><p></b>")]
+    [InlineData("", "<div>", "<option>")]
+    [InlineData("", "<div>", "<span><option></option>")]
+    [InlineData("", "<div>", "<b><p><option></option></b></p>")]
+    [InlineData("<select>", "<div>", "<option>")]
+    [InlineData("<select><optgroup disabled>", "<div>", "<option>")]
+    [InlineData("", "<div>", "<selectedcontent></selectedcontent>")]
     public void Html_ManyTokensInDeepElements_AreParsedInLinearTime(string prefix, string open, string token)
     {
-        // Each token searches an element in the stack of open elements, whose depth is not limited
+        // Each token searches an element in the stack of open elements, or in the ancestors of the inserted element, whose
+        // depth is not limited
         const int Count = 100_000;
         var html = prefix + string.Concat(Enumerable.Repeat(open, Count)) + string.Concat(Enumerable.Repeat(token, Count));
         var document = CpuTimeBudget.Run($"Parsing many {token} in deep {open}", TimeSpan.FromSeconds(4), () => HtmlDocumentParser.ParseDocument(html));
@@ -702,6 +711,19 @@ public sealed class HardeningTests
         var html = "<select><option>a</option><button>" + string.Concat(Enumerable.Repeat("<selectedcontent></selectedcontent>", Count)) + "</button></select>";
         var document = CpuTimeBudget.Run("Parsing many selectedcontent elements", TimeSpan.FromSeconds(10), () => HtmlDocumentParser.ParseDocument(html));
         Assert.Equal((uint)Count, document.GetElementsByTagName("selectedcontent").Length);
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void Html_ManyOptionsInDeeplyNestedElements_AreInsertedInLinearTime()
+    {
+        var html = string.Concat(Enumerable.Repeat("<div>", Depth)) + "x" + string.Concat(Enumerable.Repeat("<option>", Depth));
+        var body = CpuTimeBudget.Run("Inserting many options in nested elements", TimeSpan.FromSeconds(6), () =>
+        {
+            var document = HtmlDocumentParser.ParseDocument("<!DOCTYPE html>");
+            document.Body!.InnerHtml = html;
+            return document.Body;
+        });
+        Assert.Equal((uint)Depth, body.GetElementsByTagName("option").Length);
     }
 
     // The clone of the option into the selectedcontent contains a selected option, which is an option of the select

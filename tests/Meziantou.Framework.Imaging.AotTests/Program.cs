@@ -5,7 +5,7 @@ using Meziantou.Framework.Imaging;
 using Meziantou.Framework.Imaging.Formats;
 using Meziantou.Framework.Imaging.Metadata;
 
-// An application that enables the QOI, AVIF and TIFF decoders only (MeziantouFrameworkImagingDecoders in the project file).
+// An application that enables the QOI, AVIF, TIFF and JPEG decoders only (MeziantouFrameworkImagingDecoders in the project file).
 // Exit code 0 when the decoders behave as configured and the unused codecs are not in the native executable, 1 otherwise.
 var failures = 0;
 using var image = new Image<Rgb24>(16, 16);
@@ -17,6 +17,7 @@ var tiff = Encode(new TiffEncoder());
 CheckLoads(qoi, ImageFormat.Qoi);
 CheckLoads(avif, ImageFormat.Avif);
 CheckLoads(tiff, ImageFormat.Tiff);
+CheckLoads(Encode(new JpegEncoder()), ImageFormat.Jpeg);
 
 // Every save checks the XMP packet of the image, without the XML reader of .NET
 using (var tagged = new Image<Rgb24>(16, 16))
@@ -26,6 +27,14 @@ using (var tagged = new Image<Rgb24>(16, 16))
     tagged.Save(stream, new TiffEncoder());
     using var loaded = Image.Load(stream.ToArray());
     Check(loaded.Metadata.XmpProfile is { } xmp && xmp.Data.Span.IndexOf("tiff:Orientation=\"1\""u8) >= 0, "The orientation of the XMP packet is the one of the image");
+}
+
+// The parameters of a gain map are merged into the XMP packets, and read from them, without it either
+using (var gainMap = new Image<Rgb24>(8, 8))
+{
+    var parameters = new GainMapMetadata(0, 1, [new GainMapChannel(0, 1, 1, 0, 0)]);
+    var auxiliaryImages = AuxiliaryImageCollection.Load(Encode(new JpegEncoder { GainMap = new GainMap(gainMap, parameters) }));
+    Check(auxiliaryImages.Count == 1 && parameters.Equals(auxiliaryImages[0].GainMapMetadata), "The gain map of a JPEG file is read back");
 }
 
 using (var collection = ImageCollection.Load(tiff))
@@ -38,7 +47,6 @@ CheckIsDisabled(Encode(new BmpEncoder()), ImageFormat.Bmp);
 CheckIsDisabled(Encode(new HeicEncoder()), ImageFormat.Heic);
 CheckIsDisabled(Encode(new DngEncoder()), ImageFormat.Dng);
 CheckIsDisabled(Encode(new TgaEncoder()), ImageFormat.Tga);
-CheckIsDisabled(Encode(new JpegEncoder()), ImageFormat.Jpeg);
 var icon = Encode(new IcoEncoder());
 CheckIsDisabled(icon, ImageFormat.Ico);
 CheckThrows(ImageFormat.Ico, "ImageCollection.Load", () => ImageCollection.Load(icon).Dispose());
@@ -55,10 +63,9 @@ if (!RuntimeFeature.IsDynamicCodeSupported)
         CheckType(name, isPresent: false);
     }
 
-    // The JPEG encoder above has no gain map: neither the code that merges the XMP packets nor the XML reader is needed
+    // The XMP packets, those of the gain maps included, are read without the XML reader of .NET
     CheckType("JpegEncoderCodec", isPresent: true);
     CheckType("XmlScanner", isPresent: true);
-    CheckType("GainMapMetadataWriter", isPresent: false);
     CheckAssembly("System.Private.CoreLib", isPresent: true);
     CheckAssembly("System.Private.Xml", isPresent: false);
     CheckAssembly("System.Net.Http", isPresent: false);

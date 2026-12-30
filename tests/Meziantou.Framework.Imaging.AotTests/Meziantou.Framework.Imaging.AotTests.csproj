@@ -11,7 +11,7 @@
     <StripSymbols>true</StripSymbols>
 
     <!-- Meziantou.Framework.Imaging.AotSmoke uses every format; this application checks what is left of the others when it uses a few -->
-    <MeziantouFrameworkImagingDecoders>Qoi;Avif;Tiff</MeziantouFrameworkImagingDecoders>
+    <MeziantouFrameworkImagingDecoders>Qoi;Avif;Tiff;Jpeg</MeziantouFrameworkImagingDecoders>
   </PropertyGroup>
 
   <ItemGroup>

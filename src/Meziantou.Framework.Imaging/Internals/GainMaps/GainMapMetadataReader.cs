@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
-using System.Xml;
+using System.Text;
+using System.Text.Unicode;
 using Meziantou.Framework.Imaging.Metadata;
 
 namespace Meziantou.Framework.Imaging.Internals;
@@ -82,16 +83,7 @@ internal static class GainMapMetadataReader
     /// <exception cref="InvalidImageContentException">The packet is not well-formed XML, or a property is missing or not a number.</exception>
     public static GainMapMetadata? ReadXmp(ReadOnlySpan<byte> xmp, ImageFormat format)
     {
-        var properties = new Dictionary<string, List<string>>(StringComparer.Ordinal);
-        try
-        {
-            ReadXmpProperties(xmp.ToArray(), properties);
-        }
-        catch (XmlException exception)
-        {
-            throw new InvalidImageContentException($"The {FormatName(format)} gain map is not valid: its XMP packet is not well-formed ({exception.Message}).", format, exception);
-        }
-
+        var properties = ReadXmpProperties(xmp) ?? throw Invalid(format, "its XMP packet is not well-formed.");
         if (!properties.ContainsKey("Version"))
             return null;
 
@@ -123,58 +115,58 @@ internal static class GainMapMetadataReader
             : new GainMapMetadata(capacityMin, capacityMax, channels);
     }
 
-    private static void ReadXmpProperties(byte[] xmp, Dictionary<string, List<string>> properties)
+    /// <summary>Reads the text of the <c>hdrgm</c> properties of an XMP packet, by their local names.</summary>
+    /// <param name="xmp">The XMP packet, in UTF-8. As in a fragment, there can be several root elements, or none.</param>
+    /// <returns>The values of each property, or <see langword="null"/> when the packet is not well-formed.</returns>
+    internal static Dictionary<string, List<string>>? ReadXmpProperties(ReadOnlySpan<byte> xmp)
     {
-        var settings = new XmlReaderSettings
-        {
-            DtdProcessing = DtdProcessing.Prohibit,
-            XmlResolver = null,
-            IgnoreComments = true,
-            IgnoreWhitespace = true,
-            IgnoreProcessingInstructions = true,
-            ConformanceLevel = ConformanceLevel.Fragment,
-        };
+        if (!Utf8.IsValid(xmp))
+            return null;
 
-        using var stream = new MemoryStream(xmp, writable: false);
-        using var reader = XmlReader.Create(stream, settings);
-        while (reader.Read())
+        // A byte order mark is not part of the document
+        var properties = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        var text = Encoding.UTF8.GetString(xmp);
+        var scanner = new XmlScanner(text, start: text is ['\uFEFF', ..] ? 1 : 0, isFragment: true);
+        while (scanner.Read())
         {
-            if (reader.NodeType is not XmlNodeType.Element)
+            if (scanner.NodeType is not XmlScannerNodeType.Element)
                 continue;
 
-            if (reader.NamespaceURI is GainMapNamespace)
+            if (scanner.NamespaceUri is GainMapNamespace)
             {
                 // An element: a number, or a sequence (rdf:Seq) of numbers
-                var name = reader.LocalName;
+                var name = scanner.LocalName.ToString();
                 var values = new List<string>();
-                if (!reader.IsEmptyElement)
+                if (!scanner.IsEmptyElement)
                 {
-                    var depth = reader.Depth;
-                    while (reader.Read() && reader.Depth > depth)
+                    var depth = scanner.Depth;
+                    while (scanner.Read() && !(scanner.NodeType is XmlScannerNodeType.EndElement && scanner.Depth == depth))
                     {
-                        if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA)
-                            values.Add(reader.Value.Trim());
+                        if (scanner.NodeType is XmlScannerNodeType.Text)
+                        {
+                            values.Add(scanner.GetValue().Trim());
+                        }
                     }
                 }
 
                 if (values.Count > 0)
-                    properties[name] = values;
-
-                continue;
-            }
-
-            if (reader.LocalName is "Description" && reader.NamespaceURI is RdfNamespace && reader.MoveToFirstAttribute())
-            {
-                do
                 {
-                    if (reader.NamespaceURI is GainMapNamespace)
-                        properties[reader.LocalName] = [reader.Value.Trim()];
+                    properties[name] = values;
                 }
-                while (reader.MoveToNextAttribute());
-
-                reader.MoveToElement();
+            }
+            else if (scanner is { LocalName: "Description", NamespaceUri: RdfNamespace })
+            {
+                foreach (var attribute in scanner.Attributes)
+                {
+                    if (scanner.GetNamespaceUri(attribute) is GainMapNamespace)
+                    {
+                        properties[scanner.GetLocalName(attribute).ToString()] = [scanner.GetValue(attribute).Trim()];
+                    }
+                }
             }
         }
+
+        return scanner.IsMalformed ? null : properties;
     }
 
     private static double[] GetValues(Dictionary<string, List<string>> properties, string name, double? defaultValue, ImageFormat format)

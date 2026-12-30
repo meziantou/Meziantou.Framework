@@ -40,8 +40,7 @@ Some formats contain data of another one, and keep its code. For example, a TIFF
 Loading, processing and saving images does not use the XML reader of .NET. Only these features do:
 
 - Drawing text: the glyphs of a font can be SVG documents.
-- [AuxiliaryImageCollection](cref:Meziantou.Framework.Imaging.AuxiliaryImageCollection), when the JPEG decoder is enabled: the gain map of an Ultra HDR photo is described in XMP metadata.
-- [JpegEncoder.GainMap](cref:Meziantou.Framework.Imaging.Formats.JpegEncoder.GainMap), which writes this metadata.
+- Finding the installed fonts on Linux: their folders are listed in XML files.
 
 The XML reader refers to the HTTP client. The library never downloads anything, but the trimmer cannot know it, and keeps the HTTP, TLS and socket code. If the application uses one of these features and does not need the HTTP client, turn off this feature of .NET:
 

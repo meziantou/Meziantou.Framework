@@ -2151,6 +2151,77 @@ public sealed class JpegEncoderTests
     }
 
     [Theory]
+    [InlineData("""<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"/>""",
+                """<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">*</rdf:RDF>""")]
+    [InlineData("""<RDF a=">" xmlns="http://www.w3.org/1999/02/22-rdf-syntax-ns#" />""",
+                """<RDF a=">" xmlns="http://www.w3.org/1999/02/22-rdf-syntax-ns#" >*</RDF>""")]
+    // Everything but the properties of the gain map is kept, bytes included
+    [InlineData("""
+                <?xml version='1.0'?><?xpacket begin='' id='1'?><!-- > --><m><r:RDF xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:g="http://ns.adobe.com/hdr-gain-map/1.0/" g:kept="1">
+                <r:Description a = '&#65;'  g:Version="0.9" g:Gamma='>' b="é"><g:GainMapMax><r:Seq><g:a>1</g:a></r:Seq></g:GainMapMax><c><g:kept/></c><g:Gamma/></r:Description><g:kept/>
+                </r:RDF ></m> <?xpacket end='w'?>
+                """,
+                """
+                <?xml version='1.0'?><?xpacket begin='' id='1'?><!-- > --><m><r:RDF xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:g="http://ns.adobe.com/hdr-gain-map/1.0/" g:kept="1">
+                <r:Description a = '&#65;' b="é"><c><g:kept/></c></r:Description><g:kept/>
+                *</r:RDF ></m> <?xpacket end='w'?>
+                """)]
+    // The texts around a removed element are not joined into ]]>
+    [InlineData("""<r:RDF xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:g="http://ns.adobe.com/hdr-gain-map/1.0/"><r:Description>]]<g:a/><g:a/>>]<g:a/>]>]<g:a/>a></r:Description></r:RDF>""",
+                """<r:RDF xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:g="http://ns.adobe.com/hdr-gain-map/1.0/"><r:Description>]]&gt;]&#93;>]a></r:Description>*</r:RDF>""")]
+    // Only the first RDF element is changed
+    [InlineData("""<m xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><RDF/><r:RDF></r:RDF><r:RDF><r:Description g:a="" xmlns:g="http://ns.adobe.com/hdr-gain-map/1.0/"/></r:RDF></m>""",
+                """<m xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><RDF/><r:RDF>*</r:RDF><r:RDF><r:Description g:a="" xmlns:g="http://ns.adobe.com/hdr-gain-map/1.0/"/></r:RDF></m>""")]
+    public void TheOtherBytesOfAnXmpPacketAreKeptWhenTheGainMapIsMerged(string packet, string expected)
+    {
+        var metadata = new GainMapMetadata(0, 1, [new GainMapChannel(0, 1, 1, 0, 0)]);
+        var merged = System.Text.Encoding.UTF8.GetString(GainMapMetadataWriter.MergeGainMapXmp(System.Text.Encoding.UTF8.GetBytes(packet), metadata));
+        var start = merged.IndexOf("<rdf:Description rdf:about=\"\"", StringComparison.Ordinal);
+        var end = merged.IndexOf("/>", start, StringComparison.Ordinal) + 2;
+        Assert.Contains("hdrgm:Version=\"1.0\"", merged[start..end]);
+        Assert.Equal(expected, merged[..start] + "*" + merged[end..]);
+    }
+
+    [Theory]
+    [InlineData("<rdf:RDF/>")]
+    [InlineData("<a/>")]
+    [InlineData("<RDF/>")]
+    [InlineData("<rdf:RDF xmlns:rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#'/><")]
+    [InlineData("<RDF xmlns='http://www.w3.org/1999/02/22-rdf-syntax-ns#'><Description>]<b xmlns='http://ns.adobe.com/hdr-gain-map/1.0/'>")]
+    [InlineData("<!DOCTYPE a><rdf:RDF xmlns:rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#'/>")]
+    public void AnXmpPacketThatCannotBeMergedIsRejected(string packet)
+    {
+        Assert.Throws<InvalidImageContentException>(() => GainMapMetadataWriter.MergePrimaryXmp(System.Text.Encoding.UTF8.GetBytes(packet), gainMapLength: 1));
+    }
+
+    [Fact]
+    public void AnXmpPacketThatIsNotUtf8IsNotMerged()
+    {
+        byte[] packet = [.. "<rdf:RDF xmlns:rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#'>"u8, 0xE9, .. "</rdf:RDF>"u8];
+        Assert.Throws<InvalidImageContentException>(() => GainMapMetadataWriter.MergePrimaryXmp(packet, gainMapLength: 1));
+    }
+
+    [Fact]
+    public void GainMapPropertiesOfAnXmpPacketAreAttributesOrElements()
+    {
+        const string Properties = """<d:Description xmlns:d='http://www.w3.org/1999/02/22-rdf-syntax-ns#' xmlns='http://ns.adobe.com/hdr-gain-map/1.0/' xmlns:g='http://ns.adobe.com/hdr-gain-map/1.0/' g:Version=' 1&#46;0 ' GainMapMax='9'><GainMapMax><d:Seq><d:li> 1 </d:li><d:li><![CDATA[2]]></d:li><d:li>3</d:li></d:Seq></GainMapMax><HDRCapacityMax>4</HDRCapacityMax><Gamma/></d:Description>""";
+        var expected = new GainMapMetadata(0, 4, [new GainMapChannel(0, 1, 1, 1.0 / 64, 1.0 / 64), new GainMapChannel(0, 2, 1, 1.0 / 64, 1.0 / 64), new GainMapChannel(0, 3, 1, 1.0 / 64, 1.0 / 64)]);
+        Assert.Equal(expected, Read(Properties));
+        Assert.Equal(expected, Read("\uFEFF" + Properties));
+
+        // The packet can have several root elements, or none
+        Assert.Equal(expected, Read("<a/>text" + Properties));
+        Assert.Null(Read("text"));
+        Assert.Null(Read("<a/>"));
+
+        Assert.Throws<InvalidImageContentException>(() => Read(Properties + "<"));
+        Assert.Throws<InvalidImageContentException>(() => Read("<!DOCTYPE a>" + Properties));
+        Assert.Throws<InvalidImageContentException>(() => GainMapMetadataReader.ReadXmp([0xFF, .. System.Text.Encoding.UTF8.GetBytes(Properties)], ImageFormat.Jpeg));
+
+        static GainMapMetadata? Read(string packet) => GainMapMetadataReader.ReadXmp(System.Text.Encoding.UTF8.GetBytes(packet), ImageFormat.Jpeg);
+    }
+
+    [Theory]
     [InlineData(ImageFormat.Jpeg)]
     [InlineData(ImageFormat.Png)]
     public void AnUltraHdrPhotoSavedWithoutItsGainMapDoesNotAnnounceOne(ImageFormat format)

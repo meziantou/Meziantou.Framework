@@ -59,6 +59,115 @@ public static partial class ImagingFuzzTargets
         }
     }
 
+    /// <summary>
+    /// The gain map properties of an XMP packet are the ones that the previous implementation, on <see cref="XmlReader"/>, read, and the merge of
+    /// new ones gives the document that the previous implementation, on <see cref="XmlDocument"/>, wrote.
+    /// </summary>
+    [FuzzTarget("imaging-gain-map-xmp", MaxLength = 4000)]
+    [FuzzSeedSource(nameof(GetXmpSeeds))]
+    [FuzzSeedSource(nameof(GetXmlScannerSeeds))]
+    [FuzzSeedSource(nameof(GetGainMapXmpSeeds))]
+    [FuzzDictionary(nameof(XmpTokens))]
+    [FuzzDictionary(nameof(XmlScannerTokens))]
+    internal static void GainMapXmpTarget(ReadOnlySpan<byte> data)
+    {
+        if (data.IsEmpty)
+            return;
+
+        if (!System.Text.Unicode.Utf8.IsValid(data))
+        {
+            FuzzAssert.True(GainMapMetadataReader.ReadXmpProperties(data) is null, "A packet that is not UTF-8 is read");
+            var isMerged = true;
+            try
+            {
+                GainMapMetadataWriter.MergePrimaryXmp(data, gainMapLength: 7);
+            }
+            catch (InvalidImageContentException)
+            {
+                isMerged = false;
+            }
+
+            FuzzAssert.True(!isMerged, "A packet that is not UTF-8 is merged");
+            return;
+        }
+
+        var text = Encoding.UTF8.GetString(data);
+        if (text is ['\uFEFF', ..])
+        {
+            text = text[1..];
+        }
+
+        var properties = GainMapMetadataReader.ReadXmpProperties(data);
+        Dictionary<string, List<string>>? expectedProperties = new(StringComparer.Ordinal);
+        try
+        {
+            XmlDocumentGainMapMetadata.ReadXmpProperties(text, expectedProperties);
+        }
+        catch (XmlException)
+        {
+            expectedProperties = null;
+        }
+
+        if (!IsKnownDifference(properties is null, expectedProperties is null))
+        {
+            FuzzAssert.True(properties is null == expectedProperties is null, $"A single reader accepts the packet: {text}");
+            FuzzAssert.Equal(Describe(expectedProperties), Describe(properties), "The properties of the gain map");
+        }
+
+        byte[]? merged;
+        try
+        {
+            merged = GainMapMetadataWriter.MergePrimaryXmp(data, gainMapLength: 7);
+        }
+        catch (InvalidImageContentException)
+        {
+            merged = null;
+        }
+
+        string? expected;
+        try
+        {
+            // The description that is merged is the one of an empty packet
+            var packet = Encoding.UTF8.GetString(GainMapMetadataWriter.MergePrimaryXmp([], gainMapLength: 7));
+            var description = packet[packet.IndexOf("<rdf:Description", StringComparison.Ordinal)..packet.IndexOf("</rdf:RDF>", StringComparison.Ordinal)];
+            expected = XmlDocumentGainMapMetadata.Merge(text, description);
+        }
+        catch (Exception exception) when (exception is XmlException or InvalidImageContentException)
+        {
+            expected = null;
+        }
+        catch (ArgumentException)
+        {
+            // XmlDocument checks the end of the version, and cannot write an element whose prefix is xmlns
+            return;
+        }
+
+        if (!IsKnownDifference(merged is null, expected is null))
+        {
+            FuzzAssert.True(merged is null == expected is null, $"A single implementation merges the packet: {text}");
+            if (merged is not null)
+            {
+                // XmlDocument writes both documents, so that only the changes of the document count
+                FuzzAssert.Equal(expected, LoadXmp(merged)?.OuterXml, "The merged packet");
+            }
+        }
+
+        bool IsKnownDifference(bool isRejected, bool isRejectedByReference)
+            => isRejected && !isRejectedByReference && (HasReferenceAboveTheLastCharacter(text) || LongVersion().IsMatch(text));
+
+        static string? Describe(Dictionary<string, List<string>>? properties)
+            => properties is null ? null : string.Join('\n', properties.OrderBy(property => property.Key, StringComparer.Ordinal).Select(property => $"{property.Key}={string.Join('|', property.Value)}"));
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetGainMapXmpSeeds()
+    {
+        const string Namespaces = "xmlns:r='http://www.w3.org/1999/02/22-rdf-syntax-ns#' xmlns:g='http://ns.adobe.com/hdr-gain-map/1.0/'";
+        yield return FuzzSeed.FromText("gain-map-attributes", $"<r:RDF {Namespaces}><r:Description g:Version='1.0' a='b' g:GainMapMax=' 1 '/><g:a>1</g:a></r:RDF>");
+        yield return FuzzSeed.FromText("gain-map-elements", $"<m><r:RDF {Namespaces}><r:Description><g:Gamma><r:Seq><r:li>1</r:li><r:li>2<!-- -->3</r:li></r:Seq></g:Gamma><b><g:a/></b><g:Version/></r:Description></r:RDF></m>");
+        yield return FuzzSeed.FromText("gain-map-empty-rdf", $"<m {Namespaces}><r:RDF a='>' /><r:RDF><r:Description g:a=''/></r:RDF></m>");
+        yield return FuzzSeed.FromText("gain-map-fragment", $"text<a/><g:Version {Namespaces}>1.0</g:Version><![CDATA[a]]>&#65;");
+    }
+
     private static List<string>? ReadWithScanner(string text, int origin)
     {
         var nodes = new List<string>();

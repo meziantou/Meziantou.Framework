@@ -41,7 +41,7 @@ internal sealed class JpegEncoderCodec : ImageEncoderCodec
             return new JpegCmykEncoderSession(options);
 
         var encoder = (JpegEncoder)options.Encoder;
-        if (encoder is { GainMap: { } gainMap, GainMapAssembler: { } assembler })
+        if (encoder.GainMap is { } gainMap)
         {
             // Ultra HDR readers decode baseline JPEG images, and the Multi-Picture Format index describes a baseline primary image
             if (encoder.Process == JpegEncodingProcess.Lossless || encoder.EntropyCoding != JpegEntropyCoding.Huffman || encoder.BitDepth is not (null or 8))
@@ -53,7 +53,7 @@ internal sealed class JpegEncoderCodec : ImageEncoderCodec
                 gainMap,
                 encoder.MetadataHandling,
                 static options => new Session(options),
-                assembler);
+                (output, primary, gainMapFile) => JpegGainMapAssembler.Write(output, primary.Span, gainMapFile, gainMap.Metadata));
         }
 
         return encoder.Process == JpegEncodingProcess.Lossless ? new JpegLosslessEncoderSession(options) : new Session(options);

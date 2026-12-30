@@ -7,7 +7,8 @@ namespace Meziantou.Framework.Imaging.Internals;
 
 /// <summary>
 /// Reads the elements, the attributes and the texts of an XML document with their positions in its text. <c>System.Xml.XmlReader</c>
-/// is not used because every save checks its XMP packet: a trimmed application would always keep it, with the HTTP client it refers to.
+/// is not used because every save checks its XMP packet, and the gain maps of JPEG files are described in one: a trimmed application
+/// would always keep it, with the HTTP client it refers to.
 /// </summary>
 /// <remarks>
 /// It accepts the documents that <c>XmlReader</c> accepts with its default settings (DTDs prohibited, names of XML 1.0 fourth edition,
@@ -31,6 +32,7 @@ internal sealed class XmlScanner
     private static readonly SearchValues<char> InvalidCharacters = SearchValues.Create("\0\u0001\u0002\u0003\u0004\u0005\u0006\u0007\u0008\u000B\u000C\u000E\u000F\u0010\u0011\u0012\u0013\u0014\u0015\u0016\u0017\u0018\u0019\u001A\u001B\u001C\u001D\u001E\u001F\uFFFE\uFFFF");
 
     private readonly string _text;
+    private readonly bool _isFragment;
     private readonly List<OpenElement> _elements = [];
     private readonly List<Attribute> _attributes = [];
 
@@ -52,9 +54,11 @@ internal sealed class XmlScanner
     /// <summary>Initializes a scanner.</summary>
     /// <param name="text">A text without unpaired surrogates.</param>
     /// <param name="start">The position of the document in the text, after its byte order mark.</param>
-    public XmlScanner(string text, int start)
+    /// <param name="isFragment"><see langword="true"/> to accept any content at the root, as in an element: several elements, texts, or nothing.</param>
+    public XmlScanner(string text, int start, bool isFragment = false)
     {
         _text = text;
+        _isFragment = isFragment;
         _position = start;
         IsMalformed = text.AsSpan(start).ContainsAny(InvalidCharacters) || !TryReadDeclaration();
     }
@@ -79,11 +83,16 @@ internal sealed class XmlScanner
     /// <summary>Gets the name of the current element, without its prefix.</summary>
     public ReadOnlySpan<char> LocalName => GetLocalName(_name);
 
+    /// <summary>Gets the name of the current element, as it is in the document.</summary>
+    public ReadOnlySpan<char> QualifiedName => _text.AsSpan(_name.Start, _name.End - _name.Start);
+
     /// <summary>Gets the namespace of the current element.</summary>
     public string NamespaceUri => _namespaces[_namespaceId];
 
     /// <summary>Gets the attributes of the current element, in order, including the namespace declarations.</summary>
     public ReadOnlySpan<Attribute> Attributes => CollectionsMarshal.AsSpan(_attributes);
+
+    private bool CanHaveText => _isFragment || _elements.Count > 0;
 
     /// <summary>Moves to the next node.</summary>
     /// <returns><see langword="false"/> at the end of the document, or when it is not well-formed (<see cref="IsMalformed"/>).</returns>
@@ -94,7 +103,7 @@ internal sealed class XmlScanner
         {
             if (_position == _text.Length)
             {
-                IsMalformed = _elements.Count > 0 || !_hasRoot;
+                IsMalformed = _elements.Count > 0 || (!_hasRoot && !_isFragment);
                 break;
             }
 
@@ -135,7 +144,7 @@ internal sealed class XmlScanner
         if (text.StartsWith("</", StringComparison.Ordinal))
             return TryReadEndTag();
 
-        if (_elements.Count > 0 && text.StartsWith("<![CDATA[", StringComparison.Ordinal))
+        if (CanHaveText && text.StartsWith("<![CDATA[", StringComparison.Ordinal))
         {
             var length = text[9..].IndexOf("]]>", StringComparison.Ordinal);
             if (length < 0)
@@ -158,7 +167,7 @@ internal sealed class XmlScanner
         var isWhitespace = !text.ContainsAnyExcept(Whitespace);
         if (!isWhitespace)
         {
-            if (_elements.Count is 0 || text.Contains("]]>", StringComparison.Ordinal) || !TryCheckReferences(text, out isWhitespace))
+            if (!CanHaveText || text.Contains("]]>", StringComparison.Ordinal) || !TryCheckReferences(text, out isWhitespace))
                 return false;
         }
 
@@ -240,7 +249,7 @@ internal sealed class XmlScanner
     private bool TryReadStartTag()
     {
         var position = _position + 1;
-        if ((_elements.Count is 0 && _hasRoot) || !TryReadName(ref position, out _name))
+        if ((!CanHaveText && _hasRoot) || !TryReadName(ref position, out _name))
             return false;
 
         var declarationCount = _declarations.Count;

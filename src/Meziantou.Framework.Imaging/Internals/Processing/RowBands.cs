@@ -145,31 +145,24 @@ internal static class RowBands
     /// <param name="items">The number of items.</param>
     /// <param name="workers">The largest number of workers.</param>
     /// <param name="item">Runs the item of the first argument on the worker of the second one, whose scratch it can use.</param>
+    /// <remarks>
+    /// The calling thread takes the items too, and only waits for the items that another worker has started. It does not wait
+    /// for the workers that the thread pool has not started yet, as <see cref="Parallel"/> does: when the threads of the pool
+    /// are blocked, that wait takes seconds, for items that are already done.
+    /// </remarks>
     internal static void RunParallelInItemOrder(int items, int workers, Action<int, int> item)
     {
-        var failures = new Exception?[items];
-        var next = -1;
-        RunParallel(Math.Min(workers, items), worker =>
-        {
-            int index;
-            while ((index = Interlocked.Increment(ref next)) < items)
-            {
-                try
-                {
-                    item(index, worker);
-                }
-                catch (Exception exception)
-                {
-                    failures[index] = exception;
-                }
-            }
-        });
+        if (items <= 0)
+            return;
 
-        var failure = Array.Find(failures, e => e is OperationCanceledException) ?? Array.Find(failures, e => e is not null);
-        if (failure is not null)
+        var run = new ItemRun(items, item);
+        for (var worker = Math.Min(workers, items) - 1; worker > 0; worker--)
         {
-            ExceptionDispatchInfo.Throw(failure);
+            ThreadPool.QueueUserWorkItem(static state => state.Run.RunItems(state.Worker), (Run: run, Worker: worker), preferLocal: false);
         }
+
+        run.RunItems(worker: 0);
+        run.WaitAndThrow();
     }
 
     /// <summary>
@@ -193,4 +186,48 @@ internal static class RowBands
 
     /// <summary>Adds the values of the rows <c>[start, end)</c> to <paramref name="sums"/>, which start at zero.</summary>
     internal delegate void BandSum(int start, int end, Span<double> sums);
+
+    /// <summary>The items of a call of <see cref="RunParallelInItemOrder"/>, which its workers share.</summary>
+    private sealed class ItemRun(int items, Action<int, int> item)
+    {
+        private readonly TaskCompletionSource _completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly Exception?[] _failures = new Exception?[items];
+
+        // Null once the items are done: a worker that the thread pool starts later does not keep the memory of the caller alive
+        private Action<int, int>? _item = item;
+        private int _next = -1;
+        private int _remaining = items;
+
+        public void RunItems(int worker)
+        {
+            int index;
+            while ((index = Interlocked.Increment(ref _next)) < _failures.Length)
+            {
+                try
+                {
+                    _item!(index, worker);
+                }
+                catch (Exception exception)
+                {
+                    _failures[index] = exception;
+                }
+
+                if (Interlocked.Decrement(ref _remaining) is 0)
+                {
+                    _completion.SetResult();
+                }
+            }
+        }
+
+        public void WaitAndThrow()
+        {
+            _completion.Task.GetAwaiter().GetResult();
+            _item = null;
+            var failure = Array.Find(_failures, e => e is OperationCanceledException) ?? Array.Find(_failures, e => e is not null);
+            if (failure is not null)
+            {
+                ExceptionDispatchInfo.Throw(failure);
+            }
+        }
+    }
 }

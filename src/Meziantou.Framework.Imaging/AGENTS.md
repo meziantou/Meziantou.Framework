@@ -2371,7 +2371,9 @@ thin public types over its `FontFace`.
   the picture. The operations that cost little per pixel (these filters, the conversion of the rows by `HeifFrameWriter`,
   the copy of the tiles in the planes of a HEIC image) get fewer workers on a small image
   (`RowBands.GetLightWorkerCount`: starting a worker costs more than converting a few thousand pixels) and several bands
-  per worker (`RowBands.GetBandCount`), so that they do not wait for a worker on a slow or shared processor. The memory
+  per worker (`RowBands.GetBandCount`), so that they do not wait for a worker on a slow or shared processor. Run them with
+  `RowBands.RunParallelInItemOrder`, which does not wait for the workers that the thread pool has not started: with
+  `Parallel.For`, zeroing an image took seconds when the threads of the pool were blocked. The memory
   they add for their workers must not fail a file that one worker decodes: catch the `ImageResourceLimitException` of
   that rental and run on the calling thread. The JPEG XL encoder and
   decoder code the groups of a frame of at least 65,536 pixels concurrently (`JpegXlGroupWorkers`): a worker is a copy of

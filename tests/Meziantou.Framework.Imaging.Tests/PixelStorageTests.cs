@@ -13,6 +13,47 @@ public sealed class PixelStorageTests
     private static StorageOwner CreateOwner(long limit = long.MaxValue, SlabPool? pool = null)
         => new(new AllocationScope(new ImageResourceLimits { MaxLiveAllocationBytes = limit }, pool ?? new SlabPool()));
 
+    [Fact(DisableParallelization = true)]
+    public void ALargeImageDoesNotWaitForTheBlockedThreadsOfThePool()
+    {
+        // The workers that zero the image are behind these work items: they start once all of them have started
+        var blockers = ThreadPool.ThreadCount + Environment.ProcessorCount + 50;
+        var started = 0;
+        var startedAtTheEnd = blockers;
+        using var ended = new CountdownEvent(blockers);
+        using var release = new ManualResetEventSlim();
+        for (var i = 0; i < blockers; i++)
+        {
+            ThreadPool.UnsafeQueueUserWorkItem(
+                _ =>
+                {
+                    Interlocked.Increment(ref started);
+                    release.Wait();
+                    ended.Signal();
+                },
+                state: null);
+        }
+
+        try
+        {
+            // The thread of the test can be one of the pool, which starts the work items it queued itself
+            var thread = new Thread(() =>
+            {
+                using var image = new Image<Rgba32>(4096, 1024, new ImageConfiguration { MaxDegreeOfParallelism = 4 });
+                startedAtTheEnd = Volatile.Read(ref started);
+            });
+            thread.Start();
+            thread.Join();
+        }
+        finally
+        {
+            release.Set();
+            ended.Wait();
+        }
+
+        Assert.InRange(startedAtTheEnd, 0, blockers - 1);
+    }
+
     [Theory]
     [InlineData(1)]
     [InlineData(int.MaxValue)]

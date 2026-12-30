@@ -664,6 +664,40 @@ public sealed class RegExpBuiltinsTests
     }
 
     [Fact]
+    public void Replace_MatchedText()
+    {
+        using var engine = new JsEngine();
+        var result = engine.CreateRealm().Execute("""
+            const input = 'x'.repeat(300) + '-ab-' + 'y'.repeat(300);
+            const kept = [];
+            [
+              input.replace(/x+/, '[$&]') === '[' + input.slice(0, 300) + ']' + input.slice(300),
+              input.replace(/-(a)(b)-/, "<$&|$1$2|$$>").slice(299, 313),
+              input.replace(/-ab-/, '$`').length, input.replace(/-ab-/, "$'").slice(-1),
+              input.replace(/[xy]+/g, m => { kept.push(m); return m.length; }), kept[0] === 'x'.repeat(300), kept[1] === 'y'.repeat(300),
+              'aXbX'.replace(/x/gi, (...a) => a.join('|')), 'abc'.replace(/(?:)/g, '[$&]'),
+              RegExp.prototype[Symbol.replace].call({ flags: '', exec() { return { length: 2, 0: 12, 1: null, index: 1 }; } }, 'abcd', '<$&$1>'),
+              RegExp.prototype[Symbol.replace].call({ flags: '', exec() { return { length: 1, 0: 12, index: 1 }; } }, 'abcd', (m, i) => typeof m + m + i),
+            ].join()
+            """);
+        Assert.Equal("true,x<-ab-|ab|$>yy,900,y,300-ab-300,true,true,aX|1|aXbXbX|3|aXbX,[]a[]b[]c[],a<12null>d,astring121d", result.AsString());
+    }
+
+    [Fact]
+    public void Replace_DoesNotCopyTheMatchedText()
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        realm.Execute("var s = 'x'.repeat(100000); s.replace(/x+/, '');");
+        var allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Equal(0, realm.Execute("var n = 0; for (var i = 0; i < 100; i++) n += s.replace(/x+/, '').length; n").AsNumber());
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - allocatedBefore;
+
+        // A copy of the matched text at each call is 20 MB
+        Assert.InRange(allocated, 0, 5_000_000);
+    }
+
+    [Fact]
     public void LegacyAccessors_KeepTheirOrderAndDescriptors()
     {
         using var engine = new JsEngine();

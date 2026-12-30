@@ -832,6 +832,59 @@ public sealed class InterpreterTests
         Assert.NotEqual(key, new JitCodeKey([(int)OpCode.PushInt, 1, (int)OpCode.Return], registerCount: 2, maxStack: 3, [handlers[0] with { StackDepth = 1 }], "f"));
         Assert.NotEqual(key, new JitCodeKey([(int)OpCode.PushInt, 1, (int)OpCode.Return], registerCount: 2, maxStack: 3, [handlers[0] with { Target = 2 }], "f"));
         Assert.NotEqual(key, new JitCodeKey([(int)OpCode.PushInt, 1, (int)OpCode.Return], registerCount: 2, maxStack: 3, handlers, "g"));
+        Assert.NotEqual(key, new JitCodeKey([(int)OpCode.PushInt, 1, (int)OpCode.Return], registerCount: 2, maxStack: 3, handlers, "f", keepsValuesInFrame: true));
+    }
+
+    [Fact]
+    public void Jit_LoopsWithCalls_MatchNodeJs()
+    {
+        // Loops that stay in their compiled code, and loops that often leave it (their code is replaced while they run)
+        const string Code = """
+            var r = [];
+            class P { constructor(x) { this.x = x; } add(o) { return new P(this.x + o.x); } get g() { return this.x; } }
+            function big(a) { try { if (a % 7 === 3) throw new RangeError('b' + a); return a + 1; } catch (e) { if (a % 14 === 3) throw e; return e.message.length; } }
+            function builtins(n) { let s = 0, t = ''; const a = []; for (let i = 0; i < n; i++) { a.push(i); s += Math.max(i, 5) + a.length; t = String.fromCharCode(97 + i % 26) + t.slice(0, 5); } return [s, t, a.length].join('/'); }
+            function exits(n) { let s = 0, last = 'none', p = new P(1); for (let i = 0; i < n; i++) { try { const b = big(i); s += b; p = p.add(new P(b)); } catch (e) { last = e.message; s -= i; continue; } finally { s += 0.5; } s += p.g; } return [s, last, p.x].join('/'); }
+            function spread(n) { let s = 0; const add = (...v) => v.reduce((x, y) => x + y, 0); for (let i = 0; i < n; i++) { const [x, ...y] = [i, i + 1, i + 2]; s += add(...y, x); } return s; }
+            function closures(n) { const f = []; for (let i = 0; i < n; i++) { let j = i * 2; f.push(() => i + j++); f[i](); } return f.map(g => g()).join(); }
+            function recursive(d, n) { let s = d; for (let i = 0; i < n; i++) { if (d > 0) s += recursive(d - 1, n); } return s; }
+            function* gen(n) { for (let i = 0; i < n; i++) { const x = yield big(i * 2); if (x) i += x; } }
+            function mixed(n) { let s = 0; for (let i = 0; i < n; i++) { for (let j = 0; j < 3; j++) { s += i * j; } s = (s % 7 === 3 ? 1 : big(s % 7)) + (s | 0); } return s; }
+            function fails(o, n) { let i = 0, s = 'a'; for (; i < n; i++) { s = 'v' + i; o = o.next(o); } return s; }
+            function catches(n) { let s = 'x'; for (let i = 0; i < n; i++) { let k = i; try { s = fails({ next(o) { return k++ > 3 ? null : o; } }, 9); } catch (e) { s += e.constructor.name + k; } } return s; }
+            function drain(n) { const o = []; const g = gen(n); try { for (let v = g.next(); !v.done; v = g.next(o.length % 3)) o.push(v.value); } catch (e) { o.push(e.message); } return o; }
+            for (const n of [3, 40]) r.push(builtins(n), exits(n), spread(n), closures(Math.min(n, 8)), recursive(3, 3), drain(n).join(), mixed(n), catches(n));
+            r.join(' ')
+            """;
+        const string Expected = "21/cba/3 20.5/none/7 18 1,4,7 18 1,5 17 xTypeError5TypeError5TypeError5 1615/nmlkji/40 10081/b31/701 2460 1,4,7,10,13,16,19,22 18 1,5,3,13,17,23,3,29,35,37,41,47,49,3,59,61,65,71,73,77 2473 xTypeError5TypeError5TypeError5TypeError5TypeError5TypeError6TypeError7TypeError8TypeError9TypeError10TypeError11TypeError12TypeError13TypeError14TypeError15TypeError16TypeError17TypeError18TypeError19TypeError20TypeError21TypeError22TypeError23TypeError24TypeError25TypeError26TypeError27TypeError28TypeError29TypeError30TypeError31TypeError32TypeError33TypeError34TypeError35TypeError36TypeError37TypeError38TypeError39TypeError40";
+        Assert.Equal(Expected, Run(Code));
+        foreach (var threshold in (int[])[2, 5, 20])
+        {
+            Assert.Equal(Expected, RunCore(Code, new JsEngineOptions { CompilationThreshold = threshold }));
+        }
+    }
+
+    [Theory]
+    [InlineData("leaves", "x => { try { return x + 1; } catch { return 0; } }", true)]
+    [InlineData("stays", "x => x + 1", false)]
+    public void Jit_LoopWithCalls_IsReplacedWhenItOftenLeavesItsCode(string name, string callee, bool isReplaced)
+    {
+        // The compiled code does not call a function with a handler: the interpreter does
+        using var engine = new JsEngine(new JsEngineOptions { CompilationThreshold = 1 });
+        var realm = engine.CreateRealm();
+        realm.Execute($"var callee = {callee}; for (let i = 0; i < 5; i++) callee(i); function {name}(n) {{ let s = 0; for (let i = 0; i < n; i++) s = callee(s); return s; }}");
+        Assert.Equal(1, realm.Execute($"{name}(1)").AsNumber());
+        var code = GetTemplate(realm, name).JitCode;
+        Assert.NotNull(code);
+
+        Assert.Equal(1000, realm.Execute($"{name}(1000)").AsNumber());
+        var newCode = GetTemplate(realm, name).JitCode;
+        Assert.NotNull(newCode);
+        Assert.Equal(isReplaced, !ReferenceEquals(code, newCode));
+
+        // Once
+        Assert.Equal(1000, realm.Execute($"{name}(1000)").AsNumber());
+        Assert.Same(newCode, GetTemplate(realm, name).JitCode);
     }
 
     [Fact]

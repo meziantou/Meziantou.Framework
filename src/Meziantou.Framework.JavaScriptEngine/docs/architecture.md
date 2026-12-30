@@ -59,6 +59,8 @@ value in the struct (no allocation) with `Cell == NumberCell.Instance`; every ot
 Strings: `JsString.Create(string)`, `JsString.Concat(a, b)` (ropes), `jsString.ToString()` flattens. Use
 `JsValue.FromJsString(s)` to wrap one. A string longer than `JsString.MaxLength` must throw a RangeError (check with
 `JsString.CanConcat`). The maximum is half of the one of .NET, so that a message can contain a string of any length.
+A rope read by index becomes an ordinary .NET string the first time; only a rope that extends such a string and is read by
+index too gets a buffer with room for the next characters (a loop that appends to a string and reads it).
 
 A template literal builds its string once: `OpCode.TemplateToString` converts each substitution right after it is
 evaluated (a number stays a number) and keeps the length of the string so far on the stack, so the RangeError of a too
@@ -314,6 +316,10 @@ embedded CLDR data (`Intl/Data/`, `CldrData.Default`): never from the globalizat
   With at most 32 registers and stack slots, the values are in separate locals, which the .NET JIT keeps in CPU registers;
   the buffer then only gets the values that changed before an instruction that may throw, when a handler of the function
   can read them.
+  A function whose loops all have calls gets the buffer too, because these loops usually stay in the compiled code
+  (built-in functions, direct calls), but its code counts the times it leaves for the interpreter (`JitCountExit`): when
+  it often does (a callee with a handler, a cold callee), `FunctionTemplate.CountJitCodeExit` replaces it once by the code
+  that keeps the values in the `Frame` (`JitCodeKey.KeepsValuesInFrame`), because each exit and entry copies the buffer.
   The other functions write each slot about once between two copies of the buffer, so they keep the values in the
   `Frame`. A constant or a register pushed, then stored to a register by the next instruction (the TDZ initialization
   of the bindings, `let x = 0`), is written to the register directly, without the slot of the stack (a write barrier

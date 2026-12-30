@@ -160,9 +160,9 @@ internal sealed class FunctionTemplate
 
         // (a function whose direct calls are disabled stays so)
         Volatile.Write(ref _jitCode, jitCode);
-        if (DirectJitCode is not null)
+        if (DirectJitCode is { } directJitCode)
         {
-            Volatile.Write(ref _directJitCode, jitCode);
+            Interlocked.CompareExchange(ref _directJitCode, jitCode, directJitCode);
         }
     }
 

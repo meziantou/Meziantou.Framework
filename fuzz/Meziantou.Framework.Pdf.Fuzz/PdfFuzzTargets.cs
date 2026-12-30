@@ -48,6 +48,7 @@ public static partial class PdfFuzzTargets
         .. PdfTokens,
         "/S /JavaScript", "/JS (app.alert\\(1\\))", "/S /Rendition", "/S /Named /N /NextPage", "/A", "/Next", "/PresSteps", "/NavNode", "/NA", "/PA", "/Prev",
         "/Templates", "/Template", "/3DD", "/3D", "/OnInstantiate", "/RichMedia", "/RichMediaSettings", "/Activation", "/Scripts", "/Fields", "/CO", "/Title",
+        "/AA", "/OpenAction", "/EF", "/Filespec", "/EmbeddedFile", "/AF", "/URI", "/Base", "stream\n\nendstream",
     ];
 
     private static readonly string[] PdfAConversionTokens =
@@ -696,6 +697,24 @@ public static partial class PdfFuzzTargets
             "11 0 obj << /Length 12 >> stream\napp.alert(1)\nendstream endobj\n" +
             "12 0 obj << /Type /Filespec /F (script.js) /EF << /F 11 0 R >> >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF"));
 
+        // Streams used as dictionaries
+        yield return ("scripts-in-streams", Encoding.Latin1.GetBytes(
+            "%PDF-1.7\n1 0 obj << /Type /Catalog /Pages 2 0 R /OpenAction 4 0 R /Names 5 0 R /Outlines 6 0 R /AcroForm 7 0 R /URI 8 0 R >> endobj\n" +
+            "2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n" +
+            "3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /AA 9 0 R /Annots [10 0 R 11 0 R] >> endobj\n" +
+            "4 0 obj << /S /Named /N /NextPage /Next 12 0 R /Length 0 >> stream\n\nendstream endobj\n" +
+            "5 0 obj << /JavaScript << /Names [(a) " + Script + "] >> /EmbeddedFiles << /Names [(a) 13 0 R] >> /Length 0 >> stream\n\nendstream endobj\n" +
+            "6 0 obj << /First << /Title (a) /A 12 0 R >> /Length 0 >> stream\n\nendstream endobj\n" +
+            "7 0 obj << /Fields [<< /T (a) /AA << /K 12 0 R >> >>] /Length 0 >> stream\n\nendstream endobj\n" +
+            "8 0 obj << /Base (javascript:) /Length 0 >> stream\n\nendstream endobj\n" +
+            "9 0 obj << /O " + Script + " /C << /S /GoToE /F 13 0 R >> /Length 0 >> stream\n\nendstream endobj\n" +
+            "10 0 obj << /Type /Annot /Subtype /Widget /Rect [0 0 10 10] /A 12 0 R /AA [<< /E " + Script + " >> 9 0 R] >> endobj\n" +
+            "11 0 obj << /Type /Annot /Subtype /RichMedia /Rect [0 0 10 10] /RichMediaSettings << /Activation 14 0 R >> >> endobj\n" +
+            "12 0 obj << /S /JavaScript /JS (app.alert\\(1\\)) /Length 0 >> stream\n\nendstream endobj\n" +
+            "13 0 obj << /Type /Filespec /F (a) /EF 15 0 R >> endobj\n" +
+            "14 0 obj << /Scripts [(app.alert\\(1\\))] /Length 0 >> stream\n\nendstream endobj\n" +
+            "15 0 obj << /Type /EmbeddedFile /Length 1 >> stream\na\nendstream endobj\ntrailer << /Root 1 0 R >>\n%%EOF"));
+
         const string Template = "<template xmlns=\"http://www.xfa.org/schema/xfa-template/3.3/\"><event><script>1</script></event></template>";
         yield return ("xfa-scripts", CreateXfa("[(preamble) 4 0 R (template) 5 0 R (postamble) 6 0 R]", "<x>", Template, "</x>"));
         yield return ("xfa-scripts-single", CreateXfa("4 0 R", "<x>" + Template + "</x>", "", ""));
@@ -754,12 +773,31 @@ public static partial class PdfFuzzTargets
                 {
                     CheckAction(dictionary.GetResolved(key));
                 }
-                else if (key.Value == "AA" && dictionary.GetResolved(key) is PdfDictionary additional)
+                else if (key.Value == "AA")
                 {
-                    foreach (var trigger in additional.Keys)
+                    var additionalActions = dictionary.GetResolved(key);
+                    CheckAdditionalActions(additionalActions);
+                    if (additionalActions is PdfArray items)
                     {
-                        CheckAction(additional.GetResolved(trigger));
+                        for (var i = 0; i < items.Count; i++)
+                        {
+                            CheckAdditionalActions(items.GetResolved(i));
+                        }
                     }
+                }
+            }
+        }
+
+        // Some viewers read the dictionary of a stream where a dictionary is expected
+        static PdfDictionary? AsDictionary(PdfObject? value) => value as PdfDictionary ?? (value as PdfStream)?.Dictionary;
+
+        static void CheckAdditionalActions(PdfObject? value)
+        {
+            if (AsDictionary(value) is { } additional)
+            {
+                foreach (var trigger in additional.Keys)
+                {
+                    CheckAction(additional.GetResolved(trigger));
                 }
             }
         }
@@ -767,7 +805,7 @@ public static partial class PdfFuzzTargets
         static void CheckAction(PdfObject? value)
         {
             // The first actions of the chain: the ones that follow an action are not removed alone
-            for (var i = 0; i < 100 && value is PdfDictionary action; i++)
+            for (var i = 0; i < 100 && AsDictionary(value) is { } action; i++)
             {
                 FuzzAssert.False(action.GetName(PdfNames.S)?.Value == "JavaScript", "The optimizer left a script");
                 FuzzAssert.False(action.GetText(PdfNames.URI)?.StartsWith("javascript:", StringComparison.OrdinalIgnoreCase) is true, "The optimizer left a javascript: address");

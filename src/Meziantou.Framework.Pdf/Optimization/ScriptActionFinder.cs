@@ -28,7 +28,7 @@ internal sealed class ScriptActionFinder
             || action.ContainsKey(ScriptName)
             || IsScriptUri(action.GetResolved(UriName))
             || IsScriptUri(action.GetResolved(PdfNames.F))
-            || (action.GetResolved(PdfNames.F) is PdfDictionary file && (IsScriptUri(file.GetResolved(PdfNames.F)) || IsScriptUri(file.GetResolved(UnicodeFileName))));
+            || (action.GetDictionary(PdfNames.F) is { } file && (IsScriptUri(file.GetResolved(PdfNames.F)) || IsScriptUri(file.GetResolved(UnicodeFileName))));
     }
 
     /// <summary>
@@ -59,10 +59,11 @@ internal sealed class ScriptActionFinder
     }
 
     /// <summary>Gets a value indicating whether an action, or an array of actions, runs JavaScript.</summary>
-    /// <param name="value">The action, not a reference.</param>
+    /// <param name="value">The action, not a reference. The dictionary of a stream is an action too.</param>
     public bool RunsScript(PdfObject? value)
     {
-        if (value is not (PdfDictionary or PdfArray))
+        value = GetActions(value);
+        if (value is null)
             return false;
 
         if (!_runsScript.TryGetValue(value, out var result))
@@ -73,6 +74,9 @@ internal sealed class ScriptActionFinder
 
         return result;
     }
+
+    /// <summary>Gets the dictionary of an action, or an array of actions.</summary>
+    private static PdfObject? GetActions(PdfObject? value) => value as PdfArray ?? (PdfObject?)LenientDictionaries.AsDictionary(value);
 
     /// <summary>Reads all the actions that follow an action, then goes back from the scripts to the actions that run them.</summary>
     private void Search(PdfObject start)
@@ -120,7 +124,8 @@ internal sealed class ScriptActionFinder
 
         void Follow(PdfObject owner, PdfObject? next)
         {
-            if (next is not (PdfDictionary or PdfArray))
+            next = GetActions(next);
+            if (next is null)
                 return;
 
             if (_runsScript.TryAdd(next, value: false))

@@ -1044,14 +1044,21 @@ internal static class RegExpBuiltins
         var nextSourcePosition = 0;
         foreach (var (captures, program, resultObject) in results)
         {
-            string matched;
+            // The matched text is only copied for the replacer function: it can be most of a long input
+            ReadOnlySpan<char> matched;
+            JsValue matchedValue = default;
             int position;
             JsValue[] captureValues;
             JsValue namedCaptures;
             if (captures is not null)
             {
-                matched = input[captures[0]..captures[1]];
                 position = captures[0];
+                matched = input.AsSpan(position, captures[1] - position);
+                if (functionalReplace)
+                {
+                    matchedValue = JsValue.FromJsString(inputString.Slice(position, matched.Length));
+                }
+
                 captureValues = new JsValue[(captures.Length / 2) - 1];
                 for (var i = 0; i < captureValues.Length; i++)
                 {
@@ -1076,7 +1083,9 @@ internal static class RegExpBuiltins
                     ThrowHelper.ThrowRangeError("Too many captures in the result of exec");
                 }
 
-                matched = JsOperations.ToString(result.Get(ZeroKey));
+                var matchedString = JsOperations.ToJsString(result.Get(ZeroKey));
+                matchedValue = JsValue.FromJsString(matchedString);
+                matched = matchedString.AsSpan();
                 var positionValue = JsOperations.ToIntegerOrInfinity(result.Get(IndexKey));
                 position = (int)Math.Clamp(positionValue, 0, length);
                 var captureList = new List<JsValue>((int)Math.Min(capturesCount, 16));
@@ -1094,7 +1103,7 @@ internal static class RegExpBuiltins
             string replacement;
             if (functionalReplace)
             {
-                var replacerArguments = new List<JsValue>(captureValues.Length + 4) { matched };
+                var replacerArguments = new List<JsValue>(captureValues.Length + 4) { matchedValue };
                 replacerArguments.AddRange(captureValues);
                 replacerArguments.Add(position);
                 replacerArguments.Add(JsValue.FromJsString(inputString));
@@ -1235,7 +1244,7 @@ internal static class RegExpBuiltins
     private const int TemplateWorkInterval = 1024;
 
     /// <summary>GetSubstitution(matched, str, position, captures, namedCaptures, replacementTemplate)</summary>
-    public static string GetSubstitution(string matched, string input, int position, ReadOnlySpan<JsValue> captures, JsObject? namedCaptures, string template)
+    public static string GetSubstitution(ReadOnlySpan<char> matched, string input, int position, ReadOnlySpan<JsValue> captures, JsObject? namedCaptures, string template)
     {
         var dollar = template.IndexOf('$', StringComparison.Ordinal);
         if (dollar < 0)

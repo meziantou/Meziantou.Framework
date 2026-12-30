@@ -782,6 +782,9 @@ internal static class ArrayBuiltins
             return JsValue.Undefined;
         }
 
+        if (obj is JsArray array && array.TryPop(out var last))
+            return last;
+
         var newLength = length - 1;
         var element = ArrayOperations.GetElement(obj, newLength);
         ArrayOperations.DeleteElement(obj, newLength);

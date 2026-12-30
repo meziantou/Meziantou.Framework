@@ -6,9 +6,9 @@ namespace Meziantou.Framework.JavaScriptEngine;
 
 /// <summary>
 /// A JavaScript string: a sequence of UTF-16 code units (lone surrogates allowed). A concatenation creates a rope, which
-/// is flattened the first time its characters are read. A rope read by index is flattened in a buffer that has room
-/// after its characters: when the leftmost part of a rope read by index is such a string, its other parts are appended
-/// to the same buffer, so appending a character and reading one in a loop does not copy the string again and again.
+/// is flattened the first time its characters are read. When a rope read by index extends a string that was also a rope
+/// read by index, it is flattened in a buffer that has room after its characters: the parts that the next ropes add to it are
+/// appended to the same buffer, so appending a character and reading one in a loop does not copy the string again and again.
 /// A long part of a string (<see cref="Slice"/>) is a slice, which refers to the characters of the string without copying
 /// them, so consuming the start of a string in a loop does not copy the rest of it each time either. The functions that
 /// read the characters with <see cref="AsSpan()"/> or <see cref="GetSegment"/> do not copy them; <see cref="ToString"/> does, once.
@@ -32,6 +32,10 @@ internal sealed class JsString : JsCell, IEquatable<JsString>
     // Hashing or comparing a string of this length or more counts work
     private const int LongLength = 1 << 12;
 
+    // The _source of the ropes that were flattened by a read by index: a string built from them is likely to be extended
+    // and read again. A buffer costs twice the length of the string, plus a copy when a function needs a .NET string.
+    private static readonly object ReadByIndex = new();
+
     private static readonly JsString[] SingleCharacters = CreateSingleCharacters();
 
     public static readonly JsString Empty = new(string.Empty);
@@ -41,6 +45,7 @@ internal sealed class JsString : JsCell, IEquatable<JsString>
 
     // The JsString on the left of a concatenation that is not flattened, or the StringBuffer whose first Length characters
     // are the characters of the string (when _value is set too, the buffer is kept for the concatenations that extend it),
+    // or ReadByIndex (_value is set),
     // or the .NET string whose Length characters at _offset are the characters of the string (a slice that is not flattened)
     private object? _source;
 
@@ -93,8 +98,25 @@ internal sealed class JsString : JsCell, IEquatable<JsString>
             if (_source is string source)
                 return source[_offset + index];
 
-            return FlattenToBuffer().Chars[index];
+            return ReadRope(index);
         }
+    }
+
+    /// <summary>Flattens a rope to read one of its characters.</summary>
+    private char ReadRope(int index)
+    {
+        var leftmost = this;
+        while (leftmost._source is JsString left)
+        {
+            leftmost = left;
+        }
+
+        if (leftmost._source is StringBuffer || ReferenceEquals(leftmost._source, ReadByIndex))
+            return FlattenToBuffer(leftmost).Chars[index];
+
+        Flatten();
+        _source = ReadByIndex;
+        return _value![index];
     }
 
     /// <summary>
@@ -248,14 +270,8 @@ internal sealed class JsString : JsCell, IEquatable<JsString>
     }
 
     /// <summary>Flattens a rope in a buffer: the buffer of its leftmost part when it can be extended, a new one otherwise.</summary>
-    private StringBuffer FlattenToBuffer()
+    private StringBuffer FlattenToBuffer(JsString leftmost)
     {
-        var leftmost = this;
-        while (leftmost._source is JsString left)
-        {
-            leftmost = left;
-        }
-
         StringBuffer buffer;
         int start;
         if (leftmost._source is StringBuffer leftmostBuffer && leftmostBuffer.Chars.Length >= Length && Interlocked.CompareExchange(ref leftmostBuffer.Length, Length, leftmost.Length) == leftmost.Length)

@@ -422,6 +422,49 @@ public sealed class DrawingReferenceTests
         Assert.Equal(CoverageRasterizer.FullCoverage, coverage[(Size / 2, Size / 2)]);
     }
 
+    [Theory]
+    [InlineData(FillRule.NonZero)]
+    [InlineData(FillRule.EvenOdd)]
+    public void TheCrossingsOfASmallShapeAreInProportionToItsPixelsAndItsEdges(FillRule fillRule)
+    {
+        // https://github.com/meziantou/Meziantou.Framework/issues/9214
+        // 2,001 points in 40 pixels: about 2,000,000 crossings of edges, hundreds for each pixel
+        const int Points = 2001;
+        const int Size = 40;
+        var star = Star(Points, Size);
+        var exact = Rasterize(star, Size, fillRule, long.MaxValue, out var allCrossings);
+        var actual = Rasterize(star, Size, fillRule, crossingLimit: null, out var crossings);
+        Assert.True(allCrossings > 1_000_000, $"{allCrossings}");
+        Assert.True(crossings <= (64 * Size * Size) + (8 * Points) + 1, $"{crossings}");
+        long exactArea = 0;
+        long area = 0;
+        foreach (var pixel in exact.Keys.Union(actual.Keys))
+        {
+            // Many edges cross each pixel: the errors of several boundaries can add up to more than one line
+            var (expected, coverage) = (exact.GetValueOrDefault(pixel), actual.GetValueOrDefault(pixel));
+            Assert.True(Math.Abs((long)expected - coverage) <= CoverageRasterizer.FullCoverage / 8, $"{pixel}: {expected} {coverage}");
+            exactArea += expected;
+            area += coverage;
+        }
+
+        Assert.True(Math.Abs(exactArea - area) < exactArea / 100, $"{exactArea} {area}");
+
+        // The size of the image does not change what is sampled
+        Assert.Equal(actual, Rasterize(star, 10 * Size, fillRule, crossingLimit: null));
+    }
+
+    [Theory]
+    [InlineData(301, 40)]
+    [InlineData(1201, 200)]
+    public void TheCrossingsOfAShapeAreExactWithinTheLimits(int points, int size)
+    {
+        var star = Star(points, size);
+        var exact = Rasterize(star, size, FillRule.EvenOdd, long.MaxValue, out var allCrossings);
+        var actual = Rasterize(star, size, FillRule.EvenOdd, crossingLimit: null, out var crossings);
+        Assert.Equal(allCrossings, crossings);
+        Assert.Equal(exact, actual);
+    }
+
     private static VectorPath Star(int points, int size)
     {
         // Each point is joined to the point almost opposite: every edge crosses most of the others
@@ -439,6 +482,9 @@ public sealed class DrawingReferenceTests
     }
 
     private static Dictionary<(int X, int Y), uint> Rasterize(VectorPath path, int size, FillRule fillRule, long? crossingLimit)
+        => Rasterize(path, size, fillRule, crossingLimit, out _);
+
+    private static Dictionary<(int X, int Y), uint> Rasterize(VectorPath path, int size, FillRule fillRule, long? crossingLimit, out long crossings)
     {
         var scope = AllocationScope.Create(configuration: null);
         using var edges = new EdgeBuilder(scope, size, size);
@@ -459,6 +505,7 @@ public sealed class DrawingReferenceTests
             }
         }
 
+        crossings = rasterizer.CrossingCount;
         return coverage;
     }
 

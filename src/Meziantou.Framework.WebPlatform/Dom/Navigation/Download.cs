@@ -21,6 +21,10 @@ public sealed class Download
     /// Gets the value of the <c>download</c> attribute of the hyperlink (possibly empty), or null for the response of a
     /// navigation. The <c>Content-Disposition</c> header of <see cref="Resource"/> may suggest another filename.
     /// </summary>
+    /// <remarks>
+    /// The page chooses the value, which is not checked: it can be a path, such as <c>../../report.csv</c>, the name of a file that
+    /// exists, or contain characters that are not valid in the name of a file. Do not use it as a path as it is.
+    /// </remarks>
     public string? Filename { get; }
 
     /// <summary>

@@ -292,6 +292,7 @@ Assert.Equal(["https://example.com/export.csv report.csv: id,name\n1,Ada\n", "ht
 <!-- endref -->
 
 - [Filename](cref:Meziantou.Framework.WebPlatform.Dom.Download.Filename) is the value of the `download` attribute (possibly empty), or null for a navigation; the `Content-Disposition` header of [Resource](cref:Meziantou.Framework.WebPlatform.Dom.Download.Resource) may suggest another name.
+- Both names are chosen by the page or by the server, and are given as they are: a name can be `../../report.csv`, an absolute path, the name of a file that exists, or contain a null character. Do not combine it with the path of a folder: choose the name of the file, or keep only the letters, the digits and the extensions you expect, and create the file with `FileMode.CreateNew` so that a download never replaces a file.
 - A body that arrives over time ([RemainingContentBytes](cref:Meziantou.Framework.WebPlatform.Dom.DocumentResource.RemainingContentBytes)) is not read by the library: enumerate it to save the rest of the file, or dispose its enumerator to cancel the download.
 - Without a callback, the downloads are ignored: the hyperlinks with a `download` attribute fetch nothing. The documents sandboxed without `allow-downloads` do not download, and the listeners of the `navigate` event can cancel a download.
 

@@ -22,6 +22,60 @@ public sealed class HyphenatorTests
         #endregion
     }
 
+    [Fact]
+    public void HyphenatesCapitalizedWords_IsAnInformationForTheCaller()
+    {
+        var positions = new int[16];
+        Assert.True(HyphenatorOptions.Default.HyphenatesCapitalizedWords);
+        Assert.True(Hyphenator.Parse(LiangExample).HyphenatesCapitalizedWords);
+
+        var hyphenator = Hyphenator.Parse(LiangExample, options: new HyphenatorOptions { HyphenatesCapitalizedWords = false, MaxWordLength = 12 });
+        Assert.False(hyphenator.HyphenatesCapitalizedWords);
+        Assert.Equal(12, hyphenator.MaxWordLength);
+        Assert.Equal([2, 6], positions[..hyphenator.Hyphenate("Hyphenation", positions)]);
+    }
+
+    [Fact]
+    public void CompiledDictionary_InvalidData()
+    {
+        var data = ReadResource("eu");
+        var dictionary = CompiledHyphenator.Load(new MemoryStream(data), variant: 0, hyphenatesCapitalizedWords: true);
+        var positions = new int[16];
+        Assert.Equal([3, 5], positions[..dictionary.Hyphenate("euskaraz", positions)]);
+        Assert.Throws<ArgumentException>(() => dictionary.Hyphenate("euskaraz", new int[1]));
+
+        // Truncated, another version, a variant that the resource does not have, a first child past the last node, and a
+        // value whose digits are after the end of its pattern
+        Assert.Throws<InvalidDataException>(() => CompiledHyphenator.Load(new MemoryStream(data[..^1]), variant: 0, hyphenatesCapitalizedWords: true));
+        Assert.Throws<InvalidDataException>(() => CompiledHyphenator.Load(new MemoryStream([1, .. data[1..]]), variant: 0, hyphenatesCapitalizedWords: true));
+        Assert.Throws<InvalidDataException>(() => CompiledHyphenator.Load(new MemoryStream(data), variant: 1, hyphenatesCapitalizedWords: true));
+        var alphabetLength = data[2] | (data[3] << 8);
+        var nodeCount = data[4] | (data[5] << 8);
+        var firstChildrenOffset = (16 + (3 * alphabetLength) + 3) & ~3;
+        byte[] invalid = [.. data];
+        invalid[firstChildrenOffset + 2] = 255;
+        invalid[firstChildrenOffset + 3] = 255;
+        Assert.Throws<InvalidDataException>(() => CompiledHyphenator.Load(new MemoryStream(invalid), variant: 0, hyphenatesCapitalizedWords: true));
+
+        // The value of the first node with one, whose first digit is moved after the end of its pattern
+        var valueOffsetsOffset = (firstChildrenOffset + (2 * (nodeCount + 1)) + 3) & ~3;
+        var edgeLettersOffset = (valueOffsetsOffset + (2 * nodeCount) + 3) & ~3;
+        var valuesOffset = (edgeLettersOffset + nodeCount + 3) & ~3;
+        var node = Enumerable.Range(0, nodeCount).First(i => data[valueOffsetsOffset + (2 * i)] != 0 || data[valueOffsetsOffset + (2 * i) + 1] != 0);
+        var offset = data[valueOffsetsOffset + (2 * node)] | (data[valueOffsetsOffset + (2 * node) + 1] << 8);
+        invalid = [.. data];
+        invalid[valuesOffset + offset] = 200;
+        Assert.Throws<InvalidDataException>(() => CompiledHyphenator.Load(new MemoryStream(invalid), variant: 0, hyphenatesCapitalizedWords: true));
+
+        static byte[] ReadResource(string name)
+        {
+            using var stream = typeof(HyphenatorTests).Assembly.GetManifestResourceStream(name + ".hyph")!;
+            using var output = new MemoryStream();
+            stream.CopyTo(output);
+            return output.ToArray();
+        }
+    }
+
     [Theory]
     [InlineData("hyphenation", new[] { 2, 6 })]
     [InlineData("HYPHENATION", new[] { 2, 6 })]

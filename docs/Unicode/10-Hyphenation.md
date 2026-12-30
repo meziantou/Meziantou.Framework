@@ -1,6 +1,6 @@
 ---
 title: Hyphenation
-description: Find where a word can be hyphenated, from the hyphenation patterns of its language or from the bundled dictionaries of 46 languages.
+description: Find where a word can be hyphenated, from the dictionaries of 46 languages or from the hyphenation patterns you register for a language.
 ---
 
 ## Hyphenate a word
@@ -26,7 +26,7 @@ Assert.Equal<int>([2, 6], positions[..count]); // hy-phen-ation
 
 ## Get patterns
 
-No pattern is included in `Meziantou.Framework.Unicode` (see [the bundled dictionaries](#use-the-bundled-dictionaries)). The [hyph-utf8](https://ctan.org/pkg/hyph-utf8) project publishes patterns for many languages, each under its own license: use the plain text files (`hyph-<language>.pat.txt` and `hyph-<language>.hyp.txt`).
+No pattern is included in `Meziantou.Framework.Unicode` (see [Register the dictionaries of 46 languages](#register-the-dictionaries-of-46-languages)). The [hyph-utf8](https://ctan.org/pkg/hyph-utf8) project publishes patterns for many languages, each under its own license: use the plain text files (`hyph-<language>.pat.txt` and `hyph-<language>.hyp.txt`).
 
 - [Load](cref:Meziantou.Framework.Hyphenator.Load) and [LoadAsync](cref:Meziantou.Framework.Hyphenator.LoadAsync) read UTF-8 files or streams; [Parse](cref:Meziantou.Framework.Hyphenator.Parse) reads text or UTF-8 bytes.
 - The patterns are words with digits (`hy3ph`), separated by whitespace, optionally inside a `\patterns{...}` group; the exceptions are hyphenated words (`as-so-ciate`), in a separate file or in a `\hyphenation{...}` group. An exception without a hyphen is never broken, and `%` starts a comment.
@@ -41,6 +41,7 @@ No pattern is included in `Meziantou.Framework.Unicode` (see [the bundled dictio
 | [LeftHyphenMin](cref:Meziantou.Framework.HyphenatorOptions.LeftHyphenMin) | 2 | The smallest number of characters before the first break of a word |
 | [RightHyphenMin](cref:Meziantou.Framework.HyphenatorOptions.RightHyphenMin) | 3 | The smallest number of characters after the last break of a word |
 | [MaxWordLength](cref:Meziantou.Framework.HyphenatorOptions.MaxWordLength) | 255 | A longer word has no break |
+| [HyphenatesCapitalizedWords](cref:Meziantou.Framework.HyphenatorOptions.HyphenatesCapitalizedWords) | `true` | Whether the words that start with an uppercase letter should be hyphenated, for the callers that keep proper nouns whole |
 | [MaxPatternCount](cref:Meziantou.Framework.HyphenatorOptions.MaxPatternCount) | 250,000 | The greatest number of patterns, and of exceptions |
 | [MaxPatternLength](cref:Meziantou.Framework.HyphenatorOptions.MaxPatternLength) | 64 | The greatest number of letters of a pattern or of an exception |
 | [MaxInputLength](cref:Meziantou.Framework.HyphenatorOptions.MaxInputLength) | 8 MiB | The greatest length of the patterns, and of the exceptions |
@@ -50,9 +51,9 @@ No pattern is included in `Meziantou.Framework.Unicode` (see [the bundled dictio
 
 Hyphenation that changes the spelling of a word is not supported.
 
-To hyphenate the paragraphs drawn on images, give the hyphenator to the text style of [Meziantou.Framework.Imaging](../Imaging/08-Text/04-TextLayout.md#hyphenation-and-scripts-without-spaces).
+To hyphenate the paragraphs drawn on images, give any hyphenator, from your patterns or from a dictionary, to the text style of [Meziantou.Framework.Imaging](../Imaging/08-Text/04-TextLayout.md#hyphenation-and-scripts-without-spaces).
 
-## Use the bundled dictionaries
+## Register the dictionaries of 46 languages
 
 The `Meziantou.Framework.Unicode.Hyphenation` package comes with the hyphenation dictionaries of 46 languages, compiled from the patterns of the [hyph-utf8](https://ctan.org/pkg/hyph-utf8) project: no pattern file to find, read or parse.
 
@@ -60,36 +61,82 @@ The `Meziantou.Framework.Unicode.Hyphenation` package comes with the hyphenation
 dotnet add package Meziantou.Framework.Unicode.Hyphenation
 ```
 
-<!-- ref:../../tests/Meziantou.Framework.Unicode.Hyphenation.Tests/HyphenationDictionaryTests.cs;region=HyphenationDictionary_Hyphenate;format=md-fenced-code-block;dedent=true -->
-```csharp
-// The dictionary of a language: "en" is American English, "de-DE" is the German of the 1996 orthography
-var dictionary = HyphenationDictionary.Get("en")!;
+Register them in a [HyphenatorRegistry](cref:Meziantou.Framework.HyphenatorRegistry), which finds the hyphenator of a language:
 
-Span<int> positions = stackalloc int[HyphenationDictionary.MaxWordLength];
-var count = dictionary.Hyphenate("hyphenation", positions);
+<!-- ref:../../tests/Meziantou.Framework.Unicode.Hyphenation.Tests/HyphenationDictionariesTests.cs;region=HyphenationDictionaries_Register;format=md-fenced-code-block;dedent=true -->
+```csharp
+// Once, when the application starts. The dictionaries are loaded the first time they are used.
+HyphenationDictionaries.Register();
+
+// The hyphenator of a language: "en" is American English, "de-DE" is the German of the 1996 orthography
+var hyphenator = HyphenatorRegistry.Default.Get("en")!;
+
+Span<int> positions = stackalloc int[hyphenator.MaxWordLength];
+var count = hyphenator.Hyphenate("hyphenation", positions);
 Assert.Equal<int>([2, 6], positions[..count]); // hy-phen-ation
 ```
 <!-- endref -->
 
-[HyphenationDictionary.Get](cref:Meziantou.Framework.HyphenationDictionary.Get) takes a BCP 47 language tag, in any case, and finds the dictionary with the language fallbacks of Chrome: `en` and `en-US` are American English, `en-AU` is British English, `de-DE` is the German of the 1996 orthography, `pt-BR` is Portuguese. It returns `null` for a language without a dictionary:
+- [HyphenationDictionaries.Register](cref:Meziantou.Framework.HyphenationDictionaries.Register) uses the registry of the application, [HyphenatorRegistry.Default](cref:Meziantou.Framework.HyphenatorRegistry.Default), unless you give it another one. [SupportedLanguages](cref:Meziantou.Framework.HyphenationDictionaries.SupportedLanguages) lists the languages.
+- A dictionary is read from the package the first time it is used, then shared: it is immutable and can be used by several threads at the same time.
+- A word shorter than 5 or longer than 62 UTF-16 code units, or with a character that is not a letter of the patterns, has no break. A break is never before a combining mark or a joiner (U+200C and U+200D), so it does not split a letter from its accent or a conjunct of an Indic script from its joiner.
+- [HyphenatesCapitalizedWords](cref:Meziantou.Framework.Hyphenator.HyphenatesCapitalizedWords) is `false` for English: hyphenate the words that start with an uppercase letter only when you know they are not proper nouns. `Hyphenate` does not check it.
+- The patterns of the German orthography of 1901 are not included. `de-1901` has no hyphenator, but `de-DE-1901` and `de-AT-1901` use the dictionary of the 1996 orthography, whose breaks can be wrong for a text in the older orthography. Only Swiss German has a dictionary of 1901, `de-CH-1901`.
+- The patterns keep the licenses of hyph-utf8, listed in the `hyphenation/LICENSES.txt` file of the package.
 
-<!-- ref:../../tests/Meziantou.Framework.Unicode.Hyphenation.Tests/HyphenationDictionaryTests.cs;region=HyphenationDictionary_TryGet;format=md-fenced-code-block;dedent=true -->
+## Find the hyphenator of a language
+
+[Get](cref:Meziantou.Framework.HyphenatorRegistry.Get) and [TryGet](cref:Meziantou.Framework.HyphenatorRegistry.TryGet) take a BCP 47 language tag, in any case. [ResolveLanguage](cref:Meziantou.Framework.HyphenatorRegistry.ResolveLanguage) gives the registered language that they use, without loading its hyphenator:
+
+<!-- ref:../../tests/Meziantou.Framework.Unicode.Hyphenation.Tests/HyphenationDictionariesTests.cs;region=HyphenationDictionaries_Languages;format=md-fenced-code-block;dedent=true -->
 ```csharp
-if (HyphenationDictionary.TryGet("fr-CA", out var dictionary))
-{
-    Assert.Equal("fr", dictionary.Locale);
-}
+// A registry of your own, when a library must not change the one of the application
+var registry = new HyphenatorRegistry();
+HyphenationDictionaries.Register(registry);
 
-Assert.False(HyphenationDictionary.TryGet("ja", out _)); // no dictionary
-Assert.Contains("de-1996", HyphenationDictionary.SupportedLanguages);
+Assert.True(registry.TryGet("fr-CA", out var hyphenator));
+Assert.Equal("fr", registry.ResolveLanguage("fr-CA"));
+Assert.False(registry.TryGet("ja", out _)); // no dictionary
+Assert.Contains("de-1996", HyphenationDictionaries.SupportedLanguages);
 ```
 <!-- endref -->
 
-- The patterns of the German orthography of 1901 are not included. `Get("de-1901")` returns `null`, but the language fallbacks give the dictionary of the 1996 orthography for `de-DE-1901` and `de-AT-1901`, whose breaks can be wrong for a text in the older orthography. Only Swiss German has a dictionary of 1901, `de-CH-1901`.
-- [SupportedLanguages](cref:Meziantou.Framework.HyphenationDictionary.SupportedLanguages) lists the locales of the dictionaries.
-- A dictionary is read from the package the first time it is used, then shared: it is immutable and can be used by several threads at the same time.
-- [Hyphenate](cref:Meziantou.Framework.HyphenationDictionary.Hyphenate) writes the indexes before which a hyphen can be inserted, and does not allocate. A word shorter than 5 or longer than [MaxWordLength](cref:Meziantou.Framework.HyphenationDictionary.MaxWordLength) UTF-16 code units, or with a character that is not a letter of the patterns, has no break. A break is never before a combining mark or a joiner (U+200C and U+200D), so it does not split a letter from its accent or a conjunct of an Indic script from its joiner.
-- [HyphenatesCapitalizedWords](cref:Meziantou.Framework.HyphenationDictionary.HyphenatesCapitalizedWords) is `false` for English: hyphenate the words that start with an uppercase letter only when you know they are not proper nouns.
-- The patterns keep the licenses of hyph-utf8, listed in the `hyphenation/LICENSES.txt` file of the package.
+The first of these languages that is registered is used:
 
-The PDF library uses these dictionaries to hyphenate text boxes and flow documents: see [Hyphenate words](../Pdf/03-CreatingDocuments/03-Text.md#hyphenate-words).
+1. The tag itself.
+2. The language that Chrome uses for the tag: `en` and `en-US` are American English (`en-us`), `en-AU` is British English (`en-gb`), `de-DE` is the German of the 1996 orthography (`de-1996`), `pt-BR` is Portuguese (`pt`).
+3. The tag without its last subtags, from the longest to the shortest.
+
+## Register your own language
+
+[Register](cref:Meziantou.Framework.HyphenatorRegistry.Register) adds a language that the package does not have, or replaces the dictionary of a language:
+
+<!-- ref:../../tests/Meziantou.Framework.Unicode.Hyphenation.Tests/HyphenationDictionariesTests.cs;region=HyphenatorRegistry_AddLanguage;format=md-fenced-code-block;dedent=true -->
+```csharp
+var registry = new HyphenatorRegistry();
+HyphenationDictionaries.Register(registry);
+
+// A language without a dictionary in the package. The factory is called the first time the language is used:
+// use Hyphenator.Load to read the patterns from a file.
+registry.Register("cs", () => Hyphenator.Parse("1ho 1da"));
+
+Assert.Equal("cs", registry.ResolveLanguage("cs-CZ"));
+```
+<!-- endref -->
+
+- A factory is called once, the first time the language is used. When it throws, every use of the language throws the same exception.
+- The PDF library and the browser of [Meziantou.Framework.WebPlatform](../WebPlatform/01-Introduction.md) already come with the dictionaries. They look for a language in [HyphenatorRegistry.Default](cref:Meziantou.Framework.HyphenatorRegistry.Default) first: the languages you register there are also hyphenated in PDF files (see [Hyphenate words](../Pdf/03-CreatingDocuments/03-Text.md#hyphenate-words)) and in web pages (`hyphens: auto`).
+
+## Migrate from HyphenationDictionary
+
+Version 2 of `Meziantou.Framework.Unicode.Hyphenation` only has the data: the hyphenators are the [Hyphenator](cref:Meziantou.Framework.Hyphenator) class of `Meziantou.Framework.Unicode`, version 3.
+
+| Before | After |
+| --- | --- |
+| `HyphenationDictionary` | `Hyphenator` |
+| `HyphenationDictionary.Get(language)`, `TryGet` | `HyphenationDictionaries.Register()` once, then `HyphenatorRegistry.Default.Get(language)`, `TryGet` |
+| `HyphenationDictionary.SupportedLanguages` | `HyphenationDictionaries.SupportedLanguages` |
+| `HyphenationDictionary.MaxWordLength` | `hyphenator.MaxWordLength` |
+| `dictionary.Locale` | `registry.ResolveLanguage(language)` |
+| `dictionary.Hyphenate(word, Span<bool>)` | `hyphenator.Hyphenate(word, Span<int>)`, which writes the positions |
+| `PdfDictionaryHyphenator` | `PdfPatternHyphenator` |

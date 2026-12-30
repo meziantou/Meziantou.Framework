@@ -152,7 +152,7 @@ var document = flow.Build();
 ```
 <!-- endref -->
 
-- The dictionaries of 46 languages come with the package, see [Hyphenate words](03-Text.md#hyphenate-words). A document whose language has no dictionary is not hyphenated; set [Hyphenator](cref:Meziantou.Framework.Pdf.PdfFlowOptions.Hyphenator) to use another one.
+- The dictionaries of 46 languages come with the package, see [Hyphenate words](03-Text.md#hyphenate-words). A document whose language has no dictionary is not hyphenated: [register the language](../../Unicode/10-Hyphenation.md#register-your-own-language), or set [Hyphenator](cref:Meziantou.Framework.Pdf.PdfFlowOptions.Hyphenator) to use another one.
 - [PdfParagraphStyle](cref:Meziantou.Framework.Pdf.PdfParagraphStyle) turns the hyphenation on or off for a paragraph ([Hyphenate](cref:Meziantou.Framework.Pdf.PdfParagraphStyle.Hyphenate)), or gives it the hyphenator of another language ([Hyphenator](cref:Meziantou.Framework.Pdf.PdfParagraphStyle.Hyphenator)). The headings are not hyphenated.
 - A word is broken at the last hyphenation point where the line, ended by a hyphen, fits; a word longer than the line is broken at its hyphenation points before its characters. The hyphen is the hyphen-minus of the font of the word.
 

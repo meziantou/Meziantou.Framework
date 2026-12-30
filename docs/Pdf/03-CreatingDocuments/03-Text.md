@@ -115,21 +115,22 @@ builder.DrawTextBox("A narrow column needs hyphenation", font, 12, new PdfRectan
 - Implement [IPdfHyphenator](cref:Meziantou.Framework.Pdf.IPdfHyphenator) to use another source, such as a dictionary of words. The positions it returns outside of the word, or in the middle of a surrogate pair, are ignored.
 - The hyphen is the hyphen-minus (`-`): a font without it is not hyphenated.
 
-The package comes with the hyphenation dictionaries of 46 languages (`Meziantou.Framework.Unicode.Hyphenation`, compiled from the patterns of the hyph-utf8 project): [PdfDictionaryHyphenator.FromLanguage](cref:Meziantou.Framework.Pdf.PdfDictionaryHyphenator.FromLanguage) gives the hyphenator of a language, without pattern files:
+The package comes with the hyphenation dictionaries of 46 languages (`Meziantou.Framework.Unicode.Hyphenation`, compiled from the patterns of the hyph-utf8 project): [PdfPatternHyphenator.FromLanguage](cref:Meziantou.Framework.Pdf.PdfPatternHyphenator.FromLanguage) gives the hyphenator of a language, without pattern files:
 
 <!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfContentBuilderTests.cs;region=Pdf_TextBoxDictionaryHyphenation;format=md-fenced-code-block;dedent=true -->
 ```csharp
 // The dictionary of the language, bundled in Meziantou.Framework.Unicode.Hyphenation
 var options = new PdfTextBoxOptions
 {
-    Hyphenator = PdfDictionaryHyphenator.FromLanguage("en-US"),
+    Hyphenator = PdfPatternHyphenator.FromLanguage("en-US"),
 };
 
 builder.DrawTextBox("The documentation of internationalization", font, 12, new PdfRectangle(50, 400, 140, 550), options);
 ```
 <!-- endref -->
 
-- The language is a BCP 47 tag (`en-US`, `de`, `pt-BR`): a region or a script without a dictionary of its own falls back to the dictionary of the language, and [FromLanguage](cref:Meziantou.Framework.Pdf.PdfDictionaryHyphenator.FromLanguage) returns `null` for a language without one. See [Hyphenation](../../Unicode/10-Hyphenation.md#use-the-bundled-dictionaries) for the list.
+- The language is a BCP 47 tag (`en-US`, `de`, `pt-BR`): a region or a script without a dictionary of its own falls back to the dictionary of the language, and [FromLanguage](cref:Meziantou.Framework.Pdf.PdfPatternHyphenator.FromLanguage) returns `null` for a language without one. See [Hyphenation](../../Unicode/10-Hyphenation.md#register-the-dictionaries-of-46-languages) for the list.
+- The languages you register in [HyphenatorRegistry.Default](cref:Meziantou.Framework.HyphenatorRegistry.Default) are used before the bundled dictionaries: see [Register your own language](../../Unicode/10-Hyphenation.md#register-your-own-language).
 - In the languages whose dictionary asks for it, such as English, the words that start with an uppercase letter are not hyphenated, to keep the proper nouns whole.
 
 For full control of the lines (other break rules, a line height per line), measure the words with [GetTextWidth](cref:Meziantou.Framework.Pdf.PdfFont.GetTextWidth) and start a new line before the word that does not fit:

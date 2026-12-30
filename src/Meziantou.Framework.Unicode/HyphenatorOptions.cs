@@ -82,4 +82,8 @@ public sealed class HyphenatorOptions
             field = value;
         }
     } = 255;
+
+    /// <summary>Gets a value indicating whether the words that start with an uppercase letter should be hyphenated. The default is <see langword="true"/>.</summary>
+    /// <remarks>It is the value of <see cref="Hyphenator.HyphenatesCapitalizedWords"/>, for the callers that keep the proper nouns whole in some languages, such as English.</remarks>
+    public bool HyphenatesCapitalizedWords { get; init; } = true;
 }

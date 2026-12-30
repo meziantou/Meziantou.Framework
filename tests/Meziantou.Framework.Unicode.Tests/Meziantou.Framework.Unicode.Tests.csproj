@@ -8,6 +8,8 @@
   <ItemGroup>
     <!-- The conformance files of the pinned Unicode version, written by tools/Meziantou.Framework.Unicode.Generator -->
     <EmbeddedResource Include="files/*.txt.gz" LogicalName="%(FileName)%(Extension)" />
+    <!-- A compiled hyphenation dictionary, to test the reader of the format -->
+    <EmbeddedResource Include="../../src/Meziantou.Framework.Unicode.Hyphenation/Data/eu.hyph" LogicalName="eu.hyph" Link="files/eu.hyph" />
   </ItemGroup>
 
   <ItemGroup>

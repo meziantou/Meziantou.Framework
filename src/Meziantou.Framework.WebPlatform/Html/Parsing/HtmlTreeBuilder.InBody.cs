@@ -1041,7 +1041,7 @@ internal sealed partial class HtmlTreeBuilder
         var element = CurrentNode;
         if (element is SvgScriptElement && !TryPerformMicrotaskCheckpointBeforeScript())
         {
-            IsInterrupted = true;
+            _isInterruptedAtScriptEndTag = true;
             return;
         }
 

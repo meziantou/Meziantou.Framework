@@ -88,6 +88,67 @@ public static partial class WebPlatformFuzzTargets
         }
     }
 
+    /// <summary>
+    /// Parses a document with a token that is canceled when the parser reports an error: the parser stops, unless the error is in the
+    /// last token. The options select the error, and the overload (a string or a stream).
+    /// </summary>
+    [FuzzTarget("webplatform-canceled-parse-async", MaxLength = CanceledParserMaxLength)]
+    [FuzzSeedSource(nameof(GetCanceledParseAsyncSeeds))]
+    [FuzzDictionary(nameof(CanceledParserTokens))]
+    [FuzzDictionary(nameof(HtmlTokens))]
+    public static void CanceledParseAsync(byte options, string input)
+    {
+        if (input.Length > CanceledParserMaxLength)
+        {
+            input = input[..CanceledParserMaxLength];
+        }
+
+        var canceledError = (options >> 1) + 1;
+        var expectedErrors = new List<string>();
+        var bytes = Encoding.UTF8.GetBytes(input);
+        var useStream = (options & 1) != 0;
+        var expectedParser = new HtmlDocumentParser(new HtmlParserOptions { ParseErrorHandler = error => expectedErrors.Add(error.ToString()) });
+        var expected = useStream ? expectedParser.Parse(bytes) : expectedParser.Parse(input);
+
+        using var source = new CancellationTokenSource();
+        var errors = new List<string>();
+        var parser = new HtmlDocumentParser(new HtmlParserOptions
+        {
+            ParseErrorHandler = error =>
+            {
+                errors.Add(error.ToString());
+                if (errors.Count == canceledError)
+                {
+                    source.Cancel();
+                }
+            },
+        });
+        try
+        {
+            using var stream = new MemoryStream(bytes);
+            var document = (useStream ? parser.ParseAsync(stream, source.Token) : parser.ParseAsync(input, source.Token)).GetAwaiter().GetResult();
+            FuzzAssert.Equal(XmlSerialization.Serialize(expected, requireWellFormed: false), XmlSerialization.Serialize(document, requireWellFormed: false), "The token does not change the document");
+            FuzzAssert.Equal(expectedErrors.Count, errors.Count, "The token does not change the errors");
+        }
+        catch (OperationCanceledException)
+        {
+            FuzzAssert.True(source.IsCancellationRequested, "The parser stops when the token is canceled");
+            FuzzAssert.True(expectedErrors.Take(errors.Count).SequenceEqual(errors), "The errors reported before the cancellation are the ones of the document");
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetCanceledParseAsyncSeeds()
+    {
+        string[] values = ["</b></b></b><p>a", "<!DOCTYPE html><table>a<tr>b</table></p>", "<b><p>a</b>c</p><a><a>", "<svg></p>", "&#0;&x<!-->"];
+        for (var i = 0; i < values.Length; i++)
+        {
+            foreach (var options in new byte[] { 0, 1, 4 })
+            {
+                yield return ($"canceled-parse-async-{i.ToString(CultureInfo.InvariantCulture)}-{options.ToString(CultureInfo.InvariantCulture)}", [options, .. Encoding.UTF8.GetBytes(values[i])]);
+            }
+        }
+    }
+
     /// <summary>A script engine that records the texts of the scripts, writes the ones that start with a marker, and cancels the run.</summary>
     private sealed class CancelingScriptEngine(int cancelEvery) : ScriptEngine
     {
@@ -158,6 +219,7 @@ public static partial class WebPlatformFuzzTargets
             "<script>!<script>!<i>e</i></script>f</script><script>2</script>g",
             "<iframe srcdoc=\"<script>1</script><script>2</script>a\"></iframe><script>3</script><script defer src=\"data:,4\"></script>",
             "<template><script>1</script></template><script>2</script><style>a</style><script>3",
+            "<body><script>1</script><p>a<b>c</p>d<table>e<tr><td>f</table><svg><g/></svg><script>2</script><textarea>g",
         ];
         string[] xml =
         [

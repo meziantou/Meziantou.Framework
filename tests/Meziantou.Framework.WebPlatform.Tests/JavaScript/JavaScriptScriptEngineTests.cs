@@ -1928,6 +1928,37 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
     }
 
     [Theory]
+    [InlineData("text/html", "<body><script>throw 1</script><p id=p>a</p>")]
+    [InlineData("application/xhtml+xml", "<html xmlns='http://www.w3.org/1999/xhtml'><body><script>throw 1</script><p id='p'>a</p></body></html>")]
+    public async Task NavigateAsync_CanceledToken_StopsBetweenTwoTokens(string contentType, string markup)
+    {
+        using var source = new CancellationTokenSource();
+        using var context = _contexts.Create(new BrowsingContextOptions
+        {
+            ScriptEngine = _engine,
+            UnhandledScriptError = (_, _) => source.Cancel(),
+        });
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => context.NavigateAsync("https://example.com/", _ => new DocumentResource(markup) { Headers = [new("Content-Type", contentType)] }, source.Token));
+        var document = context.Window.Document;
+        Assert.Equal("https://example.com/", document.Url);
+        Assert.NotNull(document.Body);
+        Assert.Null(document.GetElementById("p"));
+        Assert.Equal(DocumentReadyState.Loading, document.ReadyState);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => context.EventLoop.RunUntilIdleAsync(source.Token));
+        Assert.Null(document.GetElementById("p"));
+
+        // The next call parses the rest of the document
+        await context.EventLoop.RunUntilIdleAsync(TestContext.Current.CancellationToken);
+        Assert.Same(document, context.Window.Document);
+        Assert.Equal("a", document.GetElementById("p")!.TextContent);
+        Assert.Equal(DocumentReadyState.Complete, document.ReadyState);
+
+        // A canceled token does not navigate
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => context.NavigateAsync("https://example.com/next", string (_) => throw new InvalidOperationException("The document is loaded"), source.Token));
+        Assert.Same(document, context.Window.Document);
+    }
+
+    [Theory]
     [InlineData("<script defer src=1.js></script><script defer src=2.js></script><script type=module src=3.js></script>")]
     [InlineData("<script src=1.js></script><script src=2.js></script><script src=3.js></script>")]
     public async Task CanceledParser_StopsBeforeTheNextExternalScript(string markup)

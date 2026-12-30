@@ -38,7 +38,13 @@ public static class XmlDocumentParser
     /// </summary>
     public static Document ParseDocument(string xml, XmlParserOptions? options = null)
     {
+        return ParseDocument(xml, options, CancellationToken.None);
+    }
+
+    private static Document ParseDocument(string xml, XmlParserOptions? options, CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(xml);
+        cancellationToken.ThrowIfCancellationRequested();
         var document = CreateDocument(options);
 
         // The steps of "the end" run for the documents of a browsing context (https://html.spec.whatwg.org/multipage/parsing.html#the-end)
@@ -46,7 +52,7 @@ public static class XmlDocumentParser
         var measure = WebPlatformTelemetry.StartParse(WebPlatformTelemetry.XmlDocumentType, xml.Length);
         try
         {
-            new Html.Parsing.XmlScriptingParser(document, xml, runTheEnd) { ThrowOnError = true }.Start();
+            new Html.Parsing.XmlScriptingParser(document, xml, runTheEnd, cancellationToken) { ThrowOnError = true }.Start();
         }
         catch (Exception ex)
         {
@@ -81,17 +87,25 @@ public static class XmlDocumentParser
     /// the <see cref="DomEventLoop"/> of the browsing context run. Throws <see cref="XmlException"/> when the document is
     /// not namespace-well-formed (before the parser waits for a script; afterwards, the document shows the error).
     /// </summary>
+    /// <param name="xml">The markup.</param>
+    /// <param name="options">The options, or null for the default ones.</param>
+    /// <param name="cancellationToken">A token to stop the parser. The document is parsed on the calling thread: cancel the token from another thread or after a delay. The incomplete document is discarded.</param>
+    /// <exception cref="OperationCanceledException">The token was canceled before the document was parsed.</exception>
     public static async Task<Document> ParseDocumentAsync(string xml, XmlParserOptions? options = null, CancellationToken cancellationToken = default)
     {
-        var document = ParseDocument(xml, options);
+        var document = ParseDocument(xml, options, cancellationToken);
         await HtmlDocumentParser.WaitForParserAsync(document, cancellationToken).ConfigureAwait(false);
         return document;
     }
 
     /// <summary>
     /// Asynchronously reads XML from the current position of a stream and waits until the parser has finished.
-    /// Buffers the input and leaves the caller-owned stream open. Cancellation interrupts reading and waiting for the parser.
+    /// Buffers the input and leaves the caller-owned stream open. Cancellation stops the reading and the parser.
     /// </summary>
+    /// <param name="stream">The stream.</param>
+    /// <param name="options">The options, or null for the default ones.</param>
+    /// <param name="cancellationToken">A token to stop the reading and the parser (see <see cref="ParseDocumentAsync(string, XmlParserOptions, CancellationToken)"/>).</param>
+    /// <exception cref="OperationCanceledException">The token was canceled before the document was parsed.</exception>
     public static async Task<Document> ParseDocumentAsync(Stream stream, XmlParserOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(stream);
@@ -99,7 +113,7 @@ public static class XmlDocumentParser
         using var memory = new MemoryStream();
         await stream.CopyToAsync(memory, cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
-        var document = ParseDocument(memory.GetBuffer().AsSpan(0, (int)memory.Length), options);
+        var document = ParseDocument(XmlByteDecoder.Decode(memory.GetBuffer().AsSpan(0, (int)memory.Length)), options, cancellationToken);
         await HtmlDocumentParser.WaitForParserAsync(document, cancellationToken).ConfigureAwait(false);
         return document;
     }

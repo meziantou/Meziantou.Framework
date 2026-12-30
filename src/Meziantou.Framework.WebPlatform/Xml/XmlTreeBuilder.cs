@@ -180,24 +180,31 @@ internal sealed partial class XmlTreeBuilder
     }
 
     /// <summary>Creates a tree builder whose parsing can pause at a parser-blocking script (see <see cref="Html.Parsing.XmlScriptingParser"/>).</summary>
-    public static XmlTreeBuilder CreateResumable(Document document, string input)
+    /// <param name="document">The document.</param>
+    /// <param name="input">The markup.</param>
+    /// <param name="cancellationToken">The token that stops the tree construction: <see cref="RunUntilPause"/> throws an <see cref="OperationCanceledException"/>, and the builder cannot be used anymore.</param>
+    public static XmlTreeBuilder CreateResumable(Document document, string input, CancellationToken cancellationToken)
     {
-        var builder = new XmlTreeBuilder(document, document, fragment: false);
+        var builder = new XmlTreeBuilder(document, document, fragment: false) { _cancellationToken = cancellationToken };
         builder._reader = CreateReader(input, out builder._hasHiddenSpaceAttributes);
         return builder;
     }
 
     private XmlReader? _reader;
+    private CancellationToken _cancellationToken;
     private bool _pausedForScript;
 
     // The script element whose end tag was read, and that is not prepared yet (see IsInterrupted)
     private Element? _interruptedScript;
 
+    // Whether the last run stopped before it read the next node (see IsInterrupted)
+    private bool _isInterruptedBetweenNodes;
+
     /// <summary>
-    /// Gets whether the last run stopped at the end tag of a script, as the host canceled the call that runs the parser (see
-    /// <see cref="DomEventLoop.IsRunCanceled"/>): the next run prepares the script before it reads the next node.
+    /// Gets whether the last run stopped, at the end tag of a script or between two nodes, as the host canceled the call that
+    /// runs the parser (see <see cref="DomEventLoop.IsRunCanceled"/>): the next run prepares the script, if any, and continues.
     /// </summary>
-    public bool IsInterrupted => _interruptedScript is not null;
+    public bool IsInterrupted => _interruptedScript is not null || _isInterruptedBetweenNodes;
 
     /// <summary>
     /// Runs the tree construction of a builder created by <see cref="CreateResumable"/> until the end of the input, or until a
@@ -205,8 +212,10 @@ internal sealed partial class XmlTreeBuilder
     /// input is consumed.
     /// </summary>
     /// <exception cref="XmlException">The document is not well-formed.</exception>
+    /// <exception cref="OperationCanceledException">The token was canceled.</exception>
     public bool RunUntilPause()
     {
+        _isInterruptedBetweenNodes = false;
         var reader = _reader!;
         try
         {
@@ -218,7 +227,7 @@ internal sealed partial class XmlTreeBuilder
 
             return false;
         }
-        catch (XmlException)
+        catch (Exception ex) when (ex is XmlException || _cancellationToken.IsCancellationRequested)
         {
             reader.Dispose();
             throw;
@@ -237,8 +246,19 @@ internal sealed partial class XmlTreeBuilder
         }
 
         var checkInterrupt = RunningScript.InterruptCheck;
-        while (reader.Read())
+        var interruptingEventLoop = !_fragment && _document.BrowsingContext?.EventLoop is { IsScriptRunning: false } eventLoop ? eventLoop : null;
+        while (true)
         {
+            _cancellationToken.ThrowIfCancellationRequested();
+            if (interruptingEventLoop is { IsRunCanceled: true })
+            {
+                _isInterruptedBetweenNodes = true;
+                return false;
+            }
+
+            if (!reader.Read())
+                break;
+
             if (--_workBeforeInterruptCheck <= 0)
             {
                 _workBeforeInterruptCheck = InterruptInterval;

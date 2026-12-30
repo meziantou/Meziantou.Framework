@@ -130,7 +130,7 @@ public sealed partial class DomEventLoop
     }
 
     /// <summary>
-    /// Whether the host canceled the running call (see <see cref="IsStopping"/>). The parsers stop before their next script, and
+    /// Whether the host canceled the running call (see <see cref="IsStopping"/>). The parsers stop before their next token, and
     /// queue a task that resumes them: the running call throws, as a task is queued (see <see cref="ThrowIfInterrupted"/>).
     /// </summary>
     internal bool IsRunCanceled => _runCancellationToken.IsCancellationRequested;
@@ -1833,7 +1833,7 @@ public sealed partial class DomEventLoop
     /// documents loaded by <see cref="BrowsingContextOptions.DocumentLoader"/>).
     /// </summary>
     /// <param name="cancellationToken">
-    /// A token that stops the event loop between two tasks or two microtasks, before a script of a document that is parsed, while
+    /// A token that stops the event loop between two tasks or two microtasks, between two tokens of a document that is parsed, while
     /// it waits for an asynchronous operation, or while a task runs WebGPU commands (their device is lost). It does not stop a
     /// running script: use the limits of the script engine. The next call goes on with the remaining work, such as the rest of the
     /// document that is parsed.

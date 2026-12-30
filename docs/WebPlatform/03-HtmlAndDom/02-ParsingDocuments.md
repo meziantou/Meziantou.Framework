@@ -136,6 +136,27 @@ Assert.Throws<HtmlParserLimitExceededException>(() => HtmlDocumentParser.ParseDo
 ```
 <!-- endref -->
 
+## Cancel the parser
+
+Pass a `CancellationToken` to [ParseAsync](cref:Meziantou.Framework.WebPlatform.HtmlDocumentParser.ParseAsync) or [ParseDocumentAsync](cref:Meziantou.Framework.WebPlatform.HtmlDocumentParser.ParseDocumentAsync) to limit the time that the parser takes. When the token is canceled, the parser stops before the next token of the markup (a tag, a text, a comment) and throws an `OperationCanceledException`:
+
+<!-- ref:../../../tests/Meziantou.Framework.WebPlatform.Tests/Html/ParseErrorTests.cs;region=WebPlatform_ParseCancellation;format=md-fenced-code-block;dedent=true -->
+```csharp
+// Each paragraph recreates the open formatting elements: the document has millions of elements
+var html = string.Concat(Enumerable.Range(0, 5_000).Select(i => $"<i id={i}><p>"));
+
+using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
+await Assert.ThrowsAnyAsync<OperationCanceledException>(() => HtmlDocumentParser.ParseDocumentAsync(html, cancellationToken: cancellation.Token));
+```
+<!-- endref -->
+
+- The document is parsed on the thread that calls the method, which returns once the document is parsed: use a token canceled after a delay or by another thread.
+- The incomplete document is discarded. The `HtmlDocumentParser` instance can parse other documents.
+- A token that is already canceled is refused: nothing is read from the stream or parsed.
+- `Parse` and `ParseFragment` have no token: use the limits above.
+
+[BrowsingContext.NavigateAsync](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContext.NavigateAsync) also stops between two tokens, but the browsing context keeps the incomplete document: the next call that runs the event loop, such as [RunUntilIdleAsync](cref:Meziantou.Framework.WebPlatform.Dom.DomEventLoop.RunUntilIdleAsync), parses the rest of it. Navigate to another document or dispose the browsing context to drop it. With a token that is already canceled, the browsing context does not navigate.
+
 ## Report the parse errors
 
 The parse errors do not stop the parser: they describe what a browser fixed. Collect them to validate generated or hand-written HTML:
@@ -207,7 +228,7 @@ Assert.Equal("parsererror", invalid.DocumentElement!.LocalName);
 <!-- endref -->
 
 - Parse XML bytes with `ParseDocument(ReadOnlySpan<byte>)`, or streams with `ParseDocument(Stream)` and [ParseDocumentAsync](cref:Meziantou.Framework.WebPlatform.XmlDocumentParser.ParseDocumentAsync). The byte order mark and XML byte signature determine the byte order; the XML declaration selects a supported .NET encoding. Without either, the encoding is UTF-8. Malformed byte sequences, unsupported encodings and declarations conflicting with a byte order mark or signature throw `XmlException`. Strings are already decoded: their declarations never change their characters.
-- Stream overloads read from the current position, buffer the input and leave the caller-owned stream open, including on errors or cancellation. The asynchronous overload honors cancellation during reading and while waiting for the parser; DOM construction itself is synchronous. These overloads do not promise incremental or constant-memory parsing.
+- Stream overloads read from the current position, buffer the input and leave the caller-owned stream open, including on errors or cancellation. The token of the asynchronous overloads stops the reading and the parser, which throws an `OperationCanceledException` before the next node; the DOM is built on the calling thread. These overloads do not promise incremental or constant-memory parsing.
 - External entities are never fetched, and the entity expansion limit also applies to byte and stream inputs.
 - The default attributes of the document type definition are limited to 1,000 by element and to 1,000,000 in the document. A document that exceeds a limit is not well-formed: a definition of a few kilobytes would add its attributes to each element.
 

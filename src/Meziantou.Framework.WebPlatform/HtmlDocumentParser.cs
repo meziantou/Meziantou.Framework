@@ -162,15 +162,22 @@ public sealed class HtmlDocumentParser
     /// Parses an HTML document, and waits until the parser has finished: while the parser waits for a script, the tasks of
     /// the <see cref="DomEventLoop"/> of the browsing context run.
     /// </summary>
+    /// <param name="html">The markup.</param>
+    /// <param name="options">The options, or null for the default ones.</param>
+    /// <param name="cancellationToken">A token to stop the parser. The document is parsed on the calling thread: cancel the token from another thread or after a delay. The incomplete document is discarded.</param>
+    /// <exception cref="OperationCanceledException">The token was canceled before the document was parsed.</exception>
     public static Task<Document> ParseDocumentAsync(string html, HtmlParserOptions? options = null, CancellationToken cancellationToken = default) => new HtmlDocumentParser(options).ParseAsync(html, cancellationToken);
 
     /// <summary>
     /// Parses an HTML document from a string, and waits until the parser has finished: while the parser waits for a script,
     /// the tasks of the <see cref="DomEventLoop"/> of the browsing context run.
     /// </summary>
+    /// <param name="html">The markup.</param>
+    /// <param name="cancellationToken">A token to stop the parser. The document is parsed on the calling thread: cancel the token from another thread or after a delay. The incomplete document is discarded.</param>
+    /// <exception cref="OperationCanceledException">The token was canceled before the document was parsed.</exception>
     public async Task<Document> ParseAsync(string html, CancellationToken cancellationToken = default)
     {
-        var document = Parse(html);
+        var document = Parse(html, cancellationToken);
         await WaitForParserAsync(document, cancellationToken).ConfigureAwait(false);
         return document;
     }
@@ -189,11 +196,14 @@ public sealed class HtmlDocumentParser
     }
 
     /// <summary>Parses an HTML document from a string (the encoding is irrelevant).</summary>
-    public Document Parse(string html)
+    public Document Parse(string html) => Parse(html, CancellationToken.None);
+
+    private Document Parse(string html, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(html);
+        cancellationToken.ThrowIfCancellationRequested();
         var document = CreateDocument();
-        RunParser(document, html, lateDeclaration: null);
+        RunParser(document, html, lateDeclaration: null, cancellationToken: cancellationToken);
         return document;
     }
 
@@ -211,7 +221,9 @@ public sealed class HtmlDocumentParser
     }
 
     /// <summary>Parses an HTML document from bytes, determining the character encoding as specified.</summary>
-    public Document Parse(ReadOnlySpan<byte> bytes)
+    public Document Parse(ReadOnlySpan<byte> bytes) => Parse(bytes, CancellationToken.None);
+
+    private Document Parse(ReadOnlySpan<byte> bytes, CancellationToken cancellationToken)
     {
         if (!WebEncodingRegistry.TryGetEncoding(_options.DefaultEncoding, out var defaultEncoding))
             throw new ArgumentException($"The default encoding '{_options.DefaultEncoding}' is not supported", nameof(bytes));
@@ -220,7 +232,7 @@ public sealed class HtmlDocumentParser
         var document = CreateDocument();
         var encoding = sniffedEncoding ?? GetContainerDocumentEncoding(document) ?? DetectEncoding(bytes, defaultEncoding, isComplete: true) ?? defaultEncoding;
         document.Encoding = encoding;
-        RunParser(document, Decode(bytes, encoding), lateDeclaration is { } declaration ? (bytes.ToArray(), declaration) : null);
+        RunParser(document, Decode(bytes, encoding), lateDeclaration is { } declaration ? (bytes.ToArray(), declaration) : null, cancellationToken: cancellationToken);
         return document;
     }
 
@@ -675,12 +687,17 @@ public sealed class HtmlDocumentParser
     /// Parses an HTML document from a stream, determining the character encoding as specified, and waits until the parser
     /// has finished (see <see cref="ParseAsync(string, CancellationToken)"/>).
     /// </summary>
+    /// <param name="stream">The stream, which is read to its end and stays open.</param>
+    /// <param name="cancellationToken">A token to stop the reading and the parser (see <see cref="ParseAsync(string, CancellationToken)"/>).</param>
+    /// <exception cref="OperationCanceledException">The token was canceled before the document was parsed.</exception>
     public async Task<Document> ParseAsync(Stream stream, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(stream);
+        cancellationToken.ThrowIfCancellationRequested();
         using var memory = new MemoryStream();
         await stream.CopyToAsync(memory, cancellationToken).ConfigureAwait(false);
-        var document = Parse(memory.GetBuffer().AsSpan(0, (int)memory.Length));
+        cancellationToken.ThrowIfCancellationRequested();
+        var document = Parse(memory.GetBuffer().AsSpan(0, (int)memory.Length), cancellationToken);
         await WaitForParserAsync(document, cancellationToken).ConfigureAwait(false);
         return document;
     }
@@ -800,7 +817,8 @@ public sealed class HtmlDocumentParser
     /// <param name="lateDeclaration">The bytes of the input and the meta element of the head that declares the encoding after the first 1024 bytes, if any.</param>
     /// <param name="endOfFile">Whether the input is the whole document (false when the rest of the input arrives later).</param>
     /// <param name="sanitizer">The sanitizer configuration applied while parsing, or null.</param>
-    private HtmlScriptingParser RunParser(Document document, string input, (byte[] Bytes, (WebEncodingId Encoding, int End) Declaration)? lateDeclaration, bool endOfFile = true, SanitizerConfiguration? sanitizer = null)
+    /// <param name="cancellationToken">The token that stops the parser, whose document is discarded.</param>
+    private HtmlScriptingParser RunParser(Document document, string input, (byte[] Bytes, (WebEncodingId Encoding, int End) Declaration)? lateDeclaration, bool endOfFile = true, SanitizerConfiguration? sanitizer = null, CancellationToken cancellationToken = default)
     {
         var errorCallback = CreateErrorCallback(_options.ParseErrorHandler);
         var tokenizer = new HtmlTokenizer(input, errorCallback, new NameTable()) { EofInserted = endOfFile };
@@ -813,6 +831,7 @@ public sealed class HtmlDocumentParser
             MaxTotalAttributeLength = _options.MaxTotalAttributeLength,
             UpdatesSelectedContent = _options.UpdatesSelectedContent,
             OwnsTree = endOfFile && document.BrowsingContext is null,
+            CancellationToken = cancellationToken,
         };
 
         // https://html.spec.whatwg.org/multipage/parsing.html#parsing-main-inhead: the meta element found by the prescan after

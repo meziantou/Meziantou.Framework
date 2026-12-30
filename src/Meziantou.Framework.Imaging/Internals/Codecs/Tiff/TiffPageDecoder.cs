@@ -323,6 +323,12 @@ internal static class TiffPageDecoder
             }
         }
 
+        if (expander.KeepsSamples)
+        {
+            sink.WriteRow(lease, y, stored.Slice(columns.SkippedBytes, columns.ImageBytes));
+            return;
+        }
+
         expander.Expand(stored, expanded);
         sink.WriteRow(lease, y, expanded.Slice(columns.SkippedBytes, columns.ImageBytes));
     }

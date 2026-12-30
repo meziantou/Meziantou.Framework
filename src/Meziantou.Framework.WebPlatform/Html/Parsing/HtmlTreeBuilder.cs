@@ -140,6 +140,12 @@ internal sealed partial class HtmlTreeBuilder
     public int? MaxTotalAttributeLength { get; set; }
 
     /// <summary>
+    /// The token that stops the tree construction: <see cref="Run"/> throws an <see cref="OperationCanceledException"/> before the
+    /// next token of the markup, and the parser cannot be used anymore.
+    /// </summary>
+    public CancellationToken CancellationToken { get; set; }
+
+    /// <summary>
     /// Whether only the parser changes the tree until it returns: the parsed document or fragment has no browsing context, and
     /// the caller gets it once the whole input is parsed. The custom elements are the only ones whose code runs while parsing.
     /// </summary>
@@ -251,11 +257,16 @@ internal sealed partial class HtmlTreeBuilder
     public bool IsWaitingForInput => _tokenizer.IsWaitingForInput;
 
     /// <summary>
-    /// Gets whether the last run stopped at the end tag of a script, as the host canceled the call that runs the parser (see
-    /// <see cref="DomEventLoop.IsRunCanceled"/>). The tokenizer consumed the end tag, but the script element is still the current
-    /// node: the next run processes the end tag before the next token.
+    /// Gets whether the last run stopped because the host canceled the call that runs the parser (see
+    /// <see cref="DomEventLoop.IsRunCanceled"/>), at the end tag of a script or between two tokens (see
+    /// <see cref="RunUntilInterrupted"/>). The next run continues.
     /// </summary>
-    public bool IsInterrupted { get; private set; }
+    public bool IsInterrupted => _isInterruptedAtScriptEndTag || _isInterruptedBetweenTokens;
+
+    // The tokenizer consumed the end tag of a script, but the script element is still the current node: the next run processes
+    // the end tag before the next token
+    private bool _isInterruptedAtScriptEndTag;
+    private bool _isInterruptedBetweenTokens;
 
     /// <summary>Gets the tokenizer (its input stream receives the characters of <c>document.write()</c>).</summary>
     internal HtmlTokenizer Tokenizer => _tokenizer;
@@ -300,15 +311,29 @@ internal sealed partial class HtmlTreeBuilder
     }
 
     /// <summary>
+    /// Runs the tree construction as <see cref="Run"/>, and also stops between two tokens when the host cancels the call of the
+    /// event loop that runs the parser (see <see cref="IsInterrupted"/>): the caller must run the parser again later. A parser
+    /// that runs in a script is not interrupted.
+    /// </summary>
+    public bool RunUntilInterrupted()
+    {
+        _isInterruptedBetweenTokens = false;
+        return RunCore(_document.BrowsingContext?.EventLoop is { IsScriptRunning: false } eventLoop ? eventLoop : null);
+    }
+
+    /// <summary>
     /// Runs the tree construction until the end of the input, or until a parser-blocking script is pending (see
     /// <see cref="ScriptingParser"/>). Returns true when the parser stopped.
     /// </summary>
-    public bool Run()
+    /// <exception cref="OperationCanceledException">The <see cref="CancellationToken"/> was canceled.</exception>
+    public bool Run() => RunCore(interruptingEventLoop: null);
+
+    private bool RunCore(DomEventLoop? interruptingEventLoop)
     {
         _runDepth++;
         try
         {
-            return RunCore();
+            return ProcessTokens(interruptingEventLoop);
         }
         finally
         {
@@ -327,19 +352,22 @@ internal sealed partial class HtmlTreeBuilder
     private int _runDepth;
     private bool _abortRequested;
 
-    private bool RunCore()
+    private bool ProcessTokens(DomEventLoop? interruptingEventLoop)
     {
+        var cancellationToken = CancellationToken;
         while (!_stopped && !_abortRequested)
         {
+            // The time to process a token is not bounded (e.g. it can recreate many formatting elements), and the checks are cheap
+            cancellationToken.ThrowIfCancellationRequested();
             // https://html.spec.whatwg.org/multipage/parsing.html#tokenization: the tokenizer does not proceed while the
             // parser is paused (e.g. document.write() while a parsing-blocking script is pending)
             if (ParserPauseFlag && ScriptNestingLevel > 0)
                 return false;
 
-            if (IsInterrupted)
+            if (_isInterruptedAtScriptEndTag)
             {
                 ProcessInterruptedScriptEndTag();
-                if (IsInterrupted)
+                if (_isInterruptedAtScriptEndTag)
                     return false;
 
                 if (_pausedForScript)
@@ -349,6 +377,12 @@ internal sealed partial class HtmlTreeBuilder
                 }
 
                 continue;
+            }
+
+            if (interruptingEventLoop is { IsRunCanceled: true })
+            {
+                _isInterruptedBetweenTokens = true;
+                return false;
             }
 
             var type = _tokenizer.NextToken();
@@ -434,7 +468,7 @@ internal sealed partial class HtmlTreeBuilder
             if (type == HtmlTokenType.EndOfFile)
                 break;
 
-            if (IsInterrupted)
+            if (_isInterruptedAtScriptEndTag)
                 return false;
 
             if (_pausedForScript)
@@ -452,10 +486,10 @@ internal sealed partial class HtmlTreeBuilder
         return true;
     }
 
-    /// <summary>Processes the end tag of the script at which the parser stopped (see <see cref="IsInterrupted"/>).</summary>
+    /// <summary>Processes the end tag of the script at which the parser stopped (see <see cref="_isInterruptedAtScriptEndTag"/>).</summary>
     private void ProcessInterruptedScriptEndTag()
     {
-        IsInterrupted = false;
+        _isInterruptedAtScriptEndTag = false;
         var outerTemplate = ActiveTemplate.Current;
         AttributeMutationsToActiveTemplate();
         try

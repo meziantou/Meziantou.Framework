@@ -187,6 +187,33 @@ public sealed class XmlParserTests
         Assert.Equal(0, memory.Position);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ParseDocumentAsync_CanceledWhileParsing_StopsBeforeTheNextNode(bool useStream)
+    {
+        using var cancellation = new CancellationTokenSource();
+        var count = 0;
+        var registry = new CustomElementRegistry();
+        registry.Define("x-example", new CustomElementConstructor(element =>
+        {
+            count++;
+            if (count == 2)
+            {
+                cancellation.Cancel();
+            }
+
+            return new TestCustomElement(element);
+        }));
+        var options = new XmlParserOptions { CustomElementRegistry = registry };
+        const string Xml = "<root xmlns='http://www.w3.org/1999/xhtml'><x-example/><x-example/><x-example/></root>";
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes(Xml));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => useStream ? XmlDocumentParser.ParseDocumentAsync(stream, options, cancellation.Token) : XmlDocumentParser.ParseDocumentAsync(Xml, options, cancellation.Token));
+        Assert.Equal(2, count);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => XmlDocumentParser.ParseDocumentAsync(Xml, options, cancellation.Token));
+        Assert.Equal(2, count);
+    }
+
     [Fact]
     public void Namespaces()
     {

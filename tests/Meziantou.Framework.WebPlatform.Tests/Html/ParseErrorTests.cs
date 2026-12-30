@@ -280,4 +280,63 @@ public sealed class ParseErrorTests
         Assert.Equal((1, 3), (errors[0].Line, errors[0].Column));
         #endregion
     }
+
+    [Fact]
+    public async Task ParseAsync_StopsWhenTheTokenIsCanceled()
+    {
+        #region WebPlatform_ParseCancellation
+        // Each paragraph recreates the open formatting elements: the document has millions of elements
+        var html = string.Concat(Enumerable.Range(0, 5_000).Select(i => $"<i id={i}><p>"));
+
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => HtmlDocumentParser.ParseDocumentAsync(html, cancellationToken: cancellation.Token));
+        #endregion
+
+        Assert.Throws<HtmlParserLimitExceededException>(() => HtmlDocumentParser.ParseDocument(html, new HtmlParserOptions { MaxElementCount = 100_000 }));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ParseAsync_CanceledWhileParsing_StopsBeforeTheNextToken(bool useStream)
+    {
+        using var cancellation = new CancellationTokenSource();
+        var errorCount = 0;
+        var parser = new HtmlDocumentParser(new HtmlParserOptions
+        {
+            ParseErrorHandler = _ =>
+            {
+                errorCount++;
+                if (errorCount == 3)
+                {
+                    cancellation.Cancel();
+                }
+            },
+        });
+        var html = "<!DOCTYPE html>" + string.Concat(Enumerable.Repeat("</b>", 10));
+        using var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(html));
+        var exception = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => useStream ? parser.ParseAsync(stream, cancellation.Token) : parser.ParseAsync(html, cancellation.Token));
+        Assert.Equal(cancellation.Token, exception.CancellationToken);
+        Assert.Equal(3, errorCount);
+        Assert.True(stream.CanRead);
+
+        // The parser can be used again
+        errorCount = 3;
+        var document = await parser.ParseAsync(html, CancellationToken.None);
+        Assert.Equal(13, errorCount);
+        Assert.NotNull(document.Body);
+    }
+
+    [Fact]
+    public async Task ParseAsync_CanceledToken_DoesNotParse()
+    {
+        var canceled = new CancellationToken(canceled: true);
+        var parser = new HtmlDocumentParser(new HtmlParserOptions { ParseErrorHandler = _ => Assert.Fail("The document is parsed") });
+        using var stream = new MemoryStream("<p>"u8.ToArray());
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => parser.ParseAsync("<p>", canceled));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => parser.ParseAsync("", canceled));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => parser.ParseAsync(stream, canceled));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => HtmlDocumentParser.ParseDocumentAsync("<p>", cancellationToken: canceled));
+        Assert.Equal(0, stream.Position);
+    }
 }

@@ -45,8 +45,9 @@ internal abstract class ScriptingParser
     protected virtual bool IsWaitingForInput => false;
 
     /// <summary>
-    /// Gets whether the tree construction stopped at the end tag of a script, as the host canceled the call that runs the parser
-    /// (see <see cref="DomEventLoop.IsRunCanceled"/>): the next call of <see cref="RunTreeConstruction"/> processes the end tag.
+    /// Gets whether the tree construction stopped, at the end tag of a script or between two tokens of the markup, as the host
+    /// canceled the call that runs the parser (see <see cref="DomEventLoop.IsRunCanceled"/>): the next call of
+    /// <see cref="RunTreeConstruction"/> continues.
     /// </summary>
     protected virtual bool IsInterrupted => false;
 
@@ -329,7 +330,7 @@ internal sealed class HtmlScriptingParser(Document document, HtmlTreeBuilder bui
 {
     public HtmlTreeBuilder TreeBuilder { get; } = builder;
 
-    protected override bool RunTreeConstruction() => TreeBuilder.Run();
+    protected override bool RunTreeConstruction() => TreeBuilder.RunUntilInterrupted();
 
     protected override bool IsWaitingForInput => TreeBuilder.IsWaitingForInput;
 
@@ -404,9 +405,9 @@ internal sealed class HtmlScriptingParser(Document document, HtmlTreeBuilder bui
 /// A document that is not well-formed is replaced by a <c>parsererror</c> element, unless <see cref="ThrowOnError"/> is true and
 /// the parser did not pause.
 /// </summary>
-internal sealed class XmlScriptingParser(Document document, string input, bool runTheEnd) : ScriptingParser(document, runTheEnd)
+internal sealed class XmlScriptingParser(Document document, string input, bool runTheEnd, CancellationToken cancellationToken = default) : ScriptingParser(document, runTheEnd)
 {
-    private readonly Xml.XmlTreeBuilder _builder = Xml.XmlTreeBuilder.CreateResumable(document, input);
+    private readonly Xml.XmlTreeBuilder _builder = Xml.XmlTreeBuilder.CreateResumable(document, input, cancellationToken);
 
     protected override bool IsInterrupted => _builder.IsInterrupted;
 

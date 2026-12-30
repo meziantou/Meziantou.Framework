@@ -922,7 +922,7 @@ internal sealed partial class HtmlTreeBuilder
         var element = CurrentNode;
         if (element is HtmlScriptElement && !TryPerformMicrotaskCheckpointBeforeScript())
         {
-            IsInterrupted = true;
+            _isInterruptedAtScriptEndTag = true;
             return;
         }
 

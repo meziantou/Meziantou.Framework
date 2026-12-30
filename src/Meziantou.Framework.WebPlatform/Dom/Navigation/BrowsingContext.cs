@@ -1262,8 +1262,13 @@ public sealed partial class BrowsingContext : IDisposable
     /// </summary>
     /// <param name="url">The URL of the document, resolved against the URL of the active document.</param>
     /// <param name="html">Returns the HTML content of the document, given the resolved URL.</param>
-    /// <param name="cancellationToken">A token to stop the parser before its next script, or while it waits, and to stop the microtasks. It does not stop a running script.</param>
+    /// <param name="cancellationToken">
+    /// A token to stop the parser between two tokens of the markup or while it waits, and to stop the microtasks. It does not stop
+    /// a running script. The context keeps the incomplete document, which is parsed by the next call that runs the
+    /// <see cref="EventLoop"/>, or replaced by the next navigation. When the token is already canceled, the context does not navigate.
+    /// </param>
     /// <returns>The new active document.</returns>
+    /// <exception cref="OperationCanceledException">The token was canceled before the document was parsed.</exception>
     public Task<Document> NavigateAsync(string url, Func<Url, string> html, CancellationToken cancellationToken = default)
     {
         return NavigateAsync(static state => state.Context.Navigate(state.Url, state.Html), (Context: this, Url: url, Html: html), cancellationToken);
@@ -1276,8 +1281,13 @@ public sealed partial class BrowsingContext : IDisposable
     /// </summary>
     /// <param name="url">The URL of the document, resolved against the URL of the active document.</param>
     /// <param name="resource">Returns the resource of the document, given the resolved URL (null for a network error).</param>
-    /// <param name="cancellationToken">A token to stop the parser before its next script, or while it waits, and to stop the microtasks. It does not stop a running script.</param>
+    /// <param name="cancellationToken">
+    /// A token to stop the parser between two tokens of the markup or while it waits, and to stop the microtasks. It does not stop
+    /// a running script. The context keeps the incomplete document, which is parsed by the next call that runs the
+    /// <see cref="EventLoop"/>, or replaced by the next navigation. When the token is already canceled, the context does not navigate.
+    /// </param>
     /// <returns>The new active document.</returns>
+    /// <exception cref="OperationCanceledException">The token was canceled before the document was parsed.</exception>
     public Task<Document> NavigateAsync(string url, Func<Url, DocumentResource?> resource, CancellationToken cancellationToken = default)
     {
         return NavigateAsync(static state => state.Context.Navigate(state.Url, state.Resource), (Context: this, Url: url, Resource: resource), cancellationToken);
@@ -1288,8 +1298,13 @@ public sealed partial class BrowsingContext : IDisposable
     /// and waits until the parser has finished (see <see cref="NavigateAsync(string, Func{Url, string}, CancellationToken)"/>).
     /// </summary>
     /// <param name="html">Returns the HTML content of the document, given its URL (<c>about:blank</c>).</param>
-    /// <param name="cancellationToken">A token to stop the parser before its next script, or while it waits, and to stop the microtasks. It does not stop a running script.</param>
+    /// <param name="cancellationToken">
+    /// A token to stop the parser between two tokens of the markup or while it waits, and to stop the microtasks. It does not stop
+    /// a running script. The context keeps the incomplete document, which is parsed by the next call that runs the
+    /// <see cref="EventLoop"/>, or replaced by the next navigation. When the token is already canceled, the context does not navigate.
+    /// </param>
     /// <returns>The new active document.</returns>
+    /// <exception cref="OperationCanceledException">The token was canceled before the document was parsed.</exception>
     public Task<Document> NavigateAsync(Func<Url, string> html, CancellationToken cancellationToken = default) => NavigateAsync(AboutBlank, html, cancellationToken);
 
     /// <summary>
@@ -1297,12 +1312,20 @@ public sealed partial class BrowsingContext : IDisposable
     /// and waits until the parser has finished (see <see cref="NavigateAsync(string, Func{Url, DocumentResource}, CancellationToken)"/>).
     /// </summary>
     /// <param name="resource">Returns the resource of the document, given its URL (<c>about:blank</c>), or null for a network error.</param>
-    /// <param name="cancellationToken">A token to stop the parser before its next script, or while it waits, and to stop the microtasks. It does not stop a running script.</param>
+    /// <param name="cancellationToken">
+    /// A token to stop the parser between two tokens of the markup or while it waits, and to stop the microtasks. It does not stop
+    /// a running script. The context keeps the incomplete document, which is parsed by the next call that runs the
+    /// <see cref="EventLoop"/>, or replaced by the next navigation. When the token is already canceled, the context does not navigate.
+    /// </param>
     /// <returns>The new active document.</returns>
+    /// <exception cref="OperationCanceledException">The token was canceled before the document was parsed.</exception>
     public Task<Document> NavigateAsync(Func<Url, DocumentResource?> resource, CancellationToken cancellationToken = default) => NavigateAsync(AboutBlank, resource, cancellationToken);
 
     private Task<Document> NavigateAsync<TState>(Func<TState, Document> navigate, TState state, CancellationToken cancellationToken)
     {
+        if (cancellationToken.IsCancellationRequested)
+            return Task.FromCanceled<Document>(cancellationToken);
+
         Document document;
         try
         {

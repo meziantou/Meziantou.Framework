@@ -1738,14 +1738,25 @@ is under `Internals/Drawing`. A draw call goes through: path or shortcut -> `Pat
     glyphs (`ColorSurface`), in double precision without any function of the platform. The kernels do not know the
     order of the samples: the caller says when blue comes first, which only the modes that take a whole color need.
     Color pixels are blended on vectors, gray ones by `CompositeBlendedScalar`, the reference: `CompositeBlendedVector`
-    copies a chunk of 64 pixels as four 16-bit samples whatever the format, and `BlendColors` blends it in blocks of 4
-    pixels, one vector of doubles per component (2 pixels per `Vector128`, 4 per `Vector256`), with the operations of
-    the scalar code in the same order. Blocks of opaque 8-bit pixels are blended in 16-bit integers with the modes that
-    give the same samples for the 65,536 pairs (`ISeparableBlend.BlendSamples`: Multiply, Screen, Overlay, Darken,
-    Lighten, HardLight, Difference, Exclusion). Single precision changes some samples by one: not used. On Arm64 the
-    kernel of the modes that take a whole color is bound by the number of its instructions, not by its divisions.
-    `VectorizedKernelTests` runs the `Vector256` kernel on every processor (software fallback), and the
+    copies a chunk of 256 pixels as four 16-bit samples whatever the format (chunks of 64 pixels made Multiply 1.6 times
+    slower: three calls each).
+    - 8-bit samples over opaque pixels: `BlendSamples`, in blocks of 16, 8 or 4 pixels (`ISampleLanes`), with the formulas
+      of `SampleBlendFunctions`: 16-bit integers for Multiply, Screen, Overlay, Darken, Lighten, HardLight, Difference and
+      Exclusion, single precision for the others. The formulas of BlendFunctions cannot be computed in single precision
+      (some samples change by one). These are others: Hue, Saturation, Color and Luminosity are fractions of whole numbers
+      below 2^24, with one rounded division per component, exact by the proof in the remarks of the class; ColorDodge,
+      ColorBurn and SoftLight are checked for the 65,536 pairs of samples. Change them only with both. SoftLight has one
+      pair 3e-6 below a half (215 over 180) and one 8e-6 above (89 over 52): no single rounding constant suits both.
+    - The other pixels: `BlendColors`, in blocks of 4 pixels, one vector of doubles per component (2 pixels per
+      `Vector128`, 4 per `Vector256`), with the operations of the scalar code in the same order.
+    `VectorizedKernelTests` runs the kernels of every width on every processor (software fallback), and the
     `imaging-blended-paint` fuzz target compares the kernels with the reference.
+  - The rows of a rectangle of whole pixels share the coverages of the rasterizer: with several workers, nothing is swept
+    nor copied to them (`PaintRectangleInParallel`; the calling thread copied four bytes per pixel before, which bounded
+    the gain of the other threads). Blended, such a rectangle has several workers from 32,768 pixels
+    (`TryPaintSmallRectangleInParallel`), whose scratch is optional: a draw call that fits the memory limit with one
+    thread must fit it with several. Time these with a second of warm-up: a new blend mode runs unoptimized code for
+    longer than half a second.
   - Groups (`DrawingSession.Groups.cs`, `DrawingCanvas.Group`/`KnockoutElement`) are bounded layers of 16-bit planes:
     one per frame drawn on, plus the group alone for a non-isolated group (its alpha is the alpha of the group, since
     the alpha of source-over does not depend on the blend mode). The backdrop removal of non-isolated groups and the

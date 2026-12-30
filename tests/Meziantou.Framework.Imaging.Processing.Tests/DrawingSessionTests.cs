@@ -880,6 +880,155 @@ public sealed class DrawingSessionTests
     public void TheNumberOfWorkersOfALargeShapeIsBoundedByTheConfiguration(int maxDegreeOfParallelism, long pixels, int expected)
         => Assert.Equal(expected, DrawingSession.GetPaintWorkerCount(maxDegreeOfParallelism, pixels));
 
+    [Theory]
+    [InlineData(1, 1L << 30, 1)]
+    [InlineData(8, DrawingSession.MinPixelsForParallelBlend - 1, 1)]
+    [InlineData(8, DrawingSession.MinPixelsForParallelBlend, 2)]
+    [InlineData(4, 6L * DrawingSession.PixelsPerBlendWorker, 4)]
+    [InlineData(24, 6L * DrawingSession.PixelsPerBlendWorker, 6)]
+    public void TheNumberOfWorkersOfASmallBlendedRectangleDependsOnItsPixels(int maxDegreeOfParallelism, long pixels, int expected)
+        => Assert.Equal(expected, DrawingSession.GetBlendWorkerCount(maxDegreeOfParallelism, pixels));
+
+    [Theory]
+    [InlineData(PixelFormat.Rgba32)]
+    [InlineData(PixelFormat.Bgra32)]
+    [InlineData(PixelFormat.Rgb24)]
+    [InlineData(PixelFormat.Gray8)]
+    [InlineData(PixelFormat.Rgba64)]
+    [InlineData(PixelFormat.RgbaFloat)]
+    public void SmallBlendedRectanglesOfSeveralWorkersHaveThePixelsOfOne(PixelFormat format)
+    {
+        // Below the size from which the other paints are composited by several workers
+        const int Width = 300;
+        const int Height = 200;
+        using var source = new Image<Rgba32>(Width, Height);
+        source.Draw(static canvas => canvas.Fill(new LinearGradientBrush(new PointD(0, 0), new PointD(Width, Height), [new GradientStop(0, new Rgba32(255, 10, 0, 40)), new GradientStop(1, new Rgba32(0, 250, 90, 255))])), Ct);
+        for (var blend = BlendMode.Normal; blend <= BlendMode.Luminosity; blend++)
+        {
+            var brush = new ImageBrush(source.Frames[0]) { BlendMode = blend, Opacity = 0.8 };
+            var expected = Render(brush, workers: 1, out var batches);
+            Assert.Equal(0, batches);
+            Assert.Equal(expected, Render(brush, workers: 3, out batches));
+            if (blend == BlendMode.Normal)
+            {
+                Assert.Equal(0, batches);
+            }
+            else
+            {
+                Assert.True(batches > 1);
+            }
+        }
+
+        byte[] Render(Brush brush, int workers, out int batches)
+        {
+            using var image = CreateParallelImage(format, Width, Height, new ImageConfiguration { MaxDegreeOfParallelism = workers });
+            image.Draw(static canvas => canvas.Fill(new LinearGradientBrush(new PointD(Width, 0), new PointD(0, Height), [new GradientStop(0, new Rgba32(20, 10, 200)), new GradientStop(1, new Rgba32(250, 220, 90))])), Ct);
+            var count = 0;
+            DrawingSession.TestBatchObserver = (_, started) =>
+            {
+                if (started)
+                {
+                    Interlocked.Increment(ref count);
+                }
+            };
+            try
+            {
+                // Clipped too: each worker multiplies the coverages by the mask in a row of its own
+                image.Draw(
+                    canvas =>
+                    {
+                        canvas.FillRectangle(brush, new RectangleD(0, 0, Width, Height));
+                        canvas.Clip(new RectangleD(20.5, 10.25, 240, 150), canvas => canvas.FillRectangle(brush, new RectangleD(10, 5, 280, 190)));
+                    },
+                    Ct);
+            }
+            finally
+            {
+                DrawingSession.TestBatchObserver = null;
+            }
+
+            batches = count;
+            return Bytes(image.Frames[0]);
+        }
+    }
+
+    [Fact]
+    public void ASmallBlendedRectangleNeedsNoMemoryForWorkers()
+    {
+        // The workers only save time: a draw call that fits the memory limit with one thread fits it with several
+        using var source = new Image<Rgba32>(300, 200, new Rgba32(200, 100, 50, 128));
+        var brush = new ImageBrush(source.Frames[0]) { BlendMode = BlendMode.Multiply };
+        var expected = Render(workers: 1, ImageResourceLimits.Default.MaxLiveAllocationBytes, out var peak, out _);
+
+        Assert.Equal(expected, Render(workers: 4, peak, out var limitedPeak, out var batches));
+        Assert.Equal(peak, limitedPeak);
+        Assert.Equal(0, batches);
+
+        Assert.Equal(expected, Render(workers: 4, ImageResourceLimits.Default.MaxLiveAllocationBytes, out _, out batches));
+        Assert.True(batches > 1);
+
+        byte[] Render(int workers, long limit, out long peak, out int batches)
+        {
+            var configuration = new ImageConfiguration { MaxDegreeOfParallelism = workers, Limits = new ImageResourceLimits { MaxLiveAllocationBytes = limit } };
+            using var image = new Image<Rgba32>(300, 200, new Rgba32(90, 150, 220), configuration);
+            var live = image.Owner.Scope.LiveBytes;
+            var count = 0;
+            DrawingSession.TestBatchObserver = (_, started) =>
+            {
+                if (started)
+                {
+                    Interlocked.Increment(ref count);
+                }
+            };
+            try
+            {
+                image.Draw(canvas => canvas.FillRectangle(brush, new RectangleD(0, 0, 300, 200)), Ct);
+            }
+            finally
+            {
+                DrawingSession.TestBatchObserver = null;
+            }
+
+            Assert.Equal(live, image.Owner.Scope.LiveBytes);
+            Assert.Equal(0, image.Owner.ActiveLeaseCount);
+            peak = image.Owner.Scope.GetDiagnostics().PeakLiveBytes;
+            batches = count;
+            return Bytes(image.Frames[0]);
+        }
+    }
+
+    [Theory]
+    [InlineData(300, 200)]
+    [InlineData(1000, 700)]
+    public void AFailureOrACancellationOfABlendedRectangleIsTheOneOfTheCallingThread(int width, int height)
+    {
+        using var source = new Image<RgbaFloat>(width, height, new RgbaFloat(0.5f, 0.25f, 1, 1));
+        source.Frames[0][10, height / 2] = new RgbaFloat(float.NaN, 0, 0, 1);
+        source.Frames[0][20, height - 10] = new RgbaFloat(4, 0, 0, 1);
+        var brush = new ImageBrush(source.Frames[0]) { BlendMode = BlendMode.Screen };
+        Exception? expected = null;
+        foreach (var workers in new[] { 1, 2, 4, 8 })
+        {
+            using var image = new Image<Rgba32>(width, height, new Rgba32(1, 2, 3), new ImageConfiguration { MaxDegreeOfParallelism = workers });
+            var exception = Record.Exception(() => image.Draw(canvas => canvas.FillRectangle(brush, new RectangleD(0, 0, width, height)), Ct));
+            Assert.NotNull(exception);
+            expected ??= exception;
+            Assert.Equal(expected.GetType(), exception.GetType());
+            Assert.Equal(expected.Message, exception.Message);
+            Assert.Equal(0, image.Owner.ActiveLeaseCount);
+
+            using var cancellation = new CancellationTokenSource();
+            var valid = new SolidBrush(new Rgba32(9, 8, 7, 128)) { BlendMode = BlendMode.Screen };
+            Assert.Throws<OperationCanceledException>(() => image.Draw(
+                canvas =>
+                {
+                    cancellation.Cancel();
+                    canvas.FillRectangle(valid, new RectangleD(0, 0, width, height));
+                },
+                cancellation.Token));
+        }
+    }
+
     [Fact]
     public void ParallelCompositingNeverExceedsTheConfiguredBound()
     {

@@ -20,10 +20,17 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// order the sweep found them, and turn it into coverages (<see cref="CoverageRasterizer.ReplayPieces"/>), which takes
 /// time in proportion to the width of the rows. The coverages are those of a sweep on one thread, bit for bit: the sums
 /// are made of the same terms, added in the same order. The rows with more than
-/// <see cref="CoverageRasterizer.MaxPiecesPerRow"/> pieces, the rows without antialiasing and the rectangles of whole
-/// pixels come as coverages, which the sweep copies to the batch; a paint that gives the pixels covered entirely the same
+/// <see cref="CoverageRasterizer.MaxPiecesPerRow"/> pieces and the rows without antialiasing come as coverages, which the
+/// sweep copies to the batch; a paint that gives the pixels covered entirely the same
 /// samples, whatever they were (<see cref="IsWrittenFasterThanCopied"/>), then stays on the calling thread: copying the
 /// coverages to a batch costs about what writing those pixels costs.
+/// </para>
+/// <para>
+/// <b>Rectangles of whole pixels.</b> There is nothing to sweep, and every row has the coverages that the rasterizer wrote
+/// once: the workers read them where they are, and each takes the next band of rows that no worker has taken
+/// (<see cref="PaintRectangleInParallel"/>). When their pixels are blended (<see cref="BlendMode"/>), which costs more than
+/// the other paints, they are composited by several workers from <see cref="MinPixelsForParallelBlend"/> pixels
+/// (<see cref="TryPaintSmallRectangleInParallel"/>).
 /// </para>
 /// <para>
 /// Each worker has its own scratch, rented before any pixel changes: the coverages and the pieces of boundary of its
@@ -47,6 +54,15 @@ internal sealed partial class DrawingSession
 
     /// <summary>The smallest bound of the covered pixels of a shape from which its runs are composited by several workers.</summary>
     internal const long MinPixelsForParallelPaint = 4L * PixelsPerBatch;
+
+    /// <summary>The number of pixels of the bands of rows that the workers take one after the other in a rectangle of whole pixels.</summary>
+    internal const int PixelsPerBand = 8 * 1024;
+
+    /// <summary>The smallest number of pixels per worker of a small blended rectangle.</summary>
+    internal const int PixelsPerBlendWorker = 16 * 1024;
+
+    /// <summary>The smallest number of pixels of a blended rectangle that is composited by several workers.</summary>
+    internal const long MinPixelsForParallelBlend = 2L * PixelsPerBlendWorker;
 
     /// <summary>The largest number of runs of a batch, which bounds the work of the sweep between two hand-offs for narrow shapes.</summary>
     private const int MaxRunsPerBatch = 1024;
@@ -88,13 +104,63 @@ internal sealed partial class DrawingSession
     private bool TryPaintRowsInParallel(DrawingColor color, PaintEvaluator? evaluator, CompositeMode mode, BlendMode blend, uint opacity, double alphaFactor)
     {
         if (!TryGetParallelPaint(color, evaluator, mode, blend, opacity, alphaFactor, out var workerCount, out var needsCoverageRow, out var needsAlphaRow, out var recordsPieces))
-            return false;
+            return TryPaintSmallRectangleInParallel(color, evaluator, mode, blend, opacity, alphaFactor, needsCoverageRow, needsAlphaRow);
 
         if (!PreparePaintWorkers(workerCount, evaluator, needsCoverageRow, needsAlphaRow, recordsPieces))
             return false;
 
-        PaintRowsInParallel(new PaintParameters(color, mode, blend, opacity, alphaFactor, workerCount, _rasterizer!.IsFullyCovered, TestBatchObserver));
+        var paint = new PaintParameters(color, mode, blend, opacity, alphaFactor, workerCount, TestBatchObserver);
+        if (_rasterizer!.IsFullyCovered)
+        {
+            PaintRectangleInParallel(paint);
+        }
+        else
+        {
+            PaintRowsInParallel(paint);
+        }
+
         return true;
+    }
+
+    /// <summary>
+    /// Composites with several workers a rectangle of whole pixels that is smaller than <see cref="MinPixelsForParallelPaint"/>
+    /// but whose pixels are blended (<see cref="BlendMode"/>), which costs several times what the other paints cost. The
+    /// workers only save time here: without room for their scratch, the rectangle is composited on the calling thread, as if
+    /// it had none, and the scratch does not outlive the call.
+    /// </summary>
+    /// <returns><see langword="false"/> when the runs are to be composited on the calling thread: nothing was done.</returns>
+    private bool TryPaintSmallRectangleInParallel(DrawingColor color, PaintEvaluator? evaluator, CompositeMode mode, BlendMode blend, uint opacity, double alphaFactor, bool needsCoverageRow, bool needsAlphaRow)
+    {
+        var rasterizer = _rasterizer!;
+        if (blend == BlendMode.Normal || !rasterizer.IsFullyCovered || rasterizer.EstimatedPixels >= MinPixelsForParallelPaint || evaluator is { CanCreateWorkers: false })
+            return false;
+
+        var workerCount = GetBlendWorkerCount(_image.Configuration.EffectiveMaxDegreeOfParallelism, rasterizer.RectanglePixels);
+        if (workerCount <= 1)
+            return false;
+
+        var paintWorkers = _paintWorkers;
+        _paintWorkers = null;
+        try
+        {
+            try
+            {
+                if (!PreparePaintWorkers(workerCount, evaluator, needsCoverageRow, needsAlphaRow, recordsPieces: false))
+                    return false;
+            }
+            catch (ImageResourceLimitException)
+            {
+                return false;
+            }
+
+            PaintRectangleInParallel(new PaintParameters(color, mode, blend, opacity, alphaFactor, workerCount, TestBatchObserver));
+            return true;
+        }
+        finally
+        {
+            DisposePaintWorkers();
+            _paintWorkers = paintWorkers;
+        }
     }
 
     /// <summary>
@@ -233,33 +299,97 @@ internal sealed partial class DrawingSession
                 workers[i].Wait();
             }
 
-            for (var i = 0; i < workerCount; i++)
-            {
-                var worker = workers[i];
-                worker.ReleaseEvaluator();
-                if (worker.HasDrawn)
-                {
-                    MarkDrawn(worker.DrawnLeft, worker.DrawnTop, worker.DrawnRight, worker.DrawnBottom);
-                }
-            }
+            CompleteWorkers(workerCount);
         }
 
+        if ((GetFirstFailure(workerCount) ?? sweepFailure) is { } failure)
+        {
+            ExceptionDispatchInfo.Throw(failure);
+        }
+    }
+
+    /// <summary>
+    /// Composites the rows of the rectangle of whole pixels that was prepared with the workers that
+    /// <see cref="PreparePaintWorkers"/> prepared: there is no sweep to wait for, and every row has the coverages that the
+    /// rasterizer wrote once, which the workers share.
+    /// </summary>
+    /// <remarks>A method of its own: the closure of the workers is only allocated when they run.</remarks>
+    private void PaintRectangleInParallel(PaintParameters paint)
+    {
+        var rasterizer = _rasterizer!;
+        try
+        {
+            if (rasterizer.Count == 0)
+                return;
+
+            var (top, bottom) = rasterizer.TakeRemainingRectangleRows();
+            var rowsPerBand = ((PixelsPerBand - 1) / rasterizer.Count) + 1;
+            var bands = ((bottom - top - 1) / rowsPerBand) + 1;
+            RowBands.RunParallelInItemOrder(bands, paint.WorkerCount, (band, worker) =>
+            {
+                var bandTop = top + (band * rowsPerBand);
+                PaintBand(_paintWorkers![worker], paint, bandTop, (int)Math.Min(bottom, (long)bandTop + rowsPerBand));
+            });
+        }
+        finally
+        {
+            CompleteWorkers(paint.WorkerCount);
+        }
+    }
+
+    /// <summary>Composites a band of rows of a rectangle of whole pixels.</summary>
+    private void PaintBand(PaintWorker worker, PaintParameters paint, int top, int bottom)
+    {
+        paint.Observer?.Invoke(paint.WorkerCount, true);
+        try
+        {
+            var rasterizer = _rasterizer!;
+            for (var y = top; y < bottom; y++)
+            {
+                if (y == top || y % ProcessingKernels.RowsPerCancellationCheck == 0)
+                {
+                    _cancellationToken.ThrowIfCancellationRequested();
+                }
+
+                PaintSpan(worker, paint.Color, worker.Evaluator, paint.Mode, paint.Blend, paint.Opacity, y, rasterizer.X, rasterizer.Coverage, paint.AlphaFactor, isFullyCovered: true);
+            }
+        }
+        finally
+        {
+            paint.Observer?.Invoke(paint.WorkerCount, false);
+        }
+    }
+
+    /// <summary>Marks what the workers drew and releases their copies of the paint, once none of them runs.</summary>
+    private void CompleteWorkers(int workerCount)
+    {
+        for (var i = 0; i < workerCount; i++)
+        {
+            var worker = _paintWorkers![i];
+            worker.ReleaseEvaluator();
+            if (worker.HasDrawn)
+            {
+                MarkDrawn(worker.DrawnLeft, worker.DrawnTop, worker.DrawnRight, worker.DrawnBottom);
+            }
+        }
+    }
+
+    /// <summary>Gets the failure of the earliest batch that failed.</summary>
+    private Exception? GetFirstFailure(int workerCount)
+    {
         Exception? failure = null;
         var failedSequence = int.MaxValue;
         for (var i = 0; i < workerCount; i++)
         {
-            if (workers[i].Failure is { } exception && workers[i].FailedSequence < failedSequence)
+            var worker = _paintWorkers![i];
+            if (worker.Failure is { } exception && worker.FailedSequence < failedSequence)
             {
                 failure = exception;
-                failedSequence = workers[i].FailedSequence;
+                failedSequence = worker.FailedSequence;
             }
         }
 
-        failure ??= sweepFailure;
-        if (failure is not null)
-        {
-            ExceptionDispatchInfo.Throw(failure);
-        }
+        return failure;
     }
 
     /// <summary>Gets the number of workers that composite a shape: one below <see cref="MinPixelsForParallelPaint"/> pixels, and at most one per batch.</summary>
@@ -269,6 +399,15 @@ internal sealed partial class DrawingSession
             return 1;
 
         return (int)Math.Min(maxDegreeOfParallelism, estimatedPixels / PixelsPerBatch);
+    }
+
+    /// <summary>Gets the number of workers that composite a small blended rectangle: one below <see cref="MinPixelsForParallelBlend"/> pixels, and at most one per <see cref="PixelsPerBlendWorker"/>.</summary>
+    internal static int GetBlendWorkerCount(int maxDegreeOfParallelism, long pixels)
+    {
+        if (maxDegreeOfParallelism <= 1 || pixels < MinPixelsForParallelBlend)
+            return 1;
+
+        return (int)Math.Min(maxDegreeOfParallelism, pixels / PixelsPerBlendWorker);
     }
 
     /// <summary>Rents the scratch of the workers and the copies of the paint: every rental of the parallel composition happens here.</summary>
@@ -360,7 +499,7 @@ internal sealed partial class DrawingSession
                 var length = runs[(ValuesPerRun * i) + 3];
                 if (x >= 0)
                 {
-                    PaintSpan(worker, paint.Color, worker.Evaluator, paint.Mode, paint.Blend, paint.Opacity, y, x, coverage.Slice(offset, length), paint.AlphaFactor, paint.IsFullyCovered);
+                    PaintSpan(worker, paint.Color, worker.Evaluator, paint.Mode, paint.Blend, paint.Opacity, y, x, coverage.Slice(offset, length), paint.AlphaFactor);
                     continue;
                 }
 
@@ -448,7 +587,7 @@ internal sealed partial class DrawingSession
     }
 
     [StructLayout(LayoutKind.Auto)]
-    private readonly record struct PaintParameters(DrawingColor Color, CompositeMode Mode, BlendMode Blend, uint Opacity, double AlphaFactor, int WorkerCount, bool IsFullyCovered, Action<int, bool>? Observer);
+    private readonly record struct PaintParameters(DrawingColor Color, CompositeMode Mode, BlendMode Blend, uint Opacity, double AlphaFactor, int WorkerCount, Action<int, bool>? Observer);
 
     /// <summary>The scratch of a worker, and the batch of runs it composites.</summary>
     private sealed class PaintWorker : IDisposable

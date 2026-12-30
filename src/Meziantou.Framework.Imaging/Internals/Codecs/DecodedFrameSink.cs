@@ -146,8 +146,10 @@ internal abstract class DecodedFrameSink : IDisposable
 
         Context.CancellationToken.ThrowIfCancellationRequested();
         ChargeNextFrame();
-        _isNextFrameCharged = false;
         OnBeginFrame(duration, hotspot, waitsForUserInput);
+
+        // A frame whose pixels exceed the live-allocation limit is still charged when it is started again
+        _isNextFrameCharged = false;
         FrameCount++;
     }
 
@@ -264,8 +266,29 @@ internal abstract class DecodedFrameSink : IDisposable
         }
     }
 
+    /// <summary>Converts and writes every row of the current frame from a frame of the same size, with several workers for a large one.</summary>
+    /// <param name="source">The pixels, in the layout of <see cref="SourcePixelFormat"/>; they are leased by the caller.</param>
+    /// <exception cref="UnsupportedImageFeatureException">A row has non-opaque pixels and the destination has no alpha and no background is configured.</exception>
+    public void WriteRows(PixelStorage source)
+    {
+        var height = Canvas.Height;
+        var workers = GetRowWorkerCount();
+        using var target = LeaseCurrentFrame();
+        var storage = target.Storage;
+        var bands = workers == 1 ? 1 : RowBands.GetBandCount(height / MinRowsPerBand, workers);
+        RowBands.RunParallelInItemOrder(bands, workers, (band, _) =>
+        {
+            Context.CancellationToken.ThrowIfCancellationRequested();
+            var end = RowBands.GetBandStart(height, band + 1, bands);
+            for (var y = RowBands.GetBandStart(height, band, bands); y < end; y++)
+            {
+                WriteRow(storage, y, source.GetRowSpanCore(y));
+            }
+        });
+    }
+
     /// <summary>Gets the number of workers that convert the rows of a frame.</summary>
-    private int GetRowWorkerCount() => CanWriteRowsConcurrently ? RowBands.GetLightWorkerCount(Canvas, Context.Configuration.EffectiveMaxDegreeOfParallelism, MinPixelsPerWorker) : 1;
+    public int GetRowWorkerCount() => CanWriteRowsConcurrently ? RowBands.GetLightWorkerCount(Canvas, Context.Configuration.EffectiveMaxDegreeOfParallelism, MinPixelsPerWorker) : 1;
 
     // Rents a row per worker; the rows are written on the calling thread when the ones of the workers exceed the live-allocation limit
     private PooledBuffer RentRows(int rowLength, ref int workers)

@@ -1351,6 +1351,94 @@ public sealed class ExrDecoderTests
         }
     }
 
+    /// <summary>
+    /// A conversion that never fails is applied to each chunk, straight to the frame: the pixels are those of the converted
+    /// image, whatever the number of workers, the position of the data window in the image, and the channels of the file.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ChunksConvertedByWorkersHaveThePixelsOfTheConvertedImage(bool tiled)
+    {
+        ExrChannelDescription[] colors = [ExrChannelDescription.Half("B"), ExrChannelDescription.Half("G"), ExrChannelDescription.Half("R")];
+        ExrChannelDescription[] withoutGreen = [ExrChannelDescription.Half("B"), ExrChannelDescription.Half("R")];
+        ExrChannelDescription[] luminance = [ExrChannelDescription.Half("Y")];
+        (int MinX, int MinY, int MaxX, int MaxY)[] windows = [(0, 0, 299, 250), (-20, -30, 340, 270), (37, 21, 299, 260), (-10, 10, 250, 200)];
+        foreach (var channels in (ExrChannelDescription[][])[colors, withoutGreen, luminance])
+        {
+            foreach (var window in windows)
+            {
+                var data = WorkerFile(Zip, tiled, channels).Set("displayWindow", "box2i", ExrFileBuilder.Box(window.MinX, window.MinY, window.MaxX, window.MaxY)).Build();
+                using var native = Image.Load<RgbaHalf>(data, GetOptions(1));
+                using var expected = native.CloneAs<RgbaFloat>();
+                foreach (var workers in (int[])[1, 2, 16])
+                {
+                    using var image = Image.Load<RgbaFloat>(data, GetOptions(workers));
+                    using var half = Image.Load<RgbaHalf>(data, GetOptions(workers));
+                    Assert.Equal(GetBytes(expected, 16), GetBytes(image, 16));
+                    Assert.Equal(GetBytes(native, 8), GetBytes(half, 8));
+                }
+            }
+        }
+
+        static ImageDecodeOptions GetOptions(int workers) => new() { Configuration = new ImageConfiguration { MaxDegreeOfParallelism = workers, OpenExrDecoding = new OpenExrDecodingOptions { WindowMode = OpenExrWindowMode.CropToDisplayWindow } } };
+
+        static byte[] GetBytes(Image image, int bytesPerPixel)
+        {
+            var bytes = new byte[image.Width * image.Height * bytesPerPixel];
+            image.Frames[0].CopyPixelBytesTo(bytes);
+            return bytes;
+        }
+    }
+
+    [Fact]
+    public void TheMemoryOfTheWorkersNeverFailsAFileThatOneWorkerDecodes()
+    {
+        ExrChannelDescription[] colors = [ExrChannelDescription.Half("B"), ExrChannelDescription.Half("G"), ExrChannelDescription.Half("R")];
+        foreach (var compression in (int[])[Zip, Piz, Pxr24])
+        {
+            var data = WorkerFile(compression, tiled: false, colors).Build();
+            using var expected = Image.Load<RgbaFloat>(data);
+            var decoded = 0;
+            for (var limit = 64 * 1024L; limit <= 8 * 1024 * 1024; limit += limit / 16)
+            {
+                var single = TryLoad(data, limit, workers: 1);
+                var several = TryLoad(data, limit, workers: 16);
+                Assert.Equal(single, several);
+                decoded += single is null ? 1 : 0;
+            }
+
+            Assert.NotEqual(0, decoded);
+        }
+
+        // The frame does not fit, but the chunk that fails comes first
+        var corrupt = WorkerFile(Zip, tiled: false, colors);
+        corrupt.Chunks[5] = new ExrChunk(corrupt.Chunks[5].Coordinates, Zlib(new byte[10]));
+        foreach (var workers in (int[])[1, 2, 16])
+        {
+            Assert.Contains("produce 10 bytes", TryLoad(corrupt.Build(), 1024 * 1024, workers), StringComparison.Ordinal);
+        }
+
+        // The kind of the error, or null when the file is decoded: the memory requested at the limit depends on the workers
+        static string? TryLoad(byte[] data, long limit, int workers)
+        {
+            var configuration = new ImageConfiguration { MaxDegreeOfParallelism = workers, Limits = new ImageResourceLimits { MaxLiveAllocationBytes = limit } };
+            try
+            {
+                using var image = Image.Load<RgbaFloat>(data, new ImageDecodeOptions { Configuration = configuration });
+                return null;
+            }
+            catch (ImageResourceLimitException exception)
+            {
+                return exception.Kind.ToString();
+            }
+            catch (InvalidImageContentException exception)
+            {
+                return exception.Message;
+            }
+        }
+    }
+
     [Fact]
     public void ChunksOfARebuiltOffsetTableAreDecodedByWorkersAsByOne()
     {

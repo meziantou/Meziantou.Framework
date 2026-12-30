@@ -2420,7 +2420,13 @@ thin public types over its `FontFace`.
     for the slowest strip of each batch and a last batch of a few strips cost a 1080p Deflate page 25% on 24 threads.
   - OpenEXR (`ExrDecoder`, `ExrEncoderCodec`): a chunk is compressed on its own and covers pixels no other chunk covers
     (one offset per index, and a chunk carries its coordinates). The chunks are copied to a batch (at least 2 chunks and
-    1 MiB per worker) that the workers decode, each with its own `ExrChunkDecompressor`. The structure parser has the
+    1 MiB per worker) that the workers decode, each with its own `ExrChunkDecompressor`. The data of a batch are in
+    segments of 4 MiB (or of the largest chunk), rented as they are needed: the pool keeps no buffer above 8 MiB, and one
+    of 24 MiB per file made a small file slower with 24 workers than with 4. A conversion that cannot fail and needs nothing
+    of the whole image (HALF channels to `RgbaFloat`) is applied to each chunk (`ExrDecoder.CanConvertChunks`): the staging
+    image cost as much as the decompression with several workers. The others keep it, and convert it by bands
+    (`DecodedFrameSink.WriteRows`). The frame or the workers that exceed the live-allocation limit fall back to the
+    staging image or to fewer workers. The structure parser has the
     batch decoded before it asks for more input or throws (`ExrStructureParser.NeedChunkBytes`, the catch in `Parse`), so a
     pending chunk never outlives a `Parse` call; its requests read the next batch ahead, so a stream gives it whole. The
     encoder checks the samples by row bands (`RunParallelInBandOrder`) and compresses batches of chunks into slots as

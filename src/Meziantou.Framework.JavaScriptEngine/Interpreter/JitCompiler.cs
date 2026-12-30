@@ -30,10 +30,10 @@ internal delegate void JitCode(Frame frame, JsEngine engine);
 /// <para>
 /// The compiled code is an accelerator of the interpreter, not a separate execution model: the state is in the frame
 /// (registers, operand stack, environment, position) whenever the interpreter runs, so the interpreter can take over at
-/// any instruction. In a function with a loop that stays in the compiled code (no call that pushes a frame), the
-/// registers and the operand stack are in a local buffer of the compiled method while it runs
-/// (<see cref="JitFrameBuffers"/>), whose stores need no write barrier: the buffer is copied from the frame at the entry
-/// points, and the values that changed are copied back before an instruction of the interpreter, when the compiled code
+/// any instruction. In a function with a loop that stays in the compiled code (no call that pushes a frame, or calls that
+/// rarely do: <see cref="JsInterpreter.JitCountExit"/>), the registers and the operand stack are in a local buffer of the
+/// compiled method while it runs (<see cref="JitFrameBuffers"/>), whose stores need no write barrier: the buffer is copied
+/// from the frame at the entry points, and the values that changed are copied back before an instruction of the interpreter, when the compiled code
 /// returns, and in an exception filter. In the smaller functions, the values are in separate locals, which the .NET JIT
 /// keeps in CPU registers (a buffer whose address is taken stays in memory, and each value read after a write waits for
 /// the store), and the buffer gets the values that changed before each instruction that may throw: the exception filter
@@ -97,6 +97,8 @@ internal sealed class JitCompiler
     private static readonly MethodInfo CountInterruptPointIsDue = typeof(JsEngine).GetMethod(nameof(JsEngine.CountInterruptPointIsDue), BindingFlags.Instance | BindingFlags.NonPublic)!;
     private static readonly MethodInfo CheckInterrupt = typeof(JsEngine).GetMethod(nameof(JsEngine.CheckInterrupt), BindingFlags.Instance | BindingFlags.Public)!;
     private static readonly MethodInfo Store = typeof(JsValue).GetMethod(nameof(JsValue.Store), BindingFlags.Static | BindingFlags.NonPublic)!;
+    private static readonly MethodInfo StoreFields = typeof(JsValue).GetMethod(nameof(JsValue.StoreFields), BindingFlags.Static | BindingFlags.NonPublic)!;
+    private static readonly MethodInfo StoreResult = typeof(JsValue).GetMethod(nameof(JsValue.StoreResult), BindingFlags.Static | BindingFlags.NonPublic)!;
     private static readonly MethodInfo StoreNumber = typeof(JsValue).GetMethod(nameof(JsValue.StoreNumber), BindingFlags.Static | BindingFlags.NonPublic)!;
     private static readonly ConstructorInfo NumberConstructor = typeof(JsValue).GetConstructor([typeof(double)])!;
     private static readonly MethodInfo GetNull = typeof(JsValue).GetProperty(nameof(JsValue.Null))!.GetMethod!;
@@ -149,6 +151,9 @@ internal sealed class JitCompiler
     private LocalBuilder[]? _slots;
     private ulong[]? _shadowRegisters;
     private ulong[]? _shadowStack;
+
+    // Whether the values are in the buffer only because of loops with calls (see JsInterpreter.JitCountExit)
+    private bool _countsExits;
 
     // Whether the values are in separate locals without a buffer (see IsLeaf)
     private bool _isLeaf;
@@ -262,6 +267,7 @@ internal sealed class JitCompiler
         }
 
         var hasLoopWithoutCall = false;
+        var hasLoopWithCall = false;
         while (pending.TryPop(out var item))
         {
             var (pc, depth) = item;
@@ -296,6 +302,7 @@ internal sealed class JitCompiler
 
                     _isEntryPoint[target] = true;
                     hasLoopWithoutCall |= !HasFrameExit(target, pc);
+                    hasLoopWithCall |= !HasSuspension(target, pc);
                 }
             }
 
@@ -316,8 +323,11 @@ internal sealed class JitCompiler
 
         // The buffer is copied from the frame when the code is entered, and back when it leaves for a call that pushes a
         // frame: it saves the write barriers of the loops that stay in the compiled code. Elsewhere, the code writes most
-        // slots once per copy, and the copies cost more than the write barriers.
-        if (!hasLoopWithoutCall)
+        // slots once per copy, and the copies cost more than the write barriers. A loop with calls stays in the compiled code
+        // when it calls built-ins and compiled functions, which is only known when it runs: its code counts the times it
+        // leaves for the interpreter, and is replaced by the code that keeps the values in the frame when it often does.
+        _countsExits = !hasLoopWithoutCall && hasLoopWithCall && !_key.KeepsValuesInFrame;
+        if (!hasLoopWithoutCall && !_countsExits)
         {
             _bufferType = null;
             if (IsLeaf())
@@ -610,6 +620,18 @@ internal sealed class JitCompiler
         for (var pc = start; pc <= end; pc += 1 + BytecodeBuilder.GetOperandCount((OpCode)_code[pc]))
         {
             if (IsFrameExit((OpCode)_code[pc]))
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>Gets whether the instructions from <paramref name="start"/> to <paramref name="end"/> include one that suspends the frame: it leaves the compiled code each time.</summary>
+    private bool HasSuspension(int start, int end)
+    {
+        for (var pc = start; pc <= end; pc += 1 + BytecodeBuilder.GetOperandCount((OpCode)_code[pc]))
+        {
+            if ((OpCode)_code[pc] is OpCode.GeneratorStart or OpCode.Yield or OpCode.Await)
                 return true;
         }
 
@@ -1750,7 +1772,7 @@ internal sealed class JitCompiler
                 _il.Emit(EmitOpCodes.Ldloc, _constants);
                 _il.Emit(EmitOpCodes.Ldc_I4, operand1);
                 _il.Emit(EmitOpCodes.Ldelem, typeof(JsValue));
-                EmitCopy();
+                EmitStore();
                 break;
             case OpCode.LoadLocal:
                 EmitCopyValue(() => EmitRegister(register), () => EmitRegister(operand1));
@@ -1764,7 +1786,7 @@ internal sealed class JitCompiler
                     OpCode.PushFalse => GetFalse,
                     _ => GetHole,
                 });
-                EmitCopy();
+                EmitStore();
                 break;
         }
 
@@ -1924,6 +1946,13 @@ internal sealed class JitCompiler
     /// </summary>
     private void EmitExit(int pc, int d, int calleeDepth = -1)
     {
+        if (_countsExits && (OpCode)_code[pc] != OpCode.Return)
+        {
+            _il.Emit(EmitOpCodes.Ldarg_0);
+            _il.Emit(EmitOpCodes.Ldarg_1);
+            EmitCall(nameof(JsInterpreter.JitCountExit));
+        }
+
         // The interpreter reads the result of a return, and the whole frame after the other instructions
         EmitSpillFrame(pc, registers: (OpCode)_code[pc] != OpCode.Return, d);
         if (calleeDepth >= 0 && HasLocalValues)
@@ -2001,29 +2030,13 @@ internal sealed class JitCompiler
     }
 
     /// <summary>
-    /// Stores the value on the evaluation stack to the slot below it: a store to the local buffer (the .NET JIT knows it
-    /// is not in the heap: no write barrier), or <see cref="JsValue.Store"/> to the frame (no write barrier when the cell
-    /// does not change).
+    /// Stores the value on the evaluation stack to the slot below it: <see cref="JsValue.StoreFields"/> to the local buffer
+    /// (the .NET JIT knows it is not in the heap: no write barrier), or <see cref="JsValue.Store"/> to the frame (no write
+    /// barrier when the cell does not change). Both read the fields one by one: the arithmetic writes only the number of its
+    /// slot, and a copy of the whole value reads it with a single 16-byte load, which the CPU cannot forward from these
+    /// stores (a stall on each iteration of the loops).
     /// </summary>
-    private void EmitStore()
-    {
-        if (HasLocalValues)
-        {
-            _il.Emit(EmitOpCodes.Stobj, typeof(JsValue));
-        }
-        else
-        {
-            _il.Emit(EmitOpCodes.Call, Store);
-        }
-    }
-
-    /// <summary>
-    /// Stores the value of a slot (on the evaluation stack) to the slot below it with <see cref="JsValue.Store"/>, also in the
-    /// local buffer: it reads the fields one by one. The arithmetic writes only the number of their slot, and a copy of the
-    /// whole value reads it with a single 16-byte load, which the CPU cannot forward from these stores (a stall on each
-    /// iteration of the loops). Skipping the store of the cell when it does not change also keeps it out of the loops.
-    /// </summary>
-    private void EmitCopy() => _il.Emit(EmitOpCodes.Call, Store);
+    private void EmitStore() => _il.Emit(EmitOpCodes.Call, HasLocalValues ? StoreFields : Store);
 
     /// <summary><see cref="JsValue.Store"/> from a reference to the reference on the evaluation stack (in the heap): the cell is written only when it changes.</summary>
     private void EmitStoreToHeap(Action emitSource)
@@ -2152,7 +2165,7 @@ internal sealed class JitCompiler
         EmitCopyValue(() => EmitSlot(d - 2), () => EmitSlot(d - 1));
     }
 
-    /// <summary>As <see cref="EmitCopy"/>, from a reference to another one.</summary>
+    /// <summary>As <see cref="EmitStore"/>, from a reference to another one.</summary>
     private void EmitCopyValue(Action emitDestination, Action emitSource)
     {
         if (_slots is null)
@@ -2160,7 +2173,7 @@ internal sealed class JitCompiler
             emitDestination();
             emitSource();
             _il.Emit(EmitOpCodes.Ldobj, typeof(JsValue));
-            EmitCopy();
+            EmitStore();
             return;
         }
 
@@ -2196,7 +2209,7 @@ internal sealed class JitCompiler
         EmitSlotValue(d - 2);
         EmitSlotValue(d - 1);
         _il.Emit(EmitOpCodes.Call, op == OpCode.Add ? AddOperator : BinaryOperator);
-        _il.Emit(EmitOpCodes.Stobj, typeof(JsValue));
+        _il.Emit(EmitOpCodes.Call, StoreResult);
         _il.MarkLabel(end);
     }
 

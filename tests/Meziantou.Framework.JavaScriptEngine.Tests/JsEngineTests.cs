@@ -3109,7 +3109,8 @@ public sealed class JsEngineTests
     }
 
     // The callbacks of the built-ins nest the interpreter: the frame of its unoptimized code limited the recursion to about
-    // 200 levels. A debug build of the engine is never optimized.
+    // 200 levels. The optimized frames also vary with what the .NET JIT inlines from the profile of the other tests: from
+    // about 380 to 590 levels for map on Windows x64. A debug build of the engine is never optimized.
     [Theory]
     [InlineData("function f() { count++; [1].map(f); }")]
     [InlineData("const o = { get p() { count++; return o.p; } }; function f() { o.p; }")]
@@ -3125,7 +3126,7 @@ public sealed class JsEngineTests
         {
             using var engine = new JsEngine(new JsEngineOptions { EnableCompilation = false });
             var count = engine.CreateRealm().Execute("let count = 0;" + functions + "try { f(); } catch (e) { e instanceof RangeError ? count : -1 }").AsNumber();
-            Assert.True(count >= 400, $"{count} levels");
+            Assert.True(count >= 300, $"{count} levels");
         });
     }
 

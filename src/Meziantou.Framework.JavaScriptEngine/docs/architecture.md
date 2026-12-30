@@ -59,6 +59,8 @@ value in the struct (no allocation) with `Cell == NumberCell.Instance`; every ot
 Strings: `JsString.Create(string)`, `JsString.Concat(a, b)` (ropes), `jsString.ToString()` flattens. Use
 `JsValue.FromJsString(s)` to wrap one. A string longer than `JsString.MaxLength` must throw a RangeError (check with
 `JsString.CanConcat`). The maximum is half of the one of .NET, so that a message can contain a string of any length.
+A rope read by index becomes an ordinary .NET string the first time; only a rope that extends such a string and is read by
+index too gets a buffer with room for the next characters (a loop that appends to a string and reads it).
 
 A template literal builds its string once: `OpCode.TemplateToString` converts each substitution right after it is
 evaluated (a number stays a number) and keeps the length of the string so far on the stack, so the RangeError of a too
@@ -314,6 +316,10 @@ embedded CLDR data (`Intl/Data/`, `CldrData.Default`): never from the globalizat
   With at most 32 registers and stack slots, the values are in separate locals, which the .NET JIT keeps in CPU registers;
   the buffer then only gets the values that changed before an instruction that may throw, when a handler of the function
   can read them.
+  A function whose loops all have calls gets the buffer too, because these loops usually stay in the compiled code
+  (built-in functions, direct calls), but its code counts the times it leaves for the interpreter (`JitCountExit`): when
+  it often does (a callee with a handler, a cold callee), `FunctionTemplate.CountJitCodeExit` replaces it once by the code
+  that keeps the values in the `Frame` (`JitCodeKey.KeepsValuesInFrame`), because each exit and entry copies the buffer.
   The other functions write each slot about once between two copies of the buffer, so they keep the values in the
   `Frame`. A constant or a register pushed, then stored to a register by the next instruction (the TDZ initialization
   of the bindings, `let x = 0`), is written to the register directly, without the slot of the stack (a write barrier
@@ -323,10 +329,12 @@ embedded CLDR data (`Intl/Data/`, `CldrData.Default`): never from the globalizat
   exception filter (a filter runs in the first pass of the exception dispatch, before the filter of `JsInterpreter.Run`
   that finds the handler in the frame). An analysis of the bytecode gives the registers and slots that may have changed
   since the buffer was loaded: only these are copied back, with `JsValue.Store` (inline code for a few values). The calls
-  that do not push a frame read their arguments in the buffer. The copies between registers and stack slots use
-  `JsValue.Store` in the buffer too: it reads the two fields of the value separately, while a copy of the whole value
-  is a single 16-byte load that the CPU cannot forward from the store of the number alone that the arithmetic just did
-  (a stall in each iteration of the loops). A function with more registers and stack slots than the largest buffer
+  that do not push a frame read their arguments in the buffer. The stores of the
+  registers and stack slots write the two fields of the value separately (`JsValue.StoreFields` in the buffer,
+  `JsValue.Store` in the frame): a copy of the whole value is a single 16-byte load that the CPU cannot forward from the
+  store of the number alone that the arithmetic just did, or from the two stores of the result of a call (a stall in each
+  iteration of the loops, much longer on x64 than on Arm64: measure both). On Windows x64, a function returns a value in a
+  buffer of its caller: a direct copy to a local makes it this buffer, in memory in the whole method (`JsValue.StoreResult`). A function with more registers and stack slots than the largest buffer
   keeps them in the `Frame` (constant offsets of `ref values[stackBase]`). The compiled code returns to the
   interpreter (`frame.Pc` is the instruction, `frame.Sp` its stack) at the instructions that change the running frame
   (calls that push a frame, return, throw, yield, await) and on the paths the interpreter handles without a .NET

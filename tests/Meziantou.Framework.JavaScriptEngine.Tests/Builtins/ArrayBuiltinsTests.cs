@@ -886,6 +886,28 @@ public sealed class ArrayBuiltinsTests
     }
 
     [Fact]
+    public void PopAndLength_MatchNodeJs()
+    {
+        const string Code = """
+            const T = f => { try { return String(f()); } catch (e) { return e.name; } };
+            const show = a => a.length + ':' + Object.keys(a).join('') + ':' + [...a].map(String).join('');
+            const r = [];
+            const make = [() => [1, 2, 3], () => [1.5, 'b', {}.x], () => ['a', 'b', 'c'], () => [1, , 3], () => [1, 2, ,], () => Object.freeze([1, 2]), () => Object.seal([1, 2]), () => Object.preventExtensions([1, 2]),
+              () => Object.defineProperty([1, 2], 'length', { writable: false }), () => Object.defineProperty([1, 2], 1, { get() { return 'g'; }, configurable: true }), () => Object.defineProperty([1, 2, 3], 1, { value: 'n', configurable: false }), () => [], () => new (class extends Array {})(4, 5)];
+            Array.prototype[2] = 'proto';
+            for (const m of make) { const a = m(); r.push([T(() => a.pop()), show(a), T(() => a.pop()), show(a), T(() => a.push(7)), show(a), T(() => a.pop())].join('|')); }
+            delete Array.prototype[2];
+            for (const v of [1, 0, -0, 5, 2 ** 32 - 1, 2 ** 32, -1, 1.5, NaN, '1', true, { valueOf() { return 1; } }]) { const a = [1, 2, 3]; r.push(T(() => { 'use strict'; a.length = v; return a.length; }) + '|' + Object.keys(a)); }
+            const f = Object.freeze([1, 2]); r.push(T(() => { 'use strict'; f.length = 0; }), T(() => { 'use strict'; f.length = 2; }), T(() => { f.length = 0; return f.length; }));
+            const c = Object.create([1, 2]); c.length = 1; r.push(c.length + '|' + Object.getPrototypeOf(c).length, Reflect.set([1, 2, 3], 'length', 1, c), c.length);
+            r.join(' ')
+            """;
+        const string Expected = "3|2:01:12|2|1:0:1|2|2:01:17|7 undefined|2:01:1.5b|b|1:0:1.5|2|2:01:1.57|7 c|2:01:ab|b|1:0:a|2|2:01:a7|7 3|2:0:1undefined|undefined|1:0:1|2|2:01:17|7 proto|2:01:12|2|1:0:1|2|2:01:17|7 TypeError|2:01:12|TypeError|2:01:12|TypeError|2:01:12|TypeError TypeError|2:01:12|TypeError|2:01:12|TypeError|2:01:12|TypeError 2|1:0:1|1|0::|TypeError|0::|undefined TypeError|2:0:1undefined|TypeError|2:0:1undefined|TypeError|2:0:1undefined|TypeError g|1:0:1|1|0::|1|1:0:7|7 3|2:01:1n|TypeError|2:01:1n|3|3:012:1n7|7 undefined|0::|undefined|0::|1|1:0:7|7 5|1:0:4|4|0::|1|1:0:7|7 1|0 0| 0| 5|0,1,2 4294967295|0,1,2 RangeError|0,1,2 RangeError|0,1,2 RangeError|0,1,2 RangeError|0,1,2 1|0 1|0 1|0 TypeError TypeError 2 1|2 true 1";
+        using var engine = new JsEngine();
+        Assert.Equal(Expected, engine.CreateRealm().Execute(Code).AsString());
+    }
+
+    [Fact]
     public void Length_ElementsAreDenseAgainOnceTheSparseOnesAreDeleted()
     {
         using var engine = new JsEngine();

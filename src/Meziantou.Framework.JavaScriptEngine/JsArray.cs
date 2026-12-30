@@ -131,6 +131,25 @@ public sealed class JsArray : JsObject
     }
 
     /// <summary>
+    /// Removes and returns the last element: false when the general algorithm must be used (a hole, an element that is not in
+    /// the dense elements, a length that is not writable).
+    /// </summary>
+    internal bool TryPop(out JsValue value)
+    {
+        if (_length == 0 || !_lengthWritable || !HasOnlyDenseElements || !TryGetDenseElement(_length - 1, out value))
+        {
+            value = default;
+            return false;
+        }
+
+        // As ArrayOperations.GetElement and DeleteElement
+        JsEngine.CountCurrentWork(2);
+        TruncateElements(_length - 1, _length);
+        _length--;
+        return true;
+    }
+
+    /// <summary>
     /// Appends the elements [0, count) of an array, which are all own data properties (no hole, see
     /// <see cref="JsObject.IsDensePacked(long)"/>), as <see cref="Push"/> does for each of them.
     /// </summary>
@@ -188,6 +207,10 @@ public sealed class JsArray : JsObject
             if (ArrayOperations.PrototypesHaveNoElements(this) && TryCreateDenseElement(index, value))
                 return true;
         }
+
+        // Fast path: an array length (length is an own data property)
+        if (_lengthWritable && value.IsNumber && receiver.Cell == this && key == LengthKey && (uint)value.NumberValue is var length && length == value.NumberValue)
+            return SetWritableLength(length);
 
         return OrdinarySet(key, value, receiver);
     }
@@ -262,6 +285,24 @@ public sealed class JsArray : JsObject
         if (!ValidateLengthDescriptor(descriptor))
             return false;
 
+        var isSet = SetWritableLength(newLength);
+        if (!newWritable)
+        {
+            _lengthWritable = false;
+        }
+
+        return isSet;
+    }
+
+    /// <summary>Sets the length, which is writable; false when an element after it cannot be deleted.</summary>
+    private bool SetWritableLength(uint newLength)
+    {
+        if (newLength >= _length)
+        {
+            _length = newLength;
+            return true;
+        }
+
         // Delete the elements from the end; stop at a non-configurable element (the dense elements are all configurable).
         // Only the deleted elements are visited: pop decreases the length of an array by 1.
         var notDeleted = DeleteTableIndicesFrom(newLength);
@@ -272,11 +313,6 @@ public sealed class JsArray : JsObject
 
         TruncateElements(newLength, _length);
         _length = newLength;
-        if (!newWritable)
-        {
-            _lengthWritable = false;
-        }
-
         return notDeleted < 0;
     }
 

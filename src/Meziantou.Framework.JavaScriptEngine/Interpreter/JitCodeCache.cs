@@ -15,23 +15,25 @@ internal sealed class JitCodeKey : IEquatable<JitCodeKey>
 {
     private readonly int _hashCode;
 
-    public JitCodeKey(FunctionTemplate template)
-        : this(template.Code, template.RegisterCount, template.MaxStack, template.Handlers, template.Name)
+    public JitCodeKey(FunctionTemplate template, bool keepsValuesInFrame = false)
+        : this(template.Code, template.RegisterCount, template.MaxStack, template.Handlers, template.Name, keepsValuesInFrame)
     {
     }
 
-    public JitCodeKey(int[] code, int registerCount, int maxStack, ExceptionHandler[] handlers, string name)
+    public JitCodeKey(int[] code, int registerCount, int maxStack, ExceptionHandler[] handlers, string name, bool keepsValuesInFrame = false)
     {
         Code = code;
         RegisterCount = registerCount;
         MaxStack = maxStack;
         Handlers = handlers;
         Name = name;
+        KeepsValuesInFrame = keepsValuesInFrame;
 
         var hash = new HashCode();
         hash.Add(registerCount);
         hash.Add(maxStack);
         hash.Add(name, StringComparer.Ordinal);
+        hash.Add(keepsValuesInFrame);
         hash.Add(handlers.Length);
         foreach (var handler in handlers)
         {
@@ -60,6 +62,12 @@ internal sealed class JitCodeKey : IEquatable<JitCodeKey>
     /// <summary>Gets the name of the function (the name of the <see cref="System.Reflection.Emit.DynamicMethod"/>, in the .NET stack traces).</summary>
     public string Name { get; }
 
+    /// <summary>
+    /// Gets whether the loops with calls keep their values in the frame: the function often leaves its compiled code for the
+    /// interpreter (<see cref="FunctionTemplate.CountJitCodeExit"/>).
+    /// </summary>
+    public bool KeepsValuesInFrame { get; }
+
     public bool Equals([NotNullWhen(true)] JitCodeKey? other)
     {
         if (ReferenceEquals(this, other))
@@ -69,6 +77,7 @@ internal sealed class JitCodeKey : IEquatable<JitCodeKey>
             && _hashCode == other._hashCode
             && RegisterCount == other.RegisterCount
             && MaxStack == other.MaxStack
+            && KeepsValuesInFrame == other.KeepsValuesInFrame
             && string.Equals(Name, other.Name, StringComparison.Ordinal)
             && Code.AsSpan().SequenceEqual(other.Code)
             && Handlers.AsSpan().SequenceEqual(other.Handlers);
@@ -125,13 +134,14 @@ internal sealed class JitCodeCache
     /// </summary>
     /// <param name="template">The function.</param>
     /// <param name="isLeaf">Whether the code runs from the start of the function to its return (<see cref="JitCompiler.Compile"/>).</param>
-    public JitCode? GetOrCompile(FunctionTemplate template, out bool isLeaf)
+    /// <param name="keepsValuesInFrame">See <see cref="JitCodeKey.KeepsValuesInFrame"/>.</param>
+    public JitCode? GetOrCompile(FunctionTemplate template, out bool isLeaf, bool keepsValuesInFrame = false)
     {
         isLeaf = false;
         if (!JitCompiler.CanCompile(template))
             return null;
 
-        var key = new JitCodeKey(template);
+        var key = new JitCodeKey(template, keepsValuesInFrame);
         lock (_lock)
         {
             if (TryGet(key, out var cached, out isLeaf))

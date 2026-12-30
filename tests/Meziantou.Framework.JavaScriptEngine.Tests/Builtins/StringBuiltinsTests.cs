@@ -76,6 +76,38 @@ public sealed class StringBuiltinsTests
     }
 
     [Fact]
+    public void Rope_ReadByIndexOnce_FlattensToAString()
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        realm.Execute("var s = 'x'.repeat(100000), n = 0; (s + 'y')[5]; (s + 'y').indexOf('y');");
+        var allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Equal(20_002_000, realm.Execute("for (var i = 0; i < 100; i++) { const t = s + 'y'; n += t.charCodeAt(5) + t.indexOf('y') + t.lastIndexOf('y') - 100; } n").AsNumber());
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - allocatedBefore;
+
+        // 20 MB for the strings; the buffer that can be extended took 40 MB more
+        Assert.InRange(allocated, 20_000_000, 30_000_000);
+    }
+
+    [Fact]
+    public void Rope_ReadByIndexThenExtended()
+    {
+        using var engine = new JsEngine();
+        var result = engine.CreateRealm().Execute("""
+            const a = 'x'.repeat(50) + 'a';
+            const r = [a[50]];
+
+            // Two strings extend a: the second one cannot use the buffer of the first one after its characters
+            const b = a + 'b', c = a + 'c', d = 'd' + a;
+            r.push(b[51], c[51], d[0], d[51], b[51], a[50], a[51]);
+            const e = b + 'e', f = b + 'f' + c;
+            r.push(e[52], f[52], f.at(-1), e.slice(-3), f.slice(50, 54), a === 'x'.repeat(50) + 'a', b + 'e' === e, f.length);
+            r.join()
+            """);
+        Assert.Equal("a,b,c,d,a,b,a,,e,f,c,abe,abfx,true,true,105", result.AsString());
+    }
+
+    [Fact]
     public void Rope_ReadByIndex()
     {
         using var engine = new JsEngine();

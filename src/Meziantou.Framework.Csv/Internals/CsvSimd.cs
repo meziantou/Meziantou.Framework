@@ -16,7 +16,6 @@ namespace Meziantou.Framework.Csv.Internals;
 internal static class CsvSimd
 {
     private const int MinLongValueLength = 256;
-    private const int LongValueChunkLength = 4096;
 
     // The number of blocks without quote after which Unescape searches the next quote
     private const int MaxPlainBlocks = 8;
@@ -240,24 +239,82 @@ internal static class CsvSimd
         return true;
     }
 
-    // With vectors of more than 128 bits, the searches and the copies of the BCL are faster for long values than one pass by 128 bits. Each chunk is copied while it is in the L1 cache.
+    // The value is checked while it is copied, by blocks of four vectors of 256 or 512 bits. The value has at least MinLongValueLength elements: a block.
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static bool TryCopyLongPlain<T>(ReadOnlySpan<T> value, Span<T> destination, T separator, T quote)
         where T : unmanaged, IBinaryInteger<T>
     {
-        ReadOnlySpan<T> specials = [separator, quote, T.CreateTruncating('\r'), T.CreateTruncating('\n')];
-        while (!value.IsEmpty)
+        ref var source = ref unsafe(MemoryMarshal.GetReference(value));
+        ref var target = ref unsafe(MemoryMarshal.GetReference(destination[..value.Length]));
+        if (Vector512.IsHardwareAccelerated)
         {
-            var chunk = value[..Math.Min(value.Length, LongValueChunkLength)];
-            if (chunk.ContainsAny(specials))
-                return false;
+            var size = (nuint)Vector512<T>.Count;
+            var lastOffset = (nuint)value.Length - (4 * size);
+            for (nuint offset = 0; ; offset += 4 * size)
+            {
+                // The last block overlaps the previous one
+                offset = Math.Min(offset, lastOffset);
+                var block0 = unsafe(Vector512.LoadUnsafe(ref source, offset));
+                var block1 = unsafe(Vector512.LoadUnsafe(ref source, offset + size));
+                var block2 = unsafe(Vector512.LoadUnsafe(ref source, offset + (2 * size)));
+                var block3 = unsafe(Vector512.LoadUnsafe(ref source, offset + (3 * size)));
+                if ((MatchSpecials(block0, separator, quote) | MatchSpecials(block1, separator, quote) | MatchSpecials(block2, separator, quote) | MatchSpecials(block3, separator, quote)) != Vector512<T>.Zero)
+                    return false;
 
-            chunk.CopyTo(destination);
-            value = value[chunk.Length..];
-            destination = destination[chunk.Length..];
+                unsafe
+                {
+                    block0.StoreUnsafe(ref target, offset);
+                    block1.StoreUnsafe(ref target, offset + size);
+                    block2.StoreUnsafe(ref target, offset + (2 * size));
+                    block3.StoreUnsafe(ref target, offset + (3 * size));
+                }
+
+                if (offset == lastOffset)
+                    return true;
+            }
         }
+        else
+        {
+            var size = (nuint)Vector256<T>.Count;
+            var lastOffset = (nuint)value.Length - (4 * size);
+            for (nuint offset = 0; ; offset += 4 * size)
+            {
+                offset = Math.Min(offset, lastOffset);
+                var block0 = unsafe(Vector256.LoadUnsafe(ref source, offset));
+                var block1 = unsafe(Vector256.LoadUnsafe(ref source, offset + size));
+                var block2 = unsafe(Vector256.LoadUnsafe(ref source, offset + (2 * size)));
+                var block3 = unsafe(Vector256.LoadUnsafe(ref source, offset + (3 * size)));
+                if ((MatchSpecials(block0, separator, quote) | MatchSpecials(block1, separator, quote) | MatchSpecials(block2, separator, quote) | MatchSpecials(block3, separator, quote)) != Vector256<T>.Zero)
+                    return false;
 
-        return true;
+                unsafe
+                {
+                    block0.StoreUnsafe(ref target, offset);
+                    block1.StoreUnsafe(ref target, offset + size);
+                    block2.StoreUnsafe(ref target, offset + (2 * size));
+                    block3.StoreUnsafe(ref target, offset + (3 * size));
+                }
+
+                if (offset == lastOffset)
+                    return true;
+            }
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector512<T> MatchSpecials<T>(Vector512<T> block, T separator, T quote)
+        where T : unmanaged, IBinaryInteger<T>
+    {
+        return Vector512.Equals(block, Vector512.Create(separator)) | Vector512.Equals(block, Vector512.Create(quote)) |
+            Vector512.Equals(block, Vector512.Create(T.CreateTruncating('\r'))) | Vector512.Equals(block, Vector512.Create(T.CreateTruncating('\n')));
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector256<T> MatchSpecials<T>(Vector256<T> block, T separator, T quote)
+        where T : unmanaged, IBinaryInteger<T>
+    {
+        return Vector256.Equals(block, Vector256.Create(separator)) | Vector256.Equals(block, Vector256.Create(quote)) |
+            Vector256.Equals(block, Vector256.Create(T.CreateTruncating('\r'))) | Vector256.Equals(block, Vector256.Create(T.CreateTruncating('\n')));
     }
 
     // Copies a value shorter than a vector: two overlapping reads of 8, 4 or 2 bytes have all its elements, and fill a vector that is compared once.

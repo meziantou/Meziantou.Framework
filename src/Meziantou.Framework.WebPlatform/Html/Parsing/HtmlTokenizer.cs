@@ -113,6 +113,9 @@ internal sealed class HtmlTokenizer
     private static readonly FastPathStopChars TagNameStopChars = new("\t\n\f\r />\0ABCDEFGHIJKLMNOPQRSTUVWXYZ");
     private static readonly FastPathStopChars AttributeNameStopChars = new("\t\n\f\r />=\0\"'<ABCDEFGHIJKLMNOPQRSTUVWXYZ");
     private static readonly FastPathStopChars CommentStopChars = new("<-\0\r");
+    private static readonly FastPathStopChars BogusCommentStopChars = new(">\0\r");
+    private static readonly FastPathStopChars EscapedScriptStopChars = new("<-\0\r");
+    private static readonly FastPathStopChars CdataStopChars = new("]\r");
 
     private static string CreateInputStreamErrorChars()
     {
@@ -1087,17 +1090,9 @@ internal sealed class HtmlTokenizer
     private bool IsConsumedAsPartOfAnAttribute => _returnState is TokenizerState.AttributeValueDoubleQuoted or TokenizerState.AttributeValueSingleQuoted or TokenizerState.AttributeValueUnquoted;
 
     /// <summary>https://html.spec.whatwg.org/multipage/parsing.html#flush-code-points-consumed-as-a-character-reference</summary>
-    private void FlushCodePointsConsumedAsCharacterReference()
-    {
-        if (IsConsumedAsPartOfAnAttribute)
-        {
-            _attributeValue.Append(_temporaryBuffer.Span);
-        }
-        else
-        {
-            EmitCharacters(_temporaryBuffer.Span);
-        }
-    }
+    private void FlushCodePointsConsumedAsCharacterReference() => AppendCharacterReference(_temporaryBuffer.Span);
+
+    private void AppendCharacterReference(ReadOnlySpan<char> value) => (IsConsumedAsPartOfAnAttribute ? _attributeValue : _characters).Append(value);
 
     // ----------------------------------------------------------------------------------------------------------------
     // State machine
@@ -1121,27 +1116,8 @@ internal sealed class HtmlTokenizer
         {
             case TokenizerState.Data:
             {
-                if (!_reconsume)
-                {
-                    // Fast path: copy the characters that do not need special handling
-                    var remaining = _input.AsSpan(_position, _limit - _position);
-                    var index = FindStop(remaining, DataStopChars);
-                    if (index < 0)
-                    {
-                        index = remaining.Length;
-                    }
-
-                    if (index > 0)
-                    {
-                        _characters.Append(_input, _position, index);
-                        _position += index;
-
-                        // The stop character is consumed below instead of in the next step: the next step would search for it
-                        // again. A run that ends at the limit has no stop character.
-                        if (index == remaining.Length)
-                            return;
-                    }
-                }
+                if (AppendRun<AmpersandRule>(_characters, DataStopChars))
+                    return;
 
                 var c = Consume();
                 switch (c)
@@ -1172,24 +1148,8 @@ internal sealed class HtmlTokenizer
 
             case TokenizerState.Rcdata:
             {
-                if (!_reconsume)
-                {
-                    var remaining = _input.AsSpan(_position, _limit - _position);
-                    var index = FindStop(remaining, DataStopChars);
-                    if (index < 0)
-                    {
-                        index = remaining.Length;
-                    }
-
-                    if (index > 0)
-                    {
-                        _characters.Append(_input, _position, index);
-                        _position += index;
-
-                        if (index == remaining.Length)
-                            return;
-                    }
-                }
+                if (AppendRun<AmpersandRule>(_characters, DataStopChars))
+                    return;
 
                 var c = Consume();
                 switch (c)
@@ -1221,24 +1181,8 @@ internal sealed class HtmlTokenizer
             case TokenizerState.Rawtext:
             case TokenizerState.ScriptData:
             {
-                if (!_reconsume)
-                {
-                    var remaining = _input.AsSpan(_position, _limit - _position);
-                    var index = FindStop(remaining, RawTextStopChars);
-                    if (index < 0)
-                    {
-                        index = remaining.Length;
-                    }
-
-                    if (index > 0)
-                    {
-                        _characters.Append(_input, _position, index);
-                        _position += index;
-
-                        if (index == remaining.Length)
-                            return;
-                    }
-                }
+                if (AppendRun<NoRule>(_characters, RawTextStopChars))
+                    return;
 
                 var c = Consume();
                 switch (c)
@@ -1264,24 +1208,8 @@ internal sealed class HtmlTokenizer
 
             case TokenizerState.Plaintext:
             {
-                if (!_reconsume)
-                {
-                    var remaining = _input.AsSpan(_position, _limit - _position);
-                    var index = FindStop(remaining, PlainTextStopChars);
-                    if (index < 0)
-                    {
-                        index = remaining.Length;
-                    }
-
-                    if (index > 0)
-                    {
-                        _characters.Append(_input, _position, index);
-                        _position += index;
-
-                        if (index == remaining.Length)
-                            return;
-                    }
-                }
+                if (AppendRun<NoRule>(_characters, PlainTextStopChars))
+                    return;
 
                 var c = Consume();
                 switch (c)
@@ -1383,25 +1311,8 @@ internal sealed class HtmlTokenizer
                 if (MustWaitForInput)
                     return;
 
-                if (!_reconsume)
-                {
-                    // Fast path: append the name characters that do not need special handling
-                    var remaining = _input.AsSpan(_position, _limit - _position);
-                    var index = FindStop(remaining, TagNameStopChars);
-                    if (index < 0)
-                    {
-                        index = remaining.Length;
-                    }
-
-                    if (index > 0)
-                    {
-                        _tagName.Append(_input, _position, index);
-                        _position += index;
-
-                        if (index == remaining.Length)
-                            return;
-                    }
-                }
+                if (AppendRun<NoRule>(_tagName, TagNameStopChars))
+                    return;
 
                 var c = Consume();
                 switch (c)
@@ -1521,6 +1432,9 @@ internal sealed class HtmlTokenizer
 
             case TokenizerState.ScriptDataEscaped:
             {
+                if (AppendRun<EscapedScriptRule>(_characters, EscapedScriptStopChars))
+                    return;
+
                 var c = Consume();
                 switch (c)
                 {
@@ -1664,6 +1578,9 @@ internal sealed class HtmlTokenizer
 
             case TokenizerState.ScriptDataDoubleEscaped:
             {
+                if (AppendRun<EscapedScriptRule>(_characters, EscapedScriptStopChars))
+                    return;
+
                 var c = Consume();
                 switch (c)
                 {
@@ -1836,24 +1753,8 @@ internal sealed class HtmlTokenizer
                 if (MustWaitForInput)
                     return;
 
-                if (!_reconsume)
-                {
-                    var remaining = _input.AsSpan(_position, _limit - _position);
-                    var index = FindStop(remaining, AttributeNameStopChars);
-                    if (index < 0)
-                    {
-                        index = remaining.Length;
-                    }
-
-                    if (index > 0)
-                    {
-                        _attributeName.Append(_input, _position, index);
-                        _position += index;
-
-                        if (index == remaining.Length)
-                            return;
-                    }
-                }
+                if (AppendRun<NoRule>(_attributeName, AttributeNameStopChars))
+                    return;
 
                 var c = Consume();
                 switch (c)
@@ -1954,24 +1855,8 @@ internal sealed class HtmlTokenizer
                     return;
 
                 var quote = _state == TokenizerState.AttributeValueDoubleQuoted ? '"' : '\'';
-                if (!_reconsume)
-                {
-                    var remaining = _input.AsSpan(_position, _limit - _position);
-                    var index = FindStop(remaining, quote == '"' ? DoubleQuotedStopChars : SingleQuotedStopChars);
-                    if (index < 0)
-                    {
-                        index = remaining.Length;
-                    }
-
-                    if (index > 0)
-                    {
-                        _attributeValue.Append(_input, _position, index);
-                        _position += index;
-
-                        if (index == remaining.Length)
-                            return;
-                    }
-                }
+                if (AppendRun<AmpersandRule>(_attributeValue, quote == '"' ? DoubleQuotedStopChars : SingleQuotedStopChars))
+                    return;
 
                 var c = Consume();
                 if (c == quote)
@@ -2008,24 +1893,8 @@ internal sealed class HtmlTokenizer
                 if (MustWaitForInput)
                     return;
 
-                if (!_reconsume)
-                {
-                    var remaining = _input.AsSpan(_position, _limit - _position);
-                    var index = FindStop(remaining, UnquotedStopChars);
-                    if (index < 0)
-                    {
-                        index = remaining.Length;
-                    }
-
-                    if (index > 0)
-                    {
-                        _attributeValue.Append(_input, _position, index);
-                        _position += index;
-
-                        if (index == remaining.Length)
-                            return;
-                    }
-                }
+                if (AppendRun<AmpersandRule>(_attributeValue, UnquotedStopChars))
+                    return;
 
                 var c = Consume();
                 switch (c)
@@ -2122,6 +1991,9 @@ internal sealed class HtmlTokenizer
 
             case TokenizerState.BogusComment:
             {
+                if (AppendRun<NoRule>(_commentData, BogusCommentStopChars))
+                    return;
+
                 var c = Consume();
                 switch (c)
                 {
@@ -2240,7 +2112,7 @@ internal sealed class HtmlTokenizer
                         EmitEndOfFileAfterPendingToken();
                         break;
                     default:
-                        _commentData.Append('-');
+                        _commentData.AppendConsumed('-', _input, _position - 2);
                         Reconsume(TokenizerState.Comment);
                         break;
                 }
@@ -2250,24 +2122,8 @@ internal sealed class HtmlTokenizer
 
             case TokenizerState.Comment:
             {
-                if (!_reconsume)
-                {
-                    var remaining = _input.AsSpan(_position, _limit - _position);
-                    var index = FindStop(remaining, CommentStopChars);
-                    if (index < 0)
-                    {
-                        index = remaining.Length;
-                    }
-
-                    if (index > 0)
-                    {
-                        _commentData.Append(_input, _position, index);
-                        _position += index;
-
-                        if (index == remaining.Length)
-                            return;
-                    }
-                }
+                if (AppendRun<CommentRule>(_commentData, CommentStopChars))
+                    return;
 
                 var c = Consume();
                 switch (c)
@@ -2740,6 +2596,9 @@ internal sealed class HtmlTokenizer
 
             case TokenizerState.CdataSection:
             {
+                if (AppendRun<CdataRule>(_characters, CdataStopChars))
+                    return;
+
                 var c = Consume();
                 switch (c)
                 {
@@ -2925,6 +2784,7 @@ internal sealed class HtmlTokenizer
                 if (c != Eof && char.IsAsciiLetterOrDigit((char)c))
                 {
                     Reconsume(TokenizerState.NamedCharacterReference);
+                    NamedCharacterReference();
                 }
                 else if (c == '#')
                 {
@@ -3358,9 +3218,7 @@ internal sealed class HtmlTokenizer
             ReportErrorAtNextCharacter("missing-semicolon-after-character-reference");
         }
 
-        _temporaryBuffer.Clear();
-        _temporaryBuffer.Append(NamedCharacterReferences.Values.AsSpan(NamedCharacterReferences.NodeValueOffset[matchedNode], NamedCharacterReferences.NodeValueLength[matchedNode]));
-        FlushCodePointsConsumedAsCharacterReference();
+        AppendCharacterReference(NamedCharacterReferences.Values.AsSpan(NamedCharacterReferences.NodeValueOffset[matchedNode], NamedCharacterReferences.NodeValueLength[matchedNode]));
         _state = _returnState;
     }
 
@@ -3434,6 +3292,79 @@ internal sealed class HtmlTokenizer
     }
 
     /// <summary>
+    /// Fast path of the states that read a text: appends the next characters that do not need special handling. Returns
+    /// <see langword="true"/> when they end at the limit: the state has no character to consume. Otherwise, the state consumes
+    /// the character that follows them, instead of the next step, which would search for it again.
+    /// </summary>
+    /// <typeparam name="TRule">Tells the stop characters that are text in their context, so that a text that has many of them is a single run.</typeparam>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private bool AppendRun<TRule>(InputTextBuilder builder, FastPathStopChars stopChars)
+        where TRule : struct, IStopCharacterRule
+    {
+        if (_reconsume)
+        {
+            // The character to reconsume is the first one of the run (without errors: they are reported once per character),
+            // unless it is the end of the file or a normalized newline
+            if (_errorHandler is not null || _position == 0 || _input[_position - 1] != _current)
+                return false;
+
+            _reconsume = false;
+            _position--;
+        }
+
+        var remaining = _input.AsSpan(_position, _limit - _position);
+        var index = FindStop(remaining, stopChars);
+        if (index >= 0 && TRule.IsText(remaining, index, _errorHandler is not null))
+        {
+            index = FindStopAfterText<TRule>(remaining, index, stopChars);
+        }
+
+        if (index < 0)
+        {
+            index = remaining.Length;
+        }
+
+        if (index == 0)
+            return false;
+
+        builder.Append(_input, _position, index);
+        _position += index;
+        return index == remaining.Length;
+    }
+
+    /// <summary>Returns the index of the first stop character that is not text, after the one at <paramref name="index"/>, or -1.</summary>
+    private int FindStopAfterText<TRule>(ReadOnlySpan<char> remaining, int index, FastPathStopChars stopChars)
+        where TRule : struct, IStopCharacterRule
+    {
+        // The next stop character is often close, and starting a search costs more than reading a few characters. The search also
+        // looks for the characters that produce input stream errors, so it is always used when errors are reported.
+        const int MaxCharactersReadBeforeSearch = 8;
+        var isStopChar = _errorHandler is null ? stopChars.IsStopChar : [];
+        do
+        {
+            index++;
+            var end = isStopChar.IsEmpty ? index : Math.Min(remaining.Length, index + MaxCharactersReadBeforeSearch);
+            for (; index < end; index++)
+            {
+                var c = remaining[index];
+                if (c < isStopChar.Length && isStopChar[c])
+                    goto found;
+            }
+
+            var length = FindStop(remaining[index..], stopChars);
+            if (length < 0)
+                return -1;
+
+            index += length;
+
+        found:;
+        }
+        while (TRule.IsText(remaining, index, _errorHandler is not null));
+
+        return index;
+    }
+
+    /// <summary>
     /// Returns the index of the first character that the fast path of a state cannot copy, or -1. When errors are
     /// reported, the fast paths also stop at the characters that produce input stream errors. A single search for both
     /// sets keeps the work linear: searching for the stop characters first would scan up to the next stop character,
@@ -3445,11 +3376,93 @@ internal sealed class HtmlTokenizer
         return remaining.IndexOfAny(_errorHandler is null ? stopChars.StopChars : stopChars.StopOrInputStreamErrorChars);
     }
 
-    private sealed class FastPathStopChars(string stopChars)
+    private sealed class FastPathStopChars
     {
-        public SearchValues<char> StopChars { get; } = SearchValues.Create(stopChars);
+        private readonly bool[] _isStopChar = new bool[128];
 
-        public SearchValues<char> StopOrInputStreamErrorChars { get; } = SearchValues.Create(stopChars + InputStreamErrorChars);
+        public FastPathStopChars(string stopChars)
+        {
+            StopChars = SearchValues.Create(stopChars);
+            StopOrInputStreamErrorChars = SearchValues.Create(stopChars + InputStreamErrorChars);
+            foreach (var c in stopChars)
+            {
+                _isStopChar[c] = true;
+            }
+        }
+
+        public SearchValues<char> StopChars { get; }
+
+        public SearchValues<char> StopOrInputStreamErrorChars { get; }
+
+        /// <summary>Whether each ASCII character is in <see cref="StopChars"/>, which has only ASCII characters.</summary>
+        public ReadOnlySpan<bool> IsStopChar => _isStopChar;
+    }
+
+    private interface IStopCharacterRule
+    {
+        /// <summary>
+        /// Whether the states that handle the stop character at <paramref name="index"/> would append it to the text without a
+        /// parse error, and come back to the state of the text. It is <see langword="false"/> when the answer depends on characters
+        /// after the limit: the state machine waits for them.
+        /// </summary>
+        static abstract bool IsText(ReadOnlySpan<char> text, int index, bool reportsErrors);
+    }
+
+    /// <summary>All the stop characters need special handling.</summary>
+    private readonly struct NoRule : IStopCharacterRule
+    {
+        public static bool IsText(ReadOnlySpan<char> text, int index, bool reportsErrors) => false;
+    }
+
+    /// <summary>An ampersand is text when the next two characters do not start a character reference.</summary>
+    private readonly struct AmpersandRule : IStopCharacterRule
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static bool IsText(ReadOnlySpan<char> text, int index, bool reportsErrors)
+        {
+            if (text[index] != '&' || text.Length - index <= 2)
+                return false;
+
+            var next = text[index + 1];
+            if (!char.IsAsciiLetterOrDigit(next))
+                return next != '#';
+
+            // "&a;" is an unknown-named-character-reference error
+            return !reportsErrors && !NamedCharacterReferences.IsNameStart(next, text[index + 2]);
+        }
+    }
+
+    /// <summary>In a comment, "-" does not start the end of the comment, and "&lt;" does not start a nested comment.</summary>
+    private readonly struct CommentRule : IStopCharacterRule
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static bool IsText(ReadOnlySpan<char> text, int index, bool reportsErrors)
+        {
+            if (text.Length - index <= 1)
+                return false;
+
+            var next = text[index + 1];
+            return text[index] switch
+            {
+                '-' => next != '-',
+                '<' => next != '!',
+                _ => false,
+            };
+        }
+    }
+
+    /// <summary>In an escaped script, "-" does not start the end of the comment.</summary>
+    private readonly struct EscapedScriptRule : IStopCharacterRule
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static bool IsText(ReadOnlySpan<char> text, int index, bool reportsErrors) => text[index] == '-' && text.Length - index > 1 && text[index + 1] != '-';
+    }
+
+    /// <summary>In a CDATA section, "]" does not start the end of the section.</summary>
+    private readonly struct CdataRule : IStopCharacterRule
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static bool IsText(ReadOnlySpan<char> text, int index, bool reportsErrors) => text[index] == ']' && text.Length - index > 1 && text[index + 1] != ']';
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

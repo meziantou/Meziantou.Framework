@@ -27,6 +27,10 @@ public static partial class WebPlatformFuzzTargets
             "<![CDATA[a]b]]c]]]]><![CDATA[\r\n]]><![CDAT",
             "<script><!--a--b<script >c</scriptx></script >--d</script a='b'>e</scrip",
             "<?a b='c'?d?><?><??><?xml a?",
+            "<a b='&a&&b& &a;&page=&\r\n&é' c=\"&l&'&n&\" d=&a&b= e>&a& &&b&<&\0&l\r&n",
+            "<!--- - -a-\r\n-\0-<-<<!a<!-b<-\r-- -<!-- --><!-- <--><!a--b\r\n> - -",
+            "<script><!--- - -\r\n-\0-<-<a<script>- - -\0-<-<a</script>- - --> - </script>",
+            "<![CDATA[] ]a]\r\n]\0]\r]] ]> ]]]>",
         };
         for (var i = 0; i < inputs.Length; i++)
         {
@@ -56,6 +60,10 @@ public static partial class WebPlatformFuzzTargets
         {
             var (expectedTokens, expectedErrors, _) = Tokenize(inChunks: false);
             var (tokens, errors, splitsLineEnd) = Tokenize(inChunks: true);
+
+            // Without errors, the tokenizer reads more characters at once
+            FuzzAssert.Equal(expectedTokens, Tokenize(inChunks: false, reportErrors: false).Tokens, $"The input gives other tokens without errors in the {state} state");
+            FuzzAssert.Equal(expectedTokens, Tokenize(inChunks: true, reportErrors: false).Tokens, $"The input inserted in chunks of {chunkLength} characters before the character {lastChunkStart} gives other tokens without errors in the {state} state");
             FuzzAssert.Equal(expectedTokens, tokens, $"The input inserted in chunks of {chunkLength} characters before the character {lastChunkStart} gives other tokens in the {state} state");
 
             // An error at the carriage return that ends a chunk is reported before the line feed of the next chunk is known
@@ -64,13 +72,13 @@ public static partial class WebPlatformFuzzTargets
                 FuzzAssert.Equal(expectedErrors, errors, $"The input inserted in chunks of {chunkLength} characters before the character {lastChunkStart} gives other errors in the {state} state");
             }
 
-            (string Tokens, string Errors, bool SplitsLineEnd) Tokenize(bool inChunks)
+            (string Tokens, string Errors, bool SplitsLineEnd) Tokenize(bool inChunks, bool reportErrors = true)
             {
                 var hasSplitLineEnd = false;
                 var result = new StringBuilder();
                 var parseErrors = new StringBuilder();
                 var locator = new HtmlParseErrorLocator();
-                var tokenizer = new HtmlTokenizer(inChunks ? input[lastChunkStart..] : input, AddError, new NameTable()) { State = state, LastStartTagName = "script", IsAdjustedCurrentNodeInForeignContent = () => isInForeignContent };
+                var tokenizer = new HtmlTokenizer(inChunks ? input[lastChunkStart..] : input, reportErrors ? AddError : null, new NameTable()) { State = state, LastStartTagName = "script", IsAdjustedCurrentNodeInForeignContent = () => isInForeignContent };
                 if (inChunks)
                 {
                     tokenizer.StopFromEnd = input.Length - lastChunkStart;

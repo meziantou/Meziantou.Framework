@@ -192,13 +192,66 @@ public sealed class Html5libTokenizerTests
         {
             Assert.Equal(expected, TokenizeInChunks(input, length, state, (string?)test["lastStartTag"]));
         }
+
+        // Without errors, the tokenizer reads more characters at once
+        var expectedWithoutErrors = expected[..(expected.LastIndexOf(ErrorsSeparator, StringComparison.Ordinal) + ErrorsSeparator.Length)];
+        foreach (var length in (ReadOnlySpan<int>)[1, 2, 3, 7, input.Length])
+        {
+            Assert.Equal(expectedWithoutErrors, TokenizeInChunks(input, length, state, (string?)test["lastStartTag"], reportErrors: false));
+        }
     }
 
-    private static string TokenizeInChunks(string input, int chunkLength, TokenizerState state, string? lastStartTagName)
+    // The characters that could start a markup or a character reference, and that are text in their context
+    [Theory]
+    [InlineData("<a b='&a&&b& &#&=&\r\n&\r&é&\0&<&page=1&a;&ampx&amp;&a&a'>", "[start a b=&a&&b& &#&=&\n&\n&é&\uFFFD&<&page=1&a;&ampx&&a&aFalse]")]
+    [InlineData("<a b=\"&a&\"c=\"&l&'&n\uD83D\uDE00&\uD83D&\">", "[start a b=&a& c=&l&'&n\uD83D\uDE00&\uD83D&False]")]
+    [InlineData("<a b=&a&&b& c=&a&d=&e=&'&>", "[start a b=&a&&b& c=&a&d=&e=&'&False]")]
+    [InlineData("&a& &&b&\r\n&\0&é&lt;&a&notit;&noti&a&#65;&a&a", "&a& &&b&\n&\0&é<&a\u00ACit;\u00ACi&aA&a&a")]
+    [InlineData("<!--- - -a-\r\n-\0-<-<<!a<!-b<-\r-- -<!-- -->&a", "[comment - - -a-\n-\uFFFD-<-<<!a<!-b<-\n-- -<!-- ]&a")]
+    [InlineData("<!---a-->", "[comment -a]")]
+    [InlineData("<!-- - --><!-- <--><!-- -", "[comment  - ][comment  <][comment  ]")]
+    [InlineData("<!a\0\r\nb-->&a&a", "[comment a\uFFFD\nb--]&a&a")]
+    public void Tokenize_StopCharactersThatAreText(string input, string expected)
+    {
+        for (var length = 1; length <= input.Length; length++)
+        {
+            Assert.Equal(expected, GetTokens(TokenizeInChunks(input, length, TokenizerState.Data, lastStartTagName: null)));
+            Assert.Equal(expected, GetTokens(TokenizeInChunks(input, length, TokenizerState.Data, lastStartTagName: null, reportErrors: false)));
+        }
+    }
+
+    [Theory]
+    [InlineData("<!--- - -\r\n-\0-<-<a<script -- - -\0-<-<a</script>- --> - </script>", "<!--- - -\n-\uFFFD-<-<a<script -- - -\uFFFD-<-<a</script>- --> - [end script]")]
+    [InlineData("<!--<script>- - -->- -</script>", "<!--<script>- - -->- -[end script]")]
+    public void Tokenize_StopCharactersThatAreText_Script(string input, string expected)
+    {
+        for (var length = 1; length <= input.Length; length++)
+        {
+            Assert.Equal(expected, GetTokens(TokenizeInChunks(input, length, TokenizerState.ScriptData, "script")));
+            Assert.Equal(expected, GetTokens(TokenizeInChunks(input, length, TokenizerState.ScriptData, "script", reportErrors: false)));
+        }
+    }
+
+    [Fact]
+    public void Tokenize_StopCharactersThatAreText_Cdata()
+    {
+        const string Input = "] ]a]\r\n]\0]\r]] ]> ]]]>&a&a";
+        for (var length = 1; length <= Input.Length; length++)
+        {
+            Assert.Equal("] ]a]\n]\0]\n]] ]> ]&a&a", GetTokens(TokenizeInChunks(Input, length, TokenizerState.CdataSection, lastStartTagName: null)));
+            Assert.Equal("] ]a]\n]\0]\n]] ]> ]&a&a", GetTokens(TokenizeInChunks(Input, length, TokenizerState.CdataSection, lastStartTagName: null, reportErrors: false)));
+        }
+    }
+
+    private const string ErrorsSeparator = "\n[errors]\n";
+
+    private static string GetTokens(string tokensAndErrors) => tokensAndErrors[..tokensAndErrors.LastIndexOf(ErrorsSeparator, StringComparison.Ordinal)];
+
+    private static string TokenizeInChunks(string input, int chunkLength, TokenizerState state, string? lastStartTagName, bool reportErrors = true)
     {
         var errors = new List<string>();
         var locator = new HtmlParseErrorLocator();
-        var tokenizer = new HtmlTokenizer("", AddError, new NameTable()) { EofInserted = false, State = state, LastStartTagName = lastStartTagName };
+        var tokenizer = new HtmlTokenizer("", reportErrors ? AddError : null, new NameTable()) { EofInserted = false, State = state, LastStartTagName = lastStartTagName };
         var result = new StringBuilder();
         for (int start = 0, end; start < input.Length; start = end)
         {
@@ -216,7 +269,7 @@ public sealed class Html5libTokenizerTests
         tokenizer.EofInserted = true;
         ReadTokens();
         Assert.Equal(input.Length, tokenizer.InputLength);
-        return result.Append('\n').AppendJoin('\n', errors).ToString();
+        return result.Append(ErrorsSeparator).AppendJoin('\n', errors).ToString();
 
         void AddError(HtmlParseErrorInfo error)
         {

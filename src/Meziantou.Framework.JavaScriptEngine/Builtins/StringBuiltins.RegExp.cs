@@ -117,7 +117,9 @@ internal static class StringRegExpBuiltins
             replacement = RegExpBuiltins.GetSubstitution(searchString, input, position, [], namedCaptures: null, template!);
         }
 
-        StringOperations.CheckLength((long)input.Length - searchString.Length + replacement.Length);
+        var resultLength = (long)input.Length - searchString.Length + replacement.Length;
+        StringOperations.CheckLength(resultLength);
+        JsEngine.EnsureCurrentCanAllocate(resultLength * sizeof(char));
         return string.Concat(input.AsSpan(0, position), replacement, input.AsSpan(position + searchString.Length));
     }
 
@@ -160,6 +162,12 @@ internal static class StringRegExpBuiltins
         var position = StringSearch.IndexOf(input, searchString, 0);
         while (position >= 0)
         {
+            if (positions.Count == positions.Capacity)
+            {
+                // There can be as many matches as characters
+                JsEngine.EnsureCurrentCanAllocate(2L * positions.Capacity * sizeof(int));
+            }
+
             positions.Add(position);
             JsEngine.CountCurrentWork(1);
             position = StringSearch.IndexOf(input, searchString, position + advanceBy);
@@ -189,7 +197,7 @@ internal static class StringRegExpBuiltins
             StringOperations.Append(result, input.AsSpan(endOfLastMatch));
         }
 
-        return result.ToString();
+        return StringOperations.ToString(result);
     }
 
     /// <summary>

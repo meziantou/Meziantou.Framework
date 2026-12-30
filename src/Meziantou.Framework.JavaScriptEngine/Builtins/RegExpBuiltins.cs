@@ -1119,11 +1119,12 @@ internal static class RegExpBuiltins
             }
         }
 
-        if (nextSourcePosition >= length)
-            return builder.ToString();
+        if (nextSourcePosition < length)
+        {
+            StringOperations.Append(builder, input.AsSpan(nextSourcePosition, length - nextSourcePosition));
+        }
 
-        StringOperations.Append(builder, input.AsSpan(nextSourcePosition, length - nextSourcePosition));
-        return builder.ToString();
+        return StringOperations.ToString(builder);
     }
 
     // The maximum number of captures read from the result of a custom exec: the specification has no limit, but the script
@@ -1348,8 +1349,7 @@ internal static class RegExpBuiltins
             }
         }
 
-        JsEngine.EnsureCurrentCanAllocate((long)builder.Length * sizeof(char));
-        return builder.ToString();
+        return StringOperations.ToString(builder);
     }
 
     /// <summary>RegExp.prototype[%Symbol.search%](string)</summary>

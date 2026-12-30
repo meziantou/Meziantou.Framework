@@ -17,6 +17,7 @@ internal static class StringOperations
     public static void Append(StringBuilder builder, ReadOnlySpan<char> value)
     {
         CheckLength((long)builder.Length + value.Length);
+        JsEngine.EnsureCurrentCanAllocate((long)value.Length * sizeof(char));
         builder.Append(value);
         JsEngine.CountCurrentWork(value.Length + 1);
     }
@@ -41,6 +42,14 @@ internal static class StringOperations
         {
             Append(builder, value);
         }
+    }
+
+    /// <summary>Creates the string built by a built-in function, after a check of the memory limit of the script: the string is a copy of the characters of the builder.</summary>
+    public static string ToString(StringBuilder builder)
+    {
+        CheckLength(builder.Length);
+        JsEngine.EnsureCurrentCanAllocate((long)builder.Length * sizeof(char));
+        return builder.ToString();
     }
 
     /// <summary>Throws a RangeError when a string of this length cannot be created.</summary>

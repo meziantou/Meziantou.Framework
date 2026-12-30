@@ -350,6 +350,9 @@ internal sealed class OrderedHashTable
         /// <summary>Grows the arrays in place: the indices do not change.</summary>
         public void Grow(int capacity)
         {
+            // The memory limit of the script is checked before the table changes
+            var bucketCount = GetBucketCount(capacity);
+            JsEngine.EnsureCurrentCanAllocate(((long)capacity * ((Unsafe.SizeOf<JsValue>() * (Values is null ? 1 : 2)) + (2 * sizeof(int)))) + ((long)bucketCount * sizeof(int)));
             var keys = Keys;
             Array.Resize(ref keys, capacity);
             Keys = keys;
@@ -363,7 +366,7 @@ internal sealed class OrderedHashTable
             Array.Resize(ref hashes, capacity);
             Hashes = hashes;
             Array.Resize(ref _chains, capacity);
-            _buckets = new int[GetBucketCount(capacity)];
+            _buckets = new int[bucketCount];
             for (var i = 0; i < Used; i++)
             {
                 if (keys[i].IsHole)

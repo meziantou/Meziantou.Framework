@@ -56,13 +56,16 @@ internal sealed partial class ScopeAnalyzer
     /// <summary>Gets the context of the direct eval call whose code is analyzed (null for the other programs).</summary>
     public EvalContext? EvalContext { get; private init; }
 
+    // About one reference per 10 characters of source: the list does not grow from scratch. The capacity is limited: the
+    // source can be a single string or comment of millions of characters
+    private static int GetInitialReferenceCapacity(int sourceLength) => Math.Clamp(sourceLength / 10, 16, 32 * 1024);
+
     /// <summary>Analyzes a program; its nested functions are compiled on their first call (except <paramref name="eagerFunction"/>).</summary>
     public static ScopeAnalyzer Analyze(Program program, ProgramKind kind, bool isStrict, bool isDebuggable, FunctionNode? eagerFunction = null, EvalContext? evalContext = null)
     {
         var analyzer = new ScopeAnalyzer(kind) { _eagerFunction = eagerFunction, EvalContext = evalContext, IsDebuggable = isDebuggable };
 
-        // About one reference per 10 characters of source: the lists do not grow from scratch
-        analyzer._pending.EnsureCapacity(Math.Max(16, (program.End - program.Start) / 10));
+        analyzer._pending.EnsureCapacity(GetInitialReferenceCapacity(program.End - program.Start));
         analyzer.AnalyzeProgram(program, isStrict);
         return analyzer;
     }

@@ -132,7 +132,18 @@ internal sealed partial class Parser
         if (statement is not ExpressionStatement { Expression: StringLiteral literal } expressionStatement || literal.Start != stringToken.Start || literal.End != stringToken.End)
             return false;
 
-        var raw = _source.Text.Substring(stringToken.Start + 1, stringToken.End - stringToken.Start - 2);
+        // Without escape sequence, the raw text is the value: a long literal is not copied again
+        string raw;
+        if ((stringToken.Flags & TokenFlags.HasEscape) == 0)
+        {
+            raw = literal.Value;
+        }
+        else
+        {
+            JsEngine.EnsureCurrentCanAllocate((long)(stringToken.End - stringToken.Start) * sizeof(char));
+            raw = _source.Text.Substring(stringToken.Start + 1, stringToken.End - stringToken.Start - 2);
+        }
+
         expressionStatement.Directive = raw;
         if ((stringToken.Flags & TokenFlags.LegacyOctal) != 0 && octalPosition < 0)
         {

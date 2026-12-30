@@ -43,6 +43,8 @@ public static partial class JavaScriptEngineFuzzTargets
         "parseInt(x, 36)", "JSON.parse(x)", "eval(x)", "eval('var ' + x)", "eval('class A { #' + x + ' }')", "eval('`' + x + '`')", "eval('/' + x + '/')", "eval('/*' + x + '*/')", "x.toString(2)", "x.sort()", "x.toSorted()",
         "new Intl.Segmenter('th', { granularity: 'word' }).segment('\\u0E01'.repeat(x.length)).containing(1)", "new Intl.Segmenter('zh', { granularity: 'word' }).segment('\\u6F22'.repeat(x.length)).containing(1)", "new Intl.Segmenter('en').segment('a' + '\\u0301'.repeat(x.length)).containing(1)", "new Intl.Segmenter('en', { granularity: 'sentence' }).segment(x).containing(1)",
         "Intl.getCanonicalLocales('en' + '-abcde'.repeat(x.length / 8))", "Intl.getCanonicalLocales('en-x' + '-a'.repeat(x.length / 2))", "new Intl.Locale('en', { variants: 'abcde-'.repeat(x.length / 8) + 'abcdf' })", "Temporal.PlainDate.from('2020-01-01' + '[a=b]'.repeat(x.length / 8))", "Temporal.Duration.from('P' + x + 'D')",
+        "x * y", "x * x", "x ** 2n", "x ** 3n", "3n ** BigInt(x.length)", "Iterator.from([x, y]).join()", "String.raw({ raw: [x, y] })", "[x, y].toLocaleString()", "x.replace('1', y)", "x.replaceAll('1', '2')", "JSON.stringify([x, y])", "eval('\\'' + x + '\\'')",
+        "new Intl.NumberFormat('en').formatToParts(x)", "new Intl.NumberFormat('en').formatRangeToParts(x, y)", "Array.prototype.fill.call({ length: 2 ** 31 }, x)", "new Set(x)", "new Map(Object.entries(x))",
         "eval(x + 'n')", "eval('({' + x + 'n: 1})')", "eval('(class { ' + x + 'n() { } })')", "new Function('({ ' + x + 'n: value }) => value')",
     ];
 
@@ -57,6 +59,9 @@ public static partial class JavaScriptEngineFuzzTargets
         "v[2] = {0};",
         "Promise.resolve().then(() => {0});",
         "keep.push([1, 2, 3].map(() => {0}));",
+
+        // Without loop nor call, only the operation can check the limits ({1} is the operation in a string literal)
+        "eval((({1}) + ',').repeat(20000) + '1');",
     ];
 
     private static IEnumerable<(string Name, byte[] Data)> GetLimitsSeeds()
@@ -73,6 +78,21 @@ public static partial class JavaScriptEngineFuzzTargets
             for (var i = value % 2 * 8; i < LimitsOperations.Length; i += 16)
             {
                 yield return ($"limits-value-{value.ToString(CultureInfo.InvariantCulture)}-{i.ToString(CultureInfo.InvariantCulture)}", [(byte)value, 16, (byte)((value + i) % LimitsValues.Length), 16, .. Enumerable.Range(i, 8).SelectMany(operation => new[] { (byte)1, (byte)operation, (byte)0b0001 })]);
+            }
+        }
+
+        // Each operation in an expression without loop
+        for (var i = 0; i < LimitsOperations.Length; i++)
+        {
+            yield return ("limits-straight-" + i.ToString(CultureInfo.InvariantCulture), [(byte)(i * 5 % LimitsValues.Length), 18, (byte)(i * 11 % LimitsValues.Length), 16, (byte)(LimitsStatements.Length - 1), (byte)i, 0b0001]);
+        }
+
+        // The products and the powers of BigInt values, below and above the size that is split
+        foreach (var size in (byte[])[16, 19, 21])
+        {
+            foreach (var operation in (string[])["x * y", "x * x", "x ** 2n", "x ** 3n"])
+            {
+                yield return ($"limits-straight-bigint-{size.ToString(CultureInfo.InvariantCulture)}-{Array.IndexOf(LimitsOperations, operation).ToString(CultureInfo.InvariantCulture)}", [22, size, 22, size, (byte)(LimitsStatements.Length - 1), (byte)Array.IndexOf(LimitsOperations, operation), 0b0001]);
             }
         }
 
@@ -141,7 +161,8 @@ public static partial class JavaScriptEngineFuzzTargets
             var operation = FuzzReader.Pick(LimitsOperations, FuzzReader.ReadByte(ref data));
             var operands = FuzzReader.ReadByte(ref data);
             builder.Append("try { ((x, y) => { ");
-            builder.Append(statement.Replace("{0}", "(" + operation + ")", StringComparison.Ordinal));
+            var literal = "'(" + operation.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("'", "\\'", StringComparison.Ordinal) + ")'";
+            builder.Append(statement.Replace("{0}", "(" + operation + ")", StringComparison.Ordinal).Replace("{1}", literal, StringComparison.Ordinal));
             builder.Append(CultureInfo.InvariantCulture, $" }})(v[{(operands >> 2) % 3}], v[{(operands & 3) % 3}]); }} catch {{ }}\n");
         }
 

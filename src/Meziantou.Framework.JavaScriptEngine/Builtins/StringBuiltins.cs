@@ -193,7 +193,7 @@ internal static class StringBuiltins
         {
             StringOperations.Append(result, JsOperations.ToString(literals.Get(PropertyKey.FromInteger(nextIndex))));
             if (nextIndex + 1 == literalCount)
-                return result.ToString();
+                return StringOperations.ToString(result);
 
             if (nextIndex < substitutionCount)
             {

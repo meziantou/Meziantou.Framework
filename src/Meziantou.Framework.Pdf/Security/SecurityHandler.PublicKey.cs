@@ -232,8 +232,9 @@ internal sealed partial class SecurityHandler
                 {
                     throw new UnsupportedPdfFeatureException($"The seed of the document cannot be decrypted on this platform: {ex.Message}", ex);
                 }
-                catch (CryptographicException ex)
+                catch (Exception ex) when (ex is CryptographicException or ArgumentException)
                 {
+                    // An ArgumentException when the decrypted key does not have the length of a DES or triple DES key
                     throw new PdfPasswordException("The private key of the certificate does not decrypt the key of the document", ex);
                 }
 

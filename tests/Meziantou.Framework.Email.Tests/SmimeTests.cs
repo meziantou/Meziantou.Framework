@@ -389,6 +389,45 @@ public sealed class SmimeTests
         Assert.Equal("Secret", ((MimePart)Smime.Decrypt(message.Body, [Bob])).GetText().TrimEnd());
     }
 
+    [Theory]
+    [InlineData("2.16.840.1.101.3.4.1.42")] // AES-256
+    [InlineData("1.2.840.113549.3.7")] // Triple DES
+    public void Encrypted_InvalidKey_AllTheFailuresHaveTheSameMessage(string algorithm)
+    {
+        using var publicKey = Bob.GetRSAPublicKey()!;
+        var cms = new EnvelopedCms(new ContentInfo(ToEntityBytes(CreateBody("Secret"))), new AlgorithmIdentifier(new Oid(algorithm)));
+        cms.Encrypt(new CmsRecipient(Bob));
+        var content = cms.Encode();
+        var read = new EnvelopedCms();
+        read.Decode(content);
+        var encryptedKey = read.RecipientInfos[0].EncryptedKey;
+        var offset = content.AsSpan().IndexOf(encryptedKey);
+
+        // The message of a content encrypted for somebody else
+        var expected = Assert.Throws<CryptographicException>(() => Smime.Decrypt(CreatePkcs7Mime("enveloped-data", content), [Alice])).Message;
+        foreach (var length in (int[])[0, 1, 7, 11, 40, 200])
+        {
+            publicKey.Encrypt(new byte[length], RSAEncryptionPadding.Pkcs1).CopyTo(content, offset);
+            Assert.Equal(expected, Assert.Throws<CryptographicException>(() => Smime.Decrypt(CreatePkcs7Mime("enveloped-data", content), [Bob])).Message);
+        }
+
+        // The last byte of an encrypted key is changed: its padding is not valid. The key used instead is random, and one time in
+        // 256 the content decrypts to something else
+        encryptedKey[^1] ^= 1;
+        encryptedKey.CopyTo(content, offset);
+        try
+        {
+            Smime.Decrypt(CreatePkcs7Mime("enveloped-data", content), [Bob]);
+        }
+        catch (CryptographicException ex)
+        {
+            Assert.Equal(expected, ex.Message);
+        }
+        catch (InvalidEmailDataException)
+        {
+        }
+    }
+
     [Fact]
     public void Format_WithoutSmimeType()
     {

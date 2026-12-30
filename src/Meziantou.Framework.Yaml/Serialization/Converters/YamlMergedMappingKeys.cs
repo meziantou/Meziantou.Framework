@@ -6,6 +6,10 @@ namespace Meziantou.Framework.Yaml.Serialization.Converters;
 /// mapping of its own, so its duplicate keys are handled like the ones of any mapping, and its keys win over the ones
 /// that its own merge keys provide, wherever they are.
 /// </summary>
+/// <remarks>
+/// A mapping whose merge keys are replaced with the entries they provide has no duplicate keys: a key that is repeated
+/// replaces the one that a merge key provided, as the last duplicate key does.
+/// </remarks>
 /// <param name="reader">The reader of the mapping.</param>
 /// <param name="explicitKeys">
 /// The keys whose value the merge must not replace: the explicit keys of the object, and the keys an earlier mapping of
@@ -20,7 +24,8 @@ internal sealed class YamlMergedMappingKeys(
     YamlDuplicateKeyHandling duplicateKeyHandling,
     YamlMergedMappingKeys? parent)
 {
-    private readonly global::System.Collections.Generic.HashSet<string>? _keys = duplicateKeyHandling == YamlDuplicateKeyHandling.LastWins ? null : reader.RentKeySet(explicitKeys.Comparer);
+    // Null when a key that is repeated replaces the previous one
+    private readonly global::System.Collections.Generic.HashSet<string>? _keys = duplicateKeyHandling == YamlDuplicateKeyHandling.LastWins || reader.IsMergedMappingExpanded ? null : reader.RentKeySet(explicitKeys.Comparer);
 
     // The keys whose current value can be replaced by a key of the mapping
     private global::System.Collections.Generic.HashSet<string>? _replaceableKeys;
@@ -46,7 +51,7 @@ internal sealed class YamlMergedMappingKeys(
             return _replaceableKeys is not null && _replaceableKeys.Contains(key);
         }
 
-        if (parent is not null || duplicateKeyHandling == YamlDuplicateKeyHandling.LastWins)
+        if (parent is not null || _keys is null)
         {
             AddReplaceableKey(key);
         }

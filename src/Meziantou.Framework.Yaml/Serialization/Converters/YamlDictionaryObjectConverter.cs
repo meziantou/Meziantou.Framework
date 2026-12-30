@@ -129,6 +129,11 @@ internal sealed class YamlDictionaryObjectConverter : YamlConverter<Dictionary<s
             return;
         }
 
+        if (TryReadAndApplyMergeAlias(reader, dictionary, explicitKeys))
+        {
+            return;
+        }
+
         YamlMergeKey.ReplayAlias(reader, typeof(Dictionary<string, object>));
         if (reader.TokenType == YamlTokenType.StartMapping || reader.TokenType == YamlTokenType.Alias)
         {
@@ -147,6 +152,11 @@ internal sealed class YamlDictionaryObjectConverter : YamlConverter<Dictionary<s
             reader.Read();
             while (reader.TokenType != YamlTokenType.EndSequence)
             {
+                if (TryReadAndApplyMergeAlias(reader, dictionary, explicitKeys))
+                {
+                    continue;
+                }
+
                 YamlMergeKey.ReplayAlias(reader, typeof(Dictionary<string, object>));
                 if (reader.TokenType != YamlTokenType.StartMapping && reader.TokenType != YamlTokenType.Alias)
                 {
@@ -165,6 +175,32 @@ internal sealed class YamlDictionaryObjectConverter : YamlConverter<Dictionary<s
         }
 
         throw new YamlException(reader.SourceName, reader.Start, reader.End, "Merge key value must be a mapping or a sequence of mappings.");
+    }
+
+    /// <summary>Applies the mapping of an alias, which is read once for all the merge keys that refer to it when its values can be shared.</summary>
+    /// <returns><see langword="false"/> when the reader is not on such an alias: it did not move.</returns>
+    private bool TryReadAndApplyMergeAlias(YamlReader reader, Dictionary<string, object?> dictionary, HashSet<string>? explicitKeys)
+    {
+        if (reader.TokenType != YamlTokenType.Alias || reader.ReferenceReader is null || !YamlMergedValues.CanShare(reader, reader.GetConverter(typeof(object))))
+            return false;
+
+        if (!reader.TryReadMergedAlias<Dictionary<string, object?>>(out var merged))
+        {
+            var reading = reader.StartMergedAlias();
+            YamlMergeKey.ReplayAlias(reader, typeof(Dictionary<string, object>));
+            merged = Read(reader)!;
+            if (YamlMergedValues.AreImmutable(merged))
+            {
+                reader.CompleteMergedAlias(reading, typeof(Dictionary<string, object>), merged, merged.Count);
+            }
+            else
+            {
+                reader.CancelMergedAlias(reading);
+            }
+        }
+
+        ApplyMergeDictionary(dictionary, merged, explicitKeys);
+        return true;
     }
 
     /// <remarks>

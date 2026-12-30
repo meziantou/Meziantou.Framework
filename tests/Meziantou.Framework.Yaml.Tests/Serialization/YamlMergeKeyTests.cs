@@ -501,6 +501,249 @@ public sealed class YamlMergeKeyTests
         }
     }
 
+    // A dictionary of the BCL and an object read the mappings that their merge keys refer to once, but not a type that
+    // inherits from the dictionary: they must have the same values, and report the same errors at the same position
+    [Theory]
+    [InlineData(false, "a: &a {x: 1, y: 2}\nb: &b {<<: *a, y: 3, z: 4}\nc: &c {w: 0, <<: *b, x: 5}\nd: {<<: [*c, *a], y: 7}\ne: {y: 8, <<: *c}\nf: {<<: *b, <<: *c}\n")]
+    [InlineData(true, "a: &a {x: 1, y: 2}\nb: &b {<<: *a, y: 3, z: 4}\nc: &c {w: 0, <<: *b, x: 5}\nd: {<<: [*c, *a], y: 7}\ne: {y: 8, <<: *c}\nf: {<<: *b, <<: *c}\n")]
+    [InlineData(false, "a: &a {x: 1}\nb: &b {<<: [*a, {y: 2, <<: {z: 3, x: 4}}], z: 5}\nc: {<<: *b}\nd: &d {z: 6, <<: *b, y: 7}\ne: {<<: *d}\nf: {<<: [*d, *b]}\n")]
+    [InlineData(true, "a: &a {x: 1}\nb: &b {<<: [*a, {y: 2, <<: {z: 3, x: 4}}], z: 5}\nc: {<<: *b}\nd: &d {z: 6, <<: *b, y: 7}\ne: {<<: *d}\nf: {<<: [*d, *b]}\n")]
+    [InlineData(false, "a: &a {x: 1}\nb: &b {<<: *a}\nc: {<<: *b}\na2: &a {x: 2, y: 2}\nd: {<<: *b}\ne: {<<: *b}\n")]
+    [InlineData(true, "a: &a {x: 1}\nb: &b {<<: *a}\nc: {<<: *b}\na2: &a {x: 2, y: 2}\nd: {<<: *b}\ne: {<<: *b}\n")]
+    [InlineData(false, "s: {w: &s 1}\na: &a {x: *s}\nb: &b {<<: *a}\nc: {<<: *b}\nt: {w: &s 2}\nd: {<<: *b}\n")]
+    [InlineData(true, "s: {w: &s 1}\na: &a {x: *s}\nb: &b {<<: *a}\nc: {<<: *b}\nt: {w: &s 2}\nd: {<<: *b}\n")]
+    [InlineData(false, "a: &a {x: 1, <<: ~}\nb: &b {<<: [*a, &a {y: 2}], z: 3}\nc: {<<: *b}\nd: {<<: [*a, *b]}\n")]
+    [InlineData(true, "a: &a {x: 1, <<: ~}\nb: &b {<<: [*a, &a {y: 2}], z: 3}\nc: {<<: *b}\nd: {<<: [*a, *b]}\n")]
+    [InlineData(false, "a: &a {x: 1}\nb: &b {<<: *a, y: 1, y: 2}\nc: {<<: *b}\nd: {<<: *b}\n")]
+    [InlineData(true, "a: &a {x: 1}\nb: &b {<<: *a, y: 1, y: 2}\nc: {<<: *b}\nd: {<<: *b}\n")]
+    [InlineData(false, "a: &a {x: 1}\nb: &b {<<: *a}\nc: {<<: *b}\nd: &d {<<: *d}\n")]
+    [InlineData(true, "a: &a {x: 1}\nb: &b {<<: *a}\nc: {<<: *b}\nd: &d {<<: *d}\n")]
+    [InlineData(false, "a: &a {x: 1}\nb: &b {<<: *a}\na2: &a {<<: *b}\nb2: &b {<<: *a}\nc: {<<: *b}\n")]
+    [InlineData(true, "a: &a {x: 1}\nb: &b {<<: *a}\na2: &a {<<: *b}\nb2: &b {<<: *a}\nc: {<<: *b}\n")]
+    public void Deserialize_MergeAliases_ReadTheSameValuesWhenTheirMappingsAreReadOnce(bool useSourceGeneration, string yaml)
+    {
+        foreach (var duplicateKeyHandling in Enum.GetValues<YamlDuplicateKeyHandling>())
+        {
+            CheckMergeTargets(yaml, useSourceGeneration, new YamlSerializerOptions { ReferenceHandling = YamlReferenceHandling.Preserve, DuplicateKeyHandling = duplicateKeyHandling });
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Deserialize_MergeAliasesReadOnce_CountTowardsTheLimitsAsIfTheyWereReplayed(bool useSourceGeneration)
+    {
+        var chain = "m0: &m0 {x: 1}\n"
+            + string.Concat(Enumerable.Range(1, 10).Select(i => string.Create(CultureInfo.InvariantCulture, $"m{i}: &m{i} {{<<: *m{i - 1}, y: {i}}}\n")));
+        var star = "a: &a {x: 1}\nb: &b {<<: [*a, *a, {<<: *a}], y: 2}\n" + string.Concat(Enumerable.Range(1, 5).Select(i => string.Create(CultureInfo.InvariantCulture, $"m{i}: {{<<: [*b, *a]}}\n")));
+        foreach (var yaml in new[] { chain, star })
+        {
+            var limit = 1;
+            while (!CheckMergeTargets(yaml, useSourceGeneration, new YamlSerializerOptions { ReferenceHandling = YamlReferenceHandling.Preserve, MaxAliasExpansionNodeCount = limit }))
+            {
+                limit++;
+            }
+
+            var maxDepth = 1;
+            while (!CheckMergeTargets(yaml, useSourceGeneration, new YamlSerializerOptions { ReferenceHandling = YamlReferenceHandling.Preserve, MaxDepth = maxDepth }))
+            {
+                maxDepth++;
+            }
+
+            Assert.True(limit > 10);
+            Assert.True(maxDepth > 3);
+        }
+    }
+
+    private static bool CheckMergeTargets(string yaml, bool useSourceGeneration, YamlSerializerOptions options)
+    {
+        var context = useSourceGeneration ? new MergeKeyYamlContext(options) : null;
+        var expected = Read<UnsharedUntypedDictionary>(value => value, out var expectedError);
+        Check<Dictionary<string, object?>>(value => value);
+        Check<Dictionary<string, int>>(value => value.Select(entry => KeyValuePair.Create(entry.Key, (object?)entry.Value)));
+        Check<Dictionary<string, string?>>(value => value.Select(entry => KeyValuePair.Create(entry.Key, (object?)entry.Value)));
+        Check<OrderedDictionary<string, object?>>(value => value);
+
+        // The members have no order
+        expected = expected?.Order(StringComparer.Ordinal).ToArray();
+        Check<MergeMembers>(value => GetMembers(value.X, value.Y, value.Z, value.W));
+        Check<MergeMembersRecord>(value => GetMembers(value.X, value.Y, value.Z, value.W));
+        return expected is not null;
+
+        void Check<T>(Func<T, IEnumerable<KeyValuePair<string, object?>>> getEntries)
+        {
+            var actual = Read(getEntries, out var error);
+            Assert.Equal(RemoveDuplicateKeyPosition(expectedError), RemoveDuplicateKeyPosition(error));
+            Assert.Equal(expected, typeof(T) == typeof(MergeMembers) || typeof(T) == typeof(MergeMembersRecord) ? actual?.Order(StringComparer.Ordinal).ToArray() : actual);
+        }
+
+        string[]? Read<T>(Func<T, IEnumerable<KeyValuePair<string, object?>>> getEntries, out string? error)
+        {
+            try
+            {
+                error = null;
+                var result = context is null ? YamlSerializer.Deserialize<Dictionary<string, T>>(yaml, options) : YamlSerializer.Deserialize<Dictionary<string, T>>(yaml, context);
+                return [.. result!.SelectMany(mapping => getEntries(mapping.Value).Select(entry => string.Create(CultureInfo.InvariantCulture, $"{mapping.Key}.{entry.Key}={entry.Value}")))];
+            }
+            catch (YamlException exception)
+            {
+                error = exception.Message;
+                return null;
+            }
+        }
+
+        // A dictionary reports the value of the duplicate key, and an object reports the key
+        static string? RemoveDuplicateKeyPosition(string? error)
+            => error is not null && error.IndexOf("Duplicate mapping key", StringComparison.Ordinal) is >= 0 and var index ? error[index..] : error;
+
+        static IEnumerable<KeyValuePair<string, object?>> GetMembers(object? x, object? y, object? z, object? w)
+            => new[] { KeyValuePair.Create("x", x), KeyValuePair.Create("y", y), KeyValuePair.Create("z", z), KeyValuePair.Create("w", w) }.Where(member => member.Value is not null);
+    }
+
+    // "Populated" is buffered, to be read after the other members: its alias "*a" always refers to "Populated" itself, which
+    // cannot be read. "Buffered" is buffered too, to find its type: it reads the same mapping before, but there the alias "*a"
+    // that the mapping contains refers to the last node that has the anchor. These entries must not be used for "Populated".
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Deserialize_MergeAliasInBufferedNode_DoesNotUseTheEntriesThatAnotherAliasRead(bool useSourceGeneration)
+    {
+        Check<Dictionary<string, string?>>("Strings", node => node.Strings!["Other"]);
+        Check<Dictionary<string, object?>>("Untyped", node => node.Untyped!["Other"]);
+        Check<MergeNamed>("Named", node => node.Named!.Other);
+        Check<UnsharedDictionary>("Unshared", node => node.Unshared!["Other"]);
+
+        void Check<T>(string memberName, Func<MergeBufferedNode, object?> getOther)
+            where T : class, new()
+        {
+            var yaml = "Populated: &a {Name: first, <<: *a}\nBuffered: {$type: node, " + memberName + ": {<<: *a, <<: &a {Name: last, Other: last}}}\n";
+
+            // "Buffered" can be read
+            var result = Read<MergeBufferedRoot<T>>("Ignored" + yaml);
+            Assert.Equal("last", getOther(Assert.IsType<MergeBufferedNode>(result?.Buffered)));
+
+            var exception = Assert.Throws<YamlException>(() => Read<MergeBufferedRoot<T>>(yaml));
+            Assert.Contains("maximum nesting depth of 64", exception.Message, StringComparison.Ordinal);
+        }
+
+        T? Read<T>(string yaml)
+        {
+            var options = PreserveOptions with { DuplicateKeyHandling = YamlDuplicateKeyHandling.LastWins };
+            return useSourceGeneration ? YamlSerializer.Deserialize<T>(yaml, new MergeKeyYamlContext(options)) : YamlSerializer.Deserialize<T>(yaml, options);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Deserialize_MergeAliases_DoNotShareTheCollectionsOfTheirMappings(bool useSourceGeneration)
+    {
+        var result = DeserializeWithPreserve<Dictionary<string, Dictionary<string, object?>>>("a: &a {x: [1], y: 1}\nb: {<<: *a}\nc: {<<: *a}\n", useSourceGeneration);
+
+        Assert.NotNull(result);
+        var first = Assert.IsType<List<object?>>(result["b"]["x"]);
+        var second = Assert.IsType<List<object?>>(result["c"]["x"]);
+        Assert.Equal([1], first);
+        Assert.Equal([1], second);
+        Assert.NotSame(first, second);
+        Assert.NotSame(result["a"]["x"], first);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Deserialize_MergeAliases_CustomConverterReadsTheValuesOfEachMerge(bool useSourceGeneration)
+    {
+        var options = new YamlSerializerOptions { ReferenceHandling = YamlReferenceHandling.Preserve, Converters = [new CountingConverter()] };
+        const string Yaml = "a: &a {x: v}\nb: {<<: *a}\nc: {<<: *a}\n";
+        var result = useSourceGeneration
+            ? YamlSerializer.Deserialize<Dictionary<string, Dictionary<string, string?>>>(Yaml, new MergeKeyYamlContext(options))
+            : YamlSerializer.Deserialize<Dictionary<string, Dictionary<string, string?>>>(Yaml, options);
+
+        Assert.NotNull(result);
+        Assert.Equal("v1", result["a"]["x"]);
+        Assert.Equal("v2", result["b"]["x"]);
+        Assert.Equal("v3", result["c"]["x"]);
+    }
+
+    private sealed class CountingConverter : YamlConverter<string?>
+    {
+        private int _count;
+
+        public override string? Read(YamlReader reader)
+        {
+            var value = reader.ScalarValue;
+            reader.Read();
+            _count++;
+            return value + _count.ToString(CultureInfo.InvariantCulture);
+        }
+
+        public override void Write(YamlWriter writer, string? value) => writer.WriteString(value);
+    }
+
+    internal sealed class UnsharedUntypedDictionary : Dictionary<string, object?>
+    {
+        public UnsharedUntypedDictionary()
+            : base(StringComparer.Ordinal)
+        {
+        }
+    }
+
+    internal sealed class MergeMembers
+    {
+        [YamlPropertyName("x")]
+        public object? X { get; set; }
+
+        [YamlPropertyName("y")]
+        public object? Y { get; set; }
+
+        [YamlPropertyName("z")]
+        public object? Z { get; set; }
+
+        [YamlPropertyName("w")]
+        public object? W { get; set; }
+    }
+
+    internal sealed record MergeMembersRecord([property: YamlPropertyName("x")] object? X = null, [property: YamlPropertyName("y")] object? Y = null)
+    {
+        [YamlPropertyName("z")]
+        public object? Z { get; set; }
+
+        [YamlPropertyName("w")]
+        public object? W { get; init; }
+    }
+
+    internal sealed class MergeNamed
+    {
+        public string? Name { get; set; }
+
+        public string? Other { get; set; }
+    }
+
+    internal sealed class MergeBufferedRoot<T>
+        where T : class, new()
+    {
+        [YamlObjectCreationHandling(YamlObjectCreationHandling.Populate)]
+        public T Populated { get; } = new();
+
+        public MergeBufferedBase? Buffered { get; set; }
+    }
+
+    [YamlPolymorphic]
+    [YamlDerivedType(typeof(MergeBufferedNode), "node")]
+    internal abstract class MergeBufferedBase;
+
+    internal sealed class MergeBufferedNode : MergeBufferedBase
+    {
+        public Dictionary<string, string?>? Strings { get; set; }
+
+        public Dictionary<string, object?>? Untyped { get; set; }
+
+        public MergeNamed? Named { get; set; }
+
+        public UnsharedDictionary? Unshared { get; set; }
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -910,6 +1153,19 @@ public sealed class YamlMergeKeyTests
 [YamlSerializable(typeof(Dictionary<string, Dictionary<string, int>>))]
 [YamlSerializable(typeof(Dictionary<string, string>))]
 [YamlSerializable(typeof(Dictionary<string, object?>))]
+[YamlSerializable(typeof(Dictionary<string, YamlMergeKeyTests.UnsharedUntypedDictionary>))]
+[YamlSerializable(typeof(Dictionary<string, OrderedDictionary<string, object?>>))]
+[YamlSerializable(typeof(Dictionary<string, YamlMergeKeyTests.MergeMembers>))]
+[YamlSerializable(typeof(Dictionary<string, YamlMergeKeyTests.MergeMembersRecord>))]
+[YamlSerializable(typeof(Dictionary<string, Dictionary<string, string?>>))]
+[YamlSerializable(typeof(YamlMergeKeyTests.MergeBufferedRoot<Dictionary<string, string?>>))]
+[YamlSerializable(typeof(YamlMergeKeyTests.MergeBufferedRoot<Dictionary<string, object?>>))]
+[YamlSerializable(typeof(YamlMergeKeyTests.MergeBufferedRoot<YamlMergeKeyTests.MergeNamed>))]
+[YamlSerializable(typeof(YamlMergeKeyTests.MergeBufferedRoot<YamlMergeKeyTests.UnsharedDictionary>))]
 internal sealed partial class MergeKeyYamlContext : YamlSerializerContext
 {
+    public MergeKeyYamlContext(YamlSerializerOptions options)
+        : base(options)
+    {
+    }
 }

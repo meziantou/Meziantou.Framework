@@ -722,9 +722,8 @@ internal static class YamlDictionaryConverterHelper
         string containerKind)
         where TDictionary : class, IDictionary<string, TValue>
     {
-        // The strings are immutable, and their converter only reads scalars: the values of another type can be objects that
-        // the dictionaries must not share, or depend on the state of a converter
-        if (reader.TokenType != YamlTokenType.Alias || reader.ReferenceReader is null || valueConverter is not YamlStringConverter)
+        // The values of another type can be objects that the dictionaries must not share, or depend on the state of a converter
+        if (reader.TokenType != YamlTokenType.Alias || reader.ReferenceReader is null || !YamlMergedValues.CanShare(reader, valueConverter))
             return false;
 
         if (!reader.TryReadMergedAlias<TDictionary>(out var merged))
@@ -732,9 +731,13 @@ internal static class YamlDictionaryConverterHelper
             var reading = reader.StartMergedAlias();
             YamlMergeKey.ReplayAlias(reader, typeof(TDictionary));
             merged = ReadStringDictionary<TDictionary, TValue>(reader, ref valueConverter, createDictionary, containerKind)!;
-            if (ComparesKeysWith<TDictionary, TValue>(merged, reader.PropertyNameComparer))
+            if (ComparesKeysWith<TDictionary, TValue>(merged, reader.PropertyNameComparer) && YamlMergedValues.AreImmutable(merged))
             {
                 reader.CompleteMergedAlias(reading, typeof(TDictionary), merged, merged.Count);
+            }
+            else
+            {
+                reader.CancelMergedAlias(reading);
             }
         }
 

@@ -2141,6 +2141,20 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         return kind is not DictionaryKind.MutableDictionary;
     }
 
+    /// <summary>
+    /// Gets whether a mapping that several merge keys refer to can be read once: the dictionary is one of the BCL, and its
+    /// values can be immutable. The reader checks the untyped values and the custom converters.
+    /// </summary>
+    private static bool CanShareMergedMappings(KnownTypes knownTypes, ITypeSymbol dictionaryType, ITypeSymbol valueType)
+    {
+        _ = TryGetDictionaryTypes(knownTypes, dictionaryType, out _, out _, out var kind);
+        return kind is not (DictionaryKind.MutableDictionary or DictionaryKind.ReadOnlyDictionary) && valueType.SpecialType is
+            SpecialType.System_String or SpecialType.System_Object or SpecialType.System_Boolean or SpecialType.System_Char or
+            SpecialType.System_SByte or SpecialType.System_Byte or SpecialType.System_Int16 or SpecialType.System_UInt16 or
+            SpecialType.System_Int32 or SpecialType.System_UInt32 or SpecialType.System_Int64 or SpecialType.System_UInt64 or
+            SpecialType.System_Single or SpecialType.System_Double or SpecialType.System_Decimal;
+    }
+
     /// <summary>Gets the expression converting the <c>dictionary</c> local to the dictionary type.</summary>
     private static string GetDictionaryResultExpression(KnownTypes knownTypes, ITypeSymbol dictionaryType)
     {

@@ -41,14 +41,19 @@ internal static class YamlMergeKey
             return false;
         }
 
-        var tag = reader.Tag;
+        return IsMergeKeyNode(reader.Tag, reader.ScalarStyle);
+    }
+
+    /// <summary>Determines whether a scalar whose value is <see cref="Key"/> is a merge key.</summary>
+    internal static bool IsMergeKeyNode(string? tag, ScalarStyle style)
+    {
         if (tag is not null)
         {
             return string.Equals(tag, ExtendedSchema.MergeShortTag, global::System.StringComparison.Ordinal) ||
                    string.Equals(tag, ExtendedSchema.MergeLongTag, global::System.StringComparison.Ordinal);
         }
 
-        return reader.ScalarStyle is ScalarStyle.Any or ScalarStyle.Plain;
+        return style is ScalarStyle.Any or ScalarStyle.Plain;
     }
 
     /// <summary>Positions the reader on a copy of the mapping node a merge alias refers to.</summary>
@@ -65,6 +70,69 @@ internal static class YamlMergeKey
         {
             throw YamlThrowHelper.ThrowAliasNotSupported(reader, targetType);
         }
+    }
+
+    /// <summary>Positions the reader on a copy of the mapping node an alias refers to, for an object to read its entries.</summary>
+    /// <param name="reader">The reader positioned on a merge value, or on an entry of a merge sequence.</param>
+    /// <param name="targetType">The type the merge applies to, which is reported when aliases are not supported.</param>
+    /// <param name="keyComparer">The comparer of the keys of the object.</param>
+    /// <remarks>
+    /// Like <see cref="ReplayAlias"/>, but the merge keys of the mapping can be replaced with the entries they provide, which
+    /// <see cref="YamlMergedMappingKeys"/> handles.
+    /// </remarks>
+    public static void ReplayObjectAlias(YamlReader reader, global::System.Type targetType, global::System.Collections.Generic.IEqualityComparer<string> keyComparer)
+    {
+        if (reader.TokenType == YamlTokenType.Alias && !reader.TryReplayMergedMappingAlias(keyComparer))
+        {
+            throw YamlThrowHelper.ThrowAliasNotSupported(reader, targetType);
+        }
+    }
+
+    /// <summary>Reads the alias of a merge key and adds the entries of its mapping to a dictionary, when they can be shared with the other aliases to it.</summary>
+    /// <param name="reader">The reader positioned on a merge value, or on an entry of a merge sequence.</param>
+    /// <param name="dictionary">The dictionary the entries are added to.</param>
+    /// <param name="explicitKeys">
+    /// The keys whose value the merge must not replace: the explicit keys of the mapping, and the keys an earlier mapping
+    /// of the merge provided, which are added to the set.
+    /// </param>
+    /// <param name="state">The argument of <paramref name="read"/>.</param>
+    /// <param name="read">The delegate that reads a dictionary, which must always be the same instance.</param>
+    /// <returns><see langword="false"/> when the reader did not move.</returns>
+    public static bool TryApplySharedMerge<TDictionary, TValue, TState>(
+        YamlReader reader,
+        global::System.Collections.Generic.IDictionary<string, TValue> dictionary,
+        global::System.Collections.Generic.HashSet<string> explicitKeys,
+        TState state,
+        global::System.Func<YamlReader, TState, TDictionary?> read)
+        where TDictionary : class, global::System.Collections.Generic.IEnumerable<global::System.Collections.Generic.KeyValuePair<string, TValue>>
+    {
+        if (!reader.TryReadMergedAlias<TDictionary, TValue, TState>(state, read, out var merged))
+        {
+            return false;
+        }
+
+        if (merged is global::System.Collections.Generic.Dictionary<string, TValue> mergedDictionary)
+        {
+            foreach (var pair in mergedDictionary)
+            {
+                if (explicitKeys.Add(pair.Key))
+                {
+                    dictionary[pair.Key] = pair.Value;
+                }
+            }
+        }
+        else if (merged is not null)
+        {
+            foreach (var pair in merged)
+            {
+                if (explicitKeys.Add(pair.Key))
+                {
+                    dictionary[pair.Key] = pair.Value;
+                }
+            }
+        }
+
+        return true;
     }
 
     /// <summary>Reads the value of a merge key and adds its entries to a dictionary whose keys are not strings.</summary>

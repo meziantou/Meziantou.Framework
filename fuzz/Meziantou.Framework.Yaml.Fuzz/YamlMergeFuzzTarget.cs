@@ -9,8 +9,9 @@ namespace Meziantou.Framework.Yaml.Fuzz;
 /// aliases and the duplicate keys, with a parameterless constructor or not, with the reflection-based serializer or the
 /// source-generated one. A dictionary reads the merged mappings as dictionaries before it copies their entries, and an
 /// object reads their entries directly into its members. A populated member has the items of its initial value, then the ones
-/// of the only key that provides its value. A dictionary of strings shares the merged mappings that several aliases refer to:
-/// it has the same entries, in the same order, and the same errors as a type of dictionary that does not.
+/// of the only key that provides its value. A dictionary of the BCL shares the merged mappings that several aliases refer to:
+/// it has the same entries, in the same order, and the same errors as a type of dictionary that does not. An object reads the
+/// mappings that merge other ones as mappings without merge keys, which count towards the same limits.
 /// </summary>
 internal static class YamlMergeFuzzTarget
 {
@@ -33,7 +34,9 @@ internal static class YamlMergeFuzzTarget
         };
         var context = new MergeFuzzContext(options);
 
-        var expected = Read(useContext: false);
+        // The dictionaries of this type always read the merged mappings again
+        var expected = ReadObjects<UnsharedIntDictionary>(useContext: false)?.ToDictionary(mapping => mapping.Key, mapping => (Dictionary<string, int>?)mapping.Value, StringComparer.Ordinal);
+        Compare(expected, Read(useContext: false), "the dictionary", (left, right) => left.SequenceEqual(right));
         Compare(expected, Read(useContext: true), "the generated dictionary", (left, right) => left.Count == right.Count && left.All(entry => right.TryGetValue(entry.Key, out var value) && value == entry.Value));
         foreach (var (name, useContext) in (ReadOnlySpan<(string, bool)>)[("reflection", false), ("generated code", true)])
         {
@@ -66,7 +69,46 @@ internal static class YamlMergeFuzzTarget
             MaxAliasExpansionNodeCount = optionsIndex < 64 ? 10_000 : optionsIndex / 4,
             MaxDepth = optionsIndex < 128 ? 64 : 2 + (optionsIndex % 7),
         };
-        FuzzAssert.Equal(ReadStrings<UnsharedDictionary>(yaml, sharedOptions), ReadStrings<Dictionary<string, string?>>(yaml, sharedOptions), "The dictionaries that share their merged mappings are different");
+        var sharedContext = new MergeFuzzContext(sharedOptions);
+        CompareShared<UnsharedDictionary, Dictionary<string, string?>, string?>();
+        CompareShared<UnsharedUntypedDictionary, Dictionary<string, object?>, object?>();
+        var integers = CompareShared<UnsharedIntDictionary, Dictionary<string, int>, int>();
+
+        // The errors of the limits contain this word, which can also be a key or a value of the document
+        if (integers.Contains("maximum", StringComparison.Ordinal) && !yaml.Contains("maximum", StringComparison.Ordinal))
+        {
+            foreach (var useContext in (ReadOnlySpan<bool>)[false, true])
+            {
+                FuzzAssert.True(ReadShared<MergeTarget>(useContext) is null, "The object does not reach a limit that the dictionary reaches");
+                FuzzAssert.True(ReadShared<MergeRecord>(useContext) is null, "The record does not reach a limit that the dictionary reaches");
+            }
+        }
+        else if (Capture(() => YamlSerializer.Deserialize<Dictionary<string, UnsharedIntDictionary?>>(yaml, sharedOptions)) is { } unshared)
+        {
+            var values = unshared.ToDictionary(mapping => mapping.Key, mapping => (Dictionary<string, int>?)mapping.Value, StringComparer.Ordinal);
+            foreach (var useContext in (ReadOnlySpan<bool>)[false, true])
+            {
+                Compare(values, ReadShared<MergeTarget>(useContext), "the object read with low limits", (left, right) => Get(left, "a") == right.A && Get(left, "b") == right.B && Get(left, "c") == right.C);
+                Compare(values, ReadShared<MergeRecord>(useContext), "the record read with low limits", (left, right) => Get(left, "a") == right.A && Get(left, "b") == right.B && Get(left, "c") == right.C);
+            }
+        }
+
+        string CompareShared<TUnshared, TShared, TValue>()
+            where TUnshared : Dictionary<string, TValue>
+            where TShared : Dictionary<string, TValue>
+        {
+            var unshared = Describe<TUnshared, TValue>(() => YamlSerializer.Deserialize<Dictionary<string, TUnshared?>>(yaml, sharedOptions));
+            FuzzAssert.Equal(unshared, Describe<TShared, TValue>(() => YamlSerializer.Deserialize<Dictionary<string, TShared?>>(yaml, sharedOptions)), "The dictionaries that share their merged mappings are different");
+            FuzzAssert.Equal(
+                Describe<TUnshared, TValue>(() => YamlSerializer.Deserialize<Dictionary<string, TUnshared?>>(yaml, sharedContext)),
+                Describe<TShared, TValue>(() => YamlSerializer.Deserialize<Dictionary<string, TShared?>>(yaml, sharedContext)),
+                "The generated dictionaries that share their merged mappings are different");
+            return unshared;
+        }
+
+        Dictionary<string, T?>? ReadShared<T>(bool useContext)
+            where T : class
+            => Capture(() => useContext ? YamlSerializer.Deserialize<Dictionary<string, T?>>(yaml, sharedContext) : YamlSerializer.Deserialize<Dictionary<string, T?>>(yaml, sharedOptions));
 
         Dictionary<string, Dictionary<string, int>?>? Read(bool useContext) => ReadObjects<Dictionary<string, int>>(useContext);
 
@@ -75,19 +117,36 @@ internal static class YamlMergeFuzzTarget
             => Capture(() => useContext ? YamlSerializer.Deserialize<Dictionary<string, T?>>(yaml, context) : YamlSerializer.Deserialize<Dictionary<string, T?>>(yaml, options));
     }
 
-    private static string ReadStrings<T>(string yaml, YamlSerializerOptions options)
-        where T : Dictionary<string, string?>
+    private static string Describe<T, TValue>(Func<Dictionary<string, T?>?> read)
+        where T : Dictionary<string, TValue>
     {
         try
         {
-            return string.Join('\n', (YamlSerializer.Deserialize<Dictionary<string, T?>>(yaml, options) ?? []).Select(mapping => mapping.Key + ": " + (mapping.Value is null ? "~" : string.Join(", ", mapping.Value.Select(entry => "'" + entry.Key + "' = " + (entry.Value is null ? "~" : "'" + entry.Value + "'"))))));
+            return string.Join('\n', (read() ?? []).Select(mapping => mapping.Key + ": " + (mapping.Value is null ? "~" : DescribeEntries(mapping.Value, depth: 0))));
         }
         catch (YamlException exception)
         {
             // The runtime writes the full name of a type, or only its name, in the errors of the invalid casts
-            return exception.Message.Replace(typeof(T).ToString(), "dictionary", StringComparison.Ordinal).Replace(nameof(UnsharedDictionary), "dictionary", StringComparison.Ordinal);
+            var message = exception.Message.Replace(typeof(T).ToString(), "dictionary", StringComparison.Ordinal);
+            return typeof(T).IsGenericType ? message : message.Replace(typeof(T).Name, "dictionary", StringComparison.Ordinal);
         }
     }
+
+    private static string DescribeEntries<TKey, TValue>(IEnumerable<KeyValuePair<TKey, TValue>> entries, int depth)
+        => string.Join(", ", entries.Select(entry => "'" + entry.Key + "' = " + DescribeValue(entry.Value, depth)));
+
+    // An untyped value can contain itself
+    private static string DescribeValue(object? value, int depth) => value switch
+    {
+        null => "~",
+        _ when depth > 4 => "...",
+        Dictionary<object, object?> mapping => "{" + DescribeEntries(mapping, depth + 1) + "}",
+
+        // An alias gives the instance of the anchored mapping, whose type is the one of the dictionary that is read
+        Dictionary<string, object?> mapping => "{" + DescribeEntries(mapping, depth + 1) + "}",
+        List<object?> sequence => "[" + string.Join(", ", sequence.Select(item => DescribeValue(item, depth + 1))) + "]",
+        _ => value.GetType().Name + " '" + Convert.ToString(value, CultureInfo.InvariantCulture) + "'",
+    };
 
     // A dictionary also reads the values that an explicit key replaces, so an object can accept a document that the
     // dictionary rejects, but not the opposite
@@ -150,6 +209,8 @@ internal static class YamlMergeFuzzTarget
             "m0: &a {a: 1}\nm1: &b {<<: *a, b: 2}\nm2: &c {<<: *b, c: 3}\nm3: {<<: *c}\nm4: {<<: [*c, *b]}\n",
             "m0: &a {a: 1}\nm1: &b {<<: *a}\nm2: {<<: *b}\nm3: &a {a: 2}\nm4: {<<: *b}\nm5: {<<: *b}\n",
             "m0: {a: &a 1}\nm1: &b {a: *a}\nm2: {<<: *b}\nm3: {a: &a 2}\nm4: {<<: *b}\n",
+            "m0: &a {a: 1, b: 2}\nm1: &b {c: 3, <<: [*a, {a: 4, <<: {b: 5}}], b: 6}\nm2: {b: 7, <<: *b}\nm3: {<<: [*b, *a], a: 8}\n",
+            "m0: &a {a: 1}\nm1: &b {<<: *a}\nm2: &a {<<: *b}\nm3: &b {<<: *a}\nm4: {<<: *b}\n",
         ];
 
         for (var i = 0; i < documents.Length; i++)
@@ -203,6 +264,22 @@ internal static class YamlMergeFuzzTarget
     internal sealed class UnsharedDictionary : Dictionary<string, string?>
     {
         public UnsharedDictionary()
+            : base(StringComparer.Ordinal)
+        {
+        }
+    }
+
+    internal sealed class UnsharedIntDictionary : Dictionary<string, int>
+    {
+        public UnsharedIntDictionary()
+            : base(StringComparer.Ordinal)
+        {
+        }
+    }
+
+    internal sealed class UnsharedUntypedDictionary : Dictionary<string, object?>
+    {
+        public UnsharedUntypedDictionary()
             : base(StringComparer.Ordinal)
         {
         }

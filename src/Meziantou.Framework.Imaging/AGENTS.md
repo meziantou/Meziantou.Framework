@@ -2342,6 +2342,13 @@ thin public types over its `FontFace`.
 - VP8 reconstruction and loop filtering on Arm64 keep the pixels of a macroblock in vectors
   (`Vp8Reconstruction.ReconstructSubBlocks`, `Vp8LoopFilter.AdvSimd.cs`) instead of reading back, with a wider load, what
   the previous block or edge stored. The 16-bit inverse DCT is exact for coefficients below 2048 only.
+- The decoding of a GIF is its LZW loop, then the palette. `GifLzwDecoder.DecodeStrings` decodes the usual codes without a
+  branch that depends on the pixels: a code is read at its bit position (no refill), a literal is a string like the others,
+  and strings of up to 8 indices are two unconditional stores. Everything else (clear and end codes, errors, the ends of the
+  input and of a row) stops the loop before the code and goes through `DecodeCode`, one code at a time; the
+  `imaging-gif-lzw` target compares both with a literal decoder of the specification. No call in the loop: a copy through
+  `Span.CopyTo` made it 40% slower on every image, since the state left the registers. The state must stay in its size
+  class of the pool (40 KiB): chunks of 8 indices would charge more memory to the operation.
 - Default parallelism is one worker (`ImageConfiguration.MaxDegreeOfParallelism`; -1 is one per processor, so the code
   reads `EffectiveMaxDegreeOfParallelism`, never the public property). Only `Resize`, the transformations,
   `Convolve`, the blurs (`GaussianBlur`, `BoxBlur`, `MedianBlur`, and `PercentileFilter`, which shares the median's

@@ -304,6 +304,49 @@ public sealed class GifDecoderTests
         Assert.True(decoder.IsEnded);
     }
 
+    [Theory]
+    [InlineData(1, 384, 255)]
+    [InlineData(1, 100, 7)]
+    [InlineData(2, 384, 100_000)]
+    [InlineData(15, 384, 255)]
+    [InlineData(17, 1000, 100_000)]
+    [InlineData(37, 100_000, 100_000)]
+    [InlineData(200, 5, 3)]
+    public void LzwDecoderExpandsRepeatedStringsAcrossRows(int period, int rowLength, int pieceLength)
+    {
+        // Runs and periodic indices are strings that extend the previous one (KwKwK): short, longer than a vector, and longer
+        // than a row, whose end is kept for the next one. The bytes after each row are never written
+        const int Length = 60_000;
+        var indices = Enumerable.Range(0, Length).Select(i => (byte)(i % period)).ToArray();
+        var encoded = GifLzwTestEncoder.Encode(indices, 8, new GifLzwTestOptions());
+        using var decoder = new GifLzwDecoder(new AllocationScope(new ImageResourceLimits()));
+        decoder.Reset(8);
+        var actual = new List<byte>();
+        var row = new byte[rowLength + 16];
+        var fill = 0;
+        foreach (var chunk in encoded.Chunk(pieceLength))
+        {
+            ReadOnlySpan<byte> piece = chunk;
+            while (true)
+            {
+                row.AsSpan(rowLength).Fill(0xCD);
+                fill += decoder.Decode(ref piece, row.AsSpan(fill, rowLength - fill));
+                Assert.Equal(-1, row.AsSpan(rowLength).IndexOfAnyExcept((byte)0xCD));
+                if (fill < rowLength)
+                    break;
+
+                actual.AddRange(row.AsSpan(0, rowLength));
+                fill = 0;
+            }
+
+            Assert.True(piece.IsEmpty);
+        }
+
+        actual.AddRange(row.AsSpan(0, fill));
+        Assert.Equal(indices, actual);
+        Assert.True(decoder.IsEnded);
+    }
+
     public static TheoryData<string, int, int, (int Code, int Size)[]> MalformedLzwStreams => new()
     {
         // Minimum code size 2: clear 4, end 5, first table code 6, 3-bit codes

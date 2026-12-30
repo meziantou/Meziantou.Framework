@@ -45,6 +45,7 @@ namespace Meziantou.Framework.Imaging.Internals;
 internal sealed class GifDecoder : GifDecodeObserver, IPartialFrameRenderer
 {
     private const int BytesPerPixel = 4;
+    private const int JoinedSubBlocksLength = 8 * byte.MaxValue;
 
     private readonly ImageDecodeRequest _request;
     private readonly ImageCodecContext _context;
@@ -166,11 +167,29 @@ internal sealed class GifDecoder : GifDecodeObserver, IPartialFrameRenderer
 
         // One lease of the canvas for the sub-blocks of this parser call
         using var canvas = _visible && !subBlocks.IsEmpty ? _compositor!.LeaseCanvas() : default;
+        if (subBlocks.IsEmpty)
+            return;
+
+        if (subBlocks.Length == 1 + subBlocks[0])
+        {
+            Decode(subBlocks[1..], canvas);
+            return;
+        }
+
+        // The sub-blocks are joined to decode several of them at once: the codes at the ends of the input are the slow ones
+        Span<byte> joined = stackalloc byte[JoinedSubBlocksLength];
         while (!subBlocks.IsEmpty)
         {
-            var size = subBlocks[0];
-            Decode(subBlocks.Slice(1, size), canvas);
-            subBlocks = subBlocks[(1 + size)..];
+            var length = 0;
+            while (!subBlocks.IsEmpty && length + subBlocks[0] <= joined.Length)
+            {
+                var size = subBlocks[0];
+                subBlocks.Slice(1, size).CopyTo(joined[length..]);
+                length += size;
+                subBlocks = subBlocks[(1 + size)..];
+            }
+
+            Decode(joined[..length], canvas);
         }
     }
 

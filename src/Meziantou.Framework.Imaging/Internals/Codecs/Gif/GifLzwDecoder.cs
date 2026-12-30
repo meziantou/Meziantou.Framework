@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 
 namespace Meziantou.Framework.Imaging.Internals;
 
@@ -33,7 +34,7 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// Whether the decoded index count matches the image is checked by the caller (<see cref="GifDecoder"/>).
 /// </description></item>
 /// <item><description>
-/// Working memory: the code table (per code: its length, its last 1 to 4 indices and the code of the rest of its string) and
+/// Working memory: the code table (per code: its first index, its length, its last 1 to 4 indices and the code of the rest of its string) and
 /// one 4096-byte string buffer, rented once from the operation scope as <see cref="AllocationKind.DecoderState"/> and reused
 /// by every image.
 /// </description></item>
@@ -46,12 +47,15 @@ internal sealed class GifLzwDecoder : IDisposable
 
     private const int MaxCodeSize = 12;
 
-    // Each code keeps the last 1 to 4 indices of its string (a chunk) and the code whose string is the rest, a multiple
-    // of 4 indices long: a string is written 4 indices per step instead of one
+    // Each code keeps the last 1 to 4 indices of its string (a chunk, the first index in the low byte) and an entry that packs
+    // the first index of the string (bits 24 to 31), its length (bits 12 to 23: at most 4091 indices) and the code whose
+    // string is the rest, a multiple of 4 indices long (bits 0 to 11, only meaningful when there is a rest). The entry of a
+    // code that is not a string (the clear and end codes, the literals above 255) is 0.
     private const int ChunkLength = sizeof(uint);
-    private const int HeadOffset = 0;
-    private const int LengthOffset = MaxCodes * sizeof(ushort);
-    private const int ChunkOffset = LengthOffset + (MaxCodes * sizeof(ushort));
+    private const int LengthShift = 12;
+    private const int FirstIndexShift = 24;
+    private const uint HeadMask = MaxCodes - 1;
+    private const int ChunkOffset = MaxCodes * sizeof(uint);
     private const int StringOffset = ChunkOffset + (MaxCodes * ChunkLength);
     private const int StateLength = StringOffset + MaxCodes;
 
@@ -63,10 +67,11 @@ internal sealed class GifLzwDecoder : IDisposable
     private int _codeMask;
     private int _nextCode;
     private int _previousCode;
-    private ulong _bits;
+    private uint _bits;
     private int _bitCount;
     private int _pendingStart;
     private int _pendingLength;
+    private int _bufferedCode; // the code whose whole string is in the string buffer, or -1
 
     /// <summary>Allocates the code table.</summary>
     /// <exception cref="ImageResourceLimitException">The table exceeds the live-allocation limit.</exception>
@@ -97,14 +102,16 @@ internal sealed class GifLzwDecoder : IDisposable
 
         // Literal codes are one-byte strings: their chunk is the index itself
         var state = GetState();
-        var lengths = unsafe(MemoryMarshal.Cast<byte, ushort>(state.Slice(LengthOffset, MaxCodes * sizeof(ushort))));
-        var chunks = state.Slice(ChunkOffset, MaxCodes * ChunkLength);
-        for (var code = 0; code < _clearCode; code++)
+        var entries = GetEntries(state);
+        var chunks = GetChunks(state);
+        var literals = Math.Min(_clearCode, byte.MaxValue + 1);
+        for (var code = 0; code < literals; code++)
         {
-            lengths[code] = 1;
-            chunks[code * ChunkLength] = (byte)code;
+            entries[code] = ((uint)code << FirstIndexShift) | (1 << LengthShift);
+            chunks[code] = (uint)code;
         }
 
+        entries[literals..(_endCode + 1)].Clear();
         ResetTable();
     }
 
@@ -122,170 +129,28 @@ internal sealed class GifLzwDecoder : IDisposable
             return 0;
         }
 
-        var state = GetState();
-        var heads = unsafe(MemoryMarshal.Cast<byte, ushort>(state.Slice(HeadOffset, MaxCodes * sizeof(ushort))));
-        var lengths = unsafe(MemoryMarshal.Cast<byte, ushort>(state.Slice(LengthOffset, MaxCodes * sizeof(ushort))));
-        var chunkBytes = state.Slice(ChunkOffset, MaxCodes * ChunkLength);
-        var chunks = unsafe(MemoryMarshal.Cast<byte, uint>(chunkBytes));
-        var buffer = state.Slice(StringOffset, MaxCodes);
+        var buffer = GetState().Slice(StringOffset, MaxCodes);
         var written = 0;
 
         // The rest of a string that did not fit in the previous output buffer
         if (_pendingLength > 0)
         {
-            var count = Math.Min(_pendingLength, output.Length);
-            buffer.Slice(_pendingStart, count).CopyTo(output);
-            _pendingStart += count;
-            _pendingLength -= count;
-            written = count;
-            if (_pendingLength > 0)
-                return written;
+            written = Math.Min(_pendingLength, output.Length);
+            buffer.Slice(_pendingStart, written).CopyTo(output);
+            _pendingStart += written;
+            _pendingLength -= written;
         }
 
-        var bits = _bits;
-        var bitCount = _bitCount;
         var offset = 0;
-        try
+        while (written < output.Length)
         {
-            while (written < output.Length)
-            {
-                if (bitCount < _codeSize)
-                {
-                    if (offset <= input.Length - sizeof(ulong))
-                    {
-                        // Whole bytes up to 56 bits at once, without a branch per byte
-                        bits |= BinaryPrimitives.ReadUInt64LittleEndian(input[offset..]) << bitCount;
-                        offset += (63 - bitCount) >> 3;
-                        bitCount |= 56;
-                    }
-                    else
-                    {
-                        do
-                        {
-                            if (offset == input.Length)
-                                return written;
-
-                            bits |= (ulong)input[offset++] << bitCount;
-                            bitCount += 8;
-                        }
-                        while (bitCount < _codeSize);
-                    }
-                }
-
-                var code = (int)(bits & (uint)_codeMask);
-                bits >>= _codeSize;
-                bitCount -= _codeSize;
-                if (code == _clearCode)
-                {
-                    ResetTable();
-                    continue;
-                }
-
-                if (code == _endCode)
-                {
-                    IsEnded = true;
-                    offset = input.Length; // padding bits and later sub-blocks are ignored
-                    return written;
-                }
-
-                var previous = _previousCode;
-                int length;
-                byte first;
-                scoped Span<byte> target;
-                var destination = output[written..];
-                if (previous < 0)
-                {
-                    // First code after a clear (or at the start of the stream): the table holds only the literals
-                    if (code > _endCode)
-                        throw Invalid(string.Create(CultureInfo.InvariantCulture, $"The GIF LZW code {code} follows a clear code but is not a color index."));
-
-                    if (code > byte.MaxValue)
-                        throw InvalidIndex(code);
-
-                    destination[0] = (byte)code;
-                    written++;
-                    _previousCode = code;
-                    GrowCodeSize(); // a minimum code size of 1 starts with a full 2-bit code space
-                    continue;
-                }
-
-                if (code < _clearCode)
-                {
-                    if (code > byte.MaxValue)
-                        throw InvalidIndex(code);
-
-                    length = 1;
-                    target = destination;
-                    first = (byte)code;
-                    destination[0] = first;
-                }
-                else if (code < _nextCode)
-                {
-                    length = lengths[code];
-                    target = length <= destination.Length ? destination : buffer;
-                    first = Expand(heads, chunks, chunkBytes, code, target, length);
-                }
-                else if (code == _nextCode && _nextCode < MaxCodes)
-                {
-                    // KwKwK: the string of the previous code followed by its own first index
-                    length = lengths[previous] + 1;
-                    target = length <= destination.Length ? destination : buffer;
-                    first = Expand(heads, chunks, chunkBytes, previous, target, length - 1);
-                    target[length - 1] = first;
-                }
-                else
-                {
-                    throw Invalid(string.Create(CultureInfo.InvariantCulture, $"The GIF LZW code {code} is not defined (the next table code is {_nextCode})."));
-                }
-
-                if (_nextCode < MaxCodes)
-                {
-                    // The string of the previous code followed by the first index of this one: the index extends the chunk of
-                    // the previous code, or starts a chunk after it when that chunk is full
-                    var next = _nextCode;
-                    var previousLength = lengths[previous];
-                    var chunkCount = ((previousLength - 1) & (ChunkLength - 1)) + 1;
-                    if (chunkCount < ChunkLength)
-                    {
-                        chunks[next] = chunks[previous];
-                        chunkBytes[(next * ChunkLength) + chunkCount] = first;
-                        heads[next] = heads[previous];
-                    }
-                    else
-                    {
-                        chunkBytes[next * ChunkLength] = first;
-                        heads[next] = (ushort)previous;
-                    }
-
-                    lengths[next] = (ushort)(previousLength + 1);
-                    _nextCode++;
-                    GrowCodeSize();
-                }
-
-                _previousCode = code;
-                if (target == destination)
-                {
-                    written += length;
-                }
-                else
-                {
-                    // The string is longer than the space left: keep the remainder for the next call
-                    var count = destination.Length;
-                    buffer[..count].CopyTo(destination);
-                    written += count;
-                    _pendingStart = count;
-                    _pendingLength = length - count;
-                }
-            }
-
-            return written;
+            DecodeStrings(input, ref offset, output, ref written);
+            if (written == output.Length || !DecodeCode(input, ref offset, output, ref written))
+                break;
         }
-        finally
-        {
-            _bits = bits;
-            _bitCount = bitCount;
-            input = input[offset..];
-        }
+
+        input = input[offset..];
+        return written;
     }
 
     /// <summary>
@@ -306,39 +171,264 @@ internal sealed class GifLzwDecoder : IDisposable
     }
 
     /// <summary>
-    /// Writes the string of <paramref name="code"/> (<paramref name="length"/> indices) at the start of <paramref name="target"/>
-    /// and returns its first index. The indices after the string may be overwritten (they are not written yet).
+    /// Decodes the codes of strings while nothing needs a special case: stops, before the code, at a clear code, an end code or
+    /// an invalid code, when fewer than 4 input bytes are left, or when the string may not fit in the output. Every one of
+    /// them is then decoded by <see cref="DecodeCode"/>, which gives the same result for the other codes.
     /// </summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static byte Expand(ReadOnlySpan<ushort> heads, ReadOnlySpan<uint> chunks, ReadOnlySpan<byte> chunkBytes, int code, Span<byte> target, int length)
+    /// <remarks>
+    /// The codes are read at their bit position, so that the next code only depends on the size of this one, and the literals
+    /// are strings like the others: the branches left are the ones that a real image predicts well.
+    /// </remarks>
+    private void DecodeStrings(ReadOnlySpan<byte> input, ref int offset, Span<byte> output, ref int outputOffset)
     {
-        // The last chunk holds 1 to 4 indices; every chunk before it is full
-        var end = length - (((length - 1) & (ChunkLength - 1)) + 1);
-        if (end <= target.Length - ChunkLength)
+        // The bits that are not consumed yet must come from the last byte read of this input
+        if (_previousCode < 0 || _bitCount > Math.Min(offset, 1) * 8 || input.Length < sizeof(uint))
+            return;
+
+        var state = GetState();
+        ref var source = ref unsafe(MemoryMarshal.GetReference(input));
+        ref var target = ref unsafe(MemoryMarshal.GetReference(output));
+        ref var entries = ref unsafe(MemoryMarshal.GetReference(GetEntries(state)));
+        ref var chunks = ref unsafe(MemoryMarshal.GetReference(GetChunks(state)));
+        var position = (offset * 8L) - _bitCount;
+        var positionEnd = (input.Length - sizeof(uint) + 1) * 8L;
+        var written = outputOffset;
+        var codeSize = _codeSize;
+        var codeMask = (uint)_codeMask;
+        var next = (uint)_nextCode;
+        var previous = (uint)_previousCode;
+
+        // Codes have at most 12 bits, so every index of the tables is below MaxCodes
+        var previousEntry = unsafe(Unsafe.Add(ref entries, previous));
+        var previousChunk = unsafe(Unsafe.Add(ref chunks, previous));
+        while (position < positionEnd)
         {
-            var last = chunks[code];
-            unsafe
+            var bits = unsafe(Unsafe.ReadUnaligned<uint>(ref Unsafe.Add(ref source, (nint)(position >> 3))));
+            if (!BitConverter.IsLittleEndian)
             {
-                MemoryMarshal.Write(target.Slice(end, ChunkLength), in last);
+                bits = BinaryPrimitives.ReverseEndianness(bits);
             }
+
+            var code = (bits >> (int)(position & 7)) & codeMask;
+            uint entry;
+            if (code < next)
+            {
+                entry = unsafe(Unsafe.Add(ref entries, code));
+                if (entry == 0)
+                    break;
+            }
+            else if (code == next)
+            {
+                // KwKwK: the string of the previous code followed by its own first index, which is the entry added below. The next
+                // code is a code, so the table is not full
+                entry = previousEntry;
+            }
+            else
+            {
+                break;
+            }
+
+            if (next < MaxCodes)
+            {
+                // The string of the previous code followed by the first index of this one: the index extends the chunk of the
+                // previous code, or starts a chunk after it when that chunk is full. The code only exists once next is incremented
+                var chunkCount = (int)(previousEntry >> LengthShift) & (ChunkLength - 1);
+                var nextChunk = (chunkCount == 0 ? 0 : previousChunk) | ((entry >> FirstIndexShift) << (chunkCount * 8));
+                var nextEntry = (chunkCount == 0 ? (previousEntry & ~HeadMask) | previous : previousEntry) + (1 << LengthShift);
+                unsafe
+                {
+                    Unsafe.Add(ref entries, next) = nextEntry;
+                    Unsafe.Add(ref chunks, next) = nextChunk;
+                }
+
+                if (code == next)
+                {
+                    entry = nextEntry;
+                }
+            }
+
+            // Whole chunks are written: up to 3 indices after the string are overwritten (they are not written yet)
+            var length = (int)(entry >> LengthShift) & (MaxCodes - 1);
+            if (length + (ChunkLength - 1) > output.Length - written)
+                break;
+
+            var chunk = unsafe(Unsafe.Add(ref chunks, code));
+            if (code == next && length > Vector128<byte>.Count && length <= written)
+            {
+                // KwKwK, in the runs of a color or of a pattern: the previous string is just before in the output, and its first
+                // index, which ends this one, is the first that is copied. No call here: it would spill the state of the loop
+                ref var destination = ref unsafe(Unsafe.Add(ref target, written));
+                ref var repeated = ref unsafe(Unsafe.Subtract(ref destination, length - 1));
+                var last = length - Vector128<byte>.Count;
+                for (var i = 0; i < last; i += Vector128<byte>.Count)
+                {
+                    unsafe { Vector128.LoadUnsafe(ref repeated, (nuint)i).StoreUnsafe(ref destination, (nuint)i); }
+                }
+
+                unsafe { Vector128.LoadUnsafe(ref repeated, (nuint)last).StoreUnsafe(ref destination, (nuint)last); }
+            }
+            else
+            {
+                WriteString(ref entries, ref chunks, ref target, written, entry, chunk, length);
+            }
+
+            written += length;
+            position += codeSize;
+            previous = code;
+            previousEntry = entry;
+            previousChunk = chunk;
+            if (next < MaxCodes)
+            {
+                next++;
+                if (next > codeMask && codeSize < MaxCodeSize)
+                {
+                    codeSize++;
+                    codeMask = (codeMask << 1) | 1;
+                }
+            }
+        }
+
+        outputOffset = written;
+        offset = (int)((position + 7) >> 3);
+        _bitCount = (int)((offset * 8L) - position);
+        _bits = _bitCount == 0 ? 0 : (uint)input[offset - 1] >> (8 - _bitCount);
+        _codeSize = codeSize;
+        _codeMask = (int)codeMask;
+        _nextCode = (int)next;
+        _previousCode = (int)previous;
+    }
+
+    /// <summary>Decodes one code, whatever it is. The end of a string longer than the output is kept for the next call.</summary>
+    /// <returns><see langword="false"/> when the input is exhausted or the end code was read.</returns>
+    private bool DecodeCode(ReadOnlySpan<byte> input, ref int offset, Span<byte> output, ref int written)
+    {
+        while (_bitCount < _codeSize)
+        {
+            if (offset == input.Length)
+                return false;
+
+            _bits |= (uint)input[offset++] << _bitCount;
+            _bitCount += 8;
+        }
+
+        var code = (int)(_bits & (uint)_codeMask);
+        _bits >>= _codeSize;
+        _bitCount -= _codeSize;
+        if (code == _clearCode)
+        {
+            ResetTable();
+            return true;
+        }
+
+        if (code == _endCode)
+        {
+            IsEnded = true;
+            offset = input.Length; // padding bits and later sub-blocks are ignored
+            return false;
+        }
+
+        var previous = _previousCode;
+        if (previous < 0)
+        {
+            // First code after a clear (or at the start of the stream): the table holds only the literals
+            if (code > _endCode)
+                throw Invalid(string.Create(CultureInfo.InvariantCulture, $"The GIF LZW code {code} follows a clear code but is not a color index."));
+
+            if (code > byte.MaxValue)
+                throw InvalidIndex(code);
+
+            output[written++] = (byte)code;
+            _previousCode = code;
+            GrowCodeSize(); // a minimum code size of 1 starts with a full 2-bit code space
+            return true;
+        }
+
+        if (code < _clearCode && code > byte.MaxValue)
+            throw InvalidIndex(code);
+
+        if (code > _nextCode || code == MaxCodes)
+            throw Invalid(string.Create(CultureInfo.InvariantCulture, $"The GIF LZW code {code} is not defined (the next table code is {_nextCode})."));
+
+        var state = GetState();
+        var entries = GetEntries(state);
+        var chunks = GetChunks(state);
+        var extendsBuffer = code == _nextCode && previous == _bufferedCode;
+        if (_nextCode < MaxCodes)
+        {
+            // The string of the previous code followed by the first index of this one (of the previous one for the KwKwK case)
+            var previousEntry = entries[previous];
+            var first = entries[code == _nextCode ? previous : code] >> FirstIndexShift;
+            var chunkCount = (int)(previousEntry >> LengthShift) & (ChunkLength - 1);
+            if (chunkCount == 0)
+            {
+                chunks[_nextCode] = first;
+                entries[_nextCode] = ((previousEntry & ~HeadMask) | (uint)previous) + (1 << LengthShift);
+            }
+            else
+            {
+                chunks[_nextCode] = chunks[previous] | (first << (chunkCount * 8));
+                entries[_nextCode] = previousEntry + (1 << LengthShift);
+            }
+
+            _nextCode++;
+            GrowCodeSize();
+        }
+
+        _previousCode = code;
+
+        // The string is expanded in the buffer, whose length is a multiple of the length of a chunk
+        var entry = entries[code];
+        var length = (int)(entry >> LengthShift) & (MaxCodes - 1);
+        var buffer = state.Slice(StringOffset, MaxCodes);
+        if (extendsBuffer)
+        {
+            // KwKwK after a string that is still there (runs longer than a row): only the last index is missing
+            buffer[length - 1] = (byte)(entry >> FirstIndexShift);
         }
         else
         {
-            chunkBytes.Slice(code * ChunkLength, length - end).CopyTo(target[end..]);
-        }
-
-        while (end > 0)
-        {
-            code = heads[code];
-            end -= ChunkLength;
-            var chunk = chunks[code];
-            unsafe
+            var current = code;
+            for (var end = (length - 1) & ~(ChunkLength - 1); end >= 0; end -= ChunkLength)
             {
-                MemoryMarshal.Write(target.Slice(end, ChunkLength), in chunk);
+                BinaryPrimitives.WriteUInt32LittleEndian(buffer[end..], chunks[current]);
+                current = (int)(entries[current] & HeadMask);
             }
         }
 
-        return target[0];
+        _bufferedCode = code;
+        var count = Math.Min(length, output.Length - written);
+        buffer[..count].CopyTo(output[written..]);
+        written += count;
+        _pendingStart = count;
+        _pendingLength = length - count;
+        return true;
+    }
+
+    /// <summary>Writes the chunks of a string: up to 3 indices after it are overwritten.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void WriteString(ref uint entries, ref uint chunks, ref byte target, int offset, uint entry, uint lastChunk, int length)
+    {
+        // The chunk before the last one is written without testing whether there is one: the last chunk then overwrites it
+        var head = entry & HeadMask;
+        var end = (length - 1) & ~(ChunkLength - 1);
+        WriteChunk(ref target, offset + Math.Max(end - ChunkLength, 0), unsafe(Unsafe.Add(ref chunks, head)));
+        WriteChunk(ref target, offset + end, lastChunk);
+        for (end -= 2 * ChunkLength; end >= 0; end -= ChunkLength)
+        {
+            head = unsafe(Unsafe.Add(ref entries, head)) & HeadMask;
+            WriteChunk(ref target, offset + end, unsafe(Unsafe.Add(ref chunks, head)));
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void WriteChunk(ref byte target, int offset, uint chunk)
+    {
+        if (!BitConverter.IsLittleEndian)
+        {
+            chunk = BinaryPrimitives.ReverseEndianness(chunk);
+        }
+
+        unsafe { Unsafe.WriteUnaligned(ref Unsafe.Add(ref target, offset), chunk); }
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -357,9 +447,14 @@ internal sealed class GifLzwDecoder : IDisposable
         _codeMask = (1 << _codeSize) - 1;
         _nextCode = _endCode + 1;
         _previousCode = -1;
+        _bufferedCode = -1;
     }
 
     private Span<byte> GetState() => (_state ?? throw new ObjectDisposedException(nameof(GifLzwDecoder))).RawBuffer.AsSpan(0, StateLength);
+
+    private static Span<uint> GetEntries(Span<byte> state) => unsafe(MemoryMarshal.Cast<byte, uint>(state[..ChunkOffset]));
+
+    private static Span<uint> GetChunks(Span<byte> state) => unsafe(MemoryMarshal.Cast<byte, uint>(state[ChunkOffset..StringOffset]));
 
     private static InvalidImageContentException InvalidIndex(int index) => Invalid(string.Create(CultureInfo.InvariantCulture, $"The GIF color index {index} is outside the largest color table (256 entries)."));
 

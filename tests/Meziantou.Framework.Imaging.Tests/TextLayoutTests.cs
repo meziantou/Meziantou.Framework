@@ -513,6 +513,15 @@ public sealed class TextLayoutTests
         // Not without patterns, and not unless the layout asks for it.
         Assert.Equal(1, TextLayout.Create("AAAAAA", Style, options).LineCount);
         Assert.Equal(1, TextLayout.Create("AAAAAA", style, new TextLayoutOptions { MaxWidth = 60 }).LineCount);
+
+        // Not a capitalized word when the hyphenator says so, with each strategy.
+        var properNouns = new TextStyle(Boxes, 16) { Hyphenator = Hyphenator.Parse("a1a", options: new HyphenatorOptions { LeftHyphenMin = 1, RightHyphenMin = 1, HyphenatesCapitalizedWords = false }) };
+        foreach (var strategy in Enum.GetValues<TextLineBreakStrategy>())
+        {
+            var strategyOptions = new TextLayoutOptions { MaxWidth = 60, Hyphenation = TextHyphenation.Automatic, LineBreakStrategy = strategy };
+            Assert.Equal(1, TextLayout.Create("AAAAAA", properNouns, strategyOptions).LineCount);
+            Assert.Equal(2, TextLayout.Create("AAAAAA", style, strategyOptions).LineCount);
+        }
     }
 
     [Fact]

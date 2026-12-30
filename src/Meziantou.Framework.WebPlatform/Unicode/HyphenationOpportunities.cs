@@ -18,6 +18,25 @@ internal static class HyphenationOpportunities
     private const int DefaultMinPrefixLength = 2;
     private const int DefaultMinSuffixLength = 2;
 
+    // The longest word that Chrome hyphenates, in UTF-16 code units: MAX_HYPHENATED_SIZE minus the two word boundaries (hyphenator_aosp.h)
+    private const int MaxWordLength = 62;
+
+    /// <summary>The dictionaries of the package, in a registry of the library: the one of the application is not modified.</summary>
+    private static readonly HyphenatorRegistry BundledDictionaries = CreateBundledDictionaries();
+
+    /// <summary>
+    /// Returns the hyphenator of a language: the one that the application registered in <see cref="HyphenatorRegistry.Default"/>, or the
+    /// bundled dictionary. It is null when the language is unknown or has no hyphenator.
+    /// </summary>
+    public static Hyphenator? GetHyphenator(string? language) => HyphenatorRegistry.Default.Get(language) ?? BundledDictionaries.Get(language);
+
+    private static HyphenatorRegistry CreateBundledDictionaries()
+    {
+        var registry = new HyphenatorRegistry();
+        HyphenationDictionaries.Register(registry);
+        return registry;
+    }
+
     /// <summary>
     /// Finds the automatic hyphenation opportunities of a word, as Chrome does (<c>Hyphenation::HyphenLocations</c>): sets
     /// <c>opportunities[i]</c> when the word may be hyphenated before <c>text[i]</c>, and returns whether there is one. The text
@@ -27,7 +46,7 @@ internal static class HyphenationOpportunities
     /// <param name="minWordLength">The minimum number of characters of the word, 0 for auto (<c>hyphenate-limit-chars</c>).</param>
     /// <param name="minPrefixLength">The minimum number of characters before the hyphen, 0 for auto.</param>
     /// <param name="minSuffixLength">The minimum number of characters after the hyphen, 0 for auto (the value before the hyphen when it is set).</param>
-    public static bool FindOpportunities(this HyphenationDictionary dictionary, ReadOnlySpan<char> text, int minWordLength, int minPrefixLength, int minSuffixLength, Span<bool> opportunities)
+    public static bool FindOpportunities(this Hyphenator hyphenator, ReadOnlySpan<char> text, int minWordLength, int minPrefixLength, int minSuffixLength, Span<bool> opportunities)
     {
         // Hyphenation::SetLimits
         var prefix = minPrefixLength > 0 ? minPrefixLength : DefaultMinPrefixLength;
@@ -49,23 +68,19 @@ internal static class HyphenationOpportunities
 
         // Hyphenation::ShouldHyphenateWord
         var word = text[start..end];
-        if (word.Length < wordLength || word.Length > HyphenationDictionary.MaxWordLength)
+        if (word.Length < wordLength || word.Length > MaxWordLength)
             return false;
 
-        if (!dictionary.HyphenatesCapitalizedWords && Rune.DecodeFromUtf16(word, out var first, out _) == OperationStatus.Done && UnicodeProperties.GetGeneralCategory(first.Value) == UnicodeCategory.UppercaseLetter)
+        if (!hyphenator.HyphenatesCapitalizedWords && Rune.DecodeFromUtf16(word, out var first, out _) == OperationStatus.Done && UnicodeProperties.GetGeneralCategory(first.Value) == UnicodeCategory.UppercaseLetter)
             return false;
 
-        Span<bool> points = stackalloc bool[HyphenationDictionary.MaxWordLength];
-        points = points[..word.Length];
-        if (!dictionary.Hyphenate(word, points))
-            return false;
-
+        Span<int> positions = stackalloc int[MaxWordLength];
         var found = false;
-        for (var i = prefix; i <= word.Length - suffix; i++)
+        foreach (var position in positions[..hyphenator.Hyphenate(word, positions)])
         {
-            if (points[i])
+            if (position >= prefix && position <= word.Length - suffix)
             {
-                opportunities[start + i] = true;
+                opportunities[start + position] = true;
                 found = true;
             }
         }

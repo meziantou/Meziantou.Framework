@@ -672,14 +672,6 @@ namespace Meziantou.Framework.Pdf
         Error = 2,
     }
 
-    public sealed class PdfDictionaryHyphenator : Meziantou.Framework.Pdf.IPdfHyphenator
-    {
-        public Meziantou.Framework.HyphenationDictionary Dictionary { get => throw null; }
-        public PdfDictionaryHyphenator(Meziantou.Framework.HyphenationDictionary dictionary) { }
-        public static Meziantou.Framework.Pdf.PdfDictionaryHyphenator? FromLanguage(string? language) => throw null;
-        public int Hyphenate(System.ReadOnlySpan<char> word, System.Span<int> breakPositions) => throw null;
-    }
-
     public sealed class PdfDocument
     {
         public Meziantou.Framework.Pdf.PdfAdditionalActions AdditionalActions { get => throw null; }
@@ -2039,6 +2031,7 @@ namespace Meziantou.Framework.Pdf
     {
         public Meziantou.Framework.Hyphenator Hyphenator { get => throw null; }
         public PdfPatternHyphenator(Meziantou.Framework.Hyphenator hyphenator) { }
+        public static Meziantou.Framework.Pdf.PdfPatternHyphenator? FromLanguage(string? language) => throw null;
         public int Hyphenate(System.ReadOnlySpan<char> word, System.Span<int> breakPositions) => throw null;
     }
 

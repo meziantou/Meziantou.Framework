@@ -9,7 +9,7 @@ public sealed class HyphenatorTests
     // Formats the word with '-' at its automatic hyphenation opportunities
     private static string Hyphenate(string language, string word, int minWord = 0, int minBefore = 0, int minAfter = 0)
     {
-        var hyphenator = HyphenationDictionary.Get(language) ?? throw new InvalidOperationException($"No dictionary for {language}");
+        var hyphenator = HyphenationOpportunities.GetHyphenator(language) ?? throw new InvalidOperationException($"No dictionary for {language}");
         var opportunities = new bool[word.Length];
         var found = hyphenator.FindOpportunities(word, minWord, minBefore, minAfter, opportunities);
         Assert.Equal(found, opportunities.Contains(true));
@@ -58,28 +58,51 @@ public sealed class HyphenatorTests
     public void Languages_LongTag_MappedInLinearTime()
     {
         var subtags = string.Concat(Enumerable.Repeat("-a", 500_000));
-        var locales = CpuTimeBudget.Run("Mapping long language tags", TimeSpan.FromSeconds(5), () => (
-            HyphenationDictionary.Get("en-US" + subtags)?.Locale,
-            HyphenationDictionary.Get("de" + subtags)?.Locale,
-            HyphenationDictionary.Get("zz" + subtags)?.Locale));
-        Assert.Equal(("en-us", "de-1996", (string?)null), locales);
+        var hyphenators = CpuTimeBudget.Run("Mapping long language tags", TimeSpan.FromSeconds(5), () => (
+            HyphenationOpportunities.GetHyphenator("en-US" + subtags),
+            HyphenationOpportunities.GetHyphenator("de" + subtags),
+            HyphenationOpportunities.GetHyphenator("zz" + subtags)));
+        Assert.Equal((HyphenationOpportunities.GetHyphenator("en-us"), HyphenationOpportunities.GetHyphenator("de-1996"), (Hyphenator?)null), hyphenators);
     }
 
     [Fact]
     public void Dictionaries_AreShared()
     {
-        Assert.Same(HyphenationDictionary.Get("en"), HyphenationDictionary.Get("en-US"));
-        Assert.True(HyphenationDictionary.Get("de")!.HyphenatesCapitalizedWords);
-        Assert.False(HyphenationDictionary.Get("en")!.HyphenatesCapitalizedWords);
-        Assert.False(HyphenationDictionary.Get("en-gb")!.HyphenatesCapitalizedWords);
+        Assert.Same(HyphenationOpportunities.GetHyphenator("en"), HyphenationOpportunities.GetHyphenator("en-US"));
+        Assert.True(HyphenationOpportunities.GetHyphenator("de")!.HyphenatesCapitalizedWords);
+        Assert.False(HyphenationOpportunities.GetHyphenator("en")!.HyphenatesCapitalizedWords);
+        Assert.False(HyphenationOpportunities.GetHyphenator("en-gb")!.HyphenatesCapitalizedWords);
 
         // nb and nn share the trie of their resource, and have their own values
-        var bokmal = HyphenationDictionary.Get("nb")!;
-        var nynorsk = HyphenationDictionary.Get("nn")!;
+        var bokmal = HyphenationOpportunities.GetHyphenator("nb")!;
+        var nynorsk = HyphenationOpportunities.GetHyphenator("nn")!;
         Assert.NotSame(bokmal, nynorsk);
-        Assert.Equal("nn", nynorsk.Locale);
         Assert.Equal("ut-vik-ling", Hyphenate("nn", "utvikling"));
         Assert.Equal("ut-vik-ling", Hyphenate("nb", "utvikling"));
+    }
+
+    [Fact]
+    public void RegisteredLanguages_AreBeforeTheBundledDictionaries()
+    {
+        // The languages reserved for private use, which no other test hyphenates (ISO 639-2, qaa to qtz)
+        var hyphenator = Hyphenator.Parse("e1x");
+        Assert.Null(HyphenationOpportunities.GetHyphenator("qwp-FR"));
+        HyphenatorRegistry.Default.Register("qwp", hyphenator);
+        Assert.Same(hyphenator, HyphenationOpportunities.GetHyphenator("qwp-FR"));
+        Assert.Equal("ale-xander", Hyphenate("qwp-FR", "alexander"));
+
+        // The library does not change the registry of the application
+        Assert.Equal(["qwp"], HyphenatorRegistry.Default.Languages);
+    }
+
+    [Fact]
+    public void LongWord_OfAHyphenatorWithoutTheLimitOfTheDictionaries()
+    {
+        var hyphenator = Hyphenator.Parse("a1a");
+        var word = new string('a', 63);
+        Assert.NotEqual(0, hyphenator.Hyphenate(word, new int[63]));
+        Assert.False(hyphenator.FindOpportunities(word, 0, 0, 0, new bool[63]));
+        Assert.True(hyphenator.FindOpportunities(word.AsSpan(1), 0, 0, 0, new bool[62]));
     }
 
     [Fact]

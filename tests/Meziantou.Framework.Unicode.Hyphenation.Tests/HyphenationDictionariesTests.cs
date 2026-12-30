@@ -3,12 +3,23 @@ using System.Text;
 
 namespace Meziantou.Framework.Tests;
 
-public sealed class HyphenationDictionaryTests
+public sealed class HyphenationDictionariesTests
 {
+    private const int MaxWordLength = 62;
+
+    private static readonly HyphenatorRegistry Registry = CreateRegistry();
+
+    private static HyphenatorRegistry CreateRegistry()
+    {
+        var registry = new HyphenatorRegistry();
+        HyphenationDictionaries.Register(registry);
+        return registry;
+    }
+
     // Formats the word with '-' at its hyphenation points
     private static string Hyphenate(string language, string word)
     {
-        var dictionary = HyphenationDictionary.Get(language) ?? throw new InvalidOperationException($"No dictionary for {language}");
+        var dictionary = Registry.Get(language) ?? throw new InvalidOperationException($"No dictionary for {language}");
         var positions = new int[word.Length];
         var count = dictionary.Hyphenate(word, positions);
         var builder = new StringBuilder(word);
@@ -23,12 +34,15 @@ public sealed class HyphenationDictionaryTests
     [Fact]
     public void Hyphenate_Word()
     {
-        #region HyphenationDictionary_Hyphenate
-        // The dictionary of a language: "en" is American English, "de-DE" is the German of the 1996 orthography
-        var dictionary = HyphenationDictionary.Get("en")!;
+        #region HyphenationDictionaries_Register
+        // Once, when the application starts. The dictionaries are loaded the first time they are used.
+        HyphenationDictionaries.Register();
 
-        Span<int> positions = stackalloc int[HyphenationDictionary.MaxWordLength];
-        var count = dictionary.Hyphenate("hyphenation", positions);
+        // The hyphenator of a language: "en" is American English, "de-DE" is the German of the 1996 orthography
+        var hyphenator = HyphenatorRegistry.Default.Get("en")!;
+
+        Span<int> positions = stackalloc int[hyphenator.MaxWordLength];
+        var count = hyphenator.Hyphenate("hyphenation", positions);
         Assert.Equal<int>([2, 6], positions[..count]); // hy-phen-ation
         #endregion
     }
@@ -36,15 +50,18 @@ public sealed class HyphenationDictionaryTests
     [Fact]
     public void TryGet()
     {
-        #region HyphenationDictionary_TryGet
-        if (HyphenationDictionary.TryGet("fr-CA", out var dictionary))
-        {
-            Assert.Equal("fr", dictionary.Locale);
-        }
+        #region HyphenationDictionaries_Languages
+        // A registry of your own, when a library must not change the one of the application
+        var registry = new HyphenatorRegistry();
+        HyphenationDictionaries.Register(registry);
 
-        Assert.False(HyphenationDictionary.TryGet("ja", out _)); // no dictionary
-        Assert.Contains("de-1996", HyphenationDictionary.SupportedLanguages);
+        Assert.True(registry.TryGet("fr-CA", out var hyphenator));
+        Assert.Equal("fr", registry.ResolveLanguage("fr-CA"));
+        Assert.False(registry.TryGet("ja", out _)); // no dictionary
+        Assert.Contains("de-1996", HyphenationDictionaries.SupportedLanguages);
         #endregion
+
+        Assert.Same(registry.Get("fr"), hyphenator);
     }
 
     [Theory]
@@ -68,7 +85,7 @@ public sealed class HyphenationDictionaryTests
     public void Hyphenate_Joiners(string language, string word, int[] expected)
     {
         var positions = new int[word.Length];
-        var count = HyphenationDictionary.Get(language)!.Hyphenate(word, positions);
+        var count = Registry.Get(language)!.Hyphenate(word, positions);
         Assert.Equal(expected, positions[..count]);
     }
 
@@ -91,18 +108,18 @@ public sealed class HyphenationDictionaryTests
         var patterns = ReadSource(source + ".pat")!;
         var exceptions = ReadSource(source + ".hyp") ?? "";
         var hyphenator = Hyphenator.Parse(patterns, exceptions, new HyphenatorOptions { LeftHyphenMin = 1, RightHyphenMin = 1 });
-        var dictionary = HyphenationDictionary.Get(language)!;
+        var dictionary = Registry.Get(language)!;
 
         string[] pieces = [.. patterns.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Select(pattern => string.Concat(pattern.Where(c => !char.IsAsciiDigit(c) && c != '.'))).Where(piece => piece.Length > 0)];
         string[] words = [.. exceptions.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Select(word => word.Replace("-", "", StringComparison.Ordinal))];
         var random = new Random(42);
-        var positions = new int[HyphenationDictionary.MaxWordLength];
-        var expected = new int[HyphenationDictionary.MaxWordLength];
+        var positions = new int[MaxWordLength];
+        var expected = new int[MaxWordLength];
         var breakCount = 0;
         for (var i = 0; i < 5000 + words.Length; i++)
         {
             var word = i < words.Length ? words[i] : string.Concat(Enumerable.Range(0, random.Next(1, 6)).Select(_ => pieces[random.Next(pieces.Length)]));
-            if (word.Length > HyphenationDictionary.MaxWordLength || HasMarkAfterLinker(word))
+            if (word.Length > MaxWordLength || HasMarkAfterLinker(word))
                 continue;
 
             var actual = positions.AsSpan(0, dictionary.Hyphenate(word, positions)).ToArray();
@@ -133,7 +150,7 @@ public sealed class HyphenationDictionaryTests
 
         static string? ReadSource(string name)
         {
-            using var stream = typeof(HyphenationDictionaryTests).Assembly.GetManifestResourceStream("patterns/hyph-" + name + ".txt");
+            using var stream = typeof(HyphenationDictionariesTests).Assembly.GetManifestResourceStream("patterns/hyph-" + name + ".txt");
             if (stream is null)
                 return null;
 
@@ -142,32 +159,21 @@ public sealed class HyphenationDictionaryTests
         }
     }
 
-    public static TheoryData<string> Languages_Data() => [.. HyphenationDictionary.SupportedLanguages];
+    public static TheoryData<string> Languages_Data() => [.. HyphenationDictionaries.SupportedLanguages];
 
     [Fact]
     public void Hyphenate_LongWord_NotHyphenated()
     {
-        var dictionary = HyphenationDictionary.Get("en")!;
+        var dictionary = Registry.Get("en")!;
         var word = string.Concat(Enumerable.Repeat("implementation", 5));
         Assert.Equal(0, dictionary.Hyphenate(word, new int[word.Length]));
-        Assert.False(dictionary.Hyphenate(word, new bool[word.Length]));
     }
 
     [Fact]
     public void Hyphenate_SmallBuffer_Throws()
     {
-        var dictionary = HyphenationDictionary.Get("en")!;
+        var dictionary = Registry.Get("en")!;
         Assert.Throws<ArgumentException>(() => dictionary.Hyphenate("implementation", new int[2]));
-        Assert.Throws<ArgumentException>(() => dictionary.Hyphenate("implementation", new bool[4]));
-    }
-
-    [Fact]
-    public void Hyphenate_Points()
-    {
-        var dictionary = HyphenationDictionary.Get("en")!;
-        var points = new bool[11];
-        Assert.True(dictionary.Hyphenate("hyphenation", points));
-        Assert.Equal([false, false, true, false, false, false, true, false, false, false, false], points);
     }
 
     [Theory]
@@ -196,7 +202,7 @@ public sealed class HyphenationDictionaryTests
     [InlineData("el-GR", "el")]
     [InlineData("und-Deva", "hi")]
     [InlineData("mr", "mr")]
-    public void Languages(string language, string locale) => Assert.Equal(locale, HyphenationDictionary.Get(language)?.Locale);
+    public void Languages(string language, string locale) => Assert.Equal(locale, Registry.ResolveLanguage(language));
 
     [Theory]
     [InlineData(null)]
@@ -208,66 +214,59 @@ public sealed class HyphenationDictionaryTests
     [InlineData("cs")] // GPL patterns, not bundled
     [InlineData("hu")] // MPL/GPL/LGPL patterns, not bundled
     [InlineData("x-unknown")]
-    public void Languages_NoDictionary(string? language) => Assert.Null(HyphenationDictionary.Get(language));
-
-
-    [Fact]
-    public void InvalidData()
-    {
-        var data = ReadResource("eu");
-        Assert.Equal("eu", HyphenationDictionary.Read("eu", new MemoryStream(data), variant: 0).Locale);
-
-        // Truncated, another version, a variant that the resource does not have, a first child past the last node, and a
-        // value whose digits are after the end of its pattern
-        Assert.Throws<InvalidDataException>(() => HyphenationDictionary.Read("eu", new MemoryStream(data[..^1]), variant: 0));
-        Assert.Throws<InvalidDataException>(() => HyphenationDictionary.Read("eu", new MemoryStream([1, .. data[1..]]), variant: 0));
-        Assert.Throws<InvalidDataException>(() => HyphenationDictionary.Read("eu", new MemoryStream(data), variant: 1));
-        var alphabetLength = data[2] | (data[3] << 8);
-        var nodeCount = data[4] | (data[5] << 8);
-        var firstChildrenOffset = (16 + (3 * alphabetLength) + 3) & ~3;
-        byte[] invalid = [.. data];
-        invalid[firstChildrenOffset + 2] = 255;
-        invalid[firstChildrenOffset + 3] = 255;
-        Assert.Throws<InvalidDataException>(() => HyphenationDictionary.Read("eu", new MemoryStream(invalid), variant: 0));
-
-        // The value of the first node with one, whose first digit is moved after the end of its pattern
-        var valueOffsetsOffset = (firstChildrenOffset + (2 * (nodeCount + 1)) + 3) & ~3;
-        var edgeLettersOffset = (valueOffsetsOffset + (2 * nodeCount) + 3) & ~3;
-        var valuesOffset = (edgeLettersOffset + nodeCount + 3) & ~3;
-        var node = Enumerable.Range(0, nodeCount).First(i => data[valueOffsetsOffset + (2 * i)] != 0 || data[valueOffsetsOffset + (2 * i) + 1] != 0);
-        var offset = data[valueOffsetsOffset + (2 * node)] | (data[valueOffsetsOffset + (2 * node) + 1] << 8);
-        invalid = [.. data];
-        invalid[valuesOffset + offset] = 200;
-        Assert.Throws<InvalidDataException>(() => HyphenationDictionary.Read("eu", new MemoryStream(invalid), variant: 0));
-
-        static byte[] ReadResource(string name)
-        {
-            using var stream = typeof(HyphenationDictionary).Assembly.GetManifestResourceStream("Meziantou.Framework.Unicode.Hyphenation." + name + ".hyph")!;
-            using var output = new MemoryStream();
-            stream.CopyTo(output);
-            return output.ToArray();
-        }
-    }
-
+    public void Languages_NoDictionary(string? language) => Assert.Null(Registry.Get(language));
 
     [Fact]
     public void AllDictionaries_Load()
     {
-        foreach (var language in (string[])["af", "as", "be", "bg", "bn", "cy", "da", "de-1996", "de-ch-1901", "el", "en-gb", "en-us", "es", "et", "eu", "fr", "ga", "gl", "gu", "hi", "hr", "it", "ka", "kn", "la", "lt", "ml", "mn-cyrl", "mr", "nb", "nl", "nn", "or", "pa", "pt", "ru", "sk", "sl", "sq", "sr-cyrl", "sr-latn", "sv", "ta", "te", "tk", "uk"])
+        string[] languages = ["af", "as", "be", "bg", "bn", "cy", "da", "de-1996", "de-ch-1901", "el", "en-gb", "en-us", "es", "et", "eu", "fr", "ga", "gl", "gu", "hi", "hr", "it", "ka", "kn", "la", "lt", "ml", "mn-cyrl", "mr", "nb", "nl", "nn", "or", "pa", "pt", "ru", "sk", "sl", "sq", "sr-cyrl", "sr-latn", "sv", "ta", "te", "tk", "uk"];
+        Assert.HasCount(46, languages);
+        Assert.Equal(languages, HyphenationDictionaries.SupportedLanguages);
+        Assert.Equal(languages, Registry.Languages);
+        foreach (var language in languages)
         {
-            var hyphenator = HyphenationDictionary.Get(language);
+            Assert.Equal(language, Registry.ResolveLanguage(language));
+            var hyphenator = Registry.Get(language);
             Assert.NotNull(hyphenator);
-            Assert.Equal(language, hyphenator.Locale);
+            Assert.True(hyphenator.PatternCount > 0);
+            Assert.Equal(0, hyphenator.ExceptionCount);
+            Assert.Equal(2, hyphenator.LeftHyphenMin);
+            Assert.Equal(3, hyphenator.RightHyphenMin);
+            Assert.Equal(MaxWordLength, hyphenator.MaxWordLength);
+            Assert.Equal(language is not ("en-us" or "en-gb"), hyphenator.HyphenatesCapitalizedWords);
         }
     }
 
     [Fact]
-    public void SupportedLanguages_AreLoaded()
+    public void Dictionaries_AreSharedByTheRegistries()
     {
-        Assert.Equal(46, HyphenationDictionary.SupportedLanguages.Count);
-        foreach (var language in HyphenationDictionary.SupportedLanguages)
-        {
-            Assert.Equal(language, HyphenationDictionary.Get(language)?.Locale);
-        }
+        var other = CreateRegistry();
+        Assert.Same(Registry.Get("en"), other.Get("en-US"));
+
+        // nb and nn share the trie of their resource, and have their own values
+        Assert.NotSame(other.Get("nb"), other.Get("nn"));
+    }
+
+    [Fact]
+    public void RegisteredLanguages_CompleteTheDictionaries()
+    {
+        #region HyphenatorRegistry_AddLanguage
+        var registry = new HyphenatorRegistry();
+        HyphenationDictionaries.Register(registry);
+
+        // A language without a dictionary in the package. The factory is called the first time the language is used:
+        // use Hyphenator.Load to read the patterns from a file.
+        registry.Register("cs", () => Hyphenator.Parse("1ho 1da"));
+
+        Assert.Equal("cs", registry.ResolveLanguage("cs-CZ"));
+        #endregion
+
+        Assert.Equal(2, registry.Get("cs-CZ")!.PatternCount);
+
+        // The registration of a language replaces its dictionary, in this registry only
+        var french = Hyphenator.Parse("a1b");
+        registry.Register("FR", french);
+        Assert.Same(french, registry.Get("fr-CA"));
+        Assert.NotSame(french, Registry.Get("fr-CA"));
     }
 }

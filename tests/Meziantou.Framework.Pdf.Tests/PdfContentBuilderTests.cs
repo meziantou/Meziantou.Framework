@@ -1342,7 +1342,7 @@ public sealed class PdfContentBuilderTests
         // The dictionary of the language, bundled in Meziantou.Framework.Unicode.Hyphenation
         var options = new PdfTextBoxOptions
         {
-            Hyphenator = PdfDictionaryHyphenator.FromLanguage("en-US"),
+            Hyphenator = PdfPatternHyphenator.FromLanguage("en-US"),
         };
 
         builder.DrawTextBox("The documentation of internationalization", font, 12, new PdfRectangle(50, 400, 140, 550), options);
@@ -1350,8 +1350,26 @@ public sealed class PdfContentBuilderTests
 
         var text = PdfDocument.Open(document.ToByteArray()).Pages[0].ExtractText();
         Assert.Contains("-\n", text, StringComparison.Ordinal);
-        Assert.Null(PdfDictionaryHyphenator.FromLanguage("ja"));
-        Assert.Equal("de-1996", PdfDictionaryHyphenator.FromLanguage("de")!.Dictionary.Locale);
+        Assert.Null(PdfPatternHyphenator.FromLanguage("ja"));
+        Assert.Same(PdfPatternHyphenator.FromLanguage("de-1996")!.Hyphenator, PdfPatternHyphenator.FromLanguage("de")!.Hyphenator);
+
+        // The capitalized words are hyphenated in German, not in English
+        var positions = new int[16];
+        Assert.Equal(0, PdfPatternHyphenator.FromLanguage("en")!.Hyphenate("Documentation", positions));
+        Assert.NotEqual(0, PdfPatternHyphenator.FromLanguage("en")!.Hyphenate("documentation", positions));
+        Assert.NotEqual(0, PdfPatternHyphenator.FromLanguage("de")!.Hyphenate("Dokumentation", positions));
+    }
+
+    [Fact]
+    public void HyphenatorOfALanguageThatTheApplicationRegisters()
+    {
+        // A language reserved for private use, which no other test hyphenates (ISO 639-2, qaa to qtz)
+        var hyphenator = Hyphenator.Parse("a1b");
+        Assert.Null(PdfPatternHyphenator.FromLanguage("qpd-FR"));
+        HyphenatorRegistry.Default.Register("qpd", hyphenator);
+
+        Assert.Same(hyphenator, PdfPatternHyphenator.FromLanguage("qpd-FR")!.Hyphenator);
+        Assert.Equal(["qpd"], HyphenatorRegistry.Default.Languages);
     }
 
     private sealed class EveryLetterHyphenator : IPdfHyphenator

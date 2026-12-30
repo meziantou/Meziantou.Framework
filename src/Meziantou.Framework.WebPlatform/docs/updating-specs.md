@@ -103,7 +103,7 @@ Sources:
     its last subtag (`Css/Layout/BoxTree/LanguageQuotes.g.cs`), for `quotes: auto`.
   - `HyphenationGenerator` compiles the hyphenation patterns of each language into a packed trie, the embedded resources
     `Data/*.hyph` of `src/Meziantou.Framework.Unicode.Hyphenation` (binary files, read in place by the library), with the table of
-    the dictionaries (`HyphenationDictionary.Dictionaries.g.cs`) and the license notices of the sources (`LICENSES.txt`). See
+    the dictionaries (`HyphenationDictionaries.Dictionaries.g.cs`) and the license notices of the sources (`LICENSES.txt`). See
     [layout.md](layout.md#hyphenation). To add a language, add its files to `sources.json` and to the `Dictionaries` of the
     generator after checking its license, then run `update hyphenation`.
   - `SegmentationGenerator` compiles the model of the Japanese phrases of the `icu` source into

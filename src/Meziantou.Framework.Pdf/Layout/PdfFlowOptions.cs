@@ -79,7 +79,7 @@ public sealed class PdfFlowOptions
     /// broken at the last hyphenation point where the line, ended by a hyphen, fits. The headings are not hyphenated. The
     /// default is <see langword="false"/>; <see cref="PdfParagraphStyle.Hyphenate"/> overrides it for a paragraph.
     /// </summary>
-    /// <remarks>The hyphenation points come from <see cref="Hyphenator"/>, or from the bundled dictionary of <see cref="Language"/> (<see cref="PdfDictionaryHyphenator.FromLanguage"/>); without either, the words are not hyphenated.</remarks>
+    /// <remarks>The hyphenation points come from <see cref="Hyphenator"/>, or from the bundled dictionary of <see cref="Language"/> (<see cref="PdfPatternHyphenator.FromLanguage"/>); without either, the words are not hyphenated.</remarks>
     public bool Hyphenate { get; init; }
 
     /// <summary>Gets the hyphenator of the paragraphs, or <see langword="null"/> for the bundled dictionary of <see cref="Language"/>. It is used when <see cref="Hyphenate"/> is <see langword="true"/>.</summary>

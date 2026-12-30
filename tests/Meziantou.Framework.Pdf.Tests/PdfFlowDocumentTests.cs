@@ -717,7 +717,7 @@ public sealed class PdfFlowDocumentTests
 
         // Each part ends at a hyphenation point of the dictionary
         var points = new int[32];
-        var count = HyphenationDictionary.Get("en")!.Hyphenate("incomprehensibilities", points);
+        var count = PdfPatternHyphenator.FromLanguage("en")!.Hyphenate("incomprehensibilities", points);
         var position = 0;
         foreach (var line in lines.SkipLast(1))
         {
@@ -729,7 +729,7 @@ public sealed class PdfFlowDocumentTests
     [Fact]
     public void AWordOverSeveralLinesIsHyphenatedOnce()
     {
-        var hyphenator = new RecordingHyphenator(PdfDictionaryHyphenator.FromLanguage("en")!);
+        var hyphenator = new RecordingHyphenator(PdfPatternHyphenator.FromLanguage("en")!);
         var flow = new PdfFlowDocument(new PdfFlowOptions { PageSize = new PdfSize(70, 300), MarginLeft = 10, MarginRight = 10, Hyphenate = true, Hyphenator = hyphenator })
             .Paragraph("incomprehensibilities");
 

@@ -4,14 +4,16 @@
 
 namespace Meziantou.Framework
 {
-    public sealed class Hyphenator
+    public abstract class Hyphenator
     {
-        public int ExceptionCount { get => throw null; }
+        public abstract int ExceptionCount { get; }
+        public bool HyphenatesCapitalizedWords { get => throw null; }
         public int LeftHyphenMin { get => throw null; }
-        public int PatternCount { get => throw null; }
+        public int MaxWordLength { get => throw null; }
+        public abstract int PatternCount { get; }
         public int RightHyphenMin { get => throw null; }
         internal Hyphenator() { }
-        public int Hyphenate(System.ReadOnlySpan<char> word, System.Span<int> breakPositions) => throw null;
+        public abstract int Hyphenate(System.ReadOnlySpan<char> word, System.Span<int> breakPositions);
         public static Meziantou.Framework.Hyphenator Load(System.IO.Stream patterns, System.IO.Stream? exceptions = null, Meziantou.Framework.HyphenatorOptions? options = null) => throw null;
         public static Meziantou.Framework.Hyphenator Load(string patternsPath, string? exceptionsPath = null, Meziantou.Framework.HyphenatorOptions? options = null) => throw null;
         public static System.Threading.Tasks.Task<Meziantou.Framework.Hyphenator> LoadAsync(System.IO.Stream patterns, System.IO.Stream? exceptions = null, Meziantou.Framework.HyphenatorOptions? options = null, System.Threading.CancellationToken cancellationToken = default) => throw null;
@@ -23,12 +25,24 @@ namespace Meziantou.Framework
     public sealed class HyphenatorOptions
     {
         public static Meziantou.Framework.HyphenatorOptions Default { get => throw null; }
+        public bool HyphenatesCapitalizedWords { get => throw null; init { } }
         public int LeftHyphenMin { get => throw null; init { } }
         public long MaxInputLength { get => throw null; init { } }
         public int MaxPatternCount { get => throw null; init { } }
         public int MaxPatternLength { get => throw null; init { } }
         public int MaxWordLength { get => throw null; init { } }
         public int RightHyphenMin { get => throw null; init { } }
+    }
+
+    public sealed class HyphenatorRegistry
+    {
+        public static Meziantou.Framework.HyphenatorRegistry Default { get => throw null; }
+        public System.Collections.Generic.IReadOnlyCollection<string> Languages { get => throw null; }
+        public Meziantou.Framework.Hyphenator? Get(string? language) => throw null;
+        public void Register(string language, Meziantou.Framework.Hyphenator hyphenator) { }
+        public void Register(string language, System.Func<Meziantou.Framework.Hyphenator> factory) { }
+        public string? ResolveLanguage(string? language) => throw null;
+        public bool TryGet(string? language, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Meziantou.Framework.Hyphenator? hyphenator) => throw null;
     }
 
     public sealed class LineBreakDictionary

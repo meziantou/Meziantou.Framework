@@ -3969,8 +3969,9 @@ of their characters and were not compared with a font.
   dictionary without words only breaks such text at a space.
 - **Hyphenation.** A word is broken at a soft hyphen (U+00AD), and the line then ends with a hyphen. With
   `Hyphenation = Automatic`, a word is also broken where the patterns of its style allow it: `TextStyle.Hyphenator` is
-  a `Hyphenator` of `Meziantou.Framework.Unicode`, loaded from TeX hyphenation patterns. No pattern is provided with
-  the library.
+  a `Hyphenator` of `Meziantou.Framework.Unicode`, loaded from TeX hyphenation patterns, or a dictionary of
+  `Meziantou.Framework.Unicode.Hyphenation`. No pattern is provided with the library. The capitalized words are not
+  hyphenated when `Hyphenator.HyphenatesCapitalizedWords` is `false`, as in the English dictionaries.
 - **Direction.** Each paragraph is ordered by the Unicode Bidirectional Algorithm (UAX #9): left-to-right and
   right-to-left text can be mixed, mirrored characters are mirrored, and each line is put in display order.
   `Direction` imposes the base direction of the paragraphs; by default it is the one of their first strong character.

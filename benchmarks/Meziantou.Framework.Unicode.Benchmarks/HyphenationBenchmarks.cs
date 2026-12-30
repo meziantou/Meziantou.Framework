@@ -2,12 +2,13 @@ using BenchmarkDotNet.Attributes;
 
 namespace Meziantou.Framework.UnicodeBenchmarks;
 
-/// <summary>The hyphenation of the words of a text with the patterns of hyph-utf8, and the parsing of the patterns.</summary>
+/// <summary>The hyphenation of the words of a text with the patterns of hyph-utf8 and with the compiled dictionary, and the parsing of the patterns.</summary>
 [MemoryDiagnoser]
 public class HyphenationBenchmarks
 {
     private string _patterns = "";
     private Hyphenator _hyphenator = null!;
+    private Hyphenator _dictionary = null!;
     private string[] _words = [];
     private int[] _breaks = [];
 
@@ -19,6 +20,10 @@ public class HyphenationBenchmarks
     {
         _patterns = File.ReadAllText(Path.Combine(Path.GetDirectoryName(typeof(HyphenationBenchmarks).Assembly.Location)!, "hyphenation", Text is "English" ? "hyph-en-us.tex" : "hyph-fr.tex"));
         _hyphenator = Hyphenator.Parse(_patterns);
+
+        var registry = new HyphenatorRegistry();
+        HyphenationDictionaries.Register(registry);
+        _dictionary = registry.Get(Text is "English" ? "en-us" : "fr")!;
 
         var text = BenchmarkTexts.Get(Text);
         var words = new List<string>();
@@ -36,12 +41,17 @@ public class HyphenationBenchmarks
     }
 
     [Benchmark]
-    public int Hyphenate()
+    public int Hyphenate() => Hyphenate(_hyphenator);
+
+    [Benchmark]
+    public int Hyphenate_Dictionary() => Hyphenate(_dictionary);
+
+    private int Hyphenate(Hyphenator hyphenator)
     {
         var count = 0;
         foreach (var word in _words)
         {
-            count += _hyphenator.Hyphenate(word, _breaks);
+            count += hyphenator.Hyphenate(word, _breaks);
         }
 
         return count;

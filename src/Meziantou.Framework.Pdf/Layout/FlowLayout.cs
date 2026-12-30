@@ -64,7 +64,7 @@ internal sealed class FlowLayout
     }
 
     // The hyphenator of the paragraphs: the one of the options, or the dictionary of the language of the document
-    private IPdfHyphenator? DefaultHyphenator => _defaultHyphenator ??= _options.Hyphenator ?? PdfDictionaryHyphenator.FromLanguage(_options.Language);
+    private IPdfHyphenator? DefaultHyphenator => _defaultHyphenator ??= _options.Hyphenator ?? PdfPatternHyphenator.FromLanguage(_options.Language);
 
     private PdfFont HeadingFont => _options.HeadingFont ?? (_options.Font is var font && font.PostScriptName == "Helvetica" ? PdfFont.GetStandardFont(PdfStandardFont.HelveticaBold) : _options.Font);
 

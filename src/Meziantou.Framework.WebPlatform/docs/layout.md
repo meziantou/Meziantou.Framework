@@ -6679,7 +6679,7 @@ The word boundaries (see [Word boundaries](#word-boundaries)) are only used by t
 
 ### Hyphenation
 
-`HyphenationDictionary` (the `Meziantou.Framework.Unicode.Hyphenation` package) and `HyphenationOpportunities` (`Unicode/`) are the automatic hyphenation of `hyphens: auto`
+`HyphenatorRegistry` (the `Meziantou.Framework.Unicode` package), with the dictionaries of the `Meziantou.Framework.Unicode.Hyphenation` package, and `HyphenationOpportunities` (`Unicode/`) are the automatic hyphenation of `hyphens: auto`
 ([CSS Text 4 §5.4](https://drafts.csswg.org/css-text-4/#hyphenation)): [Liang's algorithm](https://tug.org/docs/liang/) with the
 patterns and the exceptions of [hyph-utf8](https://github.com/hyphenation/tex-hyphen) (the source of the dictionaries of Chrome
 on Android, Linux and ChromeOS and of Firefox), as Chrome does (`hyphenation.cc`, `hyphenation_minikin.cc` and the port of the
@@ -6687,11 +6687,13 @@ hyphenator of Android `hyphenator_aosp.cc`):
 
 - **Dictionaries**: `tools/Meziantou.Framework.WebPlatform.SpecGen` (`HyphenationGenerator`) compiles the patterns of `tests/Meziantou.Framework.WebPlatform.SpecData/hyphenation` (the `hyphenation`
   source) into a packed trie per language (the letters are numbered, the nodes are in breadth-first order so that the children
-  of a node are consecutive; the exceptions are whole-word patterns whose values override the patterns), compressed with
-  Brotli: the embedded resources `Data/*.hyph` of `src/Meziantou.Framework.Unicode.Hyphenation` (about 470 KB for 46 dictionaries, see the
+  of a node are consecutive; the exceptions are whole-word patterns whose values override the patterns), not
+  compressed: the embedded resources `Data/*.hyph` of `src/Meziantou.Framework.Unicode.Hyphenation` (about 1.7 MB for 46 dictionaries, see the
   [README](../../Meziantou.Framework.Unicode.Hyphenation/Data/README.md) for the languages and their licenses). A
-  dictionary is loaded on first use (`HyphenationDictionary.Get`, at most about 1 ms) and is immutable.
-- **Language** (`HyphenationDictionary.Get`): the content language of the text (`HtmlElementStates.GetLanguage` of the element of the text),
+  dictionary is loaded on first use (at most about 1 ms) and is immutable. The languages that the application registers in
+  `HyphenatorRegistry.Default` are used before the dictionaries of the package, which are in a registry of the library
+  (`HyphenationOpportunities.GetHyphenator`).
+- **Language** (`HyphenatorRegistry.Get`): the content language of the text (`HtmlElementStates.GetLanguage` of the element of the text),
   matched case-insensitively with the fallbacks of Chrome (`HyphenationMinikin::MapLocale`, from CLDR): the locale and its
   prefixes (`de-DE` is `de`, which is `de-1996`; `pt-BR` is `pt`), `en` is en-us and the other English locales en-gb (except
   the locales of the United States territories), `no` is nb, `mn` is mn-cyrl, `sr` is sr-cyrl. Without a language or a

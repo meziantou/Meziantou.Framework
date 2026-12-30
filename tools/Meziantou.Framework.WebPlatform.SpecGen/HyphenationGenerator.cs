@@ -7,7 +7,7 @@ namespace SpecGen;
 
 /// <summary>
 /// Compiles the hyphenation patterns of hyph-utf8 (https://github.com/hyphenation/tex-hyphen, the source of the dictionaries
-/// of Chrome on Android, Linux and ChromeOS and of Firefox) into the dictionaries of <c>HyphenationDictionary</c> (<c>Meziantou.Framework.Unicode.Hyphenation</c>), the automatic
+/// of Chrome on Android, Linux and ChromeOS and of Firefox) into the dictionaries of <c>HyphenationDictionaries</c> (<c>Meziantou.Framework.Unicode.Hyphenation</c>), the automatic
 /// hyphenation of <c>hyphens: auto</c> (https://drafts.csswg.org/css-text-4/#hyphenation).
 /// </summary>
 /// <remarks>
@@ -20,7 +20,7 @@ namespace SpecGen;
 /// hyphenated before them.
 /// </para>
 /// <para>
-/// Format (little-endian, not compressed, so that <c>HyphenationDictionary</c> reads it in place, in the memory of the
+/// Format (little-endian, not compressed, so that <c>CompiledHyphenator</c> of Meziantou.Framework.Unicode reads it in place, in the memory of the
 /// assembly): a header of 16 bytes: version (u8), variant count P (u8), alphabet length A (u16), node count N (i32, at most
 /// 65,535), value table length V (u16), number of the first letter that extends a grapheme cluster (u8, the letter count + 1
 /// when there is none), reserved (5 bytes, 0); the code points of the alphabet (A × u16, sorted) and their
@@ -43,7 +43,7 @@ internal static partial class HyphenationGenerator
     private const int HeaderLength = 16;
 
     /// <summary>
-    /// The dictionaries: the name (the locale of the dictionary of Chrome, see <c>HyphenationDictionary</c>) and the source (the language of
+    /// The dictionaries: the name (the locale of the dictionary of Chrome, see <c>HyphenationDictionaries</c>) and the source (the language of
     /// the hyph-utf8 files). Only the patterns under a license that allows their redistribution in this library are included:
     /// the patterns available only under the GPL, the LGPL or the MPL (cs, hu, hy, lv, sr-cyrl) are not. Serbian uses the
     /// Serbo-Croatian patterns (LPPL), whose Cyrillic and Latin variants hyphenate the same words.
@@ -122,7 +122,7 @@ internal static partial class HyphenationGenerator
 
         var writer = new CodeWriter("tests/Meziantou.Framework.WebPlatform.SpecData/hyphenation (hyph-utf8)");
         writer.Line("namespace Meziantou.Framework;").Line();
-        using (writer.Block("public sealed partial class HyphenationDictionary"))
+        using (writer.Block("public static partial class HyphenationDictionaries"))
         {
             writer.Summary("The names of the dictionaries: the locales of the dictionaries of Chrome (lowercase).");
             writer.Line("private static readonly string[] DictionaryNames = [" + string.Join(", ", Dictionaries.Select(d => CodeWriter.Literal(d.Name))) + "];");
@@ -134,7 +134,7 @@ internal static partial class HyphenationGenerator
             writer.Line("private static readonly byte[] DictionaryVariants = [" + string.Join(", ", resourceVariants) + "];");
         }
 
-        context.WriteFile(Path.Combine(projectDirectory, "HyphenationDictionary.Dictionaries.g.cs"), writer.ToString());
+        context.WriteFile(Path.Combine(projectDirectory, "HyphenationDictionaries.Dictionaries.g.cs"), writer.ToString());
     }
 
     /// <summary>

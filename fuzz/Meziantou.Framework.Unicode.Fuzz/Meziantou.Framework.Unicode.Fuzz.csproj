@@ -16,6 +16,8 @@
     <EmbeddedResource Include="..\..\tests\Meziantou.Framework.Unicode.Tests\files\NormalizationTest.txt.gz" LogicalName="NormalizationTest.txt.gz" Link="Seeds\NormalizationTest.txt.gz" />
     <EmbeddedResource Include="..\..\tests\Meziantou.Framework.Unicode.Tests\files\BidiCharacterTest.txt.gz" LogicalName="BidiCharacterTest.txt.gz" Link="Seeds\BidiCharacterTest.txt.gz" />
     <EmbeddedResource Include="..\..\tests\Meziantou.Framework.Unicode.Tests\files\IdnaTestV2.txt.gz" LogicalName="IdnaTestV2.txt.gz" Link="Seeds\IdnaTestV2.txt.gz" />
+    <!-- The small hyphenation dictionaries, and nb, whose resource has 2 variants, are the seeds of their reader -->
+    <EmbeddedResource Include="..\..\src\Meziantou.Framework.Unicode.Hyphenation\Data\as.hyph;..\..\src\Meziantou.Framework.Unicode.Hyphenation\Data\hi.hyph;..\..\src\Meziantou.Framework.Unicode.Hyphenation\Data\eu.hyph;..\..\src\Meziantou.Framework.Unicode.Hyphenation\Data\pt.hyph;..\..\src\Meziantou.Framework.Unicode.Hyphenation\Data\la.hyph;..\..\src\Meziantou.Framework.Unicode.Hyphenation\Data\el.hyph;..\..\src\Meziantou.Framework.Unicode.Hyphenation\Data\tk.hyph;..\..\src\Meziantou.Framework.Unicode.Hyphenation\Data\nb.hyph" LogicalName="%(Filename)%(Extension)" Link="Seeds\%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

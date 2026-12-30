@@ -362,7 +362,7 @@ The Unicode Standard says where a line can break, including after a soft hyphen 
 needs data for its language. `Hyphenator` applies the pattern algorithm of TeX (Franklin Liang) to patterns that you
 provide. No pattern is included in this package: the [hyph-utf8](https://ctan.org/pkg/hyph-utf8) project publishes
 patterns for many languages, each under its own license, and the `Meziantou.Framework.Unicode.Hyphenation` package has the
-dictionaries of 46 languages.
+dictionaries of 46 languages, to register in a `HyphenatorRegistry`.
 
 <!-- ref:../../tests/Meziantou.Framework.Unicode.Tests/HyphenatorTests.cs;region=Hyphenator_Hyphenate;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -385,6 +385,25 @@ Assert.Equal<int>([2, 6], positions[..count]); // hy-phen-ation
   `FormatException`, as is a file that exceeds a limit of `HyphenatorOptions` (pattern count, pattern length, input
   length), so that a pattern file from an untrusted source cannot exhaust memory.
 - Hyphenation that changes the spelling of a word is not supported.
+
+`HyphenatorRegistry` finds the hyphenator of a BCP 47 language tag among the ones that you register: the tag itself, then
+the language that Chrome uses for it (`en-AU` is `en-gb`, `de-DE` is `de-1996`), then the tag without its last subtags.
+`HyphenatorRegistry.Default` is the registry of the application, which the PDF and the web platform libraries also use.
+
+<!-- ref:../../tests/Meziantou.Framework.Unicode.Tests/HyphenatorRegistryTests.cs;region=HyphenatorRegistry_Register;format=md-fenced-code-block;dedent=true -->
+```csharp
+// Or HyphenatorRegistry.Default, the registry of the application
+var registry = new HyphenatorRegistry();
+
+// The factory is called the first time the language is used: use Hyphenator.Load to read the patterns from a file
+registry.Register("en-us", () => Hyphenator.Parse("hy3ph he2n hena4 hen5at 1na n2at 1tio 2io"));
+
+Span<int> positions = stackalloc int[32];
+var count = registry.Get("en")!.Hyphenate("hyphenation", positions);
+Assert.Equal<int>([2, 6], positions[..count]); // hy-phen-ation
+Assert.Null(registry.Get("ja"));
+```
+<!-- endref -->
 
 ## Normalization
 

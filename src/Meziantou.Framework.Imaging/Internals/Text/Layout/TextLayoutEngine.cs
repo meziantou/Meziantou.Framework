@@ -1589,6 +1589,9 @@ internal sealed partial class TextLayoutEngine
             if (_spans[FindSpan(wordStart)].Style.Hyphenator is not { } hyphenator)
                 continue;
 
+            if (!hyphenator.HyphenatesCapitalizedWords && char.IsUpper(word[0]))
+                continue;
+
             var count = hyphenator.Hyphenate(word, positions);
             for (var i = 0; i < count; i++)
             {
@@ -1972,6 +1975,9 @@ internal sealed partial class TextLayoutEngine
                 continue;
 
             if (_spans[FindSpan(wordStart)].Style.Hyphenator is not { } hyphenator)
+                continue;
+
+            if (!hyphenator.HyphenatesCapitalizedWords && char.IsUpper(word[0]))
                 continue;
 
             var count = hyphenator.Hyphenate(word, positions);

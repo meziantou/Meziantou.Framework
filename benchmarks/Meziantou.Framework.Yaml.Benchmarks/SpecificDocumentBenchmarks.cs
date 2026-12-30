@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using BenchmarkDotNet.Attributes;
 using Meziantou.Framework.Yaml.Nodes;
+using Meziantou.Framework.Yaml.Serialization;
 
 namespace Meziantou.Framework.Yaml.Benchmarks;
 
@@ -10,6 +11,7 @@ namespace Meziantou.Framework.Yaml.Benchmarks;
 public class SpecificDocumentBenchmarks
 {
     private static readonly YamlSerializerOptions MergeOptions = new() { ReferenceHandling = YamlReferenceHandling.Preserve };
+    private static readonly BenchmarkYamlContext GeneratedMergeContext = new(MergeOptions);
     private static readonly YamlSerializerOptions SerializationOptions = new() { PropertyNamingPolicy = YamlNamingPolicy.CamelCase };
 
     private readonly string _longTagPrefix = "%TAG !e! tag:example.com,2000:" + new string('x', 500) + "\n---\n" + string.Concat(Enumerable.Repeat("- !e!a b\n", 1000));
@@ -29,6 +31,24 @@ public class SpecificDocumentBenchmarks
     public int Deserialize_NestedMerges() => Deserialize(_nestedMerges);
 
     [Benchmark]
+    public int Deserialize_MergeChain_Untyped() => DeserializeAs<object>(_mergeChain);
+
+    [Benchmark]
+    public int Deserialize_NestedMerges_Untyped() => DeserializeAs<object>(_nestedMerges);
+
+    [Benchmark]
+    public int Deserialize_MergeChain_Object() => DeserializeAs<MergeEntry>(_mergeChain);
+
+    [Benchmark]
+    public int Deserialize_NestedMerges_Object() => DeserializeAs<MergeEntry>(_nestedMerges);
+
+    [Benchmark]
+    public int Deserialize_MergeChain_Generated() => YamlSerializer.Deserialize(_mergeChain, GeneratedMergeContext.DictionaryStringDictionaryStringString)!.Count;
+
+    [Benchmark]
+    public int Deserialize_MergeChain_GeneratedObject() => YamlSerializer.Deserialize(_mergeChain, GeneratedMergeContext.DictionaryStringSpecificDocumentBenchmarksMergeEntry)!.Count;
+
+    [Benchmark]
     public int Deserialize_MappingsWithoutMerge() => Deserialize(_mappingsWithoutMerge);
 
     [Benchmark]
@@ -37,7 +57,9 @@ public class SpecificDocumentBenchmarks
     [Benchmark]
     public string Serialize_NonAscii() => YamlSerializer.Serialize(_nonAscii, SerializationOptions);
 
-    private static int Deserialize(string yaml) => YamlSerializer.Deserialize<Dictionary<string, Dictionary<string, string>>>(yaml, MergeOptions)!.Count;
+    private static int Deserialize(string yaml) => DeserializeAs<Dictionary<string, string>>(yaml);
+
+    private static int DeserializeAs<T>(string yaml) => YamlSerializer.Deserialize<Dictionary<string, T>>(yaml, MergeOptions)!.Count;
 
     private static Configuration CreateConfiguration(string text) => new()
     {
@@ -47,6 +69,27 @@ public class SpecificDocumentBenchmarks
         Tags = [text, "b", "true", "12"],
         Servers = new Collection<Server>([.. Enumerable.Range(0, 200).Select(i => new Server { Host = "host" + i.ToString(CultureInfo.InvariantCulture), Port = 1000 + i, Description = text })]),
     };
+
+    public sealed class MergeEntry
+    {
+        [YamlPropertyName("k")]
+        public string? K { get; set; }
+
+        [YamlPropertyName("k1")]
+        public string? K1 { get; set; }
+
+        [YamlPropertyName("k20")]
+        public string? K20 { get; set; }
+
+        [YamlPropertyName("x")]
+        public int X { get; set; }
+
+        [YamlPropertyName("y")]
+        public int Y { get; set; }
+
+        [YamlPropertyName("z")]
+        public int Z { get; set; }
+    }
 
     public sealed class Configuration
     {

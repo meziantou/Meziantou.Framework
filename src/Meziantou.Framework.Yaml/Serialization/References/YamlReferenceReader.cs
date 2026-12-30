@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using Meziantou.Framework.Yaml.Events;
+using Meziantou.Framework.Yaml.Serialization.Converters;
 
 namespace Meziantou.Framework.Yaml.Serialization.References;
 
@@ -21,9 +22,11 @@ internal sealed class YamlReferenceReader
     private readonly long _maxReplayedNodeCount;
     private long _replayedNodeCount;
 
-    // The dictionaries of the merged mappings have at most this number of entries in total, which bounds the memory they take
+    // The merged mappings that are kept have at most this number of entries in total, which bounds the memory they take
     private const int MaxMergedEntryCount = 16 * 1024;
     private int _mergedEntryCount;
+    private bool _cannotKeepMergedMappings;
+    private YamlMergedMappingExpander? _expander;
 
     /// <param name="maxReplayedNodeCount">
     /// The number of nodes replayed aliases may produce in total, which bounds the expansion of merge keys that refer
@@ -85,6 +88,9 @@ internal sealed class YamlReferenceReader
         }
     }
 
+    /// <summary>Gets the number of nodes that the aliases can replay in total.</summary>
+    public long MaxReplayedNodeCount => _maxReplayedNodeCount;
+
     /// <summary>Gets the number of nodes that the aliases replayed.</summary>
     public long ReplayedNodeCount => _replayedNodeCount;
 
@@ -97,22 +103,56 @@ internal sealed class YamlReferenceReader
     /// <summary>Counts the nodes that reading a merged mapping again would replay, when it would give the same entries.</summary>
     /// <returns><see langword="false"/> when the mapping must be read again: nothing is counted.</returns>
     public bool TryReplayMergedMapping(MergedMapping merged)
+        => merged.AnchorVersion == AnchorVersion && TryReplayNodes(merged.NodeCount);
+
+    /// <summary>Counts replayed nodes, unless they exceed the alias expansion limit.</summary>
+    /// <returns><see langword="false"/> when the limit is exceeded: nothing is counted.</returns>
+    public bool TryReplayNodes(long nodeCount)
     {
-        if (merged.AnchorVersion != AnchorVersion || merged.NodeCount > _maxReplayedNodeCount - _replayedNodeCount)
+        if (nodeCount > _maxReplayedNodeCount - _replayedNodeCount)
             return false;
 
-        _replayedNodeCount += merged.NodeCount;
+        _replayedNodeCount += nodeCount;
+        return true;
+    }
+
+    /// <summary>Gets the mapping a merge key refers to, which is complete and has merge keys, with the entries that they provide.</summary>
+    /// <returns>The mapping, or <see langword="null"/> when it must be replayed as it is.</returns>
+    public YamlMergedMappingExpander.ExpandedMapping? ExpandMergedMapping(NodeRecording recording, IEqualityComparer<string> keyComparer)
+    {
+        // A document that declares its anchors again and again would expand its mappings for nothing once none can be kept
+        if (_cannotKeepMergedMappings)
+            return null;
+
+        if (_expander is null || !Equals(_expander.KeyComparer, keyComparer))
+        {
+            _expander = new YamlMergedMappingExpander(this, keyComparer);
+        }
+
+        return _expander.Expand(recording) is { HasMergeKeys: true } mapping ? mapping : null;
+    }
+
+    /// <summary>Counts the entries of a merged mapping that is kept.</summary>
+    /// <returns><see langword="false"/> when the mapping must not be kept.</returns>
+    public bool TryReserveMergedEntries(int entryCount)
+    {
+        if (entryCount > MaxMergedEntryCount - _mergedEntryCount)
+        {
+            _cannotKeepMergedMappings = true;
+            return false;
+        }
+
+        _mergedEntryCount += entryCount;
         return true;
     }
 
     /// <summary>Keeps the dictionary that a mapping was read into for a merge key.</summary>
     public void SetMergedMapping(NodeRecording recording, MergedMapping merged, int entryCount)
     {
-        if (merged.AnchorVersion != AnchorVersion || entryCount > MaxMergedEntryCount - _mergedEntryCount)
-            return;
-
-        _mergedEntryCount += entryCount;
-        recording.Merged = merged;
+        if (merged.AnchorVersion == AnchorVersion && TryReserveMergedEntries(entryCount))
+        {
+            recording.Merged = merged;
+        }
     }
 
     /// <summary>Gets the mapping or the sequence an alias refers to now, which <see cref="GetEvents"/> replays.</summary>
@@ -164,7 +204,7 @@ internal sealed class YamlReferenceReader
         return _replayedNodeCount <= _maxReplayedNodeCount;
     }
 
-    private static int GetTextCost(ParsingEvent parsingEvent)
+    internal static int GetTextCost(ParsingEvent parsingEvent)
         => parsingEvent is NodeEvent node ? YamlSerializerOptions.GetAliasExpansionTextCost((node as Scalar)?.Value, node.Tag) : 0;
 
     /// <summary>Tells that <paramref name="replacement"/> is the start of the same node as <paramref name="original"/>.</summary>
@@ -319,13 +359,21 @@ internal sealed class YamlReferenceReader
 
         /// <summary>Gets or sets the mapping as it was read for a merge key.</summary>
         public MergedMapping? Merged { get; set; }
+
+        /// <summary>Gets or sets the mapping with the entries that its merge keys provide.</summary>
+        public YamlMergedMappingExpander.Expansion? Expansion { get; set; }
+
+        /// <summary>Gets a value indicating whether a scalar of the node, which is complete, can be a merge key.</summary>
+        public bool HasMergeKeys => _hasMergeKeys ??= Events.Exists(static parsingEvent => parsingEvent is Scalar { Value: YamlMergeKey.Key });
+
+        private bool? _hasMergeKeys;
     }
 
     /// <summary>The dictionary that the mapping of an alias was read into for a merge key.</summary>
-    /// <param name="Type">The type of the dictionary.</param>
+    /// <param name="Reader">What the mapping was read with: the type of the dictionary, or the delegate of the generated code.</param>
     /// <param name="Dictionary">The dictionary.</param>
     /// <param name="AnchorVersion">The <see cref="YamlReferenceReader.AnchorVersion"/> when the mapping was read.</param>
     /// <param name="NodeCount">The number of nodes that were replayed to read the mapping, with the ones of its own aliases.</param>
     /// <param name="Depth">The number of nested levels of the mapping, with the ones of its own aliases.</param>
-    internal sealed record MergedMapping(Type Type, object Dictionary, int AnchorVersion, long NodeCount, int Depth);
+    internal sealed record MergedMapping(object Reader, object Dictionary, int AnchorVersion, long NodeCount, int Depth);
 }

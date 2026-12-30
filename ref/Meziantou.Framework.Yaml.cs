@@ -1186,6 +1186,7 @@ namespace Meziantou.Framework.Yaml.Serialization
         public Meziantou.Framework.Yaml.Serialization.YamlLocation CurrentLocation { get => throw null; }
         public Meziantou.Framework.Yaml.Mark End { get => throw null; }
         public bool IsCurrentNodeDerivedTypeResolved { get => throw null; }
+        public bool IsMergedMappingExpanded { get => throw null; }
         public Meziantou.Framework.Yaml.ScalarStyle ScalarStyle { get => throw null; }
         public string? ScalarValue { get => throw null; }
         public string? SourceName { get => throw null; }
@@ -1212,8 +1213,10 @@ namespace Meziantou.Framework.Yaml.Serialization
         public void Skip() { }
         public bool TryExpandEmptyTaggedNode(params System.ReadOnlySpan<string> tags) => throw null;
         public bool TryReadAlias(out object? value) => throw null;
+        public bool TryReadMergedAlias<TDictionary, TValue, TState>(TState state, System.Func<Meziantou.Framework.Yaml.Serialization.YamlReader, TState, TDictionary?> read, out TDictionary? dictionary) where TDictionary : class, System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string, TValue>> => throw null;
         public bool TryReplayAlias() => throw null;
         public bool TryReplayMappingAlias() => throw null;
+        public bool TryReplayMergedMappingAlias(System.Collections.Generic.IEqualityComparer<string> keyComparer) => throw null;
     }
 
     public abstract class YamlReaderWriterBase

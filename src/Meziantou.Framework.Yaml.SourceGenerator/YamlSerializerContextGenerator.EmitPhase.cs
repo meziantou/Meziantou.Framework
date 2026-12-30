@@ -2593,7 +2593,7 @@ public sealed partial class YamlSerializerContextGenerator
         builder.AppendLine("                reader.Read();");
         builder.AppendLine("                return;");
         builder.AppendLine("            }");
-        builder.Append("            global::Meziantou.Framework.Yaml.Serialization.Converters.YamlMergeKey.ReplayAlias(reader, typeof(").Append(typeName).AppendLine("));");
+        builder.Append("            global::Meziantou.Framework.Yaml.Serialization.Converters.YamlMergeKey.ReplayObjectAlias(reader, typeof(").Append(typeName).AppendLine("), explicitKeys!.Comparer);");
         builder.AppendLine("            if (reader.TokenType == global::Meziantou.Framework.Yaml.Serialization.YamlTokenType.StartMapping)");
         builder.AppendLine("            {");
         builder.AppendLine("                ApplyMergeMapping(parentKeys);");
@@ -2604,7 +2604,7 @@ public sealed partial class YamlSerializerContextGenerator
         builder.AppendLine("                reader.Read();");
         builder.AppendLine("                while (reader.TokenType != global::Meziantou.Framework.Yaml.Serialization.YamlTokenType.EndSequence)");
         builder.AppendLine("                {");
-        builder.Append("                    global::Meziantou.Framework.Yaml.Serialization.Converters.YamlMergeKey.ReplayAlias(reader, typeof(").Append(typeName).AppendLine("));");
+        builder.Append("                    global::Meziantou.Framework.Yaml.Serialization.Converters.YamlMergeKey.ReplayObjectAlias(reader, typeof(").Append(typeName).AppendLine("), explicitKeys!.Comparer);");
         builder.AppendLine("                    if (reader.TokenType != global::Meziantou.Framework.Yaml.Serialization.YamlTokenType.StartMapping)");
         builder.AppendLine("                    {");
         builder.AppendLine("                        throw new global::Meziantou.Framework.Yaml.YamlException(reader.SourceName, reader.Start, reader.End, \"Merge sequence entries must be mappings.\");");
@@ -3158,7 +3158,7 @@ public sealed partial class YamlSerializerContextGenerator
         builder.AppendLine("                reader.Read();");
         builder.AppendLine("                return;");
         builder.AppendLine("            }");
-        builder.Append("            global::Meziantou.Framework.Yaml.Serialization.Converters.YamlMergeKey.ReplayAlias(reader, typeof(").Append(typeName).AppendLine("));");
+        builder.Append("            global::Meziantou.Framework.Yaml.Serialization.Converters.YamlMergeKey.ReplayObjectAlias(reader, typeof(").Append(typeName).AppendLine("), explicitKeys!.Comparer);");
         builder.AppendLine("            if (reader.TokenType == global::Meziantou.Framework.Yaml.Serialization.YamlTokenType.StartMapping)");
         builder.AppendLine("            {");
         builder.AppendLine("                ApplyMergeMapping(parentKeys);");
@@ -3169,7 +3169,7 @@ public sealed partial class YamlSerializerContextGenerator
         builder.AppendLine("                reader.Read();");
         builder.AppendLine("                while (reader.TokenType != global::Meziantou.Framework.Yaml.Serialization.YamlTokenType.EndSequence)");
         builder.AppendLine("                {");
-        builder.Append("                    global::Meziantou.Framework.Yaml.Serialization.Converters.YamlMergeKey.ReplayAlias(reader, typeof(").Append(typeName).AppendLine("));");
+        builder.Append("                    global::Meziantou.Framework.Yaml.Serialization.Converters.YamlMergeKey.ReplayObjectAlias(reader, typeof(").Append(typeName).AppendLine("), explicitKeys!.Comparer);");
         builder.AppendLine("                    if (reader.TokenType != global::Meziantou.Framework.Yaml.Serialization.YamlTokenType.StartMapping)");
         builder.AppendLine("                    {");
         builder.AppendLine("                        throw new global::Meziantou.Framework.Yaml.YamlException(reader.SourceName, reader.Start, reader.End, \"Merge sequence entries must be mappings.\");");
@@ -4190,6 +4190,10 @@ public sealed partial class YamlSerializerContextGenerator
             var duplicateKeyHandling = GetDuplicateKeyHandling(sourceGenerationOptions);
             var dictionaryKeyIsString = dictionaryKeyType.SpecialType == SpecialType.System_String;
             var dictionaryHasKeysOfMapping = HasKeysOfMapping(knownTypes, typeSymbol);
+            var canShareMerges = dictionaryKeyIsString && CanShareMergedMappings(knownTypes, typeSymbol, dictionaryValueType);
+            void EmitSharedMerge(string indent)
+                => EmitApplySharedMerge(builder, typeName, valueTypeName, "dictionary", "explicitKeys", "RuntimeCustomConverterCache", "runtimeConverters", "ReadValue" + index.ToString(CultureInfo.InvariantCulture) + "(mergedReader, state)", indent);
+
             if ((dictionaryKeyIsString && dictPropertyNameComparerExpression.Contains("options.", StringComparison.Ordinal)) ||
                 dictMergeEnabledExpression.Contains("options.", StringComparison.Ordinal) ||
                 duplicateKeyHandling is null)
@@ -4268,6 +4272,11 @@ public sealed partial class YamlSerializerContextGenerator
                 builder.Append("                    explicitKeys = reader.RentKeySet(").Append(dictPropertyNameComparerExpression).AppendLine(");");
                 builder.AppendLine("                    explicitKeys.UnionWith(seenKeys!);");
                 builder.AppendLine("                }");
+                if (canShareMerges)
+                {
+                    EmitSharedMerge("                ");
+                }
+
                 builder.Append("                global::Meziantou.Framework.Yaml.Serialization.Converters.YamlMergeKey.ReplayAlias(reader, typeof(").Append(typeSymbol.ToDisplayString(FullyQualifiedTypeFormat)).AppendLine("));");
                 builder.AppendLine("                if (reader.TokenType == global::Meziantou.Framework.Yaml.Serialization.YamlTokenType.Scalar && global::Meziantou.Framework.Yaml.Serialization.YamlScalar.IsNull(reader))");
                 builder.AppendLine("                {");
@@ -4293,6 +4302,11 @@ public sealed partial class YamlSerializerContextGenerator
                 builder.AppendLine("                    reader.Read();");
                 builder.AppendLine("                    while (reader.TokenType != global::Meziantou.Framework.Yaml.Serialization.YamlTokenType.EndSequence)");
                 builder.AppendLine("                    {");
+                if (canShareMerges)
+                {
+                    EmitSharedMerge("                        ");
+                }
+
                 builder.Append("                        global::Meziantou.Framework.Yaml.Serialization.Converters.YamlMergeKey.ReplayAlias(reader, typeof(").Append(typeSymbol.ToDisplayString(FullyQualifiedTypeFormat)).AppendLine("));");
                 builder.AppendLine("                        if (reader.TokenType != global::Meziantou.Framework.Yaml.Serialization.YamlTokenType.StartMapping && reader.TokenType != global::Meziantou.Framework.Yaml.Serialization.YamlTokenType.Alias)");
                 builder.AppendLine("                        {");
@@ -5952,6 +5966,14 @@ public sealed partial class YamlSerializerContextGenerator
             var memberMergeEnabledExpression = GetMergeEnabledExpression(sourceGenerationOptions);
             var duplicateKeyHandling = GetDuplicateKeyHandling(sourceGenerationOptions);
             var memberDictionaryHasKeysOfMapping = HasKeysOfMapping(knownTypes, member.Type);
+            var canShareMerges = dictionaryKeyType.SpecialType == SpecialType.System_String && CanShareMergedMappings(knownTypes, member.Type, dictionaryValueType);
+            void EmitSharedMerge(string indent)
+            {
+                var mergedTypeName = "global::System.Collections.Generic.Dictionary<string, " + valueTypeName + ">";
+                builder.Append(indent).Append("dictionaryMergeConverter ??= reader.GetConverter(typeof(").Append(mergedTypeName).AppendLine("));");
+                EmitApplySharedMerge(builder, mergedTypeName, valueTypeName, "dictionary", "dictionaryExplicitKeys", "global::Meziantou.Framework.Yaml.Serialization.YamlConverter", "dictionaryMergeConverter", "(" + mergedTypeName + "?)state.Read(mergedReader, typeof(" + mergedTypeName + "))", indent);
+            }
+
             if (dictionaryKeyType.SpecialType == SpecialType.System_String)
             {
                 builder.Append("                    ").Append(GetDictionaryVariableDeclaration(knownTypes, member.Type, "string", valueTypeName, memberPropertyNameComparerExpression)).AppendLine(";");
@@ -6021,6 +6043,11 @@ public sealed partial class YamlSerializerContextGenerator
                 builder.Append("                                dictionaryExplicitKeys = reader.RentKeySet(").Append(memberPropertyNameComparerExpression).AppendLine(");");
                 builder.AppendLine("                                dictionaryExplicitKeys.UnionWith(dictionarySeenKeys!);");
                 builder.AppendLine("                            }");
+                if (canShareMerges)
+                {
+                    EmitSharedMerge("                            ");
+                }
+
                 builder.Append("                            global::Meziantou.Framework.Yaml.Serialization.Converters.YamlMergeKey.ReplayAlias(reader, typeof(").Append(member.Type.ToDisplayString(FullyQualifiedTypeFormat)).AppendLine("));");
                 builder.AppendLine("                            if (reader.TokenType == global::Meziantou.Framework.Yaml.Serialization.YamlTokenType.Scalar && global::Meziantou.Framework.Yaml.Serialization.YamlScalar.IsNull(reader))");
                 builder.AppendLine("                            {");
@@ -6047,6 +6074,11 @@ public sealed partial class YamlSerializerContextGenerator
                 builder.AppendLine("                                reader.Read();");
                 builder.AppendLine("                                while (reader.TokenType != global::Meziantou.Framework.Yaml.Serialization.YamlTokenType.EndSequence)");
                 builder.AppendLine("                                {");
+                if (canShareMerges)
+                {
+                    EmitSharedMerge("                                    ");
+                }
+
                 builder.Append("                                    global::Meziantou.Framework.Yaml.Serialization.Converters.YamlMergeKey.ReplayAlias(reader, typeof(").Append(member.Type.ToDisplayString(FullyQualifiedTypeFormat)).AppendLine("));");
                 builder.AppendLine("                                    if (reader.TokenType != global::Meziantou.Framework.Yaml.Serialization.YamlTokenType.StartMapping && reader.TokenType != global::Meziantou.Framework.Yaml.Serialization.YamlTokenType.Alias)");
                 builder.AppendLine("                                    {");
@@ -6351,6 +6383,20 @@ public sealed partial class YamlSerializerContextGenerator
         builder.AppendLine("            }");
         builder.AppendLine("            reader = sourceReader;");
         builder.AppendLine("        }");
+    }
+
+    /// <summary>
+    /// Emits the handling of an alias of a merge key whose mapping is read once for all the merge keys that refer to it. The
+    /// generated code goes on with the next key, or with the next mapping of the merge, when it applies.
+    /// </summary>
+    private static void EmitApplySharedMerge(StringBuilder builder, string dictionaryTypeName, string valueTypeName, string dictionaryVariable, string explicitKeysVariable, string stateTypeName, string stateVariable, string readExpression, string indent)
+    {
+        builder.Append(indent).Append("if (global::Meziantou.Framework.Yaml.Serialization.Converters.YamlMergeKey.TryApplySharedMerge<")
+            .Append(dictionaryTypeName).Append(", ").Append(valueTypeName).Append(", ").Append(stateTypeName).Append(">(reader, ")
+            .Append(dictionaryVariable).Append(", ").Append(explicitKeysVariable).Append("!, ").Append(stateVariable).Append(", static (mergedReader, state) => ").Append(readExpression).AppendLine("))");
+        builder.Append(indent).AppendLine("{");
+        builder.Append(indent).AppendLine("    continue;");
+        builder.Append(indent).AppendLine("}");
     }
 
     /// <summary>Emits the <c>mergedKeys</c> local, which finds the keys of a merged mapping that provide a value.</summary>

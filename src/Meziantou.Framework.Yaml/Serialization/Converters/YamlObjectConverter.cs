@@ -998,7 +998,7 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
             return;
         }
 
-        YamlMergeKey.ReplayAlias(reader, contract.DeclaringType);
+        YamlMergeKey.ReplayObjectAlias(reader, contract.DeclaringType, explicitKeys.Comparer);
 
         if (reader.TokenType == YamlTokenType.StartMapping)
         {
@@ -1011,7 +1011,7 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
             reader.Read();
             while (reader.TokenType != YamlTokenType.EndSequence)
             {
-                YamlMergeKey.ReplayAlias(reader, contract.DeclaringType);
+                YamlMergeKey.ReplayObjectAlias(reader, contract.DeclaringType, explicitKeys.Comparer);
 
                 if (reader.TokenType != YamlTokenType.StartMapping)
                 {
@@ -1120,7 +1120,7 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
             return;
         }
 
-        YamlMergeKey.ReplayAlias(reader, contract.DeclaringType);
+        YamlMergeKey.ReplayObjectAlias(reader, contract.DeclaringType, explicitKeys.Comparer);
 
         if (reader.TokenType == YamlTokenType.StartMapping)
         {
@@ -1133,7 +1133,7 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
             reader.Read();
             while (reader.TokenType != YamlTokenType.EndSequence)
             {
-                YamlMergeKey.ReplayAlias(reader, contract.DeclaringType);
+                YamlMergeKey.ReplayObjectAlias(reader, contract.DeclaringType, explicitKeys.Comparer);
 
                 if (reader.TokenType != YamlTokenType.StartMapping)
                 {
@@ -1422,7 +1422,7 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
             return;
         }
 
-        YamlMergeKey.ReplayAlias(reader, contract.DeclaringType);
+        YamlMergeKey.ReplayObjectAlias(reader, contract.DeclaringType, explicitKeys.Comparer);
 
         if (reader.TokenType == YamlTokenType.StartMapping)
         {
@@ -1435,7 +1435,7 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
             reader.Read();
             while (reader.TokenType != YamlTokenType.EndSequence)
             {
-                YamlMergeKey.ReplayAlias(reader, contract.DeclaringType);
+                YamlMergeKey.ReplayObjectAlias(reader, contract.DeclaringType, explicitKeys.Comparer);
 
                 if (reader.TokenType != YamlTokenType.StartMapping)
                 {

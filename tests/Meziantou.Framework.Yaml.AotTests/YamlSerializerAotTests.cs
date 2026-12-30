@@ -102,6 +102,37 @@ public sealed class YamlSerializerAotTests
         Assert.True(roundTripped.Populated.Enabled, "Populated round trip");
     }
 
+    // The entries of a merged mapping are read once and shared through generic methods of the reader
+    [Fact]
+    public void MergeKeys()
+    {
+        const string Yaml = """
+            Base: &base { Name: 1, Retries: 2 }
+            Middle: &middle { <<: *base, Retries: 3 }
+            First: { <<: *middle, Enabled: 4 }
+            Second: { <<: [*middle, *base], Name: 5 }
+            """;
+        var numbers = YamlSerializer.Deserialize(Yaml, SmokeMergeYamlContext.Default.DictionaryStringDictionaryStringInt32);
+        Assert.NotNull(numbers);
+        Assert.Equal(1, numbers["First"]["Name"]);
+        Assert.Equal(3, numbers["First"]["Retries"]);
+        Assert.Equal(4, numbers["First"]["Enabled"]);
+        Assert.Equal(5, numbers["Second"]["Name"]);
+        Assert.Equal(3, numbers["Second"]["Retries"]);
+
+        var objects = YamlSerializer.Deserialize("""
+            a: &a { Name: first, Enabled: true }
+            b: &b { <<: *a, Name: second }
+            c: { <<: *b }
+            d: { <<: *b, Enabled: false }
+            """, SmokeMergeYamlContext.Default.DictionaryStringSmokeConfig);
+        Assert.NotNull(objects);
+        Assert.Equal("second", objects["c"].Name);
+        Assert.True(objects["c"].Enabled);
+        Assert.Equal("second", objects["d"].Name);
+        Assert.False(objects["d"].Enabled);
+    }
+
     // The AOT compiler ignores #pragma: only these attributes suppress its warnings
     [Fact]
     [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "The test checks that the reflection-based API fails")]
@@ -199,5 +230,12 @@ internal sealed class SmokeContainer
 [YamlSerializable(typeof(SmokeGenericInitConfig<SmokeConfig>))]
 [YamlSerializable(typeof(SmokeInitStruct))]
 internal sealed partial class SmokeYamlContext : YamlSerializerContext
+{
+}
+
+[YamlSourceGenerationOptions(ReferenceHandling = YamlReferenceHandling.Preserve)]
+[YamlSerializable(typeof(Dictionary<string, SmokeConfig>))]
+[YamlSerializable(typeof(Dictionary<string, Dictionary<string, int>>))]
+internal sealed partial class SmokeMergeYamlContext : YamlSerializerContext
 {
 }

@@ -1,6 +1,7 @@
 using System.Text;
 using Meziantou.Framework.Yaml.Events;
 using Meziantou.Framework.Yaml.Nodes;
+using Meziantou.Framework.Yaml.Serialization.Converters;
 using Meziantou.Framework.Yaml.Serialization.References;
 
 namespace Meziantou.Framework.Yaml.Serialization;
@@ -345,7 +346,7 @@ public sealed class YamlReader : YamlReaderWriterBase
         {
             if (!_state.ReferenceReader!.TryResolve(alias, _state.GetAliasedNode(alias), out value))
             {
-                _state.Replay(_state.GetAliasedNodeEvents(alias, requiresMapping: false), keepsAnchors: true);
+                _state.Replay(_state.GetAliasedNodeEvents(alias, _state.GetAliasedNode(alias), requiresMapping: false), keepsAnchors: true);
                 return false;
             }
         }
@@ -380,7 +381,7 @@ public sealed class YamlReader : YamlReaderWriterBase
     /// The alias is unknown, does not refer to a mapping, refers to a mapping that contains it, or exceeds the alias
     /// expansion limit.
     /// </exception>
-    public bool TryReplayMappingAlias() => TryReplayAlias(requiresMapping: true);
+    public bool TryReplayMappingAlias() => TryReplayAlias(requiresMapping: true, mergeKeyComparer: null);
 
     /// <summary>Replays the mapping or sequence node the current alias refers to, so that it can be read again as a new node.</summary>
     /// <returns>
@@ -395,9 +396,9 @@ public sealed class YamlReader : YamlReaderWriterBase
     /// <exception cref="YamlException">
     /// The alias is unknown, refers to a node that contains it, or exceeds the alias expansion limit.
     /// </exception>
-    public bool TryReplayAlias() => TryReplayAlias(requiresMapping: false);
+    public bool TryReplayAlias() => TryReplayAlias(requiresMapping: false, mergeKeyComparer: null);
 
-    private bool TryReplayAlias(bool requiresMapping)
+    private bool TryReplayAlias(bool requiresMapping, IEqualityComparer<string>? mergeKeyComparer)
     {
         if (TokenType != YamlTokenType.Alias || _state.ReferenceReader is null)
         {
@@ -405,10 +406,14 @@ public sealed class YamlReader : YamlReaderWriterBase
         }
 
         var alias = Alias ?? throw new YamlException(SourceName, Start, End, "Alias token did not provide an alias value.");
+        var node = _state.GetAliasedNode(alias);
+        if (mergeKeyComparer is not null && node is { IsMapping: true, IsComplete: true, HasMergeKeys: true } && _state.TryReplayExpandedAlias(node, mergeKeyComparer))
+            return true;
+
         IReadOnlyList<ParsingEvent> events;
         try
         {
-            events = _state.GetAliasedNodeEvents(alias, requiresMapping);
+            events = _state.GetAliasedNodeEvents(alias, node, requiresMapping);
         }
         catch (InvalidOperationException exception)
         {
@@ -430,20 +435,127 @@ public sealed class YamlReader : YamlReaderWriterBase
     /// </remarks>
     internal bool TryReadMergedAlias<TDictionary>([NotNullWhen(true)] out TDictionary? dictionary)
         where TDictionary : class
+        => TryReadMergedAlias(typeof(TDictionary), out dictionary);
+
+    private bool TryReadMergedAlias<TDictionary>(object reader, [NotNullWhen(true)] out TDictionary? dictionary)
+        where TDictionary : class
     {
-        dictionary = _state.TryReadMergedAlias(typeof(TDictionary)) as TDictionary;
+        dictionary = ReadsNumbersFromStrings ? null : _state.TryReadMergedAlias(reader) as TDictionary;
         return dictionary is not null;
+    }
+
+    /// <summary>
+    /// Reads the mapping that the current alias of a merge key (<c>&lt;&lt;: *defaults</c>) refers to as a dictionary, once for
+    /// all the merge keys that refer to it.
+    /// </summary>
+    /// <typeparam name="TDictionary">The type of the dictionary.</typeparam>
+    /// <typeparam name="TValue">The type of the values of the dictionary.</typeparam>
+    /// <typeparam name="TState">The type of <paramref name="state"/>.</typeparam>
+    /// <param name="state">The argument of <paramref name="read"/>.</param>
+    /// <param name="read">
+    /// The delegate that reads the current mapping. It must always be the same instance: a mapping that another one read is
+    /// read again.
+    /// </param>
+    /// <param name="dictionary">
+    /// When successful, receives the dictionary, which must not be changed nor given to the user: other merge keys copy its
+    /// entries too.
+    /// </param>
+    /// <returns>
+    /// <see langword="true"/> when the reader is after the alias. <see langword="false"/> when the reader did not move, because
+    /// it is not on an alias, reference handling is not enabled, or the values of the dictionary cannot be shared: use
+    /// <see cref="TryReplayMappingAlias"/>.
+    /// </returns>
+    /// <remarks>
+    /// It is intended for generated serializers. The result is the same as reading the mapping again for each alias, with the
+    /// same errors, and the nodes of the mapping count towards the same limits.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="read"/> is <see langword="null"/>.</exception>
+    /// <exception cref="YamlException">
+    /// The alias is unknown, does not refer to a mapping, refers to a mapping that contains it, or exceeds the alias
+    /// expansion limit.
+    /// </exception>
+    public bool TryReadMergedAlias<TDictionary, TValue, TState>(TState state, Func<YamlReader, TState, TDictionary?> read, out TDictionary? dictionary)
+        where TDictionary : class, IEnumerable<KeyValuePair<string, TValue>>
+    {
+        ArgumentNullException.ThrowIfNull(read);
+        dictionary = null;
+        if (TokenType != YamlTokenType.Alias || _state.ReferenceReader is null || !YamlMergedValues.CanShareGenerated<TDictionary, TValue>(this))
+            return false;
+
+        if (TryReadMergedAlias(read, out dictionary))
+            return true;
+
+        var reading = StartMergedAlias();
+        TryReplayMappingAlias();
+        dictionary = read(this, state);
+        if (dictionary is { } merged && YamlMergedValues.AreImmutable(merged))
+        {
+            CompleteMergedAlias(reading, read, merged, merged.Count());
+        }
+        else
+        {
+            CancelMergedAlias(reading);
+        }
+
+        return true;
     }
 
     /// <summary>Prepares <see cref="CompleteMergedAlias"/>, before the mapping of the current alias is read.</summary>
     internal MergedAliasReading StartMergedAlias() => _state.StartMergedAlias();
 
-    /// <summary>Keeps the dictionary that the mapping of an alias was read into, for <see cref="TryReadMergedAlias"/>.</summary>
+    /// <summary>Keeps the dictionary that the mapping of an alias was read into, for <see cref="TryReadMergedAlias{TDictionary}(out TDictionary)"/>.</summary>
     /// <param name="reading">The value that <see cref="StartMergedAlias"/> returned when the reader was on the alias.</param>
-    /// <param name="type">The type to ask for in <see cref="TryReadMergedAlias"/>.</param>
+    /// <param name="reader">What the mapping was read with: the type to ask for in <see cref="TryReadMergedAlias{TDictionary}(out TDictionary)"/>, or a delegate.</param>
     /// <param name="dictionary">The dictionary, which must not change, and whose values must be immutable and only depend on the nodes of the mapping.</param>
     /// <param name="entryCount">The number of entries of the dictionary.</param>
-    internal void CompleteMergedAlias(MergedAliasReading reading, Type type, object dictionary, int entryCount) => _state.CompleteMergedAlias(reading, type, dictionary, entryCount);
+    internal void CompleteMergedAlias(MergedAliasReading reading, object reader, object dictionary, int entryCount)
+    {
+        if (ReadsNumbersFromStrings)
+        {
+            CancelMergedAlias(reading);
+            return;
+        }
+
+        _state.CompleteMergedAlias(reading, reader, dictionary, entryCount);
+    }
+
+    /// <summary>Ends the reading of a mapping whose dictionary cannot be shared.</summary>
+    internal void CancelMergedAlias(MergedAliasReading reading) => _state.CancelMergedAlias(reading);
+
+    /// <summary>
+    /// Replays the mapping node the current alias of a merge key refers to, as <see cref="TryReplayMappingAlias"/> does, for an
+    /// object that reads the entries into its members: when <see cref="IsMergedMappingExpanded"/> is <see langword="true"/>,
+    /// the merge keys of the mapping are replaced with the entries that they provide.
+    /// </summary>
+    /// <param name="keyComparer">The comparer of the keys of the object.</param>
+    /// <returns>
+    /// <see langword="true"/> when the current token is an alias and reference handling is enabled: the reader is then
+    /// positioned on the start of the mapping. <see langword="false"/> otherwise, and the reader does not move.
+    /// </returns>
+    /// <remarks>
+    /// <para>
+    /// It is intended for generated serializers. The entries of an expanded mapping are in the order in which the mapping provides them. A key is
+    /// repeated when the mapping replaces the value that one of its merge keys provided: the last one is the value of the
+    /// key, unless the object already had the key before the merge.
+    /// </para>
+    /// <para>The nodes of all the mappings, and their nesting, count towards the limits as if they were replayed.</para>
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="keyComparer"/> is <see langword="null"/>.</exception>
+    /// <exception cref="YamlException">
+    /// The alias is unknown, does not refer to a mapping, refers to a mapping that contains it, or exceeds the alias
+    /// expansion limit.
+    /// </exception>
+    public bool TryReplayMergedMappingAlias(IEqualityComparer<string> keyComparer)
+    {
+        ArgumentNullException.ThrowIfNull(keyComparer);
+        return TryReplayAlias(requiresMapping: true, keyComparer);
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether the reader is on the start of a mapping that
+    /// <see cref="TryReplayMergedMappingAlias"/> replays with the entries that its merge keys provide instead of these keys.
+    /// </summary>
+    public bool IsMergedMappingExpanded => _state.IsMergedMappingExpanded;
 
     /// <summary>Registers an anchored value for later alias resolution.</summary>
     /// <param name="anchor">The anchor name, without the <c>&amp;</c> prefix.</param>
@@ -1020,6 +1132,9 @@ public sealed class YamlReader : YamlReaderWriterBase
         private int _deepest;
         private Stack<ReplayFrame>? _replays;
 
+        // The start of the mapping replayed last, when its merge keys were replaced with the entries they provide
+        private ParsingEvent? _expandedMapping;
+
         // The alias event of a buffered node read last, and the mapping or sequence it referred to when the node was read
         private ParsingEvent? _bufferedAlias;
         private YamlReferenceReader.NodeRecording? _bufferedAliasedNode;
@@ -1078,8 +1193,8 @@ public sealed class YamlReader : YamlReaderWriterBase
 
         /// <summary>Gets the recorded events of the node the alias of the current token refers to.</summary>
         /// <exception cref="InvalidOperationException">See <see cref="YamlReferenceReader.GetEvents"/>.</exception>
-        public IReadOnlyList<ParsingEvent> GetAliasedNodeEvents(string alias, bool requiresMapping)
-            => ReferenceReader!.GetEvents(alias, GetAliasedNode(alias), requiresMapping);
+        public IReadOnlyList<ParsingEvent> GetAliasedNodeEvents(string alias, YamlReferenceReader.NodeRecording? node, bool requiresMapping)
+            => ReferenceReader!.GetEvents(alias, node, requiresMapping);
 
         private bool IsBufferedAlias => _bufferedAlias is not null && TokenType == YamlTokenType.Alias && !_fromSource && ReferenceEquals(_currentEvent, _bufferedAlias);
 
@@ -1091,6 +1206,7 @@ public sealed class YamlReader : YamlReaderWriterBase
         /// </param>
         public void Replay(IReadOnlyList<ParsingEvent> events, bool keepsAnchors)
         {
+            _expandedMapping = null;
             _replays ??= new Stack<ReplayFrame>();
             _replays.Push(new ReplayFrame(events, keepsAnchors ? ReplayedAnchors.Kept : ReplayedAnchors.None));
             Read();
@@ -1100,13 +1216,13 @@ public sealed class YamlReader : YamlReaderWriterBase
         // one than the node it refers to in a mapping that is read again, once an anchor is declared twice
         private bool CanShareMergedAliases => _bufferedAlias is null || ReferenceReader!.AnchorVersion == 0;
 
-        public object? TryReadMergedAlias(Type type)
+        public object? TryReadMergedAlias(object reader)
         {
             if (!CanShareMergedAliases || GetAliasedNode(Alias!) is not { Merged: { } merged })
                 return null;
 
             // When a limit is exceeded, the mapping is read again: the error is the one of the alias that exceeds it
-            if (merged.Type != type || merged.Depth > _maxDepth - Depth || !ReferenceReader!.TryReplayMergedMapping(merged))
+            if (!merged.Reader.Equals(reader) || merged.Depth > _maxDepth - Depth || !ReferenceReader!.TryReplayMergedMapping(merged))
                 return null;
 
             _deepest = Math.Max(_deepest, Depth + merged.Depth);
@@ -1121,15 +1237,34 @@ public sealed class YamlReader : YamlReaderWriterBase
             return reading;
         }
 
-        public void CompleteMergedAlias(MergedAliasReading reading, Type type, object dictionary, int entryCount)
+        public void CompleteMergedAlias(MergedAliasReading reading, object reader, object dictionary, int entryCount)
         {
             if (reading.Node is not null)
             {
-                ReferenceReader!.SetMergedMapping(reading.Node, new YamlReferenceReader.MergedMapping(type, dictionary, reading.AnchorVersion, ReferenceReader.ReplayedNodeCount - reading.ReplayedNodeCount, _deepest - reading.Depth), entryCount);
+                ReferenceReader!.SetMergedMapping(reading.Node, new YamlReferenceReader.MergedMapping(reader, dictionary, reading.AnchorVersion, ReferenceReader.ReplayedNodeCount - reading.ReplayedNodeCount, _deepest - reading.Depth), entryCount);
             }
 
-            _deepest = Math.Max(_deepest, reading.Deepest);
+            CancelMergedAlias(reading);
         }
+
+        public void CancelMergedAlias(MergedAliasReading reading) => _deepest = Math.Max(_deepest, reading.Deepest);
+
+        public bool TryReplayExpandedAlias(YamlReferenceReader.NodeRecording node, IEqualityComparer<string> keyComparer)
+        {
+            if (!CanShareMergedAliases || ReferenceReader!.ExpandMergedMapping(node, keyComparer) is not { } mapping)
+                return false;
+
+            // When a limit is exceeded, the mappings are replayed: the error is the one of the alias that exceeds it
+            if (mapping.Depth > _maxDepth - Depth || !ReferenceReader.TryReplayNodes(mapping.NodeCount))
+                return false;
+
+            _deepest = Math.Max(_deepest, Depth + mapping.Depth);
+            Replay(mapping.Events, keepsAnchors: false);
+            _expandedMapping = _currentEvent;
+            return true;
+        }
+
+        public bool IsMergedMappingExpanded => _expandedMapping is not null && ReferenceEquals(_currentEvent, _expandedMapping);
 
         /// <summary>Replaces the current scalar with an empty mapping that has its tag and its anchor, and moves to its start.</summary>
         public void ExpandEmptyScalar()

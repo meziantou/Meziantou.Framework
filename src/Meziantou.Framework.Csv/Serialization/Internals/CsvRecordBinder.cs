@@ -292,7 +292,7 @@ internal sealed class CsvRecordBinder<T>
         }
 
         var count = Math.Min(columnCount, columns.Length);
-        var row = parser.RowSpan;
+        var data = parser.Data;
         T obj;
         if (_typeInfo.ParameterizedCreator is { } creator)
         {
@@ -304,7 +304,7 @@ internal sealed class CsvRecordBinder<T>
                 if (property is null || property.ParameterIndex < 0)
                     continue;
 
-                parser.GetField(row, column, out var value, out _, out _);
+                parser.GetField(data, column, out var value, out _, out _);
                 var isValid = true;
                 try
                 {
@@ -357,7 +357,7 @@ internal sealed class CsvRecordBinder<T>
         {
             ReadMembers(parser, ref obj);
         }
-        else if (!SetMembers<TChar, TMode>(parser, ref obj, columnCount, row))
+        else if (!SetMembers<TChar, TMode>(parser, ref obj, columnCount, data))
         {
             goto Skip;
         }
@@ -417,7 +417,7 @@ internal sealed class CsvRecordBinder<T>
     }
 
     // Returns false when the error handler skips the record
-    private bool SetMembers<TChar, TMode>(CsvParser<TChar> parser, ref T obj, int columnCount, ReadOnlySpan<TChar> row)
+    private bool SetMembers<TChar, TMode>(CsvParser<TChar> parser, ref T obj, int columnCount, ReadOnlySpan<TChar> data)
         where TChar : unmanaged, IBinaryInteger<TChar>
         where TMode : struct
     {
@@ -434,7 +434,7 @@ internal sealed class CsvRecordBinder<T>
 
             var property = setProperties[i];
             var start = columnEnds[column] + 1;
-            parser.GetValue(column, row[start..columnEnds[column + 1]], out var value, out _);
+            parser.GetValue(column, data[start..columnEnds[column + 1]], out var value, out _);
             var converted = false;
             var isValid = true;
             try

@@ -16,7 +16,6 @@ namespace Meziantou.Framework.Csv.Internals;
 internal static class CsvSimd
 {
     private const int MinLongValueLength = 256;
-    private const int LongValueChunkLength = 4096;
 
     // The number of blocks without quote after which Unescape searches the next quote
     private const int MaxPlainBlocks = 8;
@@ -240,24 +239,82 @@ internal static class CsvSimd
         return true;
     }
 
-    // With vectors of more than 128 bits, the searches and the copies of the BCL are faster for long values than one pass by 128 bits. Each chunk is copied while it is in the L1 cache.
+    // The value is checked while it is copied, by blocks of four vectors of 256 or 512 bits. The value has at least MinLongValueLength elements: a block.
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static bool TryCopyLongPlain<T>(ReadOnlySpan<T> value, Span<T> destination, T separator, T quote)
         where T : unmanaged, IBinaryInteger<T>
     {
-        ReadOnlySpan<T> specials = [separator, quote, T.CreateTruncating('\r'), T.CreateTruncating('\n')];
-        while (!value.IsEmpty)
+        ref var source = ref unsafe(MemoryMarshal.GetReference(value));
+        ref var target = ref unsafe(MemoryMarshal.GetReference(destination[..value.Length]));
+        if (Vector512.IsHardwareAccelerated)
         {
-            var chunk = value[..Math.Min(value.Length, LongValueChunkLength)];
-            if (chunk.ContainsAny(specials))
-                return false;
+            var size = (nuint)Vector512<T>.Count;
+            var lastOffset = (nuint)value.Length - (4 * size);
+            for (nuint offset = 0; ; offset += 4 * size)
+            {
+                // The last block overlaps the previous one
+                offset = Math.Min(offset, lastOffset);
+                var block0 = unsafe(Vector512.LoadUnsafe(ref source, offset));
+                var block1 = unsafe(Vector512.LoadUnsafe(ref source, offset + size));
+                var block2 = unsafe(Vector512.LoadUnsafe(ref source, offset + (2 * size)));
+                var block3 = unsafe(Vector512.LoadUnsafe(ref source, offset + (3 * size)));
+                if ((MatchSpecials(block0, separator, quote) | MatchSpecials(block1, separator, quote) | MatchSpecials(block2, separator, quote) | MatchSpecials(block3, separator, quote)) != Vector512<T>.Zero)
+                    return false;
 
-            chunk.CopyTo(destination);
-            value = value[chunk.Length..];
-            destination = destination[chunk.Length..];
+                unsafe
+                {
+                    block0.StoreUnsafe(ref target, offset);
+                    block1.StoreUnsafe(ref target, offset + size);
+                    block2.StoreUnsafe(ref target, offset + (2 * size));
+                    block3.StoreUnsafe(ref target, offset + (3 * size));
+                }
+
+                if (offset == lastOffset)
+                    return true;
+            }
         }
+        else
+        {
+            var size = (nuint)Vector256<T>.Count;
+            var lastOffset = (nuint)value.Length - (4 * size);
+            for (nuint offset = 0; ; offset += 4 * size)
+            {
+                offset = Math.Min(offset, lastOffset);
+                var block0 = unsafe(Vector256.LoadUnsafe(ref source, offset));
+                var block1 = unsafe(Vector256.LoadUnsafe(ref source, offset + size));
+                var block2 = unsafe(Vector256.LoadUnsafe(ref source, offset + (2 * size)));
+                var block3 = unsafe(Vector256.LoadUnsafe(ref source, offset + (3 * size)));
+                if ((MatchSpecials(block0, separator, quote) | MatchSpecials(block1, separator, quote) | MatchSpecials(block2, separator, quote) | MatchSpecials(block3, separator, quote)) != Vector256<T>.Zero)
+                    return false;
 
-        return true;
+                unsafe
+                {
+                    block0.StoreUnsafe(ref target, offset);
+                    block1.StoreUnsafe(ref target, offset + size);
+                    block2.StoreUnsafe(ref target, offset + (2 * size));
+                    block3.StoreUnsafe(ref target, offset + (3 * size));
+                }
+
+                if (offset == lastOffset)
+                    return true;
+            }
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector512<T> MatchSpecials<T>(Vector512<T> block, T separator, T quote)
+        where T : unmanaged, IBinaryInteger<T>
+    {
+        return Vector512.Equals(block, Vector512.Create(separator)) | Vector512.Equals(block, Vector512.Create(quote)) |
+            Vector512.Equals(block, Vector512.Create(T.CreateTruncating('\r'))) | Vector512.Equals(block, Vector512.Create(T.CreateTruncating('\n')));
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector256<T> MatchSpecials<T>(Vector256<T> block, T separator, T quote)
+        where T : unmanaged, IBinaryInteger<T>
+    {
+        return Vector256.Equals(block, Vector256.Create(separator)) | Vector256.Equals(block, Vector256.Create(quote)) |
+            Vector256.Equals(block, Vector256.Create(T.CreateTruncating('\r'))) | Vector256.Equals(block, Vector256.Create(T.CreateTruncating('\n')));
     }
 
     // Copies a value shorter than a vector: two overlapping reads of 8, 4 or 2 bytes have all its elements, and fill a vector that is compared once.
@@ -710,10 +767,7 @@ internal static class CsvSimd
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void StorePositions(ref int destination, ulong mask, int offset)
     {
-        // Byte i of the vector is set when bit i of the mask is: each byte of the mask is copied to 8 bytes, which keep one of its bits
-        var maskBytes = Avx512BW.Shuffle(Vector512.Create(mask).AsByte(), Vector512.Create(0x0000_0000_0000_0000UL, 0x0101_0101_0101_0101UL, 0x0202_0202_0202_0202UL, 0x0303_0303_0303_0303UL, 0x0404_0404_0404_0404UL, 0x0505_0505_0505_0505UL, 0x0606_0606_0606_0606UL, 0x0707_0707_0707_0707UL).AsByte());
-        var selected = ~Vector512.Equals(maskBytes & Vector512.Create(0x8040_2010_0804_0201UL).AsByte(), Vector512<byte>.Zero);
-        StorePositions(ref destination, selected, BitOperations.PopCount(mask), offset);
+        StorePositions(ref destination, ExpandMask(mask), BitOperations.PopCount(mask), offset);
     }
 
     /// <summary>Writes <paramref name="offset"/> plus the index of each element of <paramref name="selected"/> that is set, from the lowest one.</summary>
@@ -739,6 +793,56 @@ internal static class CsvSimd
                 }
             }
         }
+    }
+
+    /// <summary>Gets a value indicating whether <see cref="GetQuotes512"/> and <see cref="Compress512"/> are supported.</summary>
+    public static bool IsCompressSupported => Avx512Vbmi2.IsSupported;
+
+    /// <summary>Gets the number of elements of a vector of 512 bits. <see cref="Vector512{T}"/> does not support <see cref="char"/>.</summary>
+    public static int GetCount512<T>()
+        where T : unmanaged
+    {
+        return Vector512<byte>.Count / Unsafe.SizeOf<T>();
+    }
+
+    /// <summary>Gets the mask of the quotes in the vector of 512 bits at <paramref name="start"/>.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static ulong GetQuotes512<T>(ref T start, T quote)
+        where T : unmanaged
+    {
+        if (typeof(T) == typeof(byte))
+            return Vector512.Equals(unsafe(Vector512.LoadUnsafe(ref Unsafe.As<T, byte>(ref start))), Vector512.Create(unsafe(Unsafe.As<T, byte>(ref quote)))).ExtractMostSignificantBits();
+
+        return Vector512.Equals(unsafe(Vector512.LoadUnsafe(ref Unsafe.As<T, ushort>(ref start))), Vector512.Create(unsafe(Unsafe.As<T, ushort>(ref quote)))).ExtractMostSignificantBits();
+    }
+
+    /// <summary>Copies the elements of a vector of 512 bits whose bit is set in <paramref name="mask"/>, next to each other.</summary>
+    /// <remarks>It writes a full vector: the elements after the copied ones are undefined.</remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void Compress512<T>(ReadOnlySpan<T> source, Span<T> destination, ulong mask)
+        where T : unmanaged
+    {
+        if (typeof(T) == typeof(byte))
+        {
+            var bytes = Vector512.Create(unsafe(MemoryMarshal.Cast<T, byte>(source)));
+            Avx512Vbmi2.Compress(Vector512<byte>.Zero, ExpandMask(mask), bytes).CopyTo(unsafe(MemoryMarshal.Cast<T, byte>(destination)));
+            return;
+        }
+
+        // Element i of the vector is set when bit i of the mask is
+        var bits = Vector256.Create((ushort)0x0001, 0x0002, 0x0004, 0x0008, 0x0010, 0x0020, 0x0040, 0x0080, 0x0100, 0x0200, 0x0400, 0x0800, 0x1000, 0x2000, 0x4000, 0x8000);
+        var maskBits = Vector512.Create(Vector256.Create((ushort)mask), Vector256.Create((ushort)(mask >> 16)));
+        var selected = ~Vector512.Equals(maskBits & Vector512.Create(bits, bits), Vector512<ushort>.Zero);
+        var chars = Vector512.Create(unsafe(MemoryMarshal.Cast<T, ushort>(source)));
+        Avx512Vbmi2.Compress(Vector512<ushort>.Zero, selected, chars).CopyTo(unsafe(MemoryMarshal.Cast<T, ushort>(destination)));
+    }
+
+    // Byte i of the vector is set when bit i of the mask is: each byte of the mask is copied to 8 bytes, which keep one of its bits
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector512<byte> ExpandMask(ulong mask)
+    {
+        var maskBytes = Avx512BW.Shuffle(Vector512.Create(mask).AsByte(), Vector512.Create(0x0000_0000_0000_0000UL, 0x0101_0101_0101_0101UL, 0x0202_0202_0202_0202UL, 0x0303_0303_0303_0303UL, 0x0404_0404_0404_0404UL, 0x0505_0505_0505_0505UL, 0x0606_0606_0606_0606UL, 0x0707_0707_0707_0707UL).AsByte());
+        return ~Vector512.Equals(maskBytes & Vector512.Create(0x8040_2010_0804_0201UL).AsByte(), Vector512<byte>.Zero);
     }
 
     /// <summary>Loads 64 elements as bytes, with AVX-512: the UTF-16 code units from U+0100 become 0xFF.</summary>

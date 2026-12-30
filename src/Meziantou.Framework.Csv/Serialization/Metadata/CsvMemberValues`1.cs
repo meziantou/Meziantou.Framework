@@ -9,7 +9,7 @@ namespace Meziantou.Framework.Csv.Serialization.Metadata;
 public ref struct CsvMemberValues<T>
 {
     private readonly CsvParser<char> _parser;
-    private readonly ReadOnlySpan<char> _row;
+    private readonly ReadOnlySpan<char> _data;
     private readonly ReadOnlySpan<int> _columnEnds;
     private readonly int[] _memberColumns;
     private readonly CsvPropertyInfo<T>[] _members;
@@ -17,7 +17,7 @@ public ref struct CsvMemberValues<T>
     internal CsvMemberValues(CsvParser<char> parser, int[] memberColumns, CsvPropertyInfo<T>[] members)
     {
         _parser = parser;
-        _row = parser.RowSpan;
+        _data = parser.Data;
         _columnEnds = parser.RowColumnEnds;
         _memberColumns = memberColumns;
         _members = members;
@@ -52,7 +52,7 @@ public ref struct CsvMemberValues<T>
 
         Member = memberIndex;
         var start = _columnEnds[column] + 1;
-        _parser.GetValue(column, _row[start.._columnEnds[column + 1]], out var text, out _);
+        _parser.GetValue(column, _data[start.._columnEnds[column + 1]], out var text, out _);
         value = property.Read(text, _parser, column);
         return true;
     }

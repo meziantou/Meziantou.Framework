@@ -1609,6 +1609,8 @@ public class CsvReaderTests
         Assert.False(default(CsvField).IsQuoted);
         Assert.Equal(0, default(Utf8CsvField).ColumnIndex);
         Assert.True(default(Utf8CsvField).RawUtf8Span.IsEmpty);
+        Assert.True(default(CsvRecord).RawSpan.IsEmpty);
+        Assert.True(default(Utf8CsvRecord).RawUtf8Span.IsEmpty);
     }
 
     [Theory]
@@ -1813,6 +1815,145 @@ public class CsvReaderTests
         var lineNumbers = new List<long>();
         ReadRecords(text, kind, new CsvReaderOptions { HasHeaderRow = false, VectorSize = vectorSize, BufferSize = 3 }, (lineNumber, _) => lineNumbers.Add(lineNumber));
         Assert.Equal([1, 3, 4, 6], lineNumbers);
+    }
+
+    [Theory]
+    [MemberData(nameof(ReaderKinds))]
+    public void ManyRecordsInBlock(ReaderKind kind, int vectorSize)
+    {
+        // Several records end in each SIMD block. The records, their line terminators, the empty lines and the comments are at every position of the blocks,
+        // in enough records for several batches, and an irregular record ends the block for the SIMD scan.
+        string[] lines = ["", "a", ",", "a,bc", "", "", "#c", ",,", "é", "x,\"y\"", ""];
+        CsvReaderOptions[] optionsList =
+        [
+            new() { HasHeaderRow = false },
+            new() { HasHeaderRow = false, SkipEmptyLines = true },
+            new() { HasHeaderRow = false, SkipEmptyLines = true, CommentCharacter = '#' },
+            new() { HasHeaderRow = false, MaxColumnCount = 2 },
+            new() { HasHeaderRow = false, BufferSize = 5, MaxRowLength = 70 },
+        ];
+
+        foreach (var newLine in (string[])["\n", "\r\n", "\r", "\r\r\n"])
+        {
+            // Without the quoted value, every line is regular
+            foreach (var lineCount in (int[])[lines.Length, lines.Length - 2, 6, 1])
+            {
+                for (var length = 0; length < 70; length += lineCount == lines.Length ? 1 : 7)
+                {
+                    var sb = new StringBuilder();
+                    sb.Append('b', length).Append(newLine);
+                    for (var i = 0; i < 300; i++)
+                    {
+                        sb.Append(lines[i % lineCount]).Append(newLine);
+                    }
+
+                    var text = sb.ToString();
+                    foreach (var options in optionsList)
+                    {
+                        var expected = ReadSnapshot(text, kind, options with { VectorSize = 0 });
+                        var actual = ReadSnapshot(text, kind, options with { VectorSize = vectorSize });
+                        Assert.Equal(expected, actual, $"Input: {text.ReplaceLineEndings("\\n")}");
+                    }
+                }
+            }
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(ReaderKinds))]
+    public void ValuesOfRecordReadInAnyOrder(ReaderKind kind, int vectorSize)
+    {
+        // The unescaped values of a record stay valid while the other values are read, in any order and several times, and the raw values do not change
+        const int ColumnCount = 24;
+        for (var length = 0; length < 80; length++)
+        {
+            var values = Enumerable.Range(0, ColumnCount).Select(i => (i % 4) switch
+            {
+                0 => new string('a', length) + "\"" + (char)('a' + i),
+                1 => "\"\"" + new string('b', length),
+                2 => new string('c', i),
+                _ => "\u00E9,\"" + new string('d', length / 2) + "\"",
+            }).ToArray();
+            var raw = values.Select(value => "\"" + value.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"").ToArray();
+            var line = string.Join(',', raw);
+            var text = line + "\n" + line;
+            var options = new CsvReaderOptions { HasHeaderRow = false, VectorSize = vectorSize, BufferSize = 16 };
+            if (kind is ReaderKind.Utf16Memory or ReaderKind.Utf16TextReader or ReaderKind.Utf16ChunkedTextReader)
+            {
+                using var reader = kind is ReaderKind.Utf16Memory ? CsvReader.CreateFromString(text, options) : CsvReader.Create(new ChunkedTextReader(text), options);
+                for (var record = 0; record < 2; record++)
+                {
+                    Assert.True(reader.Read());
+                    var current = reader.Current;
+                    var last = current[ColumnCount - 1].Span;
+                    var first = current[0].Span;
+                    for (var i = ColumnCount - 1; i >= 0; i--)
+                    {
+                        Assert.Equal(values[i], current[i].Span.ToString());
+                        Assert.Equal(raw[i], current[i].RawSpan.ToString());
+                        Assert.Equal(values[i], current[i].ToString());
+                    }
+
+                    Assert.Equal(values[^1], last.ToString());
+                    Assert.Equal(values[0], first.ToString());
+                    Assert.Equal(line, current.RawSpan.ToString());
+                }
+            }
+            else
+            {
+                var bytes = Encoding.UTF8.GetBytes(text);
+                using var reader = kind is ReaderKind.Utf8Memory ? Utf8CsvReader.Create(bytes, options) : Utf8CsvReader.Create(new ChunkedStream(bytes), options);
+                for (var record = 0; record < 2; record++)
+                {
+                    Assert.True(reader.Read());
+                    var current = reader.Current;
+                    var last = current[ColumnCount - 1].Utf8Span;
+                    var first = current[0].Utf8Span;
+                    for (var i = ColumnCount - 1; i >= 0; i--)
+                    {
+                        Assert.Equal(values[i], Encoding.UTF8.GetString(current[i].Utf8Span));
+                        Assert.Equal(raw[i], Encoding.UTF8.GetString(current[i].RawUtf8Span));
+                        Assert.Equal(values[i], current[i].ToString());
+                    }
+
+                    Assert.Equal(values[^1], Encoding.UTF8.GetString(last));
+                    Assert.Equal(values[0], Encoding.UTF8.GetString(first));
+                    Assert.Equal(line, Encoding.UTF8.GetString(current.RawUtf8Span));
+                }
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(16)]
+    [InlineData(32)]
+    [InlineData(64)]
+    public void InvalidTextInQuotedValues(int vectorSize)
+    {
+        // The values are not validated: the lone surrogates and the invalid bytes stay around the quotes that are removed
+        var options = new CsvReaderOptions { HasHeaderRow = false, VectorSize = vectorSize };
+        for (var length = 0; length < 70; length++)
+        {
+            var padding = new string('a', length);
+            using (var reader = CsvReader.CreateFromString($"\"\uD800\"\"{padding}\uDC00\",b\uD83D,\"\u0122\"\"\"\n", options))
+            {
+                Assert.True(reader.Read());
+                Assert.True(reader.Current[0].Span.SequenceEqual($"\uD800\"{padding}\uDC00"));
+                Assert.True(reader.Current[1].Span.SequenceEqual("b\uD83D"));
+                Assert.True(reader.Current[2].Span.SequenceEqual("\u0122\"")); // The low byte of U+0122 is the one of the quote
+                Assert.False(reader.Read());
+            }
+
+            byte[] value = [0xFF, (byte)'"', .. Encoding.ASCII.GetBytes(padding), 0xC3];
+            using (var reader = Utf8CsvReader.Create((byte[])[(byte)'"', 0xFF, (byte)'"', .. value.AsSpan(1), (byte)'"', (byte)',', 0x80, (byte)'\n'], options))
+            {
+                Assert.True(reader.Read());
+                Assert.True(reader.Current[0].Utf8Span.SequenceEqual(value));
+                Assert.True(reader.Current[1].Utf8Span.SequenceEqual((byte[])[0x80]));
+                Assert.False(reader.Read());
+            }
+        }
     }
 
     [Theory]

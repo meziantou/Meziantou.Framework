@@ -1462,4 +1462,45 @@ public class CsvWriterTests
 
         return rows;
     }
+
+    [Fact]
+    public void LongValues_CharacterThatRequiresQuotesAtAnyPosition()
+    {
+        // The long values are checked by blocks of vectors, and the last block overlaps the previous one
+        foreach (var length in (int[])[255, 256, 257, 383, 384, 512, 513, 1023, 1025])
+        {
+            var plain = new string('\u0122', length); // The low byte is the one of the quote
+            Assert.Equal((plain + ",b\n", plain + ",b\n"), Write(plain));
+            var special = new char[] { ',', '"', '\r', '\n' };
+            for (var position = 0; position < length; position++)
+            {
+                var c = special[position % special.Length];
+                var value = string.Concat(plain.AsSpan(0, position), [c], plain.AsSpan(position + 1));
+                var expected = "\"" + value.Replace("\"", "\"\"", StringComparison.Ordinal) + "\",b\n";
+                Assert.Equal((expected, expected), Write(value));
+            }
+        }
+
+        static (string Utf16, string Utf8) Write(string value)
+        {
+            var options = new CsvWriterOptions { NewLine = "\n" };
+            using var output = new StringWriter();
+            using (var writer = CsvWriter.Create(output, options))
+            {
+                writer.WriteField(value);
+                writer.WriteField("b");
+                writer.EndRow();
+            }
+
+            var utf8Output = new System.Buffers.ArrayBufferWriter<byte>();
+            using (var writer = Utf8CsvWriter.Create(utf8Output, options))
+            {
+                writer.WriteField(Encoding.UTF8.GetBytes(value));
+                writer.WriteField("b");
+                writer.EndRow();
+            }
+
+            return (output.ToString(), Encoding.UTF8.GetString(utf8Output.WrittenSpan));
+        }
+    }
 }

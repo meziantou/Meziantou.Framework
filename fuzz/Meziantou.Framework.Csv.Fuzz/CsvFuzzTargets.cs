@@ -2328,6 +2328,16 @@ public static partial class CsvFuzzTargets
             index++;
         }
 
+        // Several records in each block of the vectors, with empty lines and comments between them, and enough records for several batches. Then quoted
+        // values around the size of a vector, with doubled quotes.
+        var shortRecords = string.Concat(Enumerable.Repeat("a,b\n,\n\n\r\n#c,d\nef\r\n,,\r#\ng,\u00E9\n", 40)) + new string('h', 70) + "\n";
+        var shortQuoted = string.Concat(Enumerable.Range(0, 70).Select(length => "\"\"\"\",\"" + new string('i', length) + "\"\"" + new string('j', length % 7) + "\",\"k,l\"\n"));
+        yield return FuzzSeed.FromText("records-in-block", [0x00, 0x00], shortRecords);
+        yield return FuzzSeed.FromText("records-in-block-comments", [0x80, 0x10], shortRecords);
+        yield return FuzzSeed.FromText("records-in-block-comments-header-chunks", [0xC0, 0x13], shortRecords);
+        yield return FuzzSeed.FromText("quoted-values-in-vector", [0x00, 0x10], shortQuoted);
+        yield return FuzzSeed.FromText("quoted-values-in-vector-chunks", [0x00, 0x13], shortQuoted);
+
         // Pooled strings: repeated values, values that differ by one character, and values around the longest pooled length (32 characters)
         var pooled = string.Concat(Enumerable.Repeat("a,b,ab,ba,\"a\",,é,😀\nab,ba,b,a,aa,\"\",😀,é\r\n", 3))
             + new string('x', 32) + "," + new string('x', 31) + "y," + new string('x', 33) + "\n" + new string('x', 31) + "y," + new string('x', 32) + ",\"" + new string('x', 32) + "\"\n";
@@ -2358,6 +2368,8 @@ public static partial class CsvFuzzTargets
         yield return FuzzSeed.FromText("kernels-odd-quotes", [0x07], new string('"', 65) + "a\"\"b");
         yield return FuzzSeed.FromText("kernels-long", [0x20], new string('b', 5000) + "\"\"" + new string('c', 300));
         yield return FuzzSeed.FromText("kernels-long-plain", [0x20], new string('b', 4500));
+        yield return FuzzSeed.FromText("kernels-long-plain-overlap", [0x20], new string('b', 257));
+        yield return FuzzSeed.FromText("kernels-long-separator-at-end", [0x20], new string('b', 600) + ",");
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetReaderBadDataSeeds()

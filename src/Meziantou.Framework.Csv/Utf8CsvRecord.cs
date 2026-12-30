@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Meziantou.Framework.Csv.Internals;
 
 namespace Meziantou.Framework.Csv;
@@ -7,23 +8,26 @@ namespace Meziantou.Framework.Csv;
 public readonly ref struct Utf8CsvRecord
 {
     private readonly CsvParser<byte> _parser;
-    private readonly ReadOnlySpan<byte> _row;
-    private readonly ReadOnlySpan<int> _columnEnds;
-    private readonly bool _isPlain;
+    private readonly ReadOnlySpan<byte> _data;
+
+    // The loops that read the values keep the record in registers, with their own state: the record has as few fields as possible. The span of the ends
+    // of the columns (see CsvParser.RowColumnEnds) is a reference, and the lowest bit of the column count is clear when the values are the raw values.
+    private readonly ref readonly int _columnEnds;
+    private readonly int _columnCountAndFlags;
 
     internal Utf8CsvRecord(CsvParser<byte> parser)
     {
         _parser = parser;
-        _row = parser.RowSpan;
-        _columnEnds = parser.RowColumnEnds;
-        _isPlain = parser.RowIsPlain;
+        _data = parser.Data;
+        _columnEnds = ref unsafe(MemoryMarshal.GetReference(parser.RowColumnEnds));
+        _columnCountAndFlags = parser.RowColumnCountAndFlags;
     }
 
     /// <summary>Gets the number of columns of the record. An empty line has no column.</summary>
-    public int ColumnCount => _columnEnds.Length - 1;
+    public int ColumnCount => _columnCountAndFlags >> 2;
 
     /// <summary>Gets the UTF-8 bytes of the record, as they are in the data, without its line terminator.</summary>
-    public ReadOnlySpan<byte> RawUtf8Span => _row;
+    public ReadOnlySpan<byte> RawUtf8Span => _parser is null ? default : _parser.RowSpan;
 
     /// <summary>Gets the 0-based index of the record. The header row and the comment lines are not counted.</summary>
     public long RowIndex => _parser.RecordIndex;
@@ -39,13 +43,13 @@ public readonly ref struct Utf8CsvRecord
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         get
         {
-            var columnEnds = _columnEnds;
-            if ((uint)index >= (uint)(columnEnds.Length - 1))
-                ThrowIndexOutOfRange(index, columnEnds.Length - 1);
+            if ((uint)index >= (uint)ColumnCount)
+                ThrowIndexOutOfRange(index, ColumnCount);
 
-            var start = columnEnds[index] + 1;
-            var raw = _row.Slice(start, columnEnds[index + 1] - start);
-            if (_isPlain)
+            // There is one more end than columns
+            ref readonly var columnEnd = ref unsafe(Unsafe.Add(ref Unsafe.AsRef(in _columnEnds), index));
+            var raw = CsvParser<byte>.SliceColumn(_data, columnEnd + 1, unsafe(Unsafe.Add(ref Unsafe.AsRef(in columnEnd), 1)));
+            if ((_columnCountAndFlags & 1) == 0)
                 return new Utf8CsvField(_parser, index, raw, isQuoted: false);
 
             _parser.GetValue(index, raw, out var value, out var isQuoted);

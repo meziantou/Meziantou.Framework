@@ -312,8 +312,9 @@ public static partial class ImagingFuzzTargets
             document.Load(reader);
             return document;
         }
-        catch (System.Xml.XmlException)
+        catch (Exception exception) when (exception is System.Xml.XmlException or ArgumentException)
         {
+            // XmlDocument checks the version of the declaration, whose end XmlReader ignores
             return null;
         }
     }

@@ -236,8 +236,9 @@ A file whose decoder is disabled is still recognized (`Image.DetectFormat`), and
 `UnsupportedImageFeatureException`. The property applies to untrimmed applications too. It does not apply to the APIs of a single
 format (`JpegXlTranscoder`, `JpegXlLayeredImage`, `DngRawImage`), nor to the data a file holds in another format (JPEG data in a TIFF file).
 
-The XML reader of .NET, which reads the XMP metadata, keeps the HTTP stack in the output. An application that does not need it sets
-`<XmlResolverIsNetworkingEnabledByDefault>false</XmlResolverIsNetworkingEnabledByDefault>`, which applies to all its XML code.
+Loading, processing and saving images does not use the XML reader of .NET. Drawing text (SVG glyphs), `AuxiliaryImageCollection` with the JPEG
+decoder and `JpegEncoder.GainMap` do, and the XML reader keeps the HTTP stack in the output. An application that uses one of them and does not need
+HTTP sets `<XmlResolverIsNetworkingEnabledByDefault>false</XmlResolverIsNetworkingEnabledByDefault>`, which applies to all its XML code.
 
 ## Supported formats
 

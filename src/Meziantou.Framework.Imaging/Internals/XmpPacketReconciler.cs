@@ -1,6 +1,5 @@
 using System.Runtime.InteropServices;
 using System.Text;
-using System.Xml;
 using Meziantou.Framework.Imaging.Metadata;
 
 namespace Meziantou.Framework.Imaging.Internals;
@@ -39,16 +38,7 @@ internal static class XmpPacketReconciler
             return profile;
 
         var text = Encoding.UTF8.GetString(data);
-        List<Edit>? edits;
-        try
-        {
-            edits = new Scanner(text, orientation, size).GetEdits();
-        }
-        catch (XmlException)
-        {
-            return profile;
-        }
-
+        var edits = new Scanner(text, orientation, size).GetEdits();
         if (edits is null or [])
             return profile;
 
@@ -67,50 +57,45 @@ internal static class XmpPacketReconciler
     [StructLayout(LayoutKind.Auto)]
     private readonly record struct Edit(int Start, int End, string Replacement, bool IsGainMap);
 
-    /// <summary>Finds the properties to change with an XML reader, whose line information gives their position in the text.</summary>
+    /// <summary>Finds the properties to change.</summary>
     private sealed class Scanner(string text, ExifOrientation orientation, Size? size)
     {
         private readonly List<Edit> _edits = [];
-        private int _line = 1;
-        private int _lineStart;
         private bool _listsGainMap;
 
-        /// <summary>Gets the changes, in the order of the text, or <see langword="null"/> when a property is not where the reader reports it.</summary>
+        /// <summary>Gets the changes, in the order of the text, or <see langword="null"/> when the packet is not well-formed.</summary>
         public List<Edit>? GetEdits()
         {
             // A byte order mark is not part of the document
-            var origin = text is ['\uFEFF', ..] ? 1 : 0;
-            _lineStart = origin;
-            using var input = new StringReader(text);
-            if (origin > 0)
-            {
-                _ = input.Read();
-            }
-
-            using var reader = XmlReader.Create(input, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
+            var reader = new XmlScanner(text, start: text is ['\uFEFF', ..] ? 1 : 0);
             var rdfDepth = -1;
             var inDescription = false;
             while (reader.Read())
             {
-                if (reader.NodeType is not XmlNodeType.Element)
+                if (reader.NodeType is not XmlScannerNodeType.Element)
                     continue;
 
                 if (rdfDepth < 0 || reader.Depth <= rdfDepth)
                 {
-                    rdfDepth = reader is { LocalName: "RDF", NamespaceURI: GainMapMetadataWriter.RdfNamespace } ? reader.Depth : -1;
+                    rdfDepth = reader is { LocalName: "RDF", NamespaceUri: GainMapMetadataWriter.RdfNamespace } ? reader.Depth : -1;
                     inDescription = false;
                 }
                 else if (reader.Depth == rdfDepth + 1)
                 {
-                    inDescription = reader is { LocalName: "Description", NamespaceURI: GainMapMetadataWriter.RdfNamespace };
-                    if (inDescription && !ReadAttributes(reader))
-                        return null;
+                    inDescription = reader is { LocalName: "Description", NamespaceUri: GainMapMetadataWriter.RdfNamespace };
+                    if (inDescription)
+                    {
+                        ReadAttributes(reader);
+                    }
                 }
-                else if (inDescription && reader.Depth == rdfDepth + 2 && !ReadElement(reader))
+                else if (inDescription && reader.Depth == rdfDepth + 2)
                 {
-                    return null;
+                    ReadElement(reader);
                 }
             }
+
+            if (reader.IsMalformed)
+                return null;
 
             if (!_listsGainMap)
             {
@@ -120,117 +105,96 @@ internal static class XmpPacketReconciler
             return _edits;
         }
 
-        private bool ReadAttributes(XmlReader reader)
+        private void ReadAttributes(XmlScanner reader)
         {
-            while (reader.MoveToNextAttribute())
+            foreach (var attribute in reader.Attributes)
             {
-                var isGainMap = GainMapMetadataWriter.IsGainMapNamespace(reader.NamespaceURI);
-                var replacement = isGainMap ? "" : GetValue(reader);
-                if (replacement is null || (!isGainMap && HasValue(reader.Value, replacement)))
-                    continue;
-
-                // Name = "value", with either quotes: a name has no equals sign and a value has no quote of its own kind
-                if (GetPosition(reader) is not { } start)
-                    return false;
-
-                var open = text.AsSpan(start).IndexOfAny('"', '\'') + start;
-                if (open < start)
-                    return false;
-
-                var close = text.AsSpan(open + 1).IndexOf(text[open]) + open + 1;
-                if (close <= open)
-                    return false;
-
-                if (isGainMap)
+                var namespaceUri = reader.GetNamespaceUri(attribute);
+                if (GainMapMetadataWriter.IsGainMapNamespace(namespaceUri))
                 {
-                    while (char.IsWhiteSpace(text[start - 1]))
-                    {
-                        start--;
-                    }
-
-                    _edits.Add(new Edit(start, close + 1, "", IsGainMap: true));
+                    // With the whitespace that precedes it, and its closing quote
+                    var start = text.AsSpan(0, attribute.Start).TrimEnd().Length;
+                    _edits.Add(new Edit(start, attribute.ValueEnd + 1, "", IsGainMap: true));
                 }
-                else
+                else if (GetValue(namespaceUri, reader.GetLocalName(attribute)) is { } replacement && !HasValue(reader.GetValue(attribute), replacement))
                 {
-                    _edits.Add(new Edit(open + 1, close, replacement, IsGainMap: false));
+                    _edits.Add(new Edit(attribute.ValueStart, attribute.ValueEnd, replacement, IsGainMap: false));
                 }
             }
-
-            _ = reader.MoveToElement();
-            return true;
         }
 
-        private bool ReadElement(XmlReader reader)
+        private void ReadElement(XmlScanner reader)
         {
-            var isGainMap = GainMapMetadataWriter.IsGainMapNamespace(reader.NamespaceURI);
-            var replacement = isGainMap ? "" : GetValue(reader);
+            var isGainMap = GainMapMetadataWriter.IsGainMapNamespace(reader.NamespaceUri);
+            var replacement = isGainMap ? "" : GetValue(reader.NamespaceUri, reader.LocalName);
             if (replacement is null)
-                return true;
+                return;
 
-            if (GetPosition(reader) is not { } name)
-                return false;
-
-            var isDirectory = reader is { LocalName: "Directory", NamespaceURI: GainMapMetadataWriter.ContainerNamespace };
-            var contentStart = FindTagEnd(name);
-            var end = contentStart;
+            var start = reader.Start;
+            var contentStart = reader.End;
             if (!reader.IsEmptyElement)
             {
+                var isDirectory = reader is { LocalName: "Directory", NamespaceUri: GainMapMetadataWriter.ContainerNamespace };
                 var depth = reader.Depth;
                 var value = new StringBuilder();
                 var hasChildren = false;
                 var isSemantic = false;
-                while (reader.Read() && !(reader.NodeType is XmlNodeType.EndElement && reader.Depth == depth))
+                while (reader.Read() && !(reader.NodeType is XmlScannerNodeType.EndElement && reader.Depth == depth))
                 {
-                    if (reader.NodeType is XmlNodeType.Element)
+                    if (reader.NodeType is XmlScannerNodeType.Element)
                     {
                         hasChildren = true;
-                        isSemantic = reader is { LocalName: "Semantic", IsEmptyElement: false, NamespaceURI: GainMapMetadataWriter.ItemNamespace };
-                        _listsGainMap |= isDirectory && reader.GetAttribute("Semantic", GainMapMetadataWriter.ItemNamespace) is "GainMap";
+                        isSemantic = reader is { LocalName: "Semantic", IsEmptyElement: false, NamespaceUri: GainMapMetadataWriter.ItemNamespace };
+                        _listsGainMap |= isDirectory && HasGainMapSemantic(reader);
                     }
-                    else if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA)
-                    {
-                        value.Append(reader.Value);
-                        _listsGainMap |= isDirectory && isSemantic && reader.Value.AsSpan().Trim() is "GainMap";
-                    }
-                    else if (reader.NodeType is XmlNodeType.EndElement)
+                    else if (reader.NodeType is XmlScannerNodeType.EndElement)
                     {
                         isSemantic = false;
                     }
+                    else if (!isGainMap)
+                    {
+                        value.Append(reader.GetValue());
+                    }
+                    else
+                    {
+                        _listsGainMap |= isDirectory && isSemantic && reader.GetValue().AsSpan().Trim() is "GainMap";
+                    }
                 }
-
-                if (GetPosition(reader) is not { } endName)
-                    return false;
 
                 // A property with qualifiers is a structure: its value is not the text of the element
-                if (!isGainMap)
+                if (!isGainMap && !hasChildren && !HasValue(value.ToString(), replacement))
                 {
-                    if (!hasChildren && !HasValue(value.ToString(), replacement))
-                    {
-                        _edits.Add(new Edit(contentStart, endName - 2, replacement, IsGainMap: false));
-                    }
-
-                    return true;
+                    _edits.Add(new Edit(contentStart, reader.Start, replacement, IsGainMap: false));
                 }
-
-                end = FindTagEnd(endName);
             }
 
             if (isGainMap)
             {
-                _edits.Add(new Edit(name - 1, end, "", IsGainMap: true));
+                _edits.Add(new Edit(start, reader.End, "", IsGainMap: true));
             }
-
-            return true;
         }
 
-        /// <summary>Gets the value that the property of the current node must have, or <see langword="null"/> when any value is right.</summary>
-        private string? GetValue(XmlReader reader)
+        private static bool HasGainMapSemantic(XmlScanner reader)
         {
-            int? value = (reader.NamespaceURI, reader.LocalName) switch
+            foreach (var attribute in reader.Attributes)
             {
-                (TiffNamespace, "Orientation") => (int)orientation,
-                (TiffNamespace, "ImageWidth") or (ExifNamespace, "PixelXDimension") => size?.Width,
-                (TiffNamespace, "ImageLength") or (ExifNamespace, "PixelYDimension") => size?.Height,
+                if (reader.GetLocalName(attribute) is "Semantic" && reader.GetNamespaceUri(attribute) is GainMapMetadataWriter.ItemNamespace)
+                    return reader.GetValue(attribute) is "GainMap";
+            }
+
+            return false;
+        }
+
+        /// <summary>Gets the value that a property must have, or <see langword="null"/> when any value is right.</summary>
+        private string? GetValue(string namespaceUri, ReadOnlySpan<char> localName)
+        {
+            var value = namespaceUri switch
+            {
+                TiffNamespace when localName is "Orientation" => (int)orientation,
+                TiffNamespace when localName is "ImageWidth" => size?.Width,
+                TiffNamespace when localName is "ImageLength" => size?.Height,
+                ExifNamespace when localName is "PixelXDimension" => size?.Width,
+                ExifNamespace when localName is "PixelYDimension" => size?.Height,
                 _ => null,
             };
 
@@ -238,35 +202,5 @@ internal static class XmpPacketReconciler
         }
 
         private static bool HasValue(string value, string expected) => value.AsSpan().Trim().SequenceEqual(expected);
-
-        /// <summary>Gets the position of the name of the current node, or <see langword="null"/> when the text has another name there.</summary>
-        private int? GetPosition(XmlReader reader)
-        {
-            var (line, column) = reader is IXmlLineInfo info ? (info.LineNumber, info.LinePosition) : (0, 0);
-            while (_line < line)
-            {
-                var lineBreak = text.AsSpan(_lineStart).IndexOfAny('\r', '\n');
-                if (lineBreak < 0)
-                    return null;
-
-                lineBreak += _lineStart;
-                _lineStart = lineBreak + (text.AsSpan(lineBreak).StartsWith("\r\n", StringComparison.Ordinal) ? 2 : 1);
-                _line++;
-            }
-
-            var position = _lineStart + column - 1;
-            return _line == line && position > 0 && position < text.Length && text.AsSpan(position).StartsWith(reader.Name, StringComparison.Ordinal) ? position : null;
-        }
-
-        /// <summary>Gets the position after the tag whose name is at a position: attribute values can contain <c>&gt;</c>.</summary>
-        private int FindTagEnd(int position)
-        {
-            while (text[position] is not '>')
-            {
-                position = text[position] is '"' or '\'' ? text.AsSpan(position + 1).IndexOf(text[position]) + position + 2 : position + 1;
-            }
-
-            return position + 1;
-        }
     }
 }

@@ -282,6 +282,11 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
   codecs, nor refer to a decoder from shared code without `if (ImageDecoderSwitches.X)`: the trimmer only understands a condition that
   reads the switch directly. `DisabledImageCodec` takes the place of a disabled decoder in the registry, so that detection does not
   depend on the switches. `Meziantou.Framework.Imaging.AotTests` checks that the unused codecs are not in the native executable.
+- **No `System.Xml` in the code that every load or save reaches.** The XML reader and the HTTP client it refers to add 4 MB to a native
+  executable (`AotTests` checks that they are not there). `XmpPacketReconciler` reads the packets with `XmlScanner`, which accepts and rejects the
+  same documents as `XmlReader`: the `imaging-xml-scanner` fuzz target compares the two, and the edits with the ones of the former implementation
+  (`XmlReaderXmpPacketReconciler`, in the fuzz project). The features that still use `System.Xml` are the SVG glyphs, the auxiliary images of JPEG
+  files and the gain map of `JpegEncoder`, whose assembler is only referred to by the initializer of `GainMap`.
 - **PNG effort 9** (`PngEncoder.Effort`; `PngOptimizedEncoderSession`, a session of its own): the default session must keep writing the
   same bytes, so the search never goes through it. Candidates are compressed to a byte counter
   (`PngImageDataEncoder.StartSource` with `count: true`), in bands, and the winner is compressed again for real; nothing

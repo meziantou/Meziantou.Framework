@@ -233,6 +233,11 @@ public sealed class MetadataWritePlanTests
                 """<rdf:Description rdf:about="" xmlns:tiff="http://ns.adobe.com/tiff/1.0/" xmlns:exif="http://ns.adobe.com/exif/1.0/" tiff:Orientation="1" tiff:ImageWidth = '4' tiff:ImageLength="3" exif:PixelXDimension="4" exif:PixelYDimension="3" tiff:Make="a &gt; b"/>""")]
     [InlineData("""<rdf:Description xmlns:t="http://ns.adobe.com/tiff/1.0/"><t:Make>x</t:Make><t:Orientation>6</t:Orientation></rdf:Description><rdf:Description xmlns:e="http://ns.adobe.com/exif/1.0/"><e:PixelXDimension title=">"> 640 </e:PixelXDimension></rdf:Description>""",
                 """<rdf:Description xmlns:t="http://ns.adobe.com/tiff/1.0/"><t:Make>x</t:Make><t:Orientation>1</t:Orientation></rdf:Description><rdf:Description xmlns:e="http://ns.adobe.com/exif/1.0/"><e:PixelXDimension title=">">4</e:PixelXDimension></rdf:Description>""")]
+    // Prefixes declared again, a declaration after its use, a value and a namespace with references, and a CDATA section
+    [InlineData("""<rdf:Description xmlns:a="http://ns.example.com/" xmlns="http://ns.adobe.com/tiff/1.0/" Orientation="6"><Orientation>6</Orientation><a:Orientation>6</a:Orientation><a:Orientation xmlns:a="http://ns.adobe.com/tiff/1.0/">6</a:Orientation><Orientation xmlns="">6</Orientation></rdf:Description>""",
+                """<rdf:Description xmlns:a="http://ns.example.com/" xmlns="http://ns.adobe.com/tiff/1.0/" Orientation="6"><Orientation>1</Orientation><a:Orientation>6</a:Orientation><a:Orientation xmlns:a="http://ns.adobe.com/tiff/1.0/">1</a:Orientation><Orientation xmlns="">6</Orientation></rdf:Description>""")]
+    [InlineData("""<R:Description t:Orientation="&#x36;" t:ImageWidth="&#52;" t:ImageLength="&#x33;" xmlns:t="http://ns.adobe.com/tif&#102;/1.0/" xmlns:e="http://ns.adobe.com/exif/1.0/" xmlns:R="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><e:PixelXDimension>6<!-- 4 -->40</e:PixelXDimension><e:PixelYDimension><![CDATA[<3>]]></e:PixelYDimension></R:Description>""",
+                """<R:Description t:Orientation="1" t:ImageWidth="&#52;" t:ImageLength="&#x33;" xmlns:t="http://ns.adobe.com/tif&#102;/1.0/" xmlns:e="http://ns.adobe.com/exif/1.0/" xmlns:R="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><e:PixelXDimension>4</e:PixelXDimension><e:PixelYDimension>3</e:PixelYDimension></R:Description>""")]
     [InlineData("""<rdf:Description xmlns:tiff="http://ns.adobe.com/tiff/1.0/"><tiff:Orientation></tiff:Orientation></rdf:Description>""",
                 """<rdf:Description xmlns:tiff="http://ns.adobe.com/tiff/1.0/"><tiff:Orientation>1</tiff:Orientation></rdf:Description>""")]
     public void TheXmpPropertiesThatDescribeTheFileAreReconciled(string description, string expected)
@@ -261,6 +266,9 @@ public sealed class MetadataWritePlanTests
     [InlineData("""<rdf:Description xmlns:tiff="http://ns.adobe.com/tiff/1.0/"><tiff:Orientation rdf:parseType="Resource"><rdf:value>6</rdf:value></tiff:Orientation></rdf:Description>""")]
     // Not well-formed
     [InlineData("""<rdf:Description xmlns:tiff="http://ns.adobe.com/tiff/1.0/" tiff:Orientation="6">""")]
+    [InlineData("""<rdf:Description xmlns:tiff="http://ns.adobe.com/tiff/1.0/" tiff:Orientation="6" title="&unknown;"/>""")]
+    [InlineData("""<rdf:Description xmlns:tiff="http://ns.adobe.com/tiff/1.0/" tiff:Orientation="6" undeclared:title=""/>""")]
+    [InlineData("""<rdf:Description xmlns:tiff="http://ns.adobe.com/tiff/1.0/" tiff:Orientation="6" tiff:Orientation="6"/>""")]
     // The list of a file without gain map
     [InlineData("""<rdf:Description xmlns:C="http://ns.google.com/photos/1.0/container/" xmlns:I="http://ns.google.com/photos/1.0/container/item/"><C:Directory><rdf:Seq><rdf:li rdf:parseType="Resource"><C:Item I:Semantic="Primary"/></rdf:li></rdf:Seq></C:Directory></rdf:Description>""")]
     // The parameters of a gain map image
@@ -268,6 +276,13 @@ public sealed class MetadataWritePlanTests
     public void TheOtherXmpPropertiesAreKeptByteForByte(string description)
     {
         var packet = CreateXmp(description, "", "\n");
+        Assert.Equal(packet, Reconcile(packet, ExifOrientation.TopLeft));
+    }
+
+    [Fact]
+    public void AnXmpPacketWithADocumentTypeDeclarationIsKept()
+    {
+        var packet = CreateXmp("""<rdf:Description xmlns:tiff="http://ns.adobe.com/tiff/1.0/" tiff:Orientation="6"/>""", "<!DOCTYPE x:xmpmeta>", "\n");
         Assert.Equal(packet, Reconcile(packet, ExifOrientation.TopLeft));
     }
 

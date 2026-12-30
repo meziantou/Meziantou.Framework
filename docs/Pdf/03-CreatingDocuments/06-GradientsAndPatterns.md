@@ -51,6 +51,7 @@ public static void DrawGradients(string outputPath)
 
 - An axial or a radial shading stops at its ends; `extendStart` and `extendEnd` continue its first and last colors.
 - The colors come from a function ([PdfFunction](cref:Meziantou.Framework.Pdf.PdfFunction)). [PdfFunction.Gradient](cref:Meziantou.Framework.Pdf.PdfFunction.Gradient) creates one from stops, a position from 0 to 1, in increasing order, and a color; all the colors must be in the same color space (gray, RGB or CMYK), the color space of the shading. The other functions are [Exponential](cref:Meziantou.Framework.Pdf.PdfFunction.Exponential) (between two colors), [Stitching](cref:Meziantou.Framework.Pdf.PdfFunction.Stitching) (functions side by side), [Sampled](cref:Meziantou.Framework.Pdf.PdfFunction.Sampled) (a table of values) and [PostScript](cref:Meziantou.Framework.Pdf.PdfFunction.PostScript) (a small program).
+- A function can be used by several shadings. The document then has a single copy of it, except for an exponential function, which is small and is written in each shading. Keep the function of a gradient with many stops, and use it again for the other shapes.
 - [Background](cref:Meziantou.Framework.Pdf.PdfShading.Background) paints the area outside the shading when the shading is used in a pattern, and [AntiAlias](cref:Meziantou.Framework.Pdf.PdfShading.AntiAlias) asks the readers to smooth it.
 
 ## Patterns

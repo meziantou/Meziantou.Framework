@@ -44,6 +44,9 @@ internal sealed class PdfDocumentWriter
     /// <summary>The images of the items that PDF cannot draw (null when they are transparent), for the ones that are drawn again on the same page or on another one.</summary>
     public Dictionary<RasterizedItems, RasterizedImage?> RasterizedImages { get; } = [];
 
+    /// <summary>The functions of the gradients, shared by the content of the document.</summary>
+    public GradientFunctionCache GradientFunctions { get; } = new();
+
     /// <summary>The check of the cancellation of the printing, called for each item, or null.</summary>
     public Action? InterruptCheck { get; } = RunningScript.InterruptCheck;
 

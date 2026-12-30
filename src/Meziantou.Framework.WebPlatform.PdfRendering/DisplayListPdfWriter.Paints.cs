@@ -12,9 +12,6 @@ internal sealed partial class DisplayListPdfWriter
     /// <summary>The most repetitions of a repeated gradient over a shape: a shape covering more is rasterized.</summary>
     private const int MaxGradientRepetitions = 256;
 
-    /// <summary>The most times an interval between two stops of a gradient is split in two halves to interpolate its colors premultiplied.</summary>
-    private const int MaxPremultipliedSubdivisions = 8;
-
     /// <summary>Whether PDF can paint a shader (the others are rasterized).</summary>
     private static bool CanPaint(DisplayShader shader) => shader switch
     {
@@ -135,40 +132,40 @@ internal sealed partial class DisplayListPdfWriter
     /// Creates the shading pattern of a gradient, in the default space of the content stream: the colors of its stops, the
     /// opacity when every stop has the same alpha, else the pattern of the alphas of the stops (a soft mask).
     /// </summary>
-    private static GradientPatterns? CreateGradient(GradientShader gradient, PhysicalRect shapeBounds, WriterState state)
+    private GradientPatterns? CreateGradient(GradientShader gradient, PhysicalRect shapeBounds, WriterState state)
     {
-        var stops = GetStops(gradient);
-        if (stops.Count == 0)
+        if (gradient.Stops.Length == 0)
             return null;
 
+        var functions = _owner.GradientFunctions.Get(gradient);
         var local = gradient.LocalTransform is { Matrix3d: null } transform ? transform : DisplayMatrix.Identity;
         if (gradient is LinearGradientShader linear && linear.Spread is SpreadMode.Repeat or SpreadMode.Reflect)
         {
             // The stops are repeated over the shape, then padded
-            if (PdfGeometry.Invert(local) is not { } inverse)
+            if (PdfGeometry.Invert(local) is not { } inverse || GetRepetitions(linear, PdfGeometry.Transform(inverse, shapeBounds)) is not { } repetitions)
                 return null;
 
-            var (start, end, repeated) = Repeat(linear, stops, PdfGeometry.Transform(inverse, shapeBounds));
-            if (repeated is null)
-                return null;
-
-            linear = linear with { Start = start, End = end, Spread = SpreadMode.Pad };
-            gradient = linear;
-            stops = repeated;
+            var (first, count) = repetitions;
+            var alternates = linear.Spread == SpreadMode.Reflect;
+            functions = functions.Repeat(count, startsReflected: alternates && ((long)first & 1) != 0, alternates);
+            var dx = linear.End.X - linear.Start.X;
+            var dy = linear.End.Y - linear.Start.Y;
+            var last = first + count;
+            gradient = linear with
+            {
+                Start = new PhysicalOffset(linear.Start.X + (first * dx), linear.Start.Y + (first * dy)),
+                End = new PhysicalOffset(linear.Start.X + (last * dx), linear.Start.Y + (last * dy)),
+                Spread = SpreadMode.Pad,
+            };
         }
 
-        var alpha = stops[0].Color.A;
-        var uniformAlpha = stops.TrueForAll(stop => stop.Color.A == alpha);
-        var colors = CreateFunction(stops, stop => ToPdf(stop.Color));
-        var patternMatrix = PdfGeometry.ToPdf(state.ToStream.PreConcat(local));
-        var pattern = new PdfShadingPattern(CreateShading(gradient, PdfDeviceColorSpace.Rgb, colors), patternMatrix);
-        if (uniformAlpha)
-            return new GradientPatterns(pattern, Math.Clamp(alpha, 0, 1), AlphaPattern: null);
+        var pattern = new PdfShadingPattern(CreateShading(gradient, PdfDeviceColorSpace.Rgb, functions.Colors), PdfGeometry.ToPdf(state.ToStream.PreConcat(local)));
+        if (functions.Alphas is null)
+            return new GradientPatterns(pattern, functions.Alpha, AlphaPattern: null);
 
         // The alphas of the stops are the gray levels of the same gradient, in the soft mask (in the coordinates of the page)
-        var alphas = CreateFunction(stops, stop => PdfColor.FromGray(Math.Clamp(stop.Color.A, 0, 1)));
-        var alphaPattern = new PdfShadingPattern(CreateShading(gradient, PdfDeviceColorSpace.Gray, alphas), PdfGeometry.ToPdf(state.ToPageSpace.PreConcat(local)));
-        return new GradientPatterns(pattern, 1, alphaPattern);
+        var alphaPattern = new PdfShadingPattern(CreateShading(gradient, PdfDeviceColorSpace.Gray, functions.Alphas), PdfGeometry.ToPdf(state.ToPageSpace.PreConcat(local)));
+        return new GradientPatterns(pattern, functions.Alpha, alphaPattern);
     }
 
     private static PdfShading CreateShading(GradientShader gradient, PdfDeviceColorSpace colorSpace, PdfFunction function)
@@ -182,139 +179,11 @@ internal sealed partial class DisplayListPdfWriter
         };
     }
 
-    private static PdfFunction CreateFunction(List<GradientStop> stops, Func<GradientStop, PdfColor> getColor)
-    {
-        if (stops.Count == 1)
-            return PdfFunction.Gradient((0, getColor(stops[0])), (1, getColor(stops[0])));
-
-        var values = new (double Position, PdfColor Color)[stops.Count];
-        for (var i = 0; i < stops.Count; i++)
-        {
-            values[i] = (stops[i].Offset, getColor(stops[i]));
-        }
-
-        return PdfFunction.Gradient(values);
-    }
-
     /// <summary>
-    /// Returns the stops of a gradient from the offset 0 to the offset 1, in increasing order. PDF interpolates the colors and
-    /// the alphas separately, CSS interpolates them premultiplied (https://drafts.csswg.org/css-images-4/#coloring-gradient-line):
-    /// the colors of the transparent stops are the colors next to them (a transparent stop has no color), and stops are added
-    /// between two stops with different colors and alphas (<see cref="AddPremultipliedStops"/>).
+    /// Returns the periods of a repeating linear gradient that cover the bounds of a shape (in the coordinates of the gradient),
+    /// from the first one the shape touches to the last, or null when there are too many of them.
     /// </summary>
-    private static List<GradientStop> GetStops(GradientShader gradient)
-    {
-        var source = gradient.Stops;
-        var stops = new List<GradientStop>(source.Length + 2);
-        var previous = 0d;
-        foreach (var stop in source)
-        {
-            var offset = double.IsFinite(stop.Offset) ? Math.Clamp(stop.Offset, 0, 1) : 0;
-
-            // The offsets increase: the stitching functions need increasing bounds
-            offset = Math.Max(offset, previous);
-            stops.Add(stop with { Offset = offset });
-            previous = offset;
-        }
-
-        if (stops.Count == 0)
-            return stops;
-
-        if (stops[0].Offset > 0)
-        {
-            stops.Insert(0, stops[0] with { Offset = 0 });
-        }
-
-        if (stops[^1].Offset < 1)
-        {
-            stops.Add(stops[^1] with { Offset = 1 });
-        }
-
-        if (gradient.InterpolatesPremultiplied)
-        {
-            var result = new List<GradientStop>(stops.Count);
-            for (var i = 0; i < stops.Count; i++)
-            {
-                var stop = stops[i];
-                if (stop.Color.A > 0)
-                {
-                    result.Add(stop);
-                    continue;
-                }
-
-                var before = i > 0 && stops[i - 1].Color.A > 0 ? stops[i - 1].Color : (DisplayColor?)null;
-                var after = i + 1 < stops.Count && stops[i + 1].Color.A > 0 ? stops[i + 1].Color : (DisplayColor?)null;
-                if (before is { } left && after is { } right && left with { A = 0 } != right with { A = 0 })
-                {
-                    // Two stops at the same offset: the color on each side
-                    result.Add(new GradientStop(stop.Offset, left with { A = 0 }));
-                    result.Add(new GradientStop(stop.Offset, right with { A = 0 }));
-                }
-                else
-                {
-                    var color = before ?? after ?? stop.Color;
-                    result.Add(new GradientStop(stop.Offset, color with { A = 0 }));
-                }
-            }
-
-            stops = new List<GradientStop>(result.Count);
-            foreach (var stop in result)
-            {
-                if (stops.Count > 0)
-                {
-                    AddPremultipliedStops(stops, stops[^1], stop, MaxPremultipliedSubdivisions);
-                }
-
-                stops.Add(stop);
-            }
-        }
-
-        // Equal bounds of the stitching function: a hard stop, moved by a negligible distance
-        for (var i = 1; i < stops.Count - 1; i++)
-        {
-            if (stops[i].Offset <= stops[i - 1].Offset)
-            {
-                stops[i] = stops[i] with { Offset = Math.Min(1, stops[i - 1].Offset + 1e-9) };
-            }
-        }
-
-        return stops;
-    }
-
-    /// <summary>
-    /// Adds the stops between two stops of a gradient whose colors are interpolated premultiplied, so that the interpolation of
-    /// the colors alone is close to them: the interval is split in two halves until the difference in its middle, once
-    /// composited (multiplied by the alpha), is less than half a level of an 8-bit component.
-    /// </summary>
-    private static void AddPremultipliedStops(List<GradientStop> stops, GradientStop start, GradientStop end, int subdivisions)
-    {
-        var (first, last) = (start.Color, end.Color);
-        if (subdivisions == 0 || first.A == last.A || !(end.Offset > start.Offset))
-            return;
-
-        var alpha = (first.A + last.A) / 2;
-        var red = Mix(first.R, last.R);
-        var green = Mix(first.G, last.G);
-        var blue = Mix(first.B, last.B);
-        var difference = Math.Max(Math.Max(GetDifference(first.R, last.R, red), GetDifference(first.G, last.G, green)), GetDifference(first.B, last.B, blue));
-        if (!(difference * alpha > 0.5f / 255))
-            return;
-
-        var middle = new GradientStop((start.Offset + end.Offset) / 2, new DisplayColor(red, green, blue, alpha));
-        AddPremultipliedStops(stops, start, middle, subdivisions - 1);
-        stops.Add(middle);
-        AddPremultipliedStops(stops, middle, end, subdivisions - 1);
-
-        float Mix(float from, float to) => ((from * first.A) + (to * last.A)) / (first.A + last.A);
-
-        static float GetDifference(float from, float to, float middle) => Math.Abs(((from + to) / 2) - middle);
-    }
-
-    /// <summary>
-    /// Repeats the stops of a repeating linear gradient over the bounds of a shape (in the coordinates of the gradient):
-    /// the gradient line covers whole periods from the first one the shape touches to the last.
-    /// </summary>
-    private static (PhysicalOffset Start, PhysicalOffset End, List<GradientStop>? Stops) Repeat(LinearGradientShader linear, List<GradientStop> stops, PhysicalRect bounds)
+    private static (double First, int Count)? GetRepetitions(LinearGradientShader linear, PhysicalRect bounds)
     {
         var dx = linear.End.X - linear.Start.X;
         var dy = linear.End.Y - linear.Start.Y;
@@ -329,37 +198,12 @@ internal sealed partial class DisplayListPdfWriter
         }
 
         if (!double.IsFinite(min) || !double.IsFinite(max))
-            return default;
+            return null;
 
         var first = Math.Floor(min);
         var last = Math.Max(first + 1, Math.Ceiling(max));
         var count = last - first;
-        if (count > MaxGradientRepetitions)
-            return default;
-
-        var result = new List<GradientStop>((int)count * stops.Count);
-        for (var period = 0; period < count; period++)
-        {
-            var reflected = linear.Spread == SpreadMode.Reflect && ((long)(first + period) & 1) != 0;
-            for (var i = 0; i < stops.Count; i++)
-            {
-                var stop = reflected ? stops[stops.Count - 1 - i] : stops[i];
-                var offset = reflected ? 1 - stop.Offset : stop.Offset;
-                result.Add(stop with { Offset = (period + offset) / count });
-            }
-        }
-
-        for (var i = 1; i < result.Count - 1; i++)
-        {
-            if (result[i].Offset <= result[i - 1].Offset)
-            {
-                result[i] = result[i] with { Offset = Math.Min(1, result[i - 1].Offset + 1e-9) };
-            }
-        }
-
-        var start = new PhysicalOffset(linear.Start.X + (first * dx), linear.Start.Y + (first * dy));
-        var end = new PhysicalOffset(linear.Start.X + (last * dx), linear.Start.Y + (last * dy));
-        return (start, end, result);
+        return count > MaxGradientRepetitions ? null : (first, (int)count);
     }
 
     /// <summary>

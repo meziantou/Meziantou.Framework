@@ -2022,6 +2022,26 @@ public sealed class PdfContentBuilderTests
         Assert.Equal([0, 1, 0, 1], dictionary.Get<PdfArray>(PdfName.Create("Domain"))!.Select(item => ((PdfNumber)item).DoubleValue));
     }
 
+    [Fact]
+    public void ShadingsShareTheObjectOfTheirStitchingFunction()
+    {
+        var document = new PdfDocument();
+        var function = PdfFunction.Gradient((0, PdfColor.Black), (0.3, PdfColor.White), (1, PdfColor.Black));
+        var repeated = PdfFunction.Stitching([function, function], [0.5], [0, 1, 1, 0]);
+        var name = PdfName.Create("Function");
+
+        var first = (PdfDictionary)PdfShading.Axial(PdfDeviceColorSpace.Gray, 0, 0, 1, 0, function).GetReference(document).Resolve();
+        var second = (PdfDictionary)PdfShading.Axial(PdfDeviceColorSpace.Gray, 0, 0, 2, 0, function).GetReference(document).Resolve();
+        var third = (PdfDictionary)PdfShading.Axial(PdfDeviceColorSpace.Gray, 0, 0, 2, 0, repeated).GetReference(document).Resolve();
+
+        var shared = first.Get<PdfDictionary>(name);
+        Assert.NotNull(shared);
+        Assert.Same(shared, second.Get<PdfDictionary>(name));
+        var functions = third.Get<PdfDictionary>(name)!.Get<PdfArray>(PdfName.Create("Functions"))!;
+        Assert.Same(shared, functions.GetResolved(0));
+        Assert.Same(shared, functions.GetResolved(1));
+    }
+
     [Theory]
     [InlineData(new[] { 0.25, 0.5 }, new[] { 0.25, 0.5 })]
     [InlineData(new[] { 0.3, 0.300000001, 0.300000002, 0.7 }, new[] { 0.3, 0.300001, 0.300002, 0.7 })]

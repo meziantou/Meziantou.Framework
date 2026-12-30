@@ -229,6 +229,20 @@ public sealed class HtmlMinifyFormatterTests
         Assert.Equal(expected, div.ToHtml(new HtmlMinifyFormatter { RemoveAttributeQuotes = removeAttributeQuotes }));
     }
 
+    // With scripting, the content of a noscript element is a text that ends at its first end tag, even in a comment
+    [Theory]
+    [InlineData("<body><noscript><!--</noscript>--><p>a", "<body><noscript><!--</noscript>--><p>a</p></noscript>")]
+    [InlineData("<body><noscript><div><!-- </NoScript > --></div></noscript>", "<body><noscript><div><!-- </NoScript > --></div></noscript>")]
+    [InlineData("<body><noscript><svg><!--</noscript>--></svg></noscript>", "<body><noscript><svg><!--</noscript>--></svg></noscript>")]
+    [InlineData("<body><noscript><template><!--</noscript>--></template></noscript>", "<body><noscript><template><!--</noscript>--></template></noscript>")]
+    [InlineData("<body><noscript><!--noscript--><p>a</p></noscript>", "<body><noscript><p>a</p></noscript>")]
+    [InlineData("<p>a<!--</noscript>--></p>", "<p>a")]
+    public void Minify_CommentThatEndsANoScriptElement(string html, string expected)
+    {
+        Assert.Equal(expected, Minify(html));
+        Assert.Equal(expected, Minify(html, new HtmlMinifyFormatter { SvgElementFormatter = new SvgMinifyFormatter() }));
+    }
+
     [Fact]
     public void Minify_KeepComments()
     {

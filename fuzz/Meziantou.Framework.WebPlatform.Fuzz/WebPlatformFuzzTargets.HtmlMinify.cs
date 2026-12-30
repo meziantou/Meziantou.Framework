@@ -102,4 +102,69 @@ public static partial class WebPlatformFuzzTargets
         // The serialization is compared too: isEqualNode() does not compare the contents of the templates
         static bool IsSameDocument(Document document, Document other) => document.CompatMode == other.CompatMode && document.IsEqualNode(other) && document.ToHtml(AllTagsFormatter) == other.ToHtml(AllTagsFormatter);
     }
+
+    private static readonly HtmlFormatter[] NoScriptFormatters =
+    [
+        new HtmlMinifyFormatter(),
+        new HtmlMinifyFormatter { StyleElementFormatter = new CssMinifyFormatter() },
+        new HtmlPrettyFormatter { StyleElementFormatter = new CssPrettyFormatter() },
+    ];
+
+    private static string[] NoScriptTokens =>
+    [
+        "</noscript>", "</noscript", "\\3c/noscript>", "\\3c ", "\\00003c", "&lt;/noscript>", "<!--", "-->", "/*", "*/", "<style>", "</style>", "a{content:\"", "\"}", "url(",
+        "@import \"", "@namespace \"", "<template>", "</template>", "<svg>", "<iframe>", "</iframe>", "<p title=\"", "\">", "<noscript>",
+    ];
+
+    private static IEnumerable<(string Name, byte[] Data)> GetNoScriptSeeds()
+    {
+        var inputs = new[]
+        {
+            "<style>a::after { content: \"\\3c/noscript>\\3cimg src=x>\" }</style>",
+            "<div><style>a { background: url(\"\\3c/NOSCRIPT >\") }</style></div>",
+            "<style>/*</noscript>*/ a { color: red }</style>",
+            "<!--</noscript>--><p>a</p>",
+            "<template><!--</noscript>--></template><svg><!--</noscript>--></svg>",
+            "<p title=\"</noscript>\">a</p><iframe></noscript></iframe>",
+        };
+        for (var i = 0; i < inputs.Length; i++)
+        {
+            yield return ($"noscript-{i}.html", Encoding.UTF8.GetBytes(inputs[i]));
+        }
+    }
+
+    /// <summary>
+    /// The content of a <c>noscript</c> element, read as elements, is read as a text that ends at the first end tag when
+    /// scripting is enabled: the formatters must not add or remove an end tag.
+    /// </summary>
+    [FuzzTarget("webplatform-html-format-noscript", MaxLength = HtmlMinifyMaxLength)]
+    [FuzzSeedSource(nameof(GetNoScriptSeeds))]
+    [FuzzDictionary(nameof(NoScriptTokens))]
+    public static void HtmlFormatNoScript(string input)
+    {
+        if (input.Length > HtmlMinifyMaxLength)
+            return;
+
+        var document = HtmlDocumentParser.ParseDocument("<!DOCTYPE html><body><noscript>" + input + "</noscript>");
+        foreach (var element in document.QuerySelectorAll("noscript"))
+        {
+            var expected = CountEndTags(element.ToHtml(HtmlFormatter.Default));
+            foreach (var formatter in NoScriptFormatters)
+            {
+                var html = element.ToHtml(formatter);
+                FuzzAssert.Equal(expected, CountEndTags(html), $"The formatter changes the end tags of the noscript element: {FuzzAssert.Format(html)}");
+            }
+        }
+
+        static int CountEndTags(string html)
+        {
+            var count = 0;
+            for (var index = 0; (index = html.IndexOf("</noscript", index, StringComparison.OrdinalIgnoreCase)) >= 0; index++)
+            {
+                count++;
+            }
+
+            return count;
+        }
+    }
 }

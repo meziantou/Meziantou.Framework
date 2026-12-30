@@ -76,6 +76,12 @@ An optional end tag is only omitted when the parser closes the element at the sa
 
 The whitespace that matters depends on the styles: a space between two inline elements is rendered, a space between two blocks is not. A floated or absolutely positioned element does not end the line that contains it, so a space is kept between the words around it. The minifier computes the `display` and `white-space` of the elements from the style sheets of the document, and keeps the whitespace that is significant for any media query. The content of `pre`, `textarea`, `script` and `style`, and of the SVG and MathML elements, is not modified. To minify the SVG elements too, set [SvgElementFormatter](cref:Meziantou.Framework.WebPlatform.Formatting.HtmlMinifyFormatter.SvgElementFormatter): see [Minify the SVG of an HTML page](10-MinifyingSvg.md#minify-the-svg-of-an-html-page).
 
+### The noscript elements
+
+A browser that runs scripts reads the content of a `noscript` element as a text that ends at the first `</noscript`, even in a comment, an attribute or a style sheet. The parser reads this content as elements by default. So that the element ends at the same place in the minified page, a comment of a `noscript` element that contains `</noscript` is kept, and a style sheet is written as it is when it contains `</noscript`, before or after its minification.
+
+An attribute whose value contains `</noscript` is always written escaped (`&lt;/noscript`), as in the browsers, which can move the end of the element. To write the content of the `noscript` elements without any change, parse the page with [ScriptingEnabled](cref:Meziantou.Framework.WebPlatform.HtmlParserOptions.ScriptingEnabled) set to `true`: it is then a text. No script runs.
+
 ## Indent
 
 [HtmlPrettyFormatter](cref:Meziantou.Framework.WebPlatform.Formatting.HtmlPrettyFormatter) writes each node on its own line, indented by its depth ([Indentation](cref:Meziantou.Framework.WebPlatform.Formatting.HtmlPrettyFormatter.Indentation), two spaces by default; [NewLine](cref:Meziantou.Framework.WebPlatform.Formatting.HtmlPrettyFormatter.NewLine), `"\n"` by default). An element whose only content is a text is written on one line, and the content of `pre`, `textarea`, `script` and `style` is written as it is. Two documents that differ only by their whitespace have the same indented output: use it to compare HTML in tests, not to write the pages you serve.
@@ -104,6 +110,8 @@ Assert.Equal("<style>h1{color:#f00;margin:0px}</style><h1 style=font-weight:bold
 <!-- endref -->
 
 The CSS is parsed then written back, so what a browser drops is dropped: the comments, the invalid rules and the declarations of unsupported properties. This is why the two options are off by default.
+
+The escapes of the strings are decoded: `"\3c/style>"` is written `"</style>"`. A style sheet whose formatted text would end its `style` element, or a `noscript` element around it, is written as it is.
 
 ## Write a node as XML
 

@@ -429,11 +429,26 @@ public sealed partial class HtmlMinifyFormatter
 
         private bool IsRemoved(Node node) => node switch
         {
-            Comment => _formatter.RemoveComments,
+            Comment comment => _formatter.RemoveComments && !(ContainsNoScriptEndTag(comment.Data) && IsInNoScript(comment)),
             Text text => _svg is { } svg && text.ParentNode is Element { IsSvgNamespace: true } ? !svg.ShouldWriteText(text) : GetText(text).Length == 0,
             Element element => _svg is { } svg && svg.IsElementRemoved(element),
             _ => false,
         };
+
+        /// <summary>
+        /// Whether the node is in a <c>noscript</c> element. With scripting, a comment of this element that contains its end tag
+        /// ends it: without the comment, the element would end at another place, and the text that follows would be read as markup.
+        /// </summary>
+        private static bool IsInNoScript(Node node)
+        {
+            for (var ancestor = node.ParentNode; ancestor is not null; ancestor = ancestor is DocumentFragment { Host: { } host } ? host : ancestor.ParentNode)
+            {
+                if (IsHtmlElement(ancestor, TagId.Noscript))
+                    return true;
+            }
+
+            return false;
+        }
 
         private Node? GetFirstChild(Node node)
         {

@@ -187,7 +187,8 @@ public class HtmlMarkupWriter
     /// <summary>
     /// Returns the text of the style sheet of the style element that contains <paramref name="text"/>, formatted by
     /// <see cref="StyleElementFormatter"/>; null when the text is written as is: there is no formatter, the parent is not a
-    /// CSS style element, it has children that are not text nodes, or the formatted text would end the element.
+    /// CSS style element, it has children that are not text nodes, or the formatted text would end the element or change the
+    /// end of a <c>noscript</c> element that contains it.
     /// </summary>
     internal string? GetFormattedStyleSheet(Text text)
     {
@@ -200,10 +201,13 @@ public class HtmlMarkupWriter
         string? result = null;
         if (style.IsCssStyleBlock() && HasOnlyTextChildren(style))
         {
-            var css = formatter.Format(new CssStyleSheet(style.GetChildTextContent()));
+            var content = style.GetChildTextContent();
+            var css = formatter.Format(new CssStyleSheet(content));
 
-            // The HTML parser ends the raw text at "</style": e.g. the string "\3c/style>" is serialized as "</style>"
-            if (!css.Contains("</style", StringComparison.OrdinalIgnoreCase))
+            // The HTML parser ends the raw text at "</style": e.g. the string "\3c/style>" is serialized as "</style>". With
+            // scripting, it also ends a noscript element at "</noscript", even in a style element: the formatter must neither
+            // write it from an escape, nor remove it (in a comment) before another one
+            if (!css.Contains("</style", StringComparison.OrdinalIgnoreCase) && !ContainsNoScriptEndTag(css) && !ContainsNoScriptEndTag(content))
             {
                 result = css;
             }
@@ -224,6 +228,12 @@ public class HtmlMarkupWriter
             return true;
         }
     }
+
+    /// <summary>
+    /// Whether the text contains the start of an end tag of <c>noscript</c>: with scripting, the content of a <c>noscript</c>
+    /// element is a raw text that ends there, even in a comment or in a style sheet.
+    /// </summary>
+    private protected static bool ContainsNoScriptEndTag(string text) => text.Contains("</noscript", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Writes <c>&lt;!--data--&gt;</c>.</summary>
     protected virtual void WriteComment(Comment comment)

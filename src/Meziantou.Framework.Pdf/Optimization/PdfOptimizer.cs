@@ -115,7 +115,7 @@ public static class PdfOptimizer
             actions.Add(new PdfOptimizationAction(PdfOptimizationActionKind.RemoveOpenAction, "Remove the open action of the document", () => catalog.Remove(OpenActionName)));
         }
 
-        if (options.RemoveXfa && catalog.GetResolved(AcroFormName) is PdfDictionary acroForm && acroForm.ContainsKey(PdfXfaForm.XfaName))
+        if (options.RemoveXfa && catalog.GetDictionary(AcroFormName) is { } acroForm && acroForm.ContainsKey(PdfXfaForm.XfaName))
         {
             actions.Add(new PdfOptimizationAction(PdfOptimizationActionKind.RemoveXfa, "Remove the XFA form", () => PdfXfaForm.Remove(catalog, acroForm)));
         }
@@ -252,18 +252,18 @@ public static class PdfOptimizer
     private static void PlanJavaScript(PdfDocument document, PdfOptimizationOptions options, List<PdfOptimizationAction> actions)
     {
         var catalog = document.Catalog;
-        if (catalog.GetResolved(NamesName) is PdfDictionary names && names.ContainsKey(JavaScriptName))
+        if (catalog.GetDictionary(NamesName) is { } names && names.ContainsKey(JavaScriptName))
         {
             actions.Add(new PdfOptimizationAction(PdfOptimizationActionKind.RemoveJavaScript, "Remove the scripts of the document (JavaScript name tree)", () => names.Remove(JavaScriptName)));
         }
 
         // The addresses of the URI actions are relative to it (12.6.4.8)
-        if (catalog.GetResolved(UriName) is PdfDictionary uri && ScriptActionFinder.IsScriptUri(uri.GetResolved(BaseName)))
+        if (catalog.GetDictionary(UriName) is { } uri && ScriptActionFinder.IsScriptUri(uri.GetResolved(BaseName)))
         {
             actions.Add(new PdfOptimizationAction(PdfOptimizationActionKind.RemoveJavaScript, "Remove the javascript: base address of the links", () => uri.Remove(BaseName)));
         }
 
-        if (!options.RemoveXfa && catalog.GetResolved(AcroFormName) is PdfDictionary acroForm)
+        if (!options.RemoveXfa && catalog.GetDictionary(AcroFormName) is { } acroForm)
         {
             PlanXfaScripts(catalog, acroForm, actions);
         }
@@ -294,7 +294,7 @@ public static class PdfOptimizer
 
         // The fields, except those merged with a widget that is on a page. A field that is on no page still belongs to the
         // form, which runs its scripts, such as those that calculate its value (/CO, 12.7.3).
-        if (catalog.GetResolved(AcroFormName) is PdfDictionary form)
+        if (catalog.GetDictionary(AcroFormName) is { } form)
         {
             var visited = new HashSet<PdfObject>(ReferenceEqualityComparer.Instance);
             var pending = new Stack<PdfArray>();
@@ -310,7 +310,7 @@ public static class PdfOptimizer
             {
                 for (var i = 0; i < items.Count; i++)
                 {
-                    if (!items.TryGetResolved<PdfDictionary>(i, out var field) || !visited.Add(field))
+                    if (LenientDictionaries.AsDictionary(items.GetResolved(i)) is not { } field || !visited.Add(field))
                         continue;
 
                     planned.Add(field);
@@ -396,7 +396,7 @@ public static class PdfOptimizer
                 continue;
             }
 
-            var dictionary = value as PdfDictionary ?? ((PdfStream)value).Dictionary;
+            var dictionary = LenientDictionaries.AsDictionary(value)!;
             var description = dictionary.GetName(PdfNames.Type)?.Value switch
             {
                 "NavNode" => "a navigation node",
@@ -422,7 +422,7 @@ public static class PdfOptimizer
                 actions.Add(new PdfOptimizationAction(PdfOptimizationActionKind.RemoveJavaScript, $"Remove the script of the 3D artwork of {description}", () => dictionary.Remove(OnInstantiateName), objectNumber: objectNumber));
             }
 
-            if (dictionary.GetResolved(RichMediaSettingsName) is PdfDictionary settings && settings.GetResolved(ActivationName) is PdfDictionary activation && activation.ContainsKey(ScriptsName))
+            if (dictionary.GetDictionary(RichMediaSettingsName) is { } settings && settings.GetDictionary(ActivationName) is { } activation && activation.ContainsKey(ScriptsName))
             {
                 actions.Add(new PdfOptimizationAction(PdfOptimizationActionKind.RemoveJavaScript, $"Remove the scripts of the rich media of {description}", () => activation.Remove(ScriptsName), objectNumber: objectNumber));
             }
@@ -447,7 +447,7 @@ public static class PdfOptimizer
         // The document can change between the plan and its application
         var applyFinder = new Lazy<ScriptActionFinder>(() => new ScriptActionFinder());
         var pending = new Stack<PdfDictionary>();
-        if (document.Catalog.GetResolved(OutlinesName) is PdfDictionary root)
+        if (document.Catalog.GetDictionary(OutlinesName) is { } root)
         {
             pending.Push(root);
         }
@@ -479,7 +479,7 @@ public static class PdfOptimizer
                     if (!applyFinder.Value.RunsScript(item.GetResolved(ActionName)))
                         return false;
 
-                    item[ActionName] = RemoveJavaScriptActions(item.GetResolved(ActionName) as PdfDictionary);
+                    item[ActionName] = RemoveJavaScriptActions(item.GetDictionary(ActionName));
                     if (loadedItems.Value.TryGetValue(item, out var loaded))
                     {
                         RemoveJavaScriptActions(document, loaded, applyFinder.Value);
@@ -489,12 +489,12 @@ public static class PdfOptimizer
                 }));
             }
 
-            if (item.GetResolved(PdfNames.First) is PdfDictionary first)
+            if (item.GetDictionary(PdfNames.First) is { } first)
             {
                 pending.Push(first);
             }
 
-            if (item.GetResolved(PdfNames.Next) is PdfDictionary next)
+            if (item.GetDictionary(PdfNames.Next) is { } next)
             {
                 pending.Push(next);
             }
@@ -556,7 +556,8 @@ public static class PdfOptimizer
             actions.Add(new PdfOptimizationAction(PdfOptimizationActionKind.RemoveJavaScript, $"Remove the JavaScript action of {description}", () => owner.Remove(ActionName), pageIndex, objectNumber));
         }
 
-        if (owner.GetResolved(AdditionalActionsName) is PdfDictionary additional)
+        var additionalActions = owner.GetResolved(AdditionalActionsName);
+        foreach (var additional in LenientDictionaries.GetDictionaries(additionalActions))
         {
             foreach (var trigger in additional.Keys.ToList())
             {
@@ -565,7 +566,9 @@ public static class PdfOptimizer
                     actions.Add(new PdfOptimizationAction(PdfOptimizationActionKind.RemoveJavaScript, $"Remove the JavaScript action /{trigger.Value} of {description}", () =>
                     {
                         var removed = additional.Remove(trigger);
-                        if (additional.Count == 0)
+
+                        // The other dictionaries of an array can still have actions
+                        if (additional.Count == 0 && additionalActions is not PdfArray)
                         {
                             owner.Remove(AdditionalActionsName);
                         }
@@ -580,7 +583,7 @@ public static class PdfOptimizer
     private static void PlanAttachments(PdfDocument document, List<PdfOptimizationAction> actions)
     {
         var catalog = document.Catalog;
-        if (catalog.GetResolved(NamesName) is PdfDictionary names && names.ContainsKey(EmbeddedFilesName))
+        if (catalog.GetDictionary(NamesName) is { } names && names.ContainsKey(EmbeddedFilesName))
         {
             actions.Add(new PdfOptimizationAction(PdfOptimizationActionKind.RemoveEmbeddedFiles, "Remove the embedded files of the document", () =>
             {
@@ -620,7 +623,7 @@ public static class PdfOptimizer
 
         // The objects reached without the entries that another action removes: a file specification that is also used
         // somewhere else is reached from there
-        var names = document.Catalog.GetResolved(NamesName) as PdfDictionary;
+        var names = document.Catalog.GetDictionary(NamesName);
         var visited = new HashSet<PdfObject>(ReferenceEqualityComparer.Instance);
         var pending = new Stack<(PdfObject Value, int? ObjectNumber)>();
         pending.Push((document.Trailer, null));
@@ -653,7 +656,7 @@ public static class PdfOptimizer
                 continue;
             }
 
-            var dictionary = value as PdfDictionary ?? ((PdfStream)value).Dictionary;
+            var dictionary = LenientDictionaries.AsDictionary(value)!;
             var isCatalog = ReferenceEquals(dictionary, document.Catalog);
             int? pageIndex = pages.TryGetValue(dictionary, out var index) ? index : null;
             var hasAssociatedFiles = HasAssociatedFiles(dictionary);
@@ -692,23 +695,17 @@ public static class PdfOptimizer
     {
         try
         {
-            switch (dictionary.GetResolved(AssociatedFilesName))
+            var files = dictionary.GetResolved(AssociatedFilesName);
+            if (files is not PdfArray array)
+                return LenientDictionaries.AsDictionary(files) is { } file && IsFileSpecification(file);
+
+            for (var i = 0; i < array.Count; i++)
             {
-                case PdfDictionary file:
-                    return IsFileSpecification(file);
-
-                case PdfArray array:
-                    for (var i = 0; i < array.Count; i++)
-                    {
-                        if (array.GetResolved(i) is PdfDictionary item && IsFileSpecification(item))
-                            return true;
-                    }
-
-                    return false;
-
-                default:
-                    return false;
+                if (LenientDictionaries.AsDictionary(array.GetResolved(i)) is { } item && IsFileSpecification(item))
+                    return true;
             }
+
+            return false;
         }
         catch (PdfException)
         {
@@ -716,14 +713,26 @@ public static class PdfOptimizer
         }
     }
 
-    private static bool IsFileSpecification(PdfDictionary dictionary) => dictionary.GetName(PdfNames.Type)?.Value is "Filespec" or "F" || HasEmbeddedData(dictionary);
+    private static bool IsFileSpecification(PdfDictionary dictionary) => HasFileSpecificationType(dictionary) || HasEmbeddedData(dictionary);
+
+    private static bool HasFileSpecificationType(PdfDictionary dictionary) => dictionary.GetName(PdfNames.Type)?.Value is "Filespec" or "F";
 
     /// <summary>Gets a value indicating whether the <c>/EF</c> entry of a dictionary is the embedded data of a file specification, and not a resource with this name.</summary>
     private static bool HasEmbeddedData(PdfDictionary dictionary)
     {
         try
         {
-            return dictionary.GetResolved(EmbeddedDataName) is PdfDictionary data && Array.Exists(EmbeddedDataKeys, key => data.GetResolved(key) is PdfStream);
+            var value = dictionary.GetResolved(EmbeddedDataName);
+            if (LenientDictionaries.AsDictionary(value) is not { } data)
+                return false;
+
+            if (Array.Exists(EmbeddedDataKeys, key => data.GetResolved(key) is PdfStream))
+                return true;
+
+            // The data itself in place of the dictionary that refers to it: a stream, such as a form or an image, can also be
+            // the resource with this name, whose dictionary has no type and no file name
+            return value is PdfStream
+                && (data.GetName(PdfNames.Type)?.Value == "EmbeddedFile" || HasFileSpecificationType(dictionary) || Array.Exists(EmbeddedDataKeys, key => dictionary.GetResolved(key) is PdfString));
         }
         catch (PdfException)
         {

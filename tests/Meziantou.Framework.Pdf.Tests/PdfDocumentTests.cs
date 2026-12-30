@@ -7254,6 +7254,90 @@ public sealed class PdfDocumentTests
         Assert.True(read.Pages[0].Annotations[0].Dictionary.ContainsKey(PdfNames.A));
     }
 
+    // Some viewers read the dictionary of a stream where a dictionary is expected
+    [Theory]
+    [InlineData("/AA 6 0 R", "", "", "/WC {script}")]
+    [InlineData("", "/AA 6 0 R", "", "/O {script}")]
+    [InlineData("", "", "/AA 6 0 R", "/E {script}")]
+    [InlineData("", "", "/A 6 0 R", "/S /JavaScript /JS (app.alert\\(1\\))")]
+    [InlineData("", "", "/AA << /E 6 0 R >>", "/S /JavaScript /JS (app.alert\\(1\\))")]
+    [InlineData("/OpenAction 6 0 R", "", "", "/S /JavaScript /JS (app.alert\\(1\\))")]
+    [InlineData("/OpenAction [6 0 R]", "", "", "/S /JavaScript /JS (app.alert\\(1\\))")]
+    [InlineData("/OpenAction << /S /Named /N /NextPage /Next 6 0 R >>", "", "", "/S /JavaScript /JS (app.alert\\(1\\))")]
+    [InlineData("/OpenAction 6 0 R", "", "", "/S /Named /N /NextPage /Next [{script}]")]
+    [InlineData("/Names 6 0 R", "", "", "/JavaScript << /Names [(a) {script}] >>")]
+    [InlineData("/AcroForm 6 0 R", "", "", "/Fields [<< /T (field) /AA << /K {script} >> >>]")]
+    [InlineData("/AcroForm << /Fields [6 0 R] >>", "", "", "/T (field) /AA << /K {script} >>")]
+    [InlineData("/Outlines 6 0 R", "", "", "/First << /Title (item) /A {script} >>")]
+    [InlineData("/Outlines << /First 6 0 R >>", "", "", "/Title (item) /A {script}")]
+    [InlineData("/Outlines << /First << /Title (item) /A 6 0 R >> >>", "", "", "/S /JavaScript /JS (app.alert\\(1\\))")]
+    [InlineData("/Outlines << /First << /Title (item) /A 6 0 R >> >>", "", "", "/S /Named /N /NextPage /Next {script}")]
+    [InlineData("/URI 6 0 R", "", "", "/Base (javascript:app.alert\\(1\\))")]
+    [InlineData("", "", "/A << /S /SubmitForm /F 6 0 R >>", "/FS /URL /F (javascript:app.alert\\(1\\))")]
+    [InlineData("", "", "/RichMediaSettings 6 0 R", "/Activation << /Scripts [(app.alert\\(1\\))] >>")]
+    [InlineData("", "", "/RichMediaSettings << /Activation 6 0 R >>", "/Scripts [(app.alert\\(1\\))]")]
+    [InlineData("", "/PresSteps << /Type /NavNode /NA 6 0 R >>", "", "/S /JavaScript /JS (app.alert\\(1\\))")]
+    [InlineData("", "", "/AA [<< /D {script} >> 6 0 R [<< /U {script} >>] << /X << /S /Named /N /NextPage >> >>]", "/E {script}")]
+    public void OptimizerRemovesTheJavaScriptOfTheStreamsUsedAsDictionaries(string catalogEntries, string pageEntries, string widgetEntries, string streamEntries)
+    {
+        static string AddScript(string value) => value.Replace("{script}", "<< /S /JavaScript /JS (app.alert\\(1\\)) >>", StringComparison.Ordinal);
+        var document = PdfDocument.Open(new HandWrittenPdf()
+            .Add(1, $"<< /Type /Catalog /Pages 2 0 R {AddScript(catalogEntries)} >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Add(3, $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Annots [4 0 R] {AddScript(pageEntries)} >>")
+            .Add(4, $"<< /Type /Annot /Subtype /Widget /Rect [0 0 10 10] {AddScript(widgetEntries)} >>")
+            .Add(6, HandWrittenPdf.Stream("data", " " + AddScript(streamEntries)))
+            .ToArray());
+
+        var options = new PdfOptimizationOptions { RemoveJavaScript = true };
+        var plan = PdfOptimizer.CreatePlan(document, options);
+
+        Assert.NotEmpty(plan.Actions);
+        Assert.HasCount(plan.Actions.Count, PdfOptimizer.Apply(plan));
+        var saved = document.ToByteArray(new PdfSaveOptions { UseObjectStreams = false, CompressStreams = false });
+        Assert.DoesNotContain("app.alert", Encoding.Latin1.GetString(saved), StringComparison.Ordinal);
+        Assert.Empty(PdfOptimizer.CreatePlan(PdfDocument.Open(saved), options).Actions);
+        if (widgetEntries.Contains("/NextPage", StringComparison.Ordinal))
+        {
+            Assert.Contains("/NextPage", Encoding.Latin1.GetString(saved), StringComparison.Ordinal);
+        }
+    }
+
+    [Theory]
+    [InlineData("", "/F << /Type /Filespec /F (a) /EF 6 0 R >>", "")]
+    [InlineData("", "/F << /UF (a) /EF 6 0 R >>", "")]
+    [InlineData("", "/F << /EF 6 0 R >>", "/Type /EmbeddedFile")]
+    [InlineData("", "/F << /Type /Filespec /F (a) /EF 7 0 R >>", "")]
+    [InlineData("", "/F 8 0 R", "")]
+    [InlineData("/Names 9 0 R", "", "")]
+    [InlineData("/PieceInfo << /AF 8 0 R >>", "", "")]
+    [InlineData("/PieceInfo << /AF [8 0 R] >>", "", "")]
+    public void OptimizerRemovesTheEmbeddedFilesOfTheStreamsUsedAsDictionaries(string catalogEntries, string actionEntries, string dataEntries)
+    {
+        var document = PdfDocument.Open(new HandWrittenPdf()
+            .Add(1, $"<< /Type /Catalog /Pages 2 0 R {catalogEntries} >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Add(3, $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /AA << /O << /S /GoToE {actionEntries} >> >> /Resources << /XObject << /EF 10 0 R /F 10 0 R >> >> /Contents 11 0 R >>")
+            .Add(6, HandWrittenPdf.Stream("payload", " " + dataEntries))
+            .Add(7, HandWrittenPdf.Stream("data", " /F 6 0 R"))
+            .Add(8, HandWrittenPdf.Stream("data", " /Type /Filespec /F (a) /EF << /F 6 0 R >>"))
+            .Add(9, HandWrittenPdf.Stream("data", " /EmbeddedFiles << /Names [(a) << /Type /Filespec /F (a) /EF << /F 6 0 R >> >>] >>"))
+            .Add(10, HandWrittenPdf.Stream("0 0 5 5 re f", " /Type /XObject /Subtype /Form /BBox [0 0 10 10]"))
+            .Add(11, HandWrittenPdf.Stream("/EF Do"))
+            .ToArray());
+
+        var options = new PdfOptimizationOptions { RemoveAttachments = true };
+        var plan = PdfOptimizer.CreatePlan(document, options);
+
+        Assert.NotEmpty(plan.Actions);
+        Assert.HasCount(plan.Actions.Count, PdfOptimizer.Apply(plan));
+        var saved = document.ToByteArray(new PdfSaveOptions { UseObjectStreams = false, CompressStreams = false });
+        var text = Encoding.Latin1.GetString(saved);
+        Assert.DoesNotContain("payload", text, StringComparison.Ordinal);
+        Assert.Contains("0 0 5 5 re f", text, StringComparison.Ordinal);
+        Assert.Empty(PdfOptimizer.CreatePlan(PdfDocument.Open(saved), options).Actions);
+    }
+
     private static PdfDocument OpenWithActions(string firstAction, string secondAction, string catalogEntries = "")
     {
         return PdfDocument.Open(new HandWrittenPdf()

@@ -20,6 +20,9 @@ internal static class CsvSimd
     // The number of blocks without quote after which Unescape searches the next quote
     private const int MaxPlainBlocks = 8;
 
+    // For each byte, the positions of its bits, one per byte from the lowest one: Arm64 has no instruction to compress a vector
+    private static readonly ulong[] BitPositions = AdvSimd.Arm64.IsSupported ? CreateBitPositions() : [];
+
     // On Arm64, the 64-element blocks are four 128-bit vectors (see MatchArm64): building a 64-bit mask from them costs less per element than
     // a 16-bit mask from one vector, which has no movemask instruction
     public static int DefaultVectorSize { get; } =
@@ -795,33 +798,125 @@ internal static class CsvSimd
         }
     }
 
-    /// <summary>Gets a value indicating whether <see cref="GetQuotes512"/> and <see cref="Compress512"/> are supported.</summary>
-    public static bool IsCompressSupported => Avx512Vbmi2.IsSupported;
+    /// <summary>Gets a value indicating whether <see cref="StorePositionsArm64(ref int, ulong, int)"/> is supported.</summary>
+    public static bool IsStorePositionsArm64Supported => AdvSimd.Arm64.IsSupported;
 
-    /// <summary>Gets the number of elements of a vector of 512 bits. <see cref="Vector512{T}"/> does not support <see cref="char"/>.</summary>
-    public static int GetCount512<T>()
-        where T : unmanaged
+    /// <summary>Writes <paramref name="offset"/> plus the position of each bit of <paramref name="mask"/> that is set, from the lowest one.</summary>
+    /// <returns>The number of positions.</returns>
+    /// <remarks>
+    /// A table gives the positions of the bits of each byte of the mask. 8 values are always written for each byte, after the positions of the previous
+    /// ones, so that no branch depends on the data: <paramref name="destination"/> must have room for 64 values, and the values after the positions are
+    /// undefined.
+    /// </remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static int StorePositionsArm64(ref int destination, ulong mask, int offset)
     {
-        return Vector512<byte>.Count / Unsafe.SizeOf<T>();
+        // Byte i of the sums is the number of bits in the bytes 0 to i of the mask
+        var sums = AdvSimd.PopCount(Vector64.CreateScalar(mask).AsByte()).AsUInt64().ToScalar() * 0x0101_0101_0101_0101UL;
+        var origin = Vector128.Create((uint)offset);
+        StorePositionsArm64(ref destination, 0, (byte)mask, origin);
+        StorePositionsArm64(ref destination, (byte)sums, (byte)(mask >> 8), origin + Vector128.Create(8u));
+        StorePositionsArm64(ref destination, (byte)(sums >> 8), (byte)(mask >> 16), origin + Vector128.Create(16u));
+        StorePositionsArm64(ref destination, (byte)(sums >> 16), (byte)(mask >> 24), origin + Vector128.Create(24u));
+        StorePositionsArm64(ref destination, (byte)(sums >> 24), (byte)(mask >> 32), origin + Vector128.Create(32u));
+        StorePositionsArm64(ref destination, (byte)(sums >> 32), (byte)(mask >> 40), origin + Vector128.Create(40u));
+        StorePositionsArm64(ref destination, (byte)(sums >> 40), (byte)(mask >> 48), origin + Vector128.Create(48u));
+        StorePositionsArm64(ref destination, (byte)(sums >> 48), (byte)(mask >> 56), origin + Vector128.Create(56u));
+        return (int)(sums >> 56);
     }
 
-    /// <summary>Gets the mask of the quotes in the vector of 512 bits at <paramref name="start"/>.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static ulong GetQuotes512<T>(ref T start, T quote)
+    private static void StorePositionsArm64(ref int destination, nuint index, byte mask, Vector128<uint> origin)
+    {
+        var positions = AdvSimd.ZeroExtendWideningLower(Vector64.CreateScalar(BitPositions[mask]).AsByte());
+        ref var target = ref unsafe(Unsafe.As<int, uint>(ref destination));
+        unsafe
+        {
+            AdvSimd.AddWideningLower(origin, positions.GetLower()).StoreUnsafe(ref target, index);
+            AdvSimd.AddWideningUpper(origin, positions).StoreUnsafe(ref target, index + 4);
+        }
+    }
+
+    private static ulong[] CreateBitPositions()
+    {
+        var result = new ulong[256];
+        for (var mask = 0; mask < result.Length; mask++)
+        {
+            var count = 0;
+            for (var bit = 0; bit < 8; bit++)
+            {
+                if ((mask & (1 << bit)) != 0)
+                {
+                    result[mask] |= (ulong)bit << (8 * count++);
+                }
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>Gets a value indicating whether <see cref="GetQuotes"/> and <see cref="Compress"/> are supported.</summary>
+    public static bool IsCompressSupported => Avx512Vbmi2.IsSupported || AdvSimd.Arm64.IsSupported;
+
+    /// <summary>Gets the number of elements that <see cref="GetQuotes"/> reads, and that <see cref="Compress"/> reads and writes.</summary>
+    /// <remarks>This is a vector of 512 bits with AVX-512, and 32 elements on Arm64.</remarks>
+    public static int GetCompressCount<T>()
         where T : unmanaged
     {
+        return AdvSimd.Arm64.IsSupported ? 32 : Vector512<byte>.Count / Unsafe.SizeOf<T>();
+    }
+
+    /// <summary>Gets the mask of the quotes in the <see cref="GetCompressCount"/> elements at <paramref name="start"/>.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static ulong GetQuotes<T>(ref T start, T quote)
+        where T : unmanaged
+    {
+        if (AdvSimd.Arm64.IsSupported)
+        {
+            Vector128<byte> matches0;
+            Vector128<byte> matches1;
+            if (typeof(T) == typeof(byte))
+            {
+                ref var bytes = ref unsafe(Unsafe.As<T, byte>(ref start));
+                var quotes = Vector128.Create(unsafe(Unsafe.As<T, byte>(ref quote)));
+                matches0 = Vector128.Equals(unsafe(Vector128.LoadUnsafe(ref bytes)), quotes);
+                matches1 = Vector128.Equals(unsafe(Vector128.LoadUnsafe(ref bytes, 16)), quotes);
+            }
+            else
+            {
+                ref var chars = ref unsafe(Unsafe.As<T, ushort>(ref start));
+                var quotes = Vector128.Create(unsafe(Unsafe.As<T, ushort>(ref quote)));
+                matches0 = AdvSimd.Arm64.UnzipEven(Vector128.Equals(unsafe(Vector128.LoadUnsafe(ref chars)), quotes).AsByte(), Vector128.Equals(unsafe(Vector128.LoadUnsafe(ref chars, 8)), quotes).AsByte());
+                matches1 = AdvSimd.Arm64.UnzipEven(Vector128.Equals(unsafe(Vector128.LoadUnsafe(ref chars, 16)), quotes).AsByte(), Vector128.Equals(unsafe(Vector128.LoadUnsafe(ref chars, 24)), quotes).AsByte());
+            }
+
+            var weights = Vector128.Create((byte)1, 2, 4, 8, 16, 32, 64, 128, 1, 2, 4, 8, 16, 32, 64, 128);
+            var sum = AdvSimd.Arm64.AddPairwise(matches0 & weights, matches1 & weights);
+            sum = AdvSimd.Arm64.AddPairwise(sum, sum);
+            return AdvSimd.Arm64.AddPairwise(sum, sum).AsUInt32().ToScalar();
+        }
+
         if (typeof(T) == typeof(byte))
             return Vector512.Equals(unsafe(Vector512.LoadUnsafe(ref Unsafe.As<T, byte>(ref start))), Vector512.Create(unsafe(Unsafe.As<T, byte>(ref quote)))).ExtractMostSignificantBits();
 
         return Vector512.Equals(unsafe(Vector512.LoadUnsafe(ref Unsafe.As<T, ushort>(ref start))), Vector512.Create(unsafe(Unsafe.As<T, ushort>(ref quote)))).ExtractMostSignificantBits();
     }
 
-    /// <summary>Copies the elements of a vector of 512 bits whose bit is set in <paramref name="mask"/>, next to each other.</summary>
-    /// <remarks>It writes a full vector: the elements after the copied ones are undefined.</remarks>
+    /// <summary>Copies the elements whose bit is set in <paramref name="mask"/>, next to each other.</summary>
+    /// <param name="source">The elements: at least <see cref="GetCompressCount"/>.</param>
+    /// <param name="destination">Where to copy the elements. <see cref="GetCompressCount"/> elements can be written: the ones after the copied elements are undefined.</param>
+    /// <param name="mask">The elements to copy.</param>
+    /// <param name="length">The number of elements of <paramref name="source"/> that matter.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static void Compress512<T>(ReadOnlySpan<T> source, Span<T> destination, ulong mask)
+    public static void Compress<T>(ReadOnlySpan<T> source, Span<T> destination, ulong mask, int length)
         where T : unmanaged
     {
+        if (AdvSimd.Arm64.IsSupported)
+        {
+            CompressArm64(source, destination, (uint)mask, length);
+            return;
+        }
+
         if (typeof(T) == typeof(byte))
         {
             var bytes = Vector512.Create(unsafe(MemoryMarshal.Cast<T, byte>(source)));
@@ -835,6 +930,48 @@ internal static class CsvSimd
         var selected = ~Vector512.Equals(maskBits & Vector512.Create(bits, bits), Vector512<ushort>.Zero);
         var chars = Vector512.Create(unsafe(MemoryMarshal.Cast<T, ushort>(source)));
         Avx512Vbmi2.Compress(Vector512<ushort>.Zero, selected, chars).CopyTo(unsafe(MemoryMarshal.Cast<T, ushort>(destination)));
+    }
+
+    // The table of the positions of the bits of a byte gives the elements to keep: 8 elements are written at once, after the ones already kept
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void CompressArm64<T>(ReadOnlySpan<T> source, Span<T> destination, uint mask, int length)
+        where T : unmanaged
+    {
+        if (source.Length < 32 || destination.Length < 32)
+            throw new ArgumentException("The vectors are too short.", nameof(source));
+
+        // Byte i of the sums is the number of bits in the bytes 0 to i of the mask
+        var sums = AdvSimd.PopCount(Vector64.CreateScalar(mask).AsByte()).AsUInt32().ToScalar() * 0x0101_0101U;
+        ref var sourceRef = ref unsafe(MemoryMarshal.GetReference(source));
+        ref var target = ref unsafe(MemoryMarshal.GetReference(destination));
+        CompressArm64(ref sourceRef, ref target, (byte)mask);
+        CompressArm64(ref unsafe(Unsafe.Add(ref sourceRef, 8)), ref unsafe(Unsafe.Add(ref target, (nuint)(byte)sums)), (byte)(mask >> 8));
+
+        // Most values are short
+        if (length <= 16)
+            return;
+
+        CompressArm64(ref unsafe(Unsafe.Add(ref sourceRef, 16)), ref unsafe(Unsafe.Add(ref target, (nuint)(byte)(sums >> 8))), (byte)(mask >> 16));
+        CompressArm64(ref unsafe(Unsafe.Add(ref sourceRef, 24)), ref unsafe(Unsafe.Add(ref target, (nuint)(byte)(sums >> 16))), (byte)(mask >> 24));
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void CompressArm64<T>(ref T source, ref T destination, byte mask)
+        where T : unmanaged
+    {
+        var positions = Vector64.CreateScalar(BitPositions[mask]).AsByte();
+        ref var sourceBytes = ref unsafe(Unsafe.As<T, byte>(ref source));
+        ref var targetBytes = ref unsafe(Unsafe.As<T, byte>(ref destination));
+        if (typeof(T) == typeof(byte))
+        {
+            var bytes = unsafe(Vector64.LoadUnsafe(ref sourceBytes)).ToVector128();
+            unsafe { AdvSimd.VectorTableLookup(bytes, positions).StoreUnsafe(ref targetBytes); }
+            return;
+        }
+
+        // The indexes of the two bytes of each UTF-16 code unit
+        var indexes = AdvSimd.ZeroExtendWideningLower(positions) * 0x0202 + Vector128.Create((ushort)0x0100);
+        unsafe { AdvSimd.Arm64.VectorTableLookup(Vector128.LoadUnsafe(ref sourceBytes), indexes.AsByte()).StoreUnsafe(ref targetBytes); }
     }
 
     // Byte i of the vector is set when bit i of the mask is: each byte of the mask is copied to 8 bytes, which keep one of its bits

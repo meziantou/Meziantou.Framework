@@ -5,6 +5,7 @@ using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
+using System.Runtime.Intrinsics.Arm;
 using System.Text.Unicode;
 
 namespace Meziantou.Framework.Csv.Internals;
@@ -35,8 +36,8 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
     // A shorter value, such as a single quote, is unescaped faster without vectors
     private const int MinVectorizedUnescapeLength = 8;
 
-    // CsvSimd.Unescape uses vectors up to the end of a value when 32 elements can be read and written after it, and CsvSimd.Compress512 writes a vector
-    // of 512 bits
+    // CsvSimd.Unescape uses vectors up to the end of a value when 32 elements can be read and written after it, and CsvSimd.Compress writes at most
+    // 64 elements
     private const int UnescapeMargin = 64;
 
     // The number of values that CsvSimd.StorePositions can write after the positions
@@ -1059,9 +1060,30 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
             // Only ScanAny skips the record whose error was thrown
             if (_scanState is ScanState.Start && !_scanSkipRow)
             {
-                if (CsvSimd.IsStorePositionsSupported && _vectorSize == 64 && !_trimOuter)
+                if (_vectorSize == 64 && !_trimOuter)
                 {
-                    ScanPlainRecords(data);
+                    if (CsvSimd.IsStorePositionsSupported)
+                    {
+                        ScanPlainRecords(data);
+                    }
+                    else if (CsvSimd.IsStorePositionsArm64Supported)
+                    {
+                        PlainScanStop stop;
+                        while ((stop = ScanPlainRecordsArm64(data)) is PlainScanStop.PositionsFull)
+                        {
+                            Grow(_columnEnds, _columnEnds.Length + 1);
+                        }
+
+                        // ScanRecords would stop at the same record. It is not called, so that the JIT compiler optimizes it from the data that has quotes:
+                        // after only the end of plain documents, it takes the code of the quotes for cold code, and the quoted values are read up to 25% slower.
+                        if (stop is PlainScanStop.Other)
+                        {
+                            if (!ScanAny(data, returnAfterRecord: true))
+                                return;
+
+                            continue;
+                        }
+                    }
                 }
 
                 // Without a quote character, the trimmed values are only read differently, not scanned differently. When the separator or the quote is a
@@ -1258,6 +1280,185 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
         _nextLineNumber = lineNumber;
         _scanRowStart = rowStart;
         _scanPosition = rowStart;
+    }
+
+    /// <summary>Scans the records from the start of a record while they have no quote, as <see cref="ScanPlainRecords"/> does, on Arm64.</summary>
+    /// <remarks>
+    /// The positions come from the masks of the block, which are computed one block ahead, instead of from the comparisons. The line feed of a CR+LF is
+    /// found when the carriage return is read, so that there is no mask for each of them. The caller goes on from the record it stops at.
+    /// </remarks>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private PlainScanStop ScanPlainRecordsArm64(ReadOnlySpan<T> data)
+    {
+        const int BlockSize = 64;
+        var end = data.Length;
+        ref var dataRef = ref unsafe(MemoryMarshal.GetReference(data));
+        var columnEnds = _columnEnds;
+        var rowStart = _scanRowStart;
+        var columnTotal = _columnTotal;
+        if (_batchCount == MaxBatchRows || end - rowStart < BlockSize || (_hasComment && unsafe(Unsafe.Add(ref dataRef, rowStart)) == _comment))
+            return PlainScanStop.Other;
+
+        if (columnEnds.Length == columnTotal)
+            return PlainScanStop.PositionsFull;
+
+        var stop = PlainScanStop.Other;
+        var columnStart = columnTotal; // The index of the position of the element before the record: see RowColumnEnds
+        columnEnds[columnTotal++] = rowStart - 1;
+        var maxRowLength = _source is not null ? _maxRowLength : int.MaxValue;
+        var rows = _rows;
+        var batchCount = _batchCount;
+        var lineNumber = _nextLineNumber;
+        var blockStart = rowStart;
+        var rowIsAscii = typeof(T) == typeof(byte);
+        ulong pairedLineFeed = 0; // The block starts with the line feed of a carriage return that ends the previous block
+        GetPlainMasks(ref dataRef, blockStart, out var nextPositions, out var nextLineTerminators, out var nextQuotes, out var nextIsAscii);
+        do
+        {
+            // CsvSimd.StorePositions writes up to 64 positions. The caller grows the array: without a call in the loop, its locals stay in registers.
+            if (columnEnds.Length - columnTotal < BlockSize)
+            {
+                stop = PlainScanStop.PositionsFull;
+                break;
+            }
+
+            // The masks of the next block are computed now: getting a mask from vectors takes many cycles on Arm64, and a mispredicted branch would wait for them
+            var positions = nextPositions;
+            var rowEnds = nextLineTerminators;
+            var quotes = nextQuotes;
+            var blockIsAscii = nextIsAscii;
+            if (end - blockStart >= 2 * BlockSize)
+            {
+                GetPlainMasks(ref dataRef, blockStart + BlockSize, out nextPositions, out nextLineTerminators, out nextQuotes, out nextIsAscii);
+            }
+
+            rowIsAscii &= blockIsAscii;
+            if ((positions | quotes) == 0)
+            {
+                // Inside a long value
+                blockStart += BlockSize;
+                continue;
+            }
+
+            var count = CsvSimd.StorePositionsArm64(ref unsafe(Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(columnEnds), columnTotal)), positions, blockStart);
+            if ((rowEnds | quotes) != 0)
+            {
+                // The records that end before the first quote. The line feed after a carriage return ends the same line.
+                rowEnds &= ~pairedLineFeed & (quotes - 1) & ~quotes;
+                pairedLineFeed = 0;
+                var unusedStart = -1; // The first position that no record uses, when the last lines are empty and skipped
+                while (rowEnds != 0)
+                {
+                    var bit = BitOperations.TrailingZeroCount(rowEnds);
+                    rowEnds &= rowEnds - 1;
+                    var index = blockStart + bit;
+                    var rowEnd = index + 1;
+                    var isPair = 0;
+                    if (unsafe(Unsafe.Add(ref dataRef, index)) == Cr)
+                    {
+                        // The general path knows whether a line feed follows a carriage return at the end of the buffer
+                        if (rowEnd == end)
+                            goto Restart;
+
+                        if (unsafe(Unsafe.Add(ref dataRef, rowEnd)) == Lf)
+                        {
+                            rowEnd++;
+                            isPair = 1;
+                            rowEnds &= ~(2UL << bit);
+                            pairedLineFeed = bit == BlockSize - 1 ? 1UL : 0;
+                        }
+                    }
+
+                    var length = index - rowStart;
+                    if (length > maxRowLength)
+                        goto Restart;
+
+                    // The position of the line terminator is the end of the last column, and its last element is before the next record
+                    var endIndex = columnTotal + BitOperations.PopCount(positions & ((1UL << bit) - 1));
+                    var columnCount = endIndex - columnStart;
+                    if (columnCount > _maxColumnCount)
+                        goto Restart;
+
+                    if (length == 0 && columnCount == 1)
+                    {
+                        columnCount = 0;
+                    }
+
+                    if (columnCount > 0 || !_skipEmptyLines)
+                    {
+                        rows[++batchCount] = new RowEntry(rowStart, length, columnStart, columnCount, lineNumber, isNotPlain: false, rowIsAscii, firstComplexQuoteColumn: int.MaxValue);
+                        unusedStart = -1;
+                    }
+                    else if (unusedStart < 0)
+                    {
+                        // The position before the line can be the end of the previous record
+                        unusedStart = columnStart + 1;
+                    }
+
+                    lineNumber++;
+                    rowStart = rowEnd;
+                    columnStart = endIndex + isPair;
+                    rowIsAscii = blockIsAscii;
+                    if (batchCount == MaxBatchRows || rowStart >= end || (_hasComment && unsafe(Unsafe.Add(ref dataRef, rowStart)) == _comment))
+                        goto Restart;
+                }
+
+                if (quotes != 0)
+                {
+                    stop = PlainScanStop.Quote;
+                    goto Restart;
+                }
+
+                // The empty lines at the end of the block do not make the array grow. When the line feed of a pair starts the next block, its position is
+                // written there, at the start of the next record.
+                if (unusedStart >= 0)
+                {
+                    var pending = Math.Max(columnTotal + count - columnStart, 0);
+                    for (var i = 0; i < pending; i++)
+                    {
+                        columnEnds[unusedStart + i] = columnEnds[columnStart + i];
+                    }
+
+                    columnStart = unusedStart;
+                    columnTotal = unusedStart + pending;
+                    blockStart += BlockSize;
+                    continue;
+                }
+            }
+
+            columnTotal += count;
+            if (columnTotal - columnStart > _maxColumnCount)
+                goto Restart;
+
+            blockStart += BlockSize;
+        }
+        while (end - blockStart >= BlockSize);
+
+    // The next scan writes the position of the element before the next record. It is not always the end of the last record: comments can be between them.
+    Restart:
+        if (batchCount > 0 && rows[batchCount].ColumnStart + rows[batchCount].ColumnCount == columnStart)
+        {
+            columnStart++;
+        }
+
+        _columnTotal = columnStart;
+        _batchCount = batchCount;
+        _nextLineNumber = lineNumber;
+        _scanRowStart = rowStart;
+        _scanPosition = rowStart;
+        return stop;
+    }
+
+    // The masks of the block of ScanPlainRecordsArm64 at an index: the separators and the line terminators, the line terminators, and the quotes
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void GetPlainMasks(ref T dataRef, int blockStart, out ulong positions, out ulong lineTerminators, out ulong quotes, out bool isAscii)
+    {
+        ref var block = ref unsafe(Unsafe.Add(ref dataRef, blockStart));
+        CsvSimd.GetMasks(ref block, 64, _separatorByte, _quoteByte, out var separators, out quotes, out var specials);
+        quotes &= _quoteFilter;
+        positions = specials & ~quotes;
+        lineTerminators = positions & ~separators;
+        isAscii = typeof(T) == typeof(byte) && CsvSimd.IsAscii(ref unsafe(Unsafe.As<T, byte>(ref block)), 64);
     }
 
     /// <summary>Scans the records from the start of a record while they are regular, with the masks of the blocks of the vector size.</summary>
@@ -2331,15 +2532,15 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
 #endif
 
         // Without trimming, the first element is the opening quote (see GetValue)
-        if (CsvSimd.IsCompressSupported && _vectorSize == 64 && !_trimOuter && !_trimInside && (uint)(raw.Length - 2) < (uint)CsvSimd.GetCount512<T>())
+        if (CsvSimd.IsCompressSupported && _vectorSize == 64 && !_trimOuter && !_trimInside && (uint)(raw.Length - 2) < (uint)CsvSimd.GetCompressCount<T>())
         {
-            // One vector has the value: it finds its quotes and removes the escaped ones, without a loop
+            // One block has the value: it finds its quotes and removes the escaped ones, without a loop
             var contentLength = raw.Length - 1;
             var contentStart = _columnEnds[Row.ColumnStart + index + 1] - contentLength;
-            if (_dataEnd - contentStart >= CsvSimd.GetCount512<T>())
+            if (_dataEnd - contentStart >= CsvSimd.GetCompressCount<T>())
             {
-                // The vector is in the data
-                var quotes = CsvSimd.GetQuotes512(ref unsafe(Unsafe.Add(ref MemoryMarshal.GetReference(raw), 1)), _quote) & (ulong.MaxValue >> (64 - contentLength));
+                // The block is in the data
+                var quotes = CsvSimd.GetQuotes(ref unsafe(Unsafe.Add(ref MemoryMarshal.GetReference(raw), 1)), _quote) & (ulong.MaxValue >> (64 - contentLength));
                 var closingQuote = 1UL << (contentLength - 1);
                 if (quotes == closingQuote)
                 {
@@ -2353,6 +2554,25 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
                 var escapingQuotes = CsvSimd.PrefixXor(quotes) & quotes;
                 if ((quotes & closingQuote) == 0 && (escapingQuotes << 1) == (quotes ^ escapingQuotes))
                 {
+                    // The only pair of quotes is at the start or at the end of the value: without its first or its last quote, the value is in the data.
+                    // With AVX-512, removing the quote costs less than the branches when they are not predicted.
+                    if (AdvSimd.Arm64.IsSupported)
+                    {
+                        if (escapingQuotes == 1)
+                        {
+                            value = raw[2..^1];
+                            isQuoted = true;
+                            return;
+                        }
+
+                        if (escapingQuotes == closingQuote >> 2)
+                        {
+                            value = raw[1..^2];
+                            isQuoted = true;
+                            return;
+                        }
+                    }
+
                     var start = UnescapeShort(index, contentStart, contentLength - 1, escapingQuotes, out var length);
                     value = _scratch.AsSpan(start, length);
                     isQuoted = true;
@@ -2463,7 +2683,7 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
         return start;
     }
 
-    // Unescapes a value that is in one vector, with its closing quote, and returns its start in the scratch buffer. The content is the value between its
+    // Unescapes a value that is in one block of CsvSimd.Compress, with its closing quote, and returns its start in the scratch buffer. The content is the value between its
     // quotes, and the mask has the first quote of each pair.
     [MethodImpl(MethodImplOptions.NoInlining)]
     private int UnescapeShort(int index, int contentStart, int contentLength, ulong escapingQuotes, out int length)
@@ -2475,8 +2695,8 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
         ref readonly var row = ref Row;
         PrepareScratch(version, row.Length);
         start = _scratchUsed;
-        var count = CsvSimd.GetCount512<T>();
-        CsvSimd.Compress512(Data.Slice(contentStart, count), _scratch.AsSpan(start, count), ~escapingQuotes);
+        var count = CsvSimd.GetCompressCount<T>();
+        CsvSimd.Compress(Data.Slice(contentStart, count), _scratch.AsSpan(start, count), ~escapingQuotes, contentLength);
         length = contentLength - BitOperations.PopCount(escapingQuotes);
         AddUnescapedValue(index, version, start, length);
         return start;
@@ -2817,6 +3037,18 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
 
         /// <summary>Gets the same record when the data moves in the buffer.</summary>
         public RowEntry Move(int offset) => this with { Start = Start + offset };
+    }
+
+    private enum PlainScanStop
+    {
+        /// <summary>The record has a quote: <see cref="ScanRecords{TMode}"/> reads it.</summary>
+        Quote,
+
+        /// <summary>The array of the positions must grow.</summary>
+        PositionsFull,
+
+        /// <summary>The batch is full, or only <see cref="ScanAny"/> can read the record.</summary>
+        Other,
     }
 
     /// <summary>Arrays of a parser read by batches: they go back to the parser, or to the pool, when the parser and every batch have released them.</summary>

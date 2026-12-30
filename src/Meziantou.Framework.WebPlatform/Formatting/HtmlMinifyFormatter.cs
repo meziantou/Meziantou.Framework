@@ -24,7 +24,10 @@ public sealed partial class HtmlMinifyFormatter : HtmlFormatter
 {
     private readonly FrozenSet<string> _preservedStartTags = FrozenSet<string>.Empty.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>Whether the comments are removed. The default is true.</summary>
+    /// <summary>
+    /// Whether the comments are removed, but the ones of a <c>noscript</c> element that contain <c>&lt;/noscript</c>: they end
+    /// the element when scripting is enabled. The default is true.
+    /// </summary>
     public bool RemoveComments { get; init; } = true;
 
     /// <summary>

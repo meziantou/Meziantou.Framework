@@ -37,8 +37,9 @@ public abstract class HtmlFormatter
     /// <remarks>
     /// The text is parsed and the resulting style sheet is formatted: as in the browsers, the comments, the invalid rules and
     /// the declarations of unsupported properties are not written (see <see cref="CssFormatter"/>). The text is written as is
-    /// when the element has children other than text nodes, or when the formatted text contains <c>&lt;/style</c>, which
-    /// would end the element.
+    /// when the element has children other than text nodes, when the formatted text contains <c>&lt;/style</c>, which would
+    /// end the element, or when either text contains <c>&lt;/noscript</c>, which ends a <c>noscript</c> element around it when
+    /// scripting is enabled.
     /// </remarks>
     public CssFormatter? StyleElementFormatter { get; init; }
 

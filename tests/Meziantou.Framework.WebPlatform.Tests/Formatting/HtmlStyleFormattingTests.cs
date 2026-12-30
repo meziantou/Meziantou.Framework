@@ -61,6 +61,27 @@ public sealed class HtmlStyleFormattingTests
         Assert.Equal(html, Minify(html));
     }
 
+    [Theory]
+    [InlineData("<noscript><style>a::after { content: \"\\3c/noscript><b>x</b>\" }</style></noscript>")]
+    [InlineData("<body><noscript><div><style>a { background: url(\"\\3c/NOSCRIPT ><b>x</b>\") }</style></div></noscript>")]
+    // The content can be inserted in a noscript element later
+    [InlineData("<style>a::after { content: \"\\3c/noscript><b>x</b>\" }</style>")]
+    // The comment ends the noscript element: the end tag that follows it must not become the first one
+    [InlineData("<noscript><style>/*</noscript>*/ a { color: red }</style></noscript>")]
+    public void FormattedTextThatChangesTheEndOfANoScriptElement_WritesTheTextAsIs(string html)
+    {
+        Assert.Equal(html, Minify(html));
+        Assert.Contains(html[html.IndexOf("<style>", StringComparison.Ordinal)..html.IndexOf("</style>", StringComparison.Ordinal)], HtmlDocumentParser.ParseDocument(html).ToHtml(new HtmlPrettyFormatter { StyleElementFormatter = new CssPrettyFormatter() }), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void NoScript_TheEndTagInACssStringIsNotDecoded()
+    {
+        var html = "<body><noscript><style>a::after { content: \"\\3c/noscript>\\3cimg src=x>\" }</style></noscript>";
+        var minified = HtmlDocumentParser.ParseDocument(Minify(html), new HtmlParserOptions { ScriptingEnabled = true });
+        Assert.Null(minified.QuerySelector("img"));
+    }
+
     [Fact]
     public void Default_WithStyleElementFormatter()
     {

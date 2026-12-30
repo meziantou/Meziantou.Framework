@@ -148,6 +148,74 @@ public static class PooledMemoryStreamFuzzTargets
             FuzzAssert.True(contents.AsSpan().SequenceEqual(array), "An array returned by GetBuffer changed after the stream replaced it");
     }
 
+    /// <summary>
+    /// <c>pooledmemorystream-pool</c>: several streams that share the arrays of the pool are open at the same time. None of
+    /// them must see the data of another one, whatever their limits and the order they are disposed in.
+    /// </summary>
+    /// <remarks>Each operation is one byte, followed by the index of the stream and the argument of the operation (one byte each).</remarks>
+    [FuzzTarget("pooledmemorystream-pool")]
+    [FuzzSeedSource(nameof(GetPoolSeeds))]
+    internal static void Pool(ReadOnlySpan<byte> data)
+    {
+        PooledMemoryStreamOptions[] allOptions =
+        [
+            new() { BufferSizes = [8, 32] },
+            new() { BufferSizes = [8, 32], MaxRetainedBytesPerBucket = 40 },
+            new() { BufferSizes = [8, 64], ClearOnReturn = true },
+            new() { BufferSizes = [8], MaxRetainedBytesPerBucket = 0 },
+        ];
+
+        var streams = new PooledMemoryStream?[20];
+        var references = new MemoryStream?[streams.Length];
+        for (var i = 0; i < MaxOperations && !data.IsEmpty; i++)
+        {
+            var operation = FuzzReader.ReadByte(ref data);
+            var index = FuzzReader.ReadByte(ref data) % streams.Length;
+            var argument = FuzzReader.ReadByte(ref data);
+            var stream = streams[index] ??= new PooledMemoryStream(FuzzReader.Pick(allOptions, argument));
+            var reference = references[index] ??= new MemoryStream();
+            switch (operation % 5)
+            {
+                case 0:
+                    var bytes = new byte[argument];
+                    bytes.AsSpan().Fill((byte)(i + 1));
+                    stream.Write(bytes);
+                    reference.Write(bytes);
+                    break;
+
+                case 1:
+                    stream.WriteByte((byte)(i + 1));
+                    reference.WriteByte((byte)(i + 1));
+                    break;
+
+                case 2:
+                    stream.SetLength(argument);
+                    reference.SetLength(argument);
+                    break;
+
+                case 3:
+                    var buffer = stream.GetBuffer();
+                    FuzzAssert.True(!buffer.AsSpan((int)reference.Length).ContainsAnyExcept((byte)0), "GetBuffer does not zero the bytes after the contents");
+                    break;
+
+                default:
+                    stream.Dispose();
+                    streams[index] = null;
+                    references[index] = null;
+                    break;
+            }
+
+            for (var j = 0; j < streams.Length; j++)
+            {
+                if (streams[j] is { } other)
+                    FuzzAssert.True(references[j]!.ToArray().AsSpan().SequenceEqual(other.ToArray()), $"The contents of stream {j} are different after operation {i}");
+            }
+        }
+
+        foreach (var stream in streams)
+            stream?.Dispose();
+    }
+
     private static byte[] GetBuffer(PooledMemoryStream pooled, MemoryStream reference, ref byte[]? exposedBuffer, List<(byte[] Array, byte[] Contents)> replacedBuffers)
     {
         // An array that is replaced keeps the contents it had just before
@@ -233,6 +301,30 @@ public static class PooledMemoryStreamFuzzTargets
                 state ^= state >> 17;
                 state ^= state << 5;
                 data[j] = (byte)(state % 64);
+            }
+
+            yield return Seed($"random-{i}", data);
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetPoolSeeds()
+    {
+        // Opens 20 streams, disposes them, and opens them again: more arrays than what the pool keeps for a thread
+        byte[] open = [.. Enumerable.Range(0, 20).SelectMany(i => new byte[] { 0, (byte)i, 40 })];
+        byte[] dispose = [.. Enumerable.Range(0, 20).SelectMany(i => new byte[] { 4, (byte)i, 0 })];
+        yield return Seed("reopen", [.. open, .. dispose, .. open, .. dispose]);
+        yield return Seed("reuse-one", [.. Enumerable.Range(0, 30).SelectMany(i => new byte[] { 1, 0, (byte)i, 3, 0, 0, 4, 0, 0 })]);
+
+        var state = 6789u;
+        for (var i = 0; i < 100; i++)
+        {
+            var data = new byte[3 * MaxOperations];
+            for (var j = 0; j < data.Length; j++)
+            {
+                state ^= state << 13;
+                state ^= state >> 17;
+                state ^= state << 5;
+                data[j] = (byte)(state % 128);
             }
 
             yield return Seed($"random-{i}", data);

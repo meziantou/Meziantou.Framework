@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 
@@ -1243,6 +1244,101 @@ public sealed class PooledMemoryStreamTests
         Assert.Throws<InvalidOperationException>(() => writer.Advance(spanLength + 1));
     }
 
+    [Theory]
+    [InlineData(new[] { 4096 })]
+    [InlineData(new[] { 8, 16 })]
+    public void SmallWrites_InterleavedWithTheOtherMembers(int[] bufferSizes)
+    {
+        using var pooled = new PooledMemoryStream(new PooledMemoryStreamOptions { BufferSizes = [.. bufferSizes] });
+        using var reference = new MemoryStream();
+        IBufferWriter<byte> writer = pooled;
+        for (var i = 0; i < 200; i++)
+        {
+            pooled.WriteByte((byte)i);
+            reference.WriteByte((byte)i);
+            pooled.Write([(byte)i, 1, 2]);
+            reference.Write([(byte)i, 1, 2]);
+            switch (i % 9)
+            {
+                case 0:
+                    Assert.Equal(reference.ToArray(), pooled.GetBuffer().AsSpan(0, (int)pooled.Length).ToArray());
+                    break;
+                case 1:
+                    Assert.Equal(reference.ToArray(), pooled.ToArray());
+                    break;
+                case 2:
+                    pooled.SetLength(pooled.Length - 2);
+                    reference.SetLength(reference.Length - 2);
+                    break;
+                case 3:
+                    pooled.SetLength(pooled.Length + 5);
+                    reference.SetLength(reference.Length + 5);
+                    pooled.Position = pooled.Length;
+                    reference.Position = reference.Length;
+                    break;
+                case 4:
+                    writer.GetSpan(3)[0] = 42;
+                    writer.Advance(1);
+                    reference.WriteByte(42);
+                    break;
+                case 5:
+                    pooled.Capacity = (int)pooled.Length;
+                    break;
+                case 6:
+                    // The write follows bytes the stream has already read
+                    pooled.Position -= 3;
+                    reference.Position -= 3;
+                    Assert.Equal(reference.ReadByte(), pooled.ReadByte());
+                    Assert.Equal(reference.ReadByte(), pooled.ReadByte());
+                    Assert.Equal(reference.ReadByte(), pooled.ReadByte());
+                    Assert.Equal(-1, pooled.ReadByte());
+                    break;
+                case 7:
+                    using (var copy = new MemoryStream())
+                    {
+                        pooled.WriteTo(copy);
+                        Assert.Equal(reference.ToArray(), copy.ToArray());
+                    }
+
+                    break;
+                case 8:
+                    pooled.Position -= 2;
+                    reference.Position -= 2;
+                    pooled.WriteByte(9);
+                    reference.WriteByte(9);
+                    pooled.Position = pooled.Length;
+                    reference.Position = reference.Length;
+                    break;
+            }
+
+            Assert.Equal(reference.Length, pooled.Length);
+            Assert.Equal(reference.Position, pooled.Position);
+        }
+
+        Assert.Equal(reference.ToArray(), pooled.ToArray());
+    }
+
+    [Fact]
+    public async Task Dispose_AfterSmallReadsAndWrites_ThenUse_Throws()
+    {
+        var stream = new PooledMemoryStream();
+        stream.Write(CreateData(100));
+        stream.WriteByte(1);
+        stream.Position = 0;
+        stream.ReadByte();
+        stream.Dispose();
+
+        var buffer = new byte[1];
+        Assert.Throws<ObjectDisposedException>(() => stream.ReadByte());
+        Assert.Throws<ObjectDisposedException>(() => stream.Read(buffer, 0, 1));
+        Assert.Throws<ObjectDisposedException>(() => stream.Read(buffer, 0, 0));
+        Assert.Throws<ObjectDisposedException>(() => stream.WriteByte(1));
+        Assert.Throws<ObjectDisposedException>(() => stream.Write(buffer, 0, 1));
+        Assert.Throws<ObjectDisposedException>(() => stream.Write(buffer, 0, 0));
+        await Assert.ThrowsAsync<ObjectDisposedException>(async () => await stream.WriteAsync(buffer));
+        await Assert.ThrowsAsync<ObjectDisposedException>(async () => await stream.ReadAsync(buffer));
+    }
+
     [Fact]
     public void Dispose_ThenUse_Throws()
     {
@@ -1388,6 +1484,176 @@ public sealed class PooledMemoryStreamTests
     }
 
     [Fact]
+    public void Pool_RentedArrays_DoNotReduceTheLimit()
+    {
+        // The pool still counts the bytes of some rented arrays, and must release them before it rejects an array
+        var pool = CreatePool();
+        for (var i = 0; i < 3; i++)
+        {
+            ReturnArrays(pool, size: 10, count: 50, isOversized: false, maxRetainedBytes: 300);
+            for (var j = 0; j < 25; j++)
+                Assert.Equal((byte)1, pool.Rent(10, isOversized: false)[0]);
+
+            ReturnArrays(pool, size: 10, count: 50, isOversized: false, maxRetainedBytes: 300);
+            Assert.Equal(300, GetRetainedBytes(pool, size: 10, isOversized: false));
+        }
+    }
+
+    [Fact]
+    public void Pool_LowerLimit_IsCheckedWhenAnArrayComesBack()
+    {
+        var pool = CreatePool();
+        ReturnArrays(pool, size: 10, count: 20, isOversized: false, maxRetainedBytes: 200);
+        for (var i = 0; i < 5; i++)
+            pool.Rent(10, isOversized: false);
+
+        // 15 arrays remain, which is already more than this limit
+        ReturnArrays(pool, size: 10, count: 5, isOversized: false, maxRetainedBytes: 100);
+        Assert.Equal(150, GetRetainedBytes(pool, size: 10, isOversized: false));
+    }
+
+    [Fact]
+    public void Pool_Trim_ReleasesTheBytesOfTheRentedArrays()
+    {
+        var pool = CreatePool();
+        ReturnArrays(pool, size: 10, count: 10, isOversized: false, maxRetainedBytes: 100);
+        Assert.Equal(100, GetRetainedBytes(pool, size: 10, isOversized: false));
+
+        pool.Trim(TimeSpan.Zero);
+        Assert.Equal(0, GetRetainedBytes(pool, size: 10, isOversized: false));
+
+        ReturnArrays(pool, size: 10, count: 20, isOversized: false, maxRetainedBytes: 100);
+        Assert.Equal(100, GetRetainedBytes(pool, size: 10, isOversized: false));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Pool_ArraysReturnedOnOtherThreads_AreRented(bool isOversized)
+    {
+        var pool = CreatePool();
+        for (var i = 0; i < 4; i++)
+        {
+            var thread = new Thread(() => ReturnArrays(pool, size: 10, count: 5, isOversized, maxRetainedBytes: 1000));
+            thread.Start();
+            thread.Join();
+        }
+
+        Assert.Equal(200, GetRetainedBytes(pool, size: 10, isOversized));
+    }
+
+    [Theory]
+    [InlineData(10_000)]
+    [InlineData(200)] // Most of the returned arrays are over the limit
+    public void Pool_ConcurrentUse_NeverSharesAnArray(int maxRetainedBytes)
+    {
+        const int Size = 10;
+        var pool = CreatePool();
+        var exchanged = new ConcurrentQueue<byte[]>();
+        var errors = 0;
+        var threads = new Thread[8];
+        for (var i = 0; i < threads.Length; i++)
+        {
+            var id = (byte)(i + 1);
+            threads[i] = new Thread(() =>
+            {
+                var state = (uint)id * 7919;
+                var rented = new Stack<byte[]>();
+                for (var j = 0; j < 20_000; j++)
+                {
+                    if (rented.Count < 20 && NextRandom(ref state, 2) == 0)
+                    {
+                        // The first byte is the thread that owns the array, or 0 when it is in the pool
+                        var array = pool.Rent(Size, isOversized: false);
+                        if (Interlocked.Exchange(ref array[0], id) != 0)
+                            Interlocked.Increment(ref errors);
+
+                        rented.Push(array);
+                    }
+                    else if (rented.TryPop(out var array))
+                    {
+                        if (Interlocked.Exchange(ref array[0], 0) != id)
+                            Interlocked.Increment(ref errors);
+
+                        // Some arrays go back to the pool from another thread
+                        if (NextRandom(ref state, 4) == 0)
+                        {
+                            exchanged.Enqueue(array);
+                            if (!exchanged.TryDequeue(out array))
+                                continue;
+                        }
+
+                        pool.Return(array, isOversized: false, maxRetainedBytes, clear: false);
+                    }
+
+                    if (j % 1000 == 0)
+                        pool.Trim(TimeSpan.Zero);
+                }
+            });
+        }
+
+        foreach (var thread in threads)
+            thread.Start();
+
+        foreach (var thread in threads)
+            thread.Join();
+
+        Assert.Equal(0, errors);
+
+        // The count of the retained bytes is still exact: the pool is full with the expected number of arrays
+        pool.Trim(TimeSpan.Zero);
+        ReturnArrays(pool, Size, count: (maxRetainedBytes / Size) + 10, isOversized: false, maxRetainedBytes);
+        Assert.Equal(maxRetainedBytes, GetRetainedBytes(pool, Size, isOversized: false));
+    }
+
+    [Fact]
+    public void Streams_DisposedOnAnotherThread_KeepTheirContents()
+    {
+        var options = new PooledMemoryStreamOptions { BufferSizes = [61, 509], ClearOnReturn = true, MaxRetainedBytesPerBucket = 4096 };
+        using var streams = new BlockingCollection<(PooledMemoryStream Stream, byte[] Data)>(boundedCapacity: 32);
+        var errors = 0;
+        var producers = new Thread[4];
+        var consumers = new Thread[4];
+        for (var i = 0; i < producers.Length; i++)
+        {
+            var seed = i;
+            producers[i] = new Thread(() =>
+            {
+                for (var j = 0; j < 2000; j++)
+                {
+                    var data = CreateData((j * 7) % 1500, seed + j);
+                    var stream = new PooledMemoryStream(options);
+                    stream.Write(data);
+                    streams.Add((stream, data));
+                }
+            });
+            consumers[i] = new Thread(() =>
+            {
+                foreach (var (stream, data) in streams.GetConsumingEnumerable())
+                {
+                    var buffer = stream.GetBuffer();
+                    if (!buffer.AsSpan(0, data.Length).SequenceEqual(data) || buffer.AsSpan(data.Length).ContainsAnyExcept((byte)0))
+                        Interlocked.Increment(ref errors);
+
+                    stream.Dispose();
+                }
+            });
+        }
+
+        foreach (var thread in producers.Concat(consumers))
+            thread.Start();
+
+        foreach (var thread in producers)
+            thread.Join();
+
+        streams.CompleteAdding();
+        foreach (var thread in consumers)
+            thread.Join();
+
+        Assert.Equal(0, errors);
+    }
+
+    [Fact]
     public void ClearOnReturn_ZeroesBufferWhenReturned()
     {
         var options = new PooledMemoryStreamOptions { BufferSizes = [4093, 8192, 65536], ClearOnReturn = true };
@@ -1404,6 +1670,36 @@ public sealed class PooledMemoryStreamTests
 
         // Disposing returns the buffer to the pool and, because ClearOnReturn is set, zeroes it.
         Assert.All(buffer.AsSpan(0, 100), b => Assert.Equal(0, b));
+    }
+
+    [Fact]
+    public void ClearOnReturn_ZeroesEveryReturnedBuffer()
+    {
+        var options = new PooledMemoryStreamOptions { BufferSizes = [4091], ClearOnReturn = true };
+        for (var i = 0; i < 3; i++)
+        {
+            byte[] buffer;
+            using (var stream = new PooledMemoryStream(options))
+            {
+                stream.Write(CreateData(100));
+                buffer = stream.GetBuffer();
+            }
+
+            Assert.False(buffer.AsSpan().ContainsAnyExcept((byte)0));
+        }
+    }
+
+    [Fact]
+    public void MaxRetainedBytesPerBucket_Zero_NeverReusesABuffer()
+    {
+        var options = new PooledMemoryStreamOptions { BufferSizes = [4087], MaxRetainedBytesPerBucket = 0 };
+        var buffers = new HashSet<byte[]>(ReferenceEqualityComparer.Instance);
+        for (var i = 0; i < 3; i++)
+        {
+            using var stream = new PooledMemoryStream(options);
+            stream.WriteByte(1);
+            Assert.True(buffers.Add(stream.GetBuffer()));
+        }
     }
 
     [Fact]

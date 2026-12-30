@@ -50,6 +50,7 @@ namespace Meziantou.Framework.Compression
     {
         public System.Func<Meziantou.Framework.Compression.ArchiveEntry, string?>? EntryPathSelector { get => throw null; set { } }
         public int MaxDegreeOfParallelism { get => throw null; set { } }
+        public int MaxDirectoryDepth { get => throw null; set { } }
         public int MaxEntryCount { get => throw null; set { } }
         public long MaxTotalSize { get => throw null; set { } }
         public bool OverwriteFiles { get => throw null; set { } }

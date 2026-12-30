@@ -19,6 +19,20 @@ On Windows, the characters that a file name cannot contain (`< > : " | ? *` and 
 
 A path of more than 32,767 characters, which no operating system supports, throws a `PathTooLongException`, which is an `IOException`. The limit of the system is often lower, and throws the same exception.
 
+## Nested directories
+
+An entry creates the directories of its path, so an archive of a few kilobytes can ask for thousands of nested directories. Windows creates them, but many applications cannot open or delete such a tree: `Directory.Delete(path, recursive: true)` calls itself for each level, and a tree of 16,000 levels overflows its stack, which ends the process.
+
+The extraction accepts at most 1,000 nested directories for an entry. An entry that has more throws an `InvalidDataException`, before any of its directories is created. This applies to all the formats, and to the methods that have no options, such as [WriteEntryToDirectory](cref:Meziantou.Framework.Compression.ArchiveReader.WriteEntryToDirectory). Set [MaxDirectoryDepth](cref:Meziantou.Framework.Compression.ArchiveExtractionOptions.MaxDirectoryDepth) to change the limit:
+
+- the levels are counted from the destination directory, once the `.` and `..` segments are resolved: `a/b/file.txt` and `./a/c/../b/file.txt` have 2 levels;
+- the directory of a directory entry is counted: `a/b/` has 2 levels;
+- `0` accepts only the entries at the root of the destination directory.
+
+The operating system can refuse a path below this limit, with a `PathTooLongException`: a path has at most about 1,000 bytes on macOS, and 4,000 bytes on Linux.
+
+[MaxEntryCount](cref:Meziantou.Framework.Compression.ArchiveExtractionOptions.MaxEntryCount) counts the entries, and not the directories that the path of an entry creates.
+
 ## Links
 
 - The symbolic links whose target is inside the directory are created. On Windows, the kind of a link, to a file or to a directory, is the one of its target, even when the target comes after the link in the archive.
@@ -70,9 +84,10 @@ var options = new ArchiveExtractionOptions
 {
     OverwriteFiles = true,
 
-    // An archive that has more entries, or more content, throws an InvalidDataException
+    // An archive that has more entries, more content, or more nested directories, throws an InvalidDataException
     MaxEntryCount = 10_000,
     MaxTotalSize = 1024 * 1024 * 1024,
+    MaxDirectoryDepth = 100,
 
     // Extracts the text files only
     EntryPathSelector = entry => entry.FullName.EndsWith(".txt", StringComparison.Ordinal) ? entry.FullName : null,
@@ -84,9 +99,10 @@ ArchiveFile.ExtractToDirectory(path, destination, options);
 
 - [MaxEntryCount](cref:Meziantou.Framework.Compression.ArchiveExtractionOptions.MaxEntryCount) limits the number of files, directories and links to extract.
 - [MaxTotalSize](cref:Meziantou.Framework.Compression.ArchiveExtractionOptions.MaxTotalSize) limits the number of bytes written for all the entries. The bytes are counted while they are written, so the sizes that the archive declares are not trusted. The content copied for a hard link is counted; a hard link that is created is not.
+- [MaxDirectoryDepth](cref:Meziantou.Framework.Compression.ArchiveExtractionOptions.MaxDirectoryDepth) limits the nested directories of each entry, 1,000 by default: see [Nested directories](#nested-directories).
 - [EntryPathSelector](cref:Meziantou.Framework.Compression.ArchiveExtractionOptions.EntryPathSelector) filters and renames the entries. The path it returns is checked as the names of the archive are, so it cannot leave the destination directory. A hard link whose target is skipped throws an `IOException`, and the target of a symbolic link is not renamed.
 
-An archive that exceeds a limit throws an `InvalidDataException`. The entries extracted before stay on the disk: extract an untrusted archive to a new directory, and delete the directory when the extraction fails. There is no limit by default.
+An archive that exceeds a limit throws an `InvalidDataException`. The entries extracted before stay on the disk: extract an untrusted archive to a new directory, and delete the directory when the extraction fails. The number of entries and the size have no limit by default.
 
 The coders of a 7z solid block can be chained, and an inner coder could decode gigabytes of data for an entry of 1 byte. The library rejects a block whose inner coders decode much more than the size of its content.
 

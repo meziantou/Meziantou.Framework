@@ -10,6 +10,9 @@ public static partial class CompressionFuzzTargets
     private const int ExtractionMaxEntryCount = 64;
     private const long ExtractionMaxTotalSize = 1 << 20;
 
+    // Low, so that the paths that exceed it are short enough for every operating system
+    private const int ExtractionMaxDirectoryDepth = 8;
+
     // The names of the link and of the file that exist in the destination before the extraction
     private const string ExtractionExistingLink = "existing-link";
     private const string ExtractionExistingFile = "existing.txt";
@@ -70,6 +73,7 @@ public static partial class CompressionFuzzTargets
                 OverwriteFiles = overwrite,
                 MaxEntryCount = ExtractionMaxEntryCount,
                 MaxTotalSize = ExtractionMaxTotalSize,
+                MaxDirectoryDepth = ExtractionMaxDirectoryDepth,
             };
 
             try
@@ -127,6 +131,11 @@ public static partial class CompressionFuzzTargets
                 if (entry is not DirectoryInfo || entry.LinkTarget is not null)
                 {
                     files++;
+                }
+                else
+                {
+                    var depth = entry.FullName.AsSpan(destination.FullName.Length).Count(Path.DirectorySeparatorChar);
+                    FuzzAssert.True(depth <= ExtractionMaxDirectoryDepth, $"The extraction creates {depth} nested directories, which is more than the limit");
                 }
 
                 if (entry.LinkTarget is { } target && entry.FullName != existingLink)
@@ -242,6 +251,10 @@ public static partial class CompressionFuzzTargets
 
         (string Name, (TarEntryType Type, string Name, string Target)[] Entries)[] archives =
         [
+            ("directory-depth", [(TarEntryType.RegularFile, "1/2/3/4/5/6/7/8/file.txt", ""), (TarEntryType.Directory, "./1/x/../2/3/4/5/6/7/8", ""), (TarEntryType.RegularFile, "a/2/3/4/5/6/7/8/9/file.txt", "")]),
+            ("directory-depth-directory", [(TarEntryType.Directory, "1/2/3/4/5/6/7/8/9", "")]),
+            ("directory-depth-symlink", [(TarEntryType.SymbolicLink, "1/2/3/4/5/6/7/8/link", "."), (TarEntryType.SymbolicLink, "a/2/3/4/5/6/7/8/9/link", ".")]),
+            ("directory-depth-hardlink", [(TarEntryType.RegularFile, "a.txt", ""), (TarEntryType.HardLink, "1/2/3/4/5/6/7/8/9/b.txt", "a.txt")]),
             ("traversal", [(TarEntryType.RegularFile, "a.txt", ""), (TarEntryType.RegularFile, "../evil.txt", "")]),
             ("traversal-nested", [(TarEntryType.RegularFile, "a/b/../../../evil.txt", "")]),
             ("rooted", [(TarEntryType.RegularFile, "/evil.txt", "")]),

@@ -17,7 +17,7 @@ public sealed class PdfRedactionResult
     /// <summary>Gets the number of glyphs removed from the text of the page and of its forms, the invisible ones included.</summary>
     public int RemovedGlyphCount { get; internal set; }
 
-    /// <summary>Gets the number of subpaths removed: those that lie inside an area.</summary>
+    /// <summary>Gets the number of subpaths removed: those that lie inside an area, and those of the paths that cross one and cannot be clipped, as their transformation matrix is degenerate or almost degenerate.</summary>
     public int RemovedPathCount { get; internal set; }
 
     /// <summary>Gets the number of painted paths that cross an area: they are kept, clipped so that nothing of them is painted in the areas.</summary>

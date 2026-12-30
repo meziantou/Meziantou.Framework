@@ -204,8 +204,19 @@ internal sealed class SignatureTrustEvaluator : IDisposable
     /// </summary>
     internal static int CountAddresses(X509Certificate2 certificate)
     {
+        X509ExtensionCollection extensions;
+        try
+        {
+            extensions = X509CertificateReader.GetExtensions(certificate);
+        }
+        catch (CryptographicException)
+        {
+            // The system can read the addresses of extensions that .NET cannot: the certificate has at most this number
+            return certificate.RawDataMemory.Span.Count((byte)0x86);
+        }
+
         var result = 0;
-        foreach (var extension in certificate.Extensions)
+        foreach (var extension in extensions)
         {
             if (extension.Oid?.Value is AuthorityInformationAccessOid or CrlDistributionPointsOid)
             {
@@ -475,7 +486,7 @@ internal sealed class SignatureTrustEvaluator : IDisposable
     {
         try
         {
-            foreach (var extension in certificate.Extensions)
+            foreach (var extension in X509CertificateReader.GetExtensions(certificate))
             {
                 // .NET decodes the extensions when their usages are read
                 switch (extension)
@@ -533,11 +544,12 @@ internal sealed class SignatureTrustEvaluator : IDisposable
             byte[] data;
             try
             {
+                X509CertificateReader.EnsureReadable(certificate);
                 data = certificate.RawData;
             }
             catch (CryptographicException)
             {
-                // macOS decodes a certificate when it is first used: one that cannot be read identifies nothing
+                // A certificate that cannot be read identifies nothing
                 continue;
             }
 
@@ -563,11 +575,8 @@ internal sealed class SignatureTrustEvaluator : IDisposable
     {
         try
         {
-            var certificate = X509CertificateLoader.LoadCertificate(data);
+            var certificate = X509CertificateReader.Load(data);
             _ownedCertificates.Add(certificate);
-
-            // macOS decodes a certificate when it is first used
-            _ = certificate.RawDataMemory;
             return certificate;
         }
         catch (CryptographicException)

@@ -92,7 +92,7 @@ internal sealed class ValidationDataCollector : IDisposable
 
         try
         {
-            var certificate = X509CertificateLoader.LoadCertificate(data);
+            var certificate = X509CertificateReader.Load(data);
 
             // The data can be another encoding of the certificate (PEM)
             if (!_certificatesByDigest.TryAdd(GetDigest(certificate), certificate))
@@ -718,11 +718,11 @@ internal sealed class ValidationDataCollector : IDisposable
 
     private static byte[]? GetAuthorityKeyIdentifier(X509Certificate2 certificate)
     {
-        if (certificate.Extensions[AuthorityKeyIdentifierOid] is not { } extension)
-            return null;
-
         try
         {
+            if (X509CertificateReader.GetExtensions(certificate)[AuthorityKeyIdentifierOid] is not { } extension)
+                return null;
+
             return new X509AuthorityKeyIdentifierExtension(extension.RawData).KeyIdentifier?.ToArray();
         }
         catch (CryptographicException)
@@ -733,11 +733,11 @@ internal sealed class ValidationDataCollector : IDisposable
 
     private static byte[]? GetSubjectKeyIdentifier(X509Certificate2 certificate)
     {
-        if (certificate.Extensions[SubjectKeyIdentifierOid] is not { } extension)
-            return null;
-
         try
         {
+            if (X509CertificateReader.GetExtensions(certificate)[SubjectKeyIdentifierOid] is not { } extension)
+                return null;
+
             return new X509SubjectKeyIdentifierExtension(extension, extension.Critical).SubjectKeyIdentifierBytes.ToArray();
         }
         catch (CryptographicException)
@@ -750,11 +750,11 @@ internal sealed class ValidationDataCollector : IDisposable
     private static List<Uri> GetAuthorityInformationAccess(X509Certificate2 certificate, bool ocsp)
     {
         var result = new List<Uri>();
-        if (certificate.Extensions[AuthorityInformationAccessOid] is not { } extension)
-            return result;
-
         try
         {
+            if (X509CertificateReader.GetExtensions(certificate)[AuthorityInformationAccessOid] is not { } extension)
+                return result;
+
             var access = new X509AuthorityInformationAccessExtension(extension.RawData, extension.Critical);
             AddHttpUris(result, ocsp ? access.EnumerateOcspUris() : access.EnumerateCAIssuersUris());
         }
@@ -770,11 +770,11 @@ internal sealed class ValidationDataCollector : IDisposable
     internal static List<Uri> GetCrlDistributionPoints(X509Certificate2 certificate)
     {
         var result = new List<Uri>();
-        if (certificate.Extensions[CrlDistributionPointsOid] is not { } extension)
-            return result;
-
         try
         {
+            if (X509CertificateReader.GetExtensions(certificate)[CrlDistributionPointsOid] is not { } extension)
+                return result;
+
             var values = new List<string>();
             var points = new AsnReader(extension.RawData, AsnEncodingRules.BER).ReadSequence();
             while (points.HasData)
@@ -804,7 +804,7 @@ internal sealed class ValidationDataCollector : IDisposable
 
             AddHttpUris(result, values);
         }
-        catch (AsnContentException)
+        catch (Exception ex) when (ex is AsnContentException or CryptographicException)
         {
             // An extension that cannot be read has no address
         }

@@ -11,6 +11,9 @@ namespace Meziantou.Framework.Pdf.Redaction;
 /// </summary>
 internal static class ImageRedactor
 {
+    // How far from its place an area can be in the image, in pixels
+    private const double MaxPixelError = 0.01;
+
     private static readonly PdfName[] KeptKeys = [PdfName.Create("Interpolate"), PdfName.Create("Intent"), PdfName.Create("OC"), PdfName.Create("StructParent")];
 
     /// <summary>Erases the pixels of an image under the areas.</summary>
@@ -29,12 +32,13 @@ internal static class ImageRedactor
         // large image, and released now rather than at the end of the page
         using var image = decoded.Image;
 
-        // An image painted in a degenerate parallelogram paints nothing
-        if (!matrix.TryInvert(out var inverse))
-            return (ImageRedactionKind.Removed, null);
-
+        // An image painted in a degenerate parallelogram paints nothing. The pixels under the areas are not known in one that is
+        // almost degenerate: none can be kept
         var width = image.Width;
         var height = image.Height;
+        if (!matrix.TryInvert(out var inverse) || !IsPrecise(matrix, inverse, width, height, areas))
+            return (ImageRedactionKind.Removed, null);
+
         var erased = false;
         Span<(double X, double Y)> corners = stackalloc (double X, double Y)[4];
         foreach (var area in areas)
@@ -107,6 +111,29 @@ internal static class ImageRedactor
         }
 
         return (ImageRedactionKind.Replaced, reference);
+    }
+
+    /// <summary>
+    /// Indicates whether the inverse of the matrix gives the place of the areas in the pixel grid of the image. The products of a
+    /// matrix that is almost degenerate cancel each other in its determinant: only their rounding errors are left, and they are
+    /// multiplied by coordinates that are huge.
+    /// </summary>
+    private static bool IsPrecise(PdfMatrix matrix, PdfMatrix inverse, int width, int height, IReadOnlyList<PdfRectangle> areas)
+    {
+        var x = 0d;
+        var y = 0d;
+        foreach (var area in areas)
+        {
+            x = Math.Max(x, Math.Max(Math.Abs(area.Left), Math.Abs(area.Right)));
+            y = Math.Max(y, Math.Max(Math.Abs(area.Bottom), Math.Abs(area.Top)));
+        }
+
+        var precision = ContentRedactor.CoordinatePrecision * (Math.Abs(matrix.A * matrix.D) + Math.Abs(matrix.B * matrix.C)) / Math.Abs((matrix.A * matrix.D) - (matrix.B * matrix.C));
+        var termsX = ((Math.Abs(inverse.A) * x) + (Math.Abs(inverse.C) * y) + Math.Abs(inverse.E)) * width;
+        var termsY = ((Math.Abs(inverse.B) * x) + (Math.Abs(inverse.D) * y) + Math.Abs(inverse.F)) * height;
+
+        // Written so that a value that is not a number is not precise
+        return Math.Max(termsX, termsY) * precision <= MaxPixelError;
     }
 
     /// <summary>Gets the corners of an area, in order around it, in the pixel grid of the image: x to the right and y down, one unit per pixel.</summary>

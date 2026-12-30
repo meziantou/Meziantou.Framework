@@ -33,6 +33,16 @@ internal sealed class ContentRedactor : IDisposable
     // The operators a copy of a form costs, besides its content and its XObjects: a new object, its dictionaries and its data
     internal const int FormCopyCost = 2_000;
 
+    // How far from its place, in points, the clip that cuts an area out of what is painted can be
+    private const double MaxClipError = 0.01;
+
+    // The precision of the coordinates that a matrix computes. A number has 16 digits, and the readers multiply the matrix with
+    // others of their own, each with its rounding
+    internal const double CoordinatePrecision = 1e-12;
+
+    // The precision of a sum of two numbers written with six decimals
+    private const double WrittenPrecision = 1e-6;
+
     private static readonly PdfName MarkedContentAssociatedFiles = PdfName.Create("MCAF");
 
     // The entries of a form that its copies keep: what paints it and gives its place in the document. The others describe its
@@ -83,9 +93,12 @@ internal sealed class ContentRedactor : IDisposable
     // The forms and the images that lost content, and one of the copies that replace each one: null when nothing replaces it
     private readonly Dictionary<PdfStream, PdfReference?> _replacements = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<PdfStream> _decodedImages = new(ReferenceEqualityComparer.Instance);
-    // The operators that clip out each area, and the matrix they were written for: the paths of a content often have the same
+    // The operators that clip out each area, and the matrix they were written for: the paths of a content often have the same.
+    // Nothing can be clipped out with the default matrix, which has no inverse
     private readonly ContentOp[]?[] _exclusionClips;
     private PdfMatrix _exclusionClipMatrix;
+    private PdfMatrix _exclusionClipInverse;
+    private ExclusionClipSpace _exclusionClipSpace;
     // The areas the path being painted touches
     private readonly bool[] _touchedAreas;
     private readonly ContentMemoryBudget _memory;
@@ -275,6 +288,44 @@ internal sealed class ContentRedactor : IDisposable
         }
     }
 
+    /// <summary>Selects the coordinates of the clipping paths that cut the areas out of what is painted with a matrix.</summary>
+    /// <returns><see langword="false"/> when no clipping path cuts the areas out: what is painted with the matrix must be removed.</returns>
+    private bool TrySelectExclusionClip(PdfMatrix ctm)
+    {
+        if (!HasSameBits(_exclusionClipMatrix, ctm))
+        {
+            _exclusionClips.AsSpan().Clear();
+            _exclusionClipMatrix = ctm;
+            _exclusionClipSpace = GetExclusionClipSpace(ctm, out _exclusionClipInverse);
+        }
+
+        return _exclusionClipSpace is not ExclusionClipSpace.None;
+    }
+
+    private ExclusionClipSpace GetExclusionClipSpace(PdfMatrix ctm, out PdfMatrix inverse)
+    {
+        // The matrix is degenerate
+        if (!ctm.TryInvert(out inverse))
+            return ExclusionClipSpace.None;
+
+        // The largest coordinates of the clip in user space, then of the terms whose sum gives them back in the space of the
+        // page. The terms of a matrix that is almost degenerate are huge and cancel each other: only their rounding errors are
+        // left. The comparisons are written so that a value that is not a number is rejected too
+        var x = Math.Max(Math.Abs(_world.Left), Math.Abs(_world.Right));
+        var y = Math.Max(Math.Abs(_world.Bottom), Math.Abs(_world.Top));
+        var userX = (Math.Abs(inverse.A) * x) + (Math.Abs(inverse.C) * y) + Math.Abs(inverse.E);
+        var userY = (Math.Abs(inverse.B) * x) + (Math.Abs(inverse.D) * y) + Math.Abs(inverse.F);
+        var termsX = (Math.Abs(ctm.A) * userX) + (Math.Abs(ctm.C) * userY) + Math.Abs(ctm.E);
+        var termsY = (Math.Abs(ctm.B) * userX) + (Math.Abs(ctm.D) * userY) + Math.Abs(ctm.F);
+        if (!(Math.Max(termsX, termsY) * CoordinatePrecision <= MaxClipError))
+            return ExclusionClipSpace.None;
+
+        // A large scale enlarges the rounding of the numbers written, and a small one needs coordinates that the readers do not
+        // draw: they ignore the points, and the path does not clip
+        var scale = Math.Max(Math.Abs(ctm.A) + Math.Abs(ctm.C), Math.Abs(ctm.B) + Math.Abs(ctm.D));
+        return scale * WrittenPrecision <= MaxClipError && Math.Max(userX, userY) <= ContentRenderer.MaxCoordinate ? ExclusionClipSpace.User : ExclusionClipSpace.Page;
+    }
+
     /// <summary>Indicates whether matrices have the same bits: 0 and -0 are not written the same.</summary>
     private static bool HasSameBits(PdfMatrix left, PdfMatrix right) =>
         HasSameBits(left.A, right.A) && HasSameBits(left.B, right.B) && HasSameBits(left.C, right.C) && HasSameBits(left.D, right.D) && HasSameBits(left.E, right.E) && HasSameBits(left.F, right.F);
@@ -293,6 +344,19 @@ internal sealed class ContentRedactor : IDisposable
     private static PdfMatrix ReadMatrix(PdfArray? array) => array is { Count: 6 }
         ? new PdfMatrix(array.GetNumber(0), array.GetNumber(1), array.GetNumber(2), array.GetNumber(3), array.GetNumber(4), array.GetNumber(5))
         : PdfMatrix.Identity;
+
+    /// <summary>The coordinates of the clipping paths that cut the areas out of what is painted.</summary>
+    private enum ExclusionClipSpace
+    {
+        /// <summary>No clipping path cuts the areas out: the matrix is degenerate, or so close to it that the place of the areas is lost.</summary>
+        None,
+
+        /// <summary>The current user space.</summary>
+        User,
+
+        /// <summary>The default user space of the page: the coordinates in the current one cannot be written, or drawn.</summary>
+        Page,
+    }
 
     [StructLayout(LayoutKind.Auto)]
     private struct GraphicsState()
@@ -970,6 +1034,14 @@ internal sealed class ContentRedactor : IDisposable
             }
 
             var pendingClip = _pendingClip;
+            if (clip && kept.Count > 0 && !_owner.TrySelectExclusionClip(_state.Ctm))
+            {
+                // The areas cannot be clipped out of the path: it is not painted, but it can still clip what follows
+                _owner._result.RemovedPathCount += kept.Count;
+                clip = false;
+                paint = "n";
+            }
+
             if (clip && kept.Count > 0)
             {
                 _owner._result.ClippedPathCount++;
@@ -1046,8 +1118,8 @@ internal sealed class ContentRedactor : IDisposable
             _owner._result.RedactedShadingCount++;
             MarkRemoval();
 
-            // Without an inverse, the areas cannot be clipped out: the matrix is degenerate, and the shading paints nothing
-            if ((_state.Clip is { } region && _owner.IsInsideOneArea(region)) || !_state.Ctm.TryInvert(out _))
+            // A shading out of which the areas cannot be clipped is removed
+            if ((_state.Clip is { } region && _owner.IsInsideOneArea(region)) || !_owner.TrySelectExclusionClip(_state.Ctm))
                 return;
 
             Emit("q");
@@ -1095,18 +1167,16 @@ internal sealed class ContentRedactor : IDisposable
 
         /// <summary>
         /// Clips out the areas selected: one clipping path per area, the rectangle of the page with the area as a hole (even-odd
-        /// rule), in the current user space.
+        /// rule), in the space that <see cref="TrySelectExclusionClip"/> selected for the current matrix.
         /// </summary>
         private void EmitExclusionClip()
         {
-            if (!_state.Ctm.TryInvert(out var inverse))
-                return;
-
             EndUnpaintedPath();
-            if (!HasSameBits(_owner._exclusionClipMatrix, inverse))
+            var isInPageSpace = _owner._exclusionClipSpace is ExclusionClipSpace.Page;
+            var inverse = isInPageSpace ? PdfMatrix.Identity : _owner._exclusionClipInverse;
+            if (isInPageSpace)
             {
-                _owner._exclusionClips.AsSpan().Clear();
-                _owner._exclusionClipMatrix = inverse;
+                EmitMatrix(_owner._exclusionClipInverse);
             }
 
             for (var i = 0; i < _owner._touchedAreas.Length; i++)
@@ -1128,7 +1198,15 @@ internal sealed class ContentRedactor : IDisposable
                 Emit("n");
                 _owner._exclusionClips[i] = [.. CollectionsMarshal.AsSpan(_ops)[start..]];
             }
+
+            if (isInPageSpace)
+            {
+                EmitMatrix(_state.Ctm);
+            }
         }
+
+        /// <summary>Writes a matrix with all the digits of its numbers: with six decimals, the inverse of a large scale is 0.</summary>
+        private void EmitMatrix(PdfMatrix matrix) => Emit("cm", PdfReal.FromFile(matrix.A), PdfReal.FromFile(matrix.B), PdfReal.FromFile(matrix.C), PdfReal.FromFile(matrix.D), PdfReal.FromFile(matrix.E), PdfReal.FromFile(matrix.F));
 
         private void EmitRectangle(PdfMatrix inverse, PdfRectangle rectangle)
         {

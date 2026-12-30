@@ -2231,6 +2231,20 @@ public sealed class PdfPageTests
     }
 
     [Theory]
+    [InlineData("-667.241299394890 24.769865817061 -1713.690297363008 63.616983475357 1292.210676849386 -12.620164947425")]
+    [InlineData("-41904.268511046794 -401.985286441965 4923.421119086434 47.230101351333 1232.786599490380 119.547857013270")]
+    public void Redact_AnImageFlattenedToALineLosesItsPixels(string matrix)
+    {
+        // The rounding errors of the inverse of the matrix are larger than the image: the pixels under the areas are not known
+        var document = CreateRedactionDocument("q " + matrix + " cm BI /W 64 /H 64 /CS /G /BPC 8 /F /AHx ID " + new string('0', 64 * 64 * 2) + "> EI Q");
+
+        var result = document.Pages[0].Redact([new PdfRectangle(20, 20, 60, 120), new PdfRectangle(100, 100, 130, 150)], new PdfRedactionOptions { FillColor = null });
+
+        Assert.Equal(1, result.RedactedImageCount);
+        Assert.Empty(document.Pages[0].GetImages());
+    }
+
+    [Theory]
     [InlineData("q BT 7 Tr /F1 24 Tf 20 100 Td (SECRET) Tj ET 1 0 0 rg 0 0 200 200 re f Q")]
     [InlineData("q BT 7 Tr /F1 24 Tf 20 100 Td (SEC) Tj [(RE) 10 (T)] TJ ( ) Tj ET 1 0 0 rg 0 0 200 200 re f Q")]
     [InlineData("q BT 4 Tr 1 1 1 rg /F1 24 Tf 20 100 Td (SECRET) Tj 3 Tr (kept) Tj ET 1 0 0 rg 0 0 200 200 re f Q")]
@@ -3016,6 +3030,63 @@ public sealed class PdfPageTests
         }
 
         Assert.True(Pixel(image, 60, 60).R < 200);
+    }
+
+    [Theory]
+    [InlineData("1000000000 0 0 1000000000 0 0", true)] // The coordinates of the areas have more than six decimals
+    [InlineData("0.0000001 0 0 0.0000001 0 0", true)] // The coordinates of the areas are larger than those that the renderer draws
+    [InlineData("0 1000000000 -1000000000 0 200 0", true)]
+    [InlineData("1000 0 0 0.000001 0 0", true)]
+    [InlineData("1 4545311690170995969 0 10 2 0", false)] // Almost degenerate: the inverse of the matrix does not give the areas back
+    [InlineData("1000000000 1000000000 1000000000 1000000001 0 0", false)]
+    public void Redact_AMatrixThatLosesTheAreasPaintsNothingInThem(string matrix, bool isClipped)
+    {
+        // The path covers the page: its corners are the inverse of those of a larger rectangle
+        var values = Array.ConvertAll(matrix.Split(' '), value => decimal.Parse(value, CultureInfo.InvariantCulture));
+        var determinant = (values[0] * values[3]) - (values[1] * values[2]);
+        var path = Corner(-100, -100) + " m " + Corner(300, -100) + " l " + Corner(300, 300) + " l " + Corner(-100, 300) + " l h";
+        PdfRectangle[] areas = [new(20, 20, 60, 120), new(100, 100, 130, 150)];
+
+        var (shadingResult, shadingPixel) = RedactContent("/Sh1 sh");
+        Assert.Equal(1, shadingResult.RedactedShadingCount);
+        Assert.Equal(isClipped, shadingPixel < 200);
+
+        var (fillResult, fillPixel) = RedactContent(path + " f");
+        Assert.Equal(isClipped ? (1, 0) : (0, 1), (fillResult.ClippedPathCount, fillResult.RemovedPathCount));
+        if (isClipped && !matrix.Contains("0.000", StringComparison.Ordinal))
+        {
+            // The renderer does not draw the points of a path that a small scale makes too large
+            Assert.True(fillPixel < 200);
+        }
+
+        // The path that is not painted anymore still clips
+        RedactContent("q " + path + " W f /Sh1 sh Q");
+
+        (PdfRedactionResult Result, byte PixelOutsideTheAreas) RedactContent(string content)
+        {
+            var document = CreateRedactionDocument(matrix + " cm " + content, "/Shading << /Sh1 << /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 200 0] /Function << /FunctionType 2 /Domain [0 1] /C0 [0] /C1 [0.5] /N 1 >> /Extend [true true] >> >>");
+            var result = document.Pages[0].Redact(areas, new PdfRedactionOptions { FillColor = null });
+
+            using var image = PdfDocument.Open(document.ToByteArray()).Pages[0].Render(new PdfRenderOptions { Dpi = 72, UseSystemFonts = false });
+            foreach (var area in areas)
+            {
+                for (var y = (int)area.Bottom + 1; y < area.Top - 1; y++)
+                {
+                    for (var x = (int)area.Left + 1; x < area.Right - 1; x++)
+                    {
+                        AssertColor(Pixel(image, x, y), 255, 255, 255);
+                    }
+                }
+            }
+
+            return (result, Pixel(image, 80, 80).R);
+        }
+
+        string Corner(decimal x, decimal y)
+        {
+            var (offsetX, offsetY) = (x - values[4], y - values[5]);
+            return string.Create(CultureInfo.InvariantCulture, $"{((values[3] * offsetX) - (values[2] * offsetY)) / determinant:F12} {((values[0] * offsetY) - (values[1] * offsetX)) / determinant:F12}");
+        }
     }
 
     [Theory]

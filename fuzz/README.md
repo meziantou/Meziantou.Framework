@@ -214,3 +214,8 @@ dotnet test --project fuzz/Meziantou.Framework.Yaml.Fuzz
 
 The tests of the project run every target on its seeds and on its regressions, in the CI build of every pull request that
 affects the library. A campaign does not report the regressions that still fail: these tests do.
+
+The regressions named `timeout-*` run in a new process, and fail after `TimeoutMs` milliseconds of elapsed time: 10 seconds
+by default, not the 30 seconds of `eng/run-fuzz.ps1`, which ignores `TimeoutMs`. The first execution also compiles the code,
+and shares the cores with the tests that run in parallel, so it can take more than 10 times longer on CI than alone. Set
+`TimeoutMs = 30_000` on the target when its regression takes more than about 0.5 seconds alone in a new process.

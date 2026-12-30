@@ -232,13 +232,7 @@ internal static class GainMapMetadataWriter
             }
 
             Replace(start, scanner.End, "");
-
-            // The texts around the element are joined, and a text cannot contain ]]>
-            if (position < text.Length && builder is [.., ']'] && text[position] is ']' or '>')
-            {
-                builder.Append(text[position] is '>' ? "&gt;" : "&#93;");
-                position++;
-            }
+            XmlScanner.AppendJoinedText(builder, text, ref position);
         }
     }
 

@@ -48,6 +48,10 @@ internal static class XmpPacketReconciler
         {
             builder.Append(text, position, edit.Start - position).Append(edit.Replacement);
             position = edit.End;
+            if (edit.Replacement is "")
+            {
+                XmlScanner.AppendJoinedText(builder, text, ref position);
+            }
         }
 
         builder.Append(text, position, text.Length - position);

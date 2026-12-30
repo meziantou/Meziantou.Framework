@@ -123,6 +123,22 @@ internal sealed class XmlScanner
     /// <summary>Gets the value of the current text.</summary>
     public string GetValue() => Decode(_valueStart, _valueEnd, isAttribute: false, hasReferences: !_isCData);
 
+    /// <summary>
+    /// Continues the copy of a document after a removed element. The texts around the element are joined, and a text cannot contain <c>]]&gt;</c>:
+    /// the character that could complete it is escaped.
+    /// </summary>
+    /// <param name="builder">The copy, up to the removed element.</param>
+    /// <param name="text">The text of the document.</param>
+    /// <param name="position">The position after the removed element, moved after the character when it is escaped.</param>
+    public static void AppendJoinedText(StringBuilder builder, string text, ref int position)
+    {
+        if (position < text.Length && builder is [.., ']'] && text[position] is ']' or '>')
+        {
+            builder.Append(text[position] is '>' ? "&gt;" : "&#93;");
+            position++;
+        }
+    }
+
     // Leaves the type of the node to None when it is not reported
     private bool TryReadNode()
     {

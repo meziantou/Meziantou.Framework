@@ -273,6 +273,10 @@ public static partial class ImagingFuzzTargets
             return;
         }
 
+        // XmlDocument takes a character reference far above U+10FFFF for another character, instead of rejecting the packet
+        if (ReferenceEquals(profile, result) && HasReferenceAboveTheLastCharacter(System.Text.Encoding.UTF8.GetString(data)))
+            return;
+
         // A value with elements inside is no value, whatever the text around them is
         if (expected.GetElementsByTagName("Semantic", "http://ns.google.com/photos/1.0/container/item/").Cast<System.Xml.XmlElement>().Any(static element => element.ChildNodes.OfType<System.Xml.XmlElement>().Any()))
             return;

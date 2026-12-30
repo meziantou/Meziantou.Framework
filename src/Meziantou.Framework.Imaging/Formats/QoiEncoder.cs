@@ -1,3 +1,5 @@
+using Meziantou.Framework.Imaging.Internals;
+
 namespace Meziantou.Framework.Imaging.Formats;
 
 /// <summary>Immutable settings for QOI encoding (lossless 8-bit RGB and RGBA still images).</summary>
@@ -22,6 +24,8 @@ public sealed class QoiEncoder : ImageEncoder
 {
     /// <inheritdoc />
     public override ImageFormat Format => ImageFormat.Qoi;
+
+    internal override ImageEncoderCodec Codec => QoiEncoderCodec.Instance;
 
     /// <summary>Gets a value indicating whether 16-bit pixel formats may be reduced to 8 bits per component (nearest rounding). Defaults to <see langword="false"/>.</summary>
     public bool AllowBitDepthReduction { get; init; }

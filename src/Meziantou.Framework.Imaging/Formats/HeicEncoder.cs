@@ -1,3 +1,5 @@
+using Meziantou.Framework.Imaging.Internals;
+
 namespace Meziantou.Framework.Imaging.Formats;
 
 /// <summary>Immutable settings for HEIC encoding.</summary>
@@ -43,6 +45,8 @@ public sealed class HeicEncoder : ImageEncoder
 {
     /// <inheritdoc />
     public override ImageFormat Format => ImageFormat.Heic;
+
+    internal override ImageEncoderCodec Codec => HeicEncoderCodec.Instance;
 
     /// <summary>Gets the HEVC coding of every image. Defaults to <see cref="HeicCompression.Lossless"/>.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is not a defined <see cref="HeicCompression"/>.</exception>

@@ -1216,6 +1216,8 @@ internal sealed class HeifStructureParser : ImageParser<ImageInfo>
             colorModel = ImageColorModel.YCbCr;
         }
 
+        // The file has the format of its items, which only the walk tells: the codec may be there for the other format of the family
+        ImageDecoderSwitches.ThrowIfDisabled(_binding.Format);
         return new ImageInfo(
             _binding.Format,
             CanvasSize,

@@ -1,0 +1,23 @@
+<Project Sdk="Meziantou.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
+    <RootNamespace>Meziantou.Framework.Imaging.AotTests</RootNamespace>
+    <IncludeDefaultTestReferences>false</IncludeDefaultTestReferences>
+    <!-- The test_aot job of ci.yml publishes the project and runs the native executable -->
+    <PublishAot>true</PublishAot>
+    <IsAotCompatible>true</IsAotCompatible>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <StripSymbols>true</StripSymbols>
+
+    <!-- Meziantou.Framework.Imaging.AotSmoke uses every format; this application checks what is left of the others when it uses a few -->
+    <MeziantouFrameworkImagingDecoders>Qoi;Avif;Tiff</MeziantouFrameworkImagingDecoders>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Meziantou.Framework.Imaging\Meziantou.Framework.Imaging.csproj" />
+  </ItemGroup>
+
+  <!-- The package sets the feature switches with its buildTransitive targets; a project reference does not import them -->
+  <Import Project="..\..\src\Meziantou.Framework.Imaging\Meziantou.Framework.Imaging.targets" />
+</Project>

@@ -1,3 +1,5 @@
+using Meziantou.Framework.Imaging.Internals;
+
 namespace Meziantou.Framework.Imaging.Formats;
 
 /// <summary>Immutable settings for TIFF and BigTIFF encoding.</summary>
@@ -55,6 +57,8 @@ public sealed class TiffEncoder : ImageEncoder
 
     /// <inheritdoc />
     public override ImageFormat Format => ImageFormat.Tiff;
+
+    internal override ImageEncoderCodec Codec => TiffEncoderCodec.Instance;
 
     /// <summary>Gets the compression of the strips. Defaults to <see cref="TiffCompression.Deflate"/>.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is not a defined <see cref="TiffCompression"/>.</exception>

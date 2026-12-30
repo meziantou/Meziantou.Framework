@@ -1,3 +1,5 @@
+using Meziantou.Framework.Imaging.Internals;
+
 namespace Meziantou.Framework.Imaging.Formats;
 
 /// <summary>Immutable settings for AVIF encoding.</summary>
@@ -43,6 +45,8 @@ public sealed class AvifEncoder : ImageEncoder
 {
     /// <inheritdoc />
     public override ImageFormat Format => ImageFormat.Avif;
+
+    internal override ImageEncoderCodec Codec => AvifEncoderCodec.Instance;
 
     /// <summary>Gets the AV1 coding of every image. Defaults to <see cref="AvifCompression.Lossless"/>.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is not a defined <see cref="AvifCompression"/>.</exception>

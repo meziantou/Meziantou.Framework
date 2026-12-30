@@ -1,3 +1,5 @@
+using Meziantou.Framework.Imaging.Internals;
+
 namespace Meziantou.Framework.Imaging.Formats;
 
 /// <summary>Immutable settings for lossless PNG and APNG encoding.</summary>
@@ -34,6 +36,8 @@ public sealed class PngEncoder : ImageEncoder
 {
     /// <inheritdoc />
     public override ImageFormat Format => ImageFormat.Png;
+
+    internal override ImageEncoderCodec Codec => PngEncoderCodec.Instance;
 
     /// <inheritdoc />
     internal override bool StoresPixelFormat(PixelFormat format) => format is PixelFormat.La16 or PixelFormat.La32 or PixelFormat.Rgb48;

@@ -1,3 +1,5 @@
+using Meziantou.Framework.Imaging.Internals;
+
 namespace Meziantou.Framework.Imaging.Formats;
 
 /// <summary>Immutable settings for WebP encoding (still images and animations).</summary>
@@ -43,6 +45,8 @@ public sealed class WebPEncoder : ImageEncoder
 {
     /// <inheritdoc />
     public override ImageFormat Format => ImageFormat.WebP;
+
+    internal override ImageEncoderCodec Codec => WebPEncoderCodec.Instance;
 
     /// <summary>Gets the bitstream used for every frame. Defaults to <see cref="WebPCompression.Lossless"/>.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is not a defined <see cref="WebPCompression"/>.</exception>

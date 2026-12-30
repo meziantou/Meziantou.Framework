@@ -1,5 +1,10 @@
 using System.Buffers.Binary;
+using System.Diagnostics.CodeAnalysis;
+using System.Reflection;
 using System.Text;
+using System.Xml.Linq;
+using Meziantou.Framework.Imaging.Internals;
+using Meziantou.Framework.Imaging.TestHarness;
 
 namespace Meziantou.Framework.Imaging.Tests;
 
@@ -360,5 +365,47 @@ public sealed class FormatDetectionTests
         // The size of a box can be anything
         BinaryPrimitives.WriteUInt64BigEndian(box.AsSpan(8), ulong.MaxValue - 3);
         Assert.Equal(ImageFormat.Unknown, Image.DetectFormat(box));
+    }
+
+    [Fact]
+    public void EveryFormatHasADecoderSwitch()
+    {
+        var formats = Enum.GetValues<ImageFormat>().Except([ImageFormat.Unknown, ImageFormat.Custom]).Select(format => format.ToString()).Order(StringComparer.Ordinal).ToArray();
+        var switches = typeof(ImageDecoderSwitches).GetProperties(BindingFlags.Public | BindingFlags.Static);
+        Assert.Equal(formats, switches.Select(property => property.Name).Order(StringComparer.Ordinal).ToArray());
+        foreach (var property in switches)
+        {
+            Assert.Equal($"Meziantou.Framework.Imaging.{property.Name}Decoder.IsSupported", property.GetCustomAttribute<FeatureSwitchDefinitionAttribute>()?.SwitchName);
+            Assert.True(ImageDecoderSwitches.IsEnabled(Enum.Parse<ImageFormat>(property.Name)));
+        }
+
+        var targets = XDocument.Load(RepositoryPaths.Root / "src" / "Meziantou.Framework.Imaging" / "Meziantou.Framework.Imaging.targets");
+        var names = targets.Descendants("_MeziantouFrameworkImagingFormat").Single().Attribute("Include")!.Value.Split(';');
+        Assert.Equal(formats, names.Order(StringComparer.Ordinal).ToArray());
+    }
+
+    [Fact]
+    public async Task ADisabledDecoderRecognizesItsFilesAndRejectsThem()
+    {
+        byte[] data = [.. "qoif"u8, 0, 0, 0, 1, 0, 0, 0, 1, 4, 0];
+        var codec = new DisabledImageCodec(ImageFormat.Qoi, QoiCodec.MatchesSignature);
+        using var registry = ImageCodecRegistry.Override(new ImageCodecRegistry([codec]));
+        AssertDisabled(Assert.Throws<UnsupportedImageFeatureException>(() => Image.Load(data)));
+        AssertDisabled(Assert.Throws<UnsupportedImageFeatureException>(() => Image.Load(new MemoryStream(data))));
+        AssertDisabled(Assert.Throws<UnsupportedImageFeatureException>(() => Image.Load(data, new ImageDecodeOptions { Region = new Rectangle(0, 0, 1, 1) })));
+        AssertDisabled(Assert.Throws<UnsupportedImageFeatureException>(() => Image.Identify(data)));
+        AssertDisabled(await Assert.ThrowsAsync<UnsupportedImageFeatureException>(() => Image.LoadAsync(new MemoryStream(data), cancellationToken: XunitCancellationToken)));
+        Assert.Throws<UnknownImageFormatException>(() => Image.Load(new byte[32]));
+
+        // The codec of AVIF also recognizes the HEIC files with a generic brand
+        var generic = new DisabledImageCodec(ImageFormat.Avif, AvifCodec.MatchesSignature, AvifCodec.DetectFormat);
+        Assert.Equal(ImageFormat.Heic, generic.GetDetectedFormat([0, 0, 0, 20, .. "ftypmif1"u8, 0, 0, 0, 0, .. "heic"u8]));
+        Assert.Equal(ImageFormat.Avif, generic.GetDetectedFormat([0, 0, 0, 20, .. "ftypmif1"u8, 0, 0, 0, 0, .. "avif"u8]));
+
+        static void AssertDisabled(UnsupportedImageFeatureException exception)
+        {
+            Assert.Equal(ImageFormat.Qoi, exception.Format);
+            Assert.Equal("The QOI decoder is disabled in this application. Add 'Qoi' to the MeziantouFrameworkImagingDecoders MSBuild property to enable it.", exception.Message);
+        }
     }
 }

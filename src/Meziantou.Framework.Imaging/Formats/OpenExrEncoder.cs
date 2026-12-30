@@ -1,3 +1,5 @@
+using Meziantou.Framework.Imaging.Internals;
+
 namespace Meziantou.Framework.Imaging.Formats;
 
 /// <summary>Immutable settings for OpenEXR encoding (linear-light floating-point still images, lossless by default).</summary>
@@ -52,6 +54,8 @@ public sealed class OpenExrEncoder : ImageEncoder
 {
     /// <inheritdoc />
     public override ImageFormat Format => ImageFormat.OpenExr;
+
+    internal override ImageEncoderCodec Codec => ExrEncoderCodec.Instance;
 
     /// <summary>
     /// Gets the compression of the chunks. Defaults to <see cref="OpenExrCompression.Zip"/> (lossless); the lossy compressions

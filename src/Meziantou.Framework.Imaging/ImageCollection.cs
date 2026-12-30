@@ -508,13 +508,16 @@ public sealed class ImageCollection : IDisposable
         input.Read(0, prefix[..available]);
         prefix[available..].Clear();
         if (TiffHeader.MatchesSignature(prefix[..available]))
-            return TiffCollectionReader.Create(input, configuration);
+            return ImageDecoderSwitches.Tiff ? TiffCollectionReader.Create(input, configuration) : throw ImageDecoderSwitches.CreateDisabledException(ImageFormat.Tiff);
 
-        if (IcoFormat.MatchesSignature(prefix[..available], IcoFormat.IconType) || IcoFormat.MatchesSignature(prefix[..available], IcoFormat.CursorType))
-            return IcoCollectionReader.Create(input, configuration);
+        if (IcoFormat.MatchesSignature(prefix[..available], IcoFormat.IconType))
+            return ImageDecoderSwitches.Ico ? IcoCollectionReader.Create(input, configuration) : throw ImageDecoderSwitches.CreateDisabledException(ImageFormat.Ico);
+
+        if (IcoFormat.MatchesSignature(prefix[..available], IcoFormat.CursorType))
+            return ImageDecoderSwitches.Cur ? IcoCollectionReader.Create(input, configuration) : throw ImageDecoderSwitches.CreateDisabledException(ImageFormat.Cur);
 
         if (Ktx2Format.MatchesSignature(prefix[..available]))
-            return Ktx2CollectionReader.Create(input, configuration);
+            return ImageDecoderSwitches.Ktx2 ? Ktx2CollectionReader.Create(input, configuration) : throw ImageDecoderSwitches.CreateDisabledException(ImageFormat.Ktx2);
 
         // A codec can match a prefix whose format is not known yet (an AVIF or HEIC file type box with a 64-bit size): the
         // loader decodes it with that codec, so it is a single image of the codec's format too. A prefix that shows that the
@@ -527,10 +530,10 @@ public sealed class ImageCollection : IDisposable
         }
 
         if (format == ImageFormat.Pnm)
-            return PnmCollectionReader.Create(input, configuration);
+            return ImageDecoderSwitches.Pnm ? PnmCollectionReader.Create(input, configuration) : throw ImageDecoderSwitches.CreateDisabledException(ImageFormat.Pnm);
 
         if (format == ImageFormat.Dds)
-            return DdsCollectionReader.Create(input, configuration);
+            return ImageDecoderSwitches.Dds ? DdsCollectionReader.Create(input, configuration) : throw ImageDecoderSwitches.CreateDisabledException(ImageFormat.Dds);
 
         if (format == ImageFormat.Ani)
             throw new UnsupportedImageFeatureException("ANI stores an animation, not a collection of pages or representations: its frames are played in order. Use Image.Load instead.", format, "Image collection");

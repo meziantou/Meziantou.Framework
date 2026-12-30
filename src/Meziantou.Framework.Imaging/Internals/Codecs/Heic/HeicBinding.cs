@@ -163,7 +163,8 @@ internal sealed class HeicBinding : HeifCodecBinding
         }
     }
 
-    public override HeifDecodeObserver CreateDecodeObserver(ImageDecodeRequest request, ImageCodecContext context) => new HeicDecoder(request, context);
+    public override HeifDecodeObserver CreateDecodeObserver(ImageDecodeRequest request, ImageCodecContext context)
+        => ImageDecoderSwitches.Heic ? new HeicDecoder(request, context) : throw ImageDecoderSwitches.CreateDisabledException(ImageFormat.Heic);
 
     // ISO/IEC 23008-12, annex B.4: 'heic' and 'hevc' are the brands of the files whose images have the Main or the Main
     // Still Picture profile, 'heix' and 'hevx' those of the other profiles. The color images decide: the alpha plane, a

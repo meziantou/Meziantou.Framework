@@ -25,7 +25,37 @@ internal sealed class ImageCodecRegistry
     /// JPEG XL, JPEG 2000, OpenEXR, ICO, CUR, PNM and TGA. TGA has no signature and is recognized by the plausibility of its header, so it is always consulted last;
     /// ICO and CUR have a very weak one and are therefore consulted before it (<see cref="IcoFormat.MatchesSignature"/>).
     /// </summary>
-    public static ImageCodecRegistry Default { get; } = new([PngCodec.Instance, GifCodec.Instance, JpegCodec.Instance, WebPCodec.Instance, AniCodec.Instance, QoiCodec.Instance, BmpCodec.Instance, TiffCodec.Instance, AvifCodec.Instance, HeicCodec.Instance, JpegXlCodec.Instance, Jpeg2000Codec.Instance, ExrCodec.Instance, RadianceCodec.Instance, PsdCodec.Instance, DdsCodec.Instance, DpxCodec.Instance, CineonCodec.Instance, Ktx2Codec.Instance, IcoCodec.Icon, IcoCodec.Cursor, PnmCodec.Instance, TgaCodec.Instance]);
+    /// <remarks>
+    /// Each item reads its switch in its own condition: it is what lets the trimmer remove the codec of a disabled decoder
+    /// (<see cref="ImageDecoderSwitches"/>). TIFF and DNG files have the same codec, and so do the AVIF and HEIC files with a
+    /// generic brand: their codecs are kept when either format is enabled, and reject the files of the other one themselves.
+    /// </remarks>
+    public static ImageCodecRegistry Default { get; } = new(
+    [
+        ImageDecoderSwitches.Png ? PngCodec.Instance : new DisabledImageCodec(ImageFormat.Png, PngCodec.MatchesSignature),
+        ImageDecoderSwitches.Gif ? GifCodec.Instance : new DisabledImageCodec(ImageFormat.Gif, GifCodec.MatchesSignature),
+        ImageDecoderSwitches.Jpeg ? JpegCodec.Instance : new DisabledImageCodec(ImageFormat.Jpeg, JpegCodec.MatchesSignature),
+        ImageDecoderSwitches.WebP ? WebPCodec.Instance : new DisabledImageCodec(ImageFormat.WebP, WebPCodec.MatchesSignature),
+        ImageDecoderSwitches.Ani ? AniCodec.Instance : new DisabledImageCodec(ImageFormat.Ani, AniFormat.MatchesSignature),
+        ImageDecoderSwitches.Qoi ? QoiCodec.Instance : new DisabledImageCodec(ImageFormat.Qoi, QoiCodec.MatchesSignature),
+        ImageDecoderSwitches.Bmp ? BmpCodec.Instance : new DisabledImageCodec(ImageFormat.Bmp, BmpCodec.MatchesSignature),
+        ImageDecoderSwitches.Tiff || ImageDecoderSwitches.Dng ? TiffCodec.Instance : new DisabledImageCodec(ImageFormat.Tiff, TiffCodec.MatchesSignature, TiffCodec.DetectFormat),
+        ImageDecoderSwitches.Avif || ImageDecoderSwitches.Heic ? AvifCodec.Instance : new DisabledImageCodec(ImageFormat.Avif, AvifCodec.MatchesSignature, AvifCodec.DetectFormat),
+        ImageDecoderSwitches.Avif || ImageDecoderSwitches.Heic ? HeicCodec.Instance : new DisabledImageCodec(ImageFormat.Heic, HeicCodec.MatchesSignature),
+        ImageDecoderSwitches.JpegXl ? JpegXlCodec.Instance : new DisabledImageCodec(ImageFormat.JpegXl, JpegXlCodec.MatchesSignature),
+        ImageDecoderSwitches.Jpeg2000 ? Jpeg2000Codec.Instance : new DisabledImageCodec(ImageFormat.Jpeg2000, Jpeg2000Codec.MatchesSignature),
+        ImageDecoderSwitches.OpenExr ? ExrCodec.Instance : new DisabledImageCodec(ImageFormat.OpenExr, static prefix => prefix.StartsWith(ExrFormat.Magic)),
+        ImageDecoderSwitches.Radiance ? RadianceCodec.Instance : new DisabledImageCodec(ImageFormat.Radiance, RadianceFormat.MatchesSignature),
+        ImageDecoderSwitches.Psd ? PsdCodec.Instance : new DisabledImageCodec(ImageFormat.Psd, PsdFormat.MatchesSignature),
+        ImageDecoderSwitches.Dds ? DdsCodec.Instance : new DisabledImageCodec(ImageFormat.Dds, DdsFormat.MatchesSignature),
+        ImageDecoderSwitches.Dpx ? DpxCodec.Instance : new DisabledImageCodec(ImageFormat.Dpx, DpxFormat.MatchesSignature),
+        ImageDecoderSwitches.Cineon ? CineonCodec.Instance : new DisabledImageCodec(ImageFormat.Cineon, CineonFormat.MatchesSignature),
+        ImageDecoderSwitches.Ktx2 ? Ktx2Codec.Instance : new DisabledImageCodec(ImageFormat.Ktx2, Ktx2Format.MatchesSignature),
+        ImageDecoderSwitches.Ico ? IcoCodec.Icon : new DisabledImageCodec(ImageFormat.Ico, static prefix => IcoFormat.MatchesSignature(prefix, IcoFormat.IconType)),
+        ImageDecoderSwitches.Cur ? IcoCodec.Cursor : new DisabledImageCodec(ImageFormat.Cur, static prefix => IcoFormat.MatchesSignature(prefix, IcoFormat.CursorType)),
+        ImageDecoderSwitches.Pnm ? PnmCodec.Instance : new DisabledImageCodec(ImageFormat.Pnm, PnmCodec.MatchesSignature),
+        ImageDecoderSwitches.Tga ? TgaCodec.Instance : new DisabledImageCodec(ImageFormat.Tga, TgaCodec.MatchesSignature),
+    ]);
 
     /// <summary>Gets the registry used by the public API in the current asynchronous flow.</summary>
     public static ImageCodecRegistry Current => CurrentOverride.Value ?? Default;

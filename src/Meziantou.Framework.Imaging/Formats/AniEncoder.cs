@@ -1,3 +1,5 @@
+using Meziantou.Framework.Imaging.Internals;
+
 namespace Meziantou.Framework.Imaging.Formats;
 
 /// <summary>Immutable settings for Windows animated cursor (<c>.ani</c>) encoding.</summary>
@@ -38,6 +40,8 @@ public sealed class AniEncoder : ImageEncoder
 
     /// <inheritdoc />
     public override ImageFormat Format => ImageFormat.Ani;
+
+    internal override ImageEncoderCodec Codec => AniEncoderCodec.Instance;
 
     /// <summary>Gets how the pixels of a frame are stored. Defaults to <see cref="IconPayloadFormat.Auto"/>.</summary>
     /// <remarks>

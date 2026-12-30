@@ -1,3 +1,5 @@
+using Meziantou.Framework.Imaging.Internals;
+
 namespace Meziantou.Framework.Imaging.Formats;
 
 /// <summary>
@@ -32,6 +34,8 @@ public sealed class Ktx2Encoder : ImageEncoder
 {
     /// <inheritdoc />
     public override ImageFormat Format => ImageFormat.Ktx2;
+
+    internal override ImageEncoderCodec Codec => Ktx2EncoderCodec.Instance;
 
     /// <summary>
     /// Gets the format of the texels, or <see langword="null"/> (the default) for the uncompressed format that stores the

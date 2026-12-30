@@ -674,6 +674,7 @@
     <Project Path="tests/Meziantou.Framework.Iconify.AotTests/Meziantou.Framework.Iconify.AotTests.csproj" />
     <Project Path="tests/Meziantou.Framework.Iconify.Tests/Meziantou.Framework.Iconify.Tests.csproj" />
     <Project Path="tests/Meziantou.Framework.Imaging.AotSmoke/Meziantou.Framework.Imaging.AotSmoke.csproj" />
+    <Project Path="tests/Meziantou.Framework.Imaging.AotTests/Meziantou.Framework.Imaging.AotTests.csproj" />
     <Project Path="tests/Meziantou.Framework.Imaging.Av1.Tests/Meziantou.Framework.Imaging.Av1.Tests.csproj" />
     <Project Path="tests/Meziantou.Framework.Imaging.Avif.Tests/Meziantou.Framework.Imaging.Avif.Tests.csproj" />
     <Project Path="tests/Meziantou.Framework.Imaging.AvifEncoder.Tests/Meziantou.Framework.Imaging.AvifEncoder.Tests.csproj" />

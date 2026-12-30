@@ -1,3 +1,5 @@
+using Meziantou.Framework.Imaging.Internals;
+
 namespace Meziantou.Framework.Imaging.Formats;
 
 /// <summary>
@@ -44,6 +46,8 @@ public sealed class DngEncoder : ImageEncoder
 {
     /// <inheritdoc />
     public override ImageFormat Format => ImageFormat.Dng;
+
+    internal override ImageEncoderCodec Codec => DngEncoderCodec.Instance;
 
     /// <summary>
     /// Gets the compression of the raw image, or <see langword="null"/> (the default) for lossless JPEG with integer samples and

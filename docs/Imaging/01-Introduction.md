@@ -41,3 +41,4 @@ The library favors predictable results over guesses:
 - [Getting started](02-GettingStarted.md): install the package and write your first program.
 - [Guides](03-Guides/01-Overview.md): complete solutions to common tasks, such as thumbnails and format conversion.
 - [Limitations](12-Limitations.md): what the library does not do.
+- [NativeAOT and trimming](13-NativeAotAndTrimming.md): keep only the codecs your application uses.

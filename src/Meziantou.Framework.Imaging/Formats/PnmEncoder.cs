@@ -1,3 +1,5 @@
+using Meziantou.Framework.Imaging.Internals;
+
 namespace Meziantou.Framework.Imaging.Formats;
 
 /// <summary>Immutable settings for Netpbm encoding (PBM, PGM, PPM and PAM).</summary>
@@ -44,6 +46,8 @@ public sealed class PnmEncoder : ImageEncoder
 {
     /// <inheritdoc />
     public override ImageFormat Format => ImageFormat.Pnm;
+
+    internal override ImageEncoderCodec Codec => PnmEncoderCodec.Instance;
 
     /// <summary>16-bit RGB pixels are written as a portable pixmap, not widened to RGBA.</summary>
     internal override bool StoresPixelFormat(PixelFormat format) => format is PixelFormat.Rgb48 || base.StoresPixelFormat(format);

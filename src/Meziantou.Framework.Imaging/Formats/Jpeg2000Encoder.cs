@@ -1,4 +1,5 @@
 using System.Numerics;
+using Meziantou.Framework.Imaging.Internals;
 
 namespace Meziantou.Framework.Imaging.Formats;
 
@@ -32,6 +33,8 @@ public sealed class Jpeg2000Encoder : ImageEncoder
 {
     /// <inheritdoc />
     public override ImageFormat Format => ImageFormat.Jpeg2000;
+
+    internal override ImageEncoderCodec Codec => Jpeg2000EncoderCodec.Instance;
 
     /// <summary>Gets whether the image is compressed without loss. Defaults to <see cref="Jpeg2000Compression.Lossless"/>.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is not a defined <see cref="Jpeg2000Compression"/>.</exception>

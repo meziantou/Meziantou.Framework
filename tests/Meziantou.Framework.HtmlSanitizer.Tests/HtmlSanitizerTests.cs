@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
+using Meziantou.Framework.WebPlatform;
 using Meziantou.Framework.WebPlatform.Tests;
 
 namespace Meziantou.Framework.Sanitizers.Tests;
@@ -1060,8 +1061,8 @@ public class HtmlSanitizerTests
     [InlineData("<p>a<template><div>b</div></template></p>", "<p>ab</p>")]
     [InlineData("<p>a<template><ul><li>b</li></ul><hr><table><tr><td>c</td></tr></table></template></p>", "<p>abc</p>")]
     [InlineData("<p>a<button><div>b</div></button></p>", "<p>a<button><div>b</div></button></p>")]
-    [InlineData("<li>a<template><b><li>b</li></b></template></li>", "<li>a<b>b</b></li>")]
-    [InlineData("<li>a<ul><li>b</li></ul></li>", "<li>a<ul><li>b</li></ul></li>")]
+    [InlineData("<ul><li>a<template><b><li>b</li></b></template></li></ul>", "<ul><li>a<b>b</b></li></ul>")]
+    [InlineData("<ul><li>a<ul><li>b</li></ul></li></ul>", "<ul><li>a<ul><li>b</li></ul></li></ul>")]
     [InlineData("<dl><dd>a<template><dt>b</dt></template></dd></dl>", "<dl><dd>ab</dd></dl>")]
     [InlineData("<select><template><select>a</select><input></template></select>", "<select>a</select>")]
     [InlineData("<select><option>a<template><option>b</option></template></option></select>", "<select><option>ab</option></select>")]
@@ -1084,6 +1085,59 @@ public class HtmlSanitizerTests
         var actual = sanitizer.SanitizeHtmlFragment(html);
         Assert.Equal(expectedResult, actual);
         Assert.Equal(actual, sanitizer.SanitizeHtmlFragment(actual));
+    }
+
+    [Theory]
+    // The start tag of an li closes the open li, and the one of a dd or a dt the open dd or dt, through the address, div
+    // and p elements and the ones that are not special: without a list around it, it would close the item of the page
+    [InlineData("<li>a</li>", "a")]
+    [InlineData("<dd>a</dd>", "a")]
+    [InlineData("<dt>a</dt>", "a")]
+    [InlineData("<li><b>a</b><li>b", "<b>a</b>b")]
+    [InlineData("<div><li>a</li></div>", "<div>a</div>")]
+    [InlineData("<address><b><li>a</li></b></address>", "<address><b>a</b></address>")]
+    [InlineData("<b><dd>a</dd></b>", "<b>a</b>")]
+    [InlineData("<div><li>a<ul><li>b</li></ul></li></div>", "<div>a<ul><li>b</li></ul></div>")]
+    [InlineData("<form><ul></ul><li>a</li></form>", "<ul></ul>a")]
+
+    // The elements that stop the search keep the item in them
+    [InlineData("<ul><li>a</li></ul>", "<ul><li>a</li></ul>")]
+    [InlineData("<ol><div><li>a</li></div></ol>", "<ol><div><li>a</li></div></ol>")]
+    [InlineData("<menu><li>a</li></menu>", "<menu><li>a</li></menu>")]
+    [InlineData("<dir><li>a</li></dir>", "<dir><li>a</li></dir>")]
+    [InlineData("<dl><dt>a</dt><dd>b</dd></dl>", "<dl><dt>a</dt><dd>b</dd></dl>")]
+    [InlineData("<dl><div><dt>a</dt><dd>b</dd></div></dl>", "<dl><div><dt>a</dt><dd>b</dd></div></dl>")]
+    [InlineData("<ul><li><dd>a</dd></li></ul>", "<ul><li><dd>a</dd></li></ul>")]
+    [InlineData("<blockquote><li>a</li></blockquote>", "<blockquote><li>a</li></blockquote>")]
+    [InlineData("<table><tbody><tr><td><li>a</li></td></tr></tbody></table>", "<table><tbody><tr><td><li>a</li></td></tr></tbody></table>")]
+    public void Sanitize_ItemWithoutListDoesNotCloseTheItemOfThePage(string html, string expectedResult)
+    {
+        var sanitizer = new HtmlSanitizer();
+        var actual = sanitizer.SanitizeHtmlFragment(html);
+        Assert.Equal(expectedResult, actual);
+        Assert.Equal(actual, sanitizer.SanitizeHtmlFragment(actual));
+
+        foreach (var item in (string[])["ul><li", "dl><dd", "dl><dt"])
+        {
+            var document = HtmlDocumentParser.ParseDocument($"<!DOCTYPE html><{item}><div id=box>{actual}</div><i id=end></i>");
+            var box = document.GetElementById("box")!;
+            Assert.Equal(actual, box.InnerHtml);
+            Assert.Same(box, document.GetElementById("end")!.PreviousSibling);
+        }
+    }
+
+    [Fact]
+    public void ReadmeExample_ItemWithoutList()
+    {
+        #region HtmlSanitizer_ItemWithoutList
+        var sanitizer = new HtmlSanitizer();
+
+        // An item in a list is kept
+        Assert.Equal("<ul><li>a</li></ul>", sanitizer.SanitizeHtmlFragment("<ul><li>a</li></ul>"));
+
+        // Without a list, it could close the list item of the page that contains the output
+        Assert.Equal("a", sanitizer.SanitizeHtmlFragment("<li>a</li>"));
+        #endregion
     }
 
     [Theory]

@@ -242,7 +242,7 @@ public sealed partial class HtmlSanitizer
         var pendingNodes = new Stack<(Node Node, Node Parent, OpenElements State)>();
         if (source.FirstChild is { } firstNode)
         {
-            pendingNodes.Push((firstNode, output, OpenElements.None));
+            pendingNodes.Push((firstNode, output, OpenElements.Page));
         }
 
         // The parser gives an element the "is" value of its start tag (customized built-in elements), and the serializer

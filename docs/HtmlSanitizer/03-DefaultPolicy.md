@@ -35,7 +35,7 @@ The allowed elements are:
 - **Tables**: `caption`, `col`, `colgroup`, `table`, `tbody`, `td`, `tfoot`, `th`, `thead`, `tr`
 - **Images**: `img`, `map`, `area`
 
-SVG and MathML elements are always unwrapped, and an element is also unwrapped when keeping it would put it where a browser never puts it, such as a link in a link. See [Allowed elements](04-AllowedElements.md#elements-that-cannot-be-allowed).
+SVG and MathML elements are always unwrapped, and an element is also unwrapped when keeping it would put it where a browser never puts it, such as a link in a link, or where it could end an element of your page, such as an `li` without a list. See [Allowed elements](04-AllowedElements.md#elements-that-cannot-be-allowed).
 
 ## Attributes
 

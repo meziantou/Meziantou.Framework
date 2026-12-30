@@ -188,7 +188,7 @@ internal sealed partial class ScopeAnalyzer
     public static ScopeAnalyzer AnalyzeLazyFunction(FunctionNode function, FunctionInfoKind kind, ScopeSnapshot scope)
     {
         var analyzer = new ScopeAnalyzer(ProgramKind.Script);
-        analyzer._pending.EnsureCapacity(Math.Max(16, (function.End - function.Start) / 10));
+        analyzer._pending.EnsureCapacity(GetInitialReferenceCapacity(function.End - function.Start));
         var outer = Materialize(scope);
         analyzer.Root = analyzer.VisitFunction(function, outer, kind);
         analyzer.ResolveAll();

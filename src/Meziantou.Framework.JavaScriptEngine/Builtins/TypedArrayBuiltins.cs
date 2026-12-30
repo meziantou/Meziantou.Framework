@@ -1494,8 +1494,7 @@ internal static class TypedArrayBuiltins
             }
         }
 
-        JsEngine.EnsureCurrentCanAllocate((long)builder.Length * sizeof(char));
-        return builder.ToString();
+        return StringOperations.ToString(builder);
     }
 
     /// <summary>%TypedArray%.prototype.toReversed()</summary>

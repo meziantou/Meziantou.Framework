@@ -1138,7 +1138,7 @@ internal static class ArrayBuiltins
             }
         }
 
-        return result.ToString();
+        return StringOperations.ToString(result);
     }
 
     /// <summary>Array.prototype.toReversed()</summary>

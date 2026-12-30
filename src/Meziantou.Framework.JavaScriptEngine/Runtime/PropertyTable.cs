@@ -222,6 +222,7 @@ internal sealed class PropertyTable : PropertyMap
 
         if (capacity > _entries.Length)
         {
+            EnsureCanAllocateEntries(capacity);
             Array.Resize(ref _entries, capacity);
             if (_hashes is not null)
             {
@@ -234,6 +235,9 @@ internal sealed class PropertyTable : PropertyMap
             BuildIndex(capacity);
         }
     }
+
+    /// <summary>Checks the memory limit of the script before the entries and their hash codes grow: the table does not change when it is exceeded.</summary>
+    private static void EnsureCanAllocateEntries(int length) => JsEngine.EnsureCurrentCanAllocate((long)length * (Unsafe.SizeOf<Entry>() + sizeof(int)));
 
     /// <summary>Adds a property. The key must not be in the table; <paramref name="hash"/> is its hash code, or 0 to compute it.</summary>
     public int Add(in PropertyKey key, JsValue value, PropertyFlags flags, int hash = 0)
@@ -258,7 +262,9 @@ internal sealed class PropertyTable : PropertyMap
 
             if (_count == _entries.Length)
             {
-                Array.Resize(ref _entries, Math.Max(4, _entries.Length * 2));
+                var length = Math.Max(4, _entries.Length * 2);
+                EnsureCanAllocateEntries(length);
+                Array.Resize(ref _entries, length);
                 if (_hashes is not null)
                 {
                     Array.Resize(ref _hashes, _entries.Length);

@@ -267,9 +267,13 @@ internal static class NumberFormatBuiltins
 
     internal static JsArray CreatePartsArray(JsRealm realm, List<NumberPart> parts)
     {
+
+        // A BigInt can have millions of digits, so hundreds of thousands of groups
+        JsEngine.EnsureCurrentCanAllocate(parts.Count * (long)ListFormatBuiltins.PartObjectBytes);
         var items = new JsValue[parts.Count];
         for (var i = 0; i < parts.Count; i++)
         {
+            JsEngine.CountCurrentWork(ListFormatBuiltins.PartObjectWork);
             var o = new JsObject(realm.Intrinsics.ObjectPrototype);
             o.CreateDataPropertyOrThrow("type", parts[i].Type);
             o.CreateDataPropertyOrThrow("value", parts[i].Value);
@@ -302,10 +306,10 @@ internal static class NumberFormatBuiltins
         var builder = new StringBuilder();
         foreach (var (part, _) in NumberFormatter.PartitionNumberRangePattern(numberFormat.Record, x, y))
         {
-            builder.Append(part.Value);
+            StringOperations.Append(builder, part.Value);
         }
 
-        return builder.ToString();
+        return StringOperations.ToString(builder);
     }
 
     /// <summary>Intl.NumberFormat.prototype.formatRangeToParts(start, end)</summary>
@@ -315,9 +319,13 @@ internal static class NumberFormatBuiltins
         var (x, y) = GetRangeArguments(arguments);
         var parts = NumberFormatter.PartitionNumberRangePattern(numberFormat.Record, x, y);
         var realm = function.Realm;
+
+        // A BigInt can have millions of digits, so hundreds of thousands of groups
+        JsEngine.EnsureCurrentCanAllocate(parts.Count * (long)ListFormatBuiltins.PartObjectBytes);
         var items = new JsValue[parts.Count];
         for (var i = 0; i < parts.Count; i++)
         {
+            JsEngine.CountCurrentWork(ListFormatBuiltins.PartObjectWork);
             var o = new JsObject(realm.Intrinsics.ObjectPrototype);
             o.CreateDataPropertyOrThrow("type", parts[i].Part.Type);
             o.CreateDataPropertyOrThrow("value", parts[i].Part.Value);

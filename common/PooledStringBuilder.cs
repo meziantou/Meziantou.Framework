@@ -136,7 +136,11 @@ internal sealed partial class PooledStringBuilder : IDisposable
     public ReadOnlySpan<char> AsSpan() => _buffer.AsSpan(0, _length);
 
     /// <summary>Returns the text. The builder keeps it, and can still be used.</summary>
-    public override string ToString() => new(_buffer, 0, _length);
+    public override string ToString()
+    {
+        OnAllocating((long)_length * sizeof(char));
+        return new string(_buffer, 0, _length);
+    }
 
     /// <summary>Returns the buffer to the pool. The builder is empty afterward, and can still be used: the next append rents another buffer.</summary>
     public void Dispose()
@@ -176,6 +180,7 @@ internal sealed partial class PooledStringBuilder : IDisposable
         }
 
         var newLength = (int)Math.Min(Array.MaxLength, Math.Max(requiredLength, Math.Max(MinimumGrowCapacity, (long)_buffer.Length * 2)));
+        OnAllocating((long)newLength * sizeof(char));
         var newBuffer = ArrayPool<char>.Shared.Rent(newLength);
         _buffer.AsSpan(0, _length).CopyTo(newBuffer);
 
@@ -196,4 +201,7 @@ internal sealed partial class PooledStringBuilder : IDisposable
 
     /// <summary>Lets a project that includes this file throw its own exception when the text does not fit in an array.</summary>
     static partial void OnTextTooLong();
+
+    /// <summary>Lets a project that includes this file check a memory limit before the buffer grows, and before the string is created.</summary>
+    static partial void OnAllocating(long byteCount);
 }

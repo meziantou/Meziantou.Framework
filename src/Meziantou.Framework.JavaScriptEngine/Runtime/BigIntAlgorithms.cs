@@ -27,6 +27,9 @@ internal static class BigIntAlgorithms
     // A product by a value of at most this number of bits is computed at once whatever the size of the other value
     private const long SmallFactorBits = 128;
 
+    // The work of a smaller product computed at once is not counted: it takes less than a call
+    private const long MinCountedProductBits = 1024;
+
     // A dividend of at most this number of bits is divided at once by BigInteger (at most about 100 ms)
     private const int LeafDividendBits = 1 << 21;
 
@@ -57,8 +60,12 @@ internal static class BigIntAlgorithms
     /// <summary>x × y</summary>
     public static BigInteger Multiply(BigInteger x, BigInteger y)
     {
-        if ((long)x.GetBitLength() + (long)y.GetBitLength() <= LeafProductBits)
-            return x * y;
+        var productBits = (long)x.GetBitLength() + (long)y.GetBitLength();
+        if (productBits <= LeafProductBits)
+        {
+            // An expression can contain any number of products, with no other check between them
+            return productBits < MinCountedProductBits ? x * y : MultiplyPart(x, y, productBits);
+        }
 
 #if NET11_0_OR_GREATER
         if (!JsEngine.CurrentWorkCanBeInterrupted)
@@ -242,8 +249,18 @@ internal static class BigIntAlgorithms
     {
         var magnitude = BigInteger.Abs(@base);
         var negative = @base.Sign < 0 && (exponent & 1) != 0;
+        var maximumBits = (long)magnitude.GetBitLength() * exponent;
         if (((long)magnitude.GetBitLength() - 1) * exponent < LeafProductBits)
-            return BigInteger.Pow(@base, exponent);
+        {
+            // The last square takes most of the time
+            var power = BigInteger.Pow(@base, exponent);
+            if (maximumBits >= MinCountedProductBits)
+            {
+                JsEngine.CountCurrentWork(maximumBits / 32);
+            }
+
+            return power;
+        }
 
         // base = odd × 2^t: base^exponent = odd^exponent × 2^(t × exponent)
         var trailingZeros = (long)BigInteger.TrailingZeroCount(magnitude);

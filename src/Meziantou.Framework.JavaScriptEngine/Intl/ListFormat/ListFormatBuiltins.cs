@@ -21,10 +21,10 @@ internal static class ListFormatBuiltins
     // The least memory allocated for an element of a list (its part and the one of its separator, in a list that grows, and the
     // text of the separator), and for the object of a part
     private const int PartBytesPerElement = 96;
-    private const int PartObjectBytes = 64;
+    internal const int PartObjectBytes = 64;
 
     // The units of work of the creation of the object of a part
-    private const int PartObjectWork = 8;
+    internal const int PartObjectWork = 8;
 
     private static readonly BuiltinMethodTable PrototypeMethods =
     [
@@ -90,7 +90,7 @@ internal static class ListFormatBuiltins
             StringOperations.Append(builder, part.Value);
         }
 
-        return builder.ToString();
+        return StringOperations.ToString(builder);
     }
 
     /// <summary>Intl.ListFormat.prototype.formatToParts(list)</summary>

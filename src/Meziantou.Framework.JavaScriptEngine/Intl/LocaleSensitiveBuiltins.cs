@@ -100,19 +100,16 @@ internal static class LocaleSensitiveBuiltins
             if (k > 0)
             {
                 // The implementation-defined list-separator String
-                StringOperations.CheckLength((long)result.Length + 1);
-                result.Append(',');
+                StringOperations.Append(result, ",");
             }
 
             var nextElement = ArrayOperations.GetElement(array, k);
             if (!nextElement.IsNullOrUndefined)
             {
-                var s = JsOperations.ToString(JsOperations.Invoke(nextElement, ToLocaleStringKey, [locales, options]));
-                StringOperations.CheckLength((long)result.Length + s.Length);
-                result.Append(s);
+                StringOperations.Append(result, JsOperations.ToString(JsOperations.Invoke(nextElement, ToLocaleStringKey, [locales, options])));
             }
         }
 
-        return result.ToString();
+        return StringOperations.ToString(result);
     }
 }

@@ -538,11 +538,11 @@ internal static partial class IteratorBuiltins
                 StringOperations.CheckLength((long)result.Length + separatorLength + str.Length);
                 if (!first)
                 {
-                    result.Append(separator);
+                    StringOperations.Append(result, separator);
                 }
 
                 first = false;
-                result.Append(str);
+                StringOperations.Append(result, str);
             }
             catch (JsException ex)
             {
@@ -555,7 +555,7 @@ internal static partial class IteratorBuiltins
             }
         }
 
-        return result.ToString();
+        return StringOperations.ToString(result);
     }
 
     /// <summary>Iterator.prototype[%Symbol.dispose%]()</summary>

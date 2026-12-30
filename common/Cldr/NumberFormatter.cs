@@ -144,8 +144,14 @@ internal sealed class FormattedNumberParts
 }
 
 /// <summary>The formatting of Intl.NumberFormat (PartitionNumberPattern, PartitionNumberRangePattern, FormatApproximately).</summary>
-internal static class NumberFormatter
+internal static partial class NumberFormatter
 {
+    // The least memory allocated for a group of digits: its text, its part and the one of its separator, in a list that grows
+    private const int BytesPerDigitGroup = 96;
+
+    /// <summary>Checks the memory limit of a JavaScript engine before a large allocation.</summary>
+    static partial void EnsureCanAllocate(long byteCount);
+
     private enum SignKind
     {
         None,
@@ -820,6 +826,7 @@ internal static class NumberFormatter
                 end = size;
             }
 
+            EnsureCanAllocate(((primaryStart / size) + 1L) * BytesPerDigitGroup);
             var start = 0;
             while (start < primaryStart)
             {

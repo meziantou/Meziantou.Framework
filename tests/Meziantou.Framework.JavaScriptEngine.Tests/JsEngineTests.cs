@@ -1858,6 +1858,9 @@ public sealed class JsEngineTests
     [InlineData("value = '2020-01-01' + '[a=b]'.repeat(1 << 19)", "Temporal.PlainDate.from(value)")]
     [InlineData("value = '2020-01-01[a=' + 'a'.repeat(1 << 21) + ']'", "Temporal.PlainDate.from(value)")]
     [InlineData("value = 'P' + '0'.repeat(1 << 21) + 'D'", "Temporal.Duration.from(value)")]
+    [InlineData("value = (1n << 100000n) - 1n", "eval('value * value,'.repeat(200) + '1')")]
+    [InlineData("value = (1n << 100000n) - 1n", "eval('value ** 2n,'.repeat(200) + '1')")]
+    [InlineData("value = 3n", "eval('value ** 100000n,'.repeat(200) + '1')")]
     public void ExecutionLimits_LongOperationsCheckTheLimitsWhileTheyRun(string setup, string code)
     {
         var script = JsPreparedScript.Parse(code);
@@ -1896,6 +1899,19 @@ public sealed class JsEngineTests
     [InlineData("'\\u0301'.repeat(2e6)", "value.normalize('NFD')")]
     [InlineData("'class A{' + Array.from({ length: 5e4 }, (_, i) => '#a' + i + ';').join('') + '}'", "eval(value)")]
     [InlineData("'[\\\\q{' + 'a'.repeat(5e5) + '|' + 'a'.repeat(5e5) + 'b}]'", "new RegExp(value, 'v')")]
+    [InlineData("'a'.repeat(15e6)", "Iterator.from([value]).join('')")]
+    [InlineData("'a'.repeat(15e6)", "new Intl.ListFormat('en').format([value, value])")]
+    [InlineData("'a'.repeat(15e6)", "String.raw({ raw: [value] })")]
+    [InlineData("'a'.repeat(15e6)", "[value].toLocaleString()")]
+    [InlineData("'a'.repeat(15e6)", "value.replace('a', 'b')")]
+    [InlineData("'a'.repeat(15e6)", "JSON.stringify([value])")]
+    [InlineData("'\\'' + 'a'.repeat(5e6) + '\\''", "eval(value)")]
+    [InlineData("'/*' + 'a'.repeat(1e7) + '*/'", "eval(value)")]
+    [InlineData("(1n << 2999000n) - 1n", "new Intl.NumberFormat('en').formatToParts(value)")]
+    [InlineData("(1n << 2999000n) - 1n", "new Intl.NumberFormat('en').formatRangeToParts(value, value + 1n)")]
+    [InlineData("Array.prototype.fill.call({ length: 2 ** 31 }, 1, 1e7, 1e7 + 5e5)", "Array.prototype.fill.call(value, 1, 2e7, 2e7 + 1e5)")]
+    [InlineData("new Set(Array.from({ length: 5e5 }, (_, i) => i))", "for (let i = 5e5; i < 6e5; i++) value.add(i)")]
+    [InlineData("new Map(Array.from({ length: 5e5 }, (_, i) => [i, i]))", "for (let i = 5e5; i < 6e5; i++) value.set(i, i)")]
     public void ExecutionLimits_LongOperationsCheckTheMemoryLimitBeforeTheyAllocate(string setup, string code)
     {
         const long Limit = 16 * 1024 * 1024;
@@ -2359,6 +2375,7 @@ public sealed class JsEngineTests
     private const string LongBuiltins_Array = "var a = new Array(1 << 17).fill(1);";
     private const string LongBuiltins_Typed = "var a = new Uint8Array(1 << 21), f = new Float64Array(1 << 18), b = new BigInt64Array(1 << 18), c = new Uint16Array(1 << 18);";
     private const string LongBuiltins_Big = "var x = 1n << 10000000n, y = -x;";
+    private const string LongBuiltins_Square = "const x = (1n << 1000000n) - 1n;";
     private const string LongBuiltins_Chain = "var p = {}; for (let i = 0; i < 70000; i++) p = Object.create(p);";
 
     // The operations whose cost is proportional to the size of a value count their work: they check the limits at least
@@ -2502,6 +2519,9 @@ public sealed class JsEngineTests
     [InlineData(LongBuiltins_Chain, "for (const k in p);")]
     [InlineData(LongBuiltins_Chain, "Object.setPrototypeOf({}, p)")]
     [InlineData(LongBuiltins_Chain, "const key = ['m1', 'm2']; p[key[0]] || p[key[1]]")]
+    [InlineData(LongBuiltins_Square, "x * x; x * x")]
+    [InlineData(LongBuiltins_Square, "x ** 2n; x ** 2n")]
+    [InlineData(LongBuiltins_Square, "3n ** 2000000n")]
     public void LongBuiltins_CountTheirWork(string setup, string code)
     {
         using var engine = new JsEngine();

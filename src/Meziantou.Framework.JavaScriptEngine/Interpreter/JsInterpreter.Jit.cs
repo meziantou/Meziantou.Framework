@@ -213,7 +213,7 @@ internal static partial class JsInterpreter
         }
         else
         {
-            left = Operators.Binary(OpCode.Modulo, leftValue, right);
+            JsValue.StoreFields(ref left, Operators.Binary(OpCode.Modulo, leftValue, right));
         }
     }
 
@@ -239,7 +239,7 @@ internal static partial class JsInterpreter
         }
         else
         {
-            left = Operators.Binary((OpCode)op, leftValue, right);
+            JsValue.StoreFields(ref left, Operators.Binary((OpCode)op, leftValue, right));
         }
     }
 
@@ -255,7 +255,14 @@ internal static partial class JsInterpreter
     internal static void JitBitwiseNot(ref JsValue slot)
     {
         var value = slot;
-        slot = value.IsNumber ? new JsValue(~ToInt32Fast(value.NumberValue)) : Operators.BitwiseNot(value);
+        if (value.IsNumber)
+        {
+            JsValue.StoreNumber(ref slot, ~ToInt32Fast(value.NumberValue));
+        }
+        else
+        {
+            JsValue.Store(ref slot, Operators.BitwiseNot(value));
+        }
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -324,7 +331,14 @@ internal static partial class JsInterpreter
     internal static void JitNegate(ref JsValue slot)
     {
         var value = slot;
-        slot = value.IsNumber ? new JsValue(-value.NumberValue) : Operators.Negate(value);
+        if (value.IsNumber)
+        {
+            JsValue.StoreNumber(ref slot, -value.NumberValue);
+        }
+        else
+        {
+            JsValue.Store(ref slot, Operators.Negate(value));
+        }
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -346,7 +360,14 @@ internal static partial class JsInterpreter
     internal static void JitIncrement(ref JsValue slot, int delta)
     {
         var value = slot;
-        slot = value.IsNumber ? new JsValue(value.NumberValue + delta) : Operators.Increment(value, delta);
+        if (value.IsNumber)
+        {
+            JsValue.StoreNumber(ref slot, value.NumberValue + delta);
+        }
+        else
+        {
+            JsValue.Store(ref slot, Operators.Increment(value, delta));
+        }
     }
 
     // ---- Control flow --------------------------------------------------------------------------------------------------
@@ -529,12 +550,12 @@ internal static partial class JsInterpreter
                 return false;
 
             frame.Sp = functionIndex;
-            function = CallDirectFromCompiledCode(frame, CreateCallFrame(closure, unsafe(Unsafe.Add(ref function, 1)), arguments, newTarget: null), direct, operandCount: 1);
+            JsValue.StoreFields(ref function, CallDirectFromCompiledCode(frame, CreateCallFrame(closure, unsafe(Unsafe.Add(ref function, 1)), arguments, newTarget: null), direct, operandCount: 1));
             return true;
         }
 
         frame.Sp = functionIndex;
-        function = CallLeafFromCompiledCode(frame, CreateLeafCallFrame(closure, unsafe(Unsafe.Add(ref function, 1)), arguments, closure.Realm.Engine), leaf, operandCount: 1);
+        JsValue.StoreFields(ref function, CallLeafFromCompiledCode(frame, CreateLeafCallFrame(closure, unsafe(Unsafe.Add(ref function, 1)), arguments, closure.Realm.Engine), leaf, operandCount: 1));
         return true;
     }
 
@@ -558,7 +579,7 @@ internal static partial class JsInterpreter
             return JitForwardedCall(frame, ref function, arguments, functionIndex, operandCount: 1);
 
         frame.Sp = functionIndex;
-        function = ((JsObject)callee.Cell!).CallCompletion(unsafe(Unsafe.Add(ref function, 1)), arguments);
+        JsValue.StoreFields(ref function, ((JsObject)callee.Cell!).CallCompletion(unsafe(Unsafe.Add(ref function, 1)), arguments));
         return function.Cell is not ThrowCompletion;
     }
 
@@ -579,7 +600,7 @@ internal static partial class JsInterpreter
         engine.DirectCallDepth++;
         try
         {
-            function = ((JsObject)function.Cell!).CallCompletion(unsafe(Unsafe.Add(ref function, 1)), arguments);
+            JsValue.StoreFields(ref function, ((JsObject)function.Cell!).CallCompletion(unsafe(Unsafe.Add(ref function, 1)), arguments));
             return function.Cell is not ThrowCompletion;
         }
         catch (Exception) when (RestorePosition(frame, pc))
@@ -609,7 +630,7 @@ internal static partial class JsInterpreter
         engine.DirectCallDepth++;
         try
         {
-            constructorSlot = constructor.Construct(arguments, constructor);
+            JsValue.StoreFields(ref constructorSlot, constructor.Construct(arguments, constructor));
             return true;
         }
         catch (Exception) when (RestorePosition(frame, pc))
@@ -787,7 +808,7 @@ internal static partial class JsInterpreter
             return JitForwardedCall(frame, ref function, arguments, functionIndex, operandCount: 0);
 
         frame.Sp = functionIndex;
-        function = ((JsObject)callee.Cell!).CallCompletion(unsafe(Unsafe.Add(ref function, 1)), arguments);
+        JsValue.StoreFields(ref function, ((JsObject)callee.Cell!).CallCompletion(unsafe(Unsafe.Add(ref function, 1)), arguments));
         return function.Cell is not ThrowCompletion;
     }
 
@@ -812,7 +833,7 @@ internal static partial class JsInterpreter
                 var directArguments = spread != 0
                     ? GetSpreadArguments(unsafe(Unsafe.Add(ref constructorSlot, 1))).Values
                     : unsafe(MemoryMarshal.CreateReadOnlySpan(ref Unsafe.Add(ref constructorSlot, 1), argumentCount));
-                constructorSlot = CallDirectFromCompiledCode(frame, CreateConstructFrame(closure, directArguments, closure), direct, operandCount: 1 - spread);
+                JsValue.StoreFields(ref constructorSlot, CallDirectFromCompiledCode(frame, CreateConstructFrame(closure, directArguments, closure), direct, operandCount: 1 - spread));
                 return true;
             }
         }
@@ -823,7 +844,7 @@ internal static partial class JsInterpreter
             : unsafe(MemoryMarshal.CreateReadOnlySpan(ref Unsafe.Add(ref constructorSlot, 1), argumentCount));
         if (leaf is not null)
         {
-            constructorSlot = CallLeafFromCompiledCode(frame, CreateConstructFrame(closure!, arguments, closure!), leaf, operandCount: 1 - spread);
+            JsValue.StoreFields(ref constructorSlot, CallLeafFromCompiledCode(frame, CreateConstructFrame(closure!, arguments, closure!), leaf, operandCount: 1 - spread));
             return true;
         }
 
@@ -833,7 +854,7 @@ internal static partial class JsInterpreter
         if (constructorSlot.Cell is not JsObject { IsConstructor: true } constructor)
             return false;
 
-        constructorSlot = constructor.ConstructCompletion(arguments, constructor);
+        JsValue.StoreFields(ref constructorSlot, constructor.ConstructCompletion(arguments, constructor));
         return constructorSlot.Cell is not ThrowCompletion;
     }
 

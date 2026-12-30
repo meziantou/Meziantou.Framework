@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 
 namespace Meziantou.Framework.JavaScriptEngine;
 
@@ -197,6 +198,40 @@ public readonly struct JsValue : IEquatable<JsValue>
         else
         {
             slot = new JsValue(value);
+        }
+    }
+
+    /// <summary>
+    /// Stores a value in a slot of the compiled code. The two fields are copied one by one: the code that computed the value
+    /// often wrote them separately, and the CPU cannot forward two stores to the 16-byte load of a copy of the whole value
+    /// (a stall, much longer on x64 than on Arm64).
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void StoreFields(ref JsValue slot, JsValue value)
+    {
+        ref var cell = ref unsafe(Unsafe.AsRef(in slot._cell));
+        cell = value.Cell;
+        SetNumber(ref slot, value._number);
+    }
+
+    // Whether a function returns a value in a buffer of its caller (the calling convention of Windows x64), not in registers
+    private static readonly bool IsReturnedInMemory = OperatingSystem.IsWindows() && RuntimeInformation.ProcessArchitecture == Architecture.X64;
+
+    /// <summary>
+    /// Stores the result of an arithmetic operator whose operands are not numbers in a slot of the compiled code. With a direct copy, the .NET JIT gives the address of the slot to a function that returns its result in memory:
+    /// the slot stays in memory in the whole compiled code, even when the call never runs. Where the result is in registers,
+    /// the direct copy gives the best code.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void StoreResult(ref JsValue slot, JsValue value)
+    {
+        if (IsReturnedInMemory)
+        {
+            StoreFields(ref slot, value);
+        }
+        else
+        {
+            slot = value;
         }
     }
 

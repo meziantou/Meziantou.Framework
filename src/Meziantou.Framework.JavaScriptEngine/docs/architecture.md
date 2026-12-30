@@ -329,10 +329,12 @@ embedded CLDR data (`Intl/Data/`, `CldrData.Default`): never from the globalizat
   exception filter (a filter runs in the first pass of the exception dispatch, before the filter of `JsInterpreter.Run`
   that finds the handler in the frame). An analysis of the bytecode gives the registers and slots that may have changed
   since the buffer was loaded: only these are copied back, with `JsValue.Store` (inline code for a few values). The calls
-  that do not push a frame read their arguments in the buffer. The copies between registers and stack slots use
-  `JsValue.Store` in the buffer too: it reads the two fields of the value separately, while a copy of the whole value
-  is a single 16-byte load that the CPU cannot forward from the store of the number alone that the arithmetic just did
-  (a stall in each iteration of the loops). A function with more registers and stack slots than the largest buffer
+  that do not push a frame read their arguments in the buffer. The stores of the
+  registers and stack slots write the two fields of the value separately (`JsValue.StoreFields` in the buffer,
+  `JsValue.Store` in the frame): a copy of the whole value is a single 16-byte load that the CPU cannot forward from the
+  store of the number alone that the arithmetic just did, or from the two stores of the result of a call (a stall in each
+  iteration of the loops, much longer on x64 than on Arm64: measure both). On Windows x64, a function returns a value in a
+  buffer of its caller: a direct copy to a local makes it this buffer, in memory in the whole method (`JsValue.StoreResult`). A function with more registers and stack slots than the largest buffer
   keeps them in the `Frame` (constant offsets of `ref values[stackBase]`). The compiled code returns to the
   interpreter (`frame.Pc` is the instruction, `frame.Sp` its stack) at the instructions that change the running frame
   (calls that push a frame, return, throw, yield, await) and on the paths the interpreter handles without a .NET

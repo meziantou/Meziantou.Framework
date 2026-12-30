@@ -97,6 +97,8 @@ internal sealed class JitCompiler
     private static readonly MethodInfo CountInterruptPointIsDue = typeof(JsEngine).GetMethod(nameof(JsEngine.CountInterruptPointIsDue), BindingFlags.Instance | BindingFlags.NonPublic)!;
     private static readonly MethodInfo CheckInterrupt = typeof(JsEngine).GetMethod(nameof(JsEngine.CheckInterrupt), BindingFlags.Instance | BindingFlags.Public)!;
     private static readonly MethodInfo Store = typeof(JsValue).GetMethod(nameof(JsValue.Store), BindingFlags.Static | BindingFlags.NonPublic)!;
+    private static readonly MethodInfo StoreFields = typeof(JsValue).GetMethod(nameof(JsValue.StoreFields), BindingFlags.Static | BindingFlags.NonPublic)!;
+    private static readonly MethodInfo StoreResult = typeof(JsValue).GetMethod(nameof(JsValue.StoreResult), BindingFlags.Static | BindingFlags.NonPublic)!;
     private static readonly MethodInfo StoreNumber = typeof(JsValue).GetMethod(nameof(JsValue.StoreNumber), BindingFlags.Static | BindingFlags.NonPublic)!;
     private static readonly ConstructorInfo NumberConstructor = typeof(JsValue).GetConstructor([typeof(double)])!;
     private static readonly MethodInfo GetNull = typeof(JsValue).GetProperty(nameof(JsValue.Null))!.GetMethod!;
@@ -1770,7 +1772,7 @@ internal sealed class JitCompiler
                 _il.Emit(EmitOpCodes.Ldloc, _constants);
                 _il.Emit(EmitOpCodes.Ldc_I4, operand1);
                 _il.Emit(EmitOpCodes.Ldelem, typeof(JsValue));
-                EmitCopy();
+                EmitStore();
                 break;
             case OpCode.LoadLocal:
                 EmitCopyValue(() => EmitRegister(register), () => EmitRegister(operand1));
@@ -1784,7 +1786,7 @@ internal sealed class JitCompiler
                     OpCode.PushFalse => GetFalse,
                     _ => GetHole,
                 });
-                EmitCopy();
+                EmitStore();
                 break;
         }
 
@@ -2028,29 +2030,13 @@ internal sealed class JitCompiler
     }
 
     /// <summary>
-    /// Stores the value on the evaluation stack to the slot below it: a store to the local buffer (the .NET JIT knows it
-    /// is not in the heap: no write barrier), or <see cref="JsValue.Store"/> to the frame (no write barrier when the cell
-    /// does not change).
+    /// Stores the value on the evaluation stack to the slot below it: <see cref="JsValue.StoreFields"/> to the local buffer
+    /// (the .NET JIT knows it is not in the heap: no write barrier), or <see cref="JsValue.Store"/> to the frame (no write
+    /// barrier when the cell does not change). Both read the fields one by one: the arithmetic writes only the number of its
+    /// slot, and a copy of the whole value reads it with a single 16-byte load, which the CPU cannot forward from these
+    /// stores (a stall on each iteration of the loops).
     /// </summary>
-    private void EmitStore()
-    {
-        if (HasLocalValues)
-        {
-            _il.Emit(EmitOpCodes.Stobj, typeof(JsValue));
-        }
-        else
-        {
-            _il.Emit(EmitOpCodes.Call, Store);
-        }
-    }
-
-    /// <summary>
-    /// Stores the value of a slot (on the evaluation stack) to the slot below it with <see cref="JsValue.Store"/>, also in the
-    /// local buffer: it reads the fields one by one. The arithmetic writes only the number of their slot, and a copy of the
-    /// whole value reads it with a single 16-byte load, which the CPU cannot forward from these stores (a stall on each
-    /// iteration of the loops). Skipping the store of the cell when it does not change also keeps it out of the loops.
-    /// </summary>
-    private void EmitCopy() => _il.Emit(EmitOpCodes.Call, Store);
+    private void EmitStore() => _il.Emit(EmitOpCodes.Call, HasLocalValues ? StoreFields : Store);
 
     /// <summary><see cref="JsValue.Store"/> from a reference to the reference on the evaluation stack (in the heap): the cell is written only when it changes.</summary>
     private void EmitStoreToHeap(Action emitSource)
@@ -2179,7 +2165,7 @@ internal sealed class JitCompiler
         EmitCopyValue(() => EmitSlot(d - 2), () => EmitSlot(d - 1));
     }
 
-    /// <summary>As <see cref="EmitCopy"/>, from a reference to another one.</summary>
+    /// <summary>As <see cref="EmitStore"/>, from a reference to another one.</summary>
     private void EmitCopyValue(Action emitDestination, Action emitSource)
     {
         if (_slots is null)
@@ -2187,7 +2173,7 @@ internal sealed class JitCompiler
             emitDestination();
             emitSource();
             _il.Emit(EmitOpCodes.Ldobj, typeof(JsValue));
-            EmitCopy();
+            EmitStore();
             return;
         }
 
@@ -2223,7 +2209,8 @@ internal sealed class JitCompiler
         EmitSlotValue(d - 2);
         EmitSlotValue(d - 1);
         _il.Emit(EmitOpCodes.Call, op == OpCode.Add ? AddOperator : BinaryOperator);
-        _il.Emit(EmitOpCodes.Stobj, typeof(JsValue));
+        _il.Emit(EmitOpCodes.Call, StoreResult);
+
         _il.MarkLabel(end);
     }
 

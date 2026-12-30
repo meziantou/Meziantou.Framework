@@ -24,6 +24,9 @@ public sealed class PooledMemoryStreamOptions
     private bool _clearOnReturn;
     private bool _frozen;
 
+    // The bucket of the pool for each buffer size, set when an array is returned for the first time
+    private PooledBufferPool.Bucket?[]? _buckets;
+
     /// <summary>
     /// Gets the default options instance (4 KiB / 64 KiB / 1 MiB tiers). This instance is frozen (immutable) and is
     /// shared across all streams that don't specify custom options.
@@ -111,7 +114,64 @@ public sealed class PooledMemoryStreamOptions
     }
 
     /// <summary>Freezes the instance so it can no longer be modified. Called when a stream is created. Idempotent.</summary>
-    internal void Freeze() => _frozen = true;
+    internal void Freeze()
+    {
+        // Do not write to the shared instance for each stream: the threads that create streams would slow each other down
+        if (!_frozen)
+            _frozen = true;
+    }
+
+    internal byte[] RentArray(int size)
+    {
+        var index = GetBufferSizeIndex(size);
+        var buckets = _buckets;
+        if (buckets is not null && (uint)index < (uint)buckets.Length && buckets[index] is { } bucket)
+            return bucket.Rent();
+
+        return PooledBufferPool.Shared.Rent(size, IsOversized(size));
+    }
+
+    internal void ReturnArray(byte[] array)
+    {
+        var index = GetBufferSizeIndex(array.Length);
+        var buckets = _buckets;
+        if (buckets is not null && (uint)index < (uint)buckets.Length && buckets[index] is { } bucket)
+        {
+            if (_clearOnReturn)
+                Array.Clear(array);
+
+            bucket.Return(array, _maxRetainedBytesPerBucket);
+            return;
+        }
+
+        ReturnArraySlow(array, index);
+    }
+
+    private void ReturnArraySlow(byte[] array, int index)
+    {
+        PooledBufferPool.Shared.Return(array, IsOversized(array.Length), _maxRetainedBytesPerBucket, _clearOnReturn);
+
+        // The pool does not need a bucket for the arrays it never keeps
+        if (index >= 0 && array.Length <= _maxRetainedBytesPerBucket)
+        {
+            // Two threads can do it at the same time. They set the same buckets, and one that is lost is set again later.
+            var buckets = _buckets ??= new PooledBufferPool.Bucket?[_bufferSizes.Length];
+            Volatile.Write(ref buckets[index], PooledBufferPool.Shared.GetOrAddBucket(array.Length));
+        }
+    }
+
+    // Returns -1 for the oversized arrays
+    private int GetBufferSizeIndex(int size)
+    {
+        var sizes = _bufferSizes.AsSpan();
+        for (var i = 0; i < sizes.Length; i++)
+        {
+            if (sizes[i] == size)
+                return i;
+        }
+
+        return -1;
+    }
 
     /// <summary>
     /// Returns the discrete array size to use for a new block, given the total capacity already allocated by the

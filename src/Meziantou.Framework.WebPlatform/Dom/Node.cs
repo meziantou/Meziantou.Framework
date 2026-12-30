@@ -1004,6 +1004,34 @@ public abstract partial class Node : EventTarget, Scripting.IScriptWrapperHolder
         return a._parent is { } parent && parent.IsChildPreceding(a, b);
     }
 
+    /// <summary>
+    /// <see cref="IsPreceding"/>, for nodes that are likely near each other in a deep tree: the time depends on their distance to
+    /// their common ancestor, and not on their depth. Returns false when they have no common ancestor.
+    /// </summary>
+    internal bool IsPrecedingNearbyNode(Node other)
+    {
+        if (ReferenceEquals(_parent, other._parent))
+            return _parent is not null && _parent.IsChildPreceding(this, other);
+
+        // Visit the ancestors of both nodes alternately, with the child from which each one is reached
+        var visited = new Dictionary<Node, Node?>(ReferenceEqualityComparer.Instance) { [this] = null, [other] = null };
+        var a = this;
+        var b = other;
+        while (a is not null || b is not null)
+        {
+            if (a?._parent is { } parentOfA && !visited.TryAdd(parentOfA, a))
+                return visited[parentOfA] is { } child && parentOfA.IsChildPreceding(a, child);
+
+            a = a?._parent;
+            if (b?._parent is { } parentOfB && !visited.TryAdd(parentOfB, b))
+                return visited[parentOfB] is not { } child || parentOfB.IsChildPreceding(child, b);
+
+            b = b?._parent;
+        }
+
+        return false;
+    }
+
     internal int GetDepth()
     {
         var depth = 0;

@@ -6,8 +6,9 @@ using Meziantou.Framework.WebPlatform.Dom;
 namespace Meziantou.Framework.WebPlatform.Fuzz;
 
 /// <summary>
-/// The targets of the <c>select</c> elements of the options in deeply nested elements, whose ancestors are not visited for each
-/// option (see <c>SelectAncestorCache</c>): they are compared with the ones found by visiting all the ancestors.
+/// The targets of the <c>select</c> elements of the options and of the <c>selectedcontent</c> elements in deeply nested elements,
+/// whose ancestors are not visited for each element (see <c>SelectAncestorCache</c>): they are compared with the ones found by
+/// visiting all the ancestors.
 /// </summary>
 public static partial class WebPlatformFuzzTargets
 {
@@ -88,6 +89,7 @@ public static partial class WebPlatformFuzzTargets
             foreach (var root in parents.Concat(chains.Select(chain => chain.First)).Select(node => node.GetRootNode()).Distinct())
             {
                 CheckSelectAncestors(root);
+                CheckSelectedContents(root);
             }
         }
 
@@ -126,11 +128,72 @@ public static partial class WebPlatformFuzzTargets
         var html = string.Concat(Enumerable.Repeat("<div>", 40)) + input;
         var document = HtmlDocumentParser.ParseDocument(html);
         CheckSelectAncestors(document);
+        CheckSelectedContents(document);
 
         var fragment = new HtmlDocumentParser().ParseFragment(html, document.Body!);
         CheckSelectAncestors(fragment);
         document.Body!.AppendChild(fragment);
         CheckSelectAncestors(document);
+        CheckSelectedContents(document);
+    }
+
+    /// <summary>
+    /// The enabled <c>selectedcontent</c> elements are the ones found by visiting all the ancestors, and an update of a select
+    /// gives all its elements the children of the selected option.
+    /// </summary>
+    private static void CheckSelectedContents(Node root)
+    {
+        var selectedContents = new List<HtmlSelectedContentElement>();
+        for (var node = root.FirstChild; node is not null; node = node.GetNextInTreeOrder(root))
+        {
+            if (node is HtmlSelectedContentElement selectedContent)
+            {
+                selectedContents.Add(selectedContent);
+            }
+        }
+
+        foreach (var selectedContent in selectedContents)
+        {
+            HtmlSelectElement? select = null;
+            var disabled = false;
+            for (var ancestor = selectedContent.ParentElement; ancestor is not null && !disabled; ancestor = ancestor.ParentElement)
+            {
+                if (ancestor is HtmlOptionElement or HtmlSelectedContentElement || (select is not null && ancestor is HtmlSelectElement))
+                {
+                    disabled = true;
+                }
+                else if (ancestor is HtmlSelectElement ancestorSelect)
+                {
+                    select = ancestorSelect;
+                }
+            }
+
+            FuzzAssert.Equal(disabled, selectedContent.Disabled, "A selectedcontent element is disabled in an option, a selectedcontent or nested selects");
+            FuzzAssert.True(ReferenceEquals(select, selectedContent.NearestSelectAncestor), "The select of a selectedcontent element is not its nearest select ancestor");
+        }
+
+        foreach (var group in selectedContents.GroupBy(selectedContent => selectedContent.NearestSelectAncestor).ToArray())
+        {
+            if (group.Key is not { IsMultiple: false } select)
+                continue;
+
+            FuzzAssert.Equal(group.Count(), select.SelectedContentCount, "A selectedcontent element is missing in the list of its select");
+            select.UpdateDescendantSelectedContentElements();
+            var option = select.GetSelectedOption();
+            var childCount = 0u;
+            for (var child = option?.FirstChild; child is not null; child = child.NextSibling)
+            {
+                childCount += HtmlSelectedContentElement.IsExcludedFromSelectedContent(child) ? 0u : 1u;
+            }
+
+            foreach (var selectedContent in group)
+            {
+                if (!selectedContent.Disabled && ReferenceEquals(selectedContent.GetRootNode(), root) && select.SelectedContentCopyBudget is null)
+                {
+                    FuzzAssert.Equal(childCount, selectedContent.ChildNodes.Length, "A selectedcontent element does not contain the children of the selected option");
+                }
+            }
+        }
     }
 
     private static void CheckSelectAncestors(Node root)
@@ -200,6 +263,9 @@ public static partial class WebPlatformFuzzTargets
 
             // A shadow tree, a fragment, and the parser
             "aac" + "ahe" + "ghl" + "amc" + "ahb" + "ghl" + "hha" + "gha" + "aha" + "dha",
+
+            // A selectedcontent in a datalist of a select, whose options are selected, moved into it, and removed
+            "aaa" + "aee" + "agi" + "ame" + "ane" + "fmb" + "fnb" + "eng" + "emk" + "eme" + "dma" + "eha" + "ege" + "dea",
         ];
         for (var i = 0; i < values.Length; i++)
         {
@@ -220,6 +286,9 @@ public static partial class WebPlatformFuzzTargets
             "<select><button><selectedcontent></selectedcontent></button><option>a<option selected>b</select>",
             "x<a>a<a>b<p><a>c</p><a href=x>d<div></a>e</div><nobr>f<nobr>g",
             "<form><option>a</form><button><option>b<button><option>c",
+            "<select><datalist><selectedcontent>x</selectedcontent><datalist><selectedcontent></selectedcontent></datalist></datalist><option selected>a<option selected>",
+            "<select><option>a</option><table><tr><td><selectedcontent>x</selectedcontent></td><selectedcontent>y</selectedcontent></table><option selected><script></script></option>",
+            "<select><selectedcontent>x</selectedcontent><option selected></option><b><p><selectedcontent>y</b>z<option selected>b<i>c</i>",
         ];
         for (var i = 0; i < values.Length; i++)
         {

@@ -1,7 +1,10 @@
 using System.Buffers;
+using System.Buffers.Binary;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
+using System.Runtime.Intrinsics.Arm;
+using System.Runtime.Intrinsics.X86;
 
 namespace Meziantou.Framework.Imaging.Barcodes.Internal;
 
@@ -44,6 +47,12 @@ internal sealed class BinaryImage : IDisposable
     /// <summary>Gets the pixels, row by row: 0 for a light one.</summary>
     public ReadOnlySpan<byte> Pixels => _dark.AsSpan(0, Width * Height);
 
+    /// <summary>Gets the pixels of a row: 0 for a light one.</summary>
+    public ReadOnlySpan<byte> GetRow(int y) => Pixels.Slice(y * Width, Width);
+
+    /// <summary>Gets whether another image of the same size has the same dark pixels.</summary>
+    public bool HasSamePixels(BinaryImage other) => Width == other.Width && Height == other.Height && Pixels.SequenceEqual(other.Pixels);
+
     /// <summary>
     /// Gets a matrix for the modules of a symbol. It is reused by the next symbols of the same size: its modules must all be
     /// written, and not kept.
@@ -68,11 +77,10 @@ internal sealed class BinaryImage : IDisposable
     {
         var length = Width * Height;
         var dark = RentPixels(Width, Height);
-        var ones = Vector128.Create((byte)1);
         var i = 0;
-        for (; i <= length - Vector128<byte>.Count; i += Vector128<byte>.Count)
+        for (; i <= length - Vector256<byte>.Count; i += Vector256<byte>.Count)
         {
-            (Vector128.Create(_dark.AsSpan(i, Vector128<byte>.Count)) ^ ones).CopyTo(dark.AsSpan(i));
+            (Vector256.Create(_dark.AsSpan(i, Vector256<byte>.Count)) ^ Vector256<byte>.One).CopyTo(dark.AsSpan(i));
         }
 
         for (; i < length; i++)
@@ -89,18 +97,16 @@ internal sealed class BinaryImage : IDisposable
     /// </summary>
     public static BinaryImage CreateOtsu(Luminance luminance, CancellationToken cancellationToken)
     {
-        var threshold = luminance.Image.Frames[0].ComputeHistogram(HistogramChannel.Luminance, cancellationToken).GetOtsuThreshold();
+        var level = luminance.GetOtsuThreshold(cancellationToken);
         var pixels = luminance.Pixels;
         var dark = RentPixels(luminance.Width, luminance.Height);
-        var level = (byte)Math.Min(threshold, byte.MaxValue);
         var i = 0;
         if (Vector128.IsHardwareAccelerated)
         {
-            var levels = Vector128.Create(level);
-            var ones = Vector128.Create((byte)1);
-            for (; i <= pixels.Length - Vector128<byte>.Count; i += Vector128<byte>.Count)
+            var levels = Vector256.Create(level);
+            for (; i <= pixels.Length - Vector256<byte>.Count; i += Vector256<byte>.Count)
             {
-                (Vector128.LessThanOrEqual(Vector128.Create(pixels.AsSpan(i, Vector128<byte>.Count)), levels) & ones).CopyTo(dark.AsSpan(i));
+                (Vector256.LessThanOrEqual(Vector256.Create(pixels.Slice(i, Vector256<byte>.Count)), levels) & Vector256<byte>.One).CopyTo(dark.AsSpan(i));
             }
         }
 
@@ -146,7 +152,6 @@ internal sealed class BinaryImage : IDisposable
     /// light) when they have none, so a blank area does not turn into noise. It follows the shadows and the gradients of
     /// photographs, at the scale of a few modules.
     /// </summary>
-    /// <remarks>Two blocks side by side are 16 pixels: a vector of a row of each. The sums, minimums and maximums are exact.</remarks>
     public static BinaryImage CreateLocalBlocks(Luminance luminance, CancellationToken cancellationToken)
     {
         var width = luminance.Width;
@@ -154,89 +159,42 @@ internal sealed class BinaryImage : IDisposable
         var pixels = luminance.Pixels;
         var blocksX = (width + BlockSize - 1) / BlockSize;
         var blocksY = (height + BlockSize - 1) / BlockSize;
-        var vectorize = Vector128.IsHardwareAccelerated;
 
         // The black point of each block: the mean where the block has contrast
-        var blackPoints = new int[blocksX * blocksY];
+        var blackPoints = new byte[blocksX * blocksY];
+        var statistics = new BlockStatistics[blocksX];
         for (var by = 0; by < blocksY; by++)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
             // The last blocks overlap the previous ones to stay in the image
             var y0 = Math.Max(0, Math.Min(by * BlockSize, height - BlockSize));
-            var y1 = Math.Min(height, y0 + BlockSize);
-            for (var bx = 0; bx < blocksX; bx++)
-            {
-                if (vectorize && (bx + 2) * BlockSize <= width)
-                {
-                    // Two whole blocks, which do not overlap the previous ones
-                    var (first, second) = GetBlockPairStatistics(pixels, width, bx * BlockSize, y0, y1);
-                    var count = BlockSize * (y1 - y0);
-                    blackPoints[(by * blocksX) + bx] = GetBlackPoint(blackPoints, blocksX, bx, by, first.Sum, first.Minimum, first.Maximum, count);
-                    blackPoints[(by * blocksX) + bx + 1] = GetBlackPoint(blackPoints, blocksX, bx + 1, by, second.Sum, second.Minimum, second.Maximum, count);
-                    bx++;
-                    continue;
-                }
-
-                var x0 = Math.Max(0, Math.Min(bx * BlockSize, width - BlockSize));
-                var x1 = Math.Min(width, x0 + BlockSize);
-                var sum = 0;
-                var min = 255;
-                var max = 0;
-                for (var y = y0; y < y1; y++)
-                {
-                    var row = y * width;
-                    for (var x = x0; x < x1; x++)
-                    {
-                        int value = pixels[row + x];
-                        sum += value;
-                        min = Math.Min(min, value);
-                        max = Math.Max(max, value);
-                    }
-                }
-
-                blackPoints[(by * blocksX) + bx] = GetBlackPoint(blackPoints, blocksX, bx, by, sum, min, max, (x1 - x0) * (y1 - y0));
-            }
+            var rows = Math.Min(height, y0 + BlockSize) - y0;
+            GetBlockStatistics(pixels.Slice(y0 * width, rows * width), width, statistics);
+            var count = Math.Min(width, BlockSize) * rows;
+            SetBlackPoints(statistics, count, by > 0 ? blackPoints.AsSpan((by - 1) * blocksX, blocksX) : default, blackPoints.AsSpan(by * blocksX, blocksX));
         }
 
         // Each pixel is dark when it is at most the mean of the black points of the 5x5 blocks around its block
         var dark = RentPixels(width, height);
-        var ones = Vector128.Create((byte)1);
+        var thresholds = new byte[blocksX * BlockSize];
+        var columnSums = new ushort[blocksX];
+        var previousTop = -1;
         for (var by = 0; by < blocksY; by++)
         {
             cancellationToken.ThrowIfCancellationRequested();
+
+            // The rows of blocks near the top and the bottom take the thresholds of the 5 rows inside the image
             var top = Math.Clamp(by, 2, Math.Max(2, blocksY - 3));
-            var y0 = by * BlockSize;
-            var y1 = Math.Min(height, y0 + BlockSize);
-            for (var bx = 0; bx < blocksX; bx++)
+            if (top != previousTop)
             {
-                var threshold = GetThreshold(blackPoints, blocksX, blocksY, bx, top);
-                var x0 = bx * BlockSize;
-                if (vectorize && (bx + 2) * BlockSize <= width)
-                {
-                    var secondThreshold = GetThreshold(blackPoints, blocksX, blocksY, bx + 1, top);
-                    var thresholds = Vector128.Create(
-                        (byte)threshold, (byte)threshold, (byte)threshold, (byte)threshold, (byte)threshold, (byte)threshold, (byte)threshold, (byte)threshold,
-                        (byte)secondThreshold, (byte)secondThreshold, (byte)secondThreshold, (byte)secondThreshold, (byte)secondThreshold, (byte)secondThreshold, (byte)secondThreshold, (byte)secondThreshold);
-                    for (var y = y0; y < y1; y++)
-                    {
-                        var start = (y * width) + x0;
-                        (Vector128.LessThanOrEqual(Vector128.Create(pixels.AsSpan(start, 2 * BlockSize)), thresholds) & ones).CopyTo(dark.AsSpan(start));
-                    }
+                GetThresholds(blackPoints, blocksX, blocksY, top, columnSums, thresholds);
+                previousTop = top;
+            }
 
-                    bx++;
-                    continue;
-                }
-
-                var x1 = Math.Min(width, x0 + BlockSize);
-                for (var y = y0; y < y1; y++)
-                {
-                    var row = y * width;
-                    for (var x = x0; x < x1; x++)
-                    {
-                        dark[row + x] = pixels[row + x] <= threshold ? (byte)1 : (byte)0;
-                    }
-                }
+            for (var y = by * BlockSize; y < Math.Min(height, (by + 1) * BlockSize); y++)
+            {
+                Classify(pixels.Slice(y * width, width), thresholds.AsSpan(0, width), dark.AsSpan(y * width, width));
             }
         }
 
@@ -245,82 +203,243 @@ internal sealed class BinaryImage : IDisposable
 
     private const int BlockSize = 8;
 
-    // The sum, the minimum and the maximum of two blocks side by side, from the column x0 and the rows y0 to y1 (excluded)
-    private static ((int Sum, int Minimum, int Maximum) First, (int Sum, int Minimum, int Maximum) Second) GetBlockPairStatistics(byte[] pixels, int width, int x0, int y0, int y1)
+    [StructLayout(LayoutKind.Auto)]
+    private readonly record struct BlockStatistics(int Sum, byte Minimum, byte Maximum);
+
+    // The sum, the minimum and the maximum of the blocks of a row of blocks. The last block overlaps the previous one to stay
+    // in the image.
+    private static void GetBlockStatistics(ReadOnlySpan<byte> pixels, int width, Span<BlockStatistics> statistics)
     {
-        var minimums = Vector128.Create(byte.MaxValue);
-        var maximums = Vector128<byte>.Zero;
-        var firstSums = Vector128<ushort>.Zero;
-        var secondSums = Vector128<ushort>.Zero;
-        for (var y = y0; y < y1; y++)
+        if (Vector128.IsHardwareAccelerated && width >= 2 * BlockSize)
         {
-            var values = Vector128.Create(pixels.AsSpan((y * width) + x0, 2 * BlockSize));
-            minimums = Vector128.Min(minimums, values);
-            maximums = Vector128.Max(maximums, values);
-            var (lower, upper) = Vector128.Widen(values);
-            firstSums += lower;
-            secondSums += upper;
+            var bx = 0;
+            if (Vector256.IsHardwareAccelerated)
+            {
+                for (; (bx + 4) * BlockSize <= width; bx += 4)
+                {
+                    GetFourBlockStatistics(pixels, width, bx * BlockSize, statistics.Slice(bx, 4));
+                }
+            }
+
+            for (; (bx + 2) * BlockSize <= width; bx += 2)
+            {
+                (statistics[bx], statistics[bx + 1]) = GetBlockPairStatistics(pixels, width, bx * BlockSize);
+            }
+
+            // The remaining blocks, with the 8 pixels before them
+            for (; bx < statistics.Length; bx++)
+            {
+                (_, statistics[bx]) = GetBlockPairStatistics(pixels, width, Math.Min(bx * BlockSize, width - BlockSize) - BlockSize);
+            }
+
+            return;
         }
 
-        int firstMinimum = 255, firstMaximum = 0, secondMinimum = 255, secondMaximum = 0;
-        for (var i = 0; i < BlockSize; i++)
+        for (var bx = 0; bx < statistics.Length; bx++)
         {
-            firstMinimum = Math.Min(firstMinimum, minimums.GetElement(i));
-            firstMaximum = Math.Max(firstMaximum, maximums.GetElement(i));
-            secondMinimum = Math.Min(secondMinimum, minimums.GetElement(BlockSize + i));
-            secondMaximum = Math.Max(secondMaximum, maximums.GetElement(BlockSize + i));
-        }
+            var x0 = Math.Max(0, Math.Min(bx * BlockSize, width - BlockSize));
+            var sum = 0;
+            var minimum = byte.MaxValue;
+            var maximum = byte.MinValue;
+            for (var row = 0; row < pixels.Length; row += width)
+            {
+                foreach (var value in pixels.Slice(row + x0, Math.Min(width, BlockSize)))
+                {
+                    sum += value;
+                    minimum = Math.Min(minimum, value);
+                    maximum = Math.Max(maximum, value);
+                }
+            }
 
-        return ((Vector128.Sum(firstSums), firstMinimum, firstMaximum), (Vector128.Sum(secondSums), secondMinimum, secondMaximum));
+            statistics[bx] = new(sum, minimum, maximum);
+        }
     }
 
-    private static int GetBlackPoint(int[] blackPoints, int blocksX, int bx, int by, int sum, int min, int max, int count)
+    // Two blocks side by side are 16 pixels: a vector of a row of each, a block in each half
+    private static (BlockStatistics First, BlockStatistics Second) GetBlockPairStatistics(ReadOnlySpan<byte> pixels, int width, int x)
+    {
+        var minimums = Vector128<byte>.AllBitsSet;
+        var maximums = Vector128<byte>.Zero;
+        var sums = Vector128<ushort>.Zero;
+
+        // The pixels are whole rows, read from a reference: the vectors are inside when the first one is in its row
+        ref var first = ref unsafe(MemoryMarshal.GetReference(pixels[x..]));
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(x, width - (2 * BlockSize));
+        for (var offset = 0; offset < pixels.Length; offset += width)
+        {
+            var values = unsafe(Vector128.LoadUnsafe(ref first, (nuint)offset));
+            minimums = Vector128.Min(minimums, values);
+            maximums = Vector128.Max(maximums, values);
+            sums = AddBytes(sums, values);
+        }
+
+        // The minimum and the maximum of the 8 values of each half, in its first byte
+        minimums = Vector128.Min(minimums, (minimums.AsUInt64() >>> 32).AsByte());
+        maximums = Vector128.Max(maximums, (maximums.AsUInt64() >>> 32).AsByte());
+        minimums = Vector128.Min(minimums, (minimums.AsUInt64() >>> 16).AsByte());
+        maximums = Vector128.Max(maximums, (maximums.AsUInt64() >>> 16).AsByte());
+        minimums = Vector128.Min(minimums, (minimums.AsUInt64() >>> 8).AsByte());
+        maximums = Vector128.Max(maximums, (maximums.AsUInt64() >>> 8).AsByte());
+        return (
+            new(AddLanes(sums.AsUInt64().GetElement(0)), minimums.GetElement(0), maximums.GetElement(0)),
+            new(AddLanes(sums.AsUInt64().GetElement(1)), minimums.GetElement(BlockSize), maximums.GetElement(BlockSize)));
+    }
+
+    // The same, for 4 blocks side by side
+    private static void GetFourBlockStatistics(ReadOnlySpan<byte> pixels, int width, int x, Span<BlockStatistics> statistics)
+    {
+        var minimums = Vector256<byte>.AllBitsSet;
+        var maximums = Vector256<byte>.Zero;
+        var sums = Vector256<ushort>.Zero;
+
+        // The pixels are whole rows, read from a reference: the vectors are inside when the first one is in its row
+        ref var first = ref unsafe(MemoryMarshal.GetReference(pixels[x..]));
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(x, width - (4 * BlockSize));
+        for (var offset = 0; offset < pixels.Length; offset += width)
+        {
+            var values = unsafe(Vector256.LoadUnsafe(ref first, (nuint)offset));
+            minimums = Vector256.Min(minimums, values);
+            maximums = Vector256.Max(maximums, values);
+            sums = AddBytes(sums, values);
+        }
+
+        minimums = Vector256.Min(minimums, (minimums.AsUInt64() >>> 32).AsByte());
+        maximums = Vector256.Max(maximums, (maximums.AsUInt64() >>> 32).AsByte());
+        minimums = Vector256.Min(minimums, (minimums.AsUInt64() >>> 16).AsByte());
+        maximums = Vector256.Max(maximums, (maximums.AsUInt64() >>> 16).AsByte());
+        minimums = Vector256.Min(minimums, (minimums.AsUInt64() >>> 8).AsByte());
+        maximums = Vector256.Max(maximums, (maximums.AsUInt64() >>> 8).AsByte());
+        for (var i = 0; i < 4; i++)
+        {
+            statistics[i] = new(AddLanes(sums.AsUInt64().GetElement(i)), (byte)minimums.AsUInt64().GetElement(i), (byte)maximums.AsUInt64().GetElement(i));
+        }
+    }
+
+    // Adds the 8 bytes of each half to some of its 4 numbers of 16 bits
+    private static Vector128<ushort> AddBytes(Vector128<ushort> sums, Vector128<byte> values)
+    {
+        if (Sse2.IsSupported)
+            return sums + Sse2.SumAbsoluteDifferences(values, Vector128<byte>.Zero);
+
+        if (AdvSimd.IsSupported)
+            return AdvSimd.AddPairwiseWideningAndAdd(sums, values);
+
+        return sums + (values.AsUInt16() & Vector128.Create((ushort)0x00FF)) + (values.AsUInt16() >>> 8);
+    }
+
+    private static Vector256<ushort> AddBytes(Vector256<ushort> sums, Vector256<byte> values)
+    {
+        if (Avx2.IsSupported)
+            return sums + Avx2.SumAbsoluteDifferences(values, Vector256<byte>.Zero);
+
+        return sums + (values.AsUInt16() & Vector256.Create((ushort)0x00FF)) + (values.AsUInt16() >>> 8);
+    }
+
+    // The sum of the 4 numbers of 16 bits, at most 64 pixels of 255: the highest 16 bits of the product
+    private static int AddLanes(ulong sums) => (int)((sums * 0x0001_0001_0001_0001) >> 48);
+
+    // The black point of the blocks of a row: their mean, or for an even block, which is assumed light, half its minimum. When
+    // its neighbors have a black point above its minimum, it is part of a dark area (a large module) and takes their threshold.
+    private static void SetBlackPoints(ReadOnlySpan<BlockStatistics> statistics, int count, ReadOnlySpan<byte> above, Span<byte> blackPoints)
     {
         const int MinimumContrast = 24;
 
-        var average = sum / count;
-        if (max - min <= MinimumContrast)
+        // The first row and the first column have no neighbors: the value of -4 is never above a minimum. The blocks alternate
+        // in the middle of a symbol: their conditions are masks, as the processor would not predict the branches.
+        var previous = -4 * byte.MaxValue;
+        for (var bx = 0; bx < blackPoints.Length; bx++)
         {
-            // An even block is assumed light, unless its neighbors have a black point above its minimum: then it is part
-            // of a dark area (a large module) and takes their threshold
-            average = min / 2;
-            if (by > 0 && bx > 0)
-            {
-                var neighbors = (blackPoints[((by - 1) * blocksX) + bx] + (2 * blackPoints[(by * blocksX) + bx - 1]) + blackPoints[((by - 1) * blocksX) + bx - 1]) / 4;
-                if (min < neighbors)
-                {
-                    average = neighbors;
-                }
-            }
+            var (sum, minimum, maximum) = statistics[bx];
+            var mean = count is BlockSize * BlockSize ? sum / (BlockSize * BlockSize) : sum / count;
+            var neighbors = bx < above.Length && bx > 0 ? above[bx] + above[bx - 1] : -4 * byte.MaxValue;
+            neighbors = (neighbors + (2 * previous)) >> 2;
+            var half = minimum >> 1;
+            var even = half + ((neighbors - half) & ((minimum - neighbors) >> 31));
+            previous = even + ((mean - even) & ((MinimumContrast - (maximum - minimum)) >> 31));
+            blackPoints[bx] = (byte)previous;
         }
-
-        return average;
     }
 
-    // The mean of the black points of the 5x5 blocks around a block: the blocks near the edges take the 5x5 blocks inside
-    private static int GetThreshold(int[] blackPoints, int blocksX, int blocksY, int bx, int top)
+    // The threshold of each pixel of a row of blocks: the mean of the black points of the 5x5 blocks around its block. The
+    // blocks near the edges take the 5x5 blocks inside.
+    private static void GetThresholds(ReadOnlySpan<byte> blackPoints, int blocksX, int blocksY, int top, Span<ushort> columnSums, Span<byte> thresholds)
     {
-        var left = Math.Clamp(bx, 2, Math.Max(2, blocksX - 3));
-        var sum = 0;
-        var count = 0;
-        for (var dy = -2; dy <= 2; dy++)
+        var firstRow = Math.Max(0, top - 2);
+        var rowCount = Math.Min(blocksY, top + 3) - firstRow;
+        columnSums.Clear();
+        for (var row = firstRow; row < firstRow + rowCount; row++)
         {
-            var ny = top + dy;
-            if ((uint)ny >= (uint)blocksY)
-                continue;
-
-            for (var dx = -2; dx <= 2; dx++)
+            var points = blackPoints.Slice(row * blocksX, blocksX);
+            var x = 0;
+            for (; x <= points.Length - Vector128<ushort>.Count; x += Vector128<ushort>.Count)
             {
-                var nx = left + dx;
-                if ((uint)nx >= (uint)blocksX)
-                    continue;
+                (Vector128.Create(columnSums.Slice(x)) + Vector128.WidenLower(Vector128.CreateScalar(BinaryPrimitives.ReadUInt64LittleEndian(points.Slice(x))).AsByte())).CopyTo(columnSums.Slice(x));
+            }
 
-                sum += blackPoints[(ny * blocksX) + nx];
-                count++;
+            for (; x < points.Length; x++)
+            {
+                columnSums[x] += points[x];
             }
         }
 
-        return sum / count;
+        var columnCount = Math.Min(blocksX, 5);
+        var sum = 0;
+        for (var bx = 0; bx < columnCount; bx++)
+        {
+            sum += columnSums[bx];
+        }
+
+        var count = rowCount * columnCount;
+        for (var bx = 0; bx < columnSums.Length; bx++)
+        {
+            if (bx >= 3 && bx + 2 < columnSums.Length)
+            {
+                sum += columnSums[bx + 2] - (int)columnSums[bx - 3];
+            }
+
+            BinaryPrimitives.WriteUInt64LittleEndian(thresholds.Slice(bx * BlockSize), (ulong)(count is 25 ? sum / 25 : sum / count) * 0x0101_0101_0101_0101);
+        }
+    }
+
+    // Writes 1 for the pixels at most at their threshold, and 0 for the others
+    private static void Classify(ReadOnlySpan<byte> pixels, ReadOnlySpan<byte> thresholds, Span<byte> dark)
+    {
+        thresholds = thresholds[..pixels.Length];
+        dark = dark[..pixels.Length];
+        if (Vector256.IsHardwareAccelerated && pixels.Length >= Vector256<byte>.Count)
+        {
+            var pixelVectors = unsafe(MemoryMarshal.Cast<byte, Vector256<byte>>(pixels));
+            var thresholdVectors = unsafe(MemoryMarshal.Cast<byte, Vector256<byte>>(thresholds))[..pixelVectors.Length];
+            var darkVectors = unsafe(MemoryMarshal.Cast<byte, Vector256<byte>>(dark))[..pixelVectors.Length];
+            for (var i = 0; i < pixelVectors.Length; i++)
+            {
+                darkVectors[i] = Vector256.LessThanOrEqual(pixelVectors[i], thresholdVectors[i]) & Vector256<byte>.One;
+            }
+
+            // The last pixels, with some of the previous ones
+            var last = pixels.Length - Vector256<byte>.Count;
+            (Vector256.LessThanOrEqual(Vector256.Create(pixels[last..]), Vector256.Create(thresholds[last..])) & Vector256<byte>.One).CopyTo(dark[last..]);
+        }
+        else if (Vector128.IsHardwareAccelerated && pixels.Length >= Vector128<byte>.Count)
+        {
+            var pixelVectors = unsafe(MemoryMarshal.Cast<byte, Vector128<byte>>(pixels));
+            var thresholdVectors = unsafe(MemoryMarshal.Cast<byte, Vector128<byte>>(thresholds))[..pixelVectors.Length];
+            var darkVectors = unsafe(MemoryMarshal.Cast<byte, Vector128<byte>>(dark))[..pixelVectors.Length];
+            for (var i = 0; i < pixelVectors.Length; i++)
+            {
+                darkVectors[i] = Vector128.LessThanOrEqual(pixelVectors[i], thresholdVectors[i]) & Vector128<byte>.One;
+            }
+
+            var last = pixels.Length - Vector128<byte>.Count;
+            (Vector128.LessThanOrEqual(Vector128.Create(pixels[last..]), Vector128.Create(thresholds[last..])) & Vector128<byte>.One).CopyTo(dark[last..]);
+        }
+        else
+        {
+            for (var x = 0; x < pixels.Length; x++)
+            {
+                dark[x] = pixels[x] <= thresholds[x] ? (byte)1 : (byte)0;
+            }
+        }
     }
 
     /// <summary>Gets the size of the buffers of <see cref="GetRowRuns"/> and <see cref="GetColumnRuns"/>: a run per pixel, plus the first light run.</summary>
@@ -338,11 +457,23 @@ internal sealed class BinaryImage : IDisposable
             return buffer[..1];
         }
 
-        // The columns where the color changes: a vector of pixels is compared with the pixels before them, so the long runs
-        // of a printed symbol are skipped, and the short ones of a photograph take no branch per pixel
-        var row = _dark.AsSpan(y * Width, Width);
         buffer[0] = 0;
-        var changes = row.Length > 0 && row[0] is not 0 ? 1 : 0;
+        return RunBuilder.FromChanges(buffer, GetRowChanges(y, buffer), Width);
+    }
+
+    /// <summary>
+    /// Gets the columns of a row where the color changes, from a light color before the first pixel: the starts of the runs of
+    /// <see cref="GetRowRuns"/> after the first one. The buffer has a column more than the pixels of the row.
+    /// </summary>
+    /// <returns>The number of columns.</returns>
+    public int GetRowChanges<T>(int y, Span<T> buffer)
+        where T : struct, INumberBase<T>
+    {
+        // A vector of pixels is compared with the pixels before them, so the long runs of a printed symbol are skipped, and the
+        // short ones of a photograph take no branch per pixel
+        var row = GetRow(y);
+        buffer[0] = T.Zero;
+        var changes = row[0] is not 0 ? 1 : 0;
         var i = 1;
         if (Vector256.IsHardwareAccelerated)
         {
@@ -351,7 +482,7 @@ internal sealed class BinaryImage : IDisposable
                 var equal = Vector256.Equals(Vector256.Create(row.Slice(i, Vector256<byte>.Count)), Vector256.Create(row.Slice(i - 1, Vector256<byte>.Count)));
                 for (var bits = ~equal.ExtractMostSignificantBits(); bits is not 0; bits &= bits - 1)
                 {
-                    buffer[changes++] = i + BitOperations.TrailingZeroCount(bits);
+                    buffer[changes++] = T.CreateTruncating(i + BitOperations.TrailingZeroCount(bits));
                 }
             }
         }
@@ -366,18 +497,18 @@ internal sealed class BinaryImage : IDisposable
 
                 for (var bits = different.ExtractMostSignificantBits(); bits is not 0; bits &= bits - 1)
                 {
-                    buffer[changes++] = i + BitOperations.TrailingZeroCount(bits);
+                    buffer[changes++] = T.CreateTruncating(i + BitOperations.TrailingZeroCount(bits));
                 }
             }
         }
 
         for (; i < row.Length; i++)
         {
-            buffer[changes] = i;
+            buffer[changes] = T.CreateTruncating(i);
             changes += row[i] != row[i - 1] ? 1 : 0;
         }
 
-        return RunBuilder.FromChanges(buffer, changes, Width);
+        return changes;
     }
 
     /// <summary>Gets the runs of a column, from the top, in <paramref name="buffer"/> (see <see cref="GetRowRuns"/>).</summary>

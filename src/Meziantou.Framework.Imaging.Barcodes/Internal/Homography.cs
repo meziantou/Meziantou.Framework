@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 
 namespace Meziantou.Framework.Imaging.Barcodes.Internal;
 
@@ -35,6 +36,51 @@ internal readonly struct Homography
     {
         var w = (_g * u) + (_h * v) + 1;
         return new PointD(((_a * u) + (_b * v) + _c) / w, ((_d * u) + (_e * v) + _f) / w);
+    }
+
+    /// <summary>Gets whether the points from (0, 0) to a width and a height are inside an image, with a margin of a pixel.</summary>
+    public bool IsInside(double width, double height, int imageWidth, int imageHeight)
+    {
+        // The image of a rectangle is the convex hull of the ones of its corners when none is behind the camera
+        return IsCornerInside(this, 0, 0) && IsCornerInside(this, width, 0) && IsCornerInside(this, 0, height) && IsCornerInside(this, width, height);
+
+        bool IsCornerInside(in Homography transform, double u, double v)
+        {
+            const double MinimumDepth = 1e-6;
+            var (x, y) = transform.Transform(u, v);
+            return (transform._g * u) + (transform._h * v) + 1 > MinimumDepth && x >= 1 && y >= 1 && x < imageWidth - 1 && y < imageHeight - 1;
+        }
+    }
+
+    /// <summary>
+    /// Gets the index, in the pixels of an image, of the one under each point (0.5, v), (1.5, v), ... The points must be inside the
+    /// image. The coordinates are the ones of <see cref="Transform"/>.
+    /// </summary>
+    public void GetPixelIndexes(double v, int imageWidth, Span<int> indexes)
+    {
+        var i = 0;
+        if (Vector128.IsHardwareAccelerated)
+        {
+            // The indexes are integers below 2^31: they are the lowest bits of their sum with 2^52
+            var offset = Vector256.Create(4503599627370496.0);
+            var stride = Vector256.Create((double)imageWidth);
+            var u = Vector256.Create(0.5, 1.5, 2.5, 3.5);
+            for (; i <= indexes.Length - Vector256<double>.Count; i += Vector256<double>.Count)
+            {
+                var w = (u * _g) + Vector256.Create(_h * v) + Vector256<double>.One;
+                var x = Vector256.Floor(((u * _a) + Vector256.Create(_b * v) + Vector256.Create(_c)) / w);
+                var y = Vector256.Floor(((u * _d) + Vector256.Create(_e * v) + Vector256.Create(_f)) / w);
+                var index = ((y * stride) + x + offset).AsInt64();
+                Vector256.Narrow(index, index).GetLower().CopyTo(indexes.Slice(i));
+                u += Vector256.Create((double)Vector256<double>.Count);
+            }
+        }
+
+        for (; i < indexes.Length; i++)
+        {
+            var (x, y) = Transform(i + 0.5, v);
+            indexes[i] = ((int)y * imageWidth) + (int)x;
+        }
     }
 
     /// <summary>Gets the transform that maps the source points to the destination points, or <see langword="null"/> when they are degenerate.</summary>
@@ -211,6 +257,11 @@ internal readonly struct Homography
 
                 var current = matrix.Slice(row * stride, stride);
                 var factor = current[column] / columnRow[column];
+
+                // The equations of the abscissas and of the ordinates share few unknowns
+                if (factor is 0)
+                    continue;
+
                 for (var k = column; k <= count; k++)
                 {
                     current[k] -= factor * columnRow[k];

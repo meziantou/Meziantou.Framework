@@ -25,16 +25,18 @@ internal static class PatternCorners
         var maximum = moduleSize * (transitions + 1) * 2.5;
         Span<PointD> points = stackalloc PointD[RayCount];
         var count = 0;
-        for (var k = 0; k < RayCount; k++)
+        var pixels = image.Pixels;
+        var width = image.Width;
+        foreach (var (dx, dy) in Rays)
         {
-            var angle = k * 2 * Math.PI / RayCount;
-            var dx = Math.Cos(angle);
-            var dy = Math.Sin(angle);
+            var isInside = IsRayInside(image, center, dx, dy, maximum);
             var dark = centerIsDark;
             var changes = 0;
             for (var distance = step; distance < maximum; distance += step)
             {
-                var isDark = image.IsDark(center.X + (dx * distance), center.Y + (dy * distance));
+                var x = center.X + (dx * distance);
+                var y = center.Y + (dy * distance);
+                var isDark = isInside ? pixels[((int)y * width) + (int)x] is not 0 : image.IsDark(x, y);
                 if (isDark == dark)
                     continue;
 
@@ -52,6 +54,30 @@ internal static class PatternCorners
             return null;
 
         return FitQuadrilateral(points[..count], center);
+    }
+
+    // The directions of the rays of Find, over a turn
+    private static readonly PointD[] Rays = CreateRays();
+
+    private static PointD[] CreateRays()
+    {
+        var rays = new PointD[RayCount];
+        for (var i = 0; i < rays.Length; i++)
+        {
+            var angle = i * 2 * Math.PI / rays.Length;
+            rays[i] = new PointD(Math.Cos(angle), Math.Sin(angle));
+        }
+
+        return rays;
+    }
+
+    // Whether the pixels along a ray are in the image, with a margin for the rounding: they are then read without checking each
+    // position, and their coordinates, which are positive, are truncated
+    private static bool IsRayInside(BinaryImage image, PointD center, double dx, double dy, double length)
+    {
+        return IsInside(center.X, center.Y) && IsInside(center.X + (dx * length), center.Y + (dy * length));
+
+        bool IsInside(double x, double y) => x >= 1 && y >= 1 && x < image.Width - 1 && y < image.Height - 1;
     }
 
     // The directions of the rays of GetSquareness, over a turn
@@ -80,14 +106,19 @@ internal static class PatternCorners
         var step = Math.Clamp(moduleSize / 4, 0.25, 1);
         var maximum = moduleSize * 9;
         var matches = 0;
+        var pixels = image.Pixels;
+        var width = image.Width;
         foreach (var ray in SquarenessRays)
         {
+            var isInside = IsRayInside(image, center, ray.X, ray.Y, maximum);
             var (first, second) = (0d, 0d);
             var changes = 0;
             var dark = true;
             for (var distance = step; distance < maximum; distance += step)
             {
-                if (image.IsDark(center.X + (ray.X * distance), center.Y + (ray.Y * distance)) == dark)
+                var x = center.X + (ray.X * distance);
+                var y = center.Y + (ray.Y * distance);
+                if ((isInside ? pixels[((int)y * width) + (int)x] is not 0 : image.IsDark(x, y)) == dark)
                     continue;
 
                 dark = !dark;

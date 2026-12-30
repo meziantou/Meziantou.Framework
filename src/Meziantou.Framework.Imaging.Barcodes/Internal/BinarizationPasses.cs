@@ -21,36 +21,71 @@ internal static class BinarizationPasses
     /// <param name="cancellationToken">A token to cancel the reading.</param>
     public static void Run(Luminance luminance, ReadOnlySpan<BinarizationMethod> methods, bool tryInverted, Func<BinaryImage, LocateOutcome> locate, CancellationToken cancellationToken)
     {
-        var tryNormal = true;
-        foreach (var method in methods)
+        // The last image where no symbol was read
+        BinaryImage? unread = null;
+        try
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            using var binary = Create(luminance, method, cancellationToken);
-            if (tryNormal)
+            var tryNormal = true;
+            foreach (var method in methods)
             {
-                var outcome = locate(binary);
-                if (outcome is LocateOutcome.Complete)
-                    return;
+                cancellationToken.ThrowIfCancellationRequested();
 
-                // The unread symbols are of the same colors as the ones that were read
-                if (outcome is LocateOutcome.Partial)
+                // The threshold of Otsu, which was tried before, gives the same image
+                if (method is BinarizationMethod.Sauvola && unread is not null && luminance.IsBlackAndAnotherLevel(cancellationToken))
+                    continue;
+
+                BinaryImage? binary = Create(luminance, method, cancellationToken);
+                try
                 {
-                    tryInverted = false;
+                    // The same image has the same symbols: none
+                    if (unread is not null && binary.HasSamePixels(unread))
+                        continue;
+
+                    var hasResults = false;
+                    if (tryNormal)
+                    {
+                        var outcome = locate(binary);
+                        if (outcome is LocateOutcome.Complete)
+                            return;
+
+                        // The unread symbols are of the same colors as the ones that were read
+                        if (outcome is LocateOutcome.Partial)
+                        {
+                            tryInverted = false;
+                            hasResults = true;
+                        }
+                    }
+
+                    if (tryInverted)
+                    {
+                        using var inverted = binary.Invert();
+                        var outcome = locate(inverted);
+                        if (outcome is LocateOutcome.Complete)
+                            return;
+
+                        if (outcome is LocateOutcome.Partial)
+                        {
+                            tryNormal = false;
+                            hasResults = true;
+                        }
+                    }
+
+                    unread?.Dispose();
+                    unread = null;
+                    if (!hasResults)
+                    {
+                        (unread, binary) = (binary, null);
+                    }
+                }
+                finally
+                {
+                    binary?.Dispose();
                 }
             }
-
-            if (tryInverted)
-            {
-                using var inverted = binary.Invert();
-                var outcome = locate(inverted);
-                if (outcome is LocateOutcome.Complete)
-                    return;
-
-                if (outcome is LocateOutcome.Partial)
-                {
-                    tryNormal = false;
-                }
-            }
+        }
+        finally
+        {
+            unread?.Dispose();
         }
     }
 

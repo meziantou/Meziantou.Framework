@@ -2892,8 +2892,9 @@ public sealed class ImageRendererTests
     {
         // Runs close to the widths of a pattern, of modules of all sizes, among others
         var random = new Random(42);
-        var ratios = Internal.PatternFinder.FinderRatios;
+        int[] ratios = [1, 1, 3, 1, 1];
         var total = 0;
+        var narrowTotal = 0;
         for (var iteration = 0; iteration < 20_000; iteration++)
         {
             var moduleSize = iteration % 100 is 0 ? random.Next(1, 4000) : random.Next(1, 12);
@@ -2903,14 +2904,30 @@ public sealed class ImageRendererTests
                 runs[i] = Math.Max(i is 0 ? 0 : 1, (int)Math.Round((i % 6 is 3 ? 3 : 1) * moduleSize * (0.3 + (1.4 * random.NextDouble())), MidpointRounding.ToEven));
             }
 
+            var edges = new int[runs.Length + 1];
+            for (var i = 0; i < runs.Length; i++)
+            {
+                edges[i + 1] = edges[i] + runs[i];
+            }
+
             var matches = new int[runs.Length + 1];
-            var count = Internal.PatternFinder.FindRatios(runs, ratios, modules: 7, matches);
+            var count = Internal.PatternFinder.FindRatios<int>(edges, matches);
             var expected = Enumerable.Range(0, runs.Length).Where(last => last >= 5 && last % 2 is 1 && IsPattern(runs.AsSpan(last - 4, 5))).ToArray();
             Assert.Equal(expected, matches[..count]);
             total += count;
+
+            // The rows of the images that are not too wide have their columns in 16 bits
+            if (edges[^1] <= Internal.PatternFinder.MaximumUInt16Width)
+            {
+                Array.Clear(matches);
+                Assert.Equal(count, Internal.PatternFinder.FindRatios<ushort>(Array.ConvertAll(edges, edge => (ushort)edge), matches));
+                Assert.Equal(expected, matches[..count]);
+                narrowTotal += count;
+            }
         }
 
         Assert.InRange(total, 1000, 1_000_000);
+        Assert.InRange(narrowTotal, 1000, total - 1);
 
         // The width of each run differs from the one of its modules by 0.6 module at most, or 1.5 modules for the center
         bool IsPattern(ReadOnlySpan<int> counts)
@@ -2924,6 +2941,245 @@ public sealed class ImageRendererTests
 
             return width >= 7;
         }
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void PatternFinder_WidestImageOf16BitColumns_FindsThePatternsOfTheEdges()
+    {
+        // The same rows, in an image whose columns fit in 16 bits and in one a pixel wider
+        foreach (var width in new[] { Internal.PatternFinder.MaximumUInt16Width, Internal.PatternFinder.MaximumUInt16Width + 1 })
+        {
+            // A pattern on the left, one as large as the image on the bottom, and one on the right
+            using var binary = CreateBinaryImage(width, 40 + width, (x, y) => y < 35
+                ? IsPatternPixel(x / 5, y / 5) || IsPatternPixel((width - 1 - x) / 5, y / 5)
+                : y >= 40 && IsPatternPixel(x * 7 / width, (y - 40) * 7 / width));
+            var centers = Internal.PatternFinder.Find(binary, TestContext.Current.CancellationToken).OrderBy(center => center.X).ToArray();
+            Assert.HasCount(3, centers);
+            Assert.Equal((17.5, 17.5, 5), (centers[0].X, centers[0].Y, centers[0].ModuleSize));
+            Assert.InRange(centers[1].ModuleSize, (width / 7.0) - 1, (width / 7.0) + 1);
+            Assert.Equal((width - 17.5, 17.5, 5), (centers[2].X, centers[2].Y, centers[2].ModuleSize));
+        }
+
+        static bool IsPatternPixel(int column, int row) => column is >= 0 and < 7 && row is >= 0 and < 7 && Math.Max(Math.Abs(column - 3), Math.Abs(row - 3)) is not 2;
+    }
+
+    [Fact]
+    public void PatternFinder_RepeatedRows_CountLikeTheOthers()
+    {
+        // The rows of the second image alternate, because of the pixels of a column far from the pattern
+        const int ModuleSize = 6;
+        foreach (var offset in new[] { 0, 3, 14 })
+        {
+            foreach (var isRepeated in new[] { true, false })
+            {
+                using var image = CreateBinaryImage(100, 80, (x, y) => IsDark(x, y) || (!isRepeated && x is 98 && y % 2 is 0));
+                var center = Assert.Single(Internal.PatternFinder.Find(image, TestContext.Current.CancellationToken));
+                Assert.Equal((offset + 21.0, offset + 21.0, 6.0, 3 * ModuleSize), (center.X, center.Y, center.ModuleSize, center.Count));
+            }
+
+            bool IsDark(int x, int y)
+            {
+                var (column, row) = ((int)Math.Floor((x - offset) / (double)ModuleSize), (int)Math.Floor((y - offset) / (double)ModuleSize));
+                return column is >= 0 and < 7 && row is >= 0 and < 7 && Math.Max(Math.Abs(column - 3), Math.Abs(row - 3)) is not 2;
+            }
+        }
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void BinaryImage_LocalBlocks_AreTheMeansOfTheBlocksAround()
+    {
+        var random = new Random(42);
+        int[] sizes = [1, 5, 7, 8, 9, 15, 16, 17, 24, 31, 32, 33, 39, 40, 41, 47, 63, 64, 65, 71, 100, 131];
+        foreach (var width in sizes)
+        {
+            foreach (var height in new[] { 1, 7, 8, 9, 23, 40, 41, 66 })
+            {
+                // Even areas, light and dark, next to areas of contrast, some of them close to the minimum contrast
+                var levels = Enumerable.Range(0, ((width / 12) + 1) * ((height / 12) + 1)).Select(_ => (Level: random.Next(256), Noise: random.Next(4) switch { 0 => 0, 1 => 12, 2 => 25, _ => 256 })).ToArray();
+                using var image = CreateGrayImage(width, height, (x, y) =>
+                {
+                    var (level, noise) = levels[((y / 12) * ((width / 12) + 1)) + (x / 12)];
+                    return (byte)Math.Clamp(level + random.Next(-noise / 2, (noise / 2) + 1), 0, 255);
+                });
+                using var luminance = Internal.Luminance.Create(image);
+                using var binary = Internal.BinaryImage.CreateLocalBlocks(luminance, TestContext.Current.CancellationToken);
+                Assert.Equal(GetLocalBlocks(luminance.Pixels.ToArray(), width, height), binary.Pixels.ToArray());
+            }
+        }
+
+        // The definition of the method, a pixel at a time
+        static byte[] GetLocalBlocks(byte[] pixels, int width, int height)
+        {
+            const int BlockSize = 8;
+            var (blocksX, blocksY) = ((width + BlockSize - 1) / BlockSize, (height + BlockSize - 1) / BlockSize);
+            var blackPoints = new Dictionary<(int X, int Y), int>();
+            for (var by = 0; by < blocksY; by++)
+            {
+                for (var bx = 0; bx < blocksX; bx++)
+                {
+                    var (x0, y0) = (Math.Max(0, Math.Min(bx * BlockSize, width - BlockSize)), Math.Max(0, Math.Min(by * BlockSize, height - BlockSize)));
+                    var block = new List<int>();
+                    for (var y = y0; y < Math.Min(height, y0 + BlockSize); y++)
+                    {
+                        for (var x = x0; x < Math.Min(width, x0 + BlockSize); x++)
+                        {
+                            block.Add(pixels[(y * width) + x]);
+                        }
+                    }
+
+                    blackPoints[(bx, by)] = block.Sum() / block.Count;
+                    if (block.Max() - block.Min() <= 24)
+                    {
+                        var neighbors = bx > 0 && by > 0 ? (blackPoints[(bx, by - 1)] + (2 * blackPoints[(bx - 1, by)]) + blackPoints[(bx - 1, by - 1)]) / 4 : 0;
+                        blackPoints[(bx, by)] = block.Min() < neighbors ? neighbors : block.Min() / 2;
+                    }
+                }
+            }
+
+            var dark = new byte[width * height];
+            for (var y = 0; y < height; y++)
+            {
+                for (var x = 0; x < width; x++)
+                {
+                    var (left, top) = (Math.Clamp(x / BlockSize, 2, Math.Max(2, blocksX - 3)), Math.Clamp(y / BlockSize, 2, Math.Max(2, blocksY - 3)));
+                    var around = new List<int>();
+                    for (var by = top - 2; by <= Math.Min(top + 2, blocksY - 1); by++)
+                    {
+                        for (var bx = left - 2; bx <= Math.Min(left + 2, blocksX - 1); bx++)
+                        {
+                            around.Add(blackPoints[(bx, by)]);
+                        }
+                    }
+
+                    dark[(y * width) + x] = pixels[(y * width) + x] <= around.Sum() / around.Count ? (byte)1 : (byte)0;
+                }
+            }
+
+            return dark;
+        }
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void Luminance_Reduce_IsTheMeanOfThePixelsCovered()
+    {
+        var random = new Random(42);
+        foreach (var (width, height) in new[] { (44, 2), (2, 44), (44, 44), (64, 30), (66, 45), (67, 44), (77, 51), (130, 98) })
+        {
+            using var image = CreateGrayImage(width, height, (_, _) => (byte)random.Next(256));
+            using var luminance = Internal.Luminance.Create(image);
+            using var reduced = luminance.Reduce(0.5, TestContext.Current.CancellationToken);
+            Assert.NotNull(reduced);
+            image.Resize(new ResizeOptions((width + 1) / 2, (height + 1) / 2) { Filter = ResamplingFilter.Box }, TestContext.Current.CancellationToken);
+            var expected = new byte[image.Width * image.Height];
+            image.Frames[0].CopyPixelBytesTo(expected);
+            Assert.Equal((image.Width, image.Height), (reduced.Width, reduced.Height));
+            Assert.Equal(expected, reduced.Pixels.ToArray());
+        }
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void Luminance_BlackAndAnotherLevel_HasTheSameSauvolaAndOtsuImages()
+    {
+        var random = new Random(42);
+        foreach (var other in new byte[] { 1, 2, 100, 254, 255 })
+        {
+            using var image = CreateGrayImage(90, 70, (x, y) => (x / 20) % 3 is 0 || random.Next(3) is 0 ? (byte)0 : other);
+            using var luminance = Internal.Luminance.Create(image);
+            Assert.True(luminance.IsBlackAndAnotherLevel(TestContext.Current.CancellationToken));
+            using var otsu = Internal.BinaryImage.CreateOtsu(luminance, TestContext.Current.CancellationToken);
+            using var sauvola = Internal.BinaryImage.Create(luminance, new ThresholdOptions { Method = ThresholdMethod.Sauvola, WindowSize = 15 }, TestContext.Current.CancellationToken);
+            Assert.True(otsu.HasSamePixels(sauvola));
+            using var inverted = otsu.Invert();
+            Assert.False(otsu.HasSamePixels(inverted));
+        }
+
+        Assert.False(IsBlackAndAnotherLevel((_, _) => 0));
+        Assert.False(IsBlackAndAnotherLevel((_, _) => 255));
+        Assert.False(IsBlackAndAnotherLevel((x, _) => x < 5 ? (byte)1 : (byte)255));
+        Assert.False(IsBlackAndAnotherLevel((x, y) => (x, y) is (3, 4) ? (byte)254 : x < 5 ? (byte)0 : (byte)255));
+
+        static bool IsBlackAndAnotherLevel(Func<int, int, byte> getLevel)
+        {
+            using var image = CreateGrayImage(10, 10, getLevel);
+            using var luminance = Internal.Luminance.Create(image);
+            return luminance.IsBlackAndAnotherLevel(TestContext.Current.CancellationToken);
+        }
+    }
+
+    [Fact]
+    public void BinarizationPasses_SearchTheDifferentImagesOnly()
+    {
+        // The three thresholds give the same image: it is searched once, and inverted once
+        using var blackAndWhite = CreateGrayImage(80, 80, (x, y) => ((x / 4) + (y / 4)) % 2 is 0 ? (byte)0 : (byte)255);
+        Assert.Equal(2, CountSearches(blackAndWhite, Internal.LocateOutcome.None));
+
+        // A symbol was read in the image: the other thresholds can give the other ones
+        Assert.Equal(3, CountSearches(blackAndWhite, Internal.LocateOutcome.Partial));
+        Assert.Equal(1, CountSearches(blackAndWhite, Internal.LocateOutcome.Complete));
+
+        // The threshold of the whole image does not follow the gradient
+        using var gradient = CreateGrayImage(160, 80, (x, y) => (byte)(x + (((x / 4) + (y / 4)) % 2 is 0 ? 0 : 60)));
+        Assert.Equal(6, CountSearches(gradient, Internal.LocateOutcome.None));
+
+        static int CountSearches(Image image, Internal.LocateOutcome outcome)
+        {
+            var count = 0;
+            using var luminance = Internal.Luminance.Create(image);
+            Internal.BinarizationPasses.Run(luminance, Internal.BinarizationPasses.AllMethods, tryInverted: true, _ =>
+            {
+                count++;
+                return outcome;
+            }, TestContext.Current.CancellationToken);
+            return count;
+        }
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void Homography_PixelIndexes_AreTheOnesOfTheTransformedPoints()
+    {
+        const int Width = 640;
+        const int Height = 480;
+        var random = new Random(42);
+        var insideCount = 0;
+        for (var iteration = 0; iteration < 2000; iteration++)
+        {
+            var size = random.Next(1, 60);
+            PointD GetPoint(int left, int top) => new(left + (random.NextDouble() * Width * 0.55), top + (random.NextDouble() * Height * 0.55));
+            if (Internal.Homography.Create([new(0, 0), new(size, 0), new(size, size), new(0, size)], [GetPoint(-20, -20), GetPoint(Width / 2, -20), GetPoint(Width / 2, Height / 2), GetPoint(-20, Height / 2)]) is not { } transform)
+                continue;
+
+            if (!transform.IsInside(size, size, Width, Height))
+                continue;
+
+            insideCount++;
+            var indexes = new int[size];
+            for (var row = 0; row < size; row++)
+            {
+                transform.GetPixelIndexes(row + 0.5, Width, indexes);
+                for (var column = 0; column < size; column++)
+                {
+                    var (x, y) = transform.Transform(column + 0.5, row + 0.5);
+                    Assert.InRange(x, 0, Width - 1);
+                    Assert.InRange(y, 0, Height - 1);
+                    Assert.Equal(((int)y * Width) + (int)x, indexes[column]);
+                }
+            }
+        }
+
+        Assert.InRange(insideCount, 500, 1999);
+
+        // x = (300 - 2.5u) / (1 - 0.01u): the last columns are behind the camera, and their corners are in the image all the same
+        var horizon = Internal.Homography.Create([new(0, 0), new(50, 0), new(0, 10), new(50, 10)], [new(300, 200), new(350, 200), new(300, 201), new(350, 202)]);
+        Assert.NotNull(horizon);
+        Assert.InRange(horizon.Value.Transform(200, 10).X, 199, 201);
+        Assert.InRange(horizon.Value.Transform(200, 10).Y, 198, 200);
+        Assert.True(horizon.Value.IsInside(50, 10, Width, Height));
+        Assert.False(horizon.Value.IsInside(200, 10, Width, Height));
     }
 
     [Fact]
@@ -2947,7 +3203,7 @@ public sealed class ImageRendererTests
             image.BoxBlur(radius: 1);
             var expected = new byte[width * height];
             image.Frames[0].CopyPixelBytesTo(expected);
-            Assert.Equal(expected, smoothed.Pixels);
+            Assert.Equal(expected, smoothed.Pixels.ToArray());
 
             var actual = new byte[width * height];
             smoothed.Image.Frames[0].CopyPixelBytesTo(actual);
@@ -2998,7 +3254,7 @@ public sealed class ImageRendererTests
 
         using var luminance = Internal.Luminance.Create(image);
         using var binary = Internal.BinaryImage.CreateLocalBlocks(luminance, TestContext.Current.CancellationToken);
-        var finders = Internal.PatternFinder.Find(binary, Internal.PatternFinder.FinderRatios, TestContext.Current.CancellationToken);
+        var finders = Internal.PatternFinder.Find(binary, TestContext.Current.CancellationToken);
         Assert.InRange(finders.Count, 100, 10_000);
         Assert.InRange(Internal.QRCodeLocator.FindTriples(binary, finders, TestContext.Current.CancellationToken).Count, 1, 1000);
         Assert.Equal("https://www.meziantou.net/", Assert.Single(image.ReadQRCodes(cancellationToken: TestContext.Current.CancellationToken)).Text);
@@ -3066,7 +3322,7 @@ public sealed class ImageRendererTests
         using var enlarged = luminance.Enlarge(3, ResamplingFilter.Bicubic, TestContext.Current.CancellationToken);
         Assert.NotNull(enlarged);
         using var binary = Internal.BinaryImage.CreateLocalBlocks(enlarged, TestContext.Current.CancellationToken);
-        var corners = Internal.PatternFinder.Find(binary, Internal.PatternFinder.FinderRatios, TestContext.Current.CancellationToken).OrderByDescending(finder => finder.Count).Take(3).ToArray();
+        var corners = Internal.PatternFinder.Find(binary, TestContext.Current.CancellationToken).OrderByDescending(finder => finder.Count).Take(3).ToArray();
         List<Internal.PatternCenter> finders = [corners[0], .. corners[1..].Select(finder => new Internal.PatternCenter(finder.X, finder.Y, finder.ModuleSize, 5))];
         Assert.All(finders, finder => Assert.InRange(finder.ModuleSize, 8.5, 9.5));
         Assert.Single(Internal.QRCodeLocator.FindTriples(binary, finders, TestContext.Current.CancellationToken));
@@ -3147,7 +3403,7 @@ public sealed class ImageRendererTests
         using var image = CreateFinderPatternTiles(240, 240);
         using var luminance = Internal.Luminance.Create(image);
         using var binary = Internal.BinaryImage.CreateOtsu(luminance, CancellationToken.None);
-        var finders = Internal.PatternFinder.Find(binary, Internal.PatternFinder.FinderRatios, TestContext.Current.CancellationToken);
+        var finders = Internal.PatternFinder.Find(binary, TestContext.Current.CancellationToken);
         Assert.HasCount(900, finders);
 
         var allocated = GC.GetAllocatedBytesForCurrentThread();
@@ -3243,6 +3499,20 @@ public sealed class ImageRendererTests
                 {
                     image.Frames[0][x, y] = Colors.Black;
                 }
+            }
+        }
+
+        return image;
+    }
+
+    private static Image<Gray8> CreateGrayImage(int width, int height, Func<int, int, byte> getLevel)
+    {
+        var image = new Image<Gray8>(width, height);
+        for (var y = 0; y < height; y++)
+        {
+            for (var x = 0; x < width; x++)
+            {
+                image.Frames[0][x, y] = new Gray8(getLevel(x, y));
             }
         }
 

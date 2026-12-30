@@ -11,7 +11,7 @@ namespace Meziantou.Framework.Imaging.Barcodes.Internal;
 internal sealed class CenterGrid
 {
     // The cells of the grids: a grid for each power of two of the radius, whose cells are at least as wide as the radius
-    private readonly Dictionary<(int Level, int X, int Y), List<int>> _cells = [];
+    private readonly Dictionary<ulong, List<int>> _cells = [];
     private readonly int[] _levelCounts = new int[MaximumLevel + 1];
 
     // Wider than any image
@@ -24,22 +24,23 @@ internal sealed class CenterGrid
     /// <param name="radius">The largest distance, along each axis, of a point that matches the center.</param>
     public void Add(int index, double x, double y, double radius)
     {
-        var cell = GetCell(x, y, GetLevel(radius));
-        ref var indexes = ref CollectionsMarshal.GetValueRefOrAddDefault(_cells, cell, out _);
+        var level = GetLevel(radius);
+        ref var indexes = ref CollectionsMarshal.GetValueRefOrAddDefault(_cells, GetCell(x, y, level), out _);
         indexes ??= [];
         indexes.Add(index);
-        _levelCounts[cell.Level]++;
+        _levelCounts[level]++;
     }
 
     /// <summary>Moves a center, after the detection of the same pattern on another row changed it.</summary>
     public void Move(int index, (double X, double Y, double Radius) previous, (double X, double Y, double Radius) current)
     {
-        var from = GetCell(previous.X, previous.Y, GetLevel(previous.Radius));
+        var level = GetLevel(previous.Radius);
+        var from = GetCell(previous.X, previous.Y, level);
         if (from == GetCell(current.X, current.Y, GetLevel(current.Radius)))
             return;
 
         _cells[from].Remove(index);
-        _levelCounts[from.Level]--;
+        _levelCounts[level]--;
         Add(index, current.X, current.Y, current.Radius);
     }
 
@@ -55,12 +56,14 @@ internal sealed class CenterGrid
             if (_levelCounts[level] is 0)
                 continue;
 
-            var (_, column, row) = GetCell(x, y, level);
+            var size = GetCellSize(level);
+            var column = (int)Math.Floor(x / size);
+            var row = (int)Math.Floor(y / size);
             for (var dy = -1; dy <= 1; dy++)
             {
                 for (var dx = -1; dx <= 1; dx++)
                 {
-                    if (!_cells.TryGetValue((level, column + dx, row + dy), out var indexes))
+                    if (!_cells.TryGetValue(GetKey(level, column + dx, row + dy), out var indexes))
                         continue;
 
                     foreach (var index in indexes)
@@ -80,9 +83,19 @@ internal sealed class CenterGrid
     // The cells of a level are 2^(level + 1) pixels wide, for the radiuses from 2^level (from 0 for the first level)
     private static int GetLevel(double radius) => Math.Min(BitOperations.Log2((uint)Math.Clamp(radius, 1, 1 << 30)), MaximumLevel);
 
-    private static (int Level, int X, int Y) GetCell(double x, double y, int level)
+    private static ulong GetCell(double x, double y, int level)
     {
-        var size = Math.ScaleB(1, level + 1);
-        return (level, (int)Math.Floor(x / size), (int)Math.Floor(y / size));
+        var size = GetCellSize(level);
+        return GetKey(level, (int)Math.Floor(x / size), (int)Math.Floor(y / size));
+    }
+
+    private static double GetCellSize(int level) => 2L << level;
+
+    // The cells far apart in an image of more than 2^29 cells on a side share a key: their centers are only tested in vain
+    private static ulong GetKey(int level, int column, int row)
+    {
+        const int CoordinateBits = 29;
+        const ulong Mask = (1UL << CoordinateBits) - 1;
+        return ((ulong)level << (2 * CoordinateBits)) | (((ulong)column & Mask) << CoordinateBits) | ((ulong)row & Mask);
     }
 }

@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Runtime.Intrinsics;
 
 namespace Meziantou.Framework.Imaging.Barcodes.Internal;
@@ -8,20 +9,32 @@ namespace Meziantou.Framework.Imaging.Barcodes.Internal;
 /// </summary>
 internal sealed class Luminance : IDisposable
 {
-    private Luminance(Image<Gray8> image, byte[] pixels)
+    // The levels, in a buffer of the shared pool that can be longer than the pixels, returned when the image is disposed: the
+    // readers create a few images, too large to allocate each of them
+    private byte[] _pixels;
+    private ImageHistogram? _histogram;
+
+    private Luminance(byte[] pixels, int width, int height, ImageConfiguration configuration)
     {
-        Image = image;
-        Pixels = pixels;
+        // An image over the same levels, without a copy
+        Image = Imaging.Image.WrapMemory<Gray8>(pixels.AsMemory(0, width * height), width, height, configuration: configuration);
+        _pixels = pixels;
+        Width = width;
+        Height = height;
     }
 
+    /// <summary>Gets the image, whose pixels are <see cref="Pixels"/>. It must not be modified.</summary>
     public Image<Gray8> Image { get; }
 
-    /// <summary>Gets the levels of the pixels, row by row. They must not be modified.</summary>
-    public byte[] Pixels { get; }
+    /// <summary>Gets the levels of the pixels, row by row.</summary>
+    public ReadOnlySpan<byte> Pixels => _pixels.AsSpan(0, Width * Height);
 
-    public int Width => Image.Width;
+    /// <summary>Gets the buffer of <see cref="Pixels"/>, which can be longer. It must not be modified, or used after the image is disposed.</summary>
+    public byte[] Buffer => _pixels;
 
-    public int Height => Image.Height;
+    public int Width { get; }
+
+    public int Height { get; }
 
     /// <summary>Gets how many times larger the image is than the one to read.</summary>
     public int Enlargement { get; private init; } = 1;
@@ -34,26 +47,19 @@ internal sealed class Luminance : IDisposable
             DiscardIncompatibleColorProfile = true,
         };
 
-        Image<Gray8> luminance;
         if (image.Frames.Count > 1)
         {
             using var firstFrame = image.CloneFrame(0);
-            luminance = firstFrame.CloneAs<Gray8>(options);
-        }
-        else
-        {
-            luminance = image.CloneAs<Gray8>(options);
+            using var firstLuminance = firstFrame.CloneAs<Gray8>(options);
+            return Create(firstLuminance);
         }
 
-        try
-        {
-            return Create(luminance);
-        }
-        catch
-        {
-            luminance.Dispose();
-            throw;
-        }
+        // The levels of the pixels are their luminance
+        if (image is Image<Gray8> gray)
+            return Create(gray);
+
+        using var luminance = image.CloneAs<Gray8>(options);
+        return Create(luminance);
     }
 
     // The enlarged images of the photographs of a phone would be too large
@@ -69,7 +75,7 @@ internal sealed class Luminance : IDisposable
         if ((long)Width * factor * Height * factor > MaximumEnlargedPixels)
             return null;
 
-        var enlarged = Image.CloneAs<Gray8>();
+        using var enlarged = Image.CloneAs<Gray8>();
         try
         {
             enlarged.Resize(new ResizeOptions(Width * factor, Height * factor) { Filter = filter }, cancellationToken);
@@ -78,13 +84,7 @@ internal sealed class Luminance : IDisposable
         catch (ImageResourceLimitException)
         {
             // The image is within its limits (the largest side is 32,768 pixels by default), but not the enlarged one
-            enlarged.Dispose();
             return null;
-        }
-        catch
-        {
-            enlarged.Dispose();
-            throw;
         }
     }
 
@@ -92,21 +92,21 @@ internal sealed class Luminance : IDisposable
     public Luminance Smooth(CancellationToken cancellationToken)
     {
         // The sums of the 3 pixels of each column, with the ones on the left and on the right of the image
-        var pixels = new byte[Pixels.Length];
         var sums = new ushort[Width + 2];
-        for (var y = 0; y < Height; y++)
+        return Create(Width, Height, Image.Configuration, Enlargement, averages =>
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            var above = Pixels.AsSpan(Math.Max(y - 1, 0) * Width, Width);
-            var row = Pixels.AsSpan(y * Width, Width);
-            var below = Pixels.AsSpan(Math.Min(y + 1, Height - 1) * Width, Width);
-            SumColumns(above, row, below, sums.AsSpan(1, Width));
-            sums[0] = sums[1];
-            sums[^1] = sums[^2];
-            AverageColumns(sums, pixels.AsSpan(y * Width, Width));
-        }
-
-        return new Luminance(Imaging.Image.ImportPixelBytes<Gray8>(pixels, Width, Height, configuration: Image.Configuration), pixels) { Enlargement = Enlargement };
+            for (var y = 0; y < Height; y++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var above = Pixels.Slice(Math.Max(y - 1, 0) * Width, Width);
+                var row = Pixels.Slice(y * Width, Width);
+                var below = Pixels.Slice(Math.Min(y + 1, Height - 1) * Width, Width);
+                SumColumns(above, row, below, sums.AsSpan(1, Width));
+                sums[0] = sums[1];
+                sums[^1] = sums[^2];
+                AverageColumns(sums, averages.Slice(y * Width, Width));
+            }
+        });
     }
 
     private static void SumColumns(ReadOnlySpan<byte> above, ReadOnlySpan<byte> row, ReadOnlySpan<byte> below, Span<ushort> sums)
@@ -157,6 +157,22 @@ internal sealed class Luminance : IDisposable
         }
     }
 
+    /// <summary>Gets the threshold of Otsu: the levels at most at the threshold are dark.</summary>
+    public byte GetOtsuThreshold(CancellationToken cancellationToken) => (byte)Math.Min(GetHistogram(cancellationToken).GetOtsuThreshold(), byte.MaxValue);
+
+    /// <summary>
+    /// Gets whether the image has two levels, and the lowest one is 0. The thresholds of Otsu and of Sauvola are then equivalent: the
+    /// one of Sauvola is never negative, and it is less than the mean of the window where the window has both levels, and
+    /// than its only level otherwise.
+    /// </summary>
+    public bool IsBlackAndAnotherLevel(CancellationToken cancellationToken)
+    {
+        var counts = GetHistogram(cancellationToken).Counts;
+        return counts[0] > 0 && counts[1..].IndexOfAnyExcept(0) is >= 0 and var other && counts[(other + 2)..].IndexOfAnyExcept(0) < 0;
+    }
+
+    private ImageHistogram GetHistogram(CancellationToken cancellationToken) => _histogram ??= Image.Frames[0].ComputeHistogram(HistogramChannel.Luminance, cancellationToken);
+
     /// <summary>
     /// Gets whether the image is out of focus: its steepest edges take several pixels to go from its dark levels to its light ones.
     /// </summary>
@@ -167,37 +183,89 @@ internal sealed class Luminance : IDisposable
         const double SteepestEdges = 0.001;
         const double ExtremeLevels = 0.01;
         const double MaximumStep = 0.3;
-        Span<int> levels = stackalloc int[256];
-        Span<int> steps = stackalloc int[256];
+        Span<int> levels = stackalloc int[PartialCounts * 256];
+        Span<int> steps = stackalloc int[PartialCounts * 256];
         levels.Clear();
         steps.Clear();
         var count = 0;
+        var rowSteps = new byte[Width - 1];
         for (var y = 0; y < Height - 1; y += RowStep)
         {
-            var row = Pixels.AsSpan(y * Width, Width);
-            var next = Pixels.AsSpan((y + 1) * Width, Width);
-            for (var x = 0; x < row.Length - 1; x++)
-            {
-                levels[row[x]]++;
-                steps[Math.Max(Math.Abs(row[x] - row[x + 1]), Math.Abs(row[x] - next[x]))]++;
-                count++;
-            }
+            var row = Pixels.Slice(y * Width, Width);
+            GetSteps(row, Pixels.Slice((y + 1) * Width, Width), rowSteps);
+            CountLevels(row[..^1], levels);
+            CountLevels(rowSteps, steps);
+            count += rowSteps.Length;
         }
 
+        AddPartialCounts(levels);
+        AddPartialCounts(steps);
         var range = GetPercentile(levels, count, 1 - ExtremeLevels) - GetPercentile(levels, count, ExtremeLevels);
         return range > 0 && GetPercentile(steps, count, 1 - SteepestEdges) < range * MaximumStep;
 
         static int GetPercentile(ReadOnlySpan<int> histogram, int count, double percentile)
         {
             var total = 0;
-            for (var i = 0; i < histogram.Length; i++)
+            for (var i = 0; i < 256; i++)
             {
                 total += histogram[i];
                 if (total >= count * percentile)
                     return i;
             }
 
-            return histogram.Length - 1;
+            return 255;
+        }
+    }
+
+    // The largest difference between each pixel and the ones on its right and below it
+    private static void GetSteps(ReadOnlySpan<byte> row, ReadOnlySpan<byte> below, Span<byte> steps)
+    {
+        var x = 0;
+        if (Vector128.IsHardwareAccelerated)
+        {
+            for (; x <= steps.Length - Vector128<byte>.Count; x += Vector128<byte>.Count)
+            {
+                var pixels = Vector128.Create(row.Slice(x, Vector128<byte>.Count));
+                var right = Vector128.Create(row.Slice(x + 1, Vector128<byte>.Count));
+                var bottom = Vector128.Create(below.Slice(x, Vector128<byte>.Count));
+                var highest = Vector128.Max(pixels, Vector128.Max(right, bottom));
+                var lowest = Vector128.Min(pixels, Vector128.Min(right, bottom));
+                Vector128.Max(highest - pixels, pixels - lowest).CopyTo(steps.Slice(x));
+            }
+        }
+
+        for (; x < steps.Length; x++)
+        {
+            steps[x] = (byte)Math.Max(Math.Abs(row[x] - row[x + 1]), Math.Abs(row[x] - below[x]));
+        }
+    }
+
+    // Each of the 4 consecutive pixels has its own counts: the count of a level that repeats does not wait for the previous one
+    private const int PartialCounts = 4;
+
+    private static void CountLevels(ReadOnlySpan<byte> pixels, Span<int> counts)
+    {
+        counts = counts[..(PartialCounts * 256)];
+        for (; pixels.Length >= PartialCounts; pixels = pixels[PartialCounts..])
+        {
+            counts[pixels[0]]++;
+            counts[256 + pixels[1]]++;
+            counts[512 + pixels[2]]++;
+            counts[768 + pixels[3]]++;
+        }
+
+        foreach (var pixel in pixels)
+        {
+            counts[pixel]++;
+        }
+    }
+
+    // The counts of each level are then the first ones
+    private static void AddPartialCounts(Span<int> counts)
+    {
+        for (var level = 0; level < 256; level++)
+        {
+            counts[level] += counts[256 + level] + counts[512 + level] + counts[768 + level];
         }
     }
 
@@ -209,30 +277,17 @@ internal sealed class Luminance : IDisposable
     {
         const int Radius = 3;
         const int Strength = 4;
-        var sharpened = Image.CloneAs<Gray8>();
-        try
+        using var blurred = Image.CloneAs<Gray8>();
+        blurred.BoxBlur(Radius, cancellationToken: cancellationToken);
+        return Create(Width, Height, Image.Configuration, enlargement: 1, sharpened =>
         {
-            // The pixels are replaced by the ones of the sharpened image
-            sharpened.BoxBlur(Radius, cancellationToken: cancellationToken);
-            sharpened.Frames[0].ProcessPixelRows(accessor =>
+            blurred.Frames[0].CopyPixelBytesTo(sharpened);
+            var source = Pixels;
+            for (var i = 0; i < sharpened.Length; i++)
             {
-                for (var y = 0; y < accessor.Height; y++)
-                {
-                    var row = accessor.GetRowSpan(y);
-                    var source = Pixels.AsSpan(y * Width, Width);
-                    for (var x = 0; x < row.Length; x++)
-                    {
-                        row[x] = new Gray8((byte)Math.Clamp(source[x] + (Strength * (source[x] - row[x].Value)), 0, 255));
-                    }
-                }
-            });
-            return Create(sharpened);
-        }
-        catch
-        {
-            sharpened.Dispose();
-            throw;
-        }
+                sharpened[i] = (byte)Math.Clamp(source[i] + (Strength * (source[i] - sharpened[i])), 0, 255);
+            }
+        });
     }
 
     /// <summary>Creates a smaller image, whose pixels are the mean of the pixels they cover.</summary>
@@ -246,25 +301,79 @@ internal sealed class Luminance : IDisposable
         if (Math.Max(width, height) < MinimumSize)
             return null;
 
-        var reduced = Image.CloneAs<Gray8>();
+        if (factor is 0.5 && Width % 2 is 0 && Height % 2 is 0)
+        {
+            return Create(width, height, Image.Configuration, enlargement: 1, reduced =>
+            {
+                for (var y = 0; y < height; y++)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    AverageSquares(Pixels.Slice(2 * y * Width, Width), Pixels.Slice(((2 * y) + 1) * Width, Width), reduced.Slice(y * width, width));
+                }
+            });
+        }
+
+        using var reduced = Image.CloneAs<Gray8>();
+        reduced.Resize(new ResizeOptions(width, height) { Filter = ResamplingFilter.Box }, cancellationToken);
+        return Create(reduced);
+    }
+
+    // The mean of the squares of 2x2 pixels of two rows, rounded to the nearest level, as the box filter computes it
+    private static void AverageSquares(ReadOnlySpan<byte> row, ReadOnlySpan<byte> below, Span<byte> averages)
+    {
+        var x = 0;
+        if (Vector128.IsHardwareAccelerated)
+        {
+            for (; x <= averages.Length - Vector128<byte>.Count; x += Vector128<byte>.Count)
+            {
+                Vector128.Narrow(Average(row, below, 2 * x), Average(row, below, (2 * x) + Vector128<byte>.Count)).CopyTo(averages.Slice(x));
+            }
+        }
+
+        for (; x < averages.Length; x++)
+        {
+            averages[x] = (byte)((row[2 * x] + row[(2 * x) + 1] + below[2 * x] + below[(2 * x) + 1] + 2) / 4);
+        }
+
+        static Vector128<ushort> Average(ReadOnlySpan<byte> row, ReadOnlySpan<byte> below, int x)
+        {
+            var sums = AddPairs(row.Slice(x, Vector128<byte>.Count)) + AddPairs(below.Slice(x, Vector128<byte>.Count));
+            return (sums + Vector128.Create((ushort)2)) >>> 2;
+        }
+
+        static Vector128<ushort> AddPairs(ReadOnlySpan<byte> pixels)
+        {
+            var values = Vector128.Create(pixels).AsUInt16();
+            return (values & Vector128.Create((ushort)0x00FF)) + (values >>> 8);
+        }
+    }
+
+    private static Luminance Create(Image<Gray8> image, int enlargement = 1)
+        => Create(image.Width, image.Height, image.Configuration, enlargement, pixels => image.Frames[0].CopyPixelBytesTo(pixels));
+
+    // The action writes all the levels: the buffer has the ones of a previous image
+    private static Luminance Create(int width, int height, ImageConfiguration configuration, int enlargement, SpanAction write)
+    {
+        var pixels = ArrayPool<byte>.Shared.Rent(width * height);
         try
         {
-            reduced.Resize(new ResizeOptions(width, height) { Filter = ResamplingFilter.Box }, cancellationToken);
-            return Create(reduced);
+            write(pixels.AsSpan(0, width * height));
+            return new Luminance(pixels, width, height, configuration) { Enlargement = enlargement };
         }
         catch
         {
-            reduced.Dispose();
+            ArrayPool<byte>.Shared.Return(pixels);
             throw;
         }
     }
 
-    private static Luminance Create(Image<Gray8> luminance, int enlargement = 1)
-    {
-        var pixels = new byte[luminance.Width * luminance.Height];
-        luminance.Frames[0].CopyPixelBytesTo(pixels);
-        return new Luminance(luminance, pixels) { Enlargement = enlargement };
-    }
+    private delegate void SpanAction(Span<byte> pixels);
 
-    public void Dispose() => Image.Dispose();
+    public void Dispose()
+    {
+        Image.Dispose();
+        var pixels = _pixels;
+        _pixels = [];
+        ArrayPool<byte>.Shared.Return(pixels);
+    }
 }

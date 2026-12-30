@@ -201,25 +201,22 @@ internal sealed class HeicDecoder : HeifDecodeObserver
 
         HeicPlanarImage? result = null;
         var canCopyTiles = HeifPlanarImage.CanCopyTiles(image);
+        using var pending = new PendingTiles(canCopyTiles ? _context.Configuration.EffectiveMaxDegreeOfParallelism : 1);
         try
         {
             DecodeTiles(structure, image, (i, picture, format) =>
             {
-                try
-                {
-                    // The planes hold whole tiles: the tiles of the last row and column may exceed the image
-                    result ??= HeicPlanarImage.Create(_context.Scope, format, window.Columns * image.TileSize.Width, window.Rows * image.TileSize.Height);
-                    var (x, y) = GetPosition(i);
-                    result.CopyPicture(picture, x, y);
-                }
-                finally
-                {
-                    picture.Release();
-                }
+                var (x, y) = GetPosition(i);
+                pending.Add(picture, x, y);
+
+                // The planes hold whole tiles: the tiles of the last row and column may exceed the image
+                result ??= HeicPlanarImage.Create(_context.Scope, format, window.Columns * image.TileSize.Width, window.Rows * image.TileSize.Height);
             },
+            endBatch: () => pending.CopyTo(result),
             canCopy: (_, _) => canCopyTiles,
             copy: (from, to, _) =>
             {
+                pending.CopyTo(result);
                 var (source, target) = (GetPosition(from), GetPosition(to));
                 result!.CopyTile(source.X, source.Y, target.X, target.Y, image.TileSize);
             },
@@ -251,33 +248,29 @@ internal sealed class HeicDecoder : HeifDecodeObserver
         var tileHeight = image.TileSize.Height;
         var nextRow = 0;
         var canCopyTiles = HeifPlanarImage.CanCopyTiles(image);
+        var workers = _context.Configuration.EffectiveMaxDegreeOfParallelism;
+        using var pending = new PendingTiles(canCopyTiles ? workers : 1);
         try
         {
             DecodeTiles(structure, image, (i, picture, format) =>
             {
                 var tileRow = i / image.Columns;
-                try
+                pending.Add(picture, i % image.Columns * image.TileSize.Width, tileRow * tileHeight);
+                band ??= HeicPlanarImage.CreateBand(_context.Scope, format, image.Columns * image.TileSize.Width, image.Rows * tileHeight, tileHeight);
+                if (i % image.Columns is 0)
                 {
-                    band ??= HeicPlanarImage.CreateBand(_context.Scope, format, image.Columns * image.TileSize.Width, image.Rows * tileHeight, tileHeight);
-                    if (i % image.Columns is 0)
-                    {
-                        band.BeginTileRow(tileRow * tileHeight);
-                    }
-
-                    band.CopyPicture(picture, i % image.Columns * image.TileSize.Width, tileRow * tileHeight);
-                }
-                finally
-                {
-                    picture.Release();
+                    band.BeginTileRow(tileRow * tileHeight);
                 }
 
                 EndTile(i, format);
             },
+            endBatch: () => pending.CopyTo(band),
 
             // The band holds the tiles of one row
             canCopy: (from, to) => canCopyTiles && from / image.Columns == to / image.Columns,
             copy: (from, to, format) =>
             {
+                pending.CopyTo(band);
                 var y = to / image.Columns * tileHeight;
                 band!.CopyTile(from % image.Columns * image.TileSize.Width, y, to % image.Columns * image.TileSize.Width, y, image.TileSize);
                 EndTile(to, format);
@@ -289,7 +282,11 @@ internal sealed class HeicDecoder : HeifDecodeObserver
             // Writes the rows of the image that the last tile of a row of tiles completes
             void EndTile(int i, in HeifBitstreamFormat format)
             {
-                if (i % image.Columns != image.Columns - 1 || conversionError is not null)
+                if (i % image.Columns != image.Columns - 1)
+                    return;
+
+                pending.CopyTo(band);
+                if (conversionError is not null)
                     return;
 
                 // The chroma of the last two luma rows of a row of tiles may be interpolated with the first chroma row of the
@@ -302,7 +299,7 @@ internal sealed class HeicDecoder : HeifDecodeObserver
                 try
                 {
                     writer ??= new HeifFrameWriter(_context, structure, format, alpha: null, image.Size, crop);
-                    writer.WriteRows(sink, band, alpha: null, nextRow, end);
+                    writer.WriteRows(sink, band, alpha: null, nextRow, end, workers);
                     nextRow = end;
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
@@ -319,10 +316,10 @@ internal sealed class HeicDecoder : HeifDecodeObserver
     }
 
     // Decodes the tiles of a grid and hands their pictures to consume, on the calling thread and in the order of the tiles:
-    // consume releases each picture, and copy places a tile whose item was already placed (HeifGridTiles). With several workers (ImageConfiguration.MaxDegreeOfParallelism), up to that many
+    // consume owns each picture, which is released when endBatch returns at the latest, and copy places a tile whose item was already placed (HeifGridTiles). With several workers (ImageConfiguration.MaxDegreeOfParallelism), up to that many
     // consecutive tiles that share a configuration record are decoded at once: the decoders of a batch copy the parameter
     // sets of the same template. The pictures, the checks and the errors are those of a sequential decoding.
-    private void DecodeTiles(HeifStructureParser structure, HeifCodedImage image, Action<int, HevcPicture, HeifBitstreamFormat> consume, Func<int, int, bool> canCopy, Action<int, int, HeifBitstreamFormat> copy, int[]? selection = null)
+    private void DecodeTiles(HeifStructureParser structure, HeifCodedImage image, Action<int, HevcPicture, HeifBitstreamFormat> consume, Action endBatch, Func<int, int, bool> canCopy, Action<int, int, HeifBitstreamFormat> copy, int[]? selection = null)
     {
         HeifBitstreamFormat? first = null;
         var itemWorkers = GetItemWorkerCount(image, selection?.Length ?? image.Tiles.Length);
@@ -351,6 +348,7 @@ internal sealed class HeicDecoder : HeifDecodeObserver
                 FinishItemTemplate(image, to);
             },
             (start, index) => image.ConfigurationRecords[start] == image.ConfigurationRecords[index],
+            endBatch,
             selection);
     }
 
@@ -602,6 +600,52 @@ internal sealed class HeicDecoder : HeifDecodeObserver
         public HeifBitstreamFormat? Format { get; } = format;
 
         public void Dispose() => Decoder.Dispose();
+    }
+
+    // The decoded tiles whose samples are not in the planes of the image yet: they are copied at once by several workers, when
+    // there are enough of them, then released. The tiles do not share any sample
+    private sealed class PendingTiles(int maxDegreeOfParallelism) : IDisposable
+    {
+        // The luma samples that a worker copies at least (about 20 microseconds)
+        private const long MinPixelsPerWorker = 256 * 1024;
+
+        private readonly List<(HevcPicture Picture, int X, int Y)> _tiles = [];
+
+        // Takes the ownership of a picture, to copy at a position in luma samples
+        public void Add(HevcPicture picture, int x, int y) => _tiles.Add((picture, x, y));
+
+        public void CopyTo(HeicPlanarImage? image)
+        {
+            if (_tiles.Count is 0)
+                return;
+
+            var target = image ?? throw new InvalidOperationException("The planes of the tiles were not created.");
+            var sps = _tiles[0].Picture.Sps;
+            var workers = (int)Math.Clamp((long)sps.OutputWidth * sps.OutputHeight * _tiles.Count / MinPixelsPerWorker, 1, Math.Min(maxDegreeOfParallelism, _tiles.Count));
+            if (workers is 1)
+            {
+                foreach (var tile in _tiles)
+                {
+                    target.CopyPicture(tile.Picture, tile.X, tile.Y);
+                }
+            }
+            else
+            {
+                RowBands.RunParallelInItemOrder(_tiles.Count, workers, (k, _) => target.CopyPicture(_tiles[k].Picture, _tiles[k].X, _tiles[k].Y));
+            }
+
+            Dispose();
+        }
+
+        public void Dispose()
+        {
+            foreach (var tile in _tiles)
+            {
+                tile.Picture.Release();
+            }
+
+            _tiles.Clear();
+        }
     }
 
     // The picture of a tile and its sample format

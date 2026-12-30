@@ -2368,7 +2368,12 @@ thin public types over its `FontFace`.
   worker): the loop filter and CDEF are 25% of the decoding time of our default-effort output and 39% at quality 40,
   which decode 1.27x and 1.45x faster with 8 workers (the bound is ~1.5x). The HEVC in-loop filters
   run by bands of rows too (`HevcDeblockingFilter.Apply`, `HevcSampleAdaptiveOffset.Apply`), whatever the substreams of
-  the picture. The JPEG XL encoder and
+  the picture. The operations that cost little per pixel (these filters, the conversion of the rows by `HeifFrameWriter`,
+  the copy of the tiles in the planes of a HEIC image) get fewer workers on a small image
+  (`RowBands.GetLightWorkerCount`: starting a worker costs more than converting a few thousand pixels) and several bands
+  per worker (`RowBands.GetBandCount`), so that they do not wait for a worker on a slow or shared processor. The memory
+  they add for their workers must not fail a file that one worker decodes: catch the `ImageResourceLimitException` of
+  that rental and run on the calling thread. The JPEG XL encoder and
   decoder code the groups of a frame of at least 65,536 pixels concurrently (`JpegXlGroupWorkers`): a worker is a copy of
   `JpegXlVarDctEncoder` or `JpegXlVarDctDecoder` that shares the arrays of the frame, writes them only in the rectangle of
   its group, and owns its working memory; what is computed on first use (matrices, orders, ranks) is computed before the
@@ -2442,6 +2447,8 @@ thin public types over its `FontFace`.
     entry point (its tiles, and its rows of the wavefront). A substream starts with initialized or synchronized contexts
     and SliceQpY, and reads no block of another tile; a row of the wavefront waits until the row above has decoded the
     next column (or its tile's last), and starts from the contexts that row stored after its second coding tree block.
+    `HevcSubstreamJob` has a monitor per substream, and publishing a block wakes the row below only when that row waits for
+    this block: with one monitor for the picture, every block woke every waiting row, and 24 workers were slower than 12.
     The entry points and the errors are then checked in substream order, as the sequential decoding does. When a slice
     segment ends before its last entry point (kvazaar), the blocks decoded past its end are reset to their
     `BeginPicture` state (`HevcPictureState.ClearCodingTreeBlocks`). Slices or slice segments that each hold one tile or

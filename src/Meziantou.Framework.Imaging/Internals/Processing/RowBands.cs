@@ -14,6 +14,9 @@ internal static class RowBands
     /// <summary>The smallest number of pixels of a frame processed by several workers.</summary>
     internal const long MinPixelsForParallelism = 64 * 1024;
 
+    /// <summary>The number of bands per worker of the operations whose workers take the bands one after the other (<see cref="GetBandCount"/>).</summary>
+    internal const int BandsPerWorker = 4;
+
     /// <summary>
     /// The number of rows of the bands of the floating-point sums (<see cref="Sum"/>): a constant, so that the sums are made
     /// in the same order whatever the number of workers.
@@ -31,6 +34,21 @@ internal static class RowBands
 
         return Math.Clamp(size.Height / MinRowsPerBand, 1, maxDegreeOfParallelism);
     }
+
+    /// <summary>
+    /// Gets the number of workers of an operation that costs little per pixel: the one of <see cref="GetWorkerCount"/>,
+    /// each with at least <paramref name="minPixelsPerWorker"/> pixels, so that starting a worker costs less than what it does.
+    /// </summary>
+    internal static int GetLightWorkerCount(Size size, int maxDegreeOfParallelism, long minPixelsPerWorker)
+        => (int)Math.Clamp((long)size.Width * size.Height / minPixelsPerWorker, 1, GetWorkerCount(size, maxDegreeOfParallelism));
+
+    /// <summary>
+    /// Gets the number of bands that <paramref name="workers"/> workers take one after the other
+    /// (<see cref="RunParallelInItemOrder"/>): <see cref="BandsPerWorker"/> per worker, at most one per item of
+    /// <paramref name="items"/> (rows, or groups of rows). The operation then does not wait for a worker that runs on a slower
+    /// or a shared processor.
+    /// </summary>
+    internal static int GetBandCount(int items, int workers) => workers is 1 ? 1 : (int)Math.Clamp((long)workers * BandsPerWorker, 1, Math.Max(items, 1));
 
     /// <summary>Gets the first row of a band (the bands split <paramref name="height"/> rows into <paramref name="workers"/> contiguous ranges).</summary>
     internal static int GetBandStart(int height, int band, int workers) => (int)((long)height * band / workers);

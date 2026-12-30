@@ -57,6 +57,30 @@ public sealed class PixelStorageTests
         Assert.Equal(0, owner.Scope.LiveBytes);
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(16)]
+    public void ALargeStorageIsZeroedWhateverTheNumberOfWorkers(int workers)
+    {
+        // 3000 x 1500 pixels of 4 bytes: 18 MB, in 5 slabs, that the pool gives back dirty
+        var pool = new SlabPool();
+        var layout = PixelStorageLayout.Create(3000, 1500, 4, new PixelStorageLayoutOptions());
+        for (var i = 0; i < 2; i++)
+        {
+            var owner = CreateOwner(pool: pool);
+            var storage = owner.Allocate(layout, AllocationKind.ImagePixels, reservation: null, clear: true, workers);
+            Assert.Equal(5, storage.SlabCount);
+            for (var y = 0; y < 1500; y++)
+            {
+                Assert.False(storage.GetRowSpanCore(y).ContainsAnyExcept((byte)0));
+                storage.GetRowSpanCore(y).Fill(0xFF);
+            }
+
+            storage.Dispose();
+        }
+    }
+
     private sealed class ThrowingAllocator : ImageBufferAllocator
     {
         public int Failures { get; set; }

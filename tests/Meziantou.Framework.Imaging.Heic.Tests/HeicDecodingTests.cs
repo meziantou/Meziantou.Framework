@@ -542,6 +542,80 @@ public sealed class HeicDecodingTests
 
     private static ImageDecodeOptions WithWorkers(int workers) => new() { Configuration = new ImageConfiguration { MaxDegreeOfParallelism = workers } };
 
+    /// <summary>The images of <see cref="SeveralWorkersGiveThePixelsOfOne"/>: large enough that the filters, the copies of the tiles and the conversion of the rows are shared.</summary>
+    public static TheoryData<string> ParallelFiles => ["still", "transparent-still", "cropped-still", "grid", "cropped-grid", "repeated-grid"];
+
+    private static byte[] CreateParallelFile(string name)
+    {
+        // The encoder splits an image larger than its tiles in a grid; the size is not a multiple of the one of the tiles
+        var isGrid = name.EndsWith("grid", StringComparison.Ordinal);
+        var (width, height) = isGrid ? (1500, 1010) : (500, 700);
+        using var source = HeifEncoderTestImages.CreateSmoothImage(width, height, transparent: name.StartsWith("transparent", StringComparison.Ordinal));
+        using var output = new MemoryStream();
+        source.Save(output, new HeicEncoder { Compression = HeicCompression.Lossy, ChromaSubsampling = HeicChromaSubsampling.Ratio420, Quality = 60, Effort = 0, GridTileSize = isGrid ? new Size(512, 512) : new Size(1024, 1024) });
+        if (name is "repeated-grid")
+            return RepeatTiles(output.ToArray(), distinctItems: false);
+
+        if (!name.StartsWith("cropped", StringComparison.Ordinal))
+            return output.ToArray();
+
+        var builder = HeifFileBuilder.From(output.ToArray());
+        builder.GetItem(builder.PrimaryItemId!.Value).Associations.Add((builder.AddProperty(HeifFileBuilder.CleanAperture((uint)width - 10, 1, (uint)height - 6, 1, 0, 1, 0, 1)), true));
+        return builder.Build();
+    }
+
+    [Theory]
+    [MemberData(nameof(ParallelFiles))]
+    public void SeveralWorkersGiveThePixelsOfOne(string name)
+    {
+        var data = CreateParallelFile(name);
+        using var expected = Image.Load(data, WithWorkers(1));
+        using var expectedRgba = Image.Load<Rgba32>(data, WithWorkers(1));
+        using var expectedRgba64 = Image.Load<Rgba64>(data, WithWorkers(1));
+        Assert.Equal(name.StartsWith("cropped", StringComparison.Ordinal), expected.Width % 10 is 0 && expected.Width != 1500 && expected.Width != 500);
+        foreach (var workers in new[] { 2, 3, 16, -1 })
+        {
+            // The rows are stored as they are converted, or in another format
+            using var actual = Image.Load(data, WithWorkers(workers));
+            using var actualRgba = Image.Load<Rgba32>(data, WithWorkers(workers));
+            using var actualRgba64 = Image.Load<Rgba64>(data, WithWorkers(workers));
+            Assert.Equal(expected.PixelFormat, actual.PixelFormat);
+            Assert.True(GetFrameBytes(expected.Frames[0]).AsSpan().SequenceEqual(GetFrameBytes(actual.Frames[0])), $"{workers} workers");
+            Assert.True(GetFrameBytes(expectedRgba.Frames[0]).AsSpan().SequenceEqual(GetFrameBytes(actualRgba.Frames[0])), $"{workers} workers, Rgba32");
+            Assert.True(GetFrameBytes(expectedRgba64.Frames[0]).AsSpan().SequenceEqual(GetFrameBytes(actualRgba64.Frames[0])), $"{workers} workers, Rgba64");
+        }
+    }
+
+    [Theory]
+    [InlineData("still")]
+    [InlineData("grid")]
+    public void TheMemoryOfTheWorkersNeverFailsTheConversionOfTheRows(string name)
+    {
+        // Whatever the limit, several workers give the pixels of one, or the error of the limit
+        var data = CreateParallelFile(name);
+        using var expected = Image.Load<Rgba32>(data, WithWorkers(1));
+        var expectedBytes = GetFrameBytes(expected.Frames[0]);
+        var peak = expected.Owner.Scope.GetDiagnostics().PeakLiveBytes;
+        var decoded = 0;
+        for (var limit = peak / 2; limit <= 4 * peak; limit += peak / 8)
+        {
+            var configuration = new ImageConfiguration { MaxDegreeOfParallelism = 8, Limits = new ImageResourceLimits { MaxLiveAllocationBytes = limit } };
+            try
+            {
+                using var actual = Image.Load<Rgba32>(data, new ImageDecodeOptions { Configuration = configuration });
+                Assert.True(expectedBytes.AsSpan().SequenceEqual(GetFrameBytes(actual.Frames[0])), $"Limit of {limit} bytes");
+                decoded++;
+            }
+            catch (ImageResourceLimitException exception)
+            {
+                Assert.Equal(ImageResourceLimitKind.LiveAllocationBytes, exception.Kind);
+                Assert.Equal(0, decoded);
+            }
+        }
+
+        Assert.NotEqual(0, decoded);
+    }
+
     // The grid of HeicTestFiles.Grid with rows x columns tiles of 64x64, copies of its six tiles, and no tile past the
     // image: from 16 tiles, the grid has the 65,536 samples that a decoding by several workers needs
     private static HeifFileBuilder CreateLargeGrid(int rows, int columns)

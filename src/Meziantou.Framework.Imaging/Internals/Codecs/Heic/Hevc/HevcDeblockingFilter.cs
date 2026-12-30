@@ -85,8 +85,8 @@ internal ref struct HevcDeblockingFilter
     /// <param name="layout">The parameter sets of the picture.</param>
     /// <param name="state">The values of the blocks of the picture.</param>
     /// <param name="workers">
-    /// The largest number of workers: the edges of each direction are split in that many bands of rows of 8 luma samples at
-    /// most, which are filtered at the same time. The edges of a direction do not share any sample that they read or
+    /// The largest number of workers: the edges of each direction are split in bands of rows of 8 luma samples
+    /// (<see cref="RowBands.GetBandCount"/>), which are filtered at the same time. The edges of a direction do not share any sample that they read or
     /// modify, so the samples do not depend on the number of bands.
     /// </param>
     /// <param name="cancellationToken">The cancellation token.</param>
@@ -105,7 +105,7 @@ internal ref struct HevcDeblockingFilter
         // A picture decoded for a window holds its first rows only: the edges below them are not filtered
         var height4 = Math.Min(layout.Sps.PicHeightInLumaSamples, picture.DecodedHeight) >> 2;
         var pairs = (height4 + 1) >> 1;
-        var bands = Math.Clamp(workers, 1, pairs);
+        var bands = RowBands.GetBandCount(pairs, workers);
         if (bands is 1)
         {
             var filter = new HevcDeblockingFilter(picture, layout, state);
@@ -137,7 +137,7 @@ internal ref struct HevcDeblockingFilter
         var tools = new HevcTools[bands];
         foreach (var vertical in (ReadOnlySpan<bool>)[true, false])
         {
-            RowBands.RunParallel(bands, band =>
+            RowBands.RunParallelInItemOrder(bands, workers, (band, _) =>
             {
                 var filter = new HevcDeblockingFilter(picture, layout, state);
                 var start = 2 * RowBands.GetBandStart(pairs, band, bands);

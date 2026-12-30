@@ -25,8 +25,8 @@ internal static class HevcSampleAdaptiveOffset
     /// <param name="layout">The parameter sets of the picture.</param>
     /// <param name="state">The values of the blocks of the picture.</param>
     /// <param name="workers">
-    /// The largest number of workers: the rows of coding tree blocks are split in that many bands at most, which are modified
-    /// at the same time. The samples do not depend on the number of bands.
+    /// The largest number of workers: the rows of coding tree blocks are split in bands (<see cref="RowBands.GetBandCount"/>),
+    /// which are modified at the same time. The samples do not depend on the number of bands.
     /// </param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <exception cref="ImageResourceLimitException">The copies of the deblocked samples exceed the live-allocation limit.</exception>
@@ -59,9 +59,9 @@ internal static class HevcSampleAdaptiveOffset
             var lineLength = nCtbSw + 2;
             // A picture decoded for a window holds its first rows of coding tree blocks only
             var ctbRows = Math.Min(sps.PicHeightInCtbsY, (picture.DecodedHeight + sps.CtbSizeY - 1) >> sps.CtbLog2SizeY);
-            var bands = Math.Clamp(workers, 1, ctbRows);
+            var bands = RowBands.GetBandCount(ctbRows, workers);
             var bandLength = (2 * plane.Width) + (2 * nCtbSh) + (3 * lineLength);
-            using var buffers = Av1PooledArray<ushort>.Rent(scope, ((long)bands * bandLength) + ((bands - 1L) * plane.Width), clear: false);
+            using var buffers = RentBuffers(scope, bandLength, plane.Width, ref bands);
             for (var band = 1; band < bands; band++)
             {
                 var y = RowBands.GetBandStart(ctbRows, band, bands) * nCtbSh;
@@ -76,7 +76,7 @@ internal static class HevcSampleAdaptiveOffset
             }
 
             var bandTools = new HevcTools[bands];
-            RowBands.RunParallel(bands, band =>
+            RowBands.RunParallelInItemOrder(bands, workers, (band, _) =>
             {
                 var below = band < bands - 1 ? GetBelow(buffers.Span, band) : default;
                 var start = RowBands.GetBandStart(ctbRows, band, bands);
@@ -94,6 +94,24 @@ internal static class HevcSampleAdaptiveOffset
         }
 
         state.Tools |= tools;
+    }
+
+    // Rents the copies of the bands; there is only one band when the copies of all of them exceed the live-allocation limit
+    private static Av1PooledArray<ushort> RentBuffers(AllocationScope scope, int bandLength, int rowLength, ref int bands)
+    {
+        if (bands > 1)
+        {
+            try
+            {
+                return Av1PooledArray<ushort>.Rent(scope, ((long)bands * bandLength) + ((bands - 1L) * rowLength), clear: false);
+            }
+            catch (ImageResourceLimitException)
+            {
+                bands = 1;
+            }
+        }
+
+        return Av1PooledArray<ushort>.Rent(scope, bandLength, clear: false);
     }
 
     // The rows of coding tree blocks start to end (excluded) of a plane, in raster order. buffer holds the copies of the

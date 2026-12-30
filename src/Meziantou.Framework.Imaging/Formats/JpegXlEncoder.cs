@@ -1,3 +1,5 @@
+using Meziantou.Framework.Imaging.Internals;
+
 namespace Meziantou.Framework.Imaging.Formats;
 
 /// <summary>
@@ -36,6 +38,8 @@ public sealed class JpegXlEncoder : ImageEncoder
 {
     /// <inheritdoc />
     public override ImageFormat Format => ImageFormat.JpegXl;
+
+    internal override ImageEncoderCodec Codec => JpegXlEncoderCodec.Instance;
 
     /// <summary>Gets how every frame is coded. Defaults to <see cref="JpegXlCompression.Lossless"/>.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is not a defined <see cref="JpegXlCompression"/>.</exception>

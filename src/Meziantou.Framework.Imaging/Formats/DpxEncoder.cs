@@ -1,3 +1,5 @@
+using Meziantou.Framework.Imaging.Internals;
+
 namespace Meziantou.Framework.Imaging.Formats;
 
 /// <summary>Immutable settings for DPX encoding (SMPTE ST 268, version 2.0: one RGB, RGBA or luma image element).</summary>
@@ -38,6 +40,8 @@ public sealed class DpxEncoder : ImageEncoder
 {
     /// <inheritdoc />
     public override ImageFormat Format => ImageFormat.Dpx;
+
+    internal override ImageEncoderCodec Codec => DpxEncoderCodec.Instance;
 
     /// <summary>
     /// Gets the number of bits of the components: 8, 10, 12 or 16 (integers) or 32 (floating point), or

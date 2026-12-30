@@ -1,3 +1,5 @@
+using Meziantou.Framework.Imaging.Internals;
+
 namespace Meziantou.Framework.Imaging.Formats;
 
 /// <summary>Immutable settings for GIF encoding.</summary>
@@ -22,6 +24,8 @@ public sealed class GifEncoder : ImageEncoder
 
     /// <inheritdoc />
     public override ImageFormat Format => ImageFormat.Gif;
+
+    internal override ImageEncoderCodec Codec => GifEncoderCodec.Instance;
 
     /// <summary>Gets how alpha is reduced. Defaults to <see cref="GifAlphaMode.Threshold"/>.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is not a defined <see cref="GifAlphaMode"/>.</exception>

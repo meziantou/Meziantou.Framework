@@ -1,3 +1,5 @@
+using Meziantou.Framework.Imaging.Internals;
+
 namespace Meziantou.Framework.Imaging.Formats;
 
 /// <summary>Immutable settings for TGA encoding (Truevision TGA 2.0 true-color and grayscale still images).</summary>
@@ -27,6 +29,8 @@ public sealed class TgaEncoder : ImageEncoder
 {
     /// <inheritdoc />
     public override ImageFormat Format => ImageFormat.Tga;
+
+    internal override ImageEncoderCodec Codec => TgaEncoderCodec.Instance;
 
     /// <summary>Gets the compression. Defaults to <see cref="TgaCompression.None"/>.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is not a defined <see cref="TgaCompression"/>.</exception>

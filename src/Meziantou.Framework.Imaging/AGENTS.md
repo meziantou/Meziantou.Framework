@@ -273,11 +273,15 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
   `Image.Save`/`ImageFrame.Save` route `CustomImageEncoder` around `ImageWriterCore`, which rejects it
   (`ImageOutputCapabilities`). A switch over `ImageFormat` must keep handling `Custom` (or reject it explicitly).
 - A new format always adds an `ImageFormat` member, its name in `ImageFormatNames`, an `ImageCodec` in
-  `ImageCodecRegistry`, a default pixel format in `DefaultPixelFormats`, and a row in the support matrix and a section in
-  the format reference of `readme.md`. A format that is also written adds an encoder codec in `ImageEncoderRegistry`, a
-  public `ImageEncoder` in `Formats/` and its extensions in `ImageEncoder.FromPath`. A format that is only read (DDS,
+  `ImageCodecRegistry`, its switch in `ImageDecoderSwitches` and in `Meziantou.Framework.Imaging.targets`, a default pixel format in `DefaultPixelFormats`, and a row in the support matrix and a section in
+  the format reference of `readme.md`. A format that is also written adds an encoder codec, a
+  public `ImageEncoder` in `Formats/` that returns it (`ImageEncoder.Codec`) and its extensions in `ImageEncoder.FromPath`. A format that is only read (DDS,
   KTX 2.0) makes `ImageEncoder.FromPath` reject its extensions with a message that says so, and `ImageEncoder.Create` reject
   its `ImageFormat` member.
+- **Trimming.** An application that uses a few formats must not keep the codecs of the others. Never add a table of the encoder
+  codecs, nor refer to a decoder from shared code without `if (ImageDecoderSwitches.X)`: the trimmer only understands a condition that
+  reads the switch directly. `DisabledImageCodec` takes the place of a disabled decoder in the registry, so that detection does not
+  depend on the switches. `Meziantou.Framework.Imaging.AotTests` checks that the unused codecs are not in the native executable.
 - **PNG effort 9** (`PngEncoder.Effort`; `PngOptimizedEncoderSession`, a session of its own): the default session must keep writing the
   same bytes, so the search never goes through it. Candidates are compressed to a byte counter
   (`PngImageDataEncoder.StartSource` with `count: true`), in bands, and the winner is compressed again for real; nothing
@@ -2515,6 +2519,7 @@ thin public types over its `FontFace`.
 | `tests/Meziantou.Framework.Imaging.InteropTests` | Files produced by the encoders are decoded by pinned external tools |
 | `tests/Meziantou.Framework.Imaging.TestHarness` | Shared, test-framework-agnostic support: corpus manifest, raw-buffer comparison, independent reference readers, tool helpers |
 | `tests/Meziantou.Framework.Imaging.AotSmoke` | Console app exercising every format; published with NativeAOT |
+| `tests/Meziantou.Framework.Imaging.AotTests` | Console app that enables a few decoders only: checks the disabled ones, and that the unused codecs are trimmed |
 | `tests/Meziantou.Framework.Imaging.Fixtures` | Golden corpus, manifest, provenance and licenses ([README](../../tests/Meziantou.Framework.Imaging.Fixtures/README.md)) |
 | `fuzz/Meziantou.Framework.Imaging.Fuzz` | Coverage-guided fuzz targets seeded with the corpus, with their structure-aware mutators and the committed regressions (`Regressions/`) |
 | `tools/Meziantou.Framework.Imaging.CorpusGenerator` | The reviewed recipe of every fixture; never run by the tests |

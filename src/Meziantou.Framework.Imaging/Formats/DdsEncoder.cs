@@ -1,3 +1,5 @@
+using Meziantou.Framework.Imaging.Internals;
+
 namespace Meziantou.Framework.Imaging.Formats;
 
 /// <summary>Immutable settings for DDS (DirectDraw Surface) encoding: uncompressed or BC1 to BC7 textures, with their mipmaps.</summary>
@@ -31,6 +33,8 @@ public sealed class DdsEncoder : ImageEncoder
 {
     /// <inheritdoc />
     public override ImageFormat Format => ImageFormat.Dds;
+
+    internal override ImageEncoderCodec Codec => DdsEncoderCodec.Instance;
 
     /// <summary>
     /// Gets the format of the surfaces, or <see langword="null"/> (the default) for the uncompressed format that stores the

@@ -1,3 +1,5 @@
+using Meziantou.Framework.Imaging.Internals;
+
 namespace Meziantou.Framework.Imaging.Formats;
 
 /// <summary>Immutable settings for JPEG encoding.</summary>
@@ -39,6 +41,8 @@ public sealed class JpegEncoder : ImageEncoder
 {
     /// <inheritdoc />
     public override ImageFormat Format => ImageFormat.Jpeg;
+
+    internal override ImageEncoderCodec Codec => JpegEncoderCodec.Instance;
 
     /// <inheritdoc />
     internal override bool StoresCmykPixels => true;

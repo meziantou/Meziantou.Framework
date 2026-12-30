@@ -37,6 +37,9 @@ public abstract class CustomImageEncoder : ImageEncoder
     /// <summary>Gets <see cref="ImageFormat.Custom"/>.</summary>
     public sealed override ImageFormat Format => ImageFormat.Custom;
 
+    /// <summary>A custom encoder writes the image itself: <c>Save</c> never asks for its codec, and the writer rejects it.</summary>
+    internal sealed override Internals.ImageEncoderCodec Codec => throw new NotSupportedException("A custom encoder has no built-in codec.");
+
     /// <summary>Gets the description of the format the encoder writes.</summary>
     public ImageFormatInfo FormatInfo { get; }
 

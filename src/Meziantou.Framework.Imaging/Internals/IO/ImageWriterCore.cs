@@ -411,7 +411,7 @@ internal sealed class ImageWriterCore : IDisposable, IAsyncDisposable
         var animation = capabilities.IsAnimated ? snapshot.Animation?.Clone() ?? new AnimationMetadata() : null;
         var scope = AllocationScope.Create(snapshot.Configuration, "ImageWriter");
         var options = new ImageEncoderSessionOptions(encoder, capabilities, snapshot.CanvasSize, pixelFormat, snapshot.ExpectedFrameCount, metadata, animation, snapshot.Configuration, scope);
-        var session = ImageEncoderRegistry.Current.Get(capabilities.Format).CreateSession(options);
+        var session = ImageEncoderOverrides.GetCodec(encoder, capabilities.Format).CreateSession(options);
         return (capabilities, session, scope);
     }
 

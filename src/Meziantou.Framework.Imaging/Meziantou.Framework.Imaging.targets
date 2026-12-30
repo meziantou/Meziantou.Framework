@@ -1,0 +1,27 @@
+<Project>
+  <!--
+    Feature switches for trimming / NativeAOT.
+
+    MeziantouFrameworkImagingDecoders lists the formats that Image.Load and the other loading APIs read, by the names of the
+    ImageFormat members: <MeziantouFrameworkImagingDecoders>Png;Jpeg;Avif</MeziantouFrameworkImagingDecoders>. The decoders of
+    the other formats are disabled, and removed from the trimmed output. 'None' disables all of them. When the property is not
+    set, every decoder is enabled.
+  -->
+  <ItemGroup Condition="'$(MeziantouFrameworkImagingDecoders)' != ''">
+    <_MeziantouFrameworkImagingFormat Include="Png;Gif;Jpeg;WebP;Qoi;Bmp;Tga;Pnm;Tiff;Ico;Cur;Ani;Avif;JpegXl;Heic;Jpeg2000;OpenExr;Radiance;Psd;Dng;Dds;Dpx;Cineon;Ktx2" />
+    <!-- The semicolons are escaped (%3b) when the property is set on the command line -->
+    <_MeziantouFrameworkImagingEnabledDecoder Include="$([MSBuild]::Unescape('$(MeziantouFrameworkImagingDecoders)'))" />
+    <_MeziantouFrameworkImagingDisabledDecoder Include="@(_MeziantouFrameworkImagingFormat)" Exclude="@(_MeziantouFrameworkImagingEnabledDecoder)" />
+    <_MeziantouFrameworkImagingUnknownDecoder Include="@(_MeziantouFrameworkImagingEnabledDecoder)" Exclude="@(_MeziantouFrameworkImagingFormat);None" />
+
+    <RuntimeHostConfigurationOption Include="@(_MeziantouFrameworkImagingDisabledDecoder->'Meziantou.Framework.Imaging.%(Identity)Decoder.IsSupported')"
+                                    Value="false"
+                                    Trim="true" />
+  </ItemGroup>
+
+  <Target Name="_MeziantouFrameworkImagingValidateDecoders"
+          BeforeTargets="PrepareForBuild"
+          Condition="'@(_MeziantouFrameworkImagingUnknownDecoder)' != ''">
+    <Error Text="The MeziantouFrameworkImagingDecoders property contains unknown formats: @(_MeziantouFrameworkImagingUnknownDecoder, ', '). The supported values are: @(_MeziantouFrameworkImagingFormat, ', '), and None." />
+  </Target>
+</Project>

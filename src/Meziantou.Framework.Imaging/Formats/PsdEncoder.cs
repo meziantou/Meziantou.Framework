@@ -1,3 +1,5 @@
+using Meziantou.Framework.Imaging.Internals;
+
 namespace Meziantou.Framework.Imaging.Formats;
 
 /// <summary>
@@ -41,6 +43,8 @@ public sealed class PsdEncoder : ImageEncoder
 {
     /// <inheritdoc />
     public override ImageFormat Format => ImageFormat.Psd;
+
+    internal override ImageEncoderCodec Codec => PsdEncoderCodec.Instance;
 
     /// <summary>Gets the compression of the image data. Defaults to <see cref="PsdCompression.RunLength"/>.</summary>
     /// <remarks>

@@ -42,13 +42,14 @@ public sealed class AuxiliaryImageCollection : IReadOnlyList<AuxiliaryImage>
         _scope = scope;
         Format = format;
         Configuration = configuration;
+        ImageDecoderSwitches.ThrowIfDisabled(format);
         _images = format switch
         {
-            ImageFormat.Heic => HeifAuxiliaryScanner.Scan(this, data, HeicBinding.Instance, cancellationToken),
-            ImageFormat.Avif => HeifAuxiliaryScanner.Scan(this, data, AvifBinding.Instance, cancellationToken),
-            ImageFormat.Jpeg => JpegAuxiliaryScanner.Scan(this, data),
-            ImageFormat.OpenExr => ExrAuxiliaryScanner.Scan(this, data, scope, configuration, cancellationToken),
-            ImageFormat.Dng => DngAuxiliaryScanner.Scan(this, data, configuration, cancellationToken),
+            ImageFormat.Heic when ImageDecoderSwitches.Heic => HeifAuxiliaryScanner.Scan(this, data, HeicBinding.Instance, cancellationToken),
+            ImageFormat.Avif when ImageDecoderSwitches.Avif => HeifAuxiliaryScanner.Scan(this, data, AvifBinding.Instance, cancellationToken),
+            ImageFormat.Jpeg when ImageDecoderSwitches.Jpeg => JpegAuxiliaryScanner.Scan(this, data),
+            ImageFormat.OpenExr when ImageDecoderSwitches.OpenExr => ExrAuxiliaryScanner.Scan(this, data, scope, configuration, cancellationToken),
+            ImageFormat.Dng when ImageDecoderSwitches.Dng => DngAuxiliaryScanner.Scan(this, data, configuration, cancellationToken),
             _ => [],
         };
     }

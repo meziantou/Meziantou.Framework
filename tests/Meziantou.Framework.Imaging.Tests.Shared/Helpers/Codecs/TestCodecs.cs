@@ -7,15 +7,14 @@ internal static class TestCodecs
 {
     /// <summary>
     /// Puts <paramref name="decoder"/> in front of the built-in decoders and replaces the encoders of the formats of
-    /// <paramref name="encoders"/> (the other formats keep their built-in, not-yet-implemented encoders).
+    /// <paramref name="encoders"/> (the other formats keep their built-in encoders).
     /// </summary>
     /// <returns>A scope restoring both registries.</returns>
     public static IDisposable Use(ImageCodec? decoder, params TestStreamEncoder[] encoders)
     {
         var decoders = decoder is null ? ImageCodecRegistry.Default.Codecs : [decoder, .. ImageCodecRegistry.Default.Codecs];
-        var encoderCodecs = ImageEncoderRegistry.Default.Codecs.Select(codec => (ImageEncoderCodec?)encoders.FirstOrDefault(encoder => encoder.Format == codec.Format) ?? codec).ToList();
         var decoderScope = ImageCodecRegistry.Override(new ImageCodecRegistry(decoders));
-        var encoderScope = ImageEncoderRegistry.Override(new ImageEncoderRegistry(encoderCodecs));
+        var encoderScope = ImageEncoderOverrides.Override(encoders);
         return new Scope(decoderScope, encoderScope);
     }
 

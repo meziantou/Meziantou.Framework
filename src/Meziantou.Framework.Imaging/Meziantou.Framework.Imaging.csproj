@@ -24,6 +24,11 @@
     <Using Include="Meziantou.Framework.Fonts" />
   </ItemGroup>
 
+  <!-- The feature switches that let the trimmer remove the decoders an application does not use -->
+  <ItemGroup>
+    <None Include="Meziantou.Framework.Imaging.targets" Pack="true" PackagePath="buildTransitive/Meziantou.Framework.Imaging.targets" />
+  </ItemGroup>
+
   <!-- Helpers of Meziantou.Framework.Fonts the library also needs: the files are compiled here too, in the namespace of the library, so that they stay internal to both -->
   <PropertyGroup>
     <DefineConstants>$(DefineConstants);MEZIANTOU_FRAMEWORK_IMAGING</DefineConstants>

@@ -50,7 +50,7 @@ internal sealed class AvifCodec : ImageCodec
     /// holds the whole file type box, they tell an AVIF file from an HEIC file, and from a file that is neither. A file type
     /// box that the prefix cuts is reported as AVIF, unless its size is in the 64-bit field: nothing tells its format then.
     /// </summary>
-    public override ImageFormat GetDetectedFormat(ReadOnlySpan<byte> prefix) => Detect(prefix, out _);
+    public override ImageFormat GetDetectedFormat(ReadOnlySpan<byte> prefix) => DetectFormat(prefix);
 
     /// <summary>
     /// A file type box with a 64-bit size and a generic major brand that the prefix cuts is read by the decoder, which tells
@@ -59,7 +59,10 @@ internal sealed class AvifCodec : ImageCodec
     /// </summary>
     public override bool IsFormatPending(ReadOnlySpan<byte> prefix) => Detect(prefix, out var isPending) == ImageFormat.Unknown && isPending;
 
-    private ImageFormat Detect(ReadOnlySpan<byte> prefix, out bool isPending)
+    /// <summary>Gets the format of data that <see cref="MatchesSignature"/> accepted (<see cref="GetDetectedFormat"/>).</summary>
+    public static ImageFormat DetectFormat(ReadOnlySpan<byte> prefix) => Detect(prefix, out _);
+
+    private static ImageFormat Detect(ReadOnlySpan<byte> prefix, out bool isPending)
     {
         isPending = false;
 
@@ -76,17 +79,17 @@ internal sealed class AvifCodec : ImageCodec
             if (prefix.Length < majorBrandOffset + 4)
             {
                 isPending = true;
-                return BinaryPrimitives.ReadUInt16BigEndian(prefix[majorBrandOffset..]) is 0x6D69 or 0x6D73 ? ImageFormat.Unknown : Format;
+                return BinaryPrimitives.ReadUInt16BigEndian(prefix[majorBrandOffset..]) is 0x6D69 or 0x6D73 ? ImageFormat.Unknown : ImageFormat.Avif;
             }
         }
 
         if (BinaryPrimitives.ReadUInt32BigEndian(prefix[majorBrandOffset..]) is not (HeifFormat.Mif1 or HeifFormat.Msf1 or HeifFormat.Miaf) || size < (ulong)majorBrandOffset + 8 || size % 4 is not 0)
-            return Format;
+            return ImageFormat.Avif;
 
         if (size > (ulong)prefix.Length)
         {
             isPending = true;
-            return isLargeSize ? ImageFormat.Unknown : Format;
+            return isLargeSize ? ImageFormat.Unknown : ImageFormat.Avif;
         }
 
         var isAvif = false;
@@ -99,7 +102,7 @@ internal sealed class AvifCodec : ImageCodec
         }
 
         if (isAvif)
-            return Format;
+            return ImageFormat.Avif;
 
         return isHeic ? ImageFormat.Heic : ImageFormat.Unknown;
     }

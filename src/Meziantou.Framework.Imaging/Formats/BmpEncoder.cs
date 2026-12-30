@@ -1,3 +1,5 @@
+using Meziantou.Framework.Imaging.Internals;
+
 namespace Meziantou.Framework.Imaging.Formats;
 
 /// <summary>Immutable settings for BMP encoding (Windows bitmaps).</summary>
@@ -36,6 +38,8 @@ public sealed class BmpEncoder : ImageEncoder
 {
     /// <inheritdoc />
     public override ImageFormat Format => ImageFormat.Bmp;
+
+    internal override ImageEncoderCodec Codec => BmpEncoderCodec.Instance;
 
     /// <summary>Gets the pixel layout. Defaults to <see cref="BmpPixelLayout.Auto"/>.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is not a defined <see cref="BmpPixelLayout"/>.</exception>

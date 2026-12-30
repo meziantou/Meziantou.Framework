@@ -107,6 +107,7 @@ copied from code that compiles, and most of them also run in the test suite.
 - [Quick start](#quick-start)
 - [Design highlights](#design-highlights)
 - [Platforms](#platforms)
+  - [Trimming and NativeAOT](#trimming-and-nativeaot)
 - [Supported formats](#supported-formats)
 - [Usage guide](#usage-guide)
   - [Images, frames and animations](#images-frames-and-animations)
@@ -216,7 +217,27 @@ image.Frames[0].Save("first.jpg",                         // JPEG stores one fra
 | x64, arm64 (Windows, Linux, macOS) | Tested on Linux and Windows x64, macOS arm64, and Linux and Windows arm64 where hosted runners are available |
 | Older .NET, .NET Standard, .NET Framework | Not supported (no assets) |
 | Dependencies | Two packages of the same repository: `Meziantou.Framework.Unicode` (the Unicode algorithms of text layout, fully managed, no ICU) and `Meziantou.Framework.Fonts` (the font reader and the shaper, shared with `Meziantou.Framework.WebPlatform`); no native dependency |
-| Trimming / NativeAOT | Supported: the library is marked trimmable and AOT-compatible (analyzers on every build), and a NativeAOT smoke app (every format, streaming, processing, errors; trim/AOT warnings as errors) is published and run for both frameworks |
+| Trimming / NativeAOT | Supported: the library is marked trimmable and AOT-compatible (analyzers on every build), and a NativeAOT smoke app (every format, streaming, processing, errors; trim/AOT warnings as errors) is published and run for both frameworks. See [Trimming and NativeAOT](#trimming-and-nativeaot) to keep only the codecs an application uses |
+
+### Trimming and NativeAOT
+
+- **Encoders** are only kept when the application refers to them. Pass an encoder (`new AvifEncoder()`) to `Save`: `Save(path)`
+  without an encoder and the `ImageEncoder.Create`, `FromFileExtension` and `FromPath` methods choose it at run time and keep all of them.
+- **Decoders** are all kept by default, as the format is detected from the content. `MeziantouFrameworkImagingDecoders` lists the
+  formats to read (names of `ImageFormat` members, or `None`); the other decoders are removed:
+
+```xml
+<PropertyGroup>
+  <MeziantouFrameworkImagingDecoders>Png;Jpeg;OpenExr</MeziantouFrameworkImagingDecoders>
+</PropertyGroup>
+```
+
+A file whose decoder is disabled is still recognized (`Image.DetectFormat`), and loading or identifying it throws an
+`UnsupportedImageFeatureException`. The property applies to untrimmed applications too. It does not apply to the APIs of a single
+format (`JpegXlTranscoder`, `JpegXlLayeredImage`, `DngRawImage`), nor to the data a file holds in another format (JPEG data in a TIFF file).
+
+The XML reader of .NET, which reads the XMP metadata, keeps the HTTP stack in the output. An application that does not need it sets
+`<XmlResolverIsNetworkingEnabledByDefault>false</XmlResolverIsNetworkingEnabledByDefault>`, which applies to all its XML code.
 
 ## Supported formats
 

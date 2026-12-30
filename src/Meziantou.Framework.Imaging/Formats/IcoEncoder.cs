@@ -1,3 +1,5 @@
+using Meziantou.Framework.Imaging.Internals;
+
 namespace Meziantou.Framework.Imaging.Formats;
 
 /// <summary>Immutable settings for Windows icon (<c>.ico</c>) and cursor (<c>.cur</c>) encoding.</summary>
@@ -50,6 +52,8 @@ public sealed class IcoEncoder : ImageEncoder
 
     /// <inheritdoc />
     public override ImageFormat Format => Kind == IconKind.Cursor ? ImageFormat.Cur : ImageFormat.Ico;
+
+    internal override ImageEncoderCodec Codec => Kind == IconKind.Cursor ? IcoEncoderCodec.Cursor : IcoEncoderCodec.Icon;
 
     /// <summary>Gets the container to write. Defaults to <see cref="IconKind.Icon"/>.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is not a defined <see cref="IconKind"/>.</exception>

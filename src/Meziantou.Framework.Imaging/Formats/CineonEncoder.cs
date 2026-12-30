@@ -1,3 +1,5 @@
+using Meziantou.Framework.Imaging.Internals;
+
 namespace Meziantou.Framework.Imaging.Formats;
 
 /// <summary>
@@ -46,6 +48,8 @@ public sealed class CineonEncoder : ImageEncoder
 {
     /// <inheritdoc />
     public override ImageFormat Format => ImageFormat.Cineon;
+
+    internal override ImageEncoderCodec Codec => CineonEncoderCodec.Instance;
 
     /// <summary>
     /// Gets the number of bits of the samples: 8, 10 or 16, or <see langword="null"/> (the default) for 10 bits with 8-bit

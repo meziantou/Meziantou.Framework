@@ -1,3 +1,5 @@
+using Meziantou.Framework.Imaging.Internals;
+
 namespace Meziantou.Framework.Imaging.Formats;
 
 /// <summary>Immutable settings for Radiance HDR encoding (RGBE: linear-light, high dynamic range still images).</summary>
@@ -42,6 +44,8 @@ public sealed class RadianceEncoder : ImageEncoder
 {
     /// <inheritdoc />
     public override ImageFormat Format => ImageFormat.Radiance;
+
+    internal override ImageEncoderCodec Codec => RadianceEncoderCodec.Instance;
 
     /// <summary>Gets the encoding of the scanlines. Defaults to <see cref="RadianceCompression.RunLength"/>.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is not a defined <see cref="RadianceCompression"/>.</exception>

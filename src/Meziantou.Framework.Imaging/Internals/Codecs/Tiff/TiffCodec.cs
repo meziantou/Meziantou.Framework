@@ -37,7 +37,10 @@ internal sealed class TiffCodec : ImageCodec
     public override bool IsMatch(ReadOnlySpan<byte> prefix) => MatchesSignature(prefix);
 
     /// <summary>Gets <see cref="ImageFormat.Dng"/> when the prefix holds a first image file directory with a <c>DNGVersion</c> tag.</summary>
-    public override ImageFormat GetDetectedFormat(ReadOnlySpan<byte> prefix) => DngDocument.IsDngPrefix(prefix) ? ImageFormat.Dng : ImageFormat.Tiff;
+    public override ImageFormat GetDetectedFormat(ReadOnlySpan<byte> prefix) => DetectFormat(prefix);
+
+    /// <summary>Gets the format of data that <see cref="MatchesSignature"/> accepted (<see cref="GetDetectedFormat"/>).</summary>
+    public static ImageFormat DetectFormat(ReadOnlySpan<byte> prefix) => DngDocument.IsDngPrefix(prefix) ? ImageFormat.Dng : ImageFormat.Tiff;
 
     [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The first directory is disposed at the end, the others after each page.")]
     public override ImageInfo IdentifyRandomAccess(RandomAccessSource source, ImageIdentifyMode mode, ImageCodecContext context)
@@ -47,7 +50,10 @@ internal sealed class TiffCodec : ImageCodec
         var header = TiffHeader.Read(source);
         using var ifd0 = TiffDirectory.Read(source, header, header.FirstDirectoryOffset);
         if (DngDocument.IsDng(ifd0))
-            return DngDecoder.Identify(source, header, ifd0, mode, context);
+            return ImageDecoderSwitches.Dng ? DngDecoder.Identify(source, header, ifd0, mode, context) : throw ImageDecoderSwitches.CreateDisabledException(ImageFormat.Dng);
+
+        if (!ImageDecoderSwitches.Tiff)
+            throw ImageDecoderSwitches.CreateDisabledException(ImageFormat.Tiff);
 
         TiffPage? first = null;
         var count = 0;
@@ -97,7 +103,10 @@ internal sealed class TiffCodec : ImageCodec
         var header = TiffHeader.Read(source);
         using var directory = TiffDirectory.Read(source, header, header.FirstDirectoryOffset);
         if (DngDocument.IsDng(directory))
-            return DngDecoder.Decode(source, header, directory, request, context);
+            return ImageDecoderSwitches.Dng ? DngDecoder.Decode(source, header, directory, request, context) : throw ImageDecoderSwitches.CreateDisabledException(ImageFormat.Dng);
+
+        if (!ImageDecoderSwitches.Tiff)
+            throw ImageDecoderSwitches.CreateDisabledException(ImageFormat.Tiff);
 
         var page = TiffPage.Resolve(directory, index: 0, context);
         return request.IsScaled ? TiffResolutionLevels.Decode(source, page, request, context) : TiffPageDecoder.Decode(source, page, request, context);

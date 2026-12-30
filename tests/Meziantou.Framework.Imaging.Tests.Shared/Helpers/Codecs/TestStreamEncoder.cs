@@ -4,7 +4,7 @@ using Meziantou.Framework.Imaging.Metadata;
 namespace Meziantou.Framework.Imaging.Tests.Codecs;
 
 /// <summary>
-/// A test-only encoder registered for one output format through <see cref="ImageEncoderRegistry.Override"/>: it writes
+/// A test-only encoder registered for one output format through <see cref="ImageEncoderOverrides.Override"/>: it writes
 /// <see cref="TestStreamFormat"/> behind the real writer and save entry points, so the shared lifecycle (option snapshot,
 /// container constraints, call ordering, faults, flushing, atomic publication) is exercised exactly as the PNG/APNG, GIF and
 /// JPEG encoders will be. It encodes in bands of <see cref="RowsPerStep"/> rows, so the writer flushes between steps.

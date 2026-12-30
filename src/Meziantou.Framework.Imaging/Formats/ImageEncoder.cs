@@ -17,6 +17,12 @@ public abstract class ImageEncoder
     /// <summary>Gets the format produced by this encoder.</summary>
     public abstract ImageFormat Format { get; }
 
+    /// <summary>
+    /// Gets the codec that writes the format. An encoder refers to its codec directly, without any table of the codecs, so
+    /// that the trimmer removes the codecs of the encoders an application does not use.
+    /// </summary>
+    internal abstract Internals.ImageEncoderCodec Codec { get; }
+
     /// <summary>Gets the policy applied to metadata the format cannot represent. Defaults to <see cref="MetadataHandling.Strict"/>.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is not a defined <see cref="Formats.MetadataHandling"/>.</exception>
     public MetadataHandling MetadataHandling

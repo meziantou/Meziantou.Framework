@@ -408,7 +408,8 @@ internal static class Utilities
         return new DateTime(ClampTicks(instant.UtcTicks + offset.Ticks), DateTimeKind.Unspecified);
     }
 
-    private static bool IsInRange(long ticks) => ticks >= 0 && ticks <= DateTime.MaxValue.Ticks;
+    /// <summary>Indicates whether <paramref name="ticks"/> is in the range of <see cref="DateTime"/>, which is also the range of the UTC time of a <see cref="DateTimeOffset"/>.</summary>
+    public static bool IsInRange(long ticks) => ticks >= 0 && ticks <= DateTime.MaxValue.Ticks;
 
     private static long ClampTicks(long ticks)
     {

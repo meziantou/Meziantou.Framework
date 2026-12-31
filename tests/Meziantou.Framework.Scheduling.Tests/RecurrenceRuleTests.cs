@@ -331,6 +331,21 @@ public partial class RecurrenceRuleTests
     }
 
     [Fact]
+    public void GetNextOccurrence_DateTimeOffset_ReturnsNullWhenTheInstantIsAfterTheMaximum()
+    {
+        var offset = TimeSpan.FromHours(-1);
+        var startDate = new DateTimeOffset(9999, 12, 31, 22, 00, 00, offset);
+
+        // 23:00-01:00 is midnight UTC in year 10000
+        Assert.Null(RecurrenceRule.Parse("FREQ=DAILY;BYHOUR=23").GetNextOccurrence(startDate));
+
+        var occurrence = RecurrenceRule.Parse("FREQ=DAILY;BYHOUR=22;BYMINUTE=30").GetNextOccurrence(startDate);
+        Assert.NotNull(occurrence);
+        Assert.Equal(new DateTime(9999, 12, 31, 22, 30, 00), occurrence.Value.DateTime);
+        Assert.Equal(offset, occurrence.Value.Offset);
+    }
+
+    [Fact]
     public void GetNextOccurrence_DateTimeOffset_UtcUntil_IsComparedByInstant()
     {
         var rrule = RecurrenceRule.Parse("FREQ=HOURLY;UNTIL=20260101T010000Z");

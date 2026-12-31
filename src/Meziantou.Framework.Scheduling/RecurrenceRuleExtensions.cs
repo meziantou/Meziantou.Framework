@@ -31,7 +31,13 @@ public static class RecurrenceRuleExtensions
             : recurrenceRule.GetNextOccurrences(startDate.DateTime);
 
         foreach (var occurrence in occurrences)
+        {
+            // The local time can be in the range of DateTime while the instant is outside the range of DateTimeOffset
+            if (!Utilities.IsInRange(occurrence.Ticks - startDate.Offset.Ticks))
+                return null;
+
             return new DateTimeOffset(DateTime.SpecifyKind(occurrence, DateTimeKind.Unspecified), startDate.Offset);
+        }
 
         return null;
     }

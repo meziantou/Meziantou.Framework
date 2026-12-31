@@ -132,6 +132,16 @@ public static partial class SchedulingFuzzTargets
         }
     }
 
+    /// <summary>Checks that the next occurrence at the offset of the start is the one in a time zone that always has this offset, including when there is none in the range of <see cref="DateTimeOffset"/>.</summary>
+    private static void CheckNextOccurrence(IRecurrenceRule rule, DateTimeOffset start, string what)
+    {
+        var fixedOffset = TimeZoneInfo.CreateCustomTimeZone("Test/Fixed", start.Offset, "Test/Fixed", "Test/Fixed");
+        var expected = rule.GetNextOccurrence(start, fixedOffset);
+        var actual = rule.GetNextOccurrence(start);
+        FuzzAssert.Equal(expected, actual, $"{what}: the next occurrence from {Format(start)} is not the one in a time zone with the same offset");
+        FuzzAssert.Equal(expected?.Offset, actual?.Offset, $"{what}: the next occurrence from {Format(start)} does not have the offset of the start");
+    }
+
     private static string Format(DateTime value) => value.ToString("yyyy-MM-ddTHH:mm:ss.fffffff", CultureInfo.InvariantCulture) + value.Kind switch
     {
         DateTimeKind.Utc => "Z",

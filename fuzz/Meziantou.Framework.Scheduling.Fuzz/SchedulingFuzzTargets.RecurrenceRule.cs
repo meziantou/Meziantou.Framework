@@ -163,6 +163,7 @@ public static partial class SchedulingFuzzTargets
             var fromInstant = rule.GetNextOccurrences(instant, timeZone).Take(MaxOccurrences).ToList();
             CheckZonedOccurrences(fromInstant, timeZone, description + " from the instant " + Format(instant) + " in " + timeZone.Id);
             FuzzAssert.True(fromInstant.All(occurrence => occurrence >= instant), $"{description}: an occurrence precedes the instant {Format(instant)} in {timeZone.Id}: {Format(fromInstant)}");
+            CheckNextOccurrence(rule, instant, description);
         }
     }
 
@@ -412,6 +413,7 @@ public static partial class SchedulingFuzzTargets
         yield return FuzzSeed.FromText("rrule-utc-start", [0x20, 0x00], "FREQ=DAILY;UNTIL=19971224T000000Z");
         yield return FuzzSeed.FromText("rrule-built-start", [0x80, 0x07, 0xE8, 0x02, 0x1C, 0x17, 0x3B, 0x3B, 0x80, 0x01], "FREQ=HOURLY;INTERVAL=7;BYDAY=MO,FR;BYMONTH=2,3");
         yield return FuzzSeed.FromText("rrule-max-start", [0x0F, 0x01], "FREQ=SECONDLY;BYSECOND=59");
+        yield return FuzzSeed.FromText("rrule-next-after-max-instant", [0x0C, 0x01], "FREQ=DAILY;BYHOUR=23");
         yield return FuzzSeed.FromText("rrule-min-start", [0x09, 0x05], "FREQ=MINUTELY;INTERVAL=13;BYHOUR=0,1");
         yield return FuzzSeed.FromText("rrule-never", [0x00, 0x00], "FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=30");
         yield return FuzzSeed.FromText("rrule-large-interval", [0x00, 0x00], "FREQ=SECONDLY;INTERVAL=2147483647;COUNT=2147483647");

@@ -299,6 +299,29 @@ public sealed class InvalidAnnotationRuleTests : TaggedValuesAnalyzerTestBase
             """);
     }
 
+    // The compiler keeps the order of the source for the arguments of an attribute that does not compile, so the first one is an array
+    [Fact]
+    public async Task NoException_WhenReorderedArgumentsDoNotCompile()
+    {
+        var test = CreateAnalyzerTest("""
+            [assembly: {|MFTV0005:ValueTag(tags: new[] { "OrderId" }, type: typeof(External), memberName: "Id\ ")|}]
+
+            class External { public Guid Id; }
+
+            class Sample
+            {
+                [ValueTag("ProjectId")] public Guid ProjectId;
+
+                void M(External external)
+                {
+                    _ = external.Id == ProjectId;
+                }
+            }
+            """);
+        test.CompilerDiagnostics = CompilerDiagnostics.None;
+        await test.RunAsync(XunitCancellationToken);
+    }
+
     [Fact]
     public async Task ReportDiagnostic_ForKeyAndValueOnIndexers()
     {

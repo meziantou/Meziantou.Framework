@@ -58,7 +58,12 @@ internal static class PatienceDiff
             if (leftStart >= leftEnd || rightStart >= rightEnd || budget.IsExpired())
                 continue;
 
-            var anchors = FindAnchors(left, leftStart, leftEnd, right, rightStart, rightEnd, ref search);
+            var anchors = FindAnchors(left, leftStart, leftEnd, right, rightStart, rightEnd, ref search, out var hasCommonChunk);
+
+            // Without a common chunk, every chunk stays modified
+            if (!hasCommonChunk)
+                continue;
+
             if (anchors.Count == 0)
             {
                 MyersDiff.Compute(
@@ -74,7 +79,7 @@ internal static class PatienceDiff
         }
     }
 
-    private static List<Anchor> FindAnchors(ReadOnlySpan<int> left, int leftStart, int leftEnd, ReadOnlySpan<int> right, int rightStart, int rightEnd, ref AnchorSearch search)
+    private static List<Anchor> FindAnchors(ReadOnlySpan<int> left, int leftStart, int leftEnd, ReadOnlySpan<int> right, int rightStart, int rightEnd, ref AnchorSearch search, out bool hasCommonChunk)
     {
         // A code whose entry has another stamp does not occur in this region, so the entries need no clearing between
         // regions
@@ -93,6 +98,7 @@ internal static class PatienceDiff
             }
         }
 
+        hasCommonChunk = false;
         for (var i = rightStart; i < rightEnd; i++)
         {
             ref var entry = ref occurrences[right[i]];
@@ -102,6 +108,7 @@ internal static class PatienceDiff
             }
             else
             {
+                hasCommonChunk |= entry.LeftIndex is not Missing;
                 entry.RightIndex = entry.RightIndex is Missing ? i : Duplicate;
             }
         }

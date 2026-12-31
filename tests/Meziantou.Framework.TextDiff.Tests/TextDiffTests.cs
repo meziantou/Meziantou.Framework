@@ -989,6 +989,176 @@ public sealed class TextDiffTests
 
     [Fact]
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void Myers_MatchesReferenceSearch()
+    {
+        var random = new Random(20261230);
+        for (var iteration = 0; iteration < 4000; iteration++)
+        {
+            // Long texts and small alphabets reach the vectorized parts of the search, and texts of different lengths the
+            // diagonals that do not cross the region
+            var maxLength = random.Next(8) is 0 ? 300 : 30;
+            var alphabet = random.Next(4) is 0 ? 200 : random.Next(1, 8);
+            var left = CreateCodes(random, random.Next(maxLength), firstCode: 1, alphabet);
+            var right = random.Next(4) switch
+            {
+                0 => CreateCodes(random, random.Next(maxLength), firstCode: 1, alphabet),
+                1 => CreateCodes(random, random.Next(maxLength), firstCode: random.Next(1, alphabet + 2), alphabet), // Some codes are only on one side
+                2 => [.. left.AsSpan(left.Length / 3), .. left.AsSpan(0, left.Length / 3)],
+                _ => left.Select(code => random.Next(4) is 0 ? random.Next(1, alphabet + 10) : code).ToArray(),
+            };
+
+            AssertMyersMatchesReference(left, right, maxEditCost: null);
+            AssertMyersMatchesReference(left, right, maxEditCost: random.Next(40));
+        }
+
+        [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+        static int[] CreateCodes(Random random, int length, int firstCode, int alphabet)
+        {
+            var codes = new int[length];
+            for (var i = 0; i < codes.Length; i++)
+            {
+                codes[i] = i > 0 && random.Next(3) is 0 ? codes[i - 1] : firstCode + random.Next(alphabet);
+            }
+
+            return codes;
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(AllAlgorithms))]
+    public void ComputeDiff_AllAlgorithms_LargeTextsWithoutCommonLine_IsNotQuadratic(TextDiffAlgorithm algorithm)
+    {
+        // Searching these texts takes billions of steps
+        const int Count = 100_000;
+        var oldText = JoinLines(Enumerable.Range(0, Count).Select(i => "old " + (i % 1000).ToString(CultureInfo.InvariantCulture)).ToArray());
+        var newText = JoinLines(Enumerable.Range(0, Count).Select(i => "new " + (i % 1000).ToString(CultureInfo.InvariantCulture)).ToArray());
+        using var cancellationTokenSource = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+
+        var result = Diff.ComputeDiff(oldText, newText, new TextDiffOptions { Algorithm = algorithm }, cancellationTokenSource.Token);
+
+        Assert.Equal(oldText, ReconstructOldText(result));
+        Assert.Equal(newText, ReconstructNewText(result));
+    }
+
+    private static void AssertMyersMatchesReference(int[] left, int[] right, int? maxEditCost)
+    {
+        var expectedLeftModified = new bool[left.Length];
+        var expectedRightModified = new bool[right.Length];
+        ReferenceMyers(left, 0, left.Length, right, 0, right.Length, maxEditCost ?? int.MaxValue, expectedLeftModified, expectedRightModified);
+
+        var budget = DiffBudget.Create(new TextDiffOptions { MaxEditCost = maxEditCost }, CancellationToken.None);
+        var leftModified = new bool[left.Length];
+        var rightModified = new bool[right.Length];
+        MyersDiff.FindModified(left, right, budget, leftModified, rightModified);
+        Assert.Equal(expectedLeftModified, leftModified);
+        Assert.Equal(expectedRightModified, rightModified);
+
+        var codeCount = left.Concat(right).DefaultIfEmpty().Max();
+        if (MyersDiff.TryFindModifiedWithoutSearch(left, right, codeCount, budget, leftModified, rightModified))
+        {
+            Assert.Null(maxEditCost);
+            Assert.Equal(expectedLeftModified, leftModified);
+            Assert.Equal(expectedRightModified, rightModified);
+        }
+    }
+
+    // The Myers search as it was written before it was vectorized: it moves the points one by one, on all the diagonals,
+    // including the ones that do not cross the region. Several diffs can be minimal: the search must choose the same one.
+    private static void ReferenceMyers(int[] left, int leftStart, int leftEnd, int[] right, int rightStart, int rightEnd, int maxEditCost, bool[] leftModified, bool[] rightModified)
+    {
+        while (leftStart < leftEnd && rightStart < rightEnd && left[leftStart] == right[rightStart])
+        {
+            leftStart++;
+            rightStart++;
+        }
+
+        while (leftStart < leftEnd && rightStart < rightEnd && left[leftEnd - 1] == right[rightEnd - 1])
+        {
+            leftEnd--;
+            rightEnd--;
+        }
+
+        if (leftStart == leftEnd || rightStart == rightEnd || FindSplit() is not { } split)
+        {
+            leftModified.AsSpan(leftStart..leftEnd).Fill(true);
+            rightModified.AsSpan(rightStart..rightEnd).Fill(true);
+            return;
+        }
+
+        ReferenceMyers(left, leftStart, split.X, right, rightStart, split.Y, maxEditCost, leftModified, rightModified);
+        ReferenceMyers(left, split.X, leftEnd, right, split.Y, rightEnd, maxEditCost, leftModified, rightModified);
+
+        (int X, int Y)? FindSplit()
+        {
+            // The furthest x reached on each diagonal x - y
+            var downK = leftStart - rightStart;
+            var upK = leftEnd - rightEnd;
+            var isOdd = ((upK - downK) & 1) is not 0;
+            var down = new Dictionary<int, int> { [downK + 1] = leftStart };
+            var up = new Dictionary<int, int> { [upK - 1] = leftEnd };
+            for (var d = 0; ; d++)
+            {
+                if ((2L * d) - 1 > maxEditCost)
+                    return FindFurthestPoint(d - 1);
+
+                for (var k = downK - d; k <= downK + d; k += 2)
+                {
+                    var x = k == downK - d ? down[k + 1] : k == downK + d ? down[k - 1] + 1 : Math.Max(down[k - 1] + 1, down[k + 1]);
+                    while (x < leftEnd && x - k < rightEnd && left[x] == right[x - k])
+                    {
+                        x++;
+                    }
+
+                    down[k] = x;
+                    if (isOdd && upK - d < k && k < upK + d && up[k] <= x)
+                        return (x, x - k);
+                }
+
+                for (var k = upK - d; k <= upK + d; k += 2)
+                {
+                    var x = k == upK + d ? up[k - 1] : k == upK - d ? up[k + 1] - 1 : Math.Min(up[k + 1] - 1, up[k - 1]);
+                    while (x > leftStart && x - k > rightStart && left[x - 1] == right[x - k - 1])
+                    {
+                        x--;
+                    }
+
+                    up[k] = x;
+                    if (!isOdd && downK - d <= k && k <= downK + d && x <= down[k])
+                        return (down[k], down[k] - k);
+                }
+            }
+
+            (int X, int Y)? FindFurthestPoint(int d)
+            {
+                var candidates = new List<(int X, int Y, int Progress)>();
+                for (var k = downK - d; k <= downK + d; k += 2)
+                {
+                    candidates.Add((down[k], down[k] - k, down[k] - leftStart + down[k] - k - rightStart));
+                }
+
+                for (var k = upK - d; k <= upK + d; k += 2)
+                {
+                    candidates.Add((up[k], up[k] - k, leftEnd - up[k] + rightEnd - (up[k] - k)));
+                }
+
+                (int X, int Y)? result = null;
+                var bestProgress = 0;
+                foreach (var (x, y, progress) in candidates)
+                {
+                    if (x >= leftStart && x <= leftEnd && y >= rightStart && y <= rightEnd && progress > bestProgress && progress < leftEnd - leftStart + rightEnd - rightStart)
+                    {
+                        bestProgress = progress;
+                        result = (x, y);
+                    }
+                }
+
+                return result;
+            }
+        }
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
     public void HuntSzymanski_MatchesBinarySearchReference()
     {
         string[] same = ["a", " ", "b", " ", "a"];

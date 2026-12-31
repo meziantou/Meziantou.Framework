@@ -45,7 +45,11 @@ internal static class DiffAlgorithmDispatcher
                 switch (algorithm)
                 {
                     case TextDiffAlgorithm.Myers:
-                        MyersDiff.FindModified(leftCodes, rightCodes, budget, leftRegionModified, rightRegionModified);
+                        if (!MyersDiff.TryFindModifiedWithoutSearch(leftCodes, rightCodes, codeCount, budget, leftRegionModified, rightRegionModified))
+                        {
+                            MyersDiff.FindModified(leftCodes, rightCodes, budget, leftRegionModified, rightRegionModified);
+                        }
+
                         break;
 
                     case TextDiffAlgorithm.Patience:

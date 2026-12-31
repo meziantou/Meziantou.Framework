@@ -64,7 +64,12 @@ internal static class HistogramDiff
             if (leftStart >= leftEnd || rightStart >= rightEnd || budget.IsExpired())
                 continue;
 
-            var anchors = FindAnchors(left, leftStart, leftEnd, right, rightStart, rightEnd, ref search);
+            var anchors = FindAnchors(left, leftStart, leftEnd, right, rightStart, rightEnd, ref search, out var hasCommonChunk);
+
+            // Without a common chunk, every chunk stays modified
+            if (!hasCommonChunk)
+                continue;
+
             if (anchors.Count == 0)
             {
                 MyersDiff.Compute(
@@ -80,7 +85,7 @@ internal static class HistogramDiff
         }
     }
 
-    private static List<Anchor> FindAnchors(ReadOnlySpan<int> left, int leftStart, int leftEnd, ReadOnlySpan<int> right, int rightStart, int rightEnd, ref AnchorSearch search)
+    private static List<Anchor> FindAnchors(ReadOnlySpan<int> left, int leftStart, int leftEnd, ReadOnlySpan<int> right, int rightStart, int rightEnd, ref AnchorSearch search, out bool hasCommonChunk)
     {
         // A single entry per code holds the occurrence counts on both sides and the first position of the code on
         // each side. A code whose entry has another stamp does not occur in this pass, so the entries need no
@@ -127,6 +132,7 @@ internal static class HistogramDiff
             }
         }
 
+        hasCommonChunk = bestScore != int.MaxValue;
         if (bestScore > MaxAnchorScore)
             return [];
 

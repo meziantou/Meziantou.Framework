@@ -14,8 +14,8 @@ internal sealed partial class DisplayListPdfWriter
     /// Draws a glyph run: the glyphs of the font file of the layout, embedded as a subset, at the positions the layout
     /// computed, with the text of the run so that it can be extracted. The glyphs of a font that cannot be embedded (a
     /// license that forbids it), the layers of the color glyphs and the glyphs of the runs with a character the font does
-    /// not have are filled as paths, and the other color glyphs (SVG,
-    /// sbix, CBDT) are rasterized; the text of the run is then an invisible text at the same place.
+    /// not have are filled as paths, and the color glyphs that a font of PDF does not show with their colors
+    /// (<see cref="GetColorFont"/>) are rasterized; the text of the run is then an invisible text at the same place.
     /// </summary>
     private void DrawGlyphs(DrawGlyphsItem draw)
     {
@@ -39,7 +39,9 @@ internal sealed partial class DisplayListPdfWriter
 
         var glyphCount = face.GlyphCount;
         Mark(draw);
-        if (HasColorGlyph(face, run, count, font.Size))
+        var hasColorGlyph = HasColorGlyph(face, run, count, font.Size);
+        var colorFont = hasColorGlyph ? GetColorFont(face, draw, count) : null;
+        if (hasColorGlyph && colorFont is null)
         {
             // The bounds are estimated from the metrics of the font, but the artwork of a color glyph (an SVG document, an
             // image, a COLR glyph) can extend beyond them: the area rasterized has a margin of one em
@@ -54,7 +56,7 @@ internal sealed partial class DisplayListPdfWriter
         // Neither would the parts of a symbol drawn by several glyphs (a tall bracket).
         var isAssembly = draw.AlternateText is { } alternateText && alternateText.EnumerateRunes().Count() < count;
         var isText = run.Source is null && !isAssembly && !run.Glyphs.AsSpan(0, count).Contains((ushort)0);
-        var pdfFont = isText ? _owner.GetFont(font.File, font.FaceIndex, face) : null;
+        var pdfFont = colorFont ?? (isText ? _owner.GetFont(font.File, font.FaceIndex, face) : null);
         var scaleX = double.IsFinite(run.ScaleX) && run.ScaleX > 0 ? run.ScaleX : 1;
 
         // https://drafts.csswg.org/css-fonts-4/#font-synthesis-weight: the outline is thickened by a stroke;
@@ -275,12 +277,7 @@ internal sealed partial class DisplayListPdfWriter
         if (glyphs.Count == 0)
             return;
 
-        var graphemes = new List<string>();
-        for (var enumerator = StringInfo.GetTextElementEnumerator(text); enumerator.MoveNext();)
-        {
-            graphemes.Add(enumerator.GetTextElement());
-        }
-
+        var graphemes = GetGraphemes(text);
         var isRightToLeft = IsRightToLeft(text);
         var clusters = new PdfTextCluster[graphemes.Count];
         var origin = glyphs[0];

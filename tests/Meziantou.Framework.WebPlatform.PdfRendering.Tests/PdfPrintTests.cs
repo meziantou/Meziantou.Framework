@@ -184,19 +184,16 @@ public sealed class PdfPrintTests : IDisposable
     }
 
     [Fact]
-    public void PrintToPdf_ColorGlyphsAreRasterized()
+    public void PrintToPdf_SvgGlyphsAreRasterized()
     {
-        // The emoji of Noto Color Emoji are PNG images (CBDT), and the glyphs of the font of the tests of Imaging are SVG
-        // documents: PDF draws neither, so they are images of the page
-        _pages.Resources["/emoji.ttf"] = (File.ReadAllBytes(RepositoryPaths.Root / "tests" / "Meziantou.Framework.WebPlatform.Imaging.Tests" / "TestData" / "NotoColorEmoji-subset.ttf"), "font/ttf");
+        // The glyphs of the font of the tests of Imaging are SVG documents: the fonts of PDF do not draw them, so they are
+        // images of the page
         _pages.Resources["/svg.ttf"] = (Meziantou.Framework.Imaging.CorpusGenerator.Common.FontSamples.SvgBoxes().Build(), "font/ttf");
         var context = _pages.Load(PageStyle + """
             <style>
-              @font-face { font-family: Emoji; src: url(/emoji.ttf) }
               @font-face { font-family: Svg; src: url(/svg.ttf) }
               p { margin: 10px; color: blue }
             </style>
-            <p style='font: 32px/1 Emoji'>😀</p>
             <p style='font: 32px/1 Svg'>ABE</p>
             """);
 
@@ -205,7 +202,7 @@ public sealed class PdfPrintTests : IDisposable
         var xobjects = pdf.Pages[0].Resources!.Get<PdfDictionary>(PdfName.Create("XObject"));
         Assert.NotNull(xobjects);
         Assert.NotEmpty(xobjects.Keys);
-        Assert.EndsWith("ABE", pdf.Pages[0].ExtractText(), StringComparison.Ordinal);
+        Assert.Equal("ABE", pdf.Pages[0].ExtractText());
         AssertRendersAsTheRasterizer(context, pdf);
     }
 
@@ -337,12 +334,164 @@ public sealed class PdfPrintTests : IDisposable
         var path = EmojiFontPath(name);
         _pages.Resources["/emoji.ttf"] = (File.ReadAllBytes(path), "font/ttf");
         var text = GetText(path, 2);
-        var context = _pages.Load(PageStyle + $"<style>@font-face {{ font-family: Emoji; src: url(/emoji.ttf) }} p {{ font: 32px/1 Emoji; margin: 10px }}</style><p>{text}</p>");
+        var context = _pages.Load(PageStyle + $"<style>@font-face {{ font-family: ColorEmoji; src: url(/emoji.ttf) }} p {{ font: 32px/1 ColorEmoji; margin: 10px }}</style><p>{text}</p>");
 
         var pdf = Reopen(context.PrintToPdf());
 
         Assert.Equal(text, pdf.Pages[0].ExtractText());
+        Assert.Contains("Type3", GetFontSubtypes(pdf.Pages[0]));
+        Assert.Null(pdf.Pages[0].Resources!.Get<PdfDictionary>(PdfName.Create("XObject")));
+        AssertHasColors(pdf);
         AssertRendersAsTheRasterizer(context, pdf);
+    }
+
+    [Theory]
+    [InlineData("bold and italic", "<p style='font-weight: bold; font-style: italic'>{0}</p>")]
+    [InlineData("rotated", "<p style='transform: rotate(20deg); width: 100px'>{0}</p>")]
+    [InlineData("opacity", "<p style='opacity: 0.4'>{0}</p>")]
+    [InlineData("letter spacing", "<p style='letter-spacing: 7px'>{0}</p>")]
+    public void PrintToPdf_EmojiWithAStyleAreShownWithAFont(string name, string html)
+    {
+        foreach (var font in EmojiFonts.Select(row => row.Data))
+        {
+            var path = EmojiFontPath(font);
+            _pages.Resources["/emoji.ttf"] = (File.ReadAllBytes(path), "font/ttf");
+            var text = GetText(path, 2);
+            var context = _pages.Load(PageStyle + $"<meta data-case='{name}-{font}'><style>@font-face {{ font-family: ColorEmoji; src: url(/emoji.ttf) }} p {{ font: 32px/1 ColorEmoji; margin: 20px }}</style>" + html.Replace("{0}", text, StringComparison.Ordinal));
+
+            var pdf = Reopen(context.PrintToPdf());
+
+            // (a space is read between the glyphs that are far from each other)
+            Assert.Equal(text, pdf.Pages[0].ExtractText().Replace(" ", "", StringComparison.Ordinal));
+            Assert.DoesNotContain("/Subtype /Image", GetImages(pdf), StringComparison.Ordinal);
+            AssertHasColors(pdf);
+            AssertRendersAsTheRasterizer(context, pdf);
+        }
+    }
+
+    [Fact]
+    public void PrintToPdf_RepeatedEmojiAreWrittenOnce()
+    {
+        _pages.Resources["/emoji.ttf"] = (File.ReadAllBytes(EmojiFontPath("cbdt")), "font/ttf");
+        const string Style = "<style>@font-face { font-family: ColorEmoji; src: url(/emoji.ttf) } p { font: 16px/1 ColorEmoji; margin: 4px }</style>";
+        var once = _pages.Load(PageStyle + Style + "<p>😀</p>").PrintToPdf().ToByteArray();
+        var repeated = _pages.Load(PageStyle + Style + string.Concat(Enumerable.Range(0, 20).Select(i => $"<p style='font-size: {10 + i}px'>😀</p>")), height: 800).PrintToPdf().ToByteArray();
+
+        // An image has the size of the emoji it draws, so each one would be another image of a few kilobytes
+        Assert.InRange(repeated.Length - once.Length, 0, 20 * 500);
+    }
+
+    [Theory]
+    [InlineData("shadow", "<p style='text-shadow: 3px 3px red'>\U0001F308</p>", "\U0001F308")]
+    [InlineData("translucent", "<p style='color: rgb(0 0 0 / 0.5)'>\U0001F308</p>", "\U0001F308")]
+    [InlineData("two texts", "<p>\u2764</p><p>\u2764\uFE0F</p>", "\u2764\n\u2764\uFE0F")]
+    public void PrintToPdf_EmojiAFontCannotShowAreRasterized(string name, string html, string expected)
+    {
+        _pages.Resources["/emoji.ttf"] = (File.ReadAllBytes(RepositoryPaths.Fonts / "noto-color-emoji/Noto-COLRv1.subset.ttf"), "font/ttf");
+        var context = _pages.Load(PageStyle + $"<meta data-case='{name}'><style>@font-face {{ font-family: ColorEmoji; src: url(/emoji.ttf) }} p {{ font: 32px/1 ColorEmoji; margin: 10px }}</style>" + html);
+
+        var pdf = Reopen(context.PrintToPdf());
+
+        Assert.Equal(expected, pdf.Pages[0].ExtractText());
+        Assert.Contains("/Subtype /Image", GetImages(pdf), StringComparison.Ordinal);
+        AssertHasColors(pdf);
+        AssertRendersAsTheRasterizer(context, pdf);
+    }
+
+    [Theory]
+    [InlineData(0xF0B00, true)] // A linear gradient that has the color of the text
+    [InlineData(0xF0B06, false)] // The color of the text
+    [InlineData(0xF0B07, true)] // The color of the text, with an opacity
+    [InlineData(0xF0500, false)] // A linear gradient that pads
+    [InlineData(0xF0100, true)] // A linear gradient that repeats
+    public void PrintToPdf_TheColorGlyphsThatPdfApproximatesAreRasterized(int character, bool isRasterized)
+    {
+        _pages.Resources["/tests.ttf"] = (File.ReadAllBytes(RepositoryPaths.Fonts / "color-fonts/test_glyphs-glyf_colr_1.ttf"), "font/ttf");
+        var context = _pages.Load(PageStyle + $"<meta data-case='{character:X}'><style>@font-face {{ font-family: Tests; src: url(/tests.ttf) }} p {{ font: 32px/1 Tests; margin: 10px; color: rgb(0, 80, 160) }}</style><p>{char.ConvertFromUtf32(character)}</p>");
+
+        var pdf = Reopen(context.PrintToPdf());
+
+        Assert.Equal(char.ConvertFromUtf32(character), pdf.Pages[0].ExtractText());
+        Assert.Equal(isRasterized, GetImages(pdf).Contains("/Subtype /Image", StringComparison.Ordinal));
+        AssertRendersAsTheRasterizer(context, pdf);
+    }
+
+    [Fact]
+    public void PrintToPdf_EmojiOfAFontThatCannotBeEmbeddedAreRasterized()
+    {
+        var font = File.ReadAllBytes(EmojiFontPath("colr1"));
+        SetEmbeddingPermissions(font, 0x0002);
+        _pages.Resources["/emoji.ttf"] = (font, "font/ttf");
+        var text = GetText(EmojiFontPath("colr1"), 2);
+        var context = _pages.Load(PageStyle + $"<style>@font-face {{ font-family: ColorEmoji; src: url(/emoji.ttf) }} p {{ font: 32px/1 ColorEmoji; margin: 10px }}</style><p>{text}</p>");
+
+        var restricted = Reopen(context.PrintToPdf());
+        var ignored = Reopen(context.PrintToPdf(options: new PdfPrintOptions { IgnoreFontEmbeddingRestrictions = true }));
+
+        Assert.Equal(text, restricted.Pages[0].ExtractText());
+        Assert.Contains("/Subtype /Image", GetImages(restricted), StringComparison.Ordinal);
+        Assert.Contains("Type3", GetFontSubtypes(ignored.Pages[0]));
+        AssertRendersAsTheRasterizer(context, restricted);
+    }
+
+    [Fact]
+    public void PrintToPdf_OpaqueEmojiConformToPdfA1()
+    {
+        // PDF/A-1 has no transparency: the image of an emoji has a soft mask, its Type 3 glyph has none
+        _pages.Resources["/emoji.ttf"] = (File.ReadAllBytes(EmojiFontPath("colr1")), "font/ttf");
+        var text = GetText(EmojiFontPath("colr1"), 1);
+        var context = _pages.Load(PageStyle + $"<style>@font-face {{ font-family: ColorEmoji; src: url(/emoji.ttf) }}</style><p style='font: 32px/1 ColorEmoji'>{text}</p>");
+
+        var pdf = Reopen(context.PrintToPdf(options: new PdfPrintOptions { PdfAConformance = PdfAConformance.PdfA1B }));
+
+        Assert.Equal(text, pdf.Pages[0].ExtractText());
+    }
+
+    /// <summary>Asserts that the first page is not in shades of gray: the emoji are drawn, not another glyph or nothing.</summary>
+    private static void AssertHasColors(PdfDocument pdf)
+    {
+        using var page = PdfRenderer.RenderPage(pdf.Pages[0], new PdfRenderOptions { Dpi = 96, UseSystemFonts = false });
+        var frame = page.Frames[0];
+        var count = 0;
+        for (var y = 0; y < page.Height; y++)
+        {
+            for (var x = 0; x < page.Width; x++)
+            {
+                var pixel = frame[x, y];
+                if (Math.Max(pixel.R, Math.Max(pixel.G, pixel.B)) - Math.Min(pixel.R, Math.Min(pixel.G, pixel.B)) > 48)
+                {
+                    count++;
+                }
+            }
+        }
+
+        Assert.True(count > 100, $"The page has {count} colored pixels");
+    }
+
+    private static string[] GetFontSubtypes(PdfPage page)
+    {
+        var fonts = page.Resources!.Get<PdfDictionary>(PdfName.Create("Font"))!;
+        return [.. fonts.Keys.Select(key => ((PdfDictionary)fonts.GetResolved(key)!).GetName(PdfName.Create("Subtype"))!.Value).Order(StringComparer.Ordinal)];
+    }
+
+    /// <summary>Gets the images drawn by the content of the first page, which are not those of the Type 3 glyphs.</summary>
+    private static string GetImages(PdfDocument pdf)
+    {
+        var result = new System.Text.StringBuilder();
+        Append(pdf.Pages[0].Resources);
+        return result.ToString();
+
+        void Append(PdfDictionary? resources)
+        {
+            if (resources?.Get<PdfDictionary>(PdfName.Create("XObject")) is not { } xobjects)
+                return;
+
+            foreach (var dictionary in xobjects.Keys.Select(key => xobjects.Get<PdfStream>(key)!.Dictionary))
+            {
+                result.Append("/Subtype /").Append(dictionary.GetName(PdfName.Create("Subtype"))!.Value).Append(' ');
+                Append(dictionary.Get<PdfDictionary>(PdfName.Create("Resources")));
+            }
+        }
     }
 
     public static TheoryData<string> EmojiFonts => ["cbdt", "sbix", "colr1"];

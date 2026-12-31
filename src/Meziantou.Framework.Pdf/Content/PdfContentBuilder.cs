@@ -891,7 +891,7 @@ public sealed class PdfContentBuilder
     }
 
     /// <summary>Whether a text has a letter of a direction.</summary>
-    private static bool HasDirection(string text, bool rightToLeft)
+    internal static bool HasDirection(string text, bool rightToLeft)
     {
         foreach (var rune in text.EnumerateRunes())
         {
@@ -1592,15 +1592,21 @@ public sealed class PdfContentBuilder
 
         var colors = font.GetColorUsage(_document);
         var outlines = new List<ShapedGlyph>(shaped.Glyphs.Length);
-        foreach (var glyph in shaped.Glyphs)
+        var isType3 = font.FindType3Glyphs(shaped.Glyphs);
+        var outlineIdentifiers = new HashSet<int>();
+        var colorIdentifiers = new HashSet<int>();
+        for (var i = 0; i < shaped.Glyphs.Length; i++)
         {
-            if (font.IsType3Glyph(glyph.Glyph))
+            var glyph = shaped.Glyphs[i];
+            if (isType3[i])
             {
                 colors.GetCode(_document, glyph.Glyph);
+                colorIdentifiers.Add(glyph.Glyph);
             }
             else
             {
                 outlines.Add(glyph);
+                outlineIdentifiers.Add(glyph.Glyph);
             }
         }
 
@@ -1608,11 +1614,13 @@ public sealed class PdfContentBuilder
         var mappings = new List<(int Glyph, string Text)>(shaped.Mappings.Length);
         foreach (var (glyph, text) in shaped.Mappings)
         {
-            if (font.IsType3Glyph(glyph))
+            // A glyph that draws nothing can be shown with both fonts
+            if (colorIdentifiers.Contains(glyph))
             {
                 consistent &= colors.Record(_document, glyph, text);
             }
-            else
+
+            if (outlineIdentifiers.Contains(glyph))
             {
                 mappings.Add((glyph, text));
             }
@@ -1651,6 +1659,7 @@ public sealed class PdfContentBuilder
         }
 
         var mixedFont = _font is EmbeddedPdfFont { HasColorGlyphs: true } colorFont ? colorFont : null;
+        var isType3 = mixedFont?.FindType3Glyphs(glyphs);
         var baseFont = mixedFont?.GetReference(_document);
         var currentFont = baseFont;
         var rise = 0d;
@@ -1681,7 +1690,7 @@ public sealed class PdfContentBuilder
                 if (mixedFont is not null)
                 {
                     PdfReference font;
-                    if (mixedFont.IsType3Glyph(code))
+                    if (isType3![i])
                     {
                         (font, code) = mixedFont.GetColorUsage(_document).GetCode(_document, code);
                         codeFormat = "X2";

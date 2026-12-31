@@ -35,6 +35,7 @@ var bytes = pdf.ToByteArray();
   tables, figures with their alternate text, links), and the decorations are artifacts. Set `PdfUAConformance` and
   `PdfAConformance` to write PDF/UA-1 and PDF/A documents.
 - What PDF cannot draw is drawn as an image (`RasterizationScale` pixels per CSS px): the blurred shadows, the filters, the
-  masks and the compositing operators other than source-over, the 3D transforms, the conic gradients and the color glyphs.
+  masks and the compositing operators other than source-over, the 3D transforms, the conic gradients and the color glyphs that a
+  PDF font cannot show (such as SVG glyphs). The other color glyphs, such as most emojis, are embedded as a font.
 
 See [rendering.md](../Meziantou.Framework.WebPlatform/docs/rendering.md#pdf-output).

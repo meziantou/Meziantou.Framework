@@ -52,6 +52,11 @@ internal sealed class EmbeddedPdfFont : PdfFont
     private Dictionary<int, string>? _characterTexts;
     private byte[]? _type3Glyphs;
 
+    // What a glyph of a font with color glyphs is
+    private const byte OutlineGlyphKind = 1;
+    private const byte ColorGlyphKind = 2;
+    private const byte EmptyGlyphKind = 3;
+
     public EmbeddedPdfFont(FontFace face, PdfFontOptions options)
     {
         // A font without outlines has its glyphs drawn as Type 3 glyphs: the images of its bitmaps
@@ -104,15 +109,47 @@ internal sealed class EmbeddedPdfFont : PdfFont
     /// Indicates whether a glyph is shown with a Type 3 font (<see cref="ColorFontUsage"/>): a glyph the font draws with
     /// its own colors, or any glyph of a font without outlines.
     /// </summary>
-    public bool IsType3Glyph(int glyph)
+    public bool IsType3Glyph(int glyph) => Face.IsBitmapOnly || GetGlyphKind(glyph) == ColorGlyphKind;
+
+    /// <summary>
+    /// Finds the glyphs of a text that are shown with a Type 3 font: the Type 3 glyphs (<see cref="IsType3Glyph"/>), and the
+    /// glyphs that draw nothing, such as a space, between two of them or at an end of the text next to one. The readers then
+    /// have the emojis of a text in one operator: some put on other lines the ones that a space in another font separates.
+    /// </summary>
+    public bool[] FindType3Glyphs(ReadOnlySpan<ShapedGlyph> glyphs)
     {
-        if (Face.IsBitmapOnly)
-            return true;
+        var result = new bool[glyphs.Length];
+        bool? previous = null;
+        for (var i = 0; i < glyphs.Length;)
+        {
+            if (GetGlyphKind(glyphs[i].Glyph) != EmptyGlyphKind)
+            {
+                previous = result[i] = IsType3Glyph(glyphs[i].Glyph);
+                i++;
+                continue;
+            }
 
+            var end = i + 1;
+            while (end < glyphs.Length && GetGlyphKind(glyphs[end].Glyph) == EmptyGlyphKind)
+            {
+                end++;
+            }
+
+            bool? next = end < glyphs.Length ? IsType3Glyph(glyphs[end].Glyph) : null;
+            result.AsSpan(i, end - i).Fill((previous ?? next ?? false) && (next ?? true));
+            i = end;
+        }
+
+        return result;
+    }
+
+    /// <summary>Gets what a glyph of a font whose color glyphs are drawn with their colors is.</summary>
+    private byte GetGlyphKind(int glyph)
+    {
         if (!DrawsColorGlyphs || (uint)glyph >= (uint)Face.GlyphCount)
-            return false;
+            return OutlineGlyphKind;
 
-        // What each glyph is is computed once: 0 when it is not computed yet, 1 for an outline, 2 for a color glyph
+        // What each glyph is is computed once: 0 when it is not computed yet
         var states = Volatile.Read(ref _type3Glyphs);
         if (states is null)
         {
@@ -123,11 +160,29 @@ internal sealed class EmbeddedPdfFont : PdfFont
         var state = Volatile.Read(ref states[glyph]);
         if (state == 0)
         {
-            state = IsColorGlyph(glyph) ? (byte)2 : (byte)1;
+            state = IsColorGlyph(glyph) ? ColorGlyphKind : HasOutline(glyph) ? OutlineGlyphKind : EmptyGlyphKind;
             Volatile.Write(ref states[glyph], state);
         }
 
-        return state == 2;
+        return state;
+    }
+
+    private bool HasOutline(int glyph)
+    {
+        var sink = new OutlineDetector();
+        using var scratch = new GlyphScratch(Face.Data.Environment.CreateAllocator("Pdf"));
+        try
+        {
+            var budget = new GlyphBudget(Face.Data.Limits);
+            Face.DecodeOutline(glyph, sink, scratch, ref budget);
+        }
+        catch (FontException)
+        {
+            // The subset of the font has the malformed glyph
+            return true;
+        }
+
+        return sink.HasOutline;
     }
 
     private bool IsColorGlyph(int glyph)
@@ -579,6 +634,11 @@ internal sealed class EmbeddedPdfFont : PdfFont
             {
                 runes.Add(rune.ToString());
             }
+            else if (HasColorGlyphs && runes.Count > 0 && IsEmojiSequenceCharacter(rune.Value))
+            {
+                // The emoji of a sequence is another one without them: they are read with the character they follow
+                runes[^1] += rune.ToString();
+            }
         }
 
         if (TryMapGlyphs(glyphs, runes, reversed: false, out var mappings))
@@ -588,10 +648,38 @@ internal sealed class EmbeddedPdfFont : PdfFont
             return mappings;
         }
 
+        // Two emoji sequences that follow each other, each one a glyph no character maps to: one glyph for each grapheme
+        if (HasColorGlyphs && TryMapGraphemes(glyphs, string.Concat(runes), out mappings))
+        {
+            inOrder = mappings.Length == glyphs.Length;
+            return mappings;
+        }
+
         // A right-to-left run: the glyphs are painted from the end of the text
         inOrder = false;
         runes.Reverse();
         return TryMapGlyphs(glyphs, runes, reversed: true, out mappings) ? mappings : [];
+    }
+
+    private static bool TryMapGraphemes(ReadOnlySpan<int> glyphs, string text, out (int Glyph, string Text)[] mappings)
+    {
+        mappings = [];
+        if (PdfContentBuilder.HasDirection(text, rightToLeft: true) || new StringInfo(text).LengthInTextElements != glyphs.Length)
+            return false;
+
+        var result = new List<(int Glyph, string Text)>(glyphs.Length);
+        var index = 0;
+        for (var enumerator = StringInfo.GetTextElementEnumerator(text); enumerator.MoveNext(); index++)
+        {
+            var grapheme = enumerator.GetTextElement();
+            if (grapheme.Length <= MaxMappedTextLength)
+            {
+                result.Add((glyphs[index], grapheme));
+            }
+        }
+
+        mappings = [.. result];
+        return true;
     }
 
     private bool TryMapGlyphs(ReadOnlySpan<int> glyphs, List<string> runes, bool reversed, out (int Glyph, string Text)[] mappings)
@@ -666,6 +754,10 @@ internal sealed class EmbeddedPdfFont : PdfFont
     // The variation selectors the font has no glyph for are not shown, like the format characters: the cmap table maps the
     // sequences it supports (format 14)
     private static bool IsInvisible(Rune rune) => (Rune.GetUnicodeCategory(rune) is UnicodeCategory.Control or UnicodeCategory.Format && !IsPrependedConcatenationMark(rune.Value)) || FontFallback.IsVariationSelector(rune.Value);
+
+    // The characters of the emoji sequences that are not shown (UTS #51, 1.4.9): the zero width joiner, the variation selectors
+    // that choose between the text and the emoji presentation, and the tags of the flags of the subdivisions
+    private static bool IsEmojiSequenceCharacter(int character) => character is 0x200D or 0xFE0E or 0xFE0F or (>= 0xE0020 and <= 0xE007F);
 
     // The format characters that are shown, around or before the digits that follow them, such as the Arabic number sign (the
     // Prepended_Concatenation_Mark property)
@@ -770,5 +862,23 @@ internal sealed class EmbeddedPdfFont : PdfFont
         }
 
         return builder.ToString();
+    }
+
+    /// <summary>Finds whether a glyph has an outline.</summary>
+    private sealed class OutlineDetector : OutlineSink
+    {
+        public bool HasOutline { get; private set; }
+
+        public override void MoveTo(double x, double y) => HasOutline = true;
+
+        public override void LineTo(double x, double y) => HasOutline = true;
+
+        public override void QuadraticTo(double controlX, double controlY, double x, double y) => HasOutline = true;
+
+        public override void CubicTo(double control1X, double control1Y, double control2X, double control2Y, double x, double y) => HasOutline = true;
+
+        public override void Close()
+        {
+        }
     }
 }

@@ -14,7 +14,7 @@ namespace Meziantou.Framework.WebPlatform.PdfRendering;
 /// <para>
 /// The text is shown with the font files the layout used, embedded as subsets, at the positions the layout computed: it
 /// can be selected and extracted. The images are embedded (the JPEG images as they are). What PDF cannot draw (blurred
-/// shadows, filters, some compositing operators, 3D transforms, conic gradients, color glyphs) is drawn as images.
+/// shadows, filters, some compositing operators, 3D transforms, conic gradients, some color glyphs) is drawn as images.
 /// </para>
 /// <para>
 /// As in the browsers, the <c>beforeprint</c> event is fired at the window (and at the windows of the descendant navigables)

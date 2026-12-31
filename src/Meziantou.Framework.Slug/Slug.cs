@@ -139,6 +139,9 @@ public static class Slug
         var separatorLength = separator.Length == 0 ? 0 : Normalize(separator, NormalizationForm.FormC).Length;
         var previousRuneWasHangulJamo = false;
 
+        // Without a filter, the marks at the start of the text are content: no character was removed before them
+        var canStartWithCombiningMark = options.AllowedRanges.Count == 0;
+
         // In Turkish and Azerbaijani, the case of this letter depends on the marks that follow it
         var letterWithTurkicCasing = options.LetterWithTurkicCasing;
         var removedDotIndex = -1;
@@ -160,6 +163,10 @@ public static class Slug
             // maximum length only ever cuts between characters.
             var continuesCharacter = isCombiningMark || (previousRuneWasHangulJamo && IsHangulSyllableContinuation(rune));
             var appended = false;
+            if (!continuesCharacter)
+            {
+                canStartWithCombiningMark = false;
+            }
 
             if (options.IsAllowed(rune))
             {
@@ -210,7 +217,10 @@ public static class Slug
                     // Nothing was written for the current character, so this continuation has no base to attach to
                     // and would leave a floating accent or a bare jamo at the start of the slug or right after a
                     // separator. Drop it, the way a disallowed character's marks are dropped below.
-                    continue;
+                    if (!canStartWithCombiningMark)
+                        continue;
+
+                    characterStart = sb.Length;
                 }
 
                 replacement.CopyTo(sb.AppendSpan(replacement.Length));

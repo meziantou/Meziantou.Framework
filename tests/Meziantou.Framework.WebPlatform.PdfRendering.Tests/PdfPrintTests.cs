@@ -1,3 +1,5 @@
+using System.Reflection;
+using System.Runtime.Loader;
 using Meziantou.Framework.Imaging;
 using Meziantou.Framework.Pdf;
 using Meziantou.Framework.Pdf.Objects;
@@ -1680,5 +1682,74 @@ public sealed class PdfPrintTests : IDisposable
         var document = PdfDocument.Open(stream.ToArray());
         Assert.Single(document.Pages);
         Assert.Equal("Invoice 42", document.Information.Title);
+    }
+
+    // The first browsing context that renders its documents creates the shared data (the rules of the user agent style sheet, the
+    // default font...) on other threads. The libraries are loaded again in another context, where nothing is created yet
+    [Fact]
+    public void FirstDocuments_RenderedByManyThreads()
+    {
+        var expected = FirstDocuments.Render();
+        for (var i = 0; i < 3; i++)
+        {
+            var loadContext = new LibraryLoadContext();
+            var type = loadContext.LoadFromAssemblyName(typeof(FirstDocuments).Assembly.GetName()).GetType(typeof(FirstDocuments).FullName!, throwOnError: true)!;
+            Assert.NotSame(typeof(FirstDocuments), type);
+            var actual = type.GetMethod(nameof(FirstDocuments.Render))!.CreateDelegate<Func<byte[][]>>()();
+            Assert.Equal(expected.Length, actual.Length);
+            for (var j = 0; j < expected.Length; j++)
+            {
+                Assert.True(expected[j].AsSpan().SequenceEqual(actual[j]), $"The document {j} is not the same");
+            }
+        }
+    }
+
+    /// <summary>Loads the assemblies of the repository again, with their own static fields.</summary>
+    private sealed class LibraryLoadContext() : AssemblyLoadContext("First documents")
+    {
+        protected override Assembly? Load(AssemblyName assemblyName)
+        {
+            if (assemblyName.Name?.StartsWith("Meziantou.", StringComparison.Ordinal) is not true)
+                return null;
+
+            var path = Path.Combine(AppContext.BaseDirectory, assemblyName.Name + ".dll");
+            return File.Exists(path) ? LoadFromAssemblyPath(path) : null;
+        }
+    }
+
+    /// <summary>Renders documents on several threads that start at the same time.</summary>
+    public static class FirstDocuments
+    {
+        private static readonly string[] Documents =
+        [
+            "<!DOCTYPE html><h1>Hello</h1><p>A short paragraph.</p>",
+            "<!DOCTYPE html><style>p { font-family: sans-serif; color: rgb(10 20 30 / 50%); text-shadow: 1px 1px red }</style><p>Text (\u0395\u03BB\u03BB\u03B7\u03BD\u03B9\u03BA\u03AC)</p>",
+            "<table border=1><tr><td>Quirks<td>mode</table>",
+        ];
+
+        public static byte[][] Render()
+        {
+            var results = new byte[Documents.Length * 2][];
+            using var barrier = new Barrier(results.Length);
+            var tasks = Enumerable.Range(0, results.Length).Select(index => Task.Factory.StartNew(() =>
+            {
+                barrier.SignalAndWait();
+                results[index] = Render(Documents[index / 2], print: index % 2 == 0);
+            }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default)).ToArray();
+            Task.WaitAll(tasks);
+            return results;
+        }
+
+        private static byte[] Render(string html, bool print)
+        {
+            using var context = new BrowsingContext(new BrowsingContextOptions
+            {
+                Viewport = new ViewportOptions { Width = 300, Height = 200 },
+                RenderingBackend = new ImagingRenderingBackend(),
+            });
+            context.Navigate("https://example.com/", _ => html);
+            context.EventLoop.RunUntilIdle();
+            return print ? context.PrintToPdf(options: new PdfPrintOptions()).ToByteArray() : context.TakeScreenshotAsPng();
+        }
     }
 }

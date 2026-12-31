@@ -38,6 +38,16 @@ Give an [ImagingRenderingBackend](cref:Meziantou.Framework.WebPlatform.Imaging.I
 
 Without a backend, the layout and the geometry work the same, but the images are not decoded (only their size is read), `getContext("2d")` returns null, and the documents do not keep the bytes of their images. A backend can be shared by several browsing contexts. It draws on the calling thread by default: see [Draw large pages on several threads](02-Screenshots.md#draw-large-pages-on-several-threads).
 
+## The first page of a process
+
+The first page that a process renders takes much longer than the next ones: .NET compiles the code of the library while it runs. The library creates the data that every page needs (the default stylesheet and the default font) on background threads, when the first browsing context with a rendering backend is created. It does not do so on the browser or on a machine with a single processor.
+
+When this time matters, such as in a command-line tool or in a service that starts on demand:
+
+- Publish your application with [ReadyToRun](https://learn.microsoft.com/dotnet/core/deploying/ready-to-run) (`<PublishReadyToRun>true</PublishReadyToRun>` and a runtime identifier). Most of the code of the library is then compiled when you publish. The published files are larger.
+- In a service, render a small page to the output that you use (a screenshot or a PDF) when the service starts, before the first request.
+- Keep the process alive and render the next pages in it, rather than starting a process per page.
+
 ## In this section
 
 - [Screenshots](02-Screenshots.md): the viewport, the full page, an element or an area, as an image, PNG or JPEG.

@@ -345,6 +345,8 @@ internal sealed partial class Parser
 
         if (Eat(TokenKind.Extends))
         {
+            // The heritage does not go through the other recursive productions: it can start with a class, which has a heritage
+            using var recursion = EnterRecursion();
             node.SuperClass = ParseExpressionSubscripts(errors: null, noIn: false);
         }
 

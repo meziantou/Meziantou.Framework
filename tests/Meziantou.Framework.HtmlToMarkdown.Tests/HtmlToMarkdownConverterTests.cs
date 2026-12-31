@@ -6417,6 +6417,7 @@ public sealed class HtmlToMarkdownConverterTests
     [InlineData("a | b\n--- | ---\nc | d")]
     [InlineData("| a | b |\n---|\n: c")]
     [InlineData("a\\\nb  \nc")]
+    [InlineData("a\\ \nb\\  \nc\\\t\nd\\  ")]
     [InlineData("a\n\n[x]: y\n\n    c")]
     [InlineData("==a== =b= ===c=== == d ==")]
     [InlineData("++a++ +b+ C++ i++; ++ d ++")]
@@ -6472,6 +6473,18 @@ public sealed class HtmlToMarkdownConverterTests
         AssertHtmlToMarkdown("a " + html, "a " + (expectedMarkdown ?? html));
         AssertHtmlToMarkdown($"<h1>a {html}</h1>", "# a " + (expectedMarkdown ?? html));
         AssertHtmlToMarkdown($"<ul><li>a {html}</li></ul>", "- a " + (expectedMarkdown ?? html));
+    }
+
+    // The spaces before the line break are removed: the backslash would escape the br tag
+    [Theory]
+    [InlineData("a\\\nb", "a&#92;<br>b")]
+    [InlineData("a\\  \nb", "a&#92;<br>b")]
+    [InlineData("a\\  \n", "a&#92;<br>")]
+    [InlineData("a\\ <o:p>\nb</o:p>", "a&#92;<br>b")]
+    [InlineData("a\\ b\nc", "a\\ b<br>c")]
+    public void RawHtmlText_BackslashBeforeLineBreakInTableCell(string text, string expectedMarkdown)
+    {
+        AssertHtmlToMarkdown($"<table><tr><td><mark>{text}</mark></td></tr></table>", $"| <mark>{expectedMarkdown}</mark> |\n| --- |");
     }
 
     [Fact]

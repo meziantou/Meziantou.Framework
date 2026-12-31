@@ -478,39 +478,44 @@ public abstract partial class Image
     }
 
     /// <summary>Creates a single-frame image of a runtime pixel format for a decoder (<see cref="DecodedImageBuilder"/>): size and limits are already validated.</summary>
+    /// <param name="format">The pixel format.</param>
+    /// <param name="configuration">The configuration of the image.</param>
+    /// <param name="size">The size of the image.</param>
+    /// <param name="scope">The scope of the pixels.</param>
+    /// <param name="clearPixels"><see langword="false"/> when the decoder writes every row, or disposes of the image when it fails.</param>
     [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The new image is returned to the decoder, which owns it.")]
-    internal static Image CreateForDecoder(PixelFormat format, ImageConfiguration configuration, Size size, AllocationScope scope) => format switch
+    internal static Image CreateForDecoder(PixelFormat format, ImageConfiguration configuration, Size size, AllocationScope scope, bool clearPixels = true) => format switch
     {
-        PixelFormat.Rgba32 => new Image<Rgba32>(configuration, size, scope, layoutOptions: null),
-        PixelFormat.Bgra32 => new Image<Bgra32>(configuration, size, scope, layoutOptions: null),
-        PixelFormat.Rgb24 => new Image<Rgb24>(configuration, size, scope, layoutOptions: null),
-        PixelFormat.Rgba64 => new Image<Rgba64>(configuration, size, scope, layoutOptions: null),
-        PixelFormat.Gray8 => new Image<Gray8>(configuration, size, scope, layoutOptions: null),
-        PixelFormat.Gray16 => new Image<Gray16>(configuration, size, scope, layoutOptions: null),
-        PixelFormat.RgbaFloat => new Image<RgbaFloat>(configuration, size, scope, layoutOptions: null),
-        PixelFormat.RgbaHalf => new Image<RgbaHalf>(configuration, size, scope, layoutOptions: null),
-        PixelFormat.La16 => new Image<La16>(configuration, size, scope, layoutOptions: null),
-        PixelFormat.La32 => new Image<La32>(configuration, size, scope, layoutOptions: null),
-        PixelFormat.Rgb48 => new Image<Rgb48>(configuration, size, scope, layoutOptions: null),
-        PixelFormat.A8 => new Image<A8>(configuration, size, scope, layoutOptions: null),
-        PixelFormat.Argb32 => new Image<Argb32>(configuration, size, scope, layoutOptions: null),
-        PixelFormat.Abgr32 => new Image<Abgr32>(configuration, size, scope, layoutOptions: null),
-        PixelFormat.Bgr565 => new Image<Bgr565>(configuration, size, scope, layoutOptions: null),
-        PixelFormat.Rgba1010102 => new Image<Rgba1010102>(configuration, size, scope, layoutOptions: null),
-        PixelFormat.Cmyk32 => new Image<Cmyk32>(configuration, size, scope, layoutOptions: null),
-        PixelFormat.Cmyk64 => new Image<Cmyk64>(configuration, size, scope, layoutOptions: null),
-        PixelFormat.GrayFloat => new Image<GrayFloat>(configuration, size, scope, layoutOptions: null),
-        PixelFormat.GrayHalf => new Image<GrayHalf>(configuration, size, scope, layoutOptions: null),
-        PixelFormat.LaFloat => new Image<LaFloat>(configuration, size, scope, layoutOptions: null),
-        PixelFormat.LaHalf => new Image<LaHalf>(configuration, size, scope, layoutOptions: null),
+        PixelFormat.Rgba32 => new Image<Rgba32>(configuration, size, scope, layoutOptions: null, clearPixels),
+        PixelFormat.Bgra32 => new Image<Bgra32>(configuration, size, scope, layoutOptions: null, clearPixels),
+        PixelFormat.Rgb24 => new Image<Rgb24>(configuration, size, scope, layoutOptions: null, clearPixels),
+        PixelFormat.Rgba64 => new Image<Rgba64>(configuration, size, scope, layoutOptions: null, clearPixels),
+        PixelFormat.Gray8 => new Image<Gray8>(configuration, size, scope, layoutOptions: null, clearPixels),
+        PixelFormat.Gray16 => new Image<Gray16>(configuration, size, scope, layoutOptions: null, clearPixels),
+        PixelFormat.RgbaFloat => new Image<RgbaFloat>(configuration, size, scope, layoutOptions: null, clearPixels),
+        PixelFormat.RgbaHalf => new Image<RgbaHalf>(configuration, size, scope, layoutOptions: null, clearPixels),
+        PixelFormat.La16 => new Image<La16>(configuration, size, scope, layoutOptions: null, clearPixels),
+        PixelFormat.La32 => new Image<La32>(configuration, size, scope, layoutOptions: null, clearPixels),
+        PixelFormat.Rgb48 => new Image<Rgb48>(configuration, size, scope, layoutOptions: null, clearPixels),
+        PixelFormat.A8 => new Image<A8>(configuration, size, scope, layoutOptions: null, clearPixels),
+        PixelFormat.Argb32 => new Image<Argb32>(configuration, size, scope, layoutOptions: null, clearPixels),
+        PixelFormat.Abgr32 => new Image<Abgr32>(configuration, size, scope, layoutOptions: null, clearPixels),
+        PixelFormat.Bgr565 => new Image<Bgr565>(configuration, size, scope, layoutOptions: null, clearPixels),
+        PixelFormat.Rgba1010102 => new Image<Rgba1010102>(configuration, size, scope, layoutOptions: null, clearPixels),
+        PixelFormat.Cmyk32 => new Image<Cmyk32>(configuration, size, scope, layoutOptions: null, clearPixels),
+        PixelFormat.Cmyk64 => new Image<Cmyk64>(configuration, size, scope, layoutOptions: null, clearPixels),
+        PixelFormat.GrayFloat => new Image<GrayFloat>(configuration, size, scope, layoutOptions: null, clearPixels),
+        PixelFormat.GrayHalf => new Image<GrayHalf>(configuration, size, scope, layoutOptions: null, clearPixels),
+        PixelFormat.LaFloat => new Image<LaFloat>(configuration, size, scope, layoutOptions: null, clearPixels),
+        PixelFormat.LaHalf => new Image<LaHalf>(configuration, size, scope, layoutOptions: null, clearPixels),
         _ => throw new ArgumentOutOfRangeException(nameof(format), format, "The pixel format is not supported."),
     };
 
     /// <summary>Gets a displayed frame of an image under construction.</summary>
     internal static ImageFrame GetFrameForDecoder(Image image, int index) => image.FrameCore(index);
 
-    /// <summary>Appends a zeroed frame to an image under construction (the decoder charged it to its per-input tracker).</summary>
-    internal static ImageFrame AppendFrameForDecoder(Image image) => image.AppendFrameCore(new FrameMetadata());
+    /// <summary>Appends a frame, zeroed unless the decoder writes every row, to an image under construction (the decoder charged it to its per-input tracker).</summary>
+    internal static ImageFrame AppendFrameForDecoder(Image image, bool clearPixels = true) => image.AppendFrameCore(new FrameMetadata(), clearPixels);
 
     /// <summary>Attaches a zeroed poster frame to an image under construction.</summary>
     internal static ImageFrame AttachPosterForDecoder(Image image) => image.AttachPosterFrameCore(new FrameMetadata());

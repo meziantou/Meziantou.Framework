@@ -194,7 +194,7 @@ internal sealed class SequentialFrameSink : DecodedFrameSink
 
             default:
                 _discard = _isPoster && _session.Request is SequentialRequest.Frame or SequentialRequest.FrameRefinement;
-                _ownedImage = Image.CreateForDecoder(DestinationPixelFormat, Context.Configuration, Canvas, Context.Scope);
+                _ownedImage = Image.CreateForDecoder(DestinationPixelFormat, Context.Configuration, Canvas, Context.Scope, clearPixels: !IsFullyWritten);
                 _target = Image.GetFrameForDecoder(_ownedImage, 0);
                 break;
         }

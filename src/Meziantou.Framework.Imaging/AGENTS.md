@@ -386,8 +386,8 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
     copies a tile whose item is already in the planes instead of decoding it again. What must be decoded again (a row of
     tiles that was already written, an image of a tree that was not kept) is charged to the `WorkBudget` by
     `HeifDecodeObserver.ChargeDecoding`.
-  - The workers of `HeifGridTiles` use a part of the budget of the input (`WorkBudget.CreatePart`), committed on the
-    calling thread in the order of the tiles: the same files are rejected whatever the number of workers.
+  - The workers of `HeifGridTiles` use a part of the budget of the input (`WorkBudget.CreatePart`), committed in
+    turn, in the order of the tiles: the same files are rejected whatever the number of workers.
   - The sample table of a track takes no byte per sample when every sample has the same size: the captures of the samples
     are charged to the allocation scope before they are created, and the samples located beyond the frame limit (the ones
     that an edit list hides) to the `WorkBudget`.
@@ -1175,7 +1175,7 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
   one chroma sample on each side), into planes that hold these tiles only; the converter is given the size of what they
   cover, so its edge replication only touches pixels outside the area. The alpha plane shares the window only when it is
   a grid of the same layout. Images that are not grids, derived images and sequences are decoded whole, and only the area
-  is converted. The HEIC band path (`DecodeGridByTileRows`) is not used for a region. JPEG (`JpegDecoder._window`, in
+  is converted. The HEIC path by rows of tiles (`DecodeGridByTileRows`) is not used for a region. JPEG (`JpegDecoder._window`, in
   pixels of the scaled frame: floor/ceil of the area divided by the scale): the sink has the size of the window, the band
   writers (`JpegBandWriter`) write only its rows and slice the upsampled component rows to its columns (the color
   conversions are per pixel), and `JpegFrameComponent.SetTransformWindow` restricts the inverse DCT (inline in the scan
@@ -2388,10 +2388,20 @@ thin public types over its `FontFace`.
   sums are exact and can be split any way. When the rows a worker reads can fail (samples without an 8-bit value), use
   `RowBands.RunParallelInBandOrder`, which throws the error of the first failing band, as one worker would. Rent the
   scratch of every worker on the calling thread, before any pixel changes. The HEIC
-  and AVIF decoders decode the tiles of a grid of at least 65,536 samples concurrently (`HeifGridTiles.Decode`): the
-  structure parser and the `InputResourceTracker` are not thread-safe and stay on the calling thread (each worker charges
-  its hidden pixels to a tracker of its own, merged in tile order), and the pixels and the errors are those of one worker
-  (the error of the first tile that fails, a cancellation first; `HeicDecodingTests`, `AvifDecoderTests`). The HEIC
+  and AVIF decoders decode the tiles of a grid of at least 65,536 samples concurrently (`HeifGridTiles.Decode`,
+  `HeifGridWorkers`). There are no batches: a worker that finishes a tile takes the next thing to do, since waiting for the
+  slowest tile of each batch left a third of the time of 15 workers unused. The structure parser and the
+  `InputResourceTracker` are not thread-safe: only the turn uses them, which one worker at a time takes, whichever is free,
+  to prepare and to consume the tiles in their order (each worker charges its hidden pixels to a tracker of its own,
+  merged in tile order). Keep the turn off the calling thread alone: while it decoded a slow tile, the finished ones waited
+  for it. One tile per worker is decoded ahead; more of them only cost memory. The turn shares its long operations with
+  the other workers (`HeifGridWorkers.RunInItemOrder`, never `RowBands`, whose threads would add up to the ones that decode).
+  A HEIC grid without alpha plane has no planes: the rows are converted from the pictures of the tiles
+  (`HeicTileRowImage`), since copying them to a buffer first took as long as their conversion. The pixels and the errors are
+  those of one worker (the error of the first tile that fails, a cancellation first; `HeicDecodingTests`,
+  `AvifDecoderTests`), and so is the smallest live-allocation limit that decodes a file: when the workers exceed the limit,
+  the tiles decoded ahead are released, and the rest is decoded one tile at a time. A still HEIC or AVIF image that is not
+  derived is not zeroed first (`BeginFrame(..., isFullyWritten: true)`): every row is written, or the decoding fails. The HEIC
   and AVIF encoders code the tiles of such a grid (`HeicEncoder.GridTileSize`, `AvifEncoder.GridTileSize`) the same way
   (`HeifEncoderSession.EncodeTiles`): each worker has encoders of its own, created with the session and charged to its
   scope, and the coded tiles are appended in tile order, so the file is byte-identical to one worker's
@@ -2410,7 +2420,7 @@ thin public types over its `FontFace`.
   which decode 1.27x and 1.45x faster with 8 workers (the bound is ~1.5x). The HEVC in-loop filters
   run by bands of rows too (`HevcDeblockingFilter.Apply`, `HevcSampleAdaptiveOffset.Apply`), whatever the substreams of
   the picture. The operations that cost little per pixel (these filters, the conversion of the rows by `HeifFrameWriter`,
-  the copy of the tiles in the planes of a HEIC image) get fewer workers on a small image
+  the zeroing of an image) get fewer workers on a small image
   (`RowBands.GetLightWorkerCount`: starting a worker costs more than converting a few thousand pixels) and several bands
   per worker (`RowBands.GetBandCount`), so that they do not wait for a worker on a slow or shared processor. Run them with
   `RowBands.RunParallelInItemOrder`, which does not wait for the workers that the thread pool has not started: with

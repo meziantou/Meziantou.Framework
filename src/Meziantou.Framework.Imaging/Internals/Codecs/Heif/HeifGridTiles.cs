@@ -4,7 +4,7 @@ namespace Meziantou.Framework.Imaging.Internals;
 
 /// <summary>
 /// The parallelism of the tiles of a grid of a file of the HEIF family: with several workers
-/// (<see cref="ImageConfiguration.MaxDegreeOfParallelism"/>), up to that many consecutive tiles are decoded, or encoded, at
+/// (<see cref="ImageConfiguration.MaxDegreeOfParallelism"/>), up to that many tiles are decoded, or encoded, at
 /// once, and the result and the errors are those of one worker.
 /// </summary>
 internal static class HeifGridTiles
@@ -25,6 +25,13 @@ internal static class HeifGridTiles
         return Math.Min(maxDegreeOfParallelism, tileCount);
     }
 
+    /// <summary>
+    /// Creates the workers that decode <paramref name="tileCount"/> tiles of a grid, or <see langword="null"/> when one worker
+    /// decodes them. The workers that have no tile share the operations on the decoded tiles.
+    /// </summary>
+    public static HeifGridWorkers? CreateWorkers(ImageCodecContext context, HeifCodedImage image, int tileCount)
+        => GetWorkerCount(context, image, tileCount) is 1 ? null : new HeifGridWorkers(context.Configuration.EffectiveMaxDegreeOfParallelism);
+
     /// <summary>Gets the number of workers that decode the tiles of a coded image: one for an image that is one item.</summary>
     public static int GetWorkerCount(ImageCodecContext context, HeifCodedImage image)
         => GetWorkerCount(context, image, image.Tiles.Length);
@@ -34,9 +41,10 @@ internal static class HeifGridTiles
         => image.IsGrid ? GetWorkerCount(context.Configuration.EffectiveMaxDegreeOfParallelism, image.TileSize, tileCount) : 1;
 
     /// <summary>
-    /// Decodes the tiles of a grid and hands them to <paramref name="consume"/>, on the calling thread and in the order of the
-    /// tiles: <paramref name="consume"/> owns each decoded tile. <paramref name="charge"/> and <paramref name="prepare"/> run on
-    /// the calling thread, which alone uses the structure parser and the input tracker; <paramref name="decode"/> runs on the
+    /// Decodes the tiles of a grid and hands them to <paramref name="consume"/>, one at a time and in the order of the
+    /// tiles: <paramref name="consume"/> owns each decoded tile. <paramref name="charge"/>, <paramref name="prepare"/>,
+    /// <paramref name="consume"/> and <paramref name="copy"/> run in turn, on one worker at a time
+    /// (<see cref="HeifGridWorkers"/>), which alone uses the structure parser and the input tracker; <paramref name="decode"/> runs on the
     /// workers, with a tracker of its own whose hidden pixels and work are charged to the input once the turn of its tile comes.
     /// The errors are those of a sequential decoding: the error of the first tile that fails, after the tiles before it are
     /// consumed (a cancellation first). The decoded tiles that are not consumed are released.
@@ -54,8 +62,8 @@ internal static class HeifGridTiles
     /// <param name="consume">Uses a decoded tile, and releases it.</param>
     /// <param name="canCopy">Whether the samples of the tile given first, which has the same item, are still there when the turn of the second one comes.</param>
     /// <param name="copy">Uses the samples of the tile given first for the second one.</param>
-    /// <param name="sharesBatch">Whether a tile may be decoded in the batch that starts at another one; every tile when omitted.</param>
-    /// <param name="endBatch">Called on the calling thread once the tiles of a batch are consumed, before other tiles are decoded: it releases the tiles that <paramref name="consume"/> kept.</param>
+    /// <param name="workers">The workers of the grid (<see cref="CreateWorkers"/>), or <see langword="null"/> to decode the tiles on the calling thread.</param>
+    /// <param name="sharesState">Whether a tile may be prepared while another one is not consumed; always when omitted.</param>
     /// <param name="selection">The indexes of the tiles to decode, in the order of the tiles (a region, <see cref="HeifGridWindow"/>); every tile when omitted.</param>
     public static void Decode<TPrepared, TDecoded>(
         ImageCodecContext context,
@@ -67,16 +75,15 @@ internal static class HeifGridTiles
         Action<int, TDecoded> consume,
         Func<int, int, bool> canCopy,
         Action<int, int> copy,
-        Func<int, int, bool>? sharesBatch = null,
-        Action? endBatch = null,
+        HeifGridWorkers? workers,
+        Func<int, int, bool>? sharesState = null,
         int[]? selection = null)
     {
         var tileCount = selection?.Length ?? image.Tiles.Length;
-        var workers = GetWorkerCount(context, image, tileCount);
 
         // The last tile of each item that is placed
         var placed = new Dictionary<HeifItem, int>(ReferenceEqualityComparer.Instance);
-        if (workers is 1)
+        if (workers is null)
         {
             for (var i = 0; i < tileCount; i++)
             {
@@ -90,7 +97,6 @@ internal static class HeifGridTiles
                 {
                     charge(index);
                     consume(index, decode(prepare(index), context.Tracker));
-                    endBatch?.Invoke();
                 }
 
                 placed[image.Tiles[index]] = index;
@@ -99,134 +105,232 @@ internal static class HeifGridTiles
             return;
         }
 
-        // The tiles of a batch: the ones that are decoded, whose source is -1, and the ones that are copied
-        var batch = new List<(int Index, int Source)>();
-        var tiles = new TPrepared[workers];
-        var decoded = new TDecoded[workers];
-        var owned = new bool[workers];
-        var trackers = new InputResourceTracker?[workers];
-        var errors = new ExceptionDispatchInfo?[workers];
+        // The tiles that are prepared and not consumed, in their order: the ones that are decoded, and the ones that are copied
+        // (whose source is a tile). A finished tile is consumed at once, so one tile per worker keeps the workers busy: with
+        // more of them, the decoding is not faster and the memory grows
+        var maxTilesAhead = workers.MaxDegreeOfParallelism;
+        var ahead = new Queue<TileJob<TPrepared, TDecoded>>();
+        var decodedAhead = 0;
+        var firstAhead = -1;
         var next = 0;
-        while (next < tileCount)
+        var isPreparing = true;
+
+        workers.ReleaseTilesAhead = ReleaseTilesAhead;
+        try
         {
-            // The batch ends at the first tile that cannot be prepared
-            var count = 0;
-            var first = -1;
-            batch.Clear();
-            while (next < tileCount)
+            workers.Run(CanTakeTurn, UseTiles);
+        }
+        finally
+        {
+            workers.ReleaseTilesAhead = null;
+            foreach (var tile in ahead)
             {
-                var index = selection?[next] ?? next;
-                if (TryGetSource(index, out var source))
+                tile.Release();
+            }
+        }
+
+        // Whether the next tile is decoded
+        bool CanTakeTurn() => ahead.TryPeek(out var tile) ? workers.IsSequential || tile.Source >= 0 || tile.IsCompleted : next < tileCount;
+
+        // Uses the tiles in their order, until one that is not decoded yet
+        void UseTiles()
+        {
+            while (true)
+            {
+                PrepareTiles();
+                if (!ahead.TryPeek(out var tile))
+                    return;
+
+                if (tile.Source >= 0)
                 {
-                    batch.Add((index, source));
-                    placed[image.Tiles[index]] = index;
-                    next++;
+                    ahead.Dequeue();
+                    context.CancellationToken.ThrowIfCancellationRequested();
+                    copy(tile.Source, tile.Index);
                     continue;
                 }
 
-                if (count == workers || (first >= 0 && sharesBatch is not null && !sharesBatch(first, index)))
-                    break;
+                if (!workers.IsSequential && !tile.IsCompleted)
+                    return;
 
-                if (first < 0)
-                    first = index;
-
-                batch.Add((index, -1));
-                placed[image.Tiles[index]] = index;
-                next++;
-                count++;
+                ahead.Dequeue();
+                decodedAhead--;
                 try
                 {
-                    tiles[count - 1] = prepare(index);
-                }
-                catch (Exception ex)
-                {
-                    errors[count - 1] = ExceptionDispatchInfo.Capture(ex);
-                    break;
-                }
-            }
-
-            try
-            {
-                for (var k = 0; k < count; k++)
-                {
-                    trackers[k] = new InputResourceTracker(HiddenPixelsRecording, context.Tracker.Work.CreatePart());
-                }
-
-                if (count > 0)
-                {
-                    RowBands.RunParallel(count, DecodeTile);
-                }
-
-                void DecodeTile(int k)
-                {
-                    if (errors[k] is not null)
-                        return;
-
-                    var tracker = trackers[k]!;
-                    try
+                    charge(tile.Index);
+                    if (!workers.IsSequential && tile.Error?.SourceException is ImageResourceLimitException)
                     {
-                        decoded[k] = decode(tiles[k], tracker);
-                        owned[k] = true;
-                    }
-                    catch (Exception ex)
-                    {
-                        errors[k] = ExceptionDispatchInfo.Capture(ex);
-                    }
-                }
-
-                for (var k = 0; k < count; k++)
-                {
-                    if (errors[k]?.SourceException is OperationCanceledException)
-                        errors[k]!.Throw();
-                }
-
-                var slot = 0;
-                foreach (var (index, source) in batch)
-                {
-                    if (source >= 0)
-                    {
-                        context.CancellationToken.ThrowIfCancellationRequested();
-                        copy(source, index);
-                        continue;
+                        // The memory of the other workers, or the budget of the tile, may be the reason: one worker decides
+                        ReleaseTilesAhead();
+                        tile.Reset();
                     }
 
-                    var k = slot++;
-                    charge(index);
-                    if (!context.Tracker.TryCommit(trackers[k]!))
+                    if (!tile.IsCompleted)
+                    {
+                        tile.DecodeInTurn(prepare, context.Tracker);
+                    }
+                    else if (!context.Tracker.TryCommit(tile.Tracker!))
                     {
                         // The worker had less left than the tile has in its turn
-                        if (owned[k])
-                            release(decoded[k]);
-
-                        owned[k] = false;
-                        errors[k] = null;
-                        decoded[k] = decode(tiles[k], context.Tracker);
-                        owned[k] = true;
+                        tile.Reset();
+                        tile.DecodeInTurn(prepare, context.Tracker);
                     }
 
-                    errors[k]?.Throw();
-                    owned[k] = false;
-                    consume(index, decoded[k]);
+                    if (tile.Error is { } error)
+                    {
+                        workers.Stop();
+                        foreach (var other in ahead)
+                        {
+                            if (other.Error?.SourceException is OperationCanceledException)
+                                other.Error.Throw();
+                        }
+
+                        error.Throw();
+                    }
+
+                    consume(tile.Index, tile.Take());
                 }
-
-                endBatch?.Invoke();
-            }
-            finally
-            {
-                for (var k = 0; k < count; k++)
+                finally
                 {
-                    if (owned[k])
-                        release(decoded[k]);
-
-                    owned[k] = false;
-                    decoded[k] = default!;
-                    tiles[k] = default!;
-                    trackers[k] = null;
-                    errors[k] = null;
+                    tile.Release();
                 }
             }
         }
 
+        // Prepares the next tiles, until one cannot be: its error is thrown in its turn
+        void PrepareTiles()
+        {
+            while (isPreparing && next < tileCount)
+            {
+                var index = selection?[next] ?? next;
+                if (TryGetSource(index, out var source))
+                {
+                    ahead.Enqueue(new TileJob<TPrepared, TDecoded>(index, source, decode, release));
+                }
+                else
+                {
+                    if (decodedAhead >= (workers.IsSequential ? 1 : maxTilesAhead) || (decodedAhead > 0 && sharesState is not null && !sharesState(firstAhead, index)))
+                        return;
+
+                    if (decodedAhead is 0)
+                        firstAhead = index;
+
+                    var tile = new TileJob<TPrepared, TDecoded>(index, source: -1, decode, release);
+                    ahead.Enqueue(tile);
+                    decodedAhead++;
+                    if (!workers.IsSequential)
+                    {
+                        tile.Tracker = new InputResourceTracker(HiddenPixelsRecording, context.Tracker.Work.CreatePart());
+                        isPreparing = tile.TryPrepare(prepare);
+                        if (isPreparing)
+                        {
+                            workers.Add(tile);
+                        }
+                    }
+                }
+
+                placed[image.Tiles[index]] = index;
+                next++;
+            }
+        }
+
+        // Releases what the workers decoded ahead, which is decoded again one tile at a time, in turn
+        void ReleaseTilesAhead()
+        {
+            workers.SwitchToSequential();
+            isPreparing = true;
+            foreach (var tile in ahead)
+            {
+                tile.Reset();
+            }
+        }
+
         bool TryGetSource(int index, out int source) => placed.TryGetValue(image.Tiles[index], out source) && canCopy(source, index);
+    }
+
+    // A tile that is prepared, then decoded by a worker
+    private sealed class TileJob<TPrepared, TDecoded>(int index, int source, Func<TPrepared, InputResourceTracker, TDecoded> decode, Action<TDecoded> release) : HeifGridWorkers.Job
+    {
+        private TPrepared _prepared = default!;
+        private TDecoded _decoded = default!;
+        private bool _isPrepared;
+        private bool _ownsDecoded;
+
+        public int Index { get; } = index;
+
+        // The tile whose samples are copied, or -1
+        public int Source { get; } = source;
+
+        public InputResourceTracker? Tracker { get; set; }
+
+        public ExceptionDispatchInfo? Error { get; private set; }
+
+        // Keeps the error of a tile that cannot be prepared
+        public bool TryPrepare(Func<int, TPrepared> prepare)
+        {
+            try
+            {
+                _prepared = prepare(Index);
+                _isPrepared = true;
+            }
+            catch (Exception ex)
+            {
+                Error = ExceptionDispatchInfo.Capture(ex);
+                IsCompleted = true;
+            }
+
+            return _isPrepared;
+        }
+
+        public override void Run()
+        {
+            try
+            {
+                _decoded = decode(_prepared, Tracker!);
+                _ownsDecoded = true;
+            }
+            catch (Exception ex)
+            {
+                Error = ExceptionDispatchInfo.Capture(ex);
+            }
+        }
+
+        // Decodes the tile in its turn, as a sequential decoding does
+        public void DecodeInTurn(Func<int, TPrepared> prepare, InputResourceTracker tracker)
+        {
+            if (!_isPrepared)
+            {
+                _prepared = prepare(Index);
+                _isPrepared = true;
+            }
+
+            _decoded = decode(_prepared, tracker);
+            _ownsDecoded = true;
+        }
+
+        // Gives the ownership of the decoded tile to the caller
+        public TDecoded Take()
+        {
+            _ownsDecoded = false;
+            return _decoded;
+        }
+
+        // Forgets the result of the decoding: the tile is to be decoded again
+        public void Reset()
+        {
+            Release();
+            Error = null;
+            IsCompleted = false;
+        }
+
+        public void Release()
+        {
+            if (_ownsDecoded)
+            {
+                _ownsDecoded = false;
+                release(_decoded);
+            }
+
+            _decoded = default!;
+        }
     }
 }

@@ -96,14 +96,15 @@ internal sealed class HeifFrameWriter : IDisposable
     /// The largest number of workers that convert bands of the rows at the same time, when there are enough of them; 1 converts
     /// them on the calling thread.
     /// </param>
-    public void WriteRows(DecodedFrameSink sink, HeifPlanarImage color, HeifPlanarImage? alpha, int start, int end, int maxDegreeOfParallelism = 1)
+    /// <param name="gridWorkers">The workers that decode the other tiles of a grid at the same time, which convert the bands then, or <see langword="null"/>.</param>
+    public void WriteRows(DecodedFrameSink sink, HeifPlanarImage color, HeifPlanarImage? alpha, int start, int end, int maxDegreeOfParallelism = 1, HeifGridWorkers? gridWorkers = null)
     {
         var whole = _crop.X is 0 && _crop.Width == _width;
         using var target = sink.LeaseCurrentFrame();
 
         // The rows that the sink stores without conversion are converted in place when the clean aperture keeps them whole
         var direct = whole && end > start && !sink.GetDirectRow(target, start).IsEmpty;
-        if (TryWriteRowsConcurrently(sink, target.Storage, color, alpha, start, end, direct, maxDegreeOfParallelism))
+        if (TryWriteRowsConcurrently(sink, target.Storage, color, alpha, start, end, direct, maxDegreeOfParallelism, gridWorkers))
             return;
 
         for (var y = start; y < end; y++)
@@ -114,7 +115,7 @@ internal sealed class HeifFrameWriter : IDisposable
 
     // Converts bands of rows at the same time, each worker with chroma rows and a row of pixels of its own. The rows are converted
     // on the calling thread when the memory of the workers exceeds the live-allocation limit
-    private bool TryWriteRowsConcurrently(DecodedFrameSink sink, PixelStorage target, HeifPlanarImage color, HeifPlanarImage? alpha, int start, int end, bool direct, int maxDegreeOfParallelism)
+    private bool TryWriteRowsConcurrently(DecodedFrameSink sink, PixelStorage target, HeifPlanarImage color, HeifPlanarImage? alpha, int start, int end, bool direct, int maxDegreeOfParallelism, HeifGridWorkers? gridWorkers)
     {
         var workers = sink.CanWriteRowsConcurrently ? RowBands.GetLightWorkerCount(new Size(_width, end - start), maxDegreeOfParallelism, MinPixelsPerWorker) : 1;
         if (workers <= 1)
@@ -127,7 +128,7 @@ internal sealed class HeifFrameWriter : IDisposable
         {
             try
             {
-                chroma = Av1PooledArray<ushort>.Rent(_context.Scope, 2L * _width * workers, clear: false);
+                chroma = Av1PooledArray<ushort>.Rent(_context.Scope, ((2L * _width) + ((long)color.WorkerRowCount * color.Width)) * workers, clear: false);
                 pixels = Av1PooledArray<byte>.Rent(_context.Scope, (long)pixelsLength * workers, clear: false);
             }
             catch (ImageResourceLimitException)
@@ -135,19 +136,35 @@ internal sealed class HeifFrameWriter : IDisposable
                 return false;
             }
 
+            // The chroma rows of the workers, then the rows that they read in the planes
+            var views = new HeifPlanarImage[workers];
+            for (var i = 0; i < workers; i++)
+            {
+                views[i] = color.CreateWorkerView(chroma, (2 * _width * workers) + (color.WorkerRowCount * color.Width * i));
+            }
+
             var bands = RowBands.GetBandCount((end - start) / MinRowsPerBand, workers);
-            RowBands.RunParallelInItemOrder(bands, workers, (band, worker) =>
+            if (gridWorkers is null)
+            {
+                RowBands.RunParallelInItemOrder(bands, workers, ConvertBand);
+            }
+            else
+            {
+                gridWorkers.RunInItemOrder(bands, workers, ConvertBand);
+            }
+
+            return true;
+
+            void ConvertBand(int band, int worker)
             {
                 var rows = chroma.Span.Slice(2 * _width * worker, 2 * _width);
                 var pixelRow = pixels.Span.Slice(pixelsLength * worker, pixelsLength);
                 var bandEnd = start + RowBands.GetBandStart(end - start, band + 1, bands);
                 for (var y = start + RowBands.GetBandStart(end - start, band, bands); y < bandEnd; y++)
                 {
-                    WriteRow(sink, target, color, alpha, y, direct, rows, pixelRow);
+                    WriteRow(sink, target, views[worker], alpha, y, direct, rows, pixelRow);
                 }
-            });
-
-            return true;
+            }
         }
         finally
         {

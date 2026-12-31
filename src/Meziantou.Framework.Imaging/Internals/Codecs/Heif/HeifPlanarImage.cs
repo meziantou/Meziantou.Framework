@@ -25,6 +25,15 @@ internal abstract class HeifPlanarImage : IDisposable
     /// <returns>The samples of the row: at least the width of the plane.</returns>
     public virtual Span<ushort> GetRow(int plane, int y) => GetPlane(plane).GetRow(y);
 
+    /// <summary>
+    /// Gets the number of rows, of the width of the image, that a worker needs to read the planes at the same time as other ones
+    /// (<see cref="CreateWorkerView"/>): 0 when <see cref="GetRow"/> is thread-safe.
+    /// </summary>
+    public virtual int WorkerRowCount => 0;
+
+    /// <summary>Gets the planes for one worker, whose rows are read in <paramref name="rows"/>, from the index <paramref name="start"/>.</summary>
+    public virtual HeifPlanarImage CreateWorkerView(Av1PooledArray<ushort> rows, int start) => this;
+
     /// <summary>Returns whether tiles of this size can be copied from one place of the planes to another: no sample belongs to two tiles.</summary>
     /// <param name="image">The grid.</param>
     public static bool CanCopyTiles(HeifCodedImage image)

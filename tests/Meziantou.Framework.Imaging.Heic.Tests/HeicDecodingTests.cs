@@ -1,4 +1,5 @@
 using Meziantou.Framework.Imaging.Formats;
+using Meziantou.Framework.Imaging.Internals;
 using Meziantou.Framework.Imaging.Metadata;
 using Meziantou.Framework.Imaging.TestHarness.Adapters;
 using Meziantou.Framework.Imaging.TestHarness.Heif;
@@ -149,7 +150,7 @@ public sealed class HeicDecodingTests
     [InlineData(64)]
     public void TheTilesOfAGridAreDecodedByWorkersAsByOne(int workers)
     {
-        // Batches of 3 tiles span two rows of 5 tiles; 64 workers are more than the 20 tiles
+        // 64 workers are more than the 20 tiles
         var data = CreateLargeGrid(rows: 4, columns: 5).Build();
         using var expected = Image.Load(data);
         using var image = Image.Load(data, WithWorkers(workers));
@@ -543,7 +544,7 @@ public sealed class HeicDecodingTests
     private static ImageDecodeOptions WithWorkers(int workers) => new() { Configuration = new ImageConfiguration { MaxDegreeOfParallelism = workers } };
 
     /// <summary>The images of <see cref="SeveralWorkersGiveThePixelsOfOne"/>: large enough that the filters, the copies of the tiles and the conversion of the rows are shared.</summary>
-    public static TheoryData<string> ParallelFiles => ["still", "transparent-still", "cropped-still", "grid", "cropped-grid", "repeated-grid"];
+    public static TheoryData<string> ParallelFiles => ["still", "transparent-still", "cropped-still", "grid", "cropped-grid", "repeated-grid", "transparent-grid"];
 
     private static byte[] CreateParallelFile(string name)
     {
@@ -614,6 +615,127 @@ public sealed class HeicDecodingTests
         }
 
         Assert.NotEqual(0, decoded);
+    }
+
+    [Theory]
+    [InlineData("grid")]
+    [InlineData("repeated-grid")]
+    [InlineData("transparent-grid")]
+    public void SeveralWorkersDecodeAGridWithTheMemoryLimitOfOne(string name)
+    {
+        var data = CreateParallelFile(name);
+        using var expected = Image.Load<Rgba32>(data, WithWorkers(1));
+        var expectedBytes = GetFrameBytes(expected.Frames[0]);
+        var peak = expected.Owner.Scope.GetDiagnostics().PeakLiveBytes;
+        foreach (var workers in new[] { 1, 2, 3, 16 })
+        {
+            using var actual = Image.Load<Rgba32>(data, WithLimit(workers, peak));
+            Assert.True(expectedBytes.AsSpan().SequenceEqual(GetFrameBytes(actual.Frames[0])), $"{workers} workers");
+            var exception = Assert.Throws<ImageResourceLimitException>(() => Image.Load<Rgba32>(data, WithLimit(workers, peak - 1)));
+            Assert.Equal(ImageResourceLimitKind.LiveAllocationBytes, exception.Kind);
+        }
+
+        static ImageDecodeOptions WithLimit(int workers, long limit) => new() { Configuration = new ImageConfiguration { MaxDegreeOfParallelism = workers, Limits = new ImageResourceLimits { MaxLiveAllocationBytes = limit } } };
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(4)]
+    public void TheWorkersOfAGridNeverExceedTheMaximumNumberOfThreads(int maximum)
+    {
+        // Each turn adds the next jobs, and runs an operation while the jobs run
+        const int JobCount = 60;
+        var workers = new HeifGridWorkers(maximum);
+        var running = 0;
+        var peak = 0;
+        var turns = 0;
+        var next = 0;
+        var items = 0;
+        var jobs = new Queue<TestJob>();
+        workers.Run(() => jobs.TryPeek(out var job) ? job.IsCompleted : next < JobCount, () =>
+        {
+            Assert.Equal(1, Interlocked.Increment(ref turns));
+            while (jobs.TryPeek(out var job) && job.IsCompleted)
+            {
+                jobs.Dequeue();
+            }
+
+            while (next < JobCount && jobs.Count < maximum)
+            {
+                var job = new TestJob(Work);
+                next++;
+                jobs.Enqueue(job);
+                workers.Add(job);
+            }
+
+            workers.RunInItemOrder(8, maximum, (_, worker) =>
+            {
+                Assert.InRange(worker, 0, maximum - 1);
+                Work();
+                Interlocked.Increment(ref items);
+            });
+            Interlocked.Decrement(ref turns);
+        });
+
+        Assert.Empty(jobs);
+        Assert.Equal(JobCount, next);
+        Assert.True(items >= 8);
+        Assert.InRange(peak, 1, maximum);
+
+        void Work()
+        {
+            var count = Interlocked.Increment(ref running);
+            InterlockedMax(ref peak, count);
+            Thread.SpinWait(2000);
+            Interlocked.Decrement(ref running);
+        }
+
+        static void InterlockedMax(ref int location, int value)
+        {
+            var current = Volatile.Read(ref location);
+            while (value > current)
+            {
+                current = Interlocked.CompareExchange(ref location, value, current);
+            }
+        }
+    }
+
+    [Fact]
+    public void TheErrorOfATurnStopsTheWorkersOfAGrid()
+    {
+        var workers = new HeifGridWorkers(4);
+        var completed = 0;
+        var isStarted = false;
+        var exception = Assert.Throws<InvalidOperationException>(() => workers.Run(() => !isStarted, () =>
+        {
+            isStarted = true;
+            for (var i = 0; i < 100; i++)
+            {
+                workers.Add(new TestJob(() => Interlocked.Increment(ref completed)));
+            }
+
+            // The error is the one of the first item that fails, and every item runs
+            var items = 0;
+            var failure = Assert.Throws<InvalidOperationException>(() => workers.RunInItemOrder(16, 4, (item, _) =>
+            {
+                Interlocked.Increment(ref items);
+                if (item >= 5)
+                    throw new InvalidOperationException($"Item {item}");
+            }));
+            Assert.Equal(16, items);
+            throw failure;
+        }));
+
+        // No job runs once the error is thrown
+        Assert.Equal("Item 5", exception.Message);
+        var count = Volatile.Read(ref completed);
+        Thread.Sleep(20);
+        Assert.Equal(count, Volatile.Read(ref completed));
+    }
+
+    private sealed class TestJob(Action run) : HeifGridWorkers.Job
+    {
+        public override void Run() => run();
     }
 
     // The grid of HeicTestFiles.Grid with rows x columns tiles of 64x64, copies of its six tiles, and no tile past the

@@ -22,7 +22,7 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// <item><description>
 /// Lossy layout: the image is stored in XYB and every frame is a VarDCT frame (<see cref="JpegXlVarDctEncoder"/>); the
 /// alpha channel is a lossless Modular channel of the frame, in the global Modular data when it fits a group, otherwise
-/// in the groups of the last pass.
+/// in the groups of the last pass (<see cref="JpegXlAlphaEncoder"/>).
 /// </description></item>
 /// <item><description>
 /// Container: the signature and file type boxes, the level box when the codestream needs level 10 (samples of more than
@@ -472,7 +472,7 @@ internal sealed class JpegXlEncoderCodec : ImageEncoderCodec
                 if (_encoder.Effort >= JpegXlLosslessFrameEncoder.MinEffort)
                 {
                     var pixels = lease.Storage;
-                    var encoder = new JpegXlLosslessFrameEncoder(region.Width, region.Height, colorChannelCount, _hasAlpha, _bitsPerSample, _encoder.Effort, Options.Configuration.EffectiveMaxDegreeOfParallelism, (image, x, y, width, height) => LoadChannels(image, pixels, region.X + x, region.Y + y, width, height), scope, CancellationToken);
+                    using var encoder = new JpegXlLosslessFrameEncoder(region.Width, region.Height, colorChannelCount, _hasAlpha, _bitsPerSample, _encoder.Effort, Options.Configuration.EffectiveMaxDegreeOfParallelism, (image, x, y, width, height) => LoadChannels(image, pixels, region.X + x, region.Y + y, width, height), scope, CancellationToken);
                     encoder.Encode(writer, sizes, ref total, EndSection);
                     if (columns * rows == 1)
                     {
@@ -513,9 +513,7 @@ internal sealed class JpegXlEncoderCodec : ImageEncoderCodec
                     // with its own tree. They use a global tree of one leaf, so that every decoder agrees on what they hold
                     writer.WriteBool(true);
                     JpegXlModularEncoder.WriteUnusedGlobalTree(writer, scope);
-                    writer.WriteBool(true);
-                    writer.WriteBool(true);
-                    writer.WriteU32(0, 0, 0, 1, 0, 2, 4, 18, 8);
+                    JpegXlModularEncoder.WriteGlobalTreeHeader(writer);
                     EndSection(writer, sizes, ref total);
 
                     // The LF groups and HfGlobal are empty
@@ -863,7 +861,8 @@ internal sealed class JpegXlEncoderCodec : ImageEncoderCodec
                 var sizes = new List<int>();
                 using var lease = storage.AcquireLease();
                 using var encoder = new JpegXlVarDctEncoder(_imageHeader!, header, _sourceFormat, _encoder.Quality, _encoder.Effort, Options.Configuration.EffectiveMaxDegreeOfParallelism, Options.Scope, CancellationToken);
-                encoder.Encode(lease, writer, sizes, _hasAlpha ? EncodeAlpha : null);
+                using var alpha = _hasAlpha ? new JpegXlAlphaEncoder(lease.Storage, _bitsPerSample, _encoder.Effort, header.PassCount, Options.Configuration.EffectiveMaxDegreeOfParallelism, Options.Scope, CancellationToken) : null;
+                encoder.Encode(lease, writer, sizes, alpha);
                 owned = null;
                 return new EncodedFrame(writer, sizes, duration, layout);
             }
@@ -872,39 +871,6 @@ internal sealed class JpegXlEncoderCodec : ImageEncoderCodec
                 owned?.Dispose();
                 copy?.Dispose();
             }
-        }
-
-        /// <summary>Compresses the alpha samples of a rectangle as a Modular sub-bitstream of one channel.</summary>
-        private void EncodeAlpha(LsbBitWriter writer, PixelStorage storage, int x0, int y0, int width, int height)
-        {
-            CancellationToken.ThrowIfCancellationRequested();
-            var scope = Options.Scope;
-            using var image = new JpegXlModularImage(_bitsPerSample);
-            image.AddChannel(width, height, 0, 0);
-            image.Channels[0].Allocate(scope);
-            for (var y = 0; y < height; y++)
-            {
-                var source = storage.GetRowSpanCore(y0 + y);
-                var alpha = image.Channels[0].GetRow(y);
-                if (_bitsPerSample == 8)
-                {
-                    var pixels = source.Slice(x0 * 4, width * 4);
-                    for (var x = 0; x < width; x++)
-                    {
-                        alpha[x] = pixels[(x * 4) + 3];
-                    }
-                }
-                else
-                {
-                    var samples = unsafe(MemoryMarshal.Cast<byte, ushort>(source)).Slice(x0 * 4, width * 4);
-                    for (var x = 0; x < width; x++)
-                    {
-                        alpha[x] = samples[(x * 4) + 3];
-                    }
-                }
-            }
-
-            JpegXlModularEncoder.Encode(writer, image, colorChannelCount: 0, _encoder.Effort, scope, CancellationToken);
         }
 
         private static void EndSection(LsbBitWriter writer, List<int> sizes, ref int total)

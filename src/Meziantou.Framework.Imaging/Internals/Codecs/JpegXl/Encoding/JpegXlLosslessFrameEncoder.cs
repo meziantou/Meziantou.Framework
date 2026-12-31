@@ -24,8 +24,10 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// estimated sizes are added and the sections appended in the order of the groups, and the counts are integers, so the
 /// bytes never depend on the workers.
 /// The memory is bounded by the samples of the tree, the counts of the contexts and, for each worker, one group.
+/// The alpha channel of a VarDCT frame is coded in the same way (<see cref="JpegXlAlphaEncoder"/>), as a frame without color
+/// channel whose sections are parts of those of the VarDCT frame.
 /// </remarks>
-internal sealed class JpegXlLosslessFrameEncoder
+internal sealed class JpegXlLosslessFrameEncoder : IDisposable
 {
     /// <summary>The smallest effort that learns a tree.</summary>
     public const int MinEffort = 3;
@@ -36,6 +38,9 @@ internal sealed class JpegXlLosslessFrameEncoder
     private const int NoColorTransform = 0;
     private const int YCgCoTransform = 6;
     private const int SubtractGreenTransform = 10;
+
+    /// <summary>The largest number of samples of an alpha channel whose values are kept (8 bytes each) instead of being computed again.</summary>
+    private const int MaxKeptValues = 1024 * 1024;
 
     private readonly int _width;
     private readonly int _height;
@@ -49,6 +54,7 @@ internal sealed class JpegXlLosslessFrameEncoder
     private readonly Action<JpegXlModularImage, int, int, int, int> _load;
     private readonly int _columns;
     private readonly int _rows;
+    private readonly int _pass;
 
     // The transform of the frame
     private int _colorTransform = NoColorTransform;
@@ -63,9 +69,19 @@ internal sealed class JpegXlLosslessFrameEncoder
     // without parsing the stream again; null for a stream that has too many of them
     private Lz77Copy[]?[]? _copies;
 
+    // The entropy code of the frame, and the token costs its copies are found with, or null without copies
+    private JpegXlModularEntropyCode? _code;
+    private float[]? _tokenCosts;
+
+    // The channels of the global data, which are counted, then written
+    private JpegXlModularImage? _global;
+
+    // The contexts and the residuals of each stream of a small alpha channel, which are counted, then written; null otherwise
+    private readonly Av1PooledArray<ulong>?[]? _values;
+
     /// <param name="width">The width of the frame.</param>
     /// <param name="height">The height of the frame.</param>
-    /// <param name="colorChannelCount">The number of color channels: 1 or 3.</param>
+    /// <param name="colorChannelCount">The number of color channels: 1 or 3, or 0 for the alpha channel of a VarDCT frame.</param>
     /// <param name="hasAlpha">Whether an alpha channel follows the color channels.</param>
     /// <param name="bitDepth">The number of bits of a sample.</param>
     /// <param name="effort">The effort, from <see cref="MinEffort"/> to 9.</param>
@@ -73,20 +89,26 @@ internal sealed class JpegXlLosslessFrameEncoder
     /// <param name="load">Copies the samples of a rectangle (x, y, width, height) to the channels of an image: the color channels, then the alpha channel.</param>
     /// <param name="scope">The scope of the working memory.</param>
     /// <param name="cancellationToken">The token checked between groups.</param>
-    public JpegXlLosslessFrameEncoder(int width, int height, int colorChannelCount, bool hasAlpha, int bitDepth, int effort, int maxDegreeOfParallelism, Action<JpegXlModularImage, int, int, int, int> load, AllocationScope scope, CancellationToken cancellationToken)
+    /// <param name="pass">The pass whose groups hold the samples.</param>
+    public JpegXlLosslessFrameEncoder(int width, int height, int colorChannelCount, bool hasAlpha, int bitDepth, int effort, int maxDegreeOfParallelism, Action<JpegXlModularImage, int, int, int, int> load, AllocationScope scope, CancellationToken cancellationToken, int pass = 0)
     {
         _width = width;
         _height = height;
         _colorChannelCount = colorChannelCount;
         _channelCount = colorChannelCount + (hasAlpha ? 1 : 0);
         _bitDepth = bitDepth;
-        _settings = Settings.Get(effort);
+        _settings = colorChannelCount == 0 ? Settings.GetAlpha(effort, (long)width * height, bitDepth) : Settings.Get(effort);
         _maxDegreeOfParallelism = maxDegreeOfParallelism;
         _load = load;
         _scope = scope;
         _cancellationToken = cancellationToken;
+        _pass = pass;
         _columns = (width + GroupDimension - 1) / GroupDimension;
         _rows = (height + GroupDimension - 1) / GroupDimension;
+        if (colorChannelCount == 0 && (long)width * height <= MaxKeptValues)
+        {
+            _values = new Av1PooledArray<ulong>?[GroupCount + 1];
+        }
     }
 
     private int GroupCount => _columns * _rows;
@@ -103,19 +125,61 @@ internal sealed class JpegXlLosslessFrameEncoder
     /// <param name="endSection">Ends a section: pads it and records its size.</param>
     public void Encode(LsbBitWriter writer, List<int> sizes, ref int total, EndSection endSection)
     {
-        ChooseTransform();
         LearnTree();
+        BuildCode();
+        WriteGlobal(writer);
+        endSection(writer, sizes, ref total);
+        if (IsSingleGroup)
+            return;
 
+        // The LF groups and HfGlobal are empty
+        var lfGroupCount = GetLfGroupCount();
+        for (var i = 0; i <= lfGroupCount; i++)
+        {
+            sizes.Add(0);
+        }
+
+        WriteGroups(writer, sizes, ref total, endSection);
+    }
+
+    public void Dispose()
+    {
+        _code?.Dispose();
+        _code = null;
+        _global?.Dispose();
+        _global = null;
+        if (_values is not null)
+        {
+            foreach (var values in _values)
+            {
+                values?.Dispose();
+            }
+
+            Array.Clear(_values);
+        }
+    }
+
+    /// <summary>Chooses the transform and learns the tree, and returns the estimated size of the samples in bits.</summary>
+    public double LearnTree()
+    {
+        ChooseTransform();
+        return LearnFrameTree();
+    }
+
+    /// <summary>Builds the entropy code, which every section uses, after <see cref="LearnTree"/>.</summary>
+    public void BuildCode()
+    {
         // The global data: the palette when the frame has groups, every channel when it has one
-        using var global = CreateGlobalImage();
-        using var literalCode = new JpegXlModularEntropyCode(_leafCount, _settings.MaxClusters, _settings.SearchConfigs, useLz77: false, _scope);
-        CountStreams(literalCode, global, tokenCosts: null);
-
-        // With LZ77, the copies are found with the costs of the values of the code without copies, then the smaller code wins
+        var global = _global = CreateGlobalImage();
+        JpegXlModularEntropyCode? literalCode = null;
         JpegXlModularEntropyCode? lz77Code = null;
-        float[]? tokenCosts = null;
         try
         {
+            literalCode = new JpegXlModularEntropyCode(_leafCount, _settings.MaxClusters, _settings.SearchConfigs, useLz77: false, _scope);
+            CountStreams(literalCode, global, tokenCosts: null);
+
+            // With LZ77, the copies are found with the costs of the values of the code without copies, then the smaller code wins
+            float[]? tokenCosts = null;
             if (_settings.UseLz77)
             {
                 tokenCosts = literalCode.GetTokenCosts();
@@ -125,68 +189,60 @@ internal sealed class JpegXlLosslessFrameEncoder
                     _copies = new Lz77Copy[]?[GroupCount + 1];
                     CountStreams(lz77Code, global, tokenCosts);
                 }
-                else
-                {
-                    tokenCosts = null;
-                }
             }
 
             literalCode.Build();
-            var code = literalCode;
-            if (lz77Code is not null)
+            lz77Code?.Build();
+            if (lz77Code is not null && lz77Code.EstimatedBits < literalCode.EstimatedBits)
             {
-                lz77Code.Build();
-                if (lz77Code.EstimatedBits < literalCode.EstimatedBits)
-                {
-                    code = lz77Code;
-                }
-                else
-                {
-                    tokenCosts = null;
-                    _copies = null;
-                }
+                _code = lz77Code;
+                _tokenCosts = tokenCosts;
+                lz77Code = null;
             }
-
-            // LfGlobal: the tree and its code, then the global Modular data: its header, then its samples
-            writer.WriteBool(true);
-            JpegXlTreeCoder.WriteTree(writer, _tree, _scope);
-            code.WriteDescription(writer);
-            writer.WriteBool(true);
-            writer.WriteBool(true);
-            WriteTransforms(writer);
-            if (global is not null)
+            else
             {
-                using var worker = new StreamWorker(code, tokenCosts, _settings.Lz77Chain, counting: false, _scope);
-                ProcessStream(global, 0, worker, copySlot: 0);
-                code.WriteStream(worker.Stream!, writer);
+                _code = literalCode;
+                _copies = null;
+                literalCode = null;
             }
-            else if (code.UsesAns)
-            {
-                // No channel is coded in the global data, and the decoder of libjxl reads nothing there; jxl-oxide reads the
-                // state of the ANS coder all the same. An empty stream, the initial state, is read by both
-                using var empty = new JpegXlEntropyCodeBuilder.StreamBuffer(_scope);
-                code.WriteStream(empty, writer);
-            }
-
-            endSection(writer, sizes, ref total);
-            if (IsSingleGroup)
-                return;
-
-            // The LF groups and HfGlobal are empty
-            var lfGroupCount = GetLfGroupCount();
-            for (var i = 0; i <= lfGroupCount; i++)
-            {
-                sizes.Add(0);
-            }
-
-            WriteGroups(writer, sizes, ref total, code, tokenCosts, lfGroupCount, endSection);
         }
         finally
         {
+            literalCode?.Dispose();
             lz77Code?.Dispose();
-            _copies = null;
         }
     }
+
+    /// <summary>
+    /// Writes what <c>LfGlobal</c> holds of the frame, after <see cref="BuildCode"/>: the tree and its code, then the global
+    /// Modular data, with the samples of a frame of one group.
+    /// </summary>
+    public void WriteGlobal(LsbBitWriter writer)
+    {
+        var code = _code!;
+        writer.WriteBool(true);
+        JpegXlTreeCoder.WriteTree(writer, _tree, _scope);
+        code.WriteDescription(writer);
+        writer.WriteBool(true);
+        writer.WriteBool(true);
+        WriteTransforms(writer);
+        if (_global is not null)
+        {
+            using var worker = CreateGroupWriter();
+            ProcessStream(_global, 0, worker, copySlot: 0);
+            code.WriteStream(worker.Stream!, writer);
+        }
+        else if (code.UsesAns)
+        {
+            // No channel is coded in the global data: some decoders read nothing there, others read the state of the ANS coder
+            // all the same. An empty stream, the initial state, suits both
+            using var empty = new JpegXlEntropyCodeBuilder.StreamBuffer(_scope);
+            code.WriteStream(empty, writer);
+        }
+    }
+
+    /// <summary>Creates the state of a worker that writes groups, after <see cref="BuildCode"/>.</summary>
+    public StreamWorker CreateGroupWriter() => new(_code!, _tokenCosts, _settings.Lz77Chain, counting: false, _scope);
 
     /// <summary>Ends a section of the frame.</summary>
     public delegate void EndSection(LsbBitWriter writer, List<int> sizes, ref int total);
@@ -230,6 +286,9 @@ internal sealed class JpegXlLosslessFrameEncoder
     /// </remarks>
     private bool IsLz77Worthwhile(float[] tokenCosts)
     {
+        if (_values is not null && !HasRepeatedValues())
+            return false;
+
         if (IsSingleGroup)
             return true;
 
@@ -271,6 +330,52 @@ internal sealed class JpegXlLosslessFrameEncoder
         double Extrapolate(JpegXlModularEntropyCode code) => ((code.EstimatedBits - code.EstimatedDescriptionBits) * scale) + code.EstimatedDescriptionBits;
     }
 
+    /// <summary>
+    /// Whether the values kept of an alpha channel have enough sequences that occurred before in their stream for copies to
+    /// be searched: the parse and the second code would add a third to the time of an encoding of 256x256 pixels.
+    /// </summary>
+    private bool HasRepeatedValues()
+    {
+        // The hash of the last eight values: each one leaves the 32 bits after eight shifts
+        const int HashShift = 4;
+        const int TableBits = 14;
+        long repeated = 0;
+        long total = 0;
+        using var table = Av1PooledArray<uint>.Rent(_scope, 1 << TableBits, clear: false);
+        var hashes = table.Span[..(1 << TableBits)];
+        foreach (var values in _values!)
+        {
+            if (values is null)
+                continue;
+
+            hashes.Clear();
+            var hash = 0u;
+            foreach (var value in values.Span)
+            {
+                var previous = hash;
+                hash = (hash << HashShift) + (((uint)(value >> 32) ^ ((uint)value * 0x9E3779B1)) * 0x85EBCA6B);
+
+                // The hash does not change in a run of one value, which the entropy code already writes in almost no bits
+                if (hash == previous)
+                    continue;
+
+                ref var entry = ref hashes[(int)(hash >> (32 - TableBits))];
+                repeated += entry == hash ? 1 : 0;
+                total++;
+                entry = hash;
+            }
+        }
+
+        return repeated > total * MinRepeatedRatio;
+    }
+
+    /// <summary>
+    /// The share of the sequences that occurred before from which copies are searched in an alpha channel: it was 0.93 to 1 on
+    /// the channels that copies made smaller (gradients, repeated icons, 0 or 255 only), and 0.02 to 0.56 on the others (logos,
+    /// shadows, text).
+    /// </summary>
+    private const double MinRepeatedRatio = 0.75;
+
     /// <summary>The groups of the trial of copies: one in this many.</summary>
     private const int Lz77TrialStep = 8;
 
@@ -299,6 +404,26 @@ internal sealed class JpegXlLosslessFrameEncoder
             }
         }
 
+        if (_values is null || copySlot < 0)
+        {
+            using var temporary = Av1PooledArray<ulong>.Rent(_scope, Math.Max(1, length), clear: false);
+            ProcessValues(ComputeValues(image, streamIndex, temporary.Span), distanceMultiplier, worker, literalWorker, copySlot);
+            return;
+        }
+
+        if (_values[copySlot] is not { } kept)
+        {
+            kept = _values[copySlot] = Av1PooledArray<ulong>.Rent(_scope, Math.Max(1, length), clear: false);
+            ComputeValues(image, streamIndex, kept.Span);
+        }
+
+        ProcessValues(kept.Span[..(int)length], distanceMultiplier, worker, literalWorker, copySlot);
+    }
+
+    /// <summary>Computes the context and the residual of every sample of a sub-bitstream, every channel in order.</summary>
+    /// <returns>The part of <paramref name="values"/> that is written.</returns>
+    private Span<ulong> ComputeValues(JpegXlModularImage image, int streamIndex, Span<ulong> values)
+    {
         // The scratch memory of every channel, rented once
         var largest = 0;
         foreach (var channel in image.Channels)
@@ -306,7 +431,6 @@ internal sealed class JpegXlLosslessFrameEncoder
             largest = Math.Max(largest, channel.Samples.Length);
         }
 
-        using var values = Av1PooledArray<ulong>.Rent(_scope, Math.Max(1, length), clear: false);
         using var work = Av1PooledArray<JpegXlMaTreeNode>.Rent(_scope, _tree.Length, clear: false);
         using var pending = Av1PooledArray<int>.Rent(_scope, _tree.Length, clear: false);
         using var residuals = Av1PooledArray<uint>.Rent(_scope, Math.Max(1, largest), clear: false);
@@ -318,11 +442,16 @@ internal sealed class JpegXlLosslessFrameEncoder
             if (samples == 0)
                 continue;
 
-            JpegXlTreeCoder.Collect(image, c, streamIndex, _tree, values.Span.Slice(offset, samples), work.Span, pending.Span, residuals.Span, tableBuffer.Span, _scope);
+            JpegXlTreeCoder.Collect(image, c, streamIndex, _tree, values.Slice(offset, samples), work.Span, pending.Span, residuals.Span, tableBuffer.Span, _scope);
             offset += samples;
         }
 
-        var span = values.Span[..offset];
+        return values[..offset];
+    }
+
+    /// <summary>Counts or adds the values of a sub-bitstream, see <see cref="ProcessStream"/>.</summary>
+    private void ProcessValues(ReadOnlySpan<ulong> span, int distanceMultiplier, StreamWorker worker, StreamWorker? literalWorker, int copySlot)
+    {
         literalWorker?.AddValues(span);
         if (worker.Parser is null)
         {
@@ -366,8 +495,8 @@ internal sealed class JpegXlLosslessFrameEncoder
     /// <summary>The fewest values per copy of a stream whose copies are kept.</summary>
     private const int ValuesPerKeptCopy = 16;
 
-    /// <summary>Gets the stream index of a group of the first pass.</summary>
-    private static int GetStreamIndex(int group, int lfGroupCount) => 1 + (3 * lfGroupCount) + JpegXlVarDctTables.QuantTableCount + group;
+    /// <summary>Gets the stream index of a group of the pass.</summary>
+    private int GetStreamIndex(int group, int lfGroupCount) => 1 + (3 * lfGroupCount) + JpegXlVarDctTables.QuantTableCount + (GroupCount * _pass) + group;
 
     private int GetLfGroupCount()
     {
@@ -385,6 +514,11 @@ internal sealed class JpegXlLosslessFrameEncoder
     {
         const int AlwaysPaletteColors = 64;
         var hasPalette = TryCreatePalette();
+
+        // The palette of an alpha channel is small enough to be always worth its place
+        if (_colorChannelCount == 0)
+            return;
+
         if (_colorChannelCount == 3)
         {
             var palette = _palette;
@@ -599,7 +733,7 @@ internal sealed class JpegXlLosslessFrameEncoder
 
     private long GetLuma(ulong color)
     {
-        if (_colorChannelCount == 1)
+        if (_colorChannelCount <= 1)
             return (long)(color & 0xFFFF);
 
         // 2 R + 5 G + B: close to the luma, in integers
@@ -607,9 +741,9 @@ internal sealed class JpegXlLosslessFrameEncoder
     }
 
     /// <summary>Learns the tree of each channel from the sampled rows of the groups, and assembles the tree of the frame.</summary>
-    private void LearnTree()
+    private double LearnFrameTree()
     {
-        var channelTrees = LearnChannelTrees(_settings.SamplesPerChannel, _settings.MaxLeavesPerChannel, out _);
+        var channelTrees = LearnChannelTrees(_settings.SamplesPerChannel, _settings.MaxLeavesPerChannel, out var cost);
 
         // The channels of the groups, on a chain of decisions on the channel; the palette before them
         JpegXlTreeLearner.TreeNode root;
@@ -633,6 +767,7 @@ internal sealed class JpegXlLosslessFrameEncoder
         }
 
         _tree = JpegXlTreeCoder.Flatten(root, out _leafCount);
+        return cost;
     }
 
     /// <summary>Learns the tree of each channel of the groups from at most <paramref name="samplesPerChannel"/> samples of rows of every group.</summary>
@@ -643,7 +778,8 @@ internal sealed class JpegXlLosslessFrameEncoder
     {
         // The indexes of a palette are not smooth: the weighted predictor and its property do not suit them
         var groupChannels = GroupChannelCount;
-        var properties = _settings.Properties;
+        // The properties of the previous channels do not vary in a channel that has none
+        int[] properties = groupChannels == 1 ? [.. _settings.Properties.Where(property => property < JpegXlModularEncoder.FirstReferenceProperty)] : _settings.Properties;
         var predictors = _settings.Predictors;
         if (_palette is not null)
         {
@@ -786,15 +922,15 @@ internal sealed class JpegXlLosslessFrameEncoder
         return _palette is null ? null : CreatePaletteImage();
     }
 
-    private void WriteGroups(LsbBitWriter writer, List<int> sizes, ref int total, JpegXlModularEntropyCode code, float[]? tokenCosts, int lfGroupCount, EndSection endSection)
+    private void WriteGroups(LsbBitWriter writer, List<int> sizes, ref int total, EndSection endSection)
     {
         var workers = JpegXlGroupWorkers.GetWorkerCount(_maxDegreeOfParallelism, GroupCount, (long)_width * _height);
         if (workers == 1)
         {
-            using var worker = new StreamWorker(code, tokenCosts, _settings.Lz77Chain, counting: false, _scope);
+            using var worker = CreateGroupWriter();
             for (var group = 0; group < GroupCount; group++)
             {
-                WriteGroup(writer, group, lfGroupCount, code, worker);
+                WriteGroup(writer, group, worker);
                 endSection(writer, sizes, ref total);
             }
 
@@ -807,11 +943,11 @@ internal sealed class JpegXlLosslessFrameEncoder
             JpegXlGroupWorkers.Run(
                 workers,
                 GroupCount,
-                () => new StreamWorker(code, tokenCosts, _settings.Lz77Chain, counting: false, _scope),
+                CreateGroupWriter,
                 (worker, group) =>
                 {
                     var section = sections[group] = new LsbBitWriter(_scope);
-                    WriteGroup(section, group, lfGroupCount, code, worker);
+                    WriteGroup(section, group, worker);
                     section.ZeroPadToByte();
                 });
 
@@ -831,15 +967,13 @@ internal sealed class JpegXlLosslessFrameEncoder
     }
 
     /// <summary>Writes a group: a sub-bitstream that uses the global tree and has no transform, then its samples.</summary>
-    private void WriteGroup(LsbBitWriter writer, int group, int lfGroupCount, JpegXlModularEntropyCode code, StreamWorker worker)
+    public void WriteGroup(LsbBitWriter writer, int group, StreamWorker worker)
     {
         _cancellationToken.ThrowIfCancellationRequested();
-        using var image = LoadGroup(group, includeMeta: false);
-        writer.WriteBool(true);
-        writer.WriteBool(true);
-        writer.WriteU32(0, 0, 0, 1, 0, 2, 4, 18, 8);
-        ProcessStream(image, GetStreamIndex(group, lfGroupCount), worker, copySlot: group + 1);
-        code.WriteStream(worker.Stream!, writer);
+        using var image = LoadGroup(group);
+        JpegXlModularEncoder.WriteGlobalTreeHeader(writer);
+        ProcessStream(image, GetStreamIndex(group, GetLfGroupCount()), worker, copySlot: group + 1);
+        _code!.WriteStream(worker.Stream!, writer);
     }
 
     /// <summary>Writes the transforms of the global data: the palette, the color transform, or none.</summary>
@@ -894,6 +1028,12 @@ internal sealed class JpegXlLosslessFrameEncoder
             throw;
         }
     }
+
+    /// <summary>
+    /// Loads the channels a group codes, after <see cref="LearnTree"/>, with the transform of the global data: with a palette,
+    /// every group holds indexes, whatever codes it.
+    /// </summary>
+    public JpegXlModularImage LoadGroup(int group) => LoadGroup(group, includeMeta: false);
 
     /// <summary>
     /// Loads the channels a group codes: the transformed samples, preceded, when <paramref name="includeMeta"/> is set, by
@@ -958,7 +1098,7 @@ internal sealed class JpegXlLosslessFrameEncoder
     /// The state of a worker: the counts of the streams it codes, added to the code when the worker ends, or the stream it
     /// writes; and its parser of copies.
     /// </summary>
-    private sealed class StreamWorker : IDisposable
+    internal sealed class StreamWorker : IDisposable
     {
         private readonly JpegXlModularEntropyCode _code;
         private readonly JpegXlModularEntropyCode.Counter? _counter;
@@ -1081,7 +1221,7 @@ internal sealed class JpegXlLosslessFrameEncoder
 
     /// <summary>Receives what the parser finds: counts it, or adds it to a stream.</summary>
     [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Auto)]
-    private readonly struct ParserSink(JpegXlModularEntropyCode code, JpegXlModularEntropyCode.Counter? counter, JpegXlEntropyCodeBuilder.StreamBuffer? stream) : JpegXlLz77Parser.IStreamSink
+    internal readonly struct ParserSink(JpegXlModularEntropyCode code, JpegXlModularEntropyCode.Counter? counter, JpegXlEntropyCodeBuilder.StreamBuffer? stream) : JpegXlLz77Parser.IStreamSink
     {
         public void AddValue(int context, uint value)
         {
@@ -1113,6 +1253,34 @@ internal sealed class JpegXlLosslessFrameEncoder
     {
         /// <summary>Gets a value indicating whether copies of previous values are searched.</summary>
         public bool UseLz77 => Lz77Chain > 0;
+
+        /// <summary>
+        /// The settings of the alpha channel of a VarDCT frame, which takes a part of the time of the frame: a channel of its
+        /// own has no property of a previous channel, the gradient predictor and no prediction suit most of its contexts, and
+        /// the output of a tree learned from a sample in eight is a few percent larger than from a sample in two. The
+        /// values are replaced with their index in a palette when there are few of them for the depth of the samples: an
+        /// opacity that is 0 or 255 only, or 16-bit samples that were converted from 8 bits.
+        /// </summary>
+        /// <param name="effort">The effort.</param>
+        /// <param name="sampleCount">The number of samples of the channel.</param>
+        /// <param name="bitDepth">The number of bits of a sample.</param>
+        public static Settings GetAlpha(int effort, long sampleCount, int bitDepth)
+        {
+            const int MinLearnedSamples = 4096;
+            var maxPaletteValues = bitDepth > 8 ? 256 : 64;
+            return effort switch
+            {
+                <= 3 => new(Learn(16, 32 * 1024), [6, 7, 8, 9, 10, 11, 12, 13, 14], [GradientPredictor, 0], 32, 16, 48, 32, false, 0, maxPaletteValues),
+                4 => new(Learn(12, 48 * 1024), [6, 7, 8, 9, 10, 11, 12, 13, 14], [GradientPredictor, 0, 4], 64, 16, 48, 64, false, 0, maxPaletteValues),
+                5 => new(Learn(8, 64 * 1024), [6, 7, 8, 9, 10, 11, 12, 13, 14], [GradientPredictor, 0, 4], 64, 16, 48, 64, false, 8, maxPaletteValues),
+                6 => new(Learn(6, 96 * 1024), [6, 7, 8, 9, 10, 11, 12, 13, 14], [GradientPredictor, 0, 4], 128, 32, 48, 128, true, 8, maxPaletteValues),
+                7 => new(Learn(4, 128 * 1024), [6, 7, 8, 9, 10, 11, 12, 13, 14], [GradientPredictor, 0, 1, 4], 128, 32, 40, 128, true, 8, maxPaletteValues),
+                8 => new(Learn(3, 192 * 1024), [2, 6, 7, 8, 9, 10, 11, 12, 13, 14], [GradientPredictor, 0, 1, 4], 192, 48, 36, 192, true, 16, maxPaletteValues, 2),
+                _ => new(Learn(2, 256 * 1024), [2, 3, 6, 7, 8, 9, 10, 11, 12, 13, 14], [GradientPredictor, 0, 1, 4], 256, 64, 32, 256, true, 32, maxPaletteValues, 2),
+            };
+
+            int Learn(int divisor, int max) => (int)Math.Clamp(sampleCount / divisor, MinLearnedSamples, max);
+        }
 
         public static Settings Get(int effort) => effort switch
         {

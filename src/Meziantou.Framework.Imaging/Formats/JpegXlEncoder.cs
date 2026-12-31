@@ -107,8 +107,9 @@ public sealed class JpegXlEncoder : ImageEncoder
     /// with ANS, whichever is smaller. Lossy output: efforts 0 to 2 only use the 8x8
     /// transform and quantize every block alike; from 3 on, each block has its own quantization steps
     /// (see <see cref="Quality"/>), each area has the 8x8 or the 16x16 transform, whichever costs less, each tile has its own
-    /// factors of the chroma from luma prediction, the predictor of the alpha channel is searched, and the low-frequency
-    /// image and the description of the blocks are coded with trees learned from their values; from 6 on, the
+    /// factors of the chroma from luma prediction, the low-frequency image and the description of the blocks are coded with
+    /// trees learned from their values, and the alpha channel is coded like a lossless frame (a learned tree, a palette of
+    /// its values and copies of repeated runs), with a longer search at the higher efforts; from 6 on, the
     /// contexts of the coefficients have more distributions; from 7 on, the 16x8 and 8x16 transforms are tried and the
     /// weighted predictor codes the low-frequency image where it suits it, and from 8 on the transforms of up to 64x64
     /// samples.

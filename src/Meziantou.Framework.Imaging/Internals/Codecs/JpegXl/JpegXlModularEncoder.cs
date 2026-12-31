@@ -48,7 +48,7 @@ internal static class JpegXlModularEncoder
     private const int LearnedTreeMaxBuckets = 16;
     private const double LearnedTreeSplitCost = 48;
     private const int LearnedTreeMaxClusters = 32;
-    private const int FirstReferenceProperty = 16;
+    internal const int FirstReferenceProperty = 16;
     private const int PropertiesPerReference = 4;
 
     /// <summary>
@@ -350,12 +350,34 @@ internal static class JpegXlModularEncoder
     }
 
     /// <summary>
+    /// Writes the global tree of a frame whose samples are all the same: a single leaf without prediction, whose offset is the
+    /// sample, and an entropy code whose only value is 0, which takes no bit. A sub-bitstream that uses this tree is
+    /// complete after its header.
+    /// </summary>
+    public static void WriteConstantGlobalTree(LsbBitWriter writer, int value, AllocationScope scope)
+    {
+        const int NoPredictor = 0;
+        Span<int> contexts = stackalloc int[1];
+        WriteTree(writer, [NoPredictor], contexts, 1, -1, scope, value);
+        using var stream = new JpegXlEntropyEncoder(1, SampleConfig, scope);
+        stream.Write(writer);
+    }
+
+    /// <summary>Writes the start of a sub-bitstream that uses the global tree and has no transform.</summary>
+    public static void WriteGlobalTreeHeader(LsbBitWriter writer)
+    {
+        writer.WriteBool(true);
+        writer.WriteBool(true);
+        writer.WriteU32(0, 0, 0, 1, 0, 2, 4, 18, 8);
+    }
+
+    /// <summary>
     /// Writes a tree whose leaves are the channels (a chain of decisions on the index of the channel), each with its
-    /// predictor, no offset and a multiplier of 1; gives the context of each leaf, which is its rank. The channel whose
+    /// predictor, the same offset and a multiplier of 1; gives the context of each leaf, which is its rank. The channel whose
     /// first row is apart has a decision on the row instead of a leaf: its first row has the leaf of the channel, its other
     /// rows the last leaf.
     /// </summary>
-    private static void WriteTree(LsbBitWriter writer, ReadOnlySpan<int> predictors, Span<int> contexts, int channelCount, int firstRowChannel, AllocationScope scope)
+    private static void WriteTree(LsbBitWriter writer, ReadOnlySpan<int> predictors, Span<int> contexts, int channelCount, int firstRowChannel, AllocationScope scope, int offset = 0)
     {
         const int SplitValueContext = 0;
         const int PropertyContext = 1;
@@ -401,7 +423,7 @@ internal static class JpegXlModularEncoder
             contexts[leaf] = leafCount++;
             stream.Add(PropertyContext, 0);
             stream.Add(PredictorContext, (uint)predictors[leaf]);
-            stream.Add(OffsetContext, 0);
+            stream.Add(OffsetContext, (uint)((offset << 1) ^ (offset >> 31)));
             stream.Add(MultiplierLogContext, 0);
             stream.Add(MultiplierBitsContext, 0);
         }

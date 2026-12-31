@@ -93,6 +93,75 @@ public sealed class JpegXlLossyEncoderInteropTests
     }
 
     /// <summary>
+    /// The alpha channel of a lossy file is coded by a constant leaf, by a learned tree in the global data or in the groups,
+    /// with a palette or with copies, or by a tree per group: both reference decoders read the source samples from each.
+    /// </summary>
+    [Theory]
+    [InlineData("opaque", false, 5)]
+    [InlineData("translucent", false, 1)]
+    [InlineData("translucent", true, 5)]
+    [InlineData("disc", false, 3)]
+    [InlineData("disc", true, 5)]
+    [InlineData("disc", false, 9)]
+    [InlineData("binary", false, 5)]
+    [InlineData("binary", true, 7)]
+    [InlineData("gradient", false, 5)]
+    [InlineData("gradient", true, 8)]
+    [InlineData("tiles", false, 5)]
+    [InlineData("tiles", true, 4)]
+    [InlineData("noise", false, 5)]
+    [InlineData("noise", true, 6)]
+    public async Task TheAlphaChannelOfALossyFileIsExactInTheReferenceDecoders(string kind, bool is16Bits, int effort)
+    {
+        var jxl = await RequiredTools.LibJxlAsync();
+        var oxide = await RequiredTools.JxlOxideAsync();
+        var directory = InteropSettings.GetArtifactsDirectory(nameof(TheAlphaChannelOfALossyFileIsExactInTheReferenceDecoders));
+        foreach (var (width, height, progressive) in new[] { (1, 1, false), (40, 40, false), (200, 256, true), (300, 270, false), (300, 270, true) })
+        {
+            var name = $"{kind}-{(is16Bits ? 16 : 8)}-{width}x{height}-e{effort}{(progressive ? "-progressive" : "")}";
+            var alpha = new ushort[width * height];
+            var pixels = new Rgba64[width * height];
+            for (var i = 0; i < pixels.Length; i++)
+            {
+                var x = i % width;
+                var y = i / width;
+                var value = kind switch
+                {
+                    "opaque" => 65535,
+                    "translucent" => 0x4343,
+                    "disc" => (int)(65535 * Math.Clamp((width / 3.0) - Math.Sqrt(((x - (width / 2)) * (x - (width / 2))) + ((y - (height / 2)) * (y - (height / 2)))), 0, 20) / 20),
+                    "binary" => (x / 9 * (y / 7)) % 3 == 0 ? 65535 : 0,
+                    "gradient" => x * 65535 / width,
+                    "tiles" => (x % 32) * (y % 32) * 60,
+                    _ => (int)((((uint)((x * 374761393) + (y * 668265263)) * 2654435761u) >> 13) & 0xFFFF),
+                };
+                alpha[i] = is16Bits ? (ushort)value : (ushort)((value >> 8) * 257);
+                pixels[i] = new Rgba64((ushort)(x * 200), (ushort)(y * 200), 30000, alpha[i]);
+            }
+
+            var path = directory / (name + ".jxl");
+            using (var wide = Image.ImportPixelData<Rgba64>(pixels, width, height))
+            using (var source = is16Bits ? (Image)wide.Clone() : wide.CloneAs<Rgba32>())
+            {
+                await source.SaveAsync(path, new JpegXlEncoder { Compression = JpegXlCompression.Lossy, Effort = effort, Progressive = progressive }, XunitCancellationToken);
+            }
+
+            foreach (var (decoder, frames) in new[] { (nameof(jxl), await jxl.DecodeFramesAsync(path, XunitCancellationToken)), (nameof(oxide), await oxide.DecodeFramesAsync(path, XunitCancellationToken)) })
+            {
+                Assert.Equal((1, width, height, 4), (frames.FrameCount, frames.Width, frames.Height, frames.ChannelCount));
+                for (var i = 0; i < alpha.Length; i++)
+                {
+                    var actual = frames.GetSample(0, i % width, i / width, 3);
+                    if (Math.Abs(actual - (alpha[i] / 65535.0)) >= 1e-6)
+                    {
+                        Assert.Fail($"{name}: the alpha sample {i} is {actual} in {decoder}, not {alpha[i] / 65535.0}.");
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>
     /// A lossy image labeled with an sRGB profile keeps that profile, byte for byte, and its samples mean the same colors
     /// for the reference decoders. djxl returns the samples of an image stored in XYB with an ICC profile in linear sRGB (a
     /// PNG output is labeled "sRGB Linear"), even when the profile is sRGB: they are compared as sRGB with

@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
 using Meziantou.Framework.WebPlatform.Css.Layout;
+using Meziantou.Framework.WebPlatform.Infra;
 using Meziantou.Framework.WebPlatform.Scripting;
 using Meziantou.Framework.WebPlatform.Unicode;
 using FontException = Meziantou.Framework.Fonts.FontException;
@@ -223,7 +224,7 @@ internal static partial class TextShaper
         var count = 0;
         var orientation = options.Orientation;
         MatchedFont? previousFont = null;
-        var scripts = new ScriptItemizer(stackalloc int[ScriptItemizer.MaxBrackets], stackalloc UnicodeScript[ScriptItemizer.MaxBrackets]);
+        var scripts = new ScriptItemizer();
         if (options.Context.Script != UnicodeScript.Unknown)
         {
             scripts.Start(options.Context.Script);
@@ -343,15 +344,25 @@ internal static partial class TextShaper
     /// scripts Common and Inherited take the script of the run, unless their Script_Extensions exclude it; a closing paired
     /// bracket takes the script of its opening bracket. The characters before the first script take the script that follows.
     /// </summary>
-    private ref struct ScriptItemizer(Span<int> bracketCodePoints, Span<UnicodeScript> bracketScripts)
+    /// <remarks>
+    /// The buffers are fields rather than stackalloc buffers: the JIT compiler optimizes a method that has a stackalloc and a
+    /// loop the first time it is called, which makes the first page of a process slower.
+    /// </remarks>
+    [StructLayout(LayoutKind.Auto)]
+    private struct ScriptItemizer
     {
         /// <summary>The maximum number of opened brackets that are tracked.</summary>
         public const int MaxBrackets = 32;
 
-        private readonly Span<int> _bracketCodePoints = bracketCodePoints;
-        private readonly Span<UnicodeScript> _bracketScripts = bracketScripts;
+        private InlineArray32<int> _bracketCodePoints;
+        private InlineArray32<UnicodeScript> _bracketScripts;
+        private InlineArray32<UnicodeScript> _extensions;
         private UnicodeScript _current = UnicodeScript.Common;
         private int _bracketCount;
+
+        public ScriptItemizer()
+        {
+        }
 
         /// <summary>Sets the script of the text before the characters: the Common and Inherited characters at the start take it.</summary>
         public void Start(UnicodeScript script) => _current = script is UnicodeScript.Hiragana or UnicodeScript.Katakana ? UnicodeScript.KatakanaOrHiragana : script;
@@ -366,7 +377,7 @@ internal static partial class TextShaper
             var script = UnicodeScripts.GetScript(codePoint);
 
             // The Script_Extensions, when they are not the Script property
-            Span<UnicodeScript> extensionBuffer = stackalloc UnicodeScript[UnicodeScripts.MaxScriptExtensionCount];
+            Span<UnicodeScript> extensionBuffer = _extensions;
             var extensionCount = UnicodeScripts.GetScriptExtensions(codePoint, extensionBuffer);
             ReadOnlySpan<UnicodeScript> extensions = extensionCount > 1 || extensionBuffer[0] != script ? extensionBuffer[..extensionCount] : [];
 
@@ -533,8 +544,6 @@ internal static partial class TextShaper
         AddCharacters(buffer, codePoints, start, end, synthesis, turkic, isReversed);
 
         // The characters around the run (of the text, or of the context of the text)
-        Span<int> before = stackalloc int[1];
-        Span<int> after = stackalloc int[1];
         var beforeCodePoint = start > 0 ? codePoints[start - 1].CodePoint : options.Context.Before;
         var afterCodePoint = end < codePoints.Length ? codePoints[end].CodePoint : options.Context.After;
         if (isReversed)
@@ -542,9 +551,7 @@ internal static partial class TextShaper
             (beforeCodePoint, afterCodePoint) = (afterCodePoint, beforeCodePoint);
         }
 
-        before[0] = beforeCodePoint;
-        after[0] = afterCodePoint;
-        buffer.SetContext(beforeCodePoint == 0 ? [] : before, afterCodePoint == 0 ? [] : after);
+        buffer.SetContext(beforeCodePoint == 0 ? [] : new ReadOnlySpan<int>(in beforeCodePoint), afterCodePoint == 0 ? [] : new ReadOnlySpan<int>(in afterCodePoint));
 
         // As Chrome, the CJK text is kerned only with font-kerning: normal, with the proportional alternates of the font (palt
         // or vpal: their kerning is designed for them)

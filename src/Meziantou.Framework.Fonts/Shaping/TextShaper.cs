@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Meziantou.Framework.Fonts;
@@ -236,7 +237,11 @@ public static class TextShaper
         // has them, and kept for the other runs of the layout: a malformed table fails at the same place.
         var planned = cache?.GetPlan(face, script, languages, isRightToLeft, isVertical, features) ?? new Plan();
         var isPlanned = planned.IsComplete;
-        Span<uint> scripts = stackalloc uint[OpenTypeScript.MaxTagCount];
+
+        // The buffers of the methods that have loops are not allocated with stackalloc: the JIT compiler would optimize the
+        // whole method the first time it is called, which takes several times longer than compiling it without optimizations.
+        InlineArray8<uint> scriptBuffer = default;
+        Span<uint> scripts = scriptBuffer;
         scripts = scripts[..OpenTypeScript.GetTags(script, scripts)];
         if (!isPlanned)
         {
@@ -930,7 +935,8 @@ public static class TextShaper
         // A character that has marks is decomposed as far as the font has the parts, and so are its marks: the marks
         // are then ordered and composed with it again whatever the form of the text was. A character without marks is
         // only decomposed when the font does not have it.
-        Span<int> parts = stackalloc int[UnicodeNormalization.MaxCanonicalDecompositionLength + 1];
+        InlineArray8<int> partBuffer = default;
+        var parts = ((Span<int>)partBuffer)[..(UnicodeNormalization.MaxCanonicalDecompositionLength + 1)];
         var marksEnd = 0;
         var isKept = false;
         var hasMarks = false;
@@ -1548,7 +1554,7 @@ public static class TextShaper
         var hasFrac = false;
         var hasNumr = false;
         var hasDnom = false;
-        Span<bool> listed = stackalloc bool[2];
+        InlineArray2<bool> listed = default;
         var orientationFeatures = isVertical ? UprightFormFeatures : SidewaysFormFeatures;
         for (var i = 0; i < count; i++)
         {

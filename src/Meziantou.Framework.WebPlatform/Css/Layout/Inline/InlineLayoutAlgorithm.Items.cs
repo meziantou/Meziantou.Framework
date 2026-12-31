@@ -2287,24 +2287,7 @@ internal sealed partial class InlineLayoutAlgorithm
         if (script == UnicodeScript.Unknown)
             return script;
 
-        Span<UnicodeScript> extensions = stackalloc UnicodeScript[UnicodeScripts.MaxScriptExtensionCount];
-        for (var i = start; i < end; i++)
-        {
-            var codePoint = GetCodePointAt(text, i);
-            if (codePoint >= 0x80)
-            {
-                var count = UnicodeScripts.GetScriptExtensions(codePoint, extensions);
-                if (!(count == 1 && extensions[0] == UnicodeScript.Common) && !extensions[..count].Contains(script))
-                    return UnicodeScript.Unknown;
-            }
-
-            if (codePoint > char.MaxValue)
-            {
-                i++;
-            }
-        }
-
-        return script;
+        return HasOnlyCharactersOf(script, text, start, end) ? script : UnicodeScript.Unknown;
 
         static UnicodeScript GetStrongScript(int codePoint)
         {
@@ -2314,6 +2297,30 @@ internal sealed partial class InlineLayoutAlgorithm
             var script = UnicodeScripts.GetScript(codePoint);
             return script is UnicodeScript.Common or UnicodeScript.Inherited ? UnicodeScript.Unknown : script;
         }
+    }
+
+    /// <summary>Whether the characters of a range are the ones of a script, or of all the scripts.</summary>
+    private static bool HasOnlyCharactersOf(UnicodeScript script, ReadOnlySpan<char> text, int start, int end)
+    {
+        InlineArray32<UnicodeScript> extensionBuffer = default;
+        Span<UnicodeScript> extensions = extensionBuffer;
+        for (var i = start; i < end; i++)
+        {
+            var codePoint = GetCodePointAt(text, i);
+            if (codePoint >= 0x80)
+            {
+                var count = UnicodeScripts.GetScriptExtensions(codePoint, extensions);
+                if (!(count == 1 && extensions[0] == UnicodeScript.Common) && !extensions[..count].Contains(script))
+                    return false;
+            }
+
+            if (codePoint > char.MaxValue)
+            {
+                i++;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>

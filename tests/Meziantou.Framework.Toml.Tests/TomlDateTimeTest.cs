@@ -357,6 +357,11 @@ public class TomlDateTimeTest
     [InlineData("2024-02-29", TomlDateTimeKind.LocalDate, 2024, 2, 29, 0, 0, 0, 0, 0, null)]
     [InlineData("07:32", TomlDateTimeKind.LocalTime, 1, 1, 1, 7, 32, 0, 0, 0, null)]
     [InlineData("23:59:59.0010", TomlDateTimeKind.LocalTime, 1, 1, 1, 23, 59, 59, 10000, 4, null)]
+    [InlineData("0001-01-01T00:00:00Z", TomlDateTimeKind.OffsetDateTimeByZ, 1, 1, 1, 0, 0, 0, 0, 0, 0)]
+    [InlineData("0001-01-01T14:00:00+14:00", TomlDateTimeKind.OffsetDateTimeByNumber, 1, 1, 1, 14, 0, 0, 0, 0, 840)]
+    [InlineData("9999-12-31t23:59:59.9999999z", TomlDateTimeKind.OffsetDateTimeByZ, 9999, 12, 31, 23, 59, 59, 9999999, 7, 0)]
+    [InlineData("2000-02-29 00:00:00-13:59", TomlDateTimeKind.OffsetDateTimeByNumber, 2000, 2, 29, 0, 0, 0, 0, 0, -839)]
+    [InlineData("2023-04-30T23:59:59", TomlDateTimeKind.LocalDateTime, 2023, 4, 30, 23, 59, 59, 0, 0, null)]
     public void Parse_EveryForm(string text, TomlDateTimeKind kind, int year, int month, int day, int hour, int minute, int second, int ticks, int precision, int? offsetMinutes)
     {
         var toml = "a = " + text + "\n";
@@ -373,6 +378,46 @@ public class TomlDateTimeTest
             {
                 Assert.Equal(TimeSpan.FromMinutes(offsetMinutes.Value), value.DateTime.Offset);
             }
+        }
+    }
+
+    [Theory]
+    [InlineData("0000-01-01")]
+    [InlineData("0000-01-01T00:00:00")]
+    [InlineData("1979-00-27")]
+    [InlineData("1979-13-27T07:32:00")]
+    [InlineData("1979-05-00")]
+    [InlineData("1979-04-31T07:32:00Z")]
+    [InlineData("2023-02-29")]
+    [InlineData("1900-02-29 07:32:00")]
+    [InlineData("1979-05-2")]
+    [InlineData("1979-05/27")]
+    [InlineData("1979-0:-27")]
+    [InlineData("1979-05-27T")]
+    [InlineData("1979-05-27T7:32:00")]
+    [InlineData("1979-05-27T24:00:00")]
+    [InlineData("1979-05-27T07:60:00")]
+    [InlineData("1979-05-27T07:32:60")]
+    [InlineData("1979-05-27T07-32-00")]
+    [InlineData("1979-05-27T07:32:00.")]
+    [InlineData("1979-05-27T07:32:00.Z")]
+    [InlineData("1979-05-27T07:32:00Z1")]
+    [InlineData("1979-05-27T07:32:00+7:00")]
+    [InlineData("1979-05-27T07:32:00+07-00")]
+    [InlineData("1979-05-27T07:32:00+07:60")]
+    [InlineData("1979-05-27T07:32:00+14:01")]
+    [InlineData("0001-01-01T00:00:00+00:01")]
+    [InlineData("9999-12-31T23:59:59-00:01")]
+    [InlineData("1979-05-27  07:32:00")]
+    [InlineData("1979-05-27T07:32:00 08:00:00")]
+    [InlineData("07:32:00Z")]
+    [InlineData("07:32:00+01:00")]
+    [InlineData("24:00:00")]
+    public void Parse_InvalidDates_Throws(string text)
+    {
+        foreach (var toml in new[] { $"a = {text}\n", $"a = [{text}]", $"a = {{ b = {text} }}" })
+        {
+            Assert.Throws<TomlException>(() => TomlDocument.Parse(toml).Dispose());
         }
     }
 

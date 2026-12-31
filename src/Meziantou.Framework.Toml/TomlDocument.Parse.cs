@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Diagnostics;
 using System.Numerics;
 using System.Text;
 using System.Text.Unicode;
@@ -128,60 +129,39 @@ public sealed partial class TomlDocument
                     break;
                 }
 
+                // The value of a key: ReadArrayElements reads the elements of the arrays
                 case Utf8TomlTokenType.StartArray:
                 case Utf8TomlTokenType.StartInlineTable:
                 {
-                    var kind = token.Type == Utf8TomlTokenType.StartArray ? RowKind.Array : RowKind.InlineTable;
-                    int row;
-                    if (pendingValue >= 0)
-                    {
-                        row = pendingValue;
-                        pendingValue = -1;
-                        ref var value = ref _rows![row];
-                        value.Kind = kind;
-                        token.CopyTo(ref value.Token);
-                        AddContainer(ref value, GetContainer(_rows![value.Parent]).Depth + 1);
-                        CheckDepth(value, maxDepth, GetKey(value).KeyTokenStart);
-                    }
-                    else
-                    {
-                        row = AddArrayElement(openContainer, kind, token, maxDepth);
-                    }
-
-                    GetContainer(_rows![row]).OpenParent = openContainer;
-                    openContainer = row;
+                    ref var value = ref _rows![pendingValue];
+                    value.Kind = token.Type == Utf8TomlTokenType.StartArray ? RowKind.Array : RowKind.InlineTable;
+                    token.CopyTo(ref value.Token);
+                    AddContainer(ref value, GetContainer(_rows![value.Parent]).Depth + 1);
+                    CheckDepth(value, maxDepth, GetKey(value).KeyTokenStart);
+                    GetContainer(value).OpenParent = openContainer;
+                    openContainer = pendingValue;
+                    pendingValue = -1;
                     lastTokenEnd = token.Start + 1;
+                    if (value.Kind == RowKind.Array)
+                    {
+                        openContainer = ReadArrayElements(ref reader, openContainer, maxDepth, ref lastTokenEnd);
+                    }
+
                     break;
                 }
 
-                case Utf8TomlTokenType.EndArray:
                 case Utf8TomlTokenType.EndInlineTable:
-                {
-                    ref var container = ref _rows![openContainer];
-                    var end = token.Start + 1;
-                    container.Token.Length = end - container.Token.Start;
-                    container.Token.ValueLength = container.Token.Length;
-                    openContainer = GetContainer(container).OpenParent;
-                    lastTokenEnd = end;
-                    break;
-                }
+                    lastTokenEnd = token.Start + 1;
+                    openContainer = CloseContainer(openContainer, lastTokenEnd);
+                    if (openContainer >= 0 && _rows![openContainer].Kind == RowKind.Array)
+                    {
+                        openContainer = ReadArrayElements(ref reader, openContainer, maxDepth, ref lastTokenEnd);
+                    }
 
-                case Utf8TomlTokenType.Comment:
                     break;
 
                 default:
-                    if (pendingValue >= 0)
-                    {
-                        token.CopyTo(ref _rows![pendingValue].Token);
-                        pendingValue = -1;
-                    }
-                    else
-                    {
-                        AddArrayElement(openContainer, RowKind.Value, token, maxDepth);
-                    }
-
-                    lastTokenEnd = token.Start + token.Length;
-
+                    Debug.Fail($"Unexpected token {token.Type}");
                     break;
             }
         }
@@ -189,6 +169,65 @@ public sealed partial class TomlDocument
         ref var lastTable = ref GetContainer(_rows![currentTable]);
         lastTable.SectionEnd = buffer.Length;
         lastTable.SectionLastTokenEnd = lastTokenEnd;
+    }
+
+    // Reads the elements of an array, and of the arrays it contains, up to the start of an inline table or the end of the outermost
+    // array. Returns the innermost open container, or -1. The scalars are read into their row, without the current token of the reader.
+    private int ReadArrayElements(ref Utf8TomlReader reader, int array, int maxDepth, ref int lastTokenEnd)
+    {
+        while (true)
+        {
+            var type = reader.ReadArrayToken(out var start);
+            switch (type)
+            {
+                case Utf8TomlTokenType.None:
+                {
+                    // AddRow can replace _rows
+                    var index = AddRow(array, RowKind.Value, RowFlags.None, keyIndex: -1);
+                    ref var token = ref _rows![index].Token;
+                    reader.ReadScalarOfArray(start, ref token);
+                    lastTokenEnd = token.Start + token.Length;
+                    break;
+                }
+
+                case Utf8TomlTokenType.EndArray:
+                    lastTokenEnd = start + 1;
+                    array = CloseContainer(array, lastTokenEnd);
+                    if (array < 0 || _rows![array].Kind != RowKind.Array)
+                    {
+                        return array;
+                    }
+
+                    break;
+
+                default:
+                {
+                    var index = AddRow(array, type == Utf8TomlTokenType.StartArray ? RowKind.Array : RowKind.InlineTable, RowFlags.None, keyIndex: -1);
+                    ref var row = ref _rows![index];
+                    var containerIndex = row.ContainerIndex;
+                    row.Token.Set(type, start, 1, start, 1, Utf8TomlTokenFlags.None, containerIndex);
+                    CheckDepth(row, maxDepth, start);
+                    GetContainer(row).OpenParent = array;
+                    array = index;
+                    lastTokenEnd = start + 1;
+                    if (type == Utf8TomlTokenType.StartInlineTable)
+                    {
+                        return array;
+                    }
+
+                    break;
+                }
+            }
+        }
+    }
+
+    // Returns the container that contains the closed one, or -1
+    private int CloseContainer(int index, int end)
+    {
+        ref var row = ref _rows![index];
+        row.Token.Length = end - row.Token.Start;
+        row.Token.ValueLength = row.Token.Length;
+        return GetContainer(row).OpenParent;
     }
 
     // The comments before a key belong to its first segment
@@ -222,17 +261,6 @@ public sealed partial class TomlDocument
         {
             throw new TomlException(GetSourceSpan(position, position), TomlDepthHelper.GetMaxDepthExceededMessage(maxDepth));
         }
-    }
-
-    private int AddArrayElement(int array, RowKind kind, in Utf8TomlReader.TokenData token, int maxDepth)
-    {
-        var row = AddRow(array, kind, RowFlags.None, keyIndex: -1, token);
-        if (kind != RowKind.Value)
-        {
-            CheckDepth(_rows![row], maxDepth, token.Start);
-        }
-
-        return row;
     }
 
     private int DefineHeaderPrefix(int parent, in Utf8TomlReader.TokenData segment, int pathStart, int maxDepth)
@@ -371,7 +399,7 @@ public sealed partial class TomlDocument
     {
         ref var key = ref AddKey(out var keyIndex);
         SetKey(ref key, keyToken, hash);
-        var row = AddRow(parent, kind, flags, keyIndex, token: default);
+        var row = AddRow(parent, kind, flags, keyIndex);
         ref var container = ref GetContainer(_rows![parent]);
         if (container.ChildCount <= MaxLinearSearchKeyCount)
         {
@@ -399,10 +427,11 @@ public sealed partial class TomlDocument
             SetKey(ref key, new Utf8TomlReader.TokenData { ValueStart = -1 }, hash: 0);
         }
 
-        return AddRow(parent, kind, flags, keyIndex, token: default);
+        return AddRow(parent, kind, flags, keyIndex);
     }
 
-    private int AddRow(int parent, RowKind kind, RowFlags flags, int keyIndex, in Utf8TomlReader.TokenData token)
+    // The caller sets the token of a value of an array
+    private int AddRow(int parent, RowKind kind, RowFlags flags, int keyIndex)
     {
         var rows = _rows!;
         var index = _rowCount;
@@ -421,8 +450,7 @@ public sealed partial class TomlDocument
         row.Parent = parent;
         row.NextSibling = -1;
         row.KeyIndex = keyIndex;
-
-        token.CopyTo(ref row.Token);
+        row.Token = default;
         var depth = 1;
         if (parent >= 0)
         {

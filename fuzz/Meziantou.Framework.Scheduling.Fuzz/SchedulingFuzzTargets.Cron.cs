@@ -103,6 +103,7 @@ public static partial class SchedulingFuzzTargets
             var fromInstant = expression.GetNextOccurrences(instant, timeZone).Take(MaxOccurrences).ToList();
             CheckZonedOccurrences(fromInstant, timeZone, description + " from the instant " + Format(instant) + " in " + timeZone.Id);
             FuzzAssert.True(fromInstant.All(occurrence => occurrence >= instant), $"{description}: an occurrence precedes the instant {Format(instant)} in {timeZone.Id}: {Format(fromInstant)}");
+            CheckNextOccurrence(expression, instant, description);
         }
     }
 
@@ -125,6 +126,7 @@ public static partial class SchedulingFuzzTargets
 
         yield return FuzzSeed.FromText("cron-max-start", [0x0F, 0x00], "* * * * * *");
         yield return FuzzSeed.FromText("cron-last-second", [0x0D, 0x05], "59 59 23 31 12 * 9999");
+        yield return FuzzSeed.FromText("cron-next-after-max-instant", [0x0C, 0x01], "0 23 * * *");
         yield return FuzzSeed.FromText("cron-local-start", [0x40, 0x01], "0 30 2 * * SUN#2");
         yield return FuzzSeed.FromText("cron-built-start", [0xA0, 0x07, 0xE8, 0x01, 0x1C, 0x17, 0x3B, 0x3B, 0x80, 0x04], "0 0 L-3,LW,15W * 5L,1#5");
         yield return FuzzSeed.FromText("cron-never", [0x01, 0x02], "0 0 30 2 *");

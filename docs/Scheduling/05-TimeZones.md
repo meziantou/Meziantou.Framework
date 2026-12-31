@@ -122,6 +122,6 @@ Assert.Equal(new DateTimeOffset(2024, 01, 02, 09, 00, 00, TimeSpan.FromHours(9))
 
 ## Without a time zone
 
-The `DateTime` overloads without a time zone work on wall-clock values and ignore daylight saving time, even when the `Kind` of the start date is `Local`. `GetNextOccurrence(DateTimeOffset)`, without a time zone, computes the occurrence from the wall-clock time of the start date and gives it the offset of the start date. Use them for schedules that are not tied to a time zone, or in UTC.
+The `DateTime` overloads without a time zone work on wall-clock values and ignore daylight saving time, even when the `Kind` of the start date is `Local`. `GetNextOccurrence(DateTimeOffset)`, without a time zone, computes the occurrence from the wall-clock time of the start date and gives it the offset of the start date. It returns `null` when that occurrence is outside the range of `DateTimeOffset`. Use them for schedules that are not tied to a time zone, or in UTC.
 
 The `UNTIL` of a recurrence rule is compared as an instant when it is in UTC, and as a wall-clock time when it is floating: see [End the series](03-RecurrenceRules.md#end-the-series).

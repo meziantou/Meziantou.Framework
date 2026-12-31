@@ -715,6 +715,21 @@ public sealed class CronExpressionTests
     }
 
     [Fact]
+    public void GetNextOccurrence_DateTimeOffset_ReturnsNullWhenTheInstantIsAfterTheMaximum()
+    {
+        var offset = TimeSpan.FromHours(-1);
+        var start = new DateTimeOffset(9999, 12, 31, 22, 00, 00, offset);
+
+        // 23:00-01:00 is midnight UTC in year 10000
+        Assert.Null(CronExpression.Parse("0 23 * * *").GetNextOccurrence(start));
+
+        var occurrence = CronExpression.Parse("59 59 22 * * *").GetNextOccurrence(start);
+        Assert.NotNull(occurrence);
+        Assert.Equal(new DateTime(9999, 12, 31, 22, 59, 59), occurrence.Value.DateTime);
+        Assert.Equal(offset, occurrence.Value.Offset);
+    }
+
+    [Fact]
     public void GetNextOccurrences_TimeZone_AtTheLimits_DoesNotThrow()
     {
         Assert.Empty(CronExpression.Parse("0 23 31 12 *").GetNextOccurrences(new DateTime(9999, 12, 31), TestNewYork).Take(2).ToList());

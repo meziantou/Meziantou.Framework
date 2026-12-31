@@ -19,8 +19,8 @@ public static partial class CompressionFuzzTargets
     // The seeds of the other formats that the detection and the generic readers start from (one or two of each).
     private static string[] ArchiveSeedFiles =>
     [
-        "TestData/Zip/deflate.zip", "TestData/Zip/sfx.zip", "TestData/SevenZip/lzma2.7z", "TestData/Rar/libarchive-rar.rar",
-        "TestData/Rar/libarchive-rar5-compressed.rar", "TestData/Zip/split-infozip.zip",
+        "TestData/Zip/deflate.zip", "TestData/Zip/sfx.zip", "TestData/SevenZip/lzma2.7z", "TestData/Rar/generated-rar4-stored.rar",
+        "TestData/Rar/generated-rar5-compressed.rar", "TestData/Zip/split-infozip.zip",
     ];
 
     // Written as FuzzText encodes bytes: a byte from 0x80 that is not part of UTF-8 is the unpaired surrogate U+DC00 + byte

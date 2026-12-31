@@ -737,14 +737,15 @@ internal sealed class RarHeaderReader
             return;
 
         // RAR does not write the CRC of the old authenticity and signature headers, and the CRC of the old header of the
-        // Unix owner covers bytes that follow the header. With a password that is not verified yet, such a type is more
-        // likely the result of a wrong password.
+        // Unix owner covers bytes that follow the header. The CRC of the old headers of the files of Mac OS is wrong in many
+        // archives. These headers have nothing to extract, and unrar extracts the files of these archives. With a password that
+        // is not verified yet, such a type is more likely the result of a wrong password.
         if (!HeadersEncrypted || _passwordVerified)
         {
             if (type is 0x76 or 0x79)
                 return;
 
-            if (type is 0x77 && header.Length >= 13 && BinaryPrimitives.ReadUInt16LittleEndian(header[11..]) is 0x101)
+            if (type is 0x77 && header.Length >= 13 && BinaryPrimitives.ReadUInt16LittleEndian(header[11..]) is >= 0x100 and <= 0x105)
                 return;
         }
 
@@ -827,7 +828,7 @@ internal sealed class RarHeaderReader
         }
     }
 
-    /// <summary>Gets the length of the part of a header its CRC covers: the file headers of RAR 1.5-2.x exclude the comment they contain.</summary>
+    /// <summary>Gets the length of the part of a header its CRC covers: the file headers of RAR 1.5-2.x exclude the comment they contain, and the comment headers exclude their text.</summary>
     private static int GetRar4CrcLength(ReadOnlySpan<byte> header, byte type, ushort flags)
     {
         if (type is 0x74 && (flags & 0x0008) != 0 && header.Length >= 32)
@@ -835,6 +836,9 @@ internal sealed class RarHeaderReader
             var length = 32 + BinaryPrimitives.ReadUInt16LittleEndian(header[26..]) + ((flags & 0x0100) != 0 ? 8 : 0);
             return Math.Min(length, header.Length);
         }
+
+        if (type is 0x75)
+            return Math.Min(13, header.Length);
 
         return header.Length;
     }

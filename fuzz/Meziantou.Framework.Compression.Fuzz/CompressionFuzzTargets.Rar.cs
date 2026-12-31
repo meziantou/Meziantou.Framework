@@ -292,7 +292,10 @@ public static partial class CompressionFuzzTargets
 
                 // The files, the services, and the other blocks with the flag 0x8000 are followed by data
                 var dataSize = size >= 11 && ((flags & 0x8000) != 0 || type is 0x74 or 0x7A) ? BinaryPrimitives.ReadUInt32LittleEndian(data[7..]) : 0;
-                BinaryPrimitives.WriteUInt16LittleEndian(data, (ushort)Crc32.HashToUInt32(data[2..size]));
+
+                // The CRC of a comment does not cover its text
+                var crcLength = type is 0x75 ? Math.Min(13, (int)size) : size;
+                BinaryPrimitives.WriteUInt16LittleEndian(data, (ushort)Crc32.HashToUInt32(data[2..crcLength]));
                 data = data[size..];
                 if (dataSize > data.Length)
                     return;
@@ -723,6 +726,34 @@ public static partial class CompressionFuzzTargets
         {
             yield return (name, [0, .. data]);
             yield return (name + "-password", [7, .. data]);
+            if (name is "generated-rar4-stored.rar")
+            {
+                // After the signature and the main header, which take 20 bytes
+                yield return ("crafted-old-headers", [0, .. data[..20], .. GetRarOldHeaders(), .. data[20..]]);
+            }
+        }
+    }
+
+    /// <summary>The service headers of RAR 1.5-2.x that the archives of the unit tests do not have.</summary>
+    private static byte[] GetRarOldHeaders()
+    {
+        return
+        [
+            // Extended attributes of OS/2, information of Mac OS, comment, authenticity information, and signature
+            .. CreateHeader(0x77, 0x8000, [3, 0, 0, 0, 0x00, 0x01, 0, 3, 0, 0, 0, 20, 0x30, 1, 2, 3, 4]), 1, 2, 3,
+            .. CreateHeader(0x77, 0x8000, [3, 0, 0, 0, 0x02, 0x01, 0, .. "TEXTttxt"u8]), 1, 2, 3,
+            .. CreateHeader(0x75, 0, [7, 0, 15, 0x30, 1, 2, .. "comment"u8]),
+            .. CreateHeader(0x76, 0, [1, 2, 3, 4, 5, 6, 7, 8]),
+            .. CreateHeader(0x79, 0, [1, 2, 3, 4, 5, 6, 7, 8]),
+        ];
+
+        static byte[] CreateHeader(byte type, ushort flags, byte[] body)
+        {
+            byte[] header = [0, 0, type, (byte)flags, (byte)(flags >> 8), (byte)(7 + body.Length), 0, .. body];
+
+            // The CRC of a comment does not cover its text
+            BinaryPrimitives.WriteUInt16LittleEndian(header, (ushort)Crc32.HashToUInt32(header.AsSpan(2..(type is 0x75 ? 13 : header.Length))));
+            return header;
         }
     }
 

@@ -25,7 +25,7 @@ internal static class RarBuilder
 
     public static byte[] CreateRar5(params IEnumerable<byte[]> blocks) => [.. Rar5Signature, .. blocks.SelectMany(block => block)];
 
-    /// <summary>Creates a block of RAR 1.5-4.x: a header with its CRC, then its data.</summary>
+    /// <summary>Creates a block of RAR 1.5-4.x: a header with its CRC, then its data. The CRC of a comment (0x75) does not cover its text.</summary>
     public static byte[] Rar4Block(byte type, ushort flags, byte[] body, byte[]? data = null, bool validCrc = true)
     {
         var header = new byte[7 + body.Length];
@@ -33,7 +33,7 @@ internal static class RarBuilder
         BinaryPrimitives.WriteUInt16LittleEndian(header.AsSpan(3), flags);
         BinaryPrimitives.WriteUInt16LittleEndian(header.AsSpan(5), (ushort)header.Length);
         body.CopyTo(header, 7);
-        BinaryPrimitives.WriteUInt16LittleEndian(header, (ushort)(Crc32.HashToUInt32(header.AsSpan(2)) ^ (validCrc ? 0u : 0x5555)));
+        BinaryPrimitives.WriteUInt16LittleEndian(header, (ushort)(Crc32.HashToUInt32(header.AsSpan(2..(type is 0x75 ? 13 : header.Length))) ^ (validCrc ? 0u : 0x5555)));
         return [.. header, .. data ?? []];
     }
 
@@ -219,6 +219,18 @@ internal static class RarBuilder
         var iv = new byte[16];
         var record = Rar5Record(1, [0, (byte)(withCheck ? 1 : 0), (byte)kdfCount, .. salt, .. iv, .. withCheck ? GetPasswordCheck(password, salt, kdfCount) : []]);
         return Rar5File(name, Encrypt(content, RarKeyStore.DeriveRar5Key(password, salt, kdfCount).Key, iv), extra: record, unpackedSize: content.Length, crc: Crc32.HashToUInt32(content));
+    }
+
+    /// <summary>Creates a part of a stored and encrypted file of RAR5 that is split between volumes. The limits of the parts are multiples of 16.</summary>
+    /// <param name="useMac">Whether the header tells that <paramref name="crc"/> is converted with the key.</param>
+    public static byte[] Rar5EncryptedPart(string name, byte[] content, System.Range part, string password, byte[] salt, int kdfCount, bool useMac, uint crc)
+    {
+        // The parts are encrypted as one stream, and their headers have the same IV
+        var iv = new byte[16];
+        var record = Rar5Record(1, [0, (byte)(1 | (useMac ? 2 : 0)), (byte)kdfCount, .. salt, .. iv, .. GetPasswordCheck(password, salt, kdfCount)]);
+        var data = Encrypt(content, RarKeyStore.DeriveRar5Key(password, salt, kdfCount).Key, iv);
+        var flags = (part.Start.Value > 0 ? 0x08 : 0) | (part.End.Value < content.Length ? 0x10 : 0);
+        return Rar5File(name, data[part], flags, extra: record, unpackedSize: content.Length, crc: crc);
     }
 
     public static byte[] CreateSalt(int value, int length)

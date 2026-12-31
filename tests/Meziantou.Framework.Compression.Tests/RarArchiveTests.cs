@@ -18,10 +18,10 @@ public sealed class RarArchiveTests
 
     internal static ExpectedArchive GetExpected(string fileName) => ExpectedArchives.Value[fileName];
 
-    /// <summary>Gets the password of an entry: the test files of libarchive encrypt some entries with another password.</summary>
+    /// <summary>Gets the password of an entry: two test files encrypt an entry with another password.</summary>
     internal static string GetPassword(string fileName, string entryName)
     {
-        return fileName is "libarchive-rar4-encrypted.rar" or "libarchive-rar5-encrypted.rar" && entryName is "d.txt" ? "password2" : Password;
+        return fileName is "generated-rar4-encrypted.rar" or "generated-rar5-encrypted.rar" && entryName is "d.txt" ? "password2" : Password;
     }
 
     /// <summary>Gets whether the content of an entry cannot be read: a compression that is not supported.</summary>
@@ -113,7 +113,7 @@ public sealed class RarArchiveTests
     [Fact]
     public void Constructor_NonSeekableStream_Throws()
     {
-        using var stream = ZipTestData.CreateForwardOnlyStream(File.ReadAllBytes(GetPath("libarchive-rar.rar")), 1000);
+        using var stream = ZipTestData.CreateForwardOnlyStream(File.ReadAllBytes(GetPath("generated-rar4-stored.rar")), 1000);
         Assert.Throws<ArgumentException>("stream", () => new RarArchive(stream));
     }
 
@@ -132,9 +132,9 @@ public sealed class RarArchiveTests
     }
 
     [Theory]
-    [InlineData("libarchive-rar.rar")]
-    [InlineData("libarchive-rar5-stored.rar")]
-    [InlineData("rarfile-rar5-blake.rar")]
+    [InlineData("generated-rar4-stored.rar")]
+    [InlineData("generated-rar5-stored.rar")]
+    [InlineData("generated-rar5-blake2.rar")]
     public void Constructor_Sfx(string fileName)
     {
         // An SFX archive is an executable followed by the archive
@@ -159,7 +159,7 @@ public sealed class RarArchiveTests
     [Fact]
     public void Properties_Rar5()
     {
-        using var archive = RarFile.OpenRead(GetPath("rarfile-rar5-blake.rar"));
+        using var archive = RarFile.OpenRead(GetPath("generated-rar5-blake2.rar"));
         Assert.Equal(ArchiveFormat.Rar, archive.Format);
         Assert.Equal(RarFormatVersion.Rar5, archive.FormatVersion);
         Assert.False(archive.IsSolid);
@@ -168,9 +168,9 @@ public sealed class RarArchiveTests
         Assert.NotNull(entry);
         Assert.Same(archive, entry.Archive);
         Assert.Equal(2048, entry.Length);
-        Assert.Equal(55, entry.CompressedLength);
+        Assert.Equal(33, entry.CompressedLength);
         Assert.Null(entry.Crc32);
-        Assert.Equal("7cd5c1ac31f0cf58844a57fb9072c44768dbea1456e37c21e491f4853982ede0", Convert.ToHexStringLower(entry.Blake2spHash.Span));
+        Assert.Equal("2257a789bbd00096387cd463c9c078845fdf97acff4594c4cc5571d7f74ec531", Convert.ToHexStringLower(entry.Blake2spHash.Span));
         Assert.Equal(RarHostOperatingSystem.Unix, entry.HostOperatingSystem);
         Assert.Equal(50, entry.CompressionVersion);
         Assert.Equal(3, entry.CompressionMethod);
@@ -202,7 +202,7 @@ public sealed class RarArchiveTests
     [Fact]
     public void Solid()
     {
-        using var archive = RarFile.OpenRead(GetPath("libarchive-rar5-multiple-files-solid.rar"));
+        using var archive = RarFile.OpenRead(GetPath("generated-rar5-solid.rar"));
         Assert.True(archive.IsSolid);
         Assert.False(archive.Entries[0].IsSolid);
         Assert.True(archive.Entries[1].IsSolid);
@@ -259,7 +259,7 @@ public sealed class RarArchiveTests
     public void Solid_TwoStreams()
     {
         // Two entries of a solid archive read at the same time do not share a decoder
-        const string FileName = "libarchive-rar5-multiple-files-solid.rar";
+        const string FileName = "generated-rar5-solid.rar";
         var expected = GetExpected(FileName);
         using var archive = RarFile.OpenRead(GetPath(FileName));
         using var first = archive.Entries[1].Open();
@@ -499,35 +499,35 @@ public sealed class RarArchiveTests
     [Fact]
     public void Links()
     {
-        using var archive = RarFile.OpenRead(GetPath("libarchive-rar5-symlink.rar"));
+        using var archive = RarFile.OpenRead(GetPath("generated-rar5-symlinks.rar"));
         Assert.Equal("file.txt", archive.GetEntry("symlink.txt")?.LinkTarget);
 
-        using var hardLinks = RarFile.OpenRead(GetPath("libarchive-rar5-hardlink.rar"));
+        using var hardLinks = RarFile.OpenRead(GetPath("generated-rar5-hardlink.rar"));
         var link = hardLinks.Entries.Single(entry => entry.HardLinkTarget is not null);
         Assert.Equal("file.txt", link.HardLinkTarget);
         Assert.Null(link.LinkTarget);
 
-        using var rar4 = RarFile.OpenRead(GetPath("libarchive-rar.rar"));
+        using var rar4 = RarFile.OpenRead(GetPath("generated-rar4-stored.rar"));
         Assert.Equal("test.txt", rar4.GetEntry("testlink")?.LinkTarget);
     }
 
     [Fact]
     public void Password_RarFiveHeaders_Wrong()
     {
-        Assert.Throws<ArchivePasswordException>(() => RarFile.OpenRead(GetPath("rarfile-rar5-hpsw.rar"), new ArchiveReaderOptions { Password = "wrong" }));
-        Assert.Throws<ArchivePasswordException>(() => RarFile.OpenRead(GetPath("rarfile-rar5-hpsw.rar")));
+        Assert.Throws<ArchivePasswordException>(() => RarFile.OpenRead(GetPath("generated-rar5-encrypted-headers.rar"), new ArchiveReaderOptions { Password = "wrong" }));
+        Assert.Throws<ArchivePasswordException>(() => RarFile.OpenRead(GetPath("generated-rar5-encrypted-headers.rar")));
     }
 
     [Fact]
     public void Password_RarFourHeaders_Wrong()
     {
-        Assert.Throws<ArchivePasswordException>(() => RarFile.OpenRead(GetPath("rarfile-rar3-comment-hpsw.rar"), new ArchiveReaderOptions { Password = "wrong" }));
-        Assert.Throws<ArchivePasswordException>(() => RarFile.OpenRead(GetPath("libarchive-rar4-encrypted-filenames.rar")));
+        Assert.Throws<ArchivePasswordException>(() => RarFile.OpenRead(GetPath("generated-rar4-encrypted-headers-comment.rar"), new ArchiveReaderOptions { Password = "wrong" }));
+        Assert.Throws<ArchivePasswordException>(() => RarFile.OpenRead(GetPath("generated-rar4-encrypted-headers.rar")));
     }
 
     [Theory]
-    [InlineData("libarchive-rar4-encrypted-filenames.rar")]
-    [InlineData("rarfile-rar3-comment-hpsw.rar")]
+    [InlineData("generated-rar4-encrypted-headers.rar")]
+    [InlineData("generated-rar4-encrypted-headers-comment.rar")]
     public void Password_RarFourHeaders_Wrong_LargeArchive(string fileName)
     {
         // The size of a header decrypted with a wrong password is random: the archive is larger than most of these sizes
@@ -546,7 +546,7 @@ public sealed class RarArchiveTests
     public void Password_RarFourHeaders_Truncated(int length)
     {
         // The signature and the main header are not encrypted, and an encrypted header starts with its salt
-        var bytes = File.ReadAllBytes(GetPath("libarchive-rar4-encrypted-filenames.rar"));
+        var bytes = File.ReadAllBytes(GetPath("generated-rar4-encrypted-headers.rar"));
         using (var archive = new RarArchive(new MemoryStream(bytes[..20]), new ArchiveReaderOptions { Password = Password }))
         {
             Assert.Empty(archive.Entries);
@@ -559,7 +559,7 @@ public sealed class RarArchiveTests
     public void Password_RarFiveHeaders_Corrupted()
     {
         // The archive checks the password: the error is not a wrong password
-        var bytes = File.ReadAllBytes(GetPath("rarfile-rar5-hpsw.rar"));
+        var bytes = File.ReadAllBytes(GetPath("generated-rar5-encrypted-headers.rar"));
         bytes[150] ^= 0x01;
         Assert.Throws<InvalidDataException>(() => new RarArchive(new MemoryStream(bytes), new ArchiveReaderOptions { Password = Password }));
         Assert.Throws<ArchivePasswordException>(() => new RarArchive(new MemoryStream(bytes), new ArchiveReaderOptions { Password = "wrong" }));
@@ -570,7 +570,7 @@ public sealed class RarArchiveTests
     {
         // The first header verifies the password: the second one, after the salt of the first header, its 64 bytes and the 32
         // bytes of the content, is corrupted
-        var bytes = File.ReadAllBytes(GetPath("libarchive-rar4-encrypted-filenames.rar"));
+        var bytes = File.ReadAllBytes(GetPath("generated-rar4-encrypted-headers.rar"));
         bytes[20 + 8 + 64 + 32 + 8 + 20] ^= 0x01;
         Assert.Throws<InvalidDataException>(() => new RarArchive(new MemoryStream(bytes), new ArchiveReaderOptions { Password = Password }));
     }
@@ -675,7 +675,7 @@ public sealed class RarArchiveTests
     [Fact]
     public void Password_RarFive_Wrong()
     {
-        using var archive = RarFile.OpenRead(GetPath("rarfile-rar5-psw-blake.rar"), new ArchiveReaderOptions { Password = "wrong" });
+        using var archive = RarFile.OpenRead(GetPath("generated-rar5-encrypted-blake2.rar"), new ArchiveReaderOptions { Password = "wrong" });
         var entry = archive.Entries.First(entry => entry.IsEncrypted);
         Assert.Throws<ArchivePasswordException>(() => entry.Open());
     }
@@ -683,7 +683,7 @@ public sealed class RarArchiveTests
     [Fact]
     public void Password_RarFour_Wrong()
     {
-        using var archive = RarFile.OpenRead(GetPath("libarchive-rar4-encrypted.rar"), new ArchiveReaderOptions { Password = "wrong" });
+        using var archive = RarFile.OpenRead(GetPath("generated-rar4-encrypted.rar"), new ArchiveReaderOptions { Password = "wrong" });
         var entry = archive.GetEntry("b.txt");
         Assert.NotNull(entry);
         Assert.True(entry.IsEncrypted);
@@ -691,7 +691,7 @@ public sealed class RarArchiveTests
 
         // The entries that are not encrypted do not need the password
         Assert.False(archive.GetEntry("a.txt")!.IsEncrypted);
-        Assert.Equal(GetExpected("libarchive-rar4-encrypted.rar").Entries.Single(e => e.Name is "a.txt").Sha256, ComputeSha256(archive.GetEntry("a.txt")!));
+        Assert.Equal(GetExpected("generated-rar4-encrypted.rar").Entries.Single(e => e.Name is "a.txt").Sha256, ComputeSha256(archive.GetEntry("a.txt")!));
     }
 
     [Fact]
@@ -700,7 +700,7 @@ public sealed class RarArchiveTests
         // The next entries depend on the first one, which a wrong password corrupts
         for (var i = 0; i < 4; i++)
         {
-            using var archive = RarFile.OpenRead(GetPath("libarchive-rar4-solid-encrypted.rar"), new ArchiveReaderOptions { Password = "wrong" + i.ToString(CultureInfo.InvariantCulture) });
+            using var archive = RarFile.OpenRead(GetPath("generated-rar4-encrypted-solid.rar"), new ArchiveReaderOptions { Password = "wrong" + i.ToString(CultureInfo.InvariantCulture) });
             foreach (var entry in archive.Entries.Concat(archive.Entries.Reverse()))
             {
                 Assert.Throws<ArchivePasswordException>(() => ComputeSha256(entry));
@@ -711,14 +711,14 @@ public sealed class RarArchiveTests
     [Fact]
     public void Password_Missing()
     {
-        using var archive = RarFile.OpenRead(GetPath("libarchive-rar4-encrypted.rar"));
+        using var archive = RarFile.OpenRead(GetPath("generated-rar4-encrypted.rar"));
         Assert.Throws<ArchivePasswordException>(() => archive.GetEntry("b.txt")!.Open());
     }
 
     [Fact]
     public void Password_Example()
     {
-        var path = GetPath("rarfile-rar5-hpsw.rar");
+        var path = GetPath("generated-rar5-encrypted-headers.rar");
 
         #region RarArchive_Password
         using var archive = RarFile.OpenRead(path, new ArchiveReaderOptions { Password = "password" });
@@ -735,7 +735,7 @@ public sealed class RarArchiveTests
     [Fact]
     public void Read_Example()
     {
-        var path = GetPath("libarchive-rar5-multiple-files-solid.rar");
+        var path = GetPath("generated-rar5-solid.rar");
 
         #region RarArchive_Read
         using var stream = File.OpenRead(path);
@@ -756,7 +756,7 @@ public sealed class RarArchiveTests
     public async Task CreateAsync_Example()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await using var stream = new ScriptedReadStream(await File.ReadAllBytesAsync(GetPath("libarchive-rar5-multiple-files-solid.rar"), cancellationToken)) { Seekable = true, AsyncOnly = true };
+        await using var stream = new ScriptedReadStream(await File.ReadAllBytesAsync(GetPath("generated-rar5-solid.rar"), cancellationToken)) { Seekable = true, AsyncOnly = true };
 
         #region RarArchive_CreateAsync
         // The stream may refuse synchronous reads
@@ -776,8 +776,8 @@ public sealed class RarArchiveTests
     [Fact]
     public void MaxEntryCount()
     {
-        var path = GetPath("rarfile-rar5-subdirs.rar");
-        var count = GetExpected("rarfile-rar5-subdirs.rar").Entries.Length;
+        var path = GetPath("generated-rar5-subdirs.rar");
+        var count = GetExpected("generated-rar5-subdirs.rar").Entries.Length;
         using var archive = RarFile.OpenRead(path, new ArchiveReaderOptions { MaxEntryCount = count });
         Assert.HasCount(count, archive.Entries);
         Assert.Throws<InvalidDataException>(() => RarFile.OpenRead(path, new ArchiveReaderOptions { MaxEntryCount = count - 1 }));
@@ -888,26 +888,148 @@ public sealed class RarArchiveTests
     [Fact]
     public void OldHeaders_InvalidCrc()
     {
-        // RAR does not write a valid CRC in the old authenticity, signature and Unix owner headers
+        // The CRC of the old authenticity, signature, Unix owner and Mac OS headers is not valid in the archives of RAR
         var bytes = RarBuilder.CreateRar4(
             RarBuilder.Rar4Main(),
             RarBuilder.Rar4File("a", [1]),
             RarBuilder.Rar4Block(0x76, 0, [1, 2, 3], validCrc: false),
             RarBuilder.Rar4Block(0x77, 0x8000, [3, 0, 0, 0, 0x01, 0x01, 0], data: [1, 2, 3], validCrc: false),
+            RarBuilder.Rar4Block(0x77, 0x8000, [3, 0, 0, 0, 0x02, 0x01, 0], data: [1, 2, 3], validCrc: false),
             RarBuilder.Rar4File("b", [2]),
             RarBuilder.Rar4Block(0x79, 0, [1, 2, 3], validCrc: false));
         using var archive = new RarArchive(new MemoryStream(bytes));
         Assert.Equal(["a", "b"], archive.Entries.Select(entry => entry.FullName));
 
-        bytes = RarBuilder.CreateRar4(RarBuilder.Rar4Main(), RarBuilder.Rar4Block(0x77, 0x8000, [3, 0, 0, 0, 0x02, 0x01, 0], data: [1, 2, 3], validCrc: false));
+        // A type of old service header that does not exist: the header is more likely the one of a file, whose type is damaged
+        bytes = RarBuilder.CreateRar4(RarBuilder.Rar4Main(), RarBuilder.Rar4Block(0x77, 0x8000, [3, 0, 0, 0, 0x06, 0x01, 0], data: [1, 2, 3], validCrc: false));
         Assert.Throws<InvalidDataException>(() => new RarArchive(new MemoryStream(bytes)));
+    }
+
+    [Fact]
+    public void OldHeaders()
+    {
+        // The headers of RAR 1.5-2.x that technote.txt of RAR 2.90 describes, and the one of Mac OS, whose CRC is wrong
+        var bytes = RarBuilder.CreateRar4(
+            RarBuilder.Rar4Main(),
+            RarBuilder.Rar4File("first.txt", "first"u8.ToArray()),
+            RarBuilder.Rar4Block(0x77, 0x8000, [3, 0, 0, 0, 0x02, 0x01, 0, .. "TEXTttxt"u8], data: [1, 2, 3], validCrc: false),
+            RarBuilder.Rar4File("second.txt", "second"u8.ToArray()),
+
+            // OS/2 extended attributes: size of the data, type, reserved, unpacked size, version, method, CRC
+            RarBuilder.Rar4Block(0x77, 0x8000, [3, 0, 0, 0, 0x00, 0x01, 0, 3, 0, 0, 0, 20, 0x30, 1, 2, 3, 4], data: [1, 2, 3]),
+
+            // Comment: unpacked size, version, method, CRC of the text, text. The CRC of the header does not cover the text
+            RarBuilder.Rar4Block(0x75, 0, [7, 0, 15, 0x30, 1, 2, .. "comment"u8]),
+
+            // Authenticity information, and signature
+            RarBuilder.Rar4Block(0x76, 0, [1, 2, 3, 4, 5, 6, 7, 8]),
+            RarBuilder.Rar4Block(0x79, 0, [1, 2, 3, 4, 5, 6, 7, 8]),
+            RarBuilder.Rar4File("third.txt", "third"u8.ToArray()),
+            RarBuilder.Rar4End());
+        using var archive = new RarArchive(new MemoryStream(bytes));
+        Assert.Equal(["first.txt", "second.txt", "third.txt"], archive.Entries.Select(entry => entry.FullName));
+        Assert.Equal(["first", "second", "third"], archive.Entries.Select(entry =>
+        {
+            using var reader = new StreamReader(entry.Open());
+            return reader.ReadToEnd();
+        }));
+
+        // The text of the comment is not checked, but its header is
+        var comment = RarBuilder.Rar4Block(0x75, 0, [7, 0, 15, 0x30, 1, 2, .. "comment"u8], validCrc: false);
+        Assert.Throws<InvalidDataException>(() => new RarArchive(new MemoryStream(RarBuilder.CreateRar4(RarBuilder.Rar4Main(), comment, RarBuilder.Rar4End()))));
+    }
+
+    [Fact]
+    public void Rar5_EncryptedEntrySplitBetweenVolumes()
+    {
+        // Only the last part of an entry has the flag that tells that the CRC depends on the key
+        const string FileName = "generated-rar5-encrypted-volumes.part01.rar";
+        using var archive = RarFile.OpenRead(GetPath(FileName), new ArchiveReaderOptions { Password = Password });
+        Assert.Contains(archive.Entries, entry => entry.Data is { PartCount: > 1, UseMac: true, Header.Encryption.UseMac: false });
+        Assert.All(archive.Entries, entry => Assert.Null(entry.Crc32));
+        Assert.Equal(GetExpected(FileName).Entries.Select(entry => (entry.Name, entry.Sha256)), archive.Entries.Select(entry => (entry.FullName, (string?)ComputeSha256(entry))));
+    }
+
+    [Fact]
+    public void Rar5_EncryptedEntrySplitBetweenVolumes_InvalidCrc_Throws()
+    {
+        // Two stored parts: the CRC of the last one is the CRC of the content, converted with the key only when the header has the flag
+        const int KdfCount = 1;
+        var content = Enumerable.Range(0, 64).Select(i => (byte)i).ToArray();
+        var salt = RarBuilder.CreateSalt(1, 16);
+        var crc = System.IO.Hashing.Crc32.HashToUInt32(content);
+        var convertedCrc = RarKeyStore.ConvertCrc(crc, RarKeyStore.DeriveRar5Key(Password, salt, KdfCount).HashKey);
+
+        Assert.Equal(content, Read(useMac: true, convertedCrc));
+        Assert.Equal(content, Read(useMac: false, crc));
+        Assert.Throws<InvalidDataException>(() => Read(useMac: true, crc));
+        Assert.Throws<InvalidDataException>(() => Read(useMac: false, convertedCrc));
+
+        byte[] Read(bool useMac, uint lastCrc)
+        {
+            byte[][] volumes =
+            [
+                RarBuilder.CreateRar5(RarBuilder.Rar5Main(volumeNumber: 0), RarBuilder.Rar5EncryptedPart("a", content, 0..32, Password, salt, KdfCount, useMac: false, crc: 0), RarBuilder.Rar5End(hasNext: true)),
+                RarBuilder.CreateRar5(RarBuilder.Rar5Main(volumeNumber: 1), RarBuilder.Rar5EncryptedPart("a", content, 32..64, Password, salt, KdfCount, useMac, lastCrc), RarBuilder.Rar5End()),
+            ];
+            var options = new ArchiveReaderOptions { Password = Password, VolumeResolver = index => index < volumes.Length ? new MemoryStream(volumes[index]) : null };
+            using var archive = new RarArchive(new MemoryStream(volumes[0]), options);
+            using var stream = Assert.Single(archive.Entries).Open();
+            using var buffer = new MemoryStream();
+            stream.CopyTo(buffer);
+            return buffer.ToArray();
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Rar29_Solid_FileThatEndsInAPpmdBlock(bool forwardOnly)
+    {
+        // The first file has a LZ block, then a PPMd block. The next file does not continue the tables of the LZ block: it starts with its tables
+        var first = new Rar29CraftedData();
+        first.StartLzBlock();
+        first.Literals("first file: "u8);
+        first.EndLzBlock();
+        first.PpmdBlock(4, 1, PpmdRarTests.EncodeBlock(4, 1, [.. "PPMd"u8, 2, 2]));
+        var second = new Rar29CraftedData();
+        second.StartLzBlock();
+        second.Literals("second "u8);
+        second.Match(distance: 17, length: 4);
+        second.EndFile();
+        var bytes = RarCraftedArchive.CreateRar29(
+            new RarCraftedEntry("a", first.ToArray(), 16, 1 << 20) { Content = "first file: PPMd"u8.ToArray() },
+            new RarCraftedEntry("b", second.ToArray(), 11, 1 << 20) { Content = "second file"u8.ToArray(), IsSolid = true });
+
+        var contents = new List<string>();
+        if (forwardOnly)
+        {
+            using var reader = RarArchive.CreateForwardReader(new MemoryStream(bytes), new ArchiveReaderOptions(), leaveOpen: false);
+            while (reader.MoveToNextEntry())
+            {
+                contents.Add(Read(reader.Entry!));
+            }
+        }
+        else
+        {
+            using var archive = new RarArchive(new MemoryStream(bytes));
+            contents.AddRange(archive.Entries.Select(Read));
+        }
+
+        Assert.Equal(["first file: PPMd", "second file"], contents);
+
+        static string Read(ArchiveEntry entry)
+        {
+            using var reader = new StreamReader(entry.Open());
+            return reader.ReadToEnd();
+        }
     }
 
     [Fact]
     public void Corrupted_Content_FailsAgain()
     {
         // Reading again after the error does not end the content normally
-        var bytes = File.ReadAllBytes(GetPath("libarchive-rar5-stored.rar"));
+        var bytes = File.ReadAllBytes(GetPath("generated-rar5-stored.rar"));
         bytes[^20] ^= 0x55;
         using var archive = new RarArchive(new MemoryStream(bytes));
         using var stream = archive.Entries[0].Open();
@@ -926,7 +1048,7 @@ public sealed class RarArchiveTests
     [Fact]
     public void Corrupted_CompressedData()
     {
-        var bytes = File.ReadAllBytes(GetPath("libarchive-rar5-compressed.rar"));
+        var bytes = File.ReadAllBytes(GetPath("generated-rar5-compressed.rar"));
         using (var archive = new RarArchive(new MemoryStream(bytes)))
         {
             var entry = archive.Entries[0];
@@ -941,7 +1063,7 @@ public sealed class RarArchiveTests
     [Fact]
     public void Corrupted_StoredData()
     {
-        var bytes = File.ReadAllBytes(GetPath("libarchive-rar5-stored.rar"));
+        var bytes = File.ReadAllBytes(GetPath("generated-rar5-stored.rar"));
         bytes[^20] ^= 0x55;
         using var archive = new RarArchive(new MemoryStream(bytes));
         Assert.Throws<InvalidDataException>(() => ComputeSha256(archive.Entries[0]));
@@ -1465,8 +1587,8 @@ public sealed class RarArchiveTests
     }
 
     [Theory]
-    [InlineData("libarchive-rar.rar")]
-    [InlineData("rarfile-rar5-times.rar")]
+    [InlineData("generated-rar4-stored.rar")]
+    [InlineData("generated-rar5-times.rar")]
     public void Corrupted_Header(string fileName)
     {
         var bytes = File.ReadAllBytes(GetPath(fileName));
@@ -1479,7 +1601,7 @@ public sealed class RarArchiveTests
     [Fact]
     public void Truncated()
     {
-        var bytes = File.ReadAllBytes(GetPath("libarchive-rar-compress-normal.rar"));
+        var bytes = File.ReadAllBytes(GetPath("generated-rar4-lz.rar"));
         using var archive = new RarArchive(new MemoryStream(bytes[..^5000]));
         Assert.Throws<InvalidDataException>(() =>
         {
@@ -1493,7 +1615,7 @@ public sealed class RarArchiveTests
     [Fact]
     public void MaxMemoryUsage_TooSmall()
     {
-        using var archive = RarFile.OpenRead(GetPath("libarchive-rar5-compressed.rar"), new ArchiveReaderOptions { MaxMemoryUsage = 1024 });
+        using var archive = RarFile.OpenRead(GetPath("generated-rar5-compressed.rar"), new ArchiveReaderOptions { MaxMemoryUsage = 1024 });
         Assert.Throws<InvalidDataException>(() => archive.Entries[0].Open());
     }
 
@@ -1503,12 +1625,12 @@ public sealed class RarArchiveTests
         var directory = Directory.CreateTempSubdirectory();
         try
         {
-            using (var archive = RarFile.OpenRead(GetPath("libarchive-rar5-multiple-files-solid.rar")))
+            using (var archive = RarFile.OpenRead(GetPath("generated-rar5-solid.rar")))
             {
                 archive.ExtractToDirectory(directory.FullName);
             }
 
-            var expected = GetExpected("libarchive-rar5-multiple-files-solid.rar");
+            var expected = GetExpected("generated-rar5-solid.rar");
             foreach (var entry in expected.Entries)
             {
                 Assert.Equal(entry.Sha256, Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(Path.Combine(directory.FullName, entry.Name)))));
@@ -1525,7 +1647,7 @@ public sealed class RarArchiveTests
     [InlineData(true)]
     public void ExtractToDirectory_HardLinksAndFileCopies(bool isCopy)
     {
-        var data = File.ReadAllBytes(GetPath("libarchive-rar5-hardlink.rar"));
+        var data = File.ReadAllBytes(GetPath("generated-rar5-hardlink.rar"));
         if (isCopy)
         {
             // The redirection record of the second header, from the size of the record to the length of the name
@@ -1603,13 +1725,13 @@ public sealed class RarArchiveTests
     }
 
     [Theory]
-    [InlineData("libarchive-rar-multivolume.part0001.rar", true)]
-    [InlineData("libarchive-rar-multivolume.part0002.rar", false)]
-    [InlineData("libarchive-rar-multivolume.part0004.rar", false)]
-    [InlineData("libarchive-rar5-multiarchive-solid.part01.rar", true)]
-    [InlineData("libarchive-rar5-multiarchive-solid.part03.rar", false)]
-    [InlineData("libarchive-rar5-stored.rar", true)]
-    [InlineData("libarchive-rar.rar", true)]
+    [InlineData("generated-rar4-volumes.part1.rar", true)]
+    [InlineData("generated-rar4-volumes.part2.rar", false)]
+    [InlineData("generated-rar4-volumes.part4.rar", false)]
+    [InlineData("generated-rar5-solid-volumes.part1.rar", true)]
+    [InlineData("generated-rar5-solid-volumes.part3.rar", false)]
+    [InlineData("generated-rar5-stored.rar", true)]
+    [InlineData("generated-rar4-stored.rar", true)]
     public void IsFirstVolume(string fileName, bool expected)
     {
         using var archive = RarFile.OpenRead(GetPath(fileName));

@@ -226,6 +226,10 @@ internal sealed class Rar3Unpacker : RarUnpacker
                     if (input.ReadBits(1) is 1)
                     {
                         DecodedPosition = position;
+
+                        // Only the tables of a LZ block are kept: a PPMd block at the end of the file has none, and the next file of
+                        // the solid stream starts with its tables
+                        _tablesRead = false;
                         ReadTables();
                         continue;
                     }

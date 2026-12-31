@@ -532,7 +532,7 @@ public sealed class RarArchive : Archive, IRarEntrySource
 
     private static RarVerifyingStream CreateVerifyingStream(RarEntryData data, Stream decoded, byte[]? hashKey, bool passwordUnchecked)
     {
-        return new RarVerifyingStream(decoded, data.Header.Name, data.Header.UnpackedSize, () => (data.Crc32, data.Blake2), data.Blake2 is not null, hashKey, passwordUnchecked);
+        return new RarVerifyingStream(decoded, data.Header.Name, data.Header.UnpackedSize, () => (data.Crc32, data.Blake2, data.UseMac), data.Blake2 is not null, hashKey, passwordUnchecked);
     }
 
     /// <inheritdoc/>

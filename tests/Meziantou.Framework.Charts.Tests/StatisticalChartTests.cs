@@ -1181,6 +1181,71 @@ public sealed class StatisticalChartTests
         }
     }
 
+    [Theory]
+    [InlineData(1.7e308)]
+    [InlineData(1e308)]
+    [InlineData(1e307)]
+    [InlineData(1e306)]
+    [InlineData(8e305)]
+    [InlineData(4e305)]
+    [InlineData(3e305)]
+    [InlineData(2e305)]
+    [InlineData(1e305)]
+    [InlineData(1e304)]
+    [InlineData(1e299)]
+    [InlineData(1e298)]
+    [InlineData(1e297)]
+    [InlineData(1e200)]
+    public void Marks_ValuesFarOutOfTheDomain(double value)
+    {
+        // The positions were finite, but not the sizes computed from them, such as the height of a bar centered on its position
+        Coordinates[] coordinates =
+        [
+            new CartesianCoordinates(),
+            new CartesianCoordinates { Transposed = true },
+            new PolarCoordinates(),
+            new PolarCoordinates { Transposed = true },
+        ];
+        foreach (var coordinate in coordinates)
+        {
+            foreach (var rows in (double[][])[[value, 2], [-value, 2], [value, -value], [-value, -value / 2, 2, 3], [value, value / 2, value / 4, 2, 3]])
+            {
+                Mark[] marks =
+                [
+                    new RuleXMark<double>(rows, x => x),
+                    new RuleYMark<double>(rows, x => x) { X1 = x => x, X2 = _ => 2 },
+                    new DotMark<double>(rows, x => x, x => x),
+                    new TextMark<double>(rows, _ => "text", x => x, x => x),
+                    new AnnotationMark<double>(rows, x => x, x => x, _ => "text"),
+                    new TickMark<double>(rows, x => x),
+                    new LineMark<double>(rows, x => x, x => x) { MarkerRadius = 2 },
+                    new AreaMark<double>(rows, x => x, x => x),
+                    new BarMark<double>(rows, x => x, x => x),
+                    new BarMark<double>(rows, x => x, x => x) { Group = x => x > 0 ? "a" : "b" },
+                    new WaterfallMark<double>(rows, x => x, x => x),
+                    new RectMark<double>(rows) { X1 = x => x, X2 = x => -x, Y1 = x => x, Y2 = x => -x },
+                    new BoxMark<double>(rows, x => x, x => x),
+                    new ViolinMark<double>(rows, x => x, x => x),
+                    new RidgelineMark<double>(rows, x => x, _ => "a"),
+                    new ContourMark<double>(rows, x => x, x => x),
+                    new HexbinMark<double>(rows, x => x, x => x),
+                    new CandlestickMark<double>(rows, x => x, x => x, x => x, x => -x, x => -x),
+                ];
+                foreach (var mark in marks)
+                {
+                    var plot = new Plot
+                    {
+                        Coordinates = coordinate,
+                        XScale = new LinearScale { Minimum = 2, Maximum = 3 },
+                        YScale = new LinearScale { Minimum = 2, Maximum = 3 },
+                    };
+                    plot.Add(mark);
+                    AssertFiniteScene(plot);
+                }
+            }
+        }
+    }
+
     [Fact]
     public void GeoMarkOptions()
     {

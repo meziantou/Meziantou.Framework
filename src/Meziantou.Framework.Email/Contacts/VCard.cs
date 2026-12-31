@@ -22,6 +22,8 @@ namespace Meziantou.Framework.Email.Contacts;
 public sealed class VCard
 {
     private const long MaxSize = 64 * 1024 * 1024;
+    private const int LastRank = 100;
+    private const int NoRank = LastRank + 1;
 
     private static readonly SearchValues<char> SchemeCharacters = SearchValues.Create("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+-.");
 
@@ -309,24 +311,35 @@ public sealed class VCard
 
         AddList("NICKNAME", Nicknames, _nicknameLines);
 
+        var emailRank = GetBestRank(Emails.Select(email => GetPreferenceRank(email.Types, email.Parameters)));
         foreach (var email in Emails)
         {
-            lines.Add(Typed("EMAIL", TypedText(email.Value, GetValueType(email.Parameters, "text")), vcard21 && !email.HasType("internet") ? [.. email.Types, "internet"] : email.Types, email.Group, email.Parameters, version));
+            lines.Add(Typed("EMAIL", TypedText(email.Value, GetValueType(email.Parameters, "text")), vcard21 && !email.HasType("internet") ? [.. email.Types, "internet"] : email.Types, email.Group, email.Parameters, version, emailRank));
         }
 
+        var phoneRank = GetBestRank(Phones.Select(phone => GetPreferenceRank(phone.Types, phone.Parameters)));
         foreach (var phone in Phones)
         {
-            lines.Add(Typed("TEL", TypedText(phone.Value, GetValueType(phone.Parameters, "text")), phone.Types, phone.Group, phone.Parameters, version));
+            // The telephones are numbers before vCard 4.0. The other URIs (sip:) have no other form, and a card written in its version does not change.
+            if (version != VCardVersion.V40 && _readVersion != version && phone.GetTelephoneNumber() is { } number)
+            {
+                lines.Add(Typed("TEL", Text(number), phone.Types, phone.Group, phone.Parameters.Where(parameter => !IsValueType(parameter)), version, phoneRank));
+                continue;
+            }
+
+            lines.Add(Typed("TEL", TypedText(phone.Value, GetValueType(phone.Parameters, "text")), phone.Types, phone.Group, phone.Parameters, version, phoneRank));
         }
 
+        var addressRank = GetBestRank(Addresses.Select(address => GetPreferenceRank(address.Types, address.Parameters)));
         foreach (var address in Addresses)
         {
-            lines.Add(Typed("ADR", Components(address.RawValue, address.PostOfficeBox, address.ExtendedAddress, address.Street, address.Locality, address.Region, address.PostalCode, address.Country), address.Types, address.Group, address.Parameters, version));
+            lines.Add(Typed("ADR", Components(address.RawValue, address.PostOfficeBox, address.ExtendedAddress, address.Street, address.Locality, address.Region, address.PostalCode, address.Country), address.Types, address.Group, address.Parameters, version, addressRank));
         }
 
+        var urlRank = GetBestRank(Urls.Select(url => GetPreferenceRank(url.Types, url.Parameters)));
         foreach (var url in Urls)
         {
-            lines.Add(Typed("URL", TypedText(url.Value, GetValueType(url.Parameters, "uri")), url.Types, url.Group, url.Parameters, version));
+            lines.Add(Typed("URL", TypedText(url.Value, GetValueType(url.Parameters, "uri")), url.Types, url.Group, url.Parameters, version, urlRank));
         }
 
         if (Organization is not null || OrganizationUnits.Count > 0)
@@ -499,8 +512,8 @@ public sealed class VCard
         static bool IsDigits(string text) => text.Length > 0 && !text.AsSpan().ContainsAnyExceptInRange('0', '9');
     }
 
-    /// <summary>Returns a property with its types: <c>TYPE=work,voice</c>, or <c>TYPE=work;PREF=1</c> in vCard 4.0, or <c>WORK;VOICE</c> in vCard 2.1.</summary>
-    private static ContentLine Typed(string name, string value, IEnumerable<string> types, string? group, IEnumerable<ContentLineParameter> parameters, VCardVersion version)
+    /// <summary>Returns a property with its types: <c>TYPE=work,voice</c>, or <c>TYPE=work;PREF=1</c> in vCard 4.0, or <c>WORK;VOICE</c> in vCard 2.1. The versions before 4.0 have no order of preference: only the values with the best rank have the type <c>pref</c>, and the others keep their parameter <c>PREF</c>, which this library reads.</summary>
+    private static ContentLine Typed(string name, string value, IEnumerable<string> types, string? group, IEnumerable<ContentLineParameter> parameters, VCardVersion version, int bestRank)
     {
         var line = new ContentLine(name, value) { Group = group };
         var list = types.ToList();
@@ -518,6 +531,10 @@ public sealed class VCard
                 {
                     line.Parameters.Add(new ContentLineParameter("PREF", "1"));
                 }
+            }
+            else if (GetPreferenceRank(list, parameters) > bestRank)
+            {
+                list.RemoveAll(type => type == "pref");
             }
         }
 
@@ -539,7 +556,27 @@ public sealed class VCard
     }
 
     /// <summary>Returns the type of a value: its parameter <c>VALUE</c>, or the default type of the property.</summary>
-    private static string GetValueType(IEnumerable<ContentLineParameter> parameters, string defaultType) => parameters.FirstOrDefault(parameter => string.Equals(parameter.Name, "VALUE", StringComparison.OrdinalIgnoreCase))?.Values.FirstOrDefault() ?? defaultType;
+    private static string GetValueType(IEnumerable<ContentLineParameter> parameters, string defaultType) => parameters.FirstOrDefault(IsValueType)?.Values.FirstOrDefault() ?? defaultType;
+
+    private static bool IsValueType(ContentLineParameter parameter) => string.Equals(parameter.Name, "VALUE", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Returns the order of preference of a value, from 1 to 100 ([RFC 6350] 5.3): 1 for the type <c>pref</c> without a parameter, 100 for a parameter that is not valid, and 101 for a value without the type <c>pref</c>.</summary>
+    internal static int GetPreferenceRank(IEnumerable<string> types, IEnumerable<ContentLineParameter> parameters)
+    {
+        if (!types.Contains("pref"))
+        {
+            return NoRank;
+        }
+
+        return parameters.FirstOrDefault(IsPreference) switch
+        {
+            null => 1,
+            { Values: [var value, ..] } when int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var rank) && rank is >= 1 and < LastRank => rank,
+            _ => LastRank,
+        };
+    }
+
+    private static int GetBestRank(IEnumerable<int> ranks) => ranks.DefaultIfEmpty(NoRank).Min();
 
     private static bool IsPreference(ContentLineParameter parameter) => string.Equals(parameter.Name, "PREF", StringComparison.OrdinalIgnoreCase);
 

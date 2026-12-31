@@ -92,25 +92,25 @@ internal static class CalendarConverter
 
         builder.Properties.SetValue(PropertyIds.DisplayNamePrefix, MapiPropertyType.Unicode, card.NamePrefix);
         builder.Properties.SetValue(PropertyIds.Generation, MapiPropertyType.Unicode, card.NameSuffix);
-        var emails = card.Emails.OrderByDescending(email => email.HasType("pref")).Select(email => email.Value).ToList();
+        var emails = card.Emails.OrderBy(email => VCard.GetPreferenceRank(email.Types, email.Parameters)).Select(email => email.Value).ToList();
         builder.Email1Address = emails.ElementAtOrDefault(0);
         builder.Email2Address = emails.ElementAtOrDefault(1);
         builder.Email3Address = emails.ElementAtOrDefault(2);
         var faxes = card.Phones.Where(phone => phone.HasType("fax")).ToList();
-        builder.Properties.SetValue(PropertyIds.BusinessFaxNumber, MapiPropertyType.Unicode, (faxes.Find(fax => !fax.HasType("home")) ?? faxes.FirstOrDefault())?.Value);
+        builder.Properties.SetValue(PropertyIds.BusinessFaxNumber, MapiPropertyType.Unicode, (faxes.Find(fax => !fax.HasType("home")) ?? faxes.FirstOrDefault()) is { } fax ? GetNumber(fax) : null);
         foreach (var phone in card.Phones.Where(phone => !phone.HasType("fax") && !phone.HasType("pager")))
         {
             if (phone.HasType("cell"))
             {
-                builder.MobileTelephoneNumber ??= phone.Value;
+                builder.MobileTelephoneNumber ??= GetNumber(phone);
             }
             else if (phone.HasType("home"))
             {
-                builder.HomeTelephoneNumber ??= phone.Value;
+                builder.HomeTelephoneNumber ??= GetNumber(phone);
             }
             else
             {
-                builder.BusinessTelephoneNumber ??= phone.Value;
+                builder.BusinessTelephoneNumber ??= GetNumber(phone);
             }
         }
 
@@ -162,6 +162,8 @@ internal static class CalendarConverter
         }
 
         return builder;
+
+        static string GetNumber(VCardValue phone) => phone.GetTelephoneNumber() ?? phone.Value;
     }
 
     /// <summary>Adds the components of an item. The properties of the item are read as they are converted: when one is malformed, the components that are already added are removed.</summary>

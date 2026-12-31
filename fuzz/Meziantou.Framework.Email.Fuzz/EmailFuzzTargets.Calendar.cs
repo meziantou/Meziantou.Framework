@@ -46,17 +46,20 @@ public static partial class EmailFuzzTargets
         foreach (var card in cards)
         {
             var hasFormattedName = card.FormattedName is not null;
-            var expected = DescribeCard(card, hasFormattedName);
             foreach (var version in Enum.GetValues<VCardVersion>())
             {
                 var written = card.ToString(version);
                 var copies = VCard.Parse(written);
                 FuzzAssert.Equal(1, copies.Count, "A card written in " + version + " reads as " + copies.Count + " cards");
+
+                // The URIs of the telephones are numbers in vCard 2.1 and 3.0, unless the card was read in this version
+                var expected = DescribeCard(card, hasFormattedName, hasTelephoneNumbers: version != VCardVersion.V40 && version != card.Version);
                 FuzzAssert.Equal(expected, DescribeCard(copies[0], hasFormattedName), "A card written in " + version + " reads back differently");
 
                 FuzzAssert.Equal(DescribeProperties(written), DescribeProperties(copies[0].ToString(version)), "A card written in " + version + " and read back writes different properties");
                 CheckUris(written, card);
                 CheckTypes(written, card, version);
+                CheckPreferences(written, version);
             }
         }
     }
@@ -503,7 +506,7 @@ public static partial class EmailFuzzTargets
     }
 
     // The writer adds the formatted name to a card that has none, from the other names: it is compared when the card has one
-    private static string DescribeCard(VCard card, bool includeFormattedName) => NormalizeLineBreaks(string.Join("\u0001",
+    private static string DescribeCard(VCard card, bool includeFormattedName, bool hasTelephoneNumbers = false) => NormalizeLineBreaks(string.Join("\u0001",
         includeFormattedName ? card.FormattedName : null,
         card.FamilyName,
         card.GivenName,
@@ -512,7 +515,7 @@ public static partial class EmailFuzzTargets
         card.NameSuffix,
         string.Join(",", card.Nicknames),
         string.Join(",", card.Emails.Select(DescribeValue)),
-        string.Join(",", card.Phones.Select(DescribeValue)),
+        string.Join(",", card.Phones.Select(phone => hasTelephoneNumbers ? DescribePhone(phone) : DescribeValue(phone))),
         string.Join(",", card.Addresses.Select(address => address + ":" + Types(address.Types) + ":" + address.Group + ":" + Parameters(address.Parameters))),
         string.Join(",", card.Urls.Select(DescribeValue)),
         card.Organization,
@@ -584,10 +587,44 @@ public static partial class EmailFuzzTargets
         }
     }
 
+    /// <summary>In vCard 2.1 and 3.0, a value with the type pref does not have a larger rank than another value of the same property.</summary>
+    private static void CheckPreferences(string written, VCardVersion version)
+    {
+        if (version == VCardVersion.V40)
+        {
+            return;
+        }
+
+        foreach (var property in Internals.ContentLineReader.Parse(written).Where(line => line.Name is "EMAIL" or "TEL" or "ADR" or "URL").GroupBy(line => line.Name))
+        {
+            var values = property.Select(line => (HasType: line.Parameters.Any(parameter => parameter.Name is null or "TYPE" && parameter.Values.Contains("pref", StringComparer.OrdinalIgnoreCase)), Rank: GetRank(line))).ToList();
+            var ranks = values.Where(value => value.Rank is not null).ToList();
+            FuzzAssert.True(ranks.TrueForAll(value => value.HasType == (value.Rank == ranks.Min(other => other.Rank))), "The type pref of " + property.Key + " is not on the values with the best rank in " + version);
+        }
+
+        static int? GetRank(ContentLine line)
+        {
+            if (!line.GetTypes().Contains("pref"))
+            {
+                return null;
+            }
+
+            return line.GetParameterValues("PREF") switch
+            {
+                [] => 1,
+                [var value, ..] => int.TryParse(value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var rank) && rank is >= 1 and <= 100 ? rank : 100,
+            };
+        }
+    }
+
     // The number of properties, and the group and the parameters of each one
     private static string DescribeProperties(string text) => string.Join("\n", Internals.ContentLineReader.Parse(text).Select(line => NormalizeLineBreaks(line.Group + "." + line.Name + ":" + Parameters(line.Parameters))));
 
     private static string DescribeValue(VCardValue value) => value.Value + ":" + Types(value.Types) + ":" + value.Group + ":" + Parameters(value.Parameters);
+
+    private static string DescribePhone(VCardValue phone) => phone.GetTelephoneNumber() is { } number
+        ? number + ":" + Types(phone.Types) + ":" + phone.Group + ":" + Parameters(phone.Parameters.Where(parameter => parameter.Name != "VALUE"))
+        : DescribeValue(phone);
 
     // The encoding of a value depends on the version, vCard 2.1 writes the types without a name, and the preference is written first
     private static string Parameters(IEnumerable<ContentLineParameter> parameters) => string.Join("/", parameters.Where(parameter => parameter.Name is not (null or "TYPE" or "ENCODING" or "CHARSET")).Select(parameter => parameter.ToString()).Order(StringComparer.Ordinal));
@@ -623,6 +660,7 @@ public static partial class EmailFuzzTargets
             "VERSION:4.0\r\nFN:Ann\r\nTEL;VALUE=uri:tel:+1555;ext=42\r\nTEL:1\\,2\r\nURL:https://example.com/a,b;c\r\nURL;VALUE=text:a\\,b\r\nUID;VALUE=uri:https://example.com/a,b",
             "VERSION:4.0\r\nFN:Ann\r\nBDAY;VALUE=text:20260101\r\nBDAY;VALUE=date-and-or-time:20000102T12-05\r\nUID:internal-42",
             "VERSION:3.0\r\nFN:Ann\r\nBDAY;VALUE=date-time:2000-01-02T12:00:00.5Z\r\nUID:internal-42",
+            "VERSION:4.0\r\nFN:Ann\r\nEMAIL;PREF=2:b@example.com\r\nEMAIL;PREF=1:a@example.com\r\nEMAIL:c@example.com\r\nTEL;PREF=30;VALUE=uri:tel:+1%2D555;ext=4\r\nTEL;PREF=20;VALUE=uri:sip:a@example.com",
         ];
         for (var i = 0; i < cards.Length; i++)
         {

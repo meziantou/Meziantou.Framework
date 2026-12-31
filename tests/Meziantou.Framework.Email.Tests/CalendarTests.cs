@@ -2029,10 +2029,11 @@ public sealed class CalendarTests
         Assert.Equal("PREF=2", Assert.Single(card.Emails[1].Parameters).ToString());
         Assert.Equal(["GEO", "LABEL"], card.Addresses.Single().Parameters.Select(parameter => parameter.Name));
 
-        // The order of preference is also kept in the other versions
+        // The order of preference is also kept in the other versions, which have no URI of a telephone
+        var expected = text.Replace("TEL;TYPE=home;VALUE=uri:tel:", "TEL;TYPE=home:", StringComparison.Ordinal);
         foreach (var version in new[] { VCardVersion.V21, VCardVersion.V30 })
         {
-            Assert.Equal(text, VCard.Parse(card.ToString(version)).Single().ToString(VCardVersion.V40).Replace("internet,", "", StringComparison.Ordinal).Replace(",internet", "", StringComparison.Ordinal));
+            Assert.Equal(expected, VCard.Parse(card.ToString(version)).Single().ToString(VCardVersion.V40).Replace("internet,", "", StringComparison.Ordinal).Replace(",internet", "", StringComparison.Ordinal));
         }
 
         card.Emails[1].Types.Remove("pref");
@@ -2166,6 +2167,78 @@ public sealed class CalendarTests
         Assert.Equal(FormatCard(VCardVersion.V40, "FN:Ann", "UID;VALUE=text:internal-42"), card.ToString());
     }
 
+    [Theory]
+    [InlineData(new[] { "EMAIL;PREF=2:next@example.com", "EMAIL;PREF=1:first@example.com", "EMAIL:last@example.com" }, new[] { "EMAIL;PREF=2:next@example.com", "EMAIL;TYPE=pref:first@example.com", "EMAIL:last@example.com" }, "first@example.com,next@example.com,last@example.com")]
+    [InlineData(new[] { "EMAIL;TYPE=home:a@example.com", "EMAIL;PREF=30;TYPE=work:b@example.com", "EMAIL;PREF=20;TYPE=work:c@example.com", "EMAIL;PREF=20:d@example.com" }, new[] { "EMAIL;TYPE=home:a@example.com", "EMAIL;PREF=30;TYPE=work:b@example.com", "EMAIL;PREF=20;TYPE=pref,work:c@example.com", "EMAIL;PREF=20;TYPE=pref:d@example.com" }, "c@example.com,d@example.com,b@example.com")]
+    [InlineData(new[] { "EMAIL:a@example.com", "EMAIL;PREF=50:b@example.com" }, new[] { "EMAIL:a@example.com", "EMAIL;PREF=50;TYPE=pref:b@example.com" }, "b@example.com,a@example.com,")]
+    [InlineData(new[] { "EMAIL:a@example.com", "EMAIL;PREF=0:b@example.com", "EMAIL;PREF=99:c@example.com" }, new[] { "EMAIL:a@example.com", "EMAIL;PREF=0:b@example.com", "EMAIL;PREF=99;TYPE=pref:c@example.com" }, "c@example.com,b@example.com,a@example.com")]
+    [InlineData(new[] { "EMAIL;PREF=first:a@example.com", "EMAIL;PREF=101:b@example.com" }, new[] { "EMAIL;PREF=first;TYPE=pref:a@example.com", "EMAIL;PREF=101;TYPE=pref:b@example.com" }, "a@example.com,b@example.com,")]
+    public void VCard_Preferences_InTheOtherVersions(string[] lines, string[] expected, string outlookAddresses)
+    {
+        var text = FormatCard(VCardVersion.V40, ["FN:Ann", "N:Lee;Ann;;;", .. lines]);
+        var card = VCard.Parse(text).Single();
+        Assert.Equal(text, card.ToString());
+        Assert.Equal(FormatCard(VCardVersion.V30, ["FN:Ann", "N:Lee;Ann;;;", .. expected]), card.ToString(VCardVersion.V30));
+
+        // vCard 2.1 writes the types without a name, and a rank is not a type
+        var card21 = card.ToString(VCardVersion.V21).Split("\r\n").Where(line => line.StartsWith("EMAIL", StringComparison.Ordinal));
+        Assert.Equal(expected.Select(line => line.Contains("TYPE=", StringComparison.Ordinal) && line.Contains("pref", StringComparison.Ordinal)), card21.Select(line => line.Split(':')[0].Split(';').Contains("PREF")));
+        foreach (var version in new[] { VCardVersion.V21, VCardVersion.V30 })
+        {
+            Assert.Equal(card.Emails.Select(email => email.HasType("pref")), VCard.Parse(card.ToString(version)).Single().Emails.Select(email => email.HasType("pref")));
+        }
+
+        var contact = card.ToMapiContactBuilder();
+        Assert.Equal(outlookAddresses, contact.Email1Address + "," + contact.Email2Address + "," + contact.Email3Address);
+    }
+
+    [Theory]
+    [InlineData("tel:+12015550123", "+12015550123")]
+    [InlineData("TEL:+1-201-555-0123", "+1-201-555-0123")]
+    [InlineData("tel:+1-201-555-0123;ext=42", "+1-201-555-0123 ext. 42")]
+    [InlineData("tel:0123;phone-context=a.com;EXT=4%2C2;a=b", "0123 ext. 4,2")]
+    [InlineData("tel:+1%20201%3B5", "+1 201;5")]
+    [InlineData("tel:0123;ext=", "0123")]
+    public void VCard_TelephoneUris_AreNumbersInTheOtherVersions(string uri, string number)
+    {
+        var text = FormatCard(VCardVersion.V40, "FN:Ann", "TEL;TYPE=work;VALUE=uri;X-A=1:" + uri);
+        var card = VCard.Parse(text).Single();
+        Assert.Equal(text, card.ToString());
+        foreach (var version in new[] { VCardVersion.V21, VCardVersion.V30 })
+        {
+            var written = card.ToString(version);
+            Assert.DoesNotContain("VALUE", written, StringComparison.Ordinal);
+            var phone = VCard.Parse(written).Single().Phones.Single();
+            Assert.Equal(number, phone.Value);
+            Assert.Equal(["work"], phone.Types);
+            Assert.Equal("X-A=1", Assert.Single(phone.Parameters).ToString());
+        }
+
+        Assert.Equal(number, card.ToMapiContactBuilder().BusinessTelephoneNumber);
+    }
+
+    [Theory]
+    [InlineData("TEL;VALUE=uri:sip:ann@example.com")]
+    [InlineData("TEL;VALUE=uri:tel:")]
+    [InlineData("TEL;VALUE=uri:tel:;ext=42")]
+    [InlineData("TEL:tel:+12015550123")]
+    public void VCard_OtherTelephones_AreNotConverted(string line)
+    {
+        var card = VCard.Parse(FormatCard(VCardVersion.V40, "FN:Ann", "N:Lee;Ann;;;", line)).Single();
+        Assert.Equal(FormatCard(VCardVersion.V30, "FN:Ann", "N:Lee;Ann;;;", line), card.ToString(VCardVersion.V30));
+        Assert.Equal(card.Phones.Single().Value, card.ToMapiContactBuilder().BusinessTelephoneNumber);
+    }
+
+    [Fact]
+    public void VCard_TelephoneUri_IsKeptInTheVersionOfTheCard()
+    {
+        var text = FormatCard(VCardVersion.V30, "FN:Ann", "N:Lee;Ann;;;", "TEL;TYPE=fax;VALUE=uri:tel:+12015550123");
+        var card = VCard.Parse(text).Single();
+        Assert.Equal(text, card.ToString());
+        Assert.Contains("\r\nTEL;FAX:+12015550123\r\n", card.ToString(VCardVersion.V21), StringComparison.Ordinal);
+        Assert.Equal("+12015550123", RoundTrip<MapiContact>(card.ToMapiContactBuilder()).BusinessFaxNumber);
+    }
+
     [Fact]
     public void VCard_RepeatedLists_KeepTheirParameters()
     {
@@ -2238,7 +2311,7 @@ public sealed class CalendarTests
         card.FamilyName,
         card.GivenName,
         string.Join(",", card.Emails.Select(email => email.Value)),
-        string.Join(",", card.Phones.Select(phone => phone.Value)),
+        string.Join(",", card.Phones.Select(phone => phone.Value.StartsWith("tel:", StringComparison.Ordinal) ? phone.Value[4..] : phone.Value)),
         card.Organization,
         string.Join(",", card.OrganizationUnits),
         card.Title,

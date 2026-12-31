@@ -137,6 +137,11 @@ public sealed partial class BrowsingContext : IDisposable
     /// <param name="popupSandboxingFlags">The popup sandboxing flag set of an auxiliary browsing context.</param>
     private BrowsingContext(BrowsingContextOptions options, BrowsingContext? parent, Element? container, BrowsingContext? groupOwner, Document? creator, string name, SandboxingFlags popupSandboxingFlags = SandboxingFlags.None, bool prerendering = false)
     {
+        if (options.RenderingBackend is not null)
+        {
+            Css.Cascade.StyleEngine.StartPreparation(options.ScriptingEnabled);
+        }
+
         IsPrerendering = prerendering;
         _hasSystemFocus = !prerendering;
         _popupSandboxingFlags = popupSandboxingFlags;

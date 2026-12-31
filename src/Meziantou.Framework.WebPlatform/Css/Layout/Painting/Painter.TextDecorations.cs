@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Meziantou.Framework.WebPlatform.Css.Cascade;
 using Meziantou.Framework.WebPlatform.Css.Fonts;
@@ -1345,7 +1346,7 @@ internal sealed partial class Painter
 
         var zoom = style.Layout.EffectiveZoom;
         List<Shadow>? result = null;
-        Span<double> lengths = stackalloc double[4];
+        InlineArray4<double> lengths = default;
         foreach (var layer in ValueMatcher.SplitAtCommas(ValueMatcher.RemoveWhitespace(CssParser.ParseListOfComponentValues(value))))
         {
             DisplayColor? color = null;

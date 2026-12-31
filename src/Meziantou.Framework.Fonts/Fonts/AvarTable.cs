@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace Meziantou.Framework.Fonts;
 
 /// <summary>Applies the <c>avar</c> table: the mapping of the normalized value of each axis that a font can add to the default one.</summary>
@@ -62,7 +64,8 @@ internal static class AvarTable
             return;
 
         var items = ItemVariationDeltas.Create(table, store, coordinates);
-        Span<int> deltas = coordinates.Length <= 64 ? stackalloc int[coordinates.Length] : new int[coordinates.Length];
+        InlineArray16<int> deltaBuffer = default;
+        var deltas = coordinates.Length <= 16 ? ((Span<int>)deltaBuffer)[..coordinates.Length] : new int[coordinates.Length];
         for (var axis = 0; axis < coordinates.Length; axis++)
         {
             // Without index map, the item of an axis is the one of its index in the first subtable.

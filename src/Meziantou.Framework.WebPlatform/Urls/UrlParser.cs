@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Text;
 using Meziantou.Framework.WebPlatform.Encodings;
 using Meziantou.Framework.WebPlatform.Infra;
@@ -174,6 +175,12 @@ internal static class UrlParser
         return new CodePoints(result);
     }
 
+    /// <summary>
+    /// The characters that the opaque path state adds as they are: the ones that are not in the C0 control percent-encode set,
+    /// except the ones that end the path and the space, which depends on the character after it.
+    /// </summary>
+    private static readonly SearchValues<char> OpaquePathCharacters = SearchValues.Create("!\"$%&'()*+,-./0123456789:;<=>@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~");
+
     /// <summary>The code points of the input: the characters of a substring when they are not surrogates, else an array.</summary>
     private readonly struct CodePoints
     {
@@ -197,6 +204,20 @@ internal static class UrlParser
         public int Length { get; }
 
         public int this[int index] => _codePoints is not null ? _codePoints[index] : _string![_start + index];
+
+        /// <summary>
+        /// The characters from an index that an opaque path contains as they are. It is empty when the code points are not the
+        /// characters of a string: the caller adds them one by one.
+        /// </summary>
+        public ReadOnlySpan<char> GetOpaquePathRun(int index)
+        {
+            if (_string is null)
+                return [];
+
+            var remaining = _string.AsSpan(_start + index, Length - index);
+            var length = remaining.IndexOfAnyExcept(OpaquePathCharacters);
+            return length < 0 ? remaining : remaining[..length];
+        }
     }
 
     private static ParseResult BasicParse(string inputString, UrlRecord? baseUrl, WebEncodingId encoding, UrlRecord url, UrlParserState stateOverride)
@@ -807,6 +828,15 @@ internal static class UrlParser
 
                 case UrlParserState.OpaquePath:
                     opaquePath ??= new StringBuilder(url.OpaquePath, (url.OpaquePath?.Length ?? 0) + input.Length - pointer);
+
+                    // The content of a data: URL can be long
+                    if (input.GetOpaquePathRun(pointer) is { IsEmpty: false } run)
+                    {
+                        opaquePath.Append(run);
+                        pointer += run.Length;
+                        c = CodePointAt(pointer);
+                    }
+
                     if (c is '?' or '#')
                     {
                         url.OpaquePath = opaquePath.ToString();

@@ -2224,6 +2224,46 @@ public sealed class BrowsingContextTests
         Assert.Equal("InvalidCharacterError", Assert.Throws<DomException>(() => window.Atob("a")).Name);
     }
 
+    [Theory]
+    [InlineData("", "")]
+    [InlineData(" \t\r\n\f ", "")]
+    [InlineData("YWJj", "abc")]
+    [InlineData("YWI=", "ab")]
+    [InlineData("YWI", "ab")]
+    [InlineData("YQ==", "a")]
+    [InlineData("YQ", "a")]
+    [InlineData("YR==", "a")]
+    [InlineData("YQ= =", "a")]
+    [InlineData("YW\fJj YW\nI=", "abcab")]
+    [InlineData("+/+/", "\u00FB\u00FF\u00BF")]
+    [InlineData("YQ=", null)]
+    [InlineData("Y", null)]
+    [InlineData("=", null)]
+    [InlineData("====", null)]
+    [InlineData("YWJj=", null)]
+    [InlineData("YWJj====", null)]
+    [InlineData("YQ==YQ==", null)]
+    [InlineData("YW-_", null)]
+    [InlineData("YWJ\u00A0", null)]
+    public void Atob_ForgivingBase64(string data, string? expected)
+    {
+        using var context = new BrowsingContext();
+        var window = Load(context, "").DefaultView!;
+
+        // The base class library does not ignore the form feeds
+        foreach (var value in (string[])[data, "\f" + data])
+        {
+            if (expected is null)
+            {
+                Assert.Equal("InvalidCharacterError", Assert.Throws<DomException>(() => window.Atob(value)).Name);
+            }
+            else
+            {
+                Assert.Equal(expected, window.Atob(value));
+            }
+        }
+    }
+
     [Fact]
     public void EventLoop_IsSharedByTheBrowsingContextGroup()
     {

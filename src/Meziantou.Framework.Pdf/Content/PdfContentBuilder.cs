@@ -1641,7 +1641,9 @@ public sealed class PdfContentBuilder
     private PdfContentBuilder WriteGlyphs(ReadOnlySpan<ShapedGlyph> glyphs, double pendingAdjustment, string? actualText, bool nextLine)
     {
         // The identifiers of the glyphs are formatted in place: a string for each glyph was most of what the text of a page allocated
-        Span<char> hex = stackalloc char[8];
+        // (not with stackalloc: the JIT compiler would optimize this long method the first time it is called)
+        InlineArray8<char> hexBuffer = default;
+        Span<char> hex = hexBuffer;
         var needsActualText = actualText is not null;
         if (needsActualText)
         {
@@ -1704,7 +1706,6 @@ public sealed class PdfContentBuilder
                         SelectFont(font);
                         currentFont = font;
                         _buffer.WriteByte((byte)'[');
-                        isEmpty = true;
                     }
                 }
 

@@ -801,6 +801,7 @@ public static partial class WebPlatformFuzzTargets
     public static void Css(string input)
     {
         CssNumbers(input);
+        CssUrlsAndStrings(input);
         var sheet = new CssStyleSheet();
         sheet.ReplaceSync(input);
         var text = Serialize(sheet.CssRules);
@@ -1098,6 +1099,13 @@ public static partial class WebPlatformFuzzTargets
     [FuzzDictionary(nameof(UrlTokens))]
     public static void Url(string input)
     {
+        // An opaque path is read in runs of characters, or one code point at a time when the URL has a character outside the BMP
+        var opaque = "x:" + input.Replace("#", "", StringComparison.Ordinal) + "#";
+        FuzzAssert.Equal(
+            Urls.UrlParser.Parse(opaque, baseUrl: null)?.Serialize(excludeFragment: true),
+            Urls.UrlParser.Parse(opaque + "\U0001F600", baseUrl: null)?.Serialize(excludeFragment: true),
+            $"The URL {FuzzAssert.Format(opaque)} depends on its fragment");
+
         foreach (var @base in new string?[] { null, "https://user:pass@example.com:8080/a/b/c?d#e", "file:///C:/a/b", "data:text/plain,a", "web+demo:/a/b" })
         {
             var url = DomUrl.Parse(input, @base);
@@ -1540,6 +1548,37 @@ public static partial class WebPlatformFuzzTargets
     private sealed class FixedTimeProvider : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+    }
+
+    /// <summary>
+    /// The value of an url token without escape is its text without the whitespace around it, and a serialized string is parsed as
+    /// the same string.
+    /// </summary>
+    private static void CssUrlsAndStrings(string input)
+    {
+        var source = CssTokenizer.Preprocess(input);
+        foreach (var token in CssTokenizer.Tokenize(input))
+        {
+            var text = source.AsSpan(token.Start, token.End - token.Start);
+            if (token.Type is not CssTokenType.Url || text.Contains('\\'))
+                continue;
+
+            text = text[(text.IndexOf('(') + 1)..];
+            if (text.EndsWith(")", StringComparison.Ordinal))
+            {
+                text = text[..^1];
+            }
+
+            FuzzAssert.Equal(text.Trim(" \t\n").ToString(), token.Value, $"The value of an url token of {FuzzAssert.Format(input)}");
+        }
+
+        var serialized = Meziantou.Framework.WebPlatform.Css.Values.CssSerializer.SerializeString(input);
+        if (CssTokenizer.Preprocess(serialized) == serialized) // (it replaces the lone surrogates)
+        {
+            var tokens = CssTokenizer.Tokenize(serialized);
+            FuzzAssert.True(tokens.Count == 1 && tokens[0].Type is CssTokenType.String, $"The serialization of the string {FuzzAssert.Format(input)} is not a string");
+            FuzzAssert.Equal(input.Replace('\0', '\uFFFD'), tokens[0].Value, $"The serialization of the string {FuzzAssert.Format(input)}");
+        }
     }
 
     /// <summary>The value of a numeric token has the bits of double.Parse of its number (the tokenizer has a fast path for the short numbers).</summary>

@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Html;
 using Meziantou.Framework.WebPlatform.Infra;
@@ -188,7 +189,7 @@ internal sealed class SelectorHints
     /// </summary>
     private static uint[] GetAncestorHashes(ComplexSelector selector, out bool hasDescendantHashes)
     {
-        Span<uint> hashes = stackalloc uint[MaxAncestorHashes];
+        InlineArray4<uint> hashes = default;
         var count = 0;
         hasDescendantHashes = false;
 
@@ -230,7 +231,7 @@ internal sealed class SelectorHints
             hasDescendantHashes |= afterDescendant && count > countBefore;
         }
 
-        return count == 0 ? [] : hashes[..count].ToArray();
+        return count == 0 ? [] : ((ReadOnlySpan<uint>)hashes)[..count].ToArray();
     }
 }
 

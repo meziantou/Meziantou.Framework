@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace Meziantou.Framework.Fonts;
 
 /// <summary>Decodes the TrueType outlines of the <c>glyf</c> table.</summary>
@@ -254,10 +256,8 @@ internal static class GlyfOutlineReader
             advancePoint = origin + advance;
             if (variations is not null)
             {
-                Span<double> sumX = stackalloc double[4];
-                Span<double> sumY = stackalloc double[4];
-                sumX.Clear();
-                sumY.Clear();
+                InlineArray4<double> sumX = default;
+                InlineArray4<double> sumY = default;
                 variations.AddDeltas(context.Gvar, glyphId, context.Coordinates, 4, 0, sumX, sumY, contours: default, work: default, ref budget);
                 origin += sumX[0];
                 advancePoint += sumX[1];

@@ -90,7 +90,7 @@ internal sealed partial class InlineLayoutAlgorithm
             spacesAll = autospace != TextAutospace.None && MayHaveAutospace(characters, index);
             if (!spacesAll)
             {
-                punctuation = text.TextSpacingTrim != TextSpacingTrim.SpaceAll ? characters.IndexOfAny(FullwidthPunctuationCandidates) : -1;
+                punctuation = text.TextSpacingTrim != TextSpacingTrim.SpaceAll ? characters.IndexOfAny(FullwidthPunctuationCandidates.Characters) : -1;
                 if (punctuation < 0)
                     return shaped;
             }
@@ -118,7 +118,7 @@ internal sealed partial class InlineLayoutAlgorithm
                 while (punctuation >= 0)
                 {
                     changed |= SetSpacing(item.Start + punctuation);
-                    var next = characters[(punctuation + 1)..].IndexOfAny(FullwidthPunctuationCandidates);
+                    var next = characters[(punctuation + 1)..].IndexOfAny(FullwidthPunctuationCandidates.Characters);
                     punctuation = next < 0 ? -1 : punctuation + 1 + next;
                 }
             }
@@ -147,22 +147,26 @@ internal sealed partial class InlineLayoutAlgorithm
 
     /// <summary>
     /// The characters that may be fullwidth punctuation (see <see cref="TextSpacingClasses.GetFullwidthPunctuation"/>): the other
-    /// characters are not trimmed by <c>text-spacing-trim</c>.
+    /// characters are not trimmed by <c>text-spacing-trim</c>. They are in their own class, so that the documents without such
+    /// characters do not create them.
     /// </summary>
-    private static readonly SearchValues<char> FullwidthPunctuationCandidates = CreateFullwidthPunctuationCandidates();
-
-    private static SearchValues<char> CreateFullwidthPunctuationCandidates()
+    private static class FullwidthPunctuationCandidates
     {
-        // (the CJK Symbols and Punctuation block and the characters after it: the fullwidth punctuation of the East Asian Width)
-        ReadOnlySpan<char> others = [(char)0xB7, (char)0x2018, (char)0x2019, (char)0x201C, (char)0x201D, (char)0x2027];
-        var characters = new char[others.Length + char.MaxValue - 0x3000 + 1];
-        others.CopyTo(characters);
-        for (var i = others.Length; i < characters.Length; i++)
-        {
-            characters[i] = (char)(0x3000 + i - others.Length);
-        }
+        public static readonly SearchValues<char> Characters = CreateCharacters();
 
-        return SearchValues.Create(characters);
+        private static SearchValues<char> CreateCharacters()
+        {
+            // (the CJK Symbols and Punctuation block and the characters after it: the fullwidth punctuation of the East Asian Width)
+            ReadOnlySpan<char> others = [(char)0xB7, (char)0x2018, (char)0x2019, (char)0x201C, (char)0x201D, (char)0x2027];
+            var characters = new char[others.Length + char.MaxValue - 0x3000 + 1];
+            others.CopyTo(characters);
+            for (var i = others.Length; i < characters.Length; i++)
+            {
+                characters[i] = (char)(0x3000 + i - others.Length);
+            }
+
+            return SearchValues.Create(characters);
+        }
     }
 
     /// <summary>

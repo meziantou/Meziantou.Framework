@@ -730,6 +730,11 @@ public static partial class WebPlatformFuzzTargets
             _ = mimeType.IsXml;
         }
 
+        // The decoder of the base class library, which does not ignore the form feeds, only decodes the usual data
+        var bytes = GlobalScope.ForgivingBase64Decode(input);
+        var expectedBytes = GlobalScope.ForgivingBase64Decode("\f" + input);
+        FuzzAssert.Equal(expectedBytes is null ? null : Convert.ToHexString(expectedBytes), bytes is null ? null : Convert.ToHexString(bytes), $"The base64 data {FuzzAssert.Format(input)}");
+
         var dataUrl = input.StartsWith("data:", StringComparison.OrdinalIgnoreCase) ? input : "data:" + input;
         if (UrlParser.Parse(dataUrl, baseUrl: null) is { } url && DataUrl.Process(url) is var (dataMimeType, _))
         {

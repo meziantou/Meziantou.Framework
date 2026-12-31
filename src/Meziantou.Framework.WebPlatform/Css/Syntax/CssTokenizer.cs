@@ -18,6 +18,9 @@ internal sealed class CssTokenizer
     /// <summary>The ASCII ident code points (https://drafts.csswg.org/css-syntax-3/#ident-code-point).</summary>
     private static readonly SearchValues<char> AsciiIdentCodePoints = SearchValues.Create("-0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz");
 
+    /// <summary>The ASCII code points that an url token contains as they are: all of them, except the whitespace, the non-printable code points, and <c>"</c>, <c>'</c>, <c>(</c>, <c>)</c> and <c>\</c>.</summary>
+    private static readonly SearchValues<char> AsciiUrlCodePoints = SearchValues.Create("!#$%&*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[]^_`abcdefghijklmnopqrstuvwxyz{|}~");
+
     private readonly string _input;
     /// <summary>The value of the string token being consumed, when it contains escapes (created on first use).</summary>
     private StringBuilder? _buffer;
@@ -602,6 +605,16 @@ internal sealed class CssTokenizer
 
         while (true)
         {
+            // The content of a data: URL can be long
+            var remaining = _input.AsSpan(_position);
+            var length = remaining.IndexOfAnyExcept(AsciiUrlCodePoints);
+            if (length != 0)
+            {
+                length = length < 0 ? remaining.Length : length;
+                value.Append(remaining[..length]);
+                _position += length;
+            }
+
             var c = Consume();
             switch (c)
             {

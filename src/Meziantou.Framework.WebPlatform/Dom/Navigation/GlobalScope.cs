@@ -295,6 +295,16 @@ public abstract partial class GlobalScope : EventTarget
     /// <summary>https://infra.spec.whatwg.org/#forgiving-base64-decode</summary>
     internal static byte[]? ForgivingBase64Decode(string data)
     {
+        // The base class library is stricter (it requires the padding, for example): what it decodes gives the same bytes
+        var bytes = new byte[data.Length / 4 * 3];
+        if (Convert.TryFromBase64String(data, bytes, out var length))
+            return length == bytes.Length ? bytes : bytes[..length];
+
+        return ForgivingBase64DecodeCore(data);
+    }
+
+    private static byte[]? ForgivingBase64DecodeCore(string data)
+    {
         var builder = new StringBuilder(data.Length);
         foreach (var c in data)
         {

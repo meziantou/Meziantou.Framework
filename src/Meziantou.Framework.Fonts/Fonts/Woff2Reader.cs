@@ -70,10 +70,16 @@ internal static class Woff2Reader
         }
         finally
         {
-            foreach (var writer in rebuilt)
-            {
-                writer?.Dispose();
-            }
+            DisposeWriters(rebuilt);
+        }
+    }
+
+    // Not in the finally block: the JIT compiler optimizes a method that has a loop there the first time it is called
+    private static void DisposeWriters(FontByteWriter?[] writers)
+    {
+        foreach (var writer in writers)
+        {
+            writer?.Dispose();
         }
     }
 

@@ -23,6 +23,7 @@ namespace Meziantou.Framework.WebPlatform.Css.Cascade;
 internal sealed partial class StyleEngine
 {
     private static readonly ConcurrentDictionary<(bool Quirks, bool Html, bool Scripting, bool SvgImage, bool ForcedColors, bool VisualHebrew), CascadeRuleSet> UserAgentRuleSets = new();
+    private static readonly Lock UserAgentRuleSetsLock = new();
     private static readonly Lazy<CascadeRuleSet> PresentationalHintRuleSet = new(CreatePresentationalHintRuleSet);
 
     /// <summary>The properties that apply to ::marker, besides the font, animation, transition and custom properties (see <see cref="IsMarkerProperty"/>).</summary>
@@ -3526,7 +3527,22 @@ internal sealed partial class StyleEngine
     private static CascadeRuleSet GetUserAgentRuleSet(Document document, MediaEnvironment environment)
     {
         var key = (document.Mode == DocumentMode.Quirks, document.IsHtmlDocument, environment.ScriptingEnabled, document.SvgImage is not null, environment.ForcedColors, document.Encoding == WebEncodingId.Iso8859_8);
-        return UserAgentRuleSets.GetOrAdd(key, static key =>
+        return GetUserAgentRuleSet(key);
+    }
+
+    private static CascadeRuleSet GetUserAgentRuleSet((bool Quirks, bool Html, bool Scripting, bool SvgImage, bool ForcedColors, bool VisualHebrew) key)
+    {
+        if (UserAgentRuleSets.TryGetValue(key, out var rules))
+            return rules;
+
+        // A thread that needs the rules while another one creates them waits for them, rather than creating them too. This is
+        // not a Lazy, which would keep the exception of an operation that is canceled.
+        lock (UserAgentRuleSetsLock)
+        {
+            return UserAgentRuleSets.GetOrAdd(key, CreateUserAgentRuleSet);
+        }
+
+        static CascadeRuleSet CreateUserAgentRuleSet((bool Quirks, bool Html, bool Scripting, bool SvgImage, bool ForcedColors, bool VisualHebrew) key)
         {
             var collector = new CascadeRuleCollector(new MediaEnvironment { ScriptingEnabled = key.Scripting }, CascadeOrigin.UserAgent, treeRoot: null);
             collector.AddRules(ParseUserAgentStyleSheet(HtmlUserAgentStyleSheet.Default), baseUrl: null);
@@ -3570,7 +3586,7 @@ internal sealed partial class StyleEngine
             }
 
             return collector.Complete();
-        });
+        }
     }
 
     /// <summary>

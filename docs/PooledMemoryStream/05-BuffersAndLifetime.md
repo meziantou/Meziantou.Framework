@@ -36,6 +36,8 @@ The array is owned by the stream:
 
 The same rule applies to the spans and memory returned by the [`IBufferWriter<byte>` members](03-BufferWriter.md). To keep the data after the stream is disposed, copy it with `ToArray`.
 
+The array of `GetBuffer` also stays the storage while a `CopyToAsync` call is pending. The destination never reads the array you hold: `CopyToAsync` gives it a pooled copy of the data, one part at a time, and a `GetBuffer` or `TryGetBuffer` call made during the copy returns a new array when the destination is reading the current one. Shrinking the stream and writing to it therefore updates your array, and does not change the bytes that the destination is reading.
+
 ## Cost on a growing stream
 
 A program can append data to a stream and look at the contents after each chunk, for instance to parse a message as it arrives. As long as the data fits in the array of the previous call, the next call returns the same array without a copy. When it does not fit, the call copies the contents to an array at least twice as large. The total number of bytes copied and allocated is therefore proportional to the final length of the stream, as with a `MemoryStream`, and the array can be up to about twice as large as the contents.

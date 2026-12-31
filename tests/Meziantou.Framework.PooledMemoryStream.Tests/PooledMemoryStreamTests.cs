@@ -1144,6 +1144,51 @@ public sealed class PooledMemoryStreamTests
         Assert.Equal(data, destination.Written.ToArray());
     }
 
+    [Theory]
+    [InlineData(true, 0)]
+    [InlineData(true, 10)]
+    [InlineData(false, 0)]
+    [InlineData(false, 10)]
+    public async Task CopyToAsync_TruncatedDuringWrite_ExposedBufferStaysTheStorage(bool getBufferBeforeCopy, int newLength)
+    {
+        var data = CreateData(100, seed: 29);
+        var newData = CreateData(50, seed: 30);
+        await using var stream = new PooledMemoryStream();
+        stream.Write(data);
+        stream.Position = 0;
+
+        var buffer = getBufferBeforeCopy ? stream.GetBuffer() : null;
+        using var destination = new BlockingWriteStream();
+        var copy = stream.CopyToAsync(destination);
+        var pending = await destination.WriteStarted;
+        buffer ??= stream.GetBuffer();
+        stream.SetLength(newLength);
+        stream.Write(newData);
+
+        Assert.Equal(newData, buffer.AsSpan(newLength, newData.Length).ToArray());
+        Assert.Same(buffer, stream.GetBuffer());
+        Assert.Equal(data, pending.ToArray());
+
+        destination.CompleteWrite();
+        await copy;
+        Assert.Equal(data, destination.Written.ToArray());
+    }
+
+    [Fact]
+    public async Task CopyToAsync_ExposedBufferLargerThanTheBlocks_CopiesEverything()
+    {
+        var data = CreateData(1000, seed: 31);
+        await using var stream = new PooledMemoryStream(new PooledMemoryStreamOptions { BufferSizes = [8, 64] });
+        stream.Write(data);
+        stream.GetBuffer();
+        stream.Position = 5;
+
+        using var target = new MemoryStream();
+        await stream.CopyToAsync(target);
+
+        Assert.Equal(data.AsSpan(5), target.ToArray());
+    }
+
     [Fact]
     public async Task AsyncReadWrite_RoundTrip()
     {

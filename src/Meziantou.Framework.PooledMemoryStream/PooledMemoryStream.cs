@@ -433,6 +433,28 @@ public sealed class PooledMemoryStream : MemoryStream, IBufferWriter<byte>
             {
                 var segment = LocateSegment(current, out var offset);
                 var chunk = (int)Math.Min(segment.Used - offset, pendingCopy.End - current);
+
+                // The array returned by GetBuffer stays the storage of the stream, so the next operations can write to it
+                // while the destination reads the data. Give a copy to the destination.
+                if (ReferenceEquals(segment.Array, _exposedBuffer))
+                {
+                    chunk = _options.GetCopyChunkSize(chunk);
+                    var snapshot = RentFromPool(_options.GetContiguousBlockSize(chunk));
+                    try
+                    {
+                        segment.Array.AsSpan(offset, chunk).CopyTo(snapshot);
+                        await destination.WriteAsync(snapshot.AsMemory(0, chunk), cancellationToken).ConfigureAwait(false);
+                    }
+                    finally
+                    {
+                        ReturnToPool(snapshot);
+                    }
+
+                    EnsureOpen();
+                    current += chunk;
+                    continue;
+                }
+
                 lock (copyState.Lock)
                 {
                     copyState.Buffers.Add(segment.Array);
@@ -985,7 +1007,8 @@ public sealed class PooledMemoryStream : MemoryStream, IBufferWriter<byte>
                     if (IsCopyPending(array))
                     {
                         // Unlike the arrays below, it must not be reused as storage: the next writes would change
-                        // the bytes the destination of the copy has not read yet
+                        // the bytes the destination of the copy has not read yet. It is never the array of GetBuffer,
+                        // which must stay the storage: CopyToAsync and Consolidate make sure of it.
                         _capacity -= array.Length;
                         ReleaseArray(array);
                     }
@@ -1044,8 +1067,10 @@ public sealed class PooledMemoryStream : MemoryStream, IBufferWriter<byte>
 
         // The blocks after the first one can be empty: they are only reserved. When one of them is the array of an earlier
         // call, consolidate anyway, so that the chain never holds two arrays the caller may use.
+        // Also consolidate when a pending CopyToAsync write reads the block: the exposed array stays the storage when the
+        // stream is truncated, so the next writes would change the bytes the destination has not read yet.
         var first = SyncedSegments[0];
-        if (first.Used == _length && (_exposedBuffer is null || ReferenceEquals(first.Array, _exposedBuffer)))
+        if (first.Used == _length && (ReferenceEquals(first.Array, _exposedBuffer) || (_exposedBuffer is null && !IsCopyPending(first.Array))))
             return Expose(first.Array);
 
         // The array of an earlier call is too small. Grow geometrically, as MemoryStream does: the total cost of the

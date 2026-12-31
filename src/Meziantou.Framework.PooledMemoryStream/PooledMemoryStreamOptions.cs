@@ -248,6 +248,12 @@ public sealed class PooledMemoryStreamOptions
     /// </summary>
     internal int GetWriterRegionSize(int needed, int available) => Math.Min(available, Math.Max(needed, _bufferSizes[^1]));
 
+    /// <summary>
+    /// Returns the number of bytes to copy at once out of a block that contains <paramref name="available"/> bytes. The blocks
+    /// can be much larger than the largest tier, and copying a whole one would double the memory the stream uses.
+    /// </summary>
+    internal int GetCopyChunkSize(int available) => Math.Min(available, _bufferSizes[^1]);
+
     private void ThrowIfFrozen()
     {
         if (_frozen)

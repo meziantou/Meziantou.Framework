@@ -7,7 +7,8 @@ namespace Meziantou.Framework.PooledMemoryStreamFuzz;
 /// <c>pooledmemorystream-operations</c>: runs a sequence of operations on a <see cref="PooledMemoryStream"/> and on a
 /// <see cref="MemoryStream"/>, which must have the same contents, length and position after each of them. It also checks the
 /// arrays <see cref="PooledMemoryStream.GetBuffer"/> returns: they are zeroed after the contents, and nothing writes to them
-/// once the stream has replaced them.
+/// once the stream has replaced them. Truncating the stream while a copy is pending changes neither the copied bytes nor the
+/// array the stream uses.
 /// </summary>
 /// <remarks>
 /// The input starts with a byte that selects the block sizes. Each operation is one byte, followed by its arguments (one
@@ -135,6 +136,17 @@ public static class PooledMemoryStreamFuzzTargets
                 case Operation.GetBuffer:
                     GetBuffer(pooled, reference, ref exposedBuffer, replacedBuffers);
                     break;
+
+                case Operation.TruncateDuringCopy:
+                    var getBufferBeforeCopy = FuzzReader.ReadByte(ref data) % 2 == 0;
+                    var newLength = FuzzReader.ReadByte(ref data);
+                    var newBytes = new byte[FuzzReader.ReadByte(ref data)];
+                    newBytes.AsSpan().Fill((byte)~operation);
+                    if (reference.Length == 0)
+                        break;
+
+                    TruncateDuringCopy(pooled, reference, getBufferBeforeCopy, (int)Math.Min(newLength, reference.Length), newBytes, ref exposedBuffer, replacedBuffers);
+                    break;
             }
 
             FuzzAssert.Equal(reference.Length, pooled.Length, "The lengths are different");
@@ -237,6 +249,40 @@ public static class PooledMemoryStreamFuzzTargets
         return buffer;
     }
 
+    private static void TruncateDuringCopy(PooledMemoryStream pooled, MemoryStream reference, bool getBufferBeforeCopy, int newLength, byte[] newBytes, ref byte[]? exposedBuffer, List<(byte[] Array, byte[] Contents)> replacedBuffers)
+    {
+        var contents = reference.ToArray();
+        if (getBufferBeforeCopy)
+            GetBuffer(pooled, reference, ref exposedBuffer, replacedBuffers);
+
+        using var destination = new PausedStream();
+        pooled.Position = 0;
+        var copy = pooled.CopyToAsync(destination);
+        var firstWriteLength = destination.PendingLength;
+        var buffer = GetBuffer(pooled, reference, ref exposedBuffer, replacedBuffers);
+
+        pooled.SetLength(newLength);
+        reference.SetLength(newLength);
+        pooled.Write(newBytes);
+        reference.Position = newLength;
+        reference.Write(newBytes);
+
+        // When the length does not change, the next write can go to a block IBufferWriter added after the array
+        if (newLength < contents.Length)
+        {
+            var written = Math.Min(newBytes.Length, buffer.Length - newLength);
+            FuzzAssert.True(newBytes.AsSpan(0, written).SequenceEqual(buffer.AsSpan(newLength, written)), "The array returned by GetBuffer is not the storage of the truncated stream");
+        }
+
+        // The rest of the copy may continue on another thread, depending on the synchronization context
+        destination.Resume();
+        copy.GetAwaiter().GetResult();
+
+        // The write that was pending is not shortened
+        var expected = contents.AsSpan(0, Math.Max(firstWriteLength, newLength));
+        FuzzAssert.True(expected.SequenceEqual(destination.ToArray()), "Truncating the stream changes the bytes of the pending copy");
+    }
+
     private static void Write(MemoryStream stream, byte[] buffer, int offset, int count, int kind)
     {
         switch (kind % 4)
@@ -287,6 +333,13 @@ public static class PooledMemoryStreamFuzzTargets
             yield return Seed($"get-buffer-while-growing-{blocks}", [blocks, .. Enumerable.Repeat<byte[]>([(byte)Operation.Write, 50, 0, (byte)Operation.GetBuffer, (byte)Operation.WriteToOther], 20).SelectMany(operations => operations)]);
             yield return Seed($"get-buffer-after-truncation-{blocks}", [blocks, (byte)Operation.Write, 100, 0, (byte)Operation.GetBuffer, (byte)Operation.Write, 50, 0, (byte)Operation.GetBuffer, (byte)Operation.SetLength, 20, (byte)Operation.GetBuffer, (byte)Operation.SetLength, 0, (byte)Operation.WriteByte, (byte)Operation.GetBuffer]);
             yield return Seed($"get-buffer-after-buffer-writer-{blocks}", [blocks, (byte)Operation.WriteByte, (byte)Operation.GetBuffer, (byte)Operation.AppendBufferWriter, 60, 5, (byte)Operation.GetBuffer, (byte)Operation.AppendBufferWriter, 60, 0, (byte)Operation.GetBuffer, (byte)Operation.SetLength, 0, (byte)Operation.AppendBufferWriter, 200, 1, (byte)Operation.GetBuffer, (byte)Operation.SetCapacity, 0, (byte)Operation.WriteToOther]);
+
+            foreach (byte length in new byte[] { 0, 3, 100 })
+            {
+                yield return Seed($"truncate-during-copy-{blocks}-{length}", [blocks, (byte)Operation.Write, 100, 0, (byte)Operation.TruncateDuringCopy, 0, length, 50, (byte)Operation.GetBuffer]);
+                yield return Seed($"truncate-during-copy-then-get-buffer-{blocks}-{length}", [blocks, (byte)Operation.Write, 3, 0, (byte)Operation.TruncateDuringCopy, 1, length, 50, (byte)Operation.GetBuffer]);
+            }
+
             yield return Seed($"empty-write-to-self-{blocks}", [blocks, (byte)Operation.Seek, 4, (byte)Operation.WriteToSelf]);
         }
 
@@ -349,6 +402,28 @@ public static class PooledMemoryStreamFuzzTargets
         WriteToOther,
         ReadByte,
         GetBuffer,
+        TruncateDuringCopy,
         Count,
+    }
+
+    /// <summary>A stream whose first write reads its source only when <see cref="Resume"/> is called.</summary>
+    private sealed class PausedStream : MemoryStream
+    {
+        private readonly TaskCompletionSource _resumed = new();
+
+        public int PendingLength { get; private set; }
+
+        public void Resume() => _resumed.SetResult();
+
+        public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (!_resumed.Task.IsCompleted)
+            {
+                PendingLength = buffer.Length;
+                await _resumed.Task.ConfigureAwait(false);
+            }
+
+            Write(buffer.Span);
+        }
     }
 }

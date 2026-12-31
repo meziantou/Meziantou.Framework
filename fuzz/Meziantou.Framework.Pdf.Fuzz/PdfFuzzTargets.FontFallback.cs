@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Globalization;
 using System.Text;
 using Meziantou.Framework.Fuzzing;
@@ -65,7 +66,7 @@ public static partial class PdfFuzzTargets
         }
 
         FuzzAssert.True(double.IsFinite(width) && width >= 0, $"The width of the text is {width}");
-        if (font.CanEncode(text) && !text.EnumerateRunes().Any(rune => rune.Value is (>= 0xFE00 and <= 0xFE0F) or (>= 0xE0100 and <= 0xE01EF)))
+        if (font.CanEncode(text) && !text.EnumerateRunes().Any(IsVariationSelector))
         {
             FuzzAssert.True(Math.Abs(width - font.GetTextWidth(text, 12)) < 1e-9, "The width with fallback fonts is not the width of the font that has every character");
         }
@@ -92,8 +93,8 @@ public static partial class PdfFuzzTargets
         var mark = reopened.ExtractTextLayout().Lines.SelectMany(line => line.Glyphs).Where(glyph => glyph.Text == "\u00A7").MaxBy(glyph => glyph.Bounds.Left);
         FuzzAssert.True(mark is not null && Math.Abs(mark.Bounds.Left - (10 + width)) < 0.01, $"The text ends at {mark?.Bounds.Left}, its measured width is {width}");
         var extracted = reopened.ExtractText().Replace("\u00A7", "", StringComparison.Ordinal);
-        var visible = new string([.. text.Replace("\u00A7", "", StringComparison.Ordinal).Where(c => !char.IsWhiteSpace(c) && !char.IsControl(c) && char.GetUnicodeCategory(c) is not UnicodeCategory.Format && c is not (>= '\uFE00' and <= '\uFE0F'))]);
-        var extractedVisible = new string([.. extracted.Where(c => !char.IsWhiteSpace(c) && !char.IsControl(c) && char.GetUnicodeCategory(c) is not UnicodeCategory.Format && c is not (>= '\uFE00' and <= '\uFE0F'))]);
+        var visible = RemoveInvisible(text.Replace("\u00A7", "", StringComparison.Ordinal));
+        var extractedVisible = RemoveInvisible(extracted);
 
         // The characters of the text, in any order, a bracket as its mirror: the extraction orders the runs of different
         // directions as it reads them. A standard font shows a soft hyphen as a hyphen.
@@ -101,6 +102,26 @@ public static partial class PdfFuzzTargets
         {
             FuzzAssert.Equal(string.Concat(visible.Select(Unmirror).Order()), string.Concat(extractedVisible.Select(Unmirror).Order()), "The text extracted is not the text shown");
         }
+
+        // By code point: some format characters and variation selectors are surrogate pairs
+        static string RemoveInvisible(string value)
+        {
+            var result = new StringBuilder(value.Length);
+            for (var index = 0; index < value.Length;)
+            {
+                var status = Rune.DecodeFromUtf16(value.AsSpan(index), out var rune, out var length);
+                if (status is not OperationStatus.Done || !(Rune.IsWhiteSpace(rune) || Rune.IsControl(rune) || Rune.GetUnicodeCategory(rune) is UnicodeCategory.Format || IsVariationSelector(rune)))
+                {
+                    result.Append(value, index, length);
+                }
+
+                index += length;
+            }
+
+            return result.ToString();
+        }
+
+        static bool IsVariationSelector(Rune rune) => rune.Value is (>= 0xFE00 and <= 0xFE0F) or (>= 0xE0100 and <= 0xE01EF);
 
         static char Unmirror(char c) => c switch { ')' => '(', ']' => '[', '}' => '{', '>' => '<', '\u00BB' => '\u00AB', '\u203A' => '\u2039', _ => c };
     }

@@ -129,6 +129,11 @@ internal static class RegistryTokenService
         {
             address = address.MapToIPv4();
         }
+        else if (address.AddressFamily is AddressFamily.InterNetworkV6 && address.ScopeId is not 0)
+        {
+            // The scope is part of the comparisons of the addresses, and '::1%1' is also the local machine
+            address = new IPAddress(address.GetAddressBytes());
+        }
 
         // The system connects to the local machine when the address is not specified
         if (IPAddress.IsLoopback(address) || address.Equals(IPAddress.Any) || address.Equals(IPAddress.IPv6Any))

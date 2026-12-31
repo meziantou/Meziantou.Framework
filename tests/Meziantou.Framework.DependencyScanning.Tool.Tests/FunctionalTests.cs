@@ -1534,6 +1534,13 @@ public sealed class FunctionalTests
     [InlineData("http://10.0.0.6/token", true)]
     [InlineData("http://auth.example.com/token", true)]
     [InlineData("http://127.0.0.1/token", false)]
+    [InlineData("http://[::1]/token", false)]
+    [InlineData("http://[::1%1]/token", false)]
+    [InlineData("http://[::%1]/token", false)]
+    [InlineData("http://[::ffff:127.0.0.1%1]/token", false)]
+    [InlineData("http://[fe80::1%1]/token", false)]
+    [InlineData("http://[fd00::1%1]/token", true)]
+    [InlineData("http://[2001:db8::1%1]/token", true)]
     public async Task RegistryTokenService_HttpRegistry(string tokenUri, bool isValid)
     {
         var validation = RegistryTokenService.ValidateAsync(new Uri("http://10.0.0.5:5000/v2/app/tags/list"), new Uri(tokenUri), static (host, _) => ResolveFakeHost(host), XunitCancellationToken);

@@ -2237,10 +2237,10 @@ public static partial class CsvFuzzTargets
                 previousLine = reader.LineNumber;
                 var record = reader.Current;
                 CheckFields(record, reader.Separator);
-                records.Add(DescribeRecord(record.ToStringArray(), reader.Header));
+                records.Add(DescribeRecord(record.ToStringArray()));
             }
 
-            return string.Join("\n", records);
+            return DescribeHeader(reader.Header) + string.Join("\n", records);
         }
     }
 
@@ -2289,20 +2289,19 @@ public static partial class CsvFuzzTargets
             while (async ? reader.ReadAsync().AsTask().GetAwaiter().GetResult() : reader.Read())
             {
                 CheckFields(reader.Current, reader.Separator);
-                records.Add(DescribeRecord(reader.Current.ToStringArray(), reader.Header));
+                records.Add(DescribeRecord(reader.Current.ToStringArray()));
             }
 
-            return string.Join("\n", records);
+            return DescribeHeader(reader.Header) + string.Join("\n", records);
         }
     }
 
-    private static string DescribeRecord(string[] values, CsvHeader? header)
-    {
-        var description = "[" + string.Join(", ", values.Select(FuzzText.Escape)) + "]";
-        return header is null ? description : "[" + string.Join(", ", header.ColumnNames.Select(FuzzText.Escape)) + "] " + description;
-    }
+    private static string DescribeRecord(string[] values) => "[" + string.Join(", ", values.Select(FuzzText.Escape)) + "]";
 
-    private static string Describe(string[][] records) => string.Join("\n", records.Select(record => DescribeRecord(record, header: null)));
+    // Described once, not with each record: thousands of column names and thousands of short records fit in an input
+    private static string DescribeHeader(CsvHeader? header) => header is null ? "" : "header: " + DescribeRecord([.. header.ColumnNames]) + "\n";
+
+    private static string Describe(string[][] records) => string.Join("\n", records.Select(DescribeRecord));
 
     private static string RemoveUnquotable(string value, char separator, char? quote)
     {

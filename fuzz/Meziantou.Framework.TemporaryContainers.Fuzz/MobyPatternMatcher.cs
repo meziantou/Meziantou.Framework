@@ -36,6 +36,10 @@ internal sealed class MobyPatternMatcher
 
             if (pattern.Length > 0)
             {
+                // Go's filepath.Clean and filepath.ToSlash: a backslash is a separator on Windows, not an escape character
+                if (OperatingSystem.IsWindows())
+                    pattern = pattern.Replace('\\', '/');
+
                 pattern = Clean(pattern);
                 if (pattern.Length > 1 && pattern[0] is '/')
                     pattern = pattern[1..];

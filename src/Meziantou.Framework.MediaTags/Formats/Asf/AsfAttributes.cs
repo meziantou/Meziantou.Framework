@@ -236,6 +236,9 @@ internal static class AsfAttributes
         return result;
     }
 
+    /// <summary>Gets the string that is read back once a string is encoded.</summary>
+    public static string GetStoredString(string value) => ReadString(EncodeString(value));
+
     public static AsfAttribute CreateString(string name, string value) => new(name, AsfDataType.String, EncodeString(value), 0, 0, default);
 
     public static AsfAttribute CreateDWord(string name, uint value)

@@ -727,8 +727,7 @@ public sealed class PdfContentBuilder
 
         // Check first: an invalid glyph leaves the content unchanged
         var glyphCount = font.Face.GlyphCount;
-        var shaped = new List<ShapedGlyph>(glyphs.Length);
-        var identifiers = new int[glyphs.Length];
+        var shaped = new ShapedGlyph[glyphs.Length];
         var scale = 1000 / _fontSize;
         var pen = 0d;
         for (var i = 0; i < glyphs.Length; i++)
@@ -742,27 +741,26 @@ public sealed class PdfContentBuilder
 
             // TJ moves the next glyph by minus the adjustment, in thousandths of the font size (9.4.3)
             var target = glyph.X * scale;
-            shaped.Add(new ShapedGlyph(glyph.GlyphId, EmbeddedPdfFont.Round(pen - target), EmbeddedPdfFont.Round(glyph.Y * scale)));
-            identifiers[i] = glyph.GlyphId;
+            shaped[i] = new ShapedGlyph(glyph.GlyphId, EmbeddedPdfFont.Round(pen - target), EmbeddedPdfFont.Round(glyph.Y * scale));
             pen = target + font.GetWidth(glyph.GlyphId);
         }
 
         if (glyphs.IsEmpty)
             return this;
 
-        EnsureFinite(CollectionsMarshal.AsSpan(shaped), trailingAdjustment: 0);
+        EnsureFinite(shaped, trailingAdjustment: 0);
 
         var needsActualText = false;
         (int Glyph, string Text)[] mappings = [];
         if (text is not null)
         {
-            mappings = font.MapGlyphs(identifiers, text, out var inOrder);
+            mappings = font.MapGlyphs(shaped, text, out var inOrder);
             needsActualText = !inOrder;
         }
 
-        var consistent = RecordGlyphs(font, new ShapedText([.. shaped], 0, mappings, needsActualText));
+        var consistent = RecordGlyphs(font, new ShapedText(shaped, 0, mappings, needsActualText));
         needsActualText |= text is not null && !consistent;
-        return WriteGlyphs(CollectionsMarshal.AsSpan(shaped), 0, needsActualText ? text : null, nextLine: false);
+        return WriteGlyphs(shaped, 0, needsActualText ? text : null, nextLine: false);
     }
 
     /// <summary>

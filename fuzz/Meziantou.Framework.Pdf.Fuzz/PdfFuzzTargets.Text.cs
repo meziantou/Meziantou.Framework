@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using Meziantou.Framework.Fuzzing;
+using Meziantou.Framework.Pdf.Fonts;
 using Meziantou.Framework.Pdf.Objects;
 using Meziantou.Framework.Pdf.Text;
 
@@ -9,6 +10,46 @@ namespace Meziantou.Framework.Pdf.Fuzz;
 /// <summary>The text extraction gives the text that the content shows, whatever the operators that place it and the font that shows it.</summary>
 public static partial class PdfFuzzTargets
 {
+    /// <summary>
+    /// The glyphs of a run that show the characters of its text in order have these characters as their text, and the text needs
+    /// no replacement; the characters that are not shown (controls, format characters) have no glyph.
+    /// </summary>
+    [FuzzTarget("pdf-map-glyphs", MaxLength = 512)]
+    [FuzzSeedSource(nameof(GetMapGlyphsSeeds))]
+    [FuzzDictionary(nameof(InvisibleTextTokens))]
+    internal static void MapGlyphs(string text)
+    {
+        foreach (var font in TextWrappingFonts.Value[^2..].Cast<EmbeddedPdfFont>())
+        {
+            var expected = text.EnumerateRunes()
+                .Where(rune => !IsNotShown(rune))
+                .Select(rune => (Glyph: font.Face.MapCodePoint(rune.Value), Text: rune.ToString()))
+                .ToArray();
+            if (text is "\u00AD")
+                return;
+
+            var mappings = font.MapGlyphs(expected.Select(mapping => new ShapedGlyph(mapping.Glyph, 0, 0)).ToArray(), text, out var inOrder);
+            FuzzAssert.True(inOrder, "The text of glyphs in its order needs a replacement text");
+            FuzzAssert.True(mappings.AsSpan().SequenceEqual(expected), "A glyph does not show its character");
+            FuzzAssert.True(font.MapGlyphs(expected.Select(mapping => mapping.Glyph).ToArray(), text, out _).AsSpan().SequenceEqual(expected), "A glyph does not show its character in the general case");
+        }
+
+        static bool IsNotShown(Rune rune)
+        {
+            var isShownFormat = rune.Value is (>= 0x0600 and <= 0x0605) or 0x06DD or 0x070F or 0x0890 or 0x0891 or 0x08E2 or 0x110BD or 0x110CD;
+            return Rune.IsControl(rune) || (Rune.GetUnicodeCategory(rune) is UnicodeCategory.Format && !isShownFormat) || global::Meziantou.Framework.Pdf.FontFallback.IsVariationSelector(rune.Value);
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetMapGlyphsSeeds()
+    {
+        yield return FuzzSeed.FromText("ascii", [], "Hello World");
+        yield return FuzzSeed.FromText("latin", [], "Straße é");
+        yield return FuzzSeed.FromText("not-shown", [], "a\u00ADb a\tb");
+        yield return FuzzSeed.FromText("emoji", [], "\U0001F468\u200D\U0001F468\uFE0F");
+        yield return FuzzSeed.FromText("arabic", [], "مرحبا");
+    }
+
     private const int MaxLineGlyphs = 64;
 
     /// <summary>

@@ -22,6 +22,9 @@ internal sealed class EmbeddedPdfFont : PdfFont
     // The longest text a glyph maps to in the ToUnicode CMap: a longer one is a replacement text
     private const int MaxMappedTextLength = 32;
 
+    // The strings of the ASCII characters, which most glyphs of a document show
+    private static readonly string?[] CharacterTexts = new string?[128];
+
     // The tag of the OS/2 table (OpenType specification, "OS/2")
     private const uint Os2Tag = ((uint)'O' << 24) | ((uint)'S' << 16) | ((uint)'/' << 8) | '2';
 
@@ -654,6 +657,55 @@ internal sealed class EmbeddedPdfFont : PdfFont
 
         mappings = [.. result];
         return true;
+    }
+
+    /// <summary>Finds the text of each glyph of a run shaped elsewhere, see <see cref="MapGlyphs(ReadOnlySpan{int}, string, out bool)"/>.</summary>
+    internal (int Glyph, string Text)[] MapGlyphs(ReadOnlySpan<ShapedGlyph> glyphs, string text, out bool inOrder)
+    {
+        if (TryMapCharacters(glyphs, text) is { } characters)
+        {
+            inOrder = true;
+            return characters;
+        }
+
+        var identifiers = new int[glyphs.Length];
+        for (var i = 0; i < identifiers.Length; i++)
+        {
+            identifiers[i] = glyphs[i].Glyph;
+        }
+
+        return MapGlyphs(identifiers, text, out inOrder);
+    }
+
+    /// <summary>Maps the glyphs of the most common texts: each one shows a character of the text, in its order.</summary>
+    /// <returns>The text of the glyphs, the same as the general case finds; null when a glyph shows something else.</returns>
+    private (int Glyph, string Text)[]? TryMapCharacters(ReadOnlySpan<ShapedGlyph> glyphs, string text)
+    {
+        if (glyphs.Length != text.Length)
+            return null;
+
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (!Rune.TryCreate(text[i], out var rune) || Face.MapCodePoint(rune.Value) != glyphs[i].Glyph || IsInvisible(rune))
+                return null;
+        }
+
+        var mappings = new (int Glyph, string Text)[glyphs.Length];
+        for (var i = 0; i < mappings.Length; i++)
+        {
+            mappings[i] = (glyphs[i].Glyph, GetCharacterText(text[i]));
+        }
+
+        return mappings;
+    }
+
+    private static string GetCharacterText(char character)
+    {
+        // The threads that create the same string write equal ones, so the last write wins
+        if (character < CharacterTexts.Length)
+            return CharacterTexts[character] ??= character.ToString();
+
+        return character.ToString();
     }
 
     internal static double Round(double value)

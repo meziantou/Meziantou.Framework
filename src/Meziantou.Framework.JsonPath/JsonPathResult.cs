@@ -71,10 +71,9 @@ public sealed class JsonPathResult : IReadOnlyList<JsonPathMatch>
         {
             get
             {
-                if (!nodes.Contains(_index))
+                if (!nodes.TryGet(_index, out var node))
                     return default;
 
-                var node = nodes[_index];
                 return new JsonPathMatch(node.Value, nodes.Paths, node.Location);
             }
         }

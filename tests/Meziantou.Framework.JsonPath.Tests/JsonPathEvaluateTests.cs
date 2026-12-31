@@ -4014,6 +4014,115 @@ public sealed class JsonPathEvaluateTests
         Assert.Equal(expected.Length > 0 ? expected[0].Path : "$", first.Path);
     }
 
+    [Theory]
+    [InlineData("$.a[*].x")]
+    [InlineData("$.a[*].x.y")]
+    [InlineData("$.a[*].x.y.z")]
+    [InlineData("$.a[*]['l\\n\\'\\\\'].é")]
+    [InlineData("$.a[*]")]
+    [InlineData("$['a'][:]")]
+    [InlineData("$.a[2:9:3].x")]
+    [InlineData("$.a[-3:].x")]
+    [InlineData("$.a[::-1].x.y")]
+    [InlineData("$.a[8:1:-3].x")]
+    [InlineData("$.a[::0].x")]
+    [InlineData("$.a[5:2].x")]
+    [InlineData("$.a[::9007199254740991].x")]
+    [InlineData("$.a[::-9007199254740991].x")]
+    [InlineData("$.a[-9007199254740991:9007199254740991]")]
+    [InlineData("$.a[6][*].x")]
+    [InlineData("$.a[-3][*].x")]
+    [InlineData("$.a[100][*].x")]
+    [InlineData("$.a[0][*]")]
+    [InlineData("$.a[0][*].x")]
+    [InlineData("$.a.x[*]")]
+    [InlineData("$.wrapped[*].x")]
+    [InlineData("$.wrapped[*].x.y")]
+    [InlineData("$.wrapped")]
+    [InlineData("$.wrappedInArray[*].x")]
+    [InlineData("$.wrappedInArray[*].x.y")]
+    [InlineData("$.null[*].x")]
+    [InlineData("$.number[*]")]
+    [InlineData("$.number.x[*]")]
+    [InlineData("$.empty[*].x")]
+    [InlineData("$[*].x")]
+    [InlineData("$.a[*][*].x")]
+    [InlineData("$.a[*].x[*]")]
+    [InlineData("$.a[*][0]")]
+    public void Evaluate_ElementsOfAnArray_SameMatchesAsTheEvaluationWithOptions(string query)
+    {
+        var ignoreCase = new JsonObject(new JsonNodeOptions { PropertyNameCaseInsensitive = true }) { ["X"] = new JsonObject { ["y"] = 5 } };
+        var root = new JsonObject
+        {
+            ["a"] = new JsonArray(
+                new JsonObject { ["x"] = 1, ["l\n'\\"] = new JsonObject { ["é"] = 2 } },
+                new JsonObject { ["x"] = null },
+                null,
+                3,
+                new JsonObject { ["x"] = new JsonObject { ["y"] = new JsonObject { ["z"] = 4 } } },
+                new JsonObject { ["y"] = 1 },
+                new JsonArray(new JsonObject { ["x"] = 6 }, 7),
+                ignoreCase,
+                JsonValue.Create(new { x = new { y = 8 } }),
+                "text"),
+            ["wrapped"] = JsonValue.Create(new[] { new { x = new { y = 9 } } }),
+            ["wrappedInArray"] = new JsonArray(JsonValue.Create(new { x = new { y = 10 } }), JsonValue.Create(new[] { 1 })),
+            ["null"] = null,
+            ["number"] = 1,
+            ["empty"] = new JsonArray(),
+        };
+
+        // The options use the general evaluation for every segment
+        var path = JsonPath.Parse(query);
+        var expected = path.Evaluate(root, new JsonPathEvaluationOptions());
+        var actual = path.Evaluate(root);
+        Assert.Equal(expected.Select(match => (match.Path, match.Value?.ToJsonString())), actual.Select(match => (match.Path, match.Value?.ToJsonString())));
+        foreach (var (expectedMatch, actualMatch) in expected.Zip(actual))
+        {
+            // The values inside a wrapped object are copies
+            if (actualMatch.Value is not null && ReferenceEquals(actualMatch.Value.Root, root))
+            {
+                Assert.Same(expectedMatch.Value, actualMatch.Value);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("$[*].x.y", "second")]
+    [InlineData("$[::-1].x.y", "second")]
+    [InlineData("$[0:1].x.y", "first")]
+    public void Evaluate_ElementsOfAnArray_ReportsTheErrorOfTheFirstSegment(string query, string duplicateName)
+    {
+        // The first element fails on the second name, and the second one on the first name, which is applied to every element before
+        var root = JsonNode.Parse("""[{"x":{"first":1,"first":2}},{"second":1,"second":2}]""");
+        var exception = Assert.Throws<JsonPathEvaluationException>(() => JsonPath.Parse(query).Evaluate(root));
+        Assert.Contains(duplicateName, exception.InnerException!.Message);
+
+        root = JsonNode.Parse("""[{"x":{"first":1,"first":2}},{"second":1,"second":2}]""");
+        var exceptionWithOptions = Assert.Throws<JsonPathEvaluationException>(() => JsonPath.Parse(query).Evaluate(root, new JsonPathEvaluationOptions()));
+        Assert.Equal(exceptionWithOptions.Message, exception.Message);
+        Assert.Equal(exceptionWithOptions.InnerException!.Message, exception.InnerException!.Message);
+    }
+
+    [Fact]
+    public void Evaluate_PathsOfDistantElements_AllocateLittlePerMatch()
+    {
+        var root = new JsonArray([.. Enumerable.Range(0, 30_000).Select(i => i % 300 is 0 ? (JsonNode)new JsonObject { ["a"] = i } : null)]);
+        var matches = JsonPath.Parse("$[*].a").Evaluate(root);
+        Assert.HasCount(100, matches);
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < matches.Count; i++)
+        {
+            _ = matches[i].Path;
+        }
+
+        // The cache of the paths must not have an entry for each element between two matches
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 100 * 800);
+        Assert.Equal("$[29700]['a']", matches[^1].Path);
+        Assert.Same(matches[^1].Path, matches[^1].Path);
+    }
+
     [Fact]
     public void Evaluate_Path_DoesNotDependOnTheChangesOfTheDocument()
     {
@@ -4082,7 +4191,9 @@ public sealed class JsonPathEvaluateTests
     }
 
     [Theory]
-    [InlineData("$.a[*].id", 60_000)]
+    [InlineData("$.a[*].id", 18_000)]
+    [InlineData("$.a[*]", 18_000)]
+    [InlineData("$.a[10:100:7].id", 600)]
     [InlineData("$..id", 60_000)]
     [InlineData("$.a[*].missing", 4_000)]
     [InlineData("$..missing", 4_000)]

@@ -57,6 +57,9 @@ internal static class JsonPathEvaluator
                 : new JsonPathResult([]);
         }
 
+        if (mode is JsonPathEvaluationMode.Lax && options is null && JsonNodeArrayEvaluator.TryEvaluate(expression.Segments, root) is { } nodes)
+            return new JsonPathResult(nodes);
+
         return new JsonPathResult(EvaluateNodes(expression, root, JsonNodeNavigator.Instance, mode, options, isPrefix));
     }
 
@@ -820,26 +823,7 @@ internal static class JsonPathEvaluator
         }
 
         var len = navigator.GetArrayLength(node);
-        var start = selector.Start ?? (step >= 0 ? 0 : len - 1);
-        var end = selector.End ?? (step >= 0 ? len : -len - 1);
-
-        var nStart = Normalize(start, len);
-        var nEnd = Normalize(end, len);
-
-        long lower, upper;
-        if (step >= 0)
-        {
-            lower = Math.Clamp(nStart, 0, len);
-            upper = Math.Clamp(nEnd, 0, len);
-        }
-        else
-        {
-            upper = Math.Clamp(nStart, -1, len - 1);
-            lower = Math.Clamp(nEnd, -1, len - 1);
-        }
-
-        var selectionLength = upper - lower;
-        if (selectionLength <= 0)
+        if (!TryGetSliceBounds(selector, len, out var lower, out var upper))
         {
             return;
         }
@@ -854,6 +838,43 @@ internal static class JsonPathEvaluator
         {
             elements.Dispose();
         }
+    }
+
+    /// <summary>Gets the elements that a slice selects.</summary>
+    /// <param name="selector">The slice.</param>
+    /// <param name="length">The length of the array.</param>
+    /// <returns>The index of the first element, the difference between the indexes of two elements, and the number of elements.</returns>
+    internal static (long Start, long Step, int Count) GetSliceElements(SliceSelector selector, int length)
+    {
+        var step = selector.Step ?? 1;
+        if (step is 0 || !TryGetSliceBounds(selector, length, out var lower, out var upper))
+            return default;
+
+        // The upper bound is excluded when the step is positive, and the lower one when it is negative
+        return (step > 0 ? lower : upper, step, (int)((upper - lower - 1) / Math.Abs(step)) + 1);
+    }
+
+    private static bool TryGetSliceBounds(SliceSelector selector, int len, out long lower, out long upper)
+    {
+        var step = selector.Step ?? 1;
+        var start = selector.Start ?? (step >= 0 ? 0 : len - 1);
+        var end = selector.End ?? (step >= 0 ? len : -len - 1);
+
+        var nStart = Normalize(start, len);
+        var nEnd = Normalize(end, len);
+
+        if (step >= 0)
+        {
+            lower = Math.Clamp(nStart, 0, len);
+            upper = Math.Clamp(nEnd, 0, len);
+        }
+        else
+        {
+            upper = Math.Clamp(nStart, -1, len - 1);
+            lower = Math.Clamp(nEnd, -1, len - 1);
+        }
+
+        return upper > lower;
     }
 
     private static void AddSliceElements<TValue>(

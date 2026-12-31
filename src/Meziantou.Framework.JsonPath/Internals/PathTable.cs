@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 namespace Meziantou.Framework.Json.Internals;
 
 /// <summary>
-/// The locations of the nodes one evaluation selects. A location is the index of its last step, which refers to the
+/// The locations of the nodes that any query selects. A location is the index of its last step, which refers to the
 /// step before it, so that locations share their prefix. Unlike a <see cref="PathNode"/>, a step is not an object: an
 /// evaluation creates one for each node of each segment, and most callers never read them.
 /// </summary>
@@ -15,7 +15,7 @@ namespace Meziantou.Framework.Json.Internals;
 /// <param name="usePool">
 /// Whether the table can hold many locations. The large buffers then come from the pool, and the caller must call <see cref="Complete"/>.
 /// </param>
-internal sealed class PathTable(bool usePool)
+internal sealed class PathTable(bool usePool) : NodeLocations(normalizedPathChunkLength: 256)
 {
     /// <summary>The location of the root, which has no step.</summary>
     public const int Root = -1;
@@ -23,15 +23,14 @@ internal sealed class PathTable(bool usePool)
     /// <summary>The number of recent names compared with a new one. A segment often repeats the same few names.</summary>
     private const int MaxNameLookups = 4;
 
-    private const int NormalizedPathChunkLength = 256;
-
     // A step is added after the steps before it, so the parent of a step always has a smaller index
     private Step[] _steps = [];
     private string[] _names = [];
     private int _stepCount;
     private int _nameCount;
-    private string?[]?[]? _normalizedPaths;
     private PathNode[]? _nodes;
+
+    protected override int MaxLocationCount => _stepCount;
 
     /// <summary>Adds the location of a member.</summary>
     /// <param name="parent">The location of the object.</param>
@@ -149,21 +148,8 @@ internal sealed class PathTable(bool usePool)
         PooledArray.Return(names);
     }
 
-    /// <summary>Gets the normalized path of a location, building it on first access.</summary>
-    /// <remarks>A benign race can render the same path twice; both are equal, so no lock is needed.</remarks>
-    public string GetNormalizedPath(int location)
-    {
-        if (location is Root)
-            return "$";
-
-        // The cache is split, so that reading the path of a single match does not allocate one entry per match
-        var chunks = _normalizedPaths ??= new string?[]?[(_steps.Length / NormalizedPathChunkLength) + 1];
-        var chunk = chunks[location / NormalizedPathChunkLength] ??= new string?[NormalizedPathChunkLength];
-        return chunk[location % NormalizedPathChunkLength] ??= BuildNormalizedPath(location);
-    }
-
     /// <summary>Builds the normalized path of a location. It can be used during the evaluation, for an error message.</summary>
-    public string BuildNormalizedPath(int location) => location is Root ? "$" : NormalizedPathBuilder.Build(new TableStep(this, location));
+    public override string BuildNormalizedPath(int location) => location is Root ? "$" : NormalizedPathBuilder.Build(new TableStep(this, location));
 
     /// <summary>Creates the steps of a single location. Use <see cref="GetNode"/> to share the steps of several locations.</summary>
     public PathNode? CreateNode(int location)
@@ -191,7 +177,7 @@ internal sealed class PathTable(bool usePool)
 
     /// <summary>Gets the last step of a location. Two locations with the same prefix share the instances of the prefix.</summary>
     /// <remarks>It creates the nodes of the whole table on first use, for the callers that need every location.</remarks>
-    public PathNode? GetNode(int location)
+    public override PathNode? GetNode(int location)
     {
         if (location is Root)
             return null;

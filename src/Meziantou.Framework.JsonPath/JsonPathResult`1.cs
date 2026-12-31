@@ -57,10 +57,9 @@ public sealed class JsonPathResult<TValue> : IReadOnlyList<JsonPathMatch<TValue>
         {
             get
             {
-                if (!nodes.Contains(_index))
+                if (!nodes.TryGet(_index, out var node))
                     return default;
 
-                var node = nodes[_index];
                 return new JsonPathMatch<TValue>(node.Value, nodes.Paths, node.Location);
             }
         }

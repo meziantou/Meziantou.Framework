@@ -19,6 +19,10 @@ internal static class PooledArray
     /// <summary>The first length of the other buffers. A filter creates them for each node it tests, often for a single result.</summary>
     private const int InitialUnpooledLength = 4;
 
+    /// <summary>Creates a buffer. The caller must then call <see cref="Trim"/> or <see cref="Return"/>.</summary>
+    /// <param name="length">The minimum length.</param>
+    public static T[] Create<T>(int length) => length > MaxUnpooledLength ? ArrayPool<T>.Shared.Rent(length) : new T[length];
+
     /// <summary>Replaces a full buffer by a larger one.</summary>
     /// <param name="array">The buffer. It must come from this method with the same value of <paramref name="usePool"/>, or be empty.</param>
     /// <param name="count">The number of items to keep.</param>
@@ -34,7 +38,7 @@ internal static class PooledArray
 
         // At the maximum length, this fails as growing a list does
         length = Math.Max(length, count + 1);
-        var larger = usePool && length > MaxUnpooledLength ? ArrayPool<T>.Shared.Rent(length) : new T[length];
+        var larger = usePool ? Create<T>(length) : new T[length];
         array.AsSpan(0, count).CopyTo(larger);
         if (usePool)
         {

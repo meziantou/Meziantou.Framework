@@ -823,7 +823,7 @@ public static class JsonPathFuzzTargets
 
         // The buffers of the results grow, and the locations that no match uses are removed, only when there are many of them
         var items = string.Join(',', Enumerable.Range(0, 100).Select(i => i % 25 is 7 ? $$"""{"i":{{i}},"é'\\":[{{i}},{ }] }""" : $$"""{"i":{{i}},"o":{"p":[{ }] } }"""));
-        foreach (var expression in (string[])["$.a[*].i", """$.a[*]['é\'\\'][0]""", "$.a[::-1]['i','o'].p", "$..i", """$..['é\'\\',0]""", "$.a[?@.i > 90]..p", "$.a[*].missing"])
+        foreach (var expression in (string[])["$.a[*].i", """$.a[*]['é\'\\'][0]""", "$.a[::-1]['i','o'].p", "$..i", """$..['é\'\\',0]""", "$.a[?@.i > 90]..p", "$.a[*].missing", "$.a[*].o.p", "$.a[90:3:-7].o", "$.a[*]", "$.a[7][*].x"])
         {
             yield return ("many " + expression, [.. FuzzText.Encode(expression), Separator, .. FuzzText.Encode($$"""{"a":[{{items}}]}""")]);
         }

@@ -479,6 +479,22 @@ public sealed class CssCalcTests
         Assert.Equal("1px", Serialize(input, NoPercentage));
     }
 
+    // The numeric values are multiplied together and divided by the inverted ones, also when several of them are not inverted
+    [Theory]
+    [InlineData("calc(4px * 2 / 2px)", "calc(4)")]
+    [InlineData("calc(4q * 2 / 2mm)", "calc(1)")]
+    [InlineData("calc(2 * 3px * 4px / 2px)", "calc(12px)")]
+    [InlineData("calc(1em * (4px * 2 / 2px))", "calc(4em)")]
+    [InlineData("abs(1em * cos(4px * 2 / 8px - 1))", "abs(1em)")]
+    [InlineData("calc(4em * 2 / 2em)", "calc(8em / 2em)")]
+    [InlineData("calc(4em * 2 / 2px * 1px)", "calc(2 * 4em * 1px / 2px)")]
+    [InlineData("calc(2 * 3px / 2px * sibling-index())", "calc(6px / 2px * sibling-index())")]
+    public void SerializeSpecifiedValue_Product(string input, string expected)
+    {
+        var function = Assert.IsType<CssFunction>(Assert.Single(CssParser.ParseListOfComponentValues(input)));
+        Assert.Equal(expected, CssCalc.SerializeSpecifiedValue(function));
+    }
+
     // The children of a calculation are sorted in O(n log n) when it is serialized: their number is not limited
     [Fact(DisableParallelization = true)]
     public void SerializeSpecifiedValue_ManyFactors_SortedInLinearithmicTime()

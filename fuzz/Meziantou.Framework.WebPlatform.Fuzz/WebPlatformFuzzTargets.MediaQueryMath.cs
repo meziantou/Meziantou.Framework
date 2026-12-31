@@ -48,6 +48,10 @@ public static partial class WebPlatformFuzzTargets
         if (Math.Abs(length!.Value) is not (< 1e6 and (0 or > 1e-3)) || Array.Exists(MediaQueryMathSteppedFunctions, text => input.Contains(text, StringComparison.OrdinalIgnoreCase)) || HasLargeNumber(function.Value))
             return;
 
+        // The numbers of a specified value are rounded to 6 decimals, which some calculations turn into another value (a logarithm whose base is almost 1)
+        if (!(Math.Abs(MediaQueryEvaluator.EvaluateLength(PerturbNumbers(function), MediaEnvironment.Default).GetValueOrDefault(double.NaN) - length.Value) <= GetMediaQueryMathTolerance(length.Value)))
+            return;
+
         var document = CreateDocument();
         var element = document.CreateElement<HtmlElement>("p");
         document.Body!.AppendChild(element);
@@ -57,10 +61,46 @@ public static partial class WebPlatformFuzzTargets
 
         // The computed value is serialized with 6 significant digits
         var expected = double.Parse(computed.AsSpan(0, computed.Length - 2), CultureInfo.InvariantCulture);
-        FuzzAssert.True(Math.Abs(expected - length.Value) <= 1e-3 + (1e-5 * Math.Abs(expected)), $"{input} is {length.Value.ToString(CultureInfo.InvariantCulture)}px in a media query and {computed} in a property");
+        FuzzAssert.True(Math.Abs(expected - length.Value) <= GetMediaQueryMathTolerance(expected), $"{input} is {length.Value.ToString(CultureInfo.InvariantCulture)}px in a media query and {computed} in a property");
         if (Math.Abs(length.Value - MediaEnvironment.Default.Width) > 0.01)
         {
             FuzzAssert.Equal(MediaEnvironment.Default.Width >= length.Value, MediaQueryEvaluator.Matches("(min-width: " + input + ")", MediaEnvironment.Default), "The result of the media query");
+        }
+    }
+
+    private static double GetMediaQueryMathTolerance(double value) => 1e-3 + (1e-5 * Math.Abs(value));
+
+    /// <summary>Changes the numbers of a calculation by about the rounding error of a specified value, each by another amount so that the changes do not cancel each other.</summary>
+    private static CssFunction PerturbNumbers(CssFunction function)
+    {
+        var index = 0;
+        return PerturbFunction(function);
+
+        CssFunction PerturbFunction(CssFunction value)
+        {
+            var result = new CssFunction(value.Name);
+            result.Value.AddRange(value.Value.Select(Perturb));
+            return result;
+        }
+
+        CssComponentValue Perturb(CssComponentValue value)
+        {
+            switch (value)
+            {
+                case CssPreservedToken { Type: CssTokenType.Number or CssTokenType.Dimension, NumericValue: not 0 } token:
+                    return new CssPreservedToken(token.Token with { NumericValue = token.NumericValue * (1 + (5e-7 * (1 << (index++ % 3)))) });
+
+                case CssFunction nested:
+                    return PerturbFunction(nested);
+
+                case CssSimpleBlock block:
+                    var result = new CssSimpleBlock(block.AssociatedToken);
+                    result.Value.AddRange(block.Value.Select(Perturb));
+                    return result;
+
+                default:
+                    return value;
+            }
         }
     }
 

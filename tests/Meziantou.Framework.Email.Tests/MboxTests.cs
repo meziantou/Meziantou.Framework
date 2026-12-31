@@ -503,6 +503,53 @@ public sealed class MboxTests
         Assert.Equal((int)((8590195713 >> 10) & 0x3F), emlx.AttachmentCount);
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void Emlx_BinaryBody_KeepsItsBytes(bool isEmbedded, bool isRead)
+    {
+        var content = "a\r\nb\rc\nd\0\r\n\r\n"u8.ToArray();
+        var part = new MimePart { ContentType = new MimeContentType("application", "octet-stream"), ContentTransferEncoding = "binary" };
+        part.SetContent(content);
+        var multipart = new MimeMultipart();
+        multipart.Parts.Add(new MimePart());
+        multipart.Parts.Add(isEmbedded ? new MimeMessagePart(new MimeMessage { Subject = "Inner", Body = part }) : part);
+        var message = new MimeMessage { Subject = "Outer", Body = multipart };
+        if (isRead)
+        {
+            message = MimeMessage.Load(message.ToByteArray());
+        }
+
+        using var stream = new MemoryStream();
+        EmlxFile.Save(message, stream);
+
+        var copy = EmlxFile.Load(stream.ToArray()).Message;
+        Assert.Equal("Outer", copy.Subject);
+        var entity = Assert.IsType<MimeMultipart>(copy.Body).Parts[1];
+        if (isEmbedded)
+        {
+            entity = Assert.IsType<MimeMessagePart>(entity).Message.Body;
+        }
+
+        Assert.Equal(content, Assert.IsType<MimePart>(entity).GetContent());
+    }
+
+    [Fact]
+    public void Emlx_WithoutBinaryBody_HasLfLines()
+    {
+        var message = MimeMessage.Load("Subject: Test\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Transfer-Encoding: 8bit\r\n\r\nText\r\n--b\r\nContent-Transfer-Encoding: base64\r\n\r\nDQo=\r\n--b--\r\n"u8.ToArray());
+
+        using var stream = new MemoryStream();
+        EmlxFile.Save(message, stream);
+
+        Assert.DoesNotContain('\r', Encoding.Latin1.GetString(stream.ToArray()));
+        var multipart = Assert.IsType<MimeMultipart>(EmlxFile.Load(stream.ToArray()).Message.Body);
+        Assert.Equal("Text", Assert.IsType<MimePart>(multipart.Parts[0]).GetText());
+        Assert.Equal("\r\n"u8.ToArray(), Assert.IsType<MimePart>(multipart.Parts[1]).GetContent());
+    }
+
     [Fact]
     public void Emlx_Invalid()
     {

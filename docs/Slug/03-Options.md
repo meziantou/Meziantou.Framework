@@ -118,6 +118,8 @@ Assert.Equal("this-is-a-text", result);
 
 An **empty** list allows every character instead of none: clearing it without adding a range returns the text unfiltered, with its spaces, punctuation and diacritics, and only the case transformation applied.
 
+When the list is not empty, an allowed combining mark (an accent stored as a separate character) is only kept after a character that is kept too: a mark at the start of the text, or after a removed character, is removed. When the list is empty, the marks at the start of the text are kept.
+
 ## Replace characters
 
 [SlugOptions](cref:Meziantou.Framework.SlugOptions) has two virtual methods that run for each character of the text:

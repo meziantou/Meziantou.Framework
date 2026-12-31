@@ -35,6 +35,9 @@ public class SlugOptions
     /// An <b>empty</b> list allows every character instead of none, so the slug is returned unfiltered. The list has no
     /// setter: add to it, or call <see cref="ICollection{T}.Clear"/> and then add, to change which characters are kept.
     /// Clearing it and adding nothing is what makes the generation permissive.
+    /// <para>When the list is not empty, an allowed combining mark is only kept after a character that is kept too: a mark at
+    /// the start of the text, or after a removed character, is removed. When the list is empty, the marks at the start of the
+    /// text are kept.</para>
     /// </remarks>
     public IList<UnicodeRange> AllowedRanges { get; }
 

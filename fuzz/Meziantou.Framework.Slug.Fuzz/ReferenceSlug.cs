@@ -23,12 +23,16 @@ internal static class ReferenceSlug
         StringBuilder? character = null;
         var previousRuneWasJamo = false;
 
+        // The marks at the start of the text are a character of their own when there is no filter
+        var isLeadingMark = options.AllowedRanges.Count == 0;
+
         var runes = Normalize(text, NormalizationForm.FormD).EnumerateRunes().ToList();
         for (var i = 0; i < runes.Count; i++)
         {
             var rune = runes[i];
             var isMark = IsMark(rune);
             var isContinuation = isMark || (previousRuneWasJamo && IsVowelOrTrailingJamo(rune));
+            isLeadingMark &= isMark;
             var isAllowed = options.IsAllowed(rune);
             if (isAllowed && HasTurkicCasing(options, rune))
             {
@@ -37,9 +41,15 @@ internal static class ReferenceSlug
 
             if (isAllowed && isContinuation)
             {
-                // A mark without a base character is dropped
-                if (character is null or { Length: 0 })
+                if (isLeadingMark)
+                {
+                    character ??= new StringBuilder();
+                }
+                else if (character is null or { Length: 0 })
+                {
+                    // A mark without a base character is dropped
                     continue;
+                }
 
                 character.Append(options.Replace(rune));
             }

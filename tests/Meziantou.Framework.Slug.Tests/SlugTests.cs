@@ -310,6 +310,50 @@ public class SlugTests
         Assert.Equal(expected, slug);
     }
 
+    [Theory]
+    [InlineData("\u0301a", 0, "\u0301a")]
+    [InlineData("\u0301", 0, "\u0301")]
+    [InlineData("\u0301 \u0301a", 0, "\u0301 \u0301a")]
+    [InlineData("\u0301\u0302a", 1, "")] // The marks are only cut together
+    [InlineData("\u0301\u0302a", 2, "\u0301\u0302")]
+    [InlineData("\u0301\u0302a", 3, "\u0301\u0302a")]
+    public void Slug_EmptyAllowedRanges_KeepsLeadingCombiningMarks(string text, int maximumLength, string expected)
+    {
+        var options = new SlugOptions { MaximumLength = maximumLength };
+        options.AllowedRanges.Clear();
+
+        Assert.Equal(expected, Slug.Create(text, options));
+    }
+
+    [Theory]
+    [RunIf(globalizationMode: TestGlobalizationMode.NotInvariant)]
+    [InlineData("a\u0301", "\u00E1")]
+    [InlineData("\u0301\u0327a", "\u0327\u0301a")] // In canonical order
+    public void Slug_EmptyAllowedRanges_NormalizesCombiningMarks(string text, string expected)
+    {
+        var options = new SlugOptions { MaximumLength = 0 };
+        options.AllowedRanges.Clear();
+
+        Assert.Equal(expected, Slug.Create(text, options));
+    }
+
+    [Theory]
+    [InlineData("!\u0301b", "b")]
+    [InlineData("a!\u0301b", "a-b")]
+    [InlineData("\u0301!\u0301b", "\u0301-b")]
+    public void Slug_EmptyAllowedRanges_OverriddenIsAllowed_DropsTheMarksOfRemovedCharacters(string text, string expected)
+    {
+        var options = new NoExclamationMarkSlugOptions();
+        options.AllowedRanges.Clear();
+
+        Assert.Equal(expected, Slug.Create(text, options));
+    }
+
+    private sealed class NoExclamationMarkSlugOptions : SlugOptions
+    {
+        public override bool IsAllowed(Rune character) => character.Value is not '!' && base.IsAllowed(character);
+    }
+
     [Fact]
     public void Slug_Separator_CannotBeSetToNull()
     {

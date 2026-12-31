@@ -69,7 +69,7 @@ internal sealed class JsClosure : JsFunction
     }
 
     /// <summary>Gets or sets the [[PrivateMethods]] of a class constructor.</summary>
-    public List<PrivateMethodRecord>? PrivateMethods
+    public PrivateElementTable? PrivateMethods
     {
         get => _classData?.PrivateMethods;
         set => (_classData ??= new()).PrivateMethods = value;
@@ -127,9 +127,6 @@ internal sealed class JsClosure : JsFunction
     }
 }
 
-/// <summary>A private method or accessor of a class ([[PrivateMethods]]).</summary>
-internal sealed record PrivateMethodRecord(PrivateName Name, PrivateElementKind Kind, JsValue Method, JsValue Getter, JsValue Setter);
-
 /// <summary>The slots of a class constructor (<see cref="JsClosure.ClassDefinition"/>...).</summary>
 internal sealed class ClassConstructorData
 {
@@ -137,7 +134,7 @@ internal sealed class ClassConstructorData
 
     public JsClosure? FieldInitializer { get; set; }
 
-    public List<PrivateMethodRecord>? PrivateMethods { get; set; }
+    public PrivateElementTable? PrivateMethods { get; set; }
 
     public List<JsValue>? Initializers { get; set; }
 }

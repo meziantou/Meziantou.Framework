@@ -26,6 +26,9 @@ public static partial class JavaScriptEngineFuzzTargets
         "new Uint8Array(n)", "new Float64Array(n / 8)", "new Float32Array(n / 4).fill(NaN)", "new BigInt64Array(n / 8)", "new Uint16Array(n / 2).fill(7)", "new Uint8Array(new SharedArrayBuffer(n))", "new Uint8Array(new ArrayBuffer(n, { maxByteLength: 2 * n }))",
         "new Array(n / 8).fill(1)", "new Array(n)", "Array.from({ length: n / 64 }, (_, i) => 'k' + i)", "Object.fromEntries(Array.from({ length: n / 64 }, (_, i) => ['k' + i, i]))", "(() => { let p = {}; for (let i = 0; i < n / 16; i++) p = Object.create(p); return p; })()",
         "1n << BigInt(n)", "-(1n << BigInt(n)) + 1n", "new String('a'.repeat(n / 16))", "new Proxy({ length: n }, {})",
+
+        // A function that evaluates code in nested environments, and the declarations of private members
+        "(() => { let f = eval('(s) => eval(s)'); for (let i = 0; i < n / 1024; i++) f = f('(s) => eval(s)'); return f; })()", "Array.from({ length: n / 64 }, (_, i) => '#k' + i + ';').join('')",
     ];
 
     // The operations on two values x and y
@@ -45,6 +48,10 @@ public static partial class JavaScriptEngineFuzzTargets
         "Intl.getCanonicalLocales('en' + '-abcde'.repeat(x.length / 8))", "Intl.getCanonicalLocales('en-x' + '-a'.repeat(x.length / 2))", "new Intl.Locale('en', { variants: 'abcde-'.repeat(x.length / 8) + 'abcdf' })", "Temporal.PlainDate.from('2020-01-01' + '[a=b]'.repeat(x.length / 8))", "Temporal.Duration.from('P' + x + 'D')",
         "x * y", "x * x", "x ** 2n", "x ** 3n", "3n ** BigInt(x.length)", "Iterator.from([x, y]).join()", "String.raw({ raw: [x, y] })", "[x, y].toLocaleString()", "x.replace('1', y)", "x.replaceAll('1', '2')", "JSON.stringify([x, y])", "eval('\\'' + x + '\\'')",
         "new Intl.NumberFormat('en').formatToParts(x)", "new Intl.NumberFormat('en').formatRangeToParts(x, y)", "Array.prototype.fill.call({ length: 2 ** 31 }, x)", "new Set(x)", "new Map(Object.entries(x))",
+        "x('isNaN,'.repeat(20000) + '1')", "x('typeof missing,'.repeat(20000) + '1')", "x('keep=1,'.repeat(20000) + '1')", "x('delete missing,'.repeat(20000) + '1')", "x('var ' + y.replaceAll('#', '').replaceAll(';', ',') + 'z')",
+        "eval('{ let v = 1; (() => v); ' + '{ let w = 1; (() => w); '.repeat(1000) + 'v = 1;'.repeat(20000) + '}'.repeat(1001))",
+        "new (eval('(class { ' + x + ' })'))", "eval('(class { ' + x.replaceAll('#', 'static #') + ' })')", "new (eval('(class { ' + x.replaceAll(';', '() { }') + ' })'))", "eval('(class { ' + x.replaceAll('#', 'static #').replaceAll(';', '() { }') + ' })')",
+        "new (eval('(class { ' + x.replaceAll('#', 'get #').replaceAll(';', '() { }') + x.replaceAll('#', 'set #').replaceAll(';', '(v) { }') + ' })'))", "new (eval('(class { ' + x + ' r = [' + x.replaceAll('#', 'this.#').replaceAll(';', ',') + ']; })'))", "eval('(class { ' + x + ' static has(o) { return [' + x.replaceAll(';', ' in o,') + ']; } })').has({})",
         "eval(x + 'n')", "eval('({' + x + 'n: 1})')", "eval('(class { ' + x + 'n() { } })')", "new Function('({ ' + x + 'n: value }) => value')",
     ];
 
@@ -100,6 +107,16 @@ public static partial class JavaScriptEngineFuzzTargets
         for (var i = 1; i <= 4; i++)
         {
             yield return ("limits-bigint-literal-" + i.ToString(CultureInfo.InvariantCulture), [2, 20, 0, 0, 0, (byte)(LimitsOperations.Length - i), 0b0001]);
+        }
+
+        // The operations on the nested environments and on the private members, for values of several sizes
+        foreach (var size in (byte[])[8, 16, 21])
+        {
+            for (var i = LimitsOperations.Length - 17; i < LimitsOperations.Length - 4; i++)
+            {
+                var value = (byte)(LimitsOperations[i].StartsWith("x(", StringComparison.Ordinal) ? LimitsValues.Length - 2 : LimitsValues.Length - 1);
+                yield return ($"limits-scopes-{size.ToString(CultureInfo.InvariantCulture)}-{i.ToString(CultureInfo.InvariantCulture)}", [value, size, (byte)(LimitsValues.Length - 1), size, 0, (byte)i, 0b0001]);
+            }
         }
 
         yield return ("limits-chain", [0, 20, 1, 20, 5, 0, 0b0001, 5, 8, 0b1001, 5, 8, 0b1001, 4, 4, 0b0010, 6, 1, 0b0001, 7, 3, 0b0110]);

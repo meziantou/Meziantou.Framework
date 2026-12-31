@@ -2356,6 +2356,84 @@ public sealed class JsEngineTests
         Assert.Equal(JsTerminationReason.Canceled, exception.Reason);
     }
 
+    // nest(names) runs code in 200 nested functions, each one created by an eval in the previous one: a lookup by name walks
+    // their environments
+    private const string StraightLine_Nest = "var zz = 1; var nest = code => { let f = eval('s => eval(s)'); for (let i = 0; i < 200; i++) f = f('s => eval(s)'); return f(code); };";
+    private const string StraightLine_Members = "var members = (declaration, count) => Array.from({ length: count }, (_, i) => declaration.replaceAll('#', '#p' + i)).join('');";
+
+    // The code that follows cancel() has no loop and no call: only its lookups and its private members check the limits
+    [Theory]
+    [InlineData("nest('cancel(), ' + 'isNaN, '.repeat(50) + '1')")]
+    [InlineData("nest('cancel(), ' + 'typeof missing, '.repeat(50) + '1')")]
+    [InlineData("nest('cancel(), ' + 'zz = 1, '.repeat(50) + '1')")]
+    [InlineData("nest('cancel(), ' + 'zz += 1, '.repeat(50) + '1')")]
+    [InlineData("nest('cancel(), ' + 'delete missing, '.repeat(50) + '1')")]
+    [InlineData("eval('(class { static x = cancel(); ' + members('static #;', 50) + ' })')")]
+    [InlineData("var C = eval('(class { x = cancel(); ' + members('#;', 50) + ' })'); new C()")]
+    public void ExecutionLimits_StraightLineCodeChecksTheCancellation(string code)
+    {
+        foreach (var enableCompilation in new[] { true, false })
+        {
+            using var cancellation = new CancellationTokenSource();
+            using var engine = new JsEngine(new JsEngineOptions { EnableCompilation = enableCompilation, CompilationThreshold = 1, CancellationToken = cancellation.Token });
+            var realm = engine.CreateRealm();
+            DefineCancel(realm, cancellation);
+            realm.Execute(StraightLine_Nest + StraightLine_Members);
+            var exception = Assert.Throws<JsTerminationException>(() => realm.Execute(code));
+            Assert.Equal(JsTerminationReason.Canceled, exception.Reason);
+        }
+    }
+
+    // Each walk is shorter than the ones that CountCurrentStep counts
+    [Theory]
+    [InlineData("nest('isNaN, '.repeat(100) + '1')", 200 * 100)]
+    [InlineData("nest('typeof missing, '.repeat(100) + '1')", 200 * 100)]
+    [InlineData("nest('zz = 1, '.repeat(100) + '1')", 200 * 100)]
+    [InlineData("nest('zz += 1, '.repeat(100) + '1')", 200 * 100)]
+    [InlineData("nest('delete missing, '.repeat(100) + '1')", 200 * 100)]
+    [InlineData("eval('let v = 1; (() => v); ' + '{ let w = 1; (() => w); '.repeat(200) + 'v = 1; '.repeat(100) + '}'.repeat(200))", 200 * 100)]
+    [InlineData("eval('(() => { ' + '{ let w = 1; (() => w); '.repeat(200) + 'eval(\"var ' + Array.from({ length: 100 }, (_, i) => 'v' + i).join() + '\");' + '}'.repeat(200) + ' })')()", 200 * 100)]
+    public void ExecutionLimits_StraightLineCodeCountsItsWork(string code, int expectedWork)
+    {
+        foreach (var enableCompilation in new[] { true, false })
+        {
+            using var engine = new JsEngine(new JsEngineOptions { EnableCompilation = enableCompilation, CompilationThreshold = 1 });
+            var realm = engine.CreateRealm();
+            realm.Execute(StraightLine_Nest + StraightLine_Members);
+            var work = engine.WorkCounter;
+            realm.Execute(code);
+            Assert.True(engine.WorkCounter - work >= expectedWork, $"Work: {engine.WorkCounter - work}");
+        }
+    }
+
+    // The class has 1,000 private members: # is the name of the member. The first run compiles the code, which counts its own work
+    [Theory]
+    [InlineData("static #;", "() => 0", 1)]
+    [InlineData("static #() { }", "() => 0", 1)]
+    [InlineData("static get #() { } static set #(v) { }", "() => 0", 1)]
+    [InlineData("#() { }", "() => 0", 1)]
+    [InlineData("#;", "C => new C()", 1)]
+    [InlineData("#() { }", "C => new C()", 2)]
+    [InlineData("get #() { } set #(v) { }", "C => new C()", 2)]
+    public void ExecutionLimits_PrivateMembersCountTheirWork(string declaration, string use, int expectedWorkPerMember)
+    {
+        const int Count = 1000;
+        var members = string.Concat(Enumerable.Range(0, Count).Select(i => declaration.Replace("#", "#p" + i.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)));
+        foreach (var enableCompilation in new[] { true, false })
+        {
+            using var engine = new JsEngine(new JsEngineOptions { EnableCompilation = enableCompilation, CompilationThreshold = 1 });
+            var realm = engine.CreateRealm();
+            realm.Execute($"var use = {use}; function run() {{ use(class {{ {members} }}); }} run();");
+            var run = JsPreparedScript.Parse("run()");
+            realm.Execute(run);
+            var work = engine.WorkCounter;
+            realm.Execute(run);
+
+            // The additions to a small table are not counted
+            Assert.InRange(engine.WorkCounter - work, (Count - 16) * expectedWorkPerMember, (Count + 16) * expectedWorkPerMember);
+        }
+    }
+
     private static void DefineCancel(JsRealm realm, CancellationTokenSource cancellation)
     {
         using (realm.Engine.Enter())

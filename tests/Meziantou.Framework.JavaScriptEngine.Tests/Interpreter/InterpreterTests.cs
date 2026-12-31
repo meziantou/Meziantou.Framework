@@ -33,6 +33,35 @@ public sealed class InterpreterTests
         return result.IsString ? result.AsString() : result.ToString();
     }
 
+    // The private elements of a small class are searched linearly, the ones of a large class are in a hash table
+    [Theory]
+    [InlineData(1)]
+    [InlineData(4)]
+    [InlineData(15)]
+    [InlineData(16)]
+    [InlineData(17)]
+    [InlineData(33)]
+    [InlineData(200)]
+    public void PrivateElements_ManyElements(int count)
+    {
+        var code = $$"""
+            const repeat = f => Array.from({ length: {{count}} }, (_, i) => f(i)).join('');
+            const C = eval('class Base { constructor(o) { return o; } } (class C extends Base {' +
+              repeat(i => `#f${i} = ${i}; #m${i}() { return 'm${i}'; } static #s${i} = ${-i}; static #t${i}() { return 't${i}'; }`) +
+              repeat(i => `get #a${i}() { return this.#f${i} + 1000; }`) + repeat(i => `set #a${i}(v) { this.#f${i} = v; }`) +
+              '#missing; static has(o) { return [#missing in o' + repeat(i => `, #f${i} in o, #m${i} in o, #a${i} in o`) + '].join(); }' +
+              'static run(o) { const r = [];' + repeat(i => `o.#a${i} = o.#f${i} * 2; o.#f${i}++; r.push(o.#f${i}, o.#a${i}, o.#m${i}(), this.#s${i}, this.#t${i}());`) + 'return r.join(); }' +
+              'static readOnly(o) { o.#m0 = 1; } })');
+            const errors = f => { try { return f(); } catch (e) { return e.constructor.name + ': ' + e.message; } };
+            const o = {};
+            new C(o);
+            const expected = repeat(i => `${i * 2 + 1},${i * 2 + 1001},m${i},${-i},t${i},`).slice(0, -1);
+            [C.run(o) === expected, C.has(o) === 'true' + ',true'.repeat({{count}} * 3), C.has({}) === 'false' + ',false'.repeat({{count}} * 3),
+              errors(() => C.run({})), errors(() => C.readOnly(o)), errors(() => new C(o))].join('|');
+            """;
+        Assert.Equal("true|true|true|TypeError: Cannot read private member #f0 from an object whose class did not declare it|TypeError: Private method #m0 is not writable|TypeError: Cannot initialize private methods of class twice on the same object", Run(code));
+    }
+
     [Theory]
     [InlineData("var r = []; for (var v of [null, undefined]) { try { v.x; } catch (e) { r.push(e instanceof TypeError, e.message); } } r.join()", "true,Cannot read properties of null (reading 'x'),true,Cannot read properties of undefined (reading 'x')")]
     [InlineData("var o = { a: null }; try { o.a.m(); } catch (e) { e.message }", "Cannot read properties of null (reading 'm')")]

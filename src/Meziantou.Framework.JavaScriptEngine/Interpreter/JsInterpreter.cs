@@ -177,8 +177,30 @@ internal static partial class JsInterpreter
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void ThrowTdz(PropertyKey name) => ThrowHelper.ThrowReferenceError($"Cannot access '{name}' before initialization");
 
+    // The walks through fewer environments are not counted: they take less time than most instructions
+    private const int MinDistantEnvironmentDepth = 64;
+
     private static DeclarativeEnvironment GetEnvironment(Environment environment, int depth)
     {
+        if (depth >= MinDistantEnvironmentDepth)
+            return GetDistantEnvironment(environment, depth);
+
+        for (var i = 0; i < depth; i++)
+        {
+            environment = environment.Outer!;
+        }
+
+        return (DeclarativeEnvironment)environment;
+    }
+
+    /// <summary>
+    /// <see cref="GetEnvironment"/> for the code nested in many scopes: the walk counts its work, because the code that
+    /// repeats it may have no interrupt point.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static DeclarativeEnvironment GetDistantEnvironment(Environment environment, int depth)
+    {
+        JsEngine.CountCurrentWork(depth);
         for (var i = 0; i < depth; i++)
         {
             environment = environment.Outer!;

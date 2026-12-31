@@ -823,42 +823,25 @@ internal static partial class JsInterpreter
     /// <summary>Adds a private method (kind 0), getter (1) or setter (2) to the class: to the class itself when static, else to [[PrivateMethods]].</summary>
     private static void DefinePrivateMethod(JsClosure constructor, JsValue function, PrivateName name, int kind, bool isStatic)
     {
-        var target = isStatic ? null : constructor.PrivateMethods ??= [];
-        var record = kind switch
+        var elements = isStatic ? constructor.PrivateElements ??= new PrivateElementTable() : constructor.PrivateMethods ??= new PrivateElementTable();
+        if (kind is not (1 or 2))
         {
-            1 => new PrivateMethodRecord(name, PrivateElementKind.Accessor, default, function, default),
-            2 => new PrivateMethodRecord(name, PrivateElementKind.Accessor, default, default, function),
-            _ => new PrivateMethodRecord(name, PrivateElementKind.Method, function, default, default),
-        };
-
-        if (isStatic)
-        {
-            // A static getter and setter of the same name are one element of the class
-            if (record.Kind == PrivateElementKind.Accessor && constructor.PrivateElements is { } staticElements && staticElements.Find(name) is var staticIndex && staticIndex >= 0)
-            {
-                staticElements.UpdateAccessor(staticIndex, record.Getter, record.Setter);
-                return;
-            }
-
-            PrivateMethodOrAccessorAdd(constructor, record);
+            elements.AddMethod(name, function);
             return;
         }
 
         // A getter and a setter of the same name are one element
-        var existing = target!.FindIndex(r => ReferenceEquals(r.Name, name));
-        if (existing >= 0 && record.Kind == PrivateElementKind.Accessor)
+        var getter = kind == 1 ? function : default;
+        var setter = kind == 2 ? function : default;
+        var index = elements.Find(name);
+        if (index >= 0)
         {
-            var previous = target[existing];
-            target[existing] = previous with
-            {
-                Getter = record.Getter.IsUndefined ? previous.Getter : record.Getter,
-                Setter = record.Setter.IsUndefined ? previous.Setter : record.Setter,
-            };
-
-            return;
+            elements.UpdateAccessor(index, getter, setter);
         }
-
-        target.Add(record);
+        else
+        {
+            elements.AddAccessor(name, getter, setter);
+        }
     }
 
     /// <summary>InitializeInstanceElements(O, constructor): the private methods, the initializers added by the decorators of the methods, then the fields.</summary>
@@ -872,9 +855,17 @@ internal static partial class JsInterpreter
                 ThrowHelper.ThrowTypeError("Cannot add private methods to a non-extensible object");
             }
 
-            foreach (var method in methods)
+            HostEnsureCanAddPrivateElement(obj);
+            var elements = obj.PrivateElements ??= new PrivateElementTable();
+            for (var i = 0; i < methods.Count; i++)
             {
-                PrivateMethodOrAccessorAdd(obj, method);
+                // PrivateMethodOrAccessorAdd(O, method)
+                if (elements.Contains(methods.GetName(i)))
+                {
+                    ThrowHelper.ThrowTypeError("Cannot initialize private methods of class twice on the same object");
+                }
+
+                elements.AddCopy(methods, i);
             }
         }
 
@@ -895,26 +886,6 @@ internal static partial class JsInterpreter
         if ((obj.Flags & ObjectFlags.RejectsPrivateElements) != 0)
         {
             ThrowHelper.ThrowTypeError("Cannot add a private element to this object");
-        }
-    }
-
-    private static void PrivateMethodOrAccessorAdd(JsObject obj, PrivateMethodRecord method)
-    {
-        HostEnsureCanAddPrivateElement(obj);
-        var elements = obj.PrivateElements ??= new PrivateElementTable();
-        var index = elements.Find(method.Name);
-        if (index >= 0)
-        {
-            ThrowHelper.ThrowTypeError("Cannot initialize private methods of class twice on the same object");
-        }
-
-        if (method.Kind == PrivateElementKind.Method)
-        {
-            elements.AddMethod(method.Name, method.Method);
-        }
-        else
-        {
-            elements.AddAccessor(method.Name, method.Getter, method.Setter);
         }
     }
 

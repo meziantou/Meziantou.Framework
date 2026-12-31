@@ -170,13 +170,19 @@ internal static partial class JsInterpreter
     // Lookups by name (with statements, eval code)
     // ------------------------------------------------------------------------------------------------------------------
 
+    // The lookups walk the environments, and a script can nest thousands of them (an eval in the function created by another
+    // eval). The code that repeats the lookups may have no interrupt point, so each environment counts as a unit of work: the
+    // limits stop the script even when each walk is short.
+
     /// <summary>ResolveBinding and GetValue: the value of a name in the environments of the frame.</summary>
     private static JsValue LoadName(Frame frame, in PropertyKey key, bool throwIfMissing, out JsValue thisValue)
     {
         thisValue = default;
         var name = key.AsString();
+        var engine = frame.Realm.Engine;
         for (var environment = frame.Environment; environment is not null; environment = environment.Outer)
         {
+            engine.CountWork(1);
             switch (environment)
             {
                 case DeclarativeEnvironment declarative:
@@ -249,8 +255,10 @@ internal static partial class JsInterpreter
     private static void StoreName(Frame frame, in PropertyKey key, JsValue value, bool strict)
     {
         var name = key.AsString();
+        var engine = frame.Realm.Engine;
         for (var environment = frame.Environment; environment is not null; environment = environment.Outer)
         {
+            engine.CountWork(1);
             switch (environment)
             {
                 case DeclarativeEnvironment declarative:
@@ -325,8 +333,10 @@ internal static partial class JsInterpreter
     private static JsValue DeleteName(Frame frame, in PropertyKey key)
     {
         var name = key.AsString();
+        var engine = frame.Realm.Engine;
         for (var environment = frame.Environment; environment is not null; environment = environment.Outer)
         {
+            engine.CountWork(1);
             switch (environment)
             {
                 case DeclarativeEnvironment declarative:
@@ -362,8 +372,10 @@ internal static partial class JsInterpreter
     /// </summary>
     private static void BindThisName(Frame frame, JsValue value)
     {
+        var engine = frame.Realm.Engine;
         for (var environment = frame.Environment; environment is not null; environment = environment.Outer)
         {
+            engine.CountWork(1);
             if (environment is DeclarativeEnvironment declarative && declarative.Info.IndexOf("this") is var index and >= 0)
             {
                 if (!declarative.Slots[index].IsHole)
@@ -383,8 +395,10 @@ internal static partial class JsInterpreter
     private static void InitializeName(Frame frame, in PropertyKey key, JsValue value)
     {
         var name = key.AsString();
+        var engine = frame.Realm.Engine;
         for (var environment = frame.Environment; environment is not null; environment = environment.Outer)
         {
+            engine.CountWork(1);
             switch (environment)
             {
                 case DeclarativeEnvironment declarative:
@@ -423,8 +437,10 @@ internal static partial class JsInterpreter
     {
         // The variable environment: the nearest var scope (function), or the global environment
         Environment? varEnvironment = null;
+        var engine = frame.Realm.Engine;
         for (var environment = frame.Environment; environment is not null; environment = environment.Outer)
         {
+            engine.CountWork(1);
             if (environment is GlobalEnvironment || environment is DeclarativeEnvironment { Info: { IsVarScope: true, Kind: not ScopeKind.Eval } })
             {
                 varEnvironment = environment;
@@ -450,8 +466,10 @@ internal static partial class JsInterpreter
         var lastEnvironment = varEnvironment is DeclarativeEnvironment { Info.IsParameterVarScope: true } ? varEnvironment.Outer : varEnvironment;
         for (var environment = frame.Environment; environment is not null && environment != lastEnvironment; environment = environment.Outer)
         {
+            engine.CountWork(1);
             if (environment is DeclarativeEnvironment declarative && declarative.Info.Kind is not ScopeKind.Eval and not ScopeKind.Catch)
             {
+                engine.CountWork(names.Count);
                 foreach (var name in names)
                 {
                     var index = declarative.Info.IndexOf(name);
@@ -508,8 +526,10 @@ internal static partial class JsInterpreter
     private static JsValue ResolveName(Frame frame, in PropertyKey key)
     {
         var name = key.AsString();
+        var engine = frame.Realm.Engine;
         for (var environment = frame.Environment; environment is not null; environment = environment.Outer)
         {
+            engine.CountWork(1);
             switch (environment)
             {
                 case DeclarativeEnvironment declarative:
@@ -651,8 +671,10 @@ internal static partial class JsInterpreter
     private static void SetVarBinding(Frame frame, in PropertyKey key, JsValue value)
     {
         var name = key.AsString();
+        var engine = frame.Realm.Engine;
         for (var environment = frame.Environment; environment is not null; environment = environment.Outer)
         {
+            engine.CountWork(1);
             if (environment is DeclarativeEnvironment { Info: { IsVarScope: true, Kind: not ScopeKind.Eval } } declarative)
             {
                 var index = declarative.Info.IndexOf(name);

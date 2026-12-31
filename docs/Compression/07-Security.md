@@ -66,7 +66,7 @@ The streams that decompress XZ, LZMA and lzip data have the same limit, 2 GiB by
 
 In a 7z archive, the limit applies to:
 
-- all the decoders of a solid block together: the block can chain several ones, each with its own dictionary. The buffers whose size does not depend on the archive are not counted below 8 MiB;
+- all the decoders of a solid block together: the block can chain several ones, each with its own dictionary. The buffers whose size does not depend on the archive are not counted below 8 MiB. The size of the window of Zstandard is known only when the content is read, so it is checked at that time and not when the entry is opened;
 - all the threads together, when the archive is extracted on several threads;
 - the headers, and the objects created for the entries: a few hundred bytes for each entry, while a file of 1 MB can declare millions of entries. The limit applies before the sizes and the checksums of the entries are read. [MaxEntryCount](cref:Meziantou.Framework.Compression.ArchiveReaderOptions.MaxEntryCount) also limits their number.
 

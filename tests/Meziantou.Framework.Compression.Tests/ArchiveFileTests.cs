@@ -33,8 +33,8 @@ public sealed class ArchiveFileTests
         { "Zip/split-infozip.z01", ArchiveFormat.Zip, CompressionFormat.None },
         { "Zip/split-infozip.zip", ArchiveFormat.Zip, CompressionFormat.None },
         { "SevenZip/lzma2.7z", ArchiveFormat.SevenZip, CompressionFormat.None },
-        { "Rar/libarchive-rar5-compressed.rar", ArchiveFormat.Rar, CompressionFormat.None },
-        { "Rar/libarchive-rar.rar", ArchiveFormat.Rar, CompressionFormat.None },
+        { "Rar/generated-rar5-compressed.rar", ArchiveFormat.Rar, CompressionFormat.None },
+        { "Rar/generated-rar4-stored.rar", ArchiveFormat.Rar, CompressionFormat.None },
         { "Archive/README.md", ArchiveFormat.Unknown, CompressionFormat.None },
     };
 
@@ -462,8 +462,8 @@ public sealed class ArchiveFileTests
 
     [Theory]
     [InlineData("Zip/deflate.zip", ArchiveFormat.Zip)]
-    [InlineData("Rar/libarchive-rar5-compressed.rar", ArchiveFormat.Rar)]
-    [InlineData("Rar/libarchive-rar.rar", ArchiveFormat.Rar)]
+    [InlineData("Rar/generated-rar5-compressed.rar", ArchiveFormat.Rar)]
+    [InlineData("Rar/generated-rar4-stored.rar", ArchiveFormat.Rar)]
     public void ArchiveReader_AgreesWithArchiveFile(string name, ArchiveFormat format)
     {
         var bytes = File.ReadAllBytes(GetPath(name));
@@ -487,8 +487,8 @@ public sealed class ArchiveFileTests
     [InlineData("Zip/deflate.zip")]
     [InlineData("Zip/descriptor-python.zip")]
     [InlineData("Zip/streamed-infozip.zip")]
-    [InlineData("Rar/libarchive-rar5-compressed.rar")]
-    [InlineData("Rar/libarchive-rar.rar")]
+    [InlineData("Rar/generated-rar5-compressed.rar")]
+    [InlineData("Rar/generated-rar4-stored.rar")]
     public async Task ArchiveReader_NonSeekableStream_Async(string name)
     {
         var bytes = File.ReadAllBytes(GetPath(name));
@@ -524,7 +524,7 @@ public sealed class ArchiveFileTests
     [InlineData("Archive/sample.tar.xz")]
     [InlineData("Zip/deflate.zip")]
     [InlineData("SevenZip/lzma2.7z")]
-    [InlineData("Rar/libarchive-rar5-compressed.rar")]
+    [InlineData("Rar/generated-rar5-compressed.rar")]
     public void Open_NonSeekableStream_Throws(string name)
     {
         // Random access needs a seekable stream: ArchiveReader reads the stream forward only
@@ -556,7 +556,7 @@ public sealed class ArchiveFileTests
     {
         using var sevenZip = ArchiveFile.Open(GetPath("SevenZip/lzma2.7z"));
         Assert.IsType<SevenZipArchive>(sevenZip);
-        using var rar = ArchiveFile.Open(GetPath("Rar/libarchive-rar5-compressed.rar"));
+        using var rar = ArchiveFile.Open(GetPath("Rar/generated-rar5-compressed.rar"));
         Assert.IsType<RarArchive>(rar);
         using var zip = ArchiveFile.Open(GetPath("Zip/deflate.zip"));
         Assert.IsType<ZipArchive>(zip);
@@ -631,7 +631,7 @@ public sealed class ArchiveFileTests
     public async Task OpenAsync_LeaveOpen()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        foreach (var name in new[] { "Archive/sample.tar", "Archive/sample.tar.gz", "SevenZip/lzma2.7z", "Rar/libarchive-rar.rar", "Zip/deflate.zip", "Archive/README.md" })
+        foreach (var name in new[] { "Archive/sample.tar", "Archive/sample.tar.gz", "SevenZip/lzma2.7z", "Rar/generated-rar4-stored.rar", "Zip/deflate.zip", "Archive/README.md" })
         {
             foreach (var leaveOpen in new[] { false, true })
             {
@@ -2045,7 +2045,7 @@ public sealed class ArchiveFileTests
         }
 
         // The entries of the RAR archive are renamed
-        var rar = GetPath("Rar/libarchive-rar5-compressed.rar");
+        var rar = GetPath("Rar/generated-rar5-compressed.rar");
         var cancellationToken = TestContext.Current.CancellationToken;
         Func<string, ArchiveExtractionOptions, Task>[] extractions =
         [
@@ -2259,7 +2259,7 @@ public sealed class ArchiveFileTests
     public async Task ExtractionOptions_StaticMethods()
     {
         using var directory = new ExtractionDirectory();
-        string[] archives = ["Archive/sample.tar.gz", "Zip/deflate.zip", "SevenZip/lzma2.7z", "Rar/libarchive-rar5-compressed.rar"];
+        string[] archives = ["Archive/sample.tar.gz", "Zip/deflate.zip", "SevenZip/lzma2.7z", "Rar/generated-rar5-compressed.rar"];
         foreach (var name in archives)
         {
             var path = GetPath(name);
@@ -2516,7 +2516,7 @@ public sealed class ArchiveFileTests
     [InlineData("Archive/sample.tar", 6)]
     [InlineData("Archive/sample.tar.gz", 6)]
     [InlineData("Zip/deflate.zip", 0)]
-    [InlineData("Rar/libarchive-rar5-compressed.rar", 0)]
+    [InlineData("Rar/generated-rar5-compressed.rar", 0)]
     public async Task MaxEntryCount_Reader(string name, int entryCount)
     {
         if (entryCount is 0)

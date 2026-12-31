@@ -72,7 +72,13 @@ internal static class RarCraftedArchive
     {
         var output = new MemoryStream();
         output.Write("Rar!\x1A\x07\x00"u8);
-        WriteHeader(output, 0x73, 0, new byte[6]);
+        var isSolid = false;
+        foreach (var entry in entries)
+        {
+            isSolid |= entry.IsSolid;
+        }
+
+        WriteHeader(output, 0x73, (ushort)(isSolid ? 8 : 0), new byte[6]);
         foreach (var entry in entries)
         {
             var name = Encoding.ASCII.GetBytes(entry.Name);

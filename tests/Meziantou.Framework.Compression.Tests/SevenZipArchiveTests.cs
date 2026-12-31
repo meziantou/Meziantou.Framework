@@ -9,7 +9,7 @@ using Meziantou.Framework.Compression.Internals.SevenZip;
 
 namespace Meziantou.Framework.Compression.Tests;
 
-// The archives of TestData/SevenZip are made by 7-Zip 26.06 (7zz); TestData/SevenZip/README.md gives the command of each.
+// The archives of TestData/SevenZip are made by 7-Zip 26.06 (7zz), and by NanaZip 7.0 for Zstandard; TestData/SevenZip/README.md gives the command of each.
 public sealed class SevenZipArchiveTests
 {
     private const string Password = "password";
@@ -59,7 +59,7 @@ public sealed class SevenZipArchiveTests
         return new SevenZipArchive(File.OpenRead(GetPath(name)), SevenZipArchiveMode.Read, leaveOpen: false, options, compressionOptions: null);
     }
 
-    private static void AssertStandardContent(SevenZipArchive archive)
+    private static void AssertStandardContent(SevenZipArchive archive, bool hasUnixFileMode = true)
     {
         Assert.HasCount(6, archive.Entries);
         Assert.Equal(HelloContent, ReadAll(archive.GetEntry("hello.txt")!));
@@ -80,7 +80,7 @@ public sealed class SevenZipArchiveTests
         Assert.Equal((long)HelloContent.Length, hello.Length);
         Assert.Equal(System.IO.Hashing.Crc32.HashToUInt32(HelloContent), hello.Crc32);
         Assert.Equal(FixtureTime, hello.LastWriteTime);
-        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead, hello.UnixFileMode);
+        Assert.Equal(hasUnixFileMode ? UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead : null, hello.UnixFileMode);
         Assert.Equal(FileAttributes.Archive, hello.Attributes);
         Assert.Equal(ArchiveFormat.SevenZip, archive.Format);
     }
@@ -123,6 +123,125 @@ public sealed class SevenZipArchiveTests
         {
             Assert.Equal(HelloContent, ReadAll(hello));
         }
+    }
+
+    [Fact]
+    public void Read_Zstandard()
+    {
+        using var stream = new MemoryStream();
+        stream.Write(File.ReadAllBytes(GetPath("zstd.7z")));
+        using (var archive = new SevenZipArchive(stream, SevenZipArchiveMode.Read, leaveOpen: true))
+        {
+            AssertStandardContent(archive, hasUnixFileMode: false);
+            Assert.Equal([SevenZipMethodId.Zstandard], archive.Entries.First(entry => entry.Length > 0).Item.Folder!.Coders.Select(coder => coder.MethodId));
+        }
+
+        // An update keeps the folder as it is
+        using (var archive = new SevenZipArchive(stream, SevenZipArchiveMode.Update, leaveOpen: true))
+        {
+            using var content = archive.CreateEntry("app.exe").Open();
+            content.Write(ExecutableContent);
+        }
+
+        using (var archive = new SevenZipArchive(stream, SevenZipArchiveMode.Read, leaveOpen: true))
+        {
+            Assert.Equal(HelloContent, ReadAll(archive.GetEntry("hello.txt")!));
+            Assert.Equal(DataContent, ReadAll(archive.GetEntry("sub/data.txt")!));
+            Assert.Equal(UnicodeContent, ReadAll(archive.GetEntry(UnicodeName)!));
+            Assert.Equal(ExecutableContent, ReadAll(archive.GetEntry("app.exe")!));
+            Assert.Equal([SevenZipMethodId.Zstandard], archive.GetEntry("hello.txt")!.Item.Folder!.Coders.Select(coder => coder.MethodId));
+        }
+    }
+
+    [Fact]
+    public void Read_Zstandard_FilterAndEncryption()
+    {
+        using var archive = OpenFixture("zstd-bcj-encrypted.7z", Password);
+        Assert.Equal(ExecutableContent, ReadAll(archive.GetEntry("app.exe")!));
+        Assert.Equal(HelloContent, ReadAll(archive.GetEntry("hello.txt")!));
+        Assert.HasCount(3, archive.GetEntry("app.exe")!.Item.Folder!.Coders);
+    }
+
+    [Fact]
+    public void Read_Zstandard_SeveralBlocks()
+    {
+        // A block of Zstandard has at most 128 KiB of content
+        using var archive = OpenFixture("zstd-large.7z");
+        var expected = Encoding.ASCII.GetBytes(string.Concat(Enumerable.Range(0, 20_000).Select(i => $"line {i * 7919 % 100_003} of the data file\n")));
+        Assert.Equal(expected, ReadAll(Assert.Single(archive.Entries)));
+    }
+
+    [Theory]
+    [InlineData(8 * 1024 * 1024, true)]
+    [InlineData((8 * 1024 * 1024) - 1, false)]
+    public void Read_Zstandard_MaxMemoryUsage(long maxMemoryUsage, bool valid)
+    {
+        // The headers of the archive do not have the size of the window: the error is reported when the content is read
+        var frame = CreateZstandardFrame(HelloContent, windowLog: 23);
+        var data = CreateRawArchive(frame, [0x01, .. CreateStreams([frame.Length], [[1, .. ZstandardCoder]], [[HelloContent.Length]]), .. CreateFilesInfo(["a"]), 0x00]);
+        using var archive = OpenRaw(data, new ArchiveReaderOptions { MaxMemoryUsage = maxMemoryUsage });
+        if (valid)
+        {
+            Assert.Equal(HelloContent, ReadAll(archive.Entries[0]));
+        }
+        else
+        {
+            Assert.Throws<InvalidDataException>(() => ReadAll(archive.Entries[0]));
+        }
+    }
+
+    [Theory]
+    [InlineData(16 * 1024 * 1024, true)]
+    [InlineData(12 * 1024 * 1024, false)]
+    public void Read_Zstandard_MaxMemoryUsage_IsSharedByTheCodersOfAFolder(long maxMemoryUsage, bool valid)
+    {
+        // Two coders with a window of 8 MiB: the first one reads the output of the second one
+        var inner = CreateZstandardFrame(HelloContent, windowLog: 23);
+        var frame = CreateZstandardFrame(inner, windowLog: 23);
+        var data = CreateRawArchive(frame, [0x01, .. CreateStreams([frame.Length], [[2, .. ZstandardCoder, .. ZstandardCoder, 0, 1]], [[HelloContent.Length, inner.Length]]), .. CreateFilesInfo(["a"]), 0x00]);
+        using var archive = OpenRaw(data, new ArchiveReaderOptions { MaxMemoryUsage = maxMemoryUsage });
+        if (valid)
+        {
+            Assert.Equal(HelloContent, ReadAll(archive.Entries[0]));
+        }
+        else
+        {
+            Assert.Throws<InvalidDataException>(() => ReadAll(archive.Entries[0]));
+        }
+    }
+
+    [Theory]
+    [InlineData(8L * 1024 * 1024)] // The memory of one decoder: several ones at the same time would exceed it
+    [InlineData(long.MaxValue)]
+    public void ExtractInParallel_Zstandard(long maxMemoryUsage)
+    {
+        var contents = Enumerable.Range(0, 8).Select(i => CreateRandomContent(20_000 + i, seed: i)).ToArray();
+        var frames = contents.Select(content => CreateZstandardFrame(content, windowLog: 23)).ToArray();
+        var names = Enumerable.Range(0, contents.Length).Select(i => $"{i}.bin").ToArray();
+        byte[] header =
+        [
+            0x01,
+            .. CreateStreams([.. frames.Select(frame => frame.Length)], [.. contents.Select(_ => (byte[])[1, .. ZstandardCoder])], [.. contents.Select(content => (int[])[content.Length])]),
+            .. CreateFilesInfo(names),
+            0x00,
+        ];
+        using var directory = new ExtractionDirectory();
+        using var archive = OpenRaw(CreateRawArchive([.. frames.SelectMany(frame => frame)], header), new ArchiveReaderOptions { MaxMemoryUsage = maxMemoryUsage });
+        Assert.True(TryExtractInParallel(archive, directory, 4, TestContext.Current.CancellationToken));
+        for (var i = 0; i < contents.Length; i++)
+        {
+            Assert.Equal<byte>(contents[i], File.ReadAllBytes(Path.Combine(directory.FullPath, names[i])));
+        }
+    }
+
+    // The ID has 4 bytes, and the properties are the version of the encoder (1.5), the level (3) and 2 reserved bytes
+    private static byte[] ZstandardCoder => [0x24, 0x04, 0xF7, 0x11, 0x01, 0x05, 1, 5, 3, 0, 0];
+
+    /// <summary>Creates a Zstandard frame of one raw block, without the size of its content, as an encoder that does not know it.</summary>
+    private static byte[] CreateZstandardFrame(byte[] content, int windowLog)
+    {
+        var blockHeader = (content.Length << 3) | 1;
+        return [0x28, 0xB5, 0x2F, 0xFD, 0x00, (byte)((windowLog - 10) << 3), (byte)blockHeader, (byte)(blockHeader >> 8), (byte)(blockHeader >> 16), .. content];
     }
 
     [Fact]
@@ -231,6 +350,9 @@ public sealed class SevenZipArchiveTests
     [InlineData("bcj2.7z")]
     [InlineData("bcj2-encrypted.7z")]
     [InlineData("symlink.7z")]
+    [InlineData("zstd.7z")]
+    [InlineData("zstd-bcj-encrypted.7z")]
+    [InlineData("zstd-large.7z")]
     public async Task ReadAsync_Fixtures(string name)
     {
         await AssertAsyncReads(File.ReadAllBytes(GetPath(name)));
@@ -243,6 +365,9 @@ public sealed class SevenZipArchiveTests
     [InlineData(SevenZipCompressionMethod.Ppmd)]
     [InlineData(SevenZipCompressionMethod.BZip2)]
     [InlineData(SevenZipCompressionMethod.Deflate)]
+#if NET11_0_OR_GREATER
+    [InlineData(SevenZipCompressionMethod.Zstandard)]
+#endif
     public async Task ReadAsync_LargeEntries(SevenZipCompressionMethod method)
     {
         // Parts that do not compress, that compress a bit, and that compress a lot
@@ -298,6 +423,9 @@ public sealed class SevenZipArchiveTests
     [InlineData(SevenZipCompressionMethod.Ppmd)]
     [InlineData(SevenZipCompressionMethod.BZip2)]
     [InlineData(SevenZipCompressionMethod.Deflate)]
+#if NET11_0_OR_GREATER
+    [InlineData(SevenZipCompressionMethod.Zstandard)]
+#endif
     public async Task ReadAsync_CanBeCanceledDuringARead(SevenZipCompressionMethod method)
     {
         var content = Ppmd7Tests.CreateRandomData(100_000, seed: 42);
@@ -835,6 +963,9 @@ public sealed class SevenZipArchiveTests
     [InlineData(SevenZipCompressionMethod.Copy)]
     [InlineData(SevenZipCompressionMethod.Deflate)]
     [InlineData(SevenZipCompressionMethod.Deflate64)]
+#if NET11_0_OR_GREATER
+    [InlineData(SevenZipCompressionMethod.Zstandard)]
+#endif
     public void LargeEntry_ContentIsNotBuffered(SevenZipCompressionMethod method)
     {
         var chunk = ZipTestData.CreateLargeEntryChunk();
@@ -1364,6 +1495,21 @@ public sealed class SevenZipArchiveTests
         return [0x04, 0x06, 0x00, 0x01, 0x09, packedLength, 0x00, 0x07, 0x0B, 0x01, 0x00, .. folder, 0x0C, .. unpackSizes, 0x00, 0x00];
     }
 
+    /// <summary>Creates the MainStreamsInfo property of an archive that has a packed stream and a file for each folder.</summary>
+    /// <param name="packedLengths">The length of the packed stream of each folder.</param>
+    /// <param name="folders">The coders of each folder.</param>
+    /// <param name="unpackSizes">The lengths of the outputs of the coders of each folder.</param>
+    private static byte[] CreateStreams(int[] packedLengths, byte[][] folders, int[][] unpackSizes)
+    {
+        return
+        [
+            0x04,
+            0x06, 0x00, (byte)packedLengths.Length, 0x09, .. packedLengths.SelectMany(CreateNumber), 0x00,
+            0x07, 0x0B, (byte)folders.Length, 0x00, .. folders.SelectMany(folder => folder), 0x0C, .. unpackSizes.SelectMany(sizes => sizes).SelectMany(CreateNumber), 0x00,
+            0x00,
+        ];
+    }
+
     private static byte[] CreateCopyStreams(byte[] content)
     {
         var size = CreateNumber(content.Length);
@@ -1425,6 +1571,11 @@ public sealed class SevenZipArchiveTests
         var data = new TheoryData<SevenZipCompressionMethod, bool, bool, SevenZipFilter>();
         foreach (var method in Enum.GetValues<SevenZipCompressionMethod>())
         {
+#if !NET11_0_OR_GREATER
+            if (method is SevenZipCompressionMethod.Zstandard)
+                continue;
+#endif
+
             foreach (var solid in new[] { true, false })
             {
                 foreach (var encrypted in new[] { false, true })
@@ -1440,6 +1591,9 @@ public sealed class SevenZipArchiveTests
         {
             data.Add(SevenZipCompressionMethod.Lzma2, true, false, filter);
             data.Add(SevenZipCompressionMethod.Copy, false, true, filter);
+#if NET11_0_OR_GREATER
+            data.Add(SevenZipCompressionMethod.Zstandard, true, false, filter);
+#endif
         }
 
         return data;
@@ -1475,6 +1629,130 @@ public sealed class SevenZipArchiveTests
         RoundTripCore(new SevenZipCompressionOptions { Method = SevenZipCompressionMethod.Deflate64, Level = level }, password: null);
         RoundTripCore(new SevenZipCompressionOptions { Filter = SevenZipFilter.Bcj2, Level = level }, password: null);
     }
+
+#if NET11_0_OR_GREATER
+    [Fact]
+    public void Create_Zstandard()
+    {
+        #region SevenZipArchive_Zstandard
+        // Needs .NET 11 or later. The official 7-Zip cannot extract this archive.
+        var options = new SevenZipCompressionOptions { Method = SevenZipCompressionMethod.Zstandard };
+
+        using var stream = new MemoryStream();
+        using (var archive = new SevenZipArchive(stream, SevenZipArchiveMode.Create, leaveOpen: true, readerOptions: null, options))
+        {
+            using var writer = new StreamWriter(archive.CreateEntry("hello.txt").Open());
+            writer.Write("Hello from 7z");
+        }
+
+        stream.Position = 0;
+        using (var archive = new SevenZipArchive(stream))
+        {
+            using var reader = new StreamReader(archive.Entries[0].Open());
+            Assert.Equal("Hello from 7z", reader.ReadToEnd());
+        }
+        #endregion
+    }
+
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(2, 2)]
+    [InlineData(3, 3)]
+    [InlineData(4, 5)]
+    [InlineData(5, 7)]
+    [InlineData(6, 9)]
+    [InlineData(7, 12)]
+    [InlineData(8, 16)]
+    [InlineData(9, 19)]
+    public void RoundTrip_ZstandardLevels(int level, int zstandardLevel)
+    {
+        var options = new SevenZipCompressionOptions { Method = SevenZipCompressionMethod.Zstandard, Level = level };
+        RoundTripCore(options, password: null);
+
+        using var archive = OpenRaw(CreateArchive(options, ("a.txt", DataContent)));
+        var coder = Assert.Single(archive.GetEntry("a.txt")!.Item.Folder!.Coders);
+        Assert.Equal(SevenZipMethodId.Zstandard, coder.MethodId);
+        Assert.Equal<byte>([1, 5, (byte)zstandardLevel, 0, 0], coder.Properties);
+    }
+
+    [Theory]
+    [InlineData(1, null, null, 19)]
+    [InlineData(5, null, null, 21)]
+    [InlineData(9, null, null, 23)]
+    [InlineData(5, 4096, null, 12)]
+    [InlineData(5, 4097, null, 13)]
+    [InlineData(5, 64 * 1024 * 1024, null, 26)]
+    [InlineData(5, 1 << 30, null, 30)]
+    [InlineData(5, null, 0L, 10)]
+    [InlineData(5, null, 1L, 10)]
+    [InlineData(5, null, 1024L, 10)]
+    [InlineData(5, null, 1025L, 11)]
+    [InlineData(5, null, long.MaxValue, 21)]
+    [InlineData(5, 1 << 30, 100_000L, 17)]
+    public void Create_Zstandard_WindowSize(int level, int? dictionarySize, long? contentLength, int expected)
+    {
+        Assert.Equal(expected, SevenZipCoders.GetZstandardParameters(level, dictionarySize, contentLength).WindowLog);
+    }
+
+    [Fact]
+    public void Create_Zstandard_DictionarySizeIsTheWindowOfTheFrame()
+    {
+        // The second half repeats the first one, which only a window that holds it can use
+        var half = CreateRandomContent(1_000_000, seed: 3);
+        byte[] content = [.. half, .. half];
+        var small = CreateArchive(new SevenZipCompressionOptions { Method = SevenZipCompressionMethod.Zstandard, DictionarySize = 64 * 1024 }, ("a.bin", content));
+        var large = CreateArchive(new SevenZipCompressionOptions { Method = SevenZipCompressionMethod.Zstandard, DictionarySize = 2 * 1024 * 1024 }, ("a.bin", content));
+        Assert.HasCountGreaterThan(1_900_000, small);
+        Assert.HasCountLessThan(1_100_000, large);
+
+        // A reader with little memory reads the small window only
+        var readerOptions = new ArchiveReaderOptions { MaxMemoryUsage = 1024 * 1024 };
+        using (var archive = new SevenZipArchive(new MemoryStream(small), SevenZipArchiveMode.Read, leaveOpen: false, readerOptions, compressionOptions: null))
+        {
+            Assert.Equal(content, ReadAll(archive.GetEntry("a.bin")!));
+        }
+
+        using (var archive = new SevenZipArchive(new MemoryStream(large), SevenZipArchiveMode.Read, leaveOpen: false, readerOptions, compressionOptions: null))
+        {
+            Assert.Throws<InvalidDataException>(() => ReadAll(archive.GetEntry("a.bin")!));
+        }
+    }
+
+    [Fact]
+    public void Update_Zstandard()
+    {
+        var options = new SevenZipCompressionOptions { Method = SevenZipCompressionMethod.Zstandard };
+        using var stream = CreateExpandableStream(CreateArchive(options, ("a.txt", HelloContent), ("b.txt", DataContent)));
+
+        // The solid folder is compressed again without the deleted entry
+        using (var archive = OpenUpdate(stream, readerPassword: null, options))
+        {
+            archive.GetEntry("a.txt")!.Delete();
+            using var content = archive.CreateEntry("c.exe").Open();
+            content.Write(ExecutableContent);
+        }
+
+        using var updated = OpenRaw(stream.ToArray());
+        Assert.Equal(["b.txt", "c.exe"], updated.Entries.Select(entry => entry.FullName).ToArray());
+        Assert.Equal(DataContent, ReadAll(updated.GetEntry("b.txt")!));
+        Assert.Equal(ExecutableContent, ReadAll(updated.GetEntry("c.exe")!));
+        Assert.All(updated.Entries, entry => Assert.Contains(entry.Item.Folder!.Coders, coder => coder.MethodId is SevenZipMethodId.Zstandard));
+    }
+#else
+    [Fact]
+    public void Create_Zstandard_NotSupportedBeforeNet11()
+    {
+        var options = new SevenZipCompressionOptions { Method = SevenZipCompressionMethod.Zstandard };
+        using var stream = new MemoryStream([1, 2, 3]);
+        Assert.Throws<NotSupportedException>(() => new SevenZipArchive(stream, SevenZipArchiveMode.Create, leaveOpen: true, readerOptions: null, options));
+        Assert.Equal<byte>([1, 2, 3], stream.ToArray());
+
+        // Level 0 stores the data whatever the method
+        options.Level = 0;
+        using var archive = OpenRaw(CreateArchive(options, ("a.txt", HelloContent)));
+        Assert.Equal(HelloContent, ReadAll(archive.GetEntry("a.txt")!));
+    }
+#endif
 
     [Theory]
     [InlineData(false)]
@@ -1530,6 +1808,10 @@ public sealed class SevenZipArchiveTests
     [InlineData(SevenZipCompressionMethod.BZip2, 9, true)]
     [InlineData(SevenZipCompressionMethod.Deflate, 9, true)]
     [InlineData(SevenZipCompressionMethod.Deflate64, 9, true)]
+#if NET11_0_OR_GREATER
+    [InlineData(SevenZipCompressionMethod.Zstandard, 7, false)]
+    [InlineData(SevenZipCompressionMethod.Zstandard, 9, true)]
+#endif
     public void Create_AutoFilter(SevenZipCompressionMethod method, int level, bool usesBcj2)
     {
         ulong[] filters = [SevenZipMethodId.X86, SevenZipMethodId.Bcj2];
@@ -2065,6 +2347,9 @@ public sealed class SevenZipArchiveTests
             new SevenZipCompressionOptions { Method = SevenZipCompressionMethod.Ppmd, DictionarySize = int.MaxValue },
             new SevenZipCompressionOptions { Method = SevenZipCompressionMethod.Lzma, DictionarySize = int.MaxValue },
             new SevenZipCompressionOptions { Method = SevenZipCompressionMethod.Lzma2, DictionarySize = int.MaxValue },
+#if NET11_0_OR_GREATER
+            new SevenZipCompressionOptions { Method = SevenZipCompressionMethod.Zstandard, DictionarySize = (1 << 30) + 1 },
+#endif
             new SevenZipCompressionOptions { Method = (SevenZipCompressionMethod)100 },
             new SevenZipCompressionOptions { Filter = (SevenZipFilter)100 },
             new SevenZipCompressionOptions { Filters = [SevenZipFilter.Auto] },

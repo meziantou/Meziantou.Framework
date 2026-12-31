@@ -6,7 +6,8 @@ A .NET library, written in C# only, that reads and writes the archive formats an
 ## Features
 
 - **7z**: read, create and update archives (LZMA, LZMA2, PPMd, BZip2, Deflate, Deflate64, BCJ/BCJ2/Delta filters, AES-256
-  encryption, solid blocks, multi-volume archives) with `SevenZipArchive` and `SevenZipFile`
+  encryption, solid blocks, multi-volume archives) with `SevenZipArchive` and `SevenZipFile`; read and write (.NET 11) the
+  Zstandard method of the forks of 7-Zip, which the official 7-Zip cannot extract
 - **RAR**: read RAR5 and RAR 2.0 to 4.x archives (solid, multi-volume, encrypted, self-extracting) with `RarArchive` and `RarFile`
 - **zip**: read the archives that `System.IO.Compression.ZipArchive` cannot (BZip2, LZMA, PPMd, XZ, Zstandard, Shrink, Reduce,
   Implode, WinZip AES, ZipCrypto, split archives) with `ZipArchive` and `ZipFile`

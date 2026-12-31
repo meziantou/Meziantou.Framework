@@ -116,8 +116,8 @@ public sealed class RarReaderTests
     {
         // The token is honored while a read of the stream is pending
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(XunitCancellationToken);
-        var bytes = File.ReadAllBytes(GetPath("libarchive-rar5-stored.rar"));
-        var stream = new PendingStream(bytes[..100]);
+        var bytes = File.ReadAllBytes(GetPath("generated-rar5-stored.rar"));
+        var stream = new PendingStream(bytes[..^10]);
         await using var reader = RarArchive.CreateForwardReader(stream, options: null, leaveOpen: false);
         Assert.True(await reader.MoveToNextEntryAsync(cancellation.Token));
         await using (var content = await reader.Entry!.OpenAsync(cancellation.Token))
@@ -143,7 +143,7 @@ public sealed class RarReaderTests
     [Fact]
     public async Task Async_MoveDuringARead_Throws()
     {
-        var bytes = File.ReadAllBytes(GetPath("rarfile-rar5-subdirs.rar"));
+        var bytes = File.ReadAllBytes(GetPath("generated-rar5-subdirs.rar"));
         var archive = RarBuilder.CreateRar5(RarBuilder.Rar5Main(), RarBuilder.Rar5CompressedFile("a", bytes, solid: false), RarBuilder.Rar5End());
         await using var reader = RarArchive.CreateForwardReader(new PendingStream(archive[..100]), options: null, leaveOpen: false);
         Assert.True(await reader.MoveToNextEntryAsync(XunitCancellationToken));
@@ -176,7 +176,7 @@ public sealed class RarReaderTests
     [Fact]
     public void Entry_AfterMove_Throws()
     {
-        using var reader = CreateReader("libarchive-rar5-multiple-files-solid.rar", password: null);
+        using var reader = CreateReader("generated-rar5-solid.rar", password: null);
         Assert.True(reader.MoveToNextEntry());
         var first = reader.Entry!;
         Assert.True(reader.MoveToNextEntry());
@@ -186,16 +186,31 @@ public sealed class RarReaderTests
     [Fact]
     public void Entry_OpenTwice_Throws()
     {
-        using var reader = CreateReader("libarchive-rar5-multiple-files-solid.rar", password: null);
+        using var reader = CreateReader("generated-rar5-solid.rar", password: null);
         Assert.True(reader.MoveToNextEntry());
         using var stream = reader.OpenEntryStream();
         Assert.Throws<InvalidOperationException>(() => reader.OpenEntryStream());
     }
 
     [Fact]
+    public void Rar5_EncryptedEntrySplitBetweenVolumes()
+    {
+        // The header of the last part, which tells how to check the content, is read after the entry is opened
+        const string FileName = "generated-rar5-encrypted-volumes.part01.rar";
+        using var reader = CreateReader(FileName, Password);
+        var files = new List<(string Name, string? Sha256)>();
+        while (reader.MoveToNextEntry())
+        {
+            files.Add((reader.Entry!.FullName, ComputeSha256(reader.Entry)));
+        }
+
+        Assert.Equal(GetExpected(FileName).Entries.Select(entry => (entry.Name, entry.Sha256)), files);
+    }
+
+    [Fact]
     public void MissingVolume_Throws()
     {
-        var bytes = File.ReadAllBytes(GetPath("libarchive-rar5-multiarchive-solid.part01.rar"));
+        var bytes = File.ReadAllBytes(GetPath("generated-rar5-solid-volumes.part1.rar"));
         using var reader = RarArchive.CreateForwardReader(ZipTestData.CreateForwardOnlyStream(bytes, 1000), options: null, leaveOpen: false);
         Assert.Throws<InvalidDataException>(() =>
         {
@@ -334,7 +349,7 @@ public sealed class RarReaderTests
     {
         for (var i = 0; i < 4; i++)
         {
-            using var reader = CreateReader("libarchive-rar4-solid-encrypted.rar", "wrong" + i.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            using var reader = CreateReader("generated-rar4-encrypted-solid.rar", "wrong" + i.ToString(System.Globalization.CultureInfo.InvariantCulture));
             var index = 0;
             while (reader.MoveToNextEntry())
             {
@@ -349,7 +364,7 @@ public sealed class RarReaderTests
     [Fact]
     public void WrongPassword_Throws()
     {
-        using var reader = CreateReader("libarchive-rar4-solid-encrypted.rar", "wrong");
+        using var reader = CreateReader("generated-rar4-encrypted-solid.rar", "wrong");
         Assert.True(reader.MoveToNextEntry());
         Assert.Throws<ArchivePasswordException>(() => ComputeSha256(reader.Entry!));
     }
@@ -357,7 +372,7 @@ public sealed class RarReaderTests
     [Fact]
     public void EncryptedHeaders_WrongPassword_Throws()
     {
-        using var reader = CreateReader("rarfile-rar5-hpsw.rar", "wrong");
+        using var reader = CreateReader("generated-rar5-encrypted-headers.rar", "wrong");
         Assert.Throws<ArchivePasswordException>(() => reader.MoveToNextEntry());
     }
 
@@ -367,12 +382,12 @@ public sealed class RarReaderTests
         var directory = Directory.CreateTempSubdirectory();
         try
         {
-            using (var reader = CreateReader("rarfile-rar5-subdirs.rar", password: null))
+            using (var reader = CreateReader("generated-rar5-subdirs.rar", password: null))
             {
                 reader.ExtractToDirectory(directory.FullName);
             }
 
-            foreach (var entry in GetExpected("rarfile-rar5-subdirs.rar").Entries)
+            foreach (var entry in GetExpected("generated-rar5-subdirs.rar").Entries)
             {
                 var path = Path.Combine(directory.FullName, entry.Name);
                 if (entry.Type is "Directory")

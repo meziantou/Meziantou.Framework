@@ -203,15 +203,22 @@ internal sealed class SevenZipParallelExtractor
 
                 var group = _groups[_nextGroup];
 
-                // The dictionaries grow in arrays of the pool when there is enough memory; otherwise, they are allocated at once
+                // The dictionaries grow in arrays of the pool when there is enough memory; otherwise, they are allocated at once.
+                // A folder with a dictionary of unknown size is extracted alone, with all the memory: with less memory, its
+                // extraction could fail when several threads are used only
                 var usage = group.MemoryUsage;
                 var minMemory = usage.Dictionaries + usage.Buffers;
+                if (usage.HasUnknownDictionary)
+                {
+                    minMemory = Math.Max(minMemory, Math.Min(_maxMemoryUsage, long.MaxValue - usage.Buffers) + usage.Buffers);
+                }
+
                 var availableMemory = _runningGroups is 0 ? Math.Max(minMemory, _maxMemoryUsage) : _maxMemoryUsage - _memoryUsage;
                 if (availableMemory >= minMemory)
                 {
                     _nextGroup++;
                     _runningGroups++;
-                    group.ReservedMemory = Math.Min(availableMemory, usage.PeakDictionaries + usage.Buffers);
+                    group.ReservedMemory = Math.Min(availableMemory, Math.Max(minMemory, usage.PeakDictionaries + usage.Buffers));
                     _memoryUsage += group.ReservedMemory;
                     return group;
                 }

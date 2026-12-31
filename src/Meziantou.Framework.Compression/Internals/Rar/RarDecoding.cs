@@ -121,7 +121,7 @@ internal static class RarDecoding
     /// <param name="packed">The compressed data, disposed with the result.</param>
     /// <param name="header">The header of the entry.</param>
     /// <param name="keys">The keys of the archive.</param>
-    /// <param name="hashKey">The key that converts the CRC and the hash of the entry, when they depend on the key.</param>
+    /// <param name="hashKey">The key that converts the CRC and the hash of the entry when they depend on the key (<see cref="RarEntryData.UseMac"/>), or <see langword="null"/> for RAR 1.5-4.x.</param>
     public static Stream Decrypt(Stream packed, RarFileHeader header, RarKeyStore keys, out byte[]? hashKey)
     {
         hashKey = null;
@@ -135,11 +135,7 @@ internal static class RarDecoding
             if (encryption.PasswordCheck is { } check && !check.AsSpan().SequenceEqual(key.PasswordCheck))
                 throw new ArchivePasswordException($"The password of the entry '{header.Name}' is wrong.");
 
-            if (encryption.UseMac)
-            {
-                hashKey = key.HashKey;
-            }
-
+            hashKey = key.HashKey;
             return new AesCbcDecryptStream(packed, key.Key, encryption.Iv, leaveOpen: false);
         }
 

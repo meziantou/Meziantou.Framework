@@ -32,7 +32,7 @@ Assert.True(File.Exists(Path.Combine(destinationDirectory, "hello.txt")));
 
 [SevenZipFile.OpenRead](cref:Meziantou.Framework.Compression.SevenZipFile.OpenRead) opens the volumes of a multi-volume archive when the path ends with `.001`.
 
-The reader supports the methods and the filters of 7-Zip: LZMA, LZMA2, PPMd, BZip2, Deflate, Deflate64, BCJ, BCJ2, Delta, Swap2, Swap4, the branch filters of the other processors, and AES-256.
+The reader supports the methods and the filters of 7-Zip: LZMA, LZMA2, PPMd, BZip2, Deflate, Deflate64, BCJ, BCJ2, Delta, Swap2, Swap4, the branch filters of the other processors, and AES-256. It also reads the Zstandard method of the forks of 7-Zip, such as 7-Zip ZS and NanaZip.
 
 [OpenAsync](cref:Meziantou.Framework.Compression.ArchiveEntry.OpenAsync), the asynchronous methods of the stream it returns, and [ExtractToDirectoryAsync](cref:Meziantou.Framework.Compression.Archive.ExtractToDirectoryAsync) read the archive asynchronously only. The constructor of `SevenZipArchive` reads the headers synchronously: open the archive with [CreateAsync](cref:Meziantou.Framework.Compression.SevenZipArchive.CreateAsync), [SevenZipFile.OpenReadAsync](cref:Meziantou.Framework.Compression.SevenZipFile.OpenReadAsync) or [SevenZipFile.OpenAsync](cref:Meziantou.Framework.Compression.SevenZipFile.OpenAsync) to read them asynchronously too:
 
@@ -70,6 +70,7 @@ The solid blocks of an archive are independent. Set [MaxDegreeOfParallelism](cre
 The entries are extracted one after the other when:
 
 - the archive has a single solid block, which is common for a small archive;
+- the solid blocks use Zstandard: the headers of the archive do not give the memory that such a block needs, so it is extracted while no other one is;
 - two entries have the same path, ignoring the case (on macOS and iOS, also the way the characters are composed: `é`, or `e` and an accent), or a path contains `.`, `..` or an empty name: the last entry must be the one that stays;
 - [EntryPathSelector](cref:Meziantou.Framework.Compression.ArchiveExtractionOptions.EntryPathSelector) is set;
 - the method is `ExtractToDirectoryAsync`;
@@ -119,13 +120,46 @@ The directories come first in the archive. The files of solid blocks are then so
 
 [SevenZipCompressionOptions](cref:Meziantou.Framework.Compression.SevenZipCompressionOptions) sets how the entries are compressed:
 
-- [Method](cref:Meziantou.Framework.Compression.SevenZipCompressionOptions.Method): LZMA2 (the default), LZMA, PPMd (often the best for text), BZip2, Deflate, Deflate64 (Deflate with a larger window, which compresses a bit better), or Copy to store the files.
+- [Method](cref:Meziantou.Framework.Compression.SevenZipCompressionOptions.Method): LZMA2 (the default), LZMA, PPMd (often the best for text), BZip2, Deflate, Deflate64 (Deflate with a larger window, which compresses a bit better), [Zstandard](#zstandard), or Copy to store the files.
 - [Level](cref:Meziantou.Framework.Compression.SevenZipCompressionOptions.Level): 0 to 9, as the `-mx` option of 7-Zip; 0 stores the files. LZMA and LZMA2 use the parameters of 7-Zip: a dictionary of 256 KiB at level 1, 4 MiB at level 3, 32 MiB at level 5, 128 MiB at level 7 and 256 MiB at levels 8 and 9. Compressing uses about 10 times the size of the dictionary from level 5, or of the data when it is smaller, so lower the level or the dictionary size when the memory is limited. PPMd also uses the parameters of 7-Zip. BZip2 makes 2 passes from level 7 and 7 passes at level 9, which compresses a bit better but takes much longer. Deflate and Deflate64 have four settings: use a level from 1 to 4 for speed, or levels 5, 7 or 9 for smaller archives. Above level 5, the files are only slightly smaller and take longer to compress. These three levels use about 16 MB of memory. [DictionarySize](cref:Meziantou.Framework.Compression.SevenZipCompressionOptions.DictionarySize) replaces the size the level chooses.
 - [Solid](cref:Meziantou.Framework.Compression.SevenZipCompressionOptions.Solid): compress the files together, which compresses better but makes reading one file slower. [SolidBlockSize](cref:Meziantou.Framework.Compression.SevenZipCompressionOptions.SolidBlockSize) and [SolidFileCount](cref:Meziantou.Framework.Compression.SevenZipCompressionOptions.SolidFileCount) limit the blocks.
 - [Filter](cref:Meziantou.Framework.Compression.SevenZipCompressionOptions.Filter): the default, [SevenZipFilter.Auto](cref:Meziantou.Framework.Compression.SevenZipFilter.Auto), applies an x86 filter to the executables (`.exe`, `.dll`, ...), by their extension: `Bcj2` at levels 8 and 9, and `X86` (BCJ) at the other levels. [SevenZipFilter.Bcj2](cref:Meziantou.Framework.Compression.SevenZipFilter.Bcj2) usually compresses large x86 executables better than [SevenZipFilter.X86](cref:Meziantou.Framework.Compression.SevenZipFilter.X86), but it is slower to decompress, and the addresses it extracts from the code stay in memory, compressed, until the solid block is complete. Choose the filter of another processor, or [None](cref:Meziantou.Framework.Compression.SevenZipFilter.None).
 - [Filters](cref:Meziantou.Framework.Compression.SevenZipCompressionOptions.Filters): up to 3 filters, applied in order to all the entries, instead of `Filter`. [SevenZipFilter.Delta](cref:Meziantou.Framework.Compression.SevenZipFilter.Delta) suits tables of numbers, uncompressed images and audio: it stores the difference between each byte and the one [DeltaDistance](cref:Meziantou.Framework.Compression.SevenZipCompressionOptions.DeltaDistance) bytes before it. For example, set the distance to 4 for 16-bit stereo samples. `Bcj2` can only be the last filter.
 
 The Swap2 and Swap4 filters are read-only: the library reads the archives that use them, but does not write them.
+
+### Zstandard
+
+Zstandard compresses much faster than LZMA2, and is fast to extract, but the archives are usually larger:
+
+<!-- ref:../../tests/Meziantou.Framework.Compression.Tests/SevenZipArchiveTests.cs;region=SevenZipArchive_Zstandard;format=md-fenced-code-block;dedent=true -->
+```csharp
+// Needs .NET 11 or later. The official 7-Zip cannot extract this archive.
+var options = new SevenZipCompressionOptions { Method = SevenZipCompressionMethod.Zstandard };
+
+using var stream = new MemoryStream();
+using (var archive = new SevenZipArchive(stream, SevenZipArchiveMode.Create, leaveOpen: true, readerOptions: null, options))
+{
+    using var writer = new StreamWriter(archive.CreateEntry("hello.txt").Open());
+    writer.Write("Hello from 7z");
+}
+
+stream.Position = 0;
+using (var archive = new SevenZipArchive(stream))
+{
+    using var reader = new StreamReader(archive.Entries[0].Open());
+    Assert.Equal("Hello from 7z", reader.ReadToEnd());
+}
+```
+<!-- endref -->
+
+> [!WARNING]
+> The official 7-Zip cannot extract these archives, because Zstandard is a method of its forks. Use it only when a program that supports it reads the archive, such as this library, 7-Zip ZS or NanaZip. Keep LZMA2 for the archives you send to other people.
+
+- Writing Zstandard needs .NET 11 or later, whose `System.IO.Compression` has an encoder. With an older version, creating the archive throws a `NotSupportedException`, and on the browser a `PlatformNotSupportedException`. Reading works everywhere.
+- The levels 1 to 9 use the levels 1, 2, 3, 5, 7, 9, 12, 16 and 19 of zstd.
+- [DictionarySize](cref:Meziantou.Framework.Compression.SevenZipCompressionOptions.DictionarySize) sets the window, rounded up to a power of 2, up to 1 GiB. The default is 512 KiB at level 1, 2 MiB at level 5 and 8 MiB at level 9. A larger window compresses better the data that repeat far apart, but extracting the archive needs as much memory.
+- The archive is compressed on one thread, and its solid blocks are [extracted one after the other](#extract-on-several-threads).
 
 ### Files and failures
 

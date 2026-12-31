@@ -1,17 +1,23 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
+using System.Numerics;
+using System.Runtime.Versioning;
 using Meziantou.Framework.Compression.Internals.BZip2;
 using Meziantou.Framework.Compression.Internals.Crypto;
 using Meziantou.Framework.Compression.Internals.Deflate64;
 using Meziantou.Framework.Compression.Internals.Filters;
 using Meziantou.Framework.Compression.Internals.Lzma;
 using Meziantou.Framework.Compression.Internals.Ppmd;
+using Meziantou.Framework.Compression.Internals.Zstandard;
 
 namespace Meziantou.Framework.Compression.Internals.SevenZip;
 
 /// <summary>Creates the decoder of each coder ID of 7z, and the encoders of the methods the writer supports.</summary>
 internal static class SevenZipCoders
 {
+    /// <summary>The largest window of Zstandard that both 32-bit and 64-bit processes support.</summary>
+    private const int MaxZstandardWindowSize = 1 << 30;
+
     /// <summary>Creates the decoder of a coder. The decoder owns its inputs.</summary>
     /// <param name="coder">The coder.</param>
     /// <param name="inputs">The streams that the decoder reads.</param>
@@ -42,6 +48,7 @@ internal static class SevenZipCoders
             SevenZipMethodId.Lzma => CreateLzmaDecoder(input, properties, unpackSize, growthMemory),
             SevenZipMethodId.Lzma2 => CreateLzma2Decoder(input, properties, unpackSize, growthMemory),
             SevenZipMethodId.Ppmd => CreatePpmdDecoder(input, properties, unpackSize, context, memoryPool),
+            SevenZipMethodId.Zstandard => ZstandardDecoderFactory.Create(input, growthMemory, leaveOpen: false),
             SevenZipMethodId.Delta => new DeltaDecoderStream(input, properties.Length > 0 ? properties[0] + 1 : 1, leaveOpen: false),
             SevenZipMethodId.Swap2 => new SwapDecoderStream(input, unitSize: 2, leaveOpen: false),
             SevenZipMethodId.Swap4 => new SwapDecoderStream(input, unitSize: 4, leaveOpen: false),
@@ -68,6 +75,9 @@ internal static class SevenZipCoders
             case SevenZipMethodId.Ppmd when properties.Length >= 5:
                 var modelSize = unpackSize is 0 ? 0 : BinaryPrimitives.ReadUInt32LittleEndian(properties.AsSpan(1));
                 return new(modelSize, modelSize, Buffers: 0, GrowingDictionaryCount: 0);
+            case SevenZipMethodId.Zstandard:
+                // The blocks, compressed and decompressed. The properties (the version of the encoder and the level) do not give the window
+                return new(0, 0, 4 * 128 * 1024, GrowingDictionaryCount: 1, HasUnknownDictionary: true);
             case SevenZipMethodId.BZip2:
                 return new(0, 0, 4 * 900_000, 0);
             case SevenZipMethodId.Deflate64 or SevenZipMethodId.Aes:
@@ -227,14 +237,84 @@ internal static class SevenZipCoders
                     return new SevenZipEncoderSpec(SevenZipMethodId.Ppmd, output => (new Ppmd7EncoderStream(output, order, memorySize, leaveOpen: false, ppmdMemoryPool), () => properties));
                 }
 
+#if NET11_0_OR_GREATER
+            case SevenZipCompressionMethod.Zstandard:
+                // ValidateMethodOptions already rejects it: the check is for the platform compatibility analyzer
+                if (OperatingSystem.IsBrowser())
+                    throw new PlatformNotSupportedException("The Zstandard compression is not supported on the browser.");
+
+                return CreateZstandardSpec(level, dictionarySize, contentLength);
+#endif
+
             default:
                 throw new ArgumentOutOfRangeException(nameof(method));
         }
     }
 
-    /// <summary>Throws an <see cref="ArgumentException"/> when the encoder of a method cannot use the options.</summary>
+#if NET11_0_OR_GREATER
+    [UnsupportedOSPlatform("browser")]
+    private static SevenZipEncoderSpec CreateZstandardSpec(int level, int? dictionarySize, long? contentLength)
+    {
+        var (quality, windowLog) = GetZstandardParameters(level, dictionarySize, contentLength);
+        var options = new ZstandardCompressionOptions { Quality = quality, WindowLog2 = windowLog };
+
+        // The properties of the forks of 7-Zip: the version of zstd (1.5), the level, and 2 reserved bytes
+        byte[] properties = [1, 5, (byte)quality, 0, 0];
+        return new SevenZipEncoderSpec(SevenZipMethodId.Zstandard, output => (new ZstandardStream(output, options, leaveOpen: false), () => properties));
+    }
+
+    /// <summary>Gets the level of zstd (from 1 to 19: the next ones need much more memory) and the base-2 logarithm of its window.</summary>
+    /// <param name="level">The compression level of the archive, from 1 to 9.</param>
+    /// <param name="dictionarySize">The size of the window, or <see langword="null"/> to use the one of the level.</param>
+    /// <param name="contentLength">The maximum length of the content when it is known: a larger window is useless, and the decoder would allocate it.</param>
+    internal static (int Quality, int WindowLog) GetZstandardParameters(int level, int? dictionarySize, long? contentLength)
+    {
+        // The windows are the ones that zstd uses by default for these levels
+        const int MinWindowLog = 10;
+        var (quality, windowLog) = level switch
+        {
+            <= 1 => (1, 19),
+            2 => (2, 20),
+            3 => (3, 21),
+            4 => (5, 21),
+            5 => (7, 21),
+            6 => (9, 22),
+            7 => (12, 22),
+            8 => (16, 22),
+            _ => (19, 23),
+        };
+
+        if (dictionarySize is { } size)
+        {
+            windowLog = GetCeilingLog2(size);
+        }
+
+        if (contentLength is { } length)
+        {
+            windowLog = Math.Min(windowLog, GetCeilingLog2(length));
+        }
+
+        return (quality, Math.Max(windowLog, MinWindowLog));
+
+        static int GetCeilingLog2(long value) => value <= 1 ? 0 : BitOperations.Log2((ulong)(value - 1)) + 1;
+    }
+#endif
+
+    /// <summary>Checks that the method can be written, and that its encoder can use the options.</summary>
+    /// <exception cref="ArgumentException">The encoder of the method cannot use the options.</exception>
+    /// <exception cref="NotSupportedException">The version of .NET, or the platform, has no encoder for the method.</exception>
     public static void ValidateMethodOptions(SevenZipCompressionMethod method, SevenZipCompressionOptions options)
     {
+        if (method is SevenZipCompressionMethod.Zstandard)
+        {
+#if NET11_0_OR_GREATER
+            if (OperatingSystem.IsBrowser())
+                throw new PlatformNotSupportedException("The Zstandard compression is not supported on the browser.");
+#else
+            throw new NotSupportedException("Writing a 7z archive compressed with Zstandard needs .NET 11 or later, whose System.IO.Compression has a Zstandard encoder.");
+#endif
+        }
+
         if (options.DictionarySize is not { } size)
             return;
 
@@ -244,6 +324,7 @@ internal static class SevenZipCoders
 
             // The model, its alignment and a spare unit are one array
             SevenZipCompressionMethod.Ppmd => Array.MaxLength - 4 - PpmdMemory.UnitSize,
+            SevenZipCompressionMethod.Zstandard => MaxZstandardWindowSize,
             _ => int.MaxValue,
         };
 
@@ -299,7 +380,7 @@ internal static class SevenZipCoders
 
     private static bool IsKnown(ulong id) => id is SevenZipMethodId.Copy or SevenZipMethodId.Delta or SevenZipMethodId.Lzma or SevenZipMethodId.Lzma2 or SevenZipMethodId.Ppmd
         or SevenZipMethodId.BZip2 or SevenZipMethodId.Deflate or SevenZipMethodId.Deflate64 or SevenZipMethodId.Bcj2 or SevenZipMethodId.Aes
-        or SevenZipMethodId.Swap2 or SevenZipMethodId.Swap4 || GetBranchFilterKind(id) is not null;
+        or SevenZipMethodId.Swap2 or SevenZipMethodId.Swap4 or SevenZipMethodId.Zstandard || GetBranchFilterKind(id) is not null;
 
     private static NotSupportedException Unsupported(ulong id) => new($"The 7z archive uses the method {SevenZipMethodId.Format(id)} ({SevenZipMethodId.GetName(id)}), which is not supported.");
 }

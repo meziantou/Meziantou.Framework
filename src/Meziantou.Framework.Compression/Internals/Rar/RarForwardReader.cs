@@ -243,7 +243,7 @@ internal sealed class RarForwardReader : ArchiveReader, IRarEntrySource
         }
 
         var passwordUnchecked = data.IsCompressed ? _solidPasswordUnchecked : data.HasUncheckedPassword;
-        return new RarVerifyingStream(new NonClosingStream(decoded), header.Name, header.UnpackedSize, () => (data.Crc32, data.Blake2), data.Blake2 is not null, hashKey, passwordUnchecked);
+        return new RarVerifyingStream(new NonClosingStream(decoded), header.Name, header.UnpackedSize, () => (data.Crc32, data.Blake2, data.UseMac), data.Blake2 is not null, hashKey, passwordUnchecked);
     }
 
     private Stream OpenDecoded(RarEntryData data, out byte[]? hashKey)

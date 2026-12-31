@@ -28,6 +28,12 @@ internal sealed class RarEntryData
     /// <summary>Gets the BLAKE2sp hash of the last part read.</summary>
     public byte[]? Blake2 => LastHeader.Blake2;
 
+    /// <summary>
+    /// Gets a value indicating whether the CRC-32 and the hash of the last part read depend on the encryption key: RAR5 converts
+    /// the ones of the content, which only the last part has.
+    /// </summary>
+    public bool UseMac => LastHeader.Encryption?.UseMac ?? false;
+
     /// <summary>Gets a value indicating whether the last part read continues in the next volume.</summary>
     public bool IsSplitAfter => LastHeader.SplitAfter;
 

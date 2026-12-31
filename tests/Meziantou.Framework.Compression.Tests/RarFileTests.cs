@@ -44,8 +44,8 @@ public sealed class RarFileTests
     [Fact]
     public void OpenRead_NewVolumeNaming()
     {
-        var expected = GetExpected("libarchive-rar5-multiarchive-solid.part01.rar");
-        using var archive = RarFile.OpenRead(GetPath("libarchive-rar5-multiarchive-solid.part01.rar"));
+        var expected = GetExpected("generated-rar5-solid-volumes.part1.rar");
+        using var archive = RarFile.OpenRead(GetPath("generated-rar5-solid-volumes.part1.rar"));
         Assert.True(archive.IsMultiVolume);
         Assert.True(archive.IsSolid);
         Assert.Equal(4, archive.VolumeCount);
@@ -61,10 +61,10 @@ public sealed class RarFileTests
             string[] names = ["archive.rar", "archive.r00", "archive.r01", "archive.r02"];
             for (var i = 0; i < names.Length; i++)
             {
-                File.Copy(GetPath($"libarchive-rar-multivolume.part000{i + 1}.rar"), Path.Combine(directory.FullName, names[i]));
+                File.Copy(GetPath($"generated-rar4-volumes.part{i + 1}.rar"), Path.Combine(directory.FullName, names[i]));
             }
 
-            var expected = GetExpected("libarchive-rar-multivolume.part0001.rar");
+            var expected = GetExpected("generated-rar4-volumes.part1.rar");
             using var archive = RarFile.OpenRead(Path.Combine(directory.FullName, "archive.rar"));
             Assert.Equal(4, archive.VolumeCount);
             Assert.Equal(expected.Entries.Select(entry => entry.Name), archive.Entries.Select(entry => entry.FullName));
@@ -83,7 +83,7 @@ public sealed class RarFileTests
         try
         {
             var path = Path.Combine(directory.FullName, "archive.part01.rar");
-            File.Copy(GetPath("libarchive-rar5-multiarchive-solid.part01.rar"), path);
+            File.Copy(GetPath("generated-rar5-solid-volumes.part1.rar"), path);
             using var archive = RarFile.OpenRead(path);
             Assert.Equal(1, archive.VolumeCount);
 
@@ -160,7 +160,7 @@ public sealed class RarFileTests
     [Fact]
     public void VolumeResolver()
     {
-        var volumes = RarReaderTests.GetVolumePaths("libarchive-rar-multivolume.part0001.rar");
+        var volumes = RarReaderTests.GetVolumePaths("generated-rar4-volumes.part1.rar");
         Assert.HasCount(4, volumes);
         var resolved = new List<int>();
         var options = new ArchiveReaderOptions
@@ -174,13 +174,13 @@ public sealed class RarFileTests
 
         using var archive = new RarArchive(new MemoryStream(File.ReadAllBytes(volumes[0])), options);
         Assert.Equal([1, 2, 3], resolved);
-        AssertContent(GetExpected("libarchive-rar-multivolume.part0001.rar"), archive);
+        AssertContent(GetExpected("generated-rar4-volumes.part1.rar"), archive);
     }
 
     [Fact]
     public void ExtractToDirectory_Example()
     {
-        var archivePath = GetPath("rarfile-rar5-subdirs.rar");
+        var archivePath = GetPath("generated-rar5-subdirs.rar");
         var directory = Directory.CreateTempSubdirectory();
         try
         {
@@ -198,8 +198,8 @@ public sealed class RarFileTests
     }
 
     [Theory]
-    [InlineData("libarchive-rar5-multiarchive-solid.part01.rar")]
-    [InlineData("rarfile-rar5-hpsw.rar")]
+    [InlineData("generated-rar5-solid-volumes.part1.rar")]
+    [InlineData("generated-rar5-encrypted-headers.rar")]
     public async Task OpenReadAsync(string fileName)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
@@ -218,8 +218,8 @@ public sealed class RarFileTests
         var directory = Directory.CreateTempSubdirectory();
         try
         {
-            await RarFile.ExtractToDirectoryAsync(GetPath("libarchive-rar5-multiarchive-solid.part01.rar"), directory.FullName);
-            foreach (var entry in GetExpected("libarchive-rar5-multiarchive-solid.part01.rar").Entries)
+            await RarFile.ExtractToDirectoryAsync(GetPath("generated-rar5-solid-volumes.part1.rar"), directory.FullName);
+            foreach (var entry in GetExpected("generated-rar5-solid-volumes.part1.rar").Entries)
             {
                 Assert.Equal(entry.Sha256, Convert.ToHexStringLower(SHA256.HashData(await File.ReadAllBytesAsync(Path.Combine(directory.FullName, entry.Name)))));
             }
@@ -236,9 +236,9 @@ public sealed class RarFileTests
         var directory = Directory.CreateTempSubdirectory();
         try
         {
-            RarFile.ExtractToDirectory(GetPath("libarchive-rar5-stored.rar"), directory.FullName);
-            Assert.Throws<IOException>(() => RarFile.ExtractToDirectory(GetPath("libarchive-rar5-stored.rar"), directory.FullName));
-            RarFile.ExtractToDirectory(GetPath("libarchive-rar5-stored.rar"), directory.FullName, overwriteFiles: true);
+            RarFile.ExtractToDirectory(GetPath("generated-rar5-stored.rar"), directory.FullName);
+            Assert.Throws<IOException>(() => RarFile.ExtractToDirectory(GetPath("generated-rar5-stored.rar"), directory.FullName));
+            RarFile.ExtractToDirectory(GetPath("generated-rar5-stored.rar"), directory.FullName, overwriteFiles: true);
         }
         finally
         {
@@ -252,8 +252,8 @@ public sealed class RarFileTests
         var directory = Directory.CreateTempSubdirectory();
         try
         {
-            RarFile.ExtractToDirectory(GetPath("libarchive-rar5-solid-encrypted-filenames.rar"), directory.FullName, options: new ArchiveReaderOptions { Password = Password });
-            foreach (var entry in GetExpected("libarchive-rar5-solid-encrypted-filenames.rar").Entries)
+            RarFile.ExtractToDirectory(GetPath("generated-rar5-encrypted-headers-solid.rar"), directory.FullName, options: new ArchiveReaderOptions { Password = Password });
+            foreach (var entry in GetExpected("generated-rar5-encrypted-headers-solid.rar").Entries)
             {
                 Assert.Equal(entry.Sha256, Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(Path.Combine(directory.FullName, entry.Name)))));
             }

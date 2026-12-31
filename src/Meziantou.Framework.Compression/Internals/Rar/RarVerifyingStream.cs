@@ -11,7 +11,7 @@ internal sealed class RarVerifyingStream : ReadOnlyStreamBase
 {
     private readonly Stream _inner;
     private readonly long _expectedLength;
-    private readonly Func<(uint? Crc, byte[]? Blake2)> _expectedHashes;
+    private readonly Func<(uint? Crc, byte[]? Blake2, bool UseMac)> _expectedHashes;
     private readonly byte[]? _hashKey;
     private readonly bool _passwordUnchecked;
     private readonly string _name;
@@ -24,11 +24,11 @@ internal sealed class RarVerifyingStream : ReadOnlyStreamBase
     /// <param name="inner">The decoded content, disposed with the stream.</param>
     /// <param name="name">The name of the entry.</param>
     /// <param name="expectedLength">The length of the content, or -1 when it is unknown.</param>
-    /// <param name="expectedHashes">Returns the CRC-32 and the hash of the archive, read when the content ends (the last part of an entry split between volumes has them).</param>
+    /// <param name="expectedHashes">Returns the CRC-32 and the hash of the archive, and whether they are converted with <paramref name="hashKey"/>, read when the content ends (the last part of an entry split between volumes has them).</param>
     /// <param name="computeBlake2">Whether the archive stores a BLAKE2sp hash.</param>
-    /// <param name="hashKey">The key that converts the CRC and the hash, or <see langword="null"/>.</param>
+    /// <param name="hashKey">The key that converts the CRC and the hash, or <see langword="null"/> when they are never converted.</param>
     /// <param name="passwordUnchecked">Whether the content, or the content it depends on in a solid archive, is decrypted with a password that the archive cannot check: corrupted data are then reported as a password error.</param>
-    public RarVerifyingStream(Stream inner, string name, long expectedLength, Func<(uint? Crc, byte[]? Blake2)> expectedHashes, bool computeBlake2, byte[]? hashKey, bool passwordUnchecked)
+    public RarVerifyingStream(Stream inner, string name, long expectedLength, Func<(uint? Crc, byte[]? Blake2, bool UseMac)> expectedHashes, bool computeBlake2, byte[]? hashKey, bool passwordUnchecked)
     {
         _inner = inner;
         _name = name;
@@ -121,13 +121,14 @@ internal sealed class RarVerifyingStream : ReadOnlyStreamBase
         if (_expectedLength >= 0 && _length != _expectedLength)
             throw Fail($"The content of the entry '{_name}' ends after {_length} bytes instead of {_expectedLength}.");
 
-        var (expectedCrc, expectedBlake2) = _expectedHashes();
+        var (expectedCrc, expectedBlake2, useMac) = _expectedHashes();
+        var hashKey = useMac ? _hashKey : null;
         if (expectedBlake2 is not null && _blake2 is not null)
         {
             var hash = _blake2.GetHash();
-            if (_hashKey is not null)
+            if (hashKey is not null)
             {
-                hash = RarKeyStore.ConvertBlake2(hash, _hashKey);
+                hash = RarKeyStore.ConvertBlake2(hash, hashKey);
             }
 
             if (!hash.AsSpan().SequenceEqual(expectedBlake2))
@@ -137,9 +138,9 @@ internal sealed class RarVerifyingStream : ReadOnlyStreamBase
         if (expectedCrc is { } crc)
         {
             var actual = _crc.GetCurrentHashAsUInt32();
-            if (_hashKey is not null)
+            if (hashKey is not null)
             {
-                actual = RarKeyStore.ConvertCrc(actual, _hashKey);
+                actual = RarKeyStore.ConvertCrc(actual, hashKey);
             }
 
             if (actual != crc)

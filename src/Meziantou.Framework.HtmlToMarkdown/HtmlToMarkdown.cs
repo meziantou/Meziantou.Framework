@@ -846,7 +846,7 @@ public static partial class HtmlToMarkdown
 
                 // An escape, or a hard line break. A tag, or a no-break space written as a reference, can follow the text.
                 case '\\':
-                    return index + 1 == text.Length || text[index + 1] is '\n' or '\u00A0' || IsAsciiPunctuation(text[index + 1]);
+                    return index + 1 == text.Length || text[index + 1] is '\n' or '\u00A0' || IsAsciiPunctuation(text[index + 1]) || IsBeforeCellLineBreak(index + 1);
 
                 case '*' or '~' or '^':
                     return !IsBetweenSpaces(index, index + 1);
@@ -899,6 +899,10 @@ public static partial class HtmlToMarkdown
         // Such a delimiter neither opens nor closes anything
         bool IsBetweenSpaces(int start, int end)
             => canKeepDelimiters && start > 0 && end < text.Length && text[start - 1] is ' ' or '\t' or '\n' && text[end] is ' ' or '\t' or '\n';
+
+        // The spaces before a line break of a cell are removed: the character before them is next to the br tag
+        bool IsBeforeCellLineBreak(int index)
+            => context is RawHtmlContext.TableCell && text.AsSpan(index).TrimStart(' ') is ['\n', ..];
 
         // The marker of an ordered list numbered by letters or roman numbers, at the start of a line: a. or iv)
         bool IsAlphabeticListMarker(int index)

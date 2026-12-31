@@ -8,7 +8,7 @@ internal sealed class NodeList<TValue>
     /// <param name="nodes">The nodes. The array can be longer than <paramref name="count"/>.</param>
     /// <param name="count">The number of nodes.</param>
     /// <param name="paths">The locations of the nodes.</param>
-    public NodeList(SelectedNode<TValue>[] nodes, int count, PathTable paths)
+    public NodeList(SelectedNode<TValue>[] nodes, int count, NodeLocations paths)
     {
         _nodes = nodes;
         Count = count;
@@ -17,10 +17,23 @@ internal sealed class NodeList<TValue>
 
     public int Count { get; }
 
-    public PathTable Paths { get; }
+    public NodeLocations Paths { get; }
 
     /// <summary>Gets whether an index is the one of a node.</summary>
     public bool Contains(int index) => (uint)index < (uint)Count;
+
+    /// <summary>Gets a node, when the index is the one of a node.</summary>
+    public bool TryGet(int index, out SelectedNode<TValue> node)
+    {
+        if (Contains(index))
+        {
+            node = _nodes[index];
+            return true;
+        }
+
+        node = default;
+        return false;
+    }
 
     public SelectedNode<TValue> this[int index]
     {

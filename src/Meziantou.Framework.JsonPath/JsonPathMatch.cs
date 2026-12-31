@@ -6,7 +6,7 @@ namespace Meziantou.Framework.Json;
 /// <summary>Represents a single node matched by a JSONPath evaluation.</summary>
 public readonly struct JsonPathMatch
 {
-    // A PathNode, or the PathTable that holds the location. It is null for the root.
+    // A PathNode, or the NodeLocations that holds the location. It is null for the root.
     private readonly object? _path;
     private readonly int _location;
 
@@ -16,7 +16,7 @@ public readonly struct JsonPathMatch
         _path = path;
     }
 
-    internal JsonPathMatch(JsonNode? value, PathTable paths, int location)
+    internal JsonPathMatch(JsonNode? value, NodeLocations paths, int location)
     {
         Value = value;
         _path = paths;
@@ -32,7 +32,7 @@ public readonly struct JsonPathMatch
     /// Gets the normalized path of the matched node (e.g. <c>$['store']['book'][0]</c>).
     /// </summary>
     /// <remarks>The path is rendered on first access and cached, so evaluations that never read it do not pay for it.</remarks>
-    public string Path => _path is PathTable paths ? paths.GetNormalizedPath(_location) : PathNode.GetNormalizedPath((PathNode?)_path);
+    public string Path => _path is NodeLocations paths ? paths.GetNormalizedPath(_location) : PathNode.GetNormalizedPath((PathNode?)_path);
 
-    internal PathNode? PathNode => _path is PathTable paths ? paths.GetNode(_location) : (PathNode?)_path;
+    internal PathNode? PathNode => _path is NodeLocations paths ? paths.GetNode(_location) : (PathNode?)_path;
 }

@@ -375,6 +375,9 @@ public sealed class MockTests(ITestOutputHelper testOutputHelper)
     [InlineData("https://e.com")]
     [InlineData("https://e.com?a=b c")]
     [InlineData("https://caf\u00E9.com/a")]
+    [InlineData("https://xn--caf-dma.com/a")]
+    [InlineData("https://e\u00ADf.com/a")]
+    [InlineData("https://e.com.\uFEFF/a")]
     [InlineData("https://user@e.com/a")]
     [InlineData("https://e.com/a\\b")]
     [InlineData(" https://e.com/a ")]
@@ -494,6 +497,7 @@ public sealed class MockTests(ITestOutputHelper testOutputHelper)
     [InlineData("http://@[::1]@[::1]")]
     [InlineData("http://\uFF3De.com:5000/a")]
     [InlineData("http://*.e.com/a")]
+    [InlineData("http://xn--a/b")]
     [InlineData("https://{host}/a")]
     public async Task MapGet_InvalidUrl(string url)
     {

@@ -69,7 +69,7 @@ internal static class MermaidWriterHelpers
                 builder.AppendIndent(indent).Append("accDescr {\n");
                 foreach (var line in description.Split('\n'))
                 {
-                    builder.AppendIndent(indent + 1).Append(EncodeLine(line).Replace("}", "#125;", StringComparison.Ordinal)).Append('\n');
+                    builder.AppendIndent(indent + 1).Append(EncodeLine(line, "}")).Append('\n');
                 }
 
                 builder.AppendIndent(indent).Append("}\n");
@@ -83,7 +83,9 @@ internal static class MermaidWriterHelpers
 
     /// <summary>Encodes a value that stays on its line. As in Mermaid, the value ends at the line feed only (a carriage return reads as one), so these two
     /// characters are entity codes: the other Unicode line breaks, such as U+2028, are part of the value.</summary>
-    private static string EncodeLine(string value) => MermaidText.EncodeEntities(value.Trim(), "\r\n");
+    /// <param name="value">The value to encode.</param>
+    /// <param name="reserved">The other characters to write as entity codes, because they end the value.</param>
+    private static string EncodeLine(string value, string reserved = "") => MermaidText.EncodeEntities(value.Trim(), "\r\n" + reserved);
 
     public static string YamlSingleQuoted(string value) => "'" + value.Replace("'", "''", StringComparison.Ordinal) + "'";
 

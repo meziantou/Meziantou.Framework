@@ -130,11 +130,24 @@ public static partial class ImagingFuzzTargets
 
         // The samples of a gain map are gray or RGB, and opaque
         var conversion = new PixelConversionOptions { BackgroundColor = new Rgba64(0, 0, 0, ushort.MaxValue), DiscardIncompatibleColorProfile = true, OutOfRangeSamples = OutOfRangeSampleHandling.Clip };
-        using var still = primary.CloneAs<Rgba32>(conversion);
+        using var photo = primary.CloneAs<Rgba32>(conversion);
+
+        // The orientation is the only metadata that is written: MetadataHandling.Strip would drop it with the others
+        using var still = new Image<Rgba32>(photo.Width, photo.Height, AuxiliaryConfiguration);
+        still.Metadata.Orientation = photo.Metadata.Orientation;
+        var pixels = new Rgba32[photo.Width * photo.Height];
+        photo.Frames[0].CopyPixelDataTo(pixels);
+        still.Frames[0].ProcessPixelRows(pixels, static (rows, source) =>
+        {
+            for (var y = 0; y < rows.Height; y++)
+            {
+                source.AsSpan(y * rows.Width, rows.Width).CopyTo(rows.GetRowSpan(y));
+            }
+        });
         using var decodedGainMap = auxiliaryImage.Decode();
         using var gainMap = decodedGainMap.CloneAs<Rgb24>(conversion);
         Rectangle? aperture = (options & 16) != 0 ? new Rectangle(still.Width / 4, still.Height / 4, Math.Max(1, still.Width / 2), Math.Max(1, still.Height / 2)) : null;
-        var encoder = new AvifEncoder { MetadataHandling = MetadataHandling.Strip, Effort = 0, CleanAperture = aperture, GainMap = new GainMap(gainMap, auxiliaryImage.GainMapMetadata!) };
+        var encoder = new AvifEncoder { Effort = 0, CleanAperture = aperture, GainMap = new GainMap(gainMap, auxiliaryImage.GainMapMetadata!) };
         using var output = new MemoryStream();
         if (CatchImageException(() => still.Save(output, encoder)) is { } exception)
         {

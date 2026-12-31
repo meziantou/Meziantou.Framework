@@ -102,9 +102,14 @@ internal sealed record MockUrl(OriginMetadata? Origin, string RouteTemplate, str
         try
         {
             // The Uri class normalizes some characters of a host to a bracket, which is only valid around an IPv6 address
-            return !uri.IdnHost.Contains(']', StringComparison.Ordinal);
+            if (uri.IdnHost.Contains(']', StringComparison.Ordinal))
+                return false;
+
+            // The test server cannot read the requests to a host that does not decode, such as "xn--a"
+            _ = OriginMetadata.Create(uri);
+            return true;
         }
-        catch (UriFormatException)
+        catch (Exception ex) when (ex is UriFormatException or ArgumentException)
         {
             // Some of the hosts that the Uri class accepts are not valid IDN names
             return false;

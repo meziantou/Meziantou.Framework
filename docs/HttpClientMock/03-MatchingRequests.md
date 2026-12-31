@@ -75,7 +75,7 @@ Assert.Equal("any other host", await httpClient.GetStringAsync(new Uri("https://
 <!-- endref -->
 
 - `https://api.example.com/status` only matches HTTPS requests to `api.example.com`. A URL without a port only matches the requests to the default port of its scheme: write the port when the service uses another one, as in `http://localhost:5000/status`.
-- The host can be an IPv6 address: `http://[::1]:5000/status`. It cannot contain a wildcard.
+- The host can be an IPv6 address: `http://[::1]:5000/status`. It cannot contain a wildcard. A host that is not a valid internationalized domain name, such as `xn--a`, is rejected when you map it, because no request can be sent to it.
 - The path can contain route parameters, as in a relative URL: `https://api.example.com/users/{id}`.
 - The path can be escaped or not: `https://example.com/a%20b` and `https://example.com/a b` match the same requests. `%7B` and `%7D` are braces that do not start a route parameter. `%2F` only matches `%2F`, not the `/` separator. A path that contains `%3F` is rejected when you map it, because an ASP.NET Core route cannot contain a `?`.
 - An absolute URL takes precedence over a relative one, even when the relative one has a query string or a more specific path. `/status` here only gets the requests that no absolute URL matches.

@@ -455,7 +455,21 @@ public static partial class EmailFuzzTargets
         FuzzAssert.True(rule.Frequency is RecurrenceFrequency.Monthly or RecurrenceFrequency.Yearly || rule.ByDay.All(day => day.Position == 0), "A rule has a position in BYDAY, which its frequency does not support");
         var written = rule.ToString();
         FuzzAssert.Equal(written, RecurrenceRule.Parse(written)?.ToString(), "A rule written and read back writes a different text");
+        FuzzAssert.True(rule.Count is null || rule.Until is null, "A rule has both COUNT and UNTIL");
         CheckOccurrences(() => rule.GetOccurrences(start), start, rule.Count);
+
+        // A weekly rule that has only an interval repeats the start until the last date
+        if (rule is { Frequency: RecurrenceFrequency.Weekly, Until: null, ByDay.Count: 0, ByMonth.Count: 0, ByMonthDay.Count: 0, BySetPosition.Count: 0, OtherParts.Count: 0 })
+        {
+            var days = 7L * rule.Interval;
+            var expected = Math.Min(200, Math.Min(rule.Count ?? int.MaxValue, ((DateTime.MaxValue.Date - start.Date).Days / days) + 1));
+            var occurrences = rule.GetOccurrences(start).Take(200).ToList();
+            FuzzAssert.Equal(expected, occurrences.Count, "A weekly rule does not have all its occurrences");
+            for (var i = 0; i < occurrences.Count; i++)
+            {
+                FuzzAssert.Equal(start.AddDays(i * days), occurrences[i], "An occurrence of a weekly rule is not at its interval");
+            }
+        }
     }
 
     private static void CheckOccurrences(Func<IEnumerable<DateTime>> getOccurrences, DateTime? start, int? count = null)
@@ -640,6 +654,10 @@ public static partial class EmailFuzzTargets
             "20260115T090000\nFREQ=DAILY;BYMONTH=1;BYMONTH=1;BYMONTH=1",
             "20130210T090000\nRSCALE=CHINESE;FREQ=YEARLY",
             "20260131T090000\nRSCALE=GREGORIAN;FREQ=MONTHLY;SKIP=FORWARD",
+            "99991224T090000\nFREQ=WEEKLY;COUNT=2",
+            "99991126T090000\nFREQ=MONTHLY;BYDAY=-1FR;COUNT=2",
+            "00010101T000000\nFREQ=WEEKLY;WKST=SU;COUNT=3",
+            "20260115T090000\nFREQ=DAILY;COUNT=5;UNTIL=20260201",
         ];
 
         for (var i = 0; i < rules.Length; i++)

@@ -1101,6 +1101,39 @@ public sealed class CalendarTests
         Assert.NotNull(RecurrenceRule.Parse(rule[..rule.LastIndexOf(';', StringComparison.Ordinal)]));
     }
 
+    [Theory]
+    [InlineData("FREQ=DAILY;COUNT=5;UNTIL=20260131T090000Z")]
+    [InlineData("FREQ=DAILY;UNTIL=20260131;COUNT=5")]
+    [InlineData("freq=daily;until=20260131;interval=2;count=5")]
+    public void RecurrenceRule_CountAndUntil_Rejected(string rule)
+    {
+        Assert.Null(RecurrenceRule.Parse(rule));
+        Assert.NotNull(RecurrenceRule.Parse(rule[..rule.LastIndexOf(';', StringComparison.Ordinal)]));
+
+        // An event with a malformed rule has one occurrence
+        Assert.Single(CreateEvent("DTSTART:20260101T090000Z\r\nRRULE:" + rule).GetOccurrences());
+    }
+
+    [Theory]
+    [InlineData("9999-12-24T09:00:00", "FREQ=WEEKLY;COUNT=2", "9999-12-24,9999-12-31")]
+    [InlineData("9999-12-24T09:00:00", "FREQ=WEEKLY;WKST=SU", "9999-12-24,9999-12-31")]
+    [InlineData("9999-12-20T23:59:59", "FREQ=WEEKLY;BYDAY=MO,FR", "9999-12-20,9999-12-24,9999-12-27,9999-12-31")]
+    [InlineData("9999-11-26T09:00:00", "FREQ=MONTHLY;BYDAY=-1FR;COUNT=2", "9999-11-26,9999-12-31")]
+    [InlineData("9999-11-26T09:00:00", "FREQ=MONTHLY;BYDAY=-2FR", "9999-11-26,9999-12-24")]
+    [InlineData("9999-11-05T09:00:00", "FREQ=MONTHLY;BYDAY=5FR", "9999-11-05,9999-12-31")]
+    [InlineData("9998-12-25T09:00:00", "FREQ=YEARLY;BYDAY=-1FR", "9998-12-25,9999-12-31")]
+    [InlineData("0001-01-01T00:00:00", "FREQ=WEEKLY;COUNT=3", "0001-01-01,0001-01-08,0001-01-15")]
+    [InlineData("0001-01-01T00:00:00", "FREQ=WEEKLY;WKST=SU;COUNT=3", "0001-01-01,0001-01-08,0001-01-15")]
+    [InlineData("0001-01-01T00:00:00", "FREQ=WEEKLY;WKST=TU;UNTIL=00010115", "0001-01-01,0001-01-08,0001-01-15")]
+    [InlineData("0001-01-01T09:00:00", "FREQ=WEEKLY;WKST=SU;INTERVAL=2;COUNT=3", "0001-01-01,0001-01-15,0001-01-29")]
+    [InlineData("0001-01-01T09:00:00", "FREQ=WEEKLY;WKST=SU;BYDAY=SU,MO;COUNT=4", "0001-01-01,0001-01-07,0001-01-08,0001-01-14")]
+    public void RecurrenceRule_LimitsOfDateTime(string start, string rule, string expected)
+    {
+        var occurrences = RecurrenceRule.Parse(rule)!.GetOccurrences(DateTime.Parse(start, CultureInfo.InvariantCulture)).ToList();
+        Assert.Equal(expected, string.Join(",", occurrences.Select(date => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))));
+        Assert.All(occurrences, date => Assert.Equal(start[11..], date.ToString("HH:mm:ss", CultureInfo.InvariantCulture)));
+    }
+
     [Fact]
     public void RecurrenceRule_ManyRepeatedParts_Rejected()
     {

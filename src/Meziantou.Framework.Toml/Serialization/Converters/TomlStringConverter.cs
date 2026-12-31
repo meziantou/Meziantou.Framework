@@ -17,9 +17,7 @@ internal sealed class TomlStringConverter : TomlConverter<string>
             throw reader.CreateException($"Expected {TomlTokenType.String} token but was {reader.TokenType}.");
         }
 
-        var value = reader.GetString();
-        reader.Read();
-        return value;
+        return reader.ReadString();
     }
 
     public override void Write(TomlWriter writer, string value)

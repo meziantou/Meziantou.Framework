@@ -7,17 +7,23 @@ namespace Meziantou.Framework.Toml.Nodes;
 /// </summary>
 public sealed class TomlTableArray : TomlNode, IList<TomlTable>
 {
-    private readonly TomlNodeCollection<TomlTable> _items;
+    private TomlNodeCollection<TomlTable> _items;
 
     /// <summary>Initializes a new empty array of tables.</summary>
     public TomlTableArray()
     {
-        _items = new TomlNodeCollection<TomlTable>(this, 0);
+        _items = new TomlNodeCollection<TomlTable>(0);
     }
 
     internal TomlTableArray(int capacity)
     {
-        _items = new TomlNodeCollection<TomlTable>(this, capacity);
+        _items = new TomlNodeCollection<TomlTable>(capacity);
+    }
+
+    // An array that contains new nodes
+    internal TomlTableArray(TomlTable[] items)
+    {
+        _items = new TomlNodeCollection<TomlTable>(this, items);
     }
 
     private protected override bool HasChildren => Count > 0;
@@ -33,14 +39,12 @@ public sealed class TomlTableArray : TomlNode, IList<TomlTable>
     /// <summary>Gets or sets the table at an index.</summary>
     public new TomlTable this[int index]
     {
-        get => _items[index];
-        set => _items[index] = value;
+        get => _items.Get(index);
+        set => _items.Set(this, index, value);
     }
 
     /// <summary>Adds a table.</summary>
-    public void Add(TomlTable item) => _items.Add(item);
-
-    internal void AddUnchecked(TomlTable item) => _items.AddUnchecked(item);
+    public void Add(TomlTable item) => _items.Add(this, item);
 
     // Clears the array for the pool of the serializer
     internal void ResetForReuse()
@@ -50,13 +54,13 @@ public sealed class TomlTableArray : TomlNode, IList<TomlTable>
     }
 
     /// <summary>Inserts a table.</summary>
-    public void Insert(int index, TomlTable item) => _items.Insert(index, item);
+    public void Insert(int index, TomlTable item) => _items.Insert(this, index, item);
 
     /// <summary>Removes all the tables.</summary>
     public void Clear() => _items.Clear();
 
     /// <summary>Gets a value indicating whether the array contains a table.</summary>
-    public bool Contains(TomlTable item) => _items.Contains(item);
+    public bool Contains(TomlTable item) => _items.IndexOf(item) >= 0;
 
     /// <summary>Gets the index of a table in the array, or -1.</summary>
     public int IndexOf(TomlTable item) => _items.IndexOf(item);
@@ -81,9 +85,9 @@ public sealed class TomlTableArray : TomlNode, IList<TomlTable>
     public override TomlNode DeepClone()
     {
         var clone = new TomlTableArray();
-        foreach (var item in _items)
+        for (var i = 0; i < Count; i++)
         {
-            clone.Add((TomlTable)item.DeepClone());
+            clone.Add((TomlTable)_items.Get(i).DeepClone());
         }
 
         return clone;
@@ -98,7 +102,7 @@ public sealed class TomlTableArray : TomlNode, IList<TomlTable>
 
         for (var i = 0; i < Count; i++)
         {
-            if (!DeepEquals(_items[i], array[i]))
+            if (!DeepEquals(_items.Get(i), array[i]))
             {
                 return false;
             }

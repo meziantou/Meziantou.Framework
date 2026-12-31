@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json.Nodes;
 using Meziantou.Framework.Toml.Helpers;
+using Meziantou.Framework.Toml.Nodes;
 
 namespace Meziantou.Framework.Toml.Tests;
 
@@ -411,6 +412,168 @@ public sealed class TomlDocumentTests
         Assert.Equal(5, b.GetProperty("w").GetInt64());
         Assert.Equal(8, root.GetProperty("c").GetInt64());
         Assert.Equal("a = 1\nb = {y = 4, w = 5}\nc = 8\n", WriteToString(root).ReplaceLineEndings("\n"));
+    }
+
+    // The keys of a small table are compared with each other, and the ones of a larger table are in a hash table
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(15)]
+    [InlineData(16)]
+    [InlineData(17)]
+    [InlineData(18)]
+    [InlineData(100)]
+    public void Keys_AroundTheLimitOfTheLinearSearch(int count)
+    {
+        // The keys have the same length, first, middle and last characters. Some of them are written with an escape sequence.
+        static string Name(int i) => FormattableString.Invariant($"k{i:000}-{i:000}k");
+        static string Key(int i) => i % 3 == 0 ? "\"\\u006B" + Name(i)[1..] + "\"" : Name(i);
+        var pairs = Enumerable.Range(0, count).Select(i => FormattableString.Invariant($"{Key(i)} = {i}")).ToArray();
+        string[] documents =
+        [
+            "[t]\n" + string.Join('\n', pairs) + "\n",
+            "t = { " + string.Join(", ", pairs) + " }\n",
+            string.Concat(pairs.Select(pair => "t." + pair + "\n")),
+            string.Concat(Enumerable.Range(0, count).Select(i => FormattableString.Invariant($"[t.{Key(i)}]\n"))),
+        ];
+
+        foreach (var toml in documents)
+        {
+            using var document = TomlDocument.Parse(toml);
+            foreach (var root in new[] { document.RootElement, document.RootElement.Clone() })
+            {
+                var table = root.GetProperty("t");
+                Assert.Equal(Enumerable.Range(0, count).Select(Name), table.EnumerateTable().Select(property => property.Name));
+                for (var i = 0; i < count; i++)
+                {
+                    Assert.True(table.TryGetProperty(Name(i), out var value));
+                    Assert.True(value.ValueKind == TomlValueKind.Table || value.GetInt64() == i);
+                }
+
+                Assert.False(table.TryGetProperty(Name(count), out _));
+                Assert.False(root.TryGetProperty(Name(0), out _));
+            }
+        }
+
+        // Each key is found when it is defined again, whether it is written with an escape sequence or not
+        for (var i = 0; i < count; i++)
+        {
+            foreach (var key in new[] { Name(i), "\"" + Name(i)[..^1] + "\\x6B\"" })
+            {
+                var table = "[t]\n" + string.Join('\n', pairs) + FormattableString.Invariant($"\n{key} = -1\n");
+                var exception = Assert.Throws<TomlException>(() => TomlDocument.Parse(table));
+                Assert.Equal(count + 2, exception.Line);
+                Assert.Contains(FormattableString.Invariant($"is already defined at ({i + 2},1)"), exception.Message);
+
+                using var lastWins = TomlDocument.Parse(table, new TomlDocumentOptions { DuplicateKeyHandling = TomlDuplicateKeyHandling.LastWins });
+                Assert.Equal(count, lastWins.RootElement.GetProperty("t").GetPropertyCount());
+                Assert.Equal(-1, lastWins.RootElement.GetProperty("t").GetProperty(Name(i)).GetInt64());
+
+                // The value of a duplicate key is not read before the error
+                Assert.Contains("is already defined", Assert.Throws<TomlException>(() => TomlDocument.Parse(table.Replace("= -1", "= nope", StringComparison.Ordinal))).Message);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(16, 16)]
+    [InlineData(16, 17)]
+    [InlineData(17, 16)]
+    [InlineData(17, 17)]
+    [InlineData(40, 3)]
+    [InlineData(3, 40)]
+    public void Parse_LastWins_ReplacedInlineTables_AroundTheLimitOfTheLinearSearch(int previousCount, int count)
+    {
+        static string Table(string prefix, int count) => "{ " + string.Join(", ", Enumerable.Range(0, count).Select(i => FormattableString.Invariant($"{prefix}{i} = {i}"))) + " }";
+        var toml = $"t = {Table("a", previousCount)}\nt = {Table("b", count)}\nt = {Table("a", count)}\n";
+        using var document = TomlDocument.Parse(toml, new TomlDocumentOptions { DuplicateKeyHandling = TomlDuplicateKeyHandling.LastWins });
+        var table = document.RootElement.GetProperty("t");
+        Assert.Equal(count, table.GetPropertyCount());
+        for (var i = 0; i < Math.Max(previousCount, count); i++)
+        {
+            Assert.Equal(i < count, table.TryGetProperty(FormattableString.Invariant($"a{i}"), out _));
+            Assert.False(table.TryGetProperty(FormattableString.Invariant($"b{i}"), out _));
+        }
+    }
+
+    // The arrays of a parsed document can be enumerated and changed like the ones that are created by code
+    [Fact]
+    public void Tree_ArraysOfAParsedDocument_CanBeChanged()
+    {
+        const string Toml = "a = [1, 2, 3]\nempty = []\n[[t]]\nx = 1\n[[t]]\nx = 2\n";
+        var root = TomlTable.Parse(Toml);
+        var array = (TomlArray)root["a"]!;
+        Assert.Throws<ArgumentOutOfRangeException>(() => array[3]);
+        Assert.Equal([1L, 2L, 3L], array.Select(item => (long)item));
+        Assert.Throws<ArgumentOutOfRangeException>(() => array[-1]);
+        var first = array[0];
+        array.Add(4);
+        array.Insert(0, 0);
+        Assert.Equal(1, array.IndexOf(first));
+        Assert.True(array.Remove(first));
+        Assert.Null(first.Parent);
+        array[0] = 5;
+        array.RemoveAt(1);
+        Assert.Equal([5L, 3L, 4L], array.Select(item => (long)item));
+        Assert.All(array, item => Assert.Same(array, item.Parent));
+        array.Clear();
+        Assert.Empty(array);
+
+        var empty = (TomlArray)root["empty"]!;
+        Assert.Empty(empty);
+        empty.Add("x");
+        Assert.Single(empty);
+
+        var tables = (TomlTableArray)root["t"]!;
+        var copy = new TomlTable[2];
+        tables.CopyTo(copy, 0);
+        Assert.Same(tables[1], copy[1]);
+        tables[0] = new TomlTable { ["x"] = 3 };
+        Assert.Null(copy[0].Parent);
+        tables.Add(new TomlTable { ["x"] = 4 });
+        Assert.Equal([3L, 2L, 4L], tables.Select(table => (long)table["x"]!));
+
+        // A change during an enumeration is reported
+        var other = (TomlArray)TomlTable.Parse(Toml)["a"]!;
+        Assert.Throws<InvalidOperationException>(() =>
+        {
+            foreach (var item in other)
+            {
+                other.Add(1);
+            }
+        });
+    }
+
+    [Fact]
+    public async Task Tree_ArraysOfAParsedDocument_CanBeReadConcurrently()
+    {
+        for (var iteration = 0; iteration < 100; iteration++)
+        {
+            var array = (TomlArray)TomlTable.Parse("a = [1, 2, 3, 4]\n")["a"]!;
+            using var barrier = new Barrier(4);
+            var sums = await Task.WhenAll(Enumerable.Range(0, 4).Select(reader => Task.Factory.StartNew(() =>
+            {
+                barrier.SignalAndWait();
+                var sum = 0L;
+                if (reader % 2 == 0)
+                {
+                    foreach (var item in array)
+                    {
+                        sum += (long)item;
+                    }
+                }
+                else
+                {
+                    for (var i = 0; i < array.Count; i++)
+                    {
+                        sum += (long)array[i];
+                    }
+                }
+
+                return sum;
+            }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default)));
+            Assert.Equal([10L, 10L, 10L, 10L], sums);
+        }
     }
 
     // The keys of a replaced inline table are removed from the hash table, whether it grows after that or not

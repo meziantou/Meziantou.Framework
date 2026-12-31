@@ -13,6 +13,9 @@ internal static class BenchmarkCorpus
         var toml = name switch
         {
             "config" => CreateConfig(packageCount: 500),
+            "basic-values" => CreateTables("name = \"value\"\ncount = 42\nratio = 0.5\nenabled = true\ntags = [\"a\", \"b\", \"c\"]\ndescription = \"A short description\"\n"),
+            "large-tables" => CreateTables(Repeat(20, i => $"option-{i} = {i}\n")),
+            "tables-of-nested-arrays" => Repeat(50, i => $"[t{i}]\na = " + new string('[', 50) + "1" + new string(']', 50) + "\n"),
             "nested-arrays" => "a = [\n" + Repeat(50, _ => new string('[', 50) + "1" + new string(']', 50) + ",\n") + "]\n",
             "dotted-keys" => CreateTables("a.b.c = 1\na.b.d = \"x\"\n\"q r\".s = true\nf = { g = 1, h.i = 2, j = {} }\n"),
             "dates" => CreateTables("odt1 = 1979-05-27T07:32:00Z\nodt2 = 1979-05-27T00:32:00.999999-07:00\nldt = 1979-05-27T07:32:00\nld = 1979-05-27\nlt = 07:32:00.5\n"),

@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Numerics;
 using System.Text;
 using System.Text.Unicode;
 using Meziantou.Framework.Toml.Helpers;
@@ -8,7 +9,10 @@ namespace Meziantou.Framework.Toml;
 public sealed partial class TomlDocument
 {
     private const int StackallocKeyThreshold = 256;
-    private const int StackallocContainerCount = 32;
+
+    // The keys of a small table are compared with each other, and are not in the hash table: most tables have a few keys, and
+    // comparing them is faster than hashing each one. The number is small enough to keep the time linear whatever the keys are.
+    private const int MaxLinearSearchKeyCount = 16;
 
     // The document returns the rented buffer to the pool when it is disposed. The caller checked that the text is valid UTF-8.
     internal static TomlDocument ParseOwned(byte[] rentedBuffer, int length, TomlDocumentOptions options) => ParseCore(rentedBuffer.AsMemory(0, length), rentedBuffer, options, isValidUtf8: true);
@@ -38,165 +42,153 @@ public sealed partial class TomlDocument
         // The root table
         AddRow(parent: -1, RowKind.Table, RowFlags.None);
 
-        int[]? rentedContainers = null;
-        Span<int> containers = stackalloc int[StackallocContainerCount];
-        var containerCount = 0;
-        try
+        // The innermost open array or inline table, or -1. Each open container knows the one that contains it: this method has no
+        // stackalloc, which would prevent the JIT from optimizing it with a profile.
+        var openContainer = -1;
+        var currentTable = RootRow;
+        var pendingValue = -1;
+        var lastTokenEnd = _byteOrderMarkLength;
+        GetKey(_rows![RootRow]).TriviaStart = lastTokenEnd;
+        while (reader.Read())
         {
-            var currentTable = RootRow;
-            var pendingValue = -1;
-            var lastTokenEnd = _byteOrderMarkLength;
-            GetKey(_rows![RootRow]).TriviaStart = lastTokenEnd;
-            while (reader.Read())
+            ref readonly var token = ref reader.Token;
+            switch (token.Type)
             {
-                ref readonly var token = ref reader.Token;
-                switch (token.Type)
+                case Utf8TomlTokenType.TableHeader:
+                case Utf8TomlTokenType.ArrayOfTablesHeader:
                 {
-                    case Utf8TomlTokenType.TableHeader:
-                    case Utf8TomlTokenType.ArrayOfTablesHeader:
+                    var isArrayOfTables = token.Type == Utf8TomlTokenType.ArrayOfTablesHeader;
+                    Utf8TomlReader.TokenData headerToken = default;
+                    token.CopyTo(ref headerToken);
+                    var headerTriviaStart = lastTokenEnd;
+                    ref var previousTable = ref GetContainer(_rows![currentTable]);
+                    previousTable.SectionEnd = token.Start;
+                    previousTable.SectionLastTokenEnd = lastTokenEnd;
+                    var node = RootRow;
+                    var pathStart = -1;
+                    while (true)
                     {
-                        var isArrayOfTables = token.Type == Utf8TomlTokenType.ArrayOfTablesHeader;
-                        var headerToken = token;
-                        var headerTriviaStart = lastTokenEnd;
-                        ref var previousTable = ref GetContainer(_rows![currentTable]);
-                        previousTable.SectionEnd = token.Start;
-                        previousTable.SectionLastTokenEnd = lastTokenEnd;
-                        var node = RootRow;
-                        var pathStart = -1;
-                        while (true)
+                        reader.Read();
+                        ref readonly var segment = ref reader.Token;
+                        if (pathStart < 0)
                         {
-                            reader.Read();
-                            ref readonly var segment = ref reader.Token;
-                            if (pathStart < 0)
-                            {
-                                pathStart = segment.Start;
-                            }
-
-                            if ((segment.Flags & Utf8TomlTokenFlags.LastKeySegment) == Utf8TomlTokenFlags.None)
-                            {
-                                node = DefineHeaderPrefix(node, segment, pathStart, maxDepth);
-                                continue;
-                            }
-
-                            currentTable = isArrayOfTables
-                                ? DefineArrayOfTablesHeader(node, segment, headerToken, pathStart, maxDepth, headerTriviaStart)
-                                : DefineTableHeader(node, segment, headerToken, pathStart, maxDepth);
-
-                            // The header ends with ] or ]], which the reader reads with the next token
-                            var headerEnd = SkipWhitespace(buffer, segment.Start + segment.Length) + (isArrayOfTables ? 2 : 1);
-                            ref var table = ref _rows![currentTable];
-                            GetKey(table).TriviaStart = headerTriviaStart;
-                            GetContainer(table).SectionLastTokenEnd = headerEnd;
-                            lastTokenEnd = headerEnd;
-                            break;
+                            pathStart = segment.Start;
                         }
 
+                        if ((segment.Flags & Utf8TomlTokenFlags.LastKeySegment) == Utf8TomlTokenFlags.None)
+                        {
+                            node = DefineHeaderPrefix(node, segment, pathStart, maxDepth);
+                            continue;
+                        }
+
+                        currentTable = isArrayOfTables
+                            ? DefineArrayOfTablesHeader(node, segment, headerToken, pathStart, maxDepth, headerTriviaStart)
+                            : DefineTableHeader(node, segment, headerToken, pathStart, maxDepth);
+
+                        // The header ends with ] or ]], which the reader reads with the next token
+                        var headerEnd = SkipWhitespace(buffer, segment.Start + segment.Length) + (isArrayOfTables ? 2 : 1);
+                        ref var table = ref _rows![currentTable];
+                        GetKey(table).TriviaStart = headerTriviaStart;
+                        GetContainer(table).SectionLastTokenEnd = headerEnd;
+                        lastTokenEnd = headerEnd;
                         break;
                     }
 
-                    case Utf8TomlTokenType.PropertyName:
-                    {
-                        var node = containerCount > 0 ? containers[containerCount - 1] : currentTable;
-                        var keyTriviaStart = lastTokenEnd;
-                        var pathStart = token.Start;
-                        while (true)
-                        {
-                            ref readonly var segment = ref reader.Token;
-                            if ((segment.Flags & Utf8TomlTokenFlags.LastKeySegment) == Utf8TomlTokenFlags.None)
-                            {
-                                node = DefineKeyPrefix(node, segment, pathStart, maxDepth);
-                                SetKeyTriviaStart(node, ref keyTriviaStart);
-                                reader.Read();
-                                continue;
-                            }
-
-                            pendingValue = DefineKey(node, segment, pathStart, allowDuplicateKeys);
-                            SetKeyTriviaStart(pendingValue, ref keyTriviaStart);
-                            break;
-                        }
-
-                        break;
-                    }
-
-                    case Utf8TomlTokenType.StartArray:
-                    case Utf8TomlTokenType.StartInlineTable:
-                    {
-                        var kind = token.Type == Utf8TomlTokenType.StartArray ? RowKind.Array : RowKind.InlineTable;
-                        int row;
-                        if (pendingValue >= 0)
-                        {
-                            row = pendingValue;
-                            pendingValue = -1;
-                            ref var value = ref _rows![row];
-                            value.Kind = kind;
-                            value.Token = token;
-                            AddContainer(ref value);
-                            CheckDepth(value, maxDepth, GetKey(value).KeyTokenStart);
-                        }
-                        else
-                        {
-                            row = AddArrayElement(containers[containerCount - 1], kind, token, maxDepth);
-                        }
-
-                        if (containerCount == containers.Length)
-                        {
-                            var larger = ArrayPool<int>.Shared.Rent(containers.Length * 2);
-                            containers.CopyTo(larger);
-                            if (rentedContainers is not null)
-                            {
-                                ArrayPool<int>.Shared.Return(rentedContainers);
-                            }
-
-                            containers = rentedContainers = larger;
-                        }
-
-                        containers[containerCount++] = row;
-                        lastTokenEnd = token.Start + 1;
-                        break;
-                    }
-
-                    case Utf8TomlTokenType.EndArray:
-                    case Utf8TomlTokenType.EndInlineTable:
-                    {
-                        ref var container = ref _rows![containers[--containerCount]];
-                        var end = token.Start + 1;
-                        container.Token.Length = end - container.Token.Start;
-                        container.Token.ValueLength = container.Token.Length;
-                        lastTokenEnd = end;
-                        break;
-                    }
-
-                    case Utf8TomlTokenType.Comment:
-                        break;
-
-                    default:
-                        if (pendingValue >= 0)
-                        {
-                            _rows![pendingValue].Token = token;
-                            pendingValue = -1;
-                        }
-                        else
-                        {
-                            AddArrayElement(containers[containerCount - 1], RowKind.Value, token, maxDepth);
-                        }
-
-                        lastTokenEnd = token.Start + token.Length;
-
-                        break;
+                    break;
                 }
-            }
 
-            ref var lastTable = ref GetContainer(_rows![currentTable]);
-            lastTable.SectionEnd = buffer.Length;
-            lastTable.SectionLastTokenEnd = lastTokenEnd;
-        }
-        finally
-        {
-            if (rentedContainers is not null)
-            {
-                ArrayPool<int>.Shared.Return(rentedContainers);
+                case Utf8TomlTokenType.PropertyName:
+                {
+                    var node = openContainer >= 0 ? openContainer : currentTable;
+                    var keyTriviaStart = lastTokenEnd;
+                    var pathStart = token.Start;
+                    while (true)
+                    {
+                        ref readonly var segment = ref reader.Token;
+                        if ((segment.Flags & Utf8TomlTokenFlags.LastKeySegment) == Utf8TomlTokenFlags.None)
+                        {
+                            node = DefineKeyPrefix(node, segment, pathStart, maxDepth);
+                            SetKeyTriviaStart(node, ref keyTriviaStart);
+                            reader.Read();
+                            continue;
+                        }
+
+                        pendingValue = DefineKey(node, segment, pathStart, allowDuplicateKeys);
+                        SetKeyTriviaStart(pendingValue, ref keyTriviaStart);
+                        ref var value = ref _rows![pendingValue].Token;
+                        if (reader.TryReadScalarOfKey(ref value))
+                        {
+                            lastTokenEnd = value.Start + value.Length;
+                            pendingValue = -1;
+                        }
+
+                        break;
+                    }
+
+                    break;
+                }
+
+                case Utf8TomlTokenType.StartArray:
+                case Utf8TomlTokenType.StartInlineTable:
+                {
+                    var kind = token.Type == Utf8TomlTokenType.StartArray ? RowKind.Array : RowKind.InlineTable;
+                    int row;
+                    if (pendingValue >= 0)
+                    {
+                        row = pendingValue;
+                        pendingValue = -1;
+                        ref var value = ref _rows![row];
+                        value.Kind = kind;
+                        token.CopyTo(ref value.Token);
+                        AddContainer(ref value, GetContainer(_rows![value.Parent]).Depth + 1);
+                        CheckDepth(value, maxDepth, GetKey(value).KeyTokenStart);
+                    }
+                    else
+                    {
+                        row = AddArrayElement(openContainer, kind, token, maxDepth);
+                    }
+
+                    GetContainer(_rows![row]).OpenParent = openContainer;
+                    openContainer = row;
+                    lastTokenEnd = token.Start + 1;
+                    break;
+                }
+
+                case Utf8TomlTokenType.EndArray:
+                case Utf8TomlTokenType.EndInlineTable:
+                {
+                    ref var container = ref _rows![openContainer];
+                    var end = token.Start + 1;
+                    container.Token.Length = end - container.Token.Start;
+                    container.Token.ValueLength = container.Token.Length;
+                    openContainer = GetContainer(container).OpenParent;
+                    lastTokenEnd = end;
+                    break;
+                }
+
+                case Utf8TomlTokenType.Comment:
+                    break;
+
+                default:
+                    if (pendingValue >= 0)
+                    {
+                        token.CopyTo(ref _rows![pendingValue].Token);
+                        pendingValue = -1;
+                    }
+                    else
+                    {
+                        AddArrayElement(openContainer, RowKind.Value, token, maxDepth);
+                    }
+
+                    lastTokenEnd = token.Start + token.Length;
+
+                    break;
             }
         }
+
+        ref var lastTable = ref GetContainer(_rows![currentTable]);
+        lastTable.SectionEnd = buffer.Length;
+        lastTable.SectionLastTokenEnd = lastTokenEnd;
     }
 
     // The comments before a key belong to its first segment
@@ -234,16 +226,10 @@ public sealed partial class TomlDocument
 
     private int AddArrayElement(int array, RowKind kind, in Utf8TomlReader.TokenData token, int maxDepth)
     {
-        var row = AddRow(array, kind, RowFlags.None);
-        ref var element = ref _rows![row];
-        if (kind == RowKind.Value)
+        var row = AddRow(array, kind, RowFlags.None, keyIndex: -1, token);
+        if (kind != RowKind.Value)
         {
-            element.Token = token;
-        }
-        else
-        {
-            element.SetContainerToken(token);
-            CheckDepth(element, maxDepth, token.Start);
+            CheckDepth(_rows![row], maxDepth, token.Start);
         }
 
         return row;
@@ -359,7 +345,7 @@ public sealed partial class TomlDocument
     private void ReplaceValue(ref Row row, in Utf8TomlReader.TokenData segment)
     {
         // The keys of a previous inline table must not be found in the new value, which is the same row
-        if (row.Kind == RowKind.InlineTable)
+        if (row.Kind == RowKind.InlineTable && GetContainer(row).ChildCount > MaxLinearSearchKeyCount)
         {
             for (var child = GetContainer(row).FirstChild; child >= 0; child = _rows![child].NextSibling)
             {
@@ -385,8 +371,22 @@ public sealed partial class TomlDocument
     {
         ref var key = ref AddKey(out var keyIndex);
         SetKey(ref key, keyToken, hash);
-        AddToBuckets(keyIndex);
-        return AddRow(parent, kind, flags, keyIndex);
+        var row = AddRow(parent, kind, flags, keyIndex, token: default);
+        ref var container = ref GetContainer(_rows![parent]);
+        if (container.ChildCount <= MaxLinearSearchKeyCount)
+        {
+            container.KeyFingerprints |= TomlKeyHash.GetFingerprintBit(hash);
+        }
+        else if (container.ChildCount == MaxLinearSearchKeyCount + 1)
+        {
+            HashKeys(parent);
+        }
+        else
+        {
+            AddToBuckets(keyIndex);
+        }
+
+        return row;
     }
 
     private int AddRow(int parent, RowKind kind, RowFlags flags)
@@ -399,10 +399,10 @@ public sealed partial class TomlDocument
             SetKey(ref key, new Utf8TomlReader.TokenData { ValueStart = -1 }, hash: 0);
         }
 
-        return AddRow(parent, kind, flags, keyIndex);
+        return AddRow(parent, kind, flags, keyIndex, token: default);
     }
 
-    private int AddRow(int parent, RowKind kind, RowFlags flags, int keyIndex)
+    private int AddRow(int parent, RowKind kind, RowFlags flags, int keyIndex, in Utf8TomlReader.TokenData token)
     {
         var rows = _rows!;
         var index = _rowCount;
@@ -422,16 +422,12 @@ public sealed partial class TomlDocument
         row.NextSibling = -1;
         row.KeyIndex = keyIndex;
 
-        // The caller sets the token of a value
-        if (kind != RowKind.Value)
-        {
-            row.Token = default;
-            AddContainer(ref row);
-        }
-
+        token.CopyTo(ref row.Token);
+        var depth = 1;
         if (parent >= 0)
         {
             ref var parentContainer = ref GetContainer(rows[parent]);
+            depth = parentContainer.Depth + 1;
             var previous = parentContainer.LastChild;
             if (previous >= 0)
             {
@@ -446,18 +442,22 @@ public sealed partial class TomlDocument
             parentContainer.ChildCount++;
         }
 
+        if (kind != RowKind.Value)
+        {
+            AddContainer(ref row, depth);
+        }
+
         return index;
     }
 
-    private void AddContainer(ref Row row)
+    // The root table is one level
+    private void AddContainer(ref Row row, int depth)
     {
         if (_containerCount == _containers!.Length)
         {
             Grow(ref _containers, _containerCount);
         }
 
-        // The root table is one level
-        var depth = row.Parent >= 0 ? GetContainer(_rows![row.Parent]).Depth + 1 : 1;
         row.ContainerIndex = _containerCount;
         ref var container = ref _containers[_containerCount++];
         container.FirstChild = -1;
@@ -466,6 +466,7 @@ public sealed partial class TomlDocument
         container.Depth = depth;
         container.SectionLastTokenEnd = -1;
         container.SectionEnd = -1;
+        container.KeyFingerprints = 0;
     }
 
     // Adds the key of the next row. The caller sets the key.
@@ -503,38 +504,84 @@ public sealed partial class TomlDocument
         array = larger;
     }
 
-    private void AddToBuckets(int keyIndex)
+    // Adds the keys of a table that is not small anymore to the hash table
+    private void HashKeys(int table)
     {
-        var bucketCount = _bucketMask + 1;
-        if (_keyCount > bucketCount)
+        for (var child = GetContainer(_rows![table]).FirstChild; child >= 0; child = _rows![child].NextSibling)
         {
-            var keys = _keys!;
-            var newCount = bucketCount * 2;
-            var buckets = ArrayPool<int>.Shared.Rent(newCount);
-            buckets.AsSpan(0, newCount).Clear();
-            var mask = newCount - 1;
-            for (var i = 0; i < _keyCount; i++)
-            {
-                ref var existing = ref keys[i];
-                if (i == keyIndex || !existing.HasKey)
-                {
-                    continue;
-                }
+            var keyIndex = _rows![child].KeyIndex;
+            ref var key = ref _keys![keyIndex];
+            key.KeyHash = ComputeHash(table, key);
+            AddToBuckets(keyIndex);
+        }
+    }
 
-                var existingBucket = existing.KeyHash & mask;
-                existing.NextInBucket = buckets[existingBucket];
-                buckets[existingBucket] = i + 1;
-            }
-
-            ArrayPool<int>.Shared.Return(_buckets!);
-            _buckets = buckets;
-            _bucketMask = mask;
+    private int ComputeHash(int parent, in KeyData key)
+    {
+        var raw = GetKeySpan(key);
+        if (Utf8TomlStringDecoder.IsRaw(key.KeyFlags))
+        {
+            return TomlKeyHash.Compute(parent, raw);
         }
 
-        ref var key = ref _keys![keyIndex];
-        var bucket = key.KeyHash & _bucketMask;
-        key.NextInBucket = _buckets![bucket];
-        _buckets[bucket] = keyIndex + 1;
+        var rented = ArrayPool<byte>.Shared.Rent(raw.Length);
+        var length = Utf8TomlStringDecoder.Decode(raw, rented);
+        var hash = TomlKeyHash.Compute(parent, rented.AsSpan(0, length));
+        TomlBufferPool.Return(rented, raw.Length);
+        return hash;
+    }
+
+    private void AddToBuckets(int keyIndex)
+    {
+        if (_buckets is null)
+        {
+            _buckets = RentBuckets(GetEstimatedRowCount(_utf8.Length) * 2, out _bucketMask);
+        }
+        else if (_hashedKeyCount > _bucketMask)
+        {
+            GrowBuckets();
+        }
+
+        _hashedKeyCount++;
+        AddToBuckets(_buckets, _bucketMask, ref _keys![keyIndex], keyIndex);
+    }
+
+    private static void AddToBuckets(int[] buckets, int mask, ref KeyData key, int keyIndex)
+    {
+        ref var bucket = ref buckets[key.KeyHash & mask];
+        key.NextInBucket = bucket;
+        bucket = keyIndex + 1;
+    }
+
+    private void GrowBuckets()
+    {
+        var keys = _keys!;
+        var previous = _buckets!;
+        var buckets = RentBuckets((_bucketMask + 1) * 2, out var mask);
+        foreach (var first in previous.AsSpan(0, _bucketMask + 1))
+        {
+            var next = first;
+            while (next > 0)
+            {
+                var keyIndex = next - 1;
+                ref var key = ref keys[keyIndex];
+                next = key.NextInBucket;
+                AddToBuckets(buckets, mask, ref key, keyIndex);
+            }
+        }
+
+        ArrayPool<int>.Shared.Return(previous);
+        _buckets = buckets;
+        _bucketMask = mask;
+    }
+
+    private static int[] RentBuckets(int minimumCount, out int mask)
+    {
+        var count = (int)BitOperations.RoundUpToPowerOf2((uint)minimumCount);
+        var buckets = ArrayPool<int>.Shared.Rent(count);
+        buckets.AsSpan(0, count).Clear();
+        mask = count - 1;
+        return buckets;
     }
 
     private void RemoveFromBuckets(int keyIndex)
@@ -548,9 +595,7 @@ public sealed partial class TomlDocument
         }
 
         link = key.NextInBucket;
-
-        // The key is not added again when the hash table grows
-        key.KeyStart = -1;
+        _hashedKeyCount--;
     }
 
     private int FindChild(int parent, in Utf8TomlReader.TokenData segment, out int hash)

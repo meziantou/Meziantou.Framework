@@ -18,7 +18,7 @@ internal static class Utf8TomlStringDecoder
     {
         if (IsRaw(flags))
         {
-            return raw.IsEmpty ? string.Empty : Encoding.UTF8.GetString(raw);
+            return CreateString(raw);
         }
 
         byte[]? rented = null;
@@ -26,7 +26,7 @@ internal static class Utf8TomlStringDecoder
         try
         {
             var length = Decode(raw, buffer);
-            return Encoding.UTF8.GetString(buffer[..length]);
+            return CreateString(buffer[..length]);
         }
         finally
         {
@@ -35,6 +35,20 @@ internal static class Utf8TomlStringDecoder
                 TomlBufferPool.Return(rented, raw.Length);
             }
         }
+    }
+
+    // Encoding.GetString reads the text twice, to count the characters and to transcode them. Most strings are short and ASCII, so
+    // their length is known.
+    private static string CreateString(ReadOnlySpan<byte> utf8)
+    {
+        if (utf8.IsEmpty)
+        {
+            return string.Empty;
+        }
+
+        return Ascii.IsValid(utf8)
+            ? string.Create(utf8.Length, utf8, static (destination, source) => Ascii.ToUtf16(source, destination, out _))
+            : Encoding.UTF8.GetString(utf8);
     }
 
     public static int CopyTo(ReadOnlySpan<byte> raw, Utf8TomlTokenFlags flags, Span<byte> destination)

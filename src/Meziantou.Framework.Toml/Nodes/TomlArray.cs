@@ -7,7 +7,7 @@ namespace Meziantou.Framework.Toml.Nodes;
 /// </summary>
 public sealed class TomlArray : TomlNode, IList<TomlNode>
 {
-    private readonly TomlNodeCollection<TomlNode> _items;
+    private TomlNodeCollection<TomlNode> _items;
 
     /// <summary>Initializes a new empty array.</summary>
     public TomlArray()
@@ -17,7 +17,13 @@ public sealed class TomlArray : TomlNode, IList<TomlNode>
 
     internal TomlArray(int capacity)
     {
-        _items = new TomlNodeCollection<TomlNode>(this, capacity);
+        _items = new TomlNodeCollection<TomlNode>(capacity);
+    }
+
+    // An array that contains new nodes
+    internal TomlArray(TomlNode[] items)
+    {
+        _items = new TomlNodeCollection<TomlNode>(this, items);
     }
 
     /// <summary>Initializes a new array with elements.</summary>
@@ -44,14 +50,12 @@ public sealed class TomlArray : TomlNode, IList<TomlNode>
     /// <summary>Gets or sets the element at an index.</summary>
     public new TomlNode this[int index]
     {
-        get => _items[index];
-        set => _items[index] = value;
+        get => _items.Get(index);
+        set => _items.Set(this, index, value);
     }
 
     /// <summary>Adds an element.</summary>
-    public void Add(TomlNode item) => _items.Add(item);
-
-    internal void AddUnchecked(TomlNode item) => _items.AddUnchecked(item);
+    public void Add(TomlNode item) => _items.Add(this, item);
 
     // Clears the array for the pool of the serializer
     internal void ResetForReuse()
@@ -61,13 +65,13 @@ public sealed class TomlArray : TomlNode, IList<TomlNode>
     }
 
     /// <summary>Inserts an element.</summary>
-    public void Insert(int index, TomlNode item) => _items.Insert(index, item);
+    public void Insert(int index, TomlNode item) => _items.Insert(this, index, item);
 
     /// <summary>Removes all the elements.</summary>
     public void Clear() => _items.Clear();
 
     /// <summary>Gets a value indicating whether the array contains a node.</summary>
-    public bool Contains(TomlNode item) => _items.Contains(item);
+    public bool Contains(TomlNode item) => _items.IndexOf(item) >= 0;
 
     /// <summary>Gets the index of a node in the array, or -1.</summary>
     public int IndexOf(TomlNode item) => _items.IndexOf(item);
@@ -92,9 +96,9 @@ public sealed class TomlArray : TomlNode, IList<TomlNode>
     public override TomlNode DeepClone()
     {
         var clone = new TomlArray(Count);
-        foreach (var item in _items)
+        for (var i = 0; i < Count; i++)
         {
-            clone.Add(item.DeepClone());
+            clone.Add(_items.Get(i).DeepClone());
         }
 
         return clone;
@@ -109,7 +113,7 @@ public sealed class TomlArray : TomlNode, IList<TomlNode>
 
         for (var i = 0; i < Count; i++)
         {
-            if (!DeepEquals(_items[i], array[i]))
+            if (!DeepEquals(_items.Get(i), array[i]))
             {
                 return false;
             }

@@ -319,10 +319,43 @@ public static partial class EmailFuzzTargets
 
         // The parsers of structured values never throw
         _ = MimeDate.Parse(text);
+        CheckDates(data);
         CheckAddresses(text);
         CheckTransferEncoding(text);
         _ = MimeContentDisposition.Parse(text).FileName;
         CheckNames(text);
+    }
+
+    /// <summary>A date with an offset is the instant of the date in UTC, or is not read when a <see cref="DateTimeOffset"/> cannot hold it, and the comments and the spaces around the colons of its time do not change it.</summary>
+    private static void CheckDates(ReadOnlySpan<byte> data)
+    {
+        // The bytes are the number of seconds of the local date from the first one or to the last one, the offset, then the separator
+        var fromEnd = FuzzReader.ReadByte(ref data) % 2 == 1;
+        var seconds = 0L;
+        for (var i = 0; i < 5; i++)
+        {
+            seconds = (seconds * 256) + FuzzReader.ReadByte(ref data);
+        }
+
+        var maxSeconds = DateTime.MaxValue.Ticks / TimeSpan.TicksPerSecond;
+        seconds %= maxSeconds + 1;
+        var local = new DateTime((fromEnd ? maxSeconds - seconds : seconds) * TimeSpan.TicksPerSecond);
+        var isNegative = FuzzReader.ReadByte(ref data) % 2 == 1;
+        var hours = FuzzReader.ReadByte(ref data) % 100;
+        var minutes = FuzzReader.ReadByte(ref data) % 60;
+
+        var utcTicks = local.Ticks - ((isNegative ? -1 : 1) * new TimeSpan(hours, minutes, 0).Ticks);
+        DateTimeOffset? expected = utcTicks >= 0 && utcTicks <= DateTime.MaxValue.Ticks ? new DateTimeOffset(utcTicks, TimeSpan.Zero) : null;
+        var date = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{local:d MMM yyyy} ");
+        var time = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{local:HH':'mm':'ss}");
+        var zone = string.Create(System.Globalization.CultureInfo.InvariantCulture, $" {(isNegative ? '-' : '+')}{hours:00}{minutes:00}");
+        var actual = MimeDate.Parse(date + time + zone);
+        FuzzAssert.Equal(expected, actual?.ToUniversalTime(), "A date with an offset is another instant");
+
+        string[] separators = [":", " :", ": ", "(a (b):1) :", ": (\\):1)", " (:) : (:) "];
+        var parts = time.Split(':');
+        time = parts[0] + FuzzReader.Pick(separators, FuzzReader.ReadByte(ref data)) + parts[1] + FuzzReader.Pick(separators, FuzzReader.ReadByte(ref data)) + parts[2];
+        FuzzAssert.Equal(actual, MimeDate.Parse(date + time + zone), "The comments of a time change the date");
     }
 
     /// <summary>A name of a parameter, a type or an identifier is refused, or is read back: its text does not add another parameter.</summary>
@@ -591,6 +624,10 @@ public static partial class EmailFuzzTargets
         yield return FuzzSeed.FromText("accents", "Réunion à Zürich 😀 = ? _");
         yield return FuzzSeed.FromText("encoded-word", "=?utf-8?q?caf=C3=A9?=");
         yield return FuzzSeed.FromText("date", "Tue, 1 Jul 2003 10:52:37 +0200");
+        yield return FuzzSeed.FromText("date-large-offset", "Tue, 1 Jul 2003 10:52:37 +1500");
+        yield return FuzzSeed.FromText("date-comments", "Tue, 1 Jul 2003 10 (clock) : 52 : 37 (zone) +0200");
+        yield return ("date-first-year", [0, 0, 0, 0, 0, 1, 0, 15, 0, 3, 4]);
+        yield return ("date-last-year", [1, 0, 0, 0, 0, 1, 1, 99, 59, 5, 1]);
         yield return FuzzSeed.FromText("addresses", "\"Smith, John\" <john@example.com>, Team: a@example.com;");
         yield return FuzzSeed.FromText("address-quoted", "\"mallory@evil.example x\"@good.example");
         yield return FuzzSeed.FromText("address-comments", "a . \"b c\" (>) . d@example . com (work)");

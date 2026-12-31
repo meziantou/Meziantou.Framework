@@ -1048,8 +1048,8 @@ public sealed class DockerRuntimeAdapterTests
         using var credentials = DockerApiTransport.TlsCredentials.Load(new DockerApiTransport.TlsSettings(directory.FullPath));
 
         Assert.HasCount(2, credentials.Authorities);
-        Assert.True(credentials.IsTrusted(server, chain: null, SslPolicyErrors.RemoteCertificateChainErrors));
-        Assert.False(credentials.IsTrusted(server, chain: null, SslPolicyErrors.RemoteCertificateChainErrors | SslPolicyErrors.RemoteCertificateNameMismatch));
+        Assert.True(credentials.IsTrusted(new Uri("https://docker:2376"), server, chain: null, SslPolicyErrors.RemoteCertificateChainErrors));
+        Assert.False(credentials.IsTrusted(new Uri("https://docker:2376"), server, chain: null, SslPolicyErrors.RemoteCertificateChainErrors | SslPolicyErrors.RemoteCertificateNameMismatch));
     }
 
     [Fact]
@@ -1063,7 +1063,7 @@ public sealed class DockerRuntimeAdapterTests
 
         using var credentials = DockerApiTransport.TlsCredentials.Load(new DockerApiTransport.TlsSettings(directory.FullPath));
 
-        Assert.False(credentials.IsTrusted(server, chain: null, SslPolicyErrors.RemoteCertificateChainErrors));
+        Assert.False(credentials.IsTrusted(new Uri("https://docker:2376"), server, chain: null, SslPolicyErrors.RemoteCertificateChainErrors));
     }
 
     [Fact]
@@ -1072,8 +1072,8 @@ public sealed class DockerRuntimeAdapterTests
         using var directory = TemporaryDirectory.Create();
         using var credentials = DockerApiTransport.TlsCredentials.Load(new DockerApiTransport.TlsSettings(directory.FullPath, VerifyServerCertificate: false));
 
-        Assert.True(credentials.IsTrusted(certificate: null, chain: null, SslPolicyErrors.RemoteCertificateChainErrors | SslPolicyErrors.RemoteCertificateNameMismatch));
-        Assert.NotNull(credentials.CreateSslOptions("docker").RemoteCertificateValidationCallback);
+        Assert.True(credentials.IsTrusted(new Uri("https://docker:2376"), certificate: null, chain: null, SslPolicyErrors.RemoteCertificateChainErrors | SslPolicyErrors.RemoteCertificateNameMismatch));
+        Assert.NotNull(credentials.CreateSslOptions(new Uri("https://docker:2376")).RemoteCertificateValidationCallback);
     }
 
     [Fact]
@@ -1103,7 +1103,78 @@ public sealed class DockerRuntimeAdapterTests
 
         using var credentials = DockerApiTransport.TlsCredentials.Load(new DockerApiTransport.TlsSettings(directory.FullPath));
 
-        Assert.Equal(expected, credentials.IsTrusted(server, chain: null, SslPolicyErrors.RemoteCertificateChainErrors));
+        Assert.Equal(expected, credentials.IsTrusted(new Uri("https://docker:2376"), server, chain: null, SslPolicyErrors.RemoteCertificateChainErrors));
+    }
+
+    [Theory]
+    // The alternative names of the certificate, separated by commas
+    [InlineData("tcp://docker.test:2376", "CN=x", "docker.test", true)]
+    [InlineData("tcp://DOCKER.test:2376", "CN=x", "other.test,docker.test", true)]
+    [InlineData("tcp://docker.test.:2376", "CN=x", "docker.test", true)]
+    [InlineData("tcp://my_docker:2376", "CN=x", "my_docker", true)]
+    [InlineData("tcp://other.test:2376", "CN=x", "docker.test", false)]
+    [InlineData("tcp://sub.docker.test:2376", "CN=x", "docker.test", false)]
+    // The common name only counts without an alternative name of the same kind
+    [InlineData("tcp://docker.test:2376", "CN=docker.test", null, true)]
+    [InlineData("tcp://other.test:2376", "CN=docker.test", null, false)]
+    [InlineData("tcp://docker.test:2376", "CN=docker.test", "other.test", false)]
+    [InlineData("tcp://docker.test:2376", "CN=docker.test", "10.0.0.1", true)]
+    // Wildcards
+    [InlineData("tcp://a.docker.test:2376", "CN=x", "*.docker.test", true)]
+    [InlineData("tcp://docker.test:2376", "CN=x", "*.docker.test", false)]
+    [InlineData("tcp://a.b.docker.test:2376", "CN=x", "*.docker.test", false)]
+    [InlineData("tcp://abc.docker.test:2376", "CN=x", "a*.docker.test", false)]
+    [InlineData("tcp://a.docker.test:2376", "CN=*.docker.test", null, false)]
+    // IP addresses
+    [InlineData("tcp://10.0.0.1:2376", "CN=x", "10.0.0.1", true)]
+    [InlineData("tcp://10.0.0.1:2376", "CN=10.0.0.1", null, true)]
+    [InlineData("tcp://10.0.0.2:2376", "CN=x", "10.0.0.1", false)]
+    [InlineData("tcp://10.0.0.1:2376", "CN=x", "docker.test", false)]
+    [InlineData("tcp://[2001:db8::1]:2376", "CN=x", "2001:db8::1", true)]
+    [InlineData("tcp://[2001:db8::2]:2376", "CN=x", "2001:db8::1", false)]
+    [InlineData("tcp://[fe80::1%251]:2376", "CN=x", "fe80::1", true)]
+    // Internationalized names
+    [InlineData("tcp://b\u00FCcher.test:2376", "CN=x", "xn--bcher-kva.test", true)]
+    [InlineData("tcp://xn--bcher-kva.test:2376", "CN=x", "xn--bcher-kva.test", true)]
+    [InlineData("tcp://b\u00FCcher.test:2376", "CN=x", "bucher.test", false)]
+    // Uri accepts this name, which is not a valid DNS name
+    [InlineData("tcp://-docker:2376", "CN=-docker", null, false)]
+    public void TlsCredentials_ChecksTheNameOfTheServer(string dockerHost, string subject, string? alternativeNames, bool expected)
+    {
+        using var root = CreateAuthority("CN=Root", issuer: null);
+        using var server = CreateServerCertificate(root, subject: subject, alternativeNames: alternativeNames);
+        using var directory = TemporaryDirectory.Create();
+        directory.CreateTextFile("ca.pem", root.ExportCertificatePem());
+        var settings = new DockerApiTransport.TlsSettings(directory.FullPath);
+        using var credentials = DockerApiTransport.TlsCredentials.Load(settings);
+        Assert.True(DockerApiTransport.TryParseDockerHost(dockerHost, settings, out var endpoint));
+
+        // Windows can report the errors of the chain without the name that does not match
+        Assert.Equal(expected, credentials.IsTrusted(endpoint.BaseAddress, server, chain: null, SslPolicyErrors.RemoteCertificateChainErrors));
+    }
+
+    [Theory]
+    [InlineData("localhost", "localhost", true)]
+    [InlineData("localhost", "other.test", false)]
+    [InlineData("127.0.0.1", "127.0.0.1", true)]
+    [InlineData("127.0.0.1", "127.0.0.2", false)]
+    public async Task SendUpgradeRequestAsync_ChecksTheNameOfTheServer(string host, string alternativeName, bool expected)
+    {
+        using var root = CreateAuthority("CN=Root", issuer: null);
+        using var server = CreateServerCertificate(root, subject: "CN=x", alternativeNames: alternativeName);
+        using var directory = TemporaryDirectory.Create();
+        directory.CreateTextFile("ca.pem", root.ExportCertificatePem());
+        using var credentials = DockerApiTransport.TlsCredentials.Load(new DockerApiTransport.TlsSettings(directory.FullPath));
+
+        if (expected)
+        {
+            var (statusCode, _) = await SendUpgradeRequestToTlsServerAsync(server, credentials, onClientChain: null, host);
+            Assert.Equal(HttpStatusCode.SwitchingProtocols, statusCode);
+        }
+        else
+        {
+            await Assert.ThrowsAsync<System.Security.Authentication.AuthenticationException>(() => SendUpgradeRequestToTlsServerAsync(server, credentials, onClientChain: null, host));
+        }
     }
 
     [Fact]
@@ -1138,7 +1209,7 @@ public sealed class DockerRuntimeAdapterTests
     }
 
     [SuppressMessage("Security", "CA5359:Do Not Disable Certificate Validation", Justification = "The server only records the certificates of the client")]
-    private static async Task<(HttpStatusCode StatusCode, string? RequestLine)> SendUpgradeRequestToTlsServerAsync(X509Certificate2 certificate, DockerApiTransport.TlsCredentials? credentials, Action<X509Chain>? onClientChain)
+    private static async Task<(HttpStatusCode StatusCode, string? RequestLine)> SendUpgradeRequestToTlsServerAsync(X509Certificate2 certificate, DockerApiTransport.TlsCredentials? credentials, Action<X509Chain>? onClientChain, string host = "localhost")
     {
         // SChannel cannot use an ephemeral key
         using var serverCertificate = X509CertificateLoader.LoadPkcs12(certificate.Export(X509ContentType.Pkcs12), password: null);
@@ -1170,7 +1241,7 @@ public sealed class DockerRuntimeAdapterTests
             return requestLine;
         }, XunitCancellationToken);
 
-        Assert.True(DockerApiTransport.TryParseDockerHost($"https://localhost:{((IPEndPoint)listener.LocalEndpoint).Port}", tls: null, out var endpoint));
+        Assert.True(DockerApiTransport.TryParseDockerHost($"https://{host}:{((IPEndPoint)listener.LocalEndpoint).Port}", tls: null, out var endpoint));
         try
         {
             var (connection, statusCode, _) = await DockerApiTransport.SendUpgradeRequestAsync(endpoint, credentials, "/exec/x/start", "{}", XunitCancellationToken);
@@ -1252,13 +1323,27 @@ public sealed class DockerRuntimeAdapterTests
         return certificate.CopyWithPrivateKey(key);
     }
 
-    private static X509Certificate2 CreateServerCertificate(X509Certificate2 issuer, string? purpose = "1.3.6.1.5.5.7.3.1")
+    private static X509Certificate2 CreateServerCertificate(X509Certificate2 issuer, string? purpose = "1.3.6.1.5.5.7.3.1", string subject = "CN=docker", string? alternativeNames = null)
     {
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        var request = new CertificateRequest("CN=docker", key, HashAlgorithmName.SHA256);
+        var request = new CertificateRequest(subject, key, HashAlgorithmName.SHA256);
         request.CertificateExtensions.Add(new X509BasicConstraintsExtension(certificateAuthority: false, hasPathLengthConstraint: false, pathLengthConstraint: 0, critical: false));
         if (purpose is not null)
             request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension([new Oid(purpose)], critical: false));
+
+        if (alternativeNames is not null)
+        {
+            var builder = new SubjectAlternativeNameBuilder();
+            foreach (var name in alternativeNames.Split(','))
+            {
+                if (IPAddress.TryParse(name, out var address))
+                    builder.AddIpAddress(address);
+                else
+                    builder.AddDnsName(name);
+            }
+
+            request.CertificateExtensions.Add(builder.Build());
+        }
 
         using var certificate = request.Create(issuer, DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow.AddHours(12), RandomNumberGenerator.GetBytes(8));
         return certificate.CopyWithPrivateKey(key);

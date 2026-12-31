@@ -665,21 +665,15 @@ public readonly partial struct ByteSize : IEquatable<ByteSize>, IComparable, ICo
         return TryFromDigits(text, double.IsNegative(value), unit, numberFormat, out result);
     }
 
-    // The text is a valid number. The computation is exact, whatever the unit.
+    // The text is a number that double.TryParse accepted, without leading white spaces. The computation is exact, whatever the unit.
     private static bool TryFromDigits(ReadOnlySpan<char> text, bool isNegative, ByteSizeUnit unit, NumberFormatInfo numberFormat, out ByteSize result)
     {
         var decimalSeparator = numberFormat.NumberDecimalSeparator;
 
-        // Skip the sign and the leading white spaces
-        var position = 0;
-        while (position < text.Length && !char.IsAsciiDigit(text[position]) && !text[position..].StartsWith(decimalSeparator, StringComparison.Ordinal))
-        {
-            position++;
-        }
-
+        var position = GetSignLength(text, isNegative, numberFormat);
         var integerDigits = ReadDigits(text, ref position);
         ReadOnlySpan<char> fractionDigits = default;
-        if (text[position..].StartsWith(decimalSeparator, StringComparison.Ordinal))
+        if (StartsWithSymbol(text[position..], decimalSeparator))
         {
             position += decimalSeparator.Length;
             fractionDigits = ReadDigits(text, ref position);
@@ -688,7 +682,7 @@ public readonly partial struct ByteSize : IEquatable<ByteSize>, IComparable, ICo
         var exponent = 0L;
         if (position < text.Length && text[position] is 'e' or 'E')
         {
-            exponent = ReadExponent(text[(position + 1)..], numberFormat.PositiveSign);
+            exponent = ReadExponent(text[(position + 1)..], numberFormat);
         }
 
         // Digits before pointIndex are the integer part
@@ -763,27 +757,58 @@ public readonly partial struct ByteSize : IEquatable<ByteSize>, IComparable, ICo
             return (ulong)(c - '0');
         }
 
-        // The text is a valid finite number, so the sign is the only thing that can precede the digits. There is no
-        // need for the exact value once it is greater than the length of any text.
-        static long ReadExponent(ReadOnlySpan<char> text, string positiveSign)
+        // The signs can contain digits, so the digits must not be searched before removing the sign
+        static int GetSignLength(ReadOnlySpan<char> text, bool isNegative, NumberFormatInfo numberFormat)
         {
-            const long MaxExponent = 10_000_000_000;
-
-            var signLength = text.IndexOfAnyInRange('0', '9');
-            if (signLength < 0)
-                return 0;
-
-            var isNegative = signLength > 0 && !text[..signLength].SequenceEqual(positiveSign);
-            var exponent = 0L;
-            foreach (var c in text[signLength..])
+            var sign = isNegative ? numberFormat.NegativeSign : numberFormat.PositiveSign;
+            var length = 0;
+            if (StartsWithSymbol(text, sign))
             {
-                if (!char.IsAsciiDigit(c))
-                    break;
-
-                exponent = Math.Min((exponent * 10) + (c - '0'), MaxExponent);
+                length = sign.Length;
+            }
+            else if (isNegative)
+            {
+                // .NET also accepts the hyphen when the negative sign is another dash, such as U+2212
+                length = 1;
             }
 
-            return isNegative ? -exponent : exponent;
+            // .NET accepts white spaces after the sign when the negative numbers are written "- n"
+            if (length > 0 && numberFormat.NumberNegativePattern is 2)
+            {
+                while (length < text.Length && text[length] is ' ' or (>= '\t' and <= '\r'))
+                {
+                    length++;
+                }
+            }
+
+            return length;
+        }
+
+        // .NET accepts a space instead of the no-break spaces, as they are not easy to type
+        static bool StartsWithSymbol(ReadOnlySpan<char> text, string symbol)
+        {
+            if (symbol.Length is 0 || text.Length < symbol.Length)
+                return false;
+
+            for (var i = 0; i < symbol.Length; i++)
+            {
+                if (NormalizeSpace(text[i]) != NormalizeSpace(symbol[i]))
+                    return false;
+            }
+
+            return true;
+        }
+
+        static char NormalizeSpace(char c) => c is '\u00A0' or '\u202F' ? ' ' : c;
+
+        // The exponent is a sign and digits, so double.TryParse reads the same sign as when it parsed the whole number. There is
+        // no need for the exact value once it is greater than the length of any text.
+        static long ReadExponent(ReadOnlySpan<char> text, NumberFormatInfo numberFormat)
+        {
+            const double MaxExponent = 10_000_000_000;
+
+            _ = double.TryParse(text, NumberStyles.AllowLeadingSign | NumberStyles.AllowTrailingWhite, numberFormat, out var exponent);
+            return (long)double.Clamp(exponent, -MaxExponent, MaxExponent);
         }
     }
 

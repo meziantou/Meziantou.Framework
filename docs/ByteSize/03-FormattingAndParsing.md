@@ -77,7 +77,7 @@ Assert.False(ByteSize.TryParse("100EB", CultureInfo.InvariantCulture, out _));
 - Without a unit, the number is a number of bytes.
 - The unit is case-insensitive. `KB`, `kb` and `kB` are all kilobytes (1,000 bytes); only the `i` makes a binary unit.
 - A size that does not fit in a `long` is rejected: [TryParse](cref:Meziantou.Framework.ByteSize.TryParse) returns `false` and [Parse](cref:Meziantou.Framework.ByteSize.Parse) throws a `FormatException`.
-- The number is parsed with the format provider: `1,5kB` is 1,500 bytes with the French culture. `TryParse(string, out ByteSize)` uses the current culture.
+- The number is parsed with the format provider: `1,5kB` is 1,500 bytes with the French culture. `TryParse(string, out ByteSize)` uses the current culture. The decimal separator and the signs, including the sign of an exponent, are the ones of the provider, as when .NET parses a `double`.
 - The `ReadOnlySpan<char>` overloads read a span, and the `ReadOnlySpan<byte>` overloads read UTF-8 text with the invariant number format. They accept the same text, including all the Unicode white spaces around the size.
 
 [ByteSize](cref:Meziantou.Framework.ByteSize) implements `ISpanParsable<ByteSize>` and `IUtf8SpanParsable<ByteSize>`, so generic code that parses values through these interfaces accepts it. Both interfaces use the format provider.

@@ -75,6 +75,43 @@ public static partial class PdfFuzzTargets
         FuzzAssert.True(decoded.AsSpan().SequenceEqual(expected), $"{decoded.Length} bytes are decoded instead of the {expected.Length} bytes before the damage");
     }
 
+    /// <summary>
+    /// The input is the width of an alpha mask, its color, then its alpha: the image that <see cref="PdfImage.FromAlphaMask"/>
+    /// creates has them all in the saved document.
+    /// </summary>
+    [FuzzTarget("pdf-alpha-mask", MaxLength = 4 * 1024)]
+    [FuzzSeedSource(nameof(GetAlphaMaskSeeds))]
+    internal static void AlphaMask(byte widthByte, byte red, byte green, byte blue, ReadOnlySpan<byte> alpha)
+    {
+        var width = 1 + widthByte;
+        var height = alpha.Length / width;
+        if (height == 0)
+            return;
+
+        alpha = alpha[..(width * height)];
+        var document = new PdfDocument();
+        document.Pages.Add(PdfSize.A4).CreateContentBuilder().DrawImage(PdfImage.FromAlphaMask(alpha, width, height, new Rgb24(red, green, blue)), 0, 0, width, height);
+        var xobjects = PdfDocument.Open(document.ToByteArray()).Pages[0].Resources!.Get<PdfDictionary>(PdfNames.XObject)!;
+        var image = xobjects.Get<PdfStream>(PdfName.Create("Im1"))!;
+        var mask = image.Dictionary.Get<PdfStream>(PdfNames.SMask)!;
+        var palette = (PdfString)((PdfArray)image.Dictionary.GetResolved(PdfNames.ColorSpace)!)[3];
+        FuzzAssert.True(palette.Bytes.Span.SequenceEqual([red, green, blue]), "The color of the image changed");
+        var pixels = image.GetDecodedData();
+        FuzzAssert.Equal(width * height, pixels.Length, "The number of pixels of the image changed");
+        FuzzAssert.True(!pixels.AsSpan().ContainsAnyExcept((byte)0), "A pixel is not the color of the image");
+        FuzzAssert.True(mask.GetDecodedData().AsSpan().SequenceEqual(alpha), "The alpha of the image changed");
+        FuzzAssert.Equal(width, (int)mask.Dictionary.GetInteger(PdfName.Create("Width"))!, "The width of the mask changed");
+        FuzzAssert.Equal(height, (int)mask.Dictionary.GetInteger(PdfName.Create("Height"))!, "The height of the mask changed");
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetAlphaMaskSeeds()
+    {
+        // The masks of the unit tests: a gradient, repeated and transparent rows
+        yield return ("pixels", [1, 1, 2, 3, 0, 128, 255, 64]);
+        yield return ("gradient", [15, 0, 0, 0, .. Enumerable.Range(0, 64).Select(i => (byte)(255 - (i % 16)))]);
+        yield return ("rows", [2, 200, 40, 10, 7, 1, 9, 7, 1, 9, 0, 0, 0, 0, 0, 0, 7, 1, 9]);
+    }
+
     private static IEnumerable<(string Name, byte[] Data)> GetDamagedFlateSeeds()
     {
         yield return ("empty", [0]);

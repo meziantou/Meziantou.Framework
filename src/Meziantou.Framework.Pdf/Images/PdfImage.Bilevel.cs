@@ -12,8 +12,8 @@ public sealed partial class PdfImage
 
     private readonly PdfDictionary? _decodeParameters;
 
-    private PdfImage(int width, int height, ReadOnlyMemory<byte> data, PdfName? filter, PdfDictionary? decodeParameters)
-        : this(width, height, PdfDeviceColorSpace.Gray, bitsPerComponent: 1, data, filter, iccProfile: null, softMask: null)
+    private PdfImage(int width, int height, ReadOnlyMemory<byte> data, PdfName? filter, PdfDictionary? decodeParameters, int bitsPerComponent = 1)
+        : this(width, height, PdfDeviceColorSpace.Gray, bitsPerComponent, data, filter, iccProfile: null, softMask: null)
     {
         _decodeParameters = decodeParameters;
     }

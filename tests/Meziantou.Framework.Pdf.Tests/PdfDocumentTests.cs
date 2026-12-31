@@ -3861,6 +3861,98 @@ public sealed class PdfDocumentTests
     }
 
     [Fact]
+    public void Example_AlphaMaskImage()
+    {
+        #region PdfImage_FromAlphaMask
+        // A black band that fades out to the right: only the alpha of its pixels changes
+        const int Width = 256;
+        const int Height = 32;
+        var alpha = new byte[Width * Height];
+        for (var i = 0; i < alpha.Length; i++)
+        {
+            alpha[i] = (byte)(255 - (i % Width));
+        }
+
+        var image = PdfImage.FromAlphaMask(alpha, Width, Height, new Rgb24(0, 0, 0));
+
+        var document = new PdfDocument();
+        document.Pages.Add(PdfSize.A4).CreateContentBuilder().DrawImage(image, 50, 700, Width, Height);
+        var data = document.ToByteArray();
+        #endregion
+
+        var xobject = PdfDocument.Open(data).Pages[0].Resources!.Get<PdfDictionary>(PdfName.Create("XObject"))!.Get<PdfStream>(PdfName.Create("Im1"))!;
+        Assert.Equal(new byte[Width * Height], xobject.GetDecodedData());
+        var palette = Assert.IsType<PdfArray>(xobject.Dictionary.GetResolved(PdfNames.ColorSpace));
+        Assert.Equal([0, 0, 0], Assert.IsType<PdfString>(palette[3]).Bytes.ToArray());
+        var mask = xobject.Dictionary.Get<PdfStream>(PdfNames.SMask)!;
+        Assert.Equal(Width, mask.Dictionary.GetInteger(PdfName.Create("Width")));
+        Assert.Equal(Height, mask.Dictionary.GetInteger(PdfName.Create("Height")));
+        Assert.Equal(8, mask.Dictionary.GetInteger(PdfName.Create("BitsPerComponent")));
+        Assert.Equal(alpha, mask.GetDecodedData());
+    }
+
+    [Fact]
+    public void AlphaMaskImage_IsRenderedAsTheImageOfItsPixels()
+    {
+        // Alphas without a pattern, repeated rows and transparent rows
+        const int Width = 23;
+        const int Height = 17;
+        var color = new Rgb24(200, 40, 10);
+        var alpha = new byte[Width * Height];
+        for (var i = 0; i < alpha.Length; i++)
+        {
+            alpha[i] = (i / Width) switch { < 5 => (byte)(i * 37), < 9 => (byte)(i % Width * 11), 9 or 10 => 0, _ => (byte)(i * i) };
+        }
+
+        using var pixels = Image.ImportPixelData<Rgba32>([.. alpha.Select(a => new Rgba32(color.R, color.G, color.B, a))], Width, Height);
+        var image = PdfImage.FromAlphaMask(alpha, Width, Height, color);
+        Assert.True(image.HasSoftMask);
+        Assert.Equal((Width, Height), (image.Width, image.Height));
+
+        var rendered = Render(image);
+        Assert.Equal(Render(PdfImage.FromImage(pixels)), rendered);
+        Assert.HasCountGreaterThan(50, rendered.Distinct());
+
+        static Rgba32[] Render(PdfImage image)
+        {
+            var document = new PdfDocument();
+            document.Pages.Add(new PdfSize(60, 50)).CreateContentBuilder().DrawImage(image, 7, 8, 2 * Width, 2 * Height);
+            using var page = Rendering.PdfRenderer.RenderPage(PdfDocument.Open(document.ToByteArray()).Pages[0], new Rendering.PdfRenderOptions { Dpi = 72, UseSystemFonts = false });
+            var result = new Rgba32[page.Width * page.Height];
+            page.Frames[0].CopyPixelDataTo(result);
+            return result;
+        }
+    }
+
+    [Theory]
+    [InlineData(PdfAConformance.PdfA2B, true)]
+    [InlineData(PdfAConformance.PdfA3B, true)]
+    [InlineData(PdfAConformance.PdfA1B, false)]
+    public void AlphaMaskImage_InPdfA(PdfAConformance conformance, bool isAllowed)
+    {
+        var document = new PdfDocument { PdfAConformance = conformance };
+        document.Pages.Add(PdfSize.A5).CreateContentBuilder().DrawImage(PdfImage.FromAlphaMask([0, 128, 255, 64], 2, 2, new Rgb24(1, 2, 3)), 0, 0, 20, 20);
+        if (isAllowed)
+        {
+            Assert.Single(PdfDocument.Open(document.ToByteArray()).Pages);
+        }
+        else
+        {
+            // The transparency is not part of PDF/A-1
+            Assert.Throws<InvalidOperationException>(() => document.ToByteArray());
+        }
+    }
+
+    [Fact]
+    public void AlphaMaskImageArgumentsAreValidated()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>("width", () => PdfImage.FromAlphaMask([], 0, 1, default));
+        Assert.Throws<ArgumentOutOfRangeException>("height", () => PdfImage.FromAlphaMask([0], 1, -1, default));
+        Assert.Throws<ArgumentException>("alpha", () => PdfImage.FromAlphaMask([0, 0, 0], 2, 2, default));
+        Assert.Throws<ArgumentException>("alpha", () => PdfImage.FromAlphaMask([0], int.MaxValue, int.MaxValue, default));
+    }
+
+    [Fact]
     public void Example_BilevelImage()
     {
         #region PdfImage_FromBilevel

@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.IO.Compression;
 using Meziantou.Framework.Imaging;
 using Meziantou.Framework.Imaging.Formats;
 using Meziantou.Framework.Pdf.Filters;
@@ -19,6 +20,9 @@ public sealed partial class PdfImage
     private readonly ReadOnlyMemory<byte> _data;
     private readonly PdfName? _filter;
     private readonly PdfDeviceColorSpace _colorSpace;
+
+    // The only color of an indexed image (see FromAlphaMask)
+    private Rgb24? _paletteColor;
     private readonly int _bitsPerComponent;
     private readonly bool _invertedCmyk;
     private readonly byte[]? _iccProfile;
@@ -96,6 +100,81 @@ public sealed partial class PdfImage
 
         var samples = GetSamples(image);
         return new PdfImage(samples.Width, samples.Height, samples.ColorSpace, samples.BitsPerComponent, samples.Data, filter: null, samples.IccProfile, samples.SoftMask);
+    }
+
+    /// <summary>
+    /// Creates an image of a single color whose pixels only differ by their alpha, such as a shadow or a glow, compressed
+    /// without loss.
+    /// </summary>
+    /// <param name="alpha">The alpha of the pixels, row by row from the top one: 0 is transparent and 255 opaque.</param>
+    /// <param name="width">The width of the mask, in pixels.</param>
+    /// <param name="height">The height of the mask, in pixels.</param>
+    /// <param name="color">The color of the pixels.</param>
+    /// <returns>
+    /// The image: its color is stored once, in the palette of an image whose soft mask is <paramref name="alpha"/>.
+    /// It draws the same pixels as <see cref="FromImage"/> with an image of this color, with less data. The mask is compressed with
+    /// <c>FlateDecode</c> and a PNG predictor when this method is called.
+    /// </returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="width"/> or <paramref name="height"/> is not positive.</exception>
+    /// <exception cref="ArgumentException"><paramref name="alpha"/> does not have one byte per pixel.</exception>
+    /// <example>
+    /// <code xmlns:ref="urn:meziantou:file-referencer" ref:source="../../../tests/Meziantou.Framework.Pdf.Tests/PdfDocumentTests.cs" ref:region="PdfImage_FromAlphaMask" ref:dedent="true">
+    /// // A black band that fades out to the right: only the alpha of its pixels changes
+    /// const int Width = 256;
+    /// const int Height = 32;
+    /// var alpha = new byte[Width * Height];
+    /// for (var i = 0; i &lt; alpha.Length; i++)
+    /// {
+    ///     alpha[i] = (byte)(255 - (i % Width));
+    /// }
+    ///
+    /// var image = PdfImage.FromAlphaMask(alpha, Width, Height, new Rgb24(0, 0, 0));
+    ///
+    /// var document = new PdfDocument();
+    /// document.Pages.Add(PdfSize.A4).CreateContentBuilder().DrawImage(image, 50, 700, Width, Height);
+    /// var data = document.ToByteArray();
+    /// </code>
+    /// </example>
+    public static PdfImage FromAlphaMask(ReadOnlySpan<byte> alpha, int width, int height, Rgb24 color)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
+        if (alpha.Length != (long)width * height)
+            throw new ArgumentException("The mask must have one byte per pixel.", nameof(alpha));
+
+        // The mask is compressed now rather than when the document is saved: the samples of a page of shadows are not kept.
+        // The PNG predictors make a gradual mask much smaller, and the level 4 takes less than half of the time of the default
+        // one for a few percents of its size
+        var options = new ZLibCompressionOptions { CompressionLevel = 4 };
+        using var compressed = new MemoryStream();
+        using (var zlib = new ZLibStream(compressed, options, leaveOpen: true))
+        {
+            Predictor.EncodePng(alpha, rowLength: width, bytesPerPixel: 1, zlib);
+        }
+
+        var predictor = new PdfPngPredictor(Colors: 1, BitsPerComponent: 8, Columns: width);
+        var softMask = new PdfImage(width, height, compressed.ToArray(), PdfNames.FlateDecode, predictor.CreateParameters(), bitsPerComponent: 8);
+
+        // Every pixel is the only color of the palette: bytes that are all 0. An image of a single pixel would be enough for the
+        // format (the sizes can differ, ISO 32000-2, 11.6.5.2), but some readers then blend the edges of the image with
+        // black, and an image of 1 bit per pixel has other edges than its mask. The runs of 128 bytes that RunLengthDecode reads
+        // are much faster to compress than the bytes themselves.
+        var pixels = new byte[checked((int)(((((long)width * height) + 127) / 128 * 2) + 1))];
+        var remaining = (long)width * height;
+        for (var i = 0; i < pixels.Length - 1; i += 2)
+        {
+            pixels[i] = (byte)(257 - Math.Min(remaining, 128));
+            remaining -= 128;
+        }
+
+        pixels[^1] = 128; // the end of the data
+        compressed.SetLength(0);
+        using (var zlib = new ZLibStream(compressed, options, leaveOpen: true))
+        {
+            zlib.Write(pixels);
+        }
+
+        return new PdfImage(width, height, PdfDeviceColorSpace.Rgb, 8, compressed.ToArray(), PdfNames.FlateDecode, iccProfile: null, softMask) { _paletteColor = color };
     }
 
     /// <summary>
@@ -311,7 +390,7 @@ public sealed partial class PdfImage
         var stream = new PdfStream(dictionary);
         if (_filter is not null)
         {
-            dictionary[PdfNames.Filter] = _filter;
+            dictionary[PdfNames.Filter] = _paletteColor is null ? _filter : new PdfArray(_filter, PdfNames.RunLengthDecode);
             AddDecodeParameters(dictionary);
             stream.SetData(_data, compressible: false);
         }
@@ -327,6 +406,9 @@ public sealed partial class PdfImage
 
     private PdfObject GetColorSpace(PdfDocument document)
     {
+        if (_paletteColor is { } color)
+            return new PdfArray(PdfNames.Indexed, PdfNames.DeviceRGB, PdfInteger.Get(0), new PdfString([color.R, color.G, color.B], isHexadecimal: true));
+
         var deviceName = _colorSpace switch
         {
             PdfDeviceColorSpace.Gray => PdfNames.DeviceGray,

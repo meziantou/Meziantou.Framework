@@ -1224,7 +1224,7 @@ public sealed class AvifDecoderTests
     [InlineData(64)]
     public void TheTilesOfAGridAreDecodedByWorkersAsByOne(int workers)
     {
-        // Batches of 3 tiles span two rows of 5 tiles; 64 workers are more than the 20 tiles. The alpha plane is a grid too
+        // 64 workers are more than the 20 tiles. The alpha plane is a grid too
         var data = CreateLargeGrid(transparent: true);
         using var expected = Image.Load(data);
         using var image = Image.Load(data, WithWorkers(workers));
@@ -1235,6 +1235,25 @@ public sealed class AvifDecoderTests
         using var stream = new MemoryStream(data);
         using var streamed = Image.Load(stream, WithWorkers(workers));
         Assert.Equal(ImageSnapshots.CaptureFrame(expected.Frames[0]).ToArray(), ImageSnapshots.CaptureFrame(streamed.Frames[0]).ToArray());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SeveralWorkersDecodeAGridWithTheMemoryLimitOfOne(bool transparent)
+    {
+        var data = CreateLargeGrid(transparent);
+        using var expected = Image.Load(data, WithWorkers(1));
+        var peak = expected.Owner.Scope.GetDiagnostics().PeakLiveBytes;
+        foreach (var workers in new[] { 1, 2, 3, 16 })
+        {
+            using var actual = Image.Load(data, WithLimit(workers, peak));
+            Assert.Equal(ImageSnapshots.CaptureFrame(expected.Frames[0]).ToArray(), ImageSnapshots.CaptureFrame(actual.Frames[0]).ToArray());
+            var exception = Assert.Throws<ImageResourceLimitException>(() => Image.Load(data, WithLimit(workers, peak - 1)));
+            Assert.Equal(ImageResourceLimitKind.LiveAllocationBytes, exception.Kind);
+        }
+
+        static ImageDecodeOptions WithLimit(int workers, long limit) => new() { Configuration = new ImageConfiguration { MaxDegreeOfParallelism = workers, Limits = new ImageResourceLimits { MaxLiveAllocationBytes = limit } } };
     }
 
     [Theory]

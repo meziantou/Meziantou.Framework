@@ -50,7 +50,9 @@ internal sealed partial class AvifDecoder : HeifDecodeObserver
         ArgumentNullException.ThrowIfNull(structure);
         var plan = structure.Plan;
         var sink = _sink!;
-        sink.BeginFrame(FrameDuration.Zero);
+
+        // Every row of an image that is not derived is written, or the decoding fails
+        sink.BeginFrame(FrameDuration.Zero, isFullyWritten: plan.Root is null);
         if (plan.Root is { } root)
         {
             RenderDerivedImage(structure, plan, root);
@@ -178,13 +180,17 @@ internal sealed partial class AvifDecoder : HeifDecodeObserver
 
     // Decodes the coded items of an image into planes of the size of the image, or of the tiles of the window of a region.
     // With several workers (ImageConfiguration.MaxDegreeOfParallelism), up to that many tiles of a grid are decoded at once,
-    // each by a decoder of its own; the tiles are checked against each other and copied on the calling thread, in the order
-    // of the tiles, so the planes and the errors are those of a sequential decoding.
+    // each by a decoder of its own; the tiles are checked against each other and copied in the order
+    // of the tiles, on one worker at a time or by several of them, so the planes and the errors are those of a sequential decoding.
     // An image that is not a grid is decoded down to the rows, and the AV1 tiles, that the decode window needs when it has one:
     // its planes hold these rows only
     private AvifPlanarImage DecodeImage(HeifStructureParser structure, HeifCodedImage image, HeifGridWindow window, Rectangle? decodeWindow = null)
     {
         AvifPlanarImage? result = null;
+        var selection = !image.IsGrid || window.IsAll(image) ? null : window.GetTiles(image);
+        var workers = HeifGridTiles.CreateWorkers(_context, image, selection?.Length ?? image.Tiles.Length);
+        var canCopyTiles = HeifPlanarImage.CanCopyTiles(image);
+        using var pending = new HeifPendingTiles<Av1FrameBuffer>(canCopyTiles ? workers : null, (frame, x, y) => CopyTile(frame, filmGrain: null, result!, x, y), static frame => frame.Release());
         try
         {
             if (!image.IsGrid)
@@ -208,9 +214,7 @@ internal sealed partial class AvifDecoder : HeifDecodeObserver
             else
             {
                 // The tiles decoded at once filter their frames on their own worker: the threads would multiply otherwise
-                var selection = window.IsAll(image) ? null : window.GetTiles(image);
-                var filterWorkers = HeifGridTiles.GetWorkerCount(_context, image, selection?.Length ?? image.Tiles.Length) is 1 ? _context.Configuration.EffectiveMaxDegreeOfParallelism : 1;
-                var canCopyTiles = HeifPlanarImage.CanCopyTiles(image);
+                var filterWorkers = workers is null ? _context.Configuration.EffectiveMaxDegreeOfParallelism : 1;
                 HeifGridTiles.Decode(
                     _context,
                     image,
@@ -222,10 +226,13 @@ internal sealed partial class AvifDecoder : HeifDecodeObserver
                     canCopy: (_, _) => canCopyTiles,
                     copy: (from, to) =>
                     {
+                        pending.Copy();
                         var (source, target) = (GetPosition(from), GetPosition(to));
                         result!.CopyTile(source.X, source.Y, target.X, target.Y, image.TileSize);
                     },
+                    workers,
                     selection: selection);
+                pending.Copy();
             }
 
             var planes = result!;
@@ -241,9 +248,10 @@ internal sealed partial class AvifDecoder : HeifDecodeObserver
         (int X, int Y) GetPosition(int index)
             => (((index % image.Columns) - window.FirstColumn) * image.TileSize.Width, ((index / image.Columns) - window.FirstRow) * image.TileSize.Height);
 
-        // Copies a tile to the planes, and releases it
+        // Copies a tile to the planes, and releases it: at once with the next ones when the workers share the copy
         void ConsumeTile(int index, Av1FrameBuffer frame)
         {
+            var isPending = false;
             try
             {
                 if (result is not null && !result.Sequence.IsSameSequence(frame.Sequence))
@@ -251,14 +259,27 @@ internal sealed partial class AvifDecoder : HeifDecodeObserver
 
                 // The planes hold whole tiles: the tiles of the last row and column may exceed the image. An image that is not a
                 // grid holds the rows of its frame, which a decode window may limit
-                result ??= AvifPlanarImage.Create(_context.Scope, frame.Sequence, window.Columns * image.TileSize.Width, image.IsGrid ? window.Rows * image.TileSize.Height : frame.DecodedHeight);
+                result ??= workers is null ? CreatePlanes() : workers.Allocate(CreatePlanes);
                 var (x, y) = GetPosition(index);
-                CopyTile(frame, frame.Header.FilmGrain, result, x, y);
+                if (frame.Header.FilmGrain is { } filmGrain)
+                {
+                    CopyTile(frame, filmGrain, result, x, y);
+                    return;
+                }
+
+                isPending = true;
+                pending.Add(frame, x, y);
             }
             finally
             {
-                frame.Release();
+                if (!isPending)
+                {
+                    frame.Release();
+                }
             }
+
+            AvifPlanarImage CreatePlanes()
+                => AvifPlanarImage.Create(_context.Scope, frame.Sequence, window.Columns * image.TileSize.Width, image.IsGrid ? window.Rows * image.TileSize.Height : frame.DecodedHeight);
         }
     }
 
@@ -267,7 +288,7 @@ internal sealed partial class AvifDecoder : HeifDecodeObserver
     private Rectangle? GetDecodeWindow(HeifImagePlan plan, HeifCodedImage image, Rectangle area)
         => _request.Region is not null && !image.IsGrid && image.Size == plan.Color.Size ? area : null;
 
-    // Reads the data of a coded item, on the calling thread
+    // Reads the data of a coded item, on one thread at a time
     private PreparedTile PrepareTile(HeifStructureParser structure, HeifCodedImage image, int index)
     {
         _context.CancellationToken.ThrowIfCancellationRequested();

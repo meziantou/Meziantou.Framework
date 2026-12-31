@@ -10,10 +10,10 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// <remarks>
 /// Memory: the data of the items or of the samples that are not decoded yet (the walker), the decoded picture buffer of the
 /// HEVC decoders, the planes of the color image and of the alpha plane, and three rows, all charged to the operation scope.
-/// The planes of a grid without alpha plane hold one row of tiles: its rows are converted before the next row is decoded.
+/// A grid without alpha plane has no planes: the pictures of a row of tiles are kept until its rows are converted.
 /// The decoder of a coded item is released before the next one is decoded, except that the tiles of a large grid are decoded
 /// by up to <see cref="ImageConfiguration.MaxDegreeOfParallelism"/> workers, each holding a decoder and the picture of its
-/// tile until the tiles of its batch are copied (the substreams of a picture that is not decoded by such a worker, its
+/// tile until it is copied (the substreams of a picture that is not decoded by such a worker, its
 /// tiles and its rows of the wavefront, are decoded by up to that many workers, <see cref="HevcDecoder.MaxDegreeOfParallelism"/>);
 /// an image sequence keeps one decoder for the color
 /// images and one for the alpha planes, and the pictures that they output before their turn: the samples are in decoding
@@ -24,7 +24,7 @@ internal sealed class HeicDecoder : HeifDecodeObserver
 {
     // The tiles of a grid that is converted one row of tiles at a time are at least as high as the rows that a row of tiles
     // keeps for the next one
-    private const int MinBandTileHeight = 4 * HeicPlanarImage.BandOverlap;
+    private const int MinBandTileHeight = 4 * HeicTileRowImage.Overlap;
 
     private readonly ImageDecodeRequest _request;
     private readonly ImageCodecContext _context;
@@ -64,7 +64,9 @@ internal sealed class HeicDecoder : HeifDecodeObserver
         ArgumentNullException.ThrowIfNull(structure);
         var plan = structure.Plan;
         var sink = _sink!;
-        sink.BeginFrame(FrameDuration.Zero);
+
+        // Every row is written, or the decoding fails
+        sink.BeginFrame(FrameDuration.Zero, isFullyWritten: true);
         if (_request.Region is null && plan.Alpha is null && plan.Color.IsGrid && plan.Color.TileSize.Height >= MinBandTileHeight)
         {
             DecodeGridByTileRows(structure, plan.Color, sink, plan.Crop);
@@ -195,33 +197,43 @@ internal sealed class HeicDecoder : HeifDecodeObserver
         if (!image.IsGrid)
         {
             ChargeDecoding(_context, structure, image, 0);
-            var picture = DecodePreparedTile(image, PrepareTile(structure, image, 0), _context.Tracker, GetItemWorkerCount(image, image.Tiles.Length), out var format, decodeWindow);
+            var picture = DecodePreparedTile(image, PrepareTile(structure, image, 0), _context.Tracker, _context.Configuration.EffectiveMaxDegreeOfParallelism, out var format, decodeWindow);
             return HeicPlanarImage.FromPicture(_context.Scope, picture, format);
         }
 
         HeicPlanarImage? result = null;
         var canCopyTiles = HeifPlanarImage.CanCopyTiles(image);
-        using var pending = new PendingTiles(canCopyTiles ? _context.Configuration.EffectiveMaxDegreeOfParallelism : 1);
+        var selection = window.IsAll(image) ? null : window.GetTiles(image);
+        var workers = HeifGridTiles.CreateWorkers(_context, image, selection?.Length ?? image.Tiles.Length);
+        using var pending = CreatePendingTiles(canCopyTiles ? workers : null, () => result);
         try
         {
-            DecodeTiles(structure, image, (i, picture, format) =>
+            DecodeTiles(structure, image, workers, (i, picture, format) =>
             {
+                try
+                {
+                    // The planes hold whole tiles: the tiles of the last row and column may exceed the image
+                    result ??= Allocate(workers, () => HeicPlanarImage.Create(_context.Scope, format, window.Columns * image.TileSize.Width, window.Rows * image.TileSize.Height));
+                }
+                catch
+                {
+                    picture.Release();
+                    throw;
+                }
+
                 var (x, y) = GetPosition(i);
                 pending.Add(picture, x, y);
-
-                // The planes hold whole tiles: the tiles of the last row and column may exceed the image
-                result ??= HeicPlanarImage.Create(_context.Scope, format, window.Columns * image.TileSize.Width, window.Rows * image.TileSize.Height);
             },
-            endBatch: () => pending.CopyTo(result),
             canCopy: (_, _) => canCopyTiles,
             copy: (from, to, _) =>
             {
-                pending.CopyTo(result);
+                pending.Copy();
                 var (source, target) = (GetPosition(from), GetPosition(to));
                 result!.CopyTile(source.X, source.Y, target.X, target.Y, image.TileSize);
             },
-            window.IsAll(image) ? null : window.GetTiles(image));
+            selection);
 
+            pending.Copy();
             var planes = result!;
             result = null;
             return planes;
@@ -237,92 +249,97 @@ internal sealed class HeicDecoder : HeifDecodeObserver
     }
 
     // Decodes the tiles of a grid without alpha plane and writes the rows of the image as soon as the rows of tiles that
-    // their conversion reads are decoded: the planes hold one row of tiles, and the last rows of the one above, which the
-    // chroma of the last rows of the row above reads. The errors happen in the order of the decoding of the whole image
-    // before its conversion: those of the conversion are thrown once every tile is decoded.
+    // their conversion reads are decoded: only the pictures of one row of tiles are kept, and the last rows of the one above,
+    // which the chroma of the last rows of the row above reads. The errors happen in the order of the decoding of the whole
+    // image before its conversion: those of the conversion are thrown once every tile is decoded.
     private void DecodeGridByTileRows(HeifStructureParser structure, HeifCodedImage image, DecodedFrameSink sink, Rectangle crop)
     {
-        HeicPlanarImage? band = null;
+        HeicTileRowImage? tiles = null;
         HeifFrameWriter? writer = null;
         ExceptionDispatchInfo? conversionError = null;
         var tileHeight = image.TileSize.Height;
         var nextRow = 0;
         var canCopyTiles = HeifPlanarImage.CanCopyTiles(image);
-        var workers = _context.Configuration.EffectiveMaxDegreeOfParallelism;
-        using var pending = new PendingTiles(canCopyTiles ? workers : 1);
+        var workers = HeifGridTiles.CreateWorkers(_context, image, image.Tiles.Length);
         try
         {
-            DecodeTiles(structure, image, (i, picture, format) =>
+            DecodeTiles(structure, image, workers, (i, picture, format) =>
             {
-                var tileRow = i / image.Columns;
-                pending.Add(picture, i % image.Columns * image.TileSize.Width, tileRow * tileHeight);
-                band ??= HeicPlanarImage.CreateBand(_context.Scope, format, image.Columns * image.TileSize.Width, image.Rows * tileHeight, tileHeight);
-                if (i % image.Columns is 0)
+                try
                 {
-                    band.BeginTileRow(tileRow * tileHeight);
+                    tiles ??= Allocate(workers, () => HeicTileRowImage.Create(_context.Scope, format, image.Columns, image.Rows, image.TileSize));
+                }
+                catch
+                {
+                    picture.Release();
+                    throw;
                 }
 
+                if (i % image.Columns is 0)
+                {
+                    tiles.BeginTileRow(i / image.Columns * tileHeight);
+                }
+
+                tiles.SetTile(i % image.Columns, picture);
                 EndTile(i, format);
             },
-            endBatch: () => pending.CopyTo(band),
 
-            // The band holds the tiles of one row
+            // The pictures of one row of tiles are kept
             canCopy: (from, to) => canCopyTiles && from / image.Columns == to / image.Columns,
             copy: (from, to, format) =>
             {
-                pending.CopyTo(band);
-                var y = to / image.Columns * tileHeight;
-                band!.CopyTile(from % image.Columns * image.TileSize.Width, y, to % image.Columns * image.TileSize.Width, y, image.TileSize);
+                tiles!.CopyTile(from % image.Columns, to % image.Columns);
                 EndTile(to, format);
             });
 
-            structure.SetBitstreamColorDescription(band!.Format);
+            structure.SetBitstreamColorDescription(tiles!.Format);
             conversionError?.Throw();
 
             // Writes the rows of the image that the last tile of a row of tiles completes
-            void EndTile(int i, in HeifBitstreamFormat format)
+            void EndTile(int i, HeifBitstreamFormat format)
             {
                 if (i % image.Columns != image.Columns - 1)
                     return;
 
-                pending.CopyTo(band);
-                if (conversionError is not null)
-                    return;
-
-                // The chroma of the last two luma rows of a row of tiles may be interpolated with the first chroma row of the
-                // next row of tiles, when it is subsampled vertically
-                var tileRow = i / image.Columns;
-                var end = tileRow == image.Rows - 1 ? crop.Height : Math.Min(crop.Height, ((tileRow + 1) * tileHeight) - (format.SubsamplingY is 0 ? 0 : HeicPlanarImage.BandOverlap) - crop.Y);
-                if (end <= nextRow)
-                    return;
-
-                try
+                if (conversionError is null)
                 {
-                    writer ??= new HeifFrameWriter(_context, structure, format, alpha: null, image.Size, crop);
-                    writer.WriteRows(sink, band, alpha: null, nextRow, end, workers);
-                    nextRow = end;
+                    // The chroma of the last two luma rows of a row of tiles may be interpolated with the first chroma row of the
+                    // next row of tiles, when it is subsampled vertically
+                    var tileRow = i / image.Columns;
+                    var end = tileRow == image.Rows - 1 ? crop.Height : Math.Min(crop.Height, ((tileRow + 1) * tileHeight) - (format.SubsamplingY is 0 ? 0 : HeicTileRowImage.Overlap) - crop.Y);
+                    if (end > nextRow)
+                    {
+                        try
+                        {
+                            writer ??= Allocate(workers, () => new HeifFrameWriter(_context, structure, format, alpha: null, image.Size, crop));
+                            writer.WriteRows(sink, tiles, alpha: null, nextRow, end, _context.Configuration.EffectiveMaxDegreeOfParallelism, workers);
+                            nextRow = end;
+                        }
+                        catch (Exception ex) when (ex is not OperationCanceledException)
+                        {
+                            conversionError = ExceptionDispatchInfo.Capture(ex);
+                        }
+                    }
                 }
-                catch (Exception ex) when (ex is not OperationCanceledException)
-                {
-                    conversionError = ExceptionDispatchInfo.Capture(ex);
-                }
+
+                tiles.EndTileRow();
             }
         }
         finally
         {
             writer?.Dispose();
-            band?.Dispose();
+            tiles?.Dispose();
         }
     }
 
-    // Decodes the tiles of a grid and hands their pictures to consume, on the calling thread and in the order of the tiles:
-    // consume owns each picture, which is released when endBatch returns at the latest, and copy places a tile whose item was already placed (HeifGridTiles). With several workers (ImageConfiguration.MaxDegreeOfParallelism), up to that many
-    // consecutive tiles that share a configuration record are decoded at once: the decoders of a batch copy the parameter
-    // sets of the same template. The pictures, the checks and the errors are those of a sequential decoding.
-    private void DecodeTiles(HeifStructureParser structure, HeifCodedImage image, Action<int, HevcPicture, HeifBitstreamFormat> consume, Action endBatch, Func<int, int, bool> canCopy, Action<int, int, HeifBitstreamFormat> copy, int[]? selection = null)
+    // Decodes the tiles of a grid and hands their pictures to consume, one at a time and in the order of the tiles:
+    // consume owns each picture, and copy places a tile whose item was already placed (HeifGridTiles). The workers decode at once
+    // tiles that share a configuration record: their decoders copy the parameter sets of the same template. The pictures, the
+    // checks and the errors are those of a sequential decoding.
+    private void DecodeTiles(HeifStructureParser structure, HeifCodedImage image, HeifGridWorkers? workers, Action<int, HevcPicture, HeifBitstreamFormat> consume, Func<int, int, bool> canCopy, Action<int, int, HeifBitstreamFormat> copy, int[]? selection = null)
     {
         HeifBitstreamFormat? first = null;
-        var itemWorkers = GetItemWorkerCount(image, selection?.Length ?? image.Tiles.Length);
+        var itemWorkers = workers is null ? _context.Configuration.EffectiveMaxDegreeOfParallelism : 1;
         HeifGridTiles.Decode(
             _context,
             image,
@@ -347,19 +364,21 @@ internal sealed class HeicDecoder : HeifDecodeObserver
                 copy(from, to, first!.Value);
                 FinishItemTemplate(image, to);
             },
-            (start, index) => image.ConfigurationRecords[start] == image.ConfigurationRecords[index],
-            endBatch,
+            workers,
+            (first, index) => image.ConfigurationRecords[first] == image.ConfigurationRecords[index],
             selection);
     }
 
-    // The workers of the HEVC decoder of a coded item: the configured number, unless the tiles of a grid are decoded by
-    // several workers, which already share the threads
-    private int GetItemWorkerCount(HeifCodedImage image, int tileCount)
-        => HeifGridTiles.GetWorkerCount(_context, image, tileCount) is 1 ? _context.Configuration.EffectiveMaxDegreeOfParallelism : 1;
+    // The decoded tiles of a grid whose samples are not in its planes yet
+    private static HeifPendingTiles<HevcPicture> CreatePendingTiles(HeifGridWorkers? workers, Func<HeicPlanarImage?> getPlanes)
+        => new(workers, (picture, x, y) => getPlanes()!.CopyPicture(picture, x, y), static picture => picture.Release());
+
+    // Allocates what a sequential decoding of a grid needs too: the tiles that the workers decode ahead do not make it fail
+    private static T Allocate<T>(HeifGridWorkers? workers, Func<T> allocate) => workers is null ? allocate() : workers.Allocate(allocate);
 
     private static InvalidImageContentException CreateMixedTileFormatsException() => HeicBinding.Instance.Invalid("the tiles of a grid do not have the same sample format.");
 
-    // Reads what the decoding of a coded item needs from the structure parser, on the calling thread
+    // Reads what the decoding of a coded item needs from the structure parser, on one thread at a time
     private PreparedTile PrepareTile(HeifStructureParser structure, HeifCodedImage image, int index)
     {
         _context.CancellationToken.ThrowIfCancellationRequested();
@@ -379,8 +398,8 @@ internal sealed class HeicDecoder : HeifDecodeObserver
     // The parameter sets of a configuration record, and its sequence parameter set, are read once for the items that share
     // it: the tiles of a grid would otherwise each pay for the whole record, whose size is not bounded by the size of a tile,
     // even when the tiles of two records alternate. A template is kept until the last tile that uses it is decoded: the
-    // template of a record whose last tile was prepared is released when another record is needed, since the tiles of a
-    // batch share one record
+    // template of a record whose last tile was prepared is released when another record is needed, since the tiles that are
+    // decoded at once share one record
     [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The template is kept by the decoder, which disposes it.")]
     private ItemTemplate GetItemTemplate(HeifCodedImage image, int index, ReadOnlySpan<byte> configuration)
     {
@@ -600,52 +619,6 @@ internal sealed class HeicDecoder : HeifDecodeObserver
         public HeifBitstreamFormat? Format { get; } = format;
 
         public void Dispose() => Decoder.Dispose();
-    }
-
-    // The decoded tiles whose samples are not in the planes of the image yet: they are copied at once by several workers, when
-    // there are enough of them, then released. The tiles do not share any sample
-    private sealed class PendingTiles(int maxDegreeOfParallelism) : IDisposable
-    {
-        // The luma samples that a worker copies at least (about 20 microseconds)
-        private const long MinPixelsPerWorker = 256 * 1024;
-
-        private readonly List<(HevcPicture Picture, int X, int Y)> _tiles = [];
-
-        // Takes the ownership of a picture, to copy at a position in luma samples
-        public void Add(HevcPicture picture, int x, int y) => _tiles.Add((picture, x, y));
-
-        public void CopyTo(HeicPlanarImage? image)
-        {
-            if (_tiles.Count is 0)
-                return;
-
-            var target = image ?? throw new InvalidOperationException("The planes of the tiles were not created.");
-            var sps = _tiles[0].Picture.Sps;
-            var workers = (int)Math.Clamp((long)sps.OutputWidth * sps.OutputHeight * _tiles.Count / MinPixelsPerWorker, 1, Math.Min(maxDegreeOfParallelism, _tiles.Count));
-            if (workers is 1)
-            {
-                foreach (var tile in _tiles)
-                {
-                    target.CopyPicture(tile.Picture, tile.X, tile.Y);
-                }
-            }
-            else
-            {
-                RowBands.RunParallelInItemOrder(_tiles.Count, workers, (k, _) => target.CopyPicture(_tiles[k].Picture, _tiles[k].X, _tiles[k].Y));
-            }
-
-            Dispose();
-        }
-
-        public void Dispose()
-        {
-            foreach (var tile in _tiles)
-            {
-                tile.Picture.Release();
-            }
-
-            _tiles.Clear();
-        }
     }
 
     // The picture of a tile and its sample format

@@ -42,7 +42,8 @@ internal ref struct MimeTokenizer
     }
 
     /// <summary>Skips a comment, or the rest of the text when it does not end. The tokenizer is on the opening parenthesis.</summary>
-    private bool TrySkipComment()
+    /// <returns><see langword="true"/> when the comment ends.</returns>
+    public bool TrySkipComment()
     {
         var depth = 0;
         while (Position < _text.Length)
@@ -227,7 +228,9 @@ internal ref struct MimeTokenizer
         }
     }
 
-    private bool TrySkipQuotedString()
+    /// <summary>Skips a quoted string, or the text until a character that it cannot contain. The tokenizer is on the opening quote.</summary>
+    /// <returns><see langword="true"/> when the quoted string is valid and ends.</returns>
+    public bool TrySkipQuotedString()
     {
         Position++;
         while (Position < _text.Length)

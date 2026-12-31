@@ -16,7 +16,7 @@ public static partial class EmailFuzzTargets
 
     private static readonly string[] MimeTokens =
     [
-        "From: ", "To: ", "Cc: ", "Subject: ", "Date: ", "Message-ID: ", "MIME-Version: 1.0", "Content-Type: ", "Content-Transfer-Encoding: ", "Content-Disposition: ", "Content-ID: ",
+        "From: ", "To: ", "Cc: ", "Subject: ", "Date: ", "Message-ID: ", "In-Reply-To: ", "References: ", "MIME-Version: 1.0", "Content-Type: ", "Content-Transfer-Encoding: ", "Content-Disposition: ", "Content-ID: ",
         "multipart/mixed", "multipart/alternative", "multipart/related", "multipart/digest", "message/rfc822", "text/plain", "text/html", "application/octet-stream",
         "; boundary=", "; charset=", "; name=", "; filename=", "; start=\"<a>\"", "filename*0*=", "filename*=utf-8''", "base64", "quoted-printable", "x-uuencode", "8bit", "attachment", "inline",
         "=?utf-8?B?", "=?iso-8859-1?Q?", "?=", "=\r\n", "=E9", "\u00EF\u00BB\u00BF", "From - Thu Jan  1 00:00:00 2026\n", "Resent-To: ", "\r\n\r\n", "\r\n--", "--\r\n", "\r\n ", "<", ">", "\"", "(", ")", ":", ";", ",", "@", "begin 644 ", "end",
@@ -60,6 +60,7 @@ public static partial class EmailFuzzTargets
         }
 
         CheckBodies(message);
+        CheckIdentifiers(message);
         var description = DescribeMime(message);
         FuzzAssert.True(message.IsUnchanged, "Reading the members of a message changes it");
         FuzzAssert.Equal(string.Join('\n', description), string.Join('\n', DescribeMime(message)), "The values that were already read are different");
@@ -99,6 +100,24 @@ public static partial class EmailFuzzTargets
             MimeMultipart multipart => multipart.Parts.Where(part => part is not MimeMultipart || part.ContentDisposition?.IsAttachment != true).SelectMany(GetDisplayedTexts),
             _ => [],
         };
+    }
+
+    /// <summary>A comment before the identifiers does not change them, even when it has one.</summary>
+    private static void CheckIdentifiers(MimeMessage message)
+    {
+        foreach (var name in new[] { "Message-ID", "In-Reply-To", "References" })
+        {
+            if (message.Headers.FirstOrDefault(header => header.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) is not { } header)
+            {
+                continue;
+            }
+
+            var expected = new MimeMessage();
+            expected.Headers.Add(MimeHeader.CreateRaw("References", header.RawValue));
+            var actual = new MimeMessage();
+            actual.Headers.Add(MimeHeader.CreateRaw("References", "(replaces <old@x> (\\) <a@x>)) " + header.RawValue));
+            FuzzAssert.Equal(string.Join('|', expected.References), string.Join('|', actual.References), "A comment changes the identifiers");
+        }
     }
 
     private static void MarkAsChanged(MimeMessage message, int depth)
@@ -543,6 +562,8 @@ public static partial class EmailFuzzTargets
             yield return FuzzSeed.FromText("transfer-encoding-" + name, $"Content-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Transfer-Encoding: {encoding}\r\n\r\naGVsbG8=\r\n--b\r\nContent-Type: message/rfc822\r\nContent-Transfer-Encoding: {encoding}\r\n\r\nU3ViamVjdDogeA==\r\n--b--\r\n");
         }
 
+        yield return FuzzSeed.FromText("identifiers-comments", "Message-ID: (replaces <old@x>) <a@x>\r\nIn-Reply-To: \"Smith <smith@x>\" <b@x> (<c@x>)\r\nReferences: <d@x> (never ends <e@x>\r\n\r\nText");
+        yield return FuzzSeed.FromText("identifiers-bare", "Message-ID: a@x (comment)\r\nReferences: (b) \"c\"@x\r\n\r\nText");
         const string Resource = "--b\r\nContent-Type: text/html\r\nContent-ID: <resource>\r\n\r\nResource\r\n";
         yield return FuzzSeed.FromText("related-start", $"Content-Type: multipart/related; boundary=b; start=\"<root>\"\r\n\r\n{Resource}--b\r\nContent-Type: text/html\r\nContent-ID: <root>\r\n\r\nRoot\r\n--b--\r\n");
         yield return FuzzSeed.FromText("related-start-alternative", $"Content-Type: multipart/related; boundary=b; start=root\r\n\r\n{Resource}--b\r\nContent-Type: multipart/alternative; boundary=c\r\nContent-ID: <root>\r\n\r\n--c\r\n\r\nText\r\n--c\r\nContent-Type: text/html\r\n\r\nRoot\r\n--c--\r\n--b--\r\n");

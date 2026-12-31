@@ -1125,6 +1125,40 @@ public sealed class MimeMessageTests
         Assert.Equal("Html resource", message.HtmlBody);
     }
 
+    [Theory]
+    [InlineData("<a@x> <b@x>", "a@x|b@x")]
+    [InlineData("(replaces <old@x>) <new@x>", "new@x")]
+    [InlineData("<a@x> (then <old@x>) <b@x> (<other@x>)", "a@x|b@x")]
+    [InlineData("(a (b <old@x>) \\) <old@y>) <new@x>", "new@x")]
+    [InlineData("\"Smith <smith@x>\" of <new@x>", "new@x")]
+    [InlineData("\"a \\\" <old@x>\"<new@x>", "new@x")]
+    [InlineData("<a@x> (never ends <b@x>", "a@x|b@x")]
+    [InlineData("(never ends (closed) <a@x> \"never ends <b@x>", "a@x|b@x")]
+    [InlineData("<a(b@x> <c\"d@x>", "a(b@x|c\"d@x")]
+    [InlineData("a@x", "a@x")]
+    [InlineData("(comment <old@x>) a@x (comment)", "a@x")]
+    [InlineData("\"a\"@x (comment)", "\"a\"@x")]
+    [InlineData("<> a@x", "a@x")]
+    [InlineData("a b", "")]
+    [InlineData("(a@x)", "")]
+    [InlineData("a@x <b@x", "")]
+    public void Identifiers_IgnoreCommentsAndQuotedStrings(string value, string expected)
+    {
+        var message = MimeMessage.Load(Encoding.ASCII.GetBytes($"Message-ID: {value}\r\nIn-Reply-To: {value}\r\nReferences: {value}\r\n\r\nText"));
+        var ids = expected.Split('|', StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(ids, message.References);
+        Assert.Equal(ids.FirstOrDefault(), message.MessageId);
+        Assert.Equal(ids.FirstOrDefault(), message.InReplyTo);
+    }
+
+    [Fact]
+    public void Identifiers_UnterminatedComments_AreReadInLinearTime()
+    {
+        var message = new MimeMessage();
+        message.Headers.Set("References", MimeHeader.CreateRaw("References", string.Concat(Enumerable.Repeat("(\"", 500_000)) + "<a@x>"));
+        Assert.Equal(["a@x"], message.References);
+    }
+
     [Fact]
     public void ReadValues_AreCopies()
     {

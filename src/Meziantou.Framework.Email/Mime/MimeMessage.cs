@@ -1,3 +1,4 @@
+using System.Text;
 using Meziantou.Framework.Email.Internals;
 
 namespace Meziantou.Framework.Email;
@@ -341,6 +342,7 @@ public sealed class MimeMessage
         return values.Count == 0 ? null : MimeHeader.CreateRaw(name, string.Join(' ', values.Select(id => "<" + id + ">")));
     }
 
+    /// <summary>Reads the identifiers between angle brackets, or the one the value is when it has no angle brackets. The brackets of the comments and of the quoted strings (the obsolete phrases of [RFC 5322] 4.5.4) are not the ones of an identifier.</summary>
     private static List<string> ParseIds(string? value)
     {
         var result = new List<string>();
@@ -349,35 +351,69 @@ public sealed class MimeMessage
             return result;
         }
 
-        var position = 0;
-        while (position < value.Length)
+        // The text outside the angle brackets and the comments: an identifier without angle brackets
+        var bare = new StringBuilder();
+
+        // The opening character of a comment or of a quoted string that does not end is an ordinary character, as the next ones:
+        // the identifiers after it are read, and the text is not searched again for each one
+        var hasComments = true;
+        var hasQuotedStrings = true;
+        var tokenizer = new MimeTokenizer(value);
+        while (!tokenizer.IsAtEnd)
         {
-            var start = value.IndexOf("<", position, StringComparison.Ordinal);
-            if (start < 0)
+            var start = tokenizer.Position;
+            switch (tokenizer.Current)
             {
-                // An identifier without angle brackets
-                var bare = value[position..].Trim();
-                if (bare.Length > 0 && result.Count == 0 && !bare.Contains(' ', StringComparison.Ordinal))
-                {
-                    result.Add(bare);
-                }
+                case '<':
+                    var length = tokenizer.Remaining.IndexOf('>');
+                    if (length < 0)
+                    {
+                        return result;
+                    }
 
-                break;
+                    var id = tokenizer.Remaining[1..length].Trim();
+                    if (id.Length > 0)
+                    {
+                        result.Add(id.ToString());
+                    }
+
+                    bare.Clear();
+                    tokenizer.Position += length + 1;
+                    continue;
+
+                case '(' when hasComments:
+                    if (tokenizer.TrySkipComment())
+                    {
+                        continue;
+                    }
+
+                    hasComments = false;
+                    tokenizer.Position = start + 1;
+                    break;
+
+                case '"' when hasQuotedStrings:
+                    if (!tokenizer.TrySkipQuotedString())
+                    {
+                        hasQuotedStrings = false;
+                        tokenizer.Position = start + 1;
+                    }
+
+                    break;
+
+                default:
+                    tokenizer.Position++;
+                    break;
             }
 
-            var end = value.IndexOf(">", start, StringComparison.Ordinal);
-            if (end < 0)
+            if (result.Count == 0)
             {
-                break;
+                bare.Append(value, start, tokenizer.Position - start);
             }
+        }
 
-            var id = value[(start + 1)..end].Trim();
-            if (id.Length > 0)
-            {
-                result.Add(id);
-            }
-
-            position = end + 1;
+        if (result.Count == 0 && bare.ToString().Trim() is { Length: > 0 } bareId && !bareId.Contains(' ', StringComparison.Ordinal))
+        {
+            result.Add(bareId);
         }
 
         return result;

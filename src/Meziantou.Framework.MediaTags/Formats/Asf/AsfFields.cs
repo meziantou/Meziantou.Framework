@@ -499,8 +499,11 @@ internal static class AsfFields
                 return false;
             }
 
-            if (key.Length > 0)
-                AddString(key, value);
+            // Names that are different here can be the same name in the file: an unpaired surrogate is stored as U+FFFD, and the
+            // null characters at the end of a name are not read. The first one that has a value is written.
+            var name = AsfAttributes.GetStoredString(key);
+            if (name.Length > 0 && !value.AsSpan().TrimEnd('\0').IsEmpty)
+                AddString(name, value);
         }
 
         if (tags.AsfRepeatedAttributes is { } repeatedAttributes)

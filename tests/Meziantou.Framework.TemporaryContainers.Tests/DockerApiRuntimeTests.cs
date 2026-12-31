@@ -681,6 +681,19 @@ public sealed class DockerApiRuntimeTests
         Assert.False(ignore.IsExcluded("file1.txt"));
     }
 
+    [Fact]
+    public void DockerIgnore_ABackslashAloneIsRejectedUnlessItIsASeparator()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.False(DockerIgnore.Parse("\\", alwaysIncludedPaths: []).IsExcluded("a"));
+        }
+        else
+        {
+            Assert.Throws<ContainerRuntimeException>(() => DockerIgnore.Parse("\\", alwaysIncludedPaths: []));
+        }
+    }
+
     [Theory]
     [InlineData("\uFEFFbin", true)]
     [InlineData("\uFEFF\uFEFFbin", false)]

@@ -355,6 +355,43 @@ public sealed class AsfTests
     }
 
     [Fact]
+    public void WriteTags_CustomFieldsStoredWithTheSameName_KeepsTheFirstOne()
+    {
+        // Not the data of a theory: an attribute cannot hold an unpaired surrogate
+        (string FirstName, string SecondName, string StoredName)[] names = [("a\uD800", "a\uDBFF", "a\uFFFD"), ("a\uFFFD", "A\uD800", "a\uFFFD"), ("a", "a\0", "a")];
+
+        // A value this long is not stored in the same object as a short one
+        var longValue = new string('x', 40_000);
+        (string First, string Second)[] values = [(longValue, "short"), ("short", longValue)];
+        foreach (var (firstName, secondName, storedName) in names)
+        {
+            foreach (var (first, second) in values)
+            {
+                var tags = new MediaTagInfo();
+                tags.CustomFields[firstName] = first;
+                tags.CustomFields[secondName] = second;
+
+                var field = Assert.Single(Read(Write(ReadTestFile("basic.wma"), tags)).CustomFields);
+                Assert.Equal(storedName, field.Key);
+                Assert.Equal(first, field.Value);
+            }
+        }
+    }
+
+    [Fact]
+    public void WriteTags_CustomFieldWithoutStoredValue_DoesNotHideTheNextOne()
+    {
+        var tags = new MediaTagInfo();
+        tags.CustomFields["a\uD800"] = "\0";
+        tags.CustomFields["a\uDBFF"] = "value";
+        tags.CustomFields["\0"] = "without a name";
+
+        var field = Assert.Single(Read(Write(ReadTestFile("basic.wma"), tags)).CustomFields);
+        Assert.Equal("a\uFFFD", field.Key);
+        Assert.Equal("value", field.Value);
+    }
+
+    [Fact]
     public void WriteTags_ReplayGainThatDoesNotParse_IsKept()
     {
         var file = AddToHeaderExtension(ReadTestFile("basic.wma"), CreateObject(new Guid("44231C94-9498-49D1-A141-1D134E457054"), [1, 0, .. CreateMetadataRecord(0, 0, "REPLAYGAIN_ALBUM_PEAK", "unknown")]));

@@ -129,7 +129,7 @@ Nested transactions must use the same mode as the transaction they are nested in
 
 Nested transactions must also be completed from the innermost out; committing or rolling back a transaction while one of its nested transactions is still open throws an `InvalidOperationException`.
 
-A commit or a rollback that fails leaves the transaction open, so it can be rolled back or retried once the cause is resolved. If the compensating revert fails too, an `AggregateException` carrying both the original failure and the compensation failure is thrown, and the actions that could not be reverted stay applied.
+A commit or a rollback that fails leaves the transaction open, so it can be rolled back or retried once the cause is resolved. If the compensating revert fails too, an `AggregateException` carrying both the original failure and the compensation failure is thrown, and the actions that could not be reverted stay applied. The transaction keeps track of them: once the cause is resolved, committing it applies only the missing actions, and rolling it back reverts only the applied ones.
 
 An event handler that throws does not make an operation fail: the operation completes, then an `UndoRedoNotificationException` is thrown. After such an exception, a transaction is committed, and disposing it does not roll it back.
 

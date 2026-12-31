@@ -36,6 +36,12 @@ public sealed class UndoRedoTransaction : IUndoRedoAction, IAsyncDisposable
     private readonly UndoRedoManager _manager;
     private readonly List<IUndoRedoAction> _actions = [];
     private bool _completed;
+
+    // The actions are applied in order and reverted in the reverse order, so the applied ones are always the first ones, even
+    // when a compensation fails. The action that follows them can be a nested transaction that is itself partially applied.
+    private int _appliedCount;
+
+    // Whether all the actions are applied. A transaction without actions can be applied too, so the count is not enough.
     private bool _applied;
 
     internal UndoRedoTransaction(UndoRedoManager manager, TransactionExecutionMode mode)
@@ -58,8 +64,20 @@ public sealed class UndoRedoTransaction : IUndoRedoAction, IAsyncDisposable
 
     internal UndoRedoManager Manager => _manager;
 
-    /// <summary>Gets a value indicating whether the actions of the transaction are currently applied.</summary>
-    internal bool IsApplied => _applied;
+    /// <summary>Gets a value indicating whether all the actions of the transaction are currently applied.</summary>
+    internal bool IsFullyApplied => _applied;
+
+    /// <summary>Gets a value indicating whether the transaction is applied, at least partially: a failed compensation leaves some actions applied.</summary>
+    internal bool IsApplied => _applied || _appliedCount > 0 || PartiallyAppliedAction is not null;
+
+    /// <summary>Gets a value indicating whether a rollback, or a retried commit, of an <see cref="TransactionExecutionMode.Immediate"/> transaction left some of its actions not applied.</summary>
+    internal bool IsPartiallyReverted => Mode is TransactionExecutionMode.Immediate && HasActions && !_applied;
+
+    /// <summary>Gets or sets a value indicating whether recording the transaction failed and left it partially applied, so recording it again resumes it.</summary>
+    internal bool CanResumeRecording { get; set; }
+
+    private UndoRedoTransaction? PartiallyAppliedAction
+        => _appliedCount < _actions.Count && _actions[_appliedCount] is UndoRedoTransaction { IsApplied: true } nested ? nested : null;
 
     internal bool HasActions => _actions.Count > 0;
 
@@ -76,6 +94,7 @@ public sealed class UndoRedoTransaction : IUndoRedoAction, IAsyncDisposable
         _actions.Add(action);
         if (Mode is TransactionExecutionMode.Immediate)
         {
+            _appliedCount = _actions.Count;
             _applied = true;
         }
     }
@@ -100,59 +119,53 @@ public sealed class UndoRedoTransaction : IUndoRedoAction, IAsyncDisposable
     ValueTask<bool> IUndoRedoAction.TryToMergeAsync(IUndoRedoAction followingAction, CancellationToken cancellationToken) => new(false);
 
     /// <summary>
-    /// Applies every action of the transaction. All-or-nothing: when an action fails, the actions that already ran
-    /// are reverted before the failure is propagated. An <see cref="AggregateException"/> is thrown if reverting
-    /// them also fails.
+    /// Applies every action of the transaction that is not applied yet. All-or-nothing: when an action fails, all the
+    /// applied actions are reverted before the failure is propagated. An <see cref="AggregateException"/> is thrown if
+    /// reverting them also fails; the next call then resumes from the actions that are still applied.
     /// </summary>
     internal async ValueTask ExecuteCoreAsync(CancellationToken cancellationToken)
     {
         if (_applied)
             return;
 
-        for (var i = 0; i < _actions.Count; i++)
+        try
         {
-            try
-            {
-                // Must be inside the try block: a cancellation between two actions is compensated like a failure.
-                cancellationToken.ThrowIfCancellationRequested();
-                await _actions[i].ExecuteAsync(cancellationToken).ConfigureAwait(true);
-            }
-            catch (Exception exception)
-            {
-                await CompensateAsync(exception, () => RevertRangeAsync(0, i - 1)).ConfigureAwait(true);
-                throw;
-            }
+            await ApplyUpToAsync(_actions.Count, cancellationToken).ConfigureAwait(true);
+        }
+        catch (Exception exception)
+        {
+            // The compensation must run to completion even when the failure was a cancellation.
+            await CompensateAsync(exception, () => RevertAppliedActionsAsync(CancellationToken.None)).ConfigureAwait(true);
+            throw;
         }
 
-        _applied = true;
+        CanResumeRecording = false;
     }
 
     /// <summary>
-    /// Reverts every action of the transaction. All-or-nothing: when an action fails to revert, the actions that
+    /// Reverts every applied action of the transaction. All-or-nothing: when an action fails to revert, the actions that
     /// were already reverted are re-applied before the failure is propagated. An <see cref="AggregateException"/>
-    /// is thrown if re-applying them also fails.
+    /// is thrown if re-applying them also fails; the next call then resumes from the actions that are still applied.
     /// </summary>
     internal async ValueTask UnExecuteCoreAsync(CancellationToken cancellationToken)
     {
-        if (!_applied)
+        if (!IsApplied)
             return;
 
-        for (var i = _actions.Count - 1; i >= 0; i--)
+        // When the transaction is partially applied, the actions that follow were not applied before the call, so the
+        // compensation must not apply them.
+        var initialCount = _appliedCount;
+        try
         {
-            try
-            {
-                // Must be inside the try block: a cancellation between two actions is compensated like a failure.
-                cancellationToken.ThrowIfCancellationRequested();
-                await _actions[i].UnExecuteAsync(cancellationToken).ConfigureAwait(true);
-            }
-            catch (Exception exception)
-            {
-                await CompensateAsync(exception, () => ReapplyRangeAsync(i + 1, _actions.Count - 1)).ConfigureAwait(true);
-                throw;
-            }
+            await RevertAppliedActionsAsync(cancellationToken).ConfigureAwait(true);
+        }
+        catch (Exception exception)
+        {
+            await CompensateAsync(exception, () => ApplyUpToAsync(initialCount, CancellationToken.None)).ConfigureAwait(true);
+            throw;
         }
 
-        _applied = false;
+        CanResumeRecording = false;
     }
 
     private static async ValueTask CompensateAsync(Exception exception, Func<ValueTask> compensate)
@@ -167,29 +180,54 @@ public sealed class UndoRedoTransaction : IUndoRedoAction, IAsyncDisposable
         }
     }
 
-    /// <summary>Reverts the actions in <c>[firstIndex, lastIndex]</c>, most recent first.</summary>
-    private async ValueTask RevertRangeAsync(int firstIndex, int lastIndex)
+    /// <summary>Applies the actions that are not applied yet, oldest first, until the first <paramref name="count"/> ones are applied.</summary>
+    private async ValueTask ApplyUpToAsync(int count, CancellationToken cancellationToken)
     {
-        for (var i = lastIndex; i >= firstIndex; i--)
+        while (_appliedCount < count)
         {
-            // The compensation must run to completion even when the failure was a cancellation.
-            await _actions[i].UnExecuteAsync(CancellationToken.None).ConfigureAwait(true);
+            // A cancellation between two actions is compensated like a failure.
+            cancellationToken.ThrowIfCancellationRequested();
+            await _actions[_appliedCount].ExecuteAsync(cancellationToken).ConfigureAwait(true);
+            _appliedCount++;
         }
+
+        _applied = _appliedCount == _actions.Count;
     }
 
-    /// <summary>Re-applies the actions in <c>[firstIndex, lastIndex]</c>, oldest first.</summary>
-    private async ValueTask ReapplyRangeAsync(int firstIndex, int lastIndex)
+    /// <summary>Reverts the applied actions, most recent first.</summary>
+    private async ValueTask RevertAppliedActionsAsync(CancellationToken cancellationToken)
     {
-        for (var i = firstIndex; i <= lastIndex; i++)
+        if (PartiallyAppliedAction is { } partiallyAppliedAction)
         {
-            await _actions[i].ExecuteAsync(CancellationToken.None).ConfigureAwait(true);
+            cancellationToken.ThrowIfCancellationRequested();
+            await partiallyAppliedAction.UnExecuteCoreAsync(cancellationToken).ConfigureAwait(true);
+        }
+
+        _applied = false;
+        while (_appliedCount > 0)
+        {
+            // A cancellation between two actions is compensated like a failure.
+            cancellationToken.ThrowIfCancellationRequested();
+            var action = _actions[_appliedCount - 1];
+            try
+            {
+                await action.UnExecuteAsync(cancellationToken).ConfigureAwait(true);
+            }
+            catch when (action is UndoRedoTransaction { IsFullyApplied: false })
+            {
+                // The nested transaction is now partially applied, so it is no longer one of the applied actions.
+                _appliedCount--;
+                throw;
+            }
+
+            _appliedCount--;
         }
     }
 
     /// <summary>Commits the transaction, recording it as a single undo step.</summary>
     /// <param name="cancellationToken">A token to cancel the operation.</param>
     /// <exception cref="InvalidOperationException">The transaction is already completed, it is not the innermost open transaction, or an action is currently executing.</exception>
-    /// <exception cref="AggregateException">An action failed and reverting the actions that already ran failed too, leaving them applied.</exception>
+    /// <exception cref="AggregateException">An action failed and reverting the actions that already ran failed too, leaving some of them applied. The transaction stays open: committing it again resumes from these actions, and rolling it back reverts them.</exception>
     /// <exception cref="UndoRedoNotificationException">A <see cref="UndoRedoManager.HistoryChanged"/> or <see cref="UndoRedoManager.PropertyChanged"/> handler failed. The transaction was committed.</exception>
     public ValueTask CommitAsync(CancellationToken cancellationToken = default)
     {
@@ -202,7 +240,7 @@ public sealed class UndoRedoTransaction : IUndoRedoAction, IAsyncDisposable
     /// <param name="cancellationToken">A token to cancel the operation.</param>
     /// <remarks>The transaction stays open if the rollback fails, so it can be retried once the cause is resolved.</remarks>
     /// <exception cref="InvalidOperationException">The transaction is already completed, it is not the innermost open transaction, or an action is currently executing.</exception>
-    /// <exception cref="AggregateException">An action failed to revert and re-applying the actions that were already reverted failed too.</exception>
+    /// <exception cref="AggregateException">An action failed to revert and re-applying the actions that were already reverted failed too. The transaction stays open: rolling it back again reverts the actions that are still applied.</exception>
     /// <exception cref="UndoRedoNotificationException">A <see cref="UndoRedoManager.PropertyChanged"/> handler failed. The transaction was rolled back.</exception>
     public ValueTask RollbackAsync(CancellationToken cancellationToken = default)
     {

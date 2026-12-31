@@ -30,10 +30,14 @@ internal sealed class UndoRedoModel
     // The faults of the current operation, and what happened during it
     private Fault _fault;
     private int _actionsBeforeFault;
+    private int _actionsBeforeCompensationFault;
+    private bool _recoverWithTheOppositeOperation;
     private int _notificationsBeforeFault;
     private bool _asynchronous;
     private CancellationTokenSource? _cancellationTokenSource;
     private bool _actionThrew;
+    private bool _faultOccurred;
+    private bool _compensationThrew;
     private bool _mergeThrew;
     private bool _handlerThrew;
     private bool _merged;
@@ -50,14 +54,16 @@ internal sealed class UndoRedoModel
     }
 
     /// <summary>Sets the faults of the next operation.</summary>
-    /// <param name="actionFault">Bits 0-1: the <see cref="Fault"/>; bits 2-4: the number of actions that run before it; bit 7: the actions complete asynchronously.</param>
-    /// <param name="handlerFault">The position of the notification whose handler throws, or 0.</param>
+    /// <param name="actionFault">Bits 0-1: the <see cref="Fault"/>; bits 2-4: the number of actions that run before it; bits 5-6: the position of the action of the compensation that throws, or 0; bit 7: the actions complete asynchronously.</param>
+    /// <param name="handlerFault">Bits 0-3: the position of the notification whose handler throws, or 0; bit 4: a commit whose compensation fails is rolled back instead of retried, and conversely.</param>
     public void SetFaults(byte actionFault, byte handlerFault)
     {
         _fault = (Fault)(actionFault & 0b11);
         _actionsBeforeFault = (actionFault >> 2) & 0b111;
+        _actionsBeforeCompensationFault = (actionFault >> 5) & 0b11;
         _asynchronous = (actionFault & 0x80) != 0;
         _notificationsBeforeFault = handlerFault % 16;
+        _recoverWithTheOppositeOperation = (handlerFault & 0x10) != 0;
     }
 
     public void Record(bool allowToMerge)
@@ -204,10 +210,19 @@ internal sealed class UndoRedoModel
         var transaction = _transactions[^1];
         transaction.Transaction.AllowToMergeWithPrevious = allowToMerge;
         var isRecorded = _transactions.Count == 1 && transaction.Recorded.Count > 0;
-        var isCompleted = Run(transaction.Transaction.CommitAsync, isValid: true, changesHistory: isRecorded);
+        var isCompleted = Run(transaction.Transaction.CommitAsync, isValid: true, changesHistory: isRecorded, retry: !_recoverWithTheOppositeOperation);
         FuzzAssert.Equal(isCompleted, transaction.Transaction.IsCompleted, "IsCompleted does not match the result of the commit");
         if (!isCompleted)
+        {
+            if (_compensationThrew)
+            {
+                SetFaults(actionFault: 0, handlerFault: 0);
+                Rollback(dispose: false);
+                FuzzAssert.True(transaction.Transaction.IsCompleted, "The rollback did not recover from the failed compensation");
+            }
+
             return;
+        }
 
         _transactions.RemoveAt(_transactions.Count - 1);
         _committed.Add(transaction.Transaction, transaction);
@@ -250,12 +265,24 @@ internal sealed class UndoRedoModel
             return;
 
         var transaction = _transactions[^1];
-        var isCompleted = Run(dispose ? _ => transaction.Transaction.DisposeAsync() : transaction.Transaction.RollbackAsync, isValid: true, changesHistory: false);
+        if (dispose && _fault is Fault.Cancel)
+        {
+            // DisposeAsync has no cancellation token, so there is nothing to compensate
+            _actionsBeforeCompensationFault = 0;
+        }
+
+        var isCompleted = Run(dispose ? _ => transaction.Transaction.DisposeAsync() : transaction.Transaction.RollbackAsync, isValid: true, changesHistory: false, retry: !_recoverWithTheOppositeOperation);
         FuzzAssert.Equal(isCompleted, transaction.Transaction.IsCompleted, "IsCompleted does not match the result of the rollback");
         if (isCompleted)
         {
             _transactions.RemoveAt(_transactions.Count - 1);
             _expectedDocument.RemoveRange(transaction.DocumentLength, _expectedDocument.Count - transaction.DocumentLength);
+        }
+        else if (_compensationThrew)
+        {
+            SetFaults(actionFault: 0, handlerFault: 0);
+            Commit(allowToMerge: false);
+            FuzzAssert.True(transaction.Transaction.IsCompleted, "The commit did not recover from the failed compensation");
         }
     }
 
@@ -272,12 +299,15 @@ internal sealed class UndoRedoModel
     }
 
     /// <summary>Runs an operation, and checks that it reports the fault that occurred during it.</summary>
+    /// <remarks>When the compensation fails too, the document is partially changed: the operation is retried without fault, and must then complete, unless <paramref name="retry"/> is <see langword="false"/>.</remarks>
     /// <returns><see langword="true"/> when the operation completed: a merge or a handler that throws does not prevent it, whereas an action does.</returns>
-    private bool Run(Func<CancellationToken, ValueTask> operation, bool isValid, bool changesHistory)
+    private bool Run(Func<CancellationToken, ValueTask> operation, bool isValid, bool changesHistory, bool retry = true)
     {
         using var cancellationTokenSource = new CancellationTokenSource();
         _cancellationTokenSource = cancellationTokenSource;
         _actionThrew = false;
+        _faultOccurred = false;
+        _compensationThrew = false;
         _mergeThrew = false;
         _handlerThrew = false;
         _merged = false;
@@ -301,6 +331,10 @@ internal sealed class UndoRedoModel
         catch (OperationCanceledException) when (cancellationTokenSource.IsCancellationRequested)
         {
         }
+        catch (AggregateException)
+        {
+            FuzzAssert.True(_compensationThrew, "The compensation did not fail");
+        }
         catch (MergeException)
         {
             isCompleted = true;
@@ -314,6 +348,14 @@ internal sealed class UndoRedoModel
 
         _assertionFailure?.Throw();
         FuzzAssert.Equal(isCompleted && changesHistory ? 1 : 0, _historyChanges, "HistoryChanged was not raised the expected number of times");
+        if (_compensationThrew && retry)
+        {
+            FuzzAssert.False(isCompleted, "The operation did not report the failure of the compensation");
+            SetFaults(actionFault: 0, handlerFault: 0);
+            isCompleted = Run(operation, isValid, changesHistory);
+            FuzzAssert.True(isCompleted, "The operation did not recover from the failed compensation");
+        }
+
         return isCompleted;
     }
 
@@ -342,11 +384,18 @@ internal sealed class UndoRedoModel
             await Task.Yield();
         }
 
+        if (_faultOccurred && _actionsBeforeCompensationFault > 0 && --_actionsBeforeCompensationFault == 0)
+        {
+            _compensationThrew = true;
+            throw new ActionException();
+        }
+
         if (_fault is Fault.Throw or Fault.Cancel && _actionsBeforeFault-- == 0)
         {
-            // A single fault for each operation, so that the compensation succeeds
+            // A single fault for each operation, and possibly another one for its compensation
             var fault = _fault;
             _fault = Fault.None;
+            _faultOccurred = true;
             if (fault is Fault.Throw)
             {
                 _actionThrew = true;

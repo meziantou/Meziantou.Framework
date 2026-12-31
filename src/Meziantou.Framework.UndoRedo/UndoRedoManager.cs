@@ -103,7 +103,8 @@ public sealed class UndoRedoManager : INotifyPropertyChanged
     /// <param name="action">The action to execute and record.</param>
     /// <param name="cancellationToken">A token to cancel the execution.</param>
     /// <exception cref="ArgumentNullException"><paramref name="action"/> is <see langword="null"/>.</exception>
-    /// <exception cref="InvalidOperationException">An action is currently executing, or <paramref name="action"/> is a transaction that is still open, that belongs to another manager, or that is, or contains, a transaction already applied or already part of an open transaction.</exception>
+    /// <exception cref="InvalidOperationException">An action is currently executing, or <paramref name="action"/> is a transaction that is still open, that belongs to another manager, or that is, or contains, a transaction already applied or already part of an open transaction. It is also thrown when a failed rollback left some actions of an open <see cref="TransactionExecutionMode.Immediate"/> transaction reverted: commit it or roll it back first.</exception>
+    /// <exception cref="AggregateException"><paramref name="action"/> is a transaction, one of its actions failed, and reverting the actions that already ran failed too. Recording it again resumes from the actions that are still applied.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> is cancelled.</exception>
     /// <exception cref="UndoRedoNotificationException">A <see cref="HistoryChanged"/> or <see cref="PropertyChanged"/> handler failed. The action was recorded.</exception>
     public async ValueTask RecordActionAsync(IUndoRedoAction action, CancellationToken cancellationToken = default)
@@ -111,6 +112,7 @@ public sealed class UndoRedoManager : INotifyPropertyChanged
         ArgumentNullException.ThrowIfNull(action);
         EnsureNoActionIsExecuting();
         EnsureCanBeRecorded(action);
+        EnsureNoPartiallyRevertedTransaction();
         cancellationToken.ThrowIfCancellationRequested();
 
         if (_transactions.Count > 0)
@@ -176,7 +178,7 @@ public sealed class UndoRedoManager : INotifyPropertyChanged
     /// <param name="cancellationToken">A token to cancel the operation.</param>
     /// <exception cref="InvalidOperationException">An action is currently executing, or a transaction is open.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> is cancelled.</exception>
-    /// <exception cref="AggregateException">A grouped action failed to revert and re-applying the actions already reverted failed too.</exception>
+    /// <exception cref="AggregateException">A grouped action failed to revert and re-applying the actions already reverted failed too. Undoing again resumes from the actions that are still applied.</exception>
     /// <exception cref="UndoRedoNotificationException">A <see cref="HistoryChanged"/> or <see cref="PropertyChanged"/> handler failed. The action was reverted.</exception>
     public async ValueTask UndoAsync(CancellationToken cancellationToken = default)
     {
@@ -209,7 +211,7 @@ public sealed class UndoRedoManager : INotifyPropertyChanged
     /// <param name="cancellationToken">A token to cancel the operation.</param>
     /// <exception cref="InvalidOperationException">An action is currently executing, or a transaction is open.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> is cancelled.</exception>
-    /// <exception cref="AggregateException">A grouped action failed and reverting the actions that already ran failed too.</exception>
+    /// <exception cref="AggregateException">A grouped action failed and reverting the actions that already ran failed too. Redoing again resumes from the actions that are still applied.</exception>
     /// <exception cref="UndoRedoNotificationException">A <see cref="HistoryChanged"/> or <see cref="PropertyChanged"/> handler failed. The action was re-executed.</exception>
     public async ValueTask RedoAsync(CancellationToken cancellationToken = default)
     {
@@ -309,8 +311,27 @@ public sealed class UndoRedoManager : INotifyPropertyChanged
 
         if (transaction.HasActions && _transactions.Count == 1)
         {
-            await RecordInHistoryAsync(transaction, execute: transaction.Mode is TransactionExecutionMode.Deferred, transactionToComplete: transaction, cancellationToken).ConfigureAwait(true);
+            // The actions of an immediate transaction are already applied, unless a failed rollback left some of them reverted
+            await RecordInHistoryAsync(transaction, execute: !transaction.IsFullyApplied, transactionToComplete: transaction, cancellationToken).ConfigureAwait(true);
             return;
+        }
+
+        Exception? notificationFailure = null;
+        var mustReapply = transaction.IsPartiallyReverted;
+        if (mustReapply)
+        {
+            SetActionIsExecuting(true, ref notificationFailure);
+            try
+            {
+                await transaction.ExecuteCoreAsync(cancellationToken).ConfigureAwait(true);
+            }
+            catch
+            {
+                SetActionIsExecuting(false, ref notificationFailure);
+                throw;
+            }
+
+            ActionIsExecuting = false;
         }
 
         if (transaction.HasActions)
@@ -322,7 +343,11 @@ public sealed class UndoRedoManager : INotifyPropertyChanged
 
         CompleteTransaction(transaction);
 
-        Exception? notificationFailure = null;
+        if (mustReapply)
+        {
+            RaisePropertyChanged(nameof(ActionIsExecuting), ref notificationFailure);
+        }
+
         RaiseAvailabilityChanged(ref notificationFailure);
         ThrowIfNotificationFailed(notificationFailure);
     }
@@ -384,6 +409,13 @@ public sealed class UndoRedoManager : INotifyPropertyChanged
             throw new InvalidOperationException($"Cannot {operation} while a transaction is open ({_transactions.Count} open). Commit or roll back the open transactions first.");
     }
 
+    private void EnsureNoPartiallyRevertedTransaction()
+    {
+        // The action would be applied after actions that are missing, so reverting the group would not be the inverse of applying it.
+        if (_transactions.Exists(transaction => transaction.IsPartiallyReverted))
+            throw new InvalidOperationException("Cannot record an action because a failure left some actions of an open transaction reverted. Commit the transaction to apply them again, or roll it back.");
+    }
+
     private void EnsureIsInnermostTransaction(UndoRedoTransaction transaction, string operation)
     {
         if (_transactions.Count == 0 || _transactions[^1] != transaction)
@@ -404,7 +436,8 @@ public sealed class UndoRedoManager : INotifyPropertyChanged
         // Recording the same instance twice would add an undo step that reverts nothing. The transactions committed in a
         // deferred transaction that is still open are not applied yet, but they already belong to its undo step. The nested
         // transactions are checked too, as each of them can be recorded on its own once the whole transaction is undone.
-        if (transaction.ExistsInTree(candidate => candidate.IsApplied || _transactions.Exists(openTransaction => openTransaction.Contains(candidate))))
+        // A transaction whose recording was interrupted is partially applied but not recorded: recording it again resumes it.
+        if (transaction.ExistsInTree(candidate => (candidate.IsApplied && !transaction.CanResumeRecording) || _transactions.Exists(openTransaction => openTransaction.Contains(candidate))))
             throw new InvalidOperationException("The transaction, or a transaction nested in it, is already recorded. A transaction can only be recorded once at a time.");
     }
 
@@ -466,6 +499,11 @@ public sealed class UndoRedoManager : INotifyPropertyChanged
             }
             catch
             {
+                if (action is UndoRedoTransaction transaction)
+                {
+                    transaction.CanResumeRecording = transaction.IsApplied;
+                }
+
                 SetActionIsExecuting(false, ref notificationFailure);
                 throw;
             }

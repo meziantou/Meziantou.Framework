@@ -997,6 +997,203 @@ public sealed class UndoRedoManagerTests
         Assert.Equal(["do:a"], log); // "a" is knowingly left applied
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Transaction_CompensationFailureDuringCommit_CommitResumesFromTheAppliedActions(bool nested)
+    {
+        var manager = new UndoRedoManager();
+        var document = new FailingDocument();
+        var transaction = await CreateTransactionAsync(manager, document, nested);
+
+        // "c" is reverted, then "b" cannot be
+        document.FailOn("do:d", "undo:b");
+        await Assert.ThrowsAsync<AggregateException>(async () => await transaction.CommitAsync(CancellationToken));
+        Assert.Equal(["a", "b"], document.Values);
+        Assert.False(transaction.IsCompleted);
+
+        document.FailOn();
+        await transaction.CommitAsync(CancellationToken);
+        Assert.Equal(["a", "b", "c", "d"], document.Values);
+        Assert.True(transaction.IsCompleted);
+
+        await manager.UndoAsync(CancellationToken);
+        Assert.Empty(document.Values);
+        await manager.RedoAsync(CancellationToken);
+        Assert.Equal(["a", "b", "c", "d"], document.Values);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Transaction_CompensationFailureDuringCommit_RollbackRevertsTheAppliedActions(bool nested)
+    {
+        var manager = new UndoRedoManager();
+        var document = new FailingDocument();
+        var transaction = await CreateTransactionAsync(manager, document, nested);
+
+        document.FailOn("do:d", "undo:b");
+        await Assert.ThrowsAsync<AggregateException>(async () => await transaction.CommitAsync(CancellationToken));
+
+        // The rollback reports the failure as long as the actions cannot be reverted, and does not apply the other ones
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => await transaction.RollbackAsync(CancellationToken));
+        Assert.Equal(["a", "b"], document.Values);
+        Assert.False(transaction.IsCompleted);
+
+        document.FailOn();
+        await transaction.RollbackAsync(CancellationToken);
+        Assert.Empty(document.Values);
+        Assert.True(transaction.IsCompleted);
+        Assert.False(manager.CanUndo);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Transaction_CompensationFailureDuringUndoAndRedo_CanBeRetried(bool nested)
+    {
+        var manager = new UndoRedoManager();
+        var document = new FailingDocument();
+        var transaction = await CreateTransactionAsync(manager, document, nested);
+        await transaction.CommitAsync(CancellationToken);
+
+        document.FailOn("undo:b", "do:d");
+        await Assert.ThrowsAsync<AggregateException>(async () => await manager.UndoAsync(CancellationToken));
+
+        // The outer transaction applies the nested one again, which fails on "d" and reverts "c"
+        Assert.Equal(nested ? ["a", "b"] : ["a", "b", "c"], document.Values);
+        Assert.True(manager.CanUndo);
+
+        document.FailOn();
+        await manager.UndoAsync(CancellationToken);
+        Assert.Empty(document.Values);
+
+        document.FailOn("do:d", "undo:b");
+        await Assert.ThrowsAsync<AggregateException>(async () => await manager.RedoAsync(CancellationToken));
+        Assert.Equal(["a", "b"], document.Values);
+        Assert.True(manager.CanRedo);
+
+        document.FailOn();
+        await manager.RedoAsync(CancellationToken);
+        Assert.Equal(["a", "b", "c", "d"], document.Values);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task Transaction_CompensationFailureDuringImmediateRollback_CanBeCommittedOrRolledBack(bool nested, bool commit)
+    {
+        var manager = new UndoRedoManager();
+        var document = new FailingDocument();
+        var outer = nested ? manager.CreateTransaction(TransactionExecutionMode.Immediate) : null;
+        var transaction = manager.CreateTransaction(TransactionExecutionMode.Immediate);
+        foreach (var value in new[] { "a", "b", "c", "d" })
+        {
+            await manager.RecordActionAsync(document.CreateAction(value), CancellationToken);
+        }
+
+        document.FailOn("undo:b", "do:d");
+        await Assert.ThrowsAsync<AggregateException>(async () => await transaction.RollbackAsync(CancellationToken));
+        Assert.Equal(["a", "b", "c"], document.Values);
+
+        // "e" would be applied while "d" is not
+        document.FailOn();
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => await manager.RecordActionAsync(document.CreateAction("e"), CancellationToken));
+        Assert.Equal(["a", "b", "c"], document.Values);
+
+        if (commit)
+        {
+            await transaction.CommitAsync(CancellationToken);
+            Assert.Equal(["a", "b", "c", "d"], document.Values);
+        }
+        else
+        {
+            await transaction.RollbackAsync(CancellationToken);
+            Assert.Empty(document.Values);
+        }
+
+        if (outer is not null)
+        {
+            await outer.CommitAsync(CancellationToken);
+        }
+
+        Assert.False(manager.ActionIsExecuting);
+        Assert.Equal(commit, manager.CanUndo);
+        await manager.UndoAsync(CancellationToken);
+        Assert.Empty(document.Values);
+    }
+
+    [Fact]
+    public async Task Transaction_CompensationFailureWhileRecordingItAgain_CanBeRecordedAgain()
+    {
+        var manager = new UndoRedoManager();
+        var document = new FailingDocument();
+        var transaction = await CreateTransactionAsync(manager, document, nested: true);
+        await transaction.CommitAsync(CancellationToken);
+        await manager.UndoAsync(CancellationToken);
+
+        document.FailOn("do:d", "undo:b");
+        await Assert.ThrowsAsync<AggregateException>(async () => await manager.RecordActionAsync(transaction, CancellationToken));
+        Assert.Equal(["a", "b"], document.Values);
+
+        document.FailOn();
+        await manager.RecordActionAsync(transaction, CancellationToken);
+        Assert.Equal(["a", "b", "c", "d"], document.Values);
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => await manager.RecordActionAsync(transaction, CancellationToken));
+
+        await manager.UndoAsync(CancellationToken);
+        Assert.Empty(document.Values);
+    }
+
+    /// <summary>Opens a transaction that appends "a", "b", "c" and "d", where "b", "c" and "d" can belong to a nested transaction.</summary>
+    private static async Task<UndoRedoTransaction> CreateTransactionAsync(UndoRedoManager manager, FailingDocument document, bool nested)
+    {
+        var transaction = manager.CreateTransaction();
+        await manager.RecordActionAsync(document.CreateAction("a"), CancellationToken);
+        var nestedTransaction = nested ? manager.CreateTransaction() : null;
+        await manager.RecordActionAsync(document.CreateAction("b"), CancellationToken);
+        await manager.RecordActionAsync(document.CreateAction("c"), CancellationToken);
+        await manager.RecordActionAsync(document.CreateAction("d"), CancellationToken);
+        if (nestedTransaction is not null)
+        {
+            await nestedTransaction.CommitAsync(CancellationToken);
+        }
+
+        return transaction;
+    }
+
+    /// <summary>A list of values whose changes can fail, and must be reverted in the reverse order.</summary>
+    private sealed class FailingDocument
+    {
+        private string[] _failures = [];
+
+        public List<string> Values { get; } = [];
+
+        public void FailOn(params string[] operations) => _failures = operations;
+
+        public UndoRedoDelegateAction CreateAction(string value)
+            => new(
+                () =>
+                {
+                    ThrowIfFailing("do:" + value);
+                    Values.Add(value);
+                },
+                () =>
+                {
+                    ThrowIfFailing("undo:" + value);
+                    Assert.Equal(value, Values[^1]);
+                    Values.RemoveAt(Values.Count - 1);
+                });
+
+        private void ThrowIfFailing(string operation)
+        {
+            if (_failures.Contains(operation, StringComparer.Ordinal))
+                throw new InvalidOperationException(operation);
+        }
+    }
+
     [Fact]
     public async Task Transaction_FromAnotherManager_CannotBeRecorded()
     {

@@ -13,5 +13,7 @@
     <ProjectReference Include="..\..\src\Meziantou.Framework.WebPlatform.JavaScript\Meziantou.Framework.WebPlatform.JavaScript.csproj" />
     <!-- The rasterization of the screenshots (ScreenshotBenchmarks) -->
     <ProjectReference Include="..\..\src\Meziantou.Framework.WebPlatform.Imaging\Meziantou.Framework.WebPlatform.Imaging.csproj" />
+    <!-- The conversion of the pages to PDF (PrintToPdfBenchmarks) -->
+    <ProjectReference Include="..\..\src\Meziantou.Framework.WebPlatform.PdfRendering\Meziantou.Framework.WebPlatform.PdfRendering.csproj" />
   </ItemGroup>
 </Project>

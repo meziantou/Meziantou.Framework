@@ -51,7 +51,8 @@ public sealed class VEvent : CalendarComponent
         set => SetDateTime("DTEND", value);
     }
 
-    /// <summary>Gets or sets the duration (<c>DURATION</c>), which an event has instead of an end.</summary>
+    /// <summary>Gets or sets the duration (<c>DURATION</c>), which an event has instead of an end, or <see langword="null"/> when it has none or a malformed one.</summary>
+    /// <remarks>The days and the weeks of a duration are nominal ([RFC 5545] 3.3.6): an event of one day (<c>P1D</c>) ends at the same local time, even when the offset of its time zone changes. The value has days of 24 hours, and 24 hours are written as one day.</remarks>
     /// <exception cref="ArgumentException">The value has a fraction of a second: the durations of iCalendar are integer numbers of seconds.</exception>
     public TimeSpan? Duration
     {

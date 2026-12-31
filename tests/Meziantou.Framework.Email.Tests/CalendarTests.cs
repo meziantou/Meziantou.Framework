@@ -506,11 +506,57 @@ public sealed class CalendarTests
     [InlineData(1, "PT1S")]
     [InlineData(-1, "-PT1S")]
     [InlineData(-90061, "-P1DT1H1M1S")]
+    [InlineData(3605, "PT1H0M5S")]
+    [InlineData(86405, "P1DT5S")]
+    [InlineData(7200, "PT2H")]
     public void VEvent_Duration(int seconds, string expected)
     {
         var ev = new VEvent { Duration = TimeSpan.FromSeconds(seconds) };
         Assert.Equal(expected, ev.GetProperty("DURATION")!.Value);
         Assert.Equal(TimeSpan.FromSeconds(seconds), ev.Duration);
+    }
+
+    [Theory]
+    [InlineData("P1W", 7 * 86400)]
+    [InlineData("-P2W", -14 * 86400)]
+    [InlineData("+p1dt2h3m4s", 93784)]
+    [InlineData("PT1H30S", 3630)]
+    [InlineData("P0000000000000000000000001D", 86400)]
+    [InlineData("P10675199DT2H48M5S", 922337203685)]
+    [InlineData("-P10675199DT2H48M5S", -922337203685)]
+    public void VEvent_Duration_Read(string value, long seconds)
+    {
+        Assert.Equal(TimeSpan.FromTicks(seconds * TimeSpan.TicksPerSecond), CreateEvent("DURATION:" + value).Duration);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("-")]
+    [InlineData("P")]
+    [InlineData("PT")]
+    [InlineData("P1")]
+    [InlineData("P1DT")]
+    [InlineData("P1W1D")]
+    [InlineData("P1D1W")]
+    [InlineData("P1WT1H")]
+    [InlineData("PT2M1H")]
+    [InlineData("PT1H1H")]
+    [InlineData("P1D1D")]
+    [InlineData("P1H")]
+    [InlineData("PT1D")]
+    [InlineData("PT1H5")]
+    [InlineData("PTT1H")]
+    [InlineData("PT0.5S")]
+    [InlineData("PT1\u017F")]
+    [InlineData("P2635249153387078803W")]
+    [InlineData("-P2635249153387078803W")]
+    [InlineData("P1525029W")]
+    [InlineData("P10675200D")]
+    [InlineData("P10675199DT2H48M6S")]
+    [InlineData("PT99999999999999999999999999999999999999999S")]
+    public void VEvent_Duration_Invalid(string value)
+    {
+        Assert.Null(CreateEvent("DURATION:" + value).Duration);
     }
 
     [Theory]
@@ -1649,6 +1695,50 @@ public sealed class CalendarTests
         var copy = new VCalendar();
         copy.AddAppointment(appointment);
         Assert.Equal("DTEND;TZID=Europe/Paris:" + expectedEnd, Assert.Single(copy.Events, ev => ev.RecurrenceId is not null).GetProperty("DTEND")!.ToString());
+    }
+
+    [Theory]
+    [InlineData("TZID=Europe/Paris:20260328T120000", "P1D", "2026-03-29T10:00:00Z")]
+    [InlineData("TZID=Europe/Paris:20261024T120000", "P1D", "2026-10-25T11:00:00Z")]
+    [InlineData("TZID=Europe/Paris:20260325T120000", "P1W", "2026-04-01T10:00:00Z")]
+    [InlineData("TZID=Europe/Paris:20261021T120000", "P1W", "2026-10-28T11:00:00Z")]
+    [InlineData("TZID=Europe/Paris:20260328T120000", "PT24H", "2026-03-29T11:00:00Z")]
+    [InlineData("TZID=Europe/Paris:20260328T120000", "P1DT1H", "2026-03-29T11:00:00Z")]
+    // The days end at a time that the transition skips, and the exact time is added after them
+    [InlineData("TZID=Europe/Paris:20260328T023000", "P1D", "2026-03-29T01:30:00Z")]
+    [InlineData("TZID=Europe/Paris:20260328T013000", "P1DT1H", "2026-03-29T01:30:00Z")]
+    [InlineData("TZID=Unknown:20260328T120000", "P1D", "2026-03-29T12:00:00Z")]
+    [InlineData("VALUE=DATE-TIME:20260328T120000Z", "P1D", "2026-03-29T12:00:00Z")]
+    [InlineData("VALUE=DATE:20260328", "P2D", "2026-03-30T00:00:00Z")]
+    [InlineData("TZID=Europe/Paris:20260328T120000", "P1W1D", "2026-03-28T11:00:00Z")]
+    public void ToMapiAppointmentBuilder_NominalDuration(string start, string duration, string expectedEnd)
+    {
+        var ev = CreateCalendar(ParisTimeZone + $"BEGIN:VEVENT\r\nDTSTART;{start}\r\nDURATION:{duration}\r\nEND:VEVENT\r\n").Events.Single();
+        Assert.Equal(DateTime.Parse(expectedEnd, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal), ev.ToMapiAppointmentBuilder().End);
+    }
+
+    [Theory]
+    [InlineData("DURATION:P1D", 24)]
+    [InlineData("DURATION:PT24H", 24)]
+    [InlineData("DURATION:P1DT1H", 25)]
+    [InlineData("DTEND;TZID=Europe/Paris:20260329T120000", 23)]
+    public void ToMapiAppointmentBuilder_NominalDuration_Series(string end, int expectedHours)
+    {
+        // The first occurrence crosses a transition, the other ones do not
+        var ev = CreateCalendar(ParisTimeZone + $"BEGIN:VEVENT\r\nDTSTART;TZID=Europe/Paris:20260328T120000\r\n{end}\r\nRRULE:FREQ=WEEKLY\r\nEND:VEVENT\r\n").Events.Single();
+        var pattern = ev.ToMapiAppointmentBuilder().Recurrence!;
+        Assert.Equal(TimeSpan.FromHours(12), pattern.StartTimeOffset);
+        Assert.Equal(TimeSpan.FromHours(12 + expectedHours), pattern.EndTimeOffset);
+    }
+
+    [Fact]
+    public void ToMapiAppointmentBuilder_NominalDuration_ModifiedOccurrence()
+    {
+        var calendar = CreateCalendar(ParisTimeZone + "BEGIN:VEVENT\r\nUID:a\r\nDTSTART;TZID=Europe/Paris:20260320T090000\r\nDURATION:PT1H\r\nRRULE:FREQ=DAILY;COUNT=20\r\nEND:VEVENT\r\n"
+            + "BEGIN:VEVENT\r\nUID:a\r\nRECURRENCE-ID;TZID=Europe/Paris:20260328T090000\r\nDTSTART;TZID=Europe/Paris:20260328T120000\r\nDURATION:P1D\r\nEND:VEVENT\r\n");
+        var exception = Assert.Single(calendar.Events.First().ToMapiAppointmentBuilder().Recurrence!.Exceptions);
+        Assert.Equal(new DateTime(2026, 3, 28, 12, 0, 0), exception.StartDateTime);
+        Assert.Equal(new DateTime(2026, 3, 29, 12, 0, 0), exception.EndDateTime);
     }
 
     [Fact]

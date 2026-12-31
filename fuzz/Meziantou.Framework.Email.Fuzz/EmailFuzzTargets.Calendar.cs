@@ -23,7 +23,7 @@ public static partial class EmailFuzzTargets
         "BEGIN:VCARD\r\n", "END:VCARD\r\n", "VERSION:2.1\r\n", "VERSION:3.0\r\n", "VERSION:4.0\r\n", "FN:", "N:", "EMAIL;TYPE=work:", "TEL;CELL:", "ADR;HOME:", "ORG:", "BDAY:", "PHOTO;ENCODING=b;TYPE=PNG:", "data:image/png;base64,",
         ";CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:", "=C3=A9", "=\r\n", "=0D=0A", "item1.", ";PREF=2", ";VALUE=uri", ";LABEL=\"", ";LANGUAGE=en", "TITLE:", "ROLE:", "NOTE:", "KEY;ENCODING=BASE64:",
         "BEGIN:VCALENDAR\r\n", "END:VCALENDAR\r\n", "BEGIN:VEVENT\r\n", "END:VEVENT\r\n", "BEGIN:VTIMEZONE\r\n", "BEGIN:STANDARD\r\n", "BEGIN:DAYLIGHT\r\n", "TZOFFSETTO:+0100\r\n",
-        "DTSTART;TZID=Europe/Paris:", "DTSTART;VALUE=DATE:", "20260115T090000Z", "RRULE:FREQ=", "WEEKLY", "MONTHLY", "YEARLY", ";BYDAY=", "-1FR", "2MO", "1MO,1TU", ";BYMONTHDAY=", ";BYSETPOS=", ";COUNT=", ";UNTIL=", ";INTERVAL=", "EXDATE:", "RDATE:", "DURATION:PT1H", "RDATE;VALUE=PERIOD:", "20260115T090000Z/PT1H", "RECURRENCE-ID:", "UID:", "STATUS:CANCELLED\r\n", "RSCALE=GREGORIAN;", ";SKIP=FORWARD",
+        "DTSTART;TZID=Europe/Paris:", "DTSTART;VALUE=DATE:", "20260115T090000Z", "RRULE:FREQ=", "WEEKLY", "MONTHLY", "YEARLY", ";BYDAY=", "-1FR", "2MO", "1MO,1TU", ";BYMONTHDAY=", ";BYSETPOS=", ";COUNT=", ";UNTIL=", ";INTERVAL=", "EXDATE:", "RDATE:", "DURATION:PT1H", "DURATION:P1D", "DURATION:P1W", "RDATE;VALUE=PERIOD:", "20260115T090000Z/PT1H", "RECURRENCE-ID:", "UID:", "STATUS:CANCELLED\r\n", "RSCALE=GREGORIAN;", ";SKIP=FORWARD",
         "BEGIN:VALARM\r\n", "END:VALARM\r\n", "TRIGGER;RELATED=END:-PT15M", "TRIGGER;VALUE=DATE-TIME:", "BEGIN:VTODO\r\n", "END:VTODO\r\n", "DUE;TZID=Europe/Paris:",
         "\\n", "\\,", "\\;", "\r\n ", ":", ";", ",", "\"",
     ];
@@ -88,6 +88,7 @@ public static partial class EmailFuzzTargets
                     CheckTimes(calendar, ev);
                     var appointment = ev.ToMapiAppointmentBuilder();
                     FuzzAssert.True(appointment.Reminder is null || appointment.Reminder >= TimeSpan.Zero, "The reminder is after the start");
+                    CheckNominalDuration(ev, appointment);
                     CheckRecurrence(ev, appointment);
                 }
                 catch (NotSupportedException)
@@ -139,6 +140,19 @@ public static partial class EmailFuzzTargets
 
         static string Describe(VEvent ev) => ev.ToMapiAppointmentBuilder().Recurrence is not { } recurrence ? "" :
             string.Join(',', recurrence.DeletedInstanceDates.Select(date => date.Ticks)) + "|" + string.Join(',', recurrence.Exceptions.Select(exception => exception.OriginalStartDate.Ticks + " " + exception.StartDateTime.Ticks + " " + exception.EndDateTime.Ticks + " " + exception.Subject));
+    }
+
+    /// <summary>An event that lasts days, and that starts in a time zone, ends at the same local time.</summary>
+    private static void CheckNominalDuration(VEvent ev, MapiAppointmentBuilder builder)
+    {
+        if (ev.End is not null || ev.Start is not { IsDate: false, IsUtc: false } start || start.ToUtc(ev.Calendar) is null
+            || ev.GetProperty("DURATION")?.Value.Trim().ToUpperInvariant() is not [.., 'D' or 'W'] || ev.Duration is not { } duration
+            || start.Value.Year + (duration.TotalDays / 365) is < 3 or > 9900)
+        {
+            return;
+        }
+
+        FuzzAssert.Equal(new CalendarDateTime(start.Value + duration, start.TimeZoneId).ToUtc(ev.Calendar), builder.End, "An event that lasts days does not end at the same local time");
     }
 
     /// <summary>The dates of a recurrence of Outlook are in order, and the appointment has the same occurrences as its event.</summary>
@@ -294,7 +308,10 @@ public static partial class EmailFuzzTargets
     [FuzzDictionary(nameof(CalendarTokens))]
     internal static void DurationRead(ReadOnlySpan<byte> data)
     {
-        if (CalendarDuration.Parse(FuzzText.Decode(data)) is { } parsed)
+        var text = FuzzText.Decode(data);
+        var duration = CalendarDuration.Parse(text);
+        FuzzAssert.Equal(GetDurationSeconds(text) * TimeSpan.TicksPerSecond, duration?.Ticks, "A duration is not the sum of its units");
+        if (duration is { } parsed)
         {
             FuzzAssert.Equal(parsed, CalendarDuration.Parse(CalendarDuration.Format(parsed)), "A duration written and read back is different");
         }
@@ -317,9 +334,31 @@ public static partial class EmailFuzzTargets
         }
     }
 
+    /// <summary>Returns the number of seconds of a duration, or <see langword="null"/> when its text does not match the grammar (where a unit can be skipped) or is out of the range of <see cref="TimeSpan"/>.</summary>
+    private static long? GetDurationSeconds(string text)
+    {
+        if (DurationRegex().Match(text.Trim()) is not { Success: true } match)
+        {
+            return null;
+        }
+
+        Int128 result = 0;
+        foreach (var (name, factor) in new[] { ("w", 7 * 86400), ("d", 86400), ("h", 3600), ("m", 60), ("s", 1) })
+        {
+            // A number of more digits is larger than any duration
+            var digits = match.Groups[name].Value.TrimStart('0');
+            result += digits.Length > 20 ? Int128.MaxValue / 1000 : digits.Length == 0 ? 0 : Int128.Parse(digits, System.Globalization.CultureInfo.InvariantCulture) * factor;
+        }
+
+        return result > TimeSpan.MaxValue.Ticks / TimeSpan.TicksPerSecond ? null : (long)result * (match.Value[0] == '-' ? -1 : 1);
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex("""\A[+-]?[Pp](?:(?<w>[0-9]+)[Ww]|(?=[0-9Tt])(?:(?<d>[0-9]+)[Dd])?(?:[Tt](?=[0-9])(?:(?<h>[0-9]+)[Hh])?(?:(?<m>[0-9]+)[Mm])?(?:(?<s>[0-9]+)[Ss])?)?)\z""", System.Text.RegularExpressions.RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: -1)]
+    private static partial System.Text.RegularExpressions.Regex DurationRegex();
+
     private static IEnumerable<(string Name, byte[] Data)> GetDurationSeeds()
     {
-        string[] durations = ["P1W", "PT1H30M", "-P1D", "PT0S", "PT1S", "-PT1S", "-P1DT1H1M1S", "P", "PT0.5S"];
+        string[] durations = ["P1W", "PT1H30M", "-P1D", "PT0S", "PT1S", "-PT1S", "-P1DT1H1M1S", "P", "PT0.5S", "P2635249153387078803W", "PT", "P1DT", "P1W1D", "P1WT1H", "PT2M1H", "PT1H1H", "P1H", "PT1D", "PT1H30S", "+p1dt2h3m4s", "P10675199DT2H48M5S", "P10675199DT2H48M6S"];
         for (var i = 0; i < durations.Length; i++)
         {
             yield return FuzzSeed.FromText("duration-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), durations[i]);
@@ -555,6 +594,7 @@ public static partial class EmailFuzzTargets
             ("all-day", "BEGIN:VEVENT\r\nDTSTART;VALUE=DATE:20260101\r\nRRULE:FREQ=DAILY;UNTIL=20260105\r\nBEGIN:VALARM\r\nTRIGGER;RELATED=END:-PT15M\r\nEND:VALARM\r\nEND:VEVENT\r\n"),
             ("nth-days", "BEGIN:VEVENT\r\nDTSTART:20240101T100000Z\r\nRRULE:FREQ=MONTHLY;BYDAY=1MO,1TU;COUNT=4\r\nEND:VEVENT\r\n"),
             ("absolute-alarm", "BEGIN:VEVENT\r\n" + Start + "BEGIN:VALARM\r\nTRIGGER;VALUE=DATE-TIME:20260101T100000Z\r\nEND:VALARM\r\nBEGIN:VALARM\r\nTRIGGER;VALUE=DATE-TIME:20260101T080000Z\r\nEND:VALARM\r\nEND:VEVENT\r\n"),
+            ("nominal-duration", "BEGIN:VTIMEZONE\r\nTZID:T\r\nBEGIN:STANDARD\r\nDTSTART:20251026T030000\r\nTZOFFSETFROM:+0200\r\nTZOFFSETTO:+0100\r\nEND:STANDARD\r\nBEGIN:DAYLIGHT\r\nDTSTART:20260329T020000\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0200\r\nEND:DAYLIGHT\r\nEND:VTIMEZONE\r\nBEGIN:VEVENT\r\nUID:a\r\nDTSTART;TZID=T:20260328T120000\r\nDURATION:P1D\r\nRRULE:FREQ=WEEKLY;COUNT=3\r\nEND:VEVENT\r\n"),
             ("task", TimeZone + "BEGIN:VTODO\r\nDTSTART:20260104T230000Z\r\nDUE;TZID=T:20260105T000000\r\nEND:VTODO\r\n"),
         ];
         foreach (var (name, components) in seeds)

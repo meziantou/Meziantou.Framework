@@ -458,7 +458,11 @@ internal static class CalendarConverter
         {
             // The times that are not in a time zone of the calendar are stored as they are in UTC
             var timeZone = first.IsDate || first.ToUtc(ev.Calendar) is null ? null : ev.FindTimeZone(first);
-            if (ToPattern(rule, first, lastUtc - firstUtc, ev, timeZone, builder) is { } pattern)
+            // The occurrences of an event with a duration have this duration, whose days are nominal: the first occurrence is shorter
+            // or longer in UTC when the offset changes during it. The ones of an event with an end last the time between its start
+            // and its end ([RFC 5545] 3.8.5.3).
+            var duration = ev.End is null ? AddClamped(firstUtc, GetNominalDuration(ev)) - firstUtc : lastUtc - firstUtc;
+            if (ToPattern(rule, first, duration, ev, timeZone, builder) is { } pattern)
             {
                 var outlookTimeZone = (timeZone is null ? null : OutlookTimeZone.FromVTimeZone(timeZone, first.Value)) ?? OutlookTimeZone.Fixed(TimeSpan.Zero, "UTC");
                 builder.Recurrence = pattern;
@@ -486,8 +490,17 @@ internal static class CalendarConverter
             return (startUtc, ToUtc(end, ev.Calendar));
         }
 
-        return (startUtc, AddClamped(startUtc, ev.Duration ?? (ev.IsAllDay ? TimeSpan.FromDays(1) : TimeSpan.Zero)));
+        // The days of a duration are nominal: they are added to the local time. The time is exact ([RFC 5545] 3.3.6).
+        if (!start.IsDate && !start.IsUtc && start.ToUtc(ev.Calendar) is not null && CalendarDuration.ParseParts(ev.GetProperty("DURATION")?.Value) is { } duration && duration.Days != TimeSpan.Zero)
+        {
+            return (startUtc, AddClamped(ToUtc(new CalendarDateTime(AddClamped(start.Value, duration.Days), start.TimeZoneId), ev.Calendar), duration.Time));
+        }
+
+        return (startUtc, AddClamped(startUtc, GetNominalDuration(ev)));
     }
+
+    /// <summary>Returns the duration of an event without an end, with days of 24 hours. The default is one day for a date, and no time otherwise ([RFC 5545] 3.6.1).</summary>
+    private static TimeSpan GetNominalDuration(VEvent ev) => ev.Duration ?? (ev.IsAllDay ? TimeSpan.FromDays(1) : TimeSpan.Zero);
 
     private static DateTime ToUtc(CalendarDateTime value, VCalendar? calendar) => DateTime.SpecifyKind(value.ToUtc(calendar) ?? value.Value, DateTimeKind.Utc);
 

@@ -153,6 +153,8 @@ For lossless output, the effort sets how much the encoder learns about the image
 
 For lossy output, from effort 3 the encoder also learns how to code the low-frequency image and the description of the blocks, as it does for lossless output. On 1024x1024 photographs this makes the files 4% smaller at the same quality (7% at quality 30, 2% at quality 90), and 1% on 356x356 ones, for about 15% more encoding time (25% on the small images).
 
+The alpha channel of lossy output is lossless at every effort and every quality, and it can take more bytes than the colors. From effort 3, the encoder learns how to code it from the whole frame, and copies its repeated runs: the higher the effort, the longer it searches. An alpha channel that has the same value everywhere, such as the one of an opaque image, takes a few bytes: you do not need to convert the image to a pixel format without alpha before saving it.
+
 ## Show an image while it downloads
 
 [ReadFrameRefinementInto](cref:Meziantou.Framework.Imaging.ImageReader{TPixel}.ReadFrameRefinementInto) renders a frame from the bytes received so far: coarse at first, then finer, then the frame itself. A file that is not progressive, or another format, gives the frame at once:

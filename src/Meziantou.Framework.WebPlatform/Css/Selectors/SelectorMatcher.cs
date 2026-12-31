@@ -380,23 +380,44 @@ internal static class SelectorMatcher
 
     private static MatchResult MatchFrom(ComplexSelector selector, int index, Node node, in SelectorContext context, Element? anchor)
     {
-        // Each compound selector on the left is matched by a nested call: a long chain (e.g. "a + a + ... + a") goes on a new stack
-        if (index >= StackCheckInterval && index % StackCheckInterval == 0 && !StackGuard.HasSufficientStack)
-            return MatchFromOnNewStack(selector, index, node, context, anchor);
-
-        if (!MatchesCompound(selector.Compounds[index], node, context))
-            return MatchResult.FailsLocally;
-
-        if (index == 0)
+        // The child and next-sibling combinators have a single candidate: a chain of them (e.g. "a > a > ... > a") is matched by this loop
+        while (true)
         {
-            if (anchor is null)
-                return MatchResult.Matches;
+            // The compound selectors on the left of the other combinators are matched by a nested call: a long selector goes on a new stack
+            if (index >= StackCheckInterval && index % StackCheckInterval == 0 && !StackGuard.HasSufficientStack)
+                return MatchFromOnNewStack(selector, index, node, context, anchor);
 
-            // The leading combinator of a relative selector is relative to the anchor element
-            return IsRelated(selector.RelativeCombinator ?? Combinator.Descendant, node, anchor, context) ? MatchResult.Matches : MatchResult.FailsLocally;
+            if (!MatchesCompound(selector.Compounds[index], node, context))
+                return MatchResult.FailsLocally;
+
+            if (index == 0)
+            {
+                if (anchor is null)
+                    return MatchResult.Matches;
+
+                // The leading combinator of a relative selector is relative to the anchor element
+                return IsRelated(selector.RelativeCombinator ?? Combinator.Descendant, node, anchor, context) ? MatchResult.Matches : MatchResult.FailsLocally;
+            }
+
+            // (MatchCombinator handles the nodes without candidate, and the contexts that depend on the combinator)
+            Element? candidate = null;
+            switch (selector.Combinators[index - 1])
+            {
+                case Combinator.Child:
+                    candidate = GetParentElement(node, context);
+                    break;
+
+                case Combinator.NextSibling when context.ShadowHost is null && context.UseInstanceRoot is null && context.VisitedLink is null:
+                    candidate = PreviousElementSibling(node);
+                    break;
+            }
+
+            if (candidate is null)
+                return MatchCombinator(selector, index, node, context, anchor);
+
+            node = candidate;
+            index--;
         }
-
-        return MatchCombinator(selector, index, node, context, anchor);
     }
 
     private const int StackCheckInterval = 32;
@@ -533,6 +554,14 @@ internal static class SelectorMatcher
             knownStart = SelectorMatchingCache.CurrentCombinatorResults?.Get(selector, index, context, out knownResult);
             if (ReferenceEquals(knownStart, start))
                 return knownResult;
+
+            // A candidate that matches is also one of the candidates of the elements after it: the nearer ones are not tried. A match
+            // on a deep tree would otherwise go through all the levels of the nested lists for each element.
+            if (knownStart is not null && knownResult == MatchResult.Matches && IsNearCandidate(next, knownStart, context, ancestors))
+            {
+                SelectorMatchingCache.CurrentCombinatorResults!.Set(selector, index, context, start, MatchResult.Matches);
+                return MatchResult.Matches;
+            }
         }
 
         var result = MatchResult.FailsLocally;
@@ -558,6 +587,21 @@ internal static class SelectorMatcher
         }
 
         return result;
+    }
+
+    /// <summary>Whether <paramref name="target"/> is one of the first candidates from <paramref name="candidate"/>.</summary>
+    private static bool IsNearCandidate(Element candidate, Element target, in SelectorContext context, bool ancestors)
+    {
+        Element? current = candidate;
+        for (var i = 0; i < MaxDirectCandidateCount && current is not null; i++)
+        {
+            if (ReferenceEquals(current, target))
+                return true;
+
+            current = GetNextCandidate(current, context, ancestors);
+        }
+
+        return false;
     }
 
     private static Element? GetNextCandidate(Element candidate, in SelectorContext context, bool ancestors) => ancestors ? GetParentElement(candidate, context) : PreviousElementSibling(candidate);
@@ -726,6 +770,9 @@ internal static class SelectorMatcher
         // (the rare cases are in another method: this one is called for each element that a selector tries)
         if (ignorePseudoElements || (context.ShadowHost is { } shadowHost && ReferenceEquals(element, shadowHost)))
             return MatchesHostOrOriginatingElement(compound, element, context, ignorePseudoElements);
+
+        if (compound.SingleClass is { } classSelector)
+            return MatchesClass(classSelector, element);
 
         foreach (var selector in compound.Selectors)
         {
@@ -961,6 +1008,15 @@ internal static class SelectorMatcher
 
     private static bool MatchesClass(ClassSelector selector, Element element)
     {
+        if (SelectorHints.CanCheckIdAndClass(element.NodeDocument))
+            return selector.IsClassToken && element.HasClass(selector.ClassName);
+
+        return MatchesQuirksOrAnimatedClass(selector, element);
+    }
+
+    /// <summary>Matches a class selector in a document in quirks mode, or whose classes may be animated.</summary>
+    private static bool MatchesQuirksOrAnimatedClass(ClassSelector selector, Element element)
+    {
         var quirks = element.NodeDocument.Mode == DocumentMode.Quirks;
         foreach (var className in element.GetStyleClassNames())
         {
@@ -1003,7 +1059,7 @@ internal static class SelectorMatcher
             {
                 TypeSelector type => type.Namespace.Matches(element.NamespaceUri) && (type.LocalName is null || (isHtml ? MatchesHtmlLocalName(type, element) : type.LocalName == element.LocalName)),
                 IdSelector id => element.IdValue == id.Id,
-                ClassSelector classSelector => element.GetClassNames().Contains(classSelector.ClassName),
+                ClassSelector classSelector => classSelector.IsClassToken && element.HasClass(classSelector.ClassName),
                 AttributeSelector attribute => MatchesAttribute(attribute, element, isHtml),
                 _ => false,
             };

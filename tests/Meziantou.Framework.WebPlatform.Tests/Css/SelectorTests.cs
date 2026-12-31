@@ -785,6 +785,112 @@ public sealed class SelectorTests
         }
     }
 
+    // The child and next-sibling combinators are matched by a loop, the other ones by nested calls (see SelectorMatcher.MatchFrom)
+    [Theory]
+    [InlineData(" > ", " > ")]
+    [InlineData(" > ", " ")]
+    [InlineData(" ", " > ")]
+    [InlineData(" + ", " + ")]
+    [InlineData(" + ", " ~ ")]
+    [InlineData(" ~ ", " + ")]
+    [InlineData(" + ", " > ")]
+    [InlineData(" > ", " + ")]
+    public void LongChainOfCombinators(string first, string second)
+    {
+        // Each element is on the right of the previous one: it matches the chains that are not longer than its position
+        const int Count = 100;
+        var document = Parse("<!DOCTYPE html><body>");
+        var elements = new List<Element>();
+        for (var i = 0; i < Count; i++)
+        {
+            var element = document.CreateElement("div");
+            element.ClassName = "a";
+            if (i == 0)
+            {
+                document.Body!.AppendChild(element);
+            }
+            else if ((i % 2 == 1 ? first : second) is " > " or " ")
+            {
+                elements[^1].AppendChild(element);
+            }
+            else
+            {
+                elements[^1].ParentNode!.AppendChild(element);
+            }
+
+            elements.Add(element);
+        }
+
+        foreach (var length in new[] { 2, 3, 31, 33, 34, 65, 66, 99 })
+        {
+            // The combinators before an element are the ones that created it: the first compound selector matches the first element
+            var selector = string.Concat(Enumerable.Range(0, length).Select(i => (i == 0 ? "" : i % 2 == 1 ? first : second) + (i == 0 ? ".first" : ".a")));
+            elements[0].ClassName = "a first";
+            Assert.Contains(elements[length - 1], document.QuerySelectorAll(selector).Cast<Element>());
+            Assert.Equal(elements.Where(element => element.Matches(selector)), document.QuerySelectorAll(selector).Cast<Element>());
+
+            // Near misses
+            elements[0].ClassName = "a";
+            Assert.Empty(document.QuerySelectorAll(selector));
+        }
+    }
+
+    [Theory]
+    [InlineData("a", ".a", true)]
+    [InlineData("a", ".A", false)]
+    [InlineData("a", ".ab", false)]
+    [InlineData("ab", ".a", false)]
+    [InlineData("", ".a", false)]
+    [InlineData(" ", ".a", false)]
+    [InlineData(" a", ".a", true)]
+    [InlineData("a\n", ".a", true)]
+    [InlineData("b a", ".a", true)]
+    [InlineData("b\tab", ".a", false)]
+    [InlineData("a b", ".a.b", true)]
+    [InlineData("a b", ".a\\ b", false)]
+    [InlineData("a\u00A0b", ".a\u00A0b", true)]
+    [InlineData("a\u00A0b", ".a", false)]
+    public void Class_IsOneOfTheClassesOfTheAttribute(string value, string selector, bool expected)
+    {
+        foreach (var hasAttributeNode in new[] { false, true })
+        {
+            var document = Parse("<!DOCTYPE html><div><p></p></div>");
+            var element = document.QuerySelector("p")!;
+            element.SetAttribute("class", "a a b");
+            Assert.True(element.Matches(".a"));
+            element.SetAttribute("class", value);
+            if (hasAttributeNode)
+            {
+                Assert.NotNull(element.GetAttributeNode("class"));
+            }
+
+            foreach (var text in new[] { selector, "p" + selector, "div > " + selector, "div " + selector, $":is({selector})", $":not(:not({selector}))" })
+            {
+                // (the second query uses the classes that the first one parsed)
+                Assert.Equal(expected, document.QuerySelector(text) is not null);
+                Assert.Equal(expected, element.Matches(text));
+            }
+        }
+    }
+
+    // A match of an ancestor (or of a previous sibling) is used for the elements after it: it is not used for the other elements
+    [Theory]
+    [InlineData("div:not(:not({0} div))")]
+    [InlineData(":is({0} div)")]
+    public void NestedPseudoClasses_MatchesOfAnotherBranch(string format)
+    {
+        var document = Parse("""
+            <!DOCTYPE html><body>
+            <div class=a><div><div><div id=x1><p><div id=x2></div></p></div></div></div></div>
+            <div id=n1><div id=n2><div id=n3><div id=n4></div></div></div></div>
+            <div class=a><p><div><p><div><p><div id=x3></div></p></div></p></div></p></div>
+            """);
+        var selector = Nest(format, ".a", 3);
+        Assert.Equal(["x1", "x2", "x3"], document.QuerySelectorAll(selector).Cast<Element>().Select(element => element.Id));
+        document.QuerySelector("#n1")!.ClassName = "a";
+        Assert.Equal(["x1", "x2", "n4", "x3"], document.QuerySelectorAll(selector).Cast<Element>().Select(element => element.Id));
+    }
+
     // The results of a nested list depend on the context: the ones of a context are not used for another one
     [Fact]
     public void NestedPseudoClasses_ContextsDoNotShareTheResults()

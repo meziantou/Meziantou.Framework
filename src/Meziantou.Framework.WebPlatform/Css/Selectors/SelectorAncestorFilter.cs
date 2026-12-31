@@ -75,10 +75,10 @@ internal sealed class SelectorHints
                 case IdSelector idSelector:
                     id ??= idSelector.Id;
                     break;
-                case ClassSelector classSelector:
+                case ClassSelector { IsClassToken: true } classSelector:
                     className ??= classSelector.ClassName;
                     break;
-                case AttributeSelector:
+                case ClassSelector or AttributeSelector:
                     break;
                 case PseudoClassSelector { Kind: PseudoClass.Is or PseudoClass.Where, Argument: { } argument }:
                     isSimpleCompound = false;
@@ -177,7 +177,7 @@ internal sealed class SelectorHints
         if (SubjectId is not null && SubjectId != element.IdValue)
             return true;
 
-        return SubjectClass is not null && !element.GetClassNames().Contains(SubjectClass);
+        return SubjectClass is not null && !element.HasClass(SubjectClass);
     }
 
     /// <summary>

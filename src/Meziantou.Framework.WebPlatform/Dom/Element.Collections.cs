@@ -27,6 +27,25 @@ public partial class Element
         return GetClassNames();
     }
 
+    /// <summary>
+    /// Returns whether the element has a class (case-sensitive), as <see cref="GetClassNames"/> does: most elements have no class or a
+    /// single one, and the comparison with the value of the attribute is enough.
+    /// </summary>
+    /// <param name="className">A class name, without ASCII whitespace.</param>
+    internal bool HasClass(string className)
+    {
+        var index = FindAttribute(null, "class");
+        if (index < 0)
+            return false;
+
+        ref var slot = ref _attributes![index];
+        var value = GetSlotValue(ref slot);
+        if (value.Length <= className.Length)
+            return value == className;
+
+        return slot.Extra is List<string> classNames ? classNames.Contains(className) : GetClassNames().Contains(className);
+    }
+
     /// <summary>Returns the classes of the element (https://dom.spec.whatwg.org/#concept-class), cached until the attribute changes.</summary>
     internal ClassNames GetClassNames()
     {

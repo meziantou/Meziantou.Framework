@@ -152,7 +152,13 @@ public abstract class HtmlFormatter
     public static void WriteEscaped(TextWriter output, ReadOnlySpan<char> value, bool attributeMode)
     {
         ArgumentNullException.ThrowIfNull(output);
-        var searchValues = attributeMode ? AttributeEscapeChars : TextEscapeChars;
+        if (output is PooledStringWriter pooledWriter)
+        {
+            pooledWriter.WriteHtmlEscaped(value, attributeMode);
+            return;
+        }
+
+        var searchValues = GetEscapeChars(attributeMode);
         while (true)
         {
             var index = value.IndexOfAny(searchValues);
@@ -174,6 +180,9 @@ public abstract class HtmlFormatter
             value = value[(index + 1)..];
         }
     }
+
+    /// <summary>The characters that <see cref="WriteEscaped"/> replaces by a character reference.</summary>
+    internal static SearchValues<char> GetEscapeChars(bool attributeMode) => attributeMode ? AttributeEscapeChars : TextEscapeChars;
 
     private sealed class DefaultHtmlFormatter : HtmlFormatter
     {

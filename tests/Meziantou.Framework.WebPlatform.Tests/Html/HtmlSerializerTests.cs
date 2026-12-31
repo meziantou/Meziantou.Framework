@@ -1,4 +1,5 @@
 using Meziantou.Framework.WebPlatform.Dom;
+using Meziantou.Framework.WebPlatform.Formatting;
 using Meziantou.Framework.WebPlatform.Html;
 
 namespace Meziantou.Framework.WebPlatform.Tests.Html;
@@ -21,6 +22,78 @@ public sealed class HtmlSerializerTests
     public void Serialize(string input, string expected)
     {
         Assert.Equal(expected, RoundTrip(input));
+    }
+
+    // The characters are copied by blocks: the escapes are at each position of values shorter and longer than the blocks, alone,
+    // next to each other and in the same block
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void WriteEscaped_EscapesAtEachPosition(bool attributeMode)
+    {
+        foreach (var length in (int[])[0, 1, 2, 7, 8, 9, 15, 16, 17, 31, 32, 33, 39, 40, 41, 64, 65, 100, 300])
+        {
+            AssertEscaped(new string('a', length), attributeMode);
+            for (var i = 0; i < length; i++)
+            {
+                foreach (var escape in "&<>\"\u00A0")
+                {
+                    var value = new string('a', length).ToCharArray();
+                    value[i] = escape;
+                    AssertEscaped(new string(value), attributeMode);
+
+                    value[Math.Min(i + 1, length - 1)] = '&';
+                    value[Math.Min(i + 5, length - 1)] = '\u00A0';
+                    value[length - 1] = '"';
+                    AssertEscaped(new string(value), attributeMode);
+                }
+            }
+        }
+
+        AssertEscaped(new string('"', 1000), attributeMode);
+        AssertEscaped(new string('\u00A0', 1000), attributeMode);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void WriteEscaped_AllCharacters(bool attributeMode)
+    {
+        var characters = new char[char.MaxValue + 1];
+        for (var i = 0; i < characters.Length; i++)
+        {
+            characters[i] = (char)i;
+            AssertEscaped(((char)i).ToString(), attributeMode);
+            AssertEscaped(new string((char)i, 9), attributeMode);
+        }
+
+        AssertEscaped(new string(characters), attributeMode);
+    }
+
+    private static void AssertEscaped(string value, bool attributeMode)
+    {
+        var expected = value.Replace("&", "&amp;", StringComparison.Ordinal).Replace("<", "&lt;", StringComparison.Ordinal).Replace(">", "&gt;", StringComparison.Ordinal).Replace("\u00A0", "&nbsp;", StringComparison.Ordinal);
+        if (attributeMode)
+        {
+            expected = expected.Replace("\"", "&quot;", StringComparison.Ordinal);
+        }
+
+        using var writer = new PooledStringWriter();
+        try
+        {
+            writer.Write('[');
+            HtmlFormatter.WriteEscaped(writer, value, attributeMode);
+            writer.Write(']');
+            Assert.Equal("[" + expected + "]", writer.ToString());
+        }
+        finally
+        {
+            writer.Release();
+        }
+
+        using var stringWriter = new StringWriter();
+        HtmlFormatter.WriteEscaped(stringWriter, value, attributeMode);
+        Assert.Equal(expected, stringWriter.ToString());
     }
 
     [Fact]

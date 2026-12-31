@@ -245,6 +245,80 @@ public static partial class ImagingFuzzTargets
         FuzzAssert.True(GetRgba64Bytes(source).AsSpan().SequenceEqual(GetRgba64Bytes(decoded)), "The samples of the image");
     }
 
+    /// <summary>
+    /// Reads the settings (a byte of effort with the progressive, gray and quality bits, the width and the height, a count of
+    /// changes), then the changes (a position in two bytes and the bits that change), then the bytes of the pixels, which are
+    /// repeated: writes a lossy image of more than two rows of groups, whose rows are stored while its groups are decoded, and
+    /// checks that they are the ones of the whole frame, which the layers keep; then changes the file, which has the same
+    /// pixels or the same error with one worker and with several.
+    /// </summary>
+    [FuzzTarget("imaging-jxl-lossy-rows")]
+    [FuzzSeedSource(nameof(GetJpegXlLossyRowsSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void JpegXlLossyRowsTarget(ReadOnlySpan<byte> data)
+    {
+        var settings = FuzzReader.ReadByte(ref data);
+        var width = 257 + FuzzReader.ReadByte(ref data);
+
+        // The rows are stored while the groups are decoded when at least 131,072 pixels are after the second row of groups
+        var height = 512 + (131_072 / width) - 8 + FuzzReader.ReadByte(ref data);
+        Span<(int Position, byte Bits)> changes = stackalloc (int, byte)[FuzzReader.ReadByte(ref data) % 4];
+        foreach (ref var change in changes)
+        {
+            change = ((FuzzReader.ReadByte(ref data) << 8) | FuzzReader.ReadByte(ref data), FuzzReader.ReadByte(ref data));
+        }
+
+        byte[] file;
+        using (var image = CreateLayerImage((settings & 0x20) != 0 ? PixelFormat.Gray8 : PixelFormat.Rgb24, width, height, data))
+        using (var stream = new MemoryStream())
+        {
+            image.Save(stream, new JpegXlEncoder
+            {
+                Compression = JpegXlCompression.Lossy,
+                Effort = 1 + ((settings & 0x0F) % 4),
+                Progressive = (settings & 0x10) != 0,
+                Quality = (settings & 0x40) != 0 ? 95 : 40,
+            });
+            file = stream.ToArray();
+        }
+
+        using (var layers = JpegXlLayeredImage.Load(file))
+        using (var decoded = Image.Load(file))
+        {
+            FuzzAssert.True(GetFrameBytes(layers.Layers[0].Image, 0).AsSpan().SequenceEqual(GetFrameBytes(decoded, 0)), "The rows are the ones of the whole frame");
+        }
+
+        foreach (var (position, bits) in changes)
+        {
+            file[(int)((long)position * file.Length / 65536)] ^= bits;
+        }
+
+        var expected = DecodeWithWorkers(file, 1);
+        var actual = DecodeWithWorkers(file, 4);
+        FuzzAssert.Equal(expected.Error, actual.Error, "The error of several workers is the one of one worker");
+        FuzzAssert.True(expected.Pixels.AsSpan().SequenceEqual(actual.Pixels), "The pixels of several workers are the ones of one worker");
+
+        static (string? Error, byte[] Pixels) DecodeWithWorkers(byte[] file, int workers)
+        {
+            try
+            {
+                using var image = Image.Load(file, new ImageDecodeOptions
+                {
+                    Configuration = new ImageConfiguration
+                    {
+                        MaxDegreeOfParallelism = workers,
+                        Limits = new ImageResourceLimits { MaxLiveAllocationBytes = 64 * 1024 * 1024 },
+                    },
+                });
+                return (null, GetFrameBytes(image, 0));
+            }
+            catch (ImageException exception)
+            {
+                return (exception.GetType().Name + ": " + exception.Message, []);
+            }
+        }
+    }
+
     private static Image CreateLayerImage(PixelFormat format, int width, int height, ReadOnlySpan<byte> pixels, ImageConfiguration? configuration = null) => format switch
     {
         PixelFormat.Rgba32 => Create<Rgba32>(pixels, width, height, configuration),
@@ -357,6 +431,18 @@ public static partial class ImagingFuzzTargets
         yield return ("rgb-1x512-progressive", [1, 0x12, 0x00, 0x00, 0x01, 0xFF, 5, 80, 160, 3, 7]);
         yield return ("rgba64-400x300", [4, 0x05, 0x01, 0x8F, 0x01, 0x2B, 1, 2, 3, 4, 5, 6, 7, 8, 250]);
         yield return ("gray-600x200", [2, 0x03, 0x02, 0x57, 0x00, 0xC7, 0, 10, 20, 200, 90]);
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetJpegXlLossyRowsSeeds()
+    {
+        // The cases of the unit tests: heights next to the smallest one and to a row of groups, whole and damaged files
+        yield return ("rgb-300", [0x00, 43, 86, 0, 10, 200, 30, 90, 60, 7, 45]);
+        yield return ("rgb-300-progressive", [0x51, 43, 94, 0, 10, 200, 30, 90, 60, 7, 45, 128, 0, 77]);
+        yield return ("gray-512", [0x22, 255, 8, 0, 0, 10, 20, 200, 90]);
+        yield return ("rgb-257-too-small", [0x40, 0, 0, 0, 1, 2, 3, 250, 40, 128]);
+        yield return ("rgb-400-damaged-group", [0x43, 143, 20, 1, 0xA0, 0x00, 0x55, 5, 80, 160, 3, 7, 91]);
+        yield return ("rgb-400-damaged-groups", [0x03, 143, 200, 3, 0x40, 0x00, 0x55, 0x90, 0x00, 0x0F, 0xF0, 0x00, 0x81, 5, 80, 160, 3, 7, 91]);
+        yield return ("gray-300-damaged-start", [0x30, 43, 40, 2, 0x02, 0x00, 0x10, 0x80, 0x00, 0x01, 60, 61, 62, 180, 7]);
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetJpegXlOptimizedAnimationSeeds()

@@ -168,7 +168,80 @@ internal static class JpegXlRestorationFilters
         Run(planes, stride, width, height, filter, filter.IsGaborEnabled, filter.EpfIterations, inverseSigma, blocksWide, bands, scope, cancellationToken);
     }
 
-    private static void Run(ReadOnlySpan<Av1PooledArray<float>> planes, int stride, int width, int height, JpegXlRestorationFilter filter, bool isGaborEnabled, int epfIterations, ReadOnlySpan<float> inverseSigma, int blocksWide, int bands, AllocationScope scope, CancellationToken cancellationToken)
+    /// <summary>Receives a filtered row of the three channels, which it may overwrite.</summary>
+    public delegate void RowOutput(int y, Span<float> x, Span<float> luma, Span<float> b);
+
+    /// <summary>Gets the number of rows that a row depends on, above and below it, once every filter of the frame is applied.</summary>
+    public static int GetReach(JpegXlRestorationFilter filter)
+    {
+        var reach = 0;
+        foreach (var step in GetSteps(filter.IsGaborEnabled, filter.EpfIterations))
+        {
+            reach += GetBorder(step);
+        }
+
+        return reach;
+    }
+
+    /// <summary>Gets the number of values of the working memory of <see cref="ApplyToRows"/>.</summary>
+    public static long GetMemoryLength(JpegXlRestorationFilter filter, int width)
+    {
+        var length = 0L;
+        foreach (var step in GetSteps(filter.IsGaborEnabled, filter.EpfIterations))
+        {
+            length += new Stage(step, width, length, outputStart: 0, outputEnd: 0).Length;
+        }
+
+        return length;
+    }
+
+    /// <summary>
+    /// Applies the filters of a frame to some of its rows, whose samples are kept as they are, and gives the filtered rows to
+    /// <paramref name="output"/> one after the other.
+    /// </summary>
+    /// <param name="planes">The samples of the rows, and of the rows around them up to the reach of the filters (<see cref="GetReach"/>).</param>
+    /// <param name="width">The width of the frame.</param>
+    /// <param name="height">The height of the frame.</param>
+    /// <param name="filter">The parameters of the filters.</param>
+    /// <param name="inverseSigma">The inverse strength of each block of 8x8 samples, in rows of <paramref name="blocksWide"/> values; not read without edge-preserving filter.</param>
+    /// <param name="blocksWide">The width of the frame, in blocks.</param>
+    /// <param name="start">The first row.</param>
+    /// <param name="end">The row after the last one.</param>
+    /// <param name="memory">Working memory of <see cref="GetMemoryLength"/> values.</param>
+    /// <param name="rows">Working memory of three rows of <paramref name="width"/> values.</param>
+    /// <param name="output">Receives the filtered rows.</param>
+    /// <param name="cancellationToken">The token checked between rows.</param>
+    public static void ApplyToRows(JpegXlRowPlanes planes, int width, int height, JpegXlRestorationFilter filter, ReadOnlySpan<float> inverseSigma, int blocksWide, int start, int end, Span<float> memory, Span<float> rows, RowOutput output, CancellationToken cancellationToken)
+    {
+        var steps = GetSteps(filter.IsGaborEnabled, filter.EpfIterations);
+        if (steps.Count == 0)
+        {
+            for (var y = start; y < end; y++)
+            {
+                if (((y - start) & 63) == 0)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                }
+
+                for (var c = 0; c < 3; c++)
+                {
+                    planes.GetRow(c, y, width).CopyTo(rows.Slice(c * width, width));
+                }
+
+                output(y, rows[..width], rows.Slice(width, width), rows.Slice(2 * width, width));
+            }
+
+            return;
+        }
+
+        Span<Stage> stages = stackalloc Stage[steps.Count];
+        CreateStages(CollectionsMarshal.AsSpan(steps), width, height, start, end, stages, out var first, out var last);
+        var pipeline = new Pipeline(planes, rows, output, width, height, memory, stages, filter, inverseSigma, blocksWide);
+        RunPipeline(pipeline, first, last, cancellationToken);
+    }
+
+    /// <summary>Gets the filters of a frame, in the order they apply.</summary>
+    private static List<int> GetSteps(bool isGaborEnabled, int epfIterations)
     {
         // Three iterations add a first step with a wide neighborhood; two add a last step that compares single samples
         var steps = new List<int>(4);
@@ -192,6 +265,12 @@ internal static class JpegXlRestorationFilters
             steps.Add(2);
         }
 
+        return steps;
+    }
+
+    private static void Run(ReadOnlySpan<Av1PooledArray<float>> planes, int stride, int width, int height, JpegXlRestorationFilter filter, bool isGaborEnabled, int epfIterations, ReadOnlySpan<float> inverseSigma, int blocksWide, int bands, AllocationScope scope, CancellationToken cancellationToken)
+    {
+        var steps = GetSteps(isGaborEnabled, epfIterations);
         if (steps.Count == 0 || width <= 0 || height <= 0)
             return;
 
@@ -284,6 +363,17 @@ internal static class JpegXlRestorationFilters
     /// </summary>
     private static void RunBand(ReadOnlySpan<Av1PooledArray<float>> planes, int stride, int width, int height, JpegXlRestorationFilter filter, ReadOnlySpan<int> steps, ReadOnlySpan<float> inverseSigma, int blocksWide, int start, int end, ReadOnlySpan<float> halo, AllocationScope scope, CancellationToken cancellationToken)
     {
+        Span<Stage> stages = stackalloc Stage[steps.Length];
+        var length = CreateStages(steps, width, height, start, end, stages, out var first, out var last);
+        using var buffer = Av1PooledArray<float>.Rent(scope, length, clear: false);
+        var pipeline = new Pipeline(planes[0].Span, planes[1].Span, planes[2].Span, stride, width, height, buffer.Span, stages, filter, inverseSigma, blocksWide, start, end, first, halo);
+        RunPipeline(pipeline, first, last, cancellationToken);
+    }
+
+    /// <summary>Prepares the filters that produce the rows from <paramref name="start"/> to <paramref name="end"/>.</summary>
+    /// <returns>The length of their working memory.</returns>
+    private static long CreateStages(ReadOnlySpan<int> steps, int width, int height, int start, int end, Span<Stage> stages, out int first, out int last)
+    {
         // A filter produces the rows of the band and, around them, the rows the filters after it read
         Span<int> outputStarts = stackalloc int[steps.Length];
         Span<int> outputEnds = stackalloc int[steps.Length];
@@ -295,7 +385,6 @@ internal static class JpegXlRestorationFilters
             reach += GetBorder(steps[s]);
         }
 
-        Span<Stage> stages = stackalloc Stage[steps.Length];
         var length = 0L;
         for (var s = 0; s < steps.Length; s++)
         {
@@ -303,10 +392,13 @@ internal static class JpegXlRestorationFilters
             length += stages[s].Length;
         }
 
-        var first = Math.Max(0, start - reach);
-        var last = Math.Min(height, end + reach);
-        using var buffer = Av1PooledArray<float>.Rent(scope, length, clear: false);
-        var pipeline = new Pipeline(planes[0].Span, planes[1].Span, planes[2].Span, stride, width, height, buffer.Span, stages, filter, inverseSigma, blocksWide, start, end, first, halo);
+        first = Math.Max(0, start - reach);
+        last = Math.Min(height, end + reach);
+        return length;
+    }
+
+    private static void RunPipeline(in Pipeline pipeline, int first, int last, CancellationToken cancellationToken)
+    {
         for (var y = first; y < last; y++)
         {
             if (((y - first) & 63) == 0)
@@ -1186,6 +1278,25 @@ internal static class JpegXlRestorationFilters
         private readonly ReadOnlySpan<float> _halo;
         private readonly int _haloRows;
 
+        // The rows that are read and given away, instead of the planes that are filtered in place
+        private readonly JpegXlRowPlanes? _rowPlanes;
+        private readonly Span<float> _rows;
+        private readonly RowOutput? _output;
+
+        public Pipeline(JpegXlRowPlanes planes, Span<float> rows, RowOutput output, int width, int height, Span<float> buffer, Span<Stage> stages, JpegXlRestorationFilter filter, ReadOnlySpan<float> inverseSigma, int blocksWide)
+        {
+            _rowPlanes = planes;
+            _rows = rows;
+            _output = output;
+            _width = width;
+            _height = height;
+            _buffer = buffer;
+            _stages = stages;
+            _filter = filter;
+            _inverseSigma = inverseSigma;
+            _blocksWide = blocksWide;
+        }
+
         public Pipeline(Span<float> planeX, Span<float> planeY, Span<float> planeB, int stride, int width, int height, Span<float> buffer, Span<Stage> stages, JpegXlRestorationFilter filter, ReadOnlySpan<float> inverseSigma, int blocksWide, int start, int end, int first, ReadOnlySpan<float> halo)
         {
             _start = start;
@@ -1229,13 +1340,16 @@ internal static class JpegXlRestorationFilters
         /// <summary>
         /// Gets a value indicating whether the Gabor-like filter reads the rows of the channels in place, rather than in its
         /// ring: the last filter, when it is another one, writes a row once the Gabor-like filter has produced the row below
-        /// it, so it has read the row.
+        /// it, so it has read the row. Planes that are not written are always read in place.
         /// </summary>
-        private bool ReadsPlanes => _stages.Length > 1 && _stages[0].Step == GaborishStep;
+        private bool ReadsPlanes => (_stages.Length > 1 || _rowPlanes is not null) && _stages[0].Step == GaborishStep;
 
         /// <summary>Gets a row of a channel before the filters.</summary>
         private ReadOnlySpan<float> GetSourceRow(int channel, int y)
         {
+            if (_rowPlanes is not null)
+                return _rowPlanes.GetRow(channel, y, _width);
+
             if (y >= _start && y < _end)
                 return GetPlane(channel).Slice(y * _stride, _width);
 
@@ -1280,6 +1394,10 @@ internal static class JpegXlRestorationFilters
 
                     Deliver(index + 1, y);
                 }
+                else
+                {
+                    _output?.Invoke(y, _rows[.._width], _rows.Slice(_width, _width), _rows.Slice(2 * _width, _width));
+                }
             }
         }
 
@@ -1287,7 +1405,7 @@ internal static class JpegXlRestorationFilters
         private Span<float> GetTarget(int index, int channel, int y)
         {
             if (index + 1 == _stages.Length)
-                return GetPlane(channel).Slice(y * _stride, _width);
+                return _rowPlanes is not null ? _rows.Slice(channel * _width, _width) : GetPlane(channel).Slice(y * _stride, _width);
 
             ref var next = ref _stages[index + 1];
             return GetRingRow(next, channel, y % next.Rows).Slice(next.Border, _width);

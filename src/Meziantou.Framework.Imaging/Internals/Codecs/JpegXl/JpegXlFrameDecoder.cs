@@ -27,6 +27,9 @@ internal sealed class JpegXlFrameDecoder
     private readonly JpegXlBitReader _reader = new();
     private bool _captureJpegCoefficients;
 
+    // What receives the rows of the frame while its groups are decoded, when the frame allows it
+    private IJpegXlRowOutput? _rowOutput;
+
     // Whether only the LF image of a VarDCT frame is decoded (DecodeLfImage)
     private bool _lfImageOnly;
 
@@ -72,15 +75,24 @@ internal sealed class JpegXlFrameDecoder
     /// <param name="work">The budget of the work that the input repeats.</param>
     /// <param name="scope">The scope of the samples and of the working memory.</param>
     /// <param name="cancellationToken">The token checked between rows and sections.</param>
+    /// <param name="rowOutput">Receives the rows of the frame (<see cref="CanWriteRows"/>) while it is decoded: the result then has no color samples.</param>
     /// <returns>
     /// The samples of the frame. Its Modular channels are the color channels of a Modular frame (one for a grayscale image
     /// that has no color transform, otherwise three), then the extra channels.
     /// </returns>
-    public static JpegXlDecodedFrame Decode(JpegXlImageHeader image, JpegXlFrameHeader frame, JpegXlToc toc, byte[] data, JpegXlImageBuffer? lfFrame, int maxDegreeOfParallelism, WorkBudget work, AllocationScope scope, CancellationToken cancellationToken)
+    public static JpegXlDecodedFrame Decode(JpegXlImageHeader image, JpegXlFrameHeader frame, JpegXlToc toc, byte[] data, JpegXlImageBuffer? lfFrame, int maxDegreeOfParallelism, WorkBudget work, AllocationScope scope, CancellationToken cancellationToken, IJpegXlRowOutput? rowOutput = null)
     {
         EnsureSupported(frame);
-        return new JpegXlFrameDecoder(image, frame, toc, data, lfFrame, maxDegreeOfParallelism, work, scope, cancellationToken).Decode(frame.PassCount)!;
+        return new JpegXlFrameDecoder(image, frame, toc, data, lfFrame, maxDegreeOfParallelism, work, scope, cancellationToken) { _rowOutput = rowOutput }.Decode(frame.PassCount)!;
     }
+
+    /// <summary>
+    /// Determines whether the rows of a frame can be written while its groups are decoded: a large VarDCT frame whose rows only
+    /// depend on the groups around them. The caller checks that nothing else reads its samples.
+    /// </summary>
+    public static bool CanWriteRows(JpegXlImageHeader image, JpegXlFrameHeader frame)
+        => JpegXlRowDecoder.IsSupported(frame) && image.ExtraChannels.Length == 0 && frame.Upsampling == 1 && frame.ChromaSubsampling == default
+            && (frame.Flags & (JpegXlFrameHeader.FlagNoise | JpegXlFrameHeader.FlagPatches | JpegXlFrameHeader.FlagSplines)) == 0;
 
     /// <summary>
     /// Decodes a frame of several sections from its first sections: <c>LfGlobal</c>, the LF groups, <c>HfGlobal</c> and the
@@ -368,9 +380,18 @@ internal sealed class JpegXlFrameDecoder
             // The passes of a group are decoded one after the other, so that only its coefficients are kept. The groups do
             // not depend on each other: several workers may decode them, each with its own reader and memory
             var workers = _captureJpegCoefficients ? 1 : JpegXlGroupWorkers.GetWorkerCount(_maxDegreeOfParallelism, groupCount, (long)frame.Width * frame.Height);
+            if (varDct is not null && !_skipsHfGlobal && _rowOutput is null)
+            {
+                varDct.AllocateSamples();
+            }
+
             if (_skipsHfGlobal && varDct is not null)
             {
                 // Without the matrices, no group is computed from its coefficients
+            }
+            else if (_rowOutput is not null)
+            {
+                _rowOutput.Write(() => JpegXlRowDecoder.Decode(frame, varDct!, _maxDegreeOfParallelism, (reader, worker, group) => DecodeGroupPasses(reader, worker, modular, tree, group, passCount), _rowOutput, _scope, _cancellationToken));
             }
             else if (workers == 1)
             {
@@ -398,8 +419,11 @@ internal sealed class JpegXlFrameDecoder
                 varDct.UpsampleLf(_passCounts);
             }
 
-            varDct?.UpsampleChroma();
-            varDct?.ApplyRestorationFilters(_maxDegreeOfParallelism);
+            if (_rowOutput is null)
+            {
+                varDct?.UpsampleChroma();
+                varDct?.ApplyRestorationFilters(_maxDegreeOfParallelism);
+            }
 
             JpegXlModularDecoder.UndoTransforms(modular, _work, _scope, _cancellationToken);
             if (isPartial && !isSqueezed)
@@ -437,7 +461,7 @@ internal sealed class JpegXlFrameDecoder
                 result.BaseCorrelationB = varDct.BaseCorrelationB;
             }
 
-            if (varDct is not null)
+            if (varDct is not null && _rowOutput is null)
             {
                 for (var c = 0; c < 3; c++)
                 {

@@ -587,6 +587,14 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
   - djxl writes a grayscale XYB image with a white point other than D65 in another color space unless
     `--color_space=Gra_DCI_Rel_SRG` (or the like) asks for the one of the file; jxl-oxide gives it directly.
 - **Memory of a JPEG XL frame.** What is proportional to the frame, beyond its samples:
+  - A lossy frame that is only shown does not keep its samples (12 bytes per pixel): `JpegXlRowDecoder` keeps a few rows of
+    groups (`JpegXlRowPlanes`: two with one worker, and up to the groups that the workers decode at the same time) and
+    filters, converts and stores the rows as soon as the groups they depend on are decoded. The band of a row of groups ends
+    above its last rows by the reach of the filters, so it reads this row of groups and the one above, never the one
+    below. `JpegXlFrameDecoder.CanWriteRows` and `JpegXlDecoder.OnFrame` list what still needs the whole frame: extra
+    channels (alpha), noise, patches, splines, upsampling, subsampled channels, blending, references, layers and refinements.
+    A frame that would not save more than the memory of a group keeps its samples too: the image is allocated while the
+    groups are decoded, and the smallest live-allocation limit that decodes a file must not increase.
   - The noise (`JpegXlNoise`) is synthesized and filtered a row of groups at a time, with the rows its 5x5 filter reads
     around it, instead of three planes of the size of the frame; the squares and bands of 16 rows run on the workers.
   - The coefficients of a lossy frame (`JpegXlQuantizedCoefficients`) take 16 bits, and 32 bits for a group that needs them
@@ -2431,8 +2439,14 @@ thin public types over its `FontFace`.
   a bit reader of its own. The rows are computed and stored by bands (`DecodedFrameSink.WriteRows`, which any decoder with
   random access to its samples can use), and the conversion of a frame from XYB is deferred to that step
   (`JpegXlImageBuffer.PendingRowTransform`) when nothing else reads the converted samples: a row is converted while it is in
-  the cache. The planes of a large frame (143 MB for 12 megapixels) are not pooled: an experiment that kept them saved 1.5
-  to 3 ms of 27 with 12 workers and was slower with one. The codecs below (issue #3752) follow the same contract: the input parser
+  the cache. When the rows are stored while the groups are decoded (`JpegXlRowDecoder`), the workers take the parts of the
+  bands that are ready first (32 rows: with 64 or whole bands, the last parts leave workers idle), then the groups in their
+  order; the first group that fails gives the error (`RowsStoredWhileTheGroupsAreDecodedAreTheOnesOfTheWholeFrame`,
+  `DamagedRowsOfGroupsFailWithTheSameErrorWhateverTheNumberOfWorkers`). A sink clears the image that it allocates, unless
+  the decoder writes every pixel or fails (`BeginFrame(..., isFullyWritten: true)`): touching the pages of a large image for
+  the first time on the calling thread took longer than the workers needed to write them. The planes of the frames that
+  keep their samples are not pooled: an experiment that kept them (143 MB for 12 megapixels) saved 1.5 to 3 ms of 27 with
+  12 workers and was slower with one. The codecs below (issue #3752) follow the same contract: the input parser
   and the `InputResourceTracker` stay on the calling thread, every worker's state is rented on the calling thread before
   the work starts, and the bytes, the pixels and the error (the first failing unit in order, a cancellation first) are
   those of one worker. A codec called by an already-parallel caller (a JPEG or JPEG 2000 block of a TIFF, a tile of a

@@ -68,6 +68,7 @@
     <Project Path="benchmarks/Meziantou.Framework.WasmEngine.Benchmarks/Meziantou.Framework.WasmEngine.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.WebPlatform.Benchmarks/Meziantou.Framework.WebPlatform.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.WebPlatform.DevTools.Benchmarks/Meziantou.Framework.WebPlatform.DevTools.Benchmarks.csproj" />
+    <Project Path="benchmarks/Meziantou.Framework.WebPlatform.FirstPage.Benchmarks/Meziantou.Framework.WebPlatform.FirstPage.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.Win32.Benchmarks/Meziantou.Framework.Win32.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.Yaml.Benchmarks/Meziantou.Framework.Yaml.Benchmarks.csproj" />
   </Folder>

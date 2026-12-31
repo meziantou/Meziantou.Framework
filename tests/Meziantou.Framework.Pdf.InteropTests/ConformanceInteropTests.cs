@@ -151,9 +151,6 @@ public sealed class ConformanceInteropTests
             _ => PdfAConformance.PdfA4F,
         };
         document.Pages[0].CreateContentBuilder().DrawInvisibleText([new("\U0001F600", 0, 0, 14), new("scanned", 14, 0, 50)], 14, PdfMatrix.CreateTranslation(72, 460));
-
-        // The conversion checks the fonts of the document as they were last written
-        document.ToByteArray();
         if (level == PdfAConformance.PdfA1A)
         {
             document.AutoTag();

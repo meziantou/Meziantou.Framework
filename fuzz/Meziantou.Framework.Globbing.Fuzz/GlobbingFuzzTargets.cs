@@ -91,6 +91,9 @@ public static class GlobbingFuzzTargets
             FuzzAssert.Equal(isMatch, roundTripped.IsMatch(path), $"The glob and its ToString {FuzzAssert.Format(text)} disagree on {FuzzAssert.Format(path)}");
             _ = glob.IsPartialMatch(path);
 
+            // A path given alone is compared as a whole when the pattern is simple, the other overload reads its segments
+            FuzzAssert.Equal(isMatch, glob.IsMatch(path, [], itemType: null), $"Matching the whole path and its segments disagree on {FuzzAssert.Format(path)}");
+
             // The bracket expressions are excluded: '[!a-z]' matches 'A' only when the case is significant
             if (caseSensitive is not null && caseSensitive.IsMatch(path))
             {
@@ -571,10 +574,12 @@ public static class GlobbingFuzzTargets
             // The pattern only holds ASCII characters, which are only equal to ASCII ones when the case is ignored
             var expectedIgnoreCase = GetReferenceStates(lowerPatternSegments, ToAsciiLower(path).Split('/'), matchLeadingDot)[^1];
             FuzzAssert.Equal(expectedIgnoreCase, ignoreCase.IsMatch(path, [], PathItemType.File), $"The glob that ignores the case and the reference disagree on {FuzzAssert.Format(path)}");
+            FuzzAssert.Equal(expectedIgnoreCase, ignoreCase.IsMatch(path), $"The glob that ignores the case and the reference disagree on the whole path {FuzzAssert.Format(path)}");
 
             var segments = path.Split('/');
             var expected = GetReferenceStates(patternSegments, segments, matchLeadingDot)[^1];
             FuzzAssert.Equal(expected, glob.IsMatch(path, [], PathItemType.File), $"The glob and the reference disagree on {FuzzAssert.Format(path)}");
+            FuzzAssert.Equal(expected, glob.IsMatch(path), $"The glob and the reference disagree on the whole path {FuzzAssert.Format(path)}");
             FuzzAssert.Equal(!expected, collection.IsMatch(path, [], PathItemType.File), $"The exclude glob and the reference disagree on {FuzzAssert.Format(path)}");
             for (var length = 1; length < segments.Length; length++)
             {
@@ -1038,7 +1043,7 @@ public static class GlobbingFuzzTargets
 
     private static IEnumerable<(string Name, byte[] Data)> GetReferenceSeeds()
     {
-        string[] patterns = ["**/*.cs", "**/a/**/b/**/c", "a/**/*b*/**", "*a*b*", "**/.git/config", "a/**/.b/*", "?/**/??", "**", "**/a*b/*.?", "a/*/b", "*.*.*", "src/project?/file?.cs", "src/project7/file7.cs", "**/?t?-?.txt", "SRC/**/*.CS", "?bcd*efg?"];
+        string[] patterns = ["**/*.cs", "**/a/**/b/**/c", "a/**/*b*/**", "*a*b*", "**/.git/config", "a/**/.b/*", "?/**/??", "**", "**/a*b/*.?", "a/*/b", "*.*.*", "src/project?/file?.cs", "src/project7/file7.cs", "**/?t?-?.txt", "SRC/**/*.CS", "?bcd*efg?", "src/project?/*.cs", "src/**/f*e7*.c*", "src/**/file?.cs", "*bb*b"];
         string[] paths = ["src/project7/file7.cs", "a.cs", "a/.b/c.cs", "x/a/y/b/c", "a/b/c", ".git/config", "a/.git/config", "a/xby/z", "aabb", "abcdefgh", "SRC/\u00C9/File.CS"];
         foreach (var pattern in patterns)
         {

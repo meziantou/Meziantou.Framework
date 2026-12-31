@@ -366,7 +366,7 @@ internal sealed class RaggedSegment : Segment
         return result;
     }
 
-    private static int GetMinimumLength(Segment segment)
+    internal static int GetMinimumLength(Segment segment)
     {
         return segment switch
         {
@@ -375,6 +375,9 @@ internal sealed class RaggedSegment : Segment
             StartsWithSegment startsWith => startsWith.Value.Length,
             EndsWithSegment endsWith => endsWith.Value.Length,
             ContainsSegment contains => contains.Value.Length,
+            MatchAllEndsWithSegment endsWith => endsWith.Suffix.Length,
+            LastSegment last => GetMinimumLength(last.InnerSegment),
+            RaggedSegment ragged => ragged._minimumSegmentLength,
 
             _ => IsSingleCharacter(segment) ? 1 : 0,
         };

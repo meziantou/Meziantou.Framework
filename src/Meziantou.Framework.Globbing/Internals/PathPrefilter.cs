@@ -15,12 +15,13 @@ namespace Meziantou.Framework.Globbing.Internals;
 internal readonly struct PathPrefilter
 {
     // The characters are compared as one 64-bit integer
-    private const int CharacterCount = sizeof(ulong) / sizeof(char);
+    public const int CharacterCount = sizeof(ulong) / sizeof(char);
 
     private readonly ulong _start;
     private readonly ulong _startMask;
     private readonly ulong _end;
     private readonly ulong _endMask;
+    private readonly int _minimumLength;
     private readonly int _maximumLength;
 
     public PathPrefilter(ReadOnlySpan<Segment> segments)
@@ -29,6 +30,7 @@ internal readonly struct PathPrefilter
 
         ReadStart(segments[0], ref _start, ref _startMask);
         ReadEnd(segments[^1], ref _end, ref _endMask);
+        _minimumLength = GetMinimumLength(segments);
         _maximumLength = GetMaximumLength(segments);
     }
 
@@ -47,8 +49,23 @@ internal readonly struct PathPrefilter
         return text.Length <= _maximumLength;
     }
 
+    /// <summary>Same as <see cref="CanMatch"/>, but it also compares the length of the path with the one of the shortest path that matches.</summary>
+    /// <param name="path">The whole path. It must have at least <see cref="CharacterCount"/> characters and must not end with a separator.</param>
+    public bool CanMatchPath(ReadOnlySpan<char> path)
+    {
+        Debug.Assert(path.Length >= CharacterCount);
+
+        return path.Length >= _minimumLength
+            && path.Length <= _maximumLength
+            && ((Read(path) ^ _start) & _startMask) == 0
+            && ((Read(path[^CharacterCount..]) ^ _end) & _endMask) == 0;
+    }
+
+    /// <summary>Whether the prefilter compares every character of a text that the path must end with.</summary>
+    public static bool IsExactEnd(string text, bool ignoreCase) => text.Length <= CharacterCount && (!ignoreCase || Ascii.IsValid(text));
+
     // Both calls check the length of the span, and any bit pattern is a valid integer
-    private static ulong Read(ReadOnlySpan<char> text) => unsafe(MemoryMarshal.Read<ulong>(MemoryMarshal.AsBytes(text)));
+    public static ulong Read(ReadOnlySpan<char> text) => unsafe(MemoryMarshal.Read<ulong>(MemoryMarshal.AsBytes(text)));
 
     private static void ReadStart(Segment segment, ref ulong characters, ref ulong mask)
     {
@@ -142,7 +159,7 @@ internal readonly struct PathPrefilter
     }
 
     /// <summary>Sets the characters of a text that starts at <paramref name="index"/>, ignoring the ones that are out of the range that is compared.</summary>
-    private static void SetText(int index, string text, bool ignoreCase, ref ulong characters, ref ulong mask)
+    public static void SetText(int index, string text, bool ignoreCase, ref ulong characters, ref ulong mask)
     {
         for (var i = Math.Max(0, -index); i < text.Length && index + i < CharacterCount; i++)
         {
@@ -166,6 +183,39 @@ internal readonly struct PathPrefilter
         // The case of an ASCII letter is a single bit, and an ordinal comparison that ignores the case never makes an
         // ASCII character equal to another one that is not
         return char.IsAsciiLetter(value) ? (char)(char.MaxValue & ~0x20) : char.MaxValue;
+    }
+
+    /// <summary>A length that is not greater than the length of any path that the segments match, without a trailing separator.</summary>
+    private static int GetMinimumLength(ReadOnlySpan<Segment> segments)
+    {
+        var result = 0;
+        var separatorCount = -1;
+        foreach (var segment in segments)
+        {
+            switch (segment)
+            {
+                // These segments can match without consuming anything, even the separator that precedes them
+                case RecursiveMatchAllSegment or DirectoryContentSegment or PathOrContentSegment:
+                    continue;
+
+                case PathSuffixSegment pathSuffix:
+                    separatorCount += pathSuffix.Segments.Length - 1;
+                    foreach (var name in pathSuffix.Segments)
+                    {
+                        result += name.Length;
+                    }
+
+                    break;
+
+                default:
+                    result += RaggedSegment.GetMinimumLength(segment);
+                    break;
+            }
+
+            separatorCount++;
+        }
+
+        return result + Math.Max(0, separatorCount);
     }
 
     /// <summary>The length of the longest path that the segments match, without a trailing separator, or <see cref="int.MaxValue"/> when there is no limit.</summary>

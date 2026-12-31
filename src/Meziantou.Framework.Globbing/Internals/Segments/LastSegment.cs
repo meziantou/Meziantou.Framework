@@ -18,6 +18,8 @@ internal sealed class LastSegment : Segment
 
     public Segment InnerSegment => _innerSegment;
 
+    public bool RejectLeadingDot => _rejectLeadingDot;
+
     public override bool IsMatch(ref PathReader pathReader)
     {
         // The name rejects most of the paths, and it is shorter to read than the whole path

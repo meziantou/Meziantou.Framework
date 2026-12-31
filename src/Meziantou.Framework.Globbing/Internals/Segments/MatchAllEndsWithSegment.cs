@@ -24,6 +24,8 @@ internal sealed class MatchAllEndsWithSegment : Segment
 
     public bool IgnoreCase { get; }
 
+    public bool RejectLeadingDot => _rejectLeadingDot;
+
     public override bool IsMatch(ref PathReader pathReader)
     {
         if (pathReader.EndText.EndsWith(_suffix.AsSpan(), _stringComparison) && !(_rejectLeadingDot && pathReader.HasSegmentStartingWithDot()))

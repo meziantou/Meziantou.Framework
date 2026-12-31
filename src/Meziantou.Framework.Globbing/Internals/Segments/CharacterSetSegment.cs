@@ -15,13 +15,15 @@ internal sealed class CharacterSetSegment : Segment
 
     public string Set { get; }
 
+    public bool IsInSet(char value) => _matcher.IsMatch(value);
+
     public override bool IsMatch(ref PathReader pathReader)
     {
         if (pathReader.IsEndOfCurrentSegment)
             return false;
 
         var c = pathReader.CurrentText[0];
-        var result = _matcher.IsMatch(c);
+        var result = IsInSet(c);
         if (result)
         {
             pathReader.ConsumeInSegment(1);

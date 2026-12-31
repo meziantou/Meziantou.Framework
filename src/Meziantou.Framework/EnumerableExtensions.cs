@@ -36,6 +36,10 @@ public static partial class EnumerableExtensions
     }
 
     /// <summary>Removes the items that match the predicate, which is called once for each item, in the order of the collection.</summary>
+    /// <remarks>
+    /// The items that match are removed from an <see cref="IList{T}"/>, a <see cref="LinkedList{T}"/> or a <see cref="Collections.SortedList{T}"/>, even when other items are equal to them.
+    /// For another collection, the method calls <see cref="ICollection{T}.Remove(T)"/> for each item that matches: when it contains equal items, the collection chooses which one it removes.
+    /// </remarks>
     public static void RemoveAll<T>(this ICollection<T> collection, Predicate<T> match)
     {
         ArgumentNullException.ThrowIfNull(collection);
@@ -50,6 +54,19 @@ public static partial class EnumerableExtensions
         {
             RemoveAllByIndex(indexedCollection, match);
         }
+        else if (collection is LinkedList<T> linkedList)
+        {
+            RemoveAllNodes(linkedList, match);
+        }
+        else if (collection is Collections.SortedList<T> sortedList)
+        {
+            // From the end, so the indexes of the other items to remove do not change
+            var indexes = GetMatchingIndexes(sortedList, match);
+            for (var i = indexes.Count - 1; i >= 0; i--)
+            {
+                sortedList.RemoveAt(indexes[i]);
+            }
+        }
         else
         {
             var itemsToRemove = collection.Where(item => match(item)).ToArray();
@@ -60,12 +77,11 @@ public static partial class EnumerableExtensions
         }
     }
 
-    // Remove(item) would remove the first item that is equal to the one that matches, which can be another one
-    private static void RemoveAllByIndex<T>(IList<T> list, Predicate<T> match)
+    private static List<int> GetMatchingIndexes<T>(ICollection<T> collection, Predicate<T> match)
     {
         var indexes = new List<int>();
         var index = 0;
-        foreach (var item in list)
+        foreach (var item in collection)
         {
             if (match(item))
             {
@@ -75,6 +91,34 @@ public static partial class EnumerableExtensions
             index++;
         }
 
+        return indexes;
+    }
+
+    private static void RemoveAllNodes<T>(LinkedList<T> list, Predicate<T> match)
+    {
+        // The enumerator throws when the predicate changes the list
+        var nodes = new List<LinkedListNode<T>>();
+        var node = list.First;
+        foreach (var item in list)
+        {
+            if (match(item))
+            {
+                nodes.Add(node!);
+            }
+
+            node = node!.Next;
+        }
+
+        foreach (var nodeToRemove in nodes)
+        {
+            list.Remove(nodeToRemove);
+        }
+    }
+
+    // Remove(item) would remove the first item that is equal to the one that matches, which can be another one
+    private static void RemoveAllByIndex<T>(IList<T> list, Predicate<T> match)
+    {
+        var indexes = GetMatchingIndexes(list, match);
         if (indexes.Count is 0)
             return;
 

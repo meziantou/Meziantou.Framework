@@ -699,6 +699,62 @@ public class EnumerableTests
     }
 
     [Fact]
+    public void RemoveAll_CollectionWithEqualItemsThatIsNotAList_RemovesTheMatchingItems()
+    {
+        foreach (var createCollection in new Func<IEnumerable<EqualById>, ICollection<EqualById>>[]
+        {
+            items => new LinkedList<EqualById>(items),
+            CreateSortedList,
+        })
+        {
+            // Sorted by id: the sorted list keeps this order
+            EqualById[] items = [new(1, "keep"), new(1, "remove"), new(1, "keep"), new(2, "remove"), new(3, "keep"), new(3, "remove"), new(3, "remove")];
+            var calls = new List<EqualById>();
+            var collection = createCollection(items);
+
+            collection.RemoveAll(item =>
+            {
+                calls.Add(item);
+                return item.Name is "remove";
+            });
+
+            Assert.HasCount(3, collection);
+            Assert.All(collection, (item, index) => Assert.Same(items[index * 2], item));
+
+            // Each item is tested once, in order
+            Assert.HasCount(items.Length, calls);
+            Assert.All(calls, (item, index) => Assert.Same(items[index], item));
+
+            collection.RemoveAll(_ => false);
+            Assert.HasCount(3, collection);
+
+            collection.RemoveAll(_ => true);
+            Assert.Empty(collection);
+        }
+
+        static ICollection<EqualById> CreateSortedList(IEnumerable<EqualById> items)
+        {
+            var list = new Meziantou.Framework.Collections.SortedList<EqualById>(Comparer<EqualById>.Create((x, y) => x.GetHashCode().CompareTo(y.GetHashCode())));
+            foreach (var item in items)
+            {
+                list.AddRange([item]);
+            }
+
+            return list;
+        }
+    }
+
+    [Fact]
+    public void RemoveAll_PredicateThrows_KeepsTheCollection()
+    {
+        foreach (var collection in new ICollection<int>[] { new LinkedList<int>([1, 2, 3]), new Meziantou.Framework.Collections.SortedList<int> { 1, 2, 3 } })
+        {
+            Assert.Throws<InvalidTimeZoneException>(() => collection.RemoveAll(item => item is 3 ? throw new InvalidTimeZoneException() : true));
+            Assert.Equal([1, 2, 3], collection);
+        }
+    }
+
+    [Fact]
     public void RemoveAll_ObservableCollection_RaisesTheEvents()
     {
         var collection = new ObservableCollection<int>(Enumerable.Range(0, 10));

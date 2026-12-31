@@ -219,6 +219,17 @@ public sealed class MermaidDocumentTests
     }
 
     [Fact]
+    public void AccessibilityWithAnAmpersandBeforeABrace()
+    {
+        // The entity code of the brace would complete an HTML entity: &#125;
+        var diagram = new FlowchartDiagram { Description = "A\n&}B{&&}" };
+        diagram.AddNode("a");
+        var written = MermaidWriter.Write(diagram);
+        Assert.Contains("#amp;#125;B{&#amp;#125;\n", written, StringComparison.Ordinal);
+        Assert.Equal("A\n&}B{&&}", ((FlowchartDiagram)MermaidDocument.Parse(written).Content).Description);
+    }
+
+    [Fact]
     public void AccessibilityWithLineBreaks()
     {
         var diagram = new FlowchartDiagram { AccessibleTitle = "A\rB\nC", Description = "D\r\nE\rF" };

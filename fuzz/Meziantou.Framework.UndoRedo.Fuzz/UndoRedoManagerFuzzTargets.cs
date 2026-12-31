@@ -103,9 +103,13 @@ public static class UndoRedoManagerFuzzTargets
         const byte Cancel = 2;
         const byte ThrowInMerge = 3;
         const byte Second = 1 << 2;
+        const byte Third = 2 << 2;
+        const byte FirstOfCompensation = 1 << 5;
+        const byte SecondOfCompensation = 2 << 5;
         const byte Asynchronous = 1 << 7;
         const byte FirstNotification = 1;
         const byte LastNotificationOfACommit = 10;
+        const byte OppositeRecovery = 1 << 4;
 
         yield return ("record, undo, redo, clear", Create([(Operation.Record, None, None), (Operation.Undo, None, None), (Operation.Redo, None, None), (Operation.Clear, None, None)]));
         yield return ("merge", Create([(Operation.Record, None, None), (Operation.RecordAndMerge, None, None), (Operation.RecordAndMerge, ThrowInMerge, None), (Operation.Undo, None, None), (Operation.Undo, None, None), (Operation.Redo, None, None)]));
@@ -117,6 +121,9 @@ public static class UndoRedoManagerFuzzTargets
             yield return ($"{create}: rollback", Create([(create, None, None), (Operation.Record, None, None), (Operation.Dispose, None, None), (create, None, None), (Operation.Record, None, None), (Operation.Rollback, Throw, None), (Operation.Rollback, None, None)]));
             yield return ($"{create}: nested", Create([(create, None, None), (Operation.Record, None, None), (create, None, None), (Operation.Record, None, None), (Operation.CommitOutermost, None, None), (Operation.Commit, None, None), (Operation.Commit, None, None), (Operation.Undo, None, None)]));
             yield return ($"{create}: the commit fails", Create([(create, None, None), (Operation.Record, None, None), (Operation.Record, None, None), (Operation.Commit, Throw | Second | Asynchronous, None), (Operation.Commit, Cancel, None), (Operation.Commit, None, None), (Operation.Undo, Throw | Second | Asynchronous, None)]));
+            yield return ($"{create}: the compensation fails", Create([(create, None, None), (Operation.Record, None, None), (Operation.Record, None, None), (Operation.Record, None, None), (Operation.Rollback, Throw | Third | FirstOfCompensation, None), (create, None, None), (Operation.Record, None, None), (Operation.Record, None, None), (Operation.Record, None, None), (Operation.Commit, Throw | Third | SecondOfCompensation, None), (Operation.Undo, Throw | Third | SecondOfCompensation, None), (Operation.Redo, Throw | Third | SecondOfCompensation, None), (Operation.Undo, None, None), (Operation.RecordUndoneTransaction, Cancel | Second | FirstOfCompensation, None), (Operation.Undo, None, None)]));
+            yield return ($"{create}: the compensation fails, then the opposite operation", Create([(create, None, None), (Operation.Record, None, None), (Operation.Record, None, None), (Operation.Record, None, None), (Operation.Rollback, Throw | Third | FirstOfCompensation, OppositeRecovery), (create, None, None), (Operation.Record, None, None), (Operation.Record, None, None), (Operation.Record, None, None), (Operation.Commit, Throw | Third | FirstOfCompensation, OppositeRecovery), (Operation.Undo, None, None)]));
+            yield return ($"{create}: the compensation of a nested transaction fails", Create([(create, None, None), (Operation.Record, None, None), (create, None, None), (Operation.Record, None, None), (Operation.Record, None, None), (Operation.Record, None, None), (Operation.Commit, None, None), (Operation.Commit, Throw | (3 << 2) | SecondOfCompensation, None), (Operation.Undo, Throw | Third | SecondOfCompensation, None), (Operation.Redo, Throw | (3 << 2) | SecondOfCompensation, None), (Operation.Undo, None, None)]));
             yield return ($"{create}: a handler fails during the commit", Create([(create, None, None), (Operation.Record, None, None), (Operation.Commit, None, LastNotificationOfACommit), (Operation.Undo, None, FirstNotification), (create, None, FirstNotification), (Operation.Record, None, FirstNotification)]));
             yield return ($"{create}: the merge fails during the commit", Create([(Operation.Record, None, None), (create, None, None), (Operation.Record, None, None), (Operation.CommitAndMerge, ThrowInMerge, None), (Operation.Undo, None, None)]));
             yield return ($"{create}: recorded twice", Create([(create, None, None), (Operation.Record, None, None), (Operation.Commit, None, None), (Operation.RecordAppliedTransaction, None, None), (Operation.Undo, None, None), (create, None, None), (Operation.RecordUndoneTransaction, None, None), (Operation.RecordUndoneTransaction, None, None), (Operation.Commit, None, None), (Operation.Undo, None, None)]));

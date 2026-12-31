@@ -155,9 +155,8 @@ internal sealed class Jpeg2000Decoder : Jpeg2000DecodeObserver
         var coding = Jpeg2000TileCoding.Resolve(siz, structure.MainHeader, tile.Headers, structure.Capabilities);
         using var geometry = Jpeg2000TileGeometry.Create(_context.Scope, siz, coding, tile.Index, _reduction);
         _tileDecoder ??= new Jpeg2000TileDecoder(_context, _context.Configuration.EffectiveMaxDegreeOfParallelism);
-        structure.AddTools(_tileDecoder.Decode(siz, coding, geometry, tile, _isRegion ? _window : null));
         _rowWriter ??= new Jpeg2000RowWriter(_context, siz, structure.Layout, sink, _inkConversion, _reduction, _window);
-        _rowWriter.WriteTile(geometry);
+        structure.AddTools(_tileDecoder.DecodeTo(siz, coding, geometry, tile, _isRegion ? _window : null, _rowWriter));
     }
 
     public override void OnEnd(Jpeg2000StructureParser structure)

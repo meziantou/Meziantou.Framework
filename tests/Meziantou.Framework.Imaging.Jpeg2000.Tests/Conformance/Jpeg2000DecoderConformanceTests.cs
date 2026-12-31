@@ -156,33 +156,65 @@ public sealed class Jpeg2000DecoderConformanceTests
     public void FixturesDecodedByWorkersGiveThePixelsOfOneWorker(string id)
     {
         var data = GoldenCorpus.Default.Get(id).ReadInput();
-        var expected = Decode(data, workers: 1);
+        var expected = DecodeToBytes(data, workers: 1);
         Jpeg2000Workers.TestIgnoreMinimumSize = true;
         try
         {
             foreach (var workers in (int[])[2, 3, 16])
             {
-                Assert.Equal(expected, Decode(data, workers), message: $"{id}: {workers} workers decode something else.");
+                Assert.Equal(expected, DecodeToBytes(data, workers), message: $"{id}: {workers} workers decode something else.");
             }
         }
         finally
         {
             Jpeg2000Workers.TestIgnoreMinimumSize = false;
         }
+    }
 
-        static byte[] Decode(byte[] data, int workers)
+    /// <summary>
+    /// Every fixture of the corpus, the invalid and unsupported ones included, whose tiles are rebuilt row by row whatever
+    /// their size (<see cref="Jpeg2000TileRows.TestIgnoreMemory"/>), gives the pixels or the error of whole planes, which is
+    /// how several workers decode a tile.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(AllFixtures))]
+    public void FixturesDecodedByRowsGiveThePixelsOfWholePlanes(string id)
+    {
+        var data = GoldenCorpus.Default.Get(id).ReadInput();
+        byte[] expected;
+        Jpeg2000Workers.TestIgnoreMinimumSize = true;
+        try
         {
-            try
-            {
-                using var image = Image.Load<Rgba64>(data, new ImageDecodeOptions { Configuration = new ImageConfiguration { MaxDegreeOfParallelism = workers } });
-                var pixels = new Rgba64[image.Width * image.Height];
-                image.Frames[0].CopyPixelDataTo(pixels);
-                return unsafe(System.Runtime.InteropServices.MemoryMarshal.AsBytes(pixels.AsSpan())).ToArray();
-            }
-            catch (ImageException exception)
-            {
-                return System.Text.Encoding.UTF8.GetBytes($"{exception.GetType().Name}: {exception.Message}");
-            }
+            expected = DecodeToBytes(data, workers: 2);
+        }
+        finally
+        {
+            Jpeg2000Workers.TestIgnoreMinimumSize = false;
+        }
+
+        Jpeg2000TileRows.TestIgnoreMemory = true;
+        try
+        {
+            Assert.Equal(expected, DecodeToBytes(data, workers: 1), message: $"{id}: the rows decode something else.");
+        }
+        finally
+        {
+            Jpeg2000TileRows.TestIgnoreMemory = false;
+        }
+    }
+
+    private static byte[] DecodeToBytes(byte[] data, int workers)
+    {
+        try
+        {
+            using var image = Image.Load<Rgba64>(data, new ImageDecodeOptions { Configuration = new ImageConfiguration { MaxDegreeOfParallelism = workers } });
+            var pixels = new Rgba64[image.Width * image.Height];
+            image.Frames[0].CopyPixelDataTo(pixels);
+            return unsafe(System.Runtime.InteropServices.MemoryMarshal.AsBytes(pixels.AsSpan())).ToArray();
+        }
+        catch (ImageException exception)
+        {
+            return System.Text.Encoding.UTF8.GetBytes($"{exception.GetType().Name}: {exception.Message}");
         }
     }
 

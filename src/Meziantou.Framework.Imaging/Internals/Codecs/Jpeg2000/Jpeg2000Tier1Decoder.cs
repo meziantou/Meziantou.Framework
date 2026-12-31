@@ -25,6 +25,10 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// codes from that word, and only visits them. A coefficient that becomes significant updates the words of the columns
 /// around it, so that a context is one table lookup.
 /// </para>
+/// <para>
+/// The passes are compiled with <see cref="MethodImplOptions.AggressiveOptimization"/>, for the reason given by
+/// <see cref="Jpeg2000Dwt"/>.
+/// </para>
 /// </remarks>
 internal sealed class Jpeg2000Tier1Decoder : IDisposable
 {
@@ -241,7 +245,7 @@ internal sealed class Jpeg2000Tier1Decoder : IDisposable
     // ones that use the arithmetic decoder call nothing, so that its registers and the state of the loops stay in
     // processor registers. The position of the bits of a row in the flags, three times the row, is what the loops over the
     // rows use
-    [MethodImpl(MethodImplOptions.NoInlining)]
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
     private void DecodeSignificancePropagation(ref ulong flag, ref int sample, ref byte zeroCoding, int columns, ulong rows, int plane)
     {
         ref var contexts = ref unsafe(MemoryMarshal.GetArrayDataReference(_contexts));
@@ -284,6 +288,7 @@ internal sealed class Jpeg2000Tier1Decoder : IDisposable
         _mq.Store(in registers);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private void DecodeRawSignificancePropagation(ref ulong flag, ref int sample, int columns, ulong rows, int plane)
     {
         for (var x = 0; x < columns; x++)
@@ -310,7 +315,7 @@ internal sealed class Jpeg2000Tier1Decoder : IDisposable
         }
     }
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
     private void DecodeMagnitudeRefinement(ref ulong flag, ref int sample, int columns, ulong rows, int plane)
     {
         ref var contexts = ref unsafe(MemoryMarshal.GetArrayDataReference(_contexts));
@@ -347,6 +352,7 @@ internal sealed class Jpeg2000Tier1Decoder : IDisposable
         _mq.Store(in registers);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private void DecodeRawMagnitudeRefinement(ref ulong flag, ref int sample, int columns, ulong rows, int plane)
     {
         for (var x = 0; x < columns; x++)
@@ -365,7 +371,7 @@ internal sealed class Jpeg2000Tier1Decoder : IDisposable
         }
     }
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
     private void DecodeCleanup(ref ulong flag, ref int sample, ref byte zeroCoding, int columns, ulong rows, int plane)
     {
         ref var contexts = ref unsafe(MemoryMarshal.GetArrayDataReference(_contexts));

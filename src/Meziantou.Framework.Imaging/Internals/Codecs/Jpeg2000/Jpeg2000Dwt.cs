@@ -32,6 +32,10 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// of columns and on the two halves of a row before they are interleaved (after they are separated, in the forward
 /// direction). They compute what the scalar filters compute, bit for bit, in both directions and for both filters.
 /// </para>
+/// <para>
+/// The kernels are compiled with <see cref="MethodImplOptions.AggressiveOptimization"/>: unoptimized vector code is several
+/// times slower, and decoding one image may end before the runtime replaces it.
+/// </para>
 /// </remarks>
 internal static class Jpeg2000Dwt
 {
@@ -43,12 +47,12 @@ internal static class Jpeg2000Dwt
     private const int GatheredRows = 16;
 
     // Table F.4
-    private const float Alpha = -1.586134342059924f;
-    private const float Beta = -0.052980118572961f;
-    private const float Gamma = 0.882911075530934f;
-    private const float Delta = 0.443506852043971f;
-    private const float K = 1.230174104914001f;
-    private const float InverseK = (float)(1 / 1.230174104914001);
+    internal const float Alpha = -1.586134342059924f;
+    internal const float Beta = -0.052980118572961f;
+    internal const float Gamma = 0.882911075530934f;
+    internal const float Delta = 0.443506852043971f;
+    internal const float K = 1.230174104914001f;
+    internal const float InverseK = (float)(1 / 1.230174104914001);
 
     /// <summary>Gets the number of scratch elements the reconstruction of a tile-component needs.</summary>
     public static long GetScratchLength(int width, int height) => width + ((long)Math.Min(ColumnStrip, width) * height);
@@ -114,18 +118,30 @@ internal static class Jpeg2000Dwt
         for (var y = first; y < end; y++)
         {
             var row = plane.Slice(y * stride, width);
-            if (useVectors && width > 1)
-            {
-                LiftReversibleSeparated(row[..lowWidth], row[lowWidth..], parityX);
-                Interleave<int>(row, lowWidth, parityX, line, useVectors: true);
-            }
-            else
-            {
-                Interleave<int>(row, lowWidth, parityX, line, useVectors: false);
-                LiftReversible(line, parityX);
-            }
-
+            InverseReversibleRow(row[..lowWidth], row[lowWidth..], parityX, line, useVectors);
             line.CopyTo(row);
+        }
+    }
+
+    /// <summary>HOR_SR on a row, with the reversible filter.</summary>
+    /// <param name="low">The low-pass samples; they are changed.</param>
+    /// <param name="high">The high-pass samples; they are changed.</param>
+    /// <param name="parity">The parity of the position of the first sample of the row.</param>
+    /// <param name="line">Receives the row.</param>
+    public static void InverseReversibleRow(Span<int> low, Span<int> high, int parity, Span<int> line)
+        => InverseReversibleRow(low, high, parity, line, Vector.IsHardwareAccelerated);
+
+    private static void InverseReversibleRow(Span<int> low, Span<int> high, int parity, Span<int> line, bool useVectors)
+    {
+        if (useVectors && line.Length > 1)
+        {
+            LiftReversibleSeparated(low, high, parity);
+            Interleave<int>(low, high, parity, line, useVectors: true);
+        }
+        else
+        {
+            Interleave<int>(low, high, parity, line, useVectors: false);
+            LiftReversible(line, parity);
         }
     }
 
@@ -211,18 +227,37 @@ internal static class Jpeg2000Dwt
         for (var y = first; y < end; y++)
         {
             var row = plane.Slice(y * stride, width);
-            if (useVectors && width > 1)
-            {
-                LiftIrreversibleSeparated(row[..lowWidth], row[lowWidth..], parityX);
-                Interleave<float>(row, lowWidth, parityX, line, useVectors: true);
-            }
-            else
-            {
-                Interleave<float>(row, lowWidth, parityX, line, useVectors: false);
-                LiftIrreversible(line, parityX);
-            }
-
+            InverseIrreversibleRow(row[..lowWidth], row[lowWidth..], parityX, line, useVectors);
             line.CopyTo(row);
+        }
+    }
+
+    /// <summary>HOR_SR on a row, with the irreversible filter, then the scaling step of the columns (F.3.8.2).</summary>
+    /// <param name="low">The low-pass samples; they are changed.</param>
+    /// <param name="high">The high-pass samples; they are changed.</param>
+    /// <param name="parity">The parity of the position of the first sample of the row.</param>
+    /// <param name="line">Receives the row.</param>
+    /// <param name="verticalScale">The scaling factor of the row, or 1 when it is not applied here.</param>
+    public static void InverseIrreversibleRow(Span<float> low, Span<float> high, int parity, Span<float> line, float verticalScale)
+    {
+        InverseIrreversibleRow(low, high, parity, line, Vector.IsHardwareAccelerated);
+        if (verticalScale != 1)
+        {
+            Scale(line, verticalScale, Vector.IsHardwareAccelerated);
+        }
+    }
+
+    private static void InverseIrreversibleRow(Span<float> low, Span<float> high, int parity, Span<float> line, bool useVectors)
+    {
+        if (useVectors && line.Length > 1)
+        {
+            LiftIrreversibleSeparated(low, high, parity);
+            Interleave<float>(low, high, parity, line, useVectors: true);
+        }
+        else
+        {
+            Interleave<float>(low, high, parity, line, useVectors: false);
+            LiftIrreversible(line, parity);
         }
     }
 
@@ -527,9 +562,9 @@ internal static class Jpeg2000Dwt
     internal static void LiftReversible(Span<int> signal, int parity)
     {
         var length = signal.Length;
-        if (length == 1)
+        if (length <= 1)
         {
-            if (parity != 0)
+            if (parity != 0 && length == 1)
             {
                 signal[0] >>= 1;
             }
@@ -554,9 +589,9 @@ internal static class Jpeg2000Dwt
     internal static void LiftIrreversible(Span<float> signal, int parity)
     {
         var length = signal.Length;
-        if (length == 1)
+        if (length <= 1)
         {
-            if (parity != 0)
+            if (parity != 0 && length == 1)
             {
                 signal[0] *= 0.5f;
             }
@@ -594,7 +629,7 @@ internal static class Jpeg2000Dwt
     }
 
     /// <summary>The periodic symmetric extension of F.3.7, for a signal of at least two samples and an index one sample out of it.</summary>
-    private static int Mirror(int index, int length)
+    internal static int Mirror(int index, int length)
     {
         if (index < 0)
             return -index;
@@ -611,10 +646,9 @@ internal static class Jpeg2000Dwt
     }
 
     /// <summary>1D_INTERLEAVE (F.3.5): the low-pass samples go to the even positions and the high-pass samples to the odd ones.</summary>
-    private static void Interleave<T>(ReadOnlySpan<T> row, int lowCount, int parity, Span<T> line, bool useVectors)
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private static void Interleave<T>(ReadOnlySpan<T> low, ReadOnlySpan<T> high, int parity, Span<T> line, bool useVectors)
     {
-        var low = row[..lowCount];
-        var high = row[lowCount..];
         var i = 0;
         // The samples are reinterpreted as 32-bit words: only the element types the transforms use
         if (useVectors && (typeof(T) == typeof(int) || typeof(T) == typeof(float)) && (AdvSimd.Arm64.IsSupported || Sse2.IsSupported))
@@ -623,7 +657,7 @@ internal static class Jpeg2000Dwt
             // has as many samples as "second" or one more
             var first = parity == 0 ? low : high;
             var second = parity == 0 ? high : low;
-            line = line[..row.Length];
+            line = line[..(low.Length + high.Length)];
 
             // The loop reads and writes as many samples of "first" as of "second", and twice as many of the line
             CheckHalves(first.Length, second.Length);
@@ -715,6 +749,7 @@ internal static class Jpeg2000Dwt
     }
 
     /// <summary>1D_DEINTERLEAVE (F.4.5): the samples at even positions go to the front and the samples at odd positions after them.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static void Deinterleave<T>(ReadOnlySpan<T> line, int lowCount, int parity, Span<T> row, bool useVectors)
     {
         var low = row[..lowCount];
@@ -959,7 +994,7 @@ internal static class Jpeg2000Dwt
             // F-5 on the row y, then F-6 on the row y - 1, which has the rows y - 2 and y around it
             if (y >= 2 && y <= height - 2)
             {
-                LiftReversibleRows(columns.Slice((y - 2) * strip, (3 * strip) + count), count, strip);
+                LiftReversibleRows(columns.Slice((y - 2) * strip, count), columns.Slice((y - 1) * strip, count), columns.Slice(y * strip, count), columns.Slice((y + 1) * strip, count));
                 continue;
             }
 
@@ -982,36 +1017,42 @@ internal static class Jpeg2000Dwt
         }
     }
 
-    /// <summary>
-    /// F-5 on the third of four rows of a strip, then F-6 on the second one, in one loop: <paramref name="rows"/> starts with
-    /// the first row and holds the four of them.
-    /// </summary>
-    private static void LiftReversibleRows(Span<int> rows, int count, int strip)
+    /// <summary>F-5 on the third of four rows that follow each other, then F-6 on the second one, in one loop.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    public static void LiftReversibleRows(ReadOnlySpan<int> row0, Span<int> row1, Span<int> row2, ReadOnlySpan<int> row3)
     {
+        // The vectors are read without a bound check: the rows have the length of the first one
+        var count = row0.Length;
+        row1 = row1[..count];
+        row2 = row2[..count];
+        row3 = row3[..count];
         var i = 0;
-        ref var row0 = ref unsafe(MemoryMarshal.GetReference(rows));
-        ref var row1 = ref unsafe(Unsafe.Add(ref row0, strip));
-        ref var row2 = ref unsafe(Unsafe.Add(ref row1, strip));
-        ref var row3 = ref unsafe(Unsafe.Add(ref row2, strip));
-        var two = new Vector<int>(2);
-        for (; i <= count - Vector<int>.Count; i += Vector<int>.Count)
+        if (Vector.IsHardwareAccelerated)
         {
-            var index = (nuint)i;
-            var above = unsafe(Vector.LoadUnsafe(ref row0, index));
-            var odd = unsafe(Vector.LoadUnsafe(ref row1, index));
-            var even = unsafe(Vector.LoadUnsafe(ref row2, index));
-            var below = unsafe(Vector.LoadUnsafe(ref row3, index));
-            even -= (odd + below + two) >> 2;
-            odd += (above + even) >> 1;
-            unsafe { even.StoreUnsafe(ref row2, index); }
-            unsafe { odd.StoreUnsafe(ref row1, index); }
+            ref var start0 = ref unsafe(MemoryMarshal.GetReference(row0));
+            ref var start1 = ref unsafe(MemoryMarshal.GetReference(row1));
+            ref var start2 = ref unsafe(MemoryMarshal.GetReference(row2));
+            ref var start3 = ref unsafe(MemoryMarshal.GetReference(row3));
+            var two = new Vector<int>(2);
+            for (; i <= count - Vector<int>.Count; i += Vector<int>.Count)
+            {
+                var index = (nuint)i;
+                var above = unsafe(Vector.LoadUnsafe(ref start0, index));
+                var odd = unsafe(Vector.LoadUnsafe(ref start1, index));
+                var even = unsafe(Vector.LoadUnsafe(ref start2, index));
+                var below = unsafe(Vector.LoadUnsafe(ref start3, index));
+                even -= (odd + below + two) >> 2;
+                odd += (above + even) >> 1;
+                unsafe { even.StoreUnsafe(ref start2, index); }
+                unsafe { odd.StoreUnsafe(ref start1, index); }
+            }
         }
 
         for (; i < count; i++)
         {
-            var even = rows[(2 * strip) + i] - ((rows[strip + i] + rows[(3 * strip) + i] + 2) >> 2);
-            rows[(2 * strip) + i] = even;
-            rows[strip + i] += (rows[i] + even) >> 1;
+            var even = row2[i] - ((row1[i] + row3[i] + 2) >> 2);
+            row2[i] = even;
+            row1[i] += (row0[i] + even) >> 1;
         }
     }
 
@@ -1039,7 +1080,7 @@ internal static class Jpeg2000Dwt
 
             if (y >= 4 && y <= height - 2)
             {
-                LiftIrreversibleRows(columns.Slice((y - 4) * strip, (5 * strip) + count), count, strip);
+                LiftIrreversibleRows<NotSet>(columns.Slice((y - 4) * strip, count), columns.Slice((y - 3) * strip, count), columns.Slice((y - 2) * strip, count), columns.Slice((y - 1) * strip, count), columns.Slice(y * strip, count), columns.Slice((y + 1) * strip, count));
                 continue;
             }
 
@@ -1061,52 +1102,90 @@ internal static class Jpeg2000Dwt
     }
 
     /// <summary>
-    /// The four lifting steps of the inverse irreversible filter on six rows of a strip, in one loop: the step delta on the
-    /// fifth row, gamma on the fourth, beta on the third and alpha on the second, each one reading the row the step before
-    /// it has just changed. <paramref name="rows"/> starts with the first row and holds the six of them.
+    /// The four lifting steps of the inverse irreversible filter on six rows that follow each other, the fifth one low-pass,
+    /// whose last two rows are not scaled yet (F.3.8.2): the scaling step is applied to them first.
     /// </summary>
-    private static void LiftIrreversibleRows(Span<float> rows, int count, int strip)
+    public static void LiftIrreversibleRows(ReadOnlySpan<float> row0, Span<float> row1, Span<float> row2, Span<float> row3, Span<float> row4, Span<float> row5)
+        => LiftIrreversibleRows<Set>(row0, row1, row2, row3, row4, row5);
+
+    /// <summary>
+    /// The four lifting steps of the inverse irreversible filter on six rows that follow each other, in one loop: the step
+    /// delta on the fifth row, gamma on the fourth, beta on the third and alpha on the second, each one reading the row the
+    /// step before it has just changed.
+    /// </summary>
+    /// <typeparam name="TScale">Whether the fifth row is multiplied by K and the sixth one by 1/K first.</typeparam>
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private static void LiftIrreversibleRows<TScale>(ReadOnlySpan<float> row0, Span<float> row1, Span<float> row2, Span<float> row3, Span<float> row4, Span<float> row5)
+        where TScale : struct, IFlag
     {
-        // The sum, the product and the difference are three operations, like the scalar ones: nothing is fused
+        // The vectors are read without a bound check: the rows have the length of the first one
+        var count = row0.Length;
+        row1 = row1[..count];
+        row2 = row2[..count];
+        row3 = row3[..count];
+        row4 = row4[..count];
+        row5 = row5[..count];
         var i = 0;
-        ref var row0 = ref unsafe(MemoryMarshal.GetReference(rows));
-        ref var row1 = ref unsafe(Unsafe.Add(ref row0, strip));
-        ref var row2 = ref unsafe(Unsafe.Add(ref row1, strip));
-        ref var row3 = ref unsafe(Unsafe.Add(ref row2, strip));
-        ref var row4 = ref unsafe(Unsafe.Add(ref row3, strip));
-        ref var row5 = ref unsafe(Unsafe.Add(ref row4, strip));
-        var alpha = new Vector<float>(Alpha);
-        var beta = new Vector<float>(Beta);
-        var gamma = new Vector<float>(Gamma);
-        var delta = new Vector<float>(Delta);
-        for (; i <= count - Vector<float>.Count; i += Vector<float>.Count)
+        if (Vector.IsHardwareAccelerated)
         {
-            var index = (nuint)i;
-            var value0 = unsafe(Vector.LoadUnsafe(ref row0, index));
-            var value1 = unsafe(Vector.LoadUnsafe(ref row1, index));
-            var value2 = unsafe(Vector.LoadUnsafe(ref row2, index));
-            var value3 = unsafe(Vector.LoadUnsafe(ref row3, index));
-            var value4 = unsafe(Vector.LoadUnsafe(ref row4, index));
-            var value5 = unsafe(Vector.LoadUnsafe(ref row5, index));
-            value4 -= delta * (value3 + value5);
-            value3 -= gamma * (value2 + value4);
-            value2 -= beta * (value1 + value3);
-            value1 -= alpha * (value0 + value2);
-            unsafe { value4.StoreUnsafe(ref row4, index); }
-            unsafe { value3.StoreUnsafe(ref row3, index); }
-            unsafe { value2.StoreUnsafe(ref row2, index); }
-            unsafe { value1.StoreUnsafe(ref row1, index); }
+            // The sum, the product and the difference are three operations, like the scalar ones: nothing is fused
+            ref var start0 = ref unsafe(MemoryMarshal.GetReference(row0));
+            ref var start1 = ref unsafe(MemoryMarshal.GetReference(row1));
+            ref var start2 = ref unsafe(MemoryMarshal.GetReference(row2));
+            ref var start3 = ref unsafe(MemoryMarshal.GetReference(row3));
+            ref var start4 = ref unsafe(MemoryMarshal.GetReference(row4));
+            ref var start5 = ref unsafe(MemoryMarshal.GetReference(row5));
+            var alpha = new Vector<float>(Alpha);
+            var beta = new Vector<float>(Beta);
+            var gamma = new Vector<float>(Gamma);
+            var delta = new Vector<float>(Delta);
+            var scale = new Vector<float>(K);
+            var inverseScale = new Vector<float>(InverseK);
+            for (; i <= count - Vector<float>.Count; i += Vector<float>.Count)
+            {
+                var index = (nuint)i;
+                var value0 = unsafe(Vector.LoadUnsafe(ref start0, index));
+                var value1 = unsafe(Vector.LoadUnsafe(ref start1, index));
+                var value2 = unsafe(Vector.LoadUnsafe(ref start2, index));
+                var value3 = unsafe(Vector.LoadUnsafe(ref start3, index));
+                var value4 = unsafe(Vector.LoadUnsafe(ref start4, index));
+                var value5 = unsafe(Vector.LoadUnsafe(ref start5, index));
+                if (TScale.IsSet)
+                {
+                    value4 *= scale;
+                    value5 *= inverseScale;
+                    unsafe { value5.StoreUnsafe(ref start5, index); }
+                }
+
+                value4 -= delta * (value3 + value5);
+                value3 -= gamma * (value2 + value4);
+                value2 -= beta * (value1 + value3);
+                value1 -= alpha * (value0 + value2);
+                unsafe { value4.StoreUnsafe(ref start4, index); }
+                unsafe { value3.StoreUnsafe(ref start3, index); }
+                unsafe { value2.StoreUnsafe(ref start2, index); }
+                unsafe { value1.StoreUnsafe(ref start1, index); }
+            }
         }
 
         for (; i < count; i++)
         {
-            var value4 = rows[(4 * strip) + i] - (Delta * (rows[(3 * strip) + i] + rows[(5 * strip) + i]));
-            var value3 = rows[(3 * strip) + i] - (Gamma * (rows[(2 * strip) + i] + value4));
-            var value2 = rows[(2 * strip) + i] - (Beta * (rows[strip + i] + value3));
-            rows[(4 * strip) + i] = value4;
-            rows[(3 * strip) + i] = value3;
-            rows[(2 * strip) + i] = value2;
-            rows[strip + i] -= Alpha * (rows[i] + value2);
+            var value4 = row4[i];
+            var value5 = row5[i];
+            if (TScale.IsSet)
+            {
+                value4 *= K;
+                value5 *= InverseK;
+                row5[i] = value5;
+            }
+
+            value4 -= Delta * (row3[i] + value5);
+            var value3 = row3[i] - (Gamma * (row2[i] + value4));
+            var value2 = row2[i] - (Beta * (row1[i] + value3));
+            row4[i] = value4;
+            row3[i] = value3;
+            row2[i] = value2;
+            row1[i] -= Alpha * (row0[i] + value2);
         }
     }
 
@@ -1213,6 +1292,14 @@ internal static class Jpeg2000Dwt
         }
     }
 
+    /// <summary>A lifting step of the reversible filter on a row, from the rows around it.</summary>
+    public static void LiftRow(Span<int> target, ReadOnlySpan<int> previous, ReadOnlySpan<int> next, int bias, int shift, bool subtract)
+        => Lift(target, previous, next, bias, shift, subtract, Vector.IsHardwareAccelerated);
+
+    /// <summary>A lifting step of the inverse irreversible filter on a row, from the rows around it.</summary>
+    public static void LiftRow(Span<float> target, ReadOnlySpan<float> previous, ReadOnlySpan<float> next, float factor)
+        => Lift(target, previous, next, factor, subtract: true, Vector.IsHardwareAccelerated);
+
     /// <summary>A lifting step of the reversible filter: <c>target[i] -= (first[i] + second[i] + bias) >> shift</c>, or the addition.</summary>
     private static void Lift(Span<int> target, ReadOnlySpan<int> first, ReadOnlySpan<int> second, int bias, int shift, bool subtract, bool useVectors)
     {
@@ -1227,6 +1314,7 @@ internal static class Jpeg2000Dwt
     }
 
     /// <summary>A lifting step of the reversible filter: <c>target[i] -= (first[i] + second[i] + bias) >> shift</c>, or the addition.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static void Lift<TSubtract>(Span<int> target, ReadOnlySpan<int> first, ReadOnlySpan<int> second, int bias, int shift, bool useVectors)
         where TSubtract : struct, IFlag
     {
@@ -1273,6 +1361,7 @@ internal static class Jpeg2000Dwt
     /// with the samples that change, the samples that are read and the results multiplied by their scaling factors when
     /// the corresponding type argument is <see cref="Set"/>. Each multiplication is the one the scaling step would make.
     /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static void Lift<TSubtract, TScaleTarget, TScaleSource, TScaleResult>(Span<float> target, ReadOnlySpan<float> first, ReadOnlySpan<float> second, float factor, float targetScale, float sourceScale, float resultScale, bool useVectors)
         where TSubtract : struct, IFlag
         where TScaleTarget : struct, IFlag
@@ -1352,6 +1441,7 @@ internal static class Jpeg2000Dwt
     private static void Scale(Span<float> values, float factor, bool useVectors) => Scale(values, values, factor, useVectors);
 
     /// <summary>The scaling step of the irreversible filter: <c>destination[i] = source[i] * factor</c>.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static void Scale(Span<float> destination, ReadOnlySpan<float> source, float factor, bool useVectors)
     {
         // The vectors are read without a bound check: the source has the length of the destination

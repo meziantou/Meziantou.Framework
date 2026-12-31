@@ -226,6 +226,7 @@ internal struct Jpeg2000Tier1MqDecoder
     private readonly uint ByteAt(int position) => position < _end ? _data[position] : 0xFFu;
 
     /// <summary>Cuts the next bytes of the segment into words, after the words that were not read.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private void FillWords()
     {
         var words = _words.Span[..WordCount];

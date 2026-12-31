@@ -923,6 +923,143 @@ public sealed class Jpeg2000DecoderTests
     }
 
     /// <summary>
+    /// A tile that one worker rebuilds row by row has the samples of its whole planes, for both wavelets and both block
+    /// coders, the depths, the numbers of components and of levels, the sizes of the code-blocks and of the tiles (which
+    /// give the parities of the first row and column of a level), and sizes down to one row or column.
+    /// </summary>
+    [Theory]
+    [InlineData(Jpeg2000Compression.Lossless, Jpeg2000BlockCoder.Standard)]
+    [InlineData(Jpeg2000Compression.Lossy, Jpeg2000BlockCoder.Standard)]
+    [InlineData(Jpeg2000Compression.Lossless, Jpeg2000BlockCoder.HighThroughput)]
+    [InlineData(Jpeg2000Compression.Lossy, Jpeg2000BlockCoder.HighThroughput)]
+    public void ATileDecodedByRowsHasTheSamplesOfItsPlanes(Jpeg2000Compression compression, Jpeg2000BlockCoder blockCoder)
+    {
+        (int Width, int Height, int TileWidth, int TileHeight, int Levels)[] cases =
+        [
+            (1, 1, 0, 0, 5), (1, 90, 0, 0, 3), (90, 1, 0, 0, 3), (2, 2, 0, 0, 1), (3, 5, 0, 0, 2), (5, 3, 0, 0, 5), (7, 8, 0, 0, 1),
+            (17, 9, 0, 0, 4), (64, 64, 0, 0, 0), (65, 67, 0, 0, 1), (130, 129, 0, 0, 5), (200, 151, 67, 45, 3), (99, 101, 33, 37, 5), (300, 260, 0, 0, 6),
+        ];
+        foreach (var (width, height, tileWidth, tileHeight, levels) in cases)
+        {
+            var encoder = new Jpeg2000Encoder { Compression = compression, BlockCoder = blockCoder, TileWidth = tileWidth, TileHeight = tileHeight, DecompositionLevels = levels };
+            var data = EncodeImage(width, height, encoder, seed: (width * 1000) + height);
+            Assert.Equal(DecodePlanes(data), DecodeRows(data), message: $"{width}x{height}, tiles of {tileWidth}x{tileHeight}, {levels} levels");
+        }
+
+        foreach (var format in (PixelFormat[])[PixelFormat.Gray8, PixelFormat.Rgb24, PixelFormat.Rgba64])
+        {
+            var data = EncodeLargeImage(format, compression, 270, 261, seed: (int)format);
+            Assert.Equal(DecodePlanes(data), DecodeRows(data), message: $"{format}");
+        }
+    }
+
+    /// <summary>
+    /// The rows of a tile decode its code-blocks in another order than its planes do, and write pixels before the last
+    /// code-block: the pixels or the error of corrupted code-blocks are the same.
+    /// </summary>
+    [Theory]
+    [InlineData(Jpeg2000Compression.Lossless, false)]
+    [InlineData(Jpeg2000Compression.Lossless, true)]
+    [InlineData(Jpeg2000Compression.Lossy, true)]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void CorruptedCodeBlocksDecodeByRowsAsInPlanes(Jpeg2000Compression compression, bool highThroughput)
+    {
+        var random = new Random(17);
+        var encoder = new Jpeg2000Encoder { Compression = compression, BlockCoder = highThroughput ? Jpeg2000BlockCoder.HighThroughput : Jpeg2000BlockCoder.Standard };
+        var valid = EncodeImage(200, 150, encoder, seed: 17);
+        if (!highThroughput)
+        {
+            // The style of the code-blocks announces segmentation symbols, which are missing: every code-block fails
+            valid[valid.AsSpan().IndexOf([(byte)0xFF, (byte)0x52]) + 12] |= 0x20;
+        }
+
+        var start = valid.AsSpan().IndexOf([(byte)0xFF, (byte)0x93]) + 2;
+        var failures = 0;
+        for (var i = 0; i < 40; i++)
+        {
+            var data = (byte[])valid.Clone();
+            for (var change = random.Next(1, 6); change > 0; change--)
+            {
+                data[random.Next(start, data.Length - 2)] = (byte)random.Next(256);
+            }
+
+            var expected = GetResult(() => DecodePlanes(data));
+            Assert.Equal(expected, GetResult(() => DecodeRows(data)), message: $"Corruption {i}");
+            failures += expected.StartsWith(nameof(InvalidImageContentException), StringComparison.Ordinal) ? 1 : 0;
+        }
+
+        Assert.True(failures > 0, "No corruption fails.");
+
+        static string GetResult(Func<byte[]> decode)
+        {
+            try
+            {
+                return Convert.ToHexString(decode());
+            }
+            catch (ImageException exception)
+            {
+                return $"{exception.GetType().Name}: {exception.Message}";
+            }
+        }
+    }
+
+    /// <summary>
+    /// The memory of one worker does not grow with the height of a tile: it holds rows of code-blocks, not planes. A limit
+    /// that the planes exceed does not refuse the file.
+    /// </summary>
+    [Theory]
+    [InlineData(Jpeg2000Compression.Lossless)]
+    [InlineData(Jpeg2000Compression.Lossy)]
+    public void OneWorkerDoesNotHoldThePlanesOfALargeTile(Jpeg2000Compression compression)
+    {
+        const int Width = 512;
+        const int Height = 2048;
+        var data = EncodeLargeImage(PixelFormat.Rgb24, compression, Width, Height, seed: 3);
+        const long PlanesSize = Width * Height * 3L * sizeof(int);
+        const long PixelsSize = Width * Height * 3L;
+        using (var tracking = new AllocationTracking())
+        {
+            using var image = Image.Load(data, WithWorkers(1));
+            var peak = tracking.Scopes.Max(static scope => scope.GetDiagnostics().PeakLiveBytes);
+            Assert.True(peak - PixelsSize - data.Length < PlanesSize / 4, $"{peak} bytes, for {PixelsSize} bytes of pixels and a file of {data.Length} bytes.");
+        }
+
+        var limits = new ImageResourceLimits { MaxLiveAllocationBytes = PlanesSize };
+        using var limited = Image.Load(data, new ImageDecodeOptions { Configuration = new ImageConfiguration { MaxDegreeOfParallelism = 1, Limits = limits } });
+        Assert.Equal(new Size(Width, Height), limited.Size);
+    }
+
+    /// <summary>Decodes a file with several workers, which rebuild whole planes, whatever its size.</summary>
+    private static byte[] DecodePlanes(byte[] data)
+    {
+        Jpeg2000Workers.TestIgnoreMinimumSize = true;
+        try
+        {
+            using var image = Image.Load(data, WithWorkers(2));
+            return GetBytes(image);
+        }
+        finally
+        {
+            Jpeg2000Workers.TestIgnoreMinimumSize = false;
+        }
+    }
+
+    /// <summary>Decodes a file with one worker, which rebuilds its tiles row by row, whatever its size.</summary>
+    private static byte[] DecodeRows(byte[] data)
+    {
+        Jpeg2000TileRows.TestIgnoreMemory = true;
+        try
+        {
+            using var image = Image.Load(data, WithWorkers(1));
+            return GetBytes(image);
+        }
+        finally
+        {
+            Jpeg2000TileRows.TestIgnoreMemory = false;
+        }
+    }
+
+    /// <summary>
     /// The bytes of a code-block are not checked: a corrupted code-block decodes to other coefficients, and the result, a
     /// failure included, is the one of one worker.
     /// </summary>

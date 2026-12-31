@@ -199,7 +199,11 @@ public static partial class ImagingFuzzTargets
     [FuzzSeedSource(nameof(GetJpeg2000FileSeeds))]
     [FuzzSeedSource(nameof(GetJpeg2000TileSeeds))]
     [FuzzDictionary(nameof(Jpeg2000DecoderTokens))]
-    internal static void Jpeg2000Decoder(ReadOnlySpan<byte> data) => DecoderChecks.Check(data, [ImageFormat.Jpeg2000]);
+    internal static void Jpeg2000Decoder(ReadOnlySpan<byte> data)
+    {
+        DecoderChecks.Check(data, [ImageFormat.Jpeg2000]);
+        DecoderChecks.CheckJpeg2000Rows(data);
+    }
 
     private static IEnumerable<(string Name, byte[] Data)> GetJpeg2000FileSeeds() => GetEmbeddedSeeds("Seeds/decoders/jp2/");
 

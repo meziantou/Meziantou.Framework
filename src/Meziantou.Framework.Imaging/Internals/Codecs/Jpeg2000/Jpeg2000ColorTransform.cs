@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 
 namespace Meziantou.Framework.Imaging.Internals;
 
@@ -17,6 +18,9 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// Every operation changes one sample from the samples at the same position: the vector paths compute what the scalar
 /// ones compute, bit for bit.
 /// </para>
+/// <para>
+/// The vector paths are compiled with <see cref="MethodImplOptions.AggressiveOptimization"/>, like those of <see cref="Jpeg2000Dwt"/>.
+/// </para>
 /// </remarks>
 internal static class Jpeg2000ColorTransform
 {
@@ -24,6 +28,7 @@ internal static class Jpeg2000ColorTransform
     /// <param name="y0">The first component; receives the red samples.</param>
     /// <param name="y1">The second component; receives the green samples.</param>
     /// <param name="y2">The third component; receives the blue samples.</param>
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static void InverseReversible(Span<int> y0, Span<int> y1, Span<int> y2)
     {
         var i = 0;
@@ -62,6 +67,7 @@ internal static class Jpeg2000ColorTransform
     /// <param name="y0">The first component; receives the red samples.</param>
     /// <param name="y1">The second component; receives the green samples.</param>
     /// <param name="y2">The third component; receives the blue samples.</param>
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static void InverseIrreversible(Span<float> y0, Span<float> y1, Span<float> y2)
     {
         var i = 0;
@@ -111,6 +117,7 @@ internal static class Jpeg2000ColorTransform
     /// <param name="blue">The blue samples, level shifted.</param>
     /// <param name="component">The component to compute: 0, 1 or 2.</param>
     /// <param name="destination">Receives the component.</param>
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static void ForwardReversible(ReadOnlySpan<int> red, ReadOnlySpan<int> green, ReadOnlySpan<int> blue, int component, Span<int> destination)
     {
         var i = 0;
@@ -154,6 +161,7 @@ internal static class Jpeg2000ColorTransform
     /// <param name="blue">The blue samples, level shifted.</param>
     /// <param name="component">The component to compute: 0, 1 or 2.</param>
     /// <param name="destination">Receives the component.</param>
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static void ForwardIrreversible(ReadOnlySpan<int> red, ReadOnlySpan<int> green, ReadOnlySpan<int> blue, int component, Span<float> destination)
     {
         var i = 0;
@@ -202,6 +210,7 @@ internal static class Jpeg2000ColorTransform
     /// <summary>Shifts integer samples by half of their range (equation G-1) and clamps them to the range of their depth, in place.</summary>
     /// <param name="samples">The samples.</param>
     /// <param name="precision">The number of bits of a sample.</param>
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static void ShiftLevel(Span<int> samples, int precision)
     {
         var i = 0;
@@ -235,6 +244,7 @@ internal static class Jpeg2000ColorTransform
     /// <param name="source">The samples.</param>
     /// <param name="destination">Receives the samples; it may be the memory of <paramref name="source"/>.</param>
     /// <param name="precision">The number of bits of a sample.</param>
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static void ShiftLevel(ReadOnlySpan<float> source, Span<int> destination, int precision)
     {
         var i = 0;

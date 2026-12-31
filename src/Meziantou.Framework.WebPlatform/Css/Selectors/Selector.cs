@@ -344,6 +344,7 @@ public sealed class CompoundSelector
     internal CompoundSelector(SimpleSelector[] selectors)
     {
         Selectors = ImmutableCollectionsMarshal.AsImmutableArray(selectors);
+        SingleClass = selectors is [ClassSelector classSelector] ? classSelector : null;
         foreach (var selector in selectors)
         {
             if (selector is PseudoElementSelector)
@@ -356,6 +357,9 @@ public sealed class CompoundSelector
 
     /// <summary>The simple selectors, in source order.</summary>
     public ImmutableArray<SimpleSelector> Selectors { get; }
+
+    /// <summary>The class selector when it is the only simple selector (e.g. <c>.a</c>), or null.</summary>
+    internal ClassSelector? SingleClass { get; }
 
     /// <summary>Gets a value indicating whether the compound selector contains a pseudo-element.</summary>
     public bool HasPseudoElement { get; }
@@ -461,10 +465,14 @@ public sealed class ClassSelector : SimpleSelector
     internal ClassSelector(string className)
     {
         ClassName = className;
+        IsClassToken = className.Length > 0 && className.AsSpan().IndexOfAny(" \t\n\f\r") < 0;
     }
 
     /// <summary>The class name, with the escapes resolved.</summary>
     public string ClassName { get; }
+
+    /// <summary>Whether an element can have the class: not when an escape adds ASCII whitespace to it (<c>.a\ b</c>), which separates the classes of an element.</summary>
+    internal bool IsClassToken { get; }
 
     /// <summary>Gets the specificity of the selector, always (0, 1, 0).</summary>
     public override Specificity Specificity => new(0, 1, 0);

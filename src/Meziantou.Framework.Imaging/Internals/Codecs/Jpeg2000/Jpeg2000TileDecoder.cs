@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
 
@@ -74,21 +75,199 @@ internal sealed class Jpeg2000TileDecoder : IDisposable
     /// <param name="coding">The coding parameters of the tile.</param>
     /// <param name="geometry">The partition of the tile, which says the resolution levels to decode.</param>
     /// <param name="tile">The data of the tile.</param>
+    /// <returns>The features the tile used.</returns>
+    /// <exception cref="InvalidImageContentException">The data of the tile is malformed.</exception>
+    public Jpeg2000Tools Decode(Jpeg2000Siz siz, Jpeg2000TileCoding coding, Jpeg2000TileGeometry geometry, Jpeg2000Tile tile)
+    {
+        using var packets = ReadPackets(siz, coding, geometry, tile);
+        return coding.Tools | packets.Tools | DecodePlanes(siz, coding, geometry, tile, packets, window: null);
+    }
+
+    /// <summary>
+    /// Decodes a tile and writes its pixels. A large tile that one worker decodes whole is rebuilt and written row by row
+    /// (<see cref="Jpeg2000TileRows"/>); the planes of the others are decoded first. The pixels, the features and the errors
+    /// are the same.
+    /// </summary>
+    /// <param name="siz">The image and tile size.</param>
+    /// <param name="coding">The coding parameters of the tile.</param>
+    /// <param name="geometry">The partition of the tile, which says the resolution levels to decode.</param>
+    /// <param name="tile">The data of the tile.</param>
     /// <param name="window">
     /// The area of the reference grid, at the decoded resolution, that is needed, or
     /// <see langword="null"/> for the whole tile: only the samples the area needs are rebuilt
     /// (<see cref="Jpeg2000TileComponent.SampleArea"/>), from the code-blocks that reach them (<see cref="Jpeg2000RegionPlan"/>).
     /// </param>
+    /// <param name="writer">Writes the pixels of the tile.</param>
     /// <returns>The features the tile used.</returns>
     /// <exception cref="InvalidImageContentException">The data of the tile is malformed.</exception>
-    public Jpeg2000Tools Decode(Jpeg2000Siz siz, Jpeg2000TileCoding coding, Jpeg2000TileGeometry geometry, Jpeg2000Tile tile, Jpeg2000Area? window = null)
+    public Jpeg2000Tools DecodeTo(Jpeg2000Siz siz, Jpeg2000TileCoding coding, Jpeg2000TileGeometry geometry, Jpeg2000Tile tile, Jpeg2000Area? window, Jpeg2000RowWriter writer)
+    {
+        Jpeg2000Tools tools;
+        using (var packets = ReadPackets(siz, coding, geometry, tile))
+        {
+            tools = coding.Tools | packets.Tools;
+            if (window is null && CanDecodeRows(siz, geometry))
+            {
+                var rowTools = Jpeg2000Tools.None;
+                using var rows = new Jpeg2000TileRows(geometry, coding.Defaults.UsesComponentTransform, (component, bandIndex, blockRow, coefficients, stride) => DecodeBlockRow(geometry, component, bandIndex, blockRow, packets, tile.Body.Data, coefficients, stride, ref rowTools));
+
+                // The packets and the rows of pixels are held with the rows of samples, but not with the planes: a file must
+                // not need more memory than with them
+                if (rows.GetChargedSize(_context.Scope) + writer.GetMaxChargedSize(geometry.OutputX1 - geometry.OutputX0) <= GetPlanesChargedSize(geometry) || Jpeg2000TileRows.TestIgnoreMemory)
+                {
+                    rows.Allocate(_context.Scope);
+                    try
+                    {
+                        writer.WriteTile(geometry, rows);
+                        rows.Finish();
+                    }
+                    catch (Exception exception) when (exception is not OperationCanceledException)
+                    {
+                        // The code-blocks were not decoded in their order, nor before the pixels: the error of the tile is
+                        // the one of its first code-block that fails, then the one of its pixels
+                        DecodeEveryBlock(geometry, packets, tile.Body.Data);
+                        throw;
+                    }
+
+                    return tools | GetPrecinctTools(geometry) | rowTools;
+                }
+            }
+
+            tools |= DecodePlanes(siz, coding, geometry, tile, packets, window);
+        }
+
+        writer.WriteTile(geometry);
+        return tools;
+    }
+
+    private Jpeg2000PacketReader ReadPackets(Jpeg2000Siz siz, Jpeg2000TileCoding coding, Jpeg2000TileGeometry geometry, Jpeg2000Tile tile)
+    {
+        var packets = new Jpeg2000PacketReader(_context.Scope, siz, coding, geometry, tile, _allQualityLayers ? int.MaxValue : _context.Configuration.Jpeg2000Decoding.QualityLayerLimit ?? int.MaxValue, _context.Tracker.Work, _context.CancellationToken);
+        try
+        {
+            packets.ReadPackets();
+            return packets;
+        }
+        catch
+        {
+            packets.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>Gets the features that the partition of a tile uses.</summary>
+    private static Jpeg2000Tools GetPrecinctTools(Jpeg2000TileGeometry geometry)
+    {
+        foreach (ref readonly var resolution in geometry.Resolutions.AsSpan())
+        {
+            if (resolution.PrecinctCount > 1)
+                return Jpeg2000Tools.Precincts;
+        }
+
+        return Jpeg2000Tools.None;
+    }
+
+    /// <summary>Determines whether the samples of a tile can be rebuilt row by row: by one worker, at the decoded resolution, for pixels that take no sample of another tile.</summary>
+    private bool CanDecodeRows(Jpeg2000Siz siz, Jpeg2000TileGeometry geometry)
+    {
+        if (GetWorkerCount(geometry) > 1)
+            return false;
+
+        foreach (var component in geometry.Components)
+        {
+            if (component.MissingLevels > 0)
+                return false;
+
+            // The samples of the tile edges (Jpeg2000TileEdges) are read in any order
+            if (siz.TileCount > 1 && siz.Components[component.Index] is not { XSubsampling: 1, YSubsampling: 1 })
+                return false;
+        }
+
+        return true;
+    }
+
+    private int GetWorkerCount(Jpeg2000TileGeometry geometry)
+        => Jpeg2000Workers.GetWorkerCount(_maxDegreeOfParallelism, (geometry.OutputX1 - geometry.OutputX0) * (geometry.OutputY1 - geometry.OutputY0), geometry.Blocks.Length);
+
+    /// <summary>Gets the bytes that the whole planes of a tile charge to the scope, with the scratch of their transformation.</summary>
+    private long GetPlanesChargedSize(Jpeg2000TileGeometry geometry)
+    {
+        var total = 0L;
+        var scratchLength = 0L;
+        foreach (var component in geometry.Components)
+        {
+            total += _context.Scope.GetChargedSize((long)component.Width * component.Height * sizeof(int));
+            scratchLength = Math.Max(scratchLength, Jpeg2000Dwt.GetScratchLength(component.Width, component.Height));
+        }
+
+        return total + _context.Scope.GetChargedSize(scratchLength * sizeof(int));
+    }
+
+    /// <summary>Decodes a row of code-blocks of a sub-band (<see cref="Jpeg2000TileRows.BlockRowDecoder"/>).</summary>
+    private bool DecodeBlockRow(Jpeg2000TileGeometry geometry, Jpeg2000TileComponent component, int bandIndex, int blockRow, Jpeg2000PacketReader packets, byte[] body, Span<int> coefficients, int stride, ref Jpeg2000Tools tools)
+    {
+        _context.CancellationToken.ThrowIfCancellationRequested();
+        ref readonly var band = ref geometry.Bands[bandIndex];
+        var blocks = geometry.Blocks.Slice(band.FirstBlock + (blockRow * band.BlocksWide), band.BlocksWide);
+        var isEmpty = true;
+        foreach (ref readonly var block in blocks)
+        {
+            isEmpty &= block.PassCount == 0;
+        }
+
+        if (isEmpty)
+            return false;
+
+        foreach (ref readonly var block in blocks)
+        {
+            var target = new BlockTarget(coefficients, block.X, stride, 0, block.Width, block.Width, block.Height);
+            if (block.PassCount == 0)
+            {
+                ClearBlock(target);
+            }
+            else
+            {
+                tools |= DecodeBlock(_workers[0], component, in band, in block, packets.Contributions, body, target);
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>Decodes the code-blocks of a tile in their order, without keeping their coefficients, to throw the error of the first one that fails.</summary>
+    private void DecodeEveryBlock(Jpeg2000TileGeometry geometry, Jpeg2000PacketReader packets, byte[] body)
+    {
+        var count = 0;
+        foreach (var component in geometry.Components)
+        {
+            foreach (ref readonly var resolution in geometry.Resolutions.AsSpan(component.FirstResolution, component.DecodedLevels + 1))
+            {
+                for (var b = resolution.FirstBand; b < resolution.FirstBand + resolution.BandCount; b++)
+                {
+                    ref readonly var band = ref geometry.Bands[b];
+                    foreach (ref readonly var block in geometry.Blocks.Slice(band.FirstBlock, band.BlocksWide * band.BlocksHigh))
+                    {
+                        if (block.PassCount == 0)
+                            continue;
+
+                        if ((++count & 63) == 0)
+                        {
+                            _context.CancellationToken.ThrowIfCancellationRequested();
+                        }
+
+                        DecodeCoefficients(_workers[0], component, in band, in block, packets.Contributions, body);
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>Decodes the planes of a tile whose packets are read.</summary>
+    /// <returns>The features the code-blocks and the partition used.</returns>
+    private Jpeg2000Tools DecodePlanes(Jpeg2000Siz siz, Jpeg2000TileCoding coding, Jpeg2000TileGeometry geometry, Jpeg2000Tile tile, Jpeg2000PacketReader packets, Jpeg2000Area? window)
     {
         var scope = _context.Scope;
-        var tools = coding.Tools;
-        using var packets = new Jpeg2000PacketReader(scope, siz, coding, geometry, tile, _allQualityLayers ? int.MaxValue : _context.Configuration.Jpeg2000Decoding.QualityLayerLimit ?? int.MaxValue, _context.Tracker.Work, _context.CancellationToken);
-        packets.ReadPackets();
-        tools |= packets.Tools;
-
+        var tools = GetPrecinctTools(geometry);
         var plan = window is { } area ? Jpeg2000RegionPlan.Create(siz, geometry, area) : null;
         var scratchLength = 0L;
         foreach (var component in geometry.Components)
@@ -102,19 +281,11 @@ internal sealed class Jpeg2000TileDecoder : IDisposable
             {
                 scratchLength = Math.Max(scratchLength, plan.AllocatePlane(scope, component));
             }
-
-            for (var r = 0; r <= component.Style.DecompositionLevels; r++)
-            {
-                if (geometry.Resolutions[component.FirstResolution + r].PrecinctCount > 1)
-                {
-                    tools |= Jpeg2000Tools.Precincts;
-                }
-            }
         }
 
         var main = _workers[0];
         main.EnsureScratch(scratchLength);
-        var workers = Jpeg2000Workers.GetWorkerCount(_maxDegreeOfParallelism, (geometry.OutputX1 - geometry.OutputX0) * (geometry.OutputY1 - geometry.OutputY0), geometry.Blocks.Length);
+        var workers = GetWorkerCount(geometry);
         if (workers > 1)
             return tools | DecodeByWorkers(coding, geometry, packets, tile.Body.Data, scratchLength, workers, plan);
 
@@ -155,7 +326,7 @@ internal sealed class Jpeg2000TileDecoder : IDisposable
                             _context.CancellationToken.ThrowIfCancellationRequested();
                         }
 
-                        tools |= DecodeBlock(main, component, in band, in block, contributions, body, plan, bandIndex);
+                        tools |= DecodeBlock(main, component, in band, in block, contributions, body, GetTarget(component, in band, in block, plan, bandIndex));
                     }
                 }
             }
@@ -270,7 +441,7 @@ internal sealed class Jpeg2000TileDecoder : IDisposable
             }
 
             var worker = _workers[w];
-            worker.Tools |= DecodeBlock(worker, component, in band, in block, packets.Contributions, body, plan, bandIndex);
+            worker.Tools |= DecodeBlock(worker, component, in band, in block, packets.Contributions, body, GetTarget(component, in band, in block, plan, bandIndex));
         });
 
         var tools = Jpeg2000Tools.None;
@@ -486,7 +657,16 @@ internal sealed class Jpeg2000TileDecoder : IDisposable
         }
     }
 
-    private Jpeg2000Tools DecodeBlock(BlockWorker worker, Jpeg2000TileComponent component, in Jpeg2000BandGeometry band, in Jpeg2000CodeBlock block, ReadOnlySpan<Jpeg2000Contribution> contributions, byte[] body, Jpeg2000RegionPlan? plan, int bandIndex)
+    /// <summary>Decodes a code-block and dequantizes its coefficients where they go.</summary>
+    private Jpeg2000Tools DecodeBlock(BlockWorker worker, Jpeg2000TileComponent component, in Jpeg2000BandGeometry band, in Jpeg2000CodeBlock block, ReadOnlySpan<Jpeg2000Contribution> contributions, byte[] body, BlockTarget target)
+    {
+        var tools = DecodeCoefficients(worker, component, in band, in block, contributions, body);
+        StoreBlock(component, in band, target, worker.Samples.Span[..(block.Width * block.Height)]);
+        return tools;
+    }
+
+    /// <summary>Decodes the coefficients of a code-block to the ones of the worker (<see cref="BlockWorker.Samples"/>).</summary>
+    private Jpeg2000Tools DecodeCoefficients(BlockWorker worker, Jpeg2000TileComponent component, in Jpeg2000BandGeometry band, in Jpeg2000CodeBlock block, ReadOnlySpan<Jpeg2000Contribution> contributions, byte[] body)
     {
         var tools = Jpeg2000Tools.None;
         var style = component.Style.CodeBlockStyle;
@@ -494,11 +674,7 @@ internal sealed class Jpeg2000TileDecoder : IDisposable
         int height = block.Height;
         var samples = worker.Samples.Span[..(width * height)];
         if ((style & Jpeg2000CodingStyle.StyleHighThroughput) != 0)
-        {
-            tools = DecodeHighThroughputBlock(worker, samples, in band, in block, contributions, body, (style & Jpeg2000CodingStyle.StyleVerticallyCausal) != 0);
-            StoreBlock(component, in band, GetTarget(component, in band, in block, plan, bandIndex), samples);
-            return tools;
-        }
+            return DecodeHighThroughputBlock(worker, samples, in band, in block, contributions, body, (style & Jpeg2000CodingStyle.StyleVerticallyCausal) != 0);
 
         var bitPlanes = band.BitPlanes - block.ZeroBitPlanes;
         if (block.PassCount < (3 * bitPlanes) - 2)
@@ -559,7 +735,6 @@ internal sealed class Jpeg2000TileDecoder : IDisposable
         }
 
         worker.Tier1.Decode(samples, width, height, band.Orientation, style, bitPlanes, data, segments[..segmentCount]);
-        StoreBlock(component, in band, GetTarget(component, in band, in block, plan, bandIndex), samples);
         return tools;
     }
 
@@ -695,6 +870,7 @@ internal sealed class Jpeg2000TileDecoder : IDisposable
     /// <param name="source">The coefficients of the block decoder: the sign in the most significant bit.</param>
     /// <param name="destination">Receives the coefficients; as long as <paramref name="source"/>.</param>
     /// <param name="regionShift">The shift of the region of interest; 0 when there is none.</param>
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     internal static void StoreReversible(ReadOnlySpan<int> source, Span<int> destination, int regionShift)
     {
         destination = destination[..source.Length];
@@ -746,6 +922,7 @@ internal sealed class Jpeg2000TileDecoder : IDisposable
     /// <param name="destination">Receives the coefficients; as long as <paramref name="source"/>.</param>
     /// <param name="regionShift">The shift of the region of interest; 0 when there is none.</param>
     /// <param name="halfStep">Half of the step size of the sub-band.</param>
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     internal static void StoreIrreversible(ReadOnlySpan<int> source, Span<float> destination, int regionShift, float halfStep)
     {
         destination = destination[..source.Length];

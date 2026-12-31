@@ -1123,6 +1123,19 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
     costs them; it does not grow with the quality as that cost does. The power is computed from square roots, so that
     the output is the same on every platform. Measure again before changing a constant or the quantizer, on real
     photographs: `TheQualityFollowsTheScaleOfTheJpegEncoder` only keeps the two scales together on a synthetic image.
+  - One worker rebuilds a whole tile row by row (`Jpeg2000TileRows`, `Jpeg2000TileDecoder.DecodeTo`) when its rows take less
+    memory than its planes, which is every large tile: the planes of a 12-megapixel image are 143 MB that every stage read
+    again from memory. A level pulls its rows from the level below and from its sub-bands, whose code-blocks are decoded one
+    row of code-blocks at a time, and the vertical lifting runs a few rows behind the horizontal one. Several workers,
+    regions, tile-components with `MissingLevels`, sub-sampled components in an image of several tiles, TIFF and OpenEXR
+    use whole planes. The code-blocks are then not decoded in their order: when a tile fails, `DecodeEveryBlock` decodes
+    them again in their order to throw the same error as the planes. `Jpeg2000TileRows.TestIgnoreMemory` makes the
+    conformance tests and the `imaging-jpeg2000` fuzz target decode small files by rows, and compare them with the planes.
+  - The hot loops (`Jpeg2000Dwt`, `Jpeg2000ColorTransform`, `Jpeg2000RowWriter`, `Jpeg2000Tier1Decoder`) have
+    `AggressiveOptimization`: one call runs over a whole image, and a process with one processor waits for seconds before
+    it optimizes them (the first seven decodes of a 12-megapixel file took five times the time of the next ones). It
+    turns off the dynamic PGO, so measure before adding it: the HT block decoder lost 5 to 11 % once warm on x64, and does
+    not have it.
   - A TIFF strip or tile compressed with JPEG 2000 is decoded by the same code through `Jpeg2000SampleDecoder` and a
     `Jpeg2000SampleReceiver`: the page says what the components are.
   - Scaled and region decoding (`Jpeg2000Decoder`): `Jpeg2000TileGeometry.Create(..., reduction)` keeps the full partition

@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
 
@@ -79,8 +80,10 @@ internal sealed class Jpeg2000RowWriter : IDisposable
     }
 
     /// <summary>Writes the pixels of a tile whose tile-components hold their samples, in the window of the frame.</summary>
+    /// <param name="geometry">The partition of the tile.</param>
+    /// <param name="rows">The samples of the tile-components, when they are rebuilt row by row; otherwise, their planes hold them.</param>
     /// <exception cref="InvalidImageContentException">A sample is not an index of the palette.</exception>
-    public void WriteTile(Jpeg2000TileGeometry geometry)
+    public void WriteTile(Jpeg2000TileGeometry geometry, Jpeg2000TileRows? rows = null)
     {
         if (!_hasEdges)
         {
@@ -114,7 +117,7 @@ internal sealed class Jpeg2000RowWriter : IDisposable
 
             for (var k = 0; k < channelCount; k++)
             {
-                ReadChannel(geometry, _channels[k], area.X0, area.Y0 + y, values.Slice(k * width, width));
+                ReadChannel(geometry, rows, _channels[k], area.X0, area.Y0 + y, values.Slice(k * width, width));
             }
 
             ConvertRow(values, width, row);
@@ -201,6 +204,25 @@ internal sealed class Jpeg2000RowWriter : IDisposable
             _scaleTables[i]?.Dispose();
             _scaleTables[i] = null;
         }
+    }
+
+    /// <summary>Gets an upper bound of the bytes that the rows of a tile of a width, and the tables, charge to the scope.</summary>
+    public long GetMaxChargedSize(long width)
+    {
+        // The inks of a pixel take 5 samples of 16 bits at most (ConvertInks)
+        var scope = _context.Scope;
+        var total = scope.GetChargedSize(width * _channels.Length * sizeof(int)) + scope.GetChargedSize(width * PixelFormats.GetBytesPerPixel(_sink.SourcePixelFormat));
+        if (_inkConversion is not null)
+        {
+            total += scope.GetChargedSize(width * 5 * sizeof(ushort));
+        }
+
+        foreach (var channel in _channels)
+        {
+            total += scope.GetChargedSize((1L << channel.Precision) * sizeof(ushort));
+        }
+
+        return total;
     }
 
     /// <summary>Gets the values of the channels of a row, one channel after the other, and the bytes of its pixels in the source format of the sink.</summary>
@@ -337,7 +359,7 @@ internal sealed class Jpeg2000RowWriter : IDisposable
     private void Keep(Jpeg2000TileGeometry geometry, Jpeg2000Channel channel, long x, long y, int width, Span<ushort> destination)
     {
         var values = RentRow(width, out _)[..width];
-        ReadChannel(geometry, channel, x, y, values);
+        ReadChannel(geometry, rows: null, channel, x, y, values);
         for (var i = 0; i < values.Length; i++)
         {
             destination[i] = (ushort)values[i];
@@ -426,7 +448,7 @@ internal sealed class Jpeg2000RowWriter : IDisposable
         }
     }
 
-    private void ReadChannel(Jpeg2000TileGeometry geometry, Jpeg2000Channel channel, long x, long y, Span<int> values)
+    private void ReadChannel(Jpeg2000TileGeometry geometry, Jpeg2000TileRows? rows, Jpeg2000Channel channel, long x, long y, Span<int> values)
     {
         var size = _siz.Components[channel.Component];
         var component = geometry.Components[channel.Component];
@@ -442,7 +464,7 @@ internal sealed class Jpeg2000RowWriter : IDisposable
 
         var sampleWidth = (int)(area.X1 - area.X0);
         var rowIndex = (int)(Math.Clamp(y / size.YSubsampling, area.Y0, area.Y1 - 1) - area.Y0);
-        var samples = component.Samples.Slice(rowIndex * sampleWidth, sampleWidth);
+        var samples = rows is null ? component.Samples.Slice(rowIndex * sampleWidth, sampleWidth) : rows.GetRow(channel.Component, rowIndex);
         if (size.XSubsampling == 1)
         {
             samples.Slice((int)(x - area.X0), values.Length).CopyTo(values);
@@ -604,6 +626,7 @@ internal sealed class Jpeg2000RowWriter : IDisposable
     /// <param name="green">The second channel; as long as <paramref name="red"/>.</param>
     /// <param name="blue">The third channel; as long as <paramref name="red"/>.</param>
     /// <param name="row">Receives three bytes per pixel.</param>
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     internal static void PackRgb24(ReadOnlySpan<int> red, ReadOnlySpan<int> green, ReadOnlySpan<int> blue, Span<byte> row)
     {
         var width = red.Length;
@@ -640,6 +663,7 @@ internal sealed class Jpeg2000RowWriter : IDisposable
     }
 
     /// <summary>Packs four channels of samples into 8-bit RGBA pixels: the low 8 bits of each sample, the opacity 255 when <paramref name="alpha"/> is empty.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     internal static void PackRgba32(ReadOnlySpan<int> red, ReadOnlySpan<int> green, ReadOnlySpan<int> blue, ReadOnlySpan<int> alpha, Span<byte> row)
     {
         var width = red.Length;
@@ -675,6 +699,7 @@ internal sealed class Jpeg2000RowWriter : IDisposable
     }
 
     /// <summary>Packs a channel of samples into 8-bit gray pixels: the low 8 bits of each sample.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     internal static void PackGray8(ReadOnlySpan<int> gray, Span<byte> row)
     {
         row = row[..gray.Length];

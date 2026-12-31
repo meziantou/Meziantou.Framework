@@ -1,4 +1,6 @@
+using System.Buffers.Binary;
 using System.Globalization;
+using System.Text;
 using Meziantou.Framework.Imaging.TestHarness.ExternalTools;
 using Meziantou.Prebuilt;
 
@@ -42,5 +44,34 @@ public sealed class PdfiumTool
         await ProcessRunner.RunAsync(PdfiumTestPath, arguments, cancellationToken).ConfigureAwait(false);
         var output = path + "." + page.ToString(CultureInfo.InvariantCulture) + ".png";
         return File.Exists(output) ? output : null;
+    }
+
+    /// <summary>Extracts the text of a page: the text that can be selected, searched and copied.</summary>
+    /// <param name="path">The path of the file. The text is written next to it.</param>
+    /// <param name="page">The page index, from 0.</param>
+    /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+    /// <returns>The text, whose lines end with CR LF.</returns>
+    public async Task<string> ExtractTextAsync(string path, int page, CancellationToken cancellationToken)
+    {
+        var index = page.ToString(CultureInfo.InvariantCulture);
+        await ProcessRunner.RunAsync(PdfiumTestPath, ["--txt", "--pages=" + index, path], cancellationToken).ConfigureAwait(false);
+        var data = await File.ReadAllBytesAsync(path + "." + index + ".txt", cancellationToken).ConfigureAwait(false);
+
+        // 32 bits for each unit of the text, which can be a surrogate, after a byte order mark
+        var text = new StringBuilder(data.Length / 4);
+        for (var i = 4; i + 4 <= data.Length; i += 4)
+        {
+            var value = BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(i));
+            if (value <= char.MaxValue)
+            {
+                text.Append((char)value);
+            }
+            else
+            {
+                text.Append(new Rune(value));
+            }
+        }
+
+        return text.ToString();
     }
 }

@@ -1313,6 +1313,29 @@ public sealed class PdfDocumentTests
         Assert.HasCount(isInTheNameTree ? 2 : 1, read.Catalog.Get<PdfArray>(af)!);
     }
 
+    [Theory]
+    [InlineData(PdfAConformance.PdfA1B)]
+    [InlineData(PdfAConformance.PdfA2U)]
+    [InlineData(PdfAConformance.PdfA4)]
+    public void ConvertToPdfA_ReadsTheFontsThatAreNotWrittenYet(PdfAConformance conformance)
+    {
+        var font = PdfFont.Load(TestHarness.RepositoryPaths.Fonts / "noto-sans/NotoSans-Regular.subset.ttf");
+        var document = new PdfDocument();
+        var page = document.Pages.Add(PdfSize.A4);
+        page.CreateContentBuilder().DrawText("Office", font, 12, 72, 700).Complete();
+        page.CreateContentBuilder().DrawInvisibleText([new("scanned", 0, 0, 50)], 14, PdfMatrix.CreateTranslation(72, 460)).Complete();
+
+        var result = document.ConvertToPdfA(conformance);
+        Assert.Empty(result.Violations);
+
+        // The glyphs shown after the conversion are written by the save
+        page.CreateContentBuilder().DrawText("AVATAR", font, 12, 72, 400).Complete();
+        var text = PdfDocument.Open(document.ToByteArray()).Pages[0].ExtractText();
+        Assert.Contains("Office", text, StringComparison.Ordinal);
+        Assert.Contains("scanned", text, StringComparison.Ordinal);
+        Assert.Contains("AVATAR", text, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void ConvertToPdfA_EmbedsTheFontsThePagesInherit()
     {

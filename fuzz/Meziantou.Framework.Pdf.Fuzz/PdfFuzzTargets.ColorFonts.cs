@@ -70,6 +70,12 @@ public static partial class PdfFuzzTargets
         var type3Count = fonts?.Keys.Count(key => fonts.Get<PdfDictionary>(key)?.GetName(PdfNames.Subtype)?.Value == "Type3") ?? 0;
         FuzzAssert.Equal(hasType3Glyphs || face.IsBitmapOnly, type3Count > 0, "The Type 3 fonts are not those of the color glyphs");
 
+        foreach (var type3 in fonts?.Keys.Select(key => fonts.Get<PdfDictionary>(key)!).Where(value => value.GetName(PdfNames.Subtype)?.Value == "Type3") ?? [])
+        {
+            var box = type3.Get<PdfArray>(PdfNames.FontBBox)!;
+            FuzzAssert.True(box.GetNumber(0) <= box.GetNumber(2) && box.GetNumber(1) <= box.GetNumber(3), "The box of a Type 3 font is reversed");
+        }
+
         // The glyphs do not show the characters of the text: it is their replacement text
         var text = reopened.ExtractText();
         FuzzAssert.True(text.All(c => c == 'x' || char.IsWhiteSpace(c)), $"The text extracted is not the text shown: '{text}'");

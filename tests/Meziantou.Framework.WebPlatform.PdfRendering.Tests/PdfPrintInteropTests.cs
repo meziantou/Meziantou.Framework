@@ -58,12 +58,48 @@ public sealed class PdfPrintInteropTests : IDisposable
         Assert.Contains("An accessible document", text, StringComparison.Ordinal);
         Assert.Contains("office hours", text, StringComparison.Ordinal);
 
-        // An instance of a variable font, and the emoji, whose images have an invisible text, once
+        // An instance of a variable font, and the emoji, once
         Assert.Contains("Regular sans", text, StringComparison.Ordinal);
         Assert.Contains("Bold sans", text, StringComparison.Ordinal);
         Assert.Contains("Italic sans", text, StringComparison.Ordinal);
         Assert.Equal(2, text.Split(PdfPrintTests.GetText(EmojiFont, 1)).Length);
         Assert.Equal(2, text.Split("日").Length);
+    }
+
+    /// <summary>The texts whose glyphs are not drawn with a font of the document are read by other readers too.</summary>
+    [Theory]
+    [InlineData("emoji", "<p style='font-family: ColorEmoji'>{0}</p>")]
+    [InlineData("missing", "<p>Missing \u65E5</p>", "Missing \u65E5")]
+    [InlineData("transparent", "<p style='color: transparent'>office hours</p>", "office hours")]
+    [InlineData("filter", "<p style='filter: blur(1px)'>office hours</p>", "office hours")]
+    public async Task InvisibleTextIsExtractedByAnotherReader(string name, string html, string? expected = null)
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var pdfium = await PdfiumTool.LocateAsync(cancellationToken);
+        _pages.Resources["/emoji.ttf"] = (File.ReadAllBytes(EmojiFont), "font/ttf");
+        expected ??= PdfPrintTests.GetText(EmojiFont, 2);
+        var context = LoadWithFont("<style>@font-face { font-family: ColorEmoji; src: url(/emoji.ttf) }</style>" + html.Replace("{0}", expected, StringComparison.Ordinal));
+        var path = await WriteAsync("pdfium-" + name, context, PdfPrintOptions.Default, cancellationToken);
+
+        Assert.Equal(expected, await pdfium.ExtractTextAsync(path, 0, cancellationToken));
+    }
+
+    /// <summary>The emoji shown with a font are on the line of their text in other readers.</summary>
+    [Theory]
+    [InlineData("inline", "<p>Office \U0001F308 hours</p>", "Office \U0001F308 hours")]
+    [InlineData("heading", "<h1>Office \U0001F600 hours</h1>", "Office \U0001F600 hours")]
+    [InlineData("sequences", "<p style='font-size: 40px'>\U0001F44D\U0001F3FD \U0001F468\u200D\U0001F469\u200D\U0001F467 \U0001F469\u200D\U0001F680</p>", "\U0001F44D\U0001F3FD \U0001F468\u200D\U0001F469\u200D\U0001F467 \U0001F469\u200D\U0001F680")]
+    public async Task EmojiAreExtractedOnTheLineOfTheirText(string name, string html, string expected)
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var pdfium = await PdfiumTool.LocateAsync(cancellationToken);
+        var poppler = await PopplerTool.LocateAsync(cancellationToken);
+        _pages.Resources["/emoji.ttf"] = (File.ReadAllBytes(RepositoryPaths.Fonts / "noto-color-emoji/Noto-COLRv1.subset.ttf"), "font/ttf");
+        var context = LoadWithFont("<style>@font-face { font-family: ColorEmoji; src: url(/emoji.ttf) } p, h1 { font-family: Noto, ColorEmoji }</style>" + html);
+        var path = await WriteAsync("emoji-" + name, context, PdfPrintOptions.Default, cancellationToken);
+
+        Assert.Equal(expected, await pdfium.ExtractTextAsync(path, 0, cancellationToken));
+        Assert.Equal(expected, (await poppler.ExtractTextAsync(path, cancellationToken)).Trim());
     }
 
     [Theory]
@@ -148,7 +184,7 @@ public sealed class PdfPrintInteropTests : IDisposable
             <title>An accessible document</title>
             <style>
               @font-face { font-family: Noto; src: url(/noto.ttf) }
-              @font-face { font-family: Emoji; src: url(/emoji.ttf) }
+              @font-face { font-family: ColorEmoji; src: url(/emoji.ttf) }
               @page { size: 400px 500px; margin: 20px }
               body { font: 12px Noto }
               th, td { border: 1px solid black }
@@ -156,7 +192,7 @@ public sealed class PdfPrintInteropTests : IDisposable
             <h1>An accessible document</h1>
             <p>Some text with a <a href='https://example.org/'>link</a>, and the office hours.</p>
             <p style='font-family: sans-serif'>Regular sans <b>Bold sans</b> <i>Italic sans</i></p>
-            <p style='font-family: Emoji'>{{PdfPrintTests.GetText(EmojiFont, 1)}}</p>
+            <p style='font-family: ColorEmoji'>{{PdfPrintTests.GetText(EmojiFont, 1)}}</p>
             <p style='font-family: sans-serif'>Missing 日</p>
             <ul><li>First item</li><li>Second item</li></ul>
             <table><thead><tr><th>Name</th><th>Value</th></tr></thead><tbody><tr><td>A</td><td>1</td></tr></tbody></table>

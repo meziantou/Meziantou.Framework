@@ -150,6 +150,7 @@ public sealed class ConformanceInteropTests
             "4e" => PdfAConformance.PdfA4E,
             _ => PdfAConformance.PdfA4F,
         };
+        document.Pages[0].CreateContentBuilder().DrawInvisibleText([new("\U0001F600", 0, 0, 14), new("scanned", 14, 0, 50)], 14, PdfMatrix.CreateTranslation(72, 460));
         if (level == PdfAConformance.PdfA1A)
         {
             document.AutoTag();
@@ -315,6 +316,9 @@ public sealed class ConformanceInteropTests
         Tagged("Link", b => b.DrawText("AVATAR", trueType, 12, 60, 645));
         Tagged("Figure", b => b.DrawImage(PdfImage.FromImage(image), 60, 480, 100, 100), "A square of four colors");
         Tagged("Figure", b => b.SaveGraphicsState().Rectangle(60, 380, 200, 40).Clip().EndPath().PaintShading(gradient).RestoreGraphicsState(), "A gradient from red to blue");
+
+        // The font of the invisible texts, with a sequence of characters and a word
+        Tagged("P", b => b.DrawInvisibleText([new("\U0001F44D\U0001F3FD", 0, 0, 14), new("scanned", 14, 0, 50)], 14, PdfMatrix.CreateTranslation(60, 340)));
         if (root is null)
         {
             builder.DrawText("1", trueType, 10, 300, 40);

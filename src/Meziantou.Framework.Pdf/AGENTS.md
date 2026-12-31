@@ -79,7 +79,10 @@ the XML documentation and `readme.md` consistent in the same change.
   text and writes `TJ` arrays; the font objects are written when the document is saved, so the subset grows with the
   content until then. The subsetter lives in `Meziantou.Framework.Fonts` (`FontSubsetter`, `CffSubsetWriter`); it makes a
   static font of an instance of a variable font. The invisible text (`DrawInvisibleText`) has a font of its own in each
-  document (`Fonts/GlyphlessFont.cs`): blank glyphs, one CID for each text.
+  document (`Fonts/GlyphlessFont.cs`): one CID for each text, all of them shown with one glyph. The glyph paints nothing
+  but must have a size: some readers measure a text with the outlines of its glyphs, not with their widths, and leave the
+  texts narrower than 0.01 point out of the selection, the search and the copy. A word has a glyph for each of its
+  characters: they compare the gap between two glyphs with their width to find the spaces.
 - Public namespaces: `Meziantou.Framework.Pdf` (document API) and `Meziantou.Framework.Pdf.Objects` (object model).
   Implementation types are `internal`, in sub-namespaces by folder (`Parsing`, `Writing`, `Filters`, `Fonts`, `Text`,
   `Content`, `Metadata`). Every public member is documented (`DisableDocumentationWarnings` is `false`).
@@ -247,7 +250,7 @@ Signs and verifies the signatures of documents, with `System.Security.Cryptograp
 | --- | --- |
 | `tests/Meziantou.Framework.Pdf.Tests` | Unit tests: lexer, parser, filters (round trips and the vectors of the specification), reader and recovery (files written by `HandWrittenPdf`, independent of the writer), writer goldens (`__snapshots__`, `Meziantou.Framework.SnapshotTesting`) and round trips, incremental saves, document API, text extraction, fonts, the fixtures and their manifest, and the Arlington PDF Model checks of what the writer produces |
 | `tests/Meziantou.Framework.Pdf.TestHarness` | The fixture manifest, the template expander (`PdfTemplate`), the validator of the vendored Arlington PDF Model (`ArlingtonValidator`), and the external tools (qpdf, TestGrammar, Poppler) from the release `Meziantou.Prebuilt` pins |
-| `tests/Meziantou.Framework.Pdf.InteropTests` | `qpdf --check` of what the library writes, the objects the parser reads compared with `qpdf --json`, TestGrammar, `pdftotext` and `pdfinfo` |
+| `tests/Meziantou.Framework.Pdf.InteropTests` | `qpdf --check` of what the library writes, the objects the parser reads compared with `qpdf --json`, TestGrammar, `pdftotext` and `pdfinfo`, and the invisible texts that other readers extract |
 | `tests/Meziantou.Framework.Pdf.Fixtures` | The fixtures, their templates and the manifest ([README](../../tests/Meziantou.Framework.Pdf.Fixtures/README.md)) |
 | `tests/Meziantou.Framework.Pdf.Corpus` | No-crash tests over the external corpora pinned in `corpus.json` (`expectations/`, `corpus-skip.txt`), fetched from the snapshots of the mirror of `corpus.mirror.json` |
 | `fuzz/Meziantou.Framework.Pdf.Fuzz` | Coverage-guided fuzz targets (`dotnet fuzz`, [fuzz/README.md](../../fuzz/README.md)): reading, rendering and writing documents, the filters, the parser, and the tools that rewrite documents; `dotnet test` replays their seeds and their regressions |

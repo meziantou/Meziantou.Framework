@@ -39,31 +39,45 @@ internal sealed class ColorGlyphWriter
     }
 
     /// <summary>Writes the description of a glyph: its width (<c>d0</c>), then what it draws, in units of 1/1000 em.</summary>
-    public void Write(PdfContentBuilder builder, int glyph)
+    /// <returns>The box of what the glyph draws, in units of 1/1000 em; <see langword="null"/> when it draws nothing.</returns>
+    public PdfRectangle? Write(PdfContentBuilder builder, int glyph)
     {
         var width = _font.GetWidth(glyph);
         builder.AppendRawContent(Encoding.ASCII.GetBytes(width.ToString("0.###", CultureInfo.InvariantCulture) + " 0 d0"));
-        if (Prepare(glyph) is not { } draw)
-            return;
+        if (Prepare(glyph, out var box) is not { } draw)
+            return null;
+
+        // Some readers measure a glyph with what it paints, and put the emojis whose boxes are far apart on different lines when
+        // they read the text: the box of a character, outside of the clip, paints nothing and has the size of the glyphs of a text
+        if (width > 0 && _font.Ascent > _font.Descent)
+        {
+            builder.SaveGraphicsState().Rectangle(-10000, 0, 1, 1).Clip().EndPath()
+                .Rectangle(0, Math.Round(_font.Descent, MidpointRounding.ToEven), Math.Round(width, MidpointRounding.ToEven), Math.Round(_font.Ascent - _font.Descent, MidpointRounding.ToEven)).Fill().RestoreGraphicsState();
+        }
 
         var scale = 1000d / _font.Face.UnitsPerEm;
         builder.SaveGraphicsState().Transform(new PdfMatrix(scale, 0, 0, scale, 0, 0));
         draw(builder);
         builder.RestoreGraphicsState();
+        return new PdfRectangle(box.Left * scale, box.Bottom * scale, box.Right * scale, box.Top * scale);
     }
 
     /// <summary>Reads what a glyph draws, which validates it, before anything is written.</summary>
+    /// <param name="glyph">The glyph.</param>
+    /// <param name="box">The box of what the glyph draws, in font units.</param>
     /// <returns>What draws the glyph in font units; <see langword="null"/> when it draws nothing.</returns>
-    private Action<PdfContentBuilder>? Prepare(int glyph)
+    private Action<PdfContentBuilder>? Prepare(int glyph, out PdfRectangle box)
     {
+        box = default;
         var face = _font.Face;
         using var scratch = new GlyphScratch(face.Data.Environment.CreateAllocator("Pdf"));
-        if (_font.DrawsColorGlyphs && face.IsColorGlyph(glyph))
+        if (_font.DrawsColorGlyphs)
         {
             try
             {
+                // (reading the entry of a glyph of malformed color tables fails too)
                 var budget = new GlyphBudget(face.Data.Limits);
-                if (face.BuildColorGlyph(glyph, palette: 0, scratch, ref budget) is { } colorGlyph)
+                if (face.IsColorGlyph(glyph) && face.BuildColorGlyph(glyph, palette: 0, scratch, ref budget) is { } colorGlyph)
                 {
                     if (colorGlyph.IsEmpty)
                         return null;
@@ -77,6 +91,7 @@ internal sealed class ColorGlyphWriter
                         }
                     }
 
+                    box = new PdfRectangle(colorGlyph.XMin, colorGlyph.YMin, colorGlyph.XMax, colorGlyph.YMax);
                     return builder => DrawColorGlyph(builder, colorGlyph, outlines);
                 }
             }
@@ -87,10 +102,14 @@ internal sealed class ColorGlyphWriter
         }
 
         if ((_font.DrawsColorGlyphs || face.IsBitmapOnly) && TryCreateBitmap(glyph, out var image, out var rectangle))
+        {
+            box = rectangle;
             return builder => builder.DrawImage(image, rectangle.Left, rectangle.Bottom, rectangle.Width, rectangle.Height);
+        }
 
         if (DecodeOutline(glyph, scratch, throwOnError: false) is { Length: > 0 } outline)
         {
+            box = GetBox(outline);
             return builder =>
             {
                 WritePath(builder, outline, matrix: null);
@@ -99,6 +118,34 @@ internal sealed class ColorGlyphWriter
         }
 
         return null;
+    }
+
+    /// <summary>Gets the box of the points of an outline, which contains its curves.</summary>
+    private static PdfRectangle GetBox(PathCommand[] outline)
+    {
+        var (left, bottom, right, top) = (double.MaxValue, double.MaxValue, double.MinValue, double.MinValue);
+        foreach (var command in outline)
+        {
+            if (command.Kind == PathCommandKind.Close)
+                continue;
+
+            Add(command.X1, command.Y1);
+            if (command.Kind == PathCommandKind.CurveTo)
+            {
+                Add(command.X2, command.Y2);
+                Add(command.X3, command.Y3);
+            }
+        }
+
+        return left <= right ? new PdfRectangle(left, bottom, right, top) : default;
+
+        void Add(double x, double y)
+        {
+            left = Math.Min(left, x);
+            bottom = Math.Min(bottom, y);
+            right = Math.Max(right, x);
+            top = Math.Max(top, y);
+        }
     }
 
     private PathCommand[]? DecodeOutline(int glyph, GlyphScratch scratch, bool throwOnError)
@@ -797,12 +844,17 @@ internal sealed class ColorGlyphWriter
         return new PdfRectangle(Math.Min(Math.Min(x0, x1), Math.Min(x2, x3)), Math.Min(Math.Min(y0, y1), Math.Min(y2, y3)), Math.Max(Math.Max(x0, x1), Math.Max(x2, x3)), Math.Max(Math.Max(y0, y1), Math.Max(y2, y3)));
     }
 
-    private static void WritePath(PdfContentBuilder builder, PathCommand[] commands, PdfMatrix? matrix)
+    /// <summary>
+    /// Writes an outline. Its points are rounded to a decimal of the font units that is at most 1/10000 em, which no size shows: the control points of the curves and the
+    /// transformed outlines have decimals that would be most of the size of a glyph.
+    /// </summary>
+    private void WritePath(PdfContentBuilder builder, PathCommand[] commands, PdfMatrix? matrix)
     {
         var transform = matrix ?? PdfMatrix.Identity;
+        var decimals = Math.Max(0, 4 - (int)Math.Log10(_font.Face.UnitsPerEm));
         foreach (var command in commands)
         {
-            var (x1, y1) = transform.Transform(command.X1, command.Y1);
+            var (x1, y1) = Transform(command.X1, command.Y1);
             switch (command.Kind)
             {
                 case PathCommandKind.MoveTo:
@@ -815,8 +867,8 @@ internal sealed class ColorGlyphWriter
 
                 case PathCommandKind.CurveTo:
                     {
-                        var (x2, y2) = transform.Transform(command.X2, command.Y2);
-                        var (x3, y3) = transform.Transform(command.X3, command.Y3);
+                        var (x2, y2) = Transform(command.X2, command.Y2);
+                        var (x3, y3) = Transform(command.X3, command.Y3);
                         builder.CurveTo(x1, y1, x2, y2, x3, y3);
                         break;
                     }
@@ -825,6 +877,12 @@ internal sealed class ColorGlyphWriter
                     builder.ClosePath();
                     break;
             }
+        }
+
+        (double X, double Y) Transform(double x, double y)
+        {
+            var (tx, ty) = transform.Transform(x, y);
+            return (Math.Round(tx, decimals, MidpointRounding.ToEven), Math.Round(ty, decimals, MidpointRounding.ToEven));
         }
     }
 

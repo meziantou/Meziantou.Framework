@@ -16,7 +16,7 @@ namespace Meziantou.Framework.WebPlatform.PdfRendering;
 /// <remarks>
 /// What PDF cannot draw is rasterized (<see cref="Rasterize"/>): the blurred shapes (the shadows), the layers with filters,
 /// with compositing operators other than source-over (masks) or containing such drawings, the 3D transforms, the conic
-/// gradients and the color glyphs.
+/// gradients and the color glyphs that no font of PDF shows with their colors.
 /// </remarks>
 internal sealed partial class DisplayListPdfWriter
 {

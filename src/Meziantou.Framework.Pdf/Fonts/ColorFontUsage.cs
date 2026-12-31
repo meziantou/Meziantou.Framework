@@ -14,6 +14,13 @@ internal sealed class ColorFontUsage
     private const int CodesPerFont = 256;
     private const int SpaceCode = 32;
 
+    // The glyphs of the codes that show no glyph of the font: the space, and the first code. A reader can guess the size of
+    // a Type 3 font from the width of its glyph named "m", taken as 0.6 em, or else of the first one: with the width of an
+    // emoji, it takes the text for a text of another size, and reads it apart from its line.
+    private const int EmptyGlyph = -1;
+    private const int ReferenceGlyph = -2;
+    private const int ReferenceGlyphWidth = 600;
+
     private readonly EmbeddedPdfFont _font;
     private readonly List<Part> _parts = [];
     private readonly Dictionary<int, (Part Part, int Code)> _codes = [];
@@ -36,7 +43,7 @@ internal sealed class ColorFontUsage
             if (part.Glyphs.Count == SpaceCode)
             {
                 // The word spacing moves the glyphs of the code 32 of the fonts of one byte (9.3.3): the code is left empty
-                part.Glyphs.Add(-1);
+                part.Glyphs.Add(EmptyGlyph);
             }
 
             part.Glyphs.Add(glyph);
@@ -63,7 +70,8 @@ internal sealed class ColorFontUsage
 
     private Part AddPart(PdfDocument document)
     {
-        var part = new Part(document.Objects.Add(new PdfDictionary()), new PdfDictionary());
+        var part = new Part(document.Objects.Add(new PdfDictionary()), new PdfDictionary(), new PdfRectangle(0, Math.Min(0, _font.Descent), 0, Math.Max(0, _font.Ascent)));
+        part.Glyphs.Add(ReferenceGlyph);
         _parts.Add(part);
         return part;
     }
@@ -83,15 +91,18 @@ internal sealed class ColorFontUsage
                 var builder = new PdfContentBuilder(document, part.Resources, stream);
                 if (part.Glyphs[code] < 0)
                 {
-                    builder.AppendRawContent("0 0 d0"u8);
+                    builder.AppendRawContent(part.Glyphs[code] == ReferenceGlyph ? "600 0 d0"u8 : "0 0 d0"u8);
                 }
                 else
                 {
-                    (_writer ??= new ColorGlyphWriter(document, _font)).Write(builder, part.Glyphs[code]);
+                    if ((_writer ??= new ColorGlyphWriter(document, _font)).Write(builder, part.Glyphs[code]) is { } box)
+                    {
+                        part.Box = new PdfRectangle(Math.Min(part.Box.Left, box.Left), Math.Min(part.Box.Bottom, box.Bottom), Math.Max(part.Box.Right, box.Right), Math.Max(part.Box.Top, box.Top));
+                    }
                 }
 
                 builder.Complete();
-                part.CharProcs[PdfName.Create(GetGlyphName(code))] = document.Objects.Add(stream);
+                part.CharProcs[PdfName.Create(GetGlyphName(part, code))] = document.Objects.Add(stream);
             }
 
             part.WrittenGlyphs = part.Glyphs.Count;
@@ -101,14 +112,13 @@ internal sealed class ColorFontUsage
             var differences = new PdfArray(PdfInteger.Get(0));
             for (var code = 0; code < part.Glyphs.Count; code++)
             {
-                widths.Add(part.Glyphs[code] < 0 ? PdfInteger.Get(0) : PdfObjectFactory.Number(_font.GetWidth(part.Glyphs[code])));
-                differences.Add(PdfName.Create(GetGlyphName(code)));
-            }
-
-            if (part.Glyphs.Count == 0)
-            {
-                // A font no glyph was shown with yet: one empty glyph
-                widths.Add(PdfInteger.Get(0));
+                widths.Add(part.Glyphs[code] switch
+                {
+                    EmptyGlyph => PdfInteger.Get(0),
+                    ReferenceGlyph => PdfInteger.Get(ReferenceGlyphWidth),
+                    var glyph => PdfObjectFactory.Number(_font.GetWidth(glyph)),
+                });
+                differences.Add(PdfName.Create(GetGlyphName(part, code)));
             }
 
             var toUnicode = new PdfStream();
@@ -120,8 +130,9 @@ internal sealed class ColorFontUsage
                 [PdfNames.Subtype] = PdfNames.Type3,
                 [PdfNames.Name] = PdfName.Create(_font.PostScriptName),
 
-                // Nothing is assumed of the box of the glyphs (9.6.4, Table 110)
-                [PdfNames.FontBBox] = PdfArray.FromNumbers(0, 0, 0, 0),
+                // The box contains every glyph (9.6.4, Table 110). It could be empty, but the readers that extract the text
+                // then do not know the height of the glyphs, and can put them on other lines
+                [PdfNames.FontBBox] = PdfArray.FromNumbers(Math.Floor(part.Box.Left), Math.Floor(part.Box.Bottom), Math.Ceiling(part.Box.Right), Math.Ceiling(part.Box.Top)),
                 [PdfNames.FontMatrix] = PdfArray.FromNumbers(0.001, 0, 0, 0.001, 0, 0),
                 [PdfNames.CharProcs] = part.CharProcs,
                 [PdfNames.Encoding] = new PdfDictionary
@@ -130,7 +141,7 @@ internal sealed class ColorFontUsage
                     [PdfNames.Differences] = differences,
                 },
                 [PdfNames.FirstChar] = PdfInteger.Get(0),
-                [PdfNames.LastChar] = PdfInteger.Get(Math.Max(0, part.Glyphs.Count - 1)),
+                [PdfNames.LastChar] = PdfInteger.Get(part.Glyphs.Count - 1),
                 [PdfNames.Widths] = widths,
                 [PdfNames.Resources] = part.Resources,
                 [PdfNames.ToUnicode] = part.ToUnicode,
@@ -138,7 +149,7 @@ internal sealed class ColorFontUsage
         }
     }
 
-    private static string GetGlyphName(int code) => "g" + code.ToString(CultureInfo.InvariantCulture);
+    private static string GetGlyphName(Part part, int code) => part.Glyphs[code] == ReferenceGlyph ? "m" : "g" + code.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>Creates a <c>ToUnicode</c> CMap (9.10.3) of codes on one byte.</summary>
     private static byte[] CreateToUnicode(Dictionary<int, string> texts)
@@ -172,7 +183,7 @@ internal sealed class ColorFontUsage
     }
 
     /// <summary>A Type 3 font: its glyphs by code, their texts and the objects already written.</summary>
-    private sealed class Part(PdfReference reference, PdfDictionary resources)
+    private sealed class Part(PdfReference reference, PdfDictionary resources, PdfRectangle box)
     {
         public PdfReference Reference { get; } = reference;
 
@@ -181,6 +192,9 @@ internal sealed class ColorFontUsage
         public PdfDictionary CharProcs { get; } = new();
 
         public List<int> Glyphs { get; } = [];
+
+        /// <summary>Gets or sets the box of the glyphs that are written, in units of 1/1000 em.</summary>
+        public PdfRectangle Box { get; set; } = box;
 
         public Dictionary<int, string> Texts { get; } = [];
 

@@ -74,7 +74,7 @@ page.CreateContentBuilder()
 <!-- endref -->
 
 - A grapheme cluster with a variation selector, such as an emoji followed by U+FE0F, is shown with the first font that has the variation sequence in its `cmap` table (format 14), then with the first font that has its characters. A variation selector the font has no glyph for is not shown.
-- The color glyphs are Type 3 glyphs, the other glyphs of the font stay in its embedded subset: a text mixes both. The text is still extracted, searched and copied.
+- The color glyphs are Type 3 glyphs, the other glyphs of the font stay in its embedded subset: a text mixes both. The spaces between two color glyphs are in the Type 3 font too, so that the readers find the emojis on the same line. The text is still extracted, searched and copied.
 - The parts of a glyph that have the color of the text (the foreground of `COLR`) take the fill color of the text.
 - The layers of a glyph are transparency groups, composed with the blend modes of PDF; the other composition modes are made of soft masks. A gradient that a PDF shading cannot draw as the font does (a sweep, a gradient that repeats or reflects) is sampled on a grid, and a gradient whose stops have different opacities gets a soft mask. Between such stops, the colors are interpolated multiplied by their opacity, as the fonts are rendered.
 - [GetTextWidth](cref:Meziantou.Framework.Pdf.PdfFont.GetTextWidth) with fallback fonts measures the text as it is shown. The text style of a flow document has fallback fonts too: see [Flow documents](10-FlowDocuments.md#fonts-and-emojis).
@@ -106,4 +106,4 @@ page.CreateContentBuilder()
 ```
 <!-- endref -->
 
-The texts of the clusters are in logical order, at their place on the page. A cluster of a single mirrored character, such as a bracket, gets a replacement text (`/ActualText`), so that it is not read as its mirror in a right-to-left line.
+The texts of the clusters are in logical order, at their place on the page. The characters of a cluster share its width equally, from right to left for a right-to-left word, so a cluster can be a word whose box is known, such as the result of an OCR engine. A word that has letters or digits of both directions is selected as a whole. A cluster of a single mirrored character, such as a bracket, gets a replacement text (`/ActualText`), so that it is not read as its mirror in a right-to-left line.

@@ -18,6 +18,8 @@ namespace Meziantou.Framework.WebPlatform.PdfRendering;
 internal sealed class PdfDocumentWriter
 {
     private readonly Dictionary<(FontFile File, int FaceIndex, string Instance), PdfFont?> _fonts = [];
+    private readonly Dictionary<(PdfFont Font, int Glyph), bool> _colorGlyphs = [];
+    private readonly Dictionary<(PdfFont Font, int Glyph), string> _colorGlyphTexts = [];
     private readonly Dictionary<ImageKey, PdfImage?> _images = [];
     private readonly Dictionary<(double Alpha, PdfBlendMode BlendMode), PdfExtGState> _graphicsStates = [];
     private RenderingBackend? _rasterizationBackend;
@@ -201,6 +203,75 @@ internal sealed class PdfDocumentWriter
         }
 
         return font;
+    }
+
+    /// <summary>Returns whether a glyph shows the same text as the other times the document shows it: a font gives one text to each glyph.</summary>
+    public bool HasSameText(PdfFont font, int glyph, string text)
+        => _colorGlyphTexts.TryAdd((font, glyph), text) || string.Equals(_colorGlyphTexts[(font, glyph)], text, StringComparison.Ordinal);
+
+    /// <summary>
+    /// Returns whether a font shows a glyph as the rendering backends draw it: an outline, or a color glyph that PDF does not
+    /// approximate. The others are the glyphs of the SVG table, the ones that are malformed, the images that are the coverage
+    /// of the color of the text, the gradients that no shading of PDF draws (they are sampled) or that have the color of the
+    /// text, and the layers that are added.
+    /// </summary>
+    public bool IsShownWithItsColors(PdfFont font, FontFace face, int glyph)
+    {
+        if (!_colorGlyphs.TryGetValue((font, glyph), out var result))
+        {
+            try
+            {
+                result = Compute();
+            }
+            catch (FontException)
+            {
+                result = false;
+            }
+
+            _colorGlyphs.Add((font, glyph), result);
+        }
+
+        return result;
+
+        bool Compute()
+        {
+            if (!face.IsColorGlyph(glyph))
+                return !face.TryGetSvgGlyph(glyph, out _) && (!face.HasBitmapGlyphs || !face.TryGetBitmapGlyph(glyph, double.MaxValue, out var bitmap) || bitmap.Format is not BitmapGlyphFormat.Mask);
+
+            using var scratch = new GlyphScratch(face.Data.Environment.CreateAllocator("PdfRendering"));
+            var budget = new GlyphBudget(face.Data.Limits);
+            if (face.BuildColorGlyph(glyph, palette: 0, scratch, ref budget) is not { } colorGlyph)
+                return true;
+
+            foreach (var op in colorGlyph.Ops)
+            {
+                if (op.Kind is ColorOpKind.PopLayer && (ColorCompositeMode)op.Paint is ColorCompositeMode.Plus)
+                    return false;
+            }
+
+            foreach (var paint in colorGlyph.Paints)
+            {
+                if (paint.Kind is ColorPaintKind.Solid)
+                {
+                    // Some readers ignore the opacity of the parts of a Type 3 glyph that have the color of the text
+                    if (colorGlyph.Stops[paint.FirstStop] is { IsForeground: true, Alpha: < 1 })
+                        return false;
+
+                    continue;
+                }
+
+                if (paint.Kind is not (ColorPaintKind.Linear or ColorPaintKind.Radial) || paint.Extend != 0)
+                    return false;
+
+                foreach (var stop in colorGlyph.Stops.Slice(paint.FirstStop, paint.StopCount))
+                {
+                    if (stop.IsForeground)
+                        return false;
+                }
+            }
+
+            return true;
+        }
     }
 
     /// <summary>

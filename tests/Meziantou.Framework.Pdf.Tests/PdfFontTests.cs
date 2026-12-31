@@ -777,6 +777,35 @@ public sealed class PdfFontTests
         Assert.Equal(expected, System.Text.Encoding.Latin1.GetString(page.GetContentData()).Contains("ActualText", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData("The scanned page", 1)]
+    [InlineData("\u05E9\u05DC\u05D5\u05DD \u05E2\u05D5\u05DC\u05DD", -1)]
+    public void InvisibleTextHasAGlyphForEachCharacterOfAWord(string text, int direction)
+    {
+        var words = text.Split(' ');
+        var document = new PdfDocument();
+        document.Pages.Add(PdfSize.A4).CreateContentBuilder()
+            .DrawInvisibleText([.. words.Select((word, index) => new PdfTextCluster(word, direction * index * 80, 0, 10 * word.Length))], 10, PdfMatrix.CreateTranslation(200, 700));
+
+        var page = PdfDocument.Open(document.ToByteArray()).Pages[0];
+
+        Assert.Equal(text, page.ExtractText());
+
+        // One string for each word: a CID of 4 digits for each character
+        var content = System.Text.Encoding.Latin1.GetString(page.GetContentData());
+        Assert.Equal(words.Select(word => word.Length * 4), System.Text.RegularExpressions.Regex.Matches(content, "<(?<cids>[0-9A-F]+)> Tj", System.Text.RegularExpressions.RegexOptions.ExplicitCapture, TimeSpan.FromSeconds(10)).Select(match => match.Groups["cids"].Length));
+    }
+
+    [Fact]
+    public void InvisibleTextOfBothDirectionsKeepsItsOrder()
+    {
+        const string Text = "ab\u05D0\u05D112";
+        var document = new PdfDocument();
+        document.Pages.Add(PdfSize.A4).CreateContentBuilder().DrawInvisibleText([new(Text, 0, 0, 60)], 10, PdfMatrix.CreateTranslation(50, 700));
+
+        Assert.Equal(Text, PdfDocument.Open(document.ToByteArray()).Pages[0].ExtractText());
+    }
+
     private sealed class OutlineRecorder : OutlineSink
     {
         public System.Text.StringBuilder Operators { get; } = new();
@@ -1112,6 +1141,43 @@ public sealed class PdfFontTests
         Assert.Equal(["Type0", "Type3"], fonts.Keys.Select(key => fonts.Get<PdfDictionary>(key)!.GetName(PdfNames.Subtype)!.Value).Order(StringComparer.Ordinal));
         Assert.Equal(font.GetTextWidth("CABC", 40), reopened.ExtractTextLayout().Lines.Single().Bounds.Width, 0.5);
         Assert.True(CountColoredPixels(reopened) > 100);
+    }
+
+    [Theory]
+    [InlineData("\U0001F600 \U0001F308")]
+    [InlineData(" \U0001F600  \U0001F308 ")]
+    [InlineData("\U0001F44D\U0001F3FD \U0001F468\u200D\U0001F469\u200D\U0001F467\U0001F469\u200D\U0001F680")]
+    public void EmojiAndTheirSpacesAreShownWithOneFont(string text)
+    {
+        var font = PdfFont.Load(RepositoryPaths.Fonts / "noto-color-emoji/Noto-COLRv1.subset.ttf");
+        var document = new PdfDocument();
+        document.Pages.Add(new PdfSize(300, 60)).CreateContentBuilder().DrawText(text, font, 40, 10, 15);
+
+        var reopened = PdfDocument.Open(document.ToByteArray()).Pages[0];
+
+        Assert.Equal(string.Join(' ', text.Split(' ', StringSplitOptions.RemoveEmptyEntries)), string.Join(' ', reopened.ExtractText().Split(' ', StringSplitOptions.RemoveEmptyEntries)));
+
+        // The outlines of the font show nothing: no glyph has a text in their font
+        var fonts = reopened.Resources!.Get<PdfDictionary>(PdfNames.Font)!;
+        var outlines = fonts.Keys.Select(key => fonts.Get<PdfDictionary>(key)!).Single(value => value.GetName(PdfNames.Subtype)!.Value == "Type0");
+        Assert.DoesNotContain("beginbfchar", System.Text.Encoding.ASCII.GetString(outlines.Get<PdfStream>(PdfName.Create("ToUnicode"))?.GetDecodedData() ?? []), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ColorFontsHaveTheMetricsTheReadersNeed()
+    {
+        var font = PdfFont.Load(RepositoryPaths.Fonts / "noto-color-emoji/Noto-COLRv1.subset.ttf");
+        var document = new PdfDocument();
+        document.Pages.Add(new PdfSize(300, 60)).CreateContentBuilder().DrawText("\U0001F600", font, 40, 10, 15);
+
+        var fonts = PdfDocument.Open(document.ToByteArray()).Pages[0].Resources!.Get<PdfDictionary>(PdfNames.Font)!;
+        var type3 = fonts.Keys.Select(key => fonts.Get<PdfDictionary>(key)!).Single(value => value.GetName(PdfNames.Subtype)!.Value == "Type3");
+
+        // The box contains the ascent and the descent of the font, and the glyph; the glyph named "m" is 0.6 em wide
+        var box = type3.Get<PdfArray>(PdfNames.FontBBox)!;
+        Assert.True(box.GetNumber(1) < 0 && box.GetNumber(2) > 500 && box.GetNumber(3) > 500);
+        Assert.Equal("m", type3.Get<PdfDictionary>(PdfNames.Encoding)!.Get<PdfArray>(PdfName.Create("Differences"))!.GetResolved(1)!.ToString()!.TrimStart('/'));
+        Assert.Equal(600, type3.Get<PdfArray>(PdfName.Create("Widths"))!.GetNumber(0));
     }
 
     [Fact]

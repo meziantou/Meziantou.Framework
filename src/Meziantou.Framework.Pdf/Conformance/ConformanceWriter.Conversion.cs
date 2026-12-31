@@ -45,6 +45,9 @@ internal static partial class ConformanceWriter
             }
         }
 
+        // The fonts of the content a document that is being built shows are only written when it is saved: the checks and
+        // the fixes read their objects
+        document.WriteEmbeddedFonts();
         if (document.Encryption is not null)
         {
             document.Encryption = null;
@@ -75,6 +78,9 @@ internal static partial class ConformanceWriter
         {
             FixPdfA1(document, Change, violations);
         }
+
+        // The appearances the conversion generated can show other glyphs, or be the first ones to use a font
+        document.WriteEmbeddedFonts();
 
         // The content does not change after this point: the checks use what is read here
         var contentUsage = ContentUsage.Read(document);

@@ -89,7 +89,14 @@ Pass a `CancellationToken` to stop the printing of a page that takes too long, f
 
 ## What is drawn as an image
 
-PDF cannot draw everything that CSS can: the blurred shadows, the filters, the masks, the compositing operators other than the default one (source-over), the 3D transforms, the conic gradients and the color glyphs are drawn as images, at [RasterizationScale](cref:Meziantou.Framework.WebPlatform.PdfRendering.PdfPrintOptions.RasterizationScale) pixels per CSS pixel, in place. Such an image has the size of what is painted, not the size of the page. Their text is an invisible text at the same place, with its structure elements: it can be selected, searched, extracted and read. What is drawn again at the same place with the same appearance, such as the shadow of a `position: fixed` box on each page, is embedded once.
+PDF cannot draw everything that CSS can: the blurred shadows, the filters, the masks, the compositing operators other than the default one (source-over), the 3D transforms, the conic gradients and some color glyphs are drawn as images, at [RasterizationScale](cref:Meziantou.Framework.WebPlatform.PdfRendering.PdfPrintOptions.RasterizationScale) pixels per CSS pixel, in place. Such an image has the size of what is painted, not the size of the page. Their text is an invisible text at the same place, with its structure elements: it can be selected, searched, extracted and read. What is drawn again at the same place with the same appearance, such as the shadow of a `position: fixed` box on each page, is embedded once.
+
+The color glyphs, such as the emojis, are glyphs of an embedded font: each one is written once, whatever its size and the number of times it is shown, and stays sharp when the page is zoomed. These ones are images:
+
+- The glyphs of the `SVG ` table of a font, and the ones PDF only approximates, such as the sweep gradients and the gradients that repeat.
+- The glyphs of a text with a translucent color, a gradient or a blend mode, and those of a shadow. The `opacity` property has no such limit.
+- The glyphs of a right-to-left text, and the ones that show different texts in the document, such as an emoji with and without its variation selector.
+- The glyphs of a font whose license does not allow embedding.
 
 The other gradients are vector graphics. CSS interpolates their colors premultiplied by their alpha, which PDF cannot do: color stops are added between two colors with different alphas, so that the colors are the ones of the screenshots.
 

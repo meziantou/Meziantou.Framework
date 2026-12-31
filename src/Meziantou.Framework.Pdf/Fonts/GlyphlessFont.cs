@@ -6,9 +6,9 @@ namespace Meziantou.Framework.Pdf.Fonts;
 
 /// <summary>
 /// The fonts of the invisible text of a document: composite fonts (<c>Type0</c>, ISO 32000-2, 9.7) with one CID for each
-/// text, which the <c>ToUnicode</c> CMap gives back. The glyphs of the font program are all blank and as wide as the em.
+/// text, which the <c>ToUnicode</c> CMap gives back. The CIDs all show the same glyph, which paints nothing and is as wide
+/// as the em.
 /// </summary>
-
 internal sealed class GlyphlessFont
 {
     // The tag of a subset (9.6.4), the same in every document: the glyphs are the same
@@ -18,6 +18,11 @@ internal sealed class GlyphlessFont
     private const int MaxTexts = 0xFFFE;
 
     private const int UnitsPerEm = 1000;
+    private const int Ascender = 800;
+    private const int Descender = -200;
+
+    // The glyph .notdef, and the one of the texts
+    private const int GlyphCount = 2;
 
     private readonly List<Part> _parts = [];
     private readonly Dictionary<string, (Part Part, int Cid)> _cids = new(StringComparer.Ordinal);
@@ -52,38 +57,65 @@ internal sealed class GlyphlessFont
         }
     }
 
-    private static byte[] CreateProgram(int glyphCount)
+    private static byte[] CreateProgram()
     {
-        // The versions, the magic number, the em, the smallest readable size and the direction hint
+        // The versions, the magic number, the em, the box of the glyphs, the smallest readable size and the direction hint
         var head = new byte[54];
         BinaryPrimitives.WriteUInt32BigEndian(head, 0x00010000);
         BinaryPrimitives.WriteUInt32BigEndian(head.AsSpan(4), 0x00010000);
         BinaryPrimitives.WriteUInt32BigEndian(head.AsSpan(12), 0x5F0F3CF5);
         BinaryPrimitives.WriteUInt16BigEndian(head.AsSpan(18), UnitsPerEm);
+        BinaryPrimitives.WriteInt16BigEndian(head.AsSpan(38), Descender);
+        BinaryPrimitives.WriteInt16BigEndian(head.AsSpan(40), UnitsPerEm);
+        BinaryPrimitives.WriteInt16BigEndian(head.AsSpan(42), Ascender);
         BinaryPrimitives.WriteUInt16BigEndian(head.AsSpan(46), 8);
         BinaryPrimitives.WriteInt16BigEndian(head.AsSpan(48), 2);
 
-        // The version, the ascender, the descender, the largest advance, the slope of the caret and the number of metrics
+        // The version, the ascender, the descender, the largest advance, the largest extent, the slope of the caret and the
+        // number of metrics
         var hhea = new byte[36];
         BinaryPrimitives.WriteUInt32BigEndian(hhea, 0x00010000);
-        BinaryPrimitives.WriteInt16BigEndian(hhea.AsSpan(4), 800);
-        BinaryPrimitives.WriteInt16BigEndian(hhea.AsSpan(6), -200);
+        BinaryPrimitives.WriteInt16BigEndian(hhea.AsSpan(4), Ascender);
+        BinaryPrimitives.WriteInt16BigEndian(hhea.AsSpan(6), Descender);
         BinaryPrimitives.WriteUInt16BigEndian(hhea.AsSpan(10), UnitsPerEm);
+        BinaryPrimitives.WriteInt16BigEndian(hhea.AsSpan(16), UnitsPerEm);
         BinaryPrimitives.WriteInt16BigEndian(hhea.AsSpan(18), 1);
         BinaryPrimitives.WriteUInt16BigEndian(hhea.AsSpan(34), 1);
 
-        // The version, the number of glyphs and the number of zones
+        // The version, the number of glyphs, the largest numbers of points and contours, and the number of zones
         var maxp = new byte[32];
         BinaryPrimitives.WriteUInt32BigEndian(maxp, 0x00010000);
-        BinaryPrimitives.WriteUInt16BigEndian(maxp.AsSpan(4), (ushort)glyphCount);
+        BinaryPrimitives.WriteUInt16BigEndian(maxp.AsSpan(4), GlyphCount);
+        BinaryPrimitives.WriteUInt16BigEndian(maxp.AsSpan(6), 2);
+        BinaryPrimitives.WriteUInt16BigEndian(maxp.AsSpan(8), 2);
         BinaryPrimitives.WriteUInt16BigEndian(maxp.AsSpan(14), 1);
 
-        // The advance of the glyphs and the bearing of the first one, then the bearings of the others
-        var hmtx = new byte[2 + (glyphCount * 2)];
+        // The advance of the glyphs and the bearing of the first one, then the bearing of the other
+        var hmtx = new byte[6];
         BinaryPrimitives.WriteUInt16BigEndian(hmtx, UnitsPerEm);
 
-        // The glyphs are empty: their offsets are all 0. Some readers do not accept an empty table, so it has padding.
-        (string Tag, byte[] Data)[] tables = [("glyf", new byte[4]), ("head", head), ("hhea", hhea), ("hmtx", hmtx), ("loca", new byte[(glyphCount + 1) * 2]), ("maxp", maxp)];
+        // The glyph of the texts has two contours of one point each, at opposite corners of the box of a character: there is
+        // nothing to fill or to stroke, but the glyph has a size. Some readers measure a text with the boxes of its glyphs, and
+        // ignore the ones without size. The number of contours, the box, the last point of each contour, the length of the
+        // instructions, the flags (on the curve, coordinates of 16 bits), then the x and the y coordinates, each relative to
+        // the previous one.
+        var glyf = new byte[26];
+        BinaryPrimitives.WriteInt16BigEndian(glyf, 2);
+        BinaryPrimitives.WriteInt16BigEndian(glyf.AsSpan(4), Descender);
+        BinaryPrimitives.WriteInt16BigEndian(glyf.AsSpan(6), UnitsPerEm);
+        BinaryPrimitives.WriteInt16BigEndian(glyf.AsSpan(8), Ascender);
+        BinaryPrimitives.WriteUInt16BigEndian(glyf.AsSpan(12), 1);
+        glyf[16] = 1;
+        glyf[17] = 1;
+        BinaryPrimitives.WriteInt16BigEndian(glyf.AsSpan(20), UnitsPerEm);
+        BinaryPrimitives.WriteInt16BigEndian(glyf.AsSpan(22), Descender);
+        BinaryPrimitives.WriteInt16BigEndian(glyf.AsSpan(24), Ascender - Descender);
+
+        // The halves of the offsets of the glyphs and of the end of the table: .notdef is empty
+        var loca = new byte[(GlyphCount + 1) * 2];
+        BinaryPrimitives.WriteUInt16BigEndian(loca.AsSpan(4), (ushort)(glyf.Length / 2));
+
+        (string Tag, byte[] Data)[] tables = [("glyf", glyf), ("head", head), ("hhea", hhea), ("hmtx", hmtx), ("loca", loca), ("maxp", maxp)];
 
         // The search range of 6 tables: 16 times 4, the largest power of two that is not above 6
         var offset = 12 + (tables.Length * 16);
@@ -132,7 +164,7 @@ internal sealed class GlyphlessFont
         private PdfReference? _fontFile;
         private PdfReference? _cidSet;
         private PdfReference? _descriptor;
-
+        private PdfReference? _cidToGidMap;
         private PdfReference? _cidFont;
         private PdfReference? _toUnicode;
         private int _writtenCount;
@@ -148,7 +180,7 @@ internal sealed class GlyphlessFont
             if (_writtenCount == Texts.Count && _writtenCidSet == writeCidSet)
                 return;
 
-            var program = CreateProgram(Texts.Count + 1);
+            var program = CreateProgram();
             var fontFile = new PdfStream();
             fontFile.SetData(program);
             fontFile.Dictionary[PdfNames.Length1] = PdfInteger.Get(program.Length);
@@ -159,11 +191,11 @@ internal sealed class GlyphlessFont
                 [PdfNames.Type] = PdfNames.FontDescriptor,
                 [PdfNames.FontName] = PdfName.Create(BaseFont),
                 [PdfNames.Flags] = PdfInteger.Get(4),
-                [PdfNames.FontBBox] = PdfArray.FromNumbers(0, 0, 0, 0),
+                [PdfNames.FontBBox] = PdfArray.FromNumbers(0, Descender, UnitsPerEm, Ascender),
                 [PdfNames.ItalicAngle] = PdfInteger.Get(0),
-                [PdfNames.Ascent] = PdfInteger.Get(800),
-                [PdfNames.Descent] = PdfInteger.Get(-200),
-                [PdfNames.CapHeight] = PdfInteger.Get(800),
+                [PdfNames.Ascent] = PdfInteger.Get(Ascender),
+                [PdfNames.Descent] = PdfInteger.Get(Descender),
+                [PdfNames.CapHeight] = PdfInteger.Get(Ascender),
                 [PdfNames.StemV] = PdfInteger.Get(80),
                 [PdfNames.FontFile2] = _fontFile,
             };
@@ -184,6 +216,16 @@ internal sealed class GlyphlessFont
 
             _descriptor = EmbeddedFontUsage.Set(document, _descriptor, descriptor);
 
+            // Two bytes for each CID (9.7.4.2): the CID 0 shows .notdef, the others the glyph of the texts
+            var glyphs = new byte[(Texts.Count + 1) * 2];
+            for (var cid = 1; cid <= Texts.Count; cid++)
+            {
+                glyphs[(cid * 2) + 1] = 1;
+            }
+
+            var cidToGidMap = new PdfStream();
+            cidToGidMap.SetData(glyphs);
+            _cidToGidMap = EmbeddedFontUsage.Set(document, _cidToGidMap, cidToGidMap);
 
             _cidFont = EmbeddedFontUsage.Set(document, _cidFont, new PdfDictionary
             {
@@ -198,7 +240,7 @@ internal sealed class GlyphlessFont
                 },
                 [PdfNames.FontDescriptor] = _descriptor,
                 [PdfName.Create("DW")] = PdfInteger.Get(UnitsPerEm),
-                [PdfNames.CIDToGIDMap] = PdfNames.Identity,
+                [PdfNames.CIDToGIDMap] = _cidToGidMap,
             });
 
             var toUnicode = new PdfStream();

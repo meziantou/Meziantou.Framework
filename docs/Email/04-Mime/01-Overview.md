@@ -37,7 +37,7 @@ A [MailboxAddress](cref:Meziantou.Framework.Email.MailboxAddress) keeps the quot
 - a [MimeMultipart](cref:Meziantou.Framework.Email.MimeMultipart) contains parts (`multipart/mixed`, `alternative`, `related`, `digest`...);
 - a [MimeMessagePart](cref:Meziantou.Framework.Email.MimeMessagePart) contains a message (`message/rfc822`), such as a forwarded message.
 
-[TextBody](cref:Meziantou.Framework.Email.MimeMessage.TextBody) and [HtmlBody](cref:Meziantou.Framework.Email.MimeMessage.HtmlBody) are the first text and HTML parts that are not attachments, and [Attachments](cref:Meziantou.Framework.Email.MimeMessage.Attachments) are the other leaves, including the inline images of an HTML body. The parameters of [MimeContentType](cref:Meziantou.Framework.Email.MimeContentType) and [MimeContentDisposition](cref:Meziantou.Framework.Email.MimeContentDisposition), such as the file names, are decoded from [RFC 2231] (`filename*=utf-8''...`) and from the encoded words some clients use. The boundary and the Content-Transfer-Encoding are read as they are written: encoded words are not allowed there ([RFC 2047], section 5), and decoding them would hide parts that other clients show.
+[TextBody](cref:Meziantou.Framework.Email.MimeMessage.TextBody) and [HtmlBody](cref:Meziantou.Framework.Email.MimeMessage.HtmlBody) are the first text and HTML parts that are not attachments, and [Attachments](cref:Meziantou.Framework.Email.MimeMessage.Attachments) are the other leaves, including the inline images of an HTML body. A multipart marked as an attachment (`Content-Disposition: attachment`) is not searched for the bodies: its parts are attachments. In a `multipart/related` with a `start` parameter, the bodies are searched first in the part whose `Content-ID` it gives ([RFC 2387]), wherever this part is. The parameters of [MimeContentType](cref:Meziantou.Framework.Email.MimeContentType) and [MimeContentDisposition](cref:Meziantou.Framework.Email.MimeContentDisposition), such as the file names, are decoded from [RFC 2231] (`filename*=utf-8''...`) and from the encoded words some clients use. The boundary and the Content-Transfer-Encoding are read as they are written: encoded words are not allowed there ([RFC 2047], section 5), and decoding them would hide parts that other clients show.
 
 The [ContentTransferEncoding](cref:Meziantou.Framework.Email.MimePart.ContentTransferEncoding) of a part is the token of its header, in lowercase: `Base64 (comment)` is `base64`. The reader also accepts the invalid values that email clients accept: the quotes around the token are removed, and what follows it is ignored, so `"base64"`, `base64;` and `base64; x=y` are `base64`. The content of a part with an unknown encoding is read as it is.
 
@@ -67,5 +67,6 @@ The default values accept any usual message. Lower them for a service that reads
 [RFC 2047]: https://www.rfc-editor.org/rfc/rfc2047
 [RFC 2049]: https://www.rfc-editor.org/rfc/rfc2049
 [RFC 2231]: https://www.rfc-editor.org/rfc/rfc2231
+[RFC 2387]: https://www.rfc-editor.org/rfc/rfc2387
 [RFC 5322]: https://www.rfc-editor.org/rfc/rfc5322
 [RFC 6532]: https://www.rfc-editor.org/rfc/rfc6532

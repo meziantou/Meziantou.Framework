@@ -134,13 +134,13 @@ public sealed class MimeMessage
         set => Headers.Set("References", FormatIds("References", value ?? []));
     }
 
-    /// <summary>Gets the plain text body: the first <c>text/plain</c> part that is not an attachment.</summary>
+    /// <summary>Gets the plain text body: the first <c>text/plain</c> part that is not an attachment, nor in a multipart that is one. The root of a <c>multipart/related</c> (its <c>start</c> parameter) comes before its other parts.</summary>
     public string? TextBody => FindBody("plain")?.GetText();
 
-    /// <summary>Gets the HTML body: the first <c>text/html</c> part that is not an attachment.</summary>
+    /// <summary>Gets the HTML body: the first <c>text/html</c> part that is not an attachment, nor in a multipart that is one. The root of a <c>multipart/related</c> (its <c>start</c> parameter) comes before its other parts.</summary>
     public string? HtmlBody => FindBody("html")?.GetText();
 
-    /// <summary>Gets the calendar body: the first <c>text/calendar</c> part that is not an attachment, such as the invitation of a meeting (iMIP, RFC 6047).</summary>
+    /// <summary>Gets the calendar body: the first <c>text/calendar</c> part that is not an attachment, nor in a multipart that is one, such as the invitation of a meeting (iMIP, RFC 6047).</summary>
     public string? CalendarBody => FindBody("calendar")?.GetText();
 
     /// <summary>Gets the attachments: the leaf parts and the embedded messages, except the text, HTML and calendar bodies.</summary>
@@ -263,9 +263,16 @@ public sealed class MimeMessage
     {
         if (entity is MimeMultipart multipart && depth < 128)
         {
+            // The root of a multipart/related is the part its start parameter identifies, wherever it is (RFC 2387, section 3.2)
+            var root = FindRelatedRoot(multipart);
+            if (root is not null && FindBodyInPart(root, subtype, depth + 1) is { } rootResult)
+            {
+                return rootResult;
+            }
+
             foreach (var part in multipart.PartList)
             {
-                if (FindBody(part, subtype, depth + 1) is { } result)
+                if (part != root && FindBodyInPart(part, subtype, depth + 1) is { } result)
                 {
                     return result;
                 }
@@ -275,6 +282,36 @@ public sealed class MimeMessage
         }
 
         return entity is MimePart leaf && leaf.SharedContentType.IsMimeType("text", subtype) && !leaf.IsAttachment ? leaf : null;
+    }
+
+    /// <summary>Finds the body in a part of a multipart: the parts of a multipart that is an attachment are not displayed.</summary>
+    private static MimePart? FindBodyInPart(MimeEntity part, string subtype, int depth)
+        => part is MimeMultipart && part.SharedContentDisposition?.IsAttachment == true ? null : FindBody(part, subtype, depth);
+
+    /// <summary>Returns the part that the start parameter of a <c>multipart/related</c> identifies, or <see langword="null"/> when there is none.</summary>
+    private static MimeEntity? FindRelatedRoot(MimeMultipart multipart)
+    {
+        var contentType = multipart.SharedContentType;
+        if (!contentType.IsMimeType("multipart", "related") || !contentType.Parameters.TryGetValue("start", out var start))
+        {
+            return null;
+        }
+
+        start = MimeEntity.TrimAngleBrackets(start);
+        if (start.Length == 0)
+        {
+            return null;
+        }
+
+        foreach (var part in multipart.PartList)
+        {
+            if (part.ContentId == start)
+            {
+                return part;
+            }
+        }
+
+        return null;
     }
 
     private List<MailboxAddress> GetAddresses(string name)

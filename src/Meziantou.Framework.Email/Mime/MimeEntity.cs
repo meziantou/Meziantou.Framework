@@ -54,13 +54,16 @@ public abstract class MimeEntity
     {
         // A msg-id cannot contain encoded words (RFC 2047, section 5): decoding them can give line breaks, which a header
         // cannot hold, so that the identifier is written as another one
-        get => Headers.Find("Content-ID")?.RawValue.Trim().TrimStart('<').TrimEnd('>');
+        get => Headers.Find("Content-ID") is { } header ? TrimAngleBrackets(header.RawValue) : null;
         set
         {
             var id = GetWrittenContentId(value);
             Headers.Set("Content-ID", id is null ? null : MimeHeader.CreateRaw("Content-ID", "<" + id + ">"));
         }
     }
+
+    /// <summary>Returns an identifier without the white space and the angle brackets around it.</summary>
+    internal static string TrimAngleBrackets(string value) => value.Trim().TrimStart('<').TrimEnd('>');
 
     /// <summary>Returns a content identifier as it is written, or <see langword="null"/> when it has no character that can be written: the entity then has no Content-ID.</summary>
     internal static string? GetWrittenContentId(string? value)

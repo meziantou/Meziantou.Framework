@@ -1082,6 +1082,49 @@ public sealed class MimeMessageTests
         Assert.Null(part.FileName);
     }
 
+    [Theory]
+    [InlineData("--b\r\nContent-Type: multipart/mixed; boundary=c\r\nContent-Disposition: attachment\r\n\r\n--c\r\n\r\nAttached\r\n--c\r\nContent-Type: text/html\r\n\r\nAttached html\r\n--c--\r\n", null, null, 2)]
+    [InlineData("--b\r\nContent-Type: multipart/alternative; boundary=c\r\nContent-Disposition: ATTACHMENT; filename=a\r\n\r\n--c\r\n\r\nAttached\r\n--c\r\nContent-Type: text/html\r\n\r\nAttached html\r\n--c--\r\n--b\r\n\r\nText\r\n--b\r\nContent-Type: text/html\r\n\r\nHtml\r\n", "Text", "Html", 2)]
+    [InlineData("--b\r\nContent-Type: multipart/alternative; boundary=c\r\nContent-Disposition: inline\r\n\r\n--c\r\n\r\nText\r\n--c\r\nContent-Type: text/html\r\n\r\nHtml\r\n--c--\r\n", "Text", "Html", 0)]
+    public void Bodies_AttachedMultipart_IsSkipped(string parts, string? text, string? html, int attachmentCount)
+    {
+        // The disposition of the message does not hide its body
+        foreach (var disposition in new[] { "", "Content-Disposition: attachment\r\n" })
+        {
+            var message = MimeMessage.Load(Encoding.ASCII.GetBytes($"Content-Type: multipart/mixed; boundary=b\r\n{disposition}\r\n{parts}--b--\r\n"));
+            Assert.Equal(text, message.TextBody);
+            Assert.Equal(html, message.HtmlBody);
+            Assert.HasCount(attachmentCount, message.Attachments);
+        }
+    }
+
+    [Theory]
+    [InlineData("; start=\"<root>\"", "Html root")]
+    [InlineData("; start=root", "Html root")]
+    [InlineData("; START=\"<root>\"", "Html root")]
+    [InlineData("; start=\"<other>\"", "Html resource")]
+    [InlineData("; start=\"<>\"", "Html resource")]
+    [InlineData("", "Html resource")]
+    public void Bodies_MultipartRelated_StartParameter(string parameter, string expected)
+    {
+        var resource = "--b\r\nContent-Type: text/html\r\nContent-ID: <resource>\r\n\r\nHtml resource\r\n";
+        var root = "--b\r\nContent-Type: text/html\r\nContent-ID: <root>\r\n\r\nHtml root\r\n";
+        var message = MimeMessage.Load(Encoding.ASCII.GetBytes($"Content-Type: multipart/related; boundary=b{parameter}\r\n\r\n{resource}{root}--b--\r\n"));
+        Assert.Equal(expected, message.HtmlBody);
+        Assert.Single(message.Attachments);
+        Assert.Null(message.TextBody);
+
+        // The root has several forms of the body
+        var alternative = "--b\r\nContent-Type: multipart/alternative; boundary=c\r\nContent-ID: <root>\r\n\r\n--c\r\n\r\nText root\r\n--c\r\nContent-Type: text/html\r\n\r\nHtml root\r\n--c--\r\n";
+        message = MimeMessage.Load(Encoding.ASCII.GetBytes($"Content-Type: multipart/related; boundary=b{parameter}\r\n\r\n{resource}{alternative}--b--\r\n"));
+        Assert.Equal(expected, message.HtmlBody);
+        Assert.Equal("Text root", message.TextBody);
+
+        // The start parameter has a meaning in multipart/related only
+        message = MimeMessage.Load(Encoding.ASCII.GetBytes($"Content-Type: multipart/mixed; boundary=b{parameter}\r\n\r\n{resource}{root}--b--\r\n"));
+        Assert.Equal("Html resource", message.HtmlBody);
+    }
+
     [Fact]
     public void ReadValues_AreCopies()
     {

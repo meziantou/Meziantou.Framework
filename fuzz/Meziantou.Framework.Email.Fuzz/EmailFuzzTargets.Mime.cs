@@ -18,7 +18,7 @@ public static partial class EmailFuzzTargets
     [
         "From: ", "To: ", "Cc: ", "Subject: ", "Date: ", "Message-ID: ", "MIME-Version: 1.0", "Content-Type: ", "Content-Transfer-Encoding: ", "Content-Disposition: ", "Content-ID: ",
         "multipart/mixed", "multipart/alternative", "multipart/related", "multipart/digest", "message/rfc822", "text/plain", "text/html", "application/octet-stream",
-        "; boundary=", "; charset=", "; name=", "; filename=", "filename*0*=", "filename*=utf-8''", "base64", "quoted-printable", "x-uuencode", "8bit", "attachment", "inline",
+        "; boundary=", "; charset=", "; name=", "; filename=", "; start=\"<a>\"", "filename*0*=", "filename*=utf-8''", "base64", "quoted-printable", "x-uuencode", "8bit", "attachment", "inline",
         "=?utf-8?B?", "=?iso-8859-1?Q?", "?=", "=\r\n", "=E9", "\u00EF\u00BB\u00BF", "From - Thu Jan  1 00:00:00 2026\n", "Resent-To: ", "\r\n\r\n", "\r\n--", "--\r\n", "\r\n ", "<", ">", "\"", "(", ")", ":", ";", ",", "@", "begin 644 ", "end",
     ];
 
@@ -59,6 +59,7 @@ public static partial class EmailFuzzTargets
             FuzzAssert.True(message.ToByteArray().AsSpan().SequenceEqual(content), "The message written without changes has different bytes");
         }
 
+        CheckBodies(message);
         var description = DescribeMime(message);
         FuzzAssert.True(message.IsUnchanged, "Reading the members of a message changes it");
         FuzzAssert.Equal(string.Join('\n', description), string.Join('\n', DescribeMime(message)), "The values that were already read are different");
@@ -72,6 +73,32 @@ public static partial class EmailFuzzTargets
         // The writer normalizes the delimiter lines once: a formatted message is formatted byte for byte the same
         MarkAsChanged(reread, depth: 0);
         FuzzAssert.True(reread.ToByteArray().AsSpan().SequenceEqual(written), "The formatted message is not formatted byte for byte the same");
+    }
+
+    /// <summary>A body is not in a nested multipart that is an attachment, and it is the root of a <c>multipart/related</c> when its <c>start</c> parameter gives it.</summary>
+    private static void CheckBodies(MimeMessage message)
+    {
+        // The depth of the parts is limited by the options
+        var displayed = GetDisplayedTexts(message.Body).ToList();
+        foreach (var (subtype, body) in new[] { ("plain", message.TextBody), ("html", message.HtmlBody), ("calendar", message.CalendarBody) })
+        {
+            var candidates = displayed.Where(part => part.ContentType.IsMimeType("text", subtype)).ToList();
+            FuzzAssert.Equal(candidates.Count > 0, body is not null, "A displayed part is not read as a body, or an attachment is");
+            FuzzAssert.True(body is null || candidates.Exists(part => part.GetText() == body), "The body is not a displayed part");
+        }
+
+        if (message.Body is MimeMultipart related && related.ContentType.IsMimeType("multipart", "related") && related.ContentType.Parameters.TryGetValue("start", out var start)
+            && start.Trim().TrimStart('<').TrimEnd('>') is { Length: > 0 } id && related.Parts.FirstOrDefault(part => part.ContentId == id) is MimePart { IsAttachment: false } root && root.ContentType.IsMimeType("text", "html"))
+        {
+            FuzzAssert.Equal(root.GetText(), message.HtmlBody, "The HTML body is not the root of the multipart/related");
+        }
+
+        static IEnumerable<MimePart> GetDisplayedTexts(MimeEntity entity) => entity switch
+        {
+            MimePart { IsAttachment: false } part when part.ContentType.IsMimeType("text", "*") => [part],
+            MimeMultipart multipart => multipart.Parts.Where(part => part is not MimeMultipart || part.ContentDisposition?.IsAttachment != true).SelectMany(GetDisplayedTexts),
+            _ => [],
+        };
     }
 
     private static void MarkAsChanged(MimeMessage message, int depth)
@@ -516,6 +543,10 @@ public static partial class EmailFuzzTargets
             yield return FuzzSeed.FromText("transfer-encoding-" + name, $"Content-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Transfer-Encoding: {encoding}\r\n\r\naGVsbG8=\r\n--b\r\nContent-Type: message/rfc822\r\nContent-Transfer-Encoding: {encoding}\r\n\r\nU3ViamVjdDogeA==\r\n--b--\r\n");
         }
 
+        const string Resource = "--b\r\nContent-Type: text/html\r\nContent-ID: <resource>\r\n\r\nResource\r\n";
+        yield return FuzzSeed.FromText("related-start", $"Content-Type: multipart/related; boundary=b; start=\"<root>\"\r\n\r\n{Resource}--b\r\nContent-Type: text/html\r\nContent-ID: <root>\r\n\r\nRoot\r\n--b--\r\n");
+        yield return FuzzSeed.FromText("related-start-alternative", $"Content-Type: multipart/related; boundary=b; start=root\r\n\r\n{Resource}--b\r\nContent-Type: multipart/alternative; boundary=c\r\nContent-ID: <root>\r\n\r\n--c\r\n\r\nText\r\n--c\r\nContent-Type: text/html\r\n\r\nRoot\r\n--c--\r\n--b--\r\n");
+        yield return FuzzSeed.FromText("attached-multipart", "Content-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: multipart/mixed; boundary=c\r\nContent-Disposition: attachment\r\n\r\n--c\r\n\r\nAttached\r\n--c--\r\n--b\r\n\r\nText\r\n--b--\r\n");
         yield return FuzzSeed.FromText("resent-to", "Resent-To: =?utf-8?Q?Smith=2C_J=C3=B6rg?= <joerg@example.com>, bob@example.com\r\n\r\nText");
     }
 

@@ -5,9 +5,9 @@ using PdfImage = Meziantou.Framework.Pdf.PdfImage;
 
 namespace Meziantou.Framework.WebPlatform.PdfRendering;
 
-/// <summary>The image of rasterized items, and the position of its first pixel in the rasterized area.</summary>
+/// <summary>The image of rasterized items, and the pixels of the rasterized area it covers. The image of a mask of a single color has fewer pixels.</summary>
 [StructLayout(LayoutKind.Auto)]
-internal readonly record struct RasterizedImage(PdfImage Image, int Left, int Top);
+internal readonly record struct RasterizedImage(PdfImage Image, int Left, int Top, int Width, int Height);
 
 /// <summary>
 /// The key of the image of rasterized items: what they draw, their transform and the area of the pixels of the page. Two keys

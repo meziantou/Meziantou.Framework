@@ -14,6 +14,10 @@
     <ProjectReference Include="..\Meziantou.Framework.WebPlatform.Imaging\Meziantou.Framework.WebPlatform.Imaging.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <!-- The weights of the blur of the shadows: the ones of the rendering backend, the same on every platform -->
+    <Compile Include="../Meziantou.Framework.Imaging/Internals/Processing/GaussianKernel.cs" Link="GaussianKernel.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="Meziantou.Framework.WebPlatform.PdfRendering.Tests" />
     <InternalsVisibleTo Include="Meziantou.Framework.WebPlatform.Fuzz" />
   </ItemGroup>

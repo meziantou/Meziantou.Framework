@@ -41,6 +41,61 @@ public static partial class WebPlatformFuzzTargets
         }
     }
 
+    /// <summary>
+    /// Compares the alpha mask of a blurred shape with the alpha of the pixels the backend draws: the input is a shape and its
+    /// transform, then the changes of the transform (its scales can be negative).
+    /// </summary>
+    [FuzzTarget("webplatform-blurred-shape-mask", MaxLength = RasterizedItemLength + 2)]
+    [FuzzSeedSource(nameof(GetBlurredShapeSeeds))]
+    public static void BlurredShapes(ReadOnlySpan<byte> input)
+    {
+        if (input.Length < RasterizedItemLength + 2)
+            return;
+
+        var data = input[..RasterizedItemLength].ToArray();
+        data[13] = 0;
+        var (items, transform) = CreateRasterizedItems(data, source: null);
+        transform = transform.PreConcat(DisplayMatrix.Scale((sbyte)input[RasterizedItemLength] / 64d, (sbyte)input[RasterizedItemLength + 1] / 64d));
+        const int Size = RasterizedItemsBitmapSize;
+        var mask = new byte[Size * Size];
+        mask.AsSpan().Fill(42);
+        var isMask = BlurredShapeMask.TryRasterize(items[0], transform, Size, Size, RasterCullingBackend, mask);
+        FuzzAssert.Equal(data[6] != 0 && transform.A != 0 && transform.D != 0, isMask, "A blurred shape is not an alpha mask, or another shape is one");
+        if (!isMask)
+            return;
+
+        // The backend leaves out a part of a blur that is large for its bitmap: the bitmap extends beyond the mask by the reach of
+        // the largest blur of the target
+        const int Margin = 96;
+        const int SurfaceSize = Size + (2 * Margin);
+        using var surface = RasterCullingBackend.CreateSurface(SurfaceSize, SurfaceSize, RenderingSurfaceOptions.Default)!;
+        surface.Draw(new DisplayList([SaveItem.Instance, new TransformItem(DisplayMatrix.Translation(Margin, Margin).PreConcat(transform)), items[0], RestoreItem.Instance], new PhysicalSize(SurfaceSize, SurfaceSize)));
+        var pixels = new byte[Size * Size * 4];
+        surface.ReadPixels(Margin, Margin, Size, Size, pixels);
+        for (var i = 0; i < mask.Length; i++)
+        {
+            FuzzAssert.True(Math.Abs(mask[i] - pixels[(i * 4) + 3]) <= 1, $"The alpha of the pixel ({i % Size}, {i / Size}) is {mask[i]}, not {pixels[(i * 4) + 3]}");
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetBlurredShapeSeeds()
+    {
+        // Each kind of shape, with a deviation below and above 2 pixels, then flipped, stretched and flattened
+        for (byte kind = 0; kind < 4; kind++)
+        {
+            foreach (var deviation in (byte[])[0, 20, 64, 70, 100, 255])
+            {
+                yield return ($"shape-{kind}-{deviation}", [kind, 20, 20, 160, 120, 40, deviation, 255, 0, 0, 200, 0, 0, 0, 64, 64]);
+            }
+
+            yield return ($"shape-{kind}-flipped", [kind, 200, 20, 160, 120, 40, 64, 255, 0, 0, 200, 0, 0, 0, 0xC0, 32]);
+
+            // Out of the mask, where the blur is only as wide as a pixel along y
+            yield return ($"shape-{kind}-outside", [kind, 20, 20, 160, 135, 215, 155, 0, 122, 211, 155, 223, 11, 0, 0x90, 4]);
+            yield return ($"shape-{kind}-flat", [kind, 20, 20, 160, 120, 40, 64, 255, 0, 0, 200, 0, 0, 0, 64, 0]);
+        }
+    }
+
     // The bytes of a shape: its kind, its rectangle (4), its radius, its blur, its color (4), its transform (2), its layer
     private const int RasterizedItemLength = 14;
 

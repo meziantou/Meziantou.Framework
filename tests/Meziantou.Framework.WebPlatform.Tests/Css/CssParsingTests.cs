@@ -371,6 +371,46 @@ public sealed class CssParsingTests
         }
     }
 
+    [Theory]
+    [InlineData("url(data:font/ttf;base64,AAEC+/==)", "data:font/ttf;base64,AAEC+/==")]
+    [InlineData("url( \n a.png \t )", "a.png")]
+    [InlineData("url(a.png", "a.png")]
+    [InlineData("url(a.png ", "a.png")]
+    [InlineData("url()", "")]
+    [InlineData("url(caf\u00E9/\U0001F600.png)", "caf\u00E9/\U0001F600.png")]
+    [InlineData(@"url(a\)b\20 c\\d)", @"a)b c\d")]
+    [InlineData("url(!#$%&*+,-./:;<=>?@[]^_`{|}~)", "!#$%&*+,-./:;<=>?@[]^_`{|}~")]
+    public void UrlToken_Value(string text, string expected)
+    {
+        var token = Assert.Single(CssTokenizer.Tokenize(text));
+        Assert.Equal(CssTokenType.Url, token.Type);
+        Assert.Equal(expected, token.Value);
+    }
+
+    [Theory]
+    [InlineData("url(abc def)")]
+    [InlineData("url(abc\"def)")]
+    [InlineData("url(abc'def)")]
+    [InlineData("url(abc(def)")]
+    [InlineData("url(abc\u0001def)")]
+    [InlineData("url(abc\u007Fdef)")]
+    [InlineData("url(abc\\\ndef)")]
+    public void UrlToken_Bad(string text)
+    {
+        Assert.Equal(CssTokenType.BadUrl, Assert.Single(CssTokenizer.Tokenize(text)).Type);
+    }
+
+    [Theory]
+    [InlineData("", "\"\"")]
+    [InlineData("a 'b' \u00E9\U0001F600\u0080", "\"a 'b' \u00E9\U0001F600\u0080\"")]
+    [InlineData("a\"b\\c", "\"a\\\"b\\\\c\"")]
+    [InlineData("\0a", "\"\uFFFDa\"")]
+    [InlineData("a\u0001\n\u001F\u007F", "\"a\\1 \\a \\1f \\7f \"")]
+    public void SerializeString(string value, string expected)
+    {
+        Assert.Equal(expected, Meziantou.Framework.WebPlatform.Css.Values.CssSerializer.SerializeString(value));
+    }
+
     private static void AssertJson(JsonNode? expected, JsonNode? actual, string input)
     {
         if (!JsonEquals(expected, actual))

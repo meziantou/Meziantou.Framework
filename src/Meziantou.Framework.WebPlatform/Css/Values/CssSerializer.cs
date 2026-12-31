@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Collections.Concurrent;
 using System.Text;
 using Meziantou.Framework.WebPlatform.Css.Cascade;
@@ -11,6 +12,9 @@ internal static partial class CssSerializer
 {
     private static readonly ConcurrentDictionary<string, HashSet<string>> Keywords = new(StringComparer.Ordinal);
     private static readonly ConcurrentDictionary<string, bool> ZeroIsLength = new(StringComparer.Ordinal);
+
+    /// <summary>The characters that a serialized string does not contain as they are (see <see cref="SerializeString"/>).</summary>
+    private static readonly SearchValues<char> EscapedStringCharacters = SearchValues.Create("\0\u0001\u0002\u0003\u0004\u0005\u0006\u0007\u0008\u0009\u000A\u000B\u000C\u000D\u000E\u000F\u0010\u0011\u0012\u0013\u0014\u0015\u0016\u0017\u0018\u0019\u001A\u001B\u001C\u001D\u001E\u001F\u007F\"\\");
 
     /// <summary>Returns whether an identifier is serialized as is: it has no character to escape (the common case).</summary>
     private static bool IsSerializedAsIs(string value, bool keepsNonAsciiCharacters)
@@ -95,6 +99,14 @@ internal static partial class CssSerializer
 
     /// <summary>https://drafts.csswg.org/cssom/#serialize-a-string</summary>
     public static string SerializeString(string value)
+    {
+        if (value.AsSpan().IndexOfAny(EscapedStringCharacters) < 0)
+            return string.Concat("\"", value, "\"");
+
+        return SerializeStringWithEscapes(value);
+    }
+
+    private static string SerializeStringWithEscapes(string value)
     {
         var builder = new StringBuilder(value.Length + 2).Append('"');
         foreach (var c in value)

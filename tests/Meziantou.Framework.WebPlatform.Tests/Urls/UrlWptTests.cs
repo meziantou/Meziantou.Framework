@@ -252,4 +252,24 @@ public sealed class UrlWptTests
         Assert.Equal(test.GetProperty("output").GetProperty(encodingLabel).GetStringPreservingSurrogates(), url.Query);
         Assert.Equal(test.GetProperty("output").GetProperty("utf-8").GetStringPreservingSurrogates(), url.Fragment);
     }
+
+    [Theory]
+    [InlineData("", "")]
+    [InlineData("text/plain,abc", "text/plain,abc")]
+    [InlineData("a b", "a b")]
+    [InlineData("a  ", "a %20")]
+    [InlineData("a\tb\r\nc", "abc")]
+    [InlineData("a\u0001b\u007Fc", "a%01b%7Fc")]
+    [InlineData("caf\u00E9 \u4E2D!", "caf%C3%A9 %E4%B8%AD!")]
+    [InlineData("100%,%2G%20\"<>\\^`{|}~'[]", "100%,%2G%20\"<>\\^`{|}~'[]")]
+    public void OpaquePath_AddsTheCharactersInRunsOrOneByOne(string path, string expected)
+    {
+        // The second URL has a character outside the BMP: its code points are read one by one
+        foreach (var suffix in (string[])["#", "#\U0001F600", "?#", "?\U0001F600#"])
+        {
+            var url = Meziantou.Framework.WebPlatform.Urls.UrlParser.Parse("test:" + path + suffix, baseUrl: null);
+            Assert.NotNull(url);
+            Assert.Equal(expected, url.OpaquePath);
+        }
+    }
 }

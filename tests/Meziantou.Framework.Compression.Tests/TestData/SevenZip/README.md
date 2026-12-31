@@ -1,6 +1,6 @@
 # 7z test archives
 
-The archives are made by 7-Zip 26.06 (`7zz`, macOS arm64) from a directory whose files have the time 2023-11-14T22:13:20Z
+The archives, except the ones of Zstandard, are made by 7-Zip 26.06 (`7zz`, macOS arm64) from a directory whose files have the time 2023-11-14T22:13:20Z
 (Unix time 1700000000) and the permissions 0644 (directories 0755):
 
 | File | Content |
@@ -41,3 +41,12 @@ The archives are made by 7-Zip 26.06 (`7zz`, macOS arm64) from a directory whose
 | `volumes.7z.001`, `.002`, `.003` | `7zz a volumes.7z -m0=Copy -v1k random.bin hello.txt` |
 | `corrupt-crc.7z` | `copy.7z` with the byte at offset 35 (the content of the first file) inverted |
 | `truncated.7z` | `lzma2.7z` without its last 20 bytes |
+
+7-Zip cannot write the Zstandard method, which only its forks have. These archives are made by [NanaZip](https://github.com/M2Team/NanaZip) 7.0.1935.0 (`NanaZipC`, Windows x64) from
+the same files, so they have the attributes of Windows instead of the permissions:
+
+| Archive | Command |
+| --- | --- |
+| `zstd.7z` | `NanaZipC a zstd.7z -m0=zstd FILES` |
+| `zstd-bcj-encrypted.7z` | `NanaZipC a zstd-bcj-encrypted.7z -m0=BCJ -m1=zstd -ppassword app.exe hello.txt` |
+| `zstd-large.7z` | `NanaZipC a zstd-large.7z -m0=zstd -mx=19 large.txt`, where `large.txt` is `line <i * 7919 % 100003> of the data file\n` for i from 0 to 19999 |

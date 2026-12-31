@@ -24,6 +24,9 @@ internal static class SevenZipMethodId
     public const ulong Bcj2 = 0x0303011B;
     public const ulong Aes = 0x06F10701;
 
+    /// <summary>The method of the forks of 7-Zip, such as 7-Zip ZS and NanaZip: 7-Zip does not have it.</summary>
+    public const ulong Zstandard = 0x04F71101;
+
     public static string Format(ulong id) => "0x" + id.ToString("X2", System.Globalization.CultureInfo.InvariantCulture);
 
     public static string GetName(ulong id) => id switch
@@ -48,6 +51,7 @@ internal static class SevenZipMethodId
         Deflate64 => "Deflate64",
         Bcj2 => "BCJ2",
         Aes => "7zAES",
+        Zstandard => "ZSTD",
         _ => Format(id),
     };
 }

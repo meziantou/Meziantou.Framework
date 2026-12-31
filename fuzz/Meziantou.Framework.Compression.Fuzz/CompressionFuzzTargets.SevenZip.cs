@@ -26,7 +26,7 @@ public static partial class CompressionFuzzTargets
         "\u000B", "\u000C", "\u000D", "\u000E", "\u000F", "\u0010", "\u0011", "\u0012", "\u0013", "\u0014", "\u0015", "\u0016", "\u0017", "\u0018", "\u0019",
         "\u0003\u0001\u0001", "!", "\u0003\u0004\u0001", "\u0004\u0002\u0002", "\u0004\u0001\u0008", "\u0004\u0001\u0009", "\u0003\u0003\u0001\u001B",
         "\u0003\u0003\u0001\u0003", "\u0003\u0003\u0002\u0005", "\u0003\u0003\u0004\u0001", "\u0003\u0003\u0005\u0001", "\u0003\u0003\u0007\u0001",
-        "\u0003\u0003\u0008\u0005", "\u0003\u0002\u0003\u0002", "\u0003\u0002\u0003\u0004", "\u000C\u0000\u0000\u00A0", "\u0003\u0000\u0000\u00A0", "\u001D\u0000\u0000\u00A0", "\u0006\u00F1\u0007\u0001", "\u0013", "#", "$", "D", "\u00FF\u00FF\u00FF\u00FF",
+        "\u0003\u0003\u0008\u0005", "\u0003\u0002\u0003\u0002", "\u0003\u0002\u0003\u0004", "\u000C\u0000\u0000\u00A0", "\u0003\u0000\u0000\u00A0", "\u001D\u0000\u0000\u00A0", "\u0006\u00F1\u0007\u0001", "\u0004\u00F7\u0011\u0001", "(\u00B5/\u00FD", "\u0013", "#", "$", "D", "\u00FF\u00FF\u00FF\u00FF",
     ]);
 
     /// <summary>
@@ -274,7 +274,7 @@ public static partial class CompressionFuzzTargets
     [FuzzDictionary(nameof(SevenZipTokens))]
     internal static void SevenZipRoundTripTarget(byte methodIndex, byte flags, byte filterIndex, byte levelByte, ReadOnlySpan<byte> data)
     {
-        var method = FuzzReader.Pick(Enum.GetValues<SevenZipCompressionMethod>(), methodIndex);
+        var method = FuzzReader.Pick(SevenZipWriterMethods, methodIndex);
         var filter = FuzzReader.Pick(Enum.GetValues<SevenZipFilter>(), filterIndex);
         var level = levelByte % 10;
         var encrypted = (flags & 2) is not 0;
@@ -367,6 +367,11 @@ public static partial class CompressionFuzzTargets
             using var buffer = new MemoryStream();
             stream.CopyTo(buffer);
             var name = resourceName[SevenZipTestDataPrefix.Length..];
+
+            // This archive is longer than the inputs of the target: other seeds have the same method
+            if (name is "zstd-large.7z")
+                continue;
+
             var options = (byte)(name.Contains("encrypted", StringComparison.Ordinal) ? 1 : 0);
             yield return (name, [options, .. buffer.ToArray()]);
             if (name is "lzma2.7z")
@@ -374,6 +379,15 @@ public static partial class CompressionFuzzTargets
                 yield return ("self-extracting-" + name, [2, .. buffer.ToArray()]);
             }
         }
+
+        // The file "a", compressed with Zstandard: a frame of a raw block, whose window has 8 MiB
+        byte[] frame = [0x28, 0xB5, 0x2F, 0xFD, 0x00, 0x68, 0x41, 0x00, 0x00, .. "content!"u8];
+        yield return ("zstandard.7z", [0, .. CreateSevenZipArchive(frame,
+        [
+            0x01, 0x04, 0x06, 0x00, 0x01, 0x09, (byte)frame.Length, 0x00,
+            0x07, 0x0B, 0x01, 0x00, 0x01, 0x24, 0x04, 0xF7, 0x11, 0x01, 0x05, 0x01, 0x05, 0x03, 0x00, 0x00, 0x0C, 0x08, 0x00, 0x00,
+            0x05, 0x01, 0x11, 0x05, 0x00, (byte)'a', 0x00, 0x00, 0x00, 0x00, 0x00,
+        ])]);
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetSevenZipHeaderSeeds()
@@ -452,7 +466,7 @@ public static partial class CompressionFuzzTargets
     private static IEnumerable<(string Name, byte[] Data)> GetSevenZipRoundTripSeeds()
     {
         byte[] entries = [0, .. "a.txt"u8, 0, .. "Hello, 7z! Hello, 7z!"u8, 0xFF, 1, .. "dir"u8, 0, 0xFF, 2, .. "dir/empty.txt"u8, 0, 0xFF, 0, .. "app.exe"u8, 0, 0xE8, 1, 2, 3, 4, 0x90, 0xE8, 1, 2, 3, 4];
-        var methods = Enum.GetValues<SevenZipCompressionMethod>();
+        var methods = SevenZipWriterMethods;
         for (var i = 0; i < methods.Length; i++)
         {
             yield return ($"{methods[i]}-solid", [(byte)i, 0x01, 0, 5, .. entries]);

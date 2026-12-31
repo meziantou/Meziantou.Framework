@@ -8,6 +8,10 @@ public sealed class SevenZipInteropTests
         var data = new TheoryData<SevenZipCompressionMethod, bool, string?>();
         foreach (var method in Enum.GetValues<SevenZipCompressionMethod>())
         {
+            // The official 7-Zip does not support it
+            if (method is SevenZipCompressionMethod.Zstandard)
+                continue;
+
             foreach (var solid in new[] { true, false })
             {
                 data.Add(method, solid, null);

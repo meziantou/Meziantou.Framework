@@ -41,7 +41,7 @@ The tar and zip formats store symbolic links, and tar stores hard links: they ar
 | --- | --- | --- |
 | `--archive-compression-level` | zip, 7z, compressed tar | `Optimal` (the default), `Fastest`, `SmallestSize` or `NoCompression` |
 | `--zip-compression-method` | zip | `Deflate` (the default), `Stored`, `BZip2`, `Lzma`, `Ppmd`, `Xz` or `Zstandard`. Zstandard needs .NET 11 |
-| `--7z-compression-method` | 7z | `Lzma2` (the default), `Lzma`, `BZip2`, `Deflate`, `Ppmd` or `Copy` |
+| `--7z-compression-method` | 7z | `Lzma2` (the default), `Lzma`, `BZip2`, `Deflate`, `Deflate64`, `Ppmd`, `Zstandard` or `Copy`. Zstandard needs .NET 11, and the official 7-Zip cannot extract it |
 | `--7z-solid` | 7z | Compress the files together, which makes the archive smaller. `true` by default |
 
 ## Passwords

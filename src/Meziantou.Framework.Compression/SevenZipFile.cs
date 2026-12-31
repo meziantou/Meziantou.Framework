@@ -46,6 +46,7 @@ public static class SevenZipFile
     /// directory is not writable, the file is written directly.
     /// </remarks>
     /// <exception cref="ArgumentException">The compression options are not valid. The file is unchanged.</exception>
+    /// <exception cref="NotSupportedException">The archive uses a feature that is not supported, or this version of .NET, or this platform, cannot write the compression method. The file is unchanged.</exception>
     public static SevenZipArchive Open(string archiveFileName, SevenZipArchiveMode mode, ArchiveReaderOptions? readerOptions = null, SevenZipCompressionOptions? compressionOptions = null)
     {
         return OpenAsync(async: false, archiveFileName, mode, readerOptions, compressionOptions, CancellationToken.None).GetCompletedResult();
@@ -59,6 +60,7 @@ public static class SevenZipFile
     /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
     /// <returns>The archive. Dispose it with <see cref="Archive.DisposeAsync"/> to write it asynchronously.</returns>
     /// <exception cref="ArgumentException">The compression options are not valid. The file is unchanged.</exception>
+    /// <exception cref="NotSupportedException">The archive uses a feature that is not supported, or this version of .NET, or this platform, cannot write the compression method. The file is unchanged.</exception>
     public static Task<SevenZipArchive> OpenAsync(string archiveFileName, SevenZipArchiveMode mode, ArchiveReaderOptions? readerOptions = null, SevenZipCompressionOptions? compressionOptions = null, CancellationToken cancellationToken = default)
     {
         return OpenAsync(async: true, archiveFileName, mode, readerOptions, compressionOptions, cancellationToken).AsTask();

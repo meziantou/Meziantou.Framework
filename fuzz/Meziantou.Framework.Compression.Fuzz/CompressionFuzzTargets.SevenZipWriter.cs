@@ -9,6 +9,14 @@ public static partial class CompressionFuzzTargets
 {
     private static readonly SevenZipFilter[] SevenZipChainFilters = [.. Enum.GetValues<SevenZipFilter>().Where(filter => filter is not (SevenZipFilter.Auto or SevenZipFilter.None))];
 
+    /// <summary>The methods that this version of .NET can write.</summary>
+    private static readonly SevenZipCompressionMethod[] SevenZipWriterMethods =
+#if NET11_0_OR_GREATER
+        Enum.GetValues<SevenZipCompressionMethod>();
+#else
+        [.. Enum.GetValues<SevenZipCompressionMethod>().Where(method => method is not SevenZipCompressionMethod.Zstandard)];
+#endif
+
     private static readonly DateTimeOffset SevenZipWriterTime = new(2020, 1, 2, 3, 4, 5, TimeSpan.Zero);
 
     /// <summary>
@@ -29,7 +37,7 @@ public static partial class CompressionFuzzTargets
         var appends = (flags & 0x10) is not 0;
         var options = new SevenZipCompressionOptions
         {
-            Method = FuzzReader.Pick(Enum.GetValues<SevenZipCompressionMethod>(), methodIndex),
+            Method = FuzzReader.Pick(SevenZipWriterMethods, methodIndex),
             Level = 1,
             Solid = (flags & 1) is not 0,
             Password = encrypted ? SevenZipPassword : null,
@@ -217,7 +225,7 @@ public static partial class CompressionFuzzTargets
             4, 2, 0, 0xFF,
         ];
         byte[] deletion = [3, 1, 0, 0xFF, 3, 0, 0, 0xFF];
-        var methods = Enum.GetValues<SevenZipCompressionMethod>();
+        var methods = SevenZipWriterMethods;
         for (var i = 0; i < methods.Length; i++)
         {
             yield return ($"{methods[i]}-append", [(byte)i, 0x01 | 0x10 | 0x40, (byte)i, 3, (byte)i, .. operations]);

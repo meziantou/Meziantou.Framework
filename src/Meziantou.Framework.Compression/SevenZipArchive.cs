@@ -98,7 +98,8 @@ public sealed partial class SevenZipArchive : Archive
     /// <exception cref="ArchivePasswordException">The headers are encrypted and the password is missing or wrong.</exception>
     /// <exception cref="NotSupportedException">
     /// The archive uses a feature that is not supported, or it is opened in <see cref="SevenZipArchiveMode.Update"/> mode and it
-    /// is a self-extracting archive, or has data that an update would lose, such as comments.
+    /// is a self-extracting archive, or has data that an update would lose, such as comments. The compression options use
+    /// <see cref="SevenZipCompressionMethod.Zstandard"/>, which this version of .NET, or this platform, cannot write.
     /// </exception>
     /// <exception cref="ArgumentException">The compression options are not valid.</exception>
     public SevenZipArchive(Stream stream, SevenZipArchiveMode mode, bool leaveOpen, ArchiveReaderOptions? readerOptions, SevenZipCompressionOptions? compressionOptions)
@@ -164,7 +165,8 @@ public sealed partial class SevenZipArchive : Archive
     /// <exception cref="ArchivePasswordException">The headers are encrypted and the password is missing or wrong.</exception>
     /// <exception cref="NotSupportedException">
     /// The archive uses a feature that is not supported, or it is opened in <see cref="SevenZipArchiveMode.Update"/> mode and it
-    /// is a self-extracting archive, or has data that an update would lose, such as comments.
+    /// is a self-extracting archive, or has data that an update would lose, such as comments. The compression options use
+    /// <see cref="SevenZipCompressionMethod.Zstandard"/>, which this version of .NET, or this platform, cannot write.
     /// </exception>
     /// <exception cref="ArgumentException">The stream does not support the operations of the mode, or the compression options are not valid.</exception>
     /// <example>

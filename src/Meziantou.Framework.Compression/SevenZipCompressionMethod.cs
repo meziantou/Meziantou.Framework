@@ -23,4 +23,11 @@ public enum SevenZipCompressionMethod
 
     /// <summary>Deflate64: Deflate with a window of 64 KiB, instead of 32 KiB. Fewer programs can read it.</summary>
     Deflate64,
+
+    /// <summary>
+    /// Zstandard: fast to compress, and very fast to extract. Writing it needs .NET 11 or later, and it is not supported on the
+    /// browser. The official 7-Zip cannot extract it: use it only when the archive is read by a program that supports it, such as
+    /// this library, 7-Zip ZS or NanaZip.
+    /// </summary>
+    Zstandard,
 }

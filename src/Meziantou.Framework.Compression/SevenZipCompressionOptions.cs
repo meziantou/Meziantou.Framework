@@ -30,8 +30,9 @@ public sealed class SevenZipCompressionOptions
     }
 
     /// <summary>
-    /// Gets or sets the size of the dictionary of LZMA and LZMA2, the memory of the PPMd model, or the block size of BZip2 (in
-    /// bytes, rounded to a multiple of 100,000 from 100,000 to 900,000). <see langword="null"/> uses the size of the level.
+    /// Gets or sets the size of the dictionary of LZMA and LZMA2, the window of Zstandard (in bytes, rounded up to a power of 2,
+    /// at most 1 GiB), the memory of the PPMd model, or the block size of BZip2 (in bytes, rounded to a multiple of 100,000 from
+    /// 100,000 to 900,000). <see langword="null"/> uses the size of the level.
     /// </summary>
     public int? DictionarySize
     {

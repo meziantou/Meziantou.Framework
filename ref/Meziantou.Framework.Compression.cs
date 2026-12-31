@@ -416,6 +416,7 @@ namespace Meziantou.Framework.Compression
         Ppmd = 4,
         Copy = 5,
         Deflate64 = 6,
+        Zstandard = 7,
     }
 
     public sealed class SevenZipCompressionOptions

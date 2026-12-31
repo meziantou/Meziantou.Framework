@@ -332,6 +332,9 @@ public sealed class JsParserTests
     [InlineData("!", "")]
     [InlineData("a = ", "")]
     [InlineData("function f() {", "}")]
+    [InlineData("class A extends ", "{}")]
+    [InlineData("(class extends ", "{})")]
+    [InlineData("a = class { a = ", "}")]
     public void DeepNesting_ReportsAnError(string open, string close)
     {
         const int Depth = 100_000;

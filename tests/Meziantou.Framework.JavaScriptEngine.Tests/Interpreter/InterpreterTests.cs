@@ -2352,6 +2352,25 @@ public sealed class InterpreterTests
         }
     }
 
+    [Theory]
+    [InlineData(1400, 64 * 1024 * 1024)]
+    [InlineData(1400, 256 * 1024)]
+    [InlineData(100_000, 256 * 1024)]
+    public void DeepNesting_ClassHeritage(int depth, int maxStackSize)
+    {
+        var code = "typeof (" + string.Concat(Enumerable.Repeat("class extends ", depth)) + "null" + string.Concat(Enumerable.Repeat("{}", depth)) + ")";
+        var (result, error) = RunOnThread(code, maxStackSize);
+        if (error is null)
+        {
+            Assert.Equal("function", result);
+        }
+        else
+        {
+            Assert.True(maxStackSize < 1024 * 1024, "The code must run on a large stack");
+            Assert.Contains("nested too deeply", Assert.IsType<JsException>(error).Message);
+        }
+    }
+
     [Fact]
     public void ElseIfChain_RunsOnASmallStack()
     {
@@ -2503,6 +2522,8 @@ public sealed class InterpreterTests
     [InlineData("function f() { return eval('(() => { with ({}) { return [f()]; } })()'); } f()")]
     [InlineData("eval('('.repeat(100000) + '1' + ')'.repeat(100000))")]
     [InlineData("new Function('return ' + '('.repeat(100000) + '1' + ')'.repeat(100000))")]
+    [InlineData("eval('class A extends '.repeat(100000) + 'null' + '{}'.repeat(100000))")]
+    [InlineData("new Function('class A extends '.repeat(100000) + 'null' + '{}'.repeat(100000))")]
     public void RecursiveCompilation_RangeError(string code)
     {
         var script = "var r; try { " + code + "; r = 'no error'; } catch (e) { r = (e instanceof RangeError) + ':' + e.name + ': ' + e.message; } r";

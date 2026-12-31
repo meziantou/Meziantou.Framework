@@ -50,6 +50,23 @@ public class GlobIsMatchPathsBenchmark
         return count;
     }
 
+    /// <summary>Parses the pattern, then filters the paths once: a glob that is used only one time.</summary>
+    [Benchmark]
+    public int ParseAndFilter()
+    {
+        var glob = Glob.Parse(Pattern, GlobDialect.Standard);
+        var result = new List<string>();
+        foreach (var path in Paths)
+        {
+            if (glob.IsMatch(path))
+            {
+                result.Add(path);
+            }
+        }
+
+        return result.Count;
+    }
+
     [Benchmark]
     public Glob Parse() => Glob.Parse(Pattern, GlobDialect.Standard);
 

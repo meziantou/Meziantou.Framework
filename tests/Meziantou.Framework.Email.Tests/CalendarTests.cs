@@ -2039,6 +2039,36 @@ public sealed class CalendarTests
         Assert.Contains("\r\nEMAIL;TYPE=home:second@example.com\r\n", card.ToString(), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void VCard_Uris_AreNotEscaped()
+    {
+        var text = FormatCard(VCardVersion.V40,
+            "FN:Ann",
+            "TEL;VALUE=uri:tel:+1555;ext=42",
+            "TEL:1,2;3",
+            "URL:https://example.com/a,b;c",
+            "URL;VALUE=text:a\\,b",
+            "UID;VALUE=uri:https://example.com/a,b");
+        var card = VCard.Parse(text).Single();
+        Assert.Equal(text.Replace("TEL:1,2;3", "TEL:1\\,2\\;3", StringComparison.Ordinal), card.ToString());
+        Assert.Equal("a,b", card.Urls[1].Value);
+        Assert.Contains("\r\nURL:https://example.com/a,b;c\r\n", card.ToString(VCardVersion.V30), StringComparison.Ordinal);
+        Assert.Contains("\r\nURL:https://example.com/a,b;c\r\n", card.ToString(VCardVersion.V21), StringComparison.Ordinal);
+
+        // The URLs that other writers, and the previous versions of this one, escape as texts
+        card = VCard.Parse(FormatCard(VCardVersion.V30, "FN:Ann", "URL:https://example.com/a\\,b")).Single();
+        Assert.Equal("https://example.com/a,b", card.Urls.Single().Value);
+
+        // The values that are not valid URIs are read back too, and a line break does not end the line
+        foreach (var version in Enum.GetValues<VCardVersion>())
+        {
+            card.Urls[0].Value = "https://example.com/\\n\\,\r\nNOTE:injected\\";
+            var copy = VCard.Parse(card.ToString(version)).Single();
+            Assert.Equal("https://example.com/\\n\\,\nNOTE:injected\\", copy.Urls.Single().Value);
+            Assert.Null(copy.Note);
+        }
+    }
+
     [Theory]
     [InlineData("BDAY;VALUE=date:1980-05-06", "BDAY;VALUE=date:1981-05-06")]
     [InlineData("item1.BDAY;X-A=1;VALUE=DATE-TIME:1980-05-06T10:20:30Z", "item1.BDAY;X-A=1:1981-05-06")]

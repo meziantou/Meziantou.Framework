@@ -55,6 +55,7 @@ public static partial class EmailFuzzTargets
                 FuzzAssert.Equal(expected, DescribeCard(copies[0], hasFormattedName), "A card written in " + version + " reads back differently");
 
                 FuzzAssert.Equal(DescribeProperties(written), DescribeProperties(copies[0].ToString(version)), "A card written in " + version + " and read back writes different properties");
+                CheckUris(written, card);
             }
         }
     }
@@ -543,6 +544,18 @@ public static partial class EmailFuzzTargets
         static string Describe(IEnumerable<ContentLine> lines, string name) => string.Join("\n", lines.Where(line => line.Name == name && line.GetValues().Count > 0).Select(line => NormalizeLineBreaks(line.Group + "." + Parameters(line.Parameters) + ":" + string.Join(",", line.GetValues()))));
     }
 
+    /// <summary>The URLs are written without the escapes of a text.</summary>
+    private static void CheckUris(string written, VCard card)
+    {
+        foreach (var (line, url) in Internals.ContentLineReader.Parse(written).Where(line => line.Name == "URL").Zip(card.Urls))
+        {
+            if (line.GetParameter("VALUE") is null && url.Value.AsSpan().IndexOfAny("\\\r\n") < 0)
+            {
+                FuzzAssert.Equal(url.Value, line.Value, "A URL is escaped");
+            }
+        }
+    }
+
     // The number of properties, and the group and the parameters of each one
     private static string DescribeProperties(string text) => string.Join("\n", Internals.ContentLineReader.Parse(text).Select(line => NormalizeLineBreaks(line.Group + "." + line.Name + ":" + Parameters(line.Parameters))));
 
@@ -579,6 +592,7 @@ public static partial class EmailFuzzTargets
             "VERSION:4.0\r\nFN:Ann\r\nEMAIL;PREF=1:a@example.com\r\nEMAIL;PREF=2:b@example.com\r\nTEL;VALUE=uri;TYPE=home:tel:+33-1\r\nADR;LABEL=\"1 Rue, Paris\";GEO=\"geo:1,2\":;;1 Rue,Bis;Paris;;;",
             "VERSION:2.1\r\nFN:Ann\r\nNOTE:one two\r\n three\r\nTITLE;ENCODING=QUOTED-PRINTABLE:Caf=C3=A9=\r\n au=0D=0Alait\r\nPHOTO;ENCODING=BASE64;PNG:AAEC\r\n  AwQF\r\n\r\nKEY;BASE64:AAEC\r\n AwQF",
             "VERSION:2.1\r\nFN:Ann\r\nURL:https://example.com/a/very/long/address/that/does/not/fit/on/a/single/line/of/75/bytes\r\nADR;WORK:;;1\\,2;Paris;;;",
+            "VERSION:4.0\r\nFN:Ann\r\nTEL;VALUE=uri:tel:+1555;ext=42\r\nTEL:1\\,2\r\nURL:https://example.com/a,b;c\r\nURL;VALUE=text:a\\,b\r\nUID;VALUE=uri:https://example.com/a,b",
         ];
         for (var i = 0; i < cards.Length; i++)
         {

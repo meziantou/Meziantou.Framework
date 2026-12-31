@@ -255,6 +255,9 @@ public sealed class VCard
         var vcard21 = version == VCardVersion.V21;
         // vCard 2.1 escapes the backslashes and the semicolons, not the commas, except in the values of a list
         string Text(string value) => vcard21 ? ContentLineWriter.ReplaceLineBreaks(value.Replace("\\", "\\\\", StringComparison.Ordinal).Replace(";", "\\;", StringComparison.Ordinal), "\\n") : ContentLine.EncodeText(value);
+
+        // A URI has no escape. Only the backslash, which a valid URI does not have, is escaped: the reader decodes the URIs as texts, since other writers escape them.
+        string TypedText(string value, string type) => type.Equals("uri", StringComparison.OrdinalIgnoreCase) ? value.Replace("\\", "\\\\", StringComparison.Ordinal) : Text(value);
         string ListItem(string value) => vcard21 ? Text(value).Replace(",", "\\,", StringComparison.Ordinal) : ContentLine.EncodeText(value);
 
         // A part that can be a list (Philip,Paul) and has not changed is written as it was read: its member does not tell a separator from a comma
@@ -305,12 +308,12 @@ public sealed class VCard
 
         foreach (var email in Emails)
         {
-            lines.Add(Typed("EMAIL", Text(email.Value), vcard21 && !email.HasType("internet") ? [.. email.Types, "internet"] : email.Types, email.Group, email.Parameters, version));
+            lines.Add(Typed("EMAIL", TypedText(email.Value, GetValueType(email.Parameters, "text")), vcard21 && !email.HasType("internet") ? [.. email.Types, "internet"] : email.Types, email.Group, email.Parameters, version));
         }
 
         foreach (var phone in Phones)
         {
-            lines.Add(Typed("TEL", Text(phone.Value), phone.Types, phone.Group, phone.Parameters, version));
+            lines.Add(Typed("TEL", TypedText(phone.Value, GetValueType(phone.Parameters, "text")), phone.Types, phone.Group, phone.Parameters, version));
         }
 
         foreach (var address in Addresses)
@@ -320,7 +323,7 @@ public sealed class VCard
 
         foreach (var url in Urls)
         {
-            lines.Add(Typed("URL", Text(url.Value), url.Types, url.Group, url.Parameters, version));
+            lines.Add(Typed("URL", TypedText(url.Value, GetValueType(url.Parameters, "uri")), url.Types, url.Group, url.Parameters, version));
         }
 
         if (Organization is not null || OrganizationUnits.Count > 0)
@@ -347,7 +350,13 @@ public sealed class VCard
         }
 
         AddText("NOTE", Note);
-        AddText("UID", Uid);
+        if (Uid is not null)
+        {
+            var line = CreateLine("UID", "");
+            line.Value = TypedText(Uid, GetValueType(line.Parameters, "text"));
+            lines.Add(line);
+        }
+
         AddList("CATEGORIES", Categories, _categoryLines);
 
         if (Photo is { } photo)
@@ -467,6 +476,9 @@ public sealed class VCard
 
         return line;
     }
+
+    /// <summary>Returns the type of a value: its parameter <c>VALUE</c>, or the default type of the property.</summary>
+    private static string GetValueType(IEnumerable<ContentLineParameter> parameters, string defaultType) => parameters.FirstOrDefault(parameter => string.Equals(parameter.Name, "VALUE", StringComparison.OrdinalIgnoreCase))?.Values.FirstOrDefault() ?? defaultType;
 
     private static bool IsPreference(ContentLineParameter parameter) => string.Equals(parameter.Name, "PREF", StringComparison.OrdinalIgnoreCase);
 

@@ -443,6 +443,16 @@ internal sealed class TagResolver
             reference.GetSyntax() is ParameterSyntax;
     }
 
+    /// <summary>
+    /// Returns the value of an argument of an attribute, or <see langword="null"/> for an array, whose <see cref="TypedConstant.Value"/> throws.
+    /// When the attribute does not compile, the arguments can be in the order of the source instead of the order of the parameters, so any
+    /// of them can be an array.
+    /// </summary>
+    private static object? GetScalarValue(TypedConstant argument)
+    {
+        return argument.Kind is TypedConstantKind.Array ? null : argument.Value;
+    }
+
     private static TagInfo ReadAttribute(AttributeData attribute, TypedConstant tagsArgument)
     {
         var tags = new List<string>();
@@ -450,7 +460,7 @@ internal sealed class TagResolver
         {
             foreach (var value in tagsArgument.Values)
             {
-                if (value.Value is string tag)
+                if (GetScalarValue(value) is string tag)
                 {
                     tags.Add(tag);
                 }
@@ -464,10 +474,10 @@ internal sealed class TagResolver
             switch (namedArgument.Key)
             {
                 case "Key":
-                    key = namedArgument.Value.Value as string;
+                    key = GetScalarValue(namedArgument.Value) as string;
                     break;
                 case "Value":
-                    tagValue = namedArgument.Value.Value as string;
+                    tagValue = GetScalarValue(namedArgument.Value) as string;
                     break;
             }
         }
@@ -686,7 +696,7 @@ internal sealed class TagResolver
         if (!IsValueTagAttribute(attribute.AttributeClass) || attribute.ConstructorArguments.Length is not 3)
             return false;
 
-        if (attribute.ConstructorArguments[0].Value is not ITypeSymbol typeValue || attribute.ConstructorArguments[1].Value is not string memberNameValue)
+        if (GetScalarValue(attribute.ConstructorArguments[0]) is not ITypeSymbol typeValue || GetScalarValue(attribute.ConstructorArguments[1]) is not string memberNameValue)
             return false;
 
         type = typeValue;

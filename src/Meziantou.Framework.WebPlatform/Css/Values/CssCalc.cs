@@ -1279,13 +1279,14 @@ internal static class CssCalc
             }
 
             // Numeric values multiplied by other nodes (e.g. 2 * 1rad * pi * sibling-index()): the numeric values are multiplied
-            // together when their product can be expressed with a single unit (360deg * sibling-index())
+            // together when their product can be expressed with a single unit (360deg * sibling-index()). The other nodes can be
+            // inverted numeric values, which are then divided (4px * 2 / 2px is 4)
             var numericCount = children.Count(child => child is CssCalcNumericNode);
             if (numericCount >= 2 && numericCount < children.Count)
             {
                 var numericProduct = CreateProduct([.. children.Where(child => child is CssCalcNumericNode)]);
                 if (numericProduct is CssCalcNumericNode)
-                    return new CssCalcProductNode([numericProduct, .. children.Where(child => child is not CssCalcNumericNode)], type);
+                    return CreateProduct([numericProduct, .. children.Where(child => child is not CssCalcNumericNode)]);
             }
 
             // Only numeric values (possibly inverted): multiply them when the units of the result can be expressed as a single unit

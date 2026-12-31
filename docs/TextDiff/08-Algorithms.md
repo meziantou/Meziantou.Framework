@@ -43,7 +43,7 @@ All four algorithms first set aside the common start and the common end of the t
 
 | Algorithm | Cost | Slows down when |
 | --- | --- | --- |
-| [Myers](cref:Meziantou.Framework.TextDiffAlgorithm.Myers) | Grows with the square of the number of differences | The texts have little in common |
+| [Myers](cref:Meziantou.Framework.TextDiffAlgorithm.Myers) | Grows with the square of the number of differences. Linear when the chunks that occur in both texts are in the same order, or when there are none | The texts have many differences, and the chunks they share moved or are repeated |
 | [Patience](cref:Meziantou.Framework.TextDiffAlgorithm.Patience) | Anchor search, then [Myers](cref:Meziantou.Framework.TextDiffAlgorithm.Myers) between the anchors | No chunk is unique: it falls back to [Myers](cref:Meziantou.Framework.TextDiffAlgorithm.Myers). Or each anchor search finds a single anchor and leaves almost the whole region to search again: the cost then grows with the square of the size of the region |
 | [Histogram](cref:Meziantou.Framework.TextDiffAlgorithm.Histogram) | Anchor search, then [Myers](cref:Meziantou.Framework.TextDiffAlgorithm.Myers) between the anchors | Every shared chunk is very frequent: it falls back to [Myers](cref:Meziantou.Framework.TextDiffAlgorithm.Myers). Or each anchor search finds a single anchor and leaves almost the whole region to search again: the cost then grows with the square of the size of the region |
 | [HuntSzymanski](cref:Meziantou.Framework.TextDiffAlgorithm.HuntSzymanski) | Grows with the number of matching pairs of chunks | Many chunks are repeated, which multiplies the matching pairs |

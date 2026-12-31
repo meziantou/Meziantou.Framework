@@ -69,6 +69,10 @@ public static partial class TextDiffFuzzTargets
             }
         }
 
+        // A limit that no search reaches turns off the shortcuts of the search
+        options.MaxEditCost = int.MaxValue - 1;
+        FuzzAssert.True(unlimited.Entries.SequenceEqual(TextDiff.ComputeDiff(oldText, newText, options).Entries), "A MaxEditCost that is not reached changes the diff");
+
         options.MaxEditCost = null;
         options.DetectMoves = true;
         var moves = TextDiff.ComputeDiff(oldText, newText, options);

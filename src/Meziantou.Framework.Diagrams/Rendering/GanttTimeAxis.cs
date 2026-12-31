@@ -46,8 +46,8 @@ internal static class GanttTimeAxis
         var span = (stop - start).TotalMilliseconds;
         if (interval is { } requested)
         {
-            var custom = Normalize(requested);
-            var unitDuration = custom.Unit switch
+            var (unit, count) = Normalize(requested);
+            var unitDuration = unit switch
             {
                 GanttTimeUnit.Millisecond => 1,
                 GanttTimeUnit.Second => Second,
@@ -60,7 +60,7 @@ internal static class GanttTimeAxis
             };
 
             // As Mermaid, an interval that gives too many ticks is ignored
-            if (Math.Ceiling(span / (unitDuration * custom.Count)) <= MaxTicks && Range(start, stop, custom.Unit, custom.Count, weekStart) is { } ticks)
+            if (Math.Ceiling(span / (unitDuration * count)) <= MaxTicks && Range(start, stop, unit, count, weekStart) is { } ticks)
                 return ticks;
         }
 
@@ -91,31 +91,15 @@ internal static class GanttTimeAxis
     /// Returns the same ticks in the largest unit: the ticks of an interval are the dates whose field, such as the second,
     /// is a multiple of the count, so 60 seconds or more is every minute.
     /// </summary>
-    private static GanttTickInterval Normalize(GanttTickInterval interval)
+    private static (GanttTimeUnit Unit, int Count) Normalize(GanttTickInterval interval) => interval switch
     {
-        if (interval is { Unit: GanttTimeUnit.Second, Count: >= 60 })
-        {
-            interval = new GanttTickInterval(1, GanttTimeUnit.Minute);
-        }
-        else if (interval is { Unit: GanttTimeUnit.Minute, Count: >= 60 })
-        {
-            interval = new GanttTickInterval(1, GanttTimeUnit.Hour);
-        }
-        else if (interval is { Unit: GanttTimeUnit.Hour, Count: >= 24 })
-        {
-            interval = new GanttTickInterval(1, GanttTimeUnit.Day);
-        }
-        else if (interval is { Unit: GanttTimeUnit.Day, Count: >= 31 })
-        {
-            interval = new GanttTickInterval(1, GanttTimeUnit.Month);
-        }
-        else if (interval is { Unit: GanttTimeUnit.Month, Count: >= 12 })
-        {
-            interval = new GanttTickInterval(1, GanttTimeUnit.Year);
-        }
-
-        return interval;
-    }
+        { Unit: GanttTimeUnit.Second, Count: >= 60 } => (GanttTimeUnit.Minute, 1),
+        { Unit: GanttTimeUnit.Minute, Count: >= 60 } => (GanttTimeUnit.Hour, 1),
+        { Unit: GanttTimeUnit.Hour, Count: >= 24 } => (GanttTimeUnit.Day, 1),
+        { Unit: GanttTimeUnit.Day, Count: >= 31 } => (GanttTimeUnit.Month, 1),
+        { Unit: GanttTimeUnit.Month, Count: >= 12 } => (GanttTimeUnit.Year, 1),
+        _ => (interval.Unit, interval.Count),
+    };
 
     /// <summary>The step of d3 for about <paramref name="count"/> values between two numbers: 1, 2 or 5 times a power of ten.</summary>
     private static double TickStep(double start, double stop, int count)
@@ -151,7 +135,7 @@ internal static class GanttTimeAxis
     private static List<DateTime>? Range(DateTime start, DateTime stop, GanttTimeUnit unit, int step, DayOfWeek weekStart)
     {
         var result = new List<DateTime>();
-        if (step < 1)
+        if (step < 1 || (unit is GanttTimeUnit.Year && step > DateTime.MaxValue.Year))
             return result;
 
         DateTime? current = Floor(start, unit, step, weekStart);
@@ -204,13 +188,14 @@ internal static class GanttTimeAxis
         }
     }
 
+    /// <summary>Returns the start of the interval that contains a date, or the start of the next interval when it is before the year 1.</summary>
     private static DateTime Floor(DateTime date, GanttTimeUnit unit, int step, DayOfWeek weekStart)
     {
         switch (unit)
         {
             case GanttTimeUnit.Millisecond:
                 var milliseconds = Math.Floor(ToMilliseconds(date) / step) * step;
-                return Epoch.AddMilliseconds(Math.Max(milliseconds, (DateTime.MinValue - Epoch).TotalMilliseconds));
+                return Epoch.AddMilliseconds(milliseconds < ToMilliseconds(DateTime.MinValue) ? milliseconds + step : milliseconds);
             case GanttTimeUnit.Second:
                 return new DateTime(date.Year, date.Month, date.Day, date.Hour, date.Minute, date.Second, DateTimeKind.Unspecified);
             case GanttTimeUnit.Minute:
@@ -221,12 +206,12 @@ internal static class GanttTimeAxis
                 return date.Date;
             case GanttTimeUnit.Week:
                 var days = ((int)date.DayOfWeek - (int)weekStart + 7) % 7;
-                return date.Date.AddDays(date.Date.Ticks / TimeSpan.TicksPerDay >= days ? -days : 0);
+                return date.Date.AddDays(date.Date.Ticks / TimeSpan.TicksPerDay >= days ? -days : 7 - days);
             case GanttTimeUnit.Month:
                 return new DateTime(date.Year, date.Month, 1, 0, 0, 0, DateTimeKind.Unspecified);
             default:
-                var year = Math.Max(1, date.Year / step * step);
-                return new DateTime(year, 1, 1, 0, 0, 0, DateTimeKind.Unspecified);
+                var year = date.Year / step * step;
+                return new DateTime(year is 0 ? step : year, 1, 1, 0, 0, 0, DateTimeKind.Unspecified);
         }
     }
 

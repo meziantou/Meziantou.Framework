@@ -253,6 +253,36 @@ public sealed class GanttDiagramTests
         Assert.Equal([new DateTime(2024, 4, 1), new DateTime(2024, 7, 1), new DateTime(2024, 10, 1)], months);
     }
 
+    [Theory]
+    [InlineData(12)]
+    [InlineData(24)]
+    public void AxisTicksOfTwelveMonthsOrMoreAreEveryYear(int months)
+    {
+        // As d3, the month of a tick is a multiple of the interval: January only
+        var interval = new GanttTickInterval(months, GanttTimeUnit.Month);
+        var ticks = GanttTimeAxis.GetTicks(new DateTime(2023, 6, 15), new DateTime(2026, 2, 1), interval, DayOfWeek.Sunday);
+        Assert.Equal([new DateTime(2024, 1, 1), new DateTime(2025, 1, 1), new DateTime(2026, 1, 1)], ticks);
+    }
+
+    [Fact]
+    public void AxisTicksNearTheFirstYear()
+    {
+        // 0001-01-01 is a Monday: the first Sunday is January 7
+        var sundays = GanttTimeAxis.GetTicks(DateTime.MinValue, new DateTime(1, 1, 15), new GanttTickInterval(1, GanttTimeUnit.Week), DayOfWeek.Sunday);
+        Assert.Equal([new DateTime(1, 1, 7), new DateTime(1, 1, 14)], sundays);
+        var mondays = GanttTimeAxis.GetTicks(DateTime.MinValue, new DateTime(1, 1, 15), new GanttTickInterval(1, GanttTimeUnit.Week), DayOfWeek.Monday);
+        Assert.Equal([new DateTime(1, 1, 1), new DateTime(1, 1, 8), new DateTime(1, 1, 15)], mondays);
+
+        var years = GanttTimeAxis.GetTicks(DateTime.MinValue, new DateTime(25, 1, 1), interval: null, DayOfWeek.Sunday);
+        Assert.Equal([2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24], years.Select(year => year.Year));
+        Assert.All(years, year => Assert.Equal((1, 1), (year.Month, year.Day)));
+
+        // The ticks are at the multiples of 7 seconds from 1970-01-01
+        var milliseconds = GanttTimeAxis.GetTicks(DateTime.MinValue, DateTime.MinValue.AddSeconds(20), new GanttTickInterval(7000, GanttTimeUnit.Millisecond), DayOfWeek.Sunday);
+        Assert.Equal([4, 11, 18], milliseconds.Select(date => date.Second));
+        Assert.All(milliseconds, date => Assert.Equal(0, (date - DateTime.UnixEpoch).Ticks % TimeSpan.FromSeconds(7).Ticks));
+    }
+
     [Fact]
     public void CompactModeTopAxisAndToday()
     {

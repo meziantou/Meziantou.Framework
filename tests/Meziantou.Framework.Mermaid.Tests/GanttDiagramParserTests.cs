@@ -115,6 +115,22 @@ public sealed class GanttDiagramParserTests
     }
 
     [Fact]
+    public void TickIntervalOfTwelveMonths()
+    {
+        var diagram = Parse("""
+            gantt
+                tickInterval 12month
+                A : 2023-06-15, 2025-03-01
+            """);
+        Assert.Equal(new GanttTickInterval(12, GanttTimeUnit.Month), diagram.TickInterval);
+
+        var svg = diagram.ToSvg();
+        Assert.Contains(">2024-01-01<", svg, StringComparison.Ordinal);
+        Assert.Contains(">2025-01-01<", svg, StringComparison.Ordinal);
+        Assert.DoesNotContain(">2024-02-01<", svg, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Warnings()
     {
         var document = MermaidDocument.Parse("""

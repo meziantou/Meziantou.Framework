@@ -17,6 +17,7 @@ namespace Meziantou.Framework.Diagrams.Fuzz;
 /// elements: nothing is outside of the view box, and no arrowhead is hidden by a node. The layered layout keeps the nodes
 /// apart, inside their clusters, at finite positions. A text of a model is written as Mermaid that reads to the same
 /// drawing, or is rejected with an <see cref="ArgumentException"/>: it cannot change the configuration of the diagram. The end of a Gantt task is the one that a search day by day finds.
+/// The ticks of a Gantt chart are all the multiples of their interval inside the axis.
 /// </summary>
 public static partial class DiagramsFuzzTargets
 {
@@ -49,7 +50,7 @@ public static partial class DiagramsFuzzTargets
         "gitGraph", "gitGraph TB:", "gitGraph BT:", "commit", "commit id: \"a\"", " tag: \"v1\"", " msg: \"m\"", " type: HIGHLIGHT", " type: REVERSE", "branch develop", " order: 2", "checkout main", "switch develop", "merge develop", "cherry-pick id: \"a\"", " parent: \"b\"",
         "kanban", "\n  ", "\n    ", "[Text]", "(Text)", "((Text))", "{{Text}}", "@{ ticket: T-1 }", "@{ assigned: 'x' }", "@{ priority: 'Very High' }", ":::cls", "::icon(x)", "\"`**md**`\"", "ticketBaseUrl: 'https://x/#TICKET#'",
         "packet", "packet-beta", "0-15: \"Port\"", "16: \"F\"", "+8: \"Flags\"", "bitsPerRow: 8", "showBits: false", "bitOrder: descending",
-        "gantt", "dateFormat ", "axisFormat ", "tickInterval ", "1week", "2day", "weekday monday", "weekend friday", "excludes ", "weekends", "includes ",
+        "gantt", "dateFormat ", "axisFormat ", "tickInterval ", "1week", "2day", "12month", "weekday monday", "weekend friday", "excludes ", "weekends", "includes ",
         "inclusiveEndDates", "topAxis", "todayMarker ", "off", "section ", "title ", "accDescription ", "displayMode: compact", "YYYY-MM-DD", "DD/MM/YYYY", "HH:mm",
         "X", "x", "[at] ", "Do", "dddd", "MMMM", "hh:mm A", "2024-01-01", "2024-02-29T10:30:00.000", "17:49", ":", "done, ", "active, ", "crit, ", "milestone, ",
         "vert, ", "after ", "until ", "3d", "1.5h", "2w", "1M", "1y", "250ms", "10s", "30m", "0d", "%b %d", "%Y-%m-%d", "%H:%M", "%-d", "click a href \"https://a\"",
@@ -711,6 +712,127 @@ public static partial class DiagramsFuzzTargets
         yield return ("all-days-but-listed-ones", [0x7F, 0, 10, 0, 3, 0, 0, 12, 0, 40, 4, 3]);
     }
 
+    /// <summary>
+    /// The input selects the dates of the axis of a Gantt chart, also near the first and the last years, and its interval:
+    /// the ticks are aligned (on the first day of the weeks, on the multiples of the years or of the milliseconds), and none is missing.
+    /// </summary>
+    [FuzzTarget("gantt-axis-ticks")]
+    [FuzzSeedSource(nameof(GetAxisTicksSeeds))]
+    internal static void AxisTicksTarget(byte kind, byte count, byte weekStartIndex, byte origin, ushort offset, ushort length)
+    {
+        var weekStart = (DayOfWeek)(weekStartIndex % 7);
+        var isLong = (kind & 0x80) != 0;
+        var minimum = (origin % 4) switch
+        {
+            0 => DateTime.MinValue,
+            1 => new DateTime(1960, 1, 1),
+            2 => new DateTime(2024, 1, 1),
+            _ => DateTime.MaxValue.AddDays(-2 * ushort.MaxValue),
+        };
+        var step = 1 + (count % 30);
+        var unit = (kind % 4) switch
+        {
+            0 => GanttTimeUnit.Week,
+            1 => GanttTimeUnit.Month,
+            2 => GanttTimeUnit.Millisecond,
+            _ => GanttTimeUnit.Year,
+        };
+
+        DateTime start;
+        DateTime stop;
+        if (unit is GanttTimeUnit.Millisecond)
+        {
+            step *= 100;
+            start = minimum.AddMilliseconds(offset);
+            stop = start.AddMilliseconds(length);
+        }
+        else
+        {
+            // An interval that gives more than 10,000 ticks is ignored: the weeks have no long axis
+            start = minimum.AddDays(offset);
+            stop = isLong && unit is not GanttTimeUnit.Week && origin % 4 is not 3 ? start.AddDays(length * 40.0) : start.AddDays(length);
+        }
+
+        // Without an interval, the axis chooses it: the long ones have a tick every few years
+        GanttTickInterval? interval = unit switch
+        {
+            GanttTimeUnit.Year => null,
+            GanttTimeUnit.Month => new GanttTickInterval(11 + step, GanttTimeUnit.Month),
+            _ => new GanttTickInterval(step, unit),
+        };
+        var ticks = GanttTimeAxis.GetTicks(start, stop, interval, weekStart);
+        for (var i = 0; i < ticks.Count; i++)
+        {
+            FuzzAssert.True(ticks[i] >= start && ticks[i] <= stop && (i is 0 || ticks[i] > ticks[i - 1]), $"The tick {ticks[i]:O} is not in order or outside of the axis from {start:O} to {stop:O}");
+        }
+
+        switch (unit)
+        {
+            case GanttTimeUnit.Week:
+                CheckRegularTicks(TimeSpan.FromDays(7 * step));
+                foreach (var tick in ticks)
+                {
+                    FuzzAssert.True(tick.DayOfWeek == weekStart && tick.TimeOfDay == TimeSpan.Zero, $"The tick {tick:O} is not at the start of a week that starts on {weekStart}");
+                }
+
+                break;
+
+            case GanttTimeUnit.Millisecond:
+                CheckRegularTicks(TimeSpan.FromMilliseconds(step));
+                foreach (var tick in ticks)
+                {
+                    FuzzAssert.True((tick.Ticks - DateTime.UnixEpoch.Ticks) % (step * TimeSpan.TicksPerMillisecond) is 0, $"The tick {tick:O} is not a multiple of {step} ms");
+                }
+
+                break;
+
+            case GanttTimeUnit.Month:
+                CheckYears(1);
+                break;
+
+            default:
+                // A tick on January 1 only: the interval is in years
+                if (ticks.Count >= 2 && ticks.All(tick => tick is { Month: 1, Day: 1 } && tick.TimeOfDay == TimeSpan.Zero) && ticks[1].Year > ticks[0].Year)
+                {
+                    CheckYears(ticks[1].Year - ticks[0].Year);
+                }
+
+                break;
+        }
+
+        void CheckRegularTicks(TimeSpan duration)
+        {
+            var previous = start;
+            for (var i = 0; i < ticks.Count; i++)
+            {
+                FuzzAssert.True(i is 0 ? ticks[i] - previous < duration : ticks[i] - previous == duration, $"The tick {ticks[i]:O} after {previous:O} does not follow the interval of {duration}");
+                previous = ticks[i];
+            }
+
+            FuzzAssert.True(stop - previous < duration, $"No tick after {previous:O} in the axis from {start:O} to {stop:O}, with an interval of {duration}");
+        }
+
+        void CheckYears(int years)
+        {
+            var expected = Enumerable.Range(1, 9999).Where(year => year % years is 0).Select(year => new DateTime(year, 1, 1)).Where(date => date >= start && date <= stop);
+            FuzzAssert.True(expected.SequenceEqual(ticks), $"The ticks from {start:O} to {stop:O} are not every {years} year(s): {string.Join(", ", ticks.Take(20))}");
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetAxisTicksSeeds()
+    {
+        yield return ("weeks-from-the-first-year", [0, 0, 0, 0, 0, 0, 14, 0]);
+        yield return ("two-weeks-from-the-first-year", [0, 1, 3, 0, 2, 0, 60, 0]);
+        yield return ("weeks", [0, 0, 1, 2, 0, 0, 100, 0]);
+        yield return ("weeks-around-the-epoch", [0, 2, 4, 1, 100, 1, 100, 100]);
+        yield return ("twelve-months", [1, 0, 0, 2, 0, 0, 0, 10]);
+        yield return ("twenty-four-months", [1, 12, 0, 0, 0, 0, 0, 10]);
+        yield return ("milliseconds-from-the-first-year", [2, 69, 0, 0, 0, 0, 32, 78]);
+        yield return ("years-from-the-first-year", [3, 0, 0, 0, 0, 0, 62, 34]);
+        yield return ("many-years", [0x83, 0, 0, 0, 0, 0, 200, 200]);
+        yield return ("last-years", [3, 0, 0, 3, 0xFF, 0xFF, 0xFF, 0xFF]);
+    }
+
     private static IEnumerable<(string Name, byte[] Data)> GetMermaidSeeds()
     {
         // The drawings that were cut, hidden or too large
@@ -740,6 +862,7 @@ public static partial class DiagramsFuzzTargets
         yield return FuzzSeed.FromText("block-heads", "block\na x--x b\nb o-- \"text\" --o c\nx --> a\n");
         yield return FuzzSeed.FromText("sequence-names", "sequenceDiagram\n# comment\nparticipant C++\nuser@host->>Links: 100%% done;# comment\nparticipant \"Alice Smith\"\ntitle->>Bob: hi #59;\n");
         yield return FuzzSeed.FromText("gantt-offsets", "gantt\ntitle 100%% ready\ndateFormat YYYY-MM-DDTHH:mm:ss.SZ\nA: 2024-01-01T10:00:00.2+02:00, 1d\nB: 2024/1/5 10:00, 1d\n");
+        yield return FuzzSeed.FromText("gantt-ticks-every-year", "gantt\ntickInterval 12month\nA: 2023-06-15, 2025-03-01\n");
         yield return FuzzSeed.FromText("kanban-metadata", "kanban\n todo\n  kanbanBoard@{\n    ticket: T-1\n    assigned: O'Neil\n  }\n");
         yield return FuzzSeed.FromText("requirement-entities", "requirementDiagram\nrequirement \"a #quot;b\" {\nid: \"x #35;1\"\ntext: the test #35; text.\n}\n");
         yield return FuzzSeed.FromText("ebnf-special-on-two-lines", "railroad-ebnf-beta\nx = a?\n b? ;\n");

@@ -9,6 +9,8 @@ namespace Meziantou.Framework.Toml.Helpers;
 // advance.
 internal static class TomlKeyHash
 {
+    private const int MaxFingerprintKeyLength = 24;
+
     private static readonly ulong Seed0 = CreateSeed();
     private static readonly ulong Seed1 = CreateSeed();
     private static readonly ulong Seed2 = CreateSeed();
@@ -62,6 +64,24 @@ internal static class TomlKeyHash
         hash = Mix(hash ^ Seed3 ^ (uint)length, (uint)parent ^ Seed2);
         return (int)(hash ^ (hash >> 32));
     }
+
+    // Tells apart most of the keys of a small table, which are compared one by one. The number of keys that have the same fingerprint
+    // is limited by the size of the table, but a document can choose them: a long key, which is slow to compare, is hashed.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static int ComputeFingerprint(ReadOnlySpan<byte> key)
+    {
+        var length = key.Length;
+        if (length > MaxFingerprintKeyLength)
+        {
+            return Compute(parent: 0, key);
+        }
+
+        return length == 0 ? 0 : key[0] | (key[length >> 1] << 8) | (key[length - 1] << 16) | (length << 24);
+    }
+
+    // One of 64 bits
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static ulong GetFingerprintBit(int fingerprint) => 1UL << (int)((uint)fingerprint * 0x9E3779B1u >> 26);
 
     // Both halves of the 128-bit product
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

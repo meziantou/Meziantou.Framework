@@ -312,72 +312,97 @@ public abstract partial class TomlNode
         }
 
         var document = element.Document;
-        return Create(document, element.RowIndex, element.RowIndex == TomlDocument.RootRow ? document.CreateKeyNameCache() : null);
+        return Create(document, element.RowIndex, element.RowIndex == TomlDocument.RootRow ? document.CreateKeyNameCache() : null, level: 0);
     }
 
-    private static TomlNode Create(TomlDocument document, int rowIndex, TomlDocument.KeyNameCache? keyNames)
+    // The methods that create the nodes of a level use little stack compared to what the check leaves
+    private const int LevelsBetweenStackChecks = 16;
+
+    private static TomlNode Create(TomlDocument document, int rowIndex, TomlDocument.KeyNameCache? keyNames, int level)
     {
         ref var row = ref document.GetRow(rowIndex);
         if (row.Kind == TomlDocument.RowKind.Value)
         {
-            ref var token = ref row.Token;
-            switch (token.Type)
-            {
-                case Utf8TomlTokenType.String:
-                    return new TomlValue<string>(Utf8TomlStringDecoder.GetString(document.GetValueSpan(row), token.Flags));
-                case Utf8TomlTokenType.Integer:
-                    return new TomlValue<long>(token.Data);
-                case Utf8TomlTokenType.Float:
-                    return new TomlValue<double>(BitConverter.Int64BitsToDouble(token.Data));
-                case Utf8TomlTokenType.Boolean:
-                    return new TomlValue<bool>(token.Data != 0);
-                default:
-                    Utf8TomlReader.TryGetTomlDateTime(document.Buffer, token, out var dateTime);
-                    return new TomlValue<TomlDateTime>(dateTime);
-            }
+            return CreateValue(document, row);
         }
 
-        TomlDepthHelper.EnsureSufficientExecutionStack();
+        if (level % LevelsBetweenStackChecks == 0)
+        {
+            TomlDepthHelper.EnsureSufficientExecutionStack();
+        }
+
+        return row.Kind switch
+        {
+            TomlDocument.RowKind.Array => CreateArray(document, row, keyNames, level + 1),
+            TomlDocument.RowKind.ArrayOfTables => CreateTableArray(document, row, keyNames, level + 1),
+            _ => CreateTable(document, row, keyNames, level + 1),
+        };
+    }
+
+    private static TomlValue CreateValue(TomlDocument document, in TomlDocument.Row row)
+    {
+        ref readonly var token = ref row.Token;
+        switch (token.Type)
+        {
+            case Utf8TomlTokenType.String:
+                return new TomlValue<string>(Utf8TomlStringDecoder.GetString(document.GetValueSpan(row), token.Flags));
+            case Utf8TomlTokenType.Integer:
+                return new TomlValue<long>(token.Data);
+            case Utf8TomlTokenType.Float:
+                return new TomlValue<double>(BitConverter.Int64BitsToDouble(token.Data));
+            case Utf8TomlTokenType.Boolean:
+                return new TomlValue<bool>(token.Data != 0);
+            default:
+                Utf8TomlReader.TryGetTomlDateTime(document.Buffer, token, out var dateTime);
+                return new TomlValue<TomlDateTime>(dateTime);
+        }
+    }
+
+    private static TomlArray CreateArray(TomlDocument document, in TomlDocument.Row row, TomlDocument.KeyNameCache? keyNames, int level)
+    {
         ref var container = ref document.GetContainer(row);
         var child = container.FirstChild;
-        switch (row.Kind)
+
+        // A span is written without the check of the type of the elements of an array
+        var items = container.ChildCount == 0 ? [] : new TomlNode[container.ChildCount];
+        var span = items.AsSpan();
+        for (var i = 0; i < span.Length; i++)
         {
-            case TomlDocument.RowKind.Array:
-            {
-                var array = new TomlArray(container.ChildCount);
-                for (; child >= 0; child = document.GetRow(child).NextSibling)
-                {
-                    array.AddUnchecked(Create(document, child, keyNames));
-                }
-
-                return array;
-            }
-
-            case TomlDocument.RowKind.ArrayOfTables:
-            {
-                var tableArray = new TomlTableArray(container.ChildCount);
-                for (; child >= 0; child = document.GetRow(child).NextSibling)
-                {
-                    tableArray.AddUnchecked((TomlTable)Create(document, child, keyNames));
-                }
-
-                return tableArray;
-            }
-
-            default:
-            {
-                // The keys of a document are unique, and the values are new
-                var table = new TomlTable(row.Kind == TomlDocument.RowKind.InlineTable, container.ChildCount);
-                var tableKeyNames = container.ChildCount <= TomlDocument.KeyNameCache.MaxTableKeyCount ? keyNames : null;
-                while (child >= 0)
-                {
-                    ref var childRow = ref document.GetRow(child);
-                    table.AddUnchecked(document.GetKeyName(childRow, tableKeyNames), Create(document, child, keyNames));
-                    child = childRow.NextSibling;
-                }
-
-                return table;
-            }
+            span[i] = Create(document, child, keyNames, level);
+            child = document.GetRow(child).NextSibling;
         }
+
+        return new TomlArray(items);
+    }
+
+    private static TomlTableArray CreateTableArray(TomlDocument document, in TomlDocument.Row row, TomlDocument.KeyNameCache? keyNames, int level)
+    {
+        ref var container = ref document.GetContainer(row);
+        var child = container.FirstChild;
+        var tables = new TomlTable[container.ChildCount];
+        for (var i = 0; i < tables.Length; i++)
+        {
+            tables[i] = (TomlTable)Create(document, child, keyNames, level);
+            child = document.GetRow(child).NextSibling;
+        }
+
+        return new TomlTableArray(tables);
+    }
+
+    // The keys of a document are unique, and the values are new
+    private static TomlTable CreateTable(TomlDocument document, in TomlDocument.Row row, TomlDocument.KeyNameCache? keyNames, int level)
+    {
+        ref var container = ref document.GetContainer(row);
+        var child = container.FirstChild;
+        var table = new TomlTable(row.Kind == TomlDocument.RowKind.InlineTable, container.ChildCount);
+        var tableKeyNames = container.ChildCount <= TomlDocument.KeyNameCache.MaxTableKeyCount ? keyNames : null;
+        while (child >= 0)
+        {
+            ref var childRow = ref document.GetRow(child);
+            table.AddUnchecked(document.GetKeyName(childRow, tableKeyNames), Create(document, child, keyNames, level));
+            child = childRow.NextSibling;
+        }
+
+        return table;
     }
 }

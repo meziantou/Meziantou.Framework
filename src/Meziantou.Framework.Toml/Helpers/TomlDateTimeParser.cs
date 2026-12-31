@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 
 namespace Meziantou.Framework.Toml.Helpers;
 
@@ -18,19 +19,37 @@ internal static class TomlDateTimeParser
     // +07:00
     public const int OffsetLength = 6;
 
+    // Every number is checked: the separators, which a short number does not have, are compared first
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool LooksLikeDateTime(ReadOnlySpan<byte> text)
     {
-        if (text.Length >= 3 && IsDigit(text[0]) && IsDigit(text[1]) && text[2] == ':')
+        if (text.Length >= 5 && text[4] == '-' && IsDigit(text[0]) && IsDigit(text[1]) && IsDigit(text[2]) && IsDigit(text[3]))
         {
             return true;
         }
 
-        return text.Length >= 5 && IsDigit(text[0]) && IsDigit(text[1]) && IsDigit(text[2]) && IsDigit(text[3]) && text[4] == '-';
+        return text.Length >= 3 && text[2] == ':' && IsDigit(text[0]) && IsDigit(text[1]);
     }
 
     public static bool IsFullDate(ReadOnlySpan<byte> text)
     {
-        return text.Length == 10 && IsDigits(text, 0, 4) && text[4] == '-' && IsDigits(text, 5, 2) && text[7] == '-' && IsDigits(text, 8, 2);
+        return text.Length == 10 && TryReadFullDate(text, out _);
+    }
+
+    // The text can continue after the date
+    private static bool TryReadFullDate(ReadOnlySpan<byte> text, out (int Year, int Month, int Day) date)
+    {
+        if (text.Length >= 10 &&
+            TryReadTwoDigits(text, 0, out var century) && TryReadTwoDigits(text, 2, out var yearOfCentury) && text[4] == '-' &&
+            TryReadTwoDigits(text, 5, out var month) && text[7] == '-' &&
+            TryReadTwoDigits(text, 8, out var day))
+        {
+            date = ((century * 100) + yearOfCentury, month, day);
+            return true;
+        }
+
+        date = default;
+        return false;
     }
 
     public static bool TryParse(ReadOnlySpan<byte> text, out TomlDateTime value, [NotNullWhen(false)] out string? error)
@@ -40,12 +59,10 @@ internal static class TomlDateTimeParser
         int year = 1, month = 1, day = 1;
         var position = 0;
         var hasDate = false;
-        if (text.Length >= 10 && IsFullDate(text[..10]))
+        if (TryReadFullDate(text, out var fullDate))
         {
             hasDate = true;
-            year = ReadNumber(text, 0, 4);
-            month = ReadNumber(text, 5, 2);
-            day = ReadNumber(text, 8, 2);
+            (year, month, day) = fullDate;
             if (month is < 1 or > 12 || day < 1 || day > DaysInMonth(year, month))
             {
                 return Invalid(text, out error);
@@ -71,25 +88,22 @@ internal static class TomlDateTimeParser
         }
 
         // hour ":" minute [ ":" second [ "." fraction ] ]
-        if (!IsDigits(text, position, 2) || position + 2 >= text.Length || text[position + 2] != ':' || !IsDigits(text, position + 3, 2))
+        if (!TryReadTwoDigits(text, position, out var hour) || position + 2 >= text.Length || text[position + 2] != ':' || !TryReadTwoDigits(text, position + 3, out var minute))
         {
             return Invalid(text, out error);
         }
 
-        var hour = ReadNumber(text, position, 2);
-        var minute = ReadNumber(text, position + 3, 2);
         var second = 0;
         var precision = 0;
         long fractionTicks = 0;
         position += 5;
         if (position < text.Length && text[position] == ':')
         {
-            if (!IsDigits(text, position + 1, 2))
+            if (!TryReadTwoDigits(text, position + 1, out second))
             {
                 return Invalid(text, out error);
             }
 
-            second = ReadNumber(text, position + 1, 2);
             position += 3;
             if (position < text.Length && text[position] == '.')
             {
@@ -133,10 +147,8 @@ internal static class TomlDateTimeParser
             {
                 kind = TomlDateTimeKind.OffsetDateTimeByZ;
             }
-            else if (c is (byte)'+' or (byte)'-' && text.Length == position + 6 && IsDigits(text, position + 1, 2) && text[position + 3] == ':' && IsDigits(text, position + 4, 2))
+            else if (c is (byte)'+' or (byte)'-' && text.Length == position + 6 && TryReadTwoDigits(text, position + 1, out var offsetHour) && text[position + 3] == ':' && TryReadTwoDigits(text, position + 4, out var offsetMinute))
             {
-                var offsetHour = ReadNumber(text, position + 1, 2);
-                var offsetMinute = ReadNumber(text, position + 4, 2);
                 if (offsetHour > 23 || offsetMinute > 59)
                 {
                     return Invalid(text, out error);
@@ -178,7 +190,7 @@ internal static class TomlDateTimeParser
             return Unsupported(text, "the offset is further from UTC than ±14:00, the limit of DateTimeOffset", out error);
         }
 
-        var offset = TimeSpan.FromMinutes(offsetMinutes);
+        var offset = new TimeSpan(offsetMinutes * TimeSpan.TicksPerMinute);
         if (offset > local - DateTime.MinValue || -offset > DateTime.MaxValue - local)
         {
             return Unsupported(text, "the instant is outside the range of DateTimeOffset", out error);
@@ -192,7 +204,7 @@ internal static class TomlDateTimeParser
     public static TimeSpan ReadOffset(ReadOnlySpan<byte> text)
     {
         var minutes = (ReadNumber(text, 1, 2) * 60) + ReadNumber(text, 4, 2);
-        return TimeSpan.FromMinutes(text[0] == '-' ? -minutes : minutes);
+        return new TimeSpan((text[0] == '-' ? -minutes : minutes) * TimeSpan.TicksPerMinute);
     }
 
     private static int DaysInMonth(int year, int month)
@@ -215,22 +227,18 @@ internal static class TomlDateTimeParser
 
     private static bool IsDigit(byte b) => (uint)(b - '0') <= 9;
 
-    private static bool IsDigits(ReadOnlySpan<byte> text, int start, int count)
+    private static bool TryReadTwoDigits(ReadOnlySpan<byte> text, int start, out int value)
     {
-        if (start + count > text.Length)
+        if (start + 1 < text.Length)
         {
-            return false;
+            var tens = (uint)(text[start] - '0');
+            var units = (uint)(text[start + 1] - '0');
+            value = (int)((tens * 10) + units);
+            return tens <= 9 && units <= 9;
         }
 
-        for (var i = start; i < start + count; i++)
-        {
-            if (!IsDigit(text[i]))
-            {
-                return false;
-            }
-        }
-
-        return true;
+        value = 0;
+        return false;
     }
 
     private static int ReadNumber(ReadOnlySpan<byte> text, int start, int count)

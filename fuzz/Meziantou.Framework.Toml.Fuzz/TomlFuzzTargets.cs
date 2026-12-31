@@ -607,7 +607,7 @@ public static partial class TomlFuzzTargets
                     FuzzAssert.True(element.TryGetProperty(name, out var byName) && byName == property.Value, $"TryGetProperty(string) does not find {childPath}");
                     FuzzAssert.True(element.TryGetProperty(utf8Name, out var byUtf8Name) && byUtf8Name == property.Value, $"TryGetProperty(UTF-8) does not find {childPath}");
                     FuzzAssert.True(element.GetProperty(name) == property.Value, $"GetProperty does not find {childPath}");
-                    FuzzAssert.False(element.TryGetProperty(name + "\0", out _), $"TryGetProperty finds another key than {childPath}");
+                    FuzzAssert.Equal(table.ContainsKey(name + "\0"), element.TryGetProperty(name + "\0", out _), $"TryGetProperty finds another key than {childPath}");
                     FuzzAssert.True(property.NameEquals(name) && property.NameEquals(utf8Name), $"NameEquals is false for the name of {childPath}");
                     FuzzAssert.False(property.NameEquals(name + "\0"), $"NameEquals is true for another name than {childPath}");
                     FuzzAssert.True(table.TryGetValue(name, out var child), $"The node of {path} has no key {FuzzText.Escape(name)}");
@@ -1063,6 +1063,7 @@ public static partial class TomlFuzzTargets
 
         CheckScalars(data);
         CheckTableOperations(data);
+        CheckTableKeys(data);
 
         TomlTable table;
         try
@@ -1073,6 +1074,9 @@ public static partial class TomlFuzzTargets
         {
             return;
         }
+
+        CheckArrayOperations((TomlTable)table.DeepClone(), data);
+        CheckArrayOperations(TomlTable.Parse(data.ToArray()), data);
 
         CheckParents(table, table);
         CheckInlineTable(table, options);
@@ -1173,6 +1177,123 @@ public static partial class TomlFuzzTargets
             FuzzAssert.Equal(expected[position], (key, value.GetValue<long>()), "The table does not keep the order of the keys");
             FuzzAssert.True(ReferenceEquals(value, table[key]), "The table finds the value of another key");
             position++;
+        }
+    }
+
+    // Each byte is a key of a table: it is found again when the table has few keys, which are compared with each other, and when it
+    // has more, which are in a hash table
+    private static void CheckTableKeys(ReadOnlySpan<byte> data)
+    {
+        var keys = data[..Math.Min(data.Length, 64)].ToArray();
+        var names = new List<string>();
+        var values = new Dictionary<string, long>(StringComparer.Ordinal);
+        var hasDuplicate = false;
+        var builder = new StringBuilder();
+        for (var i = 0; i < keys.Length; i++)
+        {
+            // Many keys have the same length and the same first, middle and last characters, and some are written with an escape sequence
+            var digits = (keys[i] & 0x3F).ToString("00", CultureInfo.InvariantCulture);
+            var name = "k" + digits + "-" + digits + "k";
+            builder.Append((keys[i] & 0x40) != 0 ? "\"\\u006B" + name[1..] + "\"" : name).Append(CultureInfo.InvariantCulture, $" = {i}\n");
+            if (!values.TryAdd(name, i))
+            {
+                hasDuplicate = true;
+                values[name] = i;
+            }
+            else
+            {
+                names.Add(name);
+            }
+        }
+
+        var toml = builder.ToString();
+        using var document = TomlDocument.Parse(toml, new TomlDocumentOptions { DuplicateKeyHandling = TomlDuplicateKeyHandling.LastWins });
+        FuzzAssert.True(document.RootElement.EnumerateTable().Select(property => property.Name).SequenceEqual(names, StringComparer.Ordinal), $"The table does not have the keys of the document: {FuzzAssert.Format(toml)}");
+        foreach (var (name, value) in values)
+        {
+            FuzzAssert.Equal(value, document.RootElement.GetProperty(name).GetInt64(), "The table does not have the last value of a key");
+        }
+
+        try
+        {
+            using var strictDocument = TomlDocument.Parse(toml);
+            FuzzAssert.False(hasDuplicate, $"A duplicate key is accepted: {FuzzAssert.Format(toml)}");
+        }
+        catch (TomlException ex)
+        {
+            FuzzAssert.True(hasDuplicate, $"A key is reported as a duplicate: {ex.Message}");
+        }
+    }
+
+    // Each byte reads or changes the arrays of the document: they have the same elements as a list
+    private static void CheckArrayOperations(TomlTable table, ReadOnlySpan<byte> data)
+    {
+        var operations = data[..Math.Min(data.Length, 64)];
+        foreach (var array in GetArrays(table).Take(8).ToArray())
+        {
+            var expected = new List<TomlNode>();
+            for (var i = 0; i < array.Count; i++)
+            {
+                expected.Add(array[i]);
+            }
+
+            foreach (var operation in operations)
+            {
+                var index = expected.Count == 0 ? 0 : (operation >> 3) % expected.Count;
+                switch (operation & 7)
+                {
+                    case 0:
+                        array.Add(operation);
+                        expected.Add(array[^1]);
+                        break;
+                    case 1:
+                        TomlNode inserted = operation;
+                        array.Insert(index, inserted);
+                        expected.Insert(index, inserted);
+                        break;
+                    case 2 when expected.Count > 0:
+                        var removed = expected[index];
+                        FuzzAssert.True(array.Remove(removed), "Remove does not find an element of the array");
+                        FuzzAssert.True(removed.Parent is null, "A removed element keeps its parent");
+                        expected.RemoveAt(index);
+                        break;
+                    case 3 when expected.Count > 0:
+                        TomlNode replacement = operation;
+                        array[index] = replacement;
+                        expected[index] = replacement;
+                        break;
+                    case 4:
+                        var copy = new TomlNode[expected.Count];
+                        array.CopyTo(copy, 0);
+                        FuzzAssert.True(copy.SequenceEqual(expected, ReferenceEqualityComparer.Instance), "CopyTo does not copy the elements of the array");
+                        break;
+                    case 5 when expected.Count > 0:
+                        FuzzAssert.Equal(index, array.IndexOf(expected[index]), "IndexOf does not find an element of the array");
+                        break;
+                    case 6:
+                        FuzzAssert.True(array.SequenceEqual(expected, ReferenceEqualityComparer.Instance), "The enumerator does not give the elements of the array");
+                        break;
+                }
+
+                FuzzAssert.Equal(expected.Count, array.Count, "The array does not have the number of elements that were added");
+            }
+
+            FuzzAssert.True(array.SequenceEqual(expected, ReferenceEqualityComparer.Instance), "The array does not have the elements that were added");
+        }
+
+        static IEnumerable<TomlArray> GetArrays(TomlNode node)
+        {
+            switch (node)
+            {
+                case TomlTable table:
+                    return table.SelectMany(property => GetArrays(property.Value));
+                case TomlTableArray tables:
+                    return tables.SelectMany(GetArrays);
+                case TomlArray array:
+                    return array.SelectMany(GetArrays).Append(array);
+                default:
+                    return [];
+            }
         }
     }
 
@@ -2107,6 +2228,16 @@ public static partial class TomlFuzzTargets
                 // Not valid UTF-8: the raw bytes reach the stream overload as they are
                 yield return (name, [.. prefix, .. Convert.FromBase64String(item.GetProperty("tomlBase64").GetString()!)]);
             }
+        }
+
+        // Tables whose number of keys is around the limit from which the keys are in a hash table
+        foreach (var count in (int[])[16, 17, 40])
+        {
+            var pairs = Enumerable.Range(0, count).Select(i => FormattableString.Invariant($"k{i:00}-{i:00}k = {i}")).ToArray();
+            var inlineTable = "{ " + string.Join(", ", pairs) + " }";
+            yield return FuzzSeed.FromText($"table-{count}", getPrefix(index++), "[t]\n" + string.Join('\n', pairs) + "\n[u]\n\"k01\\x2D01k\" = 1\n");
+            yield return FuzzSeed.FromText($"inline-table-{count}", getPrefix(index++), $"a = [{inlineTable}, 1, [2, [3]], []]\n");
+            yield return FuzzSeed.FromText($"replaced-table-{count}", getPrefix(index++), $"t = {inlineTable}\nt = {inlineTable}\n");
         }
     }
 

@@ -55,7 +55,7 @@ internal sealed class TomlListTypeInfo<TElement> : TomlTypeInfo<List<TElement>>
             throw reader.CreateException($"Expected {TomlTokenType.StartArray} token but was {reader.TokenType}.");
         }
 
-        var list = new List<TElement>();
+        var list = new List<TElement>(reader.CurrentArrayLength);
         reader.Read();
         while (reader.TokenType != TomlTokenType.EndArray)
         {

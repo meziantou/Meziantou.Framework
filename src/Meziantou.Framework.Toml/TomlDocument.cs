@@ -1,6 +1,5 @@
 using System.Buffers;
 using System.Diagnostics;
-using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Unicode;
@@ -31,6 +30,11 @@ public sealed partial class TomlDocument : IDisposable
     private const int MaxEstimatedRowCount = 64 * 1024;
 
     private readonly ReadOnlyMemory<byte> _utf8;
+
+    // The array that starts with the text, or null when the memory belongs to the caller: getting the span of an array is cheaper than
+    // getting the one of a ReadOnlyMemory, and each key and value needs it
+    private readonly byte[]? _array;
+    private readonly int _length;
     private readonly bool _isPooled;
     private readonly string _sourceName;
     private readonly int _byteOrderMarkLength;
@@ -45,43 +49,48 @@ public sealed partial class TomlDocument : IDisposable
     private ContainerData[]? _containers;
     private int _containerCount;
 
-    // The hash table of the keys: the index of the first key of each bucket, plus one
+    // The hash table of the keys of the tables that have more than MaxLinearSearchKeyCount keys: the index of the first key of each
+    // bucket, plus one. It is null when no table is that large.
     private int[]? _buckets;
     private int _bucketMask;
+    private int _hashedKeyCount;
     private LineIndex? _lineIndex;
 
     private TomlDocument(ReadOnlyMemory<byte> utf8, byte[]? ownedBuffer, string? sourceName)
     {
         _utf8 = utf8;
+        _length = utf8.Length;
+        _array = ownedBuffer;
         _ownedBuffer = ownedBuffer;
         _isPooled = true;
         _sourceName = sourceName ?? string.Empty;
         _byteOrderMarkLength = utf8.Span.StartsWith((ReadOnlySpan<byte>)[0xEF, 0xBB, 0xBF]) ? 3 : 0;
-        // A row takes 16 to 50 bytes of a usual document. The hash table is sized for twice as many keys, so that few keys share
-        // a bucket and it is rarely rebuilt: growing it rehashes every key. The estimate is capped: a large document can be mostly a
-        // long string, with few rows, and the arrays grow when needed.
-        var estimatedRowCount = Math.Clamp(utf8.Length / 16, 16, MaxEstimatedRowCount);
+        var estimatedRowCount = GetEstimatedRowCount(utf8.Length);
         _rows = ArrayPool<Row>.Shared.Rent(estimatedRowCount);
         _keys = ArrayPool<KeyData>.Shared.Rent(estimatedRowCount);
         _containers = ArrayPool<ContainerData>.Shared.Rent(Math.Max(16, estimatedRowCount / 4));
-        var bucketCount = (int)BitOperations.RoundUpToPowerOf2((uint)estimatedRowCount * 2);
-        _buckets = ArrayPool<int>.Shared.Rent(bucketCount);
-        _bucketMask = bucketCount - 1;
-        _buckets.AsSpan(0, bucketCount).Clear();
     }
+
+    // A row takes 16 to 50 bytes of a usual document. The hash table is sized for twice as many keys, so that few keys share
+    // a bucket and it is rarely rebuilt: growing it visits every key. The estimate is capped: a large document can be mostly a
+    // long string, with few rows, and the arrays grow when needed.
+    private static int GetEstimatedRowCount(int length) => Math.Clamp(length / 16, 16, MaxEstimatedRowCount);
 
     // A clone: its arrays are not pooled
     private TomlDocument(TomlDocument document)
     {
-        _utf8 = document._utf8.ToArray();
+        _array = document._utf8.ToArray();
+        _utf8 = _array;
+        _length = _array.Length;
         _rows = document._rows.AsSpan(0, document._rowCount).ToArray();
         _rowCount = document._rowCount;
         _keys = document._keys.AsSpan(0, document._keyCount).ToArray();
         _keyCount = document._keyCount;
         _containers = document._containers.AsSpan(0, document._containerCount).ToArray();
         _containerCount = document._containerCount;
-        _buckets = document._buckets.AsSpan(0, document._bucketMask + 1).ToArray();
+        _buckets = document._buckets?.AsSpan(0, document._bucketMask + 1).ToArray();
         _bucketMask = document._bucketMask;
+        _hashedKeyCount = document._hashedKeyCount;
         _sourceName = document._sourceName;
         _byteOrderMarkLength = document._byteOrderMarkLength;
     }
@@ -103,7 +112,7 @@ public sealed partial class TomlDocument : IDisposable
 
     internal int ByteOrderMarkLength => _byteOrderMarkLength;
 
-    internal ReadOnlySpan<byte> Buffer => _utf8.Span;
+    internal ReadOnlySpan<byte> Buffer => _array is { } array ? new ReadOnlySpan<byte>(array, 0, _length) : _utf8.Span;
 
     /// <summary>
     /// Parses a UTF-8 TOML document. The bytes are not copied, so they must not change while the document is used.
@@ -413,7 +422,47 @@ public sealed partial class TomlDocument : IDisposable
         return FindChild(parent, utf8Key, out _);
     }
 
+    // The hash of a key of a small table is its fingerprint: it is cheaper, and only tells most of the different keys apart
     private int FindChild(int parent, ReadOnlySpan<byte> decodedKey, out int hash)
+    {
+        ref var container = ref GetContainer(_rows![parent]);
+        if (container.ChildCount > MaxLinearSearchKeyCount)
+        {
+            return FindHashedChild(parent, decodedKey, out hash);
+        }
+
+        hash = TomlKeyHash.ComputeFingerprint(decodedKey);
+        if ((container.KeyFingerprints & TomlKeyHash.GetFingerprintBit(hash)) == 0)
+        {
+            return -1;
+        }
+
+        var last = container.LastChild;
+
+        // The last key is the most likely one: the tables of an array, or the dotted keys of a table, usually follow each other
+        if (HasKey(last, decodedKey, hash))
+        {
+            return last;
+        }
+
+        for (var child = container.FirstChild; child != last; child = _rows![child].NextSibling)
+        {
+            if (HasKey(child, decodedKey, hash))
+            {
+                return child;
+            }
+        }
+
+        return -1;
+    }
+
+    private bool HasKey(int row, ReadOnlySpan<byte> decodedKey, int hash)
+    {
+        ref var key = ref GetKey(_rows![row]);
+        return key.KeyHash == hash && Utf8TomlStringDecoder.ValueEquals(GetKeySpan(key), key.KeyFlags, decodedKey);
+    }
+
+    private int FindHashedChild(int parent, ReadOnlySpan<byte> decodedKey, out int hash)
     {
         hash = TomlKeyHash.Compute(parent, decodedKey);
         var keys = _keys!;
@@ -653,7 +702,7 @@ public sealed partial class TomlDocument : IDisposable
         public void SetContainerToken(in Utf8TomlReader.TokenData token)
         {
             var containerIndex = ContainerIndex;
-            Token = token;
+            token.CopyTo(ref Token);
             ContainerIndex = containerIndex;
         }
     }
@@ -690,5 +739,15 @@ public sealed partial class TomlDocument : IDisposable
         // For a table: the end of the last token of its last section, and the start of the next header or the end of the document
         public int SectionLastTokenEnd;
         public int SectionEnd;
+
+        // For a small table: a bit for the fingerprint of each key. Most of the keys that are not in the table are not searched.
+        public ulong KeyFingerprints;
+
+        // For an array or an inline table that is being parsed: the row of the one that contains it, or -1
+        public int OpenParent
+        {
+            readonly get => SectionLastTokenEnd;
+            set => SectionLastTokenEnd = value;
+        }
     }
 }

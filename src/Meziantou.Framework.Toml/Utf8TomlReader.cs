@@ -506,95 +506,99 @@ public ref partial struct Utf8TomlReader
                 }
 
                 case Phase.ArrayValue:
-                case Phase.ArrayAfterValue:
-                case Phase.InlineTableKey:
-                case Phase.InlineTableAfterValue:
+                ArrayValue:
                 {
-                    if (!TrySkipWhitespaceCommentsAndNewLines(ref pos, out var emitted))
+                    if (!IsOnToken(buffer, ref pos) && !TrySkipToToken(ref pos, out var hasComment))
                     {
-                        return NeedMoreData();
-                    }
-
-                    if (emitted)
-                    {
-                        return true;
-                    }
-
-                    if (pos >= buffer.Length)
-                    {
-                        if (!_isFinalBlock)
-                        {
-                            return NeedMoreData();
-                        }
-
-                        throw CreateError(pos, _state.Phase is Phase.ArrayValue or Phase.ArrayAfterValue ? "Expecting `]` to close the array, but the end of the document was reached" : "Expecting `}` to close the inline table, but the end of the document was reached");
+                        return hasComment;
                     }
 
                     var b = buffer[pos];
-                    switch (_state.Phase)
+                    if (b == ']')
                     {
-                        case Phase.ArrayValue:
-                            if (b == ']')
-                            {
-                                EndContainer(Utf8TomlTokenType.EndArray, pos);
-                                return true;
-                            }
-
-                            if (b == ',')
-                            {
-                                throw CreateError(pos, "Expecting a value or `]` in the array");
-                            }
-
-                            return TryReadValue(pos) || NeedMoreData();
-
-                        case Phase.ArrayAfterValue:
-                            if (b == ',')
-                            {
-                                pos++;
-                                _state.Phase = Phase.ArrayValue;
-                                continue;
-                            }
-
-                            if (b == ']')
-                            {
-                                EndContainer(Utf8TomlTokenType.EndArray, pos);
-                                return true;
-                            }
-
-                            throw CreateUnexpectedCharacterError(pos, "Expecting `,` or `]` after a value of an array");
-
-                        case Phase.InlineTableKey:
-                            if (b == '}')
-                            {
-                                EndContainer(Utf8TomlTokenType.EndInlineTable, pos);
-                                return true;
-                            }
-
-                            if (IsKeyStart(b))
-                            {
-                                _state.KeyContext = KeyContext.KeyValue;
-                                _state.Phase = Phase.KeySegment;
-                                return TryReadKeySegment(pos) || NeedMoreData();
-                            }
-
-                            throw CreateUnexpectedCharacterError(pos, "Expecting a key or `}` in the inline table");
-
-                        default:
-                            if (b == ',')
-                            {
-                                pos++;
-                                _state.Phase = Phase.InlineTableKey;
-                                continue;
-                            }
-
-                            if (b == '}')
-                            {
-                                EndContainer(Utf8TomlTokenType.EndInlineTable, pos);
-                                return true;
-                            }
-
-                            throw CreateUnexpectedCharacterError(pos, "Expecting `,` or `}` after a value of an inline table");
+                        EndContainer(Utf8TomlTokenType.EndArray, pos);
+                        return true;
                     }
+
+                    if (b == ',')
+                    {
+                        throw CreateError(pos, "Expecting a value or `]` in the array");
+                    }
+
+                    return TryReadValue(pos) || NeedMoreData();
+                }
+
+                case Phase.ArrayAfterValue:
+                {
+                    if (!IsOnToken(buffer, ref pos) && !TrySkipToToken(ref pos, out var hasComment))
+                    {
+                        return hasComment;
+                    }
+
+                    var b = buffer[pos];
+                    if (b == ',')
+                    {
+                        pos++;
+                        _state.Phase = Phase.ArrayValue;
+                        goto ArrayValue;
+                    }
+
+                    if (b == ']')
+                    {
+                        EndContainer(Utf8TomlTokenType.EndArray, pos);
+                        return true;
+                    }
+
+                    throw CreateUnexpectedCharacterError(pos, "Expecting `,` or `]` after a value of an array");
+                }
+
+                case Phase.InlineTableKey:
+                InlineTableKey:
+                {
+                    if (!IsOnToken(buffer, ref pos) && !TrySkipToToken(ref pos, out var hasComment))
+                    {
+                        return hasComment;
+                    }
+
+                    var b = buffer[pos];
+                    if (b == '}')
+                    {
+                        EndContainer(Utf8TomlTokenType.EndInlineTable, pos);
+                        return true;
+                    }
+
+                    if (IsKeyStart(b))
+                    {
+                        _state.KeyContext = KeyContext.KeyValue;
+                        _state.Phase = Phase.KeySegment;
+                        return TryReadKeySegment(pos) || NeedMoreData();
+                    }
+
+                    throw CreateUnexpectedCharacterError(pos, "Expecting a key or `}` in the inline table");
+                }
+
+                case Phase.InlineTableAfterValue:
+                {
+                    if (!IsOnToken(buffer, ref pos) && !TrySkipToToken(ref pos, out var hasComment))
+                    {
+                        return hasComment;
+                    }
+
+                    var b = buffer[pos];
+                    if (b == ',')
+                    {
+                        pos++;
+                        _state.Phase = Phase.InlineTableKey;
+                        goto InlineTableKey;
+                    }
+
+                    if (b == '}')
+                    {
+                        EndContainer(Utf8TomlTokenType.EndInlineTable, pos);
+                        return true;
+                    }
+
+                    throw CreateUnexpectedCharacterError(pos, "Expecting `,` or `}` after a value of an inline table");
                 }
 
                 default:
@@ -664,6 +668,49 @@ public ref partial struct Utf8TomlReader
         pos += 2;
         NewLine(pos);
         return true;
+    }
+
+    // In an array or an inline table, most values, keys, commas and closing brackets follow the previous token, or a single space: there
+    // is no other whitespace, new line or comment to skip. It can skip the space and return false.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool IsOnToken(ReadOnlySpan<byte> buffer, ref int pos)
+    {
+        if ((uint)pos < (uint)buffer.Length && buffer[pos] == ' ')
+        {
+            pos++;
+        }
+
+        return (uint)pos < (uint)buffer.Length && buffer[pos] is > (byte)'#' or (byte)'"';
+    }
+
+    // Moves to the next token of an array or an inline table. When there is none, returns false, and Read returns hasComment: a comment
+    // was read, or more data is needed.
+    private bool TrySkipToToken(ref int pos, out bool hasComment)
+    {
+        if (!TrySkipWhitespaceCommentsAndNewLines(ref pos, out hasComment))
+        {
+            NeedMoreData();
+            hasComment = false;
+            return false;
+        }
+
+        if (hasComment)
+        {
+            return false;
+        }
+
+        if (pos < _buffer.Length)
+        {
+            return true;
+        }
+
+        if (!_isFinalBlock)
+        {
+            NeedMoreData();
+            return false;
+        }
+
+        throw CreateError(pos, _state.Phase is Phase.ArrayValue or Phase.ArrayAfterValue ? "Expecting `]` to close the array, but the end of the document was reached" : "Expecting `}` to close the inline table, but the end of the document was reached");
     }
 
     private bool TrySkipWhitespaceCommentsAndNewLines(ref int pos, out bool emitted)
@@ -932,6 +979,57 @@ public ref partial struct Utf8TomlReader
         }
     }
 
+    /// <summary>
+    /// Reads the scalar that follows the last segment of a key of a key/value pair, as <see cref="Read"/> does, but sets
+    /// <paramref name="token"/> instead of the current token: TomlDocument reads most of its values with it.
+    /// </summary>
+    /// <returns><see langword="false"/>, without reading anything, for an array, an inline table or a missing value: <see cref="Read"/> reads them.</returns>
+    internal bool TryReadScalarOfKey(ref TokenData token)
+    {
+        Debug.Assert(_isFinalBlock && _state.Phase == Phase.KeyAfterSegment && _state.KeyContext == KeyContext.KeyValue);
+        var buffer = _buffer;
+        var pos = SkipWhitespace(buffer, _consumed);
+        if ((uint)pos >= (uint)buffer.Length || buffer[pos] != '=')
+        {
+            return false;
+        }
+
+        pos = SkipWhitespace(buffer, pos + 1);
+        if ((uint)pos >= (uint)buffer.Length)
+        {
+            return false;
+        }
+
+        var b = buffer[pos];
+        if (b == '"')
+        {
+            // A string on a single line without escape sequences. The quotes of a multi-line string are two empty strings here.
+            var start = pos + 1;
+            var length = buffer[start..].IndexOfAny(BasicStringStops);
+            if (length >= 0 && buffer[start + length] == '"' && IsValidUtf8 && (length > 0 || start + 1 >= buffer.Length || buffer[start + 1] != '"'))
+            {
+                token.Type = Utf8TomlTokenType.String;
+                token.Flags = Utf8TomlTokenFlags.Basic | Utf8TomlTokenFlags.RawValue;
+                token.Start = pos;
+                token.Length = length + 2;
+                token.ValueStart = start;
+                token.ValueLength = length;
+                token.Data = 0;
+                _consumed = start + length + 1;
+                _state.Phase = GetPhaseAfterValue();
+                return true;
+            }
+        }
+        else if (b is (byte)'[' or (byte)'{' or (byte)'\n' or (byte)'\r' or (byte)'#')
+        {
+            return false;
+        }
+
+        TryReadValue(pos);
+        _token.CopyTo(ref token);
+        return true;
+    }
+
     private void CountLines(int start, int end)
     {
         var span = _buffer[start..end];
@@ -984,7 +1082,8 @@ public ref partial struct Utf8TomlReader
             throw CreateUnexpectedCharacterError(pos, "Expecting a value");
         }
 
-        if (TryReadShortValue(pos, first))
+        var isDateTime = TomlDateTimeParser.LooksLikeDateTime(buffer[pos..]);
+        if (!isDateTime && TryReadShortValue(pos, first))
         {
             return true;
         }
@@ -1024,19 +1123,7 @@ public ref partial struct Utf8TomlReader
         Utf8TomlTokenType type;
         Utf8TomlTokenFlags flags;
         long data;
-        if (text.SequenceEqual("true"u8))
-        {
-            (type, flags, data) = (Utf8TomlTokenType.Boolean, Utf8TomlTokenFlags.None, 1);
-        }
-        else if (text.SequenceEqual("false"u8))
-        {
-            (type, flags, data) = (Utf8TomlTokenType.Boolean, Utf8TomlTokenFlags.None, 0);
-        }
-        else if (TryGetSpecialFloat(text, out var special))
-        {
-            (type, flags, data) = (Utf8TomlTokenType.Float, Utf8TomlTokenFlags.SpecialFloat, BitConverter.DoubleToInt64Bits(special));
-        }
-        else if (TomlDateTimeParser.LooksLikeDateTime(text))
+        if (isDateTime)
         {
             if (!TomlDateTimeParser.TryParse(text, out var dateTime, out var error))
             {
@@ -1054,6 +1141,25 @@ public ref partial struct Utf8TomlReader
 
             // The date and the time as they are written. TryGetTomlDateTime finds the offset and the precision in the text.
             data = dateTime.DateTime.Ticks;
+        }
+        else if (first is >= (byte)'0' and <= (byte)'9')
+        {
+            if (!TomlNumberParser.TryParse(text, out type, out flags, out data, out var error))
+            {
+                throw CreateError(pos, error);
+            }
+        }
+        else if (text.SequenceEqual("true"u8))
+        {
+            (type, flags, data) = (Utf8TomlTokenType.Boolean, Utf8TomlTokenFlags.None, 1);
+        }
+        else if (text.SequenceEqual("false"u8))
+        {
+            (type, flags, data) = (Utf8TomlTokenType.Boolean, Utf8TomlTokenFlags.None, 0);
+        }
+        else if (TryGetSpecialFloat(text, out var special))
+        {
+            (type, flags, data) = (Utf8TomlTokenType.Float, Utf8TomlTokenFlags.SpecialFloat, BitConverter.DoubleToInt64Bits(special));
         }
         else if (first is (byte)'+' or (byte)'-' && text.Length > 1 && TomlDateTimeParser.LooksLikeDateTime(text[1..]))
         {
@@ -1766,6 +1872,19 @@ public ref partial struct Utf8TomlReader
         public int ValueLength;
         public Utf8TomlTokenType Type;
         public Utf8TomlTokenFlags Flags;
+
+        // Copies each field: the fields were just written one by one, and a copy of the whole structure would read several of them at
+        // once, which waits until they are in the cache
+        public readonly void CopyTo(ref TokenData destination)
+        {
+            destination.Data = Data;
+            destination.Start = Start;
+            destination.Length = Length;
+            destination.ValueStart = ValueStart;
+            destination.ValueLength = ValueLength;
+            destination.Type = Type;
+            destination.Flags = Flags;
+        }
 
         public readonly ReadOnlySpan<byte> GetValue(ReadOnlySpan<byte> buffer) => buffer.Slice(ValueStart, ValueLength);
     }

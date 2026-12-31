@@ -181,6 +181,21 @@ public sealed class Utf8TomlReaderTests
     [InlineData("0.000000000000001")]
     [InlineData("9007199254740993.0")]
     [InlineData("1.7976931348623157")]
+    [InlineData("6.626e-34")]
+    [InlineData("5e+22")]
+    [InlineData("1e22")]
+    [InlineData("1e23")]
+    [InlineData("-1E-22")]
+    [InlineData("1e-23")]
+    [InlineData("0e0")]
+    [InlineData("-0e99")]
+    [InlineData("1.5e00022")]
+    [InlineData("123456789012345e22")]
+    [InlineData("9007199254740993e0")]
+    [InlineData("1.234567e+16")]
+    [InlineData("4.9e-324")]
+    [InlineData("1.7976931348623157e308")]
+    [InlineData("1e-99999999999")]
     public void Floats_AreTheValuesOfDoubleParse(string text)
     {
         AssertFloat(text);
@@ -216,6 +231,10 @@ public sealed class Utf8TomlReaderTests
             }
 
             AssertFloat(builder.ToString());
+
+            // The exponents around the largest power of ten that is exact
+            builder.Append(random.Next(2) == 0 ? 'e' : 'E').Append(random.Next(3) switch { 0 => "", 1 => "+", _ => "-" }).Append(random.Next(45));
+            AssertFloat(builder.ToString());
         }
     }
 
@@ -228,6 +247,48 @@ public sealed class Utf8TomlReaderTests
             reader.Read();
             reader.Read();
             Assert.Equal(BitConverter.DoubleToInt64Bits(expected), BitConverter.DoubleToInt64Bits(reader.GetDouble()));
+        }
+    }
+
+    // The elements of an array and the keys of an inline table are read the same way whatever separates them
+    [Theory]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData("\t ")]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    [InlineData(" # c\n")]
+    [InlineData("\n  # c ],}\r\n\n ")]
+    public void ArraysAndInlineTables_Separators(string gap)
+    {
+        var toml = "a = [1,[],{},{b=2,c=[\"x\",'y',],},1979-05-27,-inf,]\n";
+        var expected = ReadValues(toml);
+        var separated = "a = " + string.Concat(toml[4..^1].Select(c => c switch
+        {
+            '[' or '{' => c + gap,
+            ',' => gap + c + gap,
+            ']' or '}' => gap + c,
+            '=' => " = ",
+            _ => c.ToString(),
+        })) + "\n";
+        Assert.Equal(expected, ReadValues(separated));
+
+        // Every truncation is an error, except the one without the last line break
+        for (var length = 1; length < separated.Length - 1; length++)
+        {
+            Assert.Throws<TomlException>(() => ReadValues(separated[..length]));
+        }
+
+        static List<string> ReadValues(string text)
+        {
+            var result = new List<string>();
+            var reader = new Utf8TomlReader(Encoding.UTF8.GetBytes(text), new Utf8TomlReaderOptions { CommentHandling = TomlCommentHandling.Skip });
+            while (reader.Read())
+            {
+                result.Add(FormattableString.Invariant($"{reader.TokenType} {reader.CurrentDepth} {Encoding.UTF8.GetString(reader.ValueSpan)}"));
+            }
+
+            return result;
         }
     }
 

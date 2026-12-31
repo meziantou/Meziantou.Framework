@@ -54,7 +54,7 @@ Assert.Equal(["Hammer", "Nail"], names);
 - A table defined in several places, such as `[a]`, then `[b]`, then `[a.c]`, is one table, and so is a table created by dotted keys.
 - An array of tables (`[[fruit]]`) is an array whose elements are tables: [IsArrayOfTables](cref:Meziantou.Framework.Toml.TomlElement.IsArrayOfTables) tells it from a static array.
 - [ValueKind](cref:Meziantou.Framework.Toml.TomlElement.ValueKind) is the kind of the element.
-- [TryGetProperty](cref:Meziantou.Framework.Toml.TomlElement.TryGetProperty) finds a key with a hash table, from a `string`, UTF-16 or UTF-8 text.
+- [TryGetProperty](cref:Meziantou.Framework.Toml.TomlElement.TryGetProperty) finds a key with a hash table when the table has many keys, and compares the keys of a small table. It takes the key as a `string`, UTF-16 or UTF-8 text.
 - [EnumerateTable](cref:Meziantou.Framework.Toml.TomlElement.EnumerateTable) and [EnumerateArray](cref:Meziantou.Framework.Toml.TomlElement.EnumerateArray) return struct enumerators, in the order of the document. The indexer of an array walks its elements, so prefer the enumerator to read all of them.
 - [GetString](cref:Meziantou.Framework.Toml.TomlElement.GetString), [GetInt64](cref:Meziantou.Framework.Toml.TomlElement.GetInt64), [GetDouble](cref:Meziantou.Framework.Toml.TomlElement.GetDouble), [GetBoolean](cref:Meziantou.Framework.Toml.TomlElement.GetBoolean) and [GetTomlDateTime](cref:Meziantou.Framework.Toml.TomlElement.GetTomlDateTime) read the values, with `TryGet` variants that return `false` for another kind of value.
 

@@ -156,7 +156,9 @@ internal static class TomlNumberParser
     }
 
     // The exact powers of ten of a double
-    private static readonly double[] PowersOfTen = [1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15];
+    private static readonly double[] PowersOfTen = [1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22];
+
+    private const int MaxExactPowerOfTen = 22;
 
     // The largest number of digits whose integer, smaller than 2^53, is always an exact double
     public const int MaxExactDigits = 15;
@@ -174,7 +176,7 @@ internal static class TomlNumberParser
         return negative ? -result : result;
     }
 
-    // A decimal such as 30.5 or -0.25: at most 15 digits, without an exponent. Other numbers return false.
+    // A decimal such as 30.5, -0.25 or 5e+22: at most 15 digits, and a power of ten that is an exact double. Other numbers return false.
     private static bool TryParseShortDecimal(ReadOnlySpan<byte> text, out double value)
     {
         value = 0;
@@ -189,9 +191,20 @@ internal static class TomlNumberParser
         long mantissa = 0;
         var digitCount = 0;
         var fractionDigits = -1;
+        var exponent = 0;
         for (; i < text.Length; i++)
         {
             var b = text[i];
+            if (b is (byte)'e' or (byte)'E' && digitCount > 0)
+            {
+                if (!TryReadShortExponent(text[(i + 1)..], out exponent))
+                {
+                    return false;
+                }
+
+                break;
+            }
+
             if (b == '.' && fractionDigits < 0)
             {
                 fractionDigits = 0;
@@ -217,7 +230,56 @@ internal static class TomlNumberParser
             return false;
         }
 
-        value = CreateExactDouble(mantissa, fractionDigits, negative);
+        // One multiplication or division of two exact doubles gives the correctly rounded value
+        exponent -= Math.Max(fractionDigits, 0);
+        if (exponent > 0)
+        {
+            if (exponent > MaxExactPowerOfTen)
+            {
+                return false;
+            }
+
+            value = mantissa * PowersOfTen[exponent];
+            value = negative ? -value : value;
+            return true;
+        }
+
+        if (exponent < -MaxExactPowerOfTen)
+        {
+            return false;
+        }
+
+        value = CreateExactDouble(mantissa, -exponent, negative);
+        return true;
+    }
+
+    // The digits of an exponent, with an optional sign: at most two of them
+    private static bool TryReadShortExponent(ReadOnlySpan<byte> text, out int exponent)
+    {
+        exponent = 0;
+        var negative = false;
+        if (text.Length > 0 && text[0] is (byte)'+' or (byte)'-')
+        {
+            negative = text[0] == '-';
+            text = text[1..];
+        }
+
+        if (text.Length is 0 or > 2)
+        {
+            return false;
+        }
+
+        foreach (var b in text)
+        {
+            if (!IsDigit(b))
+            {
+                return false;
+            }
+
+            exponent = (exponent * 10) + (b - '0');
+        }
+
+        exponent = negative ? -exponent : exponent;
         return true;
     }
 

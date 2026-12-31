@@ -627,7 +627,7 @@ internal static class TomlReflectionTypeInfoResolver
         };
     }
 
-    private readonly record struct MemberModel(
+    private sealed record MemberModel(
         MemberInfo Member,
         string SerializedName,
         Type MemberType,
@@ -701,7 +701,7 @@ internal static class TomlReflectionTypeInfoResolver
 
         // Reads the value and sets it. The errors of the value are recovered from like those of the other values. Null is not set
         // when disallowNull is true.
-        public abstract AccessorReadResult TryReadAndSet(TomlReader reader, object instance, TomlTypeInfo typeInfo, TomlReaderState startState, bool disallowNull);
+        public abstract AccessorReadResult TryReadAndSet(TomlReader reader, object instance, TomlTypeInfo typeInfo, bool disallowNull);
 
         // Writes the key and the value of a value type that cannot be null. Returns false, without writing, for another type.
         public abstract bool TryWriteNonNullableValueType(TomlWriter writer, object instance, TomlTypeInfo typeInfo, string serializedName, TomlPropertyMetadata? formattingMetadata, TomlDottedKeyHandling? dottedKeyHandling, HashSet<string>? usedKeys);
@@ -736,6 +736,9 @@ internal static class TomlReflectionTypeInfoResolver
     {
         private static readonly bool IsNonNullableValueType = typeof(TValue).IsValueType && Nullable.GetUnderlyingType(typeof(TValue)) is null;
 
+        // The last metadata of the value: comparing the reference is cheaper than the cast to the generic type
+        private TomlTypeInfo<TValue>? _typeInfo;
+
         public override object? GetValue(object instance) => getter((TDeclaring)instance);
 
         public override void SetValue(object instance, object? value)
@@ -750,13 +753,20 @@ internal static class TomlReflectionTypeInfoResolver
             setter!((TDeclaring)instance, typed);
         }
 
-        public override AccessorReadResult TryReadAndSet(TomlReader reader, object instance, TomlTypeInfo typeInfo, TomlReaderState startState, bool disallowNull)
+        public override AccessorReadResult TryReadAndSet(TomlReader reader, object instance, TomlTypeInfo typeInfo, bool disallowNull)
         {
-            if (setter is null || typeInfo is not TomlTypeInfo<TValue> typed)
+            var typed = _typeInfo;
+            if (!ReferenceEquals(typed, typeInfo))
             {
-                return AccessorReadResult.NotTyped;
+                if (setter is null || typeInfo is not TomlTypeInfo<TValue> newTypeInfo)
+                {
+                    return AccessorReadResult.NotTyped;
+                }
+
+                _typeInfo = typed = newTypeInfo;
             }
 
+            var startState = reader.CurrentState;
             TValue? value;
             try
             {
@@ -772,7 +782,7 @@ internal static class TomlReflectionTypeInfoResolver
                 return AccessorReadResult.Null;
             }
 
-            setter((TDeclaring)instance, value!);
+            setter!((TDeclaring)instance, value!);
             return AccessorReadResult.Set;
         }
 
@@ -843,7 +853,7 @@ internal static class TomlReflectionTypeInfoResolver
         // order of the members, so each one is compared with the name of the member after the last one found before it is searched. The
         // threads that read a value at the same time share the names, which only makes the hints less useful: a name is always compared
         // before its member is used.
-        private readonly string?[] _expectedNames;
+        private readonly ExpectedName?[] _expectedNames;
         private TomlTypeInfo?[]? _memberTypeInfos;
         private readonly ConstructorInfo? _constructor;
         private ConstructorInvoker? _constructorInvoker;
@@ -883,7 +893,7 @@ internal static class TomlReflectionTypeInfoResolver
                 _members.Count,
                 _nameComparer);
             _indexByNameLookup = _indexByName.GetAlternateLookup<ReadOnlySpan<char>>();
-            _expectedNames = new string?[_members.Count];
+            _expectedNames = new ExpectedName?[_members.Count];
 
             _extensionDataIndex = -1;
             _extensionDataValueType = null;
@@ -923,7 +933,7 @@ internal static class TomlReflectionTypeInfoResolver
                     throw TomlException.CreateConfigurationError($"The TOML key '{name}' is used by the members '{_members[_indexByName[name]].Member.Name}' and '{_members[i].Member.Name}' of '{type.FullName}'.");
                 }
 
-                _expectedNames[i] = name;
+                _expectedNames[i] = new ExpectedName(name);
             }
 
             _hasRequiredMembers = false;
@@ -1274,13 +1284,11 @@ internal static class TomlReflectionTypeInfoResolver
                         continue;
                     }
 
-                    var memberValueStartState = reader.CurrentState;
-
                     // A property of a class is read and set without boxing its value
                     if (member.Accessor is { } accessor && member.Setter is not null && member.Converter is null && !member.HasSingleOrArray && member.ObjectCreationHandling != TomlObjectCreationHandling.Populate)
                     {
                         var typeInfo = GetMemberTypeInfo(reader.OperationState, memberIndex, member.MemberType);
-                        switch (accessor.TryReadAndSet(reader, instance, typeInfo, memberValueStartState, member.DisallowNullOnDeserialize))
+                        switch (accessor.TryReadAndSet(reader, instance, typeInfo, member.DisallowNullOnDeserialize))
                         {
                             case AccessorReadResult.Set:
                             case AccessorReadResult.Recovered:
@@ -1290,6 +1298,7 @@ internal static class TomlReflectionTypeInfoResolver
                         }
                     }
 
+                    var memberValueStartState = reader.CurrentState;
                     object? memberValue;
                     try
                     {
@@ -1338,7 +1347,7 @@ internal static class TomlReflectionTypeInfoResolver
             TomlPropertyMetadataCapture.AppendTrailingTriviaAfterEndOfLine(propertiesMetadata, lastPropertyName, reader.CurrentLeadingTrivia);
             reader.Read(); // consume EndTable
 
-            if (needsSeen)
+            if (_hasRequiredMembers)
             {
                 ValidateRequiredMembers(reader, seen, seenMask, tableStart, tableEnd);
             }
@@ -2117,10 +2126,10 @@ internal static class TomlReflectionTypeInfoResolver
             {
                 var names = _expectedNames;
                 var index = expectedMember;
-                if ((uint)index < (uint)names.Length && names[index] is { } expectedName && expectedName.Length == utf8.Length && Ascii.Equals(utf8, expectedName))
+                if ((uint)index < (uint)names.Length && names[index] is { } expected && utf8.SequenceEqual(expected.Utf8))
                 {
                     expectedMember = index + 1;
-                    name = expectedName;
+                    name = expected.Name;
                     return index;
                 }
 
@@ -2147,15 +2156,23 @@ internal static class TomlReflectionTypeInfoResolver
             if (Options.PropertyNameCaseInsensitive)
             {
                 ref var previousName = ref _expectedNames[index];
-                name = previousName;
+                name = previousName?.Name;
                 if (name is null || !chars.SequenceEqual(name))
                 {
                     name = reader.PropertyName!;
-                    previousName = name;
+                    previousName = new ExpectedName(name);
                 }
             }
 
             return true;
+        }
+
+        // A name and its UTF-8 bytes, which are compared with the bytes of the keys
+        private sealed class ExpectedName(string name)
+        {
+            public string Name { get; } = name;
+
+            public byte[] Utf8 { get; } = Encoding.UTF8.GetBytes(name);
         }
 
         private int FindMemberIndexByClrName(string parameterName)

@@ -9,17 +9,17 @@ namespace Meziantou.Framework.Barcodes;
 /// </summary>
 public sealed class QRCode
 {
-    private readonly bool[,] _modules;
+    private readonly ModuleMatrix _modules;
 
-    internal QRCode(bool[,] modules, int version, QRCodeType type, ErrorCorrectionLevel errorCorrectionLevel, QRCodeStructuredAppend? structuredAppend = null)
+    internal QRCode(ModuleMatrix modules, int version, QRCodeType type, ErrorCorrectionLevel errorCorrectionLevel, QRCodeStructuredAppend? structuredAppend = null)
     {
         _modules = modules;
         Version = version;
         Type = type;
         ErrorCorrectionLevel = errorCorrectionLevel;
         StructuredAppend = structuredAppend;
-        Height = modules.GetLength(0);
-        Width = modules.GetLength(1);
+        Height = modules.Height;
+        Width = modules.Width;
     }
 
     /// <summary>Gets the type of QR code.</summary>
@@ -61,7 +61,8 @@ public sealed class QRCode
     public bool this[int row, int column] => _modules[row, column];
 
     /// <summary>Gets the modules, without copying them: the callers must not modify them.</summary>
-    internal bool[,] Modules => _modules;
+    /// <summary>Gets a copy of the modules, by row then column.</summary>
+    internal bool[,] GetModules() => _modules.ToArray();
 
     /// <summary>
     /// Creates a standard QR code from the specified text data.
@@ -102,12 +103,8 @@ public sealed class QRCode
         var (minVersion, maxVersion) = GetVersionRange(options);
         var eci = GetTextEciAssignmentNumber(options?.EciAssignmentNumber, nameof(options));
 
-        // With an ECI designator, the encoding of the bytes is explicit: readers do not guess it, and Kanji mode is not used
-        var (segments, version) = eci is null
-            ? QRSegmentOptimizer.Optimize(data, errorCorrectionLevel, minVersion, maxVersion, headerBitCount: 0, allowSegments: DataAnalyzer.CanSegmentWithoutEci(data), allowKanji: true)
-            : QRSegmentOptimizer.Optimize(data, errorCorrectionLevel, minVersion, maxVersion, headerBitCount: DataEncoder.GetEciBitCount(eci.Value), allowSegments: true, allowKanji: false);
-        var dataSegments = QRSegmentOptimizer.ToSegments(data, segments);
-        return BuildStandardMatrix(eci is null ? dataSegments : [QRCodeSegment.CreateEci(eci.Value), .. dataSegments], version, errorCorrectionLevel);
+        var (segments, version) = QRSegmentOptimizer.Optimize(data, errorCorrectionLevel, minVersion, maxVersion, eci);
+        return DataEncoder.CreateQRCode(data, segments, eci, version, errorCorrectionLevel);
     }
 
     /// <summary>
@@ -264,7 +261,7 @@ public sealed class QRCode
         // The FNC1 separators are given to the encoder as GS characters, which the data of an element cannot contain
         var data = Gs1ElementStrings.Concatenate(elements, QRFnc1.Separator, nameof(elements));
         var (segments, version) = QRSegmentOptimizer.OptimizeGs1(data, errorCorrectionLevel, minVersion, maxVersion);
-        return BuildStandardMatrix(segments, version, errorCorrectionLevel);
+        return DataEncoder.CreateQRCode(segments, version, errorCorrectionLevel, structuredAppend: null);
     }
 
     /// <summary>
@@ -670,7 +667,7 @@ public sealed class QRCode
         {
             var bitCount = QRSymbolFormat.GetBitCount(segments, QRCodeType.Standard, version);
             if (bitCount >= 0 && bitCount <= QRCodeVersion.GetDataCodewords(version, errorCorrectionLevel) * 8)
-                return BuildStandardMatrix(segments, version, errorCorrectionLevel);
+                return DataEncoder.CreateQRCode(segments, version, errorCorrectionLevel, structuredAppend: null);
         }
 
         throw DataAnalyzer.CreateDataTooLongException(minVersion, maxVersion);
@@ -694,13 +691,5 @@ public sealed class QRCode
         {
             throw new ArgumentOutOfRangeException(nameof(errorCorrectionLevel), errorCorrectionLevel, "The error correction level must be L, M, Q or H.");
         }
-    }
-
-    private static QRCode BuildStandardMatrix(QRCodeSegment[] segments, int version, ErrorCorrectionLevel errorCorrectionLevel)
-    {
-        var dataCodewords = DataEncoder.Encode(segments, version, errorCorrectionLevel, structuredAppend: null);
-        var allCodewords = ErrorCorrectionEncoder.AddErrorCorrection(dataCodewords, version, errorCorrectionLevel);
-        var modules = MaskEvaluator.BuildMatrix(allCodewords, version, errorCorrectionLevel);
-        return new QRCode(modules, version, QRCodeType.Standard, errorCorrectionLevel);
     }
 }

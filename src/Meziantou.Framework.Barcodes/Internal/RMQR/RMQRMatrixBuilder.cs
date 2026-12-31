@@ -33,7 +33,8 @@ internal sealed class RMQRMatrixBuilder
         PlaceFormatInfo(ecLevel);
     }
 
-    private void PlaceFixedPatterns()
+    /// <summary>Places the function patterns. The modules of the format information and of the data are light.</summary>
+    public void PlaceFixedPatterns()
     {
         ReserveFunctionPattern();
         PlaceTimingAndAlignmentPatterns();
@@ -401,7 +402,8 @@ internal sealed class RMQRMatrixBuilder
         return coordinates;
     }
 
-    private static bool GetMaskBit(int x, int y)
+    /// <summary>Gets whether the mask flips a data module.</summary>
+    public static bool GetMaskBit(int x, int y)
     {
         // rMQR uses fixed mask pattern 4
         // The coordinates are not negative: y / 2 is a shift, and the parity of the sum is its lowest bit

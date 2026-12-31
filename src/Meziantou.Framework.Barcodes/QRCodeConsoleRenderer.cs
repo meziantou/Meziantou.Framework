@@ -45,6 +45,6 @@ public static class QRCodeConsoleRenderer
         ConsoleBlockRenderer.Validate(options);
 
         var quietZone = options.QuietZoneModules ?? DefaultQuietZoneModules;
-        return ConsoleBlockRenderer.Render(qrCode.Modules, quietZone, quietZone, options.ModuleWidth, options.ModuleHeight, options.InvertColors, text: null, nameof(options));
+        return ConsoleBlockRenderer.Render(qrCode.GetModules(), quietZone, quietZone, options.ModuleWidth, options.ModuleHeight, options.InvertColors, text: null, nameof(options));
     }
 }

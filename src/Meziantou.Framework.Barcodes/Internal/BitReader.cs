@@ -3,12 +3,12 @@ using System.Buffers.Binary;
 namespace Meziantou.Framework.Barcodes.Internal;
 
 /// <summary>Reads the bits of codewords, most significant bit first: the counterpart of <see cref="BitBuffer"/>.</summary>
-internal sealed class BitReader
+internal ref struct BitReader
 {
-    private readonly byte[] _data;
+    private readonly ReadOnlySpan<byte> _data;
     private readonly int _bitCount;
 
-    public BitReader(byte[] data, int bitCount)
+    public BitReader(ReadOnlySpan<byte> data, int bitCount)
     {
         _data = data;
         _bitCount = bitCount;
@@ -16,7 +16,7 @@ internal sealed class BitReader
 
     public int Position { get; private set; }
 
-    public int Remaining => _bitCount - Position;
+    public readonly int Remaining => _bitCount - Position;
 
     /// <summary>Reads <paramref name="count"/> bits (at most 31), or returns -1 when fewer bits remain.</summary>
     public int Read(int count)
@@ -29,14 +29,40 @@ internal sealed class BitReader
         return value;
     }
 
+    /// <summary>Reads whole bytes, which must remain.</summary>
+    public void Read(Span<byte> bytes)
+    {
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(bytes.Length * 8, Remaining, nameof(bytes));
+        var data = _data[(Position >> 3)..];
+        var offset = Position & 7;
+        Position += bytes.Length * 8;
+        if (offset is 0)
+        {
+            data[..bytes.Length].CopyTo(bytes);
+            return;
+        }
+
+        // The bits end in the byte that follows
+        for (; bytes.Length >= sizeof(ulong); bytes = bytes[sizeof(ulong)..])
+        {
+            BinaryPrimitives.WriteUInt64BigEndian(bytes, (BinaryPrimitives.ReadUInt64BigEndian(data) << offset) | ((ulong)data[sizeof(ulong)] >> (8 - offset)));
+            data = data[sizeof(ulong)..];
+        }
+
+        for (var i = 0; i < bytes.Length; i++)
+        {
+            bytes[i] = (byte)((data[i] << offset) | (data[i + 1] >> (8 - offset)));
+        }
+    }
+
     /// <summary>Reads up to <paramref name="count"/> bits without moving, padded with zeros past the end.</summary>
-    public int Peek(int count)
+    public readonly int Peek(int count)
     {
         if (count is 0)
             return 0;
 
         // At least 57 bits of the 8 bytes follow the position
-        var data = _data.AsSpan(Math.Min(Position >> 3, _data.Length));
+        var data = _data[Math.Min(Position >> 3, _data.Length)..];
         var window = 0UL;
         if (data.Length >= sizeof(ulong))
         {

@@ -1,6 +1,9 @@
 using System.Buffers;
+using System.Buffers.Binary;
 using System.Runtime.CompilerServices;
 using System.Runtime.Intrinsics;
+using System.Runtime.Intrinsics.Arm;
+using System.Runtime.Intrinsics.X86;
 
 namespace Meziantou.Framework.Barcodes.Internal;
 
@@ -53,7 +56,8 @@ internal static class GaloisField
 
     // The products of the coefficients of the generator polynomial of each degree (after the leading 1) by every
     // factor, created on first use: GeneratorProducts[degree][(factor * stride) + j] is generator[j + 1] * factor. A
-    // stride is a whole number of vectors, and the padding is 0.
+    // stride is a whole number of vectors, and the padding is 0. A second part follows when the stride is up to 32
+    // (see GetGeneratorProducts).
     private static readonly byte[]?[] GeneratorProducts = new byte[]?[256];
 
     public static byte Multiply(byte a, byte b)
@@ -65,6 +69,12 @@ internal static class GaloisField
 
         return Exp[(Log[a] + Log[b]) % 255];
     }
+
+    /// <summary>Divides an element by one that is not 0.</summary>
+    public static byte Divide(byte a, byte b) => a is 0 ? (byte)0 : Exp[(Log[a] + 255 - Log[b]) % 255];
+
+    /// <summary>Gets α^<paramref name="power"/>, for a power from 0 to 254.</summary>
+    public static byte GetPower(int power) => Exp[power];
 
     public static byte[] GenerateGeneratorPolynomial(int degree)
     {
@@ -123,20 +133,23 @@ internal static class GaloisField
     }
 
     // The remainder of up to 16 bytes (every Micro QR code, and the blocks of most QR codes) stays in a vector: each step
-    // shifts it by a byte, and XORs the row of products. Keeping it in a register avoids reloading the bytes each step
+    // shifts it by 2 bytes, and XORs 2 rows of products. Keeping it in a register avoids reloading the bytes each step
     // stores, which is the chain of dependencies of the division.
     private static void ComputeRemainder16(ReadOnlySpan<byte> data, byte[] products, Span<byte> result)
     {
         var remainder = Vector128<byte>.Zero;
-        foreach (var value in data)
+        if ((data.Length & 1) is not 0)
         {
-            var factor = value ^ remainder.GetElement(0);
-            remainder = ShiftLeft(remainder) ^ Vector128.Create(products.AsSpan(factor * 16, 16));
+            remainder = Vector128.Create(products.AsSpan(data[0] * 16, 16));
+            data = data[1..];
         }
 
-        Span<byte> bytes = stackalloc byte[16];
-        remainder.CopyTo(bytes);
-        bytes[..result.Length].CopyTo(result);
+        for (; data.Length >= 2; data = data[2..])
+        {
+            Divide16(ref remainder, data, 0, products);
+        }
+
+        CopyRemainder16(remainder, result);
     }
 
     // The remainder of 17 to 32 bytes (the largest blocks of QR codes have 30) stays in two vectors
@@ -144,14 +157,198 @@ internal static class GaloisField
     {
         var low = Vector128<byte>.Zero;
         var high = Vector128<byte>.Zero;
-        foreach (var value in data)
+        if ((data.Length & 1) is not 0)
         {
-            var factor = value ^ low.GetElement(0);
-            var row = products.AsSpan(factor * 32, 32);
-            low = ShiftLeft(low).WithElement(15, high.GetElement(0)) ^ Vector128.Create(row);
-            high = ShiftLeft(high) ^ Vector128.Create(row[16..]);
+            low = Vector128.Create(products.AsSpan(data[0] * 32, 16));
+            high = Vector128.Create(products.AsSpan((data[0] * 32) + 16, 16));
+            data = data[1..];
         }
 
+        for (; data.Length >= 2; data = data[2..])
+        {
+            Divide32(ref low, ref high, data, 0, products);
+        }
+
+        CopyRemainder32(low, high, result);
+    }
+
+    /// <summary>
+    /// Computes the error correction codewords of consecutive blocks of data, as <see cref="ComputeRemainder(ReadOnlySpan{byte}, Span{byte})"/>:
+    /// some blocks of the same length, then some blocks that have one more codeword.
+    /// </summary>
+    /// <param name="data">The blocks.</param>
+    /// <param name="shortBlockCount">The number of blocks of the smallest length.</param>
+    /// <param name="shortBlockLength">The smallest length.</param>
+    /// <param name="longBlockCount">The number of blocks that have one more codeword.</param>
+    /// <param name="results">Receives the error correction codewords, block after block.</param>
+    /// <param name="degree">The number of error correction codewords of a block, up to 32.</param>
+    /// <remarks>
+    /// Each step of a division needs the result of the previous one, so the processor mostly waits. The divisions of 4 blocks
+    /// at the same time take about the time of one.
+    /// </remarks>
+    public static void ComputeRemainders(ReadOnlySpan<byte> data, int shortBlockCount, int shortBlockLength, int longBlockCount, Span<byte> results, int degree)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(degree);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(degree, 32);
+        var products = GetGeneratorProducts(degree);
+        var isShort = GetStride(degree) is 16;
+        var blockCount = shortBlockCount + longBlockCount;
+        if (blockCount is 1)
+        {
+            ComputeRemainder(data, results[..degree]);
+            return;
+        }
+
+        Span<byte> remainders = stackalloc byte[4 * 32];
+        for (var block = 0; block < blockCount; block += 4)
+        {
+            // The last blocks are repeated when there are fewer than 4 of them
+            var (start0, first0) = GetBlock(data, block);
+            var (start1, first1) = GetBlock(data, block + 1);
+            var (start2, first2) = GetBlock(data, block + 2);
+            var (start3, first3) = GetBlock(data, block + 3);
+            if (isShort)
+            {
+                ComputeRemainders16(data, shortBlockLength, start0, start1, start2, start3, first0, first1, first2, first3, products, remainders);
+            }
+            else
+            {
+                ComputeRemainders32(data, shortBlockLength, start0, start1, start2, start3, first0, first1, first2, first3, products, remainders);
+            }
+
+            for (var i = 0; i < Math.Min(4, blockCount - block); i++)
+            {
+                remainders.Slice(i * 32, degree).CopyTo(results[((block + i) * degree)..]);
+            }
+        }
+
+        // The first codeword of a long block is apart: the others are as many as in a short block, which is the same as
+        // a long one that starts with 0
+        (int Start, byte First) GetBlock(ReadOnlySpan<byte> data, int index)
+        {
+            index = Math.Min(index, blockCount - 1);
+            var start = index * shortBlockLength;
+            if (index < shortBlockCount)
+                return (start, 0);
+
+            start += index - shortBlockCount;
+            return (start + 1, data[start]);
+        }
+    }
+
+    private static void ComputeRemainders16(ReadOnlySpan<byte> data, int length, int start0, int start1, int start2, int start3, byte first0, byte first1, byte first2, byte first3, byte[] products, Span<byte> results)
+    {
+        var remainder0 = Vector128.Create(products.AsSpan(first0 * 16, 16));
+        var remainder1 = Vector128.Create(products.AsSpan(first1 * 16, 16));
+        var remainder2 = Vector128.Create(products.AsSpan(first2 * 16, 16));
+        var remainder3 = Vector128.Create(products.AsSpan(first3 * 16, 16));
+        var i = 0;
+        if ((length & 1) is not 0)
+        {
+            DivideByte16(ref remainder0, data[start0], products);
+            DivideByte16(ref remainder1, data[start1], products);
+            DivideByte16(ref remainder2, data[start2], products);
+            DivideByte16(ref remainder3, data[start3], products);
+            i = 1;
+        }
+
+        for (; i < length; i += 2)
+        {
+            Divide16(ref remainder0, data, start0 + i, products);
+            Divide16(ref remainder1, data, start1 + i, products);
+            Divide16(ref remainder2, data, start2 + i, products);
+            Divide16(ref remainder3, data, start3 + i, products);
+        }
+
+        remainder0.CopyTo(results);
+        remainder1.CopyTo(results[32..]);
+        remainder2.CopyTo(results[64..]);
+        remainder3.CopyTo(results[96..]);
+    }
+
+    private static void ComputeRemainders32(ReadOnlySpan<byte> data, int length, int start0, int start1, int start2, int start3, byte first0, byte first1, byte first2, byte first3, byte[] products, Span<byte> results)
+    {
+        var low0 = Vector128.Create(products.AsSpan(first0 * 32, 16));
+        var low1 = Vector128.Create(products.AsSpan(first1 * 32, 16));
+        var low2 = Vector128.Create(products.AsSpan(first2 * 32, 16));
+        var low3 = Vector128.Create(products.AsSpan(first3 * 32, 16));
+        var high0 = Vector128.Create(products.AsSpan((first0 * 32) + 16, 16));
+        var high1 = Vector128.Create(products.AsSpan((first1 * 32) + 16, 16));
+        var high2 = Vector128.Create(products.AsSpan((first2 * 32) + 16, 16));
+        var high3 = Vector128.Create(products.AsSpan((first3 * 32) + 16, 16));
+        var i = 0;
+        if ((length & 1) is not 0)
+        {
+            DivideByte32(ref low0, ref high0, data[start0], products);
+            DivideByte32(ref low1, ref high1, data[start1], products);
+            DivideByte32(ref low2, ref high2, data[start2], products);
+            DivideByte32(ref low3, ref high3, data[start3], products);
+            i = 1;
+        }
+
+        for (; i < length; i += 2)
+        {
+            Divide32(ref low0, ref high0, data, start0 + i, products);
+            Divide32(ref low1, ref high1, data, start1 + i, products);
+            Divide32(ref low2, ref high2, data, start2 + i, products);
+            Divide32(ref low3, ref high3, data, start3 + i, products);
+        }
+
+        low0.CopyTo(results);
+        high0.CopyTo(results[16..]);
+        low1.CopyTo(results[32..]);
+        high1.CopyTo(results[48..]);
+        low2.CopyTo(results[64..]);
+        high2.CopyTo(results[80..]);
+        low3.CopyTo(results[96..]);
+        high3.CopyTo(results[112..]);
+    }
+
+    // A step of the division by a codeword: shifts the remainder by a byte, and XORs the row of products
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void DivideByte16(ref Vector128<byte> remainder, byte value, byte[] products)
+    {
+        remainder = Shift(remainder, Vector128<byte>.Zero, 1) ^ Vector128.Create(products.AsSpan((value ^ remainder.GetElement(0)) * 16, 16));
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void DivideByte32(ref Vector128<byte> low, ref Vector128<byte> high, byte value, byte[] products)
+    {
+        var row = products.AsSpan((value ^ low.GetElement(0)) * 32, 32);
+        low = Shift(low, high, 1) ^ Vector128.Create(row);
+        high = Shift(high, Vector128<byte>.Zero, 1) ^ Vector128.Create(row[16..]);
+    }
+
+    // Two steps of the division, by the codewords at an index and the next one: the products of the first factor are the ones
+    // that the second step shifts and reduces, in the second part of the table
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void Divide16(ref Vector128<byte> remainder, ReadOnlySpan<byte> data, int index, byte[] products)
+    {
+        var factors = BinaryPrimitives.ReadUInt16LittleEndian(data[index..]) ^ remainder.AsUInt16().GetElement(0);
+        remainder = Shift(remainder, Vector128<byte>.Zero, 2)
+            ^ Vector128.Create(products.AsSpan((256 + (factors & 0xFF)) * 16, 16))
+            ^ Vector128.Create(products.AsSpan((factors >> 8) * 16, 16));
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void Divide32(ref Vector128<byte> low, ref Vector128<byte> high, ReadOnlySpan<byte> data, int index, byte[] products)
+    {
+        var factors = BinaryPrimitives.ReadUInt16LittleEndian(data[index..]) ^ low.AsUInt16().GetElement(0);
+        var first = products.AsSpan((256 + (factors & 0xFF)) * 32, 32);
+        var second = products.AsSpan((factors >> 8) * 32, 32);
+        low = Shift(low, high, 2) ^ Vector128.Create(first) ^ Vector128.Create(second);
+        high = Shift(high, Vector128<byte>.Zero, 2) ^ Vector128.Create(first[16..]) ^ Vector128.Create(second[16..]);
+    }
+
+    private static void CopyRemainder16(Vector128<byte> remainder, Span<byte> result)
+    {
+        Span<byte> bytes = stackalloc byte[16];
+        remainder.CopyTo(bytes);
+        bytes[..result.Length].CopyTo(result);
+    }
+
+    private static void CopyRemainder32(Vector128<byte> low, Vector128<byte> high, Span<byte> result)
+    {
         Span<byte> bytes = stackalloc byte[32];
         low.CopyTo(bytes);
         high.CopyTo(bytes[16..]);
@@ -163,6 +360,38 @@ internal static class GaloisField
     internal static Vector128<byte> ShiftLeft(Vector128<byte> value)
     {
         return Vector128.Shuffle(value, Vector128.Create((byte)1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16));
+    }
+
+    // Moves each byte to the previous lane, and sets the last lane to the first byte of the next vector
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static Vector128<byte> ShiftLeft(Vector128<byte> value, Vector128<byte> next) => Shift(value, next, 1);
+
+    // Moves each byte to the next lane, and sets the first lane to the last byte of the previous vector
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static Vector128<byte> ShiftRight(Vector128<byte> value, Vector128<byte> previous)
+    {
+        if (AdvSimd.IsSupported)
+            return AdvSimd.ExtractVector128(previous, value, 15);
+
+        if (Ssse3.IsSupported)
+            return Ssse3.AlignRight(value, previous, 15);
+
+        return Vector128.Shuffle(value, Vector128.Create((byte)0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14)).WithElement(0, previous.GetElement(15));
+    }
+
+    // Moves each byte 1 or 2 lanes before, and sets the last lanes to the first bytes of the next vector
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector128<byte> Shift(Vector128<byte> value, Vector128<byte> next, [ConstantExpected(Max = (byte)15)] byte count)
+    {
+        if (AdvSimd.IsSupported)
+            return AdvSimd.ExtractVector128(value, next, count);
+
+        if (Ssse3.IsSupported)
+            return Ssse3.AlignRight(next, value, count);
+
+        var low = value.AsUInt64();
+        var middle = Vector128.Create(low.GetElement(1), next.AsUInt64().GetElement(0));
+        return ((low >> (8 * count)) | (middle << (64 - (8 * count)))).AsByte();
     }
 
     private static void ComputeRemainderInWindow(ReadOnlySpan<byte> data, byte[] products, Span<byte> result)
@@ -211,12 +440,25 @@ internal static class GaloisField
         {
             var generator = GenerateGeneratorPolynomial(degree);
             var stride = GetStride(degree);
-            products = new byte[256 * stride];
+            products = new byte[(stride <= 32 ? 2 : 1) * 256 * stride];
             for (var factor = 1; factor < 256; factor++)
             {
                 for (var j = 0; j < degree; j++)
                 {
                     products[(factor * stride) + j] = Multiply(generator[j + 1], (byte)factor);
+                }
+            }
+
+            // The products of up to 32 coefficients are followed by the ones after another step of the division: it shifts the
+            // row of a factor, and XORs the row of the byte that goes out
+            for (var factor = 1; stride <= 32 && factor < 256; factor++)
+            {
+                var row = products.AsSpan(factor * stride, stride);
+                var next = products.AsSpan((256 + factor) * stride, stride);
+                products.AsSpan(row[0] * stride, stride).CopyTo(next);
+                for (var j = 0; j + 1 < stride; j++)
+                {
+                    next[j] ^= row[j + 1];
                 }
             }
 

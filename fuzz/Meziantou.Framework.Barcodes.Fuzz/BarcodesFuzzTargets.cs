@@ -2,7 +2,9 @@ using System.Buffers.Binary;
 using System.Globalization;
 using System.Text;
 using Meziantou.Framework.Barcodes.Internal;
+using Meziantou.Framework.Barcodes.Internal.MicroQR;
 using Meziantou.Framework.Barcodes.Internal.Pdf417;
+using Meziantou.Framework.Barcodes.Internal.RMQR;
 using Meziantou.Framework.Fuzzing;
 using Meziantou.Framework.Imaging;
 using Meziantou.Framework.Imaging.Barcodes;
@@ -199,7 +201,7 @@ public static class BarcodesFuzzTargets
         bool[][,] symbols = [modules, new bool[size, size], transposed, mirrored, modules, mirrored, new bool[size, size], transposed];
         var penalties = MaskEvaluator.EvaluatePenalties(symbols, size, maximumLanes: 1);
         FuzzAssert.Equal(penalty, penalties[0], "The penalty of the first symbol");
-        foreach (var maximumLanes in (ReadOnlySpan<int>)[2, 4])
+        foreach (var maximumLanes in (ReadOnlySpan<int>)[2, 4, 8])
         {
             FuzzAssert.True(penalties.AsSpan().SequenceEqual(MaskEvaluator.EvaluatePenalties(symbols, size, maximumLanes)), $"The penalties of {maximumLanes} symbols at a time");
         }
@@ -328,6 +330,79 @@ public static class BarcodesFuzzTargets
 
         var remainder = GaloisField.ComputeRemainder(data, degree);
         FuzzAssert.True(expected.AsSpan().SequenceEqual(remainder), "The remainder of the division by the generator");
+
+        // Blocks of a few codewords, some of them with one more: their remainders are computed at the same time
+        const int ShortBlockLength = 7;
+        if (degree is 0 or > 32 || data.Length < ShortBlockLength)
+            return;
+
+        var blockCount = data.Length / ShortBlockLength;
+        var longBlockCount = Math.Min(blockCount, data.Length % ShortBlockLength);
+        data = data[..((blockCount * ShortBlockLength) + longBlockCount)];
+        var remainders = new byte[blockCount * degree];
+        GaloisField.ComputeRemainders(data, blockCount - longBlockCount, ShortBlockLength, longBlockCount, remainders, degree);
+        for (var block = 0; block < blockCount; block++)
+        {
+            var length = ShortBlockLength + (block < blockCount - longBlockCount ? 0 : 1);
+            FuzzAssert.True(GaloisField.ComputeRemainder(data[..length], degree).AsSpan().SequenceEqual(remainders.AsSpan(block * degree, degree)), $"The remainder of the block {block}");
+            data = data[length..];
+        }
+    }
+
+    // The first byte is the number of error correction codewords, and the second one the number of errors. Each error is 2 bytes:
+    // its position and its value. The rest is the data. The vectors must correct, or reject, the same blocks as the decoder of
+    // the other fields, which computes one coefficient at a time.
+    [FuzzTarget("barcodes-qrcode-error-correction")]
+    [FuzzSeedSource(nameof(GetQRCodeErrorCorrectionSeeds))]
+    internal static void QRCodeErrorCorrectionTarget(byte errorCorrectionByte, byte errorCountByte, ReadOnlySpan<byte> bytes)
+    {
+        var errorCorrectionCount = 1 + (errorCorrectionByte % QRReedSolomonDecoder.MaximumErrorCorrectionCodewords);
+        var errors = bytes[..(2 * Math.Min(errorCountByte % 20, bytes.Length / 2))];
+        var data = bytes[errors.Length..].ToArray();
+        if (data.Length is 0)
+            return;
+
+        data = data[..Math.Min(data.Length, QRReedSolomonDecoder.MaximumBlockLength - errorCorrectionCount)];
+        byte[] codewords = [.. data, .. GaloisField.ComputeRemainder(data, errorCorrectionCount)];
+        for (var i = 0; i < errors.Length; i += 2)
+        {
+            codewords[errors[i] % codewords.Length] ^= errors[i + 1];
+        }
+
+        var corrected = codewords.AsSpan(0, data.Length).ToArray();
+        var difference = GaloisField.ComputeRemainder(corrected, errorCorrectionCount);
+        for (var i = 0; i < difference.Length; i++)
+        {
+            difference[i] ^= codewords[data.Length + i];
+        }
+
+        if (!difference.AsSpan().ContainsAnyExcept((byte)0))
+            return;
+
+        var expected = Array.ConvertAll(codewords, codeword => (int)codeword);
+        var expectedCount = ReedSolomonDecoder.Correct(BinaryGaloisField.QRCode256, expected, errorCorrectionCount, firstRoot: 0);
+        FuzzAssert.Equal(expectedCount, QRReedSolomonDecoder.Correct(corrected, difference), "The number of corrected codewords");
+        for (var i = 0; i < corrected.Length; i++)
+        {
+            FuzzAssert.Equal(expected[i], corrected[i], $"The codeword {i}");
+        }
+
+        if (errors.Length <= errorCorrectionCount)
+        {
+            FuzzAssert.True(corrected.AsSpan().SequenceEqual(data), "The data of a block that has few enough errors");
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetQRCodeErrorCorrectionSeeds()
+    {
+        foreach (var errorCorrectionCount in new[] { 2, 7, 10, 16, 17, 22, 30 })
+        {
+            foreach (var errorCount in new[] { 1, errorCorrectionCount / 2, (errorCorrectionCount / 2) + 1 })
+            {
+                var errors = Enumerable.Range(0, errorCount).SelectMany(i => new[] { (byte)(i * 3), (byte)(i + 1) });
+                yield return ($"error-correction-{errorCorrectionCount}-{errorCount}", [(byte)(errorCorrectionCount - 1), (byte)errorCount, .. errors, .. Encoding.ASCII.GetBytes("HELLO WORLD 0123456789 HELLO WORLD 0123456789")]);
+            }
+        }
     }
 
     // The first byte selects the error correction level (0 to 8); the rest is the data, 2 bytes per codeword (0 to 928), at
@@ -407,8 +482,9 @@ public static class BarcodesFuzzTargets
         FuzzAssert.True(expected.AsSpan().SequenceEqual(errorCorrection), "The error correction is the remainder of the division by the generator");
     }
 
-    // Groups of 5 bytes: a length of 0 to 32 bits, then a value of 32 bits whose low bits are appended. The bytes of the
-    // buffer must be the bits appended one at a time, most significant first.
+    // Groups of 5 bytes: a length of 0 to 32 bits, then a value of 32 bits whose low bits are appended. When the highest bit
+    // of the length is set, the bytes that follow the group are appended too, up to 31 of them. The bytes of the buffer must
+    // be the bits appended one at a time, most significant first.
     [FuzzTarget("barcodes-bit-buffer")]
     [FuzzSeedSource(nameof(GetBitBufferSeeds))]
     [FuzzDictionary(nameof(BitBufferTokens))]
@@ -418,27 +494,152 @@ public static class BarcodesFuzzTargets
         var expected = new List<bool>();
         while (data.Length >= 5)
         {
-            var bitCount = data[0] % 33;
+            var bitCount = (data[0] & 0x7F) % 33;
+            var byteCount = (data[0] & 0x80) is 0 ? 0 : Math.Min(data[1] % 32, data.Length - 5);
             var value = BinaryPrimitives.ReadInt32LittleEndian(data[1..5]);
-            data = data[5..];
+            var bytes = data.Slice(5, byteCount);
+            data = data[(5 + byteCount)..];
             buffer.Append(value, bitCount);
             for (var bit = bitCount - 1; bit >= 0; bit--)
             {
                 expected.Add(((value >> bit) & 1) is 1);
             }
+
+            buffer.Append(bytes);
+            foreach (var b in bytes)
+            {
+                for (var bit = 7; bit >= 0; bit--)
+                {
+                    expected.Add(((b >> bit) & 1) is 1);
+                }
+            }
         }
 
-        var bytes = buffer.ToByteArray();
+        var result = buffer.ToByteArray();
         FuzzAssert.Equal(expected.Count, buffer.BitCount, "The number of bits");
-        FuzzAssert.Equal((expected.Count + 7) / 8, bytes.Length, "The number of bytes");
+        FuzzAssert.Equal((expected.Count + 7) / 8, result.Length, "The number of bytes");
         for (var i = 0; i < expected.Count; i++)
         {
-            FuzzAssert.Equal(expected[i], (bytes[i / 8] & (0x80 >> (i % 8))) is not 0, $"The bit {i}");
+            FuzzAssert.Equal(expected[i], (result[i / 8] & (0x80 >> (i % 8))) is not 0, $"The bit {i}");
         }
 
-        for (var i = expected.Count; i < bytes.Length * 8; i++)
+        for (var i = expected.Count; i < result.Length * 8; i++)
         {
-            FuzzAssert.True((bytes[i / 8] & (0x80 >> (i % 8))) is 0, $"The padding bit {i} is set");
+            FuzzAssert.True((result[i / 8] & (0x80 >> (i % 8))) is 0, $"The padding bit {i} is set");
+        }
+    }
+
+    // The first byte selects the type of symbol, and the second one its version; the next bytes are the modules, 8 per byte,
+    // repeated when the input is shorter than the symbol. The columns must hold the modules of the matrix, the codewords must
+    // be the ones that the matrix builders read module by module, and must give the data modules back.
+    [FuzzTarget("barcodes-qrcode-symbol-layout")]
+    [FuzzSeedSource(nameof(GetSymbolLayoutSeeds))]
+    [FuzzDictionary(nameof(MaskPenaltyTokens))]
+    internal static void SymbolLayoutTarget(byte typeByte, byte versionByte, ReadOnlySpan<byte> data)
+    {
+        var type = (QRCodeType)(typeByte % 3);
+        var version = 1 + (versionByte % (type switch { QRCodeType.Standard => 40, QRCodeType.MicroQR => 4, _ => 32 }));
+        var layout = type switch
+        {
+            QRCodeType.Standard => QRSymbolLayout.Get(version),
+            QRCodeType.MicroQR => QRSymbolLayout.GetMicroQR(version),
+            _ => QRSymbolLayout.GetRMQR(version),
+        };
+
+        var modules = new bool[layout.Height, layout.Width];
+        for (var i = 0; i < modules.Length && !data.IsEmpty; i++)
+        {
+            var bit = i % (data.Length * 8);
+            modules[i / layout.Width, i % layout.Width] = (data[bit / 8] & (0x80 >> (bit % 8))) is not 0;
+        }
+
+        var matrix = ModuleMatrix.FromArray(modules);
+        var copy = matrix.ToArray();
+        for (var row = 0; row < layout.Height; row++)
+        {
+            for (var column = 0; column < layout.Width; column++)
+            {
+                FuzzAssert.Equal(modules[row, column], matrix[row, column], $"The module {row}, {column} of the matrix");
+                FuzzAssert.Equal(modules[row, column], copy[row, column], $"The module {row}, {column} of the array");
+            }
+        }
+
+        var columns = new ulong[layout.Width * QRSymbolLayout.WordsPerColumn];
+        ModuleMatrix.ReadColumns(modules, columns, QRSymbolLayout.WordsPerColumn);
+        if (type is QRCodeType.MicroQR && version % 2 is 1)
+        {
+            // The decoder expands the data codeword of 4 bits
+            var actualCodewords = new byte[MicroQRVersion.GetTotalCodewords(version)];
+            var builder = new MicroQRMatrixBuilder(version);
+            builder.PlaceFunctionPatternsAndData([], ErrorCorrectionLevel.L);
+            Array.Copy(modules, builder.Modules, modules.Length);
+            builder.ApplyMask(versionByte / 4 % 4);
+            MicroQREncoder.ReadCodewords(modules, version, ErrorCorrectionLevel.L, versionByte / 4 % 4, actualCodewords);
+            FuzzAssert.True(builder.ReadDataBits(ErrorCorrectionLevel.L).AsSpan().SequenceEqual(actualCodewords), "The codewords of a symbol that has a codeword of 4 bits");
+            return;
+        }
+
+        var codewords = new byte[type switch { QRCodeType.Standard => QRCodeVersion.GetTotalCodewords(version), QRCodeType.MicroQR => MicroQRVersion.GetTotalCodewords(version), _ => RMQRVersion.GetTotalCodewords(version) }];
+        layout.ReadData(columns, codewords);
+        FuzzAssert.True(ReadCodewords(type, version, modules).AsSpan().SequenceEqual(codewords), "The codewords that the matrix builder reads");
+
+        var placed = new ulong[columns.Length];
+        layout.PlaceData([.. codewords, .. new byte[QRSymbolLayout.CodewordPadding]], placed);
+        var actual = new byte[codewords.Length];
+        layout.ReadData(placed, actual);
+        FuzzAssert.True(codewords.AsSpan().SequenceEqual(actual), "The codewords of the placed data");
+        for (var i = 0; i < placed.Length; i++)
+        {
+            FuzzAssert.Equal(0UL, placed[i] & ~layout.DataModules[i], $"The modules that hold no data in the word {i}");
+        }
+    }
+
+    // The matrix builder of rMQR codes removes the mask, which the other ones do not
+    private static byte[] ReadCodewords(QRCodeType type, int version, bool[,] modules)
+    {
+        switch (type)
+        {
+            case QRCodeType.Standard:
+                var builder = new MatrixBuilder(version);
+                builder.PlaceFunctionPatternsAndData([]);
+                Array.Copy(modules, builder.Modules, modules.Length);
+                return builder.ReadDataBits(QRCodeVersion.GetTotalCodewords(version));
+
+            case QRCodeType.MicroQR:
+                var microBuilder = new MicroQRMatrixBuilder(version);
+                microBuilder.PlaceFunctionPatternsAndData([], ErrorCorrectionLevel.L);
+                Array.Copy(modules, microBuilder.Modules, modules.Length);
+                return microBuilder.ReadDataBits(ErrorCorrectionLevel.L);
+
+            default:
+                var masked = new bool[modules.GetLength(0), modules.GetLength(1)];
+                for (var row = 0; row < modules.GetLength(0); row++)
+                {
+                    for (var column = 0; column < modules.GetLength(1); column++)
+                    {
+                        masked[row, column] = modules[row, column] ^ RMQRMatrixBuilder.GetMaskBit(column, row);
+                    }
+                }
+
+                return new RMQRMatrixBuilder(version).ReadDataBits(masked);
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetSymbolLayoutSeeds()
+    {
+        foreach (var version in (int[])[1, 2, 7, 14, 27, 40])
+        {
+            yield return ($"symbol-layout-qr-{version}", [0, (byte)(version - 1), .. Encoding.ASCII.GetBytes("HELLO WORLD")]);
+        }
+
+        for (var version = 1; version <= 4; version++)
+        {
+            yield return ($"symbol-layout-micro-qr-{version}", [1, (byte)(version - 1), 0x5A, 0xC3, 0x7E]);
+        }
+
+        for (var version = 1; version <= 32; version += 5)
+        {
+            yield return ($"symbol-layout-rmqr-{version}", [2, (byte)(version - 1), 0x5A, 0xC3, 0x7E]);
         }
     }
 

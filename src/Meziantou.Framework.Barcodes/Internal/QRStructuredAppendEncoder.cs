@@ -19,20 +19,21 @@ internal static class QRStructuredAppendEncoder
     public static QRStructuredAppendPlan Plan(string data, ErrorCorrectionLevel ecLevel, int minVersion, int maxVersion, int? eciAssignmentNumber)
     {
         // As in a single symbol: with an ECI designator, the encoding of the bytes is explicit, and Kanji mode is not used
-        var allowSegments = eciAssignmentNumber is not null || DataAnalyzer.CanSegmentWithoutEci(data);
         var allowKanji = eciAssignmentNumber is null;
+        var singleMode = DataAnalyzer.DetermineMode(data, allowKanji);
+        var allowSegments = eciAssignmentNumber is not null || DataAnalyzer.CanSegmentWithoutEci(data, singleMode);
         var eci = eciAssignmentNumber is { } number ? QRCodeSegment.CreateEci(number) : null;
         var headerBitCount = DataEncoder.StructuredAppendBitCount + (eciAssignmentNumber is { } value ? DataEncoder.GetEciBitCount(value) : 0);
 
         // Data that no sequence can hold is rejected before it is split
         var minimumBitCount = -1;
-        if (QRSegmentOptimizer.IsLongerThan(data, GetMaximumDataBitCount(maxVersion, ecLevel, headerBitCount), ref minimumBitCount))
+        if (QRSegmentOptimizer.IsLongerThan(data, singleMode, GetMaximumDataBitCount(maxVersion, ecLevel, headerBitCount), ref minimumBitCount))
             throw CreateDataTooLongException(minVersion, maxVersion);
 
         QRCodeSegment[]? Build(int start, int end, int version)
         {
             var part = data[start..end];
-            var segments = QRSegmentOptimizer.ChooseSegments(part, QRCodeType.Standard, version, allowSegments, allowKanji, out var bitCount);
+            var segments = QRSegmentOptimizer.ChooseSegments(part, DataAnalyzer.DetermineMode(part, allowKanji), QRCodeType.Standard, version, allowSegments, allowKanji, out var bitCount);
             if (segments is null || bitCount < 0 || headerBitCount + bitCount > QRCodeVersion.GetDataCodewords(version, ecLevel) * 8)
                 return null;
 
@@ -127,10 +128,7 @@ internal static class QRStructuredAppendEncoder
         for (var i = 0; i < plan.Parts.Length; i++)
         {
             var structuredAppend = new QRCodeStructuredAppend(i, plan.Parts.Length, plan.Parity);
-            var dataCodewords = DataEncoder.Encode(plan.Parts[i], plan.Version, ecLevel, structuredAppend);
-            var allCodewords = ErrorCorrectionEncoder.AddErrorCorrection(dataCodewords, plan.Version, ecLevel);
-            var modules = MaskEvaluator.BuildMatrix(allCodewords, plan.Version, ecLevel);
-            result[i] = new QRCode(modules, plan.Version, QRCodeType.Standard, ecLevel, structuredAppend);
+            result[i] = DataEncoder.CreateQRCode(plan.Parts[i], plan.Version, ecLevel, structuredAppend);
         }
 
         return result;

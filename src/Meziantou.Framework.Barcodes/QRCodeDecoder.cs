@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Meziantou.Framework.Barcodes.Internal;
 using Meziantou.Framework.Barcodes.Internal.MicroQR;
 using Meziantou.Framework.Barcodes.Internal.RMQR;
@@ -31,7 +32,7 @@ public static class QRCodeDecoder
     public static QRCodeDecodeResult Decode(QRCode qrCode)
     {
         ArgumentNullException.ThrowIfNull(qrCode);
-        return Decode(qrCode.Modules);
+        return Decode(qrCode.GetModules());
     }
 
     /// <summary>Reads the data of a QR code from its modules.</summary>
@@ -226,10 +227,12 @@ public static class QRCodeDecoder
         if (!FormatInfo.TryDecodeFormatInfo(copy1, copy2, out var ecLevel, out var maskPattern))
             return "The format information of the QR code cannot be read.";
 
-        var codewords = MaskEvaluator.ReadCodewords(modules, version, maskPattern);
+        Span<byte> codewords = stackalloc byte[QRCodeVersion.GetTotalCodewords(version)];
+        MaskEvaluator.ReadCodewords(modules, version, maskPattern, codewords);
 
         var (group1Blocks, group1DataCodewords, group2Blocks, group2DataCodewords) = QRCodeVersion.GetBlockInfo(version, ecLevel);
-        var correctedErrorCount = CorrectBlocks(codewords, group1Blocks, group1DataCodewords, group2Blocks, group2DataCodewords, QRCodeVersion.GetECCodewordsPerBlock(version, ecLevel), out var data);
+        Span<byte> data = stackalloc byte[(group1Blocks * group1DataCodewords) + (group2Blocks * group2DataCodewords)];
+        var correctedErrorCount = CorrectBlocks(codewords, group1Blocks, group1DataCodewords, group2Blocks, group2DataCodewords, QRCodeVersion.GetECCodewordsPerBlock(version, ecLevel), data);
         if (correctedErrorCount < 0)
             return "The QR code has more errors than the error correction can fix.";
 
@@ -257,14 +260,12 @@ public static class QRCodeDecoder
         if (!MicroQRFormatInfo.TryDecode(formatBits, version, out var ecLevel, out var maskPattern))
             return "The format information of the Micro QR code cannot be read.";
 
-        var builder = new MicroQRMatrixBuilder(version);
-        builder.PlaceFunctionPatternsAndData(new byte[MicroQRVersion.GetTotalCodewords(version)], ecLevel);
-        Array.Copy(modules, builder.Modules, modules.Length);
-        builder.ApplyMask(maskPattern);
-        var codewords = builder.ReadDataBits(ecLevel);
+        Span<byte> codewords = stackalloc byte[MicroQRVersion.GetTotalCodewords(version)];
+        MicroQREncoder.ReadCodewords(modules, version, ecLevel, maskPattern, codewords);
 
         var dataCodewords = MicroQRVersion.GetDataCodewords(version, ecLevel);
-        var correctedErrorCount = CorrectBlocks(codewords, 1, dataCodewords, 0, 0, MicroQRVersion.GetECCodewords(version, ecLevel), out var data);
+        Span<byte> data = stackalloc byte[dataCodewords];
+        var correctedErrorCount = CorrectBlocks(codewords, 1, dataCodewords, 0, 0, MicroQRVersion.GetECCodewords(version, ecLevel), data);
 
         // M1 detects errors but does not correct them (ISO/IEC 18004, Table 9)
         if (correctedErrorCount < 0 || (version is 1 && correctedErrorCount > 0))
@@ -291,47 +292,42 @@ public static class QRCodeDecoder
         if (version is 0)
             return $"A matrix of {height}x{width} modules is not the size of a QR code.";
 
-        var builder = new RMQRMatrixBuilder(version);
-        var finderSide = 0;
-        foreach (var (row, column) in RMQRMatrixBuilder.GetFinderSideFormatCoordinates())
-        {
-            finderSide = (finderSide << 1) | (modules[row, column] ? 1 : 0);
-        }
-
-        var subFinderSide = 0;
-        foreach (var (row, column) in builder.GetSubFinderSideFormatCoordinates())
-        {
-            subFinderSide = (subFinderSide << 1) | (modules[row, column] ? 1 : 0);
-        }
-
+        var layout = QRSymbolLayout.GetRMQR(version);
+        Span<ulong> columns = stackalloc ulong[layout.FunctionModules.Length];
+        ModuleMatrix.ReadColumns(modules, columns, QRSymbolLayout.WordsPerColumn);
+        var (finderSide, subFinderSide) = RMQRFormatInfo.Read(columns, height, width);
         if (!RMQRFormatInfo.TryDecode(finderSide, subFinderSide, out var ecLevel, out var formatVersion) || formatVersion != version)
             return "The format information of the rMQR code cannot be read.";
 
-        var codewords = builder.ReadDataBits(modules);
+        RMQREncoder.ApplyMask(columns, version);
+        Span<byte> codewords = stackalloc byte[RMQRVersion.GetTotalCodewords(version)];
+        layout.ReadData(columns, codewords);
+
         var (group1Blocks, group1DataCodewords, group2Blocks, group2DataCodewords, ecCodewordsPerBlock) = RMQRVersion.GetErrorCorrectionBlocks(version, ecLevel);
-        var correctedErrorCount = CorrectBlocks(codewords, group1Blocks, group1DataCodewords, group2Blocks, group2DataCodewords, ecCodewordsPerBlock, out var data);
+        Span<byte> data = stackalloc byte[(group1Blocks * group1DataCodewords) + (group2Blocks * group2DataCodewords)];
+        var correctedErrorCount = CorrectBlocks(codewords, group1Blocks, group1DataCodewords, group2Blocks, group2DataCodewords, ecCodewordsPerBlock, data);
         if (correctedErrorCount < 0)
             return "The rMQR code has more errors than the error correction can fix.";
 
         return CreateResult(QRCodeType.RMQR, version, ecLevel, maskPattern: null, data, data.Length * 8, correctedErrorCount, isMirrored, ref isIntact, out result);
     }
 
-    private static string? CreateResult(QRCodeType type, int version, ErrorCorrectionLevel ecLevel, int? maskPattern, byte[] data, int dataBitCount, int correctedErrorCount, bool isMirrored, ref bool isIntact, out QRCodeDecodeResult? result)
+    private static string? CreateResult(QRCodeType type, int version, ErrorCorrectionLevel ecLevel, int? maskPattern, ReadOnlySpan<byte> data, int dataBitCount, int correctedErrorCount, bool isMirrored, ref bool isIntact, out QRCodeDecodeResult? result)
     {
         result = null;
         isIntact = correctedErrorCount is 0;
-        var segments = new List<QRCodeSegment>();
+        var segments = new List<QRCodeSegment>(capacity: 1);
         var error = QRBitstreamReader.TryRead(data, dataBitCount, type, version, segments, out var structuredAppend, out var isGs1, out var applicationIndicator);
         if (error is not null)
             return error;
 
         // A symbol of a sequence can start or end in the middle of an element: its element strings are not interpreted
-        var text = GetText(segments, isGs1, applicationIndicator, formatGs1: structuredAppend is null);
+        var text = GetText(CollectionsMarshal.AsSpan(segments), isGs1, applicationIndicator, formatGs1: structuredAppend is null);
         result = new QRCodeDecodeResult(type, version, ecLevel, maskPattern, structuredAppend, segments, text, isGs1, applicationIndicator, correctedErrorCount, isMirrored);
         return null;
     }
 
-    private static string GetText(IEnumerable<QRCodeSegment> segments, bool isGs1, string? applicationIndicator, bool formatGs1)
+    private static string GetText(ReadOnlySpan<QRCodeSegment> segments, bool isGs1, string? applicationIndicator, bool formatGs1)
     {
         var text = applicationIndicator + EciCharacterSets.GetText(segments, hasFnc1: isGs1 || applicationIndicator is not null);
         return isGs1 && formatGs1 ? Gs1ElementStrings.FormatHumanReadable(text) ?? text : text;
@@ -341,44 +337,66 @@ public static class QRCodeDecoder
     /// Splits interleaved codewords into their blocks (ISO/IEC 18004, 7.6), corrects each block, and returns the number of
     /// corrected codewords, or -1 when a block cannot be corrected.
     /// </summary>
-    private static int CorrectBlocks(byte[] codewords, int group1Blocks, int group1DataCodewords, int group2Blocks, int group2DataCodewords, int ecCodewordsPerBlock, out byte[] data)
+    private static int CorrectBlocks(ReadOnlySpan<byte> codewords, int group1Blocks, int group1DataCodewords, int group2Blocks, int group2DataCodewords, int ecCodewordsPerBlock, Span<byte> data)
     {
-        // The codewords of each block are consecutive: its data, then its error correction
+        // The data of each block is consecutive in the result. The blocks of the second group have one more codeword.
         var blockCount = group1Blocks + group2Blocks;
-        Span<byte> buffer = stackalloc byte[ReedSolomonDecoder.MaximumQRCodeBlockLength];
-        data = new byte[(group1Blocks * group1DataCodewords) + (group2Blocks * group2DataCodewords)];
-        var correctedErrorCount = 0;
-        var dataIndex = 0;
-        var firstErrorCorrection = data.Length;
+        var start = 0;
         for (var block = 0; block < blockCount; block++)
         {
-            var dataLength = block < group1Blocks ? group1DataCodewords : group2DataCodewords;
-            var blockCodewords = buffer[..(dataLength + ecCodewordsPerBlock)];
-            for (int column = 0, index = block; column < group1DataCodewords; column++, index += blockCount)
+            var blockData = data.Slice(start, block < group1Blocks ? group1DataCodewords : group2DataCodewords);
+            ReadBlock(codewords[block..], blockCount, blockData[..group1DataCodewords]);
+            if (blockData.Length > group1DataCodewords)
             {
-                blockCodewords[column] = codewords[index];
+                blockData[^1] = codewords[(group1DataCodewords * blockCount) + block - group1Blocks];
             }
 
-            // The blocks of the second group are longer
-            for (var column = group1DataCodewords; column < dataLength; column++)
+            start += blockData.Length;
+        }
+
+        // A block has no error when its error correction codewords are the ones of its data
+        Span<byte> errorCorrection = stackalloc byte[blockCount * ecCodewordsPerBlock];
+        GaloisField.ComputeRemainders(data, group1Blocks, group1DataCodewords, group2Blocks, errorCorrection, ecCodewordsPerBlock);
+
+        var correctedErrorCount = 0;
+        Span<byte> difference = stackalloc byte[ecCodewordsPerBlock];
+        start = 0;
+        for (var block = 0; block < blockCount; block++)
+        {
+            var blockData = data.Slice(start, block < group1Blocks ? group1DataCodewords : group2DataCodewords);
+            start += blockData.Length;
+            ReadBlock(codewords[(data.Length + block)..], blockCount, difference);
+            var expected = errorCorrection.Slice(block * ecCodewordsPerBlock, ecCodewordsPerBlock);
+            if (difference.SequenceEqual(expected))
+                continue;
+
+            for (var i = 0; i < difference.Length; i++)
             {
-                blockCodewords[column] = codewords[(group1DataCodewords * blockCount) + ((column - group1DataCodewords) * group2Blocks) + block - group1Blocks];
+                difference[i] ^= expected[i];
             }
 
-            for (int column = dataLength, index = firstErrorCorrection + block; column < blockCodewords.Length; column++, index += blockCount)
-            {
-                blockCodewords[column] = codewords[index];
-            }
-
-            var corrected = ReedSolomonDecoder.CorrectQRCode(blockCodewords, ecCodewordsPerBlock);
+            var corrected = QRReedSolomonDecoder.Correct(blockData, difference);
             if (corrected < 0)
                 return -1;
 
             correctedErrorCount += corrected;
-            blockCodewords[..dataLength].CopyTo(data.AsSpan(dataIndex));
-            dataIndex += dataLength;
         }
 
         return correctedErrorCount;
+    }
+
+    // Reads the codewords of a block, which are blockCount codewords apart
+    private static void ReadBlock(ReadOnlySpan<byte> codewords, int blockCount, Span<byte> block)
+    {
+        if (blockCount is 1)
+        {
+            codewords[..block.Length].CopyTo(block);
+            return;
+        }
+
+        for (int i = 0, index = 0; i < block.Length; i++, index += blockCount)
+        {
+            block[i] = codewords[index];
+        }
     }
 }

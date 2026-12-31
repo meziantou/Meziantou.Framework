@@ -1,4 +1,3 @@
-using System.Buffers.Binary;
 using Meziantou.Framework.Barcodes.Internal;
 
 namespace Meziantou.Framework.Barcodes;
@@ -247,33 +246,25 @@ public sealed class QRCodeSegment
 
     internal void Write(BitBuffer buffer, QRCodeType type, int version)
     {
-        buffer.Append(QRSymbolFormat.GetModeIndicatorValue(type, version, EncodingMode), QRSymbolFormat.GetModeIndicatorBits(type, version));
-        if (EncodingMode is EncodingMode.Eci)
+        if (EncodingMode is EncodingMode.Eci or EncodingMode.Fnc1First)
         {
-            DataEncoder.AppendEciDesignator(buffer, _eciAssignmentNumber);
+            buffer.Append(QRSymbolFormat.GetModeIndicatorValue(type, version, EncodingMode), QRSymbolFormat.GetModeIndicatorBits(type, version));
+            if (EncodingMode is EncodingMode.Eci)
+            {
+                DataEncoder.AppendEciDesignator(buffer, _eciAssignmentNumber);
+            }
+
             return;
         }
 
-        if (EncodingMode is EncodingMode.Fnc1First)
-            return;
-
-        buffer.Append(UnitCount, QRSymbolFormat.GetCharacterCountBits(type, version, EncodingMode));
+        DataEncoderHelper.WriteSegmentHeader(buffer, EncodingMode, UnitCount, type, version);
         if (EncodingMode is EncodingMode.Byte)
         {
-            var bytes = _bytes.AsSpan();
-            for (; bytes.Length >= sizeof(int); bytes = bytes[sizeof(int)..])
-            {
-                buffer.Append(BinaryPrimitives.ReadInt32BigEndian(bytes), 32);
-            }
-
-            foreach (var b in bytes)
-            {
-                buffer.Append(b, 8);
-            }
+            buffer.Append(_bytes);
         }
         else
         {
-            DataEncoderHelper.EncodeData(buffer, _text!, EncodingMode);
+            DataEncoderHelper.EncodeText(buffer, _text, EncodingMode);
         }
     }
 

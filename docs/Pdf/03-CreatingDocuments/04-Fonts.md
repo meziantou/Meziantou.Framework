@@ -106,4 +106,4 @@ page.CreateContentBuilder()
 ```
 <!-- endref -->
 
-The texts of the clusters are in logical order, at their place on the page. A cluster of a single mirrored character, such as a bracket, gets a replacement text (`/ActualText`), so that it is not read as its mirror in a right-to-left line.
+The texts of the clusters are in logical order, at their place on the page. The characters of a cluster share its width equally, from right to left for a right-to-left word, so a cluster can be a word whose box is known, such as the result of an OCR engine. A word that has letters or digits of both directions is selected as a whole. A cluster of a single mirrored character, such as a bracket, gets a replacement text (`/ActualText`), so that it is not read as its mirror in a right-to-left line.

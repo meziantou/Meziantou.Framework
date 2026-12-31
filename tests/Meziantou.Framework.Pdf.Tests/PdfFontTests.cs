@@ -777,6 +777,35 @@ public sealed class PdfFontTests
         Assert.Equal(expected, System.Text.Encoding.Latin1.GetString(page.GetContentData()).Contains("ActualText", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData("The scanned page", 1)]
+    [InlineData("\u05E9\u05DC\u05D5\u05DD \u05E2\u05D5\u05DC\u05DD", -1)]
+    public void InvisibleTextHasAGlyphForEachCharacterOfAWord(string text, int direction)
+    {
+        var words = text.Split(' ');
+        var document = new PdfDocument();
+        document.Pages.Add(PdfSize.A4).CreateContentBuilder()
+            .DrawInvisibleText([.. words.Select((word, index) => new PdfTextCluster(word, direction * index * 80, 0, 10 * word.Length))], 10, PdfMatrix.CreateTranslation(200, 700));
+
+        var page = PdfDocument.Open(document.ToByteArray()).Pages[0];
+
+        Assert.Equal(text, page.ExtractText());
+
+        // One string for each word: a CID of 4 digits for each character
+        var content = System.Text.Encoding.Latin1.GetString(page.GetContentData());
+        Assert.Equal(words.Select(word => word.Length * 4), System.Text.RegularExpressions.Regex.Matches(content, "<(?<cids>[0-9A-F]+)> Tj", System.Text.RegularExpressions.RegexOptions.ExplicitCapture, TimeSpan.FromSeconds(10)).Select(match => match.Groups["cids"].Length));
+    }
+
+    [Fact]
+    public void InvisibleTextOfBothDirectionsKeepsItsOrder()
+    {
+        const string Text = "ab\u05D0\u05D112";
+        var document = new PdfDocument();
+        document.Pages.Add(PdfSize.A4).CreateContentBuilder().DrawInvisibleText([new(Text, 0, 0, 60)], 10, PdfMatrix.CreateTranslation(50, 700));
+
+        Assert.Equal(Text, PdfDocument.Open(document.ToByteArray()).Pages[0].ExtractText());
+    }
+
     private sealed class OutlineRecorder : OutlineSink
     {
         public System.Text.StringBuilder Operators { get; } = new();

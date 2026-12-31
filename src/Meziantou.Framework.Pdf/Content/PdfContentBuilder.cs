@@ -774,7 +774,8 @@ public sealed class PdfContentBuilder
     /// <param name="textMatrix">The text matrix: from the space of the positions to user space.</param>
     /// <returns>The builder.</returns>
     /// <remarks>
-    /// The text is shown in the invisible text rendering mode, with a font of blank glyphs. The control characters and
+    /// The text is shown in the invisible text rendering mode, with a font whose glyph paints nothing. The characters of
+    /// a cluster share its width equally, from right to left in a right-to-left word. The control characters and
     /// the characters a <c>ToUnicode</c> CMap cannot have (U+FEFF, U+FFFE, U+FFFF, the unpaired surrogates) are left out.
     /// A cluster of a single mirrored character, such as a bracket, has a replacement text (<c>ActualText</c>), so that it
     /// is not read as its mirror in a right-to-left text, unless the text is only left-to-right.
@@ -789,29 +790,35 @@ public sealed class PdfContentBuilder
             throw new ArgumentOutOfRangeException(nameof(fontSize), fontSize, "The font size is not a positive number");
 
         // Check first: an invalid cluster leaves the content unchanged
-        var parts = new List<PdfTextCluster>(clusters.Length);
+        var hasRightToLeft = false;
         foreach (var cluster in clusters)
         {
             ArgumentNullException.ThrowIfNull(cluster.Text, nameof(clusters));
             if (!double.IsFinite(cluster.X) || !double.IsFinite(cluster.Y) || !double.IsFinite(cluster.Width) || cluster.Width < 0)
                 throw new ArgumentException("The position or the width of a cluster is not valid", nameof(clusters));
 
-            AddInvisibleParts(parts, cluster);
+            hasRightToLeft |= HasDirection(cluster.Text, rightToLeft: true);
+        }
+
+        // The blank glyph is as wide as the em: the matrix gives it the width of the text, which cannot be 0 as the matrix
+        // would not be invertible, and some readers ignore the texts narrower than a hundredth of a point
+        const double MinWidth = 0.02;
+        var parts = new List<(string[] Texts, PdfMatrix Matrix)>(clusters.Length);
+        foreach (var cluster in clusters)
+        {
+            var texts = GetInvisibleTexts(cluster.Text, hasRightToLeft);
+            if (texts.Length == 0)
+                continue;
+
+            var width = Math.Max(cluster.Width / texts.Length / fontSize, MinWidth);
+            var matrix = new PdfMatrix(width, 0, 0, 1, cluster.X, cluster.Y) * textMatrix;
+            var last = new PdfMatrix(1, 0, 0, 1, (texts.Length - 1) * fontSize, 0) * matrix;
+            ThrowIfNotFinite([matrix.A, matrix.B, matrix.C, matrix.D, matrix.E, matrix.F, last.E, last.F], nameof(textMatrix));
+            parts.Add((texts, matrix));
         }
 
         if (parts.Count == 0)
             return this;
-
-        // The blank glyph is as wide as the em: the matrix gives it the width of the cluster, which cannot be 0 as the matrix
-        // would not be invertible
-        var matrices = new PdfMatrix[parts.Count];
-        for (var i = 0; i < matrices.Length; i++)
-        {
-            var part = parts[i];
-            var matrix = new PdfMatrix(Math.Max(part.Width / fontSize, 0.001), 0, 0, 1, part.X, part.Y) * textMatrix;
-            ThrowIfNotFinite([matrix.A, matrix.B, matrix.C, matrix.D, matrix.E, matrix.F], nameof(textMatrix));
-            matrices[i] = matrix;
-        }
 
         SaveGraphicsState().BeginText();
         SetTextRenderingMode(PdfTextRenderingMode.Invisible).SetCharacterSpacing(0).SetWordSpacing(0).SetHorizontalScaling(100).SetTextRise(0);
@@ -819,38 +826,64 @@ public sealed class PdfContentBuilder
         PdfReference? current = null;
 
         // The brackets of a left-to-right text are not read as their mirror
-        var isLeftToRight = parts.Exists(part => HasDirection(part.Text, rightToLeft: false)) && !parts.Exists(part => HasDirection(part.Text, rightToLeft: true));
-        for (var i = 0; i < matrices.Length; i++)
+        var isLeftToRight = !hasRightToLeft && parts.Exists(part => part.Texts.Any(text => HasDirection(text, rightToLeft: false)));
+        foreach (var (texts, matrix) in parts)
         {
-            var part = parts[i];
-            var (reference, cid) = font.GetCid(_document, part.Text);
-            if (!reference.Equals(current))
+            SetTextMatrix(matrix);
+            var isStringOpen = false;
+            foreach (var text in texts)
             {
-                current = reference;
-                WriteName(AddResource(PdfNames.Font, "F", reference));
-                Operator("Tf", fontSize);
+                var (reference, cid) = font.GetCid(_document, text);
+
+                // The characters of the private use areas have no meaning outside their font: PDF/A needs a replacement
+                // text for them (ISO 19005-2, 6.2.11.7.3). A glyph of a mirrored character, such as a bracket, is read as
+                // its mirror in a right-to-left text (UAX #9, rule L4), but the text of a cluster is in logical order: the
+                // replacement text keeps it.
+                var needsActualText = (!isLeftToRight && text is [var single] && UnicodeProperties.IsBidiMirrored(single)) || text.EnumerateRunes().Any(rune => System.Text.Rune.GetUnicodeCategory(rune) is UnicodeCategory.PrivateUse);
+                if (isStringOpen && (needsActualText || !reference.Equals(current)))
+                {
+                    EndString();
+                }
+
+                if (!reference.Equals(current))
+                {
+                    current = reference;
+                    WriteName(AddResource(PdfNames.Font, "F", reference));
+                    Operator("Tf", fontSize);
+                }
+
+                if (needsActualText)
+                {
+                    WriteName("Span");
+                    PdfObjectSerializer.Write(_buffer, new PdfDictionary { [PdfNames.ActualText] = PdfString.FromText(text) }, ReferenceWriter.Identity);
+                    _buffer.WriteSpace();
+                    Operator("BDC");
+                }
+
+                if (!isStringOpen)
+                {
+                    _buffer.WriteAscii("<");
+                    isStringOpen = true;
+                }
+
+                _buffer.WriteAscii(cid.ToString("X4", CultureInfo.InvariantCulture));
+                if (needsActualText)
+                {
+                    EndString();
+                    Operator("EMC");
+                }
             }
 
-            SetTextMatrix(matrices[i]);
-
-            // The characters of the private use areas have no meaning outside their font: PDF/A needs a replacement
-            // text for them (ISO 19005-2, 6.2.11.7.3). A glyph of a mirrored character, such as a bracket, is read as
-            // its mirror in a right-to-left text (UAX #9, rule L4), but the text of a cluster is in logical order: the
-            // replacement text keeps it.
-            var needsActualText = (!isLeftToRight && part.Text is [var single] && UnicodeProperties.IsBidiMirrored(single)) || part.Text.EnumerateRunes().Any(rune => System.Text.Rune.GetUnicodeCategory(rune) is UnicodeCategory.PrivateUse);
-            if (needsActualText)
+            if (isStringOpen)
             {
-                WriteName("Span");
-                PdfObjectSerializer.Write(_buffer, new PdfDictionary { [PdfNames.ActualText] = PdfString.FromText(part.Text) }, ReferenceWriter.Identity);
-                _buffer.WriteSpace();
-                Operator("BDC");
+                EndString();
             }
 
-            _buffer.WriteAscii($"<{cid.ToString("X4", CultureInfo.InvariantCulture)}> ");
-            Operator("Tj");
-            if (needsActualText)
+            void EndString()
             {
-                Operator("EMC");
+                _buffer.WriteAscii("> ");
+                Operator("Tj");
+                isStringOpen = false;
             }
         }
 
@@ -870,39 +903,71 @@ public sealed class PdfContentBuilder
         return false;
     }
 
-    /// <summary>Adds the parts of a cluster that have a CID each: its text without the characters that cannot be shown, cut when it is too long for a <c>ToUnicode</c> CMap.</summary>
-    private static void AddInvisibleParts(List<PdfTextCluster> parts, PdfTextCluster cluster)
+    /// <summary>
+    /// Gets the texts of the glyphs of a cluster, from left to right: its characters without the ones that cannot be shown.
+    /// The readers find the spaces between the words, and the order of a right-to-left word, from the glyphs of the
+    /// characters. A cluster whose characters have no evident order (a word with letters or digits of both directions) has
+    /// one glyph.
+    /// </summary>
+    /// <param name="value">The text of the cluster.</param>
+    /// <param name="hasRightToLeft">Whether a cluster of the text has a right-to-left letter.</param>
+    private static string[] GetInvisibleTexts(string value, bool hasRightToLeft)
     {
-        const int MaxLength = 64;
-        var texts = new List<string>();
-        var text = new System.Text.StringBuilder();
-        for (var i = 0; i < cluster.Text.Length;)
+        var text = new System.Text.StringBuilder(value.Length);
+        var (isLeft, isRight, isNumber) = (false, false, false);
+        for (var i = 0; i < value.Length;)
         {
-            if (System.Text.Rune.DecodeFromUtf16(cluster.Text.AsSpan(i), out var rune, out var length) is System.Buffers.OperationStatus.Done
+            if (System.Text.Rune.DecodeFromUtf16(value.AsSpan(i), out var rune, out var length) is System.Buffers.OperationStatus.Done
                 && rune.Value is not (0xFEFF or 0xFFFE or 0xFFFF)
                 && !System.Text.Rune.IsControl(rune))
             {
-                if (text.Length + length > MaxLength)
-                {
-                    texts.Add(text.ToString());
-                    text.Clear();
-                }
-
-                text.Append(cluster.Text, i, length);
+                text.Append(value, i, length);
+                var category = UnicodeProperties.GetBidiClass(rune.Value);
+                isLeft |= category is UnicodeBidirectionalCategory.LeftToRight;
+                isRight |= category is UnicodeBidirectionalCategory.RightToLeft or UnicodeBidirectionalCategory.RightToLeftArabic;
+                isNumber |= category is UnicodeBidirectionalCategory.EuropeanNumber or UnicodeBidirectionalCategory.ArabicNumber;
             }
 
             i += length;
         }
 
-        if (text.Length > 0)
+        if (text.Length == 0)
+            return [];
+
+        var shown = text.ToString();
+        var texts = new List<string>();
+        var isSplit = isRight ? !isLeft && !isNumber : isLeft || isNumber || !hasRightToLeft;
+        if (isSplit)
         {
-            texts.Add(text.ToString());
+            for (var enumerator = StringInfo.GetTextElementEnumerator(shown); enumerator.MoveNext();)
+            {
+                AddText(texts, enumerator.GetTextElement());
+            }
+        }
+        else
+        {
+            AddText(texts, shown);
         }
 
-        var width = cluster.Width / Math.Max(1, texts.Count);
-        for (var i = 0; i < texts.Count; i++)
+        if (isRight && isSplit)
         {
-            parts.Add(new PdfTextCluster(texts[i], cluster.X + (i * width), cluster.Y, width));
+            texts.Reverse();
+        }
+
+        return [.. texts];
+
+        // A text that is too long for a ToUnicode CMap is cut
+        static void AddText(List<string> texts, string text)
+        {
+            const int MaxLength = 64;
+            while (text.Length > MaxLength)
+            {
+                var length = char.IsHighSurrogate(text[MaxLength - 1]) ? MaxLength - 1 : MaxLength;
+                texts.Add(text[..length]);
+                text = text[length..];
+            }
+
+            texts.Add(text);
         }
     }
 

@@ -3145,6 +3145,13 @@ public static partial class PdfFuzzTargets
         FuzzAssert.Equal(GetRunes(text), actual, "The text extracted is not the invisible text");
         FuzzAssert.True(bytes.AsSpan().SequenceEqual(document.ToByteArray()), "Saving the document again gives another file");
 
+        // The characters of a word share its width: they are read in the order of the word, in both directions
+        if (width > 0 && (text.All(char.IsAsciiLetter) || text.All(c => c is >= '\u05D0' and <= '\u05EA')))
+        {
+            var word = PdfDocument.Open(bytes, ReadOptions).Pages[0].ExtractText();
+            FuzzAssert.Equal(text, string.Concat(word.Where(c => !char.IsWhiteSpace(c))), "The order of the characters of a word changed");
+        }
+
         // The unpaired surrogates are left out
         static string GetRunes(string value)
         {
@@ -3169,6 +3176,7 @@ public static partial class PdfFuzzTargets
         yield return FuzzSeed.FromText("text", [128, 48], "office\nhours");
         yield return FuzzSeed.FromText("emoji", [128, 28], "👨‍👩‍👧\n🇫🇷\n👍🏽");
         yield return FuzzSeed.FromText("rtl", [96, 48], "שלום");
+        yield return FuzzSeed.FromText("words", [128, 208], "The scanned page\nשלום עולם\n(עולם)\nabאב12");
         yield return FuzzSeed.FromText("long", [96, 248], new string('a', 63) + "😀" + new string('b', 100));
         yield return FuzzSeed.FromText("zero-width", [96, 8], "a");
         yield return FuzzSeed.FromText("negative-width", [96, 0], "a");

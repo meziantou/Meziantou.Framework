@@ -66,6 +66,24 @@ public sealed class PdfPrintInteropTests : IDisposable
         Assert.Equal(2, text.Split("日").Length);
     }
 
+    /// <summary>The texts whose glyphs are not drawn with a font of the document are read by other readers too.</summary>
+    [Theory]
+    [InlineData("emoji", "<p style='font-family: Emoji'>{0}</p>")]
+    [InlineData("missing", "<p>Missing \u65E5</p>", "Missing \u65E5")]
+    [InlineData("transparent", "<p style='color: transparent'>office hours</p>", "office hours")]
+    [InlineData("filter", "<p style='filter: blur(1px)'>office hours</p>", "office hours")]
+    public async Task InvisibleTextIsExtractedByAnotherReader(string name, string html, string? expected = null)
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var pdfium = await PdfiumTool.LocateAsync(cancellationToken);
+        _pages.Resources["/emoji.ttf"] = (File.ReadAllBytes(EmojiFont), "font/ttf");
+        expected ??= PdfPrintTests.GetText(EmojiFont, 2);
+        var context = LoadWithFont("<style>@font-face { font-family: Emoji; src: url(/emoji.ttf) }</style>" + html.Replace("{0}", expected, StringComparison.Ordinal));
+        var path = await WriteAsync("pdfium-" + name, context, PdfPrintOptions.Default, cancellationToken);
+
+        Assert.Equal(expected, await pdfium.ExtractTextAsync(path, 0, cancellationToken));
+    }
+
     [Theory]
     [InlineData("link", "<p>Before <a href='https://example.org/'>link</a> after</p>", "Before|link|after")]
     [InlineData("inline", "<p>Before <code>code</code> middle <q>quote</q> after</p>", "Before|code|middle|\u201Cquote\u201D|after")]

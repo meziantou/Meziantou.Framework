@@ -106,6 +106,64 @@ public sealed class PopplerInteropTests
         Assert.Equal(expected, actual.Replace("\uFB01", "fi", StringComparison.Ordinal).Replace("\uFB02", "fl", StringComparison.Ordinal));
     }
 
+    /// <summary>
+    /// The invisible texts, one text on each line of the clusters with their positions: single emojis and sequences,
+    /// other scripts, words with a gap between them, and clusters without width.
+    /// </summary>
+    public static TheoryData<string, string> InvisibleTexts => new()
+    {
+        { "emoji", "\U0001F600\U0001F680\u2764\U0001F308" },
+        { "sequences", "\U0001F44D\U0001F3FD\U0001F468\u200D\U0001F469\u200D\U0001F467\U0001F1EB\U0001F1F71\uFE0F\u20E3\u2764\uFE0F" },
+        { "latin", "a\U0001F600b" },
+        { "cjk", "\u65E5\u672C\U0001F600\u8A9E" },
+        { "words", "The scanned page" },
+        { "hebrew-words", "\u05E9\u05DC\u05D5\u05DD \u05E2\u05D5\u05DC\u05DD" },
+        { "narrow", "ab\U0001F600" },
+    };
+
+    /// <summary>
+    /// The invisible text is read by other readers. Some ignore the texts whose glyphs have no size, which could not be
+    /// selected, searched or copied.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(InvisibleTexts))]
+    public async Task InvisibleTextIsExtractedByOtherReaders(string name, string text)
+    {
+        // The words are clusters of 40 points with a gap of 5, and the other texts have a cluster for each grapheme
+        var isRightToLeft = text[0] is >= '\u0590' and <= '\u05FF';
+        var parts = text.Contains(' ', StringComparison.Ordinal) ? text.Split(' ') : [.. GetGraphemes(text)];
+        var (width, advance) = name switch
+        {
+            "narrow" => (0d, 0d),
+            _ when text.Contains(' ', StringComparison.Ordinal) => (40d, 45d),
+            _ => (16d, 16d),
+        };
+        var clusters = parts.Select((part, index) => new PdfTextCluster(part, (isRightToLeft ? parts.Length - 1 - index : index) * advance, 0, width)).ToArray();
+        var document = new PdfDocument();
+        document.Pages.Add(PdfSize.A5).CreateContentBuilder().DrawInvisibleText(clusters, name == "narrow" ? 2 : 16, PdfMatrix.CreateTranslation(40, 400));
+        var directory = Path.Combine(AppContext.BaseDirectory, "InteropOutput");
+        Directory.CreateDirectory(directory);
+        var path = Path.Combine(directory, "invisible-" + name + ".pdf");
+        document.Save(path);
+
+        var pdfium = await PdfiumTool.LocateAsync(XunitCancellationToken);
+        var poppler = await PopplerTool.LocateAsync(XunitCancellationToken);
+
+        Assert.Equal(text, await pdfium.ExtractTextAsync(path, 0, XunitCancellationToken));
+
+        // (the right-to-left lines are between directional formatting characters)
+        Assert.Equal(text, Normalize(await poppler.ExtractTextAsync(path, XunitCancellationToken)).Trim('\u202B', '\u202C'));
+        Assert.Equal(text, PdfDocument.Open(await File.ReadAllBytesAsync(path, XunitCancellationToken)).Pages[0].ExtractText());
+    }
+
+    private static IEnumerable<string> GetGraphemes(string text)
+    {
+        for (var enumerator = System.Globalization.StringInfo.GetTextElementEnumerator(text); enumerator.MoveNext();)
+        {
+            yield return enumerator.GetTextElement();
+        }
+    }
+
     /// <summary>Removes the form feeds, the trailing whitespace of the lines and the empty lines at the end.</summary>
     private static string Normalize(string text)
     {

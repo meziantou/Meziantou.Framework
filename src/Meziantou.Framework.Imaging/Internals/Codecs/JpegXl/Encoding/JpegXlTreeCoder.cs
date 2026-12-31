@@ -14,10 +14,21 @@ internal static class JpegXlTreeCoder
     private const int FirstReferenceProperty = 16;
     private const int PropertiesPerReference = 4;
     private const int WeightedPredictor = 6;
+    private const int ColumnProperty = 3;
+
+    /// <summary>The shortest run of a flat area whose search is worth its time: after a shorter one, as many samples are computed one by one.</summary>
+    private const int MinFlatRunLength = 16;
 
     // The predictors whose predictions are all computed then selected: none, left, top, select, gradient and the weighted
     // average of the neighbors (13)
     private const int SelectablePredictors = (1 << 0) | (1 << 1) | (1 << 2) | (1 << 4) | (1 << 5) | (1 << 13);
+
+    /// <summary>The number of values equal to <paramref name="value"/> at the start of <paramref name="values"/>.</summary>
+    private static int GetRunLength(ReadOnlySpan<int> values, int value)
+    {
+        var length = values.IndexOfAnyExcept(value);
+        return length < 0 ? values.Length : length;
+    }
 
     /// <summary>
     /// Writes the samples of some rows of a channel to a set: the values of the properties of the set and the tokens of the
@@ -165,6 +176,7 @@ internal static class JpegXlTreeCoder
         var nodeCount = JpegXlModularDecoder.Specialize(tree, work, pending, channelIndex, streamIndex);
         var nodes = work[..nodeCount];
         var usesWeighted = false;
+        var usesColumn = false;
         var maxProperty = FirstReferenceProperty - 1;
         foreach (ref readonly var node in nodes)
         {
@@ -175,6 +187,7 @@ internal static class JpegXlTreeCoder
             else
             {
                 usesWeighted |= node.Property == JpegXlMaTree.WeightedProperty;
+                usesColumn |= node.Property == ColumnProperty;
                 maxProperty = Math.Max(maxProperty, node.Property);
             }
         }
@@ -228,8 +241,13 @@ internal static class JpegXlTreeCoder
         var selectsPrediction = (usedPredictors & ~SelectablePredictors) == 0 && BitOperations.PopCount((uint)usedPredictors) > 1;
         Span<long> predictions = stackalloc long[JpegXlMaTree.PredictorCount];
         predictions.Clear();
+
+        // In a flat area (most of an alpha channel), the samples whose neighbors all have the same value share their context
+        // and their residual: they are copied from the first one, unless something else than the neighbors is read
+        var canRepeat = weighted is null && !usesColumn && referenceStride == 0;
         for (var y = 0; y < height; y++)
         {
+            var nextRepeat = canRepeat && y > 0 ? 2 : int.MaxValue;
             var row = samples.Slice(y * width, width);
             var above = y > 0 ? samples.Slice((y - 1) * width, width) : default;
             var twoAbove = y > 1 ? samples.Slice((y - 2) * width, width) : above;
@@ -342,6 +360,20 @@ internal static class JpegXlTreeCoder
                 var residual = row[x] - (leaf.ValueOrOffset + prediction);
                 outputRow[x] = ((ulong)leaf.LeftOrContext << 32) | PackSigned(residual);
                 weighted?.Update(row[x], x, y);
+
+                // The neighbors of the next sample are those of this one, a column further: all of them equal this sample
+                if (x >= nextRepeat && row[x] == left && topRightRight == left && x + MinFlatRunLength < width
+                    && top == left && topLeft == left && topRight == left && leftLeft == left && topTop == left && properties[8] == 0)
+                {
+                    // The last two columns do not have all their neighbors
+                    var value = (int)left;
+                    var count = GetRunLength(above[(x + 3)..], value);
+                    count = GetRunLength(row.Slice(x + 1, count), value);
+                    count = GetRunLength(twoAbove.Slice(x + 1, count), value);
+                    outputRow.Slice(x + 1, count).Fill(outputRow[x]);
+                    x += count;
+                    nextRepeat = count < MinFlatRunLength ? x + MinFlatRunLength : x;
+                }
             }
         }
     }

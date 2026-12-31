@@ -307,6 +307,41 @@ public sealed class Utf8TomlReaderTests
         Assert.Equal(expected, reader.GetTomlDateTime().ToString());
     }
 
+    // The end of a block can be anywhere in a value, such as between a date and its time
+    [Theory]
+    [InlineData("1979-05-27T07:32:00Z")]
+    [InlineData("1979-05-27 07:32:00.999999-07:00")]
+    [InlineData("1979-05-27 07:32:00")]
+    [InlineData("1979-05-27 07:32")]
+    [InlineData("1979-05-27 ")]
+    [InlineData("1979-05-27")]
+    [InlineData("07:32:00.123456789")]
+    public void Dates_SplitInTwoBlocks(string text)
+    {
+        foreach (var toml in new[] { $"a = {text}\nb = 1\n", $"a = [{text}, {text}]\n", $"a = {text}" })
+        {
+            var utf8 = Encoding.UTF8.GetBytes(toml);
+            var expected = ReadInBlocks(utf8, options: default, blockSize: utf8.Length);
+            for (var split = 1; split < utf8.Length; split++)
+            {
+                var actual = new List<TokenInfo>();
+                var first = new Utf8TomlReader(utf8.AsSpan(0, split), isFinalBlock: false, new Utf8TomlReaderState(default));
+                while (first.Read())
+                {
+                    actual.Add(CreateToken(ref first));
+                }
+
+                var second = new Utf8TomlReader(utf8.AsSpan((int)first.BytesConsumed), isFinalBlock: true, first.CurrentState);
+                while (second.Read())
+                {
+                    actual.Add(CreateToken(ref second));
+                }
+
+                Assert.Equal(expected, actual);
+            }
+        }
+    }
+
     [Theory]
     [InlineData("a = [true,false]", "true", "false")]
     [InlineData("a = [1,-2.5]", "1", "-2.5")]

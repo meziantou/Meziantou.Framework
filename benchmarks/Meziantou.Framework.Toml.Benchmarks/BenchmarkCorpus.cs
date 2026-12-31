@@ -17,6 +17,7 @@ internal static class BenchmarkCorpus
             "large-tables" => CreateTables(Repeat(20, i => $"option-{i} = {i}\n")),
             "tables-of-nested-arrays" => Repeat(50, i => $"[t{i}]\na = " + new string('[', 50) + "1" + new string(']', 50) + "\n"),
             "nested-arrays" => "a = [\n" + Repeat(50, _ => new string('[', 50) + "1" + new string(']', 50) + ",\n") + "]\n",
+            "short-arrays" => CreateTables("ports = [8000, 8001, 8002]\nnames = [\"alpha\", \"beta\"]\nmatrix = [[1, 0, 0], [0, 1, 0], [0, 0, 1]]\nlines = [\n  \"first\", # comment\n  \"second\",\n]\npoints = [{ x = 1, y = 2 }, { x = 3, y = 4 }]\n"),
             "dotted-keys" => CreateTables("a.b.c = 1\na.b.d = \"x\"\n\"q r\".s = true\nf = { g = 1, h.i = 2, j = {} }\n"),
             "dates" => CreateTables("odt1 = 1979-05-27T07:32:00Z\nodt2 = 1979-05-27T00:32:00.999999-07:00\nldt = 1979-05-27T07:32:00\nld = 1979-05-27\nlt = 07:32:00.5\n"),
             "arrays-of-tables" => Repeat(200, _ => "[[products]]\nname = \"Hammer\"\nsku = 738594937\n[[products.variants]]\ncolor = \"red\"\nsize = 1\n[[products.variants]]\ncolor = \"blue\"\nsize = 2\n\n"),

@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 
@@ -198,6 +199,135 @@ internal static class TomlDateTimeParser
 
         value = new TomlDateTime(new DateTimeOffset(local, offset), precision, kind);
         return true;
+    }
+
+    /// <summary>
+    /// Parses the value at the start of a text, without searching its end first, when it is a valid date, time with seconds, or both, with
+    /// a fraction of up to 7 digits. <see cref="TryParse"/> reads the other ones, and reports the errors.
+    /// </summary>
+    /// <param name="text">The text, which can continue after the value: the caller checks the next byte.</param>
+    /// <param name="ticks">The date and the time as they are written.</param>
+    public static bool TryParseUsual(ReadOnlySpan<byte> text, out int length, out long ticks, out Utf8TomlTokenType type, out Utf8TomlTokenFlags flags)
+    {
+        length = 0;
+        ticks = 0;
+        type = Utf8TomlTokenType.LocalTime;
+        flags = Utf8TomlTokenFlags.None;
+        var hasDate = text.Length > 10 && text[4] == '-';
+        if (hasDate)
+        {
+            // The first 8 bytes are 0000-00-
+            if (!TryReadPairs(text, 0x2D30302D30303030, 0x7F76767F76767676, out var date) || !TryReadTwoDigits(text, 8, out var day))
+            {
+                return false;
+            }
+
+            var year = ((int)(byte)date * 100) + (byte)(date >> 16);
+            var month = (int)(byte)(date >> 40);
+            if (year == 0 || month is < 1 or > 12 || day < 1 || (day > 28 && day > DateTime.DaysInMonth(year, month)))
+            {
+                return false;
+            }
+
+            ticks = new DateTime(year, month, day).Ticks;
+            var separator = text[10];
+            if (separator == ' ' && text.Length == 11)
+            {
+                // The next block can start with a time
+                return false;
+            }
+
+            if (separator is not ((byte)'T' or (byte)'t') && !(separator == ' ' && IsDigit(text[11])))
+            {
+                length = 10;
+                type = Utf8TomlTokenType.LocalDate;
+                return true;
+            }
+
+            text = text[11..];
+            length = 11;
+            type = Utf8TomlTokenType.LocalDateTime;
+        }
+
+        // 00:00:00
+        if (!TryReadPairs(text, 0x30303A30303A3030, 0x76767F76767F7676, out var time))
+        {
+            return false;
+        }
+
+        var hour = (int)(byte)time;
+        var minute = (int)(byte)(time >> 24);
+        var second = (int)(byte)(time >> 48);
+        if (hour > 23 || minute > 59 || second > 59)
+        {
+            return false;
+        }
+
+        ticks += ((((hour * 60) + minute) * 60) + second) * TimeSpan.TicksPerSecond;
+        var position = 8;
+        if (position < text.Length && text[position] == '.')
+        {
+            position++;
+            var digitTicks = TimeSpan.TicksPerSecond;
+            while (position < text.Length && IsDigit(text[position]))
+            {
+                digitTicks /= 10;
+                if (digitTicks == 0)
+                {
+                    return false;
+                }
+
+                ticks += (text[position] - '0') * digitTicks;
+                position++;
+            }
+
+            if (position == 9)
+            {
+                return false;
+            }
+        }
+
+        if (hasDate && position < text.Length)
+        {
+            var c = text[position];
+            if (c is (byte)'Z' or (byte)'z')
+            {
+                position++;
+                type = Utf8TomlTokenType.OffsetDateTime;
+                flags = Utf8TomlTokenFlags.UtcOffset;
+            }
+            else if (c is (byte)'+' or (byte)'-')
+            {
+                // The offsets and the dates close to the limits of DateTimeOffset need more checks
+                if (!TryReadTwoDigits(text, position + 1, out var offsetHour) || !TryReadTwoDigits(text, position + 4, out var offsetMinute) || text[position + 3] != ':' ||
+                    offsetHour > 13 || offsetMinute > 59 || ticks < TimeSpan.TicksPerDay || ticks > DateTime.MaxValue.Ticks - TimeSpan.TicksPerDay)
+                {
+                    return false;
+                }
+
+                position += OffsetLength;
+                type = Utf8TomlTokenType.OffsetDateTime;
+            }
+        }
+
+        length += position;
+        return true;
+    }
+
+    // Reads 8 bytes that match a format of digits and separators. Each byte of the result is the value of the two digits that start at
+    // this byte. The bytes of limits are 0x76 for a digit, which overflows to the high bit above 9, and 0x7F for a separator.
+    private static bool TryReadPairs(ReadOnlySpan<byte> text, ulong format, ulong limits, out ulong pairs)
+    {
+        if (!BinaryPrimitives.TryReadUInt64LittleEndian(text, out var value))
+        {
+            pairs = 0;
+            return false;
+        }
+
+        // The digits are now their value, and the separators 0
+        value ^= format;
+        pairs = unchecked((value * 10) + (value >> 8));
+        return ((unchecked(value + limits) | value) & 0x8080808080808080) == 0;
     }
 
     // text is a numeric offset of a valid date

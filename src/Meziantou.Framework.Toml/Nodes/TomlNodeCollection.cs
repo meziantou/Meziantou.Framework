@@ -27,6 +27,12 @@ internal struct TomlNodeCollection<T>
         }
     }
 
+    // The parent of the items is the owner of the collection
+    public TomlNodeCollection(T[] items)
+    {
+        _array = items;
+    }
+
     // The items are new: they have no parent yet
     public TomlNodeCollection(TomlNode owner, T[] items)
     {

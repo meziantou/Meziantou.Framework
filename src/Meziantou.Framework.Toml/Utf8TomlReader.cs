@@ -502,7 +502,7 @@ public ref partial struct Utf8TomlReader
                         throw CreateError(pos, "Expecting a value after `=` on the same line");
                     }
 
-                    return TryReadValue(pos) || NeedMoreData();
+                    return TryReadValue(pos, ref _token) || NeedMoreData();
                 }
 
                 case Phase.ArrayValue:
@@ -525,7 +525,7 @@ public ref partial struct Utf8TomlReader
                         throw CreateError(pos, "Expecting a value or `]` in the array");
                     }
 
-                    return TryReadValue(pos) || NeedMoreData();
+                    return TryReadValue(pos, ref _token) || NeedMoreData();
                 }
 
                 case Phase.ArrayAfterValue:
@@ -892,7 +892,7 @@ public ref partial struct Utf8TomlReader
         return true;
     }
 
-    private bool TryReadValue(int pos)
+    private bool TryReadValue(int pos, ref TokenData token)
     {
         var buffer = _buffer;
         var b = buffer[pos];
@@ -960,7 +960,7 @@ public ref partial struct Utf8TomlReader
                     CountLines(pos, end);
                 }
 
-                SetToken(Utf8TomlTokenType.String, pos, end - pos, valueStart, valueEnd - valueStart, flags, data: 0);
+                token.Set(Utf8TomlTokenType.String, pos, end - pos, valueStart, valueEnd - valueStart, flags, data: 0);
                 _consumed = end;
                 _state.Phase = GetPhaseAfterValue();
                 return true;
@@ -975,7 +975,7 @@ public ref partial struct Utf8TomlReader
                 return true;
 
             default:
-                return TryReadBareValue(pos);
+                return TryReadBareValue(pos, ref token);
         }
     }
 
@@ -1008,13 +1008,7 @@ public ref partial struct Utf8TomlReader
             var length = buffer[start..].IndexOfAny(BasicStringStops);
             if (length >= 0 && buffer[start + length] == '"' && IsValidUtf8 && (length > 0 || start + 1 >= buffer.Length || buffer[start + 1] != '"'))
             {
-                token.Type = Utf8TomlTokenType.String;
-                token.Flags = Utf8TomlTokenFlags.Basic | Utf8TomlTokenFlags.RawValue;
-                token.Start = pos;
-                token.Length = length + 2;
-                token.ValueStart = start;
-                token.ValueLength = length;
-                token.Data = 0;
+                token.Set(Utf8TomlTokenType.String, pos, length + 2, start, length, Utf8TomlTokenFlags.Basic | Utf8TomlTokenFlags.RawValue, data: 0);
                 _consumed = start + length + 1;
                 _state.Phase = GetPhaseAfterValue();
                 return true;
@@ -1025,10 +1019,65 @@ public ref partial struct Utf8TomlReader
             return false;
         }
 
-        TryReadValue(pos);
-        _token.CopyTo(ref token);
+        TryReadValue(pos, ref token);
         return true;
     }
+
+    /// <summary>
+    /// Reads the next token of the innermost container, which is an array, as <see cref="Read"/> does, but does not set the current
+    /// token, and does not read the scalars. The reader has the end of the document, and skips the comments.
+    /// </summary>
+    /// <param name="start">The index of the first byte of the token.</param>
+    /// <returns><see cref="Utf8TomlTokenType.None"/> for a scalar, or an invalid value, that <see cref="ReadScalarOfArray"/> must read.</returns>
+    internal Utf8TomlTokenType ReadArrayToken(out int start)
+    {
+        Debug.Assert(_isFinalBlock && _options.CommentHandling == TomlCommentHandling.Skip && _state.Phase is Phase.ArrayValue or Phase.ArrayAfterValue);
+        var buffer = _buffer;
+        var pos = _consumed;
+        if (!IsOnToken(buffer, ref pos))
+        {
+            TrySkipToToken(ref pos, out _);
+        }
+
+        var b = buffer[pos];
+        if (_state.Phase == Phase.ArrayAfterValue && b != ']')
+        {
+            if (b != ',')
+            {
+                throw CreateUnexpectedCharacterError(pos, "Expecting `,` or `]` after a value of an array");
+            }
+
+            pos++;
+            _state.Phase = Phase.ArrayValue;
+            if (!IsOnToken(buffer, ref pos))
+            {
+                TrySkipToToken(ref pos, out _);
+            }
+
+            b = buffer[pos];
+        }
+
+        start = pos;
+        switch (b)
+        {
+            case (byte)']':
+                PopContainer(pos);
+                return Utf8TomlTokenType.EndArray;
+            case (byte)'[':
+                PushContainer(ContainerKind.Array, pos);
+                return Utf8TomlTokenType.StartArray;
+            case (byte)'{':
+                PushContainer(ContainerKind.InlineTable, pos);
+                return Utf8TomlTokenType.StartInlineTable;
+            case (byte)',':
+                throw CreateError(pos, "Expecting a value or `]` in the array");
+            default:
+                return Utf8TomlTokenType.None;
+        }
+    }
+
+    /// <summary>Reads the scalar that <see cref="ReadArrayToken"/> found. It sets <paramref name="token"/> instead of the current token.</summary>
+    internal void ReadScalarOfArray(int start, ref TokenData token) => TryReadValue(start, ref token);
 
     private void CountLines(int start, int end)
     {
@@ -1043,6 +1092,13 @@ public ref partial struct Utf8TomlReader
 
     private void StartContainer(Utf8TomlTokenType tokenType, ContainerKind kind, int pos)
     {
+        PushContainer(kind, pos);
+        SetToken(tokenType, pos, 1, pos, 1, Utf8TomlTokenFlags.None, data: 0);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void PushContainer(ContainerKind kind, int pos)
+    {
         // The root table is one level
         if (_state.Depth + 2 > _maxDepth)
         {
@@ -1050,15 +1106,20 @@ public ref partial struct Utf8TomlReader
         }
 
         _state.Push(kind);
-        SetToken(tokenType, pos, 1, pos, 1, Utf8TomlTokenFlags.None, data: 0);
         _consumed = pos + 1;
         _state.Phase = kind == ContainerKind.Array ? Phase.ArrayValue : Phase.InlineTableKey;
     }
 
     private void EndContainer(Utf8TomlTokenType tokenType, int pos)
     {
-        _state.Pop();
+        PopContainer(pos);
         SetToken(tokenType, pos, 1, pos, 1, Utf8TomlTokenFlags.None, data: 0);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void PopContainer(int pos)
+    {
+        _state.Pop();
         _consumed = pos + 1;
         _state.Phase = GetPhaseAfterValue();
     }
@@ -1073,7 +1134,7 @@ public ref partial struct Utf8TomlReader
         return _state.Peek() == ContainerKind.Array ? Phase.ArrayAfterValue : Phase.InlineTableAfterValue;
     }
 
-    private bool TryReadBareValue(int pos)
+    private bool TryReadBareValue(int pos, ref TokenData token)
     {
         var buffer = _buffer;
         var first = buffer[pos];
@@ -1083,11 +1144,14 @@ public ref partial struct Utf8TomlReader
         }
 
         var isDateTime = TomlDateTimeParser.LooksLikeDateTime(buffer[pos..]);
-        if (!isDateTime && TryReadShortValue(pos, first))
-        {
-            return true;
-        }
+        return (isDateTime ? TryReadUsualDateTime(pos, ref token) : TryReadShortValue(pos, first, ref token)) || TryReadOtherBareValue(pos, first, isDateTime, ref token);
+    }
 
+    // Reads the values that are not usual, and reports the errors
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private bool TryReadOtherBareValue(int pos, byte first, bool isDateTime, ref TokenData token)
+    {
+        var buffer = _buffer;
         if (!TryGetBareRunEnd(pos, out var end))
         {
             return false;
@@ -1173,7 +1237,29 @@ public ref partial struct Utf8TomlReader
             }
         }
 
-        SetToken(type, pos, end - pos, pos, end - pos, flags, data);
+        token.Set(type, pos, end - pos, pos, end - pos, flags, data);
+        _consumed = end;
+        _state.Phase = GetPhaseAfterValue();
+        return true;
+    }
+
+    // Reads the usual dates and times in one pass. Returns false, without reading anything, for the other ones and the invalid ones,
+    // and when the byte after the value is not in the buffer.
+    private bool TryReadUsualDateTime(int pos, ref TokenData token)
+    {
+        var buffer = _buffer;
+        if (!TomlDateTimeParser.TryParseUsual(buffer[pos..], out var length, out var ticks, out var type, out var flags))
+        {
+            return false;
+        }
+
+        var end = pos + length;
+        if (end >= buffer.Length || !IsValueDelimiter(buffer[end]))
+        {
+            return false;
+        }
+
+        token.Set(type, pos, length, pos, length, flags, ticks);
         _consumed = end;
         _state.Phase = GetPhaseAfterValue();
         return true;
@@ -1182,7 +1268,7 @@ public ref partial struct Utf8TomlReader
     // Reads the usual values in one pass: a boolean, or a decimal number of up to 15 digits without an underscore or an exponent.
     // Returns false, without reading anything, for the other values and the invalid ones, and when the byte after the value is not in
     // the buffer.
-    private bool TryReadShortValue(int pos, byte first)
+    private bool TryReadShortValue(int pos, byte first, ref TokenData token)
     {
         var buffer = _buffer;
         Utf8TomlTokenType type;
@@ -1236,7 +1322,7 @@ public ref partial struct Utf8TomlReader
             return false;
         }
 
-        SetToken(type, pos, end - pos, pos, end - pos, Utf8TomlTokenFlags.None, data);
+        token.Set(type, pos, end - pos, pos, end - pos, Utf8TomlTokenFlags.None, data);
         _consumed = end;
         _state.Phase = GetPhaseAfterValue();
         return true;
@@ -1725,15 +1811,7 @@ public ref partial struct Utf8TomlReader
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void SetToken(Utf8TomlTokenType type, int start, int length, int valueStart, int valueLength, Utf8TomlTokenFlags flags, long data)
-    {
-        _token.Type = type;
-        _token.Flags = flags;
-        _token.Start = start;
-        _token.Length = length;
-        _token.ValueStart = valueStart;
-        _token.ValueLength = valueLength;
-        _token.Data = data;
-    }
+        => _token.Set(type, start, length, valueStart, valueLength, flags, data);
 
     private readonly TomlException CreateUnexpectedCharacterError(int pos, string message)
     {
@@ -1872,6 +1950,18 @@ public ref partial struct Utf8TomlReader
         public int ValueLength;
         public Utf8TomlTokenType Type;
         public Utf8TomlTokenFlags Flags;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public void Set(Utf8TomlTokenType type, int start, int length, int valueStart, int valueLength, Utf8TomlTokenFlags flags, long data)
+        {
+            Type = type;
+            Flags = flags;
+            Start = start;
+            Length = length;
+            ValueStart = valueStart;
+            ValueLength = valueLength;
+            Data = data;
+        }
 
         // Copies each field: the fields were just written one by one, and a copy of the whole structure would read several of them at
         // once, which waits until they are in the cache

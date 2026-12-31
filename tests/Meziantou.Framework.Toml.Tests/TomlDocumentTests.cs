@@ -220,6 +220,8 @@ public sealed class TomlDocumentTests
     [InlineData("[[a]]\n", 2)]
     [InlineData("x = {a.b.c = 1}\n", 3)]
     [InlineData("value = [[1]]\n", 2)]
+    [InlineData("value = [1, [2, [3]]]\n", 3)]
+    [InlineData("value = [[{ a = [1] }]]\n", 4)]
     public void MaxDepth_Throws(string toml, int maxDepth)
     {
         var exception = Assert.Throws<TomlException>(() => TomlDocument.Parse(toml, new TomlDocumentOptions { MaxDepth = maxDepth }).Dispose());
@@ -494,6 +496,69 @@ public sealed class TomlDocumentTests
             Assert.Equal(i < count, table.TryGetProperty(FormattableString.Invariant($"a{i}"), out _));
             Assert.False(table.TryGetProperty(FormattableString.Invariant($"b{i}"), out _));
         }
+    }
+
+    [Fact]
+    public void Arrays_OfEveryKindOfElement()
+    {
+        const string Toml = "a = [ # comment\n  1, 'x',\r\n\t[], [[true ] ,\n], # comment ]\n  { b = [2, { c = [3] }], d = 4 }, {}, [{}], 07:32:00\n]\ne = { f = [], g = [5,], h = 6 }\ni = 7\n";
+        using var document = TomlDocument.Parse(Toml);
+        var array = document.RootElement.GetProperty("a");
+        Assert.Equal(["1", "'x'", "[]", "[[true ] ,\n]", "{ b = [2, { c = [3] }], d = 4 }", "{}", "[{}]", "07:32:00"], array.EnumerateArray().Select(item => item.GetRawText()));
+        Assert.Equal("[2, { c = [3] }]", array[4].GetProperty("b").GetRawText());
+        Assert.Equal(3, array[4].GetProperty("b")[1].GetProperty("c")[0].GetInt64());
+        Assert.Equal(6, document.RootElement.GetProperty("e").GetProperty("h").GetInt64());
+        Assert.Equal(7, document.RootElement.GetProperty("i").GetInt64());
+
+        var root = TomlTable.Parse(Toml);
+        AssertParents(root);
+        Assert.Equal("a = [1, \"x\", [], [[true]], {b = [2, {c = [3]}], d = 4}, {}, [{}], 07:32:00]\ne = {f = [], g = [5], h = 6}\ni = 7\n", root.ToTomlString().ReplaceLineEndings("\n"));
+
+        static void AssertParents(TomlNode node)
+        {
+            IEnumerable<TomlNode> children = node switch
+            {
+                TomlTable table => ((IEnumerable<KeyValuePair<string, TomlNode>>)table).Select(item => item.Value),
+                TomlArray array => array,
+                _ => [],
+            };
+            foreach (var child in children)
+            {
+                Assert.Same(node, child.Parent);
+                AssertParents(child);
+            }
+        }
+    }
+
+    // The rows of the document are moved to a larger array while the elements are read
+    [Fact]
+    public void Arrays_WithMoreElementsThanEstimated()
+    {
+        var toml = "a = [" + string.Concat(Enumerable.Repeat("1,", 5000)) + string.Concat(Enumerable.Repeat("[],", 5000)) + "[2]]\n";
+        using var document = TomlDocument.Parse(toml);
+        var items = document.RootElement.GetProperty("a").EnumerateArray().ToList();
+        Assert.HasCount(10_001, items);
+        Assert.All(items.Take(5000), item => Assert.Equal(1, item.GetInt64()));
+        Assert.All(items.Skip(5000).Take(5000), item => Assert.Equal("[]", item.GetRawText()));
+        Assert.Equal(2, items[^1][0].GetInt64());
+    }
+
+    [Theory]
+    [InlineData("a = [1 2]", 1, 8, "Expecting `,` or `]` after a value of an array")]
+    [InlineData("a = [1,\n,2]", 2, 1, "Expecting a value or `]` in the array")]
+    [InlineData("a = [,]", 1, 6, "Expecting a value or `]` in the array")]
+    [InlineData("a = [[1],\n [2}]", 2, 4, "Expecting `,` or `]` after a value of an array")]
+    [InlineData("a = [[1]", 1, 9, "Expecting `]` to close the array")]
+    [InlineData("a = [1, # c", 1, 12, "Expecting `]` to close the array")]
+    [InlineData("a = [1, =]", 1, 9, "Expecting a value")]
+    [InlineData("a = [[1]] 2", 1, 11, "Expecting a new line")]
+    [InlineData("a = [{ b = [1] ]", 1, 16, "Expecting `,` or `}` after a value of an inline table")]
+    [InlineData("a = [1979-05-27 7]", 1, 6, "Unable to parse the date time/offset")]
+    public void Arrays_InvalidSyntax_ReportsTheLocation(string toml, int line, int column, string message)
+    {
+        var exception = Assert.Throws<TomlException>(() => TomlDocument.Parse(toml).Dispose());
+        Assert.Contains(message, exception.Message, StringComparison.Ordinal);
+        Assert.Equal((line, column), (exception.Line, exception.Column));
     }
 
     // The arrays of a parsed document can be enumerated and changed like the ones that are created by code

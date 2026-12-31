@@ -276,6 +276,7 @@ public static partial class TomlFuzzTargets
                 FuzzAssert.Equal(type is Utf8TomlTokenType.LocalTime, reader.TryGetTimeOnly(out _), $"TryGetTimeOnly does not match the {type} token");
                 FuzzAssert.Equal(type is not Utf8TomlTokenType.LocalTime, reader.TryGetDateTimeOffset(out _), $"TryGetDateTimeOffset does not match the {type} token");
                 FuzzAssert.False(reader.TryGetDouble(out _), "TryGetDouble is true for a date-time");
+                CheckDateTimeValue(StrictUtf8.GetString(value), dateTime);
                 text.Append(' ').Append(dateTime.ToString());
                 break;
             }
@@ -306,6 +307,33 @@ public static partial class TomlFuzzTargets
         }
 
         return text.ToString();
+    }
+
+    // The reader parses the dates and the times itself: the value must be the one of the BCL parser
+    private static void CheckDateTimeValue(string text, TomlDateTime value)
+    {
+        var offset = TimeSpan.Zero;
+        var local = text;
+        if (value.Kind is TomlDateTimeKind.OffsetDateTimeByZ)
+        {
+            local = text[..^1];
+        }
+        else if (value.Kind is TomlDateTimeKind.OffsetDateTimeByNumber)
+        {
+            local = text[..^6];
+            offset = TimeSpan.ParseExact(text[^5..], @"hh\:mm", CultureInfo.InvariantCulture);
+            offset = text[^6] == '-' ? -offset : offset;
+        }
+
+        var date = value.Kind is TomlDateTimeKind.LocalTime ? "0001-01-01" : local[..10];
+        var time = value.Kind is TomlDateTimeKind.LocalTime ? local : value.Kind is TomlDateTimeKind.LocalDate ? "00:00" : local[11..];
+        var fraction = time.Length > 9 ? time[9..] : "";
+        fraction = fraction[..Math.Min(fraction.Length, 7)];
+        time = time.Length == 5 ? time + ":00" : time[..8];
+        var expected = DateTime.ParseExact(date + " " + time + "." + fraction.PadRight(7, '0'), "yyyy-MM-dd HH:mm:ss.fffffff", CultureInfo.InvariantCulture);
+        FuzzAssert.Equal(new DateTimeOffset(expected, offset), value.DateTime, $"The value of {text} is not the one of the BCL parser");
+        FuzzAssert.Equal(offset, value.DateTime.Offset, $"The offset of {text} is not the one of the BCL parser");
+        FuzzAssert.Equal(fraction.Length, value.SecondPrecision, $"The precision of {text} is not its number of digits");
     }
 
     // The safe APIs do not give the position of an empty span, which is then at the start of the token

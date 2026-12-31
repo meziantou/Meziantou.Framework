@@ -20,10 +20,10 @@ public sealed class TomlArray : TomlNode, IList<TomlNode>
         _items = new TomlNodeCollection<TomlNode>(capacity);
     }
 
-    // An array that contains new nodes
+    // An array of a parsed document. The caller sets the items, and their parent.
     internal TomlArray(TomlNode[] items)
     {
-        _items = new TomlNodeCollection<TomlNode>(this, items);
+        _items = new TomlNodeCollection<TomlNode>(items);
     }
 
     /// <summary>Initializes a new array with elements.</summary>

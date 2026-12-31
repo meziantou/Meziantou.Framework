@@ -321,11 +321,11 @@ public abstract partial class TomlNode
     private static TomlNode Create(TomlDocument document, int rowIndex, TomlDocument.KeyNameCache? keyNames, int level)
     {
         ref var row = ref document.GetRow(rowIndex);
-        if (row.Kind == TomlDocument.RowKind.Value)
-        {
-            return CreateValue(document, row);
-        }
+        return row.Kind == TomlDocument.RowKind.Value ? CreateValue(document, row) : CreateContainer(document, row, keyNames, level);
+    }
 
+    private static TomlNode CreateContainer(TomlDocument document, in TomlDocument.Row row, TomlDocument.KeyNameCache? keyNames, int level)
+    {
         if (level % LevelsBetweenStackChecks == 0)
         {
             TomlDepthHelper.EnsureSufficientExecutionStack();
@@ -363,16 +363,25 @@ public abstract partial class TomlNode
         ref var container = ref document.GetContainer(row);
         var child = container.FirstChild;
 
-        // A span is written without the check of the type of the elements of an array
-        var items = container.ChildCount == 0 ? [] : new TomlNode[container.ChildCount];
-        var span = items.AsSpan();
-        for (var i = 0; i < span.Length; i++)
+        if (child < 0)
         {
-            span[i] = Create(document, child, keyNames, level);
-            child = document.GetRow(child).NextSibling;
+            return new TomlArray([]);
         }
 
-        return new TomlArray(items);
+        var items = new TomlNode[container.ChildCount];
+        var array = new TomlArray(items);
+
+        // A span is written without the check of the type of the elements of an array
+        foreach (ref var item in items.AsSpan())
+        {
+            ref var childRow = ref document.GetRow(child);
+            var node = childRow.Kind == TomlDocument.RowKind.Value ? CreateValue(document, childRow) : CreateContainer(document, childRow, keyNames, level);
+            node.SetParentUnchecked(array);
+            item = node;
+            child = childRow.NextSibling;
+        }
+
+        return array;
     }
 
     private static TomlTableArray CreateTableArray(TomlDocument document, in TomlDocument.Row row, TomlDocument.KeyNameCache? keyNames, int level)

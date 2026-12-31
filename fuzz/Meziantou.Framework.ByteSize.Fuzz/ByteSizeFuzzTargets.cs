@@ -22,7 +22,12 @@ public static partial class ByteSizeFuzzTargets
 
     private static readonly NumberFormatInfo CustomNumberFormat = new() { NumberDecimalSeparator = ",", NegativeSign = "~", PositiveSign = "#" };
 
-    private static readonly IFormatProvider[] Providers = [CultureInfo.InvariantCulture, CustomNumberFormat];
+    private static readonly NumberFormatInfo DigitSignNumberFormat = new() { PositiveSign = "p1", NegativeSign = "m2" };
+
+    // .NET accepts a hyphen instead of the negative sign, white spaces after the sign, and a space instead of the decimal separator
+    private static readonly NumberFormatInfo LenientNumberFormat = new() { NumberDecimalSeparator = ((char)0xA0).ToString(), NegativeSign = ((char)0x2212).ToString(), NumberNegativePattern = 2 };
+
+    private static readonly IFormatProvider[] Providers = [CultureInfo.InvariantCulture, CustomNumberFormat, DigitSignNumberFormat, LenientNumberFormat];
 
     private static readonly (string Name, long Factor)[] Units =
     [
@@ -38,15 +43,15 @@ public static partial class ByteSizeFuzzTargets
 
     private static readonly string[] Tokens =
     [
-        "0", "1", "9", ".", ",", "-", "+", "~", "#", "e", "E", "e-", "e+", "NaN", "Infinity", " ", "\t", "\v", "\f", "\r\n", "\0", "0.000249", "9223372036854775807", "9223372036854775808",
-        .. Units.Select(unit => unit.Name), "b", "i", .. new[] { 0x85, 0xA0, 0x2028, 0x3000 }.Select(c => ((char)c).ToString()),
+        "0", "1", "9", ".", ",", "-", "+", "~", "#", "e", "E", "e-", "e+", "p1", "m2", "ep1", "em2", "NaN", "Infinity", " ", "\t", "\v", "\f", "\r\n", "\0", "0.000249", "9223372036854775807", "9223372036854775808",
+        .. Units.Select(unit => unit.Name), "b", "i", .. new[] { 0x85, 0xA0, 0x2028, 0x202F, 0x2212, 0x3000 }.Select(c => ((char)c).ToString()),
     ];
 
     private static readonly string[] ParseExamples =
     [
         "", "B", "iB", "1", "1b", "1 B", "1 KB", "1 kiB", "1.5 kB", "1PB", "1EB", "1 EiB", "1Bk", "1AB", "ten MB", "100EB", "0.000249MB", "-0.000249999MB", "2.49e-4MB", "249e-6MB", ".5kB", "5.kB", "+1.5kB",
         "1,5MB", "~1,5MB", "2,49e~4MB", "1,5e#3B", "0e99999999999B", "1e-99999999999EB", "1e99999999999B", "1.0000009536743164MiB", "7.9999999999999999992EiB", "8.0EiB", "9.223372036854775807EB",
-        "9.223372036854775808EB", "-9.223372036854775808EB", "9223372036854775807.5B", "NaN", "Infinity", "-Infinity", "\t\v\f\r\n1MB ", (char)0xA0 + "1MB" + (char)0x3000, "1.5\0",
+        "9.223372036854775808EB", "-9.223372036854775808EB", "9223372036854775807.5B", "NaN", "Infinity", "-Infinity", "p11.5kB", "m21.5kB", "p1.5kB", "1em23kB", "1ep13B", "m21.5ep13kB", "m21.5kiB", "1 5kB", "- 1 5kB", "15e-1kB", (char)0x2212 + "1" + (char)0xA0 + "5e" + (char)0x2212 + "1kB", "\t\v\f\r\n1MB ", (char)0xA0 + "1MB" + (char)0x3000, "1.5\0",
     ];
 
     private static readonly string[] FormatStringExamples =
@@ -69,7 +74,7 @@ public static partial class ByteSizeFuzzTargets
 
     private static readonly long[] FormatExamples = [0, 1, -1, 32, 249, 1_000, 1_024, 1_510_000, 9_007_199_254_740_991, 9_007_199_254_740_992, 9_007_199_254_740_993, 999_999_999_999_999, 1_000_000_000_000_001, 1L << 60, long.MaxValue, long.MinValue, long.MaxValue - 1];
 
-    /// <summary>The input is a text. The parsers agree for each provider, and with the reference implementation for the invariant culture.</summary>
+    /// <summary>The input is a text. The parsers agree for each provider and read the same number as <see cref="double"/>, and they agree with the reference implementation for the invariant culture.</summary>
     [FuzzTarget("bytesize-parse")]
     [FuzzSeedSource(nameof(GetParseSeeds))]
     [FuzzDictionary(nameof(Tokens))]
@@ -111,6 +116,8 @@ public static partial class ByteSizeFuzzTargets
             {
                 FuzzAssert.False(success, "A text with an unpaired surrogate was accepted");
             }
+
+            CheckDouble(text, provider, success, value);
         }
 
         // The raw input can be invalid UTF-8: the parser must not throw, and agrees with the generic interface
@@ -119,6 +126,42 @@ public static partial class ByteSizeFuzzTargets
         FuzzAssert.Equal(rawValue, rawGenericValue, "The UTF-8 parsers return different values");
 
         CheckReference(text);
+    }
+
+    // The number of a size is the one double.TryParse reads with the same provider, apart from the rounding of the double
+    private static void CheckDouble(string text, IFormatProvider provider, bool success, ByteSize value)
+    {
+        const double MaxValue = 9.2e18;
+        const double MinOverflow = 9.3e18;
+
+        var number = text.AsSpan().Trim();
+        var unitLength = 0;
+        var factor = 1L;
+        foreach (var unit in Units)
+        {
+            if (unit.Name.Length > unitLength && number.EndsWith(unit.Name, StringComparison.OrdinalIgnoreCase))
+            {
+                unitLength = unit.Name.Length;
+                factor = unit.Factor;
+            }
+        }
+
+        if (!double.TryParse(number[..^unitLength], NumberStyles.Float, provider, out var parsed))
+        {
+            FuzzAssert.False(success, "A size whose number is not valid was accepted");
+            return;
+        }
+
+        var expected = parsed * factor;
+        if (!(Math.Abs(expected) < MinOverflow))
+        {
+            FuzzAssert.False(success, "A size that does not fit in a long was accepted");
+        }
+        else if (Math.Abs(expected) < MaxValue)
+        {
+            FuzzAssert.True(success, "A valid size was rejected");
+            FuzzAssert.True(Math.Abs(value.Value - expected) <= 1 + (Math.Abs(expected) * 1e-14), "The value is not the number that double.TryParse reads");
+        }
     }
 
     private static void CheckReference(string text)

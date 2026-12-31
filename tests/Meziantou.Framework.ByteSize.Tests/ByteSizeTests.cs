@@ -789,6 +789,16 @@ public sealed class ByteSizeTests
         where T : IUtf8SpanParsable<T>
         => T.Parse(text, provider);
 
+    private static void AssertParseWithProvider(string text, IFormatProvider provider, long expected)
+    {
+        var utf8 = System.Text.Encoding.UTF8.GetBytes(text);
+        Assert.Equal(expected, ByteSize.Parse(text, provider).Value);
+        Assert.Equal(expected, ByteSize.Parse(text.AsSpan(), provider).Value);
+        Assert.Equal(expected, ParseUtf8<ByteSize>(utf8, provider).Value);
+        Assert.True(TryParseUtf8<ByteSize>(utf8, provider, out var value));
+        Assert.Equal(expected, value.Value);
+    }
+
     private static void AssertParse(string text, long expected)
     {
         Assert.Equal(expected, ByteSize.Parse(text, CultureInfo.InvariantCulture).Value);
@@ -985,5 +995,49 @@ public sealed class ByteSizeTests
 
         // The overloads without provider use the invariant culture
         Assert.False(ByteSize.TryParse("1,5MB"u8, out _));
+    }
+
+    [Theory]
+    [InlineData("p11.5kB", 1_500L)]
+    [InlineData("m21.5kB", -1_500L)]
+    [InlineData("1.5kB", 1_500L)]
+    [InlineData("p11kB", 1_000L)]
+    [InlineData("m21kB", -1_000L)]
+    [InlineData("p1.5kB", 500L)]
+    [InlineData("m2.5kB", -500L)]
+    [InlineData("1ep13B", 1_000L)]
+    [InlineData("1em23kB", 1L)]
+    [InlineData("p11.5Ep13kB", 1_500_000L)]
+    [InlineData("m21500em23kB", -1_500L)]
+    [InlineData("0em299999999999B", 0L)]
+    [InlineData("m21.5kiB", -1_536L)]
+    [InlineData("m27.5EiB", -8_646_911_284_551_352_320L)]
+    public void Parse_SignsContainingDigits(string text, long expected)
+    {
+        AssertParseWithProvider(text, new NumberFormatInfo { PositiveSign = "p1", NegativeSign = "m2" }, expected);
+    }
+
+    [Fact]
+    public void Parse_CustomNumberFormat_IsTheSameAsDouble()
+    {
+        // The sign contains the decimal separator
+        AssertParseWithProvider("n.1.5kB", new NumberFormatInfo { NegativeSign = "n." }, -1_500);
+        AssertParseWithProvider("1500en.3kB", new NumberFormatInfo { NegativeSign = "n." }, 1_500);
+
+        // .NET accepts the hyphen when the negative sign is another dash
+        AssertParseWithProvider("-1.5kB", new NumberFormatInfo { NegativeSign = "\u2212" }, -1_500);
+        AssertParseWithProvider("1500e-3kB", new NumberFormatInfo { NegativeSign = "\u2212" }, 1_500);
+
+        // .NET accepts white spaces after the sign for this pattern
+        AssertParseWithProvider("- 1.5kB", new NumberFormatInfo { NumberNegativePattern = 2 }, -1_500);
+        AssertParseWithProvider("m2 1.5kB", new NumberFormatInfo { NegativeSign = "m2", NumberNegativePattern = 2 }, -1_500);
+
+        // .NET accepts a space instead of a no-break space
+        AssertParseWithProvider("1 5kB", new NumberFormatInfo { NumberDecimalSeparator = "\u00A0" }, 1_500);
+        AssertParseWithProvider("1\u00A05kB", new NumberFormatInfo { NumberDecimalSeparator = "\u00A0" }, 1_500);
+        AssertParseWithProvider("m 21.5kB", new NumberFormatInfo { NegativeSign = "m\u202F2" }, -1_500);
+
+        AssertParseWithProvider("1.5kB", new NumberFormatInfo { PositiveSign = "", NegativeSign = "" }, 1_500);
+        AssertParseWithProvider("1.5e3B", new NumberFormatInfo { PositiveSign = "", NegativeSign = "" }, 1_500);
     }
 }

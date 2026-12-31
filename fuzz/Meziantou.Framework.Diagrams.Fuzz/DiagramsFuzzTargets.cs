@@ -17,7 +17,7 @@ namespace Meziantou.Framework.Diagrams.Fuzz;
 /// elements: nothing is outside of the view box, and no arrowhead is hidden by a node. The layered layout keeps the nodes
 /// apart, inside their clusters, at finite positions. A text of a model is written as Mermaid that reads to the same
 /// drawing, or is rejected with an <see cref="ArgumentException"/>: it cannot change the configuration of the diagram. The end of a Gantt task is the one that a search day by day finds.
-/// The ticks of a Gantt chart are all the multiples of their interval inside the axis.
+/// The ticks of a Gantt chart are all the multiples of their interval inside the axis. Only the Gantt tasks in a cycle of references ignore them.
 /// </summary>
 public static partial class DiagramsFuzzTargets
 {
@@ -710,6 +710,121 @@ public static partial class DiagramsFuzzTargets
         yield return ("all-days", [0x7F, 0, 0, 0, 4, 0]);
         yield return ("listed-days", [0, 0, 10, 0, 15, 0, 1, 12, 1, 13, 1, 30, 0, 13]);
         yield return ("all-days-but-listed-ones", [0x7F, 0, 10, 0, 3, 0, 0, 12, 0, 40, 4, 3]);
+    }
+
+    /// <summary>
+    /// The input selects the tasks of a Gantt chart and their references, with unknown tasks and cycles: a task starts after
+    /// the tasks it names, or after the previous one, unless it is in a cycle, where it can start at the start of the chart.
+    /// </summary>
+    [FuzzTarget("gantt-schedule", MaxLength = 256)]
+    [FuzzSeedSource(nameof(GetScheduleSeeds))]
+    internal static void ScheduleTarget(ReadOnlySpan<byte> data)
+    {
+        var diagram = new GanttDiagram();
+        var count = 1 + (FuzzReader.ReadByte(ref data) % 16);
+        var origin = DateTime.MaxValue;
+        for (var i = 0; i < count; i++)
+        {
+            var task = diagram.AddTask("task");
+            task.Id = GetId(i);
+            var flags = FuzzReader.ReadByte(ref data);
+            task.Duration = new GanttDuration(flags >> 5, GanttTimeUnit.Day);
+            if ((flags & 1) != 0)
+            {
+                task.Start = ReadDate(ref data);
+            }
+
+            // The identifier after the last one is not the one of a task
+            for (var j = 0; j < ((flags >> 1) & 3); j++)
+            {
+                task.After.Add(GetId(FuzzReader.ReadByte(ref data) % (count + 1)));
+            }
+
+            if ((flags & 8) != 0)
+            {
+                task.Until.Add(GetId(FuzzReader.ReadByte(ref data) % (count + 1)));
+                task.Until.Add(GetId(FuzzReader.ReadByte(ref data) % (count + 1)));
+            }
+
+            if ((flags & 16) != 0)
+            {
+                task.End = ReadDate(ref data);
+            }
+        }
+
+        if (origin == DateTime.MaxValue)
+        {
+            origin = new DateTime(1970, 1, 1);
+        }
+
+        // The start of a task (2 * index) and its end (2 * index + 1) need other ones
+        var needs = new List<int>[2 * count];
+        for (var i = 0; i < count; i++)
+        {
+            var task = diagram.Tasks[i];
+            needs[2 * i] = task.Start is not null ? [] : task.After.Count > 0 ? [.. FindTasks(task.After).Select(reference => (2 * reference) + 1)] : i > 0 ? [(2 * i) - 1] : [];
+            needs[(2 * i) + 1] = [2 * i, .. task.End is null ? FindTasks(task.Until).Select(reference => 2 * reference) : []];
+        }
+
+        var schedule = GanttSchedule.Compute(diagram);
+        for (var i = 0; i < count; i++)
+        {
+            var task = diagram.Tasks[i];
+            var start = task.Start ?? needs[2 * i].Select(need => schedule[need / 2].End).DefaultIfEmpty(origin).Max();
+            FuzzAssert.True(schedule[i].Start == start || (schedule[i].Start == origin && IsInCycle(2 * i)), $"The task {i} starts at {schedule[i].Start:O} instead of {start:O}: {Describe()}");
+
+            var end = task.End ?? (task.Until.Count > 0 ? FindTasks(task.Until).Select(reference => schedule[reference].Start).DefaultIfEmpty(origin).Min() : schedule[i].Start.AddDays(task.Duration!.Value.Value));
+            FuzzAssert.Equal(end, schedule[i].End, $"The end of the task {i}: {Describe()}");
+        }
+
+        DateTime ReadDate(ref ReadOnlySpan<byte> data)
+        {
+            var date = new DateTime(2024, 1, 1).AddDays(FuzzReader.ReadByte(ref data));
+            origin = date < origin ? date : origin;
+            return date;
+        }
+
+        static string GetId(int index) => "t" + index.ToString(CultureInfo.InvariantCulture);
+
+        IEnumerable<int> FindTasks(IList<string> references) => Enumerable.Range(0, count).Where(index => references.Contains(GetId(index)));
+
+        bool IsInCycle(int time)
+        {
+            var visited = new HashSet<int>();
+            var stack = new Stack<int>(needs[time]);
+            while (stack.TryPop(out var current))
+            {
+                if (current == time)
+                    return true;
+
+                if (visited.Add(current))
+                {
+                    foreach (var need in needs[current])
+                    {
+                        stack.Push(need);
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        string Describe() => string.Join("; ", diagram.Tasks.Select(task => $"{task.Id} from {task.Start:yyyy-MM-dd} after [{string.Join(' ', task.After)}] to {task.End:yyyy-MM-dd} until [{string.Join(' ', task.Until)}] for {task.Duration?.Value} days"));
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetScheduleSeeds()
+    {
+        // The number of tasks minus one, then for each task: its flags (duration, end, until, number of tasks it is after, start) and its references
+        yield return ("no-cycle", [2, 0x21, 5, 0x22, 0, 0x20]);
+        yield return ("task-after-a-cycle", [2, 0x42, 1, 0x62, 0, 0x22, 0]);
+        yield return ("task-before-the-cycle-it-follows", [2, 0x22, 1, 0x42, 2, 0x62, 1]);
+        yield return ("previous-task-in-a-cycle", [2, 0x42, 1, 0x62, 0, 0x20]);
+        yield return ("two-cycles", [4, 0x24, 2, 4, 0x42, 2, 0x42, 1, 0x62, 4, 0x82, 3]);
+        yield return ("cycles-that-share-a-task", [3, 0x24, 1, 2, 0x42, 0, 0x62, 0, 0x20]);
+        yield return ("cycle-through-until", [2, 0x09, 0, 1, 1, 0x42, 0, 0x20]);
+        yield return ("task-after-itself", [1, 0x22, 0, 0x20]);
+        yield return ("unknown-task", [1, 0x22, 2, 0x20]);
+        yield return ("end-dates", [2, 0x10, 40, 0x31, 30, 20, 0x2A, 1, 0, 3]);
     }
 
     /// <summary>

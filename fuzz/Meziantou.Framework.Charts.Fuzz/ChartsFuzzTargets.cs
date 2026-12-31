@@ -1175,11 +1175,14 @@ public static class ChartsFuzzTargets
         const string Places = "Places\n2.35,48.85,Paris,1,2\n-74,40.7,New York,2,5\n139.7,35.7,Tokyo,3,8\n151.2,-33.9,Sydney,1,3\n";
         const string FarPlaces = "Places\n2.35,48.85,Paris,1,2\n-1e308,40.7,New York,2,5\n5e307,35.7,Tokyo,3,8\n1e80,-33.9,Sydney,1,3\n";
         const string Numbers = "Numbers\n0,2.5,x,5,1\n1,2,x,3,2\n1,4,y,3,2\n2,1,x,2,3\n4,8,y,2,4\n4,3,y,9,5\n";
+        const string FarNumbers = "Numbers\n2,2.5,x,5,1\n-3e305,2,x,3,2\n-1e305,4,y,3,2\n-1e80,1,x,2,3\n";
         for (var kind = 0; kind < PlotKinds.Length; kind++)
         {
             yield return FuzzSeed.FromText(PlotKinds[kind] + "-map", [(byte)kind, 0, 2, (byte)(4 | ((kind & 3) << 3))], Places);
             yield return FuzzSeed.FromText(PlotKinds[kind] + "-map-out-of-range", [(byte)kind, 0, 2, (byte)(4 | ((kind & 3) << 3))], FarPlaces);
             yield return FuzzSeed.FromText(PlotKinds[kind] + "-transposed", [(byte)kind, 0, 1, 1 << 5], Numbers);
+            yield return FuzzSeed.FromText(PlotKinds[kind] + "-out-of-domain", [(byte)kind, 0, 8, 6 | (3 << 5)], FarNumbers);
+            yield return FuzzSeed.FromText(PlotKinds[kind] + "-transposed-out-of-domain", [(byte)kind, 0, 8, 3 << 5], FarNumbers);
         }
 
         byte[] kinds = [(byte)PlotKind.Bar, (byte)PlotKind.Line, (byte)PlotKind.Area, (byte)PlotKind.Dot];

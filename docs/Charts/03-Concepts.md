@@ -68,7 +68,7 @@ An axis of durations has ticks at round durations (15 s, 5 min, 1 h...), with la
 
 The minimum and the maximum of a scale can be set separately. An axis is only reversed by [Reverse](cref:Meziantou.Framework.Charts.Scale.Reverse), or by a minimum greater than the maximum: when a single bound is past all the data, the other one moves after it. A log scale ignores a bound that is not positive, and bars and histograms start at the bottom of its axis.
 
-A value that a scale cannot map is missing too, and gets no tick: infinite values, which do not extend the domain of the scale, zero and negative values on a log scale, and values that the transform of the scale makes infinite, such as zero on a power scale with a negative exponent. A time scale has no tick at the times out of the range of `DateTime`, and a band or point scale of times has no category for them: some marks compute times from the data, such as the grid of a contour, which can extend past the range of `DateTime`.
+A value that a scale cannot map is missing too, and gets no tick: infinite values, which do not extend the domain of the scale, zero and negative values on a log scale, and values that the transform of the scale makes infinite, such as zero on a power scale with a negative exponent. So is a value so far out of the domain that its position overflows, past 1e300 pixels. A time scale has no tick at the times out of the range of `DateTime`, and a band or point scale of times has no category for them: some marks compute times from the data, such as the grid of a contour, which can extend past the range of `DateTime`.
 
 Set a scale to change its domain, its ticks or its format. For instance, a percentage axis that starts at zero:
 

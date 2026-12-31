@@ -3,6 +3,10 @@ namespace Meziantou.Framework.Charts;
 /// <summary>A linear, log, power, symlog or time scale with its domain.</summary>
 internal sealed class ResolvedContinuousScale : ResolvedScale
 {
+    // The largest magnitude of a position. The marks compute sizes from the positions, such as the width of a bar from the
+    // distance between two of them, and these sizes overflow when the positions are close to the largest double.
+    private const double MaxPosition = 1e300;
+
     private readonly double _parameter;
     private readonly bool _nice;
     private readonly bool _clamp;
@@ -79,7 +83,7 @@ internal sealed class ResolvedContinuousScale : ResolvedScale
 
         var (start, end) = _reverse ? (RangeEnd, RangeStart) : (RangeStart, RangeEnd);
         var position = start + (ratio * (end - start));
-        return double.IsFinite(position) ? position : double.NaN;
+        return Math.Abs(position) <= MaxPosition ? position : double.NaN;
     }
 
     public override IReadOnlyList<Tick> GetTicks()

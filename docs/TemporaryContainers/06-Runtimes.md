@@ -82,7 +82,7 @@ A `DOCKER_HOST` or a context that cannot be used (a missing context, an `ssh://`
 
 For `DOCKER_HOST` with `tcp://` or `https://`, TLS follows the environment variables of the docker CLI:
 
-- `DOCKER_TLS_VERIFY` turns on TLS and verifies the daemon certificate against the authorities of `ca.pem`. The file can hold several certificates, such as an intermediate authority and its root.
+- `DOCKER_TLS_VERIFY` turns on TLS and verifies the daemon certificate against the authorities of `ca.pem`. The file can hold several certificates, such as an intermediate authority and its root. The certificate must also be issued for the host name or the IP address of `DOCKER_HOST`, which is checked in the same way on every system.
 - `DOCKER_TLS` alone turns on TLS without verifying the daemon certificate.
 - The `ca.pem`, `cert.pem` and `key.pem` files are read from `DOCKER_CERT_PATH`, the configuration directory by default. `cert.pem` and `key.pem` are the client certificate, when the daemon requires one.
 

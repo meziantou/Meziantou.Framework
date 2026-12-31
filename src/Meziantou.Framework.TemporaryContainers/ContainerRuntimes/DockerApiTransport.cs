@@ -173,27 +173,33 @@ internal static class DockerApiTransport
             }
         }
 
-        public SslClientAuthenticationOptions CreateSslOptions(string host)
+        public SslClientAuthenticationOptions CreateSslOptions(Uri address)
         {
             var options = new SslClientAuthenticationOptions
             {
-                TargetHost = host,
+                TargetHost = address.Host,
                 ClientCertificateContext = _clientCertificateContext,
             };
 
             if (!VerifyServerCertificate || Authorities.Count > 0)
-                options.RemoteCertificateValidationCallback = (_, certificate, chain, errors) => IsTrusted(certificate, chain, errors);
+                options.RemoteCertificateValidationCallback = (_, certificate, chain, errors) => IsTrusted(address, certificate, chain, errors);
 
             return options;
         }
 
-        internal bool IsTrusted(X509Certificate? certificate, X509Chain? chain, SslPolicyErrors errors)
+        internal bool IsTrusted(Uri address, X509Certificate? certificate, X509Chain? chain, SslPolicyErrors errors)
         {
             if (!VerifyServerCertificate || errors is SslPolicyErrors.None)
                 return true;
 
-            // Only the chain is re-evaluated: a certificate whose name does not match the host is still rejected.
+            // Only the chain is evaluated again: the other errors, such as a name that does not match the host, are final.
             if (certificate is null || Authorities.Count == 0 || (errors & ~SslPolicyErrors.RemoteCertificateChainErrors) != SslPolicyErrors.None)
+                return false;
+
+            // Not every system reports a name that does not match the host along with the errors of the chain: Windows can
+            // report the errors of the chain alone. So the name is checked here, in the same way on every system.
+            using var serverCertificate = new X509Certificate2(certificate);
+            if (!MatchesHost(serverCertificate, address))
                 return false;
 
             using var customChain = new X509Chain();
@@ -207,8 +213,24 @@ internal static class DockerApiTransport
 
             // The authority also signs the certificates of the clients, which must not be able to act as the daemon.
             customChain.ChainPolicy.ApplicationPolicy.Add(new Oid(ServerAuthenticationOid));
-            using var serverCertificate = new X509Certificate2(certificate);
             return customChain.Build(serverCertificate);
+        }
+
+        [SuppressMessage("Globalization", "MFGS0001:The code depends on ICU", Justification = "Without ICU, SslStream converts the name in the same way, and a name that is not mapped does not match the certificate")]
+        private static bool MatchesHost(X509Certificate2 certificate, Uri address)
+        {
+            // A certificate has the ASCII form of an internationalized name. IdnHost also has the zone of an IPv6 address,
+            // which a certificate never has, and Host does not.
+            var host = address.HostNameType is UriHostNameType.IPv6 ? address.Host : address.IdnHost;
+            try
+            {
+                return certificate.MatchesHostname(host);
+            }
+            catch (ArgumentException)
+            {
+                // Uri accepts names that are not valid DNS names, such as '-docker'
+                return false;
+            }
         }
 
         public void Dispose()
@@ -254,7 +276,7 @@ internal static class DockerApiTransport
             }
             else if (tls is not null)
             {
-                handler.SslOptions = tls.CreateSslOptions(endpoint.BaseAddress.Host);
+                handler.SslOptions = tls.CreateSslOptions(endpoint.BaseAddress);
             }
 
             var client = new HttpClient(handler, disposeHandler: true)
@@ -350,7 +372,7 @@ internal static class DockerApiTransport
             // Without credentials, the certificate of an https:// address is verified with the authorities of the machine,
             // like the other requests do.
             var isHttps = endpoint.UnixSocketPath is null && string.Equals(endpoint.BaseAddress.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase);
-            var sslOptions = tls?.CreateSslOptions(endpoint.BaseAddress.Host) ?? (isHttps ? new SslClientAuthenticationOptions { TargetHost = endpoint.BaseAddress.Host } : null);
+            var sslOptions = tls?.CreateSslOptions(endpoint.BaseAddress) ?? (isHttps ? new SslClientAuthenticationOptions { TargetHost = endpoint.BaseAddress.Host } : null);
             if (sslOptions is null)
             {
                 var plain = new UpgradedConnection(socket, networkStream, sslStream: null);

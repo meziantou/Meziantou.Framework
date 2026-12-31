@@ -141,30 +141,50 @@ public sealed class SortedList<T> : ICollection<T>, ICollection, IReadOnlyList<T
         }
         else
         {
-            isPooled = true;
-            buffer = ArrayPool<T>.Shared.Rent(16);
             count = 0;
-            foreach (var item in items)
-            {
-                if (count == buffer.Length)
-                {
-                    var newBuffer = ArrayPool<T>.Shared.Rent(buffer.Length * 2);
-                    Array.Copy(buffer, newBuffer, count);
-                    ReturnBuffer(buffer);
-                    buffer = newBuffer;
-                }
-
-                buffer[count] = item;
-                count++;
-            }
+            buffer = ArrayPool<T>.Shared.Rent(16);
+            isPooled = true;
         }
 
+        int[]? insertionIndexes = null;
         try
         {
-            if (count is 0)
-                return;
+            if (isPooled)
+            {
+                foreach (var item in items)
+                {
+                    if (count == buffer.Length)
+                    {
+                        // Rent can throw: the variable must not refer to an array that is already returned
+                        var previousBuffer = buffer;
+                        buffer = ArrayPool<T>.Shared.Rent(count * 2);
+                        Array.Copy(previousBuffer, buffer, count);
+                        ReturnBuffer(previousBuffer);
+                    }
+
+                    buffer[count] = item;
+                    count++;
+                }
+
+                if (count is 0)
+                    return;
+            }
 
             Array.Sort(buffer, 0, count, _comparer);
+
+            // The comparer is caller code and can throw: do all the comparisons before changing the list
+            insertionIndexes = ArrayPool<int>.Shared.Rent(count);
+            var existingCount = Count;
+            for (var newIndex = count - 1; newIndex >= 0; newIndex--)
+            {
+                // A new item goes after the existing items that are equal to it
+                while (existingCount > 0 && _comparer.Compare(_items[existingCount - 1], buffer[newIndex]) > 0)
+                {
+                    existingCount--;
+                }
+
+                insertionIndexes[newIndex] = existingCount;
+            }
 
             var totalCount = Count + count;
             if (totalCount > _items.Length)
@@ -173,23 +193,17 @@ public sealed class SortedList<T> : ICollection<T>, ICollection, IReadOnlyList<T
             }
 
             // Merge from the end, so items are moved only once
-            var existingIndex = Count - 1;
-            var newIndex = count - 1;
-            var destinationIndex = totalCount - 1;
-            while (newIndex >= 0)
+            var end = Count;
+            for (var newIndex = count - 1; newIndex >= 0; newIndex--)
             {
-                if (existingIndex >= 0 && _comparer.Compare(_items[existingIndex], buffer[newIndex]) > 0)
+                var index = insertionIndexes[newIndex];
+                if (index < end)
                 {
-                    _items[destinationIndex] = _items[existingIndex];
-                    existingIndex--;
-                }
-                else
-                {
-                    _items[destinationIndex] = buffer[newIndex];
-                    newIndex--;
+                    Array.Copy(_items, index, _items, index + newIndex + 1, end - index);
+                    end = index;
                 }
 
-                destinationIndex--;
+                _items[index + newIndex] = buffer[newIndex];
             }
 
             Count = totalCount;
@@ -197,6 +211,11 @@ public sealed class SortedList<T> : ICollection<T>, ICollection, IReadOnlyList<T
         }
         finally
         {
+            if (insertionIndexes is not null)
+            {
+                ArrayPool<int>.Shared.Return(insertionIndexes);
+            }
+
             if (isPooled)
             {
                 ReturnBuffer(buffer);

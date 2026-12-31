@@ -544,6 +544,92 @@ public sealed class SortedListTests
         Assert.Empty(list);
     }
 
+    [Fact]
+    public void AddRange_ComparerThrows_KeepsTheList()
+    {
+        // The new item is compared with 30, 20, then 10
+        AssertListIsUnchanged([10, 20, 30], [1], (10, 1));
+        AssertListIsUnchanged([10, 20, 30], [1, 25], (10, 1));
+        AssertListIsUnchanged(["b", "c", "d"], ["a"], ("b", "a"));
+        AssertListIsUnchanged(["b", "c", "d"], ["a", "cc"], ("b", "a"));
+
+        static void AssertListIsUnchanged<T>(T[] existingItems, T[] newItems, (T, T) throwingPair)
+        {
+            var isThrowing = false;
+            var comparer = Comparer<T>.Create((x, y) =>
+            {
+                if (isThrowing && EqualityComparer<(T, T)>.Default.Equals((x, y), throwingPair))
+                    throw new InvalidTimeZoneException();
+
+                return Comparer<T>.Default.Compare(x, y);
+            });
+
+            var list = new SortedList<T>(existingItems.Length, comparer);
+            list.AddRange(existingItems);
+            var enumerator = list.GetEnumerator();
+
+            isThrowing = true;
+            Assert.Throws<InvalidTimeZoneException>(() => list.AddRange(newItems));
+            Assert.Equal(existingItems, list);
+            Assert.Equal(existingItems.Length, list.Capacity);
+            Assert.True(enumerator.MoveNext());
+
+            isThrowing = false;
+            list.AddRange(newItems);
+            Assert.Equal(existingItems.Concat(newItems).Order(), list);
+        }
+    }
+
+    [Fact]
+    public void AddRange_EqualItems_AreAddedAfterTheExistingOnes()
+    {
+        var list = new SortedList<(int Key, string Name)>(Comparer<(int Key, string Name)>.Create((x, y) => x.Key.CompareTo(y.Key)));
+        list.AddRange([(1, "a"), (2, "a"), (3, "a")]);
+
+        list.AddRange([(3, "b"), (0, "b"), (2, "b"), (1, "b")]);
+
+        Assert.Equal([(0, "b"), (1, "a"), (1, "b"), (2, "a"), (2, "b"), (3, "a"), (3, "b")], list);
+    }
+
+    [Theory]
+    [InlineData(0, 16)]
+    [InlineData(1, 16)]
+    [InlineData(17, 32)]
+    public void AddRange_EnumerationThrows_KeepsTheListAndReturnsTheBuffer(int itemCount, int bufferLength)
+    {
+        var list = new SortedList<PooledItem>(Comparer<PooledItem>.Create((x, y) => x.Value.CompareTo(y.Value))) { new(5), new(3) };
+        var enumerator = list.GetEnumerator();
+
+        // The shared pool gives the last array that the thread returned. No other code uses this type of array, but the garbage
+        // collector can trim the pool at any time, hence the attempts.
+        var isBufferReturned = false;
+        for (var attempt = 0; attempt < 10 && !isBufferReturned; attempt++)
+        {
+            var pooled = System.Buffers.ArrayPool<PooledItem>.Shared.Rent(bufferLength);
+            System.Buffers.ArrayPool<PooledItem>.Shared.Return(pooled);
+
+            Assert.Throws<InvalidTimeZoneException>(() => list.AddRange(GetItems()));
+
+            isBufferReturned = ReferenceEquals(pooled, System.Buffers.ArrayPool<PooledItem>.Shared.Rent(bufferLength));
+        }
+
+        Assert.True(isBufferReturned);
+        Assert.Equal([new(3), new(5)], list);
+        Assert.True(enumerator.MoveNext());
+
+        IEnumerable<PooledItem> GetItems()
+        {
+            for (var i = 0; i < itemCount; i++)
+            {
+                yield return new(i);
+            }
+
+            throw new InvalidTimeZoneException();
+        }
+    }
+
+    private readonly record struct PooledItem(int Value);
+
     private sealed class CollectionCopyingFewerItemsThanCount(int count, int writtenItem) : ICollection<int>
     {
         public int Count => count;

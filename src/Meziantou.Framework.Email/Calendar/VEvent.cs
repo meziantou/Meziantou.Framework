@@ -138,7 +138,7 @@ public sealed class VEvent : CalendarComponent
     }
 
     /// <summary>Creates the builder of an appointment of Outlook from the event: its times in UTC (with the time zones of the calendar), its recurrence and the time zone of its start when Outlook can represent the rule, its attendees and its first reminder.</summary>
-    /// <remarks>The events of the calendar with the same <c>UID</c> and a <c>RECURRENCE-ID</c> are the modified occurrences of the recurrence, or its deleted ones when their status is <c>CANCELLED</c>. The additional dates (<c>RDATE</c>) are not converted, as Outlook cannot represent them.</remarks>
+    /// <remarks>The events of the calendar with the same <c>UID</c> and a <c>RECURRENCE-ID</c> are the modified occurrences of the recurrence, or its deleted ones when their status is <c>CANCELLED</c>. The additional dates (<c>RDATE</c>) are not converted, as Outlook cannot represent them. The reminder is relative to the start: an alarm at a given time (<c>TRIGGER;VALUE=DATE-TIME</c>) gives the time between this alarm and the start, which applies to each occurrence of a series.</remarks>
     /// <returns>The builder.</returns>
     /// <exception cref="NotSupportedException">The definition of a time zone has a recurrence rule that is not supported, as <see cref="VTimeZone.GetUtcOffset"/> describes.</exception>
     public MapiAppointmentBuilder ToMapiAppointmentBuilder() => Internals.CalendarConverter.ToAppointment(this);

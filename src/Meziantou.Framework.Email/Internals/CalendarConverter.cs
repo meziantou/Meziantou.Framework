@@ -497,8 +497,19 @@ internal static class CalendarConverter
         var duration = end > start ? end.Value - start.Value : TimeSpan.Zero;
         foreach (var alarm in ev.Components.Where(component => component.Name == "VALARM"))
         {
-            if (alarm.GetProperty("TRIGGER") is not { } property || CalendarDuration.Parse(property.Value) is not { } trigger)
+            if (alarm.GetProperty("TRIGGER") is not { } property)
             {
+                continue;
+            }
+
+            if (CalendarDuration.Parse(property.Value) is not { } trigger)
+            {
+                // The reminder of Outlook is relative to the start: an alarm at a given time is the time between both ([MS-OXCICAL] 2.1.3.1.1.20.62)
+                if (CalendarDateTime.Parse(property) is { IsDate: false } time && time.ToUtc(ev.Calendar) is { } alarmTime && alarmTime <= start)
+                {
+                    return start.Value - alarmTime;
+                }
+
                 continue;
             }
 
@@ -808,9 +819,10 @@ internal static class CalendarConverter
                     pattern.Period = yearly ? rule.Interval * 12 : rule.Interval;
                     if (rule.ByDay.Count > 0)
                     {
-                        // The nth day: BYDAY=2MO, or BYDAY=MO,TU;BYSETPOS=2
+                        // The nth day: BYDAY=2MO, or BYDAY=MO,TU;BYSETPOS=2. BYDAY=1MO,1TU is two days of each month, while Outlook has only
+                        // the first of its days
                         var positions = rule.ByDay.Select(day => day.Position).Distinct().ToList();
-                        var position = positions is [0] && rule.BySetPosition.Count == 1 ? rule.BySetPosition[0] : positions is [var single] && single != 0 && rule.BySetPosition.Count == 0 ? single : 0;
+                        var position = positions is [0] && rule.BySetPosition.Count == 1 ? rule.BySetPosition[0] : positions is [var single] && single != 0 && rule.BySetPosition.Count == 0 && rule.ByDay.Select(day => day.Day).Distinct().Count() == 1 ? single : 0;
                         if (position is 0 or < -1 or > 4 || rule.ByMonthDay.Count > 0)
                         {
                             return null;

@@ -23,8 +23,8 @@ public static partial class EmailFuzzTargets
         "BEGIN:VCARD\r\n", "END:VCARD\r\n", "VERSION:2.1\r\n", "VERSION:3.0\r\n", "VERSION:4.0\r\n", "FN:", "N:", "EMAIL;TYPE=work:", "TEL;CELL:", "ADR;HOME:", "ORG:", "BDAY:", "PHOTO;ENCODING=b;TYPE=PNG:", "data:image/png;base64,",
         ";CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:", "=C3=A9", "=\r\n", "=0D=0A", "item1.", ";PREF=2", ";VALUE=uri", ";LABEL=\"", ";LANGUAGE=en", "TITLE:", "ROLE:", "NOTE:", "KEY;ENCODING=BASE64:",
         "BEGIN:VCALENDAR\r\n", "END:VCALENDAR\r\n", "BEGIN:VEVENT\r\n", "END:VEVENT\r\n", "BEGIN:VTIMEZONE\r\n", "BEGIN:STANDARD\r\n", "BEGIN:DAYLIGHT\r\n", "TZOFFSETTO:+0100\r\n",
-        "DTSTART;TZID=Europe/Paris:", "DTSTART;VALUE=DATE:", "20260115T090000Z", "RRULE:FREQ=", "WEEKLY", "MONTHLY", "YEARLY", ";BYDAY=", "-1FR", "2MO", ";BYMONTHDAY=", ";BYSETPOS=", ";COUNT=", ";UNTIL=", ";INTERVAL=", "EXDATE:", "RDATE:", "DURATION:PT1H", "RDATE;VALUE=PERIOD:", "20260115T090000Z/PT1H", "RECURRENCE-ID:", "UID:", "STATUS:CANCELLED\r\n", "RSCALE=GREGORIAN;", ";SKIP=FORWARD",
-        "BEGIN:VALARM\r\n", "END:VALARM\r\n", "TRIGGER;RELATED=END:-PT15M", "BEGIN:VTODO\r\n", "END:VTODO\r\n", "DUE;TZID=Europe/Paris:",
+        "DTSTART;TZID=Europe/Paris:", "DTSTART;VALUE=DATE:", "20260115T090000Z", "RRULE:FREQ=", "WEEKLY", "MONTHLY", "YEARLY", ";BYDAY=", "-1FR", "2MO", "1MO,1TU", ";BYMONTHDAY=", ";BYSETPOS=", ";COUNT=", ";UNTIL=", ";INTERVAL=", "EXDATE:", "RDATE:", "DURATION:PT1H", "RDATE;VALUE=PERIOD:", "20260115T090000Z/PT1H", "RECURRENCE-ID:", "UID:", "STATUS:CANCELLED\r\n", "RSCALE=GREGORIAN;", ";SKIP=FORWARD",
+        "BEGIN:VALARM\r\n", "END:VALARM\r\n", "TRIGGER;RELATED=END:-PT15M", "TRIGGER;VALUE=DATE-TIME:", "BEGIN:VTODO\r\n", "END:VTODO\r\n", "DUE;TZID=Europe/Paris:",
         "\\n", "\\,", "\\;", "\r\n ", ":", ";", ",", "\"",
     ];
 
@@ -86,7 +86,9 @@ public static partial class EmailFuzzTargets
                 try
                 {
                     CheckTimes(calendar, ev);
-                    CheckRecurrence(ev, ev.ToMapiAppointmentBuilder());
+                    var appointment = ev.ToMapiAppointmentBuilder();
+                    FuzzAssert.True(appointment.Reminder is null || appointment.Reminder >= TimeSpan.Zero, "The reminder is after the start");
+                    CheckRecurrence(ev, appointment);
                 }
                 catch (NotSupportedException)
                 {
@@ -551,6 +553,8 @@ public static partial class EmailFuzzTargets
             ("cancelled-without-start", "BEGIN:VEVENT\r\n" + Start + "RRULE:FREQ=DAILY;COUNT=5\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:a\r\nRECURRENCE-ID:20260103T090000Z\r\nSTATUS:CANCELLED\r\nEND:VEVENT\r\n"),
             ("modified-offset-change", "BEGIN:VTIMEZONE\r\nTZID:T\r\nBEGIN:STANDARD\r\nDTSTART:20251026T030000\r\nTZOFFSETFROM:+0200\r\nTZOFFSETTO:+0100\r\nEND:STANDARD\r\nBEGIN:DAYLIGHT\r\nDTSTART:20260329T020000\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0200\r\nEND:DAYLIGHT\r\nEND:VTIMEZONE\r\nBEGIN:VEVENT\r\nUID:a\r\nDTSTART;TZID=T:20260327T090000\r\nRRULE:FREQ=DAILY;COUNT=5\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:a\r\nRECURRENCE-ID;TZID=T:20260329T090000\r\nDTSTART;TZID=T:20260329T013000\r\nDTEND;TZID=T:20260329T043000\r\nEND:VEVENT\r\n"),
             ("all-day", "BEGIN:VEVENT\r\nDTSTART;VALUE=DATE:20260101\r\nRRULE:FREQ=DAILY;UNTIL=20260105\r\nBEGIN:VALARM\r\nTRIGGER;RELATED=END:-PT15M\r\nEND:VALARM\r\nEND:VEVENT\r\n"),
+            ("nth-days", "BEGIN:VEVENT\r\nDTSTART:20240101T100000Z\r\nRRULE:FREQ=MONTHLY;BYDAY=1MO,1TU;COUNT=4\r\nEND:VEVENT\r\n"),
+            ("absolute-alarm", "BEGIN:VEVENT\r\n" + Start + "BEGIN:VALARM\r\nTRIGGER;VALUE=DATE-TIME:20260101T100000Z\r\nEND:VALARM\r\nBEGIN:VALARM\r\nTRIGGER;VALUE=DATE-TIME:20260101T080000Z\r\nEND:VALARM\r\nEND:VEVENT\r\n"),
             ("task", TimeZone + "BEGIN:VTODO\r\nDTSTART:20260104T230000Z\r\nDUE;TZID=T:20260105T000000\r\nEND:VTODO\r\n"),
         ];
         foreach (var (name, components) in seeds)

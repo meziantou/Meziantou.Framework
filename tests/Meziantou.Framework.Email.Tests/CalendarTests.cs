@@ -1181,6 +1181,9 @@ public sealed class CalendarTests
     [InlineData("20260302T090000Z", "FREQ=YEARLY;BYDAY=MO,TU;BYSETPOS=2")]
     [InlineData("20260302T090000Z", "FREQ=YEARLY;BYMONTHDAY=2")]
     [InlineData("20260331T090000Z", "FREQ=YEARLY;BYMONTHDAY=-1")]
+    [InlineData("20240101T100000Z", "FREQ=MONTHLY;BYDAY=1MO,1TU;COUNT=4")]
+    [InlineData("20240129T100000Z", "FREQ=MONTHLY;BYDAY=-1MO,-1FR")]
+    [InlineData("20240101T100000Z", "FREQ=YEARLY;BYMONTH=1;BYDAY=1MO,1TU")]
     [InlineData("00010101T000000Z", "FREQ=WEEKLY;WKST=SU")]
     [InlineData("16001231T235959Z", "FREQ=DAILY")]
     [InlineData("45010101T000000Z", "FREQ=DAILY")]
@@ -1198,7 +1201,9 @@ public sealed class CalendarTests
     [InlineData("20260322T090000Z", "FREQ=YEARLY;BYMONTH=3;BYDAY=4SU;COUNT=4")]
     [InlineData("20260302T090000Z", "FREQ=YEARLY;BYMONTH=3;BYMONTHDAY=2;COUNT=4")]
     [InlineData("20260331T090000Z", "FREQ=YEARLY;BYMONTH=3;BYMONTHDAY=-1;COUNT=4")]
-    public void ToMapiAppointmentBuilder_YearlyRule_KeepsOccurrences(string start, string rule)
+    [InlineData("20240101T100000Z", "FREQ=MONTHLY;BYDAY=1MO,1MO;COUNT=4")]
+    [InlineData("20240101T100000Z", "FREQ=MONTHLY;BYDAY=MO,TU;BYSETPOS=1;COUNT=4")]
+    public void ToMapiAppointmentBuilder_NthDayAndYearlyRules_KeepOccurrences(string start, string rule)
     {
         // Without BYMONTH, the nth day of the week is the one of the year: Outlook has it only in January, or in December for the last one
         var ev = CreateEvent($"DTSTART:{start}\r\nRRULE:{rule}");
@@ -1762,6 +1767,15 @@ public sealed class CalendarTests
         Assert.Equal("20260105", copy.Due.ToString());
     }
 
+    [Theory]
+    [InlineData("TRIGGER;VALUE=DATE-TIME:20260105T070000Z")]
+    [InlineData("TRIGGER;VALUE=DATE-TIME;TZID=Europe/Paris:20260105T080000")]
+    public void ToMapiAppointmentBuilder_AbsoluteReminder_StartInTimeZone(string trigger)
+    {
+        var ev = CreateCalendar(ParisTimeZone + $"BEGIN:VEVENT\r\nDTSTART;TZID=Europe/Paris:20260105T090000\r\nRRULE:FREQ=DAILY\r\nBEGIN:VALARM\r\n{trigger}\r\nEND:VALARM\r\nEND:VEVENT\r\n").Events.Single();
+        Assert.Equal(TimeSpan.FromHours(1), ev.ToMapiAppointmentBuilder().Reminder);
+    }
+
     [Fact]
     public void AddAppointment_DefaultReminder()
     {
@@ -1777,7 +1791,14 @@ public sealed class CalendarTests
     [InlineData("TRIGGER;RELATED=END:-PT2H", 0)]
     [InlineData("TRIGGER;related=end:-PT3H", 60)]
     [InlineData("TRIGGER:PT15M", null)]
-    [InlineData("TRIGGER;VALUE=DATE-TIME:20260101T080000Z", null)]
+    [InlineData("TRIGGER;VALUE=DATE-TIME:20260101T080000Z", 60)]
+    [InlineData("TRIGGER;VALUE=DATE-TIME;RELATED=END:20260101T080000Z", 60)]
+    [InlineData("TRIGGER;VALUE=DATE-TIME:20260101T090000Z", 0)]
+    [InlineData("TRIGGER;VALUE=DATE-TIME:20260101T090001Z", null)]
+    [InlineData("TRIGGER;VALUE=DATE-TIME:20260101T080000", null)]
+    [InlineData("TRIGGER;VALUE=DATE:20260101", null)]
+    [InlineData("TRIGGER:invalid\r\nEND:VALARM\r\nBEGIN:VALARM\r\nTRIGGER;VALUE=DATE-TIME:20260101T083000Z", 30)]
+    [InlineData("TRIGGER;VALUE=DATE-TIME:20260101T100000Z\r\nEND:VALARM\r\nBEGIN:VALARM\r\nTRIGGER:-PT5M", 5)]
     public void ToMapiAppointmentBuilder_Reminder(string trigger, int? expectedMinutes)
     {
         foreach (var end in new[] { "DTEND:20260101T110000Z", "DURATION:PT2H" })

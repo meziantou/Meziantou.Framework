@@ -17,7 +17,8 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// </description></item>
 /// <item><description>
 /// Order of the calls: <see cref="ReadLfGlobal"/>; for each LF group <see cref="ReadLfCoefficients"/> then
-/// <see cref="ReadHfMetadata"/>; <see cref="FinishLf"/>; <see cref="ReadHfGlobal"/>; then for each group
+/// <see cref="ReadHfMetadata"/>; <see cref="FinishLf"/>; <see cref="ReadHfGlobal"/>; <see cref="AllocateSamples"/>, unless
+/// the groups are decoded by the copies of <see cref="CreateRowWorker"/>; then for each group
 /// <see cref="BeginGroup"/>, <see cref="ReadGroupPass"/> for each pass, and <see cref="FinishGroup"/>. The coefficients
 /// are only kept for the group that is being decoded.
 /// </description></item>
@@ -114,6 +115,9 @@ internal sealed class JpegXlVarDctDecoder : IDisposable
     // non-zero coefficient
     private Av1PooledArray<byte>? _codedChannels;
     private Av1PooledArray<float>? _work;
+
+    // The rows of groups that receive the samples of the groups, instead of the planes of the frame (CreateRowWorker)
+    private JpegXlRowPlanes? _rowPlanes;
     private int _groupX;
     private int _groupY;
     private int _groupWidth;
@@ -765,7 +769,12 @@ internal sealed class JpegXlVarDctDecoder : IDisposable
                 }
             }
         }
-        else
+    }
+
+    /// <summary>Rents the samples of the frame and the memory of the group that is decoded, once <see cref="ReadHfGlobal"/> has run.</summary>
+    public void AllocateSamples()
+    {
+        if (!_captureJpegCoefficients)
         {
             for (var c = 0; c < 3; c++)
             {
@@ -833,6 +842,20 @@ internal sealed class JpegXlVarDctDecoder : IDisposable
             throw;
         }
     }
+
+    /// <summary>
+    /// Creates a worker (<see cref="CreateGroupWorker"/>) that writes the samples of its groups to <paramref name="planes"/>
+    /// instead of the planes of the frame, whose channels are not subsampled.
+    /// </summary>
+    public JpegXlVarDctDecoder CreateRowWorker(JpegXlRowPlanes planes)
+    {
+        var worker = CreateGroupWorker();
+        worker._rowPlanes = planes;
+        return worker;
+    }
+
+    /// <summary>Creates the restoration filters of the rows that are written to <see cref="JpegXlRowPlanes"/>.</summary>
+    public RowFilter CreateRowFilter() => new(this);
 
     /// <summary>Rents the memory of the group that is decoded.</summary>
     private void AllocateGroup()
@@ -1083,6 +1106,9 @@ internal sealed class JpegXlVarDctDecoder : IDisposable
         var scaleX = (float)Math.Pow(0.8f, _frame.XqmScale - 2);
         var scaleB = (float)Math.Pow(0.8f, _frame.BqmScale - 2);
         var inverseGlobalScale = 65536f / _globalScale;
+
+        // The samples of channels that are not subsampled may be those of rows of groups: their first row is the one of the group
+        var planeY = _rowPlanes is null ? _groupY : 0;
         for (var y = 0; y < _groupHeight; y++)
         {
             for (var x = 0; x < _groupWidth; x++)
@@ -1114,7 +1140,7 @@ internal sealed class JpegXlVarDctDecoder : IDisposable
                         for (var c = 0; c < 3; c++)
                         {
                             var planeWidth = _blocksWide * 8;
-                            JpegXlInverseTransform.FillConstantBlock(_lf[c]!.Span[position], _planes[c]!.Span[((blockY * 8 * planeWidth) + (blockX * 8))..], planeWidth);
+                            JpegXlInverseTransform.FillConstantBlock(_lf[c]!.Span[position], GetGroupPlane(c)[(((planeY + y) * 8 * planeWidth) + (blockX * 8))..], planeWidth);
                         }
 
                         continue;
@@ -1143,7 +1169,7 @@ internal sealed class JpegXlVarDctDecoder : IDisposable
                     for (var c = 0; c < 3; c++)
                     {
                         var planeWidth = _blocksWide * 8;
-                        var output = _planes[c]!.Span[((blockY * 8 * planeWidth) + (blockX * 8))..];
+                        var output = GetGroupPlane(c)[(((planeY + y) * 8 * planeWidth) + (blockX * 8))..];
                         if ((constantChannels & (1 << c)) != 0)
                         {
                             JpegXlInverseTransform.FillConstantBlock(_lf[c]!.Span[position], output, planeWidth);
@@ -1195,6 +1221,8 @@ internal sealed class JpegXlVarDctDecoder : IDisposable
             }
         }
     }
+
+    private Span<float> GetGroupPlane(int channel) => _rowPlanes is { } rows ? rows.GetGroupRow(channel, _groupY / GroupBlocks) : _planes[channel]!.Span;
 
     /// <summary>
     /// Computes the samples of the groups of which no pass is received, from the LF image upsampled by 8 as an upsampled frame
@@ -1450,6 +1478,50 @@ internal sealed class JpegXlVarDctDecoder : IDisposable
         _nonZeros = null;
         _codedChannels = null;
         _work = null;
+    }
+
+    /// <summary>The restoration filters of a frame, applied to rows whose groups are decoded (<see cref="JpegXlRowPlanes"/>).</summary>
+    public sealed class RowFilter : IDisposable
+    {
+        private readonly JpegXlRestorationFilter _filter;
+        private readonly Av1PooledArray<float>? _inverseSigma;
+        private readonly int _width;
+        private readonly int _height;
+        private readonly int _blocksWide;
+
+        internal RowFilter(JpegXlVarDctDecoder decoder)
+        {
+            _filter = decoder._frame.RestorationFilter;
+            _width = (int)decoder._frame.CodedWidth;
+            _height = (int)decoder._frame.CodedHeight;
+            _blocksWide = decoder._blocksWide;
+            Reach = JpegXlRestorationFilters.GetReach(_filter);
+            MemoryLength = JpegXlRestorationFilters.GetMemoryLength(_filter, _width);
+            if (_filter.EpfIterations > 0)
+            {
+                _inverseSigma = Av1PooledArray<float>.Rent(decoder._scope, (long)_blocksWide * decoder._blocksHigh, clear: false);
+                JpegXlRestorationFilters.ComputeInverseSigma(_filter, decoder._globalScale, decoder.QuantField, decoder.Sharpness, _inverseSigma.Span);
+            }
+        }
+
+        /// <summary>Gets the number of rows that a filtered row depends on, above and below it.</summary>
+        public int Reach { get; }
+
+        /// <summary>Gets the number of values of the working memory of <see cref="Apply"/>.</summary>
+        public long MemoryLength { get; }
+
+        /// <summary>Filters the rows from <paramref name="start"/> to <paramref name="end"/> and gives them to <paramref name="output"/>, in order.</summary>
+        /// <param name="planes">The samples before the filters, with the rows around the filtered ones (<see cref="Reach"/>).</param>
+        /// <param name="start">The first row.</param>
+        /// <param name="end">The row after the last one.</param>
+        /// <param name="memory">Working memory of <see cref="MemoryLength"/> values.</param>
+        /// <param name="rows">Working memory of three rows.</param>
+        /// <param name="output">Receives each row; it may overwrite it.</param>
+        /// <param name="cancellationToken">The token checked between rows.</param>
+        public void Apply(JpegXlRowPlanes planes, int start, int end, Span<float> memory, Span<float> rows, JpegXlRestorationFilters.RowOutput output, CancellationToken cancellationToken)
+            => JpegXlRestorationFilters.ApplyToRows(planes, _width, _height, _filter, _inverseSigma is null ? default : _inverseSigma.Span, _blocksWide, start, end, memory, rows, output, cancellationToken);
+
+        public void Dispose() => _inverseSigma?.Dispose();
     }
 
     /// <summary>The factors of the dequantization of the three channels of a block: steps, chroma from luma correlations and biases.</summary>

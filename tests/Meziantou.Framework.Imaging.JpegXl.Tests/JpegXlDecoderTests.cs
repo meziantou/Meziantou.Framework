@@ -1943,6 +1943,103 @@ public sealed class JpegXlDecoderTests
         }
     }
 
+    /// <summary>
+    /// The rows of a frame that is only shown are filtered from the few rows of groups that are kept: they are the rows of the
+    /// filters applied to the whole frame, whatever the parts they are filtered in, across the rows of groups that replace
+    /// each other, and at the first and last rows of the frame.
+    /// </summary>
+    [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void RowsFilteredFromRowsOfGroupsAreTheOnesOfTheWholeFrame()
+    {
+        var random = new Random(188);
+        var scope = AllocationScope.Create(ImageConfiguration.Default, nameof(RowsFilteredFromRowsOfGroupsAreTheOnesOfTheWholeFrame));
+        int[] heights = [600, 513, 519, 768, 1024, 1027];
+        int[] reaches = [0, 2, 3, 6];
+        for (var round = 0; round < 48; round++)
+        {
+            var width = random.Next(1, 120);
+            var height = heights[round % heights.Length];
+            var isGaborEnabled = round % 5 != 4;
+            var iterations = random.Next(4);
+            var filter = CreateRestorationFilter(scope, random, isGaborEnabled, iterations, isCustom: round % 4 == 2);
+            var blocksWide = (width + 7) / 8;
+            var inverseSigma = new float[blocksWide * ((height + 7) / 8)];
+            for (var i = 0; i < inverseSigma.Length; i++)
+            {
+                inverseSigma[i] = random.Next(4) == 0 ? -4f : (float)(-0.01 - (random.NextDouble() * 3.8));
+            }
+
+            var reach = JpegXlRestorationFilters.GetReach(filter);
+            Assert.Equal((isGaborEnabled ? 1 : 0) + reaches[iterations], reach);
+
+            var whole = new Av1PooledArray<float>[3];
+            try
+            {
+                using var planes = new JpegXlRowPlanes((width + 7) & ~7, 2, scope);
+                var input = new float[3][];
+                for (var c = 0; c < 3; c++)
+                {
+                    input[c] = new float[width * height];
+                    foreach (ref var value in input[c].AsSpan())
+                    {
+                        value = (float)random.NextDouble();
+                    }
+
+                    whole[c] = Av1PooledArray<float>.Rent(scope, input[c].Length, clear: false);
+                    input[c].CopyTo(whole[c].Span);
+                }
+
+                JpegXlRestorationFilters.Apply(whole, width, width, height, filter, inverseSigma, blocksWide, bands: 1, scope, TestContext.Current.CancellationToken);
+
+                var memory = new float[JpegXlRestorationFilters.GetMemoryLength(filter, width)];
+                var rows = new float[3 * width];
+                var next = 0;
+                for (var groupRow = 0; groupRow * 256 < height; groupRow++)
+                {
+                    var groupEnd = Math.Min(height, (groupRow + 1) * 256);
+                    for (var c = 0; c < 3; c++)
+                    {
+                        // The padding and the rows after the frame are not read
+                        var samples = planes.GetGroupRow(c, groupRow);
+                        samples.Fill(float.NaN);
+                        for (var y = groupRow * 256; y < groupEnd; y++)
+                        {
+                            input[c].AsSpan(y * width, width).CopyTo(samples[((y - (groupRow * 256)) * planes.Stride)..]);
+                        }
+                    }
+
+                    var bandEnd = groupEnd == height ? height : groupEnd - reach;
+                    while (next < bandEnd)
+                    {
+                        var end = Math.Min(bandEnd, next + random.Next(1, 90));
+                        JpegXlRestorationFilters.ApplyToRows(planes, width, height, filter, inverseSigma, blocksWide, next, end, memory, rows, AssertRow, TestContext.Current.CancellationToken);
+                        Assert.Equal(end, next);
+                    }
+                }
+
+                void AssertRow(int y, Span<float> first, Span<float> second, Span<float> third)
+                {
+                    Assert.Equal(next, y);
+                    next++;
+                    AssertSamples(whole[0], y, first);
+                    AssertSamples(whole[1], y, second);
+                    AssertSamples(whole[2], y, third);
+                }
+
+                void AssertSamples(Av1PooledArray<float> expected, int y, Span<float> actual)
+                    => Assert.Equal(Array.ConvertAll(expected.Span.Slice(y * width, width).ToArray(), BitConverter.SingleToInt32Bits), Array.ConvertAll(actual.ToArray(), BitConverter.SingleToInt32Bits));
+            }
+            finally
+            {
+                foreach (var plane in whole)
+                {
+                    plane?.Dispose();
+                }
+            }
+        }
+    }
+
     /// <summary>Reads the parameters of the restoration filters from a header that sets them, with random weights and scales when <paramref name="isCustom"/> is set.</summary>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
     private static JpegXlRestorationFilter CreateRestorationFilter(AllocationScope scope, Random random, bool isGaborEnabled, int iterations, bool isCustom)
@@ -2886,6 +2983,203 @@ public sealed class JpegXlDecoderTests
                 return ($"{exception.GetType()}: {exception.Message}", null);
             }
         }
+    }
+
+    /// <summary>
+    /// The rows of a lossy frame that is only shown are stored as soon as they are decoded, except in the two last sizes, whose
+    /// frames are too small or too narrow.
+    /// The layers of the same file keep the samples of the whole frame: they are the same pixels, and the ones of a gray
+    /// destination, of a deeper one and of a sequential reader are the same whatever the number of workers. The heights end
+    /// next to a row of groups, where the last band is as small as the reach of the filters.
+    /// </summary>
+    [Theory]
+    [InlineData(300, 1030, 90, false)]
+    [InlineData(520, 769, 30, false)]
+    [InlineData(520, 775, 95, true)]
+    [InlineData(700, 1024, 20, false)]
+    [InlineData(700, 1281, 60, true)]
+    [InlineData(2100, 576, 75, false)]
+    [InlineData(300, 520, 75, false)]
+    [InlineData(256, 1100, 75, false)]
+    public async Task RowsStoredWhileTheGroupsAreDecodedAreTheOnesOfTheWholeFrame(int width, int height, int quality, bool progressive)
+    {
+        var data = CreateOpaqueLossyFile(width, height, quality, progressive);
+        using var layers = JpegXlLayeredImage.Load(data);
+        using var layer = layers.Layers[0].Image.CloneAs<Rgb24>();
+        await AssertPixels(GetFramePixels(layer.Frames[0]));
+        await AssertPixels<Rgba32>(expected: null);
+        await AssertPixels<Rgb48>(expected: null);
+        await AssertPixels<RgbaFloat>(expected: null);
+        await AssertPixels<Gray8>(expected: null);
+        await AssertPixels<Gray16>(expected: null);
+
+        async Task AssertPixels<TPixel>(TPixel[]? expected)
+            where TPixel : unmanaged
+        {
+            foreach (var workers in (int[])[1, 2, 5, 16])
+            {
+                var options = new ImageDecodeOptions { Configuration = new ImageConfiguration { MaxDegreeOfParallelism = workers } };
+                using (var image = Image.Load<TPixel>(data, options))
+                {
+                    var actual = GetFramePixels(image.Frames[0]);
+                    expected ??= actual;
+                    Assert.Equal(expected, actual);
+                }
+
+                await using var reader = await Image.OpenReaderAsync<TPixel>(new MemoryStream(data), new ImageReaderOptions { Configuration = options.Configuration }, XunitCancellationToken);
+                using var frame = await reader.ReadFrameAsync(XunitCancellationToken);
+                Assert.NotNull(frame);
+                Assert.Equal(expected, GetFramePixels(frame.Frames[0]));
+            }
+        }
+    }
+
+    /// <summary>A file that is cut or damaged gives the same error or the same pixels with every number of workers, in the rows that are stored while the groups are decoded.</summary>
+    [Fact]
+    public void DamagedRowsOfGroupsFailWithTheSameErrorWhateverTheNumberOfWorkers()
+    {
+        var data = CreateOpaqueLossyFile(600, 1000, quality: 75, progressive: false);
+        var failures = 0;
+        for (var i = 0; i < 60; i++)
+        {
+            var position = 100 + (int)((((uint)(i + 1) * 2654435761u) >> 3) % (uint)(data.Length - 100));
+            var damaged = data.ToArray();
+            if (i % 4 == 0)
+            {
+                damaged = damaged[..position];
+            }
+            else
+            {
+                // Two groups may fail
+                damaged[position] ^= 0x55;
+                damaged[Math.Min(data.Length - 1, position + 20_000)] ^= 0x55;
+            }
+
+            var expected = GetOutcome(damaged, workers: 1);
+            failures += expected.Error is null ? 0 : 1;
+            foreach (var workers in (int[])[2, 16])
+            {
+                var actual = GetOutcome(damaged, workers);
+                Assert.Equal(expected.Error, actual.Error);
+                Assert.Equal(expected.Pixels, actual.Pixels);
+            }
+        }
+
+        Assert.NotEqual(0, failures);
+
+        static (string? Error, Rgb24[]? Pixels) GetOutcome(byte[] data, int workers)
+        {
+            try
+            {
+                using var image = Image.Load<Rgb24>(data, new ImageDecodeOptions { Configuration = new ImageConfiguration { MaxDegreeOfParallelism = workers } });
+                return (null, GetFramePixels(image.Frames[0]));
+            }
+            catch (ImageException exception)
+            {
+                return ($"{exception.GetType()}: {exception.Message}", null);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The live-allocation limit reduces the number of rows of groups and of workers before it rejects the file, and the
+    /// samples of the whole frame (12 bytes per pixel) are not needed.
+    /// </summary>
+    [Fact]
+    public void RowsOfGroupsFitInALowLiveAllocationLimit()
+    {
+        const int Width = 1400;
+        const int Height = 2100;
+        var data = CreateOpaqueLossyFile(Width, Height, quality: 60, progressive: false);
+        using var expected = Load(workers: 1, limit: 512);
+        var expectedPixels = GetFramePixels(expected.Frames[0]);
+
+        // The image takes 8.4 MiB, and the samples of the whole frame would take 33.6 MiB
+        foreach (var limit in (int[])[24, 28, 36, 64])
+        {
+            foreach (var workers in (int[])[1, 4, 16])
+            {
+                using var image = Load(workers, limit);
+                Assert.Equal(expectedPixels, GetFramePixels(image.Frames[0]));
+            }
+        }
+
+        Assert.Throws<ImageResourceLimitException>(() => Load(workers: 4, limit: 10));
+
+        // The limits that one worker needs do not reject the file with several
+        for (var limit = 17; limit < 24; limit++)
+        {
+            Assert.Equal(IsDecoded(workers: 1, limit), IsDecoded(workers: 16, limit));
+        }
+
+        bool IsDecoded(int workers, int limit)
+        {
+            try
+            {
+                using var image = Load(workers, limit);
+                return true;
+            }
+            catch (ImageResourceLimitException)
+            {
+                return false;
+            }
+        }
+
+        Image<Rgb24> Load(int workers, int limit) => Image.Load<Rgb24>(data, new ImageDecodeOptions
+        {
+            Configuration = new ImageConfiguration
+            {
+                MaxDegreeOfParallelism = workers,
+                Limits = new ImageResourceLimits { MaxLiveAllocationBytes = limit * 1024L * 1024 },
+            },
+        });
+    }
+
+    /// <summary>A cancellation requested while the groups are decoded stops every worker, and the next decoding is not affected.</summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(8)]
+    public async Task CancellationStopsTheWorkersThatStoreTheRows(int workers)
+    {
+        var data = CreateOpaqueLossyFile(1400, 2100, quality: 90, progressive: false);
+        var options = new ImageDecodeOptions { Configuration = new ImageConfiguration { MaxDegreeOfParallelism = workers } };
+        using var expected = Image.Load<Rgb24>(data, options);
+        var expectedPixels = GetFramePixels(expected.Frames[0]);
+        for (var delay = 0; delay < 40; delay += 2)
+        {
+            using var cancellation = new CancellationTokenSource();
+            cancellation.CancelAfter(delay);
+            try
+            {
+                using var image = await Image.LoadAsync<Rgb24>(new MemoryStream(data), options, cancellation.Token);
+                Assert.Equal(expectedPixels, GetFramePixels(image.Frames[0]));
+            }
+            catch (OperationCanceledException exception)
+            {
+                Assert.Equal(cancellation.Token, exception.CancellationToken);
+            }
+        }
+
+        using var last = Image.Load<Rgb24>(data, options);
+        Assert.Equal(expectedPixels, GetFramePixels(last.Frames[0]));
+    }
+
+    private static byte[] CreateOpaqueLossyFile(int width, int height, int quality, bool progressive)
+    {
+        var pixels = new Rgb24[width * height];
+        for (var y = 0; y < height; y++)
+        {
+            for (var x = 0; x < width; x++)
+            {
+                var noise = (byte)(((uint)((x * 73856093) ^ (y * 19349663)) * 2654435761u) >> 27);
+                pixels[(y * width) + x] = new Rgb24((byte)((x / 3) + noise), (byte)((y / 5) + (x / 7)), (byte)(((x / 40) + (y / 24)) % 2 == 0 ? 220 : noise * 3));
+            }
+        }
+
+        using var image = Image.ImportPixelData<Rgb24>(pixels, width, height);
+        using var output = new MemoryStream();
+        image.Save(output, new Formats.JpegXlEncoder { Compression = Formats.JpegXlCompression.Lossy, Quality = quality, Progressive = progressive });
+        return output.ToArray();
     }
 
     private static TPixel[] GetFramePixels<TPixel>(ImageFrame<TPixel> frame)

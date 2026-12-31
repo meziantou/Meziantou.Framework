@@ -592,12 +592,15 @@ internal sealed class JpegXlFrameRenderer : IDisposable
         }
     }
 
-    private void ConvertRow(JpegXlImageBuffer buffer, JpegXlFrameHeader frame, int y)
+    private void ConvertRow(JpegXlImageBuffer buffer, JpegXlFrameHeader frame, int y) => ConvertRow(frame, buffer.GetRow(0, y), buffer.GetRow(1, y), buffer.GetRow(2, y));
+
+    /// <summary>
+    /// Converts a row of the three color channels of a frame to the color encoding of the image, in place. The gray samples of a
+    /// grayscale image are in the first channel afterwards. Several threads may convert different rows at the same time.
+    /// </summary>
+    public void ConvertRow(JpegXlFrameHeader frame, Span<float> first, Span<float> second, Span<float> third)
     {
         var isGray = _image.ColorEncoding.IsGray;
-        var first = buffer.GetRow(0, y);
-        var second = buffer.GetRow(1, y);
-        var third = buffer.GetRow(2, y);
         if (_outputColor is not null)
         {
             _outputColor.Apply(first, second, third);

@@ -79,7 +79,7 @@ internal sealed class DecodedImageBuilder : DecodedFrameSink
         }
         else
         {
-            frame = Image.AppendFrameForDecoder(image);
+            frame = Image.AppendFrameForDecoder(image, clearPixels: !IsFullyWritten);
         }
 
         frame.MetadataCore.Duration = duration;
@@ -112,5 +112,5 @@ internal sealed class DecodedImageBuilder : DecodedFrameSink
         base.Dispose(disposing);
     }
 
-    private Image EnsureImage() => _image ??= Image.CreateForDecoder(DestinationPixelFormat, Context.Configuration, Canvas, Context.Scope);
+    private Image EnsureImage() => _image ??= Image.CreateForDecoder(DestinationPixelFormat, Context.Configuration, Canvas, Context.Scope, clearPixels: !IsFullyWritten);
 }

@@ -95,6 +95,9 @@ internal abstract class DecodedFrameSink : IDisposable
 
     private protected ImageCodecContext Context { get; }
 
+    /// <summary>Gets a value indicating whether the decoder writes every row of the frame that was started last: its pixels do not need to be zeroed.</summary>
+    private protected bool IsFullyWritten { get; private set; }
+
     private protected ImageDecodeRequest Request { get; }
 
     /// <summary>Creates the sink of the operation: a <see cref="SequentialFrameSink"/> for readers, otherwise a <see cref="DecodedImageBuilder"/>.</summary>
@@ -130,13 +133,17 @@ internal abstract class DecodedFrameSink : IDisposable
         _isNextFrameCharged = true;
     }
 
-    /// <summary>Starts the next displayed frame (zeroed: transparent black or black).</summary>
+    /// <summary>Starts the next displayed frame (zeroed: transparent black or black, unless <paramref name="isFullyWritten"/> is set).</summary>
     /// <param name="duration">The exact frame duration.</param>
     /// <param name="hotspot">The cursor hotspot of the frame, already validated by the decoder to be inside the canvas, or <see langword="null"/>.</param>
     /// <param name="waitsForUserInput">Whether the next frame is displayed on user input (<see cref="FrameMetadata.WaitsForUserInput"/>).</param>
+    /// <param name="isFullyWritten">
+    /// Whether the decoder writes every row of the frame before it ends the image, and fails the whole operation when it cannot: the
+    /// pixels are then not zeroed, and hold unspecified data until their row is written.
+    /// </param>
     /// <exception cref="ImageResourceLimitException">A frame, pixel or allocation limit is exceeded.</exception>
     /// <exception cref="InvalidOperationException">The frame limit is already reached, or the hotspot is outside the canvas (decoder bug).</exception>
-    public void BeginFrame(FrameDuration duration, Point? hotspot = null, bool waitsForUserInput = false)
+    public void BeginFrame(FrameDuration duration, Point? hotspot = null, bool waitsForUserInput = false, bool isFullyWritten = false)
     {
         if (IsFrameLimitReached)
             throw new InvalidOperationException("The requested frame limit is already reached.");
@@ -146,6 +153,7 @@ internal abstract class DecodedFrameSink : IDisposable
 
         Context.CancellationToken.ThrowIfCancellationRequested();
         ChargeNextFrame();
+        IsFullyWritten = isFullyWritten;
         OnBeginFrame(duration, hotspot, waitsForUserInput);
 
         // A frame whose pixels exceed the live-allocation limit is still charged when it is started again
@@ -185,6 +193,7 @@ internal abstract class DecodedFrameSink : IDisposable
 
         Context.CancellationToken.ThrowIfCancellationRequested();
         Context.Tracker.ChargeFrame(Canvas, isPoster: true);
+        IsFullyWritten = false;
         OnBeginPoster();
         HasPoster = true;
     }

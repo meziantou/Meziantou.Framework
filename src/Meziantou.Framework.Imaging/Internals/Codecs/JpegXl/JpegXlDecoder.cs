@@ -241,22 +241,31 @@ internal sealed class JpegXlDecoder : JpegXlDecodeObserver, IPartialFrameRendere
 
         ChargeFollowingFrame(header, frame);
         var duration = structure.GetDuration(frame);
-        using (var decoded = JpegXlFrameDecoder.Decode(header, frame, toc, sections.Data, _renderer?.GetLfFrame(frame.LfLevel), _context.Configuration.EffectiveMaxDegreeOfParallelism, _context.Tracker.Work, _context.Scope, _context.CancellationToken))
+
+        // The rows of a large frame that nothing else reads are written while its groups are decoded, from a part of its samples
+        var rowOutput = isDisplayed && !canBeReferenced && _inkConversion is null && !header.IsAlphaPremultiplied && sink.CanWriteRowsConcurrently
+            && frame.Width == header.Width && frame.Height == header.Height && !JpegXlFrameRenderer.NeedsBlending(frame) && JpegXlFrameDecoder.CanWriteRows(header, frame)
+            ? new RowOutput(this, structure, sink, frame, duration)
+            : null;
+        using (var decoded = JpegXlFrameDecoder.Decode(header, frame, toc, sections.Data, _renderer?.GetLfFrame(frame.LfLevel), _context.Configuration.EffectiveMaxDegreeOfParallelism, _context.Tracker.Work, _context.Scope, _context.CancellationToken, rowOutput))
         {
-            if (isDisplayed && _inkConversion is null && !PixelFormats.IsFloatingPoint(sink.SourcePixelFormat) && CanWriteSamplesAsStored(header, frame, decoded, canBeReferenced))
+            if (rowOutput is not null)
             {
-                sink.BeginFrame(duration);
+                // The frame is written
+            }
+            else if (isDisplayed && _inkConversion is null && !PixelFormats.IsFloatingPoint(sink.SourcePixelFormat) && CanWriteSamplesAsStored(header, frame, decoded, canBeReferenced))
+            {
+                sink.BeginFrame(duration, isFullyWritten: true);
                 WriteFrame(sink, header, decoded.Modular);
             }
             else
             {
-                _renderer ??= new JpegXlFrameRenderer(header, structure.XybIccOutput, _context.Tracker.Work, _context.Scope, _context.CancellationToken, _context.Configuration.EffectiveMaxDegreeOfParallelism);
-                using var canvas = _renderer.Render(decoded, frame, isDisplayed, _visibleFrameIndex, _invisibleFrameIndex, defersColorTransform: _inkConversion is null && !header.IsAlphaPremultiplied);
+                using var canvas = GetRenderer(structure).Render(decoded, frame, isDisplayed, _visibleFrameIndex, _invisibleFrameIndex, defersColorTransform: _inkConversion is null && !header.IsAlphaPremultiplied);
                 if (canvas is null)
                     return true;
 
-                sink.BeginFrame(duration);
-                WriteCanvas(sink, header, canvas, _renderer.OutputColorChannelCount);
+                sink.BeginFrame(duration, isFullyWritten: true);
+                WriteCanvas(sink, header, canvas, GetRenderer(structure).OutputColorChannelCount);
             }
         }
 
@@ -828,20 +837,8 @@ internal sealed class JpegXlDecoder : JpegXlDecodeObserver, IPartialFrameRendere
             Unpremultiply(header, canvas, colorChannelCount, PixelFormats.IsFloatingPoint(format));
         }
 
-        if (PixelFormats.IsFloatingPoint(format))
-        {
-            WriteFloatingPointCanvas(sink, header, canvas, colorChannelCount);
-            return;
-        }
-
-        var width = canvas.Width;
-        var is16Bit = PixelFormats.GetBitsPerComponent(format) == 16;
-        var targetMax = is16Bit ? ushort.MaxValue : byte.MaxValue;
-        var isGrayFormat = PixelFormats.IsGrayscale(format);
-        var hasAlphaFormat = PixelFormats.HasAlpha(format);
         var alphaIndex = header.AlphaChannelIndex;
         var alphaChannel = alphaIndex >= 0 ? canvas.ColorChannelCount + alphaIndex : -1;
-
         sink.WriteRows((y, row) =>
         {
             canvas.PendingRowTransform?.Invoke(y);
@@ -851,39 +848,53 @@ internal sealed class JpegXlDecoder : JpegXlDecodeObserver, IPartialFrameRendere
             var second = colorChannelCount == 3 ? canvas.GetRow(1, y) : first;
             var third = colorChannelCount == 3 ? canvas.GetRow(2, y) : first;
             var alphaRow = alphaChannel >= 0 ? canvas.GetRow(alphaChannel, y) : default;
-            if (is16Bit)
-            {
-                var samples = unsafe(MemoryMarshal.Cast<byte, ushort>(row));
-                if (isGrayFormat)
-                {
-                    for (var x = 0; x < width; x++)
-                    {
-                        samples[x] = (ushort)ToInteger(first[x], targetMax);
-                    }
-                }
-                else
-                {
-                    for (var x = 0; x < width; x++)
-                    {
-                        samples[x * 4] = (ushort)ToInteger(first[x], targetMax);
-                        samples[(x * 4) + 1] = (ushort)ToInteger(second[x], targetMax);
-                        samples[(x * 4) + 2] = (ushort)ToInteger(third[x], targetMax);
-                        samples[(x * 4) + 3] = alphaChannel < 0 ? ushort.MaxValue : (ushort)ToInteger(alphaRow[x], targetMax);
-                    }
-                }
-            }
-            else if (isGrayFormat)
+            WriteSamples(format, first, second, third, alphaRow, row);
+        });
+    }
+
+    /// <summary>Writes a row of samples in any pixel format that the rows of an XYB or blended image are written in; without an alpha row, it is opaque.</summary>
+    private static void WriteSamples(PixelFormat format, ReadOnlySpan<float> first, ReadOnlySpan<float> second, ReadOnlySpan<float> third, ReadOnlySpan<float> alphaRow, Span<byte> row)
+    {
+        if (PixelFormats.IsFloatingPoint(format))
+        {
+            WriteFloatingPointSamples(format, first, second, third, alphaRow, row);
+            return;
+        }
+
+        var width = first.Length;
+        var isGrayFormat = PixelFormats.IsGrayscale(format);
+        if (PixelFormats.GetBitsPerComponent(format) == 16)
+        {
+            var samples = unsafe(MemoryMarshal.Cast<byte, ushort>(row));
+            if (isGrayFormat)
             {
                 for (var x = 0; x < width; x++)
                 {
-                    row[x] = (byte)ToInteger(first[x], targetMax);
+                    samples[x] = (ushort)ToInteger(first[x], ushort.MaxValue);
                 }
             }
             else
             {
-                WriteCanvasRow(first, second, third, alphaRow, hasAlphaFormat, alphaChannel >= 0, row);
+                for (var x = 0; x < width; x++)
+                {
+                    samples[x * 4] = (ushort)ToInteger(first[x], ushort.MaxValue);
+                    samples[(x * 4) + 1] = (ushort)ToInteger(second[x], ushort.MaxValue);
+                    samples[(x * 4) + 2] = (ushort)ToInteger(third[x], ushort.MaxValue);
+                    samples[(x * 4) + 3] = alphaRow.IsEmpty ? ushort.MaxValue : (ushort)ToInteger(alphaRow[x], ushort.MaxValue);
+                }
             }
-        });
+        }
+        else if (isGrayFormat)
+        {
+            for (var x = 0; x < width; x++)
+            {
+                row[x] = (byte)ToInteger(first[x], byte.MaxValue);
+            }
+        }
+        else
+        {
+            WriteCanvasRow(first, second, third, alphaRow, PixelFormats.HasAlpha(format), !alphaRow.IsEmpty, row);
+        }
     }
 
     /// <summary>
@@ -920,47 +931,34 @@ internal sealed class JpegXlDecoder : JpegXlDecodeObserver, IPartialFrameRendere
     }
 
     /// <summary>
-    /// Writes an image to a floating-point pixel format: the samples are kept as they are, values outside [0, 1] included
-    /// (half-precision pixels round them to the nearest half-precision number); a gray level is repeated in the three colors,
-    /// and an image without alpha is opaque.
+    /// Writes a row to a floating-point pixel format: the samples are kept as they are, values outside [0, 1] included
+    /// (half-precision pixels round them to the nearest half-precision number), and a row without alpha is opaque.
     /// </summary>
-    private static void WriteFloatingPointCanvas(DecodedFrameSink sink, JpegXlImageHeader header, JpegXlImageBuffer canvas, int colorChannelCount)
+    private static void WriteFloatingPointSamples(PixelFormat format, ReadOnlySpan<float> first, ReadOnlySpan<float> second, ReadOnlySpan<float> third, ReadOnlySpan<float> alphaRow, Span<byte> row)
     {
-        var format = sink.SourcePixelFormat;
-        var width = canvas.Width;
-        var alphaIndex = header.AlphaChannelIndex;
-        var alphaChannel = alphaIndex >= 0 ? canvas.ColorChannelCount + alphaIndex : -1;
-
-        sink.WriteRows((y, row) =>
+        var width = first.Length;
+        if (format == PixelFormat.RgbaHalf)
         {
-            canvas.PendingRowTransform?.Invoke(y);
-            var first = canvas.GetRow(0, y);
-            var second = colorChannelCount == 3 ? canvas.GetRow(1, y) : first;
-            var third = colorChannelCount == 3 ? canvas.GetRow(2, y) : first;
-            var alphaRow = alphaChannel >= 0 ? canvas.GetRow(alphaChannel, y) : default;
-            if (format == PixelFormat.RgbaHalf)
+            var samples = unsafe(MemoryMarshal.Cast<byte, Half>(row));
+            for (var x = 0; x < width; x++)
             {
-                var samples = unsafe(MemoryMarshal.Cast<byte, Half>(row));
-                for (var x = 0; x < width; x++)
-                {
-                    samples[x * 4] = (Half)first[x];
-                    samples[(x * 4) + 1] = (Half)second[x];
-                    samples[(x * 4) + 2] = (Half)third[x];
-                    samples[(x * 4) + 3] = alphaChannel < 0 ? Half.One : (Half)alphaRow[x];
-                }
+                samples[x * 4] = (Half)first[x];
+                samples[(x * 4) + 1] = (Half)second[x];
+                samples[(x * 4) + 2] = (Half)third[x];
+                samples[(x * 4) + 3] = alphaRow.IsEmpty ? Half.One : (Half)alphaRow[x];
             }
-            else
+        }
+        else
+        {
+            var samples = unsafe(MemoryMarshal.Cast<byte, float>(row));
+            for (var x = 0; x < width; x++)
             {
-                var samples = unsafe(MemoryMarshal.Cast<byte, float>(row));
-                for (var x = 0; x < width; x++)
-                {
-                    samples[x * 4] = first[x];
-                    samples[(x * 4) + 1] = second[x];
-                    samples[(x * 4) + 2] = third[x];
-                    samples[(x * 4) + 3] = alphaChannel < 0 ? 1f : alphaRow[x];
-                }
+                samples[x * 4] = first[x];
+                samples[(x * 4) + 1] = second[x];
+                samples[(x * 4) + 2] = third[x];
+                samples[(x * 4) + 3] = alphaRow.IsEmpty ? 1f : alphaRow[x];
             }
-        });
+        }
     }
 
     /// <summary>
@@ -1168,5 +1166,43 @@ internal sealed class JpegXlDecoder : JpegXlDecodeObserver, IPartialFrameRendere
     {
         value = Math.Clamp(value, 0, max);
         return max == targetMax ? value : (int)((((long)value * targetMax) + (max / 2)) / max);
+    }
+
+    /// <summary>Writes the rows of a frame without extra channels to the sink while its groups are decoded.</summary>
+    private sealed class RowOutput(JpegXlDecoder decoder, JpegXlStructureParser structure, DecodedFrameSink sink, JpegXlFrameHeader frame, FrameDuration duration) : IJpegXlRowOutput
+    {
+        private readonly PixelFormat _format = sink.SourcePixelFormat;
+        private JpegXlFrameRenderer? _frameRenderer;
+        private PixelStorage? _storage;
+        private bool _isGray;
+
+        public int ScratchLength { get; } = sink.Plan.IsIdentity ? 0 : checked(sink.Canvas.Width * PixelFormats.GetBytesPerPixel(sink.SourcePixelFormat));
+
+        public void Write(Action decodeRows)
+        {
+            _frameRenderer = decoder.GetRenderer(structure);
+            _isGray = _frameRenderer.OutputColorChannelCount == 1;
+            sink.BeginFrame(duration, isFullyWritten: true);
+            using var target = sink.LeaseCurrentFrame();
+            _storage = target.Storage;
+            decodeRows();
+        }
+
+        public void WriteRow(int y, Span<float> first, Span<float> second, Span<float> third, Span<byte> scratch)
+        {
+            _frameRenderer!.ConvertRow(frame, first, second, third);
+
+            // The gray samples are replicated when the pixel format has three color channels
+            var green = _isGray ? first : second;
+            var blue = _isGray ? first : third;
+            if (sink.Plan.IsIdentity)
+            {
+                WriteSamples(_format, first, green, blue, alphaRow: default, _storage!.GetRowSpanCore(y));
+                return;
+            }
+
+            WriteSamples(_format, first, green, blue, alphaRow: default, scratch);
+            sink.WriteRow(_storage!, y, scratch);
+        }
     }
 }

@@ -103,6 +103,16 @@ public static partial class JavaScriptEngineFuzzTargets
             }
         }
 
+        // The repeated walks of prototype chains of 16 to 1,024 objects
+        foreach (var size in (byte[])[8, 12, 14])
+        {
+            foreach (var operation in (string[])["x in y", "y[x]", "(y[x] = 1)"])
+            {
+                var chain = (byte)Array.FindIndex(LimitsValues, value => value.Contains("Object.create(p)", StringComparison.Ordinal));
+                yield return ($"limits-straight-chain-{size.ToString(CultureInfo.InvariantCulture)}-{Array.IndexOf(LimitsOperations, operation).ToString(CultureInfo.InvariantCulture)}", [0, 1, chain, size, (byte)(LimitsStatements.Length - 1), (byte)Array.IndexOf(LimitsOperations, operation), 0b0001]);
+            }
+        }
+
         // The digits of the literals
         for (var i = 1; i <= 4; i++)
         {

@@ -18,6 +18,10 @@ public sealed partial class JsEngine
     // The work that CountCurrentLongWork counts (a power of 2)
     private const long MinLongWork = 1024;
 
+    // The steps between two counts of CountCurrentStep (a power of 2): code without interrupt point can repeat a short loop, so
+    // the steps that are not counted must take less time than a few instructions
+    private const int StepCountInterval = 64;
+
     // The bytes that a vectorized operation processes for one unit of work
     internal const int BytesPerWorkUnit = 16;
 
@@ -702,16 +706,20 @@ public sealed partial class JsEngine
 
     /// <summary>
     /// Counts a step of a loop whose steps cost a few nanoseconds (the walk of a prototype chain): the work is counted every
-    /// <see cref="MinLongWork"/> steps, so a short loop pays for a local counter only.
+    /// <see cref="StepCountInterval"/> steps, so a short loop pays for a local counter only.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static void CountCurrentStep(ref int steps)
     {
-        if ((++steps & ((int)MinLongWork - 1)) == 0)
+        if ((++steps & (StepCountInterval - 1)) == 0)
         {
-            CountCurrentWork(MinLongWork);
+            CountStepInterval();
         }
     }
+
+    // Not inlined: the loops keep their registers
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void CountStepInterval() => CountCurrentWork(StepCountInterval);
 
     /// <summary><see cref="CountCurrentLongWork"/> for a copy, a comparison or a search of bytes with vectorized code.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

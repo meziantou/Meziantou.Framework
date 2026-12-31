@@ -2374,6 +2374,8 @@ public sealed class JsEngineTests
     private const string StraightLine_Nest = "var zz = 1; var nest = code => { let f = eval('s => eval(s)'); for (let i = 0; i < 200; i++) f = f('s => eval(s)'); return f(code); };";
     private const string StraightLine_Members = "var members = (declaration, count) => Array.from({ length: count }, (_, i) => declaration.replaceAll('#', '#p' + i)).join('');";
 
+    private const string StraightLine_Chain = "var chain = length => { let o = {}; for (let i = 0; i < length; i++) o = Object.create(o); return o; };";
+
     // The code that follows cancel() has no loop and no call: only its lookups and its private members check the limits
     [Theory]
     [InlineData("nest('cancel(), ' + 'isNaN, '.repeat(50) + '1')")]
@@ -2381,6 +2383,9 @@ public sealed class JsEngineTests
     [InlineData("nest('cancel(), ' + 'zz = 1, '.repeat(50) + '1')")]
     [InlineData("nest('cancel(), ' + 'zz += 1, '.repeat(50) + '1')")]
     [InlineData("nest('cancel(), ' + 'delete missing, '.repeat(50) + '1')")]
+    [InlineData("new Function('o', 'cancel(), ' + 'o.missing, '.repeat(50) + '1')(chain(900))")]
+    [InlineData("new Function('o', 'cancel(), ' + '\"missing\" in o, '.repeat(50) + '1')(chain(900))")]
+    [InlineData("new Function('s', 'cancel(), ' + '+s, '.repeat(50) + '1')('1'.repeat(900))")]
     [InlineData("eval('(class { static x = cancel(); ' + members('static #;', 50) + ' })')")]
     [InlineData("var C = eval('(class { x = cancel(); ' + members('#;', 50) + ' })'); new C()")]
     public void ExecutionLimits_StraightLineCodeChecksTheCancellation(string code)
@@ -2391,19 +2396,23 @@ public sealed class JsEngineTests
             using var engine = new JsEngine(new JsEngineOptions { EnableCompilation = enableCompilation, CompilationThreshold = 1, CancellationToken = cancellation.Token });
             var realm = engine.CreateRealm();
             DefineCancel(realm, cancellation);
-            realm.Execute(StraightLine_Nest + StraightLine_Members);
+            realm.Execute(StraightLine_Nest + StraightLine_Members + StraightLine_Chain);
             var exception = Assert.Throws<JsTerminationException>(() => realm.Execute(code));
             Assert.Equal(JsTerminationReason.Canceled, exception.Reason);
         }
     }
 
-    // Each walk is shorter than the ones that CountCurrentStep counts
+    // Each walk is short: the work is counted even when no walk takes much time alone
     [Theory]
     [InlineData("nest('isNaN, '.repeat(100) + '1')", 200 * 100)]
     [InlineData("nest('typeof missing, '.repeat(100) + '1')", 200 * 100)]
     [InlineData("nest('zz = 1, '.repeat(100) + '1')", 200 * 100)]
     [InlineData("nest('zz += 1, '.repeat(100) + '1')", 200 * 100)]
     [InlineData("nest('delete missing, '.repeat(100) + '1')", 200 * 100)]
+    [InlineData("var o = chain(200); eval('o.missing, '.repeat(100) + '1')", 192 * 100)]
+    [InlineData("var o = chain(200); eval('\"missing\" in o, '.repeat(100) + '1')", 192 * 100)]
+    [InlineData("var o = chain(200); eval('o instanceof Array, '.repeat(100) + '1')", 192 * 100)]
+    [InlineData("var o = chain(200); eval(Array.from({ length: 100 }, (_, i) => 'o.p' + i + ' = 1, ').join('') + '1')", 192 * 100)]
     [InlineData("eval('let v = 1; (() => v); ' + '{ let w = 1; (() => w); '.repeat(200) + 'v = 1; '.repeat(100) + '}'.repeat(200))", 200 * 100)]
     [InlineData("eval('(() => { ' + '{ let w = 1; (() => w); '.repeat(200) + 'eval(\"var ' + Array.from({ length: 100 }, (_, i) => 'v' + i).join() + '\");' + '}'.repeat(200) + ' })')()", 200 * 100)]
     public void ExecutionLimits_StraightLineCodeCountsItsWork(string code, int expectedWork)
@@ -2412,7 +2421,7 @@ public sealed class JsEngineTests
         {
             using var engine = new JsEngine(new JsEngineOptions { EnableCompilation = enableCompilation, CompilationThreshold = 1 });
             var realm = engine.CreateRealm();
-            realm.Execute(StraightLine_Nest + StraightLine_Members);
+            realm.Execute(StraightLine_Nest + StraightLine_Members + StraightLine_Chain);
             var work = engine.WorkCounter;
             realm.Execute(code);
             Assert.True(engine.WorkCounter - work >= expectedWork, $"Work: {engine.WorkCounter - work}");

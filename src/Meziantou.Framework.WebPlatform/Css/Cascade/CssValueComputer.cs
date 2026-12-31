@@ -168,8 +168,8 @@ internal static partial class CssValueComputer
 
     /// <summary>
     /// Computes the initial value of a longhand (the value of a property that is not inherited and has no cascaded value). The
-    /// values that do not depend on the element (most of them: none, auto, normal, 0px...) are computed once per style engine:
-    /// the styles compute the initial values of most properties.
+    /// values that do not depend on the element (most of them: none, auto, normal, 0px...) are computed once, for all the style
+    /// engines: the styles compute the initial values of most properties.
     /// </summary>
     public static string ComputeInitialValue(ComputedStyle style, CssPropertyDefinition property)
     {
@@ -178,7 +178,7 @@ internal static partial class CssValueComputer
 
         var engine = style.Engine;
         var initialValues = engine.InitialValues;
-        if (initialValues[entry.Index] is { } cached)
+        if (GetKnownInitialValue(engine, entry.Index) is { } cached)
             return ReferenceEquals(cached, NotCachedInitialValue) ? Compute(style, property, GetInitialValue(property), baseUrl: null) : cached;
 
         // The anchor functions depend on the position of the element (an initial value has none)
@@ -190,19 +190,38 @@ internal static partial class CssValueComputer
         // computation computes it only depends on the property and the value, see ComputeSpecific)
         if (ComputeSpecific(style, property, value, baseUrl: null) is { } specific)
         {
-            initialValues[entry.Index] = NotCachedInitialValue;
+            initialValues[entry.Index] = SharedInitialValues[entry.Index] = NotCachedInitialValue;
             return specific;
         }
 
         var contextReads = engine.ComputationContextReads;
         var result = ComputeGenericValue(style, property, value, baseUrl: null);
-        initialValues[entry.Index] = engine.ComputationContextReads == contextReads ? result : NotCachedInitialValue;
+        if (engine.ComputationContextReads == contextReads)
+        {
+            initialValues[entry.Index] = SharedInitialValues[entry.Index] = result;
+        }
+        else
+        {
+            initialValues[entry.Index] = NotCachedInitialValue;
+        }
+
         return result;
     }
 
+    /// <summary>
+    /// The initial values that any engine computed (see <see cref="StyleEngine.InitialValues"/>): they depend on the property only,
+    /// not on the document or on its environment. Two threads that compute the same value write equal strings, and each engine
+    /// keeps the string it read.
+    /// </summary>
+    private static readonly string?[] SharedInitialValues = new string?[CssPropertyRegistry.PropertyNameCount];
+
+    /// <summary>Returns the value of <see cref="StyleEngine.InitialValues"/> of a property, read from the values of the other engines the first time.</summary>
+    private static string? GetKnownInitialValue(StyleEngine engine, int index)
+        => engine.InitialValues[index] ??= Volatile.Read(ref SharedInitialValues[index]);
+
     /// <summary>Returns the computed initial value of a property when the engine computed it and it does not depend on the element (see <see cref="ComputeInitialValue"/>), else null.</summary>
     public static string? GetCachedInitialValue(StyleEngine engine, CssPropertyEntry property)
-        => engine.InitialValues[property.DefinitionIndex] is { } value && !ReferenceEquals(value, NotCachedInitialValue) ? value : null;
+        => GetKnownInitialValue(engine, property.DefinitionIndex) is { } value && !ReferenceEquals(value, NotCachedInitialValue) ? value : null;
 
     /// <summary>The value of <see cref="StyleEngine.InitialValues"/> for a property whose computed initial value may depend on the element (a string that no computation returns).</summary>
     private static readonly string NotCachedInitialValue = new('\0', 1);
@@ -213,7 +232,7 @@ internal static partial class CssValueComputer
     /// </summary>
     /// <remarks>
     /// Whether a case computes the value only depends on the property and the value, not on the element: a <c>when</c> clause
-    /// only tests the value (the initial values that no case computes are cached by style engine, see <see cref="ComputeInitialValue"/>).
+    /// only tests the value (the initial values that no case computes are cached, see <see cref="ComputeInitialValue"/>).
     /// </remarks>
     private static string? ComputeSpecific(ComputedStyle style, CssPropertyDefinition property, string value, string? baseUrl)
     {

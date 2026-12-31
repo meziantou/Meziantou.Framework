@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Text;
+using Meziantou.Framework.WebPlatform.Css.Cascade;
 using Meziantou.Framework.WebPlatform.Css.Om;
+using Meziantou.Framework.WebPlatform.Css.Values;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Infra;
 
@@ -2602,5 +2604,47 @@ public sealed class ComputedStyleTests : IDisposable
         var document = context.Navigate("https://example.com/", _ => $"<!DOCTYPE html><div id=target style='{style}'><b>x</b></div>");
         var target = document.QuerySelector("#target")!;
         Assert.Equal(expected, document.DefaultView!.GetComputedStyle(target).GetPropertyValue(property));
+    }
+
+    [Fact]
+    public void InitialValues_SharedByTheEngines_DoNotDependOnTheDocument()
+    {
+        // The engines share the initial values that one of them computed: they are the ones that each document computes
+        const string Html = "<!DOCTYPE html><html lang=ar dir=rtl style='color-scheme: dark; font-size: 31px; writing-mode: vertical-rl'><body><div id=target style='color: red; font-size: 3em; zoom: 2; position: absolute'></div>";
+        Document[] documents =
+        [
+            Parse("<div id=target></div>"),
+            Parse(Html, new ViewportOptions { Width = 321, Height = 1234, DevicePixelRatio = 3, MediaType = "print" }),
+        ];
+        var count = 0;
+        foreach (var document in documents)
+        {
+            var style = document.GetStyleEngine().GetStyle(document.QuerySelector("#target")!);
+            foreach (var entry in CssPropertyRegistry.Entries.Where(entry => !entry.Definition.IsShorthand))
+            {
+                var expected = CssValueComputer.Compute(style, entry.Definition, CssValueComputer.GetInitialValue(entry.Definition), baseUrl: null);
+                Assert.Equal((entry.Name, expected), (entry.Name, CssValueComputer.ComputeInitialValue(style, entry.Definition)));
+                count++;
+            }
+        }
+
+        Assert.True(count > 500);
+    }
+
+    [Fact]
+    public void InitialValues_AreSharedBetweenThreads()
+    {
+        var expected = GetValues();
+        var results = new string[8][];
+        Parallel.For(0, results.Length, i => results[i] = GetValues());
+        Assert.All(results, values => Assert.Equal(expected, values));
+
+        static string[] GetValues()
+        {
+            using var context = new BrowsingContext();
+            var document = context.Navigate(_ => "<div id=target></div>");
+            var style = document.GetStyleEngine().GetStyle(document.QuerySelector("#target")!);
+            return [.. CssPropertyRegistry.Entries.Where(entry => !entry.Definition.IsShorthand).Select(entry => style.GetComputedValue(entry.Name))];
+        }
     }
 }

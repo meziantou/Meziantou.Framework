@@ -40,12 +40,15 @@ public static void DrawImage(string imagePath, string outputPath)
 | `PdfImage.Load(path)`, `PdfImage.Load(bytes)` | A JPEG file as it is; any other format `Meziantou.Framework.Imaging` reads (PNG, WebP, GIF, TIFF...) decoded, as with [FromImage](cref:Meziantou.Framework.Pdf.PdfImage.FromImage) |
 | `PdfImage.FromJpeg(bytes)` | A JPEG file as it is (gray, YCbCr or CMYK, 8 bits per sample), without decoding it |
 | `PdfImage.FromImage(image)` | The first frame of an [Image](cref:Meziantou.Framework.Imaging.Image) of `Meziantou.Framework.Imaging`, whose pixels are copied |
+| `PdfImage.FromAlphaMask(alpha, width, height, color)` | A single color and the alpha of each pixel, compressed without loss: see [Shadows and glows](#shadows-and-glows) |
 | `PdfImage.FromImageAsJpeg(image, encoder)` | The first frame of an [Image](cref:Meziantou.Framework.Imaging.Image), compressed as JPEG: see [Photos](#photos) |
 
 - A JPEG file is kept as it is: it is not decoded and compressed again, so no quality is lost.
 - The other images are stored as gray or RGB samples of 8 or 16 bits, compressed without loss. The save applies the PNG predictors to the samples when they make them smaller, as they do for most photos and gradients. Their transparent pixels become a soft mask ([HasSoftMask](cref:Meziantou.Framework.Pdf.PdfImage.HasSoftMask)), so the page shows through them as in the example.
 - The ICC profile of an image is kept, so that its colors are shown as they were meant.
 - [FromImage](cref:Meziantou.Framework.Pdf.PdfImage.FromImage) throws `ArgumentException` for an image with floating-point pixels: convert it to an integer pixel format first.
+
+A shadow or a glow, whose pixels have one color, is smaller with [FromAlphaMask](cref:Meziantou.Framework.Pdf.PdfImage.FromAlphaMask): see [Shadows and glows](#shadows-and-glows).
 
 To resize, crop or convert an image before drawing it, process it with `Meziantou.Framework.Imaging`, then pass it to [FromImage](cref:Meziantou.Framework.Pdf.PdfImage.FromImage). A large photo drawn small still stores all its pixels: resize it to the resolution the page needs.
 
@@ -98,3 +101,30 @@ The pixels are the rows of the image from top to bottom, each of `(width + 7) / 
 
 - Every compression is lossless: a reader shows the pixels of the image. The JBIG2 image is one generic region; the symbol coding of text, which some encoders use to replace similar glyphs by one another, is not used.
 - The image is compressed when [FromBilevel](cref:Meziantou.Framework.Pdf.PdfImage.FromBilevel) is called. Group 4 coding supports images of up to 1048576 pixels per row.
+
+## Shadows and glows
+
+The pixels of a shadow have the same color: only their alpha changes. [FromAlphaMask](cref:Meziantou.Framework.Pdf.PdfImage.FromAlphaMask) stores the color once, and one byte per pixel for the alpha:
+
+<!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfDocumentTests.cs;region=PdfImage_FromAlphaMask;format=md-fenced-code-block;dedent=true -->
+```csharp
+// A black band that fades out to the right: only the alpha of its pixels changes
+const int Width = 256;
+const int Height = 32;
+var alpha = new byte[Width * Height];
+for (var i = 0; i < alpha.Length; i++)
+{
+    alpha[i] = (byte)(255 - (i % Width));
+}
+
+var image = PdfImage.FromAlphaMask(alpha, Width, Height, new Rgb24(0, 0, 0));
+
+var document = new PdfDocument();
+document.Pages.Add(PdfSize.A4).CreateContentBuilder().DrawImage(image, 50, 700, Width, Height);
+var data = document.ToByteArray();
+```
+<!-- endref -->
+
+- The alpha values are the rows of the image from top to bottom: 0 is transparent and 255 is opaque.
+- The image draws the same pixels as [FromImage](cref:Meziantou.Framework.Pdf.PdfImage.FromImage) with an image of this color, with less data.
+- The mask is a soft mask, a transparency that PDF/A-1 does not allow. It is compressed when [FromAlphaMask](cref:Meziantou.Framework.Pdf.PdfImage.FromAlphaMask) is called.

@@ -116,6 +116,16 @@ internal static class Predictor
         var current = data.Slice(start, target.Length - 1);
         var previous = row > 0 ? data.Slice(start - rowLength, current.Length) : [];
         var best = target[1..];
+
+        // A row like the one above is common in a flat image and in a shadow: the difference is 0 (the filter Up, the first
+        // one whose cost is 0 unless the row is 0 itself)
+        if (!previous.IsEmpty && current.SequenceEqual(previous))
+        {
+            target[0] = current.ContainsAnyExcept((byte)0) ? (byte)2 : (byte)0;
+            best.Clear();
+            return;
+        }
+
         current.CopyTo(best);
         target[0] = 0;
         var bestCost = Cost(best);

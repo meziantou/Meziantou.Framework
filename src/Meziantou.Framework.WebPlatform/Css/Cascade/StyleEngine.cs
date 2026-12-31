@@ -174,7 +174,7 @@ internal sealed partial class StyleEngine
 
     /// <summary>
     /// The computed initial values that do not depend on the element, by property index (see <see cref="CssPropertyEntry.DefinitionIndex"/>),
-    /// once computed: <see cref="CssValueComputer.ComputeInitialValue"/> computes them, and the styles refer to them instead of
+    /// once computed (by this engine or by another one): <see cref="CssValueComputer.ComputeInitialValue"/> computes them, and the styles refer to them instead of
     /// storing them (see <see cref="ComputedStyle"/>).
     /// </summary>
     internal string?[] InitialValues { get; } = new string?[CssPropertyRegistry.PropertyNameCount];

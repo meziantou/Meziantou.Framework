@@ -1285,6 +1285,7 @@ namespace Meziantou.Framework.Pdf
         public int Height { get => throw null; }
         public int Width { get => throw null; }
         internal PdfImage() { }
+        public static Meziantou.Framework.Pdf.PdfImage FromAlphaMask(System.ReadOnlySpan<byte> alpha, int width, int height, Meziantou.Framework.Imaging.Rgb24 color) => throw null;
         public static Meziantou.Framework.Pdf.PdfImage FromBilevel(System.ReadOnlySpan<byte> pixels, int width, int height, Meziantou.Framework.Pdf.PdfBilevelCompression compression = Meziantou.Framework.Pdf.PdfBilevelCompression.CcittGroup4) => throw null;
         public static Meziantou.Framework.Pdf.PdfImage FromImage(Meziantou.Framework.Imaging.Image image) => throw null;
         public static Meziantou.Framework.Pdf.PdfImage FromImageAsJpeg(Meziantou.Framework.Imaging.Image image, Meziantou.Framework.Imaging.Formats.JpegEncoder? encoder = null) => throw null;

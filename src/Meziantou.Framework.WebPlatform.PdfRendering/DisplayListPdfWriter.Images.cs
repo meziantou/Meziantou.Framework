@@ -1,7 +1,9 @@
+using System.Buffers;
 using Meziantou.Framework.WebPlatform.Css.Layout;
 using Meziantou.Framework.WebPlatform.Rendering;
 using ImagingImage = Meziantou.Framework.Imaging.Image;
 using PdfImage = Meziantou.Framework.Pdf.PdfImage;
+using Rgb24 = Meziantou.Framework.Imaging.Rgb24;
 using Rgba32 = Meziantou.Framework.Imaging.Rgba32;
 
 namespace Meziantou.Framework.WebPlatform.PdfRendering;
@@ -93,8 +95,8 @@ internal sealed partial class DisplayListPdfWriter
         if (rasterized is not { } drawing)
             return false;
 
-        var width = drawing.Image.Width / scale;
-        var height = drawing.Image.Height / scale;
+        var width = drawing.Width / scale;
+        var height = drawing.Height / scale;
         left = (left + drawing.Left) / scale;
         top = (top + drawing.Top) / scale;
         mark?.Invoke();
@@ -110,9 +112,25 @@ internal sealed partial class DisplayListPdfWriter
     {
         // The items are drawn by a surface of the rendering backend, in its pixels
         var scale = _owner.Options.RasterizationScale;
+        var toPixels = DisplayMatrix.Translation(-left, -top).PreConcat(DisplayMatrix.Scale(scale, scale)).PreConcat(_state.ToPage);
+        if (items is [var shape] && PdfGeometry.GetPaint(shape) is { BlurSigma: > 0 } paint)
+        {
+            var length = checked(pixelWidth * pixelHeight);
+            var mask = ArrayPool<byte>.Shared.Rent(length);
+            try
+            {
+                if (BlurredShapeMask.TryRasterize(shape, toPixels, pixelWidth, pixelHeight, _owner.RasterizationBackend, mask.AsSpan(0, length)))
+                    return CreateMaskImage(mask.AsSpan(0, length), pixelWidth, pixelHeight, paint.Color);
+            }
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(mask);
+            }
+        }
+
         var list = new DisplayItem[items.Count + 3];
         list[0] = SaveItem.Instance;
-        list[1] = new TransformItem(DisplayMatrix.Translation(-left, -top).PreConcat(DisplayMatrix.Scale(scale, scale)).PreConcat(_state.ToPage));
+        list[1] = new TransformItem(toPixels);
         for (var i = 0; i < items.Count; i++)
         {
             list[i + 2] = items[i];
@@ -126,26 +144,44 @@ internal sealed partial class DisplayListPdfWriter
         surface.Draw(new DisplayList(list, new PhysicalSize(pixelWidth, pixelHeight)));
         var pixels = new byte[checked(pixelWidth * pixelHeight * 4)];
         surface.ReadPixels(0, 0, pixelWidth, pixelHeight, pixels);
-        if (GetPaintedPixels(pixels, pixelWidth, pixelHeight) is not { } painted)
+        if (GetPaintedPixels(pixels, pixelWidth, pixelHeight, bytesPerPixel: 4) is not { } painted)
             return null;
 
         using var bitmap = ImagingImage.ImportPixelBytes<Rgba32>(pixels.AsSpan(((painted.Top * pixelWidth) + painted.Left) * 4), painted.Width, painted.Height, pixelWidth * 4);
-        return new RasterizedImage(PdfImage.FromImage(bitmap), painted.Left, painted.Top);
+        return new RasterizedImage(PdfImage.FromImage(bitmap), painted.Left, painted.Top, painted.Width, painted.Height);
+    }
+
+    /// <summary>Returns the image of the painted pixels of an alpha mask, or null when the mask is transparent. The mask is overwritten.</summary>
+    private static RasterizedImage? CreateMaskImage(Span<byte> mask, int width, int height, DisplayColor color)
+    {
+        if (GetPaintedPixels(mask, width, height, bytesPerPixel: 1) is not { } painted)
+            return null;
+
+        // The rows are moved to the start of the mask, one after the other
+        for (var y = 0; y < painted.Height; y++)
+        {
+            mask.Slice(((painted.Top + y) * width) + painted.Left, painted.Width).CopyTo(mask[(y * painted.Width)..]);
+        }
+
+        var image = PdfImage.FromAlphaMask(mask[..(painted.Width * painted.Height)], painted.Width, painted.Height, new Rgb24(ToByte(color.R), ToByte(color.G), ToByte(color.B)));
+        return new RasterizedImage(image, painted.Left, painted.Top, painted.Width, painted.Height);
+
+        static byte ToByte(float value) => value >= 1 ? (byte)255 : value > 0 ? (byte)((value * 255) + 0.5f) : (byte)0;
     }
 
     /// <summary>
-    /// Returns the smallest rectangle of a bitmap (with 8-bit RGBA components) that contains its pixels that are not transparent,
+    /// Returns the smallest rectangle of a bitmap (whose pixels end with an 8-bit alpha) that contains its pixels that are not transparent,
     /// with the pixels around it: the viewers that interpolate an image read them at the edges of what it shows. Returns null
     /// when every pixel is transparent.
     /// </summary>
-    private static (int Left, int Top, int Width, int Height)? GetPaintedPixels(ReadOnlySpan<byte> pixels, int width, int height)
+    private static (int Left, int Top, int Width, int Height)? GetPaintedPixels(ReadOnlySpan<byte> pixels, int width, int height, int bytesPerPixel)
     {
         var (left, top, right, bottom) = (width, -1, 0, 0);
         for (var y = 0; y < height; y++)
         {
-            var row = pixels.Slice(y * width * 4, width * 4);
+            var row = pixels.Slice(y * width * bytesPerPixel, width * bytesPerPixel);
             var first = 0;
-            while (first < width && row[(first * 4) + 3] == 0)
+            while (first < width && row[(first * bytesPerPixel) + bytesPerPixel - 1] == 0)
             {
                 first++;
             }
@@ -154,7 +190,7 @@ internal sealed partial class DisplayListPdfWriter
                 continue;
 
             var last = width - 1;
-            while (row[(last * 4) + 3] == 0)
+            while (row[(last * bytesPerPixel) + bytesPerPixel - 1] == 0)
             {
                 last--;
             }

@@ -100,6 +100,8 @@ The color glyphs, such as the emojis, are glyphs of an embedded font: each one i
 
 The other gradients are vector graphics. CSS interpolates their colors premultiplied by their alpha, which PDF cannot do: color stops are added between two colors with different alphas, so that the colors are the ones of the screenshots.
 
+The image of a blurred `box-shadow` that is not rotated or skewed has one color, and the alpha of each pixel.
+
 ## Telemetry
 
 Each call to `PrintToPdf` creates a `webplatform.print` activity, with the number of pages, and records its duration. The layout of the pages is one of its children. See [Telemetry](../11-Telemetry.md).

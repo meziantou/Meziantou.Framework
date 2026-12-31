@@ -1042,6 +1042,29 @@ public sealed class PdfFontTests
         Assert.All(shown.Distinct(), c => Assert.Contains($"<{font.Face.MapCodePoint(c):X4}> <{(int)c:X4}>", toUnicode, StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData("Hello World", "Hello World")]
+    [InlineData("Straße é", "Straße é")]
+    [InlineData("", "")]
+
+    // The characters that are not shown have no glyph
+    [InlineData("a\u00ADb", "ab")]
+    [InlineData("a\tb", "ab")]
+    public void MapGlyphs_OneGlyphForEachCharacter(string text, string shown)
+    {
+        var font = (EmbeddedPdfFont)PdfFont.Load(RepositoryPaths.Fonts / "noto-sans/NotoSans-Regular.subset.ttf");
+        var glyphs = shown.Select(c => new ShapedGlyph(font.Face.MapCodePoint(c), 0, 0)).ToArray();
+
+        var mappings = font.MapGlyphs(glyphs, text, out var inOrder);
+
+        Assert.True(inOrder);
+        Assert.Equal(shown.Select(c => (font.Face.MapCodePoint(c), c.ToString())), mappings);
+
+        // The general case, for the runs whose glyphs show several characters, gives the same text
+        Assert.Equal(mappings, font.MapGlyphs(glyphs.Select(glyph => glyph.Glyph).ToArray(), text, out inOrder));
+        Assert.True(inOrder);
+    }
+
     [Fact]
     public void ShowGlyphsOfASoftHyphen()
     {

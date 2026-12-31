@@ -654,6 +654,20 @@ public sealed class PdfFilterTests
         Assert.Equal(new byte[] { 10, 20, 30, 11, 21, 31, 11, 21, 31, 12, 22, 32, 9, 14, 19, 20, 28, 35 }, Predictor.Decode(filtered, parameters, Limit));
     }
 
+    [Fact]
+    public void PngEncoderOfRepeatedRows()
+    {
+        // A row equal to the one above is all 0 with the filter Up, a row of 0 with the filter None; the last row is cut short
+        byte[] data = [7, 1, 9, 7, 1, 9, 0, 0, 0, 0, 0, 0, 0, 0];
+        var encoded = Predictor.EncodePng(data, rowLength: 3, bytesPerPixel: 1);
+
+        Assert.Equal([2, 0, 0, 0], encoded[4..8]);
+        Assert.Equal([0, 0, 0, 0], encoded[8..12]);
+        Assert.Equal([0, 0, 0, 0], encoded[12..16]);
+        Assert.Equal([0, 0, 0], encoded[16..]);
+        Assert.Equal(data, Predictor.Decode(encoded, new PdfPngPredictor(1, 8, 3).CreateParameters(), Limit));
+    }
+
     [Theory]
     [InlineData(1)]
     [InlineData(3)]

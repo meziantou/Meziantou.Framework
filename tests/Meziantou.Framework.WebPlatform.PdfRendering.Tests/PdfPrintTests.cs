@@ -2,9 +2,11 @@ using Meziantou.Framework.Imaging;
 using Meziantou.Framework.Pdf;
 using Meziantou.Framework.Pdf.Objects;
 using Meziantou.Framework.Pdf.TestHarness;
+using Meziantou.Framework.WebPlatform.Css.Layout;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Imaging;
 using Meziantou.Framework.WebPlatform.Imaging.Tests;
+using Meziantou.Framework.WebPlatform.Rendering;
 using PdfRenderer = Meziantou.Framework.Pdf.Rendering.PdfRenderer;
 using PdfRenderOptions = Meziantou.Framework.Pdf.Rendering.PdfRenderOptions;
 
@@ -585,6 +587,115 @@ public sealed class PdfPrintTests : IDisposable
             var xobjects = page.Resources?.Get<PdfDictionary>(PdfName.Create("XObject"));
             return xobjects is null ? [] : [.. xobjects.Keys.Select(key => xobjects.GetResolved(key)!)];
         }
+    }
+
+    [Theory]
+    [InlineData("box-shadow: 0 4px 12px black", true)]
+    [InlineData("box-shadow: 0 0 1px black", true)]
+    [InlineData("box-shadow: 3px 3px 9px rgba(200, 30, 90, 0.4); border-radius: 12px", true)]
+    [InlineData("box-shadow: inset 2px 2px 10px 3px blue", true)]
+    [InlineData("box-shadow: inset 0 0 6px green; border-radius: 50%", true)]
+    [InlineData("box-shadow: 0 0 20px 4px teal; transform: scale(-1.5, 0.7)", true)]
+    [InlineData("box-shadow: 0 0 8px black; transform: rotate(20deg)", false)]
+    [InlineData("filter: drop-shadow(0 0 4px black)", false)]
+    public void PrintToPdf_ShadowOfASingleColor_IsAnAlphaMask(string style, bool isMask)
+    {
+        var context = _pages.Load(PageStyle + $"<div style='position: absolute; left: 60px; top: 40px; width: 70px; height: 50px; background: #eee; {style}'></div>");
+        var pdf = Reopen(context.PrintToPdf());
+        var xobjects = pdf.Pages[0].Resources!.Get<PdfDictionary>(PdfName.Create("XObject"))!;
+        var image = Assert.IsType<PdfStream>(xobjects.GetResolved(Assert.Single(xobjects.Keys)));
+        var mask = image.Dictionary.Get<PdfStream>(PdfName.Create("SMask"))!;
+
+        // The color of the shadow is stored once, in the palette of the image
+        Assert.Equal(isMask, image.Dictionary.GetResolved(PdfName.Create("ColorSpace")) is PdfArray);
+        Assert.True(mask.Dictionary.GetInteger(PdfName.Create("Width")) > 40);
+        AssertRendersAsTheRasterizer(context, pdf);
+
+        // The same document gives the same bytes
+        Assert.Equal(context.PrintToPdf().ToByteArray(), context.PrintToPdf().ToByteArray());
+    }
+
+    public static TheoryData<int, double, double, double> BlurredShapes
+    {
+        get
+        {
+            var data = new TheoryData<int, double, double, double>();
+            foreach (var kind in (int[])[0, 1, 2, 3])
+            {
+                // Below and above the deviation of 2 pixels from which the blur is three box blurs, odd and even boxes
+                foreach (var sigma in (double[])[0.1, 0.8, 1.9, 2.1, 3, 6.5, 40])
+                {
+                    data.Add(kind, sigma, 1, 1);
+                }
+
+                data.Add(kind, 3, -1.5, 0.75);
+                data.Add(kind, 1.5, 0.5, -2);
+            }
+
+            return data;
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(BlurredShapes))]
+    public void BlurredShapeMask_HasTheAlphaOfTheRenderingBackend(int kind, double sigma, double scaleX, double scaleY)
+    {
+        const int Width = 90;
+        const int Height = 70;
+        var backend = new ImagingRenderingBackend();
+        var paint = new DisplayPaint(new DisplayColor(0, 0, 0, 0.8f)) { BlurSigma = sigma };
+
+        // In the area, then partly and entirely outside it
+        foreach (var (x, y) in ((double, double)[])[(20.25, 15.5), (-12, 40.75), (400, 0)])
+        {
+            var transform = DisplayMatrix.Translation(scaleX < 0 ? Width : 0, scaleY < 0 ? Height : 0).PreConcat(DisplayMatrix.Scale(scaleX, scaleY));
+            var item = CreateItem(new PhysicalRect(x, y, 40, 30));
+            var mask = new byte[Width * Height];
+            mask.AsSpan().Fill(42);
+            Assert.True(BlurredShapeMask.TryRasterize(item, transform, Width, Height, backend, mask));
+
+            using var surface = backend.CreateSurface(Width, Height, RenderingSurfaceOptions.Default)!;
+            surface.Draw(new DisplayList([SaveItem.Instance, new TransformItem(transform), item, RestoreItem.Instance], new PhysicalSize(Width, Height)));
+            var pixels = new byte[Width * Height * 4];
+            surface.ReadPixels(0, 0, Width, Height, pixels);
+            for (var i = 0; i < mask.Length; i++)
+            {
+                Assert.InRange(mask[i], pixels[(i * 4) + 3] - 1, pixels[(i * 4) + 3] + 1);
+            }
+        }
+
+        DisplayItem CreateItem(PhysicalRect rect)
+        {
+            var rounded = new RoundedRect(rect, new BorderRadii((9, 5), (3, 3), (12, 12), (0, 0)));
+            return kind switch
+            {
+                0 => new DrawRectItem(rect, paint),
+                1 => new DrawRoundedRectItem(rounded, paint),
+                2 => new DrawPathItem(DisplayPath.FromRoundedRect(rounded), paint),
+                _ => new DrawRingItem(new RoundedRect(new PhysicalRect(rect.X - 6, rect.Y - 6, rect.Width + 12, rect.Height + 12), rounded.Radii), rounded, paint),
+            };
+        }
+    }
+
+    [Fact]
+    public void BlurredShapeMask_LeavesTheOtherItemsToTheBackend()
+    {
+        var backend = new ImagingRenderingBackend();
+        var paint = new DisplayPaint(new DisplayColor(0, 0, 0, 1)) { BlurSigma = 3 };
+        var rect = new PhysicalRect(5, 5, 10, 10);
+        var mask = new byte[400];
+        Assert.True(TryRasterize(new DrawRectItem(rect, paint), DisplayMatrix.Identity));
+        Assert.False(TryRasterize(new DrawRectItem(rect, paint with { BlurSigma = 0 }), DisplayMatrix.Identity));
+        Assert.False(TryRasterize(new DrawRectItem(rect, paint with { BlurSigma = double.NaN }), DisplayMatrix.Identity));
+        Assert.False(TryRasterize(new DrawRectItem(rect, paint with { BlendMode = BlendMode.Multiply }), DisplayMatrix.Identity));
+        Assert.False(TryRasterize(new DrawRectItem(rect, paint), new DisplayMatrix(1, 0.5, 0, 1, 0, 0)));
+        Assert.False(TryRasterize(new DrawRectItem(rect, paint), new DisplayMatrix(0, 0, 0, 1, 0, 0)));
+
+        // Nothing is drawn
+        Assert.True(TryRasterize(new DrawRectItem(rect, paint with { Color = new DisplayColor(0, 0, 0, 0) }), DisplayMatrix.Identity));
+        Assert.All(mask, alpha => Assert.Equal(0, alpha));
+
+        bool TryRasterize(DisplayItem item, DisplayMatrix transform) => BlurredShapeMask.TryRasterize(item, transform, 20, 20, backend, mask);
     }
 
     [Fact]

@@ -10,6 +10,9 @@ namespace Meziantou.Framework.WebPlatform.PdfRendering;
 
 internal sealed partial class DisplayListPdfWriter
 {
+    // The glyphs of the run that is being written: the buffer is used again for the next run
+    private PdfGlyph[] _glyphs = [];
+
     /// <summary>
     /// Draws a glyph run: the glyphs of the font file of the layout, embedded as a subset, at the positions the layout
     /// computed, with the text of the run so that it can be extracted. The glyphs of a font that cannot be embedded (a
@@ -156,7 +159,12 @@ internal sealed partial class DisplayListPdfWriter
     {
         // The text space has its y axis up: the text matrix flips the coordinates of the items, from the origin of the first glyph
         var origin = run.Positions[0];
-        var glyphs = new List<PdfGlyph>(count);
+        if (_glyphs.Length < count)
+        {
+            _glyphs = new PdfGlyph[Math.Max(count, 64)];
+        }
+
+        var length = 0;
         for (var i = 0; i < count; i++)
         {
             var glyph = run.Glyphs[i];
@@ -165,10 +173,11 @@ internal sealed partial class DisplayListPdfWriter
                 continue;
 
             var y = origin.Y - position.Y;
-            glyphs.Add(new PdfGlyph(glyph, (position.X - origin.X - (shear * y)) / scaleX, y));
+            _glyphs[length] = new PdfGlyph(glyph, (position.X - origin.X - (shear * y)) / scaleX, y);
+            length++;
         }
 
-        if (glyphs.Count == 0)
+        if (length == 0)
             return;
 
         _builder.BeginText().SetFont(pdfFont, run.Font.Size);
@@ -178,7 +187,7 @@ internal sealed partial class DisplayListPdfWriter
         }
 
         _builder.SetTextMatrix(new PdfMatrix(scaleX, 0, shear, -1, origin.X, origin.Y))
-            .ShowGlyphs(glyphs.ToArray(), text.Length > 0 ? text : null)
+            .ShowGlyphs(_glyphs.AsSpan(0, length), text.Length > 0 ? text : null)
             .EndText();
     }
 

@@ -1996,7 +1996,7 @@ public sealed class CalendarTests
         Assert.Equal(new DateOnly(1980, 5, 6), card.Birthday);
 
         // vCard 4.0 has only the basic format of the times
-        Assert.Contains("BDAY;VALUE=date-time:19800506T102030-0500\r\n", card.ToString(VCardVersion.V40), StringComparison.Ordinal);
+        Assert.Contains("\r\nBDAY:19800506T102030-0500\r\n", card.ToString(VCardVersion.V40), StringComparison.Ordinal);
 
         // The values that change are written from the members
         card.AdditionalNames = "Philip, Paul";
@@ -2079,6 +2079,91 @@ public sealed class CalendarTests
         Assert.Equal(text, card.ToString());
         card.Birthday = new DateOnly(1981, 5, 6);
         Assert.Equal(FormatCard(VCardVersion.V30, "FN:Ann", "N:Lee;Ann;;;", expected), card.ToString());
+    }
+
+    [Theory]
+    [InlineData("BDAY;VALUE=text:20260101")]
+    [InlineData("BDAY;VALUE=TEXT;X-A=1:2026-01-01")]
+    [InlineData("BDAY;VALUE=uri:20260101")]
+    public void VCard_BirthdayThatIsNotADate_IsAnOtherProperty(string line)
+    {
+        var text = FormatCard(VCardVersion.V40, "FN:Ann", line);
+        var card = VCard.Parse(text).Single();
+        Assert.Null(card.Birthday);
+        Assert.Equal("BDAY", Assert.Single(card.OtherProperties).Name);
+        Assert.Equal(text, card.ToString());
+    }
+
+    [Theory]
+    [InlineData("BDAY:20260101")]
+    [InlineData("BDAY;VALUE=date:20260101")]
+    [InlineData("BDAY;VALUE=Date-And-Or-Time:20260101")]
+    [InlineData("BDAY;VALUE=date-and-or-time:20260101T10")]
+    [InlineData("BDAY;VALUE=date-time:20260101T102030Z")]
+    public void VCard_Birthday_KeepsItsTypeInTheSameVersion(string line)
+    {
+        var text = FormatCard(VCardVersion.V40, "FN:Ann", line);
+        var card = VCard.Parse(text).Single();
+        Assert.Equal(new DateOnly(2026, 1, 1), card.Birthday);
+        Assert.Equal(text, card.ToString());
+    }
+
+    [Theory]
+    [InlineData(VCardVersion.V40, "BDAY;VALUE=date-and-or-time:20000102T120000Z", VCardVersion.V30, "BDAY;VALUE=date-time:2000-01-02T12:00:00Z")]
+    [InlineData(VCardVersion.V40, "BDAY:20000102T120000Z", VCardVersion.V30, "BDAY;VALUE=date-time:2000-01-02T12:00:00Z")]
+    [InlineData(VCardVersion.V40, "BDAY:20000102T120000Z", VCardVersion.V21, "BDAY;VALUE=date-time:2000-01-02T12:00:00Z")]
+    [InlineData(VCardVersion.V40, "BDAY:20000102T12Z", VCardVersion.V30, "BDAY;VALUE=date-time:2000-01-02T12:00:00Z")]
+    [InlineData(VCardVersion.V40, "BDAY:20000102T1234", VCardVersion.V30, "BDAY;VALUE=date-time:2000-01-02T12:34:00")]
+    [InlineData(VCardVersion.V40, "BDAY:20000102T123456-05", VCardVersion.V30, "BDAY;VALUE=date-time:2000-01-02T12:34:56-05:00")]
+    [InlineData(VCardVersion.V40, "BDAY:20000102T123456+0530", VCardVersion.V30, "BDAY;VALUE=date-time:2000-01-02T12:34:56+05:30")]
+    [InlineData(VCardVersion.V40, "BDAY:20000102Tnoon", VCardVersion.V30, "BDAY;VALUE=date-time:2000-01-02Tnoon")]
+    [InlineData(VCardVersion.V40, "item1.BDAY;VALUE=date-and-or-time;X-A=1:20000102", VCardVersion.V30, "item1.BDAY;X-A=1:2000-01-02")]
+    [InlineData(VCardVersion.V30, "BDAY;VALUE=date:2000-01-02", VCardVersion.V40, "BDAY:20000102")]
+    [InlineData(VCardVersion.V30, "BDAY;VALUE=date-time:2000-01-02T12:00:00.5Z", VCardVersion.V21, "BDAY;VALUE=date-time:2000-01-02T12:00:00.5Z")]
+    [InlineData(VCardVersion.V21, "BDAY:20000102T120000Z", VCardVersion.V40, "BDAY:20000102T120000Z")]
+    [InlineData(VCardVersion.V30, "BDAY:20000102T120000Z", VCardVersion.V30, "BDAY:2000-01-02T12:00:00Z")]
+    public void VCard_Birthday_HasTheTypeOfTheVersion(VCardVersion version, string line, VCardVersion targetVersion, string expected)
+    {
+        var card = VCard.Parse(FormatCard(version, "FN:Ann", "N:Lee;Ann;;;", line)).Single();
+        Assert.Equal(FormatCard(targetVersion, "FN:Ann", "N:Lee;Ann;;;", expected), card.ToString(targetVersion));
+    }
+
+    [Theory]
+    [InlineData(VCardVersion.V30, "UID:internal-42", VCardVersion.V40, "UID;VALUE=text:internal-42")]
+    [InlineData(VCardVersion.V30, "UID:a\\,b", VCardVersion.V40, "UID;VALUE=text:a\\,b")]
+    [InlineData(VCardVersion.V30, "UID:folder/a:b", VCardVersion.V40, "UID;VALUE=text:folder/a:b")]
+    [InlineData(VCardVersion.V21, "UID:1:2", VCardVersion.V40, "UID;VALUE=text:1:2")]
+    [InlineData(VCardVersion.V30, "UID:urn:uuid:4fbe8971-0bc3-424c-9c26-36c3e1eff6b1", VCardVersion.V40, "UID:urn:uuid:4fbe8971-0bc3-424c-9c26-36c3e1eff6b1")]
+    [InlineData(VCardVersion.V30, "UID:https://example.com/a\\,b", VCardVersion.V40, "UID:https://example.com/a,b")]
+    [InlineData(VCardVersion.V40, "UID:internal-42", VCardVersion.V40, "UID:internal-42")]
+    [InlineData(VCardVersion.V40, "UID:a\\,b", VCardVersion.V40, "UID:a\\,b")]
+    [InlineData(VCardVersion.V40, "UID:internal-42", VCardVersion.V30, "UID:internal-42")]
+    [InlineData(VCardVersion.V40, "UID;VALUE=text:internal-42", VCardVersion.V30, "UID:internal-42")]
+    [InlineData(VCardVersion.V40, "UID;VALUE=text:internal-42", VCardVersion.V21, "UID:internal-42")]
+    [InlineData(VCardVersion.V40, "UID;VALUE=uri;X-A=1:https://example.com/a,b", VCardVersion.V30, "UID;X-A=1:https://example.com/a\\,b")]
+    [InlineData(VCardVersion.V30, "UID;VALUE=uri:urn:uuid:1", VCardVersion.V30, "UID;VALUE=uri:urn:uuid:1")]
+    public void VCard_Uid_HasTheTypeOfTheVersion(VCardVersion version, string line, VCardVersion targetVersion, string expected)
+    {
+        var card = VCard.Parse(FormatCard(version, "FN:Ann", "N:Lee;Ann;;;", line)).Single();
+        Assert.Equal(FormatCard(targetVersion, "FN:Ann", "N:Lee;Ann;;;", expected), card.ToString(targetVersion));
+    }
+
+    [Fact]
+    public void VCard_ChangedUid_HasItsType()
+    {
+        var card = new VCard { FormattedName = "Ann", Uid = "internal-42" };
+        Assert.Equal(FormatCard(VCardVersion.V40, "FN:Ann", "UID;VALUE=text:internal-42"), card.ToString());
+        card.Uid = "urn:uuid:1";
+        Assert.Equal(FormatCard(VCardVersion.V40, "FN:Ann", "UID:urn:uuid:1"), card.ToString());
+
+        card = VCard.Parse(FormatCard(VCardVersion.V40, "FN:Ann", "UID:internal-42")).Single();
+        card.Uid = "internal-43";
+        Assert.Equal(FormatCard(VCardVersion.V40, "FN:Ann", "UID;VALUE=text:internal-43"), card.ToString());
+
+        // The type that was read is the one of the previous identifier
+        card = VCard.Parse(FormatCard(VCardVersion.V40, "FN:Ann", "UID;VALUE=uri:urn:uuid:1")).Single();
+        card.Uid = "internal-42";
+        Assert.Equal(FormatCard(VCardVersion.V40, "FN:Ann", "UID;VALUE=text:internal-42"), card.ToString());
     }
 
     [Fact]

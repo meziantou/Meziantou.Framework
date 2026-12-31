@@ -56,6 +56,7 @@ public static partial class EmailFuzzTargets
 
                 FuzzAssert.Equal(DescribeProperties(written), DescribeProperties(copies[0].ToString(version)), "A card written in " + version + " and read back writes different properties");
                 CheckUris(written, card);
+                CheckTypes(written, card, version);
             }
         }
     }
@@ -540,6 +541,11 @@ public static partial class EmailFuzzTargets
             FuzzAssert.Equal(Describe(lines, name), Describe(Internals.ContentLineReader.Parse(card.ToString()), name), "The properties " + name + " are written differently");
         }
 
+        FuzzAssert.Equal(DescribeBirthdays(lines), DescribeBirthdays(Internals.ContentLineReader.Parse(card.ToString())), "The birthdays are written with other parameters");
+
+        // The birthday that has a member is written before the other ones
+        static string DescribeBirthdays(IEnumerable<ContentLine> lines) => string.Join("\n", lines.Where(line => line.Name == "BDAY").Select(line => NormalizeLineBreaks(line.Group + "." + Parameters(line.Parameters))).Order(StringComparer.Ordinal));
+
         // The line breaks are normalized before the lines are joined: a CR at the end of a value is not a part of the line break that follows it
         static string Describe(IEnumerable<ContentLine> lines, string name) => string.Join("\n", lines.Where(line => line.Name == name && line.GetValues().Count > 0).Select(line => NormalizeLineBreaks(line.Group + "." + Parameters(line.Parameters) + ":" + string.Join(",", line.GetValues()))));
     }
@@ -553,6 +559,28 @@ public static partial class EmailFuzzTargets
             {
                 FuzzAssert.Equal(url.Value, line.Value, "A URL is escaped");
             }
+        }
+    }
+
+    /// <summary>The first birthday and the first identifier, which have members, have the types of the version that is written.</summary>
+    private static void CheckTypes(string written, VCard card, VCardVersion version)
+    {
+        if (version == card.Version)
+        {
+            return;
+        }
+
+        var lines = Internals.ContentLineReader.Parse(written).ToList();
+        if (card.Birthday is not null)
+        {
+            var type = lines.First(line => line.Name == "BDAY").GetParameter("VALUE");
+            FuzzAssert.True(type is null || (type == "date-time" && version != VCardVersion.V40), "A birthday has the type " + type + " in " + version);
+        }
+
+        if (card.Uid is not null && version == VCardVersion.V40 && lines.First(line => line.Name == "UID").GetParameter("VALUE") is null)
+        {
+            var colon = card.Uid.IndexOf(':', StringComparison.Ordinal);
+            FuzzAssert.True(colon > 0 && Uri.CheckSchemeName(card.Uid[..colon]), "An identifier that is not a URI has no type");
         }
     }
 
@@ -593,6 +621,8 @@ public static partial class EmailFuzzTargets
             "VERSION:2.1\r\nFN:Ann\r\nNOTE:one two\r\n three\r\nTITLE;ENCODING=QUOTED-PRINTABLE:Caf=C3=A9=\r\n au=0D=0Alait\r\nPHOTO;ENCODING=BASE64;PNG:AAEC\r\n  AwQF\r\n\r\nKEY;BASE64:AAEC\r\n AwQF",
             "VERSION:2.1\r\nFN:Ann\r\nURL:https://example.com/a/very/long/address/that/does/not/fit/on/a/single/line/of/75/bytes\r\nADR;WORK:;;1\\,2;Paris;;;",
             "VERSION:4.0\r\nFN:Ann\r\nTEL;VALUE=uri:tel:+1555;ext=42\r\nTEL:1\\,2\r\nURL:https://example.com/a,b;c\r\nURL;VALUE=text:a\\,b\r\nUID;VALUE=uri:https://example.com/a,b",
+            "VERSION:4.0\r\nFN:Ann\r\nBDAY;VALUE=text:20260101\r\nBDAY;VALUE=date-and-or-time:20000102T12-05\r\nUID:internal-42",
+            "VERSION:3.0\r\nFN:Ann\r\nBDAY;VALUE=date-time:2000-01-02T12:00:00.5Z\r\nUID:internal-42",
         ];
         for (var i = 0; i < cards.Length; i++)
         {

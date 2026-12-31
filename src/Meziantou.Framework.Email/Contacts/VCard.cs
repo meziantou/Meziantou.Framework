@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Globalization;
 using System.Text;
 using Meziantou.Framework.Email.Internals;
@@ -22,6 +23,8 @@ public sealed class VCard
 {
     private const long MaxSize = 64 * 1024 * 1024;
 
+    private static readonly SearchValues<char> SchemeCharacters = SearchValues.Create("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+-.");
+
     // The first property of each name that has members for a single value: its group, its parameters, and the parts of its value the members do not have
     private readonly Dictionary<string, ContentLine> _lines = new(StringComparer.Ordinal);
 
@@ -29,8 +32,8 @@ public sealed class VCard
     private readonly List<ContentLine> _nicknameLines = [];
     private readonly List<ContentLine> _categoryLines = [];
 
-    // The backslashes and the commas do not have the same meaning in vCard 2.1: its values are not written in the other versions as they were read
-    private bool _isReadAsVCard21;
+    // The version the card was read in, or null for a new card. The versions do not have the same types of values, and the backslashes and the commas do not have the same meaning in vCard 2.1: its values are not written in the other versions as they were read.
+    private VCardVersion? _readVersion;
 
     /// <summary>Gets or sets the version the card was read in. <see cref="ToString(VCardVersion)"/> writes any version.</summary>
     public VCardVersion Version { get; set; } = VCardVersion.V40;
@@ -80,7 +83,7 @@ public sealed class VCard
     /// <summary>Gets or sets the role (<c>ROLE</c>).</summary>
     public string? Role { get; set; }
 
-    /// <summary>Gets or sets the birthday (<c>BDAY</c>), when it is a complete date. The time of a birthday that has one is written back while the date does not change.</summary>
+    /// <summary>Gets or sets the birthday (<c>BDAY</c>), when it is a complete date and its type (<c>VALUE</c>) is not a text. The time of a birthday that has one is written back while the date does not change.</summary>
     public DateOnly? Birthday { get; set; }
 
     /// <summary>Gets or sets the note (<c>NOTE</c>).</summary>
@@ -184,7 +187,7 @@ public sealed class VCard
             {
                 if (depth > 0 && --depth == 0 && current is not null)
                 {
-                    current._isReadAsVCard21 = current.Version == VCardVersion.V21;
+                    current._readVersion = current.Version;
                     result.Add(current);
                     current = null;
                 }
@@ -261,7 +264,7 @@ public sealed class VCard
         string ListItem(string value) => vcard21 ? Text(value).Replace(",", "\\,", StringComparison.Ordinal) : ContentLine.EncodeText(value);
 
         // A part that can be a list (Philip,Paul) and has not changed is written as it was read: its member does not tell a separator from a comma
-        var canWriteRawValues = !vcard21 && !_isReadAsVCard21;
+        var canWriteRawValues = !vcard21 && _readVersion is not VCardVersion.V21;
         string Components(string? rawValue, params string?[] values)
         {
             var rawParts = canWriteRawValues && rawValue is not null ? ContentLine.Split(rawValue, ';') : [];
@@ -340,9 +343,14 @@ public sealed class VCard
         {
             var time = GetBirthdayTime(birthday, version);
             var line = CreateLine("BDAY", birthday.ToString(version == VCardVersion.V40 ? "yyyyMMdd" : "yyyy-MM-dd", CultureInfo.InvariantCulture) + time);
-            if (time.Length == 0 && line.GetParameter("VALUE") is { } type && !type.Equals("date", StringComparison.OrdinalIgnoreCase))
+            if (_readVersion != version)
             {
-                // The type of the value that was read, such as a date and a time. The default type accepts a date.
+                // vCard 4.0 has only date-and-or-time, its default type, and the previous versions do not have it. All the default types accept a date.
+                line.SetParameter("VALUE", version != VCardVersion.V40 && time.Length > 0 ? "date-time" : null);
+            }
+            else if (!IsReadBirthday(birthday) && line.GetParameter("VALUE") is { } type && !type.Equals("date", StringComparison.OrdinalIgnoreCase))
+            {
+                // The type of the value that was read, such as a date and a time
                 line.SetParameter("VALUE", value: null);
             }
 
@@ -353,7 +361,21 @@ public sealed class VCard
         if (Uid is not null)
         {
             var line = CreateLine("UID", "");
-            line.Value = TypedText(Uid, GetValueType(line.Parameters, "text"));
+            var isUri = StartsWithScheme(Uid);
+            var isUnchanged = _lines.GetValueOrDefault("UID")?.GetText() == Uid;
+            if (!isUnchanged || (_readVersion == VCardVersion.V40 && version != VCardVersion.V40 && IsTextOrUri(line.GetParameter("VALUE"))))
+            {
+                // The type of another identifier, or a type of vCard 4.0: the identifiers of the previous versions are texts
+                line.SetParameter("VALUE", value: null);
+            }
+
+            // The default type of vCard 4.0 is a URI. Many cards have an identifier that is not one: it is written as it was read.
+            if (version == VCardVersion.V40 && !isUri && line.GetParameter("VALUE") is null && !(isUnchanged && _readVersion == VCardVersion.V40))
+            {
+                line.SetParameter("VALUE", "text");
+            }
+
+            line.Value = TypedText(Uid, GetValueType(line.Parameters, version == VCardVersion.V40 && isUri ? "uri" : "text"));
             lines.Add(line);
         }
 
@@ -420,14 +442,23 @@ public sealed class VCard
     /// <summary>Gets whether a parameter is written back: the writer chooses the encoding of the value, and the parameters without a name are the types and the encodings of vCard 2.1.</summary>
     private static bool IsKept(ContentLineParameter parameter) => parameter.Name is not (null or "ENCODING" or "CHARSET");
 
+    private static bool IsTextOrUri(string? type) => string.Equals(type, "text", StringComparison.OrdinalIgnoreCase) || string.Equals(type, "uri", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Gets whether a value starts with the scheme of a URI: a letter, then letters, digits, <c>+</c>, <c>-</c> and <c>.</c>, then a colon.</summary>
+    private static bool StartsWithScheme(string value) => value.IndexOf(':', StringComparison.Ordinal) is > 0 and var colon && char.IsAsciiLetter(value[0]) && value.AsSpan(0, colon).IndexOfAnyExcept(SchemeCharacters) < 0;
+
+    /// <summary>Gets whether a birthday is the one the card was read with.</summary>
+    private bool IsReadBirthday(DateOnly birthday) => _lines.GetValueOrDefault("BDAY") is { } line && ParseDate(line.Value) == birthday;
+
     /// <summary>Returns the time the birthday was read with, in the format of a version, or an empty text when the birthday has changed.</summary>
     private string GetBirthdayTime(DateOnly birthday, VCardVersion version)
     {
-        if (_lines.GetValueOrDefault("BDAY")?.Value.Trim() is not { } value || ParseDate(value) != birthday)
+        if (!IsReadBirthday(birthday))
         {
             return "";
         }
 
+        var value = _lines["BDAY"].Value.Trim();
         var index = value.IndexOf('T', StringComparison.Ordinal);
         if (index < 0)
         {
@@ -435,7 +466,37 @@ public sealed class VCard
         }
 
         // vCard 4.0 has only the basic format ([RFC 6350] 4.3)
-        return version == VCardVersion.V40 ? value[index..].Replace(":", "", StringComparison.Ordinal) : value[index..];
+        return version == VCardVersion.V40 ? value[index..].Replace(":", "", StringComparison.Ordinal) : FormatCompleteTime(value[index..]);
+    }
+
+    /// <summary>Returns a time in the extended format, with its minutes and its seconds, which are optional only in vCard 4.0: <c>T12-05</c> is <c>T12:00:00-05:00</c>. A value that is not a time does not change.</summary>
+    private static string FormatCompleteTime(string value)
+    {
+        var zoneIndex = value.AsSpan().IndexOfAny('Z', '+', '-');
+        var time = (zoneIndex < 0 ? value[1..] : value[1..zoneIndex]).Replace(":", "", StringComparison.Ordinal);
+        var zone = zoneIndex < 0 ? "" : value[zoneIndex..].Replace(":", "", StringComparison.Ordinal);
+        var fractionIndex = time.AsSpan().IndexOfAny('.', ',');
+        var fraction = fractionIndex < 0 ? "" : time[fractionIndex..];
+        time = fractionIndex < 0 ? time : time[..fractionIndex];
+        if (!IsDigits(time) || time.Length is not (2 or 4 or 6) || (fraction.Length > 0 && (time.Length != 6 || !IsDigits(fraction[1..]))))
+        {
+            return value;
+        }
+
+        if (zone is not ("" or "Z"))
+        {
+            if (!IsDigits(zone[1..]) || zone.Length is not (3 or 5))
+            {
+                return value;
+            }
+
+            zone = zone[..3] + ":" + (zone.Length == 5 ? zone[3..] : "00");
+        }
+
+        time = time.PadRight(6, '0');
+        return "T" + time[..2] + ":" + time[2..4] + ":" + time[4..] + fraction + zone;
+
+        static bool IsDigits(string text) => text.Length > 0 && !text.AsSpan().ContainsAnyExceptInRange('0', '9');
     }
 
     /// <summary>Returns a property with its types: <c>TYPE=work,voice</c>, or <c>TYPE=work;PREF=1</c> in vCard 4.0, or <c>WORK;VOICE</c> in vCard 2.1.</summary>
@@ -603,7 +664,7 @@ public sealed class VCard
                 ReadList(line, Categories, _categoryLines);
 
                 break;
-            case "BDAY" when ParseDate(line.Value) is { } date && _lines.TryAdd(line.Name, line):
+            case "BDAY" when IsDateType(line.GetParameter("VALUE")) && ParseDate(line.Value) is { } date && _lines.TryAdd(line.Name, line):
                 Birthday = date;
                 break;
             case "PHOTO" when !_lines.ContainsKey(line.Name) && ReadPhoto(line):
@@ -682,6 +743,9 @@ public sealed class VCard
             return null;
         }
     }
+
+    /// <summary>Gets whether the type of a birthday is a date, in one of the versions: a text that looks like a date is not one.</summary>
+    private static bool IsDateType(string? type) => type is null || type.Equals("date", StringComparison.OrdinalIgnoreCase) || type.Equals("date-time", StringComparison.OrdinalIgnoreCase) || type.Equals("date-and-or-time", StringComparison.OrdinalIgnoreCase);
 
     private static DateOnly? ParseDate(string value)
     {

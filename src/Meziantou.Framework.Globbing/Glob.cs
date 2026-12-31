@@ -116,6 +116,13 @@ public sealed partial class Glob : IGlobEvaluatable
 
     private readonly PathPrefilter _prefilter;
 
+    // Whether the prefilter alone can reject a path: the other patterns have no prefilter, or need the type of the item
+    private readonly bool _canPrefilterPath;
+
+    // Created by the first path that the prefilter accepts: many patterns never match any path. Several threads can
+    // create it, and they all get an equivalent one.
+    private PathMatcher? _pathMatcher;
+
     // The ordinal of each '**' among the '**' of the pattern, which indexes the memo of the matcher
     private readonly int[] _recursiveMatchAllOrdinals;
     private readonly int _recursiveMatchAllCount;
@@ -170,6 +177,7 @@ public sealed partial class Glob : IGlobEvaluatable
         if (pathSeparatorAware)
         {
             _prefilter = new PathPrefilter(segments);
+            _canPrefilterPath = matchType is not GlobMatchType.Directory;
         }
 
         foreach (var segment in segments)
@@ -507,6 +515,25 @@ public sealed partial class Glob : IGlobEvaluatable
         return IsMatchCore(directory, filename, itemType);
     }
 
+    /// <summary>Matches a whole path. It returns the same result as <see cref="IsMatchCore(ReadOnlySpan{char}, ReadOnlySpan{char}, PathItemType?)"/> without a file name and an item type.</summary>
+    internal bool IsPathMatch(ReadOnlySpan<char> path)
+    {
+        // A trailing separator is not part of the last segment, and tells that the path is a directory
+        if (!_canPrefilterPath || path.Length < PathPrefilter.CharacterCount || PathReader.IsSeparator(path[^1], _slashSeparatorOnly))
+            return IsMatchCore(path, [], itemType: null);
+
+        return _prefilter.CanMatchPath(path) && IsPrefilteredPathMatch(path);
+    }
+
+    private bool IsPrefilteredPathMatch(ReadOnlySpan<char> path)
+    {
+        var pathMatcher = _pathMatcher ??= PathMatcher.Create(_segments, _matchLeadingDot, _slashSeparatorOnly);
+        if (pathMatcher != PathMatcher.Unsupported)
+            return pathMatcher.IsMatch(path);
+
+        return IsSegmentsMatch(new PathReader(path, [], itemType: null, _pathSeparatorAware, _slashSeparatorOnly));
+    }
+
     internal bool IsMatchCore(ReadOnlySpan<char> directory, ReadOnlySpan<char> filename, PathItemType? itemType)
     {
         if (_alternatives is not null)
@@ -601,6 +628,12 @@ public sealed partial class Glob : IGlobEvaluatable
         if (!_prefilter.CanMatch(in pathReader))
             return false;
 
+        return IsSegmentsMatch(in pathReader);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private bool IsSegmentsMatch(scoped in PathReader pathReader)
+    {
         // With a single '**', each path segment is tried once as the end of the '**', which is already polynomial.
         // With more, the same remainder of the pattern can be tried at the same position from many combinations of
         // the previous '**', so the pairs are recorded to try each of them once.

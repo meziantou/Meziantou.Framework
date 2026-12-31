@@ -29,7 +29,7 @@ public static class GlobExtensions
     /// <param name="glob">The glob pattern to match against.</param>
     /// <param name="path">The path to check.</param>
     /// <returns><see langword="true"/> if the path matches the pattern; otherwise, <see langword="false"/>.</returns>
-    public static bool IsMatch(this IGlobEvaluatable glob, ReadOnlySpan<char> path) => glob.IsMatch(path, []);
+    public static bool IsMatch(this IGlobEvaluatable glob, ReadOnlySpan<char> path) => glob is Glob singleGlob ? singleGlob.IsPathMatch(path) : glob.IsMatch(path, []);
 
     /// <summary>Determines whether the specified path matches the glob pattern.</summary>
     /// <param name="glob">The glob pattern to match against.</param>

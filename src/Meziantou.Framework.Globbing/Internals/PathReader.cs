@@ -277,7 +277,12 @@ internal ref struct PathReader
         if (!_filename.IsEmpty && _filename[0] == '.')
             return true;
 
-        var text = CurrentText;
+        return HasSegmentStartingWithDot(CurrentText, _slashSeparatorOnly);
+    }
+
+    /// <summary>Whether one of the segments of <paramref name="text"/> starts with a dot.</summary>
+    public static bool HasSegmentStartingWithDot(ReadOnlySpan<char> text, bool slashSeparatorOnly)
+    {
         if (!text.IsEmpty && text[0] == '.')
             return true;
 
@@ -286,7 +291,7 @@ internal ref struct PathReader
         if (text.IndexOf(['/', '.']) >= 0)
             return true;
 
-        return !IsSlashTheOnlySeparator && text.IndexOf([Path.DirectorySeparatorChar, '.']) >= 0;
+        return !IsSlashTheOnlySeparator(slashSeparatorOnly) && text.IndexOf([Path.DirectorySeparatorChar, '.']) >= 0;
     }
 
     // Both separators are '/' on Unix, where a search for a single character is faster. The condition is a
@@ -321,11 +326,17 @@ internal ref struct PathReader
     public static bool UsesSlashSeparatorOnly(GlobDialect dialect) => dialect is GlobDialect.GitHubCodeOwners or GlobDialect.GitLabCodeOwners;
 
     // '/' is the only separator of the OS on Unix, where the condition is a constant for the JIT
-    private readonly bool IsSlashTheOnlySeparator => Path.DirectorySeparatorChar == '/' || _slashSeparatorOnly;
+    public static bool IsSlashTheOnlySeparator(bool slashSeparatorOnly) => Path.DirectorySeparatorChar == '/' || slashSeparatorOnly;
 
-    private readonly int IndexOfSeparatorInPath(ReadOnlySpan<char> text) => IsSlashTheOnlySeparator ? text.IndexOf('/') : IndexOfSeparator(text);
+    public static int IndexOfSeparator(ReadOnlySpan<char> text, bool slashSeparatorOnly) => IsSlashTheOnlySeparator(slashSeparatorOnly) ? text.IndexOf('/') : IndexOfSeparator(text);
 
-    private readonly int LastIndexOfSeparatorInPath(ReadOnlySpan<char> text) => IsSlashTheOnlySeparator ? text.LastIndexOf('/') : LastIndexOfSeparator(text);
+    public static int LastIndexOfSeparator(ReadOnlySpan<char> text, bool slashSeparatorOnly) => IsSlashTheOnlySeparator(slashSeparatorOnly) ? text.LastIndexOf('/') : LastIndexOfSeparator(text);
 
-    private readonly bool IsSeparator(char c) => IsSlashTheOnlySeparator ? c == '/' : IsPathSeparator(c);
+    public static bool IsSeparator(char c, bool slashSeparatorOnly) => IsSlashTheOnlySeparator(slashSeparatorOnly) ? c == '/' : IsPathSeparator(c);
+
+    private readonly int IndexOfSeparatorInPath(ReadOnlySpan<char> text) => IndexOfSeparator(text, _slashSeparatorOnly);
+
+    private readonly int LastIndexOfSeparatorInPath(ReadOnlySpan<char> text) => LastIndexOfSeparator(text, _slashSeparatorOnly);
+
+    private readonly bool IsSeparator(char c) => IsSeparator(c, _slashSeparatorOnly);
 }

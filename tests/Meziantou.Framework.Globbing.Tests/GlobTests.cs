@@ -3527,6 +3527,151 @@ public class GlobTests
         Assert.Equal(expected, Glob.Parse(pattern, dialect).IsMatch(path));
     }
 
+    [Theory]
+    // A pattern of a fixed length
+    [InlineData("src/project7/file7.cs", GlobOptions.None, "src/project7/file7.cs", true)]
+    [InlineData("src/project7/file7.cs", GlobOptions.None, "src/project8/file7.cs", false)]
+    [InlineData("src/project7/file7.cs", GlobOptions.None, "src/project7-file7.cs", false)]
+    [InlineData("src/project7/file7.cs", GlobOptions.None, "src/project7/file7.cs.cs", false)]
+    [InlineData("src/project7/file7.cs", GlobOptions.None, "src/project7//file7.cs", false)]
+    [InlineData("src/project7/file7.cs", GlobOptions.None, "./src/project7/file7.cs", false)]
+    [InlineData("SRC/Project7", GlobOptions.IgnoreCase, "src/PROJECT7", true)]
+    [InlineData("SRC/Project7", GlobOptions.IgnoreCase, "src/PROJECTW", false)]
+    [InlineData("src@[k]ey", GlobOptions.IgnoreCase, "SRC@\u212AEY", false)]
+    [InlineData("src/été", GlobOptions.IgnoreCase, "SRC/ÉTÉ", true)]
+    [InlineData("src/a?b", GlobOptions.None, "src/a/b", false)]
+    [InlineData("src/?bc", GlobOptions.None, "src/.bc", false)]
+    [InlineData("src/?bc", GlobOptions.MatchLeadingDot, "src/.bc", true)]
+    [InlineData("src/a?c", GlobOptions.None, "src/a.c", true)]
+    [InlineData("src/.?c", GlobOptions.None, "src/..c", true)]
+    [InlineData("src/[.x]bc", GlobOptions.None, "src/.bc", false)]
+    [InlineData("src/[.x]bc", GlobOptions.None, "src/xbc", true)]
+    [InlineData("src/[.x]bc", GlobOptions.MatchLeadingDot, "src/.bc", true)]
+    [InlineData("src/[0-3][ab].cs", GlobOptions.None, "src/3b.cs", true)]
+    [InlineData("src/[0-3][ab].cs", GlobOptions.None, "src/4b.cs", false)]
+    [InlineData("src/[0-3][ab].cs", GlobOptions.None, "src/3c.cs", false)]
+    [InlineData("src/[0-3][AB].cs", GlobOptions.IgnoreCase, "src/3b.cs", true)]
+    [InlineData("??", GlobOptions.None, "abcd", false)]
+    [InlineData("????", GlobOptions.None, "\U0001F600\U0001F600", true)]
+    // A suffix in a single segment
+    [InlineData("*.md", GlobOptions.None, "readme.md", true)]
+    [InlineData("*.md", GlobOptions.None, "docs/readme.md", false)]
+    [InlineData("*.md", GlobOptions.None, "/readme.md", false)]
+    [InlineData("*.md", GlobOptions.None, "x.md", true)]
+    [InlineData("*.txt", GlobOptions.None, ".txt", false)]
+    [InlineData("*.txt", GlobOptions.MatchLeadingDot, ".txt", true)]
+    [InlineData("*.text", GlobOptions.None, "a.text", true)]
+    [InlineData("*.text", GlobOptions.None, "a-text", false)]
+    [InlineData("*é.md", GlobOptions.IgnoreCase, "aÉ.MD", true)]
+    [InlineData("*é.md", GlobOptions.IgnoreCase, "aè.MD", false)]
+    [InlineData("docs/*.md", GlobOptions.None, "docs/a.md", true)]
+    [InlineData("docs/*.md", GlobOptions.None, "docs/a/b.md", false)]
+    [InlineData("docs/*.md", GlobOptions.None, "docs/.a.md", false)]
+    [InlineData("docs/*.md", GlobOptions.None, "docs.md", false)]
+    [InlineData("d?cs/*.md", GlobOptions.None, "docs/a.md", true)]
+    [InlineData("ab/*\\\\x", GlobOptions.None, "ab\\x", false)]
+    // A suffix at any depth
+    [InlineData("a/**/*.md", GlobOptions.None, "a/b.md", true)]
+    [InlineData("a/**/*.md", GlobOptions.None, "a/b/c.md", true)]
+    [InlineData("a/**/*.md", GlobOptions.None, "a//b.md", true)]
+    [InlineData("a/**/*.md", GlobOptions.None, "a/.b/c.md", false)]
+    [InlineData("a/**/*.md", GlobOptions.None, "a/b/.md", false)]
+    [InlineData("a/**/*.md", GlobOptions.MatchLeadingDot, "a/.b/.md", true)]
+    [InlineData("a/**/*.md", GlobOptions.None, "ab/c.md", false)]
+    [InlineData(".a/**/*.md", GlobOptions.None, ".a/b.md", true)]
+    [InlineData("文档/**/*.text", GlobOptions.None, "文档/日本/日本.text", true)]
+    [InlineData("文档/**/*.text", GlobOptions.None, "文档/日本/日本-text", false)]
+    // A name of a fixed length at any depth
+    [InlineData("**/file[0-3].cs", GlobOptions.None, "file3.cs", true)]
+    [InlineData("**/file[0-3].cs", GlobOptions.None, "a/b/file3.cs", true)]
+    [InlineData("**/file[0-3].cs", GlobOptions.None, "a/b/file4.cs", false)]
+    [InlineData("**/file[0-3].cs", GlobOptions.None, "a/b/xfile3.cs", false)]
+    [InlineData("**/file[0-3].cs", GlobOptions.None, "a/.b/file3.cs", false)]
+    [InlineData("**/file[0-3].cs", GlobOptions.MatchLeadingDot, "a/.b/file3.cs", true)]
+    [InlineData("**/?t?-?日本.txt", GlobOptions.None, "文档/été-1日本.txt", true)]
+    [InlineData("**/?t?-?日本.txt", GlobOptions.None, "文档/été-10日本.txt", false)]
+    [InlineData("**/?t?-?日本.txt", GlobOptions.None, "文档/.té-1日本.txt", false)]
+    [InlineData("**/??", GlobOptions.None, "abc/de", true)]
+    [InlineData("**/??", GlobOptions.None, "ab/cde", false)]
+    [InlineData("abc/**/??", GlobOptions.None, "abc/de", true)]
+    [InlineData("abc/**/??", GlobOptions.None, "abc/d", false)]
+    [InlineData("abc/**/??", GlobOptions.None, "abc/def", false)]
+    // Literals and '*'
+    [InlineData("**/f*e1*.c*", GlobOptions.None, "a/file1.cs", true)]
+    [InlineData("**/f*e1*.c*", GlobOptions.None, "a/file10.cs", true)]
+    [InlineData("**/f*e1*.c*", GlobOptions.None, "a/file2.cs", false)]
+    [InlineData("**/f*e1*.c*", GlobOptions.None, "file1.c/a", false)]
+    [InlineData("**/f*e1*.c*", GlobOptions.None, ".a/file1.cs", false)]
+    [InlineData("**/f*e1*.c*", GlobOptions.MatchLeadingDot, ".a/file1.cs", true)]
+    [InlineData("**/F*E1*.C*", GlobOptions.IgnoreCase, "a/file1.cs", true)]
+    [InlineData("**/a*b*ab", GlobOptions.None, "x/abab", true)]
+    [InlineData("**/a*b*ab", GlobOptions.None, "x/aab", false)]
+    [InlineData("**/ab*ba", GlobOptions.None, "xy/aba", false)]
+    [InlineData("**/ab*ba", GlobOptions.None, "xy/abba", true)]
+    [InlineData("**/*bc*", GlobOptions.None, "xy/abcd", true)]
+    [InlineData("**/*bc*", GlobOptions.None, "xy/abd", false)]
+    [InlineData("**/*bc*", GlobOptions.None, "xy/.bcd", false)]
+    [InlineData("**/src*", GlobOptions.None, "xy/src", true)]
+    [InlineData("**/src*", GlobOptions.None, "xy/sr", false)]
+    [InlineData("src/a*b*c", GlobOptions.None, "src/aXbXc", true)]
+    [InlineData("src/a*b*c", GlobOptions.None, "src/aXb/c", false)]
+    [InlineData("src/*a*b", GlobOptions.None, "src/.ab", false)]
+    [InlineData("src/a*[bc]*d", GlobOptions.None, "src/abd", true)]
+    public void IsMatch_WholePath(string pattern, GlobOptions options, string path, bool expected)
+    {
+        var glob = Glob.Parse(pattern, GlobDialect.Standard, options);
+        Assert.Equal(expected, glob.IsMatch(path));
+        Assert.Equal(expected, glob.IsMatch(path.AsSpan()));
+
+        // The overload that reads the segments of the path
+        Assert.Equal(expected, glob.IsMatch(path, [], itemType: null));
+
+        // The pattern keeps matching the same way after the first path
+        Assert.Equal(expected, glob.IsMatch(path));
+
+        // A trailing separator only tells that the path is a directory
+        Assert.Equal(glob.IsMatch(path, [], PathItemType.Directory), glob.IsMatch(path + "/"));
+        Assert.Equal(expected, Glob.Parse(pattern + "/", GlobDialect.Standard, options).IsMatch(path + "/"));
+
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Equal(expected, glob.IsMatch(path.Replace('/', '\\')));
+        }
+    }
+
+    [Theory]
+    [InlineData("/src/a?c", GlobDialect.Git, "src/abc", true)]
+    [InlineData("/src/a?c", GlobDialect.Git, "src/abc/", true)]
+    [InlineData("/src/a?c", GlobDialect.Git, "src/.bc", false)]
+    [InlineData("src/?bc", GlobDialect.PosixPath, "src/.bc", true)]
+    [InlineData("!/src/a?c/", GlobDialect.Git, "src/abc", false)]
+    [InlineData("!/src/a?c/", GlobDialect.Git, "src/abc/", true)]
+    [InlineData("/src/[+-9]bc", GlobDialect.Git, "src//bc", false)]
+    [InlineData("/src/[+-9]bc", GlobDialect.Git, "src/1bc", true)]
+    [InlineData("src/a?c", GlobDialect.Posix, "src/a/c", true)]
+    [InlineData("src/abcd", GlobDialect.GitHubCodeOwners, "src/abcd/ef", true)]
+    [InlineData("src/abcd", GlobDialect.GitLabCodeOwners, "x/src/abcd", true)]
+    [InlineData("{src/a?c,docs/*.md}", GlobDialect.Standard, "docs/a.md", true)]
+    [InlineData("src/a{b,c}d", GlobDialect.Standard, "src/acd", true)]
+    [InlineData("src\\a?c", GlobDialect.MSBuild, "src/abc", true)]
+    [InlineData("/src/a?c", GlobDialect.Standard, "/src/abc", true)]
+    [InlineData("/src/a?c", GlobDialect.Standard, "src/abc", false)]
+    [InlineData("src/a", GlobDialect.Standard, "", false)]
+    public void IsMatch_WholePath_Dialects(string pattern, GlobDialect dialect, string path, bool expected)
+    {
+        var glob = Glob.Parse(pattern, dialect);
+        Assert.Equal(expected, glob.IsMatch(path));
+        Assert.Equal(expected, glob.IsMatch(path, [], itemType: null));
+    }
+
+    [Fact]
+    public void IsMatch_WholePath_BackslashIsNotASeparatorInARepository()
+    {
+        var glob = Glob.Parse("/src/a?c", GlobDialect.GitLabCodeOwners);
+        Assert.True(glob.IsMatch("src/a\\c"));
+        Assert.False(glob.IsMatch("src\\abc"));
+    }
+
     [Fact]
     public void IsMatch_RejectedPathWithASeparatorInTheFileName()
     {

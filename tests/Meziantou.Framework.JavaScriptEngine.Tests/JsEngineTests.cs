@@ -1863,22 +1863,35 @@ public sealed class JsEngineTests
     [InlineData("value = 3n", "eval('value ** 100000n,'.repeat(200) + '1')")]
     public void ExecutionLimits_LongOperationsCheckTheLimitsWhileTheyRun(string setup, string code)
     {
-        var script = JsPreparedScript.Parse(code);
+        var script = JsPreparedScript.Parse("expire(); " + code);
         using var cancellation = new CancellationTokenSource();
         using var engine = new JsEngine(new JsEngineOptions { CancellationToken = cancellation.Token });
         var realm = engine.CreateRealm();
+        TimeSpan? timeout = null;
+        using (engine.Enter())
+        {
+            realm.GlobalObject.SetProperty("expire", realm.CreateFunction("expire", 0, (_, _) =>
+            {
+                engine.Options.Timeout = timeout;
+                return JsValue.Undefined;
+            }));
+        }
+
         realm.Execute("var " + setup);
         var start = engine.WorkCounter;
         realm.Execute(script);
         var work = engine.WorkCounter - start;
         Assert.True(work >= 1_000_000, $"Work: {work}");
 
-        // The first check stops the operation: the rest of its work is not done
-        engine.Options.Timeout = TimeSpan.FromTicks(1);
+        // A timeout set while the script runs starts at the next check, and no timer is armed before: only the counted work
+        // makes the operation check the limits. The first check starts the timeout and the second one stops the operation,
+        // whose remaining work is not done. An operation can count the work of a vectorized search at once, so the work done
+        // before the second check has no fixed bound.
+        timeout = TimeSpan.FromTicks(1);
         start = engine.WorkCounter;
         var exception = Assert.Throws<JsTerminationException>(() => realm.Execute(script));
         Assert.Equal(JsTerminationReason.Timeout, exception.Reason);
-        Assert.InRange(engine.WorkCounter - start, 0, 1 << 18);
+        Assert.InRange(engine.WorkCounter - start, 1, work - (1 << 18));
     }
 
     // The memory limit is checked before the large buffers of an operation are created, and not only once it returns

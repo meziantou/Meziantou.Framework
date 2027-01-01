@@ -63,8 +63,8 @@ public sealed class ShellSyntaxTreeApiTests
         var a = ShellSyntaxTree.ParseText(left, ShellDialect.Bash);
         var b = ShellSyntaxTree.ParseText(right, ShellDialect.Bash);
 
-        Assert.True(a.IsEquivalentTo(b));
-        Assert.True(b.IsEquivalentTo(a));
+        Assert.True(AreEquivalent(a, b));
+        Assert.True(AreEquivalent(b, a));
     }
 
     [Theory]
@@ -78,7 +78,7 @@ public sealed class ShellSyntaxTreeApiTests
         var a = ShellSyntaxTree.ParseText(left, ShellDialect.Bash);
         var b = ShellSyntaxTree.ParseText(right, ShellDialect.Bash);
 
-        Assert.False(a.IsEquivalentTo(b));
+        Assert.False(AreEquivalent(a, b));
     }
 
     [Fact]
@@ -87,8 +87,25 @@ public sealed class ShellSyntaxTreeApiTests
         var bash = ShellSyntaxTree.ParseText("echo a", ShellDialect.Bash);
         var zsh = ShellSyntaxTree.ParseText("echo a", ShellDialect.Zsh);
 
-        Assert.False(bash.IsEquivalentTo(zsh));
-        Assert.False(bash.IsEquivalentTo(null));
+        Assert.False(AreEquivalent(bash, zsh));
+        Assert.False(AreEquivalent(bash, null));
+    }
+
+    [Fact]
+    public void IsEquivalentTo_NeverMatchesAnotherLanguage()
+    {
+        var tree = ShellSyntaxTree.ParseText("echo a", ShellDialect.Bash);
+
+        Assert.False(tree.IsEquivalentTo(new OtherLanguageTree(tree)));
+    }
+
+    [Fact]
+    public void IsEquivalentTo_ComparesTheTreesOfDifferentNestingLimits()
+    {
+        var shallow = new ShellParseOptions(ShellDialect.Bash) { MaxRecursionDepth = 1 };
+
+        Assert.False(AreEquivalent(ShellSyntaxTree.ParseText("echo $(echo $(echo a))", shallow), ShellSyntaxTree.ParseText("echo $(echo $(echo a))", ShellDialect.Bash)));
+        Assert.True(AreEquivalent(ShellSyntaxTree.ParseText("echo a", shallow), ShellSyntaxTree.ParseText("echo a", ShellDialect.Bash)));
     }
 
     [Fact]
@@ -100,5 +117,28 @@ public sealed class ShellSyntaxTreeApiTests
         Assert.True(a.IsEquivalentTo(b));
         Assert.True(a.IsEquivalentTo(a));
         Assert.False(a.IsEquivalentTo(null));
+    }
+
+    /// <summary>Compares the trees through both overloads, which must agree.</summary>
+    private static bool AreEquivalent(ShellSyntaxTree tree, ShellSyntaxTree? other)
+    {
+        var result = tree.IsEquivalentTo(other);
+        Assert.Equal(result, ((SyntaxTree)tree).IsEquivalentTo(other));
+
+        return result;
+    }
+
+    /// <summary>A tree of another language, with the root of an existing tree.</summary>
+    private sealed class OtherLanguageTree(ShellSyntaxTree tree) : SyntaxTree
+    {
+        public override string? FilePath => null;
+
+        public override SourceText GetText() => tree.GetText();
+
+        protected override SyntaxNode GetRootCore() => tree.GetRoot();
+
+        protected override SyntaxTree WithChangedTextCore(SourceText newText) => throw new NotSupportedException();
+
+        protected override SyntaxTree WithRootCore(SyntaxNode root) => throw new NotSupportedException();
     }
 }

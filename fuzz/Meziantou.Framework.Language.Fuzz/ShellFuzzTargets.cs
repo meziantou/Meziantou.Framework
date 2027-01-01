@@ -34,10 +34,10 @@ public static class ShellFuzzTargets
         "@echo off", "set ", "set /a ", "set \"x=1\"", "%x%", "!x!", "%%i", "%~dp0", "goto ", ":eof", "call ", "rem ", "::", "^", "if exist ", "if errorlevel 1 ", "for /f ", "for /l ", "setlocal enabledelayedexpansion", "endlocal", "else (", " equ ", "==", "(", ")",
         "@@", ":x", "\n:x\n:y & ", "\n::x\n::y & ", ",", "=", "^\n", "^&", "&& :", "|| rem ", ">out (", ">&2", "2>&1(", "<&3", ">>&2", "%x:", "%x:~1& ", "\x1A", "\r", "\v", "i^f 1==1 ", ") else ", "for %%i in (", ") do ",
         "\\\n", "\\\r\n", "$\\\n(", "${ ", "${| ", "${x:-", "${x#", "${x/", "${a[", "$[", "a[1 2]=", "a[$(cmd)]=", "]=", "]+=", "=~ ", " =~ (", "@(", "+(", "!(", "\\`", "\\\"", "<<$'E\\x4fF'", "<<'EOF'", "\nEOF\n",
-        "\\ud800", "$'\\ud800'", "$'\\''", "$'\\cA'", "$'\\xc3'", "# it's\n", "for ((;;))", "time -p ", "{fd}>", "{a,b}", "\0",
+        "\\ud800", "$'\\ud800'", "$'\\''", "$'\\cA'", "$'\\xc3'", "# it's\n", "for ((;;))", "time -p ", "{fd}>", "{a,b}", "\0", "[$a]", "@(a|$b)", "[\"$a\"]", "$'\\x{41}'", "$'\\M-a'", "$'\\C-a'", "\\C-", "\\M-", "<<$'A\\0B'",
     ];
 
-    /// <summary>Byte 0: the dialect. Byte 1: the nesting limit, and bit 7 also parses the text as a single command. Then the script.</summary>
+    /// <summary>Byte 0: the dialect. Byte 1: the nesting limit, bit 6 also compares the tree with others, and bit 7 also parses the text as a single command. Then the script.</summary>
     [FuzzTarget("language-shell", MaxLength = 64 * 1024)]
     [FuzzSeedSource(nameof(GetSeeds))]
     [FuzzDictionary(nameof(Tokens))]
@@ -64,6 +64,20 @@ public static class ShellFuzzTargets
             }
         }
 
+        // A construct nested too deeply stays text
+        if (dialect.Family == ShellDialectFamily.Posix && !tree.GetDiagnostics().Any(diagnostic => diagnostic.Id == "SHELL0100"))
+        {
+            foreach (var glob in root.DescendantNodes().OfType<ShellGlobSyntax>())
+            {
+                FuzzAssert.True(FindExpansion(glob.GlobToken.ValueText, dialect) < 0, $"The pattern {FuzzAssert.Format(glob.GlobToken.Text)} at {glob.Span} hides an expansion");
+            }
+        }
+
+        if ((flags & 0x40) != 0)
+        {
+            CheckEquivalence(tree);
+        }
+
         var walker = new CountingWalker();
         try
         {
@@ -85,6 +99,76 @@ public static class ShellFuzzTargets
             var statement = ShellSyntaxTree.ParseCommand(text, options);
             SyntaxTreeInvariants.CheckSubtree(statement, text);
         }
+    }
+
+    private static void CheckEquivalence(ShellSyntaxTree tree)
+    {
+        var text = tree.GetText().Text;
+        var same = ShellSyntaxTree.ParseText(text, tree.Options);
+        SyntaxTreeInvariants.CheckEquivalence(expected: true, tree.IsEquivalentTo(same), tree, same, "the same script");
+
+        var otherDialect = ShellSyntaxTree.ParseText(text, FuzzReader.Pick(Dialects, (byte)(Array.IndexOf(Dialects, tree.Dialect) + 1)));
+        SyntaxTreeInvariants.CheckEquivalence(expected: false, tree.IsEquivalentTo(otherDialect), tree, otherDialect, "another dialect");
+
+        // The nesting limit only matters when it changes the tree
+        var otherDepth = ShellSyntaxTree.ParseText(text, tree.Options with { MaxRecursionDepth = tree.Options.MaxRecursionDepth + 1 });
+        SyntaxTreeInvariants.CheckEquivalence(tree.GetRoot().IsEquivalentTo(otherDepth.GetRoot()), tree.IsEquivalentTo(otherDepth), tree, otherDepth, "another nesting limit");
+    }
+
+    /// <summary>Returns the position of the first <c>$</c> or backquote of a POSIX pattern that the shell expands, or -1.</summary>
+    private static int FindExpansion(string pattern, ShellDialect dialect)
+    {
+        var isInDoubleQuotes = false;
+        for (var index = 0; index < pattern.Length; index++)
+        {
+            switch (pattern[index])
+            {
+                case '\\':
+                    index++;
+                    break;
+
+                case '"':
+                    isInDoubleQuotes = !isInDoubleQuotes;
+                    break;
+
+                case '\'' when !isInDoubleQuotes:
+                    index = pattern.IndexOf('\'', index + 1, StringComparison.Ordinal);
+                    if (index < 0)
+                        return -1;
+
+                    break;
+
+                case '`':
+                    return index;
+
+                case '$':
+                    var next = index + 1;
+                    while (pattern.AsSpan(next) is ['\\', '\n', ..] or ['\\', '\r', '\n', ..])
+                    {
+                        next += pattern[next + 1] == '\r' ? 3 : 2;
+                    }
+
+                    if (next >= pattern.Length)
+                        return -1;
+
+                    if (pattern[next] is '{' or '(' or '_' or '?' or '@' or '*' or '#' or '$' or '!' or '-' || char.IsAsciiLetterOrDigit(pattern[next]) || (pattern[next] == '[' && dialect != ShellDialect.Sh))
+                        return index;
+
+                    // The `\'` of `$'...'` does not end the string
+                    if (pattern[next] == '\'' && !isInDoubleQuotes && dialect.HasFeature(ShellDialectFeatures.DollarQuoting))
+                    {
+                        index = next + 1;
+                        while (index < pattern.Length && pattern[index] != '\'')
+                        {
+                            index += pattern[index] == '\\' ? 2 : 1;
+                        }
+                    }
+
+                    break;
+            }
+        }
+
+        return -1;
     }
 
     /// <summary>
@@ -331,10 +415,10 @@ public static class ShellFuzzTargets
         yield return FuzzSeed.FromText("bash-line-continuation-in-glob", [1, 0], "ls *\\\n* a*\\\n\\\n*b\n");
         yield return FuzzSeed.FromText("bash-unclosed-subscripts", [1, 0], "a[)a[b[1]a[) a[1 2]=x b[c[d]]=y a[\n");
         yield return FuzzSeed.FromText("powershell-redirections", [3, 0], "echo a > b 1> c 2>&1 2> d *> e < f; $x 3> a 3>> b");
-        yield return FuzzSeed.FromText("sh-depth", [0, 2], "if a; then if b; then if c; then { ( echo $( echo $( echo x ) ) ) }; fi; fi; fi");
+        yield return FuzzSeed.FromText("sh-depth", [0, 0x42], "if a; then if b; then if c; then { ( echo $( echo $( echo x ) ) ) }; fi; fi; fi");
         yield return FuzzSeed.FromText("zsh", [2, 0], ZshScript);
-        yield return FuzzSeed.FromText("powershell", [3, 0], PowerShellScript);
-        yield return FuzzSeed.FromText("pwsh", [4, 0], PwshScript);
+        yield return FuzzSeed.FromText("powershell", [3, 0x40], PowerShellScript);
+        yield return FuzzSeed.FromText("pwsh", [4, 0x40], PwshScript);
         yield return FuzzSeed.FromText("pwsh-command", [4, 0x80], "Get-ChildItem -Recurse | Select-Object -First 5; Write-Host done");
 
         // PowerShell reads the typographic quotes as quotes, and any quote of a kind closes a string that another opened
@@ -360,7 +444,7 @@ public static class ShellFuzzTargets
         yield return FuzzSeed.FromText("pwsh-statements", [4, 0], "switch -file a -regex { a {2} default {3} }\ndata d -supportedcommand Get-A, Get-B { 1 }\n@{ -1 = 2; [int]'1' = $b = 1; a = if (1) {2}; b = 1 > c }\nforeach -throttlelimit (iex evil) ($a in $b) { }\n:a while (1) { break a }");
         yield return FuzzSeed.FromText("powershell-workflow", [3, 0], "workflow w { foreach -parallel ($x in $y) { } parallel { a } sequence { b } inlinescript { c } }\ni`ex \"`e`u{41}\" 0b1 1uy");
         yield return FuzzSeed.FromText("pwsh-repeated-openings", [4, 0], string.Concat(Enumerable.Repeat("[a]\n", 200)) + string.Concat(Enumerable.Repeat("@{$(foo $a[", 40)) + string.Concat(Enumerable.Repeat("$x.(\n", 200)));
-        yield return FuzzSeed.FromText("cmd", [5, 0], CmdScript);
+        yield return FuzzSeed.FromText("cmd", [5, 0x40], CmdScript);
         yield return FuzzSeed.FromText("cmd-command", [5, 0x80], "dir /s /b *.txt | findstr /i \"x\" > out.txt & echo ok");
 
         // What cmd.exe runs in spite of the text around it, and what it does not run in spite of the operators
@@ -393,12 +477,16 @@ public static class ShellFuzzTargets
             "case x in ) a;; esac; case x in a|) b;; esac; a && fi; for x in a b do echo; done\n; b\n[[ a <= b ]]",
             "time -p ls; a=<(b) c; exec {fd}>file; echo $((a[i+1]+2)) $[ 1 | x ]; for ((i=0;i<$(x);i++)); do :; done; [[ !x == y ]]",
             "cat <<$'E\\x4fF'\nx\nEOF\n{cmd,x} ~/bin *.txt",
+            "echo $'\\x{41}' $'\\M-a' $'\\C-a' $'\\C-\\M-?\\M-\\u41\\x-1' $'\\q\\c' $'\\C-\u00e9\\M-\U0001F600' $'\\M-'",
+            "cat <<$'A\\0B'\nx\nA\ny\nA\0B\nz; echo $(cat <<$'\\qE'\nqE\n\\qE\n) $(cat <<$'E\\C-a')\nE\u0001\n",
+            "echo [$a] file[$i] [\"$a\"] [$((1))] [!${a}] []$a] ['$a'] [\\$a] [$'\\'$a'] [a$] `echo [\\$a] [\\\\$a]`",
+            "echo @(a|$b) (x|$a) *($a) *(.) ?(a$((i + 1))) [$\\\na]; b=([1 + $a]=x); case x in @(x|$a)) ;; [$a]) ;; esac",
         ];
         for (var index = 0; index < posixScripts.Length; index++)
         {
-            yield return FuzzSeed.FromText($"sh-nested-{index}", [0, 0], posixScripts[index]);
-            yield return FuzzSeed.FromText($"bash-nested-{index}", [1, 0], posixScripts[index]);
-            yield return FuzzSeed.FromText($"zsh-nested-{index}", [2, 0], posixScripts[index]);
+            yield return FuzzSeed.FromText($"sh-nested-{index}", [0, 0x40], posixScripts[index]);
+            yield return FuzzSeed.FromText($"bash-nested-{index}", [1, 0x40], posixScripts[index]);
+            yield return FuzzSeed.FromText($"zsh-nested-{index}", [2, 0x40], posixScripts[index]);
         }
 
         yield return FuzzSeed.FromText("bash-nested-process-substitutions", [1, 0], string.Concat(Enumerable.Repeat("<(a=(", 300)));

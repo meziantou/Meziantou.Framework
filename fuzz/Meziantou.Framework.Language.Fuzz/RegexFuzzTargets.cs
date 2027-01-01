@@ -85,10 +85,33 @@ public static class RegexFuzzTargets
 
         Check(tree, pattern);
 
+        CheckEquivalence(tree, parsedAsLiteral: dialect == Dialects.Length);
+
         // Every dialect declares a group with a "(", so the parser skips numbering the groups of a text without one.
         if (!pattern.Contains('(', StringComparison.Ordinal))
         {
             FuzzAssert.True(tree.Captures.IsEmpty, $"A pattern without '(' declares the groups {string.Join(", ", tree.Captures.Select(capture => capture.Name))}");
+        }
+    }
+
+    private static void CheckEquivalence(RegexSyntaxTree tree, bool parsedAsLiteral)
+    {
+        var pattern = tree.GetText().Text;
+        var same = parsedAsLiteral ? RegexSyntaxTree.ParseJavaScriptLiteral(pattern) : RegexSyntaxTree.ParseText(pattern, tree.Options);
+        SyntaxTreeInvariants.CheckEquivalence(expected: true, tree.IsEquivalentTo(same), tree, same, "the same pattern");
+
+        if (parsedAsLiteral)
+        {
+            // A text that does not start with a slash is not a literal: it is read as a bare pattern
+            var barePattern = RegexSyntaxTree.ParseText(pattern, tree.Options);
+            var isLiteral = tree.GetRoot().IsJavaScriptLiteral;
+            FuzzAssert.Equal(!isLiteral, tree.GetRoot().IsEquivalentTo(barePattern.GetRoot()), "The tree of a bare pattern is wrong");
+            SyntaxTreeInvariants.CheckEquivalence(expected: !isLiteral, tree.IsEquivalentTo(barePattern), tree, barePattern, "a bare pattern");
+        }
+        else
+        {
+            var otherDepth = RegexSyntaxTree.ParseText(pattern, tree.Options with { MaxRecursionDepth = tree.Options.MaxRecursionDepth + 1 });
+            SyntaxTreeInvariants.CheckEquivalence(expected: false, tree.IsEquivalentTo(otherDepth), tree, otherDepth, "another nesting limit");
         }
     }
 

@@ -1320,7 +1320,7 @@ internal sealed partial class PosixParser
     }
 
     /// <summary>
-    /// Reads the bash <c>$'...'</c> form. Unlike a plain single-quoted string it resolves ANSI-C escapes, so
+    /// Reads the bash and zsh <c>$'...'</c> form. Unlike a plain single-quoted string it resolves ANSI-C escapes, so
     /// <c>$'a\tb'</c> holds a real tab.
     /// </summary>
     private ShellQuotedStringSyntax ParseAnsiCQuotedString(GreenNode? leadingTrivia)
@@ -1330,7 +1330,7 @@ internal sealed partial class PosixParser
         var openToken = CreateTokenWithoutLineContinuations(SyntaxKind.DollarSingleQuoteToken, quoteStart, leadingTrivia);
 
         var contentStart = _lexer.Position;
-        var value = AnsiCString.Decode(_lexer.Text, contentStart, stopsAtNull: IsBash, out var contentEnd);
+        var value = AnsiCString.Decode(_lexer.Text, contentStart, IsZsh, out var contentEnd);
         var terminated = contentEnd < _lexer.Text.Length;
         _lexer.Position = contentEnd;
         ShellWordPartSyntax? content = contentEnd > contentStart
@@ -1457,6 +1457,7 @@ internal sealed partial class PosixParser
 
     private ShellVariableReferenceSyntax ParseSimpleVariableReference(GreenNode? leadingTrivia, int fullStart)
     {
+        _expansionCount++;
         var dollarStart = _lexer.Position;
         _lexer.Position++;
         var dollarToken = _lexer.CreateToken(SyntaxKind.DollarToken, dollarStart, leadingTrivia, fullStart);
@@ -1624,6 +1625,7 @@ internal sealed partial class PosixParser
 
     private ShellWordPartSyntax ParseArithmeticExpansion(GreenNode? leadingTrivia, SyntaxKind openKind, int openLength, int expressionEnd, SyntaxKind closeKind, string close)
     {
+        _expansionCount++;
         var start = _lexer.Position;
         _lexer.Advance(openLength);
         var openToken = CreateTokenWithoutLineContinuations(openKind, start, leadingTrivia);

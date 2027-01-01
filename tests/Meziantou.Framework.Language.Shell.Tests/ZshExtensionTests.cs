@@ -132,6 +132,22 @@ public sealed class ZshExtensionTests
         Assert.Equal(argument, command.Arguments[0].Value);
     }
 
+    [Theory]
+    [InlineData("(x|$a)")]
+    [InlineData("foo(x|\"$a\")")]
+    [InlineData("*($a)")]
+    [InlineData("[$a]")]
+    public void ExpansionsInAGlobGroup_AreInTheTree(string argument)
+    {
+        var command = Assert.IsType<ShellCommandSyntax>(ShellSyntaxTree.ParseCommand("ls " + argument, ShellDialect.Zsh));
+        var word = Assert.Single(command.Arguments);
+
+        Assert.Equal(argument, word.ToString());
+        Assert.Equal("a", Assert.Single(word.DescendantNodes().OfType<ShellVariableReferenceSyntax>()).Name);
+        Assert.Null(word.Value);
+        Assert.True(word.HasUnquotedPattern);
+    }
+
     [Fact]
     public void GlobWithoutAQualifier_IsUnchanged()
     {

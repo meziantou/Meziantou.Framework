@@ -88,6 +88,63 @@ public sealed class PosixQuotingTests
         Assert.True(Assert.IsType<ShellQuotedStringSyntax>(Assert.Single(word.Parts)).IsAnsiC);
     }
 
+    // The values are the ones of zsh 5.9.
+    [Theory]
+    [InlineData(@"$'a\tb\e\''", "a\tb\u001b'")]
+    [InlineData(@"$'\x41\x4z'", "A\u0004z")]
+    [InlineData(@"$'\1012'", "A2")]
+    [InlineData(@"$'\u41z\U1F600'", "Az\U0001F600")]
+    [InlineData(@"$'\xc3\xa9'", "\u00e9")]
+    // A NUL does not end the string.
+    [InlineData(@"$'a\0b'", "a\0b")]
+    [InlineData(@"$'a\x00b'", "a\0b")]
+    // `\x` takes two characters, whatever they are, and has no form with braces.
+    [InlineData(@"$'\x{41}'", "\0{41}")]
+    [InlineData(@"$'\xz\uz\Uz'", "\0z\0z\0z")]
+    [InlineData(@"$'\x'", "\0")]
+    [InlineData(@"$'\u'", "\0")]
+    [InlineData(@"$'\x-1'", "\u00ff")]
+    [InlineData(@"$'\x+4\x 4'", "\u0004\u0004")]
+    [InlineData(@"$'\x-z\x--'", "\0z\0-")]
+    // An unknown escape loses its backslash, and `\c` is one.
+    [InlineData(@"$'\q\8\-'", "q8-")]
+    [InlineData(@"$'\cA\c?\c'", "cAc?c")]
+    // `\C` and `\M` change the byte that follows.
+    [InlineData(@"$'\C-a\C-A\Ca'", "\u0001\u0001\u0001")]
+    [InlineData(@"$'\C-?\C?\C-\?'", "\u007f\u007f\u007f")]
+    [InlineData(@"$'\C-[\C-\\\C-\'\C-@'", "\u001b\u001c\u0007\0")]
+    [InlineData(@"$'\C--\C---'", "\r\r-")]
+    [InlineData(@"$'\C-\x61\C-\101\C-\n\C-\q'", "\u0001\u0001\n\u0011")]
+    [InlineData(@"$'\M-a'", "\u00e1")]
+    [InlineData(@"$'\Ma'", "\u00e1")]
+    [InlineData(@"$'\M-\x41\M-\n'", "\u00c1\u008a")]
+    [InlineData(@"$'\M-C\M-)'", "\u00e9")]
+    [InlineData(@"$'\M-\C-a'", "\u0081")]
+    [InlineData(@"$'\C-\M-a'", "\u0081")]
+    [InlineData(@"$'\M-\C-?'", "\u00ff")]
+    [InlineData(@"$'\C-\M-?'", "\u009f")]
+    [InlineData(@"$'\M-\C-\M-?'", "\u009f")]
+    [InlineData("$'\\M-\u00e9\\M-\U0001F600'", "\u00e9\U0001F600")]
+    [InlineData("$'\\C-\u00e9!'", "\u0083\u00a9!")]
+    [InlineData(@"$'\M-\u41\x41'", "A\u00c1")]
+    [InlineData(@"$'a\C'", "a")]
+    [InlineData(@"$'a\M-\C-'", "a")]
+    public void AnsiCQuoting_InZsh_ResolvesTheEscapesOfZsh(string argumentText, string expected)
+    {
+        var word = FirstArgument(argumentText, ShellDialect.Zsh);
+
+        Assert.Equal(expected, word.Value);
+        Assert.True(Assert.IsType<ShellQuotedStringSyntax>(Assert.Single(word.Parts)).IsAnsiC);
+    }
+
+    [Theory]
+    [InlineData(@"$'\C-a'", @"\C-a")]
+    [InlineData(@"$'\M-a'", @"\M-a")]
+    public void AnsiCQuoting_InBash_HasNoModifier(string argumentText, string expected)
+    {
+        Assert.Equal(expected, FirstArgument(argumentText).Value);
+    }
+
     [Fact]
     public void LocaleQuoting_BehavesLikeADoubleQuotedString()
     {
@@ -125,6 +182,24 @@ public sealed class PosixQuotingTests
         Assert.Null(FirstArgument("\"a`date`b\"").Value);
         Assert.Null(FirstArgument("\"a$(date)b\"").Value);
         Assert.Null(FirstArgument("${HOME}").Value);
+    }
+
+    [Theory]
+    [InlineData("[$a]")]
+    [InlineData("file[$i]")]
+    [InlineData("[\"$a\"]")]
+    [InlineData("[$((1))]")]
+    [InlineData("[a$(x)]")]
+    [InlineData("[a`x`]")]
+    [InlineData("[!$a]")]
+    [InlineData("[]$a]")]
+    [InlineData("@(x|$a)")]
+    public void ExpansionsInAPatternMakeTheValueUnknown(string argumentText)
+    {
+        var word = FirstArgument(argumentText);
+
+        Assert.Null(word.Value);
+        Assert.True(word.HasUnquotedPattern);
     }
 
     [Fact]
@@ -267,6 +342,8 @@ public sealed class PosixQuotingTests
     [InlineData(@"\U110000")]
     [InlineData(@"\xff")]
     [InlineData(@"\777")]
+    [InlineData("\\C-\ud83d\ude00")]
+    [InlineData("\\M-\\\ud83d\ude00")]
     public void AnsiCQuoting_CodeThatIsNotACharacter_DoesNotThrow(string content)
     {
         foreach (var text in new[] { $"echo $'{content}'", $"cat <<$'{content}'\na\n", $"[[ a == $'{content}' ]]", $"a[$'{content}']=1" })
@@ -293,6 +370,33 @@ public sealed class PosixQuotingTests
     }
 
     [Theory]
+    [InlineData(@"$'A\0B'", "x\nA\ny\nA\0B\nz\n", "\nx\n", "\nx\nA\ny\n")]
+    [InlineData(@"$'\qE'", "x\nqE\n\\qE\nz\n", "\nx\nqE\n", "\nx\n")]
+    [InlineData(@"$'E\C-a'", "E\u0001\nE\\C-a\nz\n", "\nE\u0001\n", "\n")]
+    public void AnsiCQuoting_TheDelimiterOfAHereDocumentDependsOnTheDialect(string delimiter, string body, string bashBody, string zshBody)
+    {
+        Check(ShellDialect.Bash, bashBody);
+        Check(ShellDialect.Zsh, zshBody);
+
+        void Check(ShellDialect dialect, string expectedBody)
+        {
+            // In bash, the body of a here-document announced in a substitution can start after the line that ends it.
+            foreach (var text in new[] { $"cat <<{delimiter}\n{body}", $"echo $(cat <<{delimiter}\n{body})", $"echo $(cat <<{delimiter})\n{body}" })
+            {
+                if (dialect != ShellDialect.Bash && text.Contains(")\n", StringComparison.Ordinal))
+                    continue;
+
+                var tree = ShellSyntaxAssert.TextIsFaithful(text, dialect);
+                var hereDocument = Assert.Single(tree.GetRoot().DescendantNodes().OfType<PosixHereDocumentSyntax>());
+                var redirection = Assert.Single(tree.GetRoot().DescendantNodes().OfType<ShellRedirectionSyntax>());
+                Assert.Equal(expectedBody, hereDocument.BodyText);
+                Assert.Same(hereDocument, redirection.HereDocument);
+                Assert.Same(redirection, hereDocument.Redirection);
+            }
+        }
+    }
+
+    [Theory]
     [InlineData("{evil,x}", true)]
     [InlineData("{1..3}", true)]
     [InlineData("a{b,$c}", true)]
@@ -312,6 +416,15 @@ public sealed class PosixQuotingTests
     [InlineData("\\{a,b\\}", false)]
     [InlineData("\\~/bin", false)]
     [InlineData("'~'/bin", false)]
+    // A bracket expression has at least one member, and a `]` in the first position is one.
+    [InlineData("[]", false)]
+    [InlineData("[!]", false)]
+    [InlineData("[^]", false)]
+    [InlineData("a]b[$c", false)]
+    [InlineData("'['$a]", false)]
+    [InlineData("\\[$a]", false)]
+    [InlineData("[$a\\]", false)]
+    [InlineData("[$a']'", false)]
     public void HasUnquotedPattern_TellsTheWordsThatTheShellReplaces(string argumentText, bool expected)
     {
         Assert.Equal(expected, FirstArgument(argumentText).HasUnquotedPattern);

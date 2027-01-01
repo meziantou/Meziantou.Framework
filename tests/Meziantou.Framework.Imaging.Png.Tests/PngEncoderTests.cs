@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
+using System.Runtime.InteropServices;
 using Meziantou.Framework.Imaging.Formats;
 using Meziantou.Framework.Imaging.Internals;
 using Meziantou.Framework.Imaging.Metadata;
@@ -2202,6 +2203,43 @@ public sealed class PngEncoderTests
         Assert.True(result.IsMatch, result.Describe());
     }
 
+    [Theory]
+    [InlineData(PixelFormat.Rgba32, 6, 8)]
+    [InlineData(PixelFormat.Rgba64, 6, 16)]
+    [InlineData(PixelFormat.Rgb48, 2, 16)]
+    public void ColorsAfterManyGrayPixelsAreKept(PixelFormat format, int colorType, int bitDepth)
+    {
+        // The first rows have more than 256 gray colors, which no palette stores and which need every bit of the samples, and
+        // only the last pixel has a color: an icon with a gray shadow above its content
+        const int Width = 300;
+        const int Height = 12;
+        var samples = new ushort[Width * Height * 4];
+        for (var i = 0; i < Width * Height; i++)
+        {
+            var gray = (ushort)(format == PixelFormat.Rgba32 ? i % 256 * 257 : i * 18);
+            var alpha = (ushort)(format == PixelFormat.Rgb48 ? ushort.MaxValue : i / 256 * 10 * 257);
+            samples.AsSpan(i * 4, 4).Fill(gray);
+            samples[(i * 4) + 3] = alpha;
+        }
+
+        samples[^4] ^= 0x4040;
+        using var wide = Image.ImportPixelBytes<Rgba64>(unsafe(MemoryMarshal.AsBytes(samples.AsSpan())), Width, Height);
+        using Image image = format switch
+        {
+            PixelFormat.Rgba32 => wide.CloneAs<Rgba32>(),
+            PixelFormat.Rgb48 => wide.CloneAs<Rgb48>(),
+            _ => wide.CloneAs<Rgba64>(),
+        };
+        PngEncoder[] encoders = [new() { PixelLayout = PngPixelLayout.Narrowest }, new() { PixelLayout = PngPixelLayout.Narrowest, Interlaced = true }, new() { Effort = 9 }, new() { ScreenContent = true }];
+        foreach (var encoder in encoders)
+        {
+            var png = Encode(image, encoder);
+            var reference = OptimizedPngOutputVerifier.VerifyStill(png, image);
+            Assert.Equal((byte)colorType, reference.ColorType);
+            Assert.Equal((byte)bitDepth, reference.BitDepth);
+        }
+    }
+
     [Fact]
     public void NarrowestLayoutKeepsNearGrayColors()
     {
@@ -2357,6 +2395,7 @@ public sealed class PngEncoderTests
     [InlineData(PixelFormat.Rgb24, 1)]
     [InlineData(PixelFormat.Rgba32, 23)]
     [InlineData(PixelFormat.Rgba64, 23)]
+    [InlineData(PixelFormat.Gray16, 1)]
     public void LayoutAnalysisStopsOnceNothingCanChange(PixelFormat format, int expectedRows)
     {
         // More than 256 colors in the first row: an opaque pixel format is settled after it; a pixel format with alpha is read
@@ -2364,7 +2403,7 @@ public sealed class PngEncoderTests
         using var image = CreateMinimumSizeContent("opaque", format, 300, 23, seed: 1);
         var isWide16 = PixelFormats.GetBitsPerComponent(format) == 16;
         var scope = new AllocationScope(ImageResourceLimits.Default);
-        using var analysis = new PngLayoutAnalysis(scope, isWide16, image.Width, trackOpaqueColors: false, PixelFormats.HasAlpha(format));
+        using var analysis = new PngLayoutAnalysis(scope, isWide16, image.Width, trackOpaqueColors: false, PixelFormats.HasAlpha(format), !PixelFormats.IsGrayscale(format));
         using var frameRows = new PngFrameRows(scope, isWide16 ? PixelFormat.Rgba64 : PixelFormat.Rgba32, image.Width);
         frameRows.SetFrame(image.Frames[0]);
         var rows = new CountingRows(frameRows);
@@ -2374,7 +2413,7 @@ public sealed class PngEncoderTests
 
         // A translucent pixel settles the analysis of a pixel format with alpha
         using var translucent = CreateMinimumSizeContent("random", PixelFormat.Rgba32, 300, 23, seed: 1);
-        using var translucentAnalysis = new PngLayoutAnalysis(scope, isWide16: false, translucent.Width, trackOpaqueColors: false, hasAlpha: true);
+        using var translucentAnalysis = new PngLayoutAnalysis(scope, isWide16: false, translucent.Width, trackOpaqueColors: false, hasAlpha: true, hasColor: true);
         using var translucentRows = new PngFrameRows(scope, PixelFormat.Rgba32, translucent.Width);
         translucentRows.SetFrame(translucent.Frames[0]);
         rows = new CountingRows(translucentRows);

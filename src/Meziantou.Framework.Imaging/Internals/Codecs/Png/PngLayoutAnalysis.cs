@@ -18,8 +18,8 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// </para>
 /// <para>
 /// When the colors of the opaque pixels are not recorded, an image is read until nothing more can change: the colors do not
-/// fit a palette, a pixel is not gray (or the gray samples need every bit), a pixel is not opaque (or the pixel format has
-/// no alpha), and a 16-bit sample is not an 8-bit value (or the samples are 8-bit). The other rows are skipped.
+/// fit a palette, a pixel is not gray (or the pixel format has no color and the samples need every bit), a pixel is not
+/// opaque (or the pixel format has no alpha), and a 16-bit sample is not an 8-bit value (or the samples are 8-bit). The other rows are skipped.
 /// </para>
 /// <para>
 /// The colors of the opaque pixels are recorded in a set of 2^24 bits (2 MiB, charged to the writer scope) keyed by the
@@ -39,6 +39,7 @@ internal sealed class PngLayoutAnalysis : IDisposable
     private readonly AllocationScope _scope;
     private readonly bool _isWide16;
     private readonly bool _hasAlpha;
+    private readonly bool _hasColor;
     private readonly List<PngIndexedRows> _copies = [];
     private PngIndexedRows? _palette;
     private PooledBuffer? _opaqueColors;
@@ -50,13 +51,15 @@ internal sealed class PngLayoutAnalysis : IDisposable
     /// <param name="width">The image width.</param>
     /// <param name="trackOpaqueColors">Whether the colors of the opaque pixels are recorded.</param>
     /// <param name="hasAlpha">Whether the pixel format of the images has alpha (otherwise every pixel is opaque).</param>
+    /// <param name="hasColor">Whether the pixel format of the images has color (otherwise every pixel is gray).</param>
     /// <exception cref="ImageResourceLimitException">The buffers exceed the allocation limit.</exception>
-    public PngLayoutAnalysis(AllocationScope scope, bool isWide16, int width, bool trackOpaqueColors, bool hasAlpha)
+    public PngLayoutAnalysis(AllocationScope scope, bool isWide16, int width, bool trackOpaqueColors, bool hasAlpha, bool hasColor)
     {
         ArgumentNullException.ThrowIfNull(scope);
         _scope = scope;
         _isWide16 = isWide16;
         _hasAlpha = hasAlpha;
+        _hasColor = hasColor;
         _state = new State(Opaque: true, Gray: true, EightBit: true, GrayDepths: DepthMask1 | DepthMask2 | DepthMask4 | DepthMask8 | (isWide16 ? DepthMask16 : 0), KeyPossible: true, HasTransparent: false, TransparentColor: default, PaletteFits: true);
         try
         {
@@ -254,7 +257,7 @@ internal sealed class PngLayoutAnalysis : IDisposable
             var state = _state;
             return _opaqueColors is null
                 && !state.PaletteFits
-                && (!state.Gray || state.GrayDepths == (_isWide16 ? DepthMask16 : DepthMask8))
+                && (!state.Gray || (!_hasColor && state.GrayDepths == (_isWide16 ? DepthMask16 : DepthMask8)))
                 && (!state.Opaque || !_hasAlpha)
                 && (!state.EightBit || !_isWide16);
         }

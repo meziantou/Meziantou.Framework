@@ -935,7 +935,7 @@ public static partial class SimpleQueryLanguageFuzzTargets
     private static readonly string[] DateTokens =
     [
         "2026", "26", "03", "3", "18", "1", "12", "31", "10", "30", "-", "/", ".", ":", " ", ",", "T", "Z", "+", "+02:00", "-0800", "AM", "PM", "GMT",
-        "Jan", "January", "Mar", "March", "Dec", "Wed", "Wednesday", "A.D.", "9999-12", "0001-01", "10:30:15.123", "10:30, ", "AM 10:30", "年", "月", "日", "時", "分", "秒", "년", "월", "일",
+        "Jan", "January", "Mar", "March", "Dec", "Wed", "Wednesday", "Sunday", "Fri", "A.D.", "9999-12", "0001-01", "10:30:15.123", "10:30, ", "AM 10:30", "年", "月", "日", "時", "分", "秒", "년", "월", "일",
     ];
 
     private static IEnumerable<(string Name, byte[] Data)> GetDateSeeds()
@@ -948,6 +948,7 @@ public static partial class SimpleQueryLanguageFuzzTargets
             "2026-01 -08:00", "2026-01 10:00 -0800", "1/2", "1.5", "Mar 18", "3/18 10 AM", "10:00", "10:30:15.123", "10 AM", "Wed 10:00", "9999-12-31", "0001-01-01",
             "10:30 AM, 3/18/2026", "10:30:15.5, 3/18/2026", "10:30:15.5, 3/18", "10:30 Wed, 18 Mar 2026", "2026-03-18 AM 10:30", "3/18 AM 10:30",
             "2026年3月18日 10時30分15秒", "2026年3月18", "2026년 3월 18일 PM 10:30", "3月18日 10時30分", "10时30分 3月18日", "3/18 10時", "3月18 10",
+            "18 Wed Mar 2026", "Mar Wed 18 2026", "18 Mar Wednesday 2026 10:30", "18 Wed Mar", "Wed 18", "Sun Mar 2026", "2019-3 Fri -3",
         ];
 
         var index = 0;

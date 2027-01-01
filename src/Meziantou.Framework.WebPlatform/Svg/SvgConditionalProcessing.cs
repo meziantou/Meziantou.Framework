@@ -13,6 +13,12 @@ internal static class SvgConditionalProcessing
     private static readonly string[] SupportedExtensions = [Namespaces.Html, Namespaces.MathML];
 
     /// <summary>
+    /// Returns whether the conditional processing attributes of an element prevent its rendering at its position in the tree: not
+    /// the ones of the root element of a document, which is always rendered (the browsers do not agree on it).
+    /// </summary>
+    public static bool AppliesTo(Element element) => element.ParentNode is not Document;
+
+    /// <summary>
     /// Returns whether the conditional processing attributes do not prevent the rendering of an element: the ones of the element
     /// and of its SVG ancestors evaluate to true, and each of them that is a child of a switch element is the child that the
     /// switch element renders (https://svgwg.org/svg2-draft/struct.html#SwitchElement: its first child whose attributes evaluate to true).
@@ -21,7 +27,7 @@ internal static class SvgConditionalProcessing
     {
         for (var current = element; current is SvgElement; current = current.ParentNode as Element)
         {
-            if (!Evaluate(current))
+            if (AppliesTo(current) && !Evaluate(current))
                 return false;
 
             if (current.ParentNode is SvgElement { LocalName: "switch" } parent)

@@ -38,7 +38,7 @@ public sealed class UnifiedDiffFile
     /// lines were added or removed elsewhere in the text. The lines of the text are separated by <c>"\n"</c> only.
     /// A hunk whose last new line is marked <c>\ No newline at end of file</c> matches only at the end of the text, and a
     /// hunk cannot add lines after a last line without a line feed: two lines are never joined. A hunk without context and
-    /// deleted lines is not searched for: it applies at the line its header gives.
+    /// deleted lines is not searched for: it applies at the line its header gives, and fails when the text ends before it.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="text"/> is <see langword="null"/>.</exception>
     /// <exception cref="UnifiedDiffApplyException">A hunk does not match the text.</exception>
@@ -97,8 +97,8 @@ public sealed class UnifiedDiffFile
                     }
                 }
 
-                // An empty range gives the line before it
-                var expected = (hunk.OldLineCount is 0 ? hunk.OldStart : hunk.OldStart - 1) + offset;
+                // An empty range gives the line before it. The sum can exceed an int: the header can give any line.
+                var expected = (long)(hunk.OldLineCount is 0 ? hunk.OldStart : hunk.OldStart - 1) + offset;
                 var endsNewText = lastNewLine is not null && !UnifiedDiff.EndsWithLineFeed(lastNewLine);
                 var start = FindHunk(lines, oldLines, position, expected, atEnd: endsNewText, ref finder, cancellationToken);
                 if (start < 0)
@@ -129,7 +129,7 @@ public sealed class UnifiedDiffFile
                 }
 
                 hunkRanges[hunkIndex] = (start, position);
-                offset += start - expected;
+                offset = (int)(offset + start - expected);
             }
 
             // The exception StringBuilder throws past its maximum capacity
@@ -198,10 +198,14 @@ public sealed class UnifiedDiffFile
 
     // Returns the start closest to the expected one where the old lines match, or -1. When two starts are as close, the one
     // after the expected start wins.
-    private int FindHunk(TextLines lines, List<string> oldLines, int minimum, int expected, bool atEnd, ref HunkFinder? finder, CancellationToken cancellationToken)
+    private int FindHunk(TextLines lines, List<string> oldLines, int minimum, long expected, bool atEnd, ref HunkFinder? finder, CancellationToken cancellationToken)
     {
         var maximum = lines.Count - oldLines.Count;
         if (maximum < minimum)
+            return -1;
+
+        // The line of a hunk without old lines is the only thing that tells where it applies
+        if (oldLines.Count is 0 && expected > maximum)
             return -1;
 
         if (atEnd)
@@ -213,15 +217,15 @@ public sealed class UnifiedDiffFile
             minimum = maximum;
         }
 
-        expected = Math.Clamp(expected, minimum, maximum);
-        if (Matches(lines, oldLines, expected))
-            return expected;
+        var closest = (int)Math.Clamp(expected, minimum, maximum);
+        if (Matches(lines, oldLines, closest))
+            return closest;
 
         if (minimum == maximum)
             return -1;
 
         finder ??= new HunkFinder(lines, Hunks);
-        return finder.Find(oldLines, minimum, maximum, expected, cancellationToken);
+        return finder.Find(oldLines, minimum, maximum, closest, cancellationToken);
     }
 
     private static bool Matches(TextLines lines, List<string> oldLines, int start)

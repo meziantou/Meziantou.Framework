@@ -11,7 +11,9 @@ namespace Meziantou.Framework.TextDiffFuzz;
 /// A work limit never makes a Myers diff smaller than the minimal one, and an edit cost limit at or above the minimal
 /// number of edits gives the minimal diff. Move detection only tags entries, and pairs equal blocks. A unified diff
 /// applies to the old text and gives the new one, whatever the file names, and a parsed unified diff writes back to a text
-/// that parses the same. A patch never joins two lines.
+/// that parses the same. No line that starts with "@@" is skipped where a hunk can start, and only the last old line and
+/// the last new line of a hunk can miss their line feed. A patch never joins two lines, and never adds lines past the end
+/// of the text.
 /// A merge rebuilds the three texts, and takes the only changed side.
 /// </summary>
 public static partial class TextDiffFuzzTargets
@@ -31,7 +33,7 @@ public static partial class TextDiffFuzzTargets
 
     private static readonly string[] PatchTokens =
     [
-        "--- ", "+++ ", "@@ -", " +", " @@", ",", "0", "1", "2", "10", "\\ No newline at end of file\n", "\n", "\r\n", "\t", " ", "-", "+", "a\n", "diff --git ", "\"", "\\n", "\\t", "\\\\", "\\\"", "\\303\\251", "\\351",
+        "--- ", "+++ ", "@@", "@@ -", "@@@ -", " +", " @@", ",", "0", "1", "2", "10", "\\ No newline at end of file\n", "\n", "\r\n", "\t", " ", "-", "+", "a\n", "diff --git ", "\"", "\\n", "\\t", "\\\\", "\\\"", "\\303\\251", "\\351",
     ];
 
     /// <summary>Diffs two texts without a limit, with an edit cost limit and with an expired timeout, and checks every result.</summary>
@@ -171,10 +173,13 @@ public static partial class TextDiffFuzzTargets
             return;
         }
 
+        CheckHunkPositions(patch, files);
         foreach (var file in files)
         {
             foreach (var hunk in file.Hunks)
             {
+                CheckLineFeeds(hunk, TextDiffOperation.Insert);
+                CheckLineFeeds(hunk, TextDiffOperation.Delete);
                 FuzzAssert.Equal(hunk.OldLineCount, hunk.Lines.Count(line => line.Operation is not TextDiffOperation.Insert), "The old line count of a hunk disagrees with its lines");
                 FuzzAssert.Equal(hunk.NewLineCount, hunk.Lines.Count(line => line.Operation is not TextDiffOperation.Delete), "The new line count of a hunk disagrees with its lines");
             }
@@ -189,6 +194,11 @@ public static partial class TextDiffFuzzTargets
             try
             {
                 var patched = file.Apply(text);
+                if (file.Hunks is [{ OldLineCount: 0 } insertion, ..])
+                {
+                    FuzzAssert.True(insertion.OldStart <= text.Split('\n').Length - (text is [] or [.., '\n'] ? 1 : 0), "Lines are added past the end of the text");
+                }
+
                 var lines = SplitLines(text).Concat(file.Hunks.SelectMany(hunk => hunk.Lines.Select(line => line.Text))).ToHashSet(StringComparer.Ordinal);
                 foreach (var line in SplitLines(patched))
                 {
@@ -365,6 +375,44 @@ public static partial class TextDiffFuzzTargets
         }
 
         return lines;
+    }
+
+    // Each hunk is where the previous one ends, and the line after the last one, or after the empty lines that follow it,
+    // does not start another one
+    private static void CheckHunkPositions(string patch, IReadOnlyList<UnifiedDiffFile> files)
+    {
+        var lines = patch.Split('\n');
+        var index = 0;
+        foreach (var file in files)
+        {
+            while (!lines[index].StartsWith("--- ", StringComparison.Ordinal) || !lines[index + 1].StartsWith("+++ ", StringComparison.Ordinal))
+            {
+                index++;
+            }
+
+            index += 2;
+            foreach (var hunk in file.Hunks)
+            {
+                FuzzAssert.True(lines[index].StartsWith("@@ ", StringComparison.Ordinal), "A hunk does not start at the end of the previous one");
+
+                // A line without a line feed is followed by its marker
+                index += 1 + hunk.Lines.Count + hunk.Lines.Count(line => line.Text is not [.., '\n']);
+            }
+
+            while (index < lines.Length && lines[index].TrimEnd('\r') is "")
+            {
+                index++;
+            }
+
+            FuzzAssert.False(index < lines.Length && lines[index].StartsWith("@@", StringComparison.Ordinal), "The header of a hunk is skipped");
+        }
+    }
+
+    // The lines of one of the two texts: the ones of the other text have the excluded operation
+    private static void CheckLineFeeds(UnifiedDiffHunk hunk, TextDiffOperation excludedOperation)
+    {
+        var lines = hunk.Lines.Where(line => line.Operation != excludedOperation).ToList();
+        FuzzAssert.True(lines.SkipLast(1).All(line => line.Text is [.., '\n']), "A line that is not the last one of its text misses its line feed");
     }
 
     private static void CheckSameFile(UnifiedDiffFile expected, UnifiedDiffFile actual)

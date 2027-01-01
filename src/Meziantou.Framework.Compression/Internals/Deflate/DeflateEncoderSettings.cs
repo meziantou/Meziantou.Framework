@@ -18,6 +18,18 @@ internal sealed record DeflateEncoderSettings
     /// <summary>Gets the maximum number of times the matches of a block are chosen, with the Huffman codes of the previous pass.</summary>
     public required int BlockPasses { get; init; }
 
+    /// <summary>
+    /// Gets a value indicating whether a segment can continue the last block of the previous one, when its Huffman codes suit the
+    /// data: it avoids a description of the codes per segment, which is most of the output for data made of long runs.
+    /// </summary>
+    public bool ContinueBlocks { get; init; }
+
+    /// <summary>
+    /// Gets the parameters of <see cref="System.IO.Compression.CompressionLevel.SmallestSize"/>. The long matches give most of
+    /// the gain; more passes, or smaller units, take up to twice the time for about 0.3% less.
+    /// </summary>
+    public static DeflateEncoderSettings SmallestSize { get; } = new() { NiceLength = 258, Depth = 24, SplitPasses = 0, SplitUnitLength = 1 << 12, BlockPasses = 1, ContinueBlocks = true };
+
     /// <summary>Gets the parameters of a level of 7-Zip, from 1, which give at most about its size in about its time or less.</summary>
     public static DeflateEncoderSettings FromSevenZipLevel(int level) => level switch
     {

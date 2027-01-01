@@ -231,9 +231,9 @@ public static partial class CompressionFuzzTargets
 
     /// <summary>
     /// <c>options, nice length, depth, repeat, unit, data</c>: Deflate compression with the parameters of a level of 7-Zip (bits 0-1
-    /// of <c>options</c>: 1 to 3), or with the ones of the input, and Deflate64 compression (bit 5). The data is repeated, so that it can be larger than the window.
+    /// of <c>options</c>: 1 to 3), or with the ones of the input (bit 4: a segment can continue the block of the previous one), and Deflate64 compression (bit 5). The data is repeated, so that it can be larger than the window.
     /// <see cref="DeflateStream"/> (for Deflate) and the decoder of the library return the data. The encoder writes the same data whether the
-    /// input is written at once or in parts, and it is never much larger than the input.
+    /// input is written at once or in parts, it is never much larger than the input, and continuing the blocks does not make it larger.
     /// </summary>
     [FuzzTarget("deflate-roundtrip", MaxLength = 8 * 1024)]
     [FuzzSeedSource(nameof(GetDeflateRoundTripSeeds))]
@@ -250,7 +250,8 @@ public static partial class CompressionFuzzTargets
                 Depth = depth,
                 SplitPasses = (options >> 2) & 1,
                 SplitUnitLength = 1 << (10 + (splitUnit % 8)),
-                BlockPasses = 1 + ((options >> 3) & 3),
+                BlockPasses = 1 + ((options >> 3) & 1),
+                ContinueBlocks = (options & 0x10) is not 0,
             };
 
         // Each copy differs from the previous one, so that the matches are not all at the same distance
@@ -281,6 +282,18 @@ public static partial class CompressionFuzzTargets
 
         // At worst, a stored block (5 bytes) per 65,535 bytes of each block, whose length is at least the one of a part of the split
         FuzzAssert.True(encoded.Length <= input.Length + 16 + (input.Length / 100), "The Deflate data is too large");
+
+        if (settings.ContinueBlocks)
+        {
+            // The alignment of the stored blocks can differ
+            using var separateBlocks = new MemoryStream();
+            using (var encoder = new DeflateEncoderStream(separateBlocks, settings with { ContinueBlocks = false }, leaveOpen: true, deflate64))
+            {
+                encoder.Write(input);
+            }
+
+            FuzzAssert.True(encoded.Length <= separateBlocks.Length + 4, "The Deflate data is larger when the blocks are continued");
+        }
 
         if (!deflate64)
         {

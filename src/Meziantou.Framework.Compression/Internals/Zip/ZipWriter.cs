@@ -4,6 +4,7 @@ using System.IO.Compression;
 using System.Runtime.ExceptionServices;
 using System.Text;
 using System.Text.Unicode;
+using Meziantou.Framework.Compression.Internals.Deflate;
 using Meziantou.Framework.Compression.Internals.IO;
 using Meziantou.Framework.Compression.Internals.Lzma;
 using Meziantou.Framework.Compression.Internals.Ppmd;
@@ -423,7 +424,9 @@ internal sealed class ZipWriter
                 return null;
 
             case ZipCompressionMethod.Deflate:
-                return new DeflateStream(output, level, leaveOpen: true);
+                return level is CompressionLevel.SmallestSize
+                    ? new DeflateEncoderStream(output, DeflateEncoderSettings.SmallestSize, leaveOpen: true)
+                    : new DeflateStream(output, level, leaveOpen: true);
 
             case ZipCompressionMethod.BZip2:
                 return new BZip2Stream(output, new BZip2CompressionOptions { BlockSize = BZip2Stream.GetBlockSize(level), MaxDegreeOfParallelism = settings.MaxDegreeOfParallelism }, leaveOpen: true);

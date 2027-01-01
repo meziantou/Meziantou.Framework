@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO.Compression;
 using System.Text;
 using Meziantou.Framework.Compression.Internals.Zip;
@@ -102,6 +103,126 @@ public sealed class ZipArchiveWriteTests
         }
 
         AssertForwardReader(output.ToArray(), files, new ArchiveReaderOptions { Password = Password });
+    }
+
+    public static TheoryData<ZipEncryption, bool, bool, int> DeflateSmallestSizeCases()
+    {
+        var data = new TheoryData<ZipEncryption, bool, bool, int>();
+        foreach (var encryption in new[] { ZipEncryption.None, ZipEncryption.ZipCrypto, ZipEncryption.Aes256 })
+        {
+            foreach (var writeSize in new[] { 977, 65_536, int.MaxValue })
+            {
+                data.Add(encryption, true, false, writeSize);
+                data.Add(encryption, false, false, writeSize);
+                data.Add(encryption, true, true, writeSize);
+                data.Add(encryption, false, true, writeSize);
+            }
+        }
+
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(DeflateSmallestSizeCases))]
+    public async Task Deflate_SmallestSize_RoundTrip(ZipEncryption encryption, bool seekable, bool async, int writeSize)
+    {
+        var files = CreateFiles();
+        files["one.bin"] = [42];
+        files["zeros.bin"] = new byte[700_000];
+        files["large-random.bin"] = Ppmd7Tests.CreateRandomData(300_000, seed: 3);
+        var password = encryption is ZipEncryption.None ? null : Password;
+        var options = new ZipCompressionOptions { CompressionLevel = CompressionLevel.SmallestSize, Password = password, Encryption = encryption };
+        using var output = new MemoryStream();
+        var archive = new ZipArchive(seekable ? output : ZipTestData.CreateNonSeekableWriteStream(output), ZipArchiveMode.Create, leaveOpen: true, readerOptions: null, options);
+        await using (async ? archive : null)
+        using (async ? null : archive)
+        {
+            foreach (var (name, content) in files)
+            {
+                var stream = archive.CreateEntry(name).Open();
+                await using (async ? stream : null)
+                using (async ? null : stream)
+                {
+                    for (var offset = 0; offset < content.Length;)
+                    {
+                        var length = Math.Min(writeSize, content.Length - offset);
+                        if (async)
+                        {
+                            await stream.WriteAsync(content.AsMemory(offset, length), TestContext.Current.CancellationToken);
+                        }
+                        else
+                        {
+                            stream.Write(content, offset, length);
+                        }
+
+                        offset += length;
+                    }
+
+                    if (async)
+                    {
+                        await stream.FlushAsync(TestContext.Current.CancellationToken);
+                    }
+                    else
+                    {
+                        stream.Flush();
+                    }
+                }
+            }
+        }
+
+        AssertForwardReader(output.ToArray(), files, new ArchiveReaderOptions { Password = password });
+        AssertBclReader(output.ToArray(), files, password);
+    }
+
+    [Fact]
+    public void Deflate_SmallestSize_IsNotLargerThanOptimal()
+    {
+        var logs = new StringBuilder();
+        var random = new BZip2StreamTests.PseudoRandom(9);
+        for (var i = 0; i < 4000; i++)
+        {
+            logs.Append("{\"timestamp\":\"2026-05-01T10:").Append((i / 60 % 60).ToString("00", CultureInfo.InvariantCulture)).Append(':').Append((i % 60).ToString("00", CultureInfo.InvariantCulture));
+            logs.Append("Z\",\"level\":\"").Append(random.Next(10) is 0 ? "Warning" : "Information").Append("\",\"message\":\"Request finished\",\"traceId\":\"");
+            logs.Append(random.Next(int.MaxValue).ToString("x8", CultureInfo.InvariantCulture)).Append(random.Next(int.MaxValue).ToString("x8", CultureInfo.InvariantCulture));
+            logs.Append("\",\"elapsed\":").Append(random.Next(5000)).Append("}\n");
+        }
+
+        var json = Encoding.UTF8.GetBytes(logs.ToString());
+        foreach (var content in new[] { json, json[..1000], json[..100], "small"u8.ToArray(), [42], new byte[3_000_000], Ppmd7Tests.CreateRandomData(500_000, seed: 5), File.ReadAllBytes(typeof(ZipArchive).Assembly.Location) })
+        {
+            var files = new Dictionary<string, byte[]>(StringComparer.Ordinal) { ["file"] = content };
+            var optimal = Write(files, new ZipCompressionOptions { CompressionLevel = CompressionLevel.Optimal }, seekable: true);
+            var smallest = Write(files, new ZipCompressionOptions { CompressionLevel = CompressionLevel.SmallestSize }, seekable: true);
+
+            // The choices of the encoders differ by a few bytes on short or uniform data
+            Assert.InRange(smallest.Length, 0, optimal.Length + 20);
+            if (content == json)
+            {
+                Assert.InRange(smallest.Length, 0, (int)(optimal.Length * 0.95));
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Deflate_SmallestSize_FailedWrite(bool seekable)
+    {
+        // The failure is the one of a write of the compressed data, or the one of the end of the entry
+        foreach (var length in new[] { 1000, 1_500_000 })
+        {
+            var failure = new IOException("The disk is full.");
+            using var output = new FailingStream(seekable, maxLength: 60, failure);
+            var exception = Assert.Throws<IOException>(() =>
+            {
+                using var archive = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true, readerOptions: null, new ZipCompressionOptions { CompressionLevel = CompressionLevel.SmallestSize });
+                using var stream = archive.CreateEntry("file").Open();
+                stream.Write(Ppmd7Tests.CreateRandomData(length, seed: 1));
+            });
+
+            Assert.Same(failure, exception);
+            Assert.False(output.ToArray().AsSpan().IndexOf("PK\u0005\u0006"u8) >= 0);
+        }
     }
 
     [Theory]

@@ -269,6 +269,44 @@ public sealed class DeflateEncoderTests
         AssertRoundTrip([.. CreateText(100_000), .. CreateRandomData(1000), .. new byte[100_000]], settings);
     }
 
+    [Fact]
+    public void SmallestSize_RoundTrip()
+    {
+        foreach (var length in new[] { 0, 1, 2, 3, 4, 5, 30, 400, 32768, 65536, SegmentLength - 1, SegmentLength, SegmentLength + 1, SegmentLength + 259, (3 * SegmentLength) + 3 })
+        {
+            foreach (var data in new[] { CreateText(length), CreateRandomData(length), new byte[length] })
+            {
+                var encoded = AssertRoundTrip(data, DeflateEncoderSettings.SmallestSize);
+                Assert.Equal(encoded, Encode(data, DeflateEncoderSettings.SmallestSize, writeSize: 5003));
+            }
+        }
+    }
+
+    [Fact]
+    public void SmallestSize_ContinuesTheBlocks()
+    {
+        var separateBlocks = DeflateEncoderSettings.SmallestSize with { ContinueBlocks = false };
+
+        // The 7 other segments do not describe their codes again
+        var zeros = new byte[8 * SegmentLength];
+        Assert.InRange(AssertRoundTrip(zeros, DeflateEncoderSettings.SmallestSize).Length, 0, Encode(zeros, separateBlocks).Length - (7 * 8));
+
+        // The open block is followed by data that cannot use its codes, compressed then stored, and by data that can
+        foreach (var next in new[] { CreateText(SegmentLength), CreateRandomData(SegmentLength), CreateText(100), CreateRandomData(100), [1], [0] })
+        {
+            byte[][] inputs =
+            [
+                [.. zeros.AsSpan(0, 2 * SegmentLength), .. next],
+                [.. zeros.AsSpan(0, 2 * SegmentLength), .. next, .. zeros.AsSpan(0, 2 * SegmentLength)],
+                [.. CreateText(SegmentLength), .. next, .. CreateText(SegmentLength)],
+            ];
+            foreach (var input in inputs)
+            {
+                Assert.InRange(AssertRoundTrip(input, DeflateEncoderSettings.SmallestSize).Length, 0, Encode(input, separateBlocks).Length + 4);
+            }
+        }
+    }
+
     [Theory]
     [InlineData(15)]
     [InlineData(7)]

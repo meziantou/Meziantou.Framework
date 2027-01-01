@@ -71,7 +71,7 @@ Assert.Equal("""<ul><li><a href=/a>A</a><li><li><a href=/c class=important data-
 | [AppendChild](cref:Meziantou.Framework.WebPlatform.Dom.Node.AppendChild), [InsertBefore](cref:Meziantou.Framework.WebPlatform.Dom.Node.InsertBefore), [ReplaceChild](cref:Meziantou.Framework.WebPlatform.Dom.Node.ReplaceChild), [RemoveChild](cref:Meziantou.Framework.WebPlatform.Dom.Node.RemoveChild) | The classic methods |
 | [Remove()](cref:Meziantou.Framework.WebPlatform.Dom.Element.Remove) | Remove the node from its parent |
 | [MoveBefore](cref:Meziantou.Framework.WebPlatform.Dom.Element.MoveBefore) | Move a node without removing it first (it keeps its state) |
-| `CloneNode(deep)`, [ImportNode](cref:Meziantou.Framework.WebPlatform.Dom.Document.ImportNode), [AdoptNode](cref:Meziantou.Framework.WebPlatform.Dom.Document.AdoptNode) | Copy a node, or bring a node from another document |
+| `CloneNode(deep)`, [ImportNode](cref:Meziantou.Framework.WebPlatform.Dom.Document.ImportNode), [AdoptNode](cref:Meziantou.Framework.WebPlatform.Dom.Document.AdoptNode) | Copy a node, or bring a node from another document (`AdoptNode` removes it from its parent, or an attribute from its element) |
 | `TextContent = ...` | Replace the children with a text |
 | [InnerHtml](cref:Meziantou.Framework.WebPlatform.Dom.Element.InnerHtml), [OuterHtml](cref:Meziantou.Framework.WebPlatform.Dom.Element.OuterHtml), [InsertAdjacentHtml](cref:Meziantou.Framework.WebPlatform.Dom.Element.InsertAdjacentHtml) | Parse trusted markup into the element |
 

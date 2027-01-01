@@ -80,7 +80,14 @@ public sealed class MutationObserverInit
     [IdlMember("attributeFilter", "https://dom.spec.whatwg.org/#dom-mutationobserverinit-attributefilter")]
     public IReadOnlyList<string>? AttributeFilter { get; set; }
 
-    internal MutationObserverInit Clone() => (MutationObserverInit)MemberwiseClone();
+    /// <summary>Copies the options and their lists: the changes that the caller makes later do not change an observer.</summary>
+    internal MutationObserverInit Clone()
+    {
+        var result = (MutationObserverInit)MemberwiseClone();
+        result.AttributeFilter = AttributeFilter?.ToArray();
+        result.ActiveTemplateAttributeFilter = ActiveTemplateAttributeFilter?.ToArray();
+        return result;
+    }
 }
 
 /// <summary>A registered observer (https://dom.spec.whatwg.org/#registered-observer).</summary>

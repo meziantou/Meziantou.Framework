@@ -4,6 +4,48 @@ namespace Meziantou.Framework.WebPlatform.Tests.Dom;
 
 public sealed class MutationObserverTests
 {
+    [Fact]
+    public void AttributeFilter_IsCopiedByObserve()
+    {
+        var document = HtmlDocumentParser.ParseDocument("<div></div>");
+        var div = document.QuerySelector("div")!;
+        var observer = new MutationObserver((_, _) => { });
+        string[] filter = ["title"];
+        var options = new MutationObserverInit { AttributeFilter = filter };
+        observer.Observe(div, options);
+
+        filter[0] = "lang";
+        div.SetAttribute("title", "a");
+        div.SetAttribute("lang", "a");
+        Assert.Equal(["title"], observer.TakeRecords().Select(record => record.AttributeName));
+
+        observer.Observe(div, options);
+        div.SetAttribute("title", "b");
+        div.SetAttribute("lang", "b");
+        Assert.Equal(["lang"], observer.TakeRecords().Select(record => record.AttributeName));
+    }
+
+    [Fact]
+    public void ActiveTemplateAttributeFilter_IsCopiedByObserve()
+    {
+        string[] filter = ["data-a"];
+        var records = StreamPatch("<template for='x' data-a='1' data-b='2'><b></b></template>", new MutationObserverInit { ActiveTemplateAttributeFilter = filter, Subtree = true }, afterObserve: () => filter[0] = "data-b");
+        Assert.Equal(["data-a"], records[0].Attributes!.Keys);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AdoptNode_AttachedAttributeQueuesOneRecord(bool sameDocument)
+    {
+        var document = HtmlDocumentParser.ParseDocument("<div title=a></div>");
+        var div = document.QuerySelector("div")!;
+        var observer = new MutationObserver((_, _) => { });
+        observer.Observe(div, new MutationObserverInit { Attributes = true, AttributeOldValue = true });
+        (sameDocument ? document : HtmlDocumentParser.ParseDocument("")).AdoptNode(div.GetAttributeNode("title")!);
+        Assert.Equal([("title", "a")], observer.TakeRecords().Select(record => (record.AttributeName, record.OldValue)));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -160,12 +202,13 @@ public sealed class MutationObserverTests
         Assert.Single(observer.TakeRecords());
     }
 
-    private static (string? Status, int Added, int Removed, IReadOnlyDictionary<string, string>? Attributes)[] StreamPatch(string html, MutationObserverInit options, string markers = "<?start name='x'>old<?end>")
+    private static (string? Status, int Added, int Removed, IReadOnlyDictionary<string, string>? Attributes)[] StreamPatch(string html, MutationObserverInit options, string markers = "<?start name='x'>old<?end>", Action? afterObserve = null)
     {
         var document = HtmlDocumentParser.ParseDocument("<!DOCTYPE html><div>" + markers + "</div>");
         var target = document.QuerySelector("div")!;
         var observer = new MutationObserver((_, _) => { });
         observer.Observe(target, options);
+        afterObserve?.Invoke();
         var writer = target.StreamAppendHtmlUnsafe();
         writer.Write(html);
         writer.Close();

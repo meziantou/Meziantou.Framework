@@ -239,9 +239,11 @@ public sealed class DomTokenList : IReadOnlyList<string>
             return;
 
         var value = string.Join(' ', tokenSet);
-        _element.SetAttributeValue(_attributeName, value);
+
+        // Before the attribute is set: a callback of a custom element can change it again, and then the tokens are not the ones of its value
         _tokenSet = tokenSet;
-        _tokenSetSource = _element.GetAttributeValue(_attributeName);
+        _tokenSetSource = value;
+        _element.SetAttributeValue(_attributeName, value);
     }
 
     /// <inheritdoc/>

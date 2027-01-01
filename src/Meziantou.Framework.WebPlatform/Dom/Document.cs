@@ -879,6 +879,14 @@ public partial class Document : Node
             throw DomException.HierarchyRequest("Shadow roots cannot be adopted");
 
         using var scope = CEReactionsScope.Enter();
+
+        // The standard has no step for the attributes, but an attribute and its element have the same node document: the browsers
+        // remove the attribute from its element
+        if (node is Attr { OwnerElement: { } owner } attribute)
+        {
+            owner.RemoveAttributeNode(attribute);
+        }
+
         Adopt(node);
         return node;
     }

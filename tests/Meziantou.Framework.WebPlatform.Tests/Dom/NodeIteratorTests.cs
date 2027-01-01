@@ -5,6 +5,88 @@ namespace Meziantou.Framework.WebPlatform.Tests.Dom;
 
 public sealed class NodeIteratorTests
 {
+    private sealed class DelegateFilter(Func<Node, ushort> filter) : INodeFilter
+    {
+        public ushort AcceptNode(Node node) => filter(node);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Filter_CatchesTheExceptionOfANestedTraversal(bool previous)
+    {
+        var document = HtmlDocumentParser.ParseDocument("<div><i></i><b></b></div>");
+        var root = document.QuerySelector("div")!;
+        NodeIterator? iterator = null;
+        var exceptions = new List<string>();
+        iterator = document.CreateNodeIterator(root, NodeFilter.ShowAll, new DelegateFilter(_ =>
+        {
+            // (at the start, previousNode() ends the traversal without running the filter)
+            try
+            {
+                if (previous)
+                {
+                    iterator!.PreviousNode();
+                }
+                else
+                {
+                    iterator!.NextNode();
+                }
+            }
+            catch (DomException exception)
+            {
+                exceptions.Add(exception.Name);
+            }
+
+            return NodeFilter.FilterAccept;
+        }));
+
+        Assert.Same(root, iterator.NextNode());
+        Assert.Same(root, iterator.ReferenceNode);
+        Assert.False(iterator.PointerBeforeReferenceNode);
+        Assert.Equal(["I", "B", null], [iterator.NextNode()?.NodeName, iterator.NextNode()?.NodeName, iterator.NextNode()?.NodeName]);
+        Assert.Equal(["B", "I", "DIV", null], [iterator.PreviousNode()?.NodeName, iterator.PreviousNode()?.NodeName, iterator.PreviousNode()?.NodeName, iterator.PreviousNode()?.NodeName]);
+        Assert.NotEmpty(exceptions);
+        Assert.All(exceptions, name => Assert.Equal("InvalidStateError", name));
+    }
+
+    [Fact]
+    public void Filter_NestedTraversalThenRemovalOfTheCandidate()
+    {
+        var document = HtmlDocumentParser.ParseDocument("<div><i></i><b></b></div>");
+        var root = document.QuerySelector("div")!;
+        NodeIterator? iterator = null;
+        iterator = document.CreateNodeIterator(root, NodeFilter.ShowAll, new DelegateFilter(node =>
+        {
+            Assert.Throws<DomException>(() => iterator!.NextNode());
+            if (node.NodeName == "I")
+            {
+                ((Element)node).Remove();
+            }
+
+            return NodeFilter.FilterAccept;
+        }));
+
+        Assert.Same(root, iterator.NextNode());
+        Assert.Equal("I", iterator.NextNode()?.NodeName);
+        Assert.Same(root, iterator.ReferenceNode);
+        Assert.Equal("B", iterator.NextNode()?.NodeName);
+    }
+
+    [Fact]
+    public void Filter_ThatThrowsDoesNotMoveTheIterator()
+    {
+        var document = HtmlDocumentParser.ParseDocument("<div><i></i></div>");
+        var root = document.QuerySelector("div")!;
+        var throws = true;
+        var iterator = document.CreateNodeIterator(root, NodeFilter.ShowAll, new DelegateFilter(_ => throws ? throw new InvalidOperationException("filter") : NodeFilter.FilterAccept));
+        Assert.Equal("filter", Assert.Throws<InvalidOperationException>(() => iterator.NextNode()).Message);
+        Assert.True(iterator.PointerBeforeReferenceNode);
+        throws = false;
+        Assert.Same(root, iterator.NextNode());
+        Assert.Equal("I", iterator.NextNode()?.NodeName);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

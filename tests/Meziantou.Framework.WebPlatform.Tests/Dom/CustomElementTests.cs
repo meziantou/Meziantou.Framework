@@ -81,6 +81,76 @@ public sealed class CustomElementTests : IDisposable
         Assert.Equal(["constructed", "attributeChanged title null a", "connected", "disconnected"], log);
     }
 
+    /// <summary>A custom element that changes its class attribute when it is changed.</summary>
+    private sealed class ClassChangingElement(HtmlElement element, Action<HtmlElement, string?> change) : CustomElement(element)
+    {
+        private bool _isChanging;
+
+        protected internal override void AttributeChangedCallback(string name, string? oldValue, string? newValue, string? @namespace)
+        {
+            if (_isChanging)
+                return;
+
+            _isChanging = true;
+            change(Element, oldValue);
+            _isChanging = false;
+        }
+    }
+
+    [Theory]
+    [InlineData("replace", "x y")]
+    [InlineData("remove", null)]
+    [InlineData("restore", "a b")]
+    [InlineData("none", null)]
+    public void ClassList_CallbackThatChangesTheClassAttribute(string change, string? expected)
+    {
+        var document = Load("");
+        var active = false;
+        document.DefaultView!.CustomElements.Define("x-foo", new(element => new ClassChangingElement(element, (target, oldValue) =>
+        {
+            if (!active)
+                return;
+
+            switch (change)
+            {
+                case "replace":
+                    target.SetAttribute("class", "x y");
+                    break;
+                case "remove":
+                    target.RemoveAttribute("class");
+                    break;
+                case "restore":
+                    // (the same string object)
+                    target.SetAttribute("class", oldValue!);
+                    break;
+            }
+        })) { ObservedAttributes = ["class"] });
+
+        (Action<DomTokenList> Mutate, string Result)[] mutations =
+        [
+            (list => list.Add("c"), "a b c"), (list => list.Remove("a"), "b"), (list => list.Toggle("b"), "a"), (list => list.Toggle("c"), "a b c"), (list => list.Replace("a", "d"), "d b"),
+        ];
+        foreach (var (mutate, result) in mutations)
+        {
+            var element = (HtmlElement)document.CreateElement("x-foo");
+            element.SetAttribute("class", "a b");
+            var list = element.ClassList;
+            Assert.Equal(["a", "b"], list);
+
+            active = true;
+            mutate(list);
+            active = false;
+
+            var value = change == "none" ? result : expected;
+            Assert.Equal(value, element.GetAttribute("class"));
+            Assert.Equal(value?.Split(' ') ?? [], list);
+
+            // The next change starts from the tokens of the attribute
+            list.Add("z");
+            Assert.Equal(value is null ? "z" : value + " z", element.GetAttribute("class"));
+        }
+    }
+
     [Fact]
     public void HtmlParser_ConstructsTheElementsWithTheRegistryOfTheOptions()
     {

@@ -61,64 +61,57 @@ public sealed class NodeIterator
     /// <summary>https://dom.spec.whatwg.org/#concept-nodeiterator-traverse</summary>
     private Node? Traverse(bool next)
     {
+        // The filter can call this method: the nested traversal throws, and must not lose the candidate of this one
+        var outerCandidateReference = _candidateReference;
         _candidateReference = _reference;
-        Node? result = null;
-        while (true)
+        try
         {
-            var candidate = _candidateReference.Value;
-            if (next)
+            while (true)
             {
-                if (!candidate.PointerBefore)
+                var candidate = _candidateReference.Value;
+                if (next)
                 {
-                    var following = candidate.Node.GetNextInTreeOrder(Root);
-                    if (following is null)
-                        break;
+                    if (!candidate.PointerBefore)
+                    {
+                        var following = candidate.Node.GetNextInTreeOrder(Root);
+                        if (following is null)
+                            return null;
 
-                    _candidateReference = (following, false);
+                        _candidateReference = (following, false);
+                    }
+                    else
+                    {
+                        _candidateReference = (candidate.Node, false);
+                    }
                 }
                 else
                 {
-                    _candidateReference = (candidate.Node, false);
+                    if (candidate.PointerBefore)
+                    {
+                        var preceding = candidate.Node.GetPreviousInTreeOrder(Root);
+                        if (preceding is null)
+                            return null;
+
+                        _candidateReference = (preceding, true);
+                    }
+                    else
+                    {
+                        _candidateReference = (candidate.Node, true);
+                    }
                 }
-            }
-            else
-            {
-                if (candidate.PointerBefore)
+
+                var node = _candidateReference.Value.Node;
+                if (_traverser.FilterNode(node) == NodeFilter.FilterAccept)
                 {
-                    var preceding = candidate.Node.GetPreviousInTreeOrder(Root);
-                    if (preceding is null)
-                        break;
-
-                    _candidateReference = (preceding, true);
+                    _reference = _candidateReference.Value;
+                    return node;
                 }
-                else
-                {
-                    _candidateReference = (candidate.Node, true);
-                }
-            }
-
-            var node = _candidateReference.Value.Node;
-            ushort filterResult;
-            try
-            {
-                filterResult = _traverser.FilterNode(node);
-            }
-            catch
-            {
-                _candidateReference = null;
-                throw;
-            }
-
-            if (filterResult == NodeFilter.FilterAccept)
-            {
-                _reference = _candidateReference.Value;
-                result = node;
-                break;
             }
         }
-
-        _candidateReference = null;
-        return result;
+        finally
+        {
+            _candidateReference = outerCandidateReference;
+        }
     }
 
     /// <summary>https://dom.spec.whatwg.org/#nodeiterator-pre-removing-steps</summary>

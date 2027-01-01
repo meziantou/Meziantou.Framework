@@ -35,11 +35,8 @@ public sealed class DomStringMap : IEnumerable<KeyValuePair<string, string>>, IS
             ArgumentNullException.ThrowIfNull(value);
 
             // https://html.spec.whatwg.org/multipage/dom.html#dom-domstringmap-setitem
-            for (var i = 0; i + 1 < name.Length; i++)
-            {
-                if (name[i] == '-' && char.IsAsciiLetterLower(name[i + 1]))
-                    throw DomException.Syntax($"'{name}' is not a valid name: a '-' is followed by a lowercase letter");
-            }
+            if (ContainsHyphenBeforeLowercaseLetter(name))
+                throw DomException.Syntax($"'{name}' is not a valid name: a '-' is followed by a lowercase letter");
 
             var attributeName = ToAttributeName(name);
             if (!XmlNames.IsValidAttributeLocalName(attributeName))
@@ -55,6 +52,9 @@ public sealed class DomStringMap : IEnumerable<KeyValuePair<string, string>>, IS
     public void Remove(string name)
     {
         ArgumentNullException.ThrowIfNull(name);
+        if (ContainsHyphenBeforeLowercaseLetter(name))
+            return;
+
         _element.RemoveAttributeByLocalName(ToAttributeName(name));
     }
 
@@ -70,27 +70,33 @@ public sealed class DomStringMap : IEnumerable<KeyValuePair<string, string>>, IS
         return result;
     }
 
+    /// <summary>Returns whether a name is the name of a name-value pair.</summary>
+    bool ISupportedPropertyNames.IsSupportedPropertyName(string name) => FindAttribute(name) >= 0;
+
     /// <summary>
-    /// Returns whether a name is the name of a name-value pair: the name of a pair never contains a '-' followed by an ASCII
-    /// lower alpha, and the other names are the names of the data-* attributes that <see cref="ToAttributeName"/> returns.
+    /// Returns whether a name contains a '-' followed by an ASCII lower alpha: the name of a pair never does, because this
+    /// letter of the attribute name is uppercased.
     /// </summary>
-    bool ISupportedPropertyNames.IsSupportedPropertyName(string name)
+    private static bool ContainsHyphenBeforeLowercaseLetter(string name)
     {
         for (var i = 0; i + 1 < name.Length; i++)
         {
             if (name[i] == '-' && char.IsAsciiLetterLower(name[i + 1]))
-                return false;
+                return true;
         }
 
-        return FindAttribute(name) >= 0;
+        return false;
     }
 
     /// <summary>
-    /// Returns the index of the attribute that has no namespace and whose local name is <see cref="ToAttributeName"/> of the
-    /// name, or -1 (the name is compared without creating the attribute name).
+    /// Returns the index of the attribute of the name-value pair: the one that has no namespace and whose local name is
+    /// <see cref="ToAttributeName"/> of the name (compared without creating the attribute name), or -1.
     /// </summary>
     private int FindAttribute(string name)
     {
+        if (ContainsHyphenBeforeLowercaseLetter(name))
+            return -1;
+
         for (var i = 0; i < _element.AttributeCount; i++)
         {
             if (_element.GetAttributeNamespace(i) is null && IsAttributeName(_element.GetAttributeLocalName(i), name))

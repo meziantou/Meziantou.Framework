@@ -1,5 +1,7 @@
 using System.Globalization;
+using System.IO.Compression;
 using System.Text.Json;
+using System.Xml.Linq;
 using Meziantou.Framework.JavaScriptEngine.Intl.Data;
 
 namespace Meziantou.Framework.Globalization.Data.Generator.Cldr;
@@ -11,8 +13,9 @@ namespace Meziantou.Framework.Globalization.Data.Generator.Cldr;
 internal static class SupplementalGenerator
 {
     /// <param name="source">The cldr-json archive.</param>
+    /// <param name="regions">The regular regions (see <see cref="ReadRegularRegions"/>).</param>
     /// <param name="sectionNames">The sections to write (the data of a package), or null for all of them.</param>
-    public static List<byte[]> Build(CldrJsonSource source, IReadOnlyCollection<string>? sectionNames = null)
+    public static List<byte[]> Build(CldrJsonSource source, IReadOnlyCollection<string> regions, IReadOnlyCollection<string>? sectionNames = null)
     {
         var sections = new SortedDictionary<string, TreeTable>(StringComparer.Ordinal)
         {
@@ -28,6 +31,7 @@ internal static class SupplementalGenerator
             ["primaryZones"] = Read(source, "primaryZones.json", "primaryZones"),
             ["bcp47"] = Bcp47(source),
             ["scriptMetadata"] = ScriptMetadata(source),
+            ["validity"] = Validity(regions),
         };
 
         if (sectionNames is not null)
@@ -232,6 +236,41 @@ internal static class SupplementalGenerator
             var date = DateTimeOffset.ParseExact(value, ["yyyy-MM-dd HH:mm", "yyyy-MM-dd HH:mm:ss"], CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal);
             return date.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture);
         }
+    }
+
+    /// <summary>
+    /// Reads the regular regions of common/validity/region.xml, sorted: the codes of the countries and territories, without the
+    /// macroregions ("419", "EU"), the deprecated codes, the private use codes and "ZZ". cldr-json does not have this file.
+    /// </summary>
+    public static List<string> ReadRegularRegions(ZipArchive commonArchive)
+    {
+        var document = XDocument.Parse(CollationGenerator.ReadEntry(commonArchive, "common/validity/region.xml"));
+        var element = document.Root!.Element("idValidity")!.Elements("id").Single(id => (string?)id.Attribute("type") is "region" && (string?)id.Attribute("idStatus") is "regular");
+        var result = new List<string>();
+        foreach (var item in element.Value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+        {
+            // "AC" or a range of the last letter: "CC~D" is CC and CD
+            if (item.Length is not 2 && (item.Length is not 4 || item[2] is not '~' || item[3] <= item[1]))
+                throw new InvalidDataException("Unexpected region: " + item);
+
+            for (var last = item[1]; last <= item[^1]; last++)
+            {
+                result.Add(string.Concat(item.AsSpan(0, 1), [last]));
+            }
+        }
+
+        if (result.Any(region => !char.IsAsciiLetterUpper(region[0]) || !char.IsAsciiLetterUpper(region[1])))
+            throw new InvalidDataException("A regular region is not two letters");
+
+        result.Sort(StringComparer.Ordinal);
+        return result;
+    }
+
+    private static TreeTable Validity(IReadOnlyCollection<string> regions)
+    {
+        var result = new TreeTable();
+        result["region"] = string.Join(' ', regions);
+        return result;
     }
 
     // scriptMetadata/Arab/{ rtl: "YES", ... } -> Arab = "YES" (the "rtl" field: YES, NO or UNKNOWN)

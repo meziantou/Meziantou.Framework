@@ -52,19 +52,20 @@ internal static partial class LocaleInfo
     public static LanguageId GetLanguageId(LanguageTag tag) => new(tag.Language, tag.Script, tag.Region, string.Join('-', tag.Variants));
 
     /// <summary>
-    /// The region to use for the regional preferences of a locale (RegionPreference): the "rg" override when the data
-    /// has it, else the region subtag, else the region of the "sd" subdivision, else the likely region, else "001".
+    /// The region to use for the regional preferences of a locale (RegionPreference): the region of the "rg" override, else
+    /// the region subtag, else the region of the "sd" subdivision, else the likely region, else "001". The data may not have
+    /// this region: the preferences are then the ones of the world (001).
     /// </summary>
-    public static string GetRegionPreference(LanguageTag tag, Func<string, bool> hasData)
+    public static string GetRegionPreference(LanguageTag tag)
     {
-        if (GetRegionOverride(tag) is { } regionOverride && hasData(regionOverride))
+        if (GetSubdivisionRegion(tag, "rg") is { } regionOverride)
             return regionOverride;
 
         if (tag.Region.Length > 0)
             return tag.Region;
 
-        if (tag.GetKeyword("sd") is { Length: >= 3 } subdivision && LanguageTag.IsRegionSubtag(subdivision.AsSpan(0, 2)))
-            return subdivision[..2].ToUpperInvariant();
+        if (GetSubdivisionRegion(tag, "sd") is { } subdivisionRegion)
+            return subdivisionRegion;
 
         var likely = CldrSource.Supplemental.LikelySubtags;
         if (likely.TryAddLikelySubtags(new LanguageId(tag.Language, tag.Script, ""), out var maximized) && maximized.HasRegion)
@@ -73,23 +74,23 @@ internal static partial class LocaleInfo
         return "001";
     }
 
-    // The region of a "rg" keyword ("gbzzzz" -> "GB")
-    private static string? GetRegionOverride(LanguageTag tag)
+    // The region of a "rg" or "sd" keyword ("gbzzzz" or "gbeng" -> "GB"), or null when the value is not a region followed by a
+    // suffix of 1 to 4 characters, or when the region is not a regular one. The subdivision itself is not checked: "uszzz9" is "US"
+    private static string? GetSubdivisionRegion(LanguageTag tag, string key)
     {
-        if (tag.GetKeyword("rg") is { Length: 6 } value && value.EndsWith("zzzz", StringComparison.Ordinal) && LanguageTag.IsRegionSubtag(value.AsSpan(0, 2)))
-            return value[..2].ToUpperInvariant();
+        if (tag.GetKeyword(key) is not { Length: >= 3 and <= 6 } value || value.Contains('-', StringComparison.Ordinal))
+            return null;
 
-        return null;
+        var region = value[..2].ToUpperInvariant();
+        return CldrSource.Supplemental.IsRegularRegion(region) ? region : null;
     }
 
     /// <summary>CalendarsOfLocale: the preferred calendars of the region of the locale.</summary>
     public static List<string> GetCalendars(LanguageTag tag)
     {
         var supplemental = CldrSource.Supplemental;
-        var section = supplemental.GetSection("calendarPreferenceData");
-        var region = GetRegionPreference(tag, region => section is not null && section.TryGetString(region, out _));
         var result = new List<string>();
-        foreach (var calendar in supplemental.GetCalendarPreferences(region))
+        foreach (var calendar in supplemental.GetCalendarPreferences(GetRegionPreference(tag)))
         {
             var name = ToBcp47Calendar(calendar);
             if (IsAvailableCalendar(name) && !result.Contains(name))
@@ -110,7 +111,7 @@ internal static partial class LocaleInfo
     public static List<string> GetHourCycles(LanguageTag tag)
     {
         var supplemental = CldrSource.Supplemental;
-        var region = GetRegionPreference(tag, region => supplemental.GetTimeData(region) is not null);
+        var region = GetRegionPreference(tag);
         var timeData = supplemental.GetTimeData(tag.Language + "-" + region) ?? supplemental.GetTimeData(region) ?? supplemental.GetTimeData("001");
         // The preferred hour cycle only, as ICU (the allowed ones are for the skeletons of the formats)
         var result = new List<string>();
@@ -249,14 +250,18 @@ internal static partial class LocaleInfo
     /// <summary>WeekInfoOfLocale: the first day (1 = Monday to 7 = Sunday), the minimal number of days of the first week of a year, and the weekend days.</summary>
     public static (int FirstDay, int MinimalDays, List<int> Weekend) GetWeekInfo(LanguageTag tag, string? firstDayOfWeek)
     {
-        var supplemental = CldrSource.Supplemental;
-        var section = supplemental.GetSection("weekData");
-        var region = GetRegionPreference(tag, region => section is not null && section.TryGetNode("firstDay/" + region, out _));
-        var data = supplemental.GetWeekData(region);
+        var data = CldrSource.Supplemental.GetWeekData(GetRegionPreference(tag));
         var firstDay = data.FirstDay;
+        var isIso8601 = tag.GetKeyword("ca") is "iso8601";
+
+        // UTS 35 "First Day Overrides": fw, then rg, then the ISO 8601 calendar, whose weeks start on Monday, then the region of the locale
         if (firstDayOfWeek is not null && WeekdayToNumber(firstDayOfWeek) is { } day)
         {
             firstDay = day;
+        }
+        else if (isIso8601 && GetSubdivisionRegion(tag, "rg") is null)
+        {
+            firstDay = 1;
         }
 
         var weekend = new List<int>();
@@ -268,7 +273,7 @@ internal static partial class LocaleInfo
         }
 
         weekend.Sort();
-        return (firstDay, data.MinimalDays, weekend);
+        return (firstDay, isIso8601 ? 4 : data.MinimalDays, weekend);
     }
 
     /// <summary>WeekdayToUValue(fw): "0" to "7" become "sun" to "sat" (0 and 7 are Sunday); other values are unchanged.</summary>

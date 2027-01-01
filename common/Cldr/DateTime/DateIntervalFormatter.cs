@@ -472,6 +472,7 @@ internal sealed class DateIntervalPatterns
         _ => 80,
     };
 
+    // The letters of the time zone have no level, as in ICU: a zone does not make a difference of the time visible
     private static int GetSymbolLevel(char symbol) => symbol switch
     {
         'G' => 0,
@@ -483,7 +484,6 @@ internal sealed class DateIntervalPatterns
         'm' => 60,
         's' => 70,
         'S' or 'A' => 80,
-        'z' or 'Z' or 'v' or 'V' or 'O' or 'X' or 'x' => 65,
         _ => -1,
     };
 

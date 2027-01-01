@@ -12,6 +12,7 @@ public sealed class LocaleTests
         "ru", "pl", "ar", "ar-SA", "ar-EG", "ar-MA", "he", "iw-IL", "fa-IR", "ur-PK", "hi-IN", "bn", "th-TH", "ja-JP",
         "ko-KR", "zh", "zh-TW", "zh-HK", "zh-Hans-SG", "und", "und-Arab", "sr-Latn", "az-Cyrl", "mo", "sh", "no",
         "en-US-u-fw-mon", "en-US-u-hc-h23", "en-u-ca-islamic", "en-u-nu", "ar-EG-u-nu-ca", "en-US-u-fw", "ar-EG-u-nu-latn", "en-GB-u-rg-uszzzz", "fr-u-sd-cazzzz",
+        "en-US-u-rg-gbeng", "ar-SA-u-rg-gbzzzz", "en-US-u-ca-iso8601", "en-u-sd-xxxx",
         "es-MX", "sv-SE", "fi", "tr-TR", "uk", "id", "ms-MY", "vi", "ps-AF", "dv", "yi", "en-Shaw", "ckb-IQ",
     ];
 
@@ -50,6 +51,51 @@ public sealed class LocaleTests
         Assert.Equal(DayOfWeek.Monday, locale.FirstDayOfWeek);
         Assert.Equal(HourCycle.H23, locale.HourCycle);
         #endregion
+    }
+
+    [Fact]
+    public void Keywords_Region()
+    {
+        #region Locale_RegionOverride
+        // English texts with the conventions of the United Kingdom
+        var locale = Locale.Get("en-US-u-rg-gbzzzz");
+        Assert.Equal(DayOfWeek.Monday, locale.FirstDayOfWeek);
+        Assert.Equal(HourCycle.H23, locale.HourCycle);
+        #endregion
+    }
+
+    // The expected values are the ones of Intl.Locale in Node.js (ICU 78.2), except the minimal days, which it does not give, the hour cycle
+    // of en-u-sd-gbeng, as ICU reads sd only for the week, and the first day of iso8601 with an invalid rg, which ICU does not ignore
+    [Theory]
+    [InlineData("en-US-u-rg-gbzzzz", DayOfWeek.Monday, 4, "Saturday Sunday", HourCycle.H23, "gregory")]
+    [InlineData("en-US-u-rg-gbeng", DayOfWeek.Monday, 4, "Saturday Sunday", HourCycle.H23, "gregory")]
+    [InlineData("ar-SA-u-rg-gbzzzz", DayOfWeek.Monday, 4, "Saturday Sunday", HourCycle.H23, "gregory")]
+    [InlineData("en-SA-u-rg-gbzzzz", DayOfWeek.Monday, 4, "Saturday Sunday", HourCycle.H23, "gregory")]
+    [InlineData("en-SA-u-rg-aqzzzz", DayOfWeek.Monday, 1, "Saturday Sunday", HourCycle.H23, "gregory")] // no data: the conventions of the world
+    [InlineData("en-US-u-rg-gb", DayOfWeek.Sunday, 1, "Saturday Sunday", HourCycle.H12, "gregory")]
+    [InlineData("en-US-u-rg-gbabcde", DayOfWeek.Sunday, 1, "Saturday Sunday", HourCycle.H12, "gregory")]
+    [InlineData("en-US-u-rg-gbeng-gbsct", DayOfWeek.Sunday, 1, "Saturday Sunday", HourCycle.H12, "gregory")]
+    [InlineData("en-US-u-rg-xxzzzz", DayOfWeek.Sunday, 1, "Saturday Sunday", HourCycle.H12, "gregory")]
+    [InlineData("en-US-u-rg-zzzzzz", DayOfWeek.Sunday, 1, "Saturday Sunday", HourCycle.H12, "gregory")]
+    [InlineData("en-US-u-rg-euzzzz", DayOfWeek.Sunday, 1, "Saturday Sunday", HourCycle.H12, "gregory")]
+    [InlineData("en-US-u-rg-419zzzz", DayOfWeek.Sunday, 1, "Saturday Sunday", HourCycle.H12, "gregory")]
+    [InlineData("en-u-sd-xxxx", DayOfWeek.Sunday, 1, "Saturday Sunday", HourCycle.H12, "gregory")]
+    [InlineData("en-u-sd-uszzz9", DayOfWeek.Sunday, 1, "Saturday Sunday", HourCycle.H12, "gregory")]
+    [InlineData("en-u-sd-gbeng", DayOfWeek.Monday, 4, "Saturday Sunday", HourCycle.H23, "gregory")]
+    [InlineData("en-US-u-sd-gbeng", DayOfWeek.Sunday, 1, "Saturday Sunday", HourCycle.H12, "gregory")]
+    [InlineData("en-US-u-ca-iso8601", DayOfWeek.Monday, 4, "Saturday Sunday", HourCycle.H12, "iso8601")]
+    [InlineData("en-SA-u-ca-iso8601", DayOfWeek.Monday, 4, "Friday Saturday", HourCycle.H12, "iso8601")]
+    [InlineData("en-US-u-ca-iso8601-fw-sun", DayOfWeek.Sunday, 4, "Saturday Sunday", HourCycle.H12, "iso8601")]
+    [InlineData("en-US-u-ca-iso8601-rg-uszzzz", DayOfWeek.Sunday, 4, "Saturday Sunday", HourCycle.H12, "iso8601")]
+    [InlineData("en-US-u-ca-iso8601-rg-xxzzzz", DayOfWeek.Monday, 4, "Saturday Sunday", HourCycle.H12, "iso8601")]
+    public void Keywords_Overrides(string name, DayOfWeek firstDay, int minimalDays, string weekend, HourCycle hourCycle, string calendars)
+    {
+        var locale = Locale.Get(name);
+        Assert.Equal(firstDay, locale.FirstDayOfWeek);
+        Assert.Equal(minimalDays, locale.MinimalDaysInFirstWeek);
+        Assert.Equal(weekend, string.Join(' ', locale.Weekend));
+        Assert.Equal(hourCycle, locale.HourCycle);
+        Assert.Equal(calendars, string.Join(' ', locale.Calendars));
     }
 
     [Theory]

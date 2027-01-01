@@ -53,6 +53,7 @@ internal enum LocaleAliasType
 /// <item>primaryZones: region = zone</item>
 /// <item>bcp47: u or t = { key (e.g. "ca", "co", "nu", "tz") = { _alias, type = { _alias, _preferred, _deprecated, _region } } }</item>
 /// <item>scriptMetadata: script = the "rtl" field of scriptMetadata.json ("YES", "NO" or "UNKNOWN")</item>
+/// <item>validity: region = the regular regions, separated by spaces ("AC AD AE ...")</item>
 /// </list>
 /// </summary>
 internal sealed class CldrSupplemental
@@ -166,6 +167,14 @@ internal sealed class CldrSupplemental
             ?? GetTimeData(maximizedLocale.Region)
             ?? GetTimeData("001")
             ?? throw new InvalidDataException("The time data of the world (001) is missing");
+    }
+
+    /// <summary>Gets whether a region code is a country or a territory ("GB"), and not an unknown, deprecated or private use code, or a macroregion ("419", "EU").</summary>
+    public bool IsRegularRegion(string region)
+    {
+        // The codes have two letters and are separated by spaces
+        var regions = GetString("validity", "region") ?? throw new InvalidDataException("The regular regions are missing");
+        return region.Length == 2 && regions.Contains(region, StringComparison.Ordinal);
     }
 
     /// <summary>Gets the week data of a region, with the values of the world (001) for the missing ones.</summary>

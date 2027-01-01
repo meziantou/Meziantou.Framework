@@ -57,7 +57,7 @@ public sealed class Locale
     /// <summary>Gets the region subtag (<c>US</c>, <c>419</c>), or <see langword="null"/> when the tag has none.</summary>
     public string? Region => _tag.Region.Length > 0 ? _tag.Region : null;
 
-    /// <summary>Gets the first day of the week: the <c>fw</c> keyword of the tag (<c>en-US-u-fw-mon</c>), or the convention of the region of the locale.</summary>
+    /// <summary>Gets the first day of the week: the <c>fw</c> keyword of the tag (<c>en-US-u-fw-mon</c>), or the convention of the region of its <c>rg</c> keyword (<c>en-US-u-rg-gbzzzz</c>), or Monday for the ISO 8601 calendar (<c>en-US-u-ca-iso8601</c>), or the convention of the region of the locale.</summary>
     public DayOfWeek FirstDayOfWeek
     {
         get
@@ -67,7 +67,7 @@ public sealed class Locale
         }
     }
 
-    /// <summary>Gets the minimal number of days of the first week of a year (1 when the first week is the one that contains January 1, 4 for the ISO 8601 weeks).</summary>
+    /// <summary>Gets the minimal number of days of the first week of a year (1 when the first week is the one that contains January 1, 4 for the ISO 8601 weeks, and for the locales with the ISO 8601 calendar: <c>en-US-u-ca-iso8601</c>).</summary>
     public int MinimalDaysInFirstWeek
     {
         get

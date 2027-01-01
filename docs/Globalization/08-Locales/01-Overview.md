@@ -65,6 +65,23 @@ Assert.Equal(HourCycle.H23, locale.HourCycle);
 ```
 <!-- endref -->
 
+`rg` takes the week, the weekend, the hour cycle and the calendars of another region. Its value is the region followed by `zzzz`, or one of its subdivisions (`gbeng` is England, and gives the conventions of the United Kingdom):
+
+<!-- ref:../../../tests/Meziantou.Framework.Globalization.Locales.Tests/LocaleTests.cs;region=Locale_RegionOverride;format=md-fenced-code-block;dedent=true -->
+```csharp
+// English texts with the conventions of the United Kingdom
+var locale = Locale.Get("en-US-u-rg-gbzzzz");
+Assert.Equal(DayOfWeek.Monday, locale.FirstDayOfWeek);
+Assert.Equal(HourCycle.H23, locale.HourCycle);
+```
+<!-- endref -->
+
+The values are used as follows:
+
+- `sd` is the subdivision where the user is (`en-u-sd-gbeng`). Its region is used only when the tag has no region.
+- `rg` and `sd` are ignored when their region is unknown (`en-US-u-rg-xxzzzz`). The subdivision itself is not checked.
+- `ca-iso8601` also selects the ISO 8601 weeks: a minimum of 4 days, and Monday as the first day, unless `fw` or `rg` gives another one.
+
 ## Normalize a language tag
 
 [Name](cref:Meziantou.Framework.Globalization.Locale.Name) is the canonical form of the tag: the case of each subtag is fixed, the deprecated codes are replaced (`iw` is `he`), and `_` is accepted as a separator. [Maximize](cref:Meziantou.Framework.Globalization.Locale.Maximize) adds the likely script and region, and [Minimize](cref:Meziantou.Framework.Globalization.Locale.Minimize) removes the subtags that `Maximize` would add back:

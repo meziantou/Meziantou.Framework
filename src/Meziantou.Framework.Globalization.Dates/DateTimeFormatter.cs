@@ -329,7 +329,8 @@ public sealed class DateTimeFormatter
             digits = string.Concat(digits[..2], digits[3..]);
         }
 
-        if (digits.Length is not (2 or 4) || !int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out var value2))
+        // int.TryParse accepts trailing NUL characters
+        if (digits.Length is not (2 or 4) || digits.ContainsAnyExceptInRange('0', '9') || !int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out var value2))
             return false;
 
         var hours = digits.Length == 2 ? value2 : value2 / 100;

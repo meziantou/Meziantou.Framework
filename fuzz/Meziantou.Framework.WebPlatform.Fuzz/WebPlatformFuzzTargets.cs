@@ -794,6 +794,35 @@ public static partial class WebPlatformFuzzTargets
         }
     }
 
+    /// <summary>
+    /// The @layer statements that follow an @import or @namespace rule, and the other rules, end the @import and @namespace rules
+    /// of a style sheet (https://drafts.csswg.org/css-cascade-5/#layer-empty). A constructed style sheet has no @import rule, so
+    /// the rules are the ones of a style element.
+    /// </summary>
+    private static void CssRuleOrder(string input)
+    {
+        var hasImport = false;
+        var hasNamespace = false;
+        var hasOtherRule = false;
+        foreach (var rule in new CssRuleParser(sheet: null).ParseStylesheet(input))
+        {
+            if (rule is CssImportRule)
+            {
+                FuzzAssert.False(hasNamespace || hasOtherRule, "An @import rule follows a @namespace rule or another rule");
+                hasImport = true;
+            }
+            else if (rule is CssNamespaceRule)
+            {
+                FuzzAssert.False(hasOtherRule, "A @namespace rule follows another rule");
+                hasNamespace = true;
+            }
+            else if (rule is not CssLayerStatementRule || hasImport || hasNamespace)
+            {
+                hasOtherRule = true;
+            }
+        }
+    }
+
     /// <summary>Parses a style sheet, a declaration block and a condition, and serializes them.</summary>
     [FuzzTarget("webplatform-css")]
     [FuzzSeedSource(nameof(GetCssSeeds))]
@@ -802,6 +831,7 @@ public static partial class WebPlatformFuzzTargets
     {
         CssNumbers(input);
         CssUrlsAndStrings(input);
+        CssRuleOrder(input);
         var sheet = new CssStyleSheet();
         sheet.ReplaceSync(input);
         var text = Serialize(sheet.CssRules);

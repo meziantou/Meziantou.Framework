@@ -221,7 +221,7 @@ internal sealed class SpeculativeHtmlParser
 
         foreach (var rule in new CssRuleParser(sheet: null) { Quirks = _document.Mode == DocumentMode.Quirks }.ParseStylesheet(style.TextContent ?? ""))
         {
-            // The @import rules precede the other rules, except the @layer statements
+            // The @import rules precede the other rules, except the first @layer statements
             if (rule is CssLayerStatementRule)
                 continue;
 

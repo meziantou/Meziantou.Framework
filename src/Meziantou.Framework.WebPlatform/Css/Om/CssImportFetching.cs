@@ -92,7 +92,7 @@ internal static class CssImportFetching
     {
         foreach (var rule in sheet.RuleList)
         {
-            // The @import rules precede the other rules, except the @layer statements
+            // The @import rules precede the other rules, except the first @layer statements
             if (rule is CssImportRule importRule)
             {
                 FetchImport(importRule);

@@ -836,6 +836,74 @@ public sealed partial class ScannerTests(ITestOutputHelper testOutputHelper) : I
     }
 
     [Fact]
+    public async Task JavaMavenDependencies_PropertiesInNames()
+    {
+        const string Original = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <project xmlns="http://maven.apache.org/POM/4.0.0">
+              <groupId>org.project</groupId>
+              <properties>
+                <jackson.group> com.fasterxml.jackson.core </jackson.group>
+                <jackson.artifact>jackson-databind</jackson.artifact>
+                <jackson.version>2.17.0</jackson.version>
+                <jackson.module>annotations</jackson.module>
+                <scala.version>2.13</scala.version>
+                <profile.group>org.profile</profile.group>
+              </properties>
+              <dependencies>
+                <dependency><groupId>${jackson.group}</groupId><artifactId>jackson-core</artifactId></dependency>
+                <dependency><groupId>org.literal</groupId><artifactId>${jackson.artifact}</artifactId><version>1.0.0</version></dependency>
+                <dependency><groupId>${jackson.group}</groupId><artifactId>${jackson.artifact}</artifactId><version>${jackson.version}</version></dependency>
+                <dependency><groupId>${jackson.group}</groupId><artifactId>jackson-${jackson.module}</artifactId><version>${unknown.version}</version></dependency>
+                <dependency><groupId>${unknown.group}</groupId><artifactId>${jackson.artifact}</artifactId><version>3.0.0</version></dependency>
+                <dependency><groupId>org.partial</groupId><artifactId>${jackson.module}-${unknown.artifact}</artifactId><version>4.0.0</version></dependency>
+                <dependency><groupId>${profile.group}</groupId><artifactId>profile</artifactId><version>5.0.0</version></dependency>
+                <dependency><groupId>${project.groupId}</groupId><artifactId>module</artifactId><version>6.0.0</version></dependency>
+                <dependency><groupId>org.scala</groupId><artifactId>library_${scala.version}</artifactId><version>${scala.version}</version></dependency>
+              </dependencies>
+              <build>
+                <plugins>
+                  <plugin><artifactId>${jackson.artifact}</artifactId><version>7.0.0</version></plugin>
+                </plugins>
+              </build>
+              <profiles>
+                <profile>
+                  <properties>
+                    <profile.group>org.other</profile.group>
+                  </properties>
+                </profile>
+              </profiles>
+            </project>
+            """;
+
+        AddFile("pom.xml", Original);
+        var result = await GetDependencies<JavaDependencyScanner>();
+
+        Assert.HasCount(10, result);
+        AssertContainDependency(result,
+            (DependencyType.JavaPackage, "com.fasterxml.jackson.core:jackson-core", null, 0, 0),
+            (DependencyType.JavaPackage, "org.literal:jackson-databind", "1.0.0", 0, 0),
+            (DependencyType.JavaPackage, "com.fasterxml.jackson.core:jackson-databind", "2.17.0", 7, 6),
+            (DependencyType.JavaPackage, "com.fasterxml.jackson.core:jackson-annotations", "${unknown.version}", 0, 0),
+            (DependencyType.JavaPackage, "${unknown.group}:jackson-databind", "3.0.0", 0, 0),
+            (DependencyType.JavaPackage, "org.partial:${jackson.module}-${unknown.artifact}", "4.0.0", 0, 0),
+            (DependencyType.JavaPackage, "${profile.group}:profile", "5.0.0", 0, 0),
+            (DependencyType.JavaPackage, "${project.groupId}:module", "6.0.0", 0, 0),
+            (DependencyType.JavaPackage, "org.scala:library_2.13", "2.13", 9, 6),
+            (DependencyType.JavaPackage, "org.apache.maven.plugins:jackson-databind", "7.0.0", 0, 0));
+        Assert.All(result, d => Assert.False(d.NameLocation!.IsUpdatable));
+
+        // The metadata is the property of the version, not the ones of the name
+        Assert.Equal(
+            ["jackson.version", "scala.version", "unknown.version"],
+            result.Where(d => d.Metadata.ContainsKey("property")).Select(d => (string)d.Metadata["property"]!).Order(StringComparer.Ordinal).ToArray());
+
+        await Assert.Single(result, d => d.Name == "org.scala:library_2.13").UpdateVersionAsync("3.10", XunitCancellationToken);
+        AssertFileContentEqual("pom.xml", Original.Replace("<scala.version>2.13<", "<scala.version>3.10<", StringComparison.Ordinal), ignoreNewLines: false);
+        AssertContainDependency(await GetDependencies<JavaDependencyScanner>(), (DependencyType.JavaPackage, "org.scala:library_3.10", "3.10", 9, 6));
+    }
+
+    [Fact]
     public async Task JavaGradleDependencies_CommentsMapNotationAndPlugins()
     {
         const string Original = """

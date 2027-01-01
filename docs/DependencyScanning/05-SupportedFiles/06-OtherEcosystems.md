@@ -65,6 +65,7 @@ Reported as [JavaPackage](cref:Meziantou.Framework.DependencyScanning.Dependency
 
 - A dependency without a version, such as one managed by an imported BOM, is reported with a `null` version.
 - A version that references properties defined once in the `properties` of the same pom with a literal value, and not redefined by a profile, such as `${junit.version}`, is resolved. A version that is exactly one reference is reported with the property name in [Dependency.Metadata](cref:Meziantou.Framework.DependencyScanning.Dependency.Metadata) under the `property` key, and the location of the property definition, shared by every dependency that uses the property: one update changes all of them.
+- The properties of a `groupId` or an `artifactId`, such as `${jackson.group}`, are resolved with the same rules, and the name is reported as written when one of them cannot be resolved. The `property` key is only the property of the version.
 - Other property references, such as `${project.version}` or a property of a parent pom, are not resolved, and are reported as written with a location that is not updatable. See [Properties and variables](01-Overview.md#properties-and-variables).
 
 **Gradle** (`build.gradle`, `build.gradle.kts`):

@@ -12,6 +12,7 @@ internal static class MermaidStyle
     public static DiagramStyle Parse(string text, ParseContext context, int offset)
     {
         var style = new DiagramStyle();
+        double? fillOpacity = null;
         foreach (var declaration in SplitDeclarations(text))
         {
             var colon = declaration.IndexOf(':', StringComparison.Ordinal);
@@ -121,12 +122,10 @@ internal static class MermaidStyle
 
                     break;
                 case "fill-opacity":
-                    isValid = TryParseLength(value, IsValidOpacity, out var fillOpacity);
-
-                    // An opacity does not draw a fill that is not drawn
-                    if (isValid && style.Fill is not { A: 0 })
+                    isValid = TryParseLength(value, IsValidOpacity, out var parsedFillOpacity);
+                    if (isValid)
                     {
-                        style = style with { Fill = (style.Fill ?? SceneColor.White).WithOpacity(fillOpacity) };
+                        fillOpacity = parsedFillOpacity;
                     }
 
                     break;
@@ -139,6 +138,12 @@ internal static class MermaidStyle
             {
                 context.Warn(offset, $"The value '{value}' of the style property '{name}' is not supported and is ignored.");
             }
+        }
+
+        // The order of the declarations does not matter, and an opacity does not draw a fill that is not drawn
+        if (fillOpacity is { } alpha && style.Fill is not { A: 0 })
+        {
+            style = style with { Fill = (style.Fill ?? SceneColor.White).WithOpacity(alpha) };
         }
 
         return style;

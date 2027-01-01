@@ -326,6 +326,33 @@ public sealed class MermaidDocumentTests
     }
 
     [Theory]
+    [InlineData("%%{init: {\"theme\": \"dark\"}}%%")]
+    [InlineData("%%{wrap}%%")]
+    [InlineData("%%{unknown}%%")]
+    [InlineData("not closed %%{init")]
+    public void DirectiveInTheFrontMatterIsAText(string title)
+    {
+        // As in Mermaid, the directives are read after the front matter, which is not part of the text anymore
+        var document = MermaidDocument.Parse("---\ntitle: '" + title + "'\n---\n%%{init: {\"flowchart\": {\"nodeSpacing\": 80}}}%%\nflowchart LR\nA");
+        var flowchart = (FlowchartDiagram)document.Content;
+        Assert.Empty(document.Warnings);
+        Assert.Equal((title, 80.0), (flowchart.Title, flowchart.NodeSpacing));
+        Assert.Same(DiagramTheme.Default, flowchart.Theme);
+        Assert.Equal(title, ((Diagram)MermaidDocument.Parse(MermaidWriter.Write(flowchart)).Content).Title);
+    }
+
+    [Fact]
+    public void UnclosedDirectiveInTheFrontMatterIsNotAnError()
+    {
+        var document = MermaidDocument.Parse("---\ntitle: 'not closed %%{init'\n---\nflowchart LR\nA");
+        Assert.Equal("not closed %%{init", ((Diagram)document.Content).Title);
+
+        // The positions of the errors do not change
+        Assert.False(MermaidDocument.TryParse("---\ntitle: 'a'\n---\nflowchart LR\n%%{init", options: null, out _, out var error));
+        Assert.Equal((5, 1), (error.Line, error.Column));
+    }
+
+    [Theory]
     [InlineData("classDiagram\n class A\n classDef a,%%b fill:red\n")]
     [InlineData("flowchart TB\n A\n classDef a,%%b fill:red\n class A a,%%b\n")]
     [InlineData("stateDiagram-v2\n A\n classDef a,%%b fill:red\n class A a,%%b\n")]

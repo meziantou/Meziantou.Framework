@@ -572,6 +572,43 @@ public static partial class DiagramsFuzzTargets
         }
     }
 
+    /// <summary>The input is the value of a fill, and the one of its opacity: the order of the two declarations of a style does not matter.</summary>
+    [FuzzTarget("mermaid-fill-opacity", MaxLength = 64)]
+    [FuzzSeedSource(nameof(GetFillOpacitySeeds))]
+    [FuzzDictionary(nameof(FillOpacityTokens))]
+    internal static void FillOpacityTarget(ReadOnlySpan<byte> data)
+    {
+        var fill = FuzzText.Decode(FuzzReader.ReadUntil(ref data, (byte)'|'));
+        var opacity = FuzzText.Decode(data);
+
+        // A comma or a colon starts another declaration, which could be one of these two, and a line end another statement
+        if (!IsValue(fill) || !IsValue(opacity))
+            return;
+
+        var expected = ReadFill($"fill:{fill},fill-opacity:{opacity}");
+        var actual = ReadFill($"fill-opacity:{opacity},fill:{fill}");
+        FuzzAssert.Equal(expected, actual, $"The fill {FuzzAssert.Format(fill)} with the opacity {FuzzAssert.Format(opacity)} depends on the order of the declarations");
+
+        static bool IsValue(string value) => value.Length > 0 && value.All(c => char.IsAsciiLetterOrDigit(c) || c is '#' or '.' or '-' or '+' or ' ' or '!');
+
+        static (bool IsValid, SceneColor? Fill) ReadFill(string style)
+        {
+            var succeeded = MermaidDocument.TryParse("flowchart LR\nA\nstyle A " + style, Options, out var document, out _);
+            return (succeeded, succeeded ? ((FlowchartDiagram)document!.Content).Nodes[0].Style?.Fill : null);
+        }
+    }
+
+    private static readonly string[] FillOpacityTokens = ["|", "#f00", "#ff000080", "red", "none", "transparent", "0.5", "1", "0", "1e-3", "px", "!important"];
+
+    private static IEnumerable<(string Name, byte[] Data)> GetFillOpacitySeeds()
+    {
+        string[] seeds = ["#f00|0.5", "none|0.5", "red|0", "#ff000080|1", "notacolor|0.5", "#f00|2", "red!important|0.25 !important", "#f00|1e-3"];
+        for (var i = 0; i < seeds.Length; i++)
+        {
+            yield return FuzzSeed.FromText("fill-opacity-" + i.ToString(CultureInfo.InvariantCulture), seeds[i]);
+        }
+    }
+
     private static readonly (string Name, double Minimum, double Maximum, Func<double, ISceneSource> Create, Func<ISceneSource, double> Read)[] NumberModels =
     [
         ("quadrant point", 0, 1, value =>
@@ -1017,6 +1054,10 @@ public static partial class DiagramsFuzzTargets
         yield return FuzzSeed.FromText("kanban-metadata", "kanban\n todo\n  kanbanBoard@{\n    ticket: T-1\n    assigned: O'Neil\n  }\n");
         yield return FuzzSeed.FromText("requirement-entities", "requirementDiagram\nrequirement \"a #quot;b\" {\nid: \"x #35;1\"\ntext: the test #35; text.\n}\n");
         yield return FuzzSeed.FromText("ebnf-special-on-two-lines", "railroad-ebnf-beta\nx = a?\n b? ;\n");
+        yield return FuzzSeed.FromText("directive-in-the-front-matter", "---\ntitle: 'a %%{init: {\"theme\": \"dark\"}}%% b'\n---\nflowchart LR\nA\n");
+        yield return FuzzSeed.FromText("unclosed-directive-in-the-front-matter", "---\ntitle: 'a %%{init'\n---\nflowchart LR\nA\n");
+        yield return FuzzSeed.FromText("gantt-references-with-other-characters", "gantt\nA: a, 2024-01-01, 1d\nB: b, 2024-01-02, 1d\nC: after a\tb, until b.c\n");
+        yield return FuzzSeed.FromText("fill-opacity-before-fill", "flowchart LR\nA\nstyle A fill-opacity:0.5,fill:#f00\n");
 
         var assembly = typeof(DiagramsFuzzTargets).Assembly;
         foreach (var name in assembly.GetManifestResourceNames().Where(name => name.EndsWith(".mmd", StringComparison.Ordinal)).Order(StringComparer.Ordinal))

@@ -373,4 +373,28 @@ public sealed class GanttDiagramParserTests
 
         Assert.Equal(task.Duration, Assert.Single(Parse(text).Tasks).Duration);
     }
+
+    [Theory]
+    [InlineData("after a\tb, 1d", "\tb", "after")]
+    [InlineData("after a.b, 1d", ".b", "after")]
+    [InlineData("2024-01-02, until a.b", ".b", "until")]
+    [InlineData("2024-01-02, until a\tb", "\tb", "until")]
+    public void TextAfterTheReferencesIsReported(string data, string ignored, string keyword)
+    {
+        // As Mermaid, the parser reads the identifiers up to the first character that they cannot have
+        var document = MermaidDocument.Parse("gantt\nA : a, 2024-01-01, 1d\nB : b, 2024-01-05, 1d\nC : " + data);
+        var task = ((GanttDiagram)document.Content).Tasks[2];
+        Assert.Equal(["a"], keyword is "after" ? task.After : task.Until);
+        var warning = Assert.Single(document.Warnings);
+        Assert.Equal($"The text '{ignored}' after the identifiers of '{keyword}' is ignored: an identifier has letters, digits, '_' and '-'.", warning.Message);
+        Assert.Equal(4, warning.Line);
+    }
+
+    [Fact]
+    public void ReferencesWithoutOtherTextAreNotReported()
+    {
+        var document = MermaidDocument.Parse("gantt\nA : a_1, 2024-01-01, 1d\nB : b-2, 2024-01-05, 1d\nC : after a_1  b-2 , until b-2");
+        Assert.Empty(document.Warnings);
+        Assert.Equal(["a_1", "b-2"], ((GanttDiagram)document.Content).Tasks[2].After);
+    }
 }

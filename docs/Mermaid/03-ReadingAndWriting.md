@@ -8,7 +8,7 @@ description: The parts of Mermaid every diagram shares, the configuration, the e
 Every type of diagram reads the parts of Mermaid they share:
 
 - The YAML front matter between two `---` lines: its `title` is the title of the diagram, and its `config` the configuration. The front matter can be indented, as in a list of a Markdown document, when its two `---` lines have the same indent. A front matter that is not a mapping is ignored.
-- The `%%{init: ...}%%` directives, which also set the configuration.
+- The `%%{init: ...}%%` directives, which also set the configuration. They are read after the front matter: a directive in the title of the front matter is part of the title. As in Mermaid, they are read everywhere else, also inside the labels.
 - The `%%` comments, on their own line. As in Mermaid, a `%%` inside a text is part of the text for most of the types of diagrams (`A --> B : 50%% done`).
 - The accessibility statements `accTitle:` and `accDescr:` (or `accDescr { ... }` on several lines), which become the title and the description of the SVG.
 - The entity codes, such as `#quot;` for a quote and `#35;` for a `#`, in the texts of the diagram and in the accessibility statements. The `title` of the front matter is written as it is.

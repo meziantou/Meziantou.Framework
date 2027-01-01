@@ -12,6 +12,9 @@ internal static class TimeZoneInfoConverter
 {
     private const long SecondsPerDay = CalendarMath.SecondsPerDay;
 
+    /// <summary>The last second of the range of <see cref="DateTimeOffset"/>, which is the range of the offsets of a <see cref="TimeZoneInfo"/>.</summary>
+    private const long MaxEpochSeconds = 253_402_300_799; // 9999-12-31T23:59:59Z
+
     /// <summary>The range of the transitions read from a zone whose last rule cannot be expressed as a recurring rule.</summary>
     private const int FallbackFirstYear = 1900;
 
@@ -51,7 +54,9 @@ internal static class TimeZoneInfoConverter
             if (recurringRule is null)
             {
                 firstYear = Math.Max(firstYear, FallbackFirstYear);
-                lastYear = Math.Max(FallbackLastYear, ruleFirstYear);
+
+                // The rules that start in the last years of the range have no recurring rule: read them up to the year 9999
+                lastYear = Math.Max(FallbackLastYear, ruleFirstYear + 2);
             }
             else
             {
@@ -60,23 +65,59 @@ internal static class TimeZoneInfoConverter
         }
         else
         {
-            lastYear = Math.Min(DateTime.MaxValue.Year - 1, lastRule.DateEnd.Year + 1);
+            lastYear = lastRule.DateEnd.Year + 1;
         }
 
+        // A transition of the last local year can be in the first day of the next year of UTC
         var start = DaysFromYear(firstYear) * SecondsPerDay;
-        var end = DaysFromYear(lastYear + 1) * SecondsPerDay;
+        var end = Math.Min((DaysFromYear(lastYear + 1) + 1) * SecondsPerDay, MaxEpochSeconds);
         var initialType = builder.GetTypeIndex(start);
         var times = new List<long>();
         var transitionTypes = new List<byte>();
-        var previousOffset = builder.GetOffset(start);
-        for (var time = start + SecondsPerDay; time <= end; time += SecondsPerDay)
+        try
         {
+            ReadTransitions(builder, start, end, GetRuleTimes(timeZone, rules, firstYear, lastYear), times, transitionTypes);
+        }
+        catch (ArgumentOutOfRangeException) when (end == MaxEpochSeconds)
+        {
+            // .NET 10 has no offset for the year 9999 when one of its transitions is after the range: keep the transitions before it
+        }
+
+        return new NamedTimeZone(timeZone.Id, [.. builder.Types], initialType, [.. times], [.. transitionTypes], recurringRule);
+    }
+
+    /// <summary>
+    /// Reads the transitions after <paramref name="start"/>, up to <paramref name="end"/>. The offset is read every day, and at
+    /// the instants of the adjustment rules (<paramref name="ruleTimes"/>): two transitions can be on the same day.
+    /// </summary>
+    private static void ReadTransitions(Builder builder, long start, long end, List<long> ruleTimes, List<long> times, List<byte> transitionTypes)
+    {
+        var ruleTimeIndex = 0;
+        var nextRuleTime = GetNextRuleTime(start);
+        var nextDay = start + SecondsPerDay;
+        var previousTime = start;
+        var previousOffset = builder.GetOffset(start);
+        while (previousTime < end)
+        {
+            var time = Math.Min(nextDay, end);
+            if (nextRuleTime <= time)
+            {
+                time = nextRuleTime;
+                nextRuleTime = GetNextRuleTime(time);
+            }
+
+            if (time == nextDay)
+            {
+                nextDay += SecondsPerDay;
+            }
+
+            var low = previousTime;
+            previousTime = time;
             var offset = builder.GetOffset(time);
             if (offset == previousOffset)
                 continue;
 
-            // The transition is the first second of the day whose offset is the new one
-            var low = time - SecondsPerDay;
+            // The transition is the first second after the previous time whose offset is the new one
             var high = time;
             while (high - low > 1)
             {
@@ -96,7 +137,61 @@ internal static class TimeZoneInfoConverter
             previousOffset = offset;
         }
 
-        return new NamedTimeZone(timeZone.Id, [.. builder.Types], initialType, [.. times], [.. transitionTypes], recurringRule);
+        long GetNextRuleTime(long time)
+        {
+            while (ruleTimeIndex < ruleTimes.Count && ruleTimes[ruleTimeIndex] <= time)
+            {
+                ruleTimeIndex++;
+            }
+
+            return ruleTimeIndex < ruleTimes.Count ? ruleTimes[ruleTimeIndex] : long.MaxValue;
+        }
+    }
+
+    /// <summary>
+    /// Gets the instants, sorted, where the offset can change according to the adjustment rules: the bounds of the rules, and
+    /// the start and the end of the daylight saving time of each year. The instant of a local time depends on the offset in
+    /// effect, so each local time gives two instants: the <see cref="TimeZoneInfo"/> tells which one is a transition.
+    /// </summary>
+    private static List<long> GetRuleTimes(TimeZoneInfo timeZone, TimeZoneInfo.AdjustmentRule[] rules, int firstYear, int lastYear)
+    {
+        var result = new List<long>();
+        foreach (var rule in rules)
+        {
+            var standardOffset = ToSeconds(timeZone.BaseUtcOffset + rule.BaseUtcOffsetDelta);
+            var daylightOffset = standardOffset + ToSeconds(rule.DaylightDelta);
+            AddLocalTime(CalendarMath.DaysFromCivil(rule.DateStart.Year, rule.DateStart.Month, rule.DateStart.Day) * SecondsPerDay);
+            AddLocalTime((CalendarMath.DaysFromCivil(rule.DateEnd.Year, rule.DateEnd.Month, rule.DateEnd.Day) + 1) * SecondsPerDay);
+            if (rule.DaylightDelta == TimeSpan.Zero || !TryCreateEntry(rule.DaylightTransitionStart, saveSeconds: 0, typeIndex: 0, out var startEntry) || !TryCreateEntry(rule.DaylightTransitionEnd, saveSeconds: 0, typeIndex: 0, out var endEntry))
+                continue;
+
+            var ruleLastYear = Math.Min(rule.DateEnd.Year, lastYear + 1);
+            for (var year = Math.Max(rule.DateStart.Year, firstYear - 1); year <= ruleLastYear; year++)
+            {
+                AddTransition(startEntry, year);
+                AddTransition(endEntry, year);
+            }
+
+            void AddTransition(TimeZoneRuleEntry entry, int year)
+            {
+                // February 29 is the last day of February in the other years
+                if (entry.DayKind is TimeZoneRuleDayKind.DayOfMonth)
+                {
+                    entry = entry with { Day = (byte)Math.Min(entry.Day, CalendarMath.DaysInMonth(year, entry.Month)) };
+                }
+
+                AddLocalTime(entry.GetLocalSeconds(year));
+            }
+
+            void AddLocalTime(long localSeconds)
+            {
+                result.Add(localSeconds - standardOffset);
+                result.Add(localSeconds - daylightOffset);
+            }
+        }
+
+        result.Sort();
+        return result;
     }
 
     /// <summary>Expresses an adjustment rule that never ends as a recurring rule, or returns null when the rule does not give the offsets of the zone.</summary>

@@ -18,7 +18,7 @@ public static partial class CodeDomFuzzTargets
     private static readonly object?[] LiteralValues =
     [
         null, true, 0, 1, -1, int.MinValue, (sbyte)-1, (byte)1, (short)-1, (ushort)1, 1u, 1L, -1L, long.MinValue, 1uL, 1.5f, -1.5f, -0f, float.NaN, float.NegativeInfinity,
-        1.5d, -1.5d, -0d, 1e300d, double.PositiveInfinity, 1.5m, -1.5m, 'a', '\'', '\\', "", "a\"b", "\\", "\n",
+        1.5d, -1.5d, -0d, 1e300d, double.PositiveInfinity, 1.5m, -1.5m, new decimal(0, 0, 0, isNegative: true, scale: 0), new decimal(0, 0, 0, isNegative: true, scale: 2), 'a', '\'', '\\', "", "a\"b", "\\", "\n",
     ];
 
     private static readonly Func<TypeReference>[] Types =
@@ -29,6 +29,12 @@ public static partial class CodeDomFuzzTargets
 
     private static readonly UnaryOperator[] UnaryOperators = [.. Enum.GetValues<UnaryOperator>().Where(op => op is not UnaryOperator.None)];
     private static readonly BinaryOperator[] BinaryOperators = [.. Enum.GetValues<BinaryOperator>().Where(op => op is not BinaryOperator.None)];
+
+    private static readonly Modifiers[] OperatorModifiers =
+    [
+        Modifiers.None, Modifiers.Implicit, Modifiers.Explicit, Modifiers.Abstract, Modifiers.Abstract | Modifiers.Implicit, Modifiers.Abstract | Modifiers.Explicit, Modifiers.Virtual,
+    ];
+
     private static readonly NullableContext[] NullableContexts = Enum.GetValues<NullableContext>();
 
     private static readonly Type[] SimpleTypes = [typeof(int), typeof(string), typeof(object), typeof(DayOfWeek), typeof(Uri), typeof(decimal), typeof(Environment.SpecialFolder)];
@@ -40,12 +46,14 @@ public static partial class CodeDomFuzzTargets
 
     /// <summary>
     /// The input describes a tree of statements and expressions, one byte per choice. Roslyn reads the generated code as the same
-    /// tree, without any error, and each statement has the expected nullable context.
+    /// tree, without any error, and each statement has the expected nullable context. Each object has the parent that contains it, and
+    /// an object cannot be added below itself.
     /// </summary>
     [FuzzTarget("codedom-tree")]
     [FuzzSeedSource(nameof(GetTreeSeeds))]
     internal static void Tree(ReadOnlySpan<byte> data)
     {
+        var input = data;
         var statements = CreateStatements(ref data, depth: 0);
         var code = statements.ToCsharpString();
         var body = SyntaxDescriber.ParseBody(code, out var errors);
@@ -55,6 +63,193 @@ public static partial class CodeDomFuzzTargets
         var visitor = new CountingVisitor();
         visitor.Visit(statements);
         FuzzAssert.True(visitor.HasDuplicates is false, $"An object is visited twice:\n{code}");
+        FuzzAssert.True(visitor.ObjectWithWrongParent is null, $"The parent of {visitor.ObjectWithWrongParent} is not the object that contains it:\n{code}");
+
+        // The three kinds of objects that have descendants: a collection, a statement and an expression
+        CheckAncestorIsRejected(statements);
+        if (statements.Count > 0)
+        {
+            var statement = statements[0];
+            statements.RemoveAt(0);
+            CheckAncestorIsRejected(statement);
+        }
+
+        if (!input.IsEmpty)
+        {
+            input = input[1..];
+            CheckAncestorIsRejected(CreateExpression(ref input, depth: 0));
+        }
+    }
+
+    /// <summary>Checks that <paramref name="root"/> cannot be added below itself, and that the attempts do not change the tree.</summary>
+    private static void CheckAncestorIsRejected(CodeObject root)
+    {
+        var code = root.ToCsharpString();
+        var visitor = new CountingVisitor();
+        visitor.Visit(root);
+        foreach (var descendant in visitor.Objects)
+        {
+            try
+            {
+                if (!TryAddBelow(descendant, root))
+                    continue;
+            }
+            catch (ArgumentException)
+            {
+                continue;
+            }
+
+            // The code cannot be written: the generation does not end
+            FuzzAssert.Fail($"The object is added below its descendant {descendant.GetType()}:\n{code}");
+        }
+
+        FuzzAssert.True(root.Parent is null, $"The root has a parent:\n{code}");
+        FuzzAssert.Equal(code, root.ToCsharpString(), "The rejected objects change the tree");
+    }
+
+    /// <summary>Adds <paramref name="value"/> to <paramref name="parent"/>, or returns <see langword="false"/> when the parent cannot contain this kind of object.</summary>
+    private static bool TryAddBelow(CodeObject parent, CodeObject value)
+    {
+        switch (parent, value)
+        {
+            case (StatementCollection { Count: 0 } o, Statement statement):
+                o.Add(statement);
+                return true;
+            case (StatementCollection { Count: 1 } o, Statement statement):
+                o[0] = statement;
+                return true;
+            case (StatementCollection o, Statement statement):
+                o.Insert(1, statement);
+                return true;
+            case (ConditionStatement o, StatementCollection statements):
+                o.FalseStatements = statements;
+                return true;
+            case (WhileStatement o, StatementCollection statements):
+                o.Body = statements;
+                return true;
+            case (IterationStatement o, StatementCollection statements):
+                o.Body = statements;
+                return true;
+            case (IterationStatement o, Statement statement):
+                o.Initialization = statement;
+                return true;
+            case (UsingStatement o, StatementCollection statements):
+                o.Body = statements;
+                return true;
+            case (UsingStatement o, Statement statement):
+                o.Statement = statement;
+                return true;
+            case (TryCatchFinallyStatement o, StatementCollection statements):
+                o.Finally = statements;
+                return true;
+            case (CatchClause o, StatementCollection statements):
+                o.Body = statements;
+                return true;
+            case (UnaryExpression o, Expression expression):
+                o.Expression = expression;
+                return true;
+            case (BinaryExpression o, Expression expression):
+                o.RightExpression = expression;
+                return true;
+            case (MemberReferenceExpression o, Expression expression):
+                o.TargetObject = expression;
+                return true;
+            case (MethodInvokeExpression o, Expression expression):
+                o.Arguments.Add(expression);
+                return true;
+            case (ArrayIndexerExpression o, Expression expression):
+                o.Indices[0] = expression;
+                return true;
+            case (NewObjectExpression o, Expression expression):
+                o.Arguments.Insert(0, expression);
+                return true;
+            case (NewArrayExpression o, Expression expression):
+                o.Arguments[0] = expression;
+                return true;
+            case (CastExpression o, Expression expression):
+                o.Expression = expression;
+                return true;
+            case (ConvertExpression o, Expression expression):
+                o.Expression = expression;
+                return true;
+            case (IsInstanceOfTypeExpression o, Expression expression):
+                o.Expression = expression;
+                return true;
+            case (AwaitExpression o, Expression expression):
+                o.Expression = expression;
+                return true;
+            case (NameofExpression o, Expression expression):
+                o.Expression = expression;
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>
+    /// The input describes an operator and the type that declares it, one byte per choice. Roslyn reads the operator with
+    /// its modifiers, and a conversion without a return type converts to the declaring type. Only an abstract operator without
+    /// statements has no body.
+    /// </summary>
+    [FuzzTarget("codedom-operator")]
+    [FuzzSeedSource(nameof(GetOperatorSeeds))]
+    internal static void Operator(ReadOnlySpan<byte> data)
+    {
+        var name = ReadName(ref data);
+        TypeDeclaration type = (FuzzReader.ReadByte(ref data) % 5) switch
+        {
+            0 => new ClassDeclaration(name),
+            1 => new StructDeclaration(name),
+            2 => new RecordDeclaration(name),
+            3 => new RecordStructDeclaration(name),
+            _ => new InterfaceDeclaration(name),
+        };
+        for (var count = FuzzReader.ReadByte(ref data) % 4; count > 0; count--)
+        {
+            ((IParametrableType)type).Parameters.Add(new TypeParameter(ReadName(ref data)));
+        }
+
+        // The type parameters of the outer type are not a part of the name of the nested type
+        var outerType = new ClassDeclaration("Outer") { Parameters = { new TypeParameter("TOuter") } };
+        outerType.AddType(type);
+
+        var modifiers = FuzzReader.Pick(OperatorModifiers, FuzzReader.ReadByte(ref data));
+        var isConversion = (modifiers & (Modifiers.Implicit | Modifiers.Explicit)) is not Modifiers.None;
+        var member = ((IMemberContainer)type).AddMember(new OperatorDeclaration(isConversion ? null : "+") { Modifiers = Modifiers.Static | modifiers });
+        if (!isConversion || FuzzReader.ReadByte(ref data) % 2 == 1)
+        {
+            member.ReturnType = ReadType(ref data);
+        }
+
+        member.Arguments.Add(new MethodArgumentDeclaration(ReadType(ref data), ReadName(ref data)));
+        if (FuzzReader.ReadByte(ref data) % 2 == 1)
+        {
+            member.Statements.Add(new ReturnStatement(new DefaultValueExpression()));
+        }
+
+        var code = outerType.ToCsharpString();
+        var root = CSharpSyntaxTree.ParseText(code, new CSharpParseOptions(LanguageVersion.Preview)).GetRoot();
+        var errors = root.GetDiagnostics().Where(diagnostic => diagnostic.Severity is DiagnosticSeverity.Error).ToList();
+        FuzzAssert.True(errors.Count is 0, $"The code has errors: {string.Join("; ", errors)}\n{code}");
+
+        var operators = root.DescendantNodes().OfType<BaseMethodDeclarationSyntax>().ToList();
+        FuzzAssert.Equal(1, operators.Count, $"The code is not read as one operator:\n{code}");
+        var syntax = operators[0];
+        FuzzAssert.Equal(isConversion, syntax is ConversionOperatorDeclarationSyntax, $"The code is read as another kind of operator:\n{code}");
+        FuzzAssert.Equal(modifiers.HasFlag(Modifiers.Abstract), syntax.Modifiers.Any(SyntaxKind.AbstractKeyword), $"The abstract modifier is not the same:\n{code}");
+
+        // An abstract operator cannot have a body, and the other ones need one
+        FuzzAssert.Equal(modifiers.HasFlag(Modifiers.Abstract) && member.Statements.Count == 0, syntax.Body is null, $"The body is not expected, or is missing:\n{code}");
+        FuzzAssert.Equal(member.Statements.Count, syntax.Body?.Statements.Count ?? 0, $"The statements are not the same:\n{code}");
+
+        if (member.ReturnType is null)
+        {
+            var declaringType = (TypeDeclarationSyntax)syntax.Parent!;
+            var expected = declaringType.Identifier.ValueText + declaringType.TypeParameterList?.ToString();
+            var returnType = ((ConversionOperatorDeclarationSyntax)syntax).Type;
+            var actual = returnType is SimpleNameSyntax simpleName ? simpleName.Identifier.ValueText + (returnType as GenericNameSyntax)?.TypeArgumentList.ToString() : returnType.ToString();
+            FuzzAssert.Equal(expected, actual, $"The conversion does not convert to the declaring type:\n{code}");
+        }
     }
 
     /// <summary>
@@ -510,6 +705,20 @@ public static partial class CodeDomFuzzTargets
         }
     }
 
+    private static IEnumerable<(string Name, byte[] Data)> GetOperatorSeeds()
+    {
+        for (byte type = 0; type < 5; type++)
+        {
+            for (byte modifiers = 0; modifiers < OperatorModifiers.Length; modifiers++)
+            {
+                // Without type parameter, without return type and without statement, then with them
+                yield return (string.Create(CultureInfo.InvariantCulture, $"operator-{type}-{modifiers}"), [2, type, 0, modifiers, 0, 0, 0, 0]);
+                yield return (string.Create(CultureInfo.InvariantCulture, $"generic-{type}-{modifiers}"), [2, type, 2, 0, 4, modifiers, 0, 1, 0, 0]);
+                yield return (string.Create(CultureInfo.InvariantCulture, $"body-{type}-{modifiers}"), [4, type, 1, 1, modifiers, 1, 1, 0, 0, 1]);
+            }
+        }
+    }
+
     private static IEnumerable<(string Name, byte[] Data)> GetTypeSeeds()
     {
         for (byte kind = 0; kind < 6; kind++)
@@ -540,17 +749,41 @@ public static partial class CodeDomFuzzTargets
     private sealed class CountingVisitor : Visitor
     {
         private readonly HashSet<CodeObject> _visited = new(ReferenceEqualityComparer.Instance);
+        private readonly Stack<CodeObject> _containers = new();
+
+        public List<CodeObject> Objects { get; } = [];
 
         public bool HasDuplicates { get; private set; }
 
+        public CodeObject? ObjectWithWrongParent { get; private set; }
+
         public override void Visit(CodeObject? codeObject)
         {
-            if (codeObject is not null && !_visited.Add(codeObject))
+            if (codeObject is null)
+                return;
+
+            if (_visited.Add(codeObject))
+            {
+                Objects.Add(codeObject);
+            }
+            else
             {
                 HasDuplicates = true;
             }
 
+            if (_containers.TryPeek(out var container))
+            {
+                // The parent of an item is the parent of its collection
+                var parent = container is IEnumerable<CodeObject> and not Statement ? container.Parent : container;
+                if (codeObject.Parent != parent)
+                {
+                    ObjectWithWrongParent ??= codeObject;
+                }
+            }
+
+            _containers.Push(codeObject);
             base.Visit(codeObject);
+            _containers.Pop();
         }
     }
 }

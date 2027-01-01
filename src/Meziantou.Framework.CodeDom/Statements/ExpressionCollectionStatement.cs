@@ -32,17 +32,17 @@ public class ExpressionCollectionStatement : Statement, IEnumerable<Expression>
     public void Add(Expression item)
     {
         ArgumentNullException.ThrowIfNull(item);
-        ThrowIfHasParent(item);
+        ThrowIfCannotContain(item);
 
         _expressions.Add(item);
-        SetParent(item);
+        Hold(item);
     }
 
     public void Clear()
     {
         foreach (var statement in _expressions)
         {
-            statement.Parent = null;
+            Release(statement);
         }
 
         _expressions.Clear();
@@ -60,13 +60,13 @@ public class ExpressionCollectionStatement : Statement, IEnumerable<Expression>
 
     public bool Remove(Expression item)
     {
-        var remove = _expressions.Remove(item);
-        if (remove)
-        {
-            item.Parent = null;
-        }
+        // The removed item can be another object that is equal to the argument
+        var index = _expressions.IndexOf(item);
+        if (index < 0)
+            return false;
 
-        return remove;
+        RemoveAt(index);
+        return true;
     }
 
     public int Count => _expressions.Count;
@@ -81,17 +81,17 @@ public class ExpressionCollectionStatement : Statement, IEnumerable<Expression>
     public void Insert(int index, Expression item)
     {
         ArgumentNullException.ThrowIfNull(item);
-        ThrowIfHasParent(item);
+        ThrowIfCannotContain(item);
 
         _expressions.Insert(index, item);
-        SetParent(item);
+        Hold(item);
     }
 
     public void RemoveAt(int index)
     {
         var item = _expressions[index];
         _expressions.RemoveAt(index);
-        item.Parent = null;
+        Release(item);
     }
 
     public Expression this[int index]
@@ -105,10 +105,10 @@ public class ExpressionCollectionStatement : Statement, IEnumerable<Expression>
             if (ReferenceEquals(item, value))
                 return;
 
-            ThrowIfHasParent(value);
-            item.Parent = null;
+            ThrowIfCannotContain(value);
+            Release(item);
             _expressions[index] = value;
-            SetParent(value);
+            Hold(value);
         }
     }
 

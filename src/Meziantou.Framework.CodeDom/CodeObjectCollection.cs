@@ -51,7 +51,7 @@ public class CodeObjectCollection<T> : CodeObject, IList<T>, IReadOnlyList<T> wh
         where TCodeObject : T
     {
         ArgumentNullException.ThrowIfNull(item);
-        ThrowIfHasParent(item);
+        ThrowIfCannotContain(item);
 
         _list.Add(item);
         Attach(item);
@@ -80,13 +80,13 @@ public class CodeObjectCollection<T> : CodeObject, IList<T>, IReadOnlyList<T> wh
 
     public bool Remove(T item)
     {
-        var remove = _list.Remove(item);
-        if (remove)
-        {
-            Detach(item);
-        }
+        // The removed item can be another object that is equal to the argument
+        var index = _list.IndexOf(item);
+        if (index < 0)
+            return false;
 
-        return remove;
+        RemoveAt(index);
+        return true;
     }
 
     /// <summary>Gets the number of items in the collection.</summary>
@@ -103,7 +103,7 @@ public class CodeObjectCollection<T> : CodeObject, IList<T>, IReadOnlyList<T> wh
     public void Insert(int index, T item)
     {
         ArgumentNullException.ThrowIfNull(item);
-        ThrowIfHasParent(item);
+        ThrowIfCannotContain(item);
 
         _list.Insert(index, item);
         Attach(item);
@@ -129,7 +129,7 @@ public class CodeObjectCollection<T> : CodeObject, IList<T>, IReadOnlyList<T> wh
             if (ReferenceEquals(item, value))
                 return;
 
-            ThrowIfHasParent(value);
+            ThrowIfCannotContain(value);
             _list[index] = value;
             Detach(item);
             Attach(value);

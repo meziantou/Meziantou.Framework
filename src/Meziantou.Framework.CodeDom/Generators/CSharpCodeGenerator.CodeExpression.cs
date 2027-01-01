@@ -137,12 +137,12 @@ public partial class CSharpCodeGenerator
     /// <summary>
     /// Writes the target of a member access, an index or a call, or the operand of a unary operator or a cast. The expressions
     /// that contain an operator write their own parentheses, except the ones that are only ambiguous at these places:
-    /// <c>await t.Length</c> awaits <c>t.Length</c>, <c>-1.CompareTo(1)</c> is <c>-(1.CompareTo(1))</c> and
-    /// <c>new int[3][0]</c> creates an array of arrays.
+    /// <c>await t.Length</c> awaits <c>t.Length</c>, <c>-1.CompareTo(1)</c> is <c>-(1.CompareTo(1))</c>,
+    /// <c>(byte)1.ToString()</c> casts the result of <c>ToString</c> and <c>new int[3][0]</c> creates an array of arrays.
     /// </summary>
     private void WriteOperand(IndentedTextWriter writer, Expression? expression)
     {
-        if (expression is AwaitExpression or NewArrayExpression || (expression is LiteralExpression literal && IsNegativeNumber(literal.Value)))
+        if (expression is AwaitExpression or NewArrayExpression || (expression is LiteralExpression literal && (IsNegativeNumber(literal.Value) || IsSmallInteger(literal.Value))))
         {
             writer.Write("(");
             WriteExpression(writer, expression);
@@ -213,6 +213,9 @@ public partial class CSharpCodeGenerator
             _ => false,
         };
     }
+
+    /// <summary>Gets whether <paramref name="value"/> is an integer whose type has no literal in C#, so a cast gives its type.</summary>
+    private static bool IsSmallInteger(object? value) => value is sbyte or byte or short or ushort;
 
     protected virtual void WriteIsInstanceOfTypeExpression(IndentedTextWriter writer, IsInstanceOfTypeExpression expression)
     {
@@ -383,21 +386,25 @@ public partial class CSharpCodeGenerator
 
     protected virtual void WriteSByteLiteral(IndentedTextWriter writer, sbyte value)
     {
+        writer.Write("(sbyte)");
         writer.Write(value.ToString(CultureInfo.InvariantCulture));
     }
 
     protected virtual void WriteByteLiteral(IndentedTextWriter writer, byte value)
     {
+        writer.Write("(byte)");
         writer.Write(value.ToString(CultureInfo.InvariantCulture));
     }
 
     protected virtual void WriteInt16Literal(IndentedTextWriter writer, short value)
     {
+        writer.Write("(short)");
         writer.Write(value.ToString(CultureInfo.InvariantCulture));
     }
 
     protected virtual void WriteUInt16Literal(IndentedTextWriter writer, ushort value)
     {
+        writer.Write("(ushort)");
         writer.Write(value.ToString(CultureInfo.InvariantCulture));
     }
 
@@ -521,6 +528,12 @@ public partial class CSharpCodeGenerator
 
     protected virtual void WriteDecimalLiteral(IndentedTextWriter writer, decimal value)
     {
+        if (value == 0 && decimal.IsNegative(value))
+        {
+            // decimal.ToString does not write the sign of a negative zero
+            writer.Write("-");
+        }
+
         writer.Write(value.ToString(CultureInfo.InvariantCulture));
         writer.Write("m");
     }

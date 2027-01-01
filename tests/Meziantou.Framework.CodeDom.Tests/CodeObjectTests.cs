@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace Meziantou.Framework.CodeDom.Tests;
 
 public class CodeObjectTests
@@ -217,6 +219,288 @@ public class CodeObjectTests
         Assert.Equal<Expression>([a, replacement, c], statement);
         Assert.Same(converted, b.Parent);
         Assert.Same(statement, a.Parent);
+    }
+
+    public static TheoryData<string> CollectionOperations => ["add", "insert", "indexer"];
+
+    [Fact]
+    public void Property_RejectsAnAncestor()
+    {
+        var unary = new UnaryExpression(UnaryOperator.Not, new VariableReferenceExpression("a"));
+        AssertRejected(unary, () => unary.Expression = unary);
+
+        // Two levels
+        var negated = new UnaryExpression(UnaryOperator.Not, new VariableReferenceExpression("a"));
+        var and = new BinaryExpression(BinaryOperator.And, negated, new VariableReferenceExpression("b"));
+        var cast = new CastExpression(and, typeof(bool));
+        AssertRejected(cast, () => negated.Expression = cast);
+
+        // The collection that contains the object, which has no parent
+        var condition = new ConditionStatement { Condition = Expression.True(), TrueStatements = [] };
+        var statements = new StatementCollection { condition };
+        AssertRejected(statements, () => condition.FalseStatements = statements);
+        AssertRejected(statements, () => condition.TrueStatements = statements);
+        Assert.Same(condition, condition.TrueStatements.Parent);
+    }
+
+    [Theory]
+    [MemberData(nameof(CollectionOperations))]
+    public void Collection_RejectsAnAncestor(string operation)
+    {
+        var condition = new ConditionStatement { Condition = Expression.True(), TrueStatements = new ReturnStatement() };
+        AssertRejected(condition, () => Set(condition.TrueStatements, operation, condition));
+
+        // Two levels
+        var body = new StatementCollection { new ReturnStatement() };
+        var loop = new WhileStatement { Condition = Expression.True(), Body = new ConditionStatement { Condition = Expression.True(), TrueStatements = body } };
+        AssertRejected(loop, () => Set(body, operation, loop));
+
+        var call = new MethodInvokeExpression(new VariableReferenceExpression("M"), new VariableReferenceExpression("a"));
+        AssertRejected(call, () => Set(call.Arguments, operation, call));
+
+        // The collection is not in the tree yet, but it has a parent
+        var parent = new ConditionStatement { Condition = Expression.True() };
+        var reserved = new StatementCollection(parent) { new ReturnStatement() };
+        AssertRejected(parent, () => Set(reserved, operation, parent));
+        Assert.Single(reserved);
+
+        // Only the derived classes can contain an object of these collections
+        var argument = new ArgumentWithArguments { Arguments = [new MethodArgumentDeclaration(typeof(int), "a")] };
+        AssertRejected(argument, () => Set(argument.Arguments, operation, argument));
+        Assert.Equal("a", Assert.Single(argument.Arguments).Name);
+
+        var expression = new VariableReferenceExpression("a");
+        var lambda = new LambdaExpression { Body = new ExpressionCollectionStatement(expression) };
+        AssertRejected(lambda, () => Set(lambda.Body, operation, lambda));
+        Assert.Same(expression, Assert.Single(lambda.Body));
+    }
+
+    [Fact]
+    public void Property_RejectsTheValueOfAnotherPropertyOfTheSameParent()
+    {
+        var condition = new ConditionStatement { Condition = Expression.True(), TrueStatements = new ReturnStatement() };
+        var statements = condition.TrueStatements;
+        Assert.Throws<ArgumentException>(() => condition.FalseStatements = statements);
+        Assert.Null(condition.FalseStatements);
+        Assert.Same(condition, statements.Parent);
+
+        // The current value
+        condition.TrueStatements = statements;
+        Assert.Same(condition, statements.Parent);
+
+        // Move the value
+        condition.TrueStatements = null;
+        Assert.Null(statements.Parent);
+        condition.FalseStatements = statements;
+        Assert.Same(condition, statements.Parent);
+        Assert.Throws<ArgumentException>(() => condition.TrueStatements = statements);
+
+        var operand = new VariableReferenceExpression("a");
+        Assert.Throws<ArgumentException>(() => new BinaryExpression(BinaryOperator.Add, operand, operand));
+
+        // The collections also clear the place of the items that they remove
+        var list = new ExpressionCollectionStatement(new VariableReferenceExpression("b"));
+        var item = list[0];
+        list.RemoveAt(0);
+        condition.Condition = item;
+        Assert.Same(condition, item.Parent);
+    }
+
+    [Fact]
+    public void Property_AcceptsACollectionCreatedWithTheParent()
+    {
+        var method = new MethodDeclaration("M");
+        var statement = new ReturnStatement();
+        var statements = new StatementCollection(method) { statement };
+        method.Statements = statements;
+        Assert.Same(method, statements.Parent);
+        Assert.Same(method, statement.Parent);
+
+        var condition = new ConditionStatement();
+        statements = new StatementCollection(condition);
+        condition.TrueStatements = statements;
+        Assert.Throws<ArgumentException>(() => condition.FalseStatements = statements);
+    }
+
+    [Fact]
+    public void SetParent_WithoutFieldOccupiesAPlace()
+    {
+        var value = new VariableReferenceExpression("a");
+        var statement = new CustomStatement { First = value };
+
+        // The method does not know the current value of the property
+        statement.First = value;
+        Assert.Same(statement, value.Parent);
+
+        Assert.Throws<ArgumentException>(() => statement.Second = value);
+        Assert.Null(statement.Second);
+        Assert.Same(statement, value.Parent);
+        Assert.Throws<ArgumentException>(() => new ReturnStatement(value));
+
+        var nested = new CustomStatement();
+        var lambda = new StatementLambdaExpression { Body = nested };
+        Assert.Throws<ArgumentException>(() => nested.First = lambda);
+        Assert.Null(nested.First);
+        Assert.Null(lambda.Parent);
+    }
+
+    [Fact]
+    public void Collection_RemoveDetachesTheStoredItem()
+    {
+        var statement = new EqualStatement();
+        var statements = new StatementCollection(new MethodDeclaration("M")) { statement };
+        var otherStatement = new EqualStatement();
+        var otherStatements = new StatementCollection(new MethodDeclaration("N")) { otherStatement };
+        Assert.True(statements.Remove(otherStatement));
+        Assert.Empty(statements);
+        Assert.Null(statement.Parent);
+        Assert.Same(otherStatements.Parent, otherStatement.Parent);
+        statements.Add(statement);
+        Assert.Throws<ArgumentException>(() => statements.Add(otherStatement));
+
+        var argument = new EqualArgument();
+        var arguments = new MethodArgumentCollection(new MethodDeclaration("M")) { argument };
+        var otherArgument = new EqualArgument();
+        var otherArguments = new MethodArgumentCollection(new MethodDeclaration("N")) { otherArgument };
+        Assert.True(arguments.Remove(otherArgument));
+        Assert.Empty(arguments);
+        Assert.Null(argument.Parent);
+        Assert.Same(otherArguments.Parent, otherArgument.Parent);
+        arguments.Add(argument);
+        Assert.Throws<ArgumentException>(() => arguments.Add(otherArgument));
+
+        var expression = new EqualExpression();
+        var expressions = new ExpressionCollectionStatement(expression);
+        var otherExpression = new EqualExpression();
+        var otherExpressions = new ExpressionCollectionStatement(otherExpression);
+        Assert.True(expressions.Remove(otherExpression));
+        Assert.Empty(expressions);
+        Assert.Null(expression.Parent);
+        Assert.Same(otherExpressions, otherExpression.Parent);
+        expressions.Add(expression);
+        Assert.Throws<ArgumentException>(() => expressions.Add(otherExpression));
+
+        Assert.False(expressions.Remove(new VariableReferenceExpression("a")));
+        Assert.Single(expressions);
+    }
+
+    /// <summary>Checks that an action that would put <paramref name="ancestor"/> below itself throws and does not change the tree.</summary>
+    private static void AssertRejected(CodeObject ancestor, Action action)
+    {
+        var generator = new DerivedExpressionGenerator();
+        var code = generator.Write(ancestor);
+        Assert.Throws<ArgumentException>(action);
+        Assert.Null(ancestor.Parent);
+        Assert.Null(ancestor.ContainingCollection);
+        Assert.Equal(code, generator.Write(ancestor));
+    }
+
+    private static void Set<T>(IList<T> collection, string operation, T item)
+    {
+        switch (operation)
+        {
+            case "add":
+                collection.Add(item);
+                break;
+            case "insert":
+                collection.Insert(0, item);
+                break;
+            default:
+                collection[0] = item;
+                break;
+        }
+    }
+
+    private static void Set(ExpressionCollectionStatement collection, string operation, Expression item)
+    {
+        switch (operation)
+        {
+            case "add":
+                collection.Add(item);
+                break;
+            case "insert":
+                collection.Insert(0, item);
+                break;
+            default:
+                collection[0] = item;
+                break;
+        }
+    }
+
+    private sealed class ArgumentWithArguments : MethodArgumentDeclaration
+    {
+        public MethodArgumentCollection? Arguments
+        {
+            get;
+            set => SetParent(ref field, value);
+        }
+    }
+
+    private sealed class LambdaExpression : Expression
+    {
+        public ExpressionCollectionStatement? Body
+        {
+            get;
+            set => SetParent(ref field, value);
+        }
+    }
+
+    private sealed class StatementLambdaExpression : Expression
+    {
+        public Statement? Body
+        {
+            get;
+            set => SetParent(ref field, value);
+        }
+    }
+
+    private sealed class CustomStatement : Statement
+    {
+        public Expression? First
+        {
+            get;
+            set => field = SetParent(value);
+        }
+
+        public Expression? Second
+        {
+            get;
+            set => SetParent(ref field, value);
+        }
+    }
+
+    private sealed class EqualStatement : Statement
+    {
+        public override bool Equals([NotNullWhen(true)] object? obj) => obj is EqualStatement;
+        public override int GetHashCode() => 0;
+    }
+
+    private sealed class EqualArgument : MethodArgumentDeclaration
+    {
+        public override bool Equals([NotNullWhen(true)] object? obj) => obj is EqualArgument;
+        public override int GetHashCode() => 0;
+    }
+
+    private sealed class EqualExpression : Expression
+    {
+        public override bool Equals([NotNullWhen(true)] object? obj) => obj is EqualExpression;
+        public override int GetHashCode() => 0;
+    }
+
+    private sealed class DerivedExpressionGenerator : CSharpCodeGenerator
+    {
+        protected override void WriteExpression(IndentedTextWriter writer, Expression? expression)
+        {
+            if (expression is LambdaExpression lambda)
+            {
+                writer.Write("() => ");
+                WriteStatement(writer, lambda.Body!);
+            }
+            else
+            {
+                base.WriteExpression(writer, expression);
+            }
+        }
     }
 
     [Fact]

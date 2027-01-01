@@ -27,11 +27,11 @@ Assert.Equal("""
 ```
 <!-- endref -->
 
-The generator writes `\n` line endings and indents with four spaces. To use other settings, create an [IndentedTextWriter](cref:Meziantou.Framework.CodeDom.IndentedTextWriter) with the indentation and line ending you want, and pass it to [Write](cref:Meziantou.Framework.CodeDom.CSharpCodeGenerator.Write). The `NewLine` of a `TextWriter` that you pass is not changed.
+The generator writes `\n` line endings and indents with four spaces. To use other settings, create an [IndentedTextWriter](cref:Meziantou.Framework.CodeDom.IndentedTextWriter) with the indentation and line ending you want, and pass it to [Write](cref:Meziantou.Framework.CodeDom.CSharpCodeGenerator.Write). The `NewLine` of a `TextWriter` that you pass is not changed. Disposing an [IndentedTextWriter](cref:Meziantou.Framework.CodeDom.IndentedTextWriter) also disposes the writer it writes to, unless you create it with `closeWriter: false`.
 
 ## Walk the tree
 
-Every code object has a [Parent](cref:Meziantou.Framework.CodeDom.CodeObject.Parent), set when the object is added to a collection or assigned to a property. The parent of the statements and the expressions of a method is set too, whatever the order in which you create them. An object has only one place in a tree: assigning an object that already belongs to another parent, or adding it to a second collection, throws an `ArgumentException` and changes nothing. Create a new object for each place, or remove the object from its collection before you move it.
+Every code object has a [Parent](cref:Meziantou.Framework.CodeDom.CodeObject.Parent), set when the object is added to a collection or assigned to a property. The parent of the statements and the expressions of a method is set too, whatever the order in which you create them. An object has only one place in a tree: assigning an object that already has a place, or adding it to a second collection, throws an `ArgumentException` and changes nothing. Create a new object for each place, or remove the object from its place before you move it: remove it from its collection, or set the property that holds it to `null`. This is also true between two properties of the same parent, such as the `TrueStatements` and the `FalseStatements` of a condition. An object cannot be its own ancestor either: assigning an object, or adding it, below itself throws an `ArgumentException`.
 
 <!-- ref:../../tests/Meziantou.Framework.CodeDom.Tests/CSharpCodeGeneratorTests.cs;region=CodeObject_Example;format=md-fenced-code-block;dedent=true -->
 ```csharp

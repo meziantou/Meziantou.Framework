@@ -47,7 +47,7 @@ Assert.Equal("null", nullLiteral.ToCsharpString());
 ```
 <!-- endref -->
 
-A string or `char` literal escapes the quote, the backslash, the control characters, every line terminator of C# (CR, LF, U+0085, U+2028 and U+2029) and the surrogates that are not in a pair, which an encoding such as UTF-8 cannot represent. So any value is written as a literal that compiles to the same value, also after the code is saved to a file.
+A string or `char` literal escapes the quote, the backslash, the control characters, every line terminator of C# (CR, LF, U+0085, U+2028 and U+2029) and the surrogates that are not in a pair, which an encoding such as UTF-8 cannot represent. A number is written with its type: `1u`, `1L`, `1.5F`, `1.5D`, `1.5m`. C# has no literal for the smaller integers, so a `byte`, an `sbyte`, a `short` or a `ushort` is written with a cast, such as `(byte)1`: a call with this argument binds to the same overload as with the value. So any value is written as a literal that compiles to the same value, also after the code is saved to a file.
 
 <!-- ref:../../tests/Meziantou.Framework.CodeDom.Tests/CSharpCodeGeneratorTests.cs;region=BinaryExpression_Example;format=md-fenced-code-block;dedent=true -->
 ```csharp

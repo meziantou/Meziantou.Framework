@@ -40,7 +40,7 @@ public class MethodArgumentCollection : CodeObject, IList<MethodArgumentDeclarat
     public MethodArgumentDeclaration Add(MethodArgumentDeclaration item)
     {
         ArgumentNullException.ThrowIfNull(item);
-        ThrowIfHasParent(item);
+        ThrowIfCannotContain(item);
 
         _list.Add(item);
         Attach(item);
@@ -79,13 +79,13 @@ public class MethodArgumentCollection : CodeObject, IList<MethodArgumentDeclarat
 
     public bool Remove(MethodArgumentDeclaration item)
     {
-        var remove = _list.Remove(item);
-        if (remove)
-        {
-            Detach(item);
-        }
+        // The removed item can be another object that is equal to the argument
+        var index = _list.IndexOf(item);
+        if (index < 0)
+            return false;
 
-        return remove;
+        RemoveAt(index);
+        return true;
     }
 
     public int Count => _list.Count;
@@ -100,7 +100,7 @@ public class MethodArgumentCollection : CodeObject, IList<MethodArgumentDeclarat
     public void Insert(int index, MethodArgumentDeclaration item)
     {
         ArgumentNullException.ThrowIfNull(item);
-        ThrowIfHasParent(item);
+        ThrowIfCannotContain(item);
 
         _list.Insert(index, item);
         Attach(item);
@@ -124,7 +124,7 @@ public class MethodArgumentCollection : CodeObject, IList<MethodArgumentDeclarat
             if (ReferenceEquals(item, value))
                 return;
 
-            ThrowIfHasParent(value);
+            ThrowIfCannotContain(value);
             _list[index] = value;
             Detach(item);
             Attach(value);

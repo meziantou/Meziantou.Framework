@@ -40,12 +40,14 @@ public static partial class CodeDomFuzzTargets
 
     /// <summary>
     /// The input describes a tree of statements and expressions, one byte per choice. Roslyn reads the generated code as the same
-    /// tree, without any error, and each statement has the expected nullable context.
+    /// tree, without any error, and each statement has the expected nullable context. Each object has the parent that contains it, and
+    /// an object cannot be added below itself.
     /// </summary>
     [FuzzTarget("codedom-tree")]
     [FuzzSeedSource(nameof(GetTreeSeeds))]
     internal static void Tree(ReadOnlySpan<byte> data)
     {
+        var input = data;
         var statements = CreateStatements(ref data, depth: 0);
         var code = statements.ToCsharpString();
         var body = SyntaxDescriber.ParseBody(code, out var errors);
@@ -55,6 +57,127 @@ public static partial class CodeDomFuzzTargets
         var visitor = new CountingVisitor();
         visitor.Visit(statements);
         FuzzAssert.True(visitor.HasDuplicates is false, $"An object is visited twice:\n{code}");
+        FuzzAssert.True(visitor.ObjectWithWrongParent is null, $"The parent of {visitor.ObjectWithWrongParent} is not the object that contains it:\n{code}");
+
+        // The three kinds of objects that have descendants: a collection, a statement and an expression
+        CheckAncestorIsRejected(statements);
+        if (statements.Count > 0)
+        {
+            var statement = statements[0];
+            statements.RemoveAt(0);
+            CheckAncestorIsRejected(statement);
+        }
+
+        if (!input.IsEmpty)
+        {
+            input = input[1..];
+            CheckAncestorIsRejected(CreateExpression(ref input, depth: 0));
+        }
+    }
+
+    /// <summary>Checks that <paramref name="root"/> cannot be added below itself, and that the attempts do not change the tree.</summary>
+    private static void CheckAncestorIsRejected(CodeObject root)
+    {
+        var code = root.ToCsharpString();
+        var visitor = new CountingVisitor();
+        visitor.Visit(root);
+        foreach (var descendant in visitor.Objects)
+        {
+            try
+            {
+                if (!TryAddBelow(descendant, root))
+                    continue;
+            }
+            catch (ArgumentException)
+            {
+                continue;
+            }
+
+            // The code cannot be written: the generation does not end
+            FuzzAssert.Fail($"The object is added below its descendant {descendant.GetType()}:\n{code}");
+        }
+
+        FuzzAssert.True(root.Parent is null, $"The root has a parent:\n{code}");
+        FuzzAssert.Equal(code, root.ToCsharpString(), "The rejected objects change the tree");
+    }
+
+    /// <summary>Adds <paramref name="value"/> to <paramref name="parent"/>, or returns <see langword="false"/> when the parent cannot contain this kind of object.</summary>
+    private static bool TryAddBelow(CodeObject parent, CodeObject value)
+    {
+        switch (parent, value)
+        {
+            case (StatementCollection { Count: 0 } o, Statement statement):
+                o.Add(statement);
+                return true;
+            case (StatementCollection { Count: 1 } o, Statement statement):
+                o[0] = statement;
+                return true;
+            case (StatementCollection o, Statement statement):
+                o.Insert(1, statement);
+                return true;
+            case (ConditionStatement o, StatementCollection statements):
+                o.FalseStatements = statements;
+                return true;
+            case (WhileStatement o, StatementCollection statements):
+                o.Body = statements;
+                return true;
+            case (IterationStatement o, StatementCollection statements):
+                o.Body = statements;
+                return true;
+            case (IterationStatement o, Statement statement):
+                o.Initialization = statement;
+                return true;
+            case (UsingStatement o, StatementCollection statements):
+                o.Body = statements;
+                return true;
+            case (UsingStatement o, Statement statement):
+                o.Statement = statement;
+                return true;
+            case (TryCatchFinallyStatement o, StatementCollection statements):
+                o.Finally = statements;
+                return true;
+            case (CatchClause o, StatementCollection statements):
+                o.Body = statements;
+                return true;
+            case (UnaryExpression o, Expression expression):
+                o.Expression = expression;
+                return true;
+            case (BinaryExpression o, Expression expression):
+                o.RightExpression = expression;
+                return true;
+            case (MemberReferenceExpression o, Expression expression):
+                o.TargetObject = expression;
+                return true;
+            case (MethodInvokeExpression o, Expression expression):
+                o.Arguments.Add(expression);
+                return true;
+            case (ArrayIndexerExpression o, Expression expression):
+                o.Indices[0] = expression;
+                return true;
+            case (NewObjectExpression o, Expression expression):
+                o.Arguments.Insert(0, expression);
+                return true;
+            case (NewArrayExpression o, Expression expression):
+                o.Arguments[0] = expression;
+                return true;
+            case (CastExpression o, Expression expression):
+                o.Expression = expression;
+                return true;
+            case (ConvertExpression o, Expression expression):
+                o.Expression = expression;
+                return true;
+            case (IsInstanceOfTypeExpression o, Expression expression):
+                o.Expression = expression;
+                return true;
+            case (AwaitExpression o, Expression expression):
+                o.Expression = expression;
+                return true;
+            case (NameofExpression o, Expression expression):
+                o.Expression = expression;
+                return true;
+            default:
+                return false;
+        }
     }
 
     /// <summary>
@@ -540,17 +663,41 @@ public static partial class CodeDomFuzzTargets
     private sealed class CountingVisitor : Visitor
     {
         private readonly HashSet<CodeObject> _visited = new(ReferenceEqualityComparer.Instance);
+        private readonly Stack<CodeObject> _containers = new();
+
+        public List<CodeObject> Objects { get; } = [];
 
         public bool HasDuplicates { get; private set; }
 
+        public CodeObject? ObjectWithWrongParent { get; private set; }
+
         public override void Visit(CodeObject? codeObject)
         {
-            if (codeObject is not null && !_visited.Add(codeObject))
+            if (codeObject is null)
+                return;
+
+            if (_visited.Add(codeObject))
+            {
+                Objects.Add(codeObject);
+            }
+            else
             {
                 HasDuplicates = true;
             }
 
+            if (_containers.TryPeek(out var container))
+            {
+                // The parent of an item is the parent of its collection
+                var parent = container is IEnumerable<CodeObject> and not Statement ? container.Parent : container;
+                if (codeObject.Parent != parent)
+                {
+                    ObjectWithWrongParent ??= codeObject;
+                }
+            }
+
+            _containers.Push(codeObject);
             base.Visit(codeObject);
+            _containers.Pop();
         }
     }
 }

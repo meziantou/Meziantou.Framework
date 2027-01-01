@@ -12,10 +12,10 @@ namespace Meziantou.Framework.WebPlatform.Css.Layout;
 /// </summary>
 internal sealed class BoxTree
 {
-    private readonly Dictionary<(Node Node, string? PseudoElement), LayoutBox> _boxes;
+    private readonly NodeTable<Node, LayoutBox> _boxes;
     private readonly Dictionary<ContainerBox, int>? _containerQuoteDepths;
 
-    internal BoxTree(ContainerBox? viewport, Dictionary<(Node Node, string? PseudoElement), LayoutBox> boxes, Dictionary<ContainerBox, int>? containerQuoteDepths)
+    internal BoxTree(ContainerBox? viewport, NodeTable<Node, LayoutBox> boxes, Dictionary<ContainerBox, int>? containerQuoteDepths)
     {
         Viewport = viewport;
         _boxes = boxes;
@@ -36,7 +36,7 @@ internal sealed class BoxTree
     internal ScrollportFallbackSizes ScrollportFallbackSizes { get; } = new();
 
     /// <summary>The boxes by node and pseudo-element (the principal box of an element, the first text run of a text node).</summary>
-    internal Dictionary<(Node Node, string? PseudoElement), LayoutBox> Boxes => _boxes;
+    internal NodeTable<Node, LayoutBox> Boxes => _boxes;
 
     /// <summary>
     /// Builds again the children of the principal box of a size container whose descendants were styled again with its size

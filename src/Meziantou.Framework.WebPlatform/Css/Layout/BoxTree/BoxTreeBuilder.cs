@@ -28,7 +28,7 @@ namespace Meziantou.Framework.WebPlatform.Css.Layout;
 internal sealed partial class BoxTreeBuilder
 {
     private readonly StyleEngine _engine;
-    private readonly Dictionary<(Node Node, string? PseudoElement), LayoutBox> _boxes;
+    private readonly NodeTable<Node, LayoutBox> _boxes;
     private readonly Dictionary<ComputedStyle, ComputedStyle> _anonymousStyles = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>The styles of the boxes of the fieldsets, by the style of the fieldset and by the style of its principal box.</summary>
@@ -70,11 +70,11 @@ internal sealed partial class BoxTreeBuilder
     /// <summary>Whether the styles may declare contain-intrinsic-size (or content-visibility, which implies its auto keyword): the boxes are checked for it.</summary>
     private readonly bool _mayUseContainIntrinsicSizeAuto;
 
-    private BoxTreeBuilder(Element root, Dictionary<(Node Node, string? PseudoElement), LayoutBox>? boxes = null)
+    private BoxTreeBuilder(Element root, NodeTable<Node, LayoutBox>? boxes = null)
     {
         _root = root;
         _engine = root.NodeDocument.GetStyleEngine();
-        _boxes = boxes ?? [];
+        _boxes = boxes ?? new NodeTable<Node, LayoutBox>();
         _mayUseContainIntrinsicSizeAuto = _engine.MayHaveContentVisibility();
     }
 
@@ -82,10 +82,9 @@ internal sealed partial class BoxTreeBuilder
     public static BoxTree Build(Document document)
     {
         if (document.DocumentElement is not { } root || !ComputedStyleDeclarations.IsRendered(root))
-            return new BoxTree(viewport: null, [], containerQuoteDepths: null);
+            return new BoxTree(viewport: null, new NodeTable<Node, LayoutBox>(), containerQuoteDepths: null);
 
         var builder = new BoxTreeBuilder(root);
-        builder.ReserveCapacity();
         var viewport = builder.BuildViewport();
         var tree = new BoxTree(viewport, builder._boxes, builder._containerQuoteDepths)
         {
@@ -101,29 +100,6 @@ internal sealed partial class BoxTreeBuilder
 
         builder.RecordUnpatchableFeatures(tree);
         return tree;
-    }
-
-    /// <summary>
-    /// Reserves the capacity of the tables of the styles and of the boxes for the nodes of the document: a large table that grows is
-    /// copied several times, and each copy is a large object whose allocation may start a full garbage collection.
-    /// </summary>
-    private void ReserveCapacity()
-    {
-        // (the nodes may have no box: a huge document does not reserve more)
-        const int MaxCapacity = 1 << 16;
-        var elements = 0;
-        var nodes = 0;
-        for (Node? node = _root; node is not null && nodes < MaxCapacity; node = node.GetNextInTreeOrder(_root))
-        {
-            nodes++;
-            if (node is Element)
-            {
-                elements++;
-            }
-        }
-
-        _engine.ReserveStyles(elements);
-        _boxes.EnsureCapacity(nodes);
     }
 
     /// <summary>
@@ -334,7 +310,7 @@ internal sealed partial class BoxTreeBuilder
     }
 
     // (a lambda that captures the parameters of a method is allocated by each call of the method: it is in its own method)
-    private static List<Element>? RemoveBoxesOnNewStack(Dictionary<(Node Node, string? PseudoElement), LayoutBox> boxes, ContainerBox parent, Element container, List<Element>? firstLetterAncestors, HashSet<LayoutBox>? kept)
+    private static List<Element>? RemoveBoxesOnNewStack(NodeTable<Node, LayoutBox> boxes, ContainerBox parent, Element container, List<Element>? firstLetterAncestors, HashSet<LayoutBox>? kept)
         => StackGuard.RunOnNewStack(() =>
         {
             RemoveBoxes(boxes, parent, container, ref firstLetterAncestors, kept);
@@ -342,7 +318,7 @@ internal sealed partial class BoxTreeBuilder
         });
 
     /// <summary>Removes the boxes of the descendants of a box from the boxes by node, and collects the elements whose ::first-letter box is there but which are not descendants of the container.</summary>
-    private static void RemoveBoxes(Dictionary<(Node Node, string? PseudoElement), LayoutBox> boxes, ContainerBox parent, Element container, ref List<Element>? firstLetterAncestors, HashSet<LayoutBox>? kept = null)
+    private static void RemoveBoxes(NodeTable<Node, LayoutBox> boxes, ContainerBox parent, Element container, ref List<Element>? firstLetterAncestors, HashSet<LayoutBox>? kept = null)
     {
         if (!StackGuard.HasSufficientStack)
         {

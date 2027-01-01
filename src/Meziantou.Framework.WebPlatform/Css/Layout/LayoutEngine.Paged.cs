@@ -542,10 +542,13 @@ internal sealed partial class LayoutEngine
             // (a split page ends at a forced break after the content that it continues, see PageSplit)
             if (split is { Position: var splitPosition })
             {
-                var splitCandidate = flow.Candidates.FindIndex(candidate => Math.Abs(candidate.Position - splitPosition) <= BreakAnchorEpsilon && double.IsNaN(candidate.RangeEnd));
-                if (splitCandidate >= 0)
+                foreach (ref var candidate in flow.Candidates)
                 {
-                    flow.Candidates[splitCandidate] = flow.Candidates[splitCandidate] with { Appeal = BreakAppeal.Forced };
+                    if (Math.Abs(candidate.Position - splitPosition) <= BreakAnchorEpsilon && double.IsNaN(candidate.RangeEnd))
+                    {
+                        candidate = candidate with { Appeal = BreakAppeal.Forced };
+                        break;
+                    }
                 }
             }
 
@@ -1298,7 +1301,7 @@ internal sealed partial class LayoutEngine
     /// </summary>
     private static double? FindCarriedEnd(FragmentationFlow flow, Fragment[] children, PhysicalSize stripSize, WritingDirection writingDirection, double start, double end, HashSet<double>? failedSplits, HashSet<double>? rejectedBreaks)
     {
-        foreach (var candidate in flow.Candidates)
+        foreach (ref readonly var candidate in flow.Candidates)
         {
             var position = candidate.Position;
             if (position <= start + BreakAnchorEpsilon)
@@ -1708,7 +1711,7 @@ internal sealed partial class LayoutEngine
     /// </summary>
     private static bool IsBreakAfterTruncatedMargins(FragmentationFlow flow, double position, double contentEnd)
     {
-        foreach (var candidate in flow.Candidates)
+        foreach (ref readonly var candidate in flow.Candidates)
         {
             if (candidate.Position > position + BreakAnchorEpsilon)
                 break;

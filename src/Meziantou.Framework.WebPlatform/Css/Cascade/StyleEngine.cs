@@ -54,8 +54,8 @@ internal sealed partial class StyleEngine
 
     private static readonly Dictionary<string, CascadedValue> EmptyCascadedValues = new(StringComparer.Ordinal);
 
-    private Dictionary<(Element Element, string? PseudoElement), ComputedStyle> _styles = [];
-    private Dictionary<(Element Element, string? PseudoElement), ComputedStyle> _spareStyles = [];
+    private NodeTable<Element, ComputedStyle> _styles = new();
+    private NodeTable<Element, ComputedStyle> _spareStyles = new();
 
     /// <summary>
     /// Whether the styles are computed again at the next style read, for the transitions (see <see cref="RecalculateStyles"/>):
@@ -97,9 +97,6 @@ internal sealed partial class StyleEngine
     /// rules (e.g. the items of a list) share their cascaded values, which are never modified (see <see cref="ComputedStyle"/>).
     /// </summary>
     private readonly Dictionary<int, SharedCascade> _sharedCascades = [];
-
-    /// <summary>Reserves the capacity of the table of the styles for the elements of the document.</summary>
-    internal void ReserveStyles(int count) => _styles.EnsureCapacity(count);
 
     /// <summary>The styles of the element instances of the use-element shadow trees (see <see cref="GetUseInstanceStyle"/>), by element and parent style.</summary>
     private Dictionary<(Element Element, ComputedStyle Parent), ComputedStyle>? _useInstanceStyles;
@@ -200,7 +197,7 @@ internal sealed partial class StyleEngine
     private bool _shadowTreesHaveScrollStateQueries;
 
     /// <summary>The styles computed before the last change of the styles, used by the transitions (the before-change styles).</summary>
-    private Dictionary<(Element Element, string? PseudoElement), ComputedStyle> _beforeChangeStyles = [];
+    private NodeTable<Element, ComputedStyle> _beforeChangeStyles = new();
 
     /// <summary>Whether the before-change styles have the same computed values as the new styles when their cascaded values are the same.</summary>
     internal bool BeforeChangeComparableByCascade { get; private set; }
@@ -566,7 +563,7 @@ internal sealed partial class StyleEngine
         // (the entries can be removed while the dictionary is enumerated)
         foreach (var key in _beforeChangeStyles.Keys)
         {
-            if (!key.Element.IsConnected)
+            if (!key.Node.IsConnected)
             {
                 _beforeChangeStyles.Remove(key);
             }
@@ -1405,7 +1402,7 @@ internal sealed partial class StyleEngine
         {
             // Kept for this generation: the style is computed again, with the same before-change style, when the size of its
             // query container is known (see InvalidateQueryContainerDescendants)
-            (_usedBeforeChangeStyles ??= [])[(element, pseudoElement)] = beforeChange;
+            (_usedBeforeChangeStyles ??= new())[(element, pseudoElement)] = beforeChange;
         }
         var mayHaveTransitions = _environmentOverride is null && CssTransitionUpdater.MayHaveTransitions(style);
         if (mayHaveTransitions && beforeChange is not null)
@@ -2062,7 +2059,7 @@ internal sealed partial class StyleEngine
     private Dictionary<Element, QueriedContainerSize>? _queriedContainerSizes;
 
     /// <summary>The before-change styles used by the styles computed in this generation (see <see cref="InvalidateQueryContainerDescendants"/>).</summary>
-    private Dictionary<(Element Element, string? PseudoElement), ComputedStyle>? _usedBeforeChangeStyles;
+    private NodeTable<Element, ComputedStyle>? _usedBeforeChangeStyles;
 
     /// <summary>
     /// Returns the before-change style of the transitions of an element whose style changed since the last invalidation of the

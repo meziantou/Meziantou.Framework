@@ -74,6 +74,31 @@ public sealed class PagedMediaTests : IDisposable
     }
 
     [Fact]
+    public void Pages_MoreBreaksThanABlockHas()
+    {
+        // (the page area is 200px tall: 10 lines, and every 7th paragraph has a forced break before it)
+        var document = Parse("<style>body { margin: 0 } p { margin: 0; height: 20px } .break { break-before: page }</style>"
+            + string.Concat(Enumerable.Range(0, 1000).Select(i => $"<p{(i % 7 == 0 ? " class=break" : "")}>{i}</p>")));
+        using var session = document.BeginPrint(Options);
+        var pages = session.GetPages();
+        Assert.Equal(143, pages.Count);
+        foreach (var index in (ReadOnlySpan<int>)[0, 1, 127, 128, 129, 256, 500, 998, 999])
+        {
+            var (page, rect) = Assert.Single(GetPageRects(pages, document.QuerySelectorAll("p").OfType<Element>().ElementAt(index)));
+            Assert.Equal(index / 7, page);
+            Assert.Equal(index % 7 * 20, rect.Y);
+        }
+
+        document = Parse("<style>body { margin: 0 } p { margin: 0; height: 20px }</style>" + string.Concat(Enumerable.Range(0, 1000).Select(i => $"<p>{i}</p>")));
+        using var unforcedSession = document.BeginPrint(Options);
+        pages = unforcedSession.GetPages();
+        Assert.Equal(100, pages.Count);
+        var (lastPage, lastRect) = Assert.Single(GetPageRects(pages, document.QuerySelectorAll("p").OfType<Element>().Last()));
+        Assert.Equal(99, lastPage);
+        Assert.Equal(180, lastRect.Y);
+    }
+
+    [Fact]
     public void Pages_ContentIsFragmentedIntoPageAreas()
     {
         var document = Parse("<div id=a style='height: 500px'></div>");

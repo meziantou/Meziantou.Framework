@@ -4474,6 +4474,20 @@ public sealed class UnicodeTests
     // The last ASCII letter takes the mark that follows it.
     [InlineData("abc\u0301\u0430", new[] { 4, 1 }, new[] { UnicodeScript.Latin, UnicodeScript.Cyrillic })]
     [InlineData("(abc) \u0430", new[] { 6, 1 }, new[] { UnicodeScript.Latin, UnicodeScript.Cyrillic })]
+    // The CJK brackets are only used with some scripts: the closing one has the script of the opening one, not the one of the text inside.
+    [InlineData("\u6F22\u3008\u3042\u3009", new[] { 2, 1, 1 }, new[] { UnicodeScript.Han, UnicodeScript.Hiragana, UnicodeScript.Han })]
+    [InlineData("\u6F22\u3008\u3042\u3009\u5B57", new[] { 2, 1, 2 }, new[] { UnicodeScript.Han, UnicodeScript.Hiragana, UnicodeScript.Han })]
+    [InlineData("\u6F22\u300C\u3042\u300D\u5B57", new[] { 2, 1, 2 }, new[] { UnicodeScript.Han, UnicodeScript.Hiragana, UnicodeScript.Han })]
+    [InlineData("\u300C\u6F22\u3042\u300D\u3044", new[] { 2, 1, 1, 1 }, new[] { UnicodeScript.Han, UnicodeScript.Hiragana, UnicodeScript.Han, UnicodeScript.Hiragana })]
+    [InlineData("\u6F22\u300E\u3042\u300C\u30A2\u300D\u3044\u300F\u5B57", new[] { 2, 2, 1, 2, 2 }, new[] { UnicodeScript.Han, UnicodeScript.Hiragana, UnicodeScript.Katakana, UnicodeScript.Hiragana, UnicodeScript.Han })]
+    // An opening bracket that starts a run, as it is not used with the script before it, is paired with the script of its run.
+    [InlineData("a\u300C\u6F22\u3042\u300Db", new[] { 1, 2, 1, 1, 1 }, new[] { UnicodeScript.Latin, UnicodeScript.Han, UnicodeScript.Hiragana, UnicodeScript.Han, UnicodeScript.Latin })]
+    // The brackets in one run do not split it.
+    [InlineData("\u6F22\u300C\u5B57\u300D\u3001", new[] { 5 }, new[] { UnicodeScript.Han })]
+    // An opening bracket with a mark of a script belongs to this script, and its closing bracket too.
+    [InlineData("a(\u0BBEb)", new[] { 1, 2, 1, 1 }, new[] { UnicodeScript.Latin, UnicodeScript.Tamil, UnicodeScript.Latin, UnicodeScript.Tamil })]
+    // A closing bracket with a mark that is not used with the script of its opening bracket keeps the scripts of the mark.
+    [InlineData("a(\u3042)\u3099", new[] { 2, 3 }, new[] { UnicodeScript.Latin, UnicodeScript.Hiragana })]
     public void EnumerateScriptRuns_ReturnsTheRuns(string text, int[] expectedLengths, UnicodeScript[] expectedScripts)
     {
         var lengths = new List<int>();
@@ -4503,7 +4517,7 @@ public sealed class UnicodeTests
         [
             "a", "Z", "1", " ", ".", "'", "(", ")", "[", "]", "{", "}", "\n", "\u00E9", "\u00C7", "\u00DF", "\u00D7", "\u00F7", "\u00AB", "\u00BB", "\u00B7",
             "\u00AA", "\u00B5", "\u01C5", "\u02BC", "\u02C7", "\u02E5", "\u0301", "\u0483", "\u0951", "\u200D", "\u0430", "\u03B1", "\u05D0", "\u0627",
-            "\u0660", "\u4E2D", "\u3042", "\u30FC", "\u3001", "\uFF08", "\uFF09", "\U0001F600", "\u2019", "\u0E01",
+            "\u0660", "\u4E2D", "\u3042", "\u30FC", "\u3001", "\uFF08", "\uFF09", "\u3008", "\u3009", "\u300C", "\u300D", "\U0001F600", "\u2019", "\u0E01",
         ];
         var random = new Random(42);
         for (var iteration = 0; iteration < 3000; iteration++)

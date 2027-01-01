@@ -21,7 +21,7 @@ public ref struct UnicodeScriptRunEnumerator
     // The opening brackets whose closing bracket has not been seen: the closing bracket takes the script of the run
     // the opening one belongs to. Consecutive openings of the same bracket in the same run share an entry. When the
     // stack is full, the outermost entry is dropped: the closing brackets match the innermost openings first, and the
-    // closing brackets of the dropped openings are script-neutral.
+    // closing brackets of the dropped openings are read as any other character.
     private BracketStack _brackets;
     private int _bracketCount;
 
@@ -61,53 +61,38 @@ public ref struct UnicodeScriptRunEnumerator
             var length = Unicode.GetGraphemeClusterLength(_text[_position..]);
             var cluster = _text.Slice(_position, length);
             var hasSet = TryGetClusterScripts(cluster, out var set, out var clusterScript, out var hasClusterScript);
-            var closedBracket = -1;
-            if (!hasSet)
+
+            // A character that has a script of its own is a letter, or an Ogham or Tibetan bracket: both brackets of such
+            // a pair have this script, so it does not need to be tracked.
+            var codePoint = -1;
+            var bracketType = UnicodeBidiPairedBracketType.None;
+            if (!hasClusterScript || length > 1)
             {
-                // A script-neutral cluster: a closing bracket takes the script of its opening bracket.
-                var codePoint = Unicode.DecodeAt(cluster, 0, out _);
-                switch (UnicodeProperties.GetBidiPairedBracketType(codePoint))
+                codePoint = Unicode.DecodeAt(cluster, 0, out _);
+                bracketType = UnicodeProperties.GetBidiPairedBracketType(codePoint);
+            }
+
+            var closedBracket = -1;
+            if (bracketType is UnicodeBidiPairedBracketType.Close)
+            {
+                for (var i = _bracketCount - 1; i >= 0; i--)
                 {
-                    case UnicodeBidiPairedBracketType.Open when UnicodeProperties.TryGetBidiPairedBracket(codePoint, out var closing):
-                        if (_bracketCount > 0 && _brackets[_bracketCount - 1].Closing == closing && _brackets[_bracketCount - 1].Script == PendingScript)
-                        {
-                            _brackets[_bracketCount - 1] = _brackets[_bracketCount - 1].WithCount(_brackets[_bracketCount - 1].Count + 1);
-                        }
-                        else
-                        {
-                            if (_bracketCount == BracketStack.Capacity)
-                            {
-                                Span<Bracket> brackets = _brackets;
-                                brackets[1..].CopyTo(brackets);
-                                _bracketCount--;
-                            }
+                    if (_brackets[i].Closing != codePoint)
+                        continue;
 
-                            _brackets[_bracketCount++] = new Bracket(closing, PendingScript, count: 1);
-                        }
+                    // The closing bracket takes the script of its opening bracket, when it can be written in this script.
+                    var script = _brackets[i].Script;
+                    closedBracket = i;
+                    if (script != PendingScript && (!hasSet || set.Contains(script)))
+                    {
+                        set = default;
+                        set.Add(script);
+                        hasSet = true;
+                        clusterScript = (UnicodeScript)script;
+                        hasClusterScript = true;
+                    }
 
-                        break;
-
-                    case UnicodeBidiPairedBracketType.Close:
-                        for (var i = _bracketCount - 1; i >= 0; i--)
-                        {
-                            if (_brackets[i].Closing != codePoint)
-                                continue;
-
-                            var script = _brackets[i].Script;
-                            closedBracket = i;
-                            if (script != PendingScript)
-                            {
-                                set = default;
-                                set.Add(script);
-                                hasSet = true;
-                                clusterScript = (UnicodeScript)script;
-                                hasClusterScript = true;
-                            }
-
-                            break;
-                        }
-
-                        break;
+                    break;
                 }
             }
 
@@ -136,6 +121,12 @@ public ref struct UnicodeScriptRunEnumerator
                     firstScript = clusterScript;
                     hasFirstScript = true;
                 }
+            }
+
+            // The cluster is in this run: an opening bracket that starts the next run is tracked when it is read again.
+            if (bracketType is UnicodeBidiPairedBracketType.Open)
+            {
+                PushOpeningBracket(codePoint);
             }
 
             if (closedBracket >= 0)
@@ -170,6 +161,28 @@ public ref struct UnicodeScriptRunEnumerator
 
         _current = new UnicodeScriptRun(start, _position - start, resolved);
         return true;
+    }
+
+    /// <summary>Tracks an opening bracket of the current run, whose script is only known at the end of the run.</summary>
+    private void PushOpeningBracket(int codePoint)
+    {
+        if (!UnicodeProperties.TryGetBidiPairedBracket(codePoint, out var closing))
+            return;
+
+        if (_bracketCount > 0 && _brackets[_bracketCount - 1].Closing == closing && _brackets[_bracketCount - 1].Script == PendingScript)
+        {
+            _brackets[_bracketCount - 1] = _brackets[_bracketCount - 1].WithCount(_brackets[_bracketCount - 1].Count + 1);
+            return;
+        }
+
+        if (_bracketCount == BracketStack.Capacity)
+        {
+            Span<Bracket> brackets = _brackets;
+            brackets[1..].CopyTo(brackets);
+            _bracketCount--;
+        }
+
+        _brackets[_bracketCount++] = new Bracket(closing, PendingScript, count: 1);
     }
 
     /// <summary>Skips the characters below U+0300 at the current position that are Latin letters or script-neutral, which is most of a text written with the Latin alphabet.</summary>

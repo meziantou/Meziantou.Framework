@@ -48,7 +48,8 @@ public static partial class UnicodeFuzzTargets
     /// mandatory, the mandatory breaks do not depend on the tailoring, and <see cref="UnicodeLineBreakStrictness.Anywhere"/>
     /// breaks at every grapheme cluster boundary. Nothing splits a surrogate pair. The shortcuts for the ASCII and Latin
     /// characters give the word segments, their kinds and the script runs of the rules applied to each character, and the
-    /// sentences that skip the code points that cannot end them are those of the rules applied to each code point.
+    /// sentences that skip the code points that cannot end them are those of the rules applied to each code point. Both
+    /// brackets of a pair have the same script.
     /// </summary>
     [FuzzTarget("unicode-segmentation")]
     [FuzzSeedSource(nameof(GetSegmentationSeeds))]
@@ -100,6 +101,7 @@ public static partial class UnicodeFuzzTargets
         }
 
         FuzzAssert.Equal(text.Length, expectedStart, "The script runs do not cover the text");
+        CheckBracketPairs(text, graphemeBoundaries, runs);
 
         var index = 0;
         foreach (var run in new UnicodeScriptRunEnumerator(text, skipSimpleCharacters: false))
@@ -126,6 +128,46 @@ public static partial class UnicodeFuzzTargets
                     FuzzAssert.Equal(expected, FormatPositions(breaks.Select(item => item.Index)), $"The breaks with Anywhere and {wordBreak} are not the grapheme cluster boundaries");
                 }
             }
+        }
+    }
+
+    /// <summary>
+    /// Checks that a closing bracket has the script of its opening bracket when it is used with this script, for the pairs
+    /// that have no other bracket inside. The brackets that do not start a grapheme cluster, and the closing brackets that
+    /// have a mark, which can have its own scripts, are not checked.
+    /// </summary>
+    private static void CheckBracketPairs(string text, bool[] graphemeBoundaries, List<UnicodeScriptRun> runs)
+    {
+        var run = 0;
+        var expectedClosing = -1;
+        var opening = 0;
+        var openingScript = UnicodeScript.Common;
+        for (var index = 0; index < text.Length;)
+        {
+            var codePoint = CodePointAt(text, index, out var length);
+            var type = graphemeBoundaries[index] ? UnicodeProperties.GetBidiPairedBracketType(codePoint) : UnicodeBidiPairedBracketType.None;
+            if (type is not UnicodeBidiPairedBracketType.None)
+            {
+                while (index >= runs[run].Index + runs[run].Length)
+                {
+                    run++;
+                }
+
+                var script = runs[run].Script;
+                if (type is UnicodeBidiPairedBracketType.Close
+                    && codePoint == expectedClosing
+                    && graphemeBoundaries[index + length]
+                    && (UnicodeScripts.HasScriptExtension(codePoint, UnicodeScript.Common) || UnicodeScripts.HasScriptExtension(codePoint, openingScript)))
+                {
+                    FuzzAssert.Equal(openingScript, script, $"The closing bracket at {index} does not have the script of its opening bracket at {opening}");
+                }
+
+                expectedClosing = type is UnicodeBidiPairedBracketType.Open && UnicodeProperties.TryGetBidiPairedBracket(codePoint, out var closing) ? closing : -1;
+                opening = index;
+                openingScript = script;
+            }
+
+            index += length;
         }
     }
 
@@ -259,6 +301,10 @@ public static partial class UnicodeFuzzTargets
         ("indic-linker-without-consonant", "\u0600\u094D\u0915 a\u094D\u0915 \u094D\u094D\u0915 \u0915\u0300\u0937 \u0915\u0300\u094D\u0300\u0937\u094D\u0924"),
         ("thai", "\u0E20\u0E32\u0E29\u0E32\u0E44\u0E17\u0E22 \u0E2A\u0E27\u0E31\u0E2A\u0E14\u0E35\u0E04\u0E23\u0E31\u0E1A"),
         ("cjk", "\u65E5\u672C\u8A9E\u3002\u3041\u30FC\u300C\u5F15\u7528\u300D\u3001\u30AB\u30BF\u30AB\u30CA"),
+        ("cjk-brackets", "\u6F22\u3008\u3042\u3009\u5B57 \u300C\u6F22\u3042\u300D\u3044"),
+        ("cjk-brackets-nested", "\u6F22\u300E\u3042\u300C\u30A2\u300D\u3044\u300F\u5B57\u300C\u5B57\u300D\u3001"),
+        ("cjk-brackets-latin", "a\u300C\u6F22\u3042\u300Db \u300Cb\u300D\u3042"),
+        ("brackets-with-marks", "a(\u0BBEb) a(\u3042)\u3099"),
         ("mixed-scripts", "Latin \u0395\u03BB\u03BB\u03B7\u03BD\u03B9\u03BA\u03AC \u0420\u0443\u0441\u0441\u043A\u0438\u0439 \u05E2\u05D1\u05E8\u05D9\u05EA (\u0627\u0644\u0639\u0631\u0628\u064A\u0629) [x]"),
         ("lone-surrogates", "a\uD800b\uDC00c\uDBFF\U000103FF"),
         ("controls", "\u0000\u0001\u000B\u000C\u0085\u2028\u2029\r\r\n\n\u00AD\u200B\u2060\uFEFF\uFFFC"),

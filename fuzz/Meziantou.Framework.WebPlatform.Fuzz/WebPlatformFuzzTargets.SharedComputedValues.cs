@@ -131,9 +131,13 @@ public static partial class WebPlatformFuzzTargets
             FuzzAssert.Equal(expected.Layout.Box, style.Layout.Box, "the box model");
             FuzzAssert.Equal(expected.Layout.Text, style.Layout.Text, "the text properties");
             FuzzAssert.Equal(expected.Layout.Fragmentation, style.Layout.Fragmentation, "the fragmentation properties");
-            FuzzAssert.Equal(expected.Layout.Font.ToString(), style.Layout.Font.ToString(), "the font properties");
+            FuzzAssert.Equal(GetFontValues(expected.Layout.Font), GetFontValues(style.Layout.Font), "the font properties");
+            FuzzAssert.True(expected.Layout.Font.Families.AsSpan().SequenceEqual(style.Layout.Font.Families), "the font families");
         }
     }
+
+    private static (double Weight, double Width, FontStyle Style, FontSizeAdjust SizeAdjust, FontKerning Kerning, FontSynthesis Synthesis, bool OpticalSizing, string FeatureSettings, string VariationSettings) GetFontValues(FontLayoutStyle font)
+        => (font.Weight, font.Width, font.Style, font.SizeAdjust, font.Kerning, font.Synthesis, font.OpticalSizing, font.FeatureSettings, font.VariationSettings);
 
     private static IEnumerable<string> GetSharedComputedValuesSeeds()
     {

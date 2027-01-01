@@ -15,6 +15,9 @@ internal sealed partial class PosixParser
     /// <summary>How many command and process substitutions were read, to know whether a part holds one.</summary>
     private int _commandCount;
 
+    /// <summary>How many variable references and arithmetic expansions were read, to know whether a part holds one.</summary>
+    private int _expansionCount;
+
     /// <summary>Not 0 while reading text that is read again afterwards, so its substitutions are worth remembering.</summary>
     private int _tentativeDepth;
 
@@ -66,7 +69,10 @@ internal sealed partial class PosixParser
     /// <summary>The content of a substitution or of an arithmetic expansion, and what reading it produced.</summary>
     private sealed record SubstitutionBody(GreenNode Content, ScannedToken CloseToken, int End, Diagnostic[] Diagnostics, PendingHereDocument[] HereDocuments, bool HasCommand);
 
-    /// <summary>Collects the parts of a text from the first one that holds a command; the ones before it stay plain text.</summary>
+    /// <summary>
+    /// Collects the parts of a text from the first one that has to be in the tree, such as one that holds a command; the
+    /// ones before it stay plain text.
+    /// </summary>
     private sealed class TextParts(bool keepsAll = false)
     {
         public List<ShellWordPartSyntax>? Parts { get; private set; }
@@ -74,11 +80,11 @@ internal sealed partial class PosixParser
         /// <summary>The position of the first part.</summary>
         public int Start { get; private set; }
 
-        public void Add(ShellWordPartSyntax part, int start, bool hasCommand)
+        public void Add(ShellWordPartSyntax part, int start, bool isInTree)
         {
             if (Parts is null)
             {
-                if (!hasCommand && !keepsAll)
+                if (!isInTree && !keepsAll)
                     return;
 
                 Parts = [];
@@ -296,9 +302,10 @@ internal sealed partial class PosixParser
 
     /// <summary>
     /// Reads the text up to <paramref name="end"/> as one token when it holds no command. Otherwise the token stops at the
-    /// first part that holds one, and the parts are returned from there.
+    /// first part that holds one, and the parts are returned from there. With <paramref name="keepsExpansions"/>, a variable
+    /// reference or an arithmetic expansion counts as a command does.
     /// </summary>
-    private (ScannedToken Token, List<ShellWordPartSyntax>? Parts) ReadText(SyntaxKind kind, GreenNode? leadingTrivia, int end, TextMode mode)
+    private (ScannedToken Token, List<ShellWordPartSyntax>? Parts) ReadText(SyntaxKind kind, GreenNode? leadingTrivia, int end, TextMode mode, bool keepsExpansions = false)
     {
         var start = _lexer.Position;
         end = Math.Clamp(end, start, _lexer.Text.Length);
@@ -309,8 +316,9 @@ internal sealed partial class PosixParser
             {
                 var partStart = _lexer.Position;
                 var commandCount = _commandCount;
+                var expansionCount = _expansionCount;
                 var part = ReadTextPart(end, mode);
-                parts.Add(part, partStart, _commandCount != commandCount);
+                parts.Add(part, partStart, _commandCount != commandCount || (keepsExpansions && _expansionCount != expansionCount));
             }
         }
         else
@@ -369,12 +377,12 @@ internal sealed partial class PosixParser
     }
 
     /// <summary>
-    /// Adds the text up to <paramref name="end"/> to a word: one part of kind <paramref name="kind"/> when it holds no
-    /// command, or the text around the commands and the commands.
+    /// Adds the text up to <paramref name="end"/> to a word: one part of kind <paramref name="kind"/> when nothing in it is
+    /// expanded, or the commands, the variable references and the arithmetic expansions, and the text around them.
     /// </summary>
     private void AddTextParts(List<ShellWordPartSyntax> parts, SyntaxKind kind, GreenNode? leadingTrivia, int end, TextMode mode)
     {
-        var (token, nestedParts) = ReadText(kind, leadingTrivia, end, mode);
+        var (token, nestedParts) = ReadText(kind, leadingTrivia, end, mode, keepsExpansions: true);
         if (nestedParts is null)
         {
             parts.Add(kind is SyntaxKind.BareTextToken ? new ShellLiteralWordPartSyntax(token) : new ShellGlobSyntax(token));
@@ -416,6 +424,8 @@ internal sealed partial class PosixParser
 
     private ShellWordPartSyntax ParseBracedVariableReference(GreenNode? leadingTrivia, int fullStart, bool inDoubleQuotes)
     {
+        _expansionCount++;
+
         // Most expansions hold neither quotes nor another expansion.
         var dollarStart = _lexer.Position;
         var contentStart = _lexer.GetPositionOf(1) + 1;
@@ -528,7 +538,7 @@ internal sealed partial class PosixParser
         var start = _lexer.Position;
         var end = _lexer.Text.IndexOf('\'', start + 1, StringComparison.Ordinal);
         _lexer.Position++;
-        parts.Add(new ShellLiteralWordPartSyntax(_lexer.CreateToken(SyntaxKind.BareTextToken, start, leadingTrivia: null, start)), start, hasCommand: false);
+        parts.Add(new ShellLiteralWordPartSyntax(_lexer.CreateToken(SyntaxKind.BareTextToken, start, leadingTrivia: null, start)), start, isInTree: false);
         if (end < 0)
         {
             AddDiagnostic(_lexer.GetSourceSpan(start, 1), "SHELL0003", "Unterminated single-quoted string.");
@@ -537,7 +547,7 @@ internal sealed partial class PosixParser
 
         ReadExpandedText(parts, start + 1, end);
         _lexer.Position++;
-        parts.Add(new ShellLiteralWordPartSyntax(_lexer.CreateToken(SyntaxKind.BareTextToken, end, leadingTrivia: null, end)), end, hasCommand: false);
+        parts.Add(new ShellLiteralWordPartSyntax(_lexer.CreateToken(SyntaxKind.BareTextToken, end, leadingTrivia: null, end)), end, isInTree: false);
     }
 
     /// <summary>What the text after the operator of a parameter expansion is, which decides what a quote does there.</summary>

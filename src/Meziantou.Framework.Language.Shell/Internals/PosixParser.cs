@@ -1457,6 +1457,7 @@ internal sealed partial class PosixParser
 
     private ShellVariableReferenceSyntax ParseSimpleVariableReference(GreenNode? leadingTrivia, int fullStart)
     {
+        _expansionCount++;
         var dollarStart = _lexer.Position;
         _lexer.Position++;
         var dollarToken = _lexer.CreateToken(SyntaxKind.DollarToken, dollarStart, leadingTrivia, fullStart);
@@ -1624,6 +1625,7 @@ internal sealed partial class PosixParser
 
     private ShellWordPartSyntax ParseArithmeticExpansion(GreenNode? leadingTrivia, SyntaxKind openKind, int openLength, int expressionEnd, SyntaxKind closeKind, string close)
     {
+        _expansionCount++;
         var start = _lexer.Position;
         _lexer.Advance(openLength);
         var openToken = CreateTokenWithoutLineContinuations(openKind, start, leadingTrivia);

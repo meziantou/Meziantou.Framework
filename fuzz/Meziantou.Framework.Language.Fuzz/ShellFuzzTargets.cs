@@ -34,7 +34,7 @@ public static class ShellFuzzTargets
         "@echo off", "set ", "set /a ", "set \"x=1\"", "%x%", "!x!", "%%i", "%~dp0", "goto ", ":eof", "call ", "rem ", "::", "^", "if exist ", "if errorlevel 1 ", "for /f ", "for /l ", "setlocal enabledelayedexpansion", "endlocal", "else (", " equ ", "==", "(", ")",
         "@@", ":x", "\n:x\n:y & ", "\n::x\n::y & ", ",", "=", "^\n", "^&", "&& :", "|| rem ", ">out (", ">&2", "2>&1(", "<&3", ">>&2", "%x:", "%x:~1& ", "\x1A", "\r", "\v", "i^f 1==1 ", ") else ", "for %%i in (", ") do ",
         "\\\n", "\\\r\n", "$\\\n(", "${ ", "${| ", "${x:-", "${x#", "${x/", "${a[", "$[", "a[1 2]=", "a[$(cmd)]=", "]=", "]+=", "=~ ", " =~ (", "@(", "+(", "!(", "\\`", "\\\"", "<<$'E\\x4fF'", "<<'EOF'", "\nEOF\n",
-        "\\ud800", "$'\\ud800'", "$'\\''", "$'\\cA'", "$'\\xc3'", "# it's\n", "for ((;;))", "time -p ", "{fd}>", "{a,b}", "\0",
+        "\\ud800", "$'\\ud800'", "$'\\''", "$'\\cA'", "$'\\xc3'", "# it's\n", "for ((;;))", "time -p ", "{fd}>", "{a,b}", "\0", "[$a]", "@(a|$b)", "[\"$a\"]",
     ];
 
     /// <summary>Byte 0: the dialect. Byte 1: the nesting limit, and bit 7 also parses the text as a single command. Then the script.</summary>
@@ -64,6 +64,15 @@ public static class ShellFuzzTargets
             }
         }
 
+        // A construct nested too deeply stays text
+        if (dialect.Family == ShellDialectFamily.Posix && !tree.GetDiagnostics().Any(diagnostic => diagnostic.Id == "SHELL0100"))
+        {
+            foreach (var glob in root.DescendantNodes().OfType<ShellGlobSyntax>())
+            {
+                FuzzAssert.True(FindExpansion(glob.GlobToken.ValueText, dialect) < 0, $"The pattern {FuzzAssert.Format(glob.GlobToken.Text)} at {glob.Span} hides an expansion");
+            }
+        }
+
         var walker = new CountingWalker();
         try
         {
@@ -85,6 +94,62 @@ public static class ShellFuzzTargets
             var statement = ShellSyntaxTree.ParseCommand(text, options);
             SyntaxTreeInvariants.CheckSubtree(statement, text);
         }
+    }
+
+    /// <summary>Returns the position of the first <c>$</c> or backquote of a POSIX pattern that the shell expands, or -1.</summary>
+    private static int FindExpansion(string pattern, ShellDialect dialect)
+    {
+        var isInDoubleQuotes = false;
+        for (var index = 0; index < pattern.Length; index++)
+        {
+            switch (pattern[index])
+            {
+                case '\\':
+                    index++;
+                    break;
+
+                case '"':
+                    isInDoubleQuotes = !isInDoubleQuotes;
+                    break;
+
+                case '\'' when !isInDoubleQuotes:
+                    index = pattern.IndexOf('\'', index + 1, StringComparison.Ordinal);
+                    if (index < 0)
+                        return -1;
+
+                    break;
+
+                case '`':
+                    return index;
+
+                case '$':
+                    var next = index + 1;
+                    while (pattern.AsSpan(next) is ['\\', '\n', ..] or ['\\', '\r', '\n', ..])
+                    {
+                        next += pattern[next + 1] == '\r' ? 3 : 2;
+                    }
+
+                    if (next >= pattern.Length)
+                        return -1;
+
+                    if (pattern[next] is '{' or '(' or '_' or '?' or '@' or '*' or '#' or '$' or '!' or '-' || char.IsAsciiLetterOrDigit(pattern[next]) || (pattern[next] == '[' && dialect != ShellDialect.Sh))
+                        return index;
+
+                    // The `\'` of `$'...'` does not end the string
+                    if (pattern[next] == '\'' && !isInDoubleQuotes && dialect.HasFeature(ShellDialectFeatures.DollarQuoting))
+                    {
+                        index = next + 1;
+                        while (index < pattern.Length && pattern[index] != '\'')
+                        {
+                            index += pattern[index] == '\\' ? 2 : 1;
+                        }
+                    }
+
+                    break;
+            }
+        }
+
+        return -1;
     }
 
     /// <summary>
@@ -393,6 +458,8 @@ public static class ShellFuzzTargets
             "case x in ) a;; esac; case x in a|) b;; esac; a && fi; for x in a b do echo; done\n; b\n[[ a <= b ]]",
             "time -p ls; a=<(b) c; exec {fd}>file; echo $((a[i+1]+2)) $[ 1 | x ]; for ((i=0;i<$(x);i++)); do :; done; [[ !x == y ]]",
             "cat <<$'E\\x4fF'\nx\nEOF\n{cmd,x} ~/bin *.txt",
+            "echo [$a] file[$i] [\"$a\"] [$((1))] [!${a}] []$a] ['$a'] [\\$a] [$'\\'$a'] [a$] `echo [\\$a] [\\\\$a]`",
+            "echo @(a|$b) (x|$a) *($a) *(.) ?(a$((i + 1))) [$\\\na]; b=([1 + $a]=x); case x in @(x|$a)) ;; [$a]) ;; esac",
         ];
         for (var index = 0; index < posixScripts.Length; index++)
         {

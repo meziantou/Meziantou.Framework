@@ -127,6 +127,24 @@ public sealed class PosixQuotingTests
         Assert.Null(FirstArgument("${HOME}").Value);
     }
 
+    [Theory]
+    [InlineData("[$a]")]
+    [InlineData("file[$i]")]
+    [InlineData("[\"$a\"]")]
+    [InlineData("[$((1))]")]
+    [InlineData("[a$(x)]")]
+    [InlineData("[a`x`]")]
+    [InlineData("[!$a]")]
+    [InlineData("[]$a]")]
+    [InlineData("@(x|$a)")]
+    public void ExpansionsInAPatternMakeTheValueUnknown(string argumentText)
+    {
+        var word = FirstArgument(argumentText);
+
+        Assert.Null(word.Value);
+        Assert.True(word.HasUnquotedPattern);
+    }
+
     [Fact]
     public void QuotedStrings_ReportWhetherTheyExpand()
     {
@@ -312,6 +330,15 @@ public sealed class PosixQuotingTests
     [InlineData("\\{a,b\\}", false)]
     [InlineData("\\~/bin", false)]
     [InlineData("'~'/bin", false)]
+    // A bracket expression has at least one member, and a `]` in the first position is one.
+    [InlineData("[]", false)]
+    [InlineData("[!]", false)]
+    [InlineData("[^]", false)]
+    [InlineData("a]b[$c", false)]
+    [InlineData("'['$a]", false)]
+    [InlineData("\\[$a]", false)]
+    [InlineData("[$a\\]", false)]
+    [InlineData("[$a']'", false)]
     public void HasUnquotedPattern_TellsTheWordsThatTheShellReplaces(string argumentText, bool expected)
     {
         Assert.Equal(expected, FirstArgument(argumentText).HasUnquotedPattern);

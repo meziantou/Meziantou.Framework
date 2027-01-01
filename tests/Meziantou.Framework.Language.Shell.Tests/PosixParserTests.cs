@@ -1207,6 +1207,44 @@ public sealed class PosixParserTests
     }
 
     [Theory]
+    [InlineData("echo [$a]", "$a")]
+    [InlineData("echo file[$i].txt", "$i")]
+    [InlineData("echo [\"$a\"]", "$a")]
+    [InlineData("echo [!${a}-${b:-$c}]", "${a};${b:-$c}")]
+    [InlineData("echo [$((1))]", "$((1))")]
+    [InlineData("echo [$[1]]", "$[1]")]
+    [InlineData("echo @(x|$a)", "$a")]
+    [InlineData("echo @(x|!($a|$((i + 1))))", "$a;$((i + 1))")]
+    [InlineData("case x in @(x|$a)) ;; esac", "$a")]
+    [InlineData("b=([1 + $a]=x)", "$a")]
+    public void ExpansionsInPatterns_AreInTheTree(string text, string expansions)
+    {
+        var tree = ParseDialect(text, "bash");
+
+        Assert.Empty(tree.GetDiagnostics());
+        Assert.Equal(text, tree.GetRoot().ToFullString());
+        Assert.Empty(tree.GetRoot().DescendantNodes().OfType<ShellGlobSyntax>());
+        Assert.Equal(expansions, string.Join(';', tree.GetRoot().DescendantNodes()
+            .Where(node => node is ShellVariableReferenceSyntax or PosixArithmeticExpansionSyntax)
+            .Select(node => node.ToString())));
+    }
+
+    [Theory]
+    [InlineData("[ab]")]
+    [InlineData("['$a']")]
+    [InlineData("[\\$a]")]
+    [InlineData("[$'a']")]
+    [InlineData("[a$]")]
+    public void BracketExpressionWithoutAnExpansion_IsASingleGlob(string text)
+    {
+        var command = Assert.IsType<ShellCommandSyntax>(ShellSyntaxTree.ParseCommand("echo " + text, ShellDialect.Bash));
+
+        var glob = Assert.IsType<ShellGlobSyntax>(Assert.Single(command.Arguments[0].Parts));
+        Assert.True(glob.IsBracketExpression);
+        Assert.Equal(text, glob.GlobToken.Text);
+    }
+
+    [Theory]
     [InlineData("sh")]
     [InlineData("zsh")]
     public void CommandsNestedInWords_AreInTheTreeOfTheOtherDialects(string dialect)

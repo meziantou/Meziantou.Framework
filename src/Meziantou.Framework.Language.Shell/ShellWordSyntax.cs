@@ -113,6 +113,10 @@ public sealed partial class ShellWordSyntax
         if (text.AsSpan().IndexOfAny('(', '<') >= 0)
             return true;
 
+        // A bracket expression that holds an expansion is in several parts, as in `[$a]`.
+        if (HasBracketExpression(text))
+            return true;
+
         // A tilde is also replaced at the start of the value of an assignment, and after a `:` in it.
         for (var index = 0; index < text.Length; index++)
         {
@@ -133,6 +137,22 @@ public sealed partial class ShellWordSyntax
         var content = characters[open..close];
 
         return content.Contains(',') || content.Contains("..", StringComparison.Ordinal);
+    }
+
+    private static bool HasBracketExpression(ReadOnlySpan<char> text)
+    {
+        var open = text.IndexOf('[');
+        if (open < 0)
+            return false;
+
+        // The set has at least one member, and a `]` right after the `[` or the negation is one.
+        var member = open + 1;
+        if (member < text.Length && text[member] is '!' or '^')
+        {
+            member++;
+        }
+
+        return member < text.Length && text[(member + 1)..].Contains(']');
     }
 
     private static string? GetExpandableStringValue(PowerShellExpandableStringSyntax expandable)

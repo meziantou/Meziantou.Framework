@@ -147,11 +147,12 @@ public abstract partial class Image
     /// <param name="transform">The transformation, from the image to the plane of the result.</param>
     /// <param name="options">The validated options.</param>
     /// <param name="centered"><see langword="true"/> when <paramref name="transform"/> moves the center of the image to the origin, which then goes to the center of the canvas.</param>
+    /// <param name="operationName">The name of the public operation, for the exception of the CMYK pixels.</param>
     /// <param name="paramName">The parameter that describes the transformation, for the exceptions.</param>
     /// <param name="cancellationToken">The token checked between frames and rows, and once more right before the commit.</param>
     /// <exception cref="ArgumentException">The transformation cannot be applied (see <see cref="WarpGeometry.Compute"/>).</exception>
-    /// <exception cref="UnsupportedImageFeatureException">The pixel format has no alpha and the background is not opaque, or linear-light filtering is requested for pixels that are not known to be sRGB encoded.</exception>
-    internal void Warp(ProjectiveTransform transform, TransformOptions options, bool centered, string paramName, CancellationToken cancellationToken)
+    /// <exception cref="UnsupportedImageFeatureException">The pixel format has no alpha and the background is not opaque, linear-light filtering is requested for pixels that are not known to be sRGB encoded, or the pixels are CMYK and the transformation is not an exact permutation.</exception>
+    internal void Warp(ProjectiveTransform transform, TransformOptions options, bool centered, string operationName, string paramName, CancellationToken cancellationToken)
     {
         const string Operation = "transform the image";
         Owner.EnsureCanModify(Operation);
@@ -165,6 +166,9 @@ public abstract partial class Image
             TransformGeometry(new Rectangle(0, 0, _size.Width, _size.Height), permutation, normalizeOrientation: false, Operation, cancellationToken);
             return;
         }
+
+        // Inks can be moved, not filtered
+        ImageProcessingExtensions.ThrowIfCmyk(PixelFormat, operationName);
 
         // A canvas the image does not cover shows the background: a format without alpha cannot store a translucent one
         if (!PixelFormats.HasAlpha(PixelFormat) && options.BackgroundColor.A != ushort.MaxValue && geometry.ReadsBeyondTheSource(options.Filter))

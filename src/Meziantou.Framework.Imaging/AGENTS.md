@@ -1555,7 +1555,8 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
 - `Cmyk32` and `Cmyk64` are storage formats: `PixelConverter` only changes their precision and rejects every conversion
   with another format, which only `PixelConversionPlan` does (`CmykColorConversion`: an ICC pipeline when a CMYK profile
   is known, else the device formulas of `Cmyk`, through 8- or 16-bit RGB rows). The processing extensions reject them
-  (`ThrowIfCmyk`, except the operations that move pixels: crop, flip, quarter turns, auto-orientation), and so does
+  (`ThrowIfCmyk`, except the operations that move pixels: crop, flip, quarter turns, auto-orientation; `Image.Warp`
+  rejects them after it has found that a transformation is not an exact permutation), and so does
   drawing (`DrawingSession.Begin`). Only the JPEG (`JpegCmykEncoderSession`, Adobe inverted samples) and TIFF
   (separated samples) encoders store them (`ImageEncoder.StoresCmykPixels`); the writers reject them for the others. A
   new operation or encoder must handle them or reject them before any allocation.

@@ -141,6 +141,14 @@ public sealed class ProcessingTests
             static image => image.ApplyToneCurve(ToneCurve.Identity),
             static image => image.Frames[0].ApplyToneCurve(ToneCurve.Identity),
             static image => image.Rotate(30),
+            static image => image.Rotate(90, new TransformOptions { CanvasMode = TransformCanvasMode.Keep }),
+            static image => image.Rotate(0, new TransformOptions { CanvasMode = TransformCanvasMode.Explicit, CanvasSize = new Size(9, 9) }),
+            static image => image.Skew(10, 0),
+            static image => image.Transform(AffineTransform.CreateScale(2, 2)),
+            static image => image.Transform(AffineTransform.CreateTranslation(1, 0), new TransformOptions { CanvasMode = TransformCanvasMode.Keep, Filter = ResamplingFilter.NearestNeighbor }),
+            static image => image.Transform(new ProjectiveTransform(1, 0, 0.01, 0, 1, 0, 0, 0, 1)),
+            static image => image.CorrectPerspective(new PointD(0, 0), new PointD(4, 0), new PointD(5, 3), new PointD(0, 3)),
+            static image => image.Deskew(),
             static image => image.Draw(static canvas => canvas.Clear(new Rgba64(0, 0, 0))),
         ];
 
@@ -148,7 +156,8 @@ public sealed class ProcessingTests
         {
             using var image = CreateInks();
             Assert.Equal("CMYK pixels", Assert.Throws<UnsupportedImageFeatureException>(() => operation(image)).Feature);
-            Assert.Equal(new Cmyk32(1, 2, 3, 4), image.Frames[0][0, 0]);
+            using var original = CreateInks();
+            AssertSamePixels(original, image);
         }
 
         // Crop, flip, quarter turns and orientation move the inks as they are
@@ -165,6 +174,46 @@ public sealed class ProcessingTests
         oriented.Metadata.Orientation = ExifOrientation.TopRight;
         oriented.AutoOrient();
         Assert.Equal(new Cmyk32(5, 6, 7, 8), oriented.Frames[0][0, 0]);
+
+        // The angles and the transformations that are one of these permutations, or that move nothing, do too
+        (Action<Image> Operation, Action<Image> Permutation)[] exact =
+        [
+            (static image => image.Rotate(90.0), static image => image.Rotate(RotateMode.Rotate90)),
+            (static image => image.Rotate(180.0), static image => image.Rotate(RotateMode.Rotate180)),
+            (static image => image.Rotate(-90.0), static image => image.Rotate(RotateMode.Rotate270)),
+            (static image => image.Rotate(450.0), static image => image.Rotate(RotateMode.Rotate90)),
+            (static image => image.Rotate(180.0, new TransformOptions { CanvasMode = TransformCanvasMode.Keep }), static image => image.Rotate(RotateMode.Rotate180)),
+            (static image => image.Rotate(0.0), static image => { }),
+            (static image => image.Rotate(360.0), static image => { }),
+            (static image => image.Skew(0, 0), static image => { }),
+            (static image => image.Transform(AffineTransform.Identity), static image => { }),
+            (static image => image.Transform(AffineTransform.CreateRotation(90)), static image => image.Rotate(RotateMode.Rotate90)),
+            (static image => image.Transform(AffineTransform.CreateScale(-1, 1)), static image => image.Flip(FlipMode.Horizontal)),
+            (static image => image.Transform((ProjectiveTransform)AffineTransform.CreateRotation(180)), static image => image.Rotate(RotateMode.Rotate180)),
+            (static image => image.CorrectPerspective(new PointD(0, 0), new PointD(5, 0), new PointD(5, 3), new PointD(0, 3)), static image => { }),
+            (static image => image.CorrectPerspective(new PointD(5, 0), new PointD(5, 3), new PointD(0, 3), new PointD(0, 0)), static image => image.Rotate(RotateMode.Rotate270)),
+        ];
+
+        foreach (var (operation, permutation) in exact)
+        {
+            using var expected = CreateInks();
+            permutation(expected);
+            using var actual = CreateInks();
+            operation(actual);
+            AssertSamePixels(expected, actual);
+        }
+
+        static void AssertSamePixels(Image<Cmyk32> expected, Image<Cmyk32> actual)
+        {
+            Assert.Equal(expected.Size, actual.Size);
+            for (var y = 0; y < expected.Height; y++)
+            {
+                for (var x = 0; x < expected.Width; x++)
+                {
+                    Assert.Equal(expected.Frames[0][x, y], actual.Frames[0][x, y]);
+                }
+            }
+        }
 
         // Five columns and three rows: the inks of a pixel follow its coordinates
         static Image<Cmyk32> CreateInks()

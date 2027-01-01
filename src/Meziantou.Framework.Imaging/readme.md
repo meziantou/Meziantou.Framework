@@ -757,7 +757,8 @@ as `Cmyk64`), and only `JpegEncoder` (baseline, four components without subsampl
 its rules (a CMYK file needs `ImageDecodeOptions.CmykConversion`). Inks are not light: a conversion between them and the
 other formats converts colors and needs `PixelConversionOptions.CmykConversion` (`CmykPixelConversionOptions`: the ICC
 profile of the image or `CmykProfile`, else the device CMYK formulas of `Cmyk`; see
-[Color management](#color-management)). `Crop`, `Flip`, `Rotate(RotateMode)` and `AutoOrient` move CMYK pixels; the
+[Color management](#color-management)). `Crop`, `Flip`, `Rotate(RotateMode)`, `AutoOrient`, and the
+rotations by an angle and the transformations that are an exact pixel permutation (`Rotate(90.0)`) move CMYK pixels; the
 other processing operations and drawing reject them with an `UnsupportedImageFeatureException` (feature `CMYK pixels`).
 `Cmyk32` and `Cmyk64` convert to each other like any change of precision.
 
@@ -1161,10 +1162,10 @@ skews) or a `ProjectiveTransform` (the image seen in perspective), in stored-pix
 
 A transformation that moves every pixel onto a pixel of a canvas it fills exactly, such as `Rotate(90)` or a mirror, is
 the exact pixel permutation of `Rotate(RotateMode)` and `Flip`, whatever the filter; one that moves nothing leaves the
-image unchanged. The canvas is checked against the resource limits before anything is allocated, and a transformation
-that flattens the image, or a perspective with an `Expand` canvas whose horizon crosses the image, throws an
-`ArgumentException`. The pixel aspect ratio is kept, except by the quarter turns that swap the axes. Results do not
-depend on the worker count.
+image unchanged. CMYK images accept these transformations only. The canvas is checked against the resource limits before
+anything is allocated, and a transformation that flattens the image, or a perspective with an `Expand` canvas whose
+horizon crosses the image, throws an `ArgumentException`. The pixel aspect ratio is kept, except by the quarter turns
+that swap the axes. Results do not depend on the worker count.
 
 <!-- ref:../../samples/Meziantou.Framework.Imaging.Samples/Examples.cs;region=Imaging_Straighten;format=md-fenced-code-block;dedent=true -->
 ```csharp

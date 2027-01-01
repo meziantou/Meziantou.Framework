@@ -203,7 +203,7 @@ internal sealed class RecurrenceRuleEvaluator
             for (var i = 0; i < byDays.Count; i++)
             {
                 var byDay = byDays[i];
-                if (byDay is null || byDay.DayOfWeek is < DayOfWeek.Sunday or > DayOfWeek.Saturday)
+                if (byDay.DayOfWeek is < DayOfWeek.Sunday or > DayOfWeek.Saturday)
                     continue;
 
                 if (byDay.Ordinal is null)

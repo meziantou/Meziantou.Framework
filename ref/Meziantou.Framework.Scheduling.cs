@@ -13,18 +13,20 @@ namespace Meziantou.Framework.Scheduling
         public System.Collections.Generic.IList<System.Collections.Generic.KeyValuePair<string, string>> Parameters { get => throw null; }
     }
 
-    public sealed class ByDay : System.IEquatable<Meziantou.Framework.Scheduling.ByDay>
+    public readonly struct ByDay : System.IEquatable<Meziantou.Framework.Scheduling.ByDay>
     {
         public System.DayOfWeek DayOfWeek { get => throw null; }
         public int? Ordinal { get => throw null; }
         public ByDay(System.DayOfWeek dayOfWeek) { }
         public ByDay(System.DayOfWeek dayOfWeek, int? ordinal) { }
-        public bool Equals([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] Meziantou.Framework.Scheduling.ByDay? other) => throw null;
-        public override bool Equals([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] object? obj) => throw null;
+        public bool Equals(Meziantou.Framework.Scheduling.ByDay other) => throw null;
+        #nullable disable
+        public override bool Equals(object obj) => throw null;
+        #nullable restore
         public override int GetHashCode() => throw null;
         public override string ToString() => throw null;
-        public static bool operator ==(Meziantou.Framework.Scheduling.ByDay? left, Meziantou.Framework.Scheduling.ByDay? right) => throw null;
-        public static bool operator !=(Meziantou.Framework.Scheduling.ByDay? left, Meziantou.Framework.Scheduling.ByDay? right) => throw null;
+        public static bool operator ==(Meziantou.Framework.Scheduling.ByDay left, Meziantou.Framework.Scheduling.ByDay right) => throw null;
+        public static bool operator !=(Meziantou.Framework.Scheduling.ByDay left, Meziantou.Framework.Scheduling.ByDay right) => throw null;
     }
 
     public sealed class CronExpression : Meziantou.Framework.Scheduling.IRecurrenceRule, System.IEquatable<Meziantou.Framework.Scheduling.CronExpression>

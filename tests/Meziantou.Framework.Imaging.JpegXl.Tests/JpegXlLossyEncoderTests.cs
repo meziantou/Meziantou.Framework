@@ -1,5 +1,6 @@
 using Meziantou.Framework.Imaging.Formats;
 using Meziantou.Framework.Imaging.Internals;
+using Meziantou.Framework.Imaging.Tests.Conformance.Hardening;
 using Meziantou.Framework.Imaging.Metadata;
 using Meziantou.Framework.Imaging.TestHarness.JpegXl;
 
@@ -141,6 +142,166 @@ public sealed class JpegXlLossyEncoderTests
 
         // The same input gives the same bytes
         Assert.Equal(data, Save(image, new JpegXlEncoder { Compression = JpegXlCompression.Lossy, Quality = 90, Effort = effort }));
+    }
+
+    /// <summary>
+    /// The alpha channel is exact whatever it holds, at every effort, in one group and in several, and it never changes the
+    /// colors: they are those of the same image with an opaque alpha channel.
+    /// </summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(6)]
+    [InlineData(7)]
+    [InlineData(8)]
+    [InlineData(9)]
+    public void TheAlphaChannelIsExactAndDoesNotChangeTheColors(int effort)
+    {
+        foreach (var (width, height) in new[] { (1, 1), (3, 70), (64, 64), (256, 256), (300, 270) })
+        {
+            AssertAlphaIsExact(effort, width, height, is16Bits: false);
+            AssertAlphaIsExact(effort, width, height, is16Bits: true);
+        }
+    }
+
+    private static void AssertAlphaIsExact(int effort, int width, int height, bool is16Bits)
+    {
+        var encoder = new JpegXlEncoder { Compression = JpegXlCompression.Lossy, Quality = 60, Effort = effort, Progressive = effort % 2 == 0 };
+        using var opaque = CreateWithAlpha(AlphaKind.Opaque, width, height, is16Bits);
+        using var decodedOpaque = Image.Load(Save(opaque, encoder));
+        using var expectedColors = decodedOpaque.CloneAs<Rgba64>();
+        var colors = GetPixels(expectedColors);
+        foreach (var kind in Enum.GetValues<AlphaKind>())
+        {
+            using var image = CreateWithAlpha(kind, width, height, is16Bits);
+            using var decoded = Image.Load(Save(image, encoder));
+            Assert.Equal(image.PixelFormat, decoded.PixelFormat);
+            using var source = image.CloneAs<Rgba64>();
+            using var actual = decoded.CloneAs<Rgba64>();
+            var expected = GetPixels(source);
+            var pixels = GetPixels(actual);
+            for (var i = 0; i < pixels.Length; i++)
+            {
+                var pixel = new Rgba64(colors[i].R, colors[i].G, colors[i].B, expected[i].A);
+                if (pixels[i] != pixel)
+                {
+                    Assert.Fail($"{kind} {width}x{height}, 16 bits: {is16Bits}: the pixel {i} is {pixels[i]}, not {pixel}.");
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// The bytes that the alpha channel adds to a file of 300x270 pixels at the default effort. The comments give what was
+    /// measured, then what a tree of one leaf per group took.
+    /// </summary>
+    [Theory]
+    [InlineData(AlphaKind.Opaque, 40)] // 13, 113
+    [InlineData(AlphaKind.Transparent, 40)] // below 40, 73
+    [InlineData(AlphaKind.Shadow, 6000)] // 5,620, 11,801
+    [InlineData(AlphaKind.Gradient, 180)] // 123, 617
+    [InlineData(AlphaKind.Binary, 300)] // 251, 736
+    [InlineData(AlphaKind.Repeated, 2100)] // 1,840, 27,073
+    [InlineData(AlphaKind.Noise, 48000)] // 46,412, 71,223
+    public void TheAlphaChannelIsSmall(AlphaKind kind, int maxLength)
+    {
+        using var image = CreateWithAlpha(kind, 300, 270, is16Bits: false);
+        using var colors = CreateWithAlpha(AlphaKind.Opaque, 300, 270, is16Bits: false);
+        using var withoutAlpha = colors.CloneAs<Rgb24>();
+        var encoder = new JpegXlEncoder { Compression = JpegXlCompression.Lossy };
+        var length = Save(image, encoder).Length - Save(withoutAlpha, encoder).Length;
+        Assert.True(length < maxLength, $"{kind}: the alpha channel takes {length} bytes.");
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(5)]
+    [InlineData(9)]
+    public void TheBytesOfAnImageWithAlphaDoNotDependOnTheWorkers(int effort)
+    {
+        foreach (var kind in new[] { AlphaKind.Shadow, AlphaKind.Repeated, AlphaKind.Noise, AlphaKind.Transparent })
+        {
+            AssertSameBytesWithWorkers(effort, kind, 700, 520);
+        }
+
+        if (effort == 5)
+        {
+            // More samples than the encoder keeps between its two passes over the alpha channel
+            AssertSameBytesWithWorkers(effort, AlphaKind.Shadow, 1100, 1000);
+            AssertSameBytesWithWorkers(effort, AlphaKind.Repeated, 1100, 1000);
+        }
+    }
+
+    private static void AssertSameBytesWithWorkers(int effort, AlphaKind kind, int width, int height)
+    {
+        var encoder = new JpegXlEncoder { Compression = JpegXlCompression.Lossy, Effort = effort, Progressive = kind == AlphaKind.Repeated };
+        using var sequential = CreateWithAlpha(kind, width, height, is16Bits: false, new ImageConfiguration { MaxDegreeOfParallelism = 1 });
+        using var parallel = CreateWithAlpha(kind, width, height, is16Bits: false, new ImageConfiguration { MaxDegreeOfParallelism = 4 });
+        var data = Save(sequential, encoder);
+        Assert.True(data.AsSpan().SequenceEqual(Save(parallel, encoder)), $"{kind} {width}x{height}");
+        using var decoded = Image.Load(data);
+        Assert.True(Measure(sequential, decoded).AlphaIsExact, $"{kind} {width}x{height}");
+    }
+
+    /// <summary>
+    /// The memory of the alpha channel is returned when an allocation fails or when the encoding is canceled, in any part of
+    /// it: with a learned tree, with copies, and when the channel turns out to be noise.
+    /// </summary>
+    [Theory]
+    [InlineData(AlphaKind.Repeated, 300, 270, 1)]
+    [InlineData(AlphaKind.Repeated, 300, 270, 4)]
+    [InlineData(AlphaKind.Shadow, 90, 70, 1)]
+    [InlineData(AlphaKind.Noise, 300, 270, 1)]
+    public async Task AFailedEncodingOfTheAlphaChannelReturnsItsMemory(AlphaKind kind, int width, int height, int workers)
+    {
+        var encoder = new JpegXlEncoder { Compression = JpegXlCompression.Lossy };
+        using var audit = new PoolAudit();
+        using var image = CreateWithAlpha(kind, width, height, is16Bits: false, new ImageConfiguration { MaxDegreeOfParallelism = workers });
+        var live = audit.LiveBytes;
+        audit.FailureInjector = _ => null;
+        Save(image, encoder);
+        var rentals = audit.Attempts;
+        Assert.Equal(live, audit.LiveBytes);
+
+        var step = Math.Max(1, rentals / 40);
+        for (var rental = 1; rental <= rentals; rental += step)
+        {
+            // With several workers, the number of rentals varies a little: the last ones may not be reached
+            var failing = rental;
+            audit.FailureInjector = attempt => attempt == failing ? new InsufficientMemoryException() : null;
+            try
+            {
+                Save(image, encoder);
+            }
+            catch (InsufficientMemoryException)
+            {
+            }
+
+            Assert.Equal(live, audit.LiveBytes);
+
+            using var cancellation = new CancellationTokenSource();
+            audit.FailureInjector = attempt =>
+            {
+                if (attempt == failing)
+                {
+                    cancellation.Cancel();
+                }
+
+                return null;
+            };
+            try
+            {
+                using var stream = new MemoryStream();
+                await image.SaveAsync(stream, encoder, cancellation.Token);
+            }
+            catch (OperationCanceledException)
+            {
+            }
+
+            Assert.Equal(live, audit.LiveBytes);
+        }
     }
 
     /// <summary>
@@ -859,6 +1020,73 @@ public sealed class JpegXlLossyEncoderTests
         Assert.Equal("Scaled decoding", Assert.Throws<UnsupportedImageFeatureException>(() => Image.OpenReader<Rgb24>(new MemoryStream(lossy), new ImageReaderOptions { ScaleDenominator = 8 })).Feature);
         using var reader = Image.OpenReader<Rgb24>(new MemoryStream(lossy), new ImageReaderOptions { TargetSize = new Size(1, 1) });
         Assert.Equal(new Size(40, 24), reader.Info.Size);
+    }
+
+    /// <summary>What the alpha channel of <see cref="CreateWithAlpha"/> holds.</summary>
+    public enum AlphaKind
+    {
+        Opaque,
+        Transparent,
+
+        /// <summary>A disc with antialiased edges over its soft shadow, on a transparent background.</summary>
+        Shadow,
+
+        /// <summary>A ramp from transparent to opaque.</summary>
+        Gradient,
+
+        /// <summary>0 or the largest value only.</summary>
+        Binary,
+
+        /// <summary>The same small shape again and again.</summary>
+        Repeated,
+
+        /// <summary>A ramp and bars, with few values, and a second group of a single one, which is smaller without the tree of the frame.</summary>
+        FlatGroup,
+
+        /// <summary>Values that nothing predicts.</summary>
+        Noise,
+    }
+
+    /// <summary>Creates an image of smooth colors, which are the same for every kind of alpha channel.</summary>
+    private static Image CreateWithAlpha(AlphaKind kind, int width, int height, bool is16Bits, ImageConfiguration? configuration = null)
+    {
+        var pixels = new Rgba64[width * height];
+        for (var y = 0; y < height; y++)
+        {
+            for (var x = 0; x < width; x++)
+            {
+                var alpha = kind switch
+                {
+                    AlphaKind.Opaque => 1,
+                    AlphaKind.Transparent => 0,
+                    AlphaKind.Shadow => GetShadow(x - (width / 2), y - (height / 2), Math.Max(width, height) / 4.0),
+                    AlphaKind.Gradient => (x + 1.0) / width,
+                    AlphaKind.Binary => ((x - (width / 2)) * (x - (width / 2))) + ((y - (height / 2)) * (y - (height / 2))) < width * height / 9 ? 1 : 0,
+                    AlphaKind.Repeated => GetShadow((x % 40) - 20, (y % 40) - 20, 10),
+                    AlphaKind.FlatGroup => y % 64 < 4 ? 0.1 : 0.5 - (Math.Clamp((x - 75) / 60.0, 0, 1) * 0.4),
+                    _ => (((((uint)((x * 374761393) + (y * 668265263)) * 2654435761u) >> 7) * 2246822519u) >> 16) / 65535.0,
+                };
+                var value = is16Bits ? (ushort)(alpha * ushort.MaxValue) : (ushort)((int)(alpha * byte.MaxValue) * 257);
+                pixels[(y * width) + x] = new Rgba64((ushort)((x * 65535) / width), (ushort)((y * 65535) / height), (ushort)(((x + y) * 128) & 0xFFFF), value);
+            }
+        }
+
+        var image = Image.ImportPixelData<Rgba64>(pixels, width, height, configuration: configuration);
+        if (is16Bits)
+            return image;
+
+        using (image)
+        {
+            return image.CloneAs<Rgba32>();
+        }
+
+        static double GetShadow(double x, double y, double radius)
+        {
+            var disc = Math.Clamp(radius - Math.Sqrt((x * x) + (y * y)), 0, 1);
+            var distance = Math.Max(0, Math.Sqrt(((x - 3) * (x - 3)) + ((y - 4) * (y - 4))) - radius) / (radius / 4);
+            var shadow = distance > 3 ? 0 : 0.5 * (1 - (distance / 3)) * (1 - (distance / 3));
+            return disc + (shadow * (1 - disc));
+        }
     }
 
     /// <summary>Gets the mean of the pixels of each block of 8x8 pixels (fewer on the right and bottom edges), at 16 bits.</summary>

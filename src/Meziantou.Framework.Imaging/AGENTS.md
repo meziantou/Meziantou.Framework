@@ -638,7 +638,7 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
   but for a few bytes, with 2.4 to 3.2 times fewer instructions for the 64x64 and 8x8 transforms. The blocks of a VarDCT
   frame do not predict each other, so the encoder does not reconstruct what it writes; its decisions use float32 in a
   fixed order. `JpegXlEntropyCodeBuilder` clusters the contexts of the streams that share a code. Every Modular
-  sub-stream coded group by group, of a lossless frame below the effort 3 or of a lossy one (alpha channel, and the LF
+  sub-stream coded group by group, of a lossless frame below the effort 3 or of a lossy one (alpha channel, LF
   image and block fields below the effort 3), goes through `JpegXlEntropyEncoder`, which writes the smaller of prefix
   codes and ANS at every effort (`JpegXlEntropyCoding.Smallest`, decided from the token counts): a prefix code spends
   one bit per sample at least, which made a constant channel larger than the colors, and the description of an ANS
@@ -685,7 +685,8 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
     converts the samples of the library back through the profile (`IccMatrixShaperConversion`, independent of the
     library) and compares the colors inside the gamut of the profile; the conformance corpus has three such files.
 - **Lossless JPEG XL tools** (`JpegXlLosslessFrameEncoder`, from the effort 3; below it, `JpegXlModularEncoder` codes each
-  group with a leaf per channel, as the progressive output and the alpha channel of a lossy frame still do). One tree
+  group with a leaf per channel, as the progressive output still does; `JpegXlAlphaEncoder` codes the alpha channel of a
+  lossy frame with the same class, see below). One tree
   and one entropy code for the whole frame are in `LfGlobal` and every group uses them, so the distributions are
   written once; the transform (palette or color transform) is declared in the global data, the
   palette channel is coded there (the tree splits on the sub-bitstream first). The tree is learned per channel from rows
@@ -738,6 +739,24 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
     jxl-oxide 0.12.6 reads the state of the ANS coder there and libjxl does not: the encoder writes an empty stream (the
     initial state) after the global header, which both read. Only frames of several groups show it
     (`LearnedTreesDecodeExactlyInLibJxlAndJxlOxide`); the corpus fixtures are a single group.
+- **Alpha channel of a lossy JPEG XL frame** (`JpegXlAlphaEncoder`). It is lossless, and was most of the file of a logo: 17
+  of the 21 KB of a 512x384 one at the quality 50. A constant channel (opaque image) is a global tree of one leaf whose
+  offset is the value, which takes no bit per sample, at every effort. From the effort 3, the channel goes through
+  `JpegXlLosslessFrameEncoder` (no color channel, stream indexes of the last pass), with settings of its own
+  (`Settings.GetAlpha`): lighter than the ones of a lossless frame, since the time counts against the one of the VarDCT
+  frame. What was measured (2026-12-31, generated logos, gradients, masks, sprites, text and noise):
+  - The learned tree makes noise 2 % larger: the channel falls back to a leaf per group when the size estimated by the
+    learner is above 95 % of the samples as they are; from the effort 8, the settings of the effort 3 look for noise
+    first, which made its encoding 5 times faster. A part below 512 bytes is also coded with a leaf, the smaller is kept:
+    with a palette, that part must hold indexes too, since the global data declare the transform of every group (two of
+    three decoders hide raw samples beyond the palette by clamping them, so a comparison of decoders is not enough).
+  - Copies only win when many values repeat the one at the left or above, so the LZ77 trial runs only then.
+  - Most of the time was spent in flat areas: `JpegXlTreeCoder.Collect` copies the context and the residual along them,
+    and the values of a channel of up to 1M samples are kept between the count and the writing instead of computed twice.
+  - Size and time (Mac, one thread, a 512x384 logo with a shadow at the quality 50, against a tree of one leaf per group):
+    21,260 to 12,082 bytes for 8.4 to 11.0 ms at the effort 5, 19,243 to 10,926 bytes for 15 to 38 ms at the effort 9.
+  - Not done: the colors under fully transparent pixels are coded as they are. Smoothing them made logos without a shadow
+    46 to 61 % smaller, but it changes what a user reads back, so it needs an option.
 - **Lossy JPEG XL quality tools** (`JpegXlVarDctEncoder`). Each one is kept or left out on measurements, not on what
   other encoders do: file size at equal PSNR, SSIM, MS-SSIM, XPSNR and VMAF (FFmpeg and the `vmaf` tool on djxl output)
   over photographs of several sizes, with cjxl at its efforts 3 and 7 as the yardstick. Since 2026-11 the frame settings

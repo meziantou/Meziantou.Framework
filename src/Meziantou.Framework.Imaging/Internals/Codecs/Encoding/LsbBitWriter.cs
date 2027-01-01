@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Runtime.CompilerServices;
 
 namespace Meziantou.Framework.Imaging.Internals;
@@ -93,6 +94,29 @@ internal sealed class LsbBitWriter : IDisposable
         Ensure(bytes.Length);
         bytes.CopyTo(_buffer!.RawBuffer.AsSpan(_length));
         _length += bytes.Length;
+    }
+
+    /// <summary>Appends the bits written so far to another writer, at any bit position. The pending bits stay in both.</summary>
+    public void CopyTo(LsbBitWriter destination)
+    {
+        ArgumentNullException.ThrowIfNull(destination);
+        if (_countOnly)
+            throw new InvalidOperationException("A counting writer does not store its bits.");
+
+        var bytes = WrittenSpan;
+        while (bytes.Length >= sizeof(uint))
+        {
+            destination.WriteBits(BinaryPrimitives.ReadUInt32LittleEndian(bytes), 32);
+            bytes = bytes[sizeof(uint)..];
+        }
+
+        foreach (var value in bytes)
+        {
+            destination.WriteBits(value, 8);
+        }
+
+        // Fewer than 32 bits are pending
+        destination.WriteBits((uint)_bits, _bitCount);
     }
 
     /// <summary>Gets the written bytes (call <see cref="Finish"/> first); valid until the writer is disposed or written to.</summary>

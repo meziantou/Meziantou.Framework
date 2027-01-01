@@ -269,10 +269,6 @@ internal sealed class JpegXlVarDctEncoder : IDisposable
     [StructLayout(LayoutKind.Auto)]
     private readonly record struct TileBlock(byte X, byte Y, byte Transform, int Offset);
 
-    /// <summary>Writes the Modular channels of a rectangle of the image that are not color channels (the alpha channel), as one sub-bitstream.</summary>
-    /// <remarks>Groups are written by several workers at the same time when the encoder has several: the writer must not change a shared state.</remarks>
-    public delegate void ExtraChannelWriter(LsbBitWriter writer, PixelStorage pixels, int x, int y, int width, int height);
-
     /// <summary>The scale of the quantization of the coefficients at distance 1, where a difference is barely visible, when every block has the same factor.</summary>
     private static float HfScaleAtDistance1 => 0.8f;
 
@@ -374,8 +370,8 @@ internal sealed class JpegXlVarDctEncoder : IDisposable
     /// <param name="lease">The pixels of the frame.</param>
     /// <param name="writer">Receives the sections.</param>
     /// <param name="sizes">Receives the size of each section, in bytes.</param>
-    /// <param name="writeExtraChannels">Writes the alpha channel of a rectangle, when the image has one.</param>
-    public void Encode(scoped in PixelLease lease, LsbBitWriter writer, List<int> sizes, ExtraChannelWriter? writeExtraChannels)
+    /// <param name="alpha">The encoder of the alpha channel, when the image has one.</param>
+    public void Encode(scoped in PixelLease lease, LsbBitWriter writer, List<int> sizes, JpegXlAlphaEncoder? alpha)
     {
         ArgumentNullException.ThrowIfNull(writer);
         ArgumentNullException.ThrowIfNull(sizes);
@@ -396,7 +392,7 @@ internal sealed class JpegXlVarDctEncoder : IDisposable
 
         _color?.Dispose();
         _color = null;
-        WriteSections(pixels, writer, sizes, writeExtraChannels);
+        WriteSections(writer, sizes, alpha);
     }
 
     /// <summary>
@@ -452,7 +448,7 @@ internal sealed class JpegXlVarDctEncoder : IDisposable
         }
 
         PrepareTables();
-        WriteSections(pixels: null, writer, sizes, writeExtraChannels: null);
+        WriteSections(writer, sizes, alpha: null);
     }
 
     public void Dispose()
@@ -1800,11 +1796,10 @@ internal sealed class JpegXlVarDctEncoder : IDisposable
         }
     }
 
-    private void WriteSections(PixelStorage? pixels, LsbBitWriter writer, List<int> sizes, ExtraChannelWriter? writeExtraChannels)
+    private void WriteSections(LsbBitWriter writer, List<int> sizes, JpegXlAlphaEncoder? alpha)
     {
         var isSingleSection = _groupCount == 1 && _passCount == 1;
         var total = writer.Length;
-        var extraChannelsAreGlobal = _width <= GroupSize && _height <= GroupSize;
 
         // LfGlobal: the LF dequantization, the quantizer, the default block contexts and the chroma from luma parameters
         if (_jpegQuantization is { } tables)
@@ -1845,21 +1840,14 @@ internal sealed class JpegXlVarDctEncoder : IDisposable
             writer.WriteBool(true);
         }
 
-        if (writeExtraChannels is null || extraChannelsAreGlobal)
+        if (alpha is null)
         {
-            // No global tree: the global Modular data, if any, hold their own
+            // No global tree, and no channel in the global Modular data
             writer.WriteBool(false);
-            writeExtraChannels?.Invoke(writer, pixels!, 0, 0, _width, _height);
         }
         else
         {
-            // Every Modular channel is larger than a group and coded in the groups, each with its own tree; the global Modular
-            // data use a global tree of one leaf, so that every decoder agrees on what they hold
-            writer.WriteBool(true);
-            JpegXlModularEncoder.WriteUnusedGlobalTree(writer, _scope);
-            writer.WriteBool(true);
-            writer.WriteBool(true);
-            writer.WriteU32(0, 0, 0, 1, 0, 2, 4, 18, 8);
+            alpha.WriteGlobal(writer);
         }
 
         EndSection();
@@ -1926,18 +1914,19 @@ internal sealed class JpegXlVarDctEncoder : IDisposable
             for (var pass = 0; pass < _passCount; pass++)
             {
                 var builder = builders[pass]!;
-                var writesExtraChannels = writeExtraChannels is not null && !extraChannelsAreGlobal && pass == _passCount - 1;
+                var writesAlpha = alpha is { IsGlobal: false } && pass == _passCount - 1;
                 if (workers == 1)
                 {
+                    using var alphaWriter = writesAlpha ? alpha!.CreateGroupWriter() : null;
                     for (var group = 0; group < _groupCount; group++)
                     {
                         _cancellationToken.ThrowIfCancellationRequested();
                         builder.BeginStream();
                         AddGroupCoefficients(builder, group, pass, count: false);
                         builder.WriteStream(writer);
-                        if (writesExtraChannels)
+                        if (writesAlpha)
                         {
-                            WriteGroupExtraChannels(writeExtraChannels!, writer, pixels!, group);
+                            alpha!.WriteGroup(writer, group, alphaWriter);
                         }
 
                         EndSection();
@@ -1951,15 +1940,15 @@ internal sealed class JpegXlVarDctEncoder : IDisposable
                 var sections = new LsbBitWriter?[_groupCount];
                 try
                 {
-                    JpegXlGroupWorkers.Run(workers, _groupCount, () => new GroupWriter(this), (state, group) =>
+                    JpegXlGroupWorkers.Run(workers, _groupCount, () => new GroupWriter(this, writesAlpha ? alpha : null), (state, group) =>
                     {
                         _cancellationToken.ThrowIfCancellationRequested();
                         var section = sections[group] = new LsbBitWriter(_scope);
                         state.Worker.AddGroupCoefficients(builder, group, pass, count: false, state.Stream);
                         builder.WriteStream(state.Stream, section);
-                        if (writesExtraChannels)
+                        if (writesAlpha)
                         {
-                            WriteGroupExtraChannels(writeExtraChannels!, section, pixels!, group);
+                            alpha!.WriteGroup(section, group, state.AlphaWriter);
                         }
 
                         section.ZeroPadToByte();
@@ -2062,13 +2051,6 @@ internal sealed class JpegXlVarDctEncoder : IDisposable
         }
     }
 
-    private void WriteGroupExtraChannels(ExtraChannelWriter writeExtraChannels, LsbBitWriter writer, PixelStorage pixels, int group)
-    {
-        var x = group % _groupColumns * GroupSize;
-        var y = group / _groupColumns * GroupSize;
-        writeExtraChannels(writer, pixels, x, y, Math.Min(GroupSize, _width - x), Math.Min(GroupSize, _height - y));
-    }
-
     /// <summary>A worker that counts the coefficients of groups in a code of its own, which the caller owns.</summary>
     private sealed class GroupCounter(JpegXlVarDctEncoder encoder, JpegXlEntropyCodeBuilder builder) : IDisposable
     {
@@ -2082,20 +2064,33 @@ internal sealed class JpegXlVarDctEncoder : IDisposable
     /// <summary>A worker that writes the coefficients of groups, with a stream of its own.</summary>
     private sealed class GroupWriter : IDisposable
     {
-        public GroupWriter(JpegXlVarDctEncoder encoder)
+        public GroupWriter(JpegXlVarDctEncoder encoder, JpegXlAlphaEncoder? alpha)
         {
             Worker = encoder.CreateWorker();
-            Stream = new JpegXlEntropyCodeBuilder.StreamBuffer(encoder._scope);
+            try
+            {
+                Stream = new JpegXlEntropyCodeBuilder.StreamBuffer(encoder._scope);
+                AlphaWriter = alpha?.CreateGroupWriter();
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
         }
 
         public JpegXlVarDctEncoder Worker { get; }
 
         public JpegXlEntropyCodeBuilder.StreamBuffer Stream { get; }
 
+        /// <summary>Gets the state that writes the alpha channel of the groups with the tree of the frame, if any.</summary>
+        public JpegXlLosslessFrameEncoder.StreamWorker? AlphaWriter { get; }
+
         public void Dispose()
         {
             Worker.Dispose();
-            Stream.Dispose();
+            Stream?.Dispose();
+            AlphaWriter?.Dispose();
         }
     }
 

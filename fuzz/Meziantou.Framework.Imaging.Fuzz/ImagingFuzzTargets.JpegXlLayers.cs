@@ -319,6 +319,71 @@ public static partial class ImagingFuzzTargets
         }
     }
 
+    /// <summary>
+    /// The input is the settings (the effort, whether the file is progressive and the samples have 16 bits, how the values are
+    /// laid out), the size of the image on 4 bytes, then the alpha samples, which are repeated: writes a lossy image with this
+    /// alpha channel, with one worker and with several, and checks that the two files are the same and that the alpha channel
+    /// is the one of the image.
+    /// </summary>
+    [FuzzTarget("imaging-jxl-lossy-alpha")]
+    [FuzzSeedSource(nameof(GetJpegXlLossyAlphaSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void JpegXlLossyAlphaTarget(ReadOnlySpan<byte> data)
+    {
+        var settings = FuzzReader.ReadByte(ref data);
+        var width = 1 + (((FuzzReader.ReadByte(ref data) << 8) | FuzzReader.ReadByte(ref data)) % 600);
+        var height = 1 + (((FuzzReader.ReadByte(ref data) << 8) | FuzzReader.ReadByte(ref data)) % 600);
+        var layout = settings >> 6;
+        var is16Bits = (settings & 0x20) != 0;
+        var alpha = new ushort[width * height];
+        for (var i = 0; i < alpha.Length && !data.IsEmpty; i++)
+        {
+            var x = i % width;
+            var y = i / width;
+
+            // The values one after the other, in runs, in squares beside groups of one value, or the sum of a row and a column
+            var value = layout switch
+            {
+                0 => data[i % data.Length],
+                1 => data[(i / 37) % data.Length],
+                2 => x < 256 ? data[((x / 16) + (y / 16 * 5)) % data.Length] : data[0],
+                _ => data[x % data.Length] + data[y % data.Length],
+            };
+            alpha[i] = is16Bits ? (ushort)((value * 257) + (layout == 3 ? x : 0)) : (ushort)((value & 0xFF) * 257);
+        }
+
+        var expected = Encode(1);
+        FuzzAssert.True(expected.AsSpan().SequenceEqual(Encode(4)), "The file of several workers is the one of one worker");
+        using var decoded = Image.Load<Rgba64>(expected);
+        var pixels = new Rgba64[alpha.Length];
+        decoded.Frames[0].CopyPixelDataTo(pixels);
+        for (var i = 0; i < alpha.Length; i++)
+        {
+            FuzzAssert.True(pixels[i].A == alpha[i], "The alpha channel is exact");
+        }
+
+        byte[] Encode(int workers)
+        {
+            var source = new Rgba64[alpha.Length];
+            for (var i = 0; i < source.Length; i++)
+            {
+                source[i] = new Rgba64(20000, 30000, 40000, alpha[i]);
+            }
+
+            var configuration = new ImageConfiguration { MaxDegreeOfParallelism = workers };
+            using var wide = Image.ImportPixelData<Rgba64>(source, width, height, configuration: configuration);
+            using var narrow = is16Bits ? null : wide.CloneAs<Rgba32>();
+            using var stream = new MemoryStream();
+            ((Image?)narrow ?? wide).Save(stream, new JpegXlEncoder
+            {
+                Compression = JpegXlCompression.Lossy,
+                Effort = (settings & 0x0F) % 10,
+                Progressive = (settings & 0x10) != 0,
+            });
+            return stream.ToArray();
+        }
+    }
+
     private static Image CreateLayerImage(PixelFormat format, int width, int height, ReadOnlySpan<byte> pixels, ImageConfiguration? configuration = null) => format switch
     {
         PixelFormat.Rgba32 => Create<Rgba32>(pixels, width, height, configuration),
@@ -443,6 +508,22 @@ public static partial class ImagingFuzzTargets
         yield return ("rgb-400-damaged-group", [0x43, 143, 20, 1, 0xA0, 0x00, 0x55, 5, 80, 160, 3, 7, 91]);
         yield return ("rgb-400-damaged-groups", [0x03, 143, 200, 3, 0x40, 0x00, 0x55, 0x90, 0x00, 0x0F, 0xF0, 0x00, 0x81, 5, 80, 160, 3, 7, 91]);
         yield return ("gray-300-damaged-start", [0x30, 43, 40, 2, 0x02, 0x00, 0x10, 0x80, 0x00, 0x01, 60, 61, 62, 180, 7]);
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetJpegXlLossyAlphaSeeds()
+    {
+        // The cases of the unit tests: constant, binary, smooth, repeated and unpredictable alpha channels, in one group and in
+        // several, with 8 and 16 bits
+        yield return ("one-pixel", [0x05, 0, 0, 0, 0, 128]);
+        yield return ("opaque-300x270", [0x05, 1, 43, 1, 13, 255]);
+        yield return ("transparent-progressive", [0x15, 1, 43, 1, 13]);
+        yield return ("binary-runs", [0x45, 0, 99, 0, 99, 0, 255, 255, 0, 0, 0, 255]);
+        yield return ("binary-squares-groups", [0x97, 1, 43, 1, 13, 0, 255, 255, 0, 0, 0, 255]);
+        yield return ("squares-flat-group", [0x89, 1, 43, 1, 13, 26, 128, 122, 90, 54, 33, 26, 26, 101, 77, 65, 26, 45, 119]);
+        yield return ("ramps", [0xC5, 1, 43, 1, 13, 0, 1, 2, 3, 5, 8, 13, 21, 34, 55, 89]);
+        yield return ("ramps-16", [0xE9, 0, 255, 0, 255, 0, 1, 2, 3, 5, 8, 13, 21, 34, 55, 89]);
+        yield return ("repeated-16", [0x23, 1, 43, 0, 40, 0, 10, 40, 90, 160, 250, 160, 90, 40, 10, 0, 0, 0]);
+        yield return ("noise", [0x04, 0, 70, 0, 70, 226, 38, 172, 91, 7, 200, 133, 54, 19, 240, 101, 66, 178, 12, 251, 83, 149, 30, 215, 120]);
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetJpegXlOptimizedAnimationSeeds()

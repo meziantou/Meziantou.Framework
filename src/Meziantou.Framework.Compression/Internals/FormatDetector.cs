@@ -15,6 +15,9 @@ internal static class FormatDetector
 
     private const int TarBlockSize = 512;
 
+    // The magic number and the length of the content
+    private const int ZstandardSkippableFrameHeaderLength = 8;
+
     // The zeros that are read to find out whether data that start with zeros are a tar archive without entries, whose
     // length is a multiple of the blocking factor (10 KiB by default, 1 MiB for the largest usual one). Other formats start
     // with zeros, such as the ISO 9660 images (32 KiB)
@@ -78,20 +81,28 @@ internal static class FormatDetector
         if (header.StartsWith((ReadOnlySpan<byte>)[0x1F, 0x8B]))
             return (ArchiveFormat.Unknown, CompressionFormat.GZip);
 
-        if (header.Length >= 4 && header.StartsWith("BZh"u8) && header[3] is >= (byte)'1' and <= (byte)'9')
-            return (ArchiveFormat.Unknown, CompressionFormat.BZip2);
-
         if (header.StartsWith((ReadOnlySpan<byte>)[0xFD, 0x37, 0x7A, 0x58, 0x5A, 0x00]))
             return (ArchiveFormat.Unknown, CompressionFormat.Xz);
 
         if (header.StartsWith((ReadOnlySpan<byte>)[0x28, 0xB5, 0x2F, 0xFD]))
             return (ArchiveFormat.Unknown, CompressionFormat.Zstandard);
 
+        if (header.StartsWith((ReadOnlySpan<byte>)[0x1F, 0x9D]))
+            return (ArchiveFormat.Unknown, CompressionFormat.UnixCompress);
+
+        // The name of the first entry of a tar archive can start with the next signatures. Compressed data can contain the
+        // magic of ustar, so only the checksum tells them from a tar header
+        if (HasTarHeaderChecksum(header))
+            return (ArchiveFormat.Tar, CompressionFormat.None);
+
+        if (header.Length >= 4 && header.StartsWith("BZh"u8) && header[3] is >= (byte)'1' and <= (byte)'9')
+            return (ArchiveFormat.Unknown, CompressionFormat.BZip2);
+
         if (header.StartsWith("LZIP"u8))
             return (ArchiveFormat.Unknown, CompressionFormat.LZip);
 
-        if (header.StartsWith((ReadOnlySpan<byte>)[0x1F, 0x9D]))
-            return (ArchiveFormat.Unknown, CompressionFormat.UnixCompress);
+        if (IsZstandardSkippableFrame(header))
+            return (ArchiveFormat.Unknown, CompressionFormat.Zstandard);
 
         if (IsTarHeader(header) || IsEmptyTarHeader(header))
             return (ArchiveFormat.Tar, CompressionFormat.None);
@@ -108,11 +119,16 @@ internal static class FormatDetector
         if (header.Length < TarBlockSize)
             return false;
 
-        var block = header[..TarBlockSize];
-        if (block[257..].StartsWith("ustar"u8))
-            return true;
+        return header[257..].StartsWith("ustar"u8) || HasTarHeaderChecksum(header);
+    }
+
+    private static bool HasTarHeaderChecksum(ReadOnlySpan<byte> header)
+    {
+        if (header.Length < TarBlockSize)
+            return false;
 
         // The checksum is the sum of the bytes of the header, with the checksum field counted as spaces, written in octal
+        var block = header[..TarBlockSize];
         var field = block.Slice(148, 8);
         long expected = 0;
         var digits = 0;
@@ -145,6 +161,35 @@ internal static class FormatDetector
 
         // An all-zero block (the end of an archive) has the sum of the spaces only
         return sum == expected && block[0] is not 0;
+    }
+
+    /// <summary>
+    /// Gets whether the data start with a skippable frame of Zstandard. LZ4 has the same ones: the first frame that is not
+    /// skippable tells the format, when it starts in the header.
+    /// </summary>
+    private static bool IsZstandardSkippableFrame(ReadOnlySpan<byte> header)
+    {
+        if (header.Length < sizeof(uint) || !ZstdDecoder.IsSkippableFrameMagic(BinaryPrimitives.ReadUInt32LittleEndian(header)))
+            return false;
+
+        while (header.Length >= sizeof(uint))
+        {
+            var magic = BinaryPrimitives.ReadUInt32LittleEndian(header);
+            if (!ZstdDecoder.IsSkippableFrameMagic(magic))
+                return magic is ZstdDecoder.FrameMagic;
+
+            if (header.Length < ZstandardSkippableFrameHeaderLength)
+                break;
+
+            var length = BinaryPrimitives.ReadUInt32LittleEndian(header[sizeof(uint)..]);
+            header = header[ZstandardSkippableFrameHeaderLength..];
+            if (length > (uint)header.Length)
+                break;
+
+            header = header[(int)length..];
+        }
+
+        return true;
     }
 
     /// <summary>Gets whether the data start with the end of a tar archive, a block of zeros: the archive has no entry.</summary>

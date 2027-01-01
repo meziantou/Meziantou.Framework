@@ -7,8 +7,9 @@ namespace Meziantou.Framework.Compression.Internals.Tar;
 
 /// <summary>
 /// Reads the headers of a tar archive (the V7, ustar, PAX and GNU formats) from a stream that may not be seekable, with
-/// synchronous or asynchronous reads. The global extended attributes, and the entries that are not a file, a directory or
-/// a link (devices, FIFOs, volume labels), are skipped.
+/// synchronous or asynchronous reads. Only the times of the global extended attributes are used: with a global path or size,
+/// the reader could disagree with the other tools. The entries that are not a file, a directory or a link (devices, FIFOs,
+/// volume labels) are skipped.
 /// </summary>
 /// <remarks><c>System.Formats.Tar.TarReader</c> does not support the GNU format of the sparse files, and before .NET 11 it returns the sparse files of the PAX format as they are stored.</remarks>
 [SuppressMessage("Design", "CA1001:Types that own disposable fields should be disposable", Justification = "The content streams are views of the stream of the archive, which the reader does not own")]
@@ -44,6 +45,11 @@ internal sealed class TarHeaderReader
     private string? _longLinkName;
     private TarExtendedAttributes? _attributes;
 
+    // The times of the global extended attributes, for the entries that do not have their own
+    private DateTimeOffset? _globalModificationTime;
+    private DateTimeOffset? _globalAccessTime;
+    private DateTimeOffset? _globalCreationTime;
+
     // The header of a file whose sparse map is read
     private byte _type;
     private readonly byte[] _header = new byte[RecordLength];
@@ -73,6 +79,7 @@ internal sealed class TarHeaderReader
         LongName,
         LongLinkName,
         ExtendedAttributes,
+        GlobalExtendedAttributes,
         SparseHeaderExtension,
         SparseMap,
         Ended,
@@ -242,6 +249,11 @@ internal sealed class TarHeaderReader
                 EndMetadata();
                 return null;
 
+            case State.GlobalExtendedAttributes:
+                ReadGlobalTimes(data);
+                EndMetadata();
+                return null;
+
             case State.SparseHeaderExtension:
                 return ReadSparseHeaderSegments(data, count: 21, extensionFlagOffset: 504);
 
@@ -305,8 +317,13 @@ internal sealed class TarHeaderReader
                 ReadMetadata(State.LongLinkName, length);
                 return null;
 
-            case (byte)'g':
+            // The global attributes are optional: the ones that are too large are skipped
+            case (byte)'g' when length > MaxMetadataLength:
                 Skip(length);
+                return null;
+
+            case (byte)'g':
+                ReadMetadata(State.GlobalExtendedAttributes, length);
                 return null;
         }
 
@@ -365,6 +382,25 @@ internal sealed class TarHeaderReader
         {
             MoveTo(state, (int)length);
         }
+    }
+
+    /// <summary>Replaces the global times by the ones of a global header. The invalid attributes are ignored, so that they do not prevent from reading the entries.</summary>
+    private void ReadGlobalTimes(ReadOnlySpan<byte> data)
+    {
+        TarExtendedAttributes attributes;
+        try
+        {
+            attributes = TarExtendedAttributes.Parse(data, _maxMemoryUsage);
+        }
+        catch (InvalidDataException)
+        {
+            return;
+        }
+
+        // (an empty or an invalid time removes the one of the previous global headers)
+        _globalModificationTime = attributes.ModificationTime is { } modificationTime ? TryGetTime(modificationTime) : _globalModificationTime;
+        _globalAccessTime = attributes.AccessTime is { } accessTime ? TryGetTime(accessTime) : _globalAccessTime;
+        _globalCreationTime = attributes.CreationTime is { } creationTime ? TryGetTime(creationTime) : _globalCreationTime;
     }
 
     private void ClearMetadata()
@@ -470,9 +506,9 @@ internal sealed class TarHeaderReader
             Name = name,
             LinkName = _attributes?.LinkPath ?? _longLinkName ?? ReadText(_header.AsSpan(157, 100)),
             Mode = (UnixFileMode)(ParseNumber(_header.AsSpan(100, 8)) & 0xFFF),
-            ModificationTime = GetTime(_attributes?.ModificationTime) ?? GetTime(_header.AsSpan(136, 12)),
-            AccessTime = _attributes is not null ? TryGetTime(_attributes.AccessTime) : isGnu ? TryGetTime(_header.AsSpan(345, 12)) : null,
-            ChangeTime = _attributes is not null ? TryGetTime(_attributes.ChangeTime) : null,
+            ModificationTime = (_attributes?.ModificationTime is { } modificationTime ? GetTime(modificationTime) : _globalModificationTime) ?? GetTime(_header.AsSpan(136, 12)),
+            AccessTime = _attributes?.AccessTime is { } accessTime ? TryGetTime(accessTime) : _globalAccessTime ?? (_attributes is null && isGnu ? TryGetTime(_header.AsSpan(345, 12)) : null),
+            CreationTime = _attributes?.CreationTime is { } creationTime ? TryGetTime(creationTime) : _globalCreationTime,
             Length = length,
             StoredLength = _storedLength,
             DataOffset = _position,
@@ -573,20 +609,21 @@ internal sealed class TarHeaderReader
 
     private static DateTimeOffset? GetTime(ReadOnlySpan<byte> field) => field.ContainsAnyExcept((byte)0) ? GetTime((decimal)ParseNumber(field)) : null;
 
-    private static DateTimeOffset? GetTime(string? value)
+    private static DateTimeOffset? GetTime(string value)
     {
         return decimal.TryParse(value, NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var seconds) ? GetTime(seconds) : null;
     }
 
     private static DateTimeOffset GetTime(decimal seconds)
     {
-        if (seconds is < -62135596800m or > 253402300799m)
+        // From the start of the year 1 to the end of the year 9999: the last second can have a fraction
+        if (seconds is < -62135596800m or >= 253402300800m)
             throw Corrupted("the time of an entry is out of range");
 
         return DateTimeOffset.UnixEpoch.AddTicks((long)(seconds * TimeSpan.TicksPerSecond));
     }
 
-    private static DateTimeOffset? TryGetTime(string? value)
+    private static DateTimeOffset? TryGetTime(string value)
     {
         try
         {

@@ -16,7 +16,7 @@ internal sealed class TarEntryHeader
 
     public required DateTimeOffset? AccessTime { get; init; }
 
-    public required DateTimeOffset? ChangeTime { get; init; }
+    public required DateTimeOffset? CreationTime { get; init; }
 
     /// <summary>Gets the length of the file: the stored content, and the holes of a sparse file.</summary>
     public required long Length { get; init; }

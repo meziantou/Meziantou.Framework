@@ -24,7 +24,7 @@ internal sealed class TarEntryAdapter : ArchiveEntry
 
     public override DateTimeOffset? LastWriteTime => _header.ModificationTime;
 
-    public override DateTimeOffset? CreationTime => _header.ChangeTime;
+    public override DateTimeOffset? CreationTime => _header.CreationTime;
 
     public override DateTimeOffset? LastAccessTime => _header.AccessTime;
 

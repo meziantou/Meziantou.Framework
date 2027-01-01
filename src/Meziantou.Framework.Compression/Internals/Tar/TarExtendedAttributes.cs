@@ -17,11 +17,12 @@ internal sealed class TarExtendedAttributes
 
     public long? Size { get; private set; }
 
+    // The times: null when the attribute is absent, and an empty string when it has no value, which removes the global time
     public string? ModificationTime { get; private set; }
 
     public string? AccessTime { get; private set; }
 
-    public string? ChangeTime { get; private set; }
+    public string? CreationTime { get; private set; }
 
     /// <summary>Gets the name of a sparse file, whose <see cref="Path"/> is a placeholder in the formats 0.1 and 1.0 of GNU tar.</summary>
     public string? SparseName { get; private set; }
@@ -82,13 +83,15 @@ internal sealed class TarExtendedAttributes
                 Size = ParseLength(text);
                 break;
             case "mtime":
-                ModificationTime = text;
+                ModificationTime = text ?? "";
                 break;
             case "atime":
-                AccessTime = text;
+                AccessTime = text ?? "";
                 break;
-            case "ctime":
-                ChangeTime = text;
+
+            // (ctime is the time of the last change of the inode, not the creation time)
+            case "LIBARCHIVE.creationtime":
+                CreationTime = text ?? "";
                 break;
             case "GNU.sparse.name":
                 SparseName = text;

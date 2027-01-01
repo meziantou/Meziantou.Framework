@@ -417,11 +417,8 @@ internal sealed partial class ComputedStyle
     /// </summary>
     private double GetFontSize()
     {
-        if (_valueSource is { } source)
-        {
-            Engine.InterruptedStyles?.Add(this);
+        if (GetValueSourceToRead() is { } source)
             return source.FontSize;
-        }
 
         // The font size inherited from the parent is its font size: the font sizes of the ancestors that are not known yet are
         // computed first, from the topmost one, as a recursion up a deep tree would overflow the stack
@@ -470,7 +467,7 @@ internal sealed partial class ComputedStyle
     public double RootFontSize => RootStyle?.FontSize ?? (IsRoot && !IsComputing("font-size") ? FontSize : CssValueComputer.MediumFontSize);
 
     /// <summary>The used line height in pixels (normal is computed from the metrics of the first available font).</summary>
-    public double LineHeight => double.IsNaN(_lineHeight) ? _lineHeight = _valueSource?.LineHeight ?? ComputeLineHeightPixels() : _lineHeight;
+    public double LineHeight => double.IsNaN(_lineHeight) ? _lineHeight = GetValueSourceToRead()?.LineHeight ?? ComputeLineHeightPixels() : _lineHeight;
 
     public double ParentLineHeight => Parent?.LineHeight ?? InitialLineHeight;
 
@@ -1208,12 +1205,8 @@ internal sealed partial class ComputedStyle
     /// <summary>Returns the computed value of a longhand (https://drafts.csswg.org/css-cascade-5/#computed).</summary>
     public string GetComputedValue(string property)
     {
-        if (_valueSource is { } source)
-        {
-            // (what this style derives from the value is discarded with it)
-            Engine.InterruptedStyles?.Add(this);
+        if (GetValueSourceToRead() is { } source)
             return source.GetComputedValue(property);
-        }
 
         // The name is looked up once: the entry gives the index of the property and its definition
         CssPropertyEntry? entry;
@@ -1249,11 +1242,8 @@ internal sealed partial class ComputedStyle
         if (CssPropertyRegistry.GetEntry(property) is not { } entry)
             return "";
 
-        if (_valueSource is { } valueSource)
-        {
-            Engine.InterruptedStyles?.Add(this);
+        if (GetValueSourceToRead() is { } valueSource)
             return valueSource.PeekComputedValue(property);
-        }
 
         if (_computed.TryGetValue(entry, out var computed))
             return computed;

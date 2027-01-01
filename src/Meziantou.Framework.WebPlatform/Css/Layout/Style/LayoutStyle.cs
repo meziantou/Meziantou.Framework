@@ -614,7 +614,8 @@ internal sealed class LayoutStyle
     /// </summary>
     private ContinueKind GetLegacyContinue()
     {
-        _ = Display;
+        // (not the cached Display: the style may have dropped the style that computed it, see ComputedStyle.ReplaceParent)
+        _ = _style.GetComputedValue("display");
         return _style.IsLegacyLineClampBox ? ContinueKind.WebkitLegacy : ContinueKind.Auto;
     }
 
@@ -1168,7 +1169,7 @@ internal sealed class LayoutStyle
     /// Returns the view of the style that computes the values of this style (see <see cref="ComputedStyle.ValueSource"/>), whose
     /// groups are the ones of this view, or null. The boxes of the scoped view transitions depend on the element.
     /// </summary>
-    private LayoutStyle? GetSharedLayout() => _style.ValueSource is { } source && !_style.Element.NodeDocument.HasScopedViewTransitions ? source.Layout : null;
+    private LayoutStyle? GetSharedLayout() => !_style.Element.NodeDocument.HasScopedViewTransitions && _style.GetValueSourceToRead() is { } source ? source.Layout : null;
 
     /// <summary>The box model: sizes, margins, paddings, borders, aspect ratio (converted together on first access).</summary>
     public BoxModelStyle Box => _box ??= GetSharedLayout()?.Box ?? _style.Engine.LayoutStyleGroups.GetBoxModel(_style, EffectiveZoom);

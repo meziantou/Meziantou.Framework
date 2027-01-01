@@ -20,9 +20,6 @@ internal sealed partial class StyleEngine
     /// <summary>The placeholder elements of the value sources, by tag: they are never inserted in the document.</summary>
     private Dictionary<TagId, Element>? _valueSourceElements;
 
-    /// <summary>The number of styles that use the values of another style, for the tests.</summary>
-    internal int SharedValueStyleCount { get; private set; }
-
     /// <summary>
     /// Makes a new style use the values computed for the equivalent elements: the elements with the same tag, the same cascaded
     /// values (the same instance, see <see cref="GetSharedCascadedValues"/>) and an equivalent parent. A long table has thousands
@@ -57,7 +54,6 @@ internal sealed partial class StyleEngine
         }
 
         style.SetValueSource(entry.Source);
-        SharedValueStyleCount++;
     }
 
     private Element GetValueSourceElement(Element element)
@@ -95,7 +91,7 @@ internal sealed partial class StyleEngine
 
         public bool Equals(ValueSourceKey other) => ReferenceEquals(_cascaded, other._cascaded) && ReferenceEquals(_parent, other._parent) && _tag == other._tag;
 
-        public override bool Equals(object? obj) => obj is ValueSourceKey other && Equals(other);
+        public override bool Equals([NotNullWhen(true)] object? obj) => obj is ValueSourceKey other && Equals(other);
 
         public override int GetHashCode() => HashCode.Combine(RuntimeHelpers.GetHashCode(_cascaded), RuntimeHelpers.GetHashCode(_parent), (int)_tag);
     }

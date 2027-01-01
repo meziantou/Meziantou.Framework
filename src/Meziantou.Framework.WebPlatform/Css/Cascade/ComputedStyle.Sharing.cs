@@ -17,6 +17,20 @@ internal sealed partial class ComputedStyle
     /// <summary>The style that computes the values of this style (see <see cref="StyleEngine.ShareComputedValues"/>), or null.</summary>
     internal ComputedStyle? ValueSource => _valueSource;
 
+    /// <summary>
+    /// Returns the <see cref="ValueSource"/> to read a value from it. What this style derives from the value is discarded with the
+    /// value when a substitution was interrupted (see <see cref="StyleEngine.InterruptedStyles"/>).
+    /// </summary>
+    internal ComputedStyle? GetValueSourceToRead()
+    {
+        if (_valueSource is not null)
+        {
+            Engine.InterruptedStyles?.Add(this);
+        }
+
+        return _valueSource;
+    }
+
     /// <summary>The style that holds the computed values of this style: its <see cref="ValueSource"/>, or the style itself.</summary>
     internal ComputedStyle ValueSourceOrSelf => _valueSource ?? this;
 
@@ -52,7 +66,7 @@ internal sealed partial class ComputedStyle
             && _effects is null
             && _smilAnimations is null
             && !_hasOverlayAutoRule
-            && Parent is { PseudoElement: null, _rareData.SelectStyle: null } or { PseudoElement: null, _rareData: null }
+            && Parent is { PseudoElement: null }
             && !Environment.ForcedColors
             && !HtmlElementStates.TryGetOwnLanguage(Element, out _);
 

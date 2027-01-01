@@ -404,4 +404,20 @@ public sealed class LineBreakerTests
         Assert.False(BreakBefore("a" + (char)codePoint, LineBreakStrictness.Loose));
         Assert.True(BreakBefore("a" + (char)codePoint, LineBreakStrictness.Loose, WordBreakMode.BreakAll));
     }
+
+    [Theory]
+    [InlineData("the quick-brown fox/jumps (over) 1lazy2 dogs")]
+    [InlineData("word\u0301 wo\u0301rd w\u00ADord ab\u00ADcd \u65E5word\u65E5 \"words\" a-bcd -abcd")]
+    [InlineData("abcdef")]
+    public void RunsOfLetters_HaveTheOpportunitiesOfTheirLetters(string text)
+    {
+        // (a run of letters is not skipped when each character has its own range of options)
+        foreach (var options in new[] { default, new LineBreakOptions { Strictness = LineBreakStrictness.Loose }, new LineBreakOptions { WordBreak = WordBreakMode.BreakAll }, new LineBreakOptions { OverflowWrap = OverflowWrapMode.Anywhere }, new LineBreakOptions { Strictness = LineBreakStrictness.Anywhere } })
+        {
+            var ranges = Enumerable.Range(0, text.Length).Select(i => new LineBreakOptionsRun(i, options)).ToArray();
+            var expected = new LineBreakOpportunity[text.Length];
+            new LineBreaker().FindOpportunities(text, ranges, expected);
+            Assert.Equal(expected, LineBreaker.GetOpportunities(text, options));
+        }
+    }
 }

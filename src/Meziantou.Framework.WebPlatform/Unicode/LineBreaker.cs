@@ -323,6 +323,24 @@ internal sealed class LineBreaker
 
             previousClass = resolved;
             i += length;
+
+            // There is no opportunity between two ASCII letters (LB28): only the first and the last letters of a run of letters are
+            // needed, as no rule depends on more than one letter on each side of an opportunity
+            if (length == 1 && char.IsAsciiLetter((char)codePoint) && options is { WordBreak: WordBreakMode.Normal, OverflowWrap: OverflowWrapMode.Normal, IsUnicodeDefault: false } && options.Strictness != LineBreakStrictness.Anywhere)
+            {
+                var limit = run + 1 < runs.Length ? runs[run + 1].Start : text.Length;
+                var end = i;
+                while (end < limit && char.IsAsciiLetter(text[end]))
+                {
+                    end++;
+                }
+
+                if (end - i > 1)
+                {
+                    i = end - 1;
+                    nextGraphemeBoundary = i;
+                }
+            }
         }
 
         return count;

@@ -18,7 +18,7 @@ public static partial class WebPlatformFuzzTargets
     /// </summary>
     private const string LineBreakingAlphabet = "aA1 \n\t-/!(),.%$\u00A0\u00AD\u200B\u200D\u2060\u0301\u2010\u3000\u3001\u3002\u300C\u300D\u30FC\u3005\u65E5\u672C\u3042\u30A2\u3041\u0E44\u0E17\u0E22\uAC00\uD55C\uAD6D\u1112\u1161\u11AB\uA960\uD7B0\uD7CB\u3131\u314F\u3200\u3260\uFFA1\uFFC2";
 
-    private static string[] LineBreakingTokens => [.. new[] { "\uD55C\uAD6D", "\u1112\u1161\u11AB", "\uAD6D\u65E5", "\u65E5\uAD6D", "\uD55C/\uAD6D", "\u0E44\u0E17\u0E22" }.Select(EncodeLineBreakingText)];
+    private static string[] LineBreakingTokens => [.. new[] { "\uD55C\uAD6D", "\u1112\u1161\u11AB", "\uAD6D\u65E5", "\u65E5\uAD6D", "\uD55C/\uAD6D", "\u0E44\u0E17\u0E22", "aAaA", "aaaa\u0301", "-aaaa-", "1aaaa1" }.Select(EncodeLineBreakingText)];
 
     /// <summary>
     /// Checks the opportunities of a text: the same ones with a breaker that is reused, none at the start of the text, more
@@ -65,6 +65,16 @@ public static partial class WebPlatformFuzzTargets
         FuzzAssert.True(opportunities.AsSpan().SequenceEqual(again), "the opportunities do not depend on the previous text of the breaker");
 
         // The emergency opportunities and line-break: anywhere follow the grapheme clusters, which keep-hangul does not change
+        // The runs of letters are only skipped inside a range of options: the result is the same with a range for each character
+        var ranges = new LineBreakOptionsRun[Math.Max(1, text.Length)];
+        for (var i = 0; i < ranges.Length; i++)
+        {
+            ranges[i] = new LineBreakOptionsRun(i, options);
+        }
+
+        breaker.FindOpportunities(text, ranges, again);
+        FuzzAssert.True(opportunities.AsSpan().SequenceEqual(again), "the opportunities do not depend on the ranges of the options");
+
         var wrapOptions = options with { OverflowWrap = OverflowWrapMode.Normal, Strictness = options.Strictness == LineBreakStrictness.Anywhere ? LineBreakStrictness.Normal : options.Strictness };
         var normal = LineBreaker.GetOpportunities(text, wrapOptions with { WordBreak = WordBreakMode.Normal });
         var keepHangul = LineBreaker.GetOpportunities(text, wrapOptions with { WordBreak = WordBreakMode.KeepHangul });
@@ -88,6 +98,7 @@ public static partial class WebPlatformFuzzTargets
             "\uD55C/\uAD6D!\uAC00(\uAC00)1%",
             "\u65E5\u672C\u3002\u300C\u30A2\u30FC\u300D\u3005",
             "a1/A\u00ADa \u0E44\u0E17\u0E22\u200B\u65E5",
+            "aaaa aAaA-aaaa\u0301aaa 1aaaa1/aaaa\u00ADaaaa\u65E5aaaa(aaaa)",
         ];
 
         foreach (var mode in Enum.GetValues<WordBreakMode>())

@@ -98,6 +98,9 @@ internal sealed partial class StyleEngine
     /// </summary>
     private readonly Dictionary<int, SharedCascade> _sharedCascades = [];
 
+    /// <summary>Reserves the capacity of the table of the styles for the elements of the document.</summary>
+    internal void ReserveStyles(int count) => _styles.EnsureCapacity(count);
+
     /// <summary>The styles of the element instances of the use-element shadow trees (see <see cref="GetUseInstanceStyle"/>), by element and parent style.</summary>
     private Dictionary<(Element Element, ComputedStyle Parent), ComputedStyle>? _useInstanceStyles;
 

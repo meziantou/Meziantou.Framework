@@ -1,6 +1,6 @@
 namespace Meziantou.Framework.Email.Internals;
 
-/// <summary>Reads the recurrence rules of the iCalendar components (<c>RRULE</c>), and gives their occurrences as the components define them.</summary>
+/// <summary>Reads the recurrence rules of the iCalendar components (<c>RRULE</c>).</summary>
 internal static class RecurrenceRules
 {
     /// <summary>Returns the rule of a component, or <see langword="null"/> when it has none or when the rule cannot be read.</summary>
@@ -14,32 +14,6 @@ internal static class RecurrenceRules
     {
         var parts = GetParts(value).Where(part => part.IndexOf('=', StringComparison.Ordinal) is var index && (index <= 0 || part[..index].ToUpperInvariant() is "FREQ" or "INTERVAL" or "COUNT" or "UNTIL" or "WKST" or "BYDAY" or "BYMONTH"));
         return RecurrenceRule.TryParse(string.Join(';', parts), out _);
-    }
-
-    /// <summary>Returns the occurrences of a rule. The start (<c>DTSTART</c>) is the first one, and counts in <c>COUNT</c>, even when the rule does not give it ([RFC 5545] 3.8.5.3).</summary>
-    public static IEnumerable<DateTime> GetOccurrences(RecurrenceRule rule, DateTime start)
-    {
-        yield return start;
-        var count = 1;
-        if (count >= rule.Occurrences)
-        {
-            yield break;
-        }
-
-        foreach (var occurrence in rule.GetNextOccurrences(start))
-        {
-            if (occurrence == start)
-            {
-                continue;
-            }
-
-            yield return occurrence;
-            count++;
-            if (count >= rule.Occurrences)
-            {
-                yield break;
-            }
-        }
     }
 
     private static IEnumerable<string> GetParts(string value)

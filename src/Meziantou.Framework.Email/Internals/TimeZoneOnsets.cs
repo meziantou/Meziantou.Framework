@@ -192,7 +192,7 @@ internal sealed class TimeZoneOnsets
         }
 
         var previous = start;
-        foreach (var onset in RecurrenceRules.GetOccurrences(rule, start).Skip(1))
+        foreach (var onset in rule.GetEventOccurrences(start).Skip(1))
         {
             AddSearchedDays((onset - previous).Days);
             yield return onset;

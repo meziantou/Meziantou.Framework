@@ -188,6 +188,7 @@ namespace Meziantou.Framework.Scheduling
         public int? Occurrences { get => throw null; set { } }
         public abstract string Text { get; }
         public System.DayOfWeek WeekStart { get => throw null; set { } }
+        public System.Collections.Generic.IEnumerable<System.DateTime> GetEventOccurrences(System.DateTime start, bool isAllDay = false) => throw null;
         public virtual System.Collections.Generic.IEnumerable<System.DateTime> GetNextOccurrences(System.DateTime startDate) => throw null;
         public virtual System.Collections.Generic.IEnumerable<System.DateTimeOffset> GetNextOccurrences(System.DateTime startDate, System.TimeZoneInfo timeZone) => throw null;
         public System.Collections.Generic.IEnumerable<System.DateTimeOffset> GetNextOccurrences(System.DateTimeOffset startDate, System.TimeZoneInfo timeZone) => throw null;

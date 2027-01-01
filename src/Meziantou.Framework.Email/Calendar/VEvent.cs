@@ -205,45 +205,25 @@ public sealed class VEvent : CalendarComponent
             return RecurrenceRules.IsUnsupported(property.Value) ? throw new NotSupportedException($"The recurrence rule '{property.Value}' is not supported.") : [start.Value];
         }
 
-        if (start.IsDate)
-        {
-            RemoveTimes(rule);
-        }
-
         if (rule.EndDate is not { Kind: DateTimeKind.Utc } until || start.IsUtc || start.IsDate)
         {
-            return RecurrenceRules.GetOccurrences(rule, start.Value);
+            return rule.GetEventOccurrences(start.Value, isAllDay: start.IsDate);
         }
 
         if (FindTimeZone(start) is not { } timeZone || timeZone.GetUtcOffset(start.Value) is null)
         {
             rule.EndDate = DateTime.SpecifyKind(until, DateTimeKind.Unspecified);
-            return RecurrenceRules.GetOccurrences(rule, start.Value);
+            return rule.GetEventOccurrences(start.Value);
         }
 
         // The local times are not in the order of the times in UTC around a transition: the occurrences are compared in UTC.
         // An offset is less than a day: it is needed only for the occurrences less than a day from the end.
         var untilTicks = until.Ticks;
         rule.EndDate = new DateTime(Math.Min(untilTicks + TimeSpan.TicksPerDay, DateTime.MaxValue.Ticks), DateTimeKind.Unspecified);
-        return RecurrenceRules.GetOccurrences(rule, start.Value).Where((date, index) =>
+        return rule.GetEventOccurrences(start.Value).Where((date, index) =>
             index == 0 ||
             date.Ticks <= untilTicks - TimeSpan.TicksPerDay ||
             (timeZone.GetUtcOffset(date) is { } offset && date.Ticks - offset.Ticks <= untilTicks));
-    }
-
-    /// <summary>Removes the times of the rule of an event whose start is a date: <c>BYHOUR</c>, <c>BYMINUTE</c> and <c>BYSECOND</c> are ignored ([RFC 5545] 3.3.10).</summary>
-    /// <exception cref="NotSupportedException">The rule gives several times a day.</exception>
-    private static void RemoveTimes(RecurrenceRule rule)
-    {
-        var hasTimes = rule.ByHours is not null || rule.ByMinutes is not null || rule.BySeconds is not null;
-        if (rule is HourlyRecurrenceRule or MinutelyRecurrenceRule or SecondlyRecurrenceRule || (hasTimes && rule.BySetPositions is not null))
-        {
-            throw new NotSupportedException($"The recurrence rule '{rule}' is not supported for an event whose start is a date.");
-        }
-
-        rule.ByHours = null;
-        rule.ByMinutes = null;
-        rule.BySeconds = null;
     }
 
     /// <summary>Returns the dates of <c>EXDATE</c>, in the basis of the start.</summary>

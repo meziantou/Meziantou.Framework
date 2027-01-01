@@ -925,6 +925,7 @@ public abstract class RecurrenceRule : IRecurrenceRule
     /// <para><paramref name="startDate"/> is the start of the recurrence, not the instant to search from: COUNT counts the
     /// occurrences from it, and INTERVAL is aligned on it. To get the occurrences of a series on or after another date, enumerate
     /// from the start of the series and skip the earlier occurrences.</para>
+    /// <para>The start is returned only when the rule generates it. <see cref="GetEventOccurrences"/> always returns it, as the first occurrence of an iCalendar event.</para>
     /// <para>A rule cannot express a fraction of a second, so every occurrence takes the fractional second of <paramref name="startDate"/>,
     /// as it takes the other time components the rule does not specify.</para>
     /// </remarks>
@@ -1068,6 +1069,79 @@ public abstract class RecurrenceRule : IRecurrenceRule
         ArgumentNullException.ThrowIfNull(timeZone);
 
         return Utilities.SkipBefore(GetNextOccurrences(Utilities.ToWallClockClamped(startDate, timeZone), timeZone), startDate);
+    }
+
+    /// <summary>Gets the start times of the occurrences of an iCalendar event that has this rule: <paramref name="start"/>, then the occurrences of the rule after it.</summary>
+    /// <param name="start">The start of the event, its DTSTART.</param>
+    /// <param name="isAllDay"><see langword="true"/> when DTSTART is a date (<c>VALUE=DATE</c>). The time of <paramref name="start"/> is then ignored, as <see cref="ByHours"/>, <see cref="ByMinutes"/> and <see cref="BySeconds"/> are (RFC 5545 section 3.3.10).</param>
+    /// <returns>An enumerable sequence of occurrence dates, which never ends when the rule is <see cref="IsForever"/> and keeps matching dates.</returns>
+    /// <example>
+    /// <code xmlns:ref="urn:meziantou:file-referencer" ref:source="../../tests/Meziantou.Framework.Scheduling.Tests/RecurrenceRuleTests.cs" ref:region="RecurrenceRule_GetEventOccurrences" ref:dedent="true">
+    /// var rule = RecurrenceRule.Parse("FREQ=MONTHLY;BYDAY=-1FR;COUNT=3");
+    /// var dtStart = new DateTime(2026, 01, 15, 17, 00, 00); // A Thursday
+    ///
+    /// // The start of an event is its first occurrence, and counts in COUNT
+    /// Assert.Equal(
+    ///     [new DateTime(2026, 01, 15, 17, 00, 00), new DateTime(2026, 01, 30, 17, 00, 00), new DateTime(2026, 02, 27, 17, 00, 00)],
+    ///     rule.GetEventOccurrences(dtStart));
+    ///
+    /// // The dates of the rule only
+    /// Assert.Equal(
+    ///     [new DateTime(2026, 01, 30, 17, 00, 00), new DateTime(2026, 02, 27, 17, 00, 00), new DateTime(2026, 03, 27, 17, 00, 00)],
+    ///     rule.GetNextOccurrences(dtStart));
+    /// </code>
+    /// </example>
+    /// <remarks>
+    /// RFC 5545 section 3.8.5.3 makes DTSTART the first instance of an event, and counts it in COUNT, even when the rule does not
+    /// generate it or ends before it. <see cref="GetNextOccurrences(DateTime)"/> returns only the dates the rule generates.
+    /// </remarks>
+    /// <exception cref="NotSupportedException"><paramref name="isAllDay"/> is <see langword="true"/>, and the rule has a frequency of less than a day, or has <see cref="BySetPositions"/> with times.</exception>
+    /// <exception cref="InvalidOperationException">A rule part holds a value that RFC 5545 does not allow, such as a <see cref="ByHours"/> value of 24. It is thrown when the enumeration starts.</exception>
+    public IEnumerable<DateTime> GetEventOccurrences(DateTime start, bool isAllDay = false)
+    {
+        if (!isAllDay)
+            return Iterate(this, start);
+
+        if (this is HourlyRecurrenceRule or MinutelyRecurrenceRule or SecondlyRecurrenceRule)
+            throw new NotSupportedException($"The recurrence rule '{this}' has a frequency of less than a day, which an all-day event does not support.");
+
+        var rule = this;
+        if (!IsEmpty(ByHours) || !IsEmpty(ByMinutes) || !IsEmpty(BySeconds))
+        {
+            // The positions would select among the ignored times
+            if (!IsEmpty(BySetPositions))
+                throw new NotSupportedException($"The recurrence rule '{this}' selects times with BYSETPOS, which an all-day event does not support.");
+
+            rule = (RecurrenceRule)MemberwiseClone();
+            rule.ByHours = null;
+            rule.ByMinutes = null;
+            rule.BySeconds = null;
+        }
+
+        return Iterate(rule, start.Date);
+
+        static IEnumerable<DateTime> Iterate(RecurrenceRule rule, DateTime start)
+        {
+            rule.EnsureValid();
+            var maxCount = rule.Occurrences;
+            yield return start;
+
+            var count = 1;
+            if (count >= maxCount)
+                yield break;
+
+            foreach (var occurrence in rule.GetNextOccurrences(start))
+            {
+                if (occurrence == start)
+                    continue;
+
+                yield return occurrence;
+
+                count++;
+                if (count >= maxCount)
+                    yield break;
+            }
+        }
     }
 
     /// <summary>When implemented in a derived class, generates the internal sequence of occurrence dates.</summary>

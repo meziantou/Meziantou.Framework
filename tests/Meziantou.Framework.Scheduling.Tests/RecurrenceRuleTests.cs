@@ -2873,6 +2873,69 @@ public partial class RecurrenceRuleTests
     }
 
     [Fact]
+    public void GetEventOccurrences_Example()
+    {
+        #region RecurrenceRule_GetEventOccurrences
+        var rule = RecurrenceRule.Parse("FREQ=MONTHLY;BYDAY=-1FR;COUNT=3");
+        var dtStart = new DateTime(2026, 01, 15, 17, 00, 00); // A Thursday
+
+        // The start of an event is its first occurrence, and counts in COUNT
+        Assert.Equal(
+            [new DateTime(2026, 01, 15, 17, 00, 00), new DateTime(2026, 01, 30, 17, 00, 00), new DateTime(2026, 02, 27, 17, 00, 00)],
+            rule.GetEventOccurrences(dtStart));
+
+        // The dates of the rule only
+        Assert.Equal(
+            [new DateTime(2026, 01, 30, 17, 00, 00), new DateTime(2026, 02, 27, 17, 00, 00), new DateTime(2026, 03, 27, 17, 00, 00)],
+            rule.GetNextOccurrences(dtStart));
+        #endregion
+    }
+
+    [Theory]
+    [InlineData("FREQ=DAILY;COUNT=3", 3)] // The rule generates the start, which is not repeated
+    [InlineData("FREQ=DAILY;COUNT=1", 1)]
+    [InlineData("FREQ=DAILY;COUNT=0", 1)]
+    [InlineData("FREQ=DAILY;UNTIL=20200101", 1)]
+    [InlineData("FREQ=DAILY;BYMONTH=2;BYMONTHDAY=30", 1)]
+    public void GetEventOccurrences_AlwaysReturnsTheStart(string text, int expectedCount)
+    {
+        var start = new DateTime(2026, 01, 15, 17, 00, 00, DateTimeKind.Utc);
+        var occurrences = RecurrenceRule.Parse(text).GetEventOccurrences(start).ToList();
+        Assert.Equal(Enumerable.Range(0, expectedCount).Select(day => start.AddDays(day)), occurrences);
+        Assert.All(occurrences, occurrence => Assert.Equal(DateTimeKind.Utc, occurrence.Kind));
+    }
+
+    [Fact]
+    public void GetEventOccurrences_AllDay()
+    {
+        var rule = RecurrenceRule.Parse("FREQ=DAILY;BYHOUR=9,17;BYMINUTE=30;BYSECOND=5;COUNT=2");
+        var start = new DateTime(2026, 01, 15, 17, 00, 00);
+        Assert.Equal([new DateTime(2026, 01, 15), new DateTime(2026, 01, 16)], rule.GetEventOccurrences(start, isAllDay: true));
+        Assert.Equal("FREQ=DAILY;COUNT=2;BYHOUR=9,17;BYMINUTE=30;BYSECOND=5", rule.Text);
+
+        Assert.Equal([new DateTime(2026, 01, 15), new DateTime(2026, 01, 30)], RecurrenceRule.Parse("FREQ=MONTHLY;BYDAY=FR;BYSETPOS=-1;COUNT=2").GetEventOccurrences(start, isAllDay: true));
+    }
+
+    [Theory]
+    [InlineData("FREQ=HOURLY")]
+    [InlineData("FREQ=MINUTELY")]
+    [InlineData("FREQ=SECONDLY")]
+    [InlineData("FREQ=DAILY;BYHOUR=9,17;BYSETPOS=1")]
+    public void GetEventOccurrences_AllDay_Unsupported(string text)
+    {
+        var rule = RecurrenceRule.Parse(text);
+        Assert.Throws<NotSupportedException>(() => rule.GetEventOccurrences(new DateTime(2026, 01, 15), isAllDay: true));
+        Assert.NotEmpty(rule.GetEventOccurrences(new DateTime(2026, 01, 15)).Take(1));
+    }
+
+    [Fact]
+    public void GetEventOccurrences_InvalidRule_Throws()
+    {
+        var rule = new DailyRecurrenceRule { ByHours = [24] };
+        Assert.Throws<InvalidOperationException>(() => rule.GetEventOccurrences(new DateTime(2026, 01, 15)).First());
+    }
+
+    [Fact]
     public void RecurrenceRule_Create()
     {
         #region RecurrenceRule_Create

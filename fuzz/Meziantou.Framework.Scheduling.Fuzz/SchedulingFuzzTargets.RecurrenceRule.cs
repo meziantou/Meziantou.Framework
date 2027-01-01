@@ -118,6 +118,13 @@ public static partial class SchedulingFuzzTargets
         var occurrences = rule.GetNextOccurrences(start).Take(MaxOccurrences).ToList();
         CheckRecurrenceRuleOccurrences(rule, start, occurrences, description);
 
+        // The occurrences of an event are its start, then the ones of the rule, with COUNT for all of them
+        var eventCount = Math.Min(MaxOccurrences, Math.Max(1, rule.Occurrences ?? int.MaxValue));
+        var expectedEventOccurrences = occurrences.Where(occurrence => occurrence != start).Prepend(start).Take(eventCount).ToList();
+        var eventOccurrences = rule.GetEventOccurrences(start).Take(MaxOccurrences).ToList();
+        FuzzAssert.True(eventOccurrences.SequenceEqual(expectedEventOccurrences), $"{description}: the occurrences of an event are not its start and the ones of the rule{Environment.NewLine}Expected: {Format(expectedEventOccurrences)}{Environment.NewLine}Actual:   {Format(eventOccurrences)}");
+        CheckAllDayEventOccurrences(rule, start, description);
+
         // The rule parsed back from its text is the same rule
         var reparsed = RecurrenceRule.Parse(rule.Text);
         var reparsedOccurrences = reparsed.GetNextOccurrences(start).Take(MaxOccurrences).ToList();
@@ -164,6 +171,25 @@ public static partial class SchedulingFuzzTargets
             CheckZonedOccurrences(fromInstant, timeZone, description + " from the instant " + Format(instant) + " in " + timeZone.Id);
             FuzzAssert.True(fromInstant.All(occurrence => occurrence >= instant), $"{description}: an occurrence precedes the instant {Format(instant)} in {timeZone.Id}: {Format(fromInstant)}");
             CheckNextOccurrence(rule, instant, description);
+        }
+    }
+
+    private static void CheckAllDayEventOccurrences(RecurrenceRule rule, DateTime start, string description)
+    {
+        List<DateTime> occurrences;
+        try
+        {
+            occurrences = rule.GetEventOccurrences(start, isAllDay: true).Take(MaxOccurrences).ToList();
+        }
+        catch (NotSupportedException)
+        {
+            return;
+        }
+
+        FuzzAssert.Equal(start.Date, occurrences[0], $"{description}: the first occurrence of an all-day event is not its start");
+        for (var i = 1; i < occurrences.Count; i++)
+        {
+            FuzzAssert.True(occurrences[i - 1] < occurrences[i] && occurrences[i].TimeOfDay == TimeSpan.Zero, $"{description}: the occurrences of an all-day event are not increasing dates: {Format(occurrences)}");
         }
     }
 

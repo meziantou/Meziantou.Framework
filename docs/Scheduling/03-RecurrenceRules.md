@@ -140,6 +140,29 @@ Assert.Null(rule.GetNextOccurrences(dtStart).Where(occurrence => occurrence > af
 ```
 <!-- endref -->
 
+### The occurrences of an event
+
+The start of an iCalendar event is always its first occurrence, and counts in `COUNT`, even when the rule does not match it (RFC 5545 section 3.8.5.3). [GetNextOccurrences](cref:Meziantou.Framework.Scheduling.RecurrenceRule.GetNextOccurrences) returns only the dates of the rule. Use [GetEventOccurrences](cref:Meziantou.Framework.Scheduling.RecurrenceRule.GetEventOccurrences) for the occurrences of an event:
+
+<!-- ref:../../tests/Meziantou.Framework.Scheduling.Tests/RecurrenceRuleTests.cs;region=RecurrenceRule_GetEventOccurrences;format=md-fenced-code-block;dedent=true -->
+```csharp
+var rule = RecurrenceRule.Parse("FREQ=MONTHLY;BYDAY=-1FR;COUNT=3");
+var dtStart = new DateTime(2026, 01, 15, 17, 00, 00); // A Thursday
+
+// The start of an event is its first occurrence, and counts in COUNT
+Assert.Equal(
+    [new DateTime(2026, 01, 15, 17, 00, 00), new DateTime(2026, 01, 30, 17, 00, 00), new DateTime(2026, 02, 27, 17, 00, 00)],
+    rule.GetEventOccurrences(dtStart));
+
+// The dates of the rule only
+Assert.Equal(
+    [new DateTime(2026, 01, 30, 17, 00, 00), new DateTime(2026, 02, 27, 17, 00, 00), new DateTime(2026, 03, 27, 17, 00, 00)],
+    rule.GetNextOccurrences(dtStart));
+```
+<!-- endref -->
+
+Set `isAllDay` when the start is a date: the occurrences are dates, and `BYHOUR`, `BYMINUTE` and `BYSECOND` are ignored. A rule with a frequency of less than a day, or that selects times with `BYSETPOS`, then throws a `NotSupportedException`.
+
 ## End the series
 
 `COUNT` ends the series after a number of occurrences, `UNTIL` after a date. A rule with neither never ends: [IsForever](cref:Meziantou.Framework.Scheduling.RecurrenceRule.IsForever) returns `true`.

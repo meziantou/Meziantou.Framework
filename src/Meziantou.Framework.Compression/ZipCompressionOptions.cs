@@ -21,6 +21,9 @@ public sealed class ZipCompressionOptions
 
     /// <summary>
     /// Gets or sets the compression level of the entries. The default is <see cref="System.IO.Compression.CompressionLevel.Optimal"/>.
+    /// For Deflate, <see cref="System.IO.Compression.CompressionLevel.SmallestSize"/> uses an encoder that searches for the
+    /// smallest data: most files are 3% to 13% smaller than with <see cref="System.IO.Compression.CompressionLevel.Optimal"/>, and
+    /// take about 5 to 30 times as long to compress. They take the same time to decompress.
     /// For LZMA and XZ, the levels are the presets 0 (<see cref="System.IO.Compression.CompressionLevel.NoCompression"/>), 1
     /// (<see cref="System.IO.Compression.CompressionLevel.Fastest"/>), 6 (<see cref="System.IO.Compression.CompressionLevel.Optimal"/>)
     /// and 9 (<see cref="System.IO.Compression.CompressionLevel.SmallestSize"/>); for PPMd, the levels 1, 1, 5 and 9 of 7-Zip; for

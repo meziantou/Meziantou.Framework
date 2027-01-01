@@ -1,10 +1,18 @@
 namespace Meziantou.Framework.Compression.Internals.Deflate;
 
-/// <summary>The number of bits of the symbols of a block, with their extra bits, in fractions of a bit.</summary>
+/// <summary>
+/// The number of bits of the symbols of a block, with their extra bits, in fractions of a bit. The lowest bits
+/// (<see cref="LengthMask"/>) are not a part of the price: they are the length in <see cref="Lengths"/>, and 0 elsewhere.
+/// </summary>
 internal sealed class DeflatePrices
 {
     /// <summary>The number of bits of the fractional part of the prices.</summary>
     private const int FractionBits = 5;
+
+    private const int LengthBits = 9;
+
+    /// <summary>The bits of the items of <see cref="Lengths"/> that contain the length.</summary>
+    public const int LengthMask = (1 << LengthBits) - 1;
 
     // The symbols that have no code in the previous pass have a price, so that the next pass can use them
     private const int UnusedLiteralPrice = 13;
@@ -14,7 +22,7 @@ internal sealed class DeflatePrices
     /// <summary>Gets the prices of the literals.</summary>
     public uint[] Literals { get; } = new uint[256];
 
-    /// <summary>Gets the prices of the lengths, by length.</summary>
+    /// <summary>Gets the prices of the lengths, by length, with the length in the lowest bits.</summary>
     public uint[] Lengths { get; } = new uint[DeflateConstants.MaxMatchLength + 1];
 
     /// <summary>Gets the prices of the distances, by symbol.</summary>
@@ -81,11 +89,15 @@ internal sealed class DeflatePrices
 
     private void SetLiteralsAndLengths(ReadOnlySpan<uint> prices)
     {
-        prices[..Literals.Length].CopyTo(Literals);
+        for (var i = 0; i < Literals.Length; i++)
+        {
+            Literals[i] = prices[i] << LengthBits;
+        }
+
         for (var length = DeflateConstants.MinMatchLength; length <= DeflateConstants.MaxMatchLength; length++)
         {
             var slot = DeflateConstants.LengthSlots[length];
-            Lengths[length] = prices[DeflateConstants.FirstLengthSymbol + slot] + ((uint)DeflateConstants.LengthExtraBits[slot] << FractionBits);
+            Lengths[length] = ((prices[DeflateConstants.FirstLengthSymbol + slot] + ((uint)DeflateConstants.LengthExtraBits[slot] << FractionBits)) << LengthBits) | (uint)length;
         }
     }
 
@@ -93,7 +105,7 @@ internal sealed class DeflatePrices
     {
         for (var slot = 0; slot < prices.Length; slot++)
         {
-            Distances[slot] = prices[slot] + ((uint)DeflateConstants.GetDistanceExtraBits(slot) << FractionBits);
+            Distances[slot] = (prices[slot] + ((uint)DeflateConstants.GetDistanceExtraBits(slot) << FractionBits)) << LengthBits;
         }
     }
 }

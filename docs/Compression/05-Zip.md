@@ -101,7 +101,7 @@ using (var archive = new ZipArchive(stream))
 - When the file given to [CreateEntryFromFile](cref:Meziantou.Framework.Compression.ZipArchive.CreateEntryFromFile) cannot be read to its end, its entry is removed and the archive can still be completed if the stream is seekable. On a stream that is not seekable, the bytes that are written cannot be removed, so this is a failed write.
 - [ZipCompressionOptions](cref:Meziantou.Framework.Compression.ZipCompressionOptions) sets the defaults of the entries, and [ZipEntryOptions](cref:Meziantou.Framework.Compression.ZipEntryOptions) overrides them for one entry:
   - [CompressionMethod](cref:Meziantou.Framework.Compression.ZipCompressionOptions.CompressionMethod): Deflate (the default), Stored, BZip2, LZMA, PPMd, XZ or Zstandard (on .NET 11 only, whose `System.IO.Compression` has a Zstandard encoder). Deflate64 and the old methods cannot be written. An empty file is always stored, as 7-Zip and `System.IO.Compression` write it.
-  - [CompressionLevel](cref:Meziantou.Framework.Compression.ZipCompressionOptions.CompressionLevel): the level does not change the method; LZMA, XZ and PPMd use the presets of 7-Zip and xz for the level.
+  - [CompressionLevel](cref:Meziantou.Framework.Compression.ZipCompressionOptions.CompressionLevel): the level does not change the method; LZMA, XZ and PPMd use the presets of 7-Zip and xz for the level. With Deflate, see [the smallest archives](#the-smallest-deflate-archives).
   - [Zip64](cref:Meziantou.Framework.Compression.ZipCompressionOptions.Zip64): with [Zip64Mode.Auto](cref:Meziantou.Framework.Compression.Zip64Mode.Auto), the zip64 fields are written only when a size, an offset or the number of entries needs them; [Zip64Mode.Always](cref:Meziantou.Framework.Compression.Zip64Mode.Always) writes them for every entry, which the forward-only readers of other tools need for an entry of more than 4 GiB written to a stream that is not seekable.
 - The names and the comments of the entries are ASCII, or UTF-8 with the flag that says so. The zip format has no such flag for the [Comment](cref:Meziantou.Framework.Compression.ZipArchive.Comment) of the archive: it is written in code page 437 when it has all the characters, or in UTF-8 otherwise, and it is read as UTF-8 when its bytes are valid UTF-8, or with code page 437 otherwise. An update that does not change the comment keeps its bytes. The time of an entry is written as an MS-DOS time in the local time zone, as `System.IO.Compression` writes it, and as a UTC time in the extended timestamp extra field. [ZipEntryOptions.UnixFileMode](cref:Meziantou.Framework.Compression.ZipEntryOptions.UnixFileMode) marks the entry as created on Unix, with its permissions; otherwise the entry has MS-DOS attributes.
 - [CreateSymbolicLinkEntry](cref:Meziantou.Framework.Compression.ZipArchive.CreateSymbolicLinkEntry) writes a symbolic link as Info-ZIP does: a Unix mode of a link, and the target as the content.
@@ -145,6 +145,17 @@ catch
 <!-- endref -->
 
 `CreateFromDirectory` aborts the archive when a file cannot be read. When the archive to create is in the directory, it is not added to itself. An archive written to a stream has no temporary file: when it is aborted, it is left without its central directory, so it cannot be opened.
+
+### The smallest Deflate archives
+
+Every tool that opens zip archives reads Deflate. To make these archives as small as possible, for example for a file that is created once and downloaded many times, set [CompressionLevel](cref:Meziantou.Framework.Compression.ZipCompressionOptions.CompressionLevel) to `CompressionLevel.SmallestSize`:
+
+- most files are 3% to 13% smaller than with `CompressionLevel.Optimal`, and repetitive text such as JSON logs gains the most;
+- compressing takes about 5 to 30 times as long as with `Optimal`, and extracting takes the same time;
+- data that is already compressed is stored, with 5 bytes added per 64 KB;
+- compressing an entry uses up to about 16 MB of memory, and less for a small one. The memory is reused for the next entries.
+
+When the readers of the archive support them, the LZMA, XZ and Zstandard methods make smaller archives.
 
 ## Write an encrypted archive
 

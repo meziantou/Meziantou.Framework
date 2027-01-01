@@ -20,9 +20,11 @@ internal abstract class DeflateMatchFinder : IDisposable
     private readonly int _windowSize;
     private readonly int _maxMatchLength;
     private readonly int _niceLength;
-    private byte[] _buffer;
+    private readonly int _maxBufferLength;
+    private byte[] _buffer = [];
     private int _position;
     private int _end;
+    private bool _disposed;
 
     /// <param name="windowSize">The size of the window.</param>
     /// <param name="maxMatchLength">The length of the longest matches.</param>
@@ -33,7 +35,7 @@ internal abstract class DeflateMatchFinder : IDisposable
         _windowSize = windowSize;
         _maxMatchLength = maxMatchLength;
         _niceLength = Math.Min(niceLength, maxMatchLength);
-        _buffer = ArrayPool<byte>.Shared.Rent(windowSize + MoveAlignment + (2 * (segmentLength + LookAhead)) + Padding);
+        _maxBufferLength = windowSize + MoveAlignment + (2 * (segmentLength + LookAhead)) + Padding;
     }
 
     /// <summary>Gets the buffer that contains the input.</summary>
@@ -57,11 +59,17 @@ internal abstract class DeflateMatchFinder : IDisposable
             : new DeflateWindowMatchFinder(segmentLength, niceLength, depth);
     }
 
-    /// <summary>Appends input, discarding the data before the window when the buffer is full.</summary>
+    /// <summary>Appends input, growing the buffer up to its maximum length, then discarding the data before the window when it is full.</summary>
     /// <returns>The number of bytes appended.</returns>
     public int Append(ReadOnlySpan<byte> data)
     {
         var capacity = _buffer.Length - Padding;
+        if (capacity - _end < data.Length && _buffer.Length < _maxBufferLength)
+        {
+            Grow(data.Length);
+            capacity = _buffer.Length - Padding;
+        }
+
         if (_end == capacity)
         {
             var offset = (_position - _windowSize) & ~(MoveAlignment - 1);
@@ -78,6 +86,20 @@ internal abstract class DeflateMatchFinder : IDisposable
         data[..count].CopyTo(_buffer.AsSpan(_end));
         _end += count;
         return count;
+    }
+
+    /// <summary>Makes room for more input, up to the maximum length: a short input does not use a large buffer.</summary>
+    private void Grow(int length)
+    {
+        var required = Math.Max((long)_end + length + Padding, 2L * _buffer.Length);
+        var buffer = ArrayPool<byte>.Shared.Rent((int)Math.Min(required, _maxBufferLength));
+        _buffer.AsSpan(0, _end).CopyTo(buffer);
+        if (_buffer.Length > 0)
+        {
+            ArrayPool<byte>.Shared.Return(_buffer);
+        }
+
+        _buffer = buffer;
     }
 
     /// <summary>
@@ -114,7 +136,7 @@ internal abstract class DeflateMatchFinder : IDisposable
                 continue;
             }
 
-            count = tables.Insert<SearchMode>(buffer, position++, Math.Min(niceLength, available), matches, count);
+            count = tables.Insert<SearchMode>(buffer, position++, Math.Min(niceLength, available), matches, count, repeatedDistance: 0, repeatedLength: 0);
             if (count == starts[i - 1])
                 continue;
 
@@ -126,13 +148,17 @@ internal abstract class DeflateMatchFinder : IDisposable
             var matchPosition = position - 1;
             var matchLength = (int)LzmaMatchFinder.GetCommonLength(ref buffer[matchPosition - longest.Distance - 1], ref buffer[matchPosition], (uint)longest.Length, (uint)Math.Min(_maxMatchLength, available));
             longest = longest.WithLength(matchLength);
+
+            // These positions repeat the data at the same distance: they are not compared again with them, up to the end of the repetition
+            var distance = longest.Distance;
+            var repeatedLength = (int)LzmaMatchFinder.GetCommonLength(ref buffer[matchPosition - distance - 1], ref buffer[matchPosition], (uint)matchLength, (uint)Math.Min(matchLength + niceLength, available));
             for (var skipEnd = Math.Min(i + matchLength - 1, length); i < skipEnd; i++)
             {
                 starts[i] = count;
                 available = end - position;
                 if (available >= MinInsertLength)
                 {
-                    tables.Insert<SkipMode>(buffer, position, Math.Min(niceLength, available), matches, count);
+                    tables.Insert<SkipMode>(buffer, position, Math.Min(niceLength, available), matches, count, distance, repeatedLength - (position - matchPosition));
                 }
 
                 position++;
@@ -155,11 +181,15 @@ internal abstract class DeflateMatchFinder : IDisposable
 
     public void Dispose()
     {
+        if (_disposed)
+            return;
+
+        _disposed = true;
+        ReturnTables();
         if (_buffer.Length > 0)
         {
             ArrayPool<byte>.Shared.Return(_buffer);
             _buffer = [];
-            ReturnTables();
         }
     }
 
@@ -178,8 +208,10 @@ internal abstract class DeflateMatchFinder : IDisposable
         /// <param name="maxLength">The length from which the strings are considered as equal, at most the number of bytes available.</param>
         /// <param name="matches">Receives the matches in the search mode.</param>
         /// <param name="count">The number of matches already in <paramref name="matches"/>.</param>
+        /// <param name="repeatedDistance">In the skip mode, a distance minus 1 whose match is known.</param>
+        /// <param name="repeatedLength">In the skip mode, a length that the match at <paramref name="repeatedDistance"/> has at least.</param>
         /// <returns>The new number of matches.</returns>
-        int Insert<TMode>(byte[] buffer, int position, int maxLength, DeflateMatch[] matches, int count)
+        int Insert<TMode>(byte[] buffer, int position, int maxLength, DeflateMatch[] matches, int count, int repeatedDistance, int repeatedLength)
             where TMode : struct;
     }
 }

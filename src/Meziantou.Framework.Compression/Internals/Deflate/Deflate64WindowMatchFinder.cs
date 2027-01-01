@@ -45,7 +45,7 @@ internal sealed class Deflate64WindowMatchFinder : DeflateMatchFinder
     public override int FindMatches(int length, int[] starts, DeflateMatch[] matches) => FindMatches(new Tables(this), length, starts, matches);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private int Insert<TMode>(byte[] buffer, int position, int maxLength, DeflateMatch[] matches, int count)
+    private int Insert<TMode>(byte[] buffer, int position, int maxLength, DeflateMatch[] matches, int count, int repeatedDistance, int repeatedLength)
         where TMode : struct
     {
         unsafe
@@ -97,6 +97,11 @@ internal sealed class Deflate64WindowMatchFinder : DeflateMatchFinder
 
                 // The strings of a subtree share the prefix common to its 2 bounds
                 var length = Math.Min(smallerLength, greaterLength);
+                if (typeof(TMode) == typeof(SkipMode) && distance == repeatedDistance)
+                {
+                    length = Math.Max(length, Math.Min(repeatedLength, maxLength) - 1);
+                }
+
                 int otherByte = Unsafe.Add(ref other, length);
                 int curByte = Unsafe.Add(ref cur, length);
                 if (otherByte == curByte)
@@ -171,8 +176,8 @@ internal sealed class Deflate64WindowMatchFinder : DeflateMatchFinder
     private readonly struct Tables(Deflate64WindowMatchFinder finder) : IDeflateMatchTables
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int Insert<TMode>(byte[] buffer, int position, int maxLength, DeflateMatch[] matches, int count)
+        public int Insert<TMode>(byte[] buffer, int position, int maxLength, DeflateMatch[] matches, int count, int repeatedDistance, int repeatedLength)
             where TMode : struct
-            => finder.Insert<TMode>(buffer, position, maxLength, matches, count);
+            => finder.Insert<TMode>(buffer, position, maxLength, matches, count, repeatedDistance, repeatedLength);
     }
 }

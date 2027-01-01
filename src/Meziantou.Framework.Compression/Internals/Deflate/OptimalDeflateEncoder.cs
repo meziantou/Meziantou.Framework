@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 
 namespace Meziantou.Framework.Compression.Internals.Deflate;
 
@@ -19,6 +20,9 @@ internal sealed class OptimalDeflateEncoder : IDisposable
     /// <summary>The number of matches kept per segment: a segment with more of them is shorter.</summary>
     private const int MaxMatchCount = MaxSegmentLength * 8;
 
+    /// <summary>The number of lengths of a match from which the costs are compared with vectors.</summary>
+    private const int MinVectorizedLengths = 4;
+
     private const int BlockTypeFixed = 1;
     private const int BlockTypeDynamic = 2;
 
@@ -33,24 +37,31 @@ internal sealed class OptimalDeflateEncoder : IDisposable
     private readonly DeflateBlockHeader _header = new();
 
     /// <summary>The index in <see cref="_matches"/> of the first match of each position of the segment.</summary>
-    private readonly int[] _matchStarts = ArrayPool<int>.Shared.Rent(MaxSegmentLength + 1);
-    private readonly DeflateMatch[] _matches = ArrayPool<DeflateMatch>.Shared.Rent(MaxMatchCount);
+    private int[] _matchStarts = [];
+    private DeflateMatch[] _matches = [];
 
-    /// <summary>The price from each position of the segment to the end of the block.</summary>
-    private readonly uint[] _costs = ArrayPool<uint>.Shared.Rent(MaxSegmentLength + 1);
+    /// <summary>The price from each position of the segment to the end of the block, modulo 2^32.</summary>
+    private uint[] _costs = [];
 
     /// <summary>The literal or the match to use at each position of the segment.</summary>
-    private DeflateMatch[] _choices = ArrayPool<DeflateMatch>.Shared.Rent(MaxSegmentLength);
-    private DeflateMatch[] _bestChoices = ArrayPool<DeflateMatch>.Shared.Rent(MaxSegmentLength);
+    private DeflateMatch[] _choices = [];
+    private DeflateMatch[] _bestChoices = [];
 
-    // The split of the segment: the counts and the end of the first units, and the best split that ends after each of them
-    private readonly int[] _unitCounts;
+    // The split of the segment: the units the blocks are made of, and the position of the end of the first units
+    private readonly DeflateBlockSplitter _splitter;
     private readonly int[] _unitEnds;
-    private readonly int[] _splitStarts;
-    private readonly float[] _splitBits;
+
+    /// <summary>The Huffman codes of the block whose end is not written yet, when <see cref="_isBlockOpen"/> is set.</summary>
+    private readonly byte[] _openLiteralLengths = new byte[DeflateConstants.LiteralLengthSymbolCount];
+    private readonly byte[] _openDistanceLengths = new byte[DeflateConstants.DistanceSymbolCount];
+    private bool _isBlockOpen;
 
     private byte[] _buffer = [];
     private int _segmentStart;
+    private int _segmentLength;
+
+    /// <summary>The length of the longest segment that the buffers can contain.</summary>
+    private int _segmentCapacity;
     private bool _disposed;
 
     /// <param name="settings">The parameters.</param>
@@ -61,10 +72,8 @@ internal sealed class OptimalDeflateEncoder : IDisposable
         _matchFinder = DeflateMatchFinder.Create(deflate64, MaxSegmentLength, settings.NiceLength, settings.Depth);
         _prices.SetDefault();
         var maxUnitCount = MaxSegmentLength / settings.SplitUnitLength;
-        _unitCounts = ArrayPool<int>.Shared.Rent((maxUnitCount + 1) * DeflateSymbolCounts.Length);
+        _splitter = new DeflateBlockSplitter(maxUnitCount);
         _unitEnds = new int[maxUnitCount + 1];
-        _splitStarts = new int[maxUnitCount + 1];
-        _splitBits = new float[maxUnitCount + 1];
     }
 
     /// <summary>Adds input, and writes the segments that are complete.</summary>
@@ -98,15 +107,18 @@ internal sealed class OptimalDeflateEncoder : IDisposable
     {
         _buffer = _matchFinder.Buffer;
         _segmentStart = _matchFinder.Position;
-        var length = _matchFinder.FindMatches(Math.Min(_matchFinder.Available, MaxSegmentLength), _matchStarts, _matches);
+        var length = Math.Min(_matchFinder.Available, MaxSegmentLength);
         if (length == 0)
         {
-            // No input at all: the end of an empty block
-            _writer.EnsureCapacity(sizeof(ulong));
-            WriteBlockType(BlockTypeFixed, final: true);
-            _writer.Write(0, FixedLiteralLengths[DeflateConstants.EndOfBlock]);
+            // No input at all: a segment that leaves a block open is followed by another one that is not empty
+            Debug.Assert(!_isBlockOpen);
+            WriteEmptyFinalBlock();
             return;
         }
+
+        EnsureSegmentCapacity(length);
+        length = _matchFinder.FindMatches(length, _matchStarts, _matches);
+        _segmentLength = length;
 
         // The first prices are those of the previous block
         for (var pass = 0; pass < _settings.SplitPasses; pass++)
@@ -120,11 +132,50 @@ internal sealed class OptimalDeflateEncoder : IDisposable
         EncodeBlocks(length, finishing && _matchFinder.Available == 0);
     }
 
+    /// <summary>Rents the buffers of a segment: those of a short input are small.</summary>
+    private void EnsureSegmentCapacity(int length)
+    {
+        if (length <= _segmentCapacity)
+            return;
+
+        ReturnSegmentBuffers();
+
+        // A position has at most a match per candidate of the tree, and the closest match of 3 bytes: a short segment always has
+        // enough room for its matches, so the length of the buffer does not change the output
+        var maxMatchesPerPosition = Math.Min(_settings.Depth, DeflateConstants.MaxMatchLength) + 1;
+        var matchCount = Math.Min(((long)length * maxMatchesPerPosition) + DeflateConstants.MaxMatchLength, MaxMatchCount);
+        _matches = ArrayPool<DeflateMatch>.Shared.Rent((int)matchCount);
+        _matchStarts = ArrayPool<int>.Shared.Rent(length + 1);
+        _costs = ArrayPool<uint>.Shared.Rent(length + 1);
+        _choices = ArrayPool<DeflateMatch>.Shared.Rent(length);
+        _bestChoices = ArrayPool<DeflateMatch>.Shared.Rent(length);
+        _segmentCapacity = length;
+    }
+
+    private void ReturnSegmentBuffers()
+    {
+        _segmentCapacity = 0;
+        Return(ref _matches);
+        Return(ref _matchStarts);
+        Return(ref _costs);
+        Return(ref _choices);
+        Return(ref _bestChoices);
+
+        static void Return<T>(ref T[] buffer)
+        {
+            if (buffer.Length > 0)
+            {
+                ArrayPool<T>.Shared.Return(buffer);
+                buffer = [];
+            }
+        }
+    }
+
     /// <summary>Computes the cheapest sequence of literals and matches of a part of the segment, from its end.</summary>
     private void ChooseMatches(int start, int end)
     {
         // The tables have an item per position of the segment, per byte, per length or per distance symbol
-        Debug.Assert(start >= 0 && end <= MaxSegmentLength && _segmentStart + end <= _buffer.Length);
+        Debug.Assert(start >= 0 && end <= _choices.Length && end < _costs.Length && _segmentStart + end <= _buffer.Length);
         unsafe
         {
             ref var buffer = ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_buffer), _segmentStart);
@@ -135,39 +186,86 @@ internal sealed class OptimalDeflateEncoder : IDisposable
             ref var literalPrices = ref MemoryMarshal.GetArrayDataReference(_prices.Literals);
             ref var lengthPrices = ref MemoryMarshal.GetArrayDataReference(_prices.Lengths);
             ref var distancePrices = ref MemoryMarshal.GetArrayDataReference(_prices.Distances);
-            Unsafe.Add(ref costs, end) = 0;
+            uint cost = 0;
+            Unsafe.Add(ref costs, end) = cost;
             var matchEnd = Unsafe.Add(ref matchStarts, end);
             for (var i = end - 1; i >= start; i--)
             {
-                ref var cost = ref Unsafe.Add(ref costs, i);
-                var bestCost = Unsafe.Add(ref cost, 1) + Unsafe.Add(ref literalPrices, (int)Unsafe.Add(ref buffer, i));
+                cost += Unsafe.Add(ref literalPrices, (int)Unsafe.Add(ref buffer, i));
                 var choice = DeflateMatch.Literal;
                 var matchStart = Unsafe.Add(ref matchStarts, i);
                 if (matchStart != matchEnd)
                 {
+                    // The smallest difference with the cost of a literal. The lowest bits of the prices are the length: with the
+                    // same cost, a literal, then the shortest match, is the smallest. The costs can overflow, not their differences.
+                    var best = 1;
+                    ref var nextCosts = ref Unsafe.Add(ref costs, i);
+                    var maxLength = end - i;
+
                     // The lengths and the distances of the matches increase: the shortest distance of each length is the best one
                     var length = DeflateConstants.MinMatchLength;
                     for (var matchIndex = matchStart; matchIndex < matchEnd; matchIndex++)
                     {
                         var match = Unsafe.Add(ref matches, matchIndex);
-                        var maxLength = Math.Min(match.Length, end - i);
-                        var distancePrice = Unsafe.Add(ref distancePrices, match.DistanceSlot);
-                        for (; length <= maxLength; length++)
+                        var endLength = Math.Min(match.Length, maxLength) + 1;
+                        var price = Unsafe.Add(ref distancePrices, match.DistanceSlot) - cost;
+                        var matchBest = GetSmallestDifference(ref nextCosts, ref lengthPrices, price, length, endLength, best);
+                        if (matchBest < best)
                         {
-                            var matchCost = distancePrice + Unsafe.Add(ref lengthPrices, length) + Unsafe.Add(ref cost, length);
-                            if (matchCost < bestCost)
-                            {
-                                bestCost = matchCost;
-                                choice = match.WithLength(length);
-                            }
+                            best = matchBest;
+                            choice = match;
                         }
+
+                        length = Math.Max(length, endLength);
                     }
 
+                    choice = choice.WithLength(best & DeflatePrices.LengthMask);
+                    cost += (uint)(best & ~DeflatePrices.LengthMask);
                     matchEnd = matchStart;
                 }
 
-                cost = bestCost;
+                Unsafe.Add(ref costs, i) = cost;
                 Unsafe.Add(ref choices, i) = choice;
+            }
+        }
+    }
+
+    /// <summary>Gets the smallest sum, as a signed number, of a cost, of the price of a length, and of <paramref name="price"/>, for a range of lengths.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static int GetSmallestDifference(ref uint costs, ref uint lengthPrices, uint price, int length, int endLength, int smallest)
+    {
+        unsafe
+        {
+            if (Vector128.IsHardwareAccelerated && endLength - length >= MinVectorizedLengths)
+            {
+                var prices = Vector128.Create(price);
+                var result = Vector128.Create(smallest);
+                var last = endLength - Vector128<uint>.Count;
+                for (; length < last; length += Vector128<uint>.Count)
+                {
+                    result = Vector128.Min(result, GetDifferences(ref costs, ref lengthPrices, prices, length));
+                }
+
+                // The last lengths, some of them may be read twice
+                result = Vector128.Min(result, GetDifferences(ref costs, ref lengthPrices, prices, last));
+                result = Vector128.Min(result, Vector128.Shuffle(result, Vector128.Create(2, 3, 0, 1)));
+                return Vector128.Min(result, Vector128.Shuffle(result, Vector128.Create(1, 0, 3, 2))).ToScalar();
+            }
+
+            for (; length < endLength; length++)
+            {
+                smallest = Math.Min(smallest, (int)(Unsafe.Add(ref costs, length) + Unsafe.Add(ref lengthPrices, length) + price));
+            }
+
+            return smallest;
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        static Vector128<int> GetDifferences(ref uint costs, ref uint lengthPrices, Vector128<uint> prices, int length)
+        {
+            unsafe
+            {
+                return (Vector128.LoadUnsafe(ref costs, (nuint)length) + Vector128.LoadUnsafe(ref lengthPrices, (nuint)length) + prices).AsInt32();
             }
         }
     }
@@ -212,66 +310,30 @@ internal sealed class OptimalDeflateEncoder : IDisposable
     private void EncodeBlocks(int length, bool final)
     {
         var unitLength = _settings.SplitUnitLength;
-        var unitCount = (length + unitLength - 1) / unitLength;
-
-        // The counts from the start of the segment: those of a block are a difference
-        GetUnitCounts(0).Clear();
-        for (var i = 1; i <= unitCount; i++)
+        _splitter.Clear();
+        Array.Clear(_counts);
+        for (var position = 0; position < length;)
         {
-            GetUnitCounts(i - 1).CopyTo(GetUnitCounts(i));
-            _unitEnds[i] = AddSymbols(_unitEnds[i - 1], Math.Min(i * unitLength, length), GetUnitCounts(i));
+            // A unit is longer than a match, so each one has symbols
+            var unit = _splitter.UnitCount + 1;
+            position = AddSymbols(position, Math.Min(unit * unitLength, length), _counts);
+            _unitEnds[unit] = position;
+            _splitter.AddUnit(_counts);
         }
 
-        _splitBits[0] = 0;
-        for (var end = 1; end <= unitCount; end++)
+        var blockEnds = _splitter.GetBlockEnds();
+        for (var unit = 0; unit < _splitter.UnitCount;)
         {
-            var bestBits = float.MaxValue;
-            var endCounts = GetUnitCounts(end);
-            for (var start = 0; start < end; start++)
-            {
-                // The estimate is only needed when the blocks before do not already take more bits
-                if (_splitBits[start] >= bestBits)
-                    continue;
-
-                var bits = _splitBits[start] + DeflateSymbolCounts.EstimateBlockBits(GetUnitCounts(start), endCounts);
-                if (bits < bestBits)
-                {
-                    bestBits = bits;
-                    _splitStarts[end] = start;
-                }
-            }
-
-            _splitBits[end] = bestBits;
-        }
-
-        // The splits are known from the last one: reverse the links, in the same array
-        var next = unitCount;
-        for (var i = _splitStarts[unitCount]; next != 0;)
-        {
-            (_splitStarts[i], i, next) = (next, _splitStarts[i], i);
-        }
-
-        for (var i = 0; i < unitCount; i = _splitStarts[i])
-        {
-            var start = _unitEnds[i];
-            var end = _unitEnds[_splitStarts[i]];
-            if (start == end)
-                continue;
-
-            var startCounts = GetUnitCounts(i);
-            var endCounts = GetUnitCounts(_splitStarts[i]);
-            for (var symbol = 0; symbol < _counts.Length; symbol++)
-            {
-                _counts[symbol] = endCounts[symbol] - startCounts[symbol];
-            }
-
+            var endUnit = blockEnds[unit];
+            var start = _unitEnds[unit];
+            var end = _unitEnds[endUnit];
+            _splitter.GetCounts(unit, endUnit, _counts);
             _counts[DeflateConstants.EndOfBlock] = 1;
             _prices.SetFromFrequencies(DeflateSymbolCounts.LiteralsAndLengths(_counts), DeflateSymbolCounts.Distances(_counts));
             EncodeBlock(start, end, final && end == length);
+            unit = endUnit;
         }
     }
-
-    private Span<int> GetUnitCounts(int index) => _unitCounts.AsSpan(index * DeflateSymbolCounts.Length, DeflateSymbolCounts.Length);
 
     private void EncodeBlock(int start, int end, bool final)
     {
@@ -308,6 +370,14 @@ internal sealed class OptimalDeflateEncoder : IDisposable
         var fixedBits = GetDataBitCount(FixedLiteralLengths, FixedDistanceLengths);
         var length = end - start;
         var compressedBits = 3 + Math.Min(dynamicBits, fixedBits);
+        if (_isBlockOpen)
+        {
+            if (TryContinueBlock(start, end, final, Math.Min(compressedBits, GetStoredBitCount(length))))
+                return;
+
+            CloseBlock();
+        }
+
         if (GetStoredBitCount(length) <= compressedBits)
         {
             WriteStoredBlocks(_buffer.AsSpan(_segmentStart + start, length), final);
@@ -325,8 +395,65 @@ internal sealed class OptimalDeflateEncoder : IDisposable
             WriteBlockType(BlockTypeDynamic, final);
             _header.Create(bestLiteralLengths, bestDistanceLengths);
             _header.Write(_writer);
+            if (_settings.ContinueBlocks && !final && end == _segmentLength)
+            {
+                WriteSymbols(start, end, bestLiteralLengths, bestDistanceLengths, writeEnd: false);
+                bestLiteralLengths.CopyTo(_openLiteralLengths);
+                bestDistanceLengths.CopyTo(_openDistanceLengths);
+                _isBlockOpen = true;
+                return;
+            }
+
             WriteSymbols(start, end, bestLiteralLengths, bestDistanceLengths);
         }
+    }
+
+    /// <summary>Writes the data of a block in the open block, unless a new block of <paramref name="newBlockBits"/> is smaller.</summary>
+    private bool TryContinueBlock(int start, int end, bool final, long newBlockBits)
+    {
+        for (var symbol = 0; symbol < _counts.Length; symbol++)
+        {
+            var codeLength = symbol < _openLiteralLengths.Length ? _openLiteralLengths[symbol] : _openDistanceLengths[symbol - _openLiteralLengths.Length];
+            if (_counts[symbol] != 0 && codeLength == 0)
+                return false;
+        }
+
+        // The end of the block is counted in both cases. The open block is not the final one: an empty block must follow it.
+        var bits = GetDataBitCount(_openLiteralLengths, _openDistanceLengths);
+        var emptyBlockBits = final ? 3 + FixedLiteralLengths[DeflateConstants.EndOfBlock] : 0;
+        if (bits + emptyBlockBits > newBlockBits + _openLiteralLengths[DeflateConstants.EndOfBlock])
+            return false;
+
+        _writer.EnsureCapacity((int)(bits / 8));
+        WriteSymbols(start, end, _openLiteralLengths, _openDistanceLengths, writeEnd: false);
+        if (final || end != _segmentLength)
+        {
+            CloseBlock();
+        }
+
+        if (final)
+        {
+            WriteEmptyFinalBlock();
+        }
+
+        return true;
+    }
+
+    /// <summary>Writes the end of the open block.</summary>
+    private void CloseBlock()
+    {
+        Span<ushort> codes = stackalloc ushort[DeflateConstants.LiteralLengthSymbolCount];
+        DeflateHuffman.ComputeCodes(_openLiteralLengths, codes);
+        _writer.EnsureCapacity(sizeof(ulong));
+        _writer.Write(codes[DeflateConstants.EndOfBlock], _openLiteralLengths[DeflateConstants.EndOfBlock]);
+        _isBlockOpen = false;
+    }
+
+    private void WriteEmptyFinalBlock()
+    {
+        _writer.EnsureCapacity(sizeof(ulong));
+        WriteBlockType(BlockTypeFixed, final: true);
+        _writer.Write(0, FixedLiteralLengths[DeflateConstants.EndOfBlock]);
     }
 
     /// <summary>Gets the number of bits of the symbols of the block, with its end.</summary>
@@ -378,7 +505,7 @@ internal sealed class OptimalDeflateEncoder : IDisposable
 
     private void WriteBlockType(int type, bool final) => _writer.Write((final ? 1u : 0u) | ((uint)type << 1), 3);
 
-    private void WriteSymbols(int start, int end, ReadOnlySpan<byte> literalLengths, ReadOnlySpan<byte> distanceLengths)
+    private void WriteSymbols(int start, int end, ReadOnlySpan<byte> literalLengths, ReadOnlySpan<byte> distanceLengths, bool writeEnd = true)
     {
         Span<ushort> literalCodes = stackalloc ushort[FixedLiteralLengths.Length];
         Span<ushort> distanceCodes = stackalloc ushort[DeflateConstants.DistanceSymbolCount];
@@ -417,7 +544,10 @@ internal sealed class OptimalDeflateEncoder : IDisposable
             i += length;
         }
 
-        writer.Write(literalCodes[DeflateConstants.EndOfBlock], literalLengths[DeflateConstants.EndOfBlock]);
+        if (writeEnd)
+        {
+            writer.Write(literalCodes[DeflateConstants.EndOfBlock], literalLengths[DeflateConstants.EndOfBlock]);
+        }
     }
 
     private static byte[] CreateFixedLiteralLengths()
@@ -446,11 +576,7 @@ internal sealed class OptimalDeflateEncoder : IDisposable
         _disposed = true;
         _matchFinder.Dispose();
         _writer.Dispose();
-        ArrayPool<int>.Shared.Return(_matchStarts);
-        ArrayPool<DeflateMatch>.Shared.Return(_matches);
-        ArrayPool<uint>.Shared.Return(_costs);
-        ArrayPool<DeflateMatch>.Shared.Return(_choices);
-        ArrayPool<DeflateMatch>.Shared.Return(_bestChoices);
-        ArrayPool<int>.Shared.Return(_unitCounts);
+        ReturnSegmentBuffers();
+        _splitter.Dispose();
     }
 }

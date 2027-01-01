@@ -28,7 +28,8 @@ internal static class FeatureSceneBuilder
     /// <param name="hasDuplicateIds">Whether two elements have the same identifier.</param>
     /// <param name="hasRootEffects">Whether the root has a transform, an opacity, a clip...</param>
     /// <param name="wrapRoot">Whether the elements and the effects of the root are the ones of a group, the only child of the root: the drawing is the same.</param>
-    public static Scene Create(ReadOnlySpan<byte> data, bool allowFilters, out bool hasDuplicateIds, out bool hasRootEffects, bool wrapRoot = false)
+    /// <param name="explicitMoves">Whether the paths that start at the origin start with a move to it, instead of without a move: the drawing is the same.</param>
+    public static Scene Create(ReadOnlySpan<byte> data, bool allowFilters, out bool hasDuplicateIds, out bool hasRootEffects, bool wrapRoot = false, bool explicitMoves = false)
     {
         hasDuplicateIds = false;
         hasRootEffects = false;
@@ -227,7 +228,7 @@ internal static class FeatureSceneBuilder
 
                     var contextMarker = new SceneMarker { Units = (SceneMarkerUnits)(kind % 2) };
                     contextMarker.Content.Add(new SceneCircle(0, 0, 3) { Fill = ContextPaint.Stroke, Stroke = ContextPaint.Fill, Transform = (kind & 32) != 0 ? SceneTransform.Rotate(value).Then(SceneTransform.Scale(2, 0.5)) : null });
-                    element = parent.Add(new ScenePath(new PathBuilder().MoveTo(10, 10).LineTo(value, 40).LineTo(90, 70).Build())
+                    element = parent.Add(new ScenePath(((option & 128) != 0 ? StartAtOrigin() : new PathBuilder().MoveTo(10, 10)).LineTo(value, 40).LineTo(90, 70).Build())
                     {
                         Fill = (option & 4) != 0 ? new RadialGradientPaint(50, 40, 30, value, 40, [new(0, color), new(1, SceneColor.Black)]) { FocalRadius = value, Spread = (SceneGradientSpread)(kind % 3) } : ContextPaint.Fill,
                         Stroke = (option & 8) != 0 ? ContextPaint.Stroke : color,
@@ -239,6 +240,14 @@ internal static class FeatureSceneBuilder
                         MarkerStart = contextMarker,
                         MarkerMid = (option & 64) != 0 ? GetMarker(kind, option, value, color) : null,
                     });
+
+                    // Cut by a clipping path of one shape, whose path has no first move either
+                    if ((option & 128) != 0 && (kind & 16) != 0)
+                    {
+                        element.ClippingPath = new SceneClipPath();
+                        element.ClippingPath.Content.Add(new ScenePath(StartAtOrigin().LineTo(80, value).LineTo(60, 70).Close().Build()) { Transform = SceneTransform.Scale(0.5, 0.8, 50, 40) });
+                    }
+
                     break;
 
                 case 14:
@@ -261,6 +270,8 @@ internal static class FeatureSceneBuilder
         }
 
         return scene;
+
+        PathBuilder StartAtOrigin() => explicitMoves ? new PathBuilder().MoveTo(0, 0) : new PathBuilder();
 
         // The effects of the root: each bit of the option is one of them, and there is always one at least
         void SetRootEffects(byte kind, byte option, double value, string text, SceneColor color)

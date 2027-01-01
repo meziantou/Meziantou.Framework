@@ -263,6 +263,27 @@ public sealed class SvgSceneRendererTests
     }
 
     [Fact]
+    public void TranslatingAPathWithoutAMoveMovesItsStart()
+    {
+        // The path starts at the origin, which moves too: the shape of its first segment does not change
+        var line = new PathBuilder().LineTo(3, 4).LineTo(3, 0).Close().LineTo(1, 1).Build();
+        var moved = line.Translate(10, 20);
+        Assert.Equal("M10,20 L13,24 L13,20 Z L11,21", moved.ToString());
+        Assert.Equal(line.GetVertices().Select(vertex => vertex with { X = vertex.X + 10, Y = vertex.Y + 20 }), moved.GetVertices());
+        Assert.Equal(line.GetLength(), moved.GetLength(), 1e-9);
+        Assert.Equal((10, 20), (moved.GetPointAtLength(0).X, moved.GetPointAtLength(0).Y));
+
+        Assert.Equal("M1,2 C2,4 4,6 6,8", new PathBuilder().CubicTo(1, 2, 3, 4, 5, 6).Build().Translate(1, 2).ToString());
+        Assert.Equal("M1,2 Q2,4 4,6", new PathBuilder().QuadraticTo(1, 2, 3, 4).Build().Translate(1, 2).ToString());
+        Assert.Equal("M1,2 A5,6 30 1,0 11,2", new PathBuilder().ArcTo(5, 6, 30, largeArc: true, sweep: false, 10, 0).Build().Translate(1, 2).ToString());
+        Assert.Equal("M1,2 Z L4,6", new PathBuilder().Close().LineTo(3, 4).Build().Translate(1, 2).ToString());
+
+        // The move is added once, and not to an empty path
+        Assert.Equal("M11,22 L14,26 L14,22 Z L12,23", moved.Translate(1, 2).ToString());
+        Assert.True(new PathBuilder().Build().Translate(1, 2).IsEmpty);
+    }
+
+    [Fact]
     public void PathBuilder_ManyCommands()
     {
         // The commands of a large path are in several chunks: the rectangles and the appended paths cross their boundaries,
@@ -981,6 +1002,30 @@ public sealed class SvgSceneRendererTests
         Assert.Equal(10, rotated.Width, 1e-9);
         Assert.Equal(20, rotated.Height, 1e-9);
         Assert.Throws<ArgumentNullException>("measureText", () => text.GetBounds(null!));
+    }
+
+    [Fact]
+    public void BoundsOfPathsWithoutAMoveContainTheOrigin()
+    {
+        Assert.Equal(new SceneBounds(0, 0, 20, 10), GetBounds(new PathBuilder().LineTo(20, 10)));
+        Assert.Equal(new SceneBounds(-2, -2, 24, 14), new ScenePath(new PathBuilder().LineTo(20, 10).Build()) { Stroke = SceneColor.Black }.GetBounds(_ => null));
+        Assert.Equal(new SceneBounds(0, 0, 20, 30), GetBounds(new PathBuilder().CubicTo(10, 5, 20, 30, 15, 10)));
+        Assert.Equal(new SceneBounds(-20, -10, 20, 10), GetBounds(new PathBuilder().LineTo(-20, -10).LineTo(-5, -5)));
+        var arc = GetBounds(new PathBuilder().ArcTo(10, 10, 0, largeArc: false, sweep: true, 20, 0))!.Value;
+        Assert.Equal(0, arc.X, 1e-9);
+        Assert.Equal(-10, arc.Y, 1e-9);
+        Assert.Equal(20, arc.Right, 1e-9);
+        Assert.Equal(0, arc.Bottom, 1e-9);
+
+        // As the vertices: a path that only closes, or whose arc ends where it starts, is at the origin
+        Assert.Equal(new SceneBounds(0, 0, 0, 0), GetBounds(new PathBuilder().Close()));
+        Assert.Equal(new SceneBounds(0, 0, 0, 0), GetBounds(new PathBuilder().ArcTo(10, 10, 0, largeArc: false, sweep: true, 0, 0)));
+
+        // A path that starts with a move does not contain the origin, and an empty path draws nothing
+        Assert.Equal(new SceneBounds(5, 5, 15, 5), GetBounds(new PathBuilder().MoveTo(5, 5).LineTo(20, 10)));
+        Assert.Null(GetBounds(new PathBuilder()));
+
+        static SceneBounds? GetBounds(PathBuilder builder) => new ScenePath(builder.Build()).GetBounds(_ => null);
     }
 
     [Fact]

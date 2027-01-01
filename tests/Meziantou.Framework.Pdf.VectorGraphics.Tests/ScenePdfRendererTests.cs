@@ -1344,6 +1344,40 @@ public sealed class ScenePdfRendererTests
     }
 
     [Theory]
+    [InlineData("clip")]
+    [InlineData("stroke")]
+    public void PathsWithoutAMoveStartAtTheirOrigin(string kind)
+    {
+        // The origin is the one of the coordinates of the path, whatever the transform that applies to its commands
+        var scene = CreateScene(new PathBuilder());
+        Assert.Equal(Uncompressed(CreateScene(new PathBuilder().MoveTo(0, 0)).ToPdf()), Uncompressed(scene.ToPdf()));
+        using var image = Render(scene);
+        Assert.Equal(new Rgba32(255, 255, 255), image.Frames[0][10, 7]);
+        Assert.Equal(new Rgba32(0, 0, 0), image.Frames[0][40, 20]);
+
+        Scene CreateScene(PathBuilder builder)
+        {
+            var path = new ScenePath(builder.LineTo(20, 0).LineTo(20, 20).Close().Build()) { Transform = SceneTransform.Scale(2, 2).Then(SceneTransform.Translate(20, 20)) };
+            var result = new Scene(100, 100, "sans-serif") { Background = SceneColor.White };
+            if (kind is "clip")
+            {
+                var clip = new SceneClipPath();
+                clip.Content.Add(path);
+                result.Root.Add(new SceneRectangle(0, 0, 100, 100) { Fill = SceneColor.Black, ClippingPath = clip });
+            }
+            else
+            {
+                path.Stroke = SceneColor.Black;
+                path.StrokeWidth = 4;
+                path.NonScalingStroke = true;
+                result.Root.Add(path);
+            }
+
+            return result;
+        }
+    }
+
+    [Theory]
     [InlineData("group")]
     [InlineData("clip")]
     [InlineData("text clip")]

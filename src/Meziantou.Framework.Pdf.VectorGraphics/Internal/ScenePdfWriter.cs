@@ -1014,10 +1014,16 @@ internal sealed class ScenePdfWriter(PdfPage page, PdfContentBuilder content, Sc
     }
 
     // A path in cubic curves, mapped by a transform: an affine transform maps the control points of a curve to the ones of
-    // the mapped curve
+    // the mapped curve. A path that does not start with a move starts at the origin of its own coordinates.
     private static PathData TransformPath(PathData path, PdfMatrix matrix)
     {
         var builder = new PathBuilder();
+        if (!path.IsEmpty && path.Commands[0].Kind is not PathCommandKind.MoveTo)
+        {
+            var (startX, startY) = matrix.Transform(0, 0);
+            builder.MoveTo(startX, startY);
+        }
+
         foreach (var command in path.ToCubicCurves().Commands)
         {
             var (x, y) = matrix.Transform(command.X, command.Y);

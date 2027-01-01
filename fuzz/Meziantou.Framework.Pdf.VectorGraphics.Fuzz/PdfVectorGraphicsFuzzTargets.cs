@@ -68,7 +68,7 @@ public static class PdfVectorGraphicsFuzzTargets
     /// The PDF of a scene of patterns, markers, uses, view boxes, texts with a spacing, on a path, painted, outlined or
     /// with moved spans, and elements with a transform or a hyperlink (<c>FeatureSceneBuilder</c>), drawn with or without fonts, opens again with one page, its
     /// text can be extracted and its page rendered, and drawing the scene twice gives the same file, also with the effects of
-    /// its root on a group that is its only child. A pattern, a marker or a use that draws itself does not loop.
+    /// its root on a group that is its only child, and with the implicit moves of its paths written. A pattern, a marker or a use that draws itself does not loop.
     /// </summary>
     [FuzzTarget("pdf-vectorgraphics-features")]
     [FuzzSeedSource(nameof(GetFeaturesSeeds))]
@@ -78,7 +78,7 @@ public static class PdfVectorGraphicsFuzzTargets
         var pdfOptions = new ScenePdfOptions { Fonts = (options & 1) != 0 ? Fonts.Value : null };
         var scene = Meziantou.Framework.VectorGraphics.Fuzz.FeatureSceneBuilder.Create(data, allowFilters: false, out _, out var hasRootEffects);
         var bytes = scene.ToPdf(pdfOptions).ToByteArray();
-        FuzzAssert.True(bytes.AsSpan().SequenceEqual(Meziantou.Framework.VectorGraphics.Fuzz.FeatureSceneBuilder.Create(data, allowFilters: false, out _, out _, wrapRoot: hasRootEffects).ToPdf(pdfOptions).ToByteArray()), "Drawing the scene twice gives different files");
+        FuzzAssert.True(bytes.AsSpan().SequenceEqual(Meziantou.Framework.VectorGraphics.Fuzz.FeatureSceneBuilder.Create(data, allowFilters: false, out _, out _, wrapRoot: hasRootEffects, explicitMoves: true).ToPdf(pdfOptions).ToByteArray()), "Drawing the scene twice gives different files");
         var reopened = PdfDocument.Open(bytes);
         FuzzAssert.Equal(1, reopened.Pages.Count, "The document does not have one page");
         _ = reopened.Pages[0].ExtractText();
@@ -247,6 +247,9 @@ public static class PdfVectorGraphicsFuzzTargets
             // The effects of the root: each one alone, then all of them
             .. Enumerable.Range(0, 8).Select(i => (byte[])[0, 0, 5, 0, 8, 40, 0, 14 | 0x50, (byte)(1 << i), .. "hello"u8, 0]),
             [1, 0, 5, 0, 8, 40, 0, 14 | 0x70, 255, .. "https://example.com/"u8, 0],
+
+            // Paths without a first move: a stroke that does not scale, and a clipping path of one shape
+            [0, 13, 32 | 128 | 4, 0, 13 | 16, 32 | 128 | 6, 0],
         ];
         for (var i = 0; i < seeds.Length; i++)
         {

@@ -56,7 +56,7 @@ public static class ImagingVectorGraphicsFuzzTargets
     /// <summary>
     /// The image of a scene of patterns, markers, uses, view boxes, texts, context paints and elements with a transform
     /// (<c>FeatureSceneBuilder</c>), some of whose values are not valid, is drawn, and drawing the scene again, with the
-    /// effects of its root on a group that is its only child, gives the same image. The input is the scale, then the elements.
+    /// effects of its root on a group that is its only child and the implicit moves of its paths written, gives the same image. The input is the scale, then the elements.
     /// </summary>
     // The limit of the campaigns (eng/run-fuzz.ps1), instead of the 10 s of the tests: a regression takes about a second
     // on an idle machine, and more than 10 s on a CI agent that runs several test projects at once
@@ -66,7 +66,7 @@ public static class ImagingVectorGraphicsFuzzTargets
     {
         var imageOptions = new SceneImageOptions { Scale = FuzzReader.Pick(Scales, options) / 2 };
         using var first = Draw([FeatureSceneBuilder.Create(data, allowFilters: false, out _, out _)], imageOptions);
-        using var second = Draw([FeatureSceneBuilder.Create(data, allowFilters: false, out _, out _, wrapRoot: true)], imageOptions);
+        using var second = Draw([FeatureSceneBuilder.Create(data, allowFilters: false, out _, out _, wrapRoot: true, explicitMoves: true)], imageOptions);
         AssertEqual(first, second);
     }
 
@@ -262,6 +262,8 @@ public static class ImagingVectorGraphicsFuzzTargets
             yield return ("root-effect-" + i.ToString(CultureInfo.InvariantCulture), [0, 0, 5, 0, 8, 40, 0, 14 | 0x50, (byte)(1 << i), .. "hello"u8, 0]);
         }
 
+        // Paths without a first move: a stroke that does not scale, and a clipping path
+        yield return ("no-first-move", [0, 13, 32 | 128 | 4, 0, 13 | 16, 32 | 128 | 6, 0]);
         yield return ("root-effects", [0, 0, 5, 0, 8, 40, 0, 14 | 0x70, 255, .. "hello"u8, 0]);
     }
 }

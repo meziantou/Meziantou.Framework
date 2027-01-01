@@ -107,7 +107,7 @@ public static partial class VectorGraphicsFuzzTargets
 
         if (hasRootEffects)
         {
-            var wrapped = SvgSceneRenderer.Render(FeatureSceneBuilder.Create(data, allowFilters: true, out _, out _, wrapRoot: true), options);
+            var wrapped = SvgSceneRenderer.Render(FeatureSceneBuilder.Create(data, allowFilters: true, out _, out _, wrapRoot: true, explicitMoves: true), options);
             var rootId = document.DocumentElement!.GetAttributeNode("id") is { } attribute ? $" id=\"{attribute.Value}\"" : null;
             FuzzAssert.Equal(RemoveRootId(wrapped), RemoveRootId(svg), "The effects of the root are not written as the ones of a group");
 
@@ -124,7 +124,8 @@ public static partial class VectorGraphicsFuzzTargets
     /// coordinates are finite, their directions are angles of -180 to 180 degrees, and along a single subpath they are no
     /// farther apart than the distances. The path has one vertex per command (and one at the origin when it starts without a move), at the end of
     /// each command. A marker places its reference point on a vertex. A view box maps its box into its viewport (meet),
-    /// over it (slice), or onto it (none). The reversed path has the same length, and reversing it twice gives it back.
+    /// over it (slice), or onto it (none). The reversed path has the same length, and reversing it twice gives it back. The
+    /// vertices of the translated path are the translated vertices, and the bounds of the path contain its finite vertices.
     /// </summary>
     [FuzzTarget("vectorgraphics-path-measure")]
     [FuzzSeedSource(nameof(GetPathMeasureSeeds))]
@@ -213,6 +214,25 @@ public static partial class VectorGraphicsFuzzTargets
             }
         }
 
+        // The start of a path without a move moves too
+        var movedVertices = path.Translate(first, second).GetVertices();
+        FuzzAssert.Equal(vertices.Count, movedVertices.Count, "Translating the path changes its number of vertices");
+        for (var i = 0; i < vertices.Count; i++)
+        {
+            FuzzAssert.True(movedVertices[i].X.Equals(vertices[i].X + first) && movedVertices[i].Y.Equals(vertices[i].Y + second), $"The vertex {i} moved from ({vertices[i].X}, {vertices[i].Y}) to ({movedVertices[i].X}, {movedVertices[i].Y})");
+        }
+
+        var bounds = new ScenePath(path).GetBounds(_ => null);
+        foreach (var finiteVertex in vertices.Where(vertex => double.IsFinite(vertex.X) && double.IsFinite(vertex.Y)))
+        {
+            FuzzAssert.True(bounds is not null, "A path that has a vertex has no bounds");
+
+            // The width and the height are rounded
+            var area = bounds.Value;
+            var (marginX, marginY) = (1e-9 * (Math.Abs(area.X) + area.Width), 1e-9 * (Math.Abs(area.Y) + area.Height));
+            FuzzAssert.True(finiteVertex.X >= area.X && finiteVertex.X <= area.Right + marginX && finiteVertex.Y >= area.Y && finiteVertex.Y <= area.Bottom + marginY, $"The vertex ({finiteVertex.X}, {finiteVertex.Y}) is outside of the bounds {area}");
+        }
+
         // A marker places its reference point on the vertex
         if (vertices.Count > 0)
         {
@@ -283,6 +303,9 @@ public static partial class VectorGraphicsFuzzTargets
             .. Enumerable.Range(0, 8).Select(i => (byte[])[0, 5, 0, 8, 40, 0, 14 | 0x50, (byte)(1 << i), .. "hello"u8, 0]),
             [0, 5, 0, 8, 40, 0, 14 | 0x70, 255, .. "https://example.com/"u8, 0],
             [0, 5, 0, 14 | 0x80, 2 | 128, .. "root"u8, 0, 9, 2 | 32 | 128, 0],
+
+            // Paths without a first move: a stroke that does not scale, and a clipping path
+            [13, 32 | 128 | 4, 0, 13 | 16, 32 | 128 | 6, 0, 14, 1, .. "hello"u8, 0],
         ];
         for (var i = 0; i < seeds.Length; i++)
         {
@@ -302,6 +325,11 @@ public static partial class VectorGraphicsFuzzTargets
             [1, 1, 5, 0, 1, 0, 5, 5, 0, 0, 5, 5, 0],
             [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
             [2, 0, 13, 0, 1, 14, 15, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+
+            // Paths without a move that start with a curve, an arc, or a command that closes them
+            [2, 2, 5, 3, 7, 5, 6, 7, 1, 5, 6, 5, 4],
+            [1, 4 | 16, 5, 5, 0, 7, 0, 5, 4, 0],
+            [2, 5, 1, 5, 7, 5, 4, 0, 0, 0, 0],
         ];
         for (var i = 0; i < seeds.Length; i++)
         {

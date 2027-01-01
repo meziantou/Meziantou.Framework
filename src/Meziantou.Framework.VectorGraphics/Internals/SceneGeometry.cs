@@ -556,10 +556,11 @@ internal static class SceneGeometry
 
     private static double Finite(double value) => double.IsFinite(value) ? value : 0;
 
-    // A cubic curve stays in the convex hull of its control points
+    // A cubic curve stays in the convex hull of its control points. The vertices of the path are in its bounds, with its
+    // start when it has no move.
     private static SceneBounds? GetPathBounds(PathData data)
     {
-        SceneBounds? bounds = null;
+        SceneBounds? bounds = data.StartsAtOrigin ? new SceneBounds(0, 0, 0, 0) : null;
         foreach (var command in data.ToCubicCurves().Commands)
         {
             if (command.Kind is PathCommandKind.Close)

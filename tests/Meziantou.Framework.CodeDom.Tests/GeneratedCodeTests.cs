@@ -688,6 +688,70 @@ public class GeneratedCodeTests
     }
 
     [Fact]
+    public void Operators_ConversionToTheGenericDeclaringType()
+    {
+        var unit = new CompilationUnit();
+        foreach (var count in new[] { 1, 2 })
+        {
+            TypeDeclaration[] types = [new ClassDeclaration("C" + count), new StructDeclaration("S" + count), new RecordDeclaration("R" + count), new RecordStructDeclaration("Q" + count)];
+            foreach (var type in types)
+            {
+                unit.AddType(type);
+                AddConversion(type);
+
+                // The type parameters of the declaring type are not the ones of the nested type
+                AddConversion(((ITypeDeclarationContainer)type).AddType(new ClassDeclaration("Nested")));
+            }
+
+            void AddConversion(TypeDeclaration type)
+            {
+                if (type.Name != "Nested")
+                {
+                    for (var i = 0; i < count; i++)
+                    {
+                        ((IParametrableType)type).Parameters.Add(new TypeParameter("T" + i));
+                    }
+                }
+
+                ((IMemberContainer)type).AddMember(new OperatorDeclaration
+                {
+                    Modifiers = Modifiers.Public | Modifiers.Static | (count == 1 ? Modifiers.Implicit : Modifiers.Explicit),
+                    Arguments = { new MethodArgumentDeclaration(typeof(long), "value") },
+                    Statements = { new ReturnStatement(new DefaultValueExpression()) },
+                });
+            }
+        }
+
+        CSharpCompiler.CompileWithoutError(unit.ToCsharpString());
+    }
+
+    [Fact]
+    public void Operators_StaticAbstract()
+    {
+        var parameter = new TypeParameter("T");
+        var type = new InterfaceDeclaration("I") { Parameters = { parameter } };
+        parameter.Constraints.Add(new BaseTypeParameterConstraint(type));
+        AddOperator("+", Modifiers.None, parameter, parameter);
+        AddOperator("-", Modifiers.None, parameter);
+        AddOperator(name: null, Modifiers.Implicit, typeof(int));
+        AddOperator(name: null, Modifiers.Explicit, typeof(string));
+
+        var compilation = CSharpCompiler.CompileWithoutError(type.ToCsharpString());
+        var symbols = compilation.GetTypeByMetadataName("I`1")!.GetMembers().OfType<IMethodSymbol>().ToList();
+        Assert.HasCount(4, symbols);
+        Assert.All(symbols, symbol => Assert.True(symbol.IsStatic && symbol.IsAbstract));
+
+        void AddOperator(string? name, Modifiers modifiers, params TypeReference[] arguments)
+        {
+            var member = type.AddMember(new OperatorDeclaration(name) { Modifiers = Modifiers.Static | Modifiers.Abstract | modifiers, ReturnType = parameter });
+            foreach (var argument in arguments)
+            {
+                member.Arguments.Add(new MethodArgumentDeclaration(argument, "a" + member.Arguments.Count));
+            }
+        }
+    }
+
+    [Fact]
     public void RecordStruct_ConstraintAndInterface()
     {
         var type = new RecordStructDeclaration("A");

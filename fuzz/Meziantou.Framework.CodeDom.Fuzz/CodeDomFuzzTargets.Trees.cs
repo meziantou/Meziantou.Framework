@@ -29,6 +29,12 @@ public static partial class CodeDomFuzzTargets
 
     private static readonly UnaryOperator[] UnaryOperators = [.. Enum.GetValues<UnaryOperator>().Where(op => op is not UnaryOperator.None)];
     private static readonly BinaryOperator[] BinaryOperators = [.. Enum.GetValues<BinaryOperator>().Where(op => op is not BinaryOperator.None)];
+
+    private static readonly Modifiers[] OperatorModifiers =
+    [
+        Modifiers.None, Modifiers.Implicit, Modifiers.Explicit, Modifiers.Abstract, Modifiers.Abstract | Modifiers.Implicit, Modifiers.Abstract | Modifiers.Explicit, Modifiers.Virtual,
+    ];
+
     private static readonly NullableContext[] NullableContexts = Enum.GetValues<NullableContext>();
 
     private static readonly Type[] SimpleTypes = [typeof(int), typeof(string), typeof(object), typeof(DayOfWeek), typeof(Uri), typeof(decimal), typeof(Environment.SpecialFolder)];
@@ -177,6 +183,72 @@ public static partial class CodeDomFuzzTargets
                 return true;
             default:
                 return false;
+        }
+    }
+
+    /// <summary>
+    /// The input describes an operator and the type that declares it, one byte per choice. Roslyn reads the operator with
+    /// its modifiers, and a conversion without a return type converts to the declaring type. Only an abstract operator without
+    /// statements has no body.
+    /// </summary>
+    [FuzzTarget("codedom-operator")]
+    [FuzzSeedSource(nameof(GetOperatorSeeds))]
+    internal static void Operator(ReadOnlySpan<byte> data)
+    {
+        var name = ReadName(ref data);
+        TypeDeclaration type = (FuzzReader.ReadByte(ref data) % 5) switch
+        {
+            0 => new ClassDeclaration(name),
+            1 => new StructDeclaration(name),
+            2 => new RecordDeclaration(name),
+            3 => new RecordStructDeclaration(name),
+            _ => new InterfaceDeclaration(name),
+        };
+        for (var count = FuzzReader.ReadByte(ref data) % 4; count > 0; count--)
+        {
+            ((IParametrableType)type).Parameters.Add(new TypeParameter(ReadName(ref data)));
+        }
+
+        // The type parameters of the outer type are not a part of the name of the nested type
+        var outerType = new ClassDeclaration("Outer") { Parameters = { new TypeParameter("TOuter") } };
+        outerType.AddType(type);
+
+        var modifiers = FuzzReader.Pick(OperatorModifiers, FuzzReader.ReadByte(ref data));
+        var isConversion = (modifiers & (Modifiers.Implicit | Modifiers.Explicit)) is not Modifiers.None;
+        var member = ((IMemberContainer)type).AddMember(new OperatorDeclaration(isConversion ? null : "+") { Modifiers = Modifiers.Static | modifiers });
+        if (!isConversion || FuzzReader.ReadByte(ref data) % 2 == 1)
+        {
+            member.ReturnType = ReadType(ref data);
+        }
+
+        member.Arguments.Add(new MethodArgumentDeclaration(ReadType(ref data), ReadName(ref data)));
+        if (FuzzReader.ReadByte(ref data) % 2 == 1)
+        {
+            member.Statements.Add(new ReturnStatement(new DefaultValueExpression()));
+        }
+
+        var code = outerType.ToCsharpString();
+        var root = CSharpSyntaxTree.ParseText(code, new CSharpParseOptions(LanguageVersion.Preview)).GetRoot();
+        var errors = root.GetDiagnostics().Where(diagnostic => diagnostic.Severity is DiagnosticSeverity.Error).ToList();
+        FuzzAssert.True(errors.Count is 0, $"The code has errors: {string.Join("; ", errors)}\n{code}");
+
+        var operators = root.DescendantNodes().OfType<BaseMethodDeclarationSyntax>().ToList();
+        FuzzAssert.Equal(1, operators.Count, $"The code is not read as one operator:\n{code}");
+        var syntax = operators[0];
+        FuzzAssert.Equal(isConversion, syntax is ConversionOperatorDeclarationSyntax, $"The code is read as another kind of operator:\n{code}");
+        FuzzAssert.Equal(modifiers.HasFlag(Modifiers.Abstract), syntax.Modifiers.Any(SyntaxKind.AbstractKeyword), $"The abstract modifier is not the same:\n{code}");
+
+        // An abstract operator cannot have a body, and the other ones need one
+        FuzzAssert.Equal(modifiers.HasFlag(Modifiers.Abstract) && member.Statements.Count == 0, syntax.Body is null, $"The body is not expected, or is missing:\n{code}");
+        FuzzAssert.Equal(member.Statements.Count, syntax.Body?.Statements.Count ?? 0, $"The statements are not the same:\n{code}");
+
+        if (member.ReturnType is null)
+        {
+            var declaringType = (TypeDeclarationSyntax)syntax.Parent!;
+            var expected = declaringType.Identifier.ValueText + declaringType.TypeParameterList?.ToString();
+            var returnType = ((ConversionOperatorDeclarationSyntax)syntax).Type;
+            var actual = returnType is SimpleNameSyntax simpleName ? simpleName.Identifier.ValueText + (returnType as GenericNameSyntax)?.TypeArgumentList.ToString() : returnType.ToString();
+            FuzzAssert.Equal(expected, actual, $"The conversion does not convert to the declaring type:\n{code}");
         }
     }
 
@@ -629,6 +701,20 @@ public static partial class CodeDomFuzzTargets
             for (byte child = 0; child < 28; child++)
             {
                 yield return (string.Create(CultureInfo.InvariantCulture, $"expression-{parent}-{child}"), parent is >= 22 ? [0, parent, child, child, 4, 1, 1, 0, 1] : [0, parent, child, 4, 1, 1, 0, 1]);
+            }
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetOperatorSeeds()
+    {
+        for (byte type = 0; type < 5; type++)
+        {
+            for (byte modifiers = 0; modifiers < OperatorModifiers.Length; modifiers++)
+            {
+                // Without type parameter, without return type and without statement, then with them
+                yield return (string.Create(CultureInfo.InvariantCulture, $"operator-{type}-{modifiers}"), [2, type, 0, modifiers, 0, 0, 0, 0]);
+                yield return (string.Create(CultureInfo.InvariantCulture, $"generic-{type}-{modifiers}"), [2, type, 2, 0, 4, modifiers, 0, 1, 0, 0]);
+                yield return (string.Create(CultureInfo.InvariantCulture, $"body-{type}-{modifiers}"), [4, type, 1, 1, modifiers, 1, 1, 0, 0, 1]);
             }
         }
     }

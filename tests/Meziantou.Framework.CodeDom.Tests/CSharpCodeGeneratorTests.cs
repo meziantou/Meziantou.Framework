@@ -1875,6 +1875,87 @@ void Sample()
 ");
     }
 
+    public static TheoryData<string, TypeDeclaration> GenericTypesWithConversion => new()
+    {
+        { "Test<T>", new ClassDeclaration("Test") { Parameters = { new TypeParameter("T") } } },
+        { "Test<T1, T2>", new ClassDeclaration("Test") { Parameters = { new TypeParameter("T1") { Constraints = { new ClassTypeParameterConstraint() } }, new TypeParameter("T2") } } },
+        { "Test<T>", new StructDeclaration("Test") { Parameters = { new TypeParameter("T") } } },
+        { "Test<T1, @event>", new StructDeclaration("Test") { Parameters = { new TypeParameter("T1"), new TypeParameter("event") } } },
+    };
+
+    [Theory]
+    [MemberData(nameof(GenericTypesWithConversion))]
+    public void CSharpCodeGenerator_OperatorDeclaration_Implicit_UseGenericParentType(string expectedType, TypeDeclaration type)
+    {
+        var member = ((IMemberContainer)type).AddMember(new OperatorDeclaration
+        {
+            Modifiers = Modifiers.Public | Modifiers.Static | Modifiers.Implicit,
+            Arguments = { new MethodArgumentDeclaration(typeof(long), "value") },
+            Statements = { new ReturnStatement(new DefaultValueExpression()) },
+        });
+
+        AssertCsharp(member, $"public static implicit operator {expectedType}(long value)\n{{\n    return default;\n}}\n");
+    }
+
+    public static TheoryData<string, OperatorDeclaration> AbstractOperators => new()
+    {
+        {
+            "abstract static T operator +(T a, T b);\n",
+            new OperatorDeclaration("+")
+            {
+                Modifiers = Modifiers.Abstract | Modifiers.Static,
+                ReturnType = new TypeParameter("T"),
+                Arguments = { new MethodArgumentDeclaration(new TypeParameter("T"), "a"), new MethodArgumentDeclaration(new TypeParameter("T"), "b") },
+            }
+        },
+        {
+            "abstract static T operator -(T a);\n",
+            new OperatorDeclaration("-")
+            {
+                Modifiers = Modifiers.Abstract | Modifiers.Static,
+                ReturnType = new TypeParameter("T"),
+                Arguments = { new MethodArgumentDeclaration(new TypeParameter("T"), "a") },
+            }
+        },
+        {
+            "abstract static implicit operator T(int a);\n",
+            new OperatorDeclaration
+            {
+                Modifiers = Modifiers.Abstract | Modifiers.Static | Modifiers.Implicit,
+                ReturnType = new TypeParameter("T"),
+                Arguments = { new MethodArgumentDeclaration(typeof(int), "a") },
+            }
+        },
+
+        // The code of the user is kept, although it does not compile
+        {
+            "abstract static T operator ~(T a)\n{\n    return a;\n}\n",
+            new OperatorDeclaration("~")
+            {
+                Modifiers = Modifiers.Abstract | Modifiers.Static,
+                ReturnType = new TypeParameter("T"),
+                Arguments = { new MethodArgumentDeclaration(new TypeParameter("T"), "a") },
+                Statements = { new ReturnStatement(new ArgumentReferenceExpression("a")) },
+            }
+        },
+        {
+            "static virtual T operator !(T a)\n{\n}\n",
+            new OperatorDeclaration("!")
+            {
+                Modifiers = Modifiers.Virtual | Modifiers.Static,
+                ReturnType = new TypeParameter("T"),
+                Arguments = { new MethodArgumentDeclaration(new TypeParameter("T"), "a") },
+            }
+        },
+    };
+
+    [Theory]
+    [MemberData(nameof(AbstractOperators))]
+    public void CSharpCodeGenerator_OperatorDeclaration_Abstract(string expectedCode, OperatorDeclaration member)
+    {
+        AssertCsharp(member, expectedCode);
+    }
+
     [Fact]
     public void CSharpCodeGenerator_OperatorDeclaration_Explicit()
     {

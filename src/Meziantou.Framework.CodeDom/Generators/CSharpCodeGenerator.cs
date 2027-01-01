@@ -451,6 +451,10 @@ public partial class CSharpCodeGenerator
                 if (declaringType is not null)
                 {
                     WriteTypeIdentifier(writer, declaringType.Name);
+                    if (declaringType is IParametrableType parametrableType)
+                    {
+                        WriteGenericParameters(writer, parametrableType);
+                    }
                 }
             }
         }
@@ -470,8 +474,15 @@ public partial class CSharpCodeGenerator
         writer.Write("(");
         WriteMethodArguments(writer, member.Arguments);
         writer.Write(")");
-        writer.WriteLine();
-        WriteStatements(writer, member.Statements);
+        if (member.Modifiers.HasFlag(Modifiers.Abstract) && member.Statements.Count == 0)
+        {
+            writer.WriteLine(";");
+        }
+        else
+        {
+            writer.WriteLine();
+            WriteStatements(writer, member.Statements);
+        }
     }
 
     protected virtual void WriteMethodArguments(IndentedTextWriter writer, MethodArgumentCollection args)

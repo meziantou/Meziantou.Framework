@@ -288,8 +288,8 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
   (`XmlReaderXmpPacketReconciler`, in the fuzz project). `GainMapMetadataReader` and `GainMapMetadataWriter` use it too, and the
   `imaging-gain-map-xmp` target compares them with their former implementation (`XmlDocumentGainMapMetadata`). Only text still uses `System.Xml`:
   the SVG glyphs, and the fontconfig files that list the installed fonts on Linux.
-- **PNG effort 9** (`PngEncoder.Effort`; `PngOptimizedEncoderSession`, a session of its own): the default session must keep writing the
-  same bytes, so the search never goes through it. Candidates are compressed to a byte counter
+- **PNG effort 9** (`PngEncoder.Effort`; `PngOptimizedEncoderSession`, a session of its own): the search never goes through the
+  default session, which compresses once. Candidates are compressed to a byte counter
   (`PngImageDataEncoder.StartSource` with `count: true`), in bands, and the winner is compressed again for real; nothing
   is buffered. Every still image keeps the layout of the pixel format among the candidates and the level of the default
   encoder among the trials, so it is never larger than the default output (the conformance suite asserts it for the
@@ -311,11 +311,23 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
       sample of at most 64 rows is compressed with both.
     - For text, the zlib level 4 instead of 3 saves 4% more and makes the conversion of a long article 1.35 times slower; for
       photographs, a level above 2 saves nothing.
+  - **Photographs** (`PngImageDataEncoder.ChooseStrategy`, `PngOptimizedEncoderSession.GetContent`). Measured 2027-01 on 27
+    photographs and 160 drawings, screenshots and synthetic images:
+    - The short matches that zlib finds in noise cost more than literals. On noisy photographs, `HuffmanOnly` is 2 to 14%
+      smaller than the level 6, 4 times faster, and the level 9 is larger than the level 6. On smooth ones (upscaled, or
+      decoded from a lossy format with a lot of compression), it is up to 30% larger: a sample of an eighth of the image
+      decides at the efforts 1 to 8. Few long bands miss the noisy parts: see the remarks of `SampleRatio` before changing it.
+    - The entropy of each row chooses better filters than the sum of magnitudes (0.1 to 2% smaller, whatever the
+      compression), but costs more than zlib at the fast levels: the time that `HuffmanOnly` saves pays for it.
+    - Effort 9: the order of the filter strategies is the same at the level 4 as at the level 9 for photographs, and not
+      for drawings (the best one at the level 9 can be 8% behind at the level 6), which keep a trial of each one.
+      `Filtered` at the level 8 is as small as at the level 9 in half the time.
+    - An optimal parser with a split into blocks, as in `Meziantou.Framework.Compression`, would save 2 to 6% more.
   - A lower zlib level is sometimes smaller than 9 (zlib-ng uses other match strategies): the last stage
-    tries the levels 2, 6 and 9. The efforts 1 to 8 are the levels 2 to 9 (`PngZlib.GetLevel`).
+    tries the levels 2, 6 and 9 for drawings, and the other strategies. The efforts 1 to 8 are the levels 2 to 9 (`PngZlib.GetLevel`).
   - zlib-ng computes Adler-32 with scalar code on Arm64 (about 1 cycle per byte, 10x the vectorized `Adler32`). The
     zlib datastreams of the PNG codec are raw deflate between a header and a trailer written and read by the library
-    (`PngZlibStream`, `PngZlibInflater`); the encoder output stays byte-identical to `ZLibStream`
+    (`PngZlibStream`, `PngZlibInflater`); the encoder output stays byte-identical to a `ZLibStream` of the same strategy
     (`ZlibDatastreamIsTheOneOfZLibStream`, fuzz target `imaging-png-zlib`). The decoder inflates with the managed
     `DeflateInflater` (see "Performance work").
   - FFmpeg 9 misplaces the packed samples (1, 2 and 4 bits) of an APNG frame region that does not start at column 0, even

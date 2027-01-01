@@ -618,7 +618,7 @@ internal sealed class PngEncoderCodec : ImageEncoderCodec
                     _wideRows!.SetFrame(_frame);
                 }
 
-                data.StartSource(_scanlines, filter, PngZlib.GetLevel(_encoder.Effort), _frameData, _sequenceNumber, count: false);
+                data.StartSource(_scanlines, new PngDataSettings(filter, PngZlib.GetLevel(_encoder.Effort)), _frameData, _sequenceNumber, count: false, choosesStrategy: true);
                 return;
             }
 

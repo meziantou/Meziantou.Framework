@@ -7,7 +7,7 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// <summary>
 /// A write-only zlib datastream (RFC 1950): a raw <see cref="DeflateStream"/> between a header and an Adler-32 trailer
 /// written here. The checksum is computed with the vectorized <see cref="Adler32"/>: the zlib of .NET computes it with
-/// scalar code on Arm64. The bytes are those of a <see cref="ZLibStream"/> of the same level.
+/// scalar code on Arm64. The bytes are those of a <see cref="ZLibStream"/> of the same level and strategy.
 /// </summary>
 internal sealed class PngZlibStream : Stream
 {
@@ -18,13 +18,14 @@ internal sealed class PngZlibStream : Stream
     /// <param name="stream">The stream receiving the compressed data.</param>
     /// <param name="level">The zlib level (0 to 9).</param>
     /// <param name="leaveOpen"><see langword="true"/> to leave <paramref name="stream"/> open when this stream is disposed.</param>
-    public PngZlibStream(Stream stream, int level, bool leaveOpen)
+    /// <param name="strategy">The zlib strategy.</param>
+    public PngZlibStream(Stream stream, int level, bool leaveOpen, ZLibCompressionStrategy strategy = ZLibCompressionStrategy.Default)
     {
         ArgumentNullException.ThrowIfNull(stream);
         ArgumentOutOfRangeException.ThrowIfNegative(level);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(level, 9);
-        _output = new HeaderStream(stream, GetHeaderFlags(level), leaveOpen);
-        _deflate = new DeflateStream(_output, new ZLibCompressionOptions { CompressionLevel = level }, leaveOpen: true);
+        _output = new HeaderStream(stream, GetHeaderFlags(level, strategy), leaveOpen);
+        _deflate = new DeflateStream(_output, new ZLibCompressionOptions { CompressionLevel = level, CompressionStrategy = strategy }, leaveOpen: true);
     }
 
     public override bool CanRead => false;
@@ -39,12 +40,13 @@ internal sealed class PngZlibStream : Stream
 
     /// <summary>
     /// Gets the second byte of the zlib header that zlib-ng writes for a level with a 32 KiB window: its compression level
-    /// field (0 below level 2, 1 below level 6, 2 at level 6, 3 above) and the check bits that make the header a multiple of 31.
+    /// field (0 below level 2 and for the strategies that do not search for matches, 1 below level 6, 2 at level 6, 3 above) and the check bits that make the header a multiple of 31.
     /// </summary>
-    internal static byte GetHeaderFlags(int level)
+    internal static byte GetHeaderFlags(int level, ZLibCompressionStrategy strategy)
     {
         var levelFlags = level switch
         {
+            _ when strategy >= ZLibCompressionStrategy.HuffmanOnly => 0,
             < 2 => 0,
             < 6 => 1,
             6 => 2,

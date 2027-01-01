@@ -16,7 +16,7 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// Push-model use: <see cref="Start"/> (or <see cref="StartFrameData"/>) begins a datastream; each <see cref="Encode"/> call processes a bounded band of
 /// scanlines (about <see cref="BandBytes"/> unfiltered bytes, at least one scanline, fewer when the output buffer should be
 /// flushed) read straight from the frame storage, and returns <see langword="true"/> once the zlib datastream is finished and
-/// its last chunk written. Memory is bounded by three scanlines (current, previous, filtered), one stored row for Adam7, one
+/// its last chunk written. Memory is bounded by four scanlines (current, previous, and two filtered ones that are compared), one stored row for Adam7, one
 /// chunk buffer and the BCL deflater state, whatever the image size; the image is never copied or buffered as a whole, and
 /// neither is the compressed datastream. The pooled buffers are charged to the writer scope; the native deflater state is
 /// not (as for the decoder's inflater).
@@ -30,6 +30,8 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// <para>
 /// Adaptive filtering applies the heuristic recommended by the PNG specification (section 12.8): every filter type is tried
 /// for each scanline and the one with the smallest sum of absolute signed filtered bytes is kept (ties keep the lowest type).
+/// The data of a noisy image, such as a photograph, is smaller without a search for matches: a sample of the scanlines tells
+/// it before the first one is written (<see cref="ChooseStrategy"/>), and the filter type with the smallest entropy is kept then.
 /// Indexed output uses filter type 0 instead, as the same section recommends for palette images and for bit depths below 8:
 /// the difference between two indexes is unrelated to the difference between their colors.
 /// </para>
@@ -41,7 +43,7 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// are compared.
 /// </para>
 /// </remarks>
-internal sealed class PngImageDataEncoder : IDisposable
+internal sealed partial class PngImageDataEncoder : IDisposable
 {
     /// <summary>The largest data length of the emitted <c>IDAT</c> chunks.</summary>
     public const int ChunkCapacity = 32 * 1024;
@@ -52,7 +54,7 @@ internal sealed class PngImageDataEncoder : IDisposable
     private readonly PngIndexedRows? _indexedRows;
     private readonly int _passCount;
     private readonly int _maxScanlineLength;
-    private int _compressionLevel;
+    private PngDataSettings _settings;
     private int _width;
     private int _height;
     private int _fixedFilter;
@@ -61,6 +63,7 @@ internal sealed class PngImageDataEncoder : IDisposable
     private PooledBuffer? _current;
     private PooledBuffer? _previous;
     private PooledBuffer? _filtered;
+    private PooledBuffer? _otherFiltered;
     private PooledBuffer? _row;
     private PooledBuffer? _chunkBuffer;
     private ChunkStream? _chunks;
@@ -71,6 +74,8 @@ internal sealed class PngImageDataEncoder : IDisposable
     private int _passHeight;
     private int _passRow;
     private bool _started;
+    private bool _strategyPending;
+    private bool _choosesStrategy;
     private bool _filterFollowsContent;
     private PngRowContent _content;
 
@@ -99,7 +104,7 @@ internal sealed class PngImageDataEncoder : IDisposable
         _width = width;
         _height = height;
         _passCount = interlaced ? PngInterlace.PassCount : 1;
-        _compressionLevel = compressionLevel;
+        _settings = new PngDataSettings(filter, compressionLevel);
         _fixedFilter = filter switch
         {
             PngFilter.None => PngFilters.None,
@@ -110,6 +115,7 @@ internal sealed class PngImageDataEncoder : IDisposable
             _ when indexedRows is not null => PngFilters.None,
             _ => -1, // Adaptive
         };
+        _choosesStrategy = _fixedFilter < 0 && compressionLevel != PngZlib.StoredLevel;
 
         // The widest scanline is the full width (non-interlaced, or the last Adam7 passes)
         var rowLength = (long)width * _layout.BytesPerPixel;
@@ -121,6 +127,11 @@ internal sealed class PngImageDataEncoder : IDisposable
             _current = scope.Rent((int)rowLength, AllocationKind.Temporary, clear: false);
             _previous = scope.Rent((int)rowLength, AllocationKind.Temporary);
             _filtered = scope.Rent((int)rowLength + 1, AllocationKind.Temporary, clear: false);
+            if (_choosesStrategy)
+            {
+                _otherFiltered = scope.Rent((int)rowLength + 1, AllocationKind.Temporary, clear: false);
+            }
+
             // One stored row for Adam7, or the indexes of a scanline before they are packed
             if (interlaced || indexedRows is not null)
             {
@@ -159,6 +170,7 @@ internal sealed class PngImageDataEncoder : IDisposable
             _current = scope.Rent(maxScanlineLength, AllocationKind.Temporary, clear: false);
             _previous = scope.Rent(maxScanlineLength, AllocationKind.Temporary);
             _filtered = scope.Rent(maxScanlineLength + 1, AllocationKind.Temporary, clear: false);
+            _otherFiltered = scope.Rent(maxScanlineLength + 1, AllocationKind.Temporary, clear: false);
             _chunkBuffer = scope.Rent(ChunkCapacity, AllocationKind.Temporary, clear: false);
             _chunks = new ChunkStream(_chunkBuffer.RawBuffer.AsMemory(0, ChunkCapacity));
         }
@@ -211,13 +223,13 @@ internal sealed class PngImageDataEncoder : IDisposable
 
     /// <summary>Starts a new datastream of the scanlines of a source (the previous one, if any, must be complete).</summary>
     /// <param name="source">The scanlines, borrowed until the datastream is finished.</param>
-    /// <param name="filter">The filter strategy; <see cref="PngFilter.Adaptive"/> is the heuristic, whatever the samples.</param>
-    /// <param name="compressionLevel">The zlib compression level.</param>
+    /// <param name="settings">The filters and the compression; <see cref="PngFilter.Adaptive"/> is a heuristic, whatever the samples.</param>
     /// <param name="frameData">Whether the datastream is emitted as APNG <c>fdAT</c> chunks.</param>
     /// <param name="sequenceNumber">The sequence number of the first <c>fdAT</c> chunk.</param>
     /// <param name="count">Whether the datastream is only counted (<see cref="CountedBytes"/>): nothing is written.</param>
     /// <param name="filterFollowsContent">Whether <see cref="PngFilter.Adaptive"/> follows the content of the rows of a rendered page (<see cref="PngRowContent"/>): a repeated row is written as zeros, text and flat areas without a filter, and continuous tones with the heuristic.</param>
-    public void StartSource(PngScanlineSource source, PngFilter filter, int compressionLevel, bool frameData, uint sequenceNumber, bool count, bool filterFollowsContent = false)
+    /// <param name="choosesStrategy">Whether a sample of the scanlines chooses the zlib strategy (<see cref="ChooseStrategy"/>) when the filter is <see cref="PngFilter.Adaptive"/>.</param>
+    public void StartSource(PngScanlineSource source, PngDataSettings settings, bool frameData, uint sequenceNumber, bool count, bool filterFollowsContent = false, bool choosesStrategy = false)
     {
         ArgumentNullException.ThrowIfNull(source);
         ObjectDisposedException.ThrowIf(_chunks is null, this);
@@ -233,8 +245,9 @@ internal sealed class PngImageDataEncoder : IDisposable
         _source = source;
         _width = source.Width;
         _height = source.Height;
-        _fixedFilter = GetFilterType(filter);
-        _compressionLevel = compressionLevel;
+        _fixedFilter = GetFilterType(settings.Filter);
+        _settings = settings;
+        _choosesStrategy = choosesStrategy && _fixedFilter < 0 && source.SuitsAdaptiveFilter && settings.Level != PngZlib.StoredLevel;
         _filterFollowsContent = filterFollowsContent;
         _content = default;
         StartCore(frameData, sequenceNumber, count);
@@ -260,7 +273,10 @@ internal sealed class PngImageDataEncoder : IDisposable
             throw new InvalidOperationException("The previous PNG datastream is not complete.");
 
         _chunks.Reset(frameData, sequenceNumber, count);
-        _zlib = new PngZlibStream(_chunks, _compressionLevel, leaveOpen: true);
+
+        // The strategy is chosen once the scanlines can be read: the deflater is created then
+        _strategyPending = _choosesStrategy;
+        _zlib = _strategyPending ? null : CreateZlib();
         _pass = -1;
         _started = true;
         StartNextPass();
@@ -277,13 +293,23 @@ internal sealed class PngImageDataEncoder : IDisposable
         if (_source is not null)
             throw new InvalidOperationException("The PNG datastream in progress reads a scanline source.");
 
-        var zlib = _zlib ?? throw new InvalidOperationException("No PNG datastream is in progress.");
+        if (!_started)
+            throw new InvalidOperationException("No PNG datastream is in progress.");
+
         var chunks = _chunks!;
         chunks.Output = output;
         try
         {
+            PngZlibStream zlib;
             using (var lease = storage.AcquireLease())
             {
+                if (_strategyPending)
+                {
+                    ChooseStrategy(in lease);
+                    _zlib = CreateZlib();
+                }
+
+                zlib = _zlib!;
                 long processed = 0;
                 while (_pass < _passCount)
                 {
@@ -315,8 +341,9 @@ internal sealed class PngImageDataEncoder : IDisposable
     /// <returns><see langword="true"/> when the datastream is finished (its last chunk written or counted).</returns>
     public bool EncodeSource(ImageOutputBuffer? output)
     {
-        var source = _source ?? throw new InvalidOperationException("No PNG datastream of a scanline source is in progress.");
-        var zlib = _zlib!;
+        if (_source is null)
+            throw new InvalidOperationException("No PNG datastream of a scanline source is in progress.");
+
         var chunks = _chunks!;
         if (output is null && !chunks.Counting)
             throw new ArgumentNullException(nameof(output), "A PNG datastream that is written needs an output.");
@@ -324,13 +351,20 @@ internal sealed class PngImageDataEncoder : IDisposable
         chunks.Output = output;
         try
         {
+            if (_strategyPending)
+            {
+                ChooseStrategy(default);
+                _zlib = CreateZlib();
+            }
+
+            var zlib = _zlib!;
             long processed = 0;
             while (_pass < _passCount)
             {
                 if (processed >= BandBytes || (processed > 0 && output is { ShouldFlush: true }))
                     return false;
 
-                processed += EncodeSourceScanline(source, zlib);
+                processed += EncodeScanline(default, zlib);
             }
 
             _zlib = null;
@@ -389,51 +423,74 @@ internal sealed class PngImageDataEncoder : IDisposable
         _row = null;
         _filtered?.Dispose();
         _filtered = null;
+        _otherFiltered?.Dispose();
+        _otherFiltered = null;
         _previous?.Dispose();
         _previous = null;
         _current?.Dispose();
         _current = null;
     }
 
-    private int EncodeScanline(scoped in PixelLease lease, PngZlibStream zlib)
+    /// <summary>Reads the samples of pixels <c>(x0 + i * dx, y)</c> of the image, for <c>i</c> below <paramref name="count"/>.</summary>
+    /// <param name="lease">The pixels of the image, unused when the datastream reads a scanline source.</param>
+    /// <param name="y">The row of the image.</param>
+    /// <param name="x0">The first column.</param>
+    /// <param name="dx">The column step (1, or the step of an Adam7 pass).</param>
+    /// <param name="count">The number of pixels.</param>
+    /// <param name="scanline">The unfiltered scanline.</param>
+    private void ReadScanline(scoped in PixelLease lease, int y, int x0, int dx, int count, Span<byte> scanline)
     {
-        var bytesPerPixel = _layout.BytesPerPixel;
-        var length = _layout.GetScanlineLength(_passWidth);
-        var current = _current!.RawBuffer.AsSpan(0, length);
-        var previous = _previous!.RawBuffer.AsSpan(0, length);
-        if (_indexedRows is not null)
+        if (_source is not null)
+        {
+            _source.WriteScanline(y, x0, dx, count, scanline);
+        }
+        else if (_indexedRows is not null)
         {
             // Only the pixels of the pass are mapped; 8-bit indexes are the scanline itself
-            var (x0, y0, dx, dy) = _passCount == 1 ? (0, 0, 1, 1) : PngInterlace.GetPass(_pass);
-            var source = lease.GetRowBytes(y0 + (_passRow * dy));
+            var source = lease.GetRowBytes(y);
             if (_layout.BitDepth == 8)
             {
-                _indexedRows.Map(source, x0, dx, current);
+                _indexedRows.Map(source, x0, dx, scanline);
             }
             else
             {
-                var indexes = _row!.RawBuffer.AsSpan(0, _passWidth);
+                var indexes = _row!.RawBuffer.AsSpan(0, count);
                 _indexedRows.Map(source, x0, dx, indexes);
-                _layout.PackIndexes(indexes, current);
+                _layout.PackIndexes(indexes, scanline);
             }
         }
-        else if (_passCount == 1)
+        else if (dx == 1 && count == _width)
         {
-            _layout.ToSamples(lease.GetRowBytes(_passRow), current);
+            _layout.ToSamples(lease.GetRowBytes(y), scanline);
         }
         else
         {
-            var (x0, y0, dx, dy) = PngInterlace.GetPass(_pass);
+            var bytesPerPixel = _layout.BytesPerPixel;
             var row = _row!.RawBuffer.AsSpan(0, _width * bytesPerPixel);
-            _layout.ToSamples(lease.GetRowBytes(y0 + (_passRow * dy)), row);
-            PngInterlace.CopyPixels(row[(x0 * bytesPerPixel)..], dx, current, 1, _passWidth, bytesPerPixel);
+            _layout.ToSamples(lease.GetRowBytes(y), row);
+            PngInterlace.CopyPixels(row[(x0 * bytesPerPixel)..], dx, scanline, 1, count, bytesPerPixel);
         }
+    }
 
-        var filtered = _filtered!.RawBuffer.AsSpan(0, length + 1);
+    private int EncodeScanline(scoped in PixelLease lease, PngZlibStream zlib)
+    {
+        var length = GetScanlineLength(_passWidth);
+        var current = _current!.RawBuffer.AsSpan(0, length);
+        var previous = _previous!.RawBuffer.AsSpan(0, length);
+        var (x0, y0, dx, dy) = _passCount == 1 ? (0, 0, 1, 1) : PngInterlace.GetPass(_pass);
+        ReadScanline(in lease, y0 + (_passRow * dy), x0, dx, _passWidth, current);
+
+        var bytesPerPixel = FilterDistance;
+        Span<byte> filtered;
         if (_fixedFilter >= 0)
         {
+            filtered = _filtered!.RawBuffer.AsSpan(0, length + 1);
             filtered[0] = (byte)_fixedFilter;
             PngFilters.Filter((byte)_fixedFilter, current, previous, bytesPerPixel, filtered[1..]);
+        }
+        else if (_filterFollowsContent)
+        {
+            filtered = FilterScreenContent(current, previous, bytesPerPixel, length, _source!.SuitsAdaptiveFilter);
         }
         else
         {
@@ -451,44 +508,14 @@ internal sealed class PngImageDataEncoder : IDisposable
         }
 
         // The work of a scanline follows its pixels: a packed scanline is up to eight times shorter than its pixels
-        return (_indexedRows is null ? length : _passWidth) + 1;
-    }
-
-    private int EncodeSourceScanline(PngScanlineSource source, PngZlibStream zlib)
-    {
-        var length = source.GetScanlineLength(_passWidth);
-        var current = _current!.RawBuffer.AsSpan(0, length);
-        var previous = _previous!.RawBuffer.AsSpan(0, length);
-        var (x0, y0, dx, dy) = _passCount == 1 ? (0, 0, 1, 1) : PngInterlace.GetPass(_pass);
-        source.WriteScanline(y0 + (_passRow * dy), x0, dx, _passWidth, current);
-
-        var bytesPerPixel = source.FilterDistance;
-        var filtered = _filtered!.RawBuffer.AsSpan(0, length + 1);
-        if (_fixedFilter >= 0)
-        {
-            filtered[0] = (byte)_fixedFilter;
-            PngFilters.Filter((byte)_fixedFilter, current, previous, bytesPerPixel, filtered[1..]);
-        }
-        else if (_filterFollowsContent)
-        {
-            filtered = FilterScreenContent(current, previous, bytesPerPixel, length, source.SuitsAdaptiveFilter);
-        }
-        else
-        {
-            filtered = FilterAdaptive(current, previous, bytesPerPixel, length);
-        }
-
-        zlib.Write(filtered);
-        (_current, _previous) = (_previous, _current);
-        _passRow++;
-        if (_passRow == _passHeight)
-        {
-            StartNextPass();
-        }
-
-        // The work of a scanline follows its pixels, whatever their packing
         return Math.Max(length, _passWidth) + 1;
     }
+
+    private int FilterDistance => _source?.FilterDistance ?? _layout.BytesPerPixel;
+
+    private int GetScanlineLength(int width) => _source?.GetScanlineLength(width) ?? _layout.GetScanlineLength(width);
+
+    private PngZlibStream CreateZlib() => new(_chunks!, _settings.Level, leaveOpen: true, _settings.Strategy);
 
     private Span<byte> FilterScreenContent(ReadOnlySpan<byte> current, ReadOnlySpan<byte> previous, int bytesPerPixel, int length, bool suitsAdaptiveFilter)
     {
@@ -526,6 +553,9 @@ internal sealed class PngImageDataEncoder : IDisposable
         // compute again; another winner is written over them
         Span<long> costs = stackalloc long[5];
         PngFilters.GetAdaptiveCosts(current, previous, bytesPerPixel, costs, filtered[1..]);
+        if (_settings.ByEntropy)
+            return FilterByEntropy(current, previous, bytesPerPixel, length, costs);
+
         byte best = PngFilters.None;
         for (byte type = PngFilters.Sub; type <= PngFilters.Paeth; type++)
         {
@@ -544,6 +574,51 @@ internal sealed class PngImageDataEncoder : IDisposable
         return filtered;
     }
 
+    /// <summary>
+    /// Filters a scanline with the filter type whose bytes have the lowest entropy, among the ones whose sum of magnitudes is
+    /// not much larger than the smallest one. The Paeth bytes are already in the buffer of filtered bytes.
+    /// </summary>
+    private Span<byte> FilterByEntropy(ReadOnlySpan<byte> current, ReadOnlySpan<byte> previous, int bytesPerPixel, int length, scoped ReadOnlySpan<long> costs)
+    {
+        var smallest = costs[PngFilters.None];
+        foreach (var cost in costs)
+        {
+            smallest = Math.Min(smallest, cost);
+        }
+
+        var limit = smallest + (smallest / 4);
+        var best = long.MinValue;
+        for (var type = PngFilters.Paeth; ; type--)
+        {
+            if (costs[type] <= limit)
+            {
+                // The first candidate is filtered in place, and the next ones in the other buffer, which becomes the first one when it is better
+                var candidate = (best == long.MinValue ? _filtered : _otherFiltered)!.RawBuffer.AsSpan(0, length + 1);
+                candidate[0] = type;
+                if (type != PngFilters.Paeth)
+                {
+                    PngFilters.Filter(type, current, previous, bytesPerPixel, candidate[1..]);
+                }
+
+                var redundancy = PngRowEntropy.GetRedundancy(candidate[1..]);
+                if (best == long.MinValue)
+                {
+                    best = redundancy;
+                }
+                else if (redundancy > best)
+                {
+                    best = redundancy;
+                    (_filtered, _otherFiltered) = (_otherFiltered, _filtered);
+                }
+            }
+
+            if (type == PngFilters.None)
+                break;
+        }
+
+        return _filtered!.RawBuffer.AsSpan(0, length + 1);
+    }
+
     private void StartNextPass()
     {
         while (++_pass < _passCount)
@@ -553,7 +628,7 @@ internal sealed class PngImageDataEncoder : IDisposable
                 continue; // empty pass: no scanline at all, not even filter bytes
 
             _passRow = 0;
-            _previous!.RawBuffer.AsSpan(0, _source?.GetScanlineLength(_passWidth) ?? _layout.GetScanlineLength(_passWidth)).Clear();
+            _previous!.RawBuffer.AsSpan(0, GetScanlineLength(_passWidth)).Clear();
             return;
         }
     }

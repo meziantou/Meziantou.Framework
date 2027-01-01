@@ -118,7 +118,8 @@ public sealed class PngEncoder : ImageEncoder
     /// <para>
     /// Effort 0 does not compress the data. The efforts 1 to 8 compress it once, at the zlib levels 2 to 9: the effort 5 is the
     /// default level of zlib (6). The zlib level 1 is not used: it writes fixed Huffman codes, which make filtered photographs
-    /// about a third larger for little time saved.
+    /// about a third larger for little time saved. With <see cref="PngFilter.Adaptive"/>, a sample of the rows is compressed with
+    /// and without a search for matches: most photographs are noisy, and their data is smaller without it, whatever the level.
     /// </para>
     /// <para>
     /// Effort 9 searches the lossless options and writes the smallest file it finds; the pixels, the alpha values (the color of
@@ -135,9 +136,10 @@ public sealed class PngEncoder : ImageEncoder
     /// </description></item>
     /// <item><description>
     /// <b>Filters and compression.</b> Every image is compressed with each filter strategy (<see cref="PngFilter"/>,
-    /// or only the fixed filter that <see cref="Filter"/> selects) at the zlib level 9, then the smallest strategy at the levels 6
-    /// and 2 (a lower level sometimes finds smaller data), and the smallest is written; a still image is never larger than with
-    /// the filter strategy and the level of the default encoder, which are compared too. <see cref="Interlaced"/> is respected.
+    /// or only the fixed filter that <see cref="Filter"/> selects) at the zlib level 9, then the smallest strategy with other levels and
+    /// zlib strategies, and the smallest is written. A fast level ranks the filter strategies of a photograph first, and only the
+    /// best ones are compressed further. A still image is never larger than with the settings of the default encoder, which are
+    /// compared too. <see cref="Interlaced"/> is respected.
     /// </description></item>
     /// <item><description>
     /// <b>Animation frames.</b> Each frame stores the rectangle that differs from the canvas it is drawn on, with the

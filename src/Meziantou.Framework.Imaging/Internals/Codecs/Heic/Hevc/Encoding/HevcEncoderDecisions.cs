@@ -97,11 +97,18 @@ internal readonly struct HevcEncoderDecisions
         var qP = SliceQp + (6 * (settings.BitDepth - 8));
         Lambda = lossless ? 0 : GetLambda(qP, LambdaFactor);
         MotionLambda = lossless ? HevcCost.Scale : Math.Max(1, SquareRoot(Lambda << 8));
+        _qpBdOffset = 6 * (settings.BitDepth - 8);
+
+        // The coding tree blocks have their own quantization parameters in the pictures that are written after their
+        // search, as the sample adaptive offset requires
+        AdaptiveQuantizer = SampleAdaptiveOffset && settings.StillPicture;
     }
 
     // The Lagrange multiplier of a quantization parameter: the squared error that a bit is worth doubles every three
     // steps. LambdaFactor / 256 is its value for a qP of 12.
     private const int LambdaFactor = 146;
+
+    private readonly int _qpBdOffset;
 
     public int Effort { get; }
 
@@ -185,13 +192,27 @@ internal readonly struct HevcEncoderDecisions
     /// Gets the Lagrange multiplier of the squared error: the distortion that a bit is worth, with 8 fractional bits; 0
     /// for a lossless stream, whose candidates only differ by their size.
     /// </summary>
-    public long Lambda { get; }
+    public long Lambda { get; private init; }
 
     /// <summary>
     /// Gets the multiplier of a sum of absolute differences, with 8 fractional bits: the square root of the one of the
     /// squared error.
     /// </summary>
-    public long MotionLambda { get; }
+    public long MotionLambda { get; private init; }
+
+    /// <summary>
+    /// Gets a value indicating whether each coding tree block has its own quantization parameter
+    /// (<see cref="HevcAdaptiveQuantizer"/>), for a lossy still picture.
+    /// </summary>
+    public bool AdaptiveQuantizer { get; }
+
+    /// <summary>Gets the decisions of a lossy coding tree block: the Lagrange multipliers are the ones of its quantization parameter.</summary>
+    /// <param name="qpY"><c>QpY</c>.</param>
+    public HevcEncoderDecisions WithQuantizationParameter(int qpY)
+    {
+        var lambda = GetLambda(qpY + _qpBdOffset, LambdaFactor);
+        return this with { Lambda = lambda, MotionLambda = Math.Max(1, SquareRoot(lambda << 8)) };
+    }
 
     public static HevcEncoderDecisions Create(in HevcEncoderSettings settings) => new(settings);
 

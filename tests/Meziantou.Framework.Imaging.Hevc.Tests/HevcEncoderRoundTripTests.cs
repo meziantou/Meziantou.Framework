@@ -442,6 +442,42 @@ public sealed class HevcEncoderRoundTripTests
     }
 
     [Theory]
+    [InlineData("400", 8, 3, 0, false)]
+    [InlineData("420", 8, 5, 40, false)]
+    [InlineData("420", 10, 9, 75, false)]
+    [InlineData("422", 12, 4, 20, true)]
+    [InlineData("444", 8, 7, 100, true)]
+    [InlineData("420", 8, 5, 55, true)]
+    public void TheQuantizationParametersOfAStillPictureDecodeToTheReconstruction(string format, int bitDepth, int effort, int quality, bool wavefront)
+    {
+        // Shades beside noise: the quantization parameter changes from a coding tree block to the next one, by more than the
+        // 5 that the prefix of cu_qp_delta_abs holds
+        var name = $"{format}-{bitDepth}-e{effort}-q{quality}";
+        var scope = AllocationScope.Create(ImageConfiguration.Default, name);
+        var session = new HevcEncoderTestSession(HevcEncoderTestSession.CreateSettings(170, 100, bitDepth, format, lossless: false, quality, effort) with { Wavefront = wavefront });
+        session.Encode(scope, 1, (_, plane, planeWidth, planeHeight) => CreateUneven(planeWidth, planeHeight, bitDepth, plane), XunitCancellationToken);
+        var decoded = HevcTestDecoder.Decode(session.ToByteStream(), scope, out var tools);
+        AssertDecodesToTheReconstruction(session, decoded, name);
+        Assert.Equal(HevcTools.CuQpDelta, tools & HevcTools.CuQpDelta);
+
+        static ushort[] CreateUneven(int width, int height, int bitDepth, int plane)
+        {
+            var max = (1 << bitDepth) - 1;
+            var samples = HevcEncoderTestSession.CreateSamples("noise", width, height, bitDepth, seed: plane);
+            for (var i = 0; i < samples.Length; i++)
+            {
+                var (y, x) = Math.DivRem(i, width);
+                if ((x / 40) % 2 is 0)
+                {
+                    samples[i] = (ushort)((max / 3) + ((x + y) * max / 2048));
+                }
+            }
+
+            return samples;
+        }
+    }
+
+    [Theory]
     [MemberData(nameof(SizeCases))]
     public void PicturesOfEverySizeDecodeToTheReconstructionOfTheEncoder(int width, int height)
     {

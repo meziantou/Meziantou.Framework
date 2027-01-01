@@ -142,6 +142,7 @@ internal sealed class HevcEncoder : IDisposable
                 SignDataHidingEnabled = _decisions.SignDataHiding,
                 TransformSkipEnabled = _decisions.TransformSkip,
                 EntropyCodingSyncEnabled = settings.Wavefront,
+                CuQpDeltaEnabled = _decisions.AdaptiveQuantizer,
             };
             HevcHeaderWriter.WritePictureParameterSet(_rbsp, _sps, pictureParameters);
             _pps = HevcPictureParameterSet.ParseRbsp(_rbsp.WrittenSpan);
@@ -273,6 +274,7 @@ internal sealed class HevcEncoder : IDisposable
                 // The sample adaptive offset is decided from the deblocked picture
                 HevcDeblockingFilter.Apply(_pictures[_current]!, _layout!, _state!, workers: 1, cancellationToken);
                 _contexts.InitializeContexts(_header!.InitType, _header.SliceQpY);
+                _state!.LastQpY = _header.SliceQpY;
                 _sink.Encoder.Initialize(_rbsp!);
                 _workspace!.RecordPosition = 0;
                 _phase = Phase.Write;
@@ -334,6 +336,9 @@ internal sealed class HevcEncoder : IDisposable
     {
         if (!_settings.Wavefront || _row is 0)
             return;
+
+        // Clause 8.6.1: the first quantization group of a row of the wavefront is predicted from SliceQpY
+        _state!.LastQpY = _header!.SliceQpY;
 
         if (writing)
         {
@@ -466,6 +471,11 @@ internal sealed class HevcEncoder : IDisposable
         if (!_deferred)
         {
             _sink.Encoder.Initialize(rbsp);
+        }
+
+        if (_decisions.AdaptiveQuantizer)
+        {
+            HevcAdaptiveQuantizer.GetQuantizationParameters(workspace.GetSourcePlane(0), _sps.CtbLog2SizeY, _sps.BitDepth, _decisions.SliceQp, workspace.CtbActivities, workspace.CtbQpY);
         }
 
         workspace.RecordCount = 0;

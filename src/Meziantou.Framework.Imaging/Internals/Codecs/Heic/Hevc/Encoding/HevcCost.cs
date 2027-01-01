@@ -26,7 +26,7 @@ internal static class HevcCost
     public const int Scale = 256;
 
     // The fractional bits of the logarithms that the costs are sums of
-    private const int LogBits = 16;
+    internal const int LogBits = 16;
 
     // The bits that the flushing of a codeword writes after the ones that tell its interval (Figure 9-15)
     private const int FlushBits = 2;
@@ -102,9 +102,9 @@ internal static class HevcCost
             {
                 // Equation 9-64: qRangeIdx = ( ivlCurrRange >> 6 ) & 3
                 var ivlLpsRange = (uint)rangeTabLps[(pStateIdx << 2) + (int)((range >> 6) & 3)];
-                var log = Log2(range);
-                mps += log - Log2(range - ivlLpsRange);
-                lps += log - Log2(ivlLpsRange);
+                var log = GetLog2(range);
+                mps += log - GetLog2(range - ivlLpsRange);
+                lps += log - GetLog2(ivlLpsRange);
             }
 
             // The mean of 256 costs in bits is their sum in units of 1/256 bit
@@ -139,9 +139,9 @@ internal static class HevcCost
         for (var range = 256u; range < 512; range++)
         {
             // The interval of a bin equal to 1 has a range of 2
-            var log = Log2(range);
-            zero += log - Log2(range - 2);
-            one += log - Log2(2);
+            var log = GetLog2(range);
+            zero += log - GetLog2(range - 2);
+            one += log - GetLog2(2);
         }
 
         return [ToCost(zero), ToCost(one) + (FlushBits * Scale)];
@@ -149,10 +149,11 @@ internal static class HevcCost
 
     private static ushort ToCost(long sum) => (ushort)((sum + (1L << (LogBits - 1))) >> LogBits);
 
-    // The binary logarithm of a positive integer, with LogBits fractional bits: the exponent, then the logarithm of the
-    // mantissa in [1, 2) one bit at a time, since squaring a number doubles its logarithm
-    private static long Log2(uint value)
+    /// <summary>Gets the binary logarithm of a positive integer, with <see cref="LogBits"/> fractional bits.</summary>
+    internal static long GetLog2(uint value)
     {
+        // The exponent, then the logarithm of the mantissa in [1, 2) one bit at a time, since squaring a number doubles its
+        // logarithm
         var exponent = BitOperations.Log2(value);
         var x = (ulong)value << (32 - exponent);
         long log = exponent;

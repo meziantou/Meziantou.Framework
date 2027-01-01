@@ -54,11 +54,11 @@ internal ref partial struct HevcSliceCoder
         _workspace = workspace;
         _sink = sink;
         _decisions = decisions;
-        _qpY = header.SliceQpY;
+        _qpY = state.LastQpY;
 
-        // The encoder writes one slice of one tile, whose coding units have the quantization parameter of the slice and
-        // none of the tools of the range extensions; its rows may be substreams of the wavefront
-        Debug.Assert(!_pps.TilesEnabledFlag && !_pps.CuQpDeltaEnabledFlag && !_sps.PcmEnabledFlag);
+        // The encoder writes one slice of one tile, whose quantization groups are the coding tree units and which has none
+        // of the tools of the range extensions; its rows may be substreams of the wavefront
+        Debug.Assert(!_pps.TilesEnabledFlag && _pps.DiffCuQpDeltaDepth is 0 && !_sps.PcmEnabledFlag);
         Debug.Assert(!_pps.CrossComponentPredictionEnabledFlag && !_header.CuChromaQpOffsetEnabledFlag && !_sps.PersistentRiceAdaptationEnabledFlag);
         Debug.Assert(!_sps.TransformSkipContextEnabledFlag && !_sps.ImplicitRdpcmEnabledFlag && !_sps.ExplicitRdpcmEnabledFlag && !_sps.TransformSkipRotationEnabledFlag);
     }
@@ -90,7 +90,9 @@ internal ref partial struct HevcSliceCoder
             }
 
             _sink.Mode = HevcBinSinkMode.Cost;
+            BeginQuantizationGroup(searching: true);
             SearchCodingQuadtree(rx << _ctbLog2SizeY, ry << _ctbLog2SizeY, _ctbLog2SizeY, 0);
+            EndSearchOfQuantizationGroup(rx, ry, start);
             if (!write)
             {
                 // The search of the next row of the wavefront starts with the context variables of the search after the
@@ -121,6 +123,8 @@ internal ref partial struct HevcSliceCoder
                 _cabac.SaveContexts(contextsWpp);
             }
         }
+
+        _state.LastQpY = _qpY;
     }
 
     /// <summary>
@@ -136,6 +140,7 @@ internal ref partial struct HevcSliceCoder
         {
             _cancellationToken.ThrowIfCancellationRequested();
             BeginCodingTreeUnit(rx, ry);
+            BeginQuantizationGroup(searching: false);
             if (_header.SliceSaoLumaFlag || _header.SliceSaoChromaFlag)
             {
                 SearchSao(rx, ry);
@@ -151,6 +156,8 @@ internal ref partial struct HevcSliceCoder
                 _cabac.SaveContexts(contextsWpp);
             }
         }
+
+        _state.LastQpY = _qpY;
     }
 
     private void BeginCodingTreeUnit(int rx, int ry)
@@ -159,6 +166,82 @@ internal ref partial struct HevcSliceCoder
         _ctbAddrInTs = _ctbAddrRsToTs[_ctbAddrInRs];
         _sliceIndex[_ctbAddrInRs] = _sliceIdx;
         SetCtbAvailability(rx, ry);
+    }
+
+    // The quantization group of a coding tree unit, which is the whole of it: QpY of the previous coding unit in decoding
+    // order predicts it (clause 8.6.1). The search gives every coding unit the quantization parameter of the coding tree
+    // block; a decoder gives it to the coding units from the first one that has a residual.
+    private void BeginQuantizationGroup(bool searching)
+    {
+        if (!_pps.CuQpDeltaEnabledFlag)
+            return;
+
+        var qpY = _workspace.CtbQpY[_ctbAddrInRs];
+        _decisions = _decisions.WithQuantizationParameter(qpY);
+        _qpYPred = _qpY;
+        _isCuQpDeltaCoded = searching;
+        _cuQpDeltaVal = searching ? qpY - _qpYPred : 0;
+    }
+
+    private void EndSearchOfQuantizationGroup(int rx, int ry, int start)
+    {
+        if (!_pps.CuQpDeltaEnabledFlag)
+            return;
+
+        // The quantization parameters that a decoder derives, for the deblocking filter and the next coding tree unit
+        var workspace = _workspace;
+        var mode = _sink.Mode;
+        _isCuQpDeltaCoded = false;
+        _cuQpDeltaVal = 0;
+        workspace.RecordPosition = start;
+        _sink.Mode = HevcBinSinkMode.None;
+        WriteCodingQuadtree(rx << _ctbLog2SizeY, ry << _ctbLog2SizeY, _ctbLog2SizeY, 0);
+        _sink.Mode = mode;
+    }
+
+    // Clause 7.3.8.14 "Delta QP syntax", before the first residual of the quantization group
+    private void WriteCuQpDelta()
+    {
+        var delta = _workspace.CtbQpY[_ctbAddrInRs] - _qpYPred;
+        var cuQpDeltaAbs = Math.Abs(delta);
+
+        // cu_qp_delta_abs (clause 9.3.3.10): a truncated Rice prefix with cMax equal to 5, and a 0-th order Exp-Golomb suffix
+        for (var i = 0; i < Math.Min(cuQpDeltaAbs, 5); i++)
+        {
+            _sink.EncodeDecision(ref _cabac.Contexts[HevcContextLayout.CuQpDeltaAbs + (i is 0 ? 0 : 1)], 1);
+        }
+
+        if (cuQpDeltaAbs < 5)
+        {
+            _sink.EncodeDecision(ref _cabac.Contexts[HevcContextLayout.CuQpDeltaAbs + (cuQpDeltaAbs is 0 ? 0 : 1)], 0);
+        }
+        else
+        {
+            var value = cuQpDeltaAbs - 5;
+            var k = 0;
+            while (value >= 1 << k)
+            {
+                _sink.EncodeBypass(1);
+                value -= 1 << k;
+                k++;
+            }
+
+            _sink.EncodeBypass(0);
+            if (k > 0)
+            {
+                _sink.EncodeBypassBits((uint)value, k);
+            }
+        }
+
+        if (cuQpDeltaAbs > 0)
+        {
+            // cu_qp_delta_sign_flag
+            _sink.EncodeBypass(delta < 0 ? 1 : 0);
+        }
+
+        _isCuQpDeltaCoded = true;
+        _cuQpDeltaVal = delta;
+        UpdateQpY(_xCb, _yCb);
     }
 
     private readonly void SaveContexts(int slot) => _cabac.SaveContexts(_workspace.GetContexts(slot));
@@ -635,6 +718,11 @@ internal ref partial struct HevcSliceCoder
     {
         var log2TrafoSizeC = Math.Max(2, log2TrafoSize - (_chromaArrayType is 3 ? 0 : 1));
         MarkTransformEdges(x0, y0, log2TrafoSize);
+        if (_pps.CuQpDeltaEnabledFlag && !_isCuQpDeltaCoded && (cbfLuma || (cbfCb | cbfCr) is not 0))
+        {
+            WriteCuQpDelta();
+        }
+
         if (cbfLuma)
         {
             var predModeIntraY = _isIntra ? _intraPredModeY[((y0 >> 2) * _widthIn4x4) + (x0 >> 2)] : -1;

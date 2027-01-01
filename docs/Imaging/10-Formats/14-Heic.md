@@ -94,6 +94,8 @@ Lossy 4:2:0 output of 8 or 10 bits uses the profiles of HEVC that every HEIC rea
 
 The quality scale is not the one of [AvifEncoder](cref:Meziantou.Framework.Imaging.Formats.AvifEncoder): at the same number, a HEIC file is closer to its source and larger.
 
+From effort 3, a lossy still image does not have the same precision everywhere: smooth areas such as a sky or a face, where errors are easy to see, get more of it, and dense textures, which hide errors, get slightly less. Screenshots and drawings, which are mostly flat colors, keep the same precision in every block, and so do image sequences.
+
 `OptimizeQuantization` is opt-in and does not change the quality-to-quantizer scale. It can change decoded lossy pixels, but never lossless pixels or alpha values. The encoder always weighs the error that each coefficient leaves against the bits that it takes: this option tries other rounding offsets for the whole block too. It does not provide a target bit rate or file size. Image sequences still use I and P pictures, without B pictures.
 
 For lossy screenshots, drawings and text, use an [Effort](cref:Meziantou.Framework.Imaging.Formats.HeicEncoder.Effort) of 5 or more: the encoder then codes the blocks with sharp edges without a transform, which makes these files much smaller than at effort 4. Above 5, the files get a few percent smaller, and effort 9 takes about five times longer than effort 5.

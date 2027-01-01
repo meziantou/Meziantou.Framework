@@ -9,8 +9,9 @@ namespace Meziantou.Framework.HumanReadable;
 [DebuggerDisplay("{DebuggerDisplay}")]
 internal sealed class HumanReadableMemberInfo
 {
-    public HumanReadableMemberInfo(Type memberType, Func<object, object?> getValue, HumanReadableIgnoreAttribute[] ignoreAttributes, string propertyName, HumanReadableConverter? converter, int? order, object? defaultValue)
+    public HumanReadableMemberInfo(MemberInfo member, Type memberType, Func<object, object?> getValue, HumanReadableIgnoreAttribute[] ignoreAttributes, string propertyName, HumanReadableConverter? converter, int? order, object? defaultValue)
     {
+        Member = member;
         MemberType = memberType;
         GetValue = getValue;
         IgnoreAttributes = ignoreAttributes;
@@ -20,10 +21,14 @@ internal sealed class HumanReadableMemberInfo
         DefaultValue = defaultValue;
     }
 
+    public MemberInfo Member { get; }
     public Type MemberType { get; }
     public Func<object, object?> GetValue { get; }
     public HumanReadableIgnoreAttribute[] IgnoreAttributes { get; }
+
+    /// <summary>The name written in the output, which can differ from the declared name (<see cref="Member"/>).</summary>
     public string Name { get; }
+
     public HumanReadableConverter? Converter { get; }
     public int? Order { get; }
     public object? DefaultValue { get; }
@@ -211,7 +216,7 @@ internal sealed class HumanReadableMemberInfo
 
         var defaultValueAttribute = options.GetCustomAttribute<HumanReadableDefaultValueAttribute>(type, member);
         var defaultValue = defaultValueAttribute is not null ? ConvertDefaultValue(member, defaultValueAttribute.DefaultValue, memberType) : GetDefaultValue(ignoreAttributes, memberType);
-        return new HumanReadableMemberInfo(memberType, getValue, ignoreAttributes, propertyName, converter, order, defaultValue);
+        return new HumanReadableMemberInfo(member, memberType, getValue, ignoreAttributes, propertyName, converter, order, defaultValue);
     }
 
     // Returns the conditions to evaluate, or null when the member is always ignored

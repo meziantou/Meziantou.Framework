@@ -3987,6 +3987,156 @@ public sealed partial class SerializerTests : SerializerTestsBase
     }
 
     [Fact]
+    public void ExceptionConverter_TargetInvocationException_WithoutInnerException()
+    {
+        var options = new HumanReadableSerializerOptions().AddExceptionConverter();
+
+        AssertSerialization(new TargetInvocationException("outer", inner: null), options, """
+            Type: System.Reflection.TargetInvocationException
+            Message: outer
+            """);
+        AssertSerialization(new { Error = new TargetInvocationException("outer", inner: null) }, options, """
+            Error:
+              Type: System.Reflection.TargetInvocationException
+              Message: outer
+            """);
+        AssertSerialization(new TargetInvocationException("outer", new TargetInvocationException("inner", inner: null)), options, """
+            Type: System.Reflection.TargetInvocationException
+            Message: inner
+            """);
+    }
+
+    [Fact]
+    public void TargetInvocationException_WithoutInnerException()
+    {
+        var options = new HumanReadableSerializerOptions { PropertyOrder = StringComparer.Ordinal };
+
+        AssertSerialization(new TargetInvocationException("outer", inner: null), options, """
+            Data: {}
+            HResult: -2146232828
+            HelpLink: <null>
+            InnerException: <null>
+            Message: outer
+            Source: <null>
+            StackTrace: <null>
+            TargetSite: <null>
+            """);
+        AssertSerialization(new { Error = new TargetInvocationException("outer", new TargetInvocationException("inner", inner: null)) }, options, """
+            Error:
+              Data: {}
+              HResult: -2146232828
+              HelpLink: <null>
+              InnerException: <null>
+              Message: inner
+              Source: <null>
+              StackTrace: <null>
+              TargetSite: <null>
+            """);
+    }
+
+    [Theory]
+    [InlineData(nameof(Exception.StackTrace))]
+    [InlineData(nameof(Exception.Source))]
+    [InlineData(nameof(Exception.HResult))]
+    [InlineData(nameof(Exception.HelpLink))]
+    [InlineData(nameof(Exception.TargetSite))]
+    [InlineData(nameof(Exception.InnerException))]
+    [InlineData(nameof(Exception.Data))]
+    public void ExceptionConverter_RenamedMember_IsNotWritten(string memberName)
+    {
+        var exception = Assert.Throws<InvalidOperationException>(ThrowFromNestedMethod);
+        var options = new HumanReadableSerializerOptions().AddExceptionConverter();
+        options.AddAttribute(typeof(Exception), memberName, new HumanReadablePropertyNameAttribute("Renamed"));
+
+        AssertSerialization(exception, options, """
+            Type: System.InvalidOperationException
+            Message: nested
+            """);
+    }
+
+    [Fact]
+    public void ExceptionConverter_RenamedStackTrace_IncludeStackTrace()
+    {
+        Exception exception;
+        try
+        {
+            throw new InvalidOperationException("Something failed");
+        }
+        catch (InvalidOperationException ex)
+        {
+            exception = ex;
+        }
+
+        var options = new HumanReadableSerializerOptions().AddExceptionConverter(includeStackTrace: true);
+        options.AddAttribute(typeof(Exception), nameof(Exception.StackTrace), new HumanReadablePropertyNameAttribute("Trace"));
+
+        AssertSerialization(exception, options, """
+            Type: System.InvalidOperationException
+            Message: Something failed
+            Trace: at Meziantou.Framework.HumanReadable.Tests.SerializerTests.ExceptionConverter_RenamedStackTrace_IncludeStackTrace()
+            """);
+    }
+
+    [Fact]
+    [SuppressMessage("Usage", "MA0015:Specify the parameter name in ArgumentException", Justification = "The exception is not thrown by a method")]
+    public void ExceptionConverter_RenamedMessageAndInnerException_AreWritten()
+    {
+        var options = new HumanReadableSerializerOptions().AddExceptionConverter();
+        options.AddAttribute(typeof(Exception), nameof(Exception.Message), new HumanReadablePropertyNameAttribute("Text"));
+        options.AddAttribute(typeof(Exception), nameof(Exception.InnerException), new HumanReadablePropertyNameAttribute("Cause"));
+
+        AssertSerialization(new InvalidOperationException("outer", new ArgumentException("inner", "name")), options, """
+            Type: System.InvalidOperationException
+            Text: outer
+            Cause:
+              Type: System.ArgumentException
+              Text: inner (Parameter 'name')
+              ParamName: name
+            """);
+    }
+
+    [Fact]
+    public void ExceptionConverter_MemberRenamedToTheNameOfAnExceptionMember_IsWritten()
+    {
+        var options = new HumanReadableSerializerOptions().AddExceptionConverter();
+
+        AssertSerialization(new ExceptionWithMemberNamedSource(), options, """
+            Type: Meziantou.Framework.HumanReadable.Tests.SerializerTests+ExceptionWithMemberNamedSource
+            Message: msg
+            Source: custom
+            """);
+    }
+
+    [Fact]
+    public void ExceptionConverter_HiddenMembers()
+    {
+        var options = new HumanReadableSerializerOptions().AddExceptionConverter();
+
+        AssertSerialization(new ExceptionWithHiddenMembers(), options, """
+            Type: Meziantou.Framework.HumanReadable.Tests.SerializerTests+ExceptionWithHiddenMembers
+            Message: new message
+            Link: new link
+            """);
+    }
+
+    [SuppressMessage("Design", "CA1032:Implement standard exception constructors", Justification = "Only used by a test")]
+    private sealed class ExceptionWithMemberNamedSource() : Exception("msg")
+    {
+        [HumanReadablePropertyName("Source")]
+        public string Origin => "custom";
+    }
+
+    [SuppressMessage("Design", "CA1032:Implement standard exception constructors", Justification = "Only used by a test")]
+    private sealed class ExceptionWithHiddenMembers() : Exception("msg")
+    {
+        public new string Message => "new message";
+        public new string Source => "new source";
+
+        [HumanReadablePropertyName("Link")]
+        public new string HelpLink => "new link";
+    }
+
+    [Fact]
     [SuppressMessage("Usage", "MA0015:Specify the parameter name in ArgumentException", Justification = "The exception is not thrown by a method")]
     public void ExceptionConverter_Member()
     {

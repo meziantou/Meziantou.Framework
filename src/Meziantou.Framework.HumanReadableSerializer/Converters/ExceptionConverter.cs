@@ -38,7 +38,7 @@ internal sealed class ExceptionConverter(bool includeStackTrace) : HumanReadable
         WriteMember(writer, exception, members, nameof(Exception.Message), options);
         foreach (var member in members)
         {
-            if (ExceptionMemberNames.Contains(member.Name))
+            if (GetExceptionMemberName(member) is not null)
                 continue;
 
             WriteMember(writer, exception, member, options);
@@ -63,10 +63,24 @@ internal sealed class ExceptionConverter(bool includeStackTrace) : HumanReadable
         writer.EndObject();
     }
 
+    // Returns the name of the member of Exception that a member stands for, or null for a custom member. The declared name is used, as the output name can be changed.
+    // A member of a derived type that hides one of Exception with `new` stands for it too, unless it has its own output name.
+    private static string? GetExceptionMemberName(HumanReadableMemberInfo member)
+    {
+        var name = member.Member.Name;
+        if (!ExceptionMemberNames.Contains(name))
+            return null;
+
+        return member.Name == name || IsDeclaredByException(member.Member) ? name : null;
+    }
+
+    private static bool IsDeclaredByException(MemberInfo member)
+        => member is PropertyInfo { GetMethod: { } getMethod } && getMethod.GetBaseDefinition().DeclaringType == typeof(Exception);
+
     // The frames are written without their file path and line number, which depend on the machine and change with every edit of the source file
     private static void WriteStackTrace(HumanReadableTextWriter writer, Exception exception, HumanReadableMemberInfo[] members)
     {
-        var member = Array.Find(members, member => member.Name == nameof(Exception.StackTrace));
+        var member = Array.Find(members, member => GetExceptionMemberName(member) is nameof(Exception.StackTrace));
         if (member is null || !member.TryGetValue(exception, out var value) || value is null)
             return;
 
@@ -75,7 +89,7 @@ internal sealed class ExceptionConverter(bool includeStackTrace) : HumanReadable
         if (lines.Length is 0)
             return;
 
-        writer.WritePropertyName(nameof(Exception.StackTrace));
+        writer.WritePropertyName(member.Name);
         writer.WriteValue(string.Join('\n', lines));
     }
 
@@ -83,7 +97,7 @@ internal sealed class ExceptionConverter(bool includeStackTrace) : HumanReadable
     {
         foreach (var member in members)
         {
-            if (member.Name == name)
+            if (GetExceptionMemberName(member) == name)
             {
                 WriteMember(writer, exception, member, options);
                 return;

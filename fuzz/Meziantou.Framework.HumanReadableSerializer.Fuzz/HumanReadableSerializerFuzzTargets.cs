@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Collections.Immutable;
 using System.Globalization;
+using System.Reflection;
 using System.Text;
 using Meziantou.Framework.Fuzzing;
 using Meziantou.Framework.HumanReadable;
@@ -139,7 +140,7 @@ public static class HumanReadableSerializerFuzzTargets
 
     /// <summary>
     /// The input is an option byte (bit 0: show the invisible characters) followed by a text, used as the message of an exception and the key of its data.
-    /// The exception is written as an object with the same members.
+    /// The exception is written as an object with the same members, and so is a <see cref="TargetInvocationException"/> without inner exception.
     /// </summary>
     [FuzzTarget("human-readable-serializer-exception")]
     [FuzzSeedSource(nameof(GetSeeds))]
@@ -162,6 +163,12 @@ public static class HumanReadableSerializerFuzzTargets
             InnerException = new { Type = "System.ArgumentException", Message = innerMessage, ParamName = text },
         }, options);
         FuzzAssert.Equal(expected, output, "An exception is not written as an object with the same members");
+
+        // A TargetInvocationException is replaced by its inner exception, when it has one
+        FuzzAssert.Equal(expected, HumanReadableSerializer.Serialize(new TargetInvocationException(text, exception), options), "A TargetInvocationException is not written as its inner exception");
+
+        var expectedWithoutInnerException = HumanReadableSerializer.Serialize(new { Type = "System.Reflection.TargetInvocationException", Message = text }, options);
+        FuzzAssert.Equal(expectedWithoutInnerException, HumanReadableSerializer.Serialize(new TargetInvocationException(text, inner: null), options), "A TargetInvocationException without inner exception is not written as an object with the same members");
     }
 
     // The spaces at the edges of a value are replaced. An indented line starts with spaces, but no line ends with one.

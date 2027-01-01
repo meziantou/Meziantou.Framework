@@ -162,7 +162,7 @@ Assert.Equal("""
 ```
 <!-- endref -->
 
-The stack trace is not written by default: its frames change with the build configuration, as the JIT inlines methods in Release builds, and with the runtime version. Call `AddExceptionConverter(includeStackTrace: true)` to write it. Each frame is then written as `at Namespace.Type.Method(parameters)`, without the path of the source file and the line number, so editing the file or building on another machine does not change the output. `TargetSite`, `Source`, `HResult` and `HelpLink` are not written. A `TargetInvocationException` is replaced by its inner exception, with or without this converter.
+The stack trace is not written by default: its frames change with the build configuration, as the JIT inlines methods in Release builds, and with the runtime version. Call `AddExceptionConverter(includeStackTrace: true)` to write it. Each frame is then written as `at Namespace.Type.Method(parameters)`, without the path of the source file and the line number, so editing the file or building on another machine does not change the output. `TargetSite`, `Source`, `HResult` and `HelpLink` are not written. These rules follow the members of `Exception`, whatever the names they are written with. A `TargetInvocationException` is replaced by its inner exception, with or without this converter. Without an inner exception, it is written as any other exception.
 
 ## Invisible characters and line endings
 

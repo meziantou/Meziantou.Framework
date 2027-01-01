@@ -97,7 +97,7 @@ internal ref partial struct HevcSliceCoder
     // description of the coding unit being searched, which records it, or from its records
     private readonly HevcEncoderWorkspace _workspace = null!;
     private readonly HevcBinSink _sink = null!;
-    private readonly HevcEncoderDecisions _decisions;
+    private HevcEncoderDecisions _decisions;
     private bool _storing;
 
     // Whether the cost being computed only sorts the candidates: the levels are then rounded without regard to their rate

@@ -563,8 +563,16 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
     coefficients, which have the same scale.
   - Measured on ten pictures (screenshots, photos, drawings) at equal PSNR and equal MS-SSIM, and dropped because they gave
     less than 0.3% or made files larger: other values of `LambdaFactor` (100 to 210), other deblocking offsets, sorting the
-    modes by a Hadamard transform, and chroma quantization offsets (they only move bits between luma and chroma). The
-    quantization parameter is the same in the whole picture: adapting it to the content was not tried.
+    modes by a Hadamard transform, and chroma quantization offsets (they only move bits between luma and chroma).
+  - Each coding tree block of a lossy still picture has its own quantization parameter from effort 3
+    (`HevcAdaptiveQuantizer`): smooth blocks are finer, textures are one step coarser at most. It is tuned for MS-SSIM and
+    for the eye, and costs PSNR: -5.9% of size at equal MS-SSIM and +1.5% at equal PSNR on twelve photos that it was not
+    tuned on, no change for screenshots and drawings. More than one coarser step gives a better MS-SSIM but visibly
+    fades the colors of textures, whose chroma quantizer follows. The variance of the blocks costs more PSNR than the
+    sum of the Hadamard coefficients for the same gain. A coding tree unit is one quantization group, predicted from the
+    last coding unit of the previous one: the search gives the parameter to every coding unit, then the records are
+    replayed without writing them, so that the coding units before the first residual have the parameter that a decoder
+    derives when the picture is deblocked. Each tile of a grid adapts to its own content.
   - The streams only use tools of version 1 of the specification, whatever their profile: lossless output is the plain
     `cu_transquant_bypass_flag`, because the reference decoders do not all read the lossless tools of the range
     extensions the same way. A stream declares the narrowest profile that holds it (`HevcProfile`), which selects the

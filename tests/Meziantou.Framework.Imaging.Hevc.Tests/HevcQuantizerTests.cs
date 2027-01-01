@@ -505,6 +505,63 @@ public sealed class HevcQuantizerTests
         Assert.True(changes > 500 && newLevels > 0 && removedLevels > 0, $"{changes} changes, {newLevels} new levels, {removedLevels} removed levels");
     }
 
+    [Theory]
+    [InlineData(8)]
+    [InlineData(10)]
+    [InlineData(12)]
+    public void TheSmoothBlocksAreQuantizedMoreFinelyThanTheTextures(int bitDepth)
+    {
+        // A shade, then a texture, one coding tree block each in every row: the samples of every bit depth are the same ones
+        var random = new Random(7);
+        var texture = new int[32];
+        for (var i = 0; i < texture.Length; i++)
+        {
+            texture[i] = random.Next(-60, 61);
+        }
+
+        var qpY = GetQuantizationParameters(64, 70, bitDepth, sliceQp: 30, (x, y) => x < 32 ? 100 + ((x + y) / 4) : 128 + texture[((x * 5) + (y * 11)) % 32]);
+        Assert.Equal([25, 31, 25, 31, 25, 31], qpY);
+    }
+
+    [Fact]
+    public void AScreenshotHasTheQuantizationParameterOfTheSlice()
+    {
+        // Text on a page: more than half of the blocks have a single color
+        var qpY = GetQuantizationParameters(96, 64, 8, sliceQp: 30, (x, y) => y < 24 && ((x * 7) ^ (y * 13)) % 11 < 3 ? 20 : x > 80 && y > 40 ? 200 + (x % 8) : 250);
+        Assert.Equal([30, 30, 30, 30, 30, 30], qpY);
+
+        // A picture of a single color
+        Assert.Equal([30, 30], GetQuantizationParameters(33, 1, 8, sliceQp: 30, (_, _) => 77));
+    }
+
+    [Theory]
+    [InlineData(0, 0, 1)]
+    [InlineData(3, 0, 4)]
+    [InlineData(51, 45, 51)]
+    public void TheQuantizationParametersOfTheBlocksAreInRange(int sliceQp, int smooth, int textured)
+    {
+        var qpY = GetQuantizationParameters(64, 32, 8, sliceQp, (x, y) => x < 32 ? 100 + ((x + y) / 4) : ((x * 37) ^ (y * 101)) % 251);
+        Assert.Equal([(sbyte)smooth, (sbyte)textured], qpY);
+    }
+
+    // The quantization parameters of the coding tree blocks of 32x32 samples of a picture, from 8-bit samples
+    private static sbyte[] GetQuantizationParameters(int width, int height, int bitDepth, int sliceQp, Func<int, int, int> getSample)
+    {
+        var scope = AllocationScope.Create(ImageConfiguration.Default, nameof(GetQuantizationParameters));
+        using var plane = Av1Plane.Create(scope, width, height, 32, AllocationKind.Temporary);
+        for (var y = 0; y < height; y++)
+        {
+            for (var x = 0; x < width; x++)
+            {
+                plane.GetRow(y)[x] = (ushort)(getSample(x, y) << (bitDepth - 8));
+            }
+        }
+
+        var qpY = new sbyte[((width + 31) / 32) * ((height + 31) / 32)];
+        HevcAdaptiveQuantizer.GetQuantizationParameters(plane, 5, bitDepth, sliceQp, new int[qpY.Length], qpY);
+        return qpY;
+    }
+
     // Clause 7.3.8.11: whether a decoder gives its sign to the first significant coefficient of a sub-block. signHidden is
     // lastSigScanPos - firstSigScanPos > 3; the coefficient is then negative when sumAbsLevel is odd
     private static bool IsConsistent(int[] levels, ReadOnlySpan<int> positions)

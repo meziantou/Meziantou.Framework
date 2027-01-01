@@ -106,6 +106,9 @@ internal sealed class HevcEncoderWorkspace : IDisposable
     private readonly Av1PooledArray<int> _scratch;
     private readonly Av1PooledArray<ushort> _intraScratch;
     private readonly Av1PooledArray<long> _levelCandidates;
+    private readonly Av1PooledArray<int> _ctbActivities;
+    private readonly Av1PooledArray<sbyte> _ctbQpY;
+    private readonly int _ctbCount;
     private Av1PooledArray<short>? _records;
 
     public HevcEncoderWorkspace(AllocationScope scope, HevcSequenceParameterSet sps, int width, int height)
@@ -120,6 +123,8 @@ internal sealed class HevcEncoderWorkspace : IDisposable
         Av1PooledArray<int>? scratch = null;
         Av1PooledArray<ushort>? intraScratch = null;
         Av1PooledArray<long>? levelCandidates = null;
+        Av1PooledArray<int>? ctbActivities = null;
+        Av1PooledArray<sbyte>? ctbQpY = null;
         try
         {
             // The planes of the source have the samples of the picture to encode, in buffers of the size of the planes
@@ -139,6 +144,8 @@ internal sealed class HevcEncoderWorkspace : IDisposable
             scratch = Av1PooledArray<int>.Rent(scope, ScratchBlocks * ScratchBlockLength, clear: true, AllocationKind.Temporary);
             intraScratch = Av1PooledArray<ushort>.Rent(scope, IntraScratchLength, clear: true, AllocationKind.Temporary);
             levelCandidates = Av1PooledArray<long>.Rent(scope, 2 * ScratchBlockLength, clear: true, AllocationKind.Temporary);
+            ctbActivities = Av1PooledArray<int>.Rent(scope, sps.PicSizeInCtbsY, clear: true, AllocationKind.Temporary);
+            ctbQpY = Av1PooledArray<sbyte>.Rent(scope, sps.PicSizeInCtbsY, clear: true, AllocationKind.Temporary);
             _records = Av1PooledArray<short>.Rent(scope, InitialRecordCapacity, clear: false, AllocationKind.Temporary);
             _contexts = contexts;
             _maps = maps;
@@ -147,6 +154,9 @@ internal sealed class HevcEncoderWorkspace : IDisposable
             _scratch = scratch;
             _intraScratch = intraScratch;
             _levelCandidates = levelCandidates;
+            _ctbActivities = ctbActivities;
+            _ctbQpY = ctbQpY;
+            _ctbCount = sps.PicSizeInCtbsY;
             ComponentCount = components;
         }
         catch
@@ -158,6 +168,8 @@ internal sealed class HevcEncoderWorkspace : IDisposable
             scratch?.Dispose();
             intraScratch?.Dispose();
             levelCandidates?.Dispose();
+            ctbActivities?.Dispose();
+            ctbQpY?.Dispose();
             foreach (var plane in _source)
             {
                 plane?.Dispose();
@@ -230,6 +242,12 @@ internal sealed class HevcEncoderWorkspace : IDisposable
     /// <summary>Gets the working buffer of the choice of the levels of a block: two values for each coefficient.</summary>
     public Span<long> LevelCandidates => _levelCandidates.Span[..(2 * ScratchBlockLength)];
 
+    /// <summary>Gets the working buffer of <see cref="HevcAdaptiveQuantizer"/>: a value for each coding tree block.</summary>
+    public Span<int> CtbActivities => _ctbActivities.Span[.._ctbCount];
+
+    /// <summary>Gets <c>QpY</c> of each coding tree block, in raster order, when they have their own (<see cref="HevcEncoderDecisions.AdaptiveQuantizer"/>).</summary>
+    public Span<sbyte> CtbQpY => _ctbQpY.Span[.._ctbCount];
+
     /// <summary>Clears the description of the coding unit being searched.</summary>
     public void ClearCodingUnit()
     {
@@ -289,6 +307,8 @@ internal sealed class HevcEncoderWorkspace : IDisposable
         _scratch.Dispose();
         _intraScratch.Dispose();
         _levelCandidates.Dispose();
+        _ctbActivities.Dispose();
+        _ctbQpY.Dispose();
         _records?.Dispose();
         _records = null;
     }

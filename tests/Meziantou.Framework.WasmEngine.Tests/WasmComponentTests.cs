@@ -2036,7 +2036,7 @@ public sealed class WasmComponentTests
             var arguments = Enumerable.Range(0, length).Select(index => values[index % values.Length]);
             var result = echo.Call(ComponentValue.FromList(arguments));
 
-            // The equality of the values compares their bits: the NaN are canonical, and -0 is not 0
+            // The equality of the values is the one of the numbers: 0 equals -0, and the NaN are equal. ListOfNumbers_Memory checks their bits
             Assert.Equal(Enumerable.Range(0, length).Select(index => expected[index % expected.Length]), result!.Value.AsList());
         }
     }
@@ -2122,6 +2122,34 @@ public sealed class WasmComponentTests
     }
 
     /// <summary>Returns numbers (the extremes, and the NaN and zeros of the floats), the values a component returns for them, and their bytes in the memory.</summary>
+    public static TheoryData<ComponentValue, ComponentValue> EqualFloats => new()
+    {
+        { ComponentValue.FromF32(0f), ComponentValue.FromF32(-0f) },
+        { ComponentValue.FromF64(0d), ComponentValue.FromF64(-0d) },
+        { ComponentValue.FromF32(float.NaN), ComponentValue.FromF32(BitConverter.UInt32BitsToSingle(0x7FC00001)) },
+        { ComponentValue.FromF32(BitConverter.UInt32BitsToSingle(0x7FC00000)), ComponentValue.FromF32(BitConverter.UInt32BitsToSingle(0xFFC12345)) },
+        { ComponentValue.FromF64(double.NaN), ComponentValue.FromF64(BitConverter.UInt64BitsToDouble(0x7FF8000000000001)) },
+        { ComponentValue.FromF64(BitConverter.UInt64BitsToDouble(0x7FF8000000000000)), ComponentValue.FromF64(BitConverter.UInt64BitsToDouble(0xFFF8000000012345)) },
+    };
+
+    [Theory]
+    [MemberData(nameof(EqualFloats))]
+    public void Value_EqualFloatsHaveTheSameHashCode(ComponentValue left, ComponentValue right)
+    {
+        Check(left, right);
+        Check(ComponentValue.FromCase("some", left), ComponentValue.FromCase("some", right));
+        Check(ComponentValue.FromList([left, right]), ComponentValue.FromList([right, left]));
+        Check(ComponentValue.FromRecord(left, ComponentValue.FromU8(1)), ComponentValue.FromRecord(right, ComponentValue.FromU8(1)));
+
+        static void Check(ComponentValue left, ComponentValue right)
+        {
+            Assert.True(left == right);
+            Assert.Equal(left.GetHashCode(), right.GetHashCode());
+            Assert.True(new HashSet<ComponentValue> { left }.TryGetValue(right, out _));
+            Assert.True(new HashSet<ComponentValue> { right }.TryGetValue(left, out _));
+        }
+    }
+
     private static (ComponentValue[] Values, ComponentValue[] Expected, byte[] Bytes) GetNumbers(string type)
     {
         return type switch

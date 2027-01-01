@@ -277,6 +277,11 @@ public static class WasmComponentFuzzTargets
         yield return ("list-s64", [13, 7, 0, 8, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128, 255, 255, 255, 255, 255, 255, 255, 127]);
         yield return ("list-f32", [13, 9, 0, 8, 0, 0, 0, 2, 0, 0, 0, 1, 0, 160, 127, 0, 0, 0, 128]);
         yield return ("list-f64", [13, 10, 0, 8, 0, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0, 0, 0, 244, 127, 0, 0, 0, 0, 0, 0, 0, 128]);
+        yield return ("f32-negative-zero", [9, 0, 0, 0, 0, 128]);
+        yield return ("f32-nan", [9, 0, 1, 0, 160, 127]);
+        yield return ("f64-zero", [10, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        yield return ("f64-nan", [10, 0, 1, 0, 0, 0, 0, 0, 244, 255]);
+        yield return ("option-f64-negative-zero", [19, 10, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128]);
         yield return ("fixed-list-u32", [21, 6, 1, 0, 1, 0, 0, 0, 255, 255, 255, 255]);
         yield return ("record", [14, 2, 6, 12, 0, 7, 0, 0, 0, 16, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, (byte)'o', (byte)'k']);
         yield return ("variant", [16, 2, 255, 10, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xF8, 0x3F]);
@@ -492,6 +497,12 @@ public static class WasmComponentFuzzTargets
         }
 
         FuzzAssert.True(value.Equals(copy), $"The value {FuzzAssert.Format(value.ToString())} is {FuzzAssert.Format(copy.ToString())} after it is stored and loaded");
+        FuzzAssert.Equal(value.GetHashCode(), copy.GetHashCode(), "The hash code of a value after it is stored and loaded");
+
+        // The same numbers with other bits
+        var sameNumbers = ChangeFloatBits(value);
+        FuzzAssert.True(value.Equals(sameNumbers) && sameNumbers.Equals(value), $"The value {FuzzAssert.Format(value.ToString())} is not equal to {FuzzAssert.Format(sameNumbers.ToString())}");
+        FuzzAssert.Equal(value.GetHashCode(), sameNumbers.GetHashCode(), "The hash code of a value with other bits for its zeros and its NaN");
 
         // Lowered to core values, and lifted again
         var function = new ComponentFunctionType([new ComponentField("value", type)], result: null);
@@ -507,6 +518,34 @@ public static class WasmComponentFuzzTargets
 
         var lifted = CanonicalAbi.LiftFlatValues(target.ReverseDirection(), CanonicalAbi.MaxFlatParams, new CanonicalAbi.CoreValueIterator(flat), function, results: false);
         FuzzAssert.True(value.Equals(lifted[0]), $"The value {FuzzAssert.Format(value.ToString())} is {FuzzAssert.Format(lifted[0].ToString())} after it is lowered and lifted");
+        FuzzAssert.Equal(value.GetHashCode(), lifted[0].GetHashCode(), "The hash code of a value after it is lowered and lifted");
+    }
+
+    /// <summary>Returns an equal value, with the other sign for its zeros, and another payload for its NaN.</summary>
+    private static ComponentValue ChangeFloatBits(ComponentValue value)
+    {
+        switch (value.Kind)
+        {
+            case ComponentValueKind.F32:
+                var f32 = value.AsF32();
+                return f32 == 0 ? ComponentValue.FromF32(-f32) : float.IsNaN(f32) ? ComponentValue.FromF32(BitConverter.UInt32BitsToSingle(0xFFC12345)) : value;
+
+            case ComponentValueKind.F64:
+                var f64 = value.AsF64();
+                return f64 == 0 ? ComponentValue.FromF64(-f64) : double.IsNaN(f64) ? ComponentValue.FromF64(BitConverter.UInt64BitsToDouble(0xFFF8000000012345)) : value;
+
+            case ComponentValueKind.List:
+                return ComponentValue.FromList(value.AsList().Select(ChangeFloatBits));
+
+            case ComponentValueKind.Record:
+                return ComponentValue.FromRecord([.. value.AsRecord().Select(ChangeFloatBits)]);
+
+            case ComponentValueKind.Case when value.Payload is { } payload:
+                return ComponentValue.FromCase(value.CaseName, ChangeFloatBits(payload));
+
+            default:
+                return value;
+        }
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetStreamSeeds()

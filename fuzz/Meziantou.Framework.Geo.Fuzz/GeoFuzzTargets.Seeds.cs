@@ -35,6 +35,12 @@ public static partial class GeoFuzzTargets
             yield return (name, [0, .. data]);
             yield return (name + "-quantized", [100, .. data]);
         }
+
+        // The rings round to one and two positions of a grid of 99 values, and one of them touches another polygon
+        const string SmallRings = """{"type":"Topology","objects":{"a":{"type":"GeometryCollection","geometries":[{"type":"Polygon","arcs":[[0]]},{"type":"MultiPolygon","arcs":[[[1],[2]]]},{"type":"Point","coordinates":[98,98]}]}},"arcs":[[[0,0],[0.1,0],[0,0.1],[0,0]],[[0,0],[50,0],[50,50],[0,0]],[[20,10],[20.1,10],[21,10],[20,10]]]}""";
+        yield return FuzzSeed.FromText("rings-smaller-than-the-grid", [1], SmallRings);
+        yield return FuzzSeed.FromText("rings-smaller-than-the-grid-not-quantized", [0], SmallRings);
+        yield return FuzzSeed.FromText("disconnected-arcs", [0], """{"type":"Topology","objects":{"a":{"type":"LineString","arcs":[0,-2]}},"arcs":[[[0,0],[1,0]],[[1,0],[6,0]]]}""");
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetWktSeeds()

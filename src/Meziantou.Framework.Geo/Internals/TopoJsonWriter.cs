@@ -231,7 +231,15 @@ internal sealed class TopoJsonWriter
             ids.Add(ids[0]);
         }
 
-        _paths.Add(new TopoPath([.. ids], isRing));
+        var isDegenerate = ids.Count < (isRing ? 4 : 2);
+
+        // A ring must have 4 positions: the ones that the grid merged are written back, as copies of the first one
+        while (_quantized && isRing && ids.Count is > 0 and < 4)
+        {
+            ids.Add(ids[0]);
+        }
+
+        _paths.Add(new TopoPath([.. ids], isRing, isDegenerate));
     }
 
     private int GetPositionId(GeoPosition position)
@@ -256,7 +264,7 @@ internal sealed class TopoJsonWriter
         Array.Fill(left, Unset);
         foreach (var path in _paths)
         {
-            if (IsDegenerate(path))
+            if (path.IsDegenerate)
                 continue;
 
             var ids = path.Ids;
@@ -297,15 +305,13 @@ internal sealed class TopoJsonWriter
         }
     }
 
-    private static bool IsDegenerate(TopoPath path) => path.Ids.Length < (path.IsRing ? 4 : 2);
-
     private int[] Cut(TopoPath path, BitArray junctions)
     {
         var ids = path.Ids;
         if (ids.Length is 0)
             return [];
 
-        if (IsDegenerate(path))
+        if (path.IsDegenerate)
             return [AddArc(ids)];
 
         var arcs = new List<int>();
@@ -458,11 +464,14 @@ internal sealed class TopoJsonWriter
     // merged, so the bounds must not keep a sign that no written position has. Adding 0 turns -0 into 0.
     private static void WriteCoordinate(Utf8JsonWriter writer, double value) => writer.WriteNumberValue(value + 0d);
 
-    private sealed class TopoPath(int[] ids, bool isRing)
+    private sealed class TopoPath(int[] ids, bool isRing, bool isDegenerate)
     {
         public int[] Ids { get; } = ids;
 
         public bool IsRing { get; } = isRing;
+
+        /// <summary>Gets a value that indicates whether the path has too few distinct positions to be cut: it is a single arc, and gives no junction.</summary>
+        public bool IsDegenerate { get; } = isDegenerate;
 
         public int[] Arcs { get; set; } = [];
     }

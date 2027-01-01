@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO.Compression;
 using System.Text;
+using System.Text.Json;
 using Meziantou.Framework.Fuzzing;
 
 namespace Meziantou.Framework.Geo.Fuzz;
@@ -88,7 +89,8 @@ public static partial class GeoFuzzTargets
 
     /// <summary>
     /// <c>options, text</c>: <c>options</c> 0 writes without quantization, any other value with a quantization of
-    /// <c>2 + options * 97</c>. The objects read from the topology are written back, and the writer is stable.
+    /// <c>2 + options * 97</c>. The objects read from the topology are written back, and the writer is stable. The rings of a
+    /// quantized topology are closed and have at least 4 positions, unless they are empty.
     /// </summary>
     [FuzzTarget("geo-topojson", MaxLength = 8 * 1024)]
     [FuzzSeedSource(nameof(GetTopoJsonSeeds))]
@@ -121,6 +123,27 @@ public static partial class GeoFuzzTargets
             var second = TopoJson.FormatObjects(read, writerOptions);
             FuzzAssert.Equal(first, second, "Writing the topology read from the output of the writer gives another topology");
         }
+        else if (HasTransform(first))
+        {
+            foreach (var ring in read.Values.SelectMany(collection => collection).SelectMany(feature => feature.Geometry is null ? [] : GetRings(feature.Geometry)))
+            {
+                FuzzAssert.True(ring.Count is 0 || (ring.Count >= 4 && ring[0] == ring[^1]), "A ring of a quantized topology is open or has less than 4 positions");
+            }
+        }
+
+        static bool HasTransform(string json)
+        {
+            using var document = JsonDocument.Parse(json);
+            return document.RootElement.TryGetProperty("transform", out _);
+        }
+
+        static IEnumerable<IReadOnlyList<GeoPosition>> GetRings(GeoGeometry geometry) => geometry switch
+        {
+            GeoPolygon polygon => polygon.Rings,
+            GeoMultiPolygon multiPolygon => multiPolygon.Polygons.SelectMany(polygon => polygon.Rings),
+            GeoGeometryCollection collection => collection.Geometries.SelectMany(GetRings),
+            _ => [],
+        };
     }
 
     /// <summary><c>text</c>: the WKT. What is read is written back to WKT and to WKB, and both writers are stable.</summary>

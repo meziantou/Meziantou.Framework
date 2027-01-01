@@ -189,6 +189,15 @@ public sealed class TopoJsonTests
     [InlineData("""{"type":"Topology","objects":{"a":{"type":"LineString","arcs":[0]}},"arcs":[[[0,"a"]]]}""")]
     [InlineData("""{"type":"Topology","objects":{"a":{"type":"LineString","arcs":[0]}},"arcs":[1]}""")]
     [InlineData("""{"type":"Topology","objects":{"a":{"type":"Polygon","arcs":[0]}},"arcs":[[[0,0],[1,1]]]}""")]
+    [InlineData("""{"type":"Topology","objects":{"a":{"type":"LineString","arcs":[0,1]}},"arcs":[[[0,0],[1,0]],[[5,0],[6,0]]]}""")]
+    [InlineData("""{"type":"Topology","objects":{"a":{"type":"LineString","arcs":[0,1]}},"arcs":[[[0,0],[1,0]],[[1,0.1],[6,0]]]}""")]
+    [InlineData("""{"type":"Topology","objects":{"a":{"type":"LineString","arcs":[0,-2]}},"arcs":[[[0,0],[1,0]],[[1,0],[6,0]]]}""")]
+    [InlineData("""{"type":"Topology","objects":{"a":{"type":"LineString","arcs":[-1,1]}},"arcs":[[[0,0],[1,0]],[[1,0],[6,0]]]}""")]
+    [InlineData("""{"type":"Topology","objects":{"a":{"type":"LineString","arcs":[0,1,2]}},"arcs":[[[0,0],[1,0]],[],[[5,0],[6,0]]]}""")]
+    [InlineData("""{"type":"Topology","objects":{"a":{"type":"LineString","arcs":[0,1]}},"transform":{"scale":[0.1,0.1],"translate":[3,4]},"arcs":[[[0,0],[1,0]],[[2,0],[6,0]]]}""")]
+    [InlineData("""{"type":"Topology","objects":{"a":{"type":"MultiLineString","arcs":[[0],[0,1]]}},"arcs":[[[0,0],[1,0]],[[5,0],[6,0]]]}""")]
+    [InlineData("""{"type":"Topology","objects":{"a":{"type":"Polygon","arcs":[[0,1]]}},"arcs":[[[0,0],[1,0],[1,1]],[[5,0],[0,0]]]}""")]
+    [InlineData("""{"type":"Topology","objects":{"a":{"type":"MultiPolygon","arcs":[[[0,1]]]}},"arcs":[[[0,0],[1,0],[1,1]],[[5,0],[0,0]]]}""")]
     public void Parse_Invalid(string json)
     {
         Assert.Throws<FormatException>(() => TopoJson.Parse(json));
@@ -227,6 +236,62 @@ public sealed class TopoJsonTests
         var json = TopoJson.Format(features, new TopoJsonWriterOptions { Quantization = 10_000 });
         Assert.Equal(TopoJson.Format(features), json);
         AssertSameFeatures(features, TopoJson.Parse(json), tolerance: 0);
+    }
+
+    [Fact]
+    public void Parse_DisconnectedArcs_Message()
+    {
+        var exception = Assert.Throws<FormatException>(() => TopoJson.Parse("""{"type":"Topology","objects":{"a":{"type":"LineString","arcs":[0,-2]}},"arcs":[[[0,0],[1,0]],[[1,0],[6,0]]]}"""));
+        Assert.Contains("The arc 1 ", exception.Message);
+
+        // The altitudes may differ: an arc can have some where the other one has none
+        var features = TopoJson.Parse("""{"type":"Topology","objects":{"a":{"type":"LineString","arcs":[0,1]}},"arcs":[[[0,0],[1,0]],[[1,0,5],[6,0]]]}""");
+        Assert.Equal([new GeoPosition(0, 0), new(1, 0, 5), new(6, 0)], Assert.IsType<GeoLineString>(features[0].Geometry).Positions);
+    }
+
+    [Fact]
+    public void Format_Quantization_CollapsedRings()
+    {
+        // A grid whose step is 10: the triangle rounds to a single position, the second one to two positions, and so does a hole
+        GeoFeatureCollection features =
+        [
+            new GeoFeature(new GeoPolygon([[new(0, 0), new(1, 0), new(0, 1), new(0, 0)]])),
+            new GeoFeature(new GeoPolygon([[new(20, 20), new(21, 20), new(30, 20), new(20, 21), new(20, 20)]])),
+            new GeoFeature(new GeoPolygon([[new(50, 50), new(90, 50), new(90, 90), new(50, 50)], [new(80, 60), new(81, 61), new(81, 60), new(80, 60)]])),
+            new GeoFeature(new GeoMultiPolygon([new GeoPolygon([[new(0, 90), new(1, 90), new(1, 91)]])])),
+            new GeoFeature(new GeoPolygon([[new(40, 0)]])),
+            new GeoFeature(new GeoPolygon([[]])),
+            new GeoFeature(new GeoLineString([new(70, 0), new(71, 0), new(72, 0)])),
+            new GeoFeature(new GeoPoint(new(100, 100))),
+        ];
+        var json = TopoJson.Format(features, new TopoJsonWriterOptions { Quantization = 11 });
+        var copy = TopoJson.Parse(json);
+        Assert.Equal([new GeoPosition(0, 0), new(0, 0), new(0, 0), new(0, 0)], Assert.IsType<GeoPolygon>(copy[0].Geometry).Rings[0]);
+        Assert.Equal([new GeoPosition(20, 20), new(30, 20), new(20, 20), new(20, 20)], Assert.IsType<GeoPolygon>(copy[1].Geometry).Rings[0]);
+        Assert.Equal([new GeoPosition(50, 50), new(90, 50), new(90, 90), new(50, 50)], Assert.IsType<GeoPolygon>(copy[2].Geometry).Rings[0]);
+        Assert.Equal([new GeoPosition(80, 60), new(80, 60), new(80, 60), new(80, 60)], Assert.IsType<GeoPolygon>(copy[2].Geometry).Rings[1]);
+        Assert.Equal([new GeoPosition(0, 90), new(0, 90), new(0, 90), new(0, 90)], Assert.IsType<GeoMultiPolygon>(copy[3].Geometry).Polygons[0].Rings[0]);
+        Assert.Equal([new GeoPosition(40, 0), new(40, 0), new(40, 0), new(40, 0)], Assert.IsType<GeoPolygon>(copy[4].Geometry).Rings[0]);
+        Assert.Empty(Assert.IsType<GeoPolygon>(copy[5].Geometry).Rings[0]);
+
+        // A line has at least 2 positions
+        Assert.Equal([new GeoPosition(70, 0), new(70, 0)], Assert.IsType<GeoLineString>(copy[6].Geometry).Positions);
+    }
+
+    [Fact]
+    public void Format_Quantization_CollapsedRingTouchesPolygon()
+    {
+        GeoFeatureCollection features =
+        [
+            new GeoFeature(new GeoPolygon([[new(0, 0), new(50, 0), new(100, 0), new(100, 100), new(0, 0)]])),
+            new GeoFeature(new GeoPolygon([[new(50, 0), new(51, 0), new(50, 1), new(50, 0)]])),
+            new GeoFeature(new GeoPolygon([[new(50, 0), new(60, 0), new(51, 0), new(50, 0)]])),
+        ];
+
+        // The collapsed rings do not cut the arc of the polygon they touch
+        var json = TopoJson.Format(features, new TopoJsonWriterOptions { Quantization = 11 });
+        Assert.EndsWith("\"arcs\":[[[0,0],[5,0],[5,0],[0,10],[-10,-10]],[[5,0],[0,0],[0,0],[0,0]],[[5,0],[1,0],[-1,0],[0,0]]]}", json);
+        Assert.Equal([4, 4], TopoJson.Parse(json).Skip(1).Select(feature => Assert.IsType<GeoPolygon>(feature.Geometry).Rings[0].Count));
     }
 
     [Fact]

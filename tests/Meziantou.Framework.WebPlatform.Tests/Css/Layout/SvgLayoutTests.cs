@@ -764,6 +764,45 @@ public sealed class SvgLayoutTests : IDisposable
     }
 
     [Theory]
+    [InlineData("<switch id=sw><rect id=a width=10 height=10 /><rect id=b x=60 width=10 height=10 /></switch>", "a", "b")]
+    [InlineData("<switch id=sw><rect id=b x=60 width=10 height=10 systemLanguage='x-none' /><rect id=a width=10 height=10 /></switch>", "a", "b")]
+    [InlineData("<switch id=sw><rect id=b x=60 width=10 height=10 requiredExtensions='' /><rect id=a width=10 height=10 /></switch>", "a", "b")]
+    [InlineData("<switch id=sw><title>t</title><desc>d</desc><rect id=a width=10 height=10 /><rect id=b x=60 width=10 height=10 /></switch>", "a", "b")]
+    [InlineData("<switch id=sw><rect width=10 height=10 display=none /><rect id=a width=10 height=10 /><rect id=b x=60 width=10 height=10 /></switch>", "a", "b")]
+    [InlineData("<switch id=sw><switch><rect width=10 height=10 systemLanguage='x-none' /><rect id=a width=10 height=10 /></switch><g><rect id=b x=60 width=10 height=10 /></g></switch>", "a", "b")]
+    [InlineData("<g id=sw><rect id=a width=10 height=10 /><rect id=b x=60 width=10 height=10 systemLanguage='x-none' /></g>", "a", "b")]
+    [InlineData("<g id=sw><rect id=a width=10 height=10 /><g systemLanguage='x-none'><rect id=b x=60 width=10 height=10 /></g></g>", "a", "b")]
+    public void ConditionalProcessing_QueriesAndHitTestingFollowTheRenderedElements(string content, string rendered, string notRendered)
+    {
+        var document = Parse("<svg id=s width=100 height=30 style='display: block'>" + content + "</svg>");
+        var svg = Get<SvgSvgElement>(document, "s");
+        var all = new DomRect(0, 0, 100, 30);
+        Assert.Equal([rendered], svg.GetIntersectionList(all, referenceElement: null).OfType<Element>().Select(e => e.Id));
+        Assert.Equal([rendered], svg.GetEnclosureList(all, referenceElement: null).OfType<Element>().Select(e => e.Id));
+        Assert.True(svg.CheckIntersection(Get<SvgElement>(document, rendered), all));
+        Assert.True(svg.CheckEnclosure(Get<SvgElement>(document, rendered), all));
+        Assert.False(svg.CheckIntersection(Get<SvgElement>(document, notRendered), all));
+        Assert.False(svg.CheckEnclosure(Get<SvgElement>(document, notRendered), all));
+
+        // The container is tested with its rendered element only
+        var container = Get<SvgElement>(document, "sw");
+        Assert.True(svg.CheckEnclosure(container, new DomRect(-1, -1, 12, 12)));
+        Assert.False(svg.CheckIntersection(container, new DomRect(61, 1, 2, 2)));
+
+        Assert.Same(document.GetElementById(rendered), document.ElementFromPoint(5, 5));
+        Assert.Same(svg, document.ElementFromPoint(65, 5));
+    }
+
+    [Fact]
+    public void ConditionalProcessing_HitTestingOfASwitchInAUseElement()
+    {
+        var document = Parse("<svg width=100 height=30 style='display: block'><defs><switch id=d><rect width=10 height=10 systemLanguage='x-none' /><rect x=20 width=10 height=10 /><rect x=40 width=10 height=10 /></switch></defs><use id=u href='#d' /></svg>");
+        Assert.Equal("svg", document.ElementFromPoint(5, 5)!.LocalName);
+        Assert.Same(document.GetElementById("u"), document.ElementFromPoint(25, 5));
+        Assert.Equal("svg", document.ElementFromPoint(45, 5)!.LocalName);
+    }
+
+    [Theory]
     [InlineData("<g id=t><rect width=5 height=5 /><symbol><rect x=10 y=10 width=40 height=40 /></symbol></g>", 5)]
     [InlineData("<g id=t><rect width=5 height=5 /><clipPath><rect x=10 y=10 width=40 height=40 /></clipPath></g>", 5)]
     [InlineData("<g id=t><rect width=5 height=5 /><symbol style='display: inline !important'><rect x=10 y=10 width=40 height=40 /></symbol></g>", 5)]

@@ -426,8 +426,9 @@ public sealed partial record BrowsingContextOptions
 
     /// <summary>
     /// Gets or sets the preferred languages of the user, as BCP 47 language tags, in order of preference: <c>navigator.language</c>
-    /// and <c>navigator.languages</c> of the windows and of the workers, and the <c>Accept-Language</c> header of the requests
-    /// that do not set one. The default is null: <c>en-US</c> and <c>en</c>, and the requests have no <c>Accept-Language</c>
+    /// and <c>navigator.languages</c> of the windows and of the workers, the <c>Accept-Language</c> header of the requests that do
+    /// not set one, and the languages that the <c>systemLanguage</c> attribute of the SVG elements matches (their primary language
+    /// subtags are compared). The default is null: <c>en-US</c> and <c>en</c>, and the requests have no <c>Accept-Language</c>
     /// header (the <see cref="DocumentLoader"/> may add one).
     /// </summary>
     public IReadOnlyList<string>? Languages { get; init; }
@@ -471,7 +472,8 @@ public sealed partial record BrowsingContextOptions
     /// <summary>The user agent string of the browsing contexts: <see cref="UserAgent"/>, or <see cref="Navigator.DefaultUserAgent"/>.</summary>
     internal string EffectiveUserAgent => UserAgent ?? Navigator.DefaultUserAgent;
 
-    private static readonly string[] DefaultLanguages = ["en-US", "en"];
+    /// <summary>The preferred languages of the user when <see cref="Languages"/> is not set.</summary>
+    internal static readonly string[] DefaultLanguages = ["en-US", "en"];
 
     /// <summary>The preferred languages of the user: <see cref="Languages"/>, or <c>en-US</c> and <c>en</c>.</summary>
     internal IReadOnlyList<string> EffectiveLanguages => Languages is { Count: > 0 } languages ? languages : DefaultLanguages;

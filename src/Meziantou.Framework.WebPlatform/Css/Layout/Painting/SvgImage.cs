@@ -33,13 +33,14 @@ internal sealed class SvgImage
     private double? _animationTime;
     private bool _needsFrames;
 
-    private SvgImage(Document document, RenderingBackend? backend, MediaEnvironment environment, int depth, (TimeProvider Clock, long Start)? animationClock)
+    private SvgImage(Document document, RenderingBackend? backend, MediaEnvironment environment, IReadOnlyList<string> languages, int depth, (TimeProvider Clock, long Start)? animationClock)
     {
         _animationClock = animationClock;
         Document = document;
         _hostColorScheme = environment.PrefersColorScheme;
         Backend = backend;
         Environment = environment;
+        Languages = languages;
         Depth = depth;
     }
 
@@ -51,6 +52,9 @@ internal sealed class SvgImage
 
     /// <summary>The environment of the document of the image: the size of its viewport, and the preferences of the document that uses it.</summary>
     public MediaEnvironment Environment { get; private set; }
+
+    /// <summary>The preferred languages of the user, the ones of the document that uses the image.</summary>
+    public IReadOnlyList<string> Languages { get; }
 
     /// <summary>The number of SVG images that contain this one (0 for an image of a document that is not an image).</summary>
     public int Depth { get; }
@@ -128,7 +132,7 @@ internal sealed class SvgImage
             return null;
         }
 
-        var result = new SvgImage(document, host.RenderingBackend, environment, depth, image.AnimationClock)
+        var result = new SvgImage(document, host.RenderingBackend, environment, Svg.SvgConditionalProcessing.GetUserLanguages(host), depth, image.AnimationClock)
         {
             NaturalSize = ImageHeaders.GetSvgNaturalSize(root.GetAttributeValue("width"), root.GetAttributeValue("height"), root.GetAttributeValue("viewBox")),
         };

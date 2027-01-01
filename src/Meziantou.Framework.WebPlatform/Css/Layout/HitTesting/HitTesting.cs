@@ -511,12 +511,13 @@ internal static class HitTesting
     /// <param name="useElement">The use element whose referenced content is hit tested (it is the element hit), or null.</param>
     private static bool HitTestSvgChildren(SvgHitTestContext context, Element parent, SvgAffine parentToContent, Element? useElement)
     {
-        // https://svgwg.org/svg2-draft/struct.html#SwitchElement: only the first direct child that is rendered
+        // https://svgwg.org/svg2-draft/struct.html#SwitchElement: as in the painting, only the first direct child that is rendered
+        // and whose conditional processing attributes evaluate to true
         if (parent.LocalName == "switch")
         {
             for (var child = parent.FirstElementChild; child is not null; child = child.NextElementSibling)
             {
-                if (child is SvgElement && BoxGeneration.Get(child.NodeDocument.GetStyleEngine().GetStyle(child)).IsBeingRendered)
+                if (SvgConditionalProcessing.IsSwitchCandidate(child) && child.NodeDocument.GetStyleEngine().GetStyle(child).Layout.Display.Box != DisplayBox.None)
                     return HitTestSvgElement(context, child, parentToContent, useElement);
             }
 
@@ -570,6 +571,10 @@ internal static class HitTesting
 
         // The content referenced by a use element is rendered in its shadow tree (e.g. a symbol or the content of a defs element)
         if (useElement is null ? !generation.IsBeingRendered : generation.IsDisplayNone)
+            return false;
+
+        // https://svgwg.org/svg2-draft/struct.html#ConditionalProcessing
+        if (!SvgConditionalProcessing.Evaluate(element))
             return false;
 
         var toContent = SvgUserSpace.GetTransformToParent(element, context.Viewport).Then(parentToContent);

@@ -9,6 +9,17 @@ namespace Meziantou.Framework.Imaging.Internals;
 [StructLayout(LayoutKind.Auto)]
 internal struct Av1EncoderDecisions
 {
+    /// <summary>The <see cref="QuantizerRounding"/> of the levels that are not optimized afterwards.</summary>
+    public const int DefaultQuantizerRounding = 96;
+
+    /// <summary>
+    /// Whether the blocks that the search of a superblock keeps are searched again, with wider limits
+    /// (<see cref="Create(int, bool, out Av1EncoderDecisions)"/>). A search compares a dozen blocks for each one that it
+    /// keeps: this one only has to choose the partitions, with few candidates, and the time it saves goes to the blocks that
+    /// are written (the Effort row of the AVIF encoder in the readme gives the figures).
+    /// </summary>
+    public bool RefinesBlocks;
+
     /// <summary>The largest square block that is coded without being split.</summary>
     public int MaxBlockLevel;
 
@@ -17,6 +28,12 @@ internal struct Av1EncoderDecisions
 
     /// <summary>Whether the partitions into two rectangles are evaluated.</summary>
     public bool RectangularPartitions;
+
+    /// <summary>
+    /// How close the costs of a block as a whole and split in four are when the partitions into two rectangles, which are
+    /// between them, are evaluated: the least ratio of the lowest one to the highest one, in units of 1/16.
+    /// </summary>
+    public int RectangularPartitionThreshold;
 
     /// <summary>Whether the partitions into a half and two quarters, and into four strips, are evaluated.</summary>
     public bool ExtendedPartitions;
@@ -74,6 +91,18 @@ internal struct Av1EncoderDecisions
 
     /// <summary>Whether a lossy frame of screen content may have intra block copy too, which turns its in-loop filters off.</summary>
     public bool LossyBlockCopy;
+
+    /// <summary>
+    /// Whether a lossy frame that looks like the content of a screen in a small part only may have intra block copy. Without
+    /// the in-loop filters, the edges of the blocks show in the photographs of such a page, at the lowest qualities most of all.
+    /// </summary>
+    public bool MixedBlockCopy;
+
+    /// <summary>
+    /// The number of positions that are examined for each cell of a block of a lossy frame that may be a copy of a similar
+    /// one, and a quarter of the number for a block that may be a copy of an identical one.
+    /// </summary>
+    public int BlockCopyProbes;
 
     /// <summary>Whether the prediction of the chroma samples from the luma samples of the block is evaluated.</summary>
     public bool ChromaFromLuma;
@@ -176,7 +205,7 @@ internal struct Av1EncoderDecisions
     /// error they save (rate-distortion optimized quantization). Measured on 8 photographs, graphics and text, at 8 qualities:
     /// 2 to 3% smaller at equal RGB PSNR and SSIMULACRA 2 (1 to 2% at equal luma PSNR) at every effort, for 10% of the time
     /// at effort 0 and up to twice the time at effort 9. It is enabled from effort 6, where it is cheaper than a wider search
-    /// for the same gain: effort 7 with it matches effort 9 without it in less than half the time.
+    /// for the same gain, and in the second search of the blocks (<see cref="RefinesBlocks"/>).
     /// </summary>
     public bool OptimizeLevels;
 
@@ -196,15 +225,19 @@ internal struct Av1EncoderDecisions
     /// <summary>Returns the limits of an effort, 0 (fastest) to 9 (smallest output).</summary>
     /// <param name="effort">The effort.</param>
     /// <param name="isLossyStillPicture">
-    /// Whether the encoder codes a single lossy frame. The highest effort searches more for it, for 3 to 5 times the encoding
-    /// time of the effort 8. The first version of this search was measured against libaom (<c>cpu-used</c> 0) on 12 photographs
+    /// Whether the encoder codes a single lossy frame. The efforts 5 to 8 search its blocks twice
+    /// (<see cref="RefinesBlocks"/>), and the highest effort searches much more, for 11 to 23 times the encoding time of the
+    /// effort 8. The first version of this search was measured against libaom (<c>cpu-used</c> 0) on 12 photographs
     /// and smooth images at 7 qualities: its files went from 8.5% larger to 3.2% larger at equal SSIMULACRA 2, from 6.3%
     /// larger to 0.4% smaller at equal RGB PSNR, and from 32% larger to 2% smaller at the lowest quality. The same search made
     /// lossless images no smaller, and image sequences 2% smaller to 4% larger at the same quality setting.
     /// </param>
-    public static Av1EncoderDecisions Create(int effort, bool isLossyStillPicture)
+    /// <param name="refined">The limits of the second search of the blocks, when <see cref="RefinesBlocks"/> is set.</param>
+    public static Av1EncoderDecisions Create(int effort, bool isLossyStillPicture, out Av1EncoderDecisions refined)
     {
         var decisions = Create(effort);
+        decisions.RectangularPartitionThreshold = 12;
+        decisions.BlockCopyProbes = 256;
         if (effort >= 9 && isLossyStillPicture)
         {
             decisions.LoopRestoration = true;
@@ -219,10 +252,46 @@ internal struct Av1EncoderDecisions
             decisions.PartitionPruning = true;
             decisions.PaletteSizes = true;
             decisions.LossyBlockCopy = true;
+            decisions.MixedBlockCopy = true;
             decisions.WeighsErrors = true;
         }
 
+        refined = decisions;
+        if (effort is >= 5 and <= 8 && isLossyStillPicture)
+            SetTwoSearches(effort, ref decisions, ref refined);
+
         return decisions;
+    }
+
+    // Splits the search of a superblock in two: a narrow one that chooses the partitions, then a wider one of the blocks that
+    // it keeps
+    private static void SetTwoSearches(int effort, ref Av1EncoderDecisions search, ref Av1EncoderDecisions refined)
+    {
+        search.RefinesBlocks = true;
+        search.LossyBlockCopy = true;
+        search.OptimizeLevels = false;
+        search.ExhaustiveSearch = false;
+        search.FilterIntra = effort >= 7;
+        search.LumaModeCandidates = effort switch { 5 => 2, 6 => 3, 7 => 4, _ => 6 };
+        search.ChromaModeCandidates = effort switch { <= 6 => 1, 7 => 2, _ => 3 };
+        search.TransformTypeCandidates = effort switch { <= 6 => 1, 7 => 2, _ => 4 };
+        search.TransformSizeDepth = effort switch { <= 6 => 0, _ => 1 };
+        search.RectangularPartitionThreshold = effort switch { 5 => 15, 6 => 14, 7 => 12, _ => 8 };
+        search.BlockCopyProbes = effort switch { 5 => 32, 6 => 64, 7 => 128, _ => 256 };
+
+        refined = search;
+        refined.PaletteSizes = true;
+        refined.FilterIntra = true;
+        refined.OptimizeLevels = true;
+        refined.ThoroughLevelOptimization = true;
+        refined.LumaModeCandidates = effort switch { 5 => 3, 6 => 4, 7 => 6, _ => 13 };
+        refined.LumaAngleModes = 2;
+        refined.ChromaModeCandidates = effort switch { 5 => 3, 6 => 4, 7 => 6, _ => 13 };
+        refined.ChromaAngleModes = 1;
+        refined.TransformTypeCandidates = effort switch { <= 6 => 7, _ => 16 };
+        refined.TransformSizeDepth = 2;
+        refined.TransformSearchModes = effort switch { 5 => 2, 6 => 3, 7 => 5, _ => 13 };
+        refined.ExhaustiveSearch = effort >= 8;
     }
 
     private static Av1EncoderDecisions Create(int effort)

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Numerics;
+using System.Runtime.Intrinsics;
 
 namespace Meziantou.Framework.Imaging.Internals;
 
@@ -39,11 +40,8 @@ internal ref partial struct Av1TileCoder
     private const int MaxBlockCopyProbes = 256;
     private const int MaxBlockCopyMatches = 8;
 
-    // The same limits for a lossy frame, whose search takes much longer than the one of its copies, and the positions that
-    // are examined for each cell of a block that has no identical block
-    private const int MaxLossyBlockCopyProbes = 1024;
+    // The matches of a block of a lossy frame, whose positions are limited by Av1EncoderDecisions.BlockCopyProbes
     private const int MaxLossyBlockCopyMatches = 64;
-    private const int MaxSimilarBlockProbes = 256;
 
     // Adds the blocks of the superblocks that the superblock at (r, c) may copy and that are not in the table yet
     private readonly void AddBlockCopySources(int r, int c)
@@ -81,7 +79,27 @@ internal ref partial struct Av1TileCoder
         var stride = plane.Stride;
         for (var y = Math.Max(tileTop, top - (cell - 1)); y <= bottom - cell; y++)
         {
-            for (var x = Math.Max(tileLeft, left - (cell - 1)); x <= right - cell; x++)
+            var x = Math.Max(tileLeft, left - (cell - 1));
+            if (Vector128.IsHardwareAccelerated)
+            {
+                // The hashes of eight positions at once: the ones of TryGetBlockCopyHash
+                for (; x + cell + 7 <= right; x += 8)
+                {
+                    GetBlockCopyHashes(samples[((y * stride) + x)..], stride, cell, out var hashes1, out var hashes2, out var flat);
+                    for (var i = 0; i < 8; i++)
+                    {
+                        if (flat.GetElement(i) is not 0)
+                            continue;
+
+                        var hash = (int)(i < 4 ? hashes1.GetElement(i) : hashes2.GetElement(i - 4));
+                        var position = (y * plane.Width) + x + i;
+                        next[position] = heads[hash];
+                        heads[hash] = position;
+                    }
+                }
+            }
+
+            for (; x <= right - cell; x++)
             {
                 if (!TryGetBlockCopyHash(samples, stride, x, y, cell, out var hash))
                     continue;
@@ -93,8 +111,35 @@ internal ref partial struct Av1TileCoder
         }
     }
 
+    // The hashes of the cells at eight positions of a row, and whether each cell has one value
+    internal static void GetBlockCopyHashes(ReadOnlySpan<ushort> samples, int stride, int cell, out Vector128<uint> hashes1, out Vector128<uint> hashes2, out Vector128<ushort> flat)
+    {
+        var first = Vector128.Create(samples);
+        var different = Vector128<ushort>.Zero;
+        var value1 = Vector128.Create(2166136261u);
+        var value2 = value1;
+        var prime = Vector128.Create(16777619u);
+        for (var i = 0; i < cell; i++)
+        {
+            var row = samples.Slice(i * stride, cell + 7);
+            for (var j = 0; j < cell; j++)
+            {
+                var values = Vector128.Create(row.Slice(j, Vector128<ushort>.Count));
+                different |= values ^ first;
+                var (lower, upper) = Vector128.Widen(values);
+                value1 = (value1 ^ lower) * prime;
+                value2 = (value2 ^ upper) * prime;
+            }
+        }
+
+        var mask = Vector128.Create((uint)(Av1EncoderWorkspace.BlockCopyBuckets - 1));
+        hashes1 = (value1 ^ (value1 >>> 16)) & mask;
+        hashes2 = (value2 ^ (value2 >>> 16)) & mask;
+        flat = Vector128.Equals(different, Vector128<ushort>.Zero);
+    }
+
     // The hash of a square cell of luma samples; false for a cell of one value
-    private static bool TryGetBlockCopyHash(ReadOnlySpan<ushort> samples, int stride, int x, int y, int cell, out int hash)
+    internal static bool TryGetBlockCopyHash(ReadOnlySpan<ushort> samples, int stride, int x, int y, int cell, out int hash)
     {
         var first = samples[(y * stride) + x];
         var isFlat = true;
@@ -167,7 +212,7 @@ internal ref partial struct Av1TileCoder
                     continue;
 
                 var probes = 0;
-                for (var position = heads[hash]; position >= 0 && probes < MaxSimilarBlockProbes; position = next[position])
+                for (var position = heads[hash]; position >= 0 && probes < _decisions.BlockCopyProbes; position = next[position])
                 {
                     probes++;
                     var sourceX = (position % plane.Width) - cellX;
@@ -369,7 +414,7 @@ internal ref partial struct Av1TileCoder
         var best = long.MaxValue;
         var matches = 0;
         var maxMatches = _header.CodedLossless ? MaxBlockCopyMatches : MaxLossyBlockCopyMatches;
-        var maxProbes = _header.CodedLossless ? MaxBlockCopyProbes : MaxLossyBlockCopyProbes;
+        var maxProbes = _header.CodedLossless ? MaxBlockCopyProbes : 4 * _decisions.BlockCopyProbes;
         var probes = 0;
         for (var position = workspace.BlockCopyHeads[hash]; position >= 0 && probes < maxProbes && matches < maxMatches; position = next[position])
         {

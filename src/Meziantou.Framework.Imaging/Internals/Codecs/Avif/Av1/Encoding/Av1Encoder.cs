@@ -38,8 +38,9 @@ internal sealed class Av1Encoder : IDisposable
     private readonly PooledPayloadWriter _tileData;
     private readonly PooledPayloadWriter _frameData;
     private readonly PooledPayloadWriter _payload;
-    private readonly Av1EncoderDecisions _decisions;
-    private readonly int _quantizerIndex;
+    private Av1EncoderDecisions _decisions;
+    private Av1EncoderDecisions _refinedDecisions;
+    private int _quantizerIndex;
     private Av1SequenceHeader _sequence;
     private byte[] _sequenceHeader;
     private Av1FrameHeader? _syntax;
@@ -56,8 +57,8 @@ internal sealed class Av1Encoder : IDisposable
     private bool _defersSymbols;
     private Phase _phase = Phase.Idle;
 
-    // Whether the next frame looks like the content of a screen, when DetectScreenContent was called for it
-    private bool? _hasFewColors;
+    // How much of the next frame looks like the content of a screen, when DetectScreenContent was called for it
+    private ScreenContent? _screenContent;
     private int _tile;
     private int _row;
     private int _frameIndex = -1;
@@ -85,28 +86,10 @@ internal sealed class Av1Encoder : IDisposable
         ArgumentOutOfRangeException.ThrowIfNegative(settings.KeyFrameInterval);
         _scope = scope;
         _settings = settings;
-        _decisions = Av1EncoderDecisions.Create(settings.Effort, isLossyStillPicture: settings.StillPicture && !settings.Lossless);
+        _decisions = Av1EncoderDecisions.Create(settings.Effort, isLossyStillPicture: settings.StillPicture && !settings.Lossless, out _refinedDecisions);
         if (!settings.Lossless)
         {
-            // The Lagrange multiplier of the high resolution approximation, 0.12 times the square of the quantizer step.
-            // The coefficients of AV1 have 3 fractional bits, so that the step of a quantizer q is q / 8 sample units
-            _quantizerIndex = GetQuantizerIndex(settings.Quality, _decisions.ThoroughLevelOptimization);
-            long quantizer = Av1Reconstruction.GetAcQuantizer(_quantizerIndex, settings.BitDepth);
-            _decisions.Lambda = Math.Max(1, (123 * quantizer * quantizer) / 64);
-            _decisions.QuantizerRounding = 96;
-            if (_decisions.ThoroughLevelOptimization)
-            {
-                // The optimization lowers the levels itself: it starts from the nearest ones, and gives its best with 0.85
-                // times the multiplier. The coarsest quantizers, which no quantizer follows, raise it by up to a half, so
-                // that the lowest qualities keep getting smaller
-                _decisions.QuantizerRounding = 128;
-                _decisions.Lambda = Math.Max(1, _decisions.Lambda * 85 / 100);
-                _decisions.Lambda += _decisions.Lambda * Math.Max(0, _quantizerIndex - 191) / 128;
-            }
-
-            // The multiplier of a sum of absolute differences is the square root of the one of a squared error: 0.35 times
-            // the quantizer step
-            _decisions.MotionLambda = Math.Max(1, 11 * quantizer);
+            SetQuantizer(GetQuantizerIndex(settings.Quality, _decisions.ThoroughLevelOptimization));
         }
         else
         {
@@ -188,7 +171,7 @@ internal sealed class Av1Encoder : IDisposable
     /// when the next frame is encoded: for a caller that changes the samples of a picture before it calls
     /// <see cref="BeginFrame"/>, which may give more values to an area of few colors.
     /// </summary>
-    public void DetectScreenContent() => _hasFewColors = HasFewColors(_workspace.GetSource(0), _sequence.BitDepth);
+    public void DetectScreenContent() => _screenContent = GetScreenContent(_workspace.GetSource(0), _sequence.BitDepth);
 
     /// <summary>
     /// Forgets the frames that were encoded, so that the next frame starts a new stream: the first frame of a sequence,
@@ -204,7 +187,7 @@ internal sealed class Av1Encoder : IDisposable
         _reconstruction = null;
         _coding.ReleaseSlots();
         _frameIndex = -1;
-        _hasFewColors = null;
+        _screenContent = null;
         _phase = Phase.Idle;
     }
 
@@ -314,12 +297,13 @@ internal sealed class Av1Encoder : IDisposable
         return (colsLog2, rowsLog2);
     }
 
-    // Whether the frame looks like the content of a screen rather than like a photograph: such a frame is coded with
+    // Returns whether the frame looks like the content of a screen rather than like a photograph: such a frame is coded with
     // palettes (allow_screen_content_tools), which cost a flag in every block that could have one. The luma plane is
     // divided into blocks of 16x16 samples: the frame qualifies when a tenth of the blocks that are not flat have at most
     // 8 values, or two values that three quarters of their samples have (the edges of text blend two colors), and these
-    // values are not close to one another (a smooth area of a photograph has few values too, but close ones)
-    private static bool HasFewColors(Av1Plane plane, int bitDepth)
+    // values are not close to one another (a smooth area of a photograph has few values too, but close ones). Half of the
+    // blocks qualify in a page of text, and less in a page of photographs with captions
+    private static ScreenContent GetScreenContent(Av1Plane plane, int bitDepth)
     {
         const int BlockSize = 16;
         const int MaxValues = 64;
@@ -404,7 +388,10 @@ internal sealed class Av1Encoder : IDisposable
             }
         }
 
-        return qualified > 0 && qualified * 10 >= blocks;
+        if (qualified is 0 || qualified * 10 < blocks)
+            return ScreenContent.None;
+
+        return qualified * 2 >= blocks ? ScreenContent.Most : ScreenContent.Part;
     }
 
     // The samples beyond the frame, which the blocks that cross its right and bottom edges predict and code: they repeat
@@ -454,20 +441,68 @@ internal sealed class Av1Encoder : IDisposable
         _sequence = Av1SequenceHeader.Parse(_sequenceHeader, operatingPoint: 0);
     }
 
+    // Sets the quantizer of the next frames, and the limits of the search that depend on it
+    private void SetQuantizer(int quantizerIndex)
+    {
+        _quantizerIndex = quantizerIndex;
+
+        // The Lagrange multiplier of the high resolution approximation, 0.12 times the square of the quantizer step.
+        // The coefficients of AV1 have 3 fractional bits, so that the step of a quantizer q is q / 8 sample units
+        long quantizer = Av1Reconstruction.GetAcQuantizer(_quantizerIndex, _settings.BitDepth);
+        _decisions.Lambda = Math.Max(1, (123 * quantizer * quantizer) / 64);
+        _decisions.QuantizerRounding = Av1EncoderDecisions.DefaultQuantizerRounding;
+        if (_decisions.ThoroughLevelOptimization)
+        {
+            // The optimization lowers the levels itself: it starts from the nearest ones, and gives its best with 0.85
+            // times the multiplier. The coarsest quantizers, which no quantizer follows, raise it by up to a half, so
+            // that the lowest qualities keep getting smaller
+            _decisions.QuantizerRounding = 128;
+            _decisions.Lambda = Math.Max(1, _decisions.Lambda * 85 / 100);
+            _decisions.Lambda += _decisions.Lambda * Math.Max(0, _quantizerIndex - 191) / 128;
+        }
+
+        // The multiplier of a sum of absolute differences is the square root of the one of a squared error: 0.35 times
+        // the quantizer step
+        _decisions.MotionLambda = Math.Max(1, 11 * quantizer);
+
+        // The second search of the blocks optimizes the levels as above, with a lower multiplier: the blocks that it
+        // starts from were chosen without the optimization, and a quality keeps its error with 0.75 times the multiplier
+        _refinedDecisions.Lambda = Math.Max(1, _decisions.Lambda * 75 / 100);
+        _refinedDecisions.MotionLambda = _decisions.MotionLambda;
+        _refinedDecisions.QuantizerRounding = 128;
+    }
+
+    private bool AllowsBlockCopy(ScreenContent screenContent) => screenContent switch
+    {
+        ScreenContent.None => false,
+        ScreenContent.Part => _settings.Lossless || (_decisions.LossyBlockCopy && _decisions.MixedBlockCopy),
+        _ => _settings.Lossless || _decisions.LossyBlockCopy,
+    };
+
     private void StartFrame()
     {
         // A frame that is not a key frame is predicted from the frame that precedes it, which every reference slot holds:
         // the distributions it starts with are the ones that the previous frame ended with
         var isKeyFrame = _frameIndex is 0 || (_settings.KeyFrameInterval > 0 && _frameIndex % _settings.KeyFrameInterval is 0);
-        var hasFewColors = _hasFewColors ?? HasFewColors(_workspace.GetSource(0), _sequence.BitDepth);
-        _hasFewColors = null;
+        var screenContent = _screenContent ?? GetScreenContent(_workspace.GetSource(0), _sequence.BitDepth);
+        _screenContent = null;
 
-        // Intra block copy turns the in-loop filters off: it is for the lossless frames, which have none, and for the search
-        // of the highest effort, whose copies save much more than the filters of a page of few colors. A block copies
+        // Intra block copy turns the in-loop filters off: it is for the lossless frames, which have none, and for the lossy
+        // pages of few colors, where the copies save much more than the filters. Below the highest effort, a page that is
+        // mostly photographs keeps its filters, without which the edges of their blocks show at low quality. A block copies
         // samples that are five superblocks behind it: a frame of a few superblocks has few of them, and the flag that
         // each of its blocks would code costs more than its rare copies save (measured on the avif-quality report)
         var superblocks = (long)((_settings.Width + 63) >> 6) * ((_settings.Height + 63) >> 6);
-        var allowsBlockCopy = isKeyFrame && hasFewColors && (_settings.Lossless || _decisions.LossyBlockCopy) && _decisions.IntraBlockCopy && superblocks >= MinBlockCopySuperblocks;
+        var allowsBlockCopy = isKeyFrame && _decisions.IntraBlockCopy && AllowsBlockCopy(screenContent) && superblocks >= MinBlockCopySuperblocks;
+        if (_decisions.RefinesBlocks)
+        {
+            // The copies and the palettes of the second search repeat the samples of a page for few bits, where the first one
+            // alone kept them nearly exact at every quality: a finer quantizer keeps the error that a quality had, for
+            // nearly the same size at equal quality
+            var quantizerIndex = GetQuantizerIndex(_settings.Quality, _decisions.ThoroughLevelOptimization);
+            SetQuantizer(allowsBlockCopy ? Math.Max(1, quantizerIndex * 92 / 100) : quantizerIndex);
+        }
+
         var use128x128Superblock = _decisions.LargeSuperblocks && (!allowsBlockCopy || _settings.FixedSequenceHeader);
         if (_sequence.Use128x128Superblock != use128x128Superblock)
             WriteSequenceHeader(use128x128Superblock);
@@ -482,14 +517,14 @@ internal sealed class Av1Encoder : IDisposable
             PrimaryRefFrame = isKeyFrame ? Av1Constants.PrimaryRefNone : 0,
             RefreshFrameFlags = (1 << Av1Constants.NumRefFrames) - 1,
             InterpolationFilter = Av1Constants.Eighttap,
-            AllowScreenContentTools = hasFewColors,
+            AllowScreenContentTools = screenContent is not ScreenContent.None,
             AllowIntrabc = allowsBlockCopy,
             OrderHint = _sequence.EnableOrderHint ? _frameIndex & ((1 << _sequence.OrderHintBits) - 1) : 0,
             TileColsLog2 = tileColsLog2,
             TileRowsLog2 = Math.Clamp(_settings.MinTileRowsLog2, Math.Max(limits.MinLog2Tiles - tileColsLog2, 0), limits.MaxLog2TileRows),
             TileSizeBytes = 4,
             BaseQIdx = _quantizerIndex,
-            TxMode = !_settings.Lossless && _decisions.TransformSizeDepth > 0 ? Av1Constants.TxModeSelect : Av1Constants.TxModeLargest,
+            TxMode = !_settings.Lossless && (_decisions.TransformSizeDepth > 0 || _decisions.RefinesBlocks) ? Av1Constants.TxModeSelect : Av1Constants.TxModeLargest,
 
             // The damping of CDEF grows with the quantizer: 3 to 6
             CdefDamping = 3 + Math.Min(3, _quantizerIndex >> 6),
@@ -603,7 +638,7 @@ internal sealed class Av1Encoder : IDisposable
             for (var row = header.MiRowStarts[tileRow]; row < header.MiRowStarts[tileRow + 1]; row += sbSize4)
             {
                 var coder = new Av1TileCoder(frame, _coding.State, state.Workspace, state.Symbols, state.Scratch, _coding.References, state.InterScratch, context, cancellationToken);
-                coder.SetDecisions(_decisions);
+                coder.SetDecisions(_decisions, _refinedDecisions);
                 coder.SetDeferred(_defersSymbols);
                 coder.EncodeSuperblockRow(tileRow, tileCol, row);
             }
@@ -711,7 +746,7 @@ internal sealed class Av1Encoder : IDisposable
         var tileRow = _tile / header.TileCols;
         var tileCol = _tile % header.TileCols;
         var coder = new Av1TileCoder(frame, _coding.State, _workspace, _symbols, _coding.Scratch!, _coding.References, _coding.InterScratch, _coding.TileContext, cancellationToken);
-        coder.SetDecisions(_decisions);
+        coder.SetDecisions(_decisions, _refinedDecisions);
         coder.SetDeferred(_defersSymbols);
         coder.EncodeSuperblockRow(tileRow, tileCol, _row);
         _row += _sequence.Use128x128Superblock ? 32 : 16;

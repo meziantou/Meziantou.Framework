@@ -208,6 +208,12 @@ internal ref partial struct Av1TileCoder
         var cdfSize = paletteSize + 1;
         Span<byte> colorOrder = stackalloc byte[Av1Constants.PaletteColors];
         WriteNonSymmetric(colorMap[0], paletteSize);
+        if (_sink is SymbolSink.Cost)
+        {
+            _rate += GetColorMapRate(colorMap, paletteSize, onscreenWidth, onscreenHeight, isLuma);
+            return;
+        }
+
         for (var i = 1; i < onscreenHeight + onscreenWidth - 1; i++)
         {
             for (var j = Math.Min(i, onscreenWidth - 1); j >= Math.Max(0, i - onscreenHeight + 1); j--)
@@ -219,6 +225,50 @@ internal ref partial struct Av1TileCoder
                 WriteSymbol(cdfOffset + (ctx * cdfSize), cdfSize, index);
             }
         }
+    }
+
+    // The cost of each color of a palette, by its index in the color order, for each context
+    private readonly void GetColorRates(int paletteSize, bool isLuma, scoped Span<int> rates)
+    {
+        var cdfOffset = GetPaletteColorCdf(paletteSize, isLuma);
+        for (var context = 0; context < PaletteColorContexts; context++)
+        {
+            var cdf = _cdf.Slice(cdfOffset + (context * (paletteSize + 1)), paletteSize + 1);
+            for (var i = 0; i < paletteSize; i++)
+            {
+                rates[(context * Av1Constants.PaletteColors) + i] = Av1Cost.GetSymbolCost(cdf, i);
+            }
+        }
+    }
+
+    // The bits of the colors of a color map, apart from the first one. The distributions do not change while the symbols are
+    // costed, so the order of the samples does not matter: the rows are read one after the other
+    private readonly long GetColorMapRate(scoped ReadOnlySpan<byte> colorMap, int paletteSize, int width, int height, bool isLuma)
+    {
+        Span<int> rates = stackalloc int[PaletteColorContexts * Av1Constants.PaletteColors];
+        GetColorRates(paletteSize, isLuma, rates);
+
+        // Most samples have the color of their three neighbors: the context 4, whose first color is this one
+        var sameColorRate = rates[4 * Av1Constants.PaletteColors];
+        long rate = 0;
+        for (var x = 1; x < width; x++)
+        {
+            rate += GetColorRate(colorMap, x, y: 0, width, height, rates);
+        }
+
+        for (var y = 1; y < height; y++)
+        {
+            rate += GetColorRate(colorMap, x: 0, y, width, height, rates);
+            var above = colorMap.Slice((y - 1) * ColorMapStride, width);
+            var row = colorMap.Slice(y * ColorMapStride, width);
+            for (var x = 1; x < row.Length; x++)
+            {
+                int color = row[x];
+                rate += ((color ^ row[x - 1]) | (color ^ above[x]) | (color ^ above[x - 1])) is 0 ? sameColorRate : GetColorRate(colorMap, x, y, width, height, rates);
+            }
+        }
+
+        return rate;
     }
 
     // A number in the range 0 to valueCount - 1 with the non-symmetric encoding (NS(n), section 4.10.10)
@@ -395,15 +445,7 @@ internal ref partial struct Av1TileCoder
     {
         var map = _scratch.GetColorMap(plane);
         Span<int> rates = stackalloc int[PaletteColorContexts * Av1Constants.PaletteColors];
-        var cdfOffset = GetPaletteColorCdf(size, isLuma: plane is 0);
-        for (var context = 0; context < PaletteColorContexts; context++)
-        {
-            var cdf = _cdf.Slice(cdfOffset + (context * (size + 1)), size + 1);
-            for (var i = 0; i < size; i++)
-            {
-                rates[(context * Av1Constants.PaletteColors) + i] = Av1Cost.GetSymbolCost(cdf, i);
-            }
-        }
+        GetColorRates(size, isLuma: plane is 0, rates);
 
         // The second plane is the first one again for the luma samples, whose error is then not counted
         var secondPlane = plane is 0 ? 0 : 2;

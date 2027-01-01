@@ -784,6 +784,35 @@ public sealed class GraphvizDocumentTests
         Assert.Equal("(1, 15): Only the first graph of the text is read.", Assert.Single(document.Warnings).ToString());
     }
 
+    [Theory]
+    [InlineData("digraph { a } @", "(1, 15)")]
+    [InlineData("digraph { a }\n/* b */ // c\n# d\n\"b", "(4, 1)")]
+    [InlineData("digraph { a } <b", "(1, 15)")]
+    [InlineData("digraph { a } /* b */ /* c", "(1, 23)")]
+    [InlineData("digraph { a } /", "(1, 15)")]
+    [InlineData("digraph { a } -", "(1, 15)")]
+    [InlineData("digraph { a } }", "(1, 15)")]
+    [InlineData("digraph { a } 2b", "(1, 15)")]
+    [InlineData("digraph { a }\0", "(1, 14)")]
+    public void TheTextAfterTheFirstGraphIsNotChecked(string text, string position)
+    {
+        var document = GraphvizDocument.Parse(text);
+        Assert.Equal(["a"], document.Diagram.Nodes.Select(node => node.Id));
+        Assert.Equal(position + ": Only the first graph of the text is read.", Assert.Single(document.Warnings).ToString());
+    }
+
+    [Theory]
+    [InlineData("digraph { a }")]
+    [InlineData("digraph { a } \t\r\n\n")]
+    [InlineData("digraph { a } /* b */ // c\n# d\n/**/")]
+    [InlineData("digraph { a } // /* b")]
+    public void WhiteSpaceAndCommentsAfterTheGraphGiveNoWarning(string text)
+    {
+        var document = GraphvizDocument.Parse(text);
+        Assert.Equal(["a"], document.Diagram.Nodes.Select(node => node.Id));
+        Assert.Empty(document.Warnings);
+    }
+
     [Fact]
     public void KeywordsAreCaseInsensitive()
     {

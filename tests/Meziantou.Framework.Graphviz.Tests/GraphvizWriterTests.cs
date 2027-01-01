@@ -106,6 +106,46 @@ public sealed class GraphvizWriterTests
     }
 
     [Fact]
+    public void Write_InvisibleEdges()
+    {
+        var flowchart = new FlowchartDiagram { DefaultEdgeStyle = new DiagramStyle { Opacity = 0 } };
+        flowchart.ClassDefinitions["hidden"] = new DiagramStyle { Opacity = 0, StrokeDashArray = [5, 2] };
+        flowchart.ClassDefinitions["visible"] = new DiagramStyle { Opacity = 1 };
+        flowchart.AddEdge("a", "b", "default").LineStyle = FlowchartLineStyle.Thick;
+        flowchart.AddEdge("a", "b", "class").CssClasses.Add("hidden");
+        var ownStyle = flowchart.AddEdge("a", "b", "own");
+        ownStyle.CssClasses.Add("visible");
+        ownStyle.LineStyle = FlowchartLineStyle.Dotted;
+        ownStyle.Style = new DiagramStyle { Opacity = 0, Stroke = SceneColor.Parse("red") };
+        flowchart.AddEdge("a", "b", "visible").CssClasses.Add("visible");
+        flowchart.AddEdge("a", "b", "partial").Style = new DiagramStyle { Opacity = 0.5, StrokeDashArray = [1, 3] };
+
+        var dot = GraphvizWriter.Write(flowchart);
+
+        Assert.Equal(
+            """
+            digraph {
+                a [shape=box];
+                b [shape=box];
+                a -> b [label="default", style=invis];
+                a -> b [label="class", style=invis, class=hidden];
+                a -> b [label="own", style=invis, color="#ff0000", class=visible];
+                a -> b [label="visible", class=visible];
+                a -> b [label="partial", style=dotted];
+            }
+
+            """.ReplaceLineEndings("\n"),
+            dot);
+
+        var document = GraphvizDocument.Parse(dot);
+        Assert.Empty(document.Warnings);
+        Assert.Equal(
+            [FlowchartLineStyle.Invisible, FlowchartLineStyle.Invisible, FlowchartLineStyle.Invisible, FlowchartLineStyle.Solid, FlowchartLineStyle.Dotted],
+            document.Diagram.Edges.Select(edge => edge.LineStyle));
+        Assert.Equal(dot, GraphvizWriter.Write(document.Diagram));
+    }
+
+    [Fact]
     public void Write_TextWriter()
     {
         var flowchart = new FlowchartDiagram();

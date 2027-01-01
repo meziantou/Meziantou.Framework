@@ -39,6 +39,24 @@
     <Compile Include="..\Meziantou.Framework.Fonts\Fonts\FontTags.cs" Link="Internals\Shared\FontTags.cs" />
   </ItemGroup>
 
+  <!-- The Deflate encoder of Meziantou.Framework.Compression, for the smallest PNG files: the files are compiled here too, in the namespace of the library, so that they stay internal to both -->
+  <ItemGroup>
+    <Compile Include="..\Meziantou.Framework.Compression\Internals\CommonPrefix.cs" Link="Internals\Shared\CommonPrefix.cs" />
+    <Compile Include="..\Meziantou.Framework.Compression\Internals\Deflate\DeflateBitWriter.cs" Link="Internals\Shared\Deflate\DeflateBitWriter.cs" />
+    <Compile Include="..\Meziantou.Framework.Compression\Internals\Deflate\DeflateBlockHeader.cs" Link="Internals\Shared\Deflate\DeflateBlockHeader.cs" />
+    <Compile Include="..\Meziantou.Framework.Compression\Internals\Deflate\DeflateBlockSplitter.cs" Link="Internals\Shared\Deflate\DeflateBlockSplitter.cs" />
+    <Compile Include="..\Meziantou.Framework.Compression\Internals\Deflate\DeflateConstants.cs" Link="Internals\Shared\Deflate\DeflateConstants.cs" />
+    <Compile Include="..\Meziantou.Framework.Compression\Internals\Deflate\DeflateEncoderSettings.cs" Link="Internals\Shared\Deflate\DeflateEncoderSettings.cs" />
+    <Compile Include="..\Meziantou.Framework.Compression\Internals\Deflate\DeflateHuffman.cs" Link="Internals\Shared\Deflate\DeflateHuffman.cs" />
+    <Compile Include="..\Meziantou.Framework.Compression\Internals\Deflate\DeflateMatch.cs" Link="Internals\Shared\Deflate\DeflateMatch.cs" />
+    <Compile Include="..\Meziantou.Framework.Compression\Internals\Deflate\DeflateMath.cs" Link="Internals\Shared\Deflate\DeflateMath.cs" />
+    <Compile Include="..\Meziantou.Framework.Compression\Internals\Deflate\DeflateMatchFinder.cs" Link="Internals\Shared\Deflate\DeflateMatchFinder.cs" />
+    <Compile Include="..\Meziantou.Framework.Compression\Internals\Deflate\DeflatePrices.cs" Link="Internals\Shared\Deflate\DeflatePrices.cs" />
+    <Compile Include="..\Meziantou.Framework.Compression\Internals\Deflate\DeflateSymbolCounts.cs" Link="Internals\Shared\Deflate\DeflateSymbolCounts.cs" />
+    <Compile Include="..\Meziantou.Framework.Compression\Internals\Deflate\DeflateWindowMatchFinder.cs" Link="Internals\Shared\Deflate\DeflateWindowMatchFinder.cs" />
+    <Compile Include="..\Meziantou.Framework.Compression\Internals\Deflate\OptimalDeflateEncoder.cs" Link="Internals\Shared\Deflate\OptimalDeflateEncoder.cs" />
+  </ItemGroup>
+
   <ItemGroup>
     <InternalsVisibleTo Include="Meziantou.Framework.Imaging.Tests" />
     <InternalsVisibleTo Include="Meziantou.Framework.Imaging.Fuzz" />

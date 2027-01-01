@@ -290,8 +290,8 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
   the SVG glyphs, and the fontconfig files that list the installed fonts on Linux.
 - **PNG effort 9** (`PngEncoder.Effort`; `PngOptimizedEncoderSession`, a session of its own): the search never goes through the
   default session, which compresses once. Candidates are compressed to a byte counter
-  (`PngImageDataEncoder.StartSource` with `count: true`), in bands, and the winner is compressed again for real; nothing
-  is buffered. Every still image keeps the layout of the pixel format among the candidates and the level of the default
+  (`PngImageDataEncoder.StartSource` with `count: true`), in bands, and the winner is compressed again for real. Only the
+  datastream of the optimal encoder is kept (`PngOptimalData`, at most 16 MB), because it is slow. Every still image keeps the layout of the pixel format among the candidates and the level of the default
   encoder among the trials, so it is never larger than the default output (the conformance suite asserts it for the
   corpus, animations included). `PngPixelLayout.Narrowest` goes through the same session for still images only (an
   animation keeps the default session): it skips every trial, takes the candidate with the smallest unfiltered data
@@ -322,7 +322,21 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
     - Effort 9: the order of the filter strategies is the same at the level 4 as at the level 9 for photographs, and not
       for drawings (the best one at the level 9 can be 8% behind at the level 6), which keep a trial of each one.
       `Filtered` at the level 8 is as small as at the level 9 in half the time.
-    - An optimal parser with a split into blocks, as in `Meziantou.Framework.Compression`, would save 2 to 6% more.
+    - The level 4 ranks the filter strategies, `Filtered` at the level 7 (noisy) or the level 9 compares the best two when they
+      are within 2%, and only the best one goes to the optimal encoder. Under 32 KB of data, the level 4 ranks badly: every
+      strategy is compressed at the level 9, as for drawings.
+  - **Optimal encoder.** The last compression uses the Deflate encoder of `Meziantou.Framework.Compression`, whose files are
+    linked (`Internals\Shared`, another namespace, no dependency; 38 KB of IL). Its output must stay the same for the zip and 7z
+    archives: what PNG needs is an option of `DeflateEncoderSettings`. Measured 2027-01 on 48 images, against zlib alone:
+    photographs 4.2% smaller, drawings 5.5%, icons with alpha 8.2%, for 1.3 to 2 times the time.
+    - `TryLiterals`: on noisy data, prices that start from the matches keep the matches that cost more than literals (a local
+      minimum). The parse also starts from the prices of the literals, and the smaller estimate is kept: up to 5% on a noisy photograph.
+    - No other zlib setting is tried when the optimal data is 1% smaller, except under 4 KB, where each byte counts and another level
+      can be smaller. The smallest one is always written.
+    - `DeflateMath.Log2` replaces `Math.Log2`, whose last bit depends on the platform: the files are the same on Arm64 and x64.
+    - A depth of 128 instead of 400 takes 20% less time and makes drawings 0.9% larger.
+    - The encoder is charged to the scope (`OptimalDeflateEncoder.GetMaxMemory`, 17 MB) and is skipped when it does not fit in the
+      allocation limit: a file that could be written still can.
   - A lower zlib level is sometimes smaller than 9 (zlib-ng uses other match strategies): the last stage
     tries the levels 2, 6 and 9 for drawings, and the other strategies. The efforts 1 to 8 are the levels 2 to 9 (`PngZlib.GetLevel`).
   - zlib-ng computes Adler-32 with scalar code on Arm64 (about 1 cycle per byte, 10x the vectorized `Adler32`). The

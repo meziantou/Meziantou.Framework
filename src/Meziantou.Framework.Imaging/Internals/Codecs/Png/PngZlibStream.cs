@@ -1,18 +1,21 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
 using Meziantou.Framework.Hashing;
+using Meziantou.Framework.Imaging.Internals.Deflate;
 
 namespace Meziantou.Framework.Imaging.Internals;
 
 /// <summary>
 /// A write-only zlib datastream (RFC 1950): a raw <see cref="DeflateStream"/> between a header and an Adler-32 trailer
 /// written here. The checksum is computed with the vectorized <see cref="Adler32"/>: the zlib of .NET computes it with
-/// scalar code on Arm64. The bytes are those of a <see cref="ZLibStream"/> of the same level and strategy.
+/// scalar code on Arm64. The bytes are those of a <see cref="ZLibStream"/> of the same level and strategy. The data of the
+/// smallest files is compressed by <see cref="OptimalDeflateEncoder"/> instead.
 /// </summary>
 internal sealed class PngZlibStream : Stream
 {
     private readonly HeaderStream _output;
     private DeflateStream? _deflate;
+    private OptimalDeflateEncoder? _optimal;
     private uint _adler = Adler32.Compute([]);
 
     /// <param name="stream">The stream receiving the compressed data.</param>
@@ -28,11 +31,22 @@ internal sealed class PngZlibStream : Stream
         _deflate = new DeflateStream(_output, new ZLibCompressionOptions { CompressionLevel = level, CompressionStrategy = strategy }, leaveOpen: true);
     }
 
+    /// <param name="stream">The stream receiving the compressed data.</param>
+    /// <param name="settings">The parameters of <see cref="OptimalDeflateEncoder"/>.</param>
+    /// <param name="leaveOpen"><see langword="true"/> to leave <paramref name="stream"/> open when this stream is disposed.</param>
+    public PngZlibStream(Stream stream, DeflateEncoderSettings settings, bool leaveOpen)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        ArgumentNullException.ThrowIfNull(settings);
+        _output = new HeaderStream(stream, GetHeaderFlags(PngZlib.SmallestLevel, ZLibCompressionStrategy.Default), leaveOpen);
+        _optimal = new OptimalDeflateEncoder(settings, deflate64: false);
+    }
+
     public override bool CanRead => false;
 
     public override bool CanSeek => false;
 
-    public override bool CanWrite => _deflate is not null;
+    public override bool CanWrite => _deflate is not null || _optimal is not null;
 
     public override long Length => throw new NotSupportedException();
 
@@ -62,10 +76,18 @@ internal sealed class PngZlibStream : Stream
 
     public override void Write(ReadOnlySpan<byte> buffer)
     {
-        var deflate = _deflate;
-        ObjectDisposedException.ThrowIf(deflate is null, this);
+        ObjectDisposedException.ThrowIf(!CanWrite, this);
         _adler = Adler32.Append(_adler, buffer);
-        deflate.Write(buffer);
+        _optimal?.Write(buffer, _output);
+        _deflate?.Write(buffer);
+    }
+
+    /// <summary>Closes the stream without the end of the datastream, which is discarded: the optimal encoder does not compress the data it holds.</summary>
+    public void Abandon()
+    {
+        _optimal?.Dispose();
+        _optimal = null;
+        Dispose();
     }
 
     public override void WriteByte(byte value) => Write([value]);
@@ -82,10 +104,11 @@ internal sealed class PngZlibStream : Stream
     {
         try
         {
-            if (disposing && _deflate is not null)
+            if (disposing && CanWrite)
             {
                 // The last deflate block, then the checksum of the uncompressed data
-                _deflate.Dispose();
+                _optimal?.Finish(_output);
+                _deflate?.Dispose();
                 _deflate = null;
                 if (_output.Started)
                 {
@@ -99,6 +122,12 @@ internal sealed class PngZlibStream : Stream
         }
         finally
         {
+            if (disposing)
+            {
+                _optimal?.Dispose();
+                _optimal = null;
+            }
+
             base.Dispose(disposing);
         }
     }

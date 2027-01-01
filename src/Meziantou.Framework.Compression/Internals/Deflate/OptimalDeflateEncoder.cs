@@ -1,10 +1,16 @@
 using System.Buffers;
 using System.Diagnostics;
+using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
 
+// Compiled into Meziantou.Framework.Compression and Meziantou.Framework.Imaging, internal to each, in the namespace of each library.
+#if MEZIANTOU_FRAMEWORK_IMAGING
+namespace Meziantou.Framework.Imaging.Internals.Deflate;
+#else
 namespace Meziantou.Framework.Compression.Internals.Deflate;
+#endif
 
 /// <summary>
 /// Encodes Deflate or Deflate64 data that is smaller than that of zlib, more slowly. The input is encoded by segments: the matches of every
@@ -22,6 +28,9 @@ internal sealed class OptimalDeflateEncoder : IDisposable
 
     /// <summary>The number of lengths of a match from which the costs are compared with vectors.</summary>
     private const int MinVectorizedLengths = 4;
+
+    /// <summary>The size of the segment, relative to the one of its literals, under which the matches save too much for literals to be better.</summary>
+    private const double MaxLiteralsGain = 0.8;
 
     private const int BlockTypeFixed = 1;
     private const int BlockTypeDynamic = 2;
@@ -76,6 +85,21 @@ internal sealed class OptimalDeflateEncoder : IDisposable
         _unitEnds = new int[maxUnitCount + 1];
     }
 
+    /// <summary>Gets an upper bound of the memory that an encoder uses for an input of this length, mostly pooled buffers.</summary>
+    public static long GetMaxMemory(long inputLength)
+    {
+        // The tables of the match finder, the counts of the splitter, the output, and the objects
+        const int FixedBytes = 2 << 20;
+
+        // The buffers of a segment (EnsureSegmentCapacity), whose lengths the pool rounds up to a power of two, then the input
+        var length = Math.Clamp(inputLength, 0, MaxSegmentLength);
+        var matchCount = Math.Min((length * (DeflateConstants.MaxMatchLength + 1)) + DeflateConstants.MaxMatchLength, MaxMatchCount);
+        var items = RoundUp(matchCount) + (2 * RoundUp(length + 1)) + (2 * RoundUp(length));
+        return FixedBytes + (items * sizeof(int)) + RoundUp(4 * length);
+
+        static long RoundUp(long value) => (long)BitOperations.RoundUpToPowerOf2((ulong)value);
+    }
+
     /// <summary>Adds input, and writes the segments that are complete.</summary>
     public void Write(ReadOnlySpan<byte> data, Stream output)
     {
@@ -121,7 +145,20 @@ internal sealed class OptimalDeflateEncoder : IDisposable
         _segmentLength = length;
 
         // The first prices are those of the previous block
-        for (var pass = 0; pass < _settings.SplitPasses; pass++)
+        RefineMatches(length, _settings.SplitPasses);
+        SplitIntoBlocks(length);
+        if (_settings.TryLiterals)
+        {
+            TryLiterals(length);
+        }
+
+        EncodeBlocks(length, finishing && _matchFinder.Available == 0);
+    }
+
+    /// <summary>Chooses the matches of the segment with the current prices, then again with the prices that each choice gives.</summary>
+    private void RefineMatches(int length, int passes)
+    {
+        for (var pass = 0; pass < passes; pass++)
         {
             ChooseMatches(0, length);
             CountSymbols(0, length);
@@ -129,7 +166,41 @@ internal sealed class OptimalDeflateEncoder : IDisposable
         }
 
         ChooseMatches(0, length);
-        EncodeBlocks(length, finishing && _matchFinder.Available == 0);
+    }
+
+    /// <summary>Chooses the matches again from the prices of the literals, and keeps the choice whose estimated size is the smallest.</summary>
+    private void TryLiterals(int length)
+    {
+        var bits = GetEstimatedBitCount();
+        Array.Clear(_counts);
+        var literals = _counts.AsSpan(0, DeflateConstants.EndOfBlock);
+        foreach (var value in _buffer.AsSpan(_segmentStart, length))
+        {
+            literals[value]++;
+        }
+
+        var literalBits = length * DeflateMath.Log2(length);
+        foreach (var count in literals)
+        {
+            if (count != 0)
+            {
+                literalBits -= count * DeflateMath.Log2(count);
+            }
+        }
+
+        // A code has a bit at least: under it, the entropy says nothing about the size of the literals
+        if (literalBits < length || bits < literalBits * MaxLiteralsGain)
+            return;
+
+        (_choices, _bestChoices) = (_bestChoices, _choices);
+        _prices.SetFromLiteralFrequencies(literals);
+        RefineMatches(length, passes: 1);
+        SplitIntoBlocks(length);
+        if (GetEstimatedBitCount() >= bits)
+        {
+            (_choices, _bestChoices) = (_bestChoices, _choices);
+            SplitIntoBlocks(length);
+        }
     }
 
     /// <summary>Rents the buffers of a segment: those of a short input are small.</summary>
@@ -306,8 +377,8 @@ internal sealed class OptimalDeflateEncoder : IDisposable
         return position;
     }
 
-    /// <summary>Splits the segment into the blocks whose estimated sizes are the smallest, and encodes them.</summary>
-    private void EncodeBlocks(int length, bool final)
+    /// <summary>Splits the segment into the blocks whose estimated sizes are the smallest. <see cref="_counts"/> receives the counts of its symbols.</summary>
+    private void SplitIntoBlocks(int length)
     {
         var unitLength = _settings.SplitUnitLength;
         _splitter.Clear();
@@ -320,7 +391,30 @@ internal sealed class OptimalDeflateEncoder : IDisposable
             _unitEnds[unit] = position;
             _splitter.AddUnit(_counts);
         }
+    }
 
+    /// <summary>Gets the estimated size of the blocks of the segment, once it is split.</summary>
+    private double GetEstimatedBitCount()
+    {
+        double bits = _splitter.EstimatedBits;
+        var counts = DeflateSymbolCounts.LiteralsAndLengths(_counts);
+        for (var slot = 0; slot < DeflateConstants.LengthExtraBits.Length; slot++)
+        {
+            bits += (double)counts[DeflateConstants.FirstLengthSymbol + slot] * DeflateConstants.LengthExtraBits[slot];
+        }
+
+        counts = DeflateSymbolCounts.Distances(_counts);
+        for (var slot = 0; slot < counts.Length; slot++)
+        {
+            bits += (double)counts[slot] * DeflateConstants.GetDistanceExtraBits(slot);
+        }
+
+        return bits;
+    }
+
+    /// <summary>Encodes the blocks of the segment.</summary>
+    private void EncodeBlocks(int length, bool final)
+    {
         var blockEnds = _splitter.GetBlockEnds();
         for (var unit = 0; unit < _splitter.UnitCount;)
         {

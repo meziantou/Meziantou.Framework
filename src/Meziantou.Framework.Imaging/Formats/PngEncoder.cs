@@ -124,7 +124,7 @@ public sealed class PngEncoder : ImageEncoder
     /// <para>
     /// Effort 9 searches the lossless options and writes the smallest file it finds; the pixels, the alpha values (the color of
     /// fully transparent pixels included), the frames, their durations, the poster and the metadata are stored exactly. Encoding
-    /// is several times slower than at the other efforts.
+    /// is many times slower than at the other efforts.
     /// </para>
     /// <list type="bullet">
     /// <item><description>
@@ -136,9 +136,10 @@ public sealed class PngEncoder : ImageEncoder
     /// </description></item>
     /// <item><description>
     /// <b>Filters and compression.</b> Every image is compressed with each filter strategy (<see cref="PngFilter"/>,
-    /// or only the fixed filter that <see cref="Filter"/> selects) at the zlib level 9, then the smallest strategy with other levels and
-    /// zlib strategies, and the smallest is written. A fast level ranks the filter strategies of a photograph first, and only the
-    /// best ones are compressed further. A still image is never larger than with the settings of the default encoder, which are
+    /// or only the fixed filter that <see cref="Filter"/> selects) at the zlib level 9, or at a fast level for a photograph. The best
+    /// strategy is then compressed by a slower encoder, which weighs the cost of each match and splits the data into blocks, and
+    /// by zlib with other settings when that saves little; the smallest is written. The slower encoder uses at most 17 MB, whatever the
+    /// size of the image, and is skipped when they do not fit in <see cref="ImageResourceLimits.MaxLiveAllocationBytes"/>. A still image is never larger than with the settings of the default encoder, which are
     /// compared too. <see cref="Interlaced"/> is respected.
     /// </description></item>
     /// <item><description>

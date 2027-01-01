@@ -60,6 +60,8 @@ internal sealed partial class PngImageDataEncoder : IDisposable
     private int _fixedFilter;
     private PngEncodedLayout _layout;
     private PngScanlineSource? _source;
+    private PngOptimalData? _compressed;
+    private int _compressedOffset;
     private PooledBuffer? _current;
     private PooledBuffer? _previous;
     private PooledBuffer? _filtered;
@@ -229,7 +231,8 @@ internal sealed partial class PngImageDataEncoder : IDisposable
     /// <param name="count">Whether the datastream is only counted (<see cref="CountedBytes"/>): nothing is written.</param>
     /// <param name="filterFollowsContent">Whether <see cref="PngFilter.Adaptive"/> follows the content of the rows of a rendered page (<see cref="PngRowContent"/>): a repeated row is written as zeros, text and flat areas without a filter, and continuous tones with the heuristic.</param>
     /// <param name="choosesStrategy">Whether a sample of the scanlines chooses the zlib strategy (<see cref="ChooseStrategy"/>) when the filter is <see cref="PngFilter.Adaptive"/>.</param>
-    public void StartSource(PngScanlineSource source, PngDataSettings settings, bool frameData, uint sequenceNumber, bool count, bool filterFollowsContent = false, bool choosesStrategy = false)
+    /// <param name="keptData">Receives the compressed bytes of a counted datastream, borrowed until it is finished (<see cref="StartCompressed"/> writes them).</param>
+    public void StartSource(PngScanlineSource source, PngDataSettings settings, bool frameData, uint sequenceNumber, bool count, bool filterFollowsContent = false, bool choosesStrategy = false, PngOptimalData? keptData = null)
     {
         ArgumentNullException.ThrowIfNull(source);
         ObjectDisposedException.ThrowIf(_chunks is null, this);
@@ -251,6 +254,24 @@ internal sealed partial class PngImageDataEncoder : IDisposable
         _filterFollowsContent = filterFollowsContent;
         _content = default;
         StartCore(frameData, sequenceNumber, count);
+        _chunks.KeptData = keptData;
+    }
+
+    /// <summary>Starts a new datastream whose compressed bytes are known (the previous one, if any, must be complete); <see cref="EncodeCompressed"/> writes it.</summary>
+    /// <param name="data">The datastream, borrowed until it is written.</param>
+    /// <param name="frameData">Whether the datastream is emitted as APNG <c>fdAT</c> chunks.</param>
+    /// <param name="sequenceNumber">The sequence number of the first <c>fdAT</c> chunk.</param>
+    public void StartCompressed(PngOptimalData data, bool frameData, uint sequenceNumber)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        ObjectDisposedException.ThrowIf(_chunks is null, this);
+        if (_started)
+            throw new InvalidOperationException("The previous PNG datastream is not complete.");
+
+        _chunks.Reset(frameData, sequenceNumber, counting: false);
+        _compressed = data;
+        _compressedOffset = 0;
+        _started = true;
     }
 
     /// <summary>Gets the filter type of a strategy that uses one type for every scanline, or -1 for the heuristic.</summary>
@@ -380,6 +401,37 @@ internal sealed partial class PngImageDataEncoder : IDisposable
         }
     }
 
+    /// <summary>Writes the next chunks of the datastream of <see cref="StartCompressed"/>.</summary>
+    /// <param name="output">The output buffer.</param>
+    /// <returns><see langword="true"/> when the datastream is finished (its last chunk written).</returns>
+    public bool EncodeCompressed(ImageOutputBuffer output)
+    {
+        ArgumentNullException.ThrowIfNull(output);
+        if (_compressed is null)
+            throw new InvalidOperationException("No compressed PNG datastream is in progress.");
+
+        var chunks = _chunks!;
+        chunks.Output = output;
+        try
+        {
+            var data = _compressed.Datastream[_compressedOffset..];
+            var count = Math.Min(data.Length, ChunkCapacity);
+            chunks.Write(data[..count]);
+            _compressedOffset += count;
+            if (count < data.Length)
+                return false;
+
+            chunks.FlushChunk();
+            _started = false;
+            _compressed = null;
+            return true;
+        }
+        finally
+        {
+            chunks.Output = null;
+        }
+    }
+
     /// <summary>Stops the counted datastream in progress (<see cref="StartSource"/>): nothing more is compressed or counted.</summary>
     public void AbandonSource()
     {
@@ -393,11 +445,12 @@ internal sealed partial class PngImageDataEncoder : IDisposable
         chunks.Discard = true;
         try
         {
-            zlib?.Dispose();
+            zlib?.Abandon();
         }
         finally
         {
             chunks.Discard = false;
+            chunks.KeptData = null;
         }
 
         _started = false;
@@ -413,7 +466,8 @@ internal sealed partial class PngImageDataEncoder : IDisposable
             _chunks.Discard = true;
         }
 
-        _zlib?.Dispose();
+        _compressed = null;
+        _zlib?.Abandon();
         _zlib = null;
         _chunks?.Dispose();
         _chunks = null;
@@ -515,7 +569,9 @@ internal sealed partial class PngImageDataEncoder : IDisposable
 
     private int GetScanlineLength(int width) => _source?.GetScanlineLength(width) ?? _layout.GetScanlineLength(width);
 
-    private PngZlibStream CreateZlib() => new(_chunks!, _settings.Level, leaveOpen: true, _settings.Strategy);
+    private PngZlibStream CreateZlib() => _settings.Optimal
+        ? new(_chunks!, PngZlib.OptimalSettings, leaveOpen: true)
+        : new(_chunks!, _settings.Level, leaveOpen: true, _settings.Strategy);
 
     private Span<byte> FilterScreenContent(ReadOnlySpan<byte> current, ReadOnlySpan<byte> previous, int bytesPerPixel, int length, bool suitsAdaptiveFilter)
     {
@@ -672,8 +728,12 @@ internal sealed partial class PngImageDataEncoder : IDisposable
 
         private bool FrameData { get; set; }
 
+        /// <summary>Gets or sets what keeps the compressed bytes of a counted datastream.</summary>
+        public PngOptimalData? KeptData { get; set; }
+
         public void Reset(bool frameData, uint sequenceNumber, bool counting)
         {
+            KeptData = null;
             _length = 0;
             FrameData = frameData;
             SequenceNumber = sequenceNumber;
@@ -688,6 +748,7 @@ internal sealed partial class PngImageDataEncoder : IDisposable
             if (Discard)
                 return;
 
+            KeptData?.Append(buffer);
             while (!buffer.IsEmpty)
             {
                 var count = Math.Min(buffer.Length, ChunkCapacity - _length);

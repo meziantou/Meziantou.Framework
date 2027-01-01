@@ -231,7 +231,7 @@ public static partial class CompressionFuzzTargets
 
     /// <summary>
     /// <c>options, nice length, depth, repeat, unit, data</c>: Deflate compression with the parameters of a level of 7-Zip (bits 0-1
-    /// of <c>options</c>: 1 to 3), or with the ones of the input (bit 4: a segment can continue the block of the previous one), and Deflate64 compression (bit 5). The data is repeated, so that it can be larger than the window.
+    /// of <c>options</c>: 1 to 3), or with the ones of the input (bit 4: a segment can continue the block of the previous one), Deflate64 compression (bit 5), and the first choice of literals (bit 6). The data is repeated, so that it can be larger than the window.
     /// <see cref="DeflateStream"/> (for Deflate) and the decoder of the library return the data. The encoder writes the same data whether the
     /// input is written at once or in parts, it is never much larger than the input, and continuing the blocks does not make it larger.
     /// </summary>
@@ -253,6 +253,7 @@ public static partial class CompressionFuzzTargets
                 BlockPasses = 1 + ((options >> 3) & 1),
                 ContinueBlocks = (options & 0x10) is not 0,
             };
+        settings = settings with { TryLiterals = (options & 0x40) is not 0 };
 
         // Each copy differs from the previous one, so that the matches are not all at the same distance
         var input = new byte[Math.Min(data.Length * repeat, 1 << 19)];
@@ -454,6 +455,13 @@ public static partial class CompressionFuzzTargets
             yield return (name + "-slow", [0x1C, 255, 255, 9, 7, .. data]);
             yield return (name + "-deflate64", [0x3C, 255, 255, 9, 7, .. data]);
         }
+
+        // Noise whose literals are smaller than its matches, and text whose matches are kept
+        byte[] noise = [.. Enumerable.Range(0, 5000).Select(i => (byte)((((uint)i * 2654435761u) >> 29) + (((uint)i * 2246822519u) >> 29)))];
+        yield return ("literals-noise", [0x5C, 255, 128, 3, 1, .. noise]);
+        yield return ("literals-noise-9", [0x43, 0, 0, 3, 0, .. noise]);
+        yield return ("literals-text", [0x5C, 255, 128, 9, 1, .. "hello hello hello, Deflate, Deflate64, Deflate."u8]);
+        yield return ("literals-deflate64", [0x7C, 255, 128, 3, 1, .. noise]);
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetDeflate64Seeds()

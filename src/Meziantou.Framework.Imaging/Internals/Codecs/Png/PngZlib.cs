@@ -1,3 +1,5 @@
+using Meziantou.Framework.Imaging.Internals.Deflate;
+
 namespace Meziantou.Framework.Imaging.Internals;
 
 /// <summary>The zlib levels of the PNG encoder.</summary>
@@ -21,6 +23,13 @@ internal static class PngZlib
 
     /// <summary>The effort that searches the smallest file instead of compressing the image once.</summary>
     public const int SearchEffort = 9;
+
+    /// <summary>The parameters of the encoder of the smallest files.</summary>
+    /// <remarks>
+    /// Measured on 48 images, for the last compression: a depth of 128 instead of 400 makes drawings 0.9% larger, and 2 split passes with 8 block
+    /// passes save 0.1% for 20% more time. <see cref="DeflateEncoderSettings.TryLiterals"/> makes noisy photographs up to 5% smaller.
+    /// </remarks>
+    public static DeflateEncoderSettings OptimalSettings { get; } = new() { NiceLength = 258, Depth = 400, SplitPasses = 1, SplitUnitLength = 1 << 11, BlockPasses = 4, ContinueBlocks = true, TryLiterals = true };
 
     /// <summary>Gets the zlib level of an effort (<see cref="Formats.PngEncoder.Effort"/>).</summary>
     /// <param name="effort">The effort (0 to 9).</param>

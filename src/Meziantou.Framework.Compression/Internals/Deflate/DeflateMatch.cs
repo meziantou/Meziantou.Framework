@@ -1,6 +1,11 @@
 using System.Runtime.CompilerServices;
 
+// Compiled into Meziantou.Framework.Compression and Meziantou.Framework.Imaging, internal to each, in the namespace of each library.
+#if MEZIANTOU_FRAMEWORK_IMAGING
+namespace Meziantou.Framework.Imaging.Internals.Deflate;
+#else
 namespace Meziantou.Framework.Compression.Internals.Deflate;
+#endif
 
 /// <summary>A match (a length and a distance), or a literal (the length 1), on 32 bits.</summary>
 internal readonly struct DeflateMatch

@@ -1,4 +1,9 @@
+// Compiled into Meziantou.Framework.Compression and Meziantou.Framework.Imaging, internal to each, in the namespace of each library.
+#if MEZIANTOU_FRAMEWORK_IMAGING
+namespace Meziantou.Framework.Imaging.Internals.Deflate;
+#else
 namespace Meziantou.Framework.Compression.Internals.Deflate;
+#endif
 
 /// <summary>
 /// The number of bits of the symbols of a block, with their extra bits, in fractions of a bit. The lowest bits
@@ -18,6 +23,10 @@ internal sealed class DeflatePrices
     private const int UnusedLiteralPrice = 13;
     private const int UnusedLengthPrice = 10;
     private const int UnusedDistancePrice = 7;
+
+    // The prices of the first matches of data made of literals
+    private const int RareLengthPrice = 9;
+    private const int RareDistancePrice = 4;
 
     /// <summary>Gets the prices of the literals.</summary>
     public uint[] Literals { get; } = new uint[256];
@@ -49,22 +58,21 @@ internal sealed class DeflatePrices
         prices = prices[..DeflateConstants.DistanceSymbolCount];
         GetEntropyPrices(distances, prices);
         SetDistances(prices);
+    }
 
-        static void GetEntropyPrices(ReadOnlySpan<int> frequencies, Span<uint> prices)
-        {
-            long total = 0;
-            foreach (var frequency in frequencies)
-            {
-                total += frequency;
-            }
-
-            var totalBits = Math.Log2(Math.Max(total, 1));
-            for (var i = 0; i < frequencies.Length; i++)
-            {
-                var bits = frequencies[i] == 0 ? totalBits + 1 : totalBits - Math.Log2(frequencies[i]);
-                prices[i] = (uint)(Math.Clamp(bits, 0.05, DeflateConstants.MaxCodeLength) * (1 << FractionBits));
-            }
-        }
+    /// <summary>
+    /// Sets the prices of data made of literals only, from their frequencies. The matches have the prices of rare symbols, so that
+    /// only the ones that save many literals are used.
+    /// </summary>
+    public void SetFromLiteralFrequencies(ReadOnlySpan<int> literals)
+    {
+        Span<uint> prices = stackalloc uint[DeflateConstants.LiteralLengthSymbolCount];
+        prices.Fill(RareLengthPrice << FractionBits);
+        GetEntropyPrices(literals, prices);
+        SetLiteralsAndLengths(prices);
+        prices = prices[..DeflateConstants.DistanceSymbolCount];
+        prices.Fill(RareDistancePrice << FractionBits);
+        SetDistances(prices);
     }
 
     /// <summary>Sets the prices of the Huffman codes of a block.</summary>
@@ -85,6 +93,22 @@ internal sealed class DeflatePrices
         }
 
         SetDistances(prices);
+    }
+
+    private static void GetEntropyPrices(ReadOnlySpan<int> frequencies, Span<uint> prices)
+    {
+        long total = 0;
+        foreach (var frequency in frequencies)
+        {
+            total += frequency;
+        }
+
+        var totalBits = DeflateMath.Log2(Math.Max(total, 1));
+        for (var i = 0; i < frequencies.Length; i++)
+        {
+            var bits = frequencies[i] == 0 ? totalBits + 1 : totalBits - DeflateMath.Log2(frequencies[i]);
+            prices[i] = (uint)(Math.Clamp(bits, 0.05, DeflateConstants.MaxCodeLength) * (1 << FractionBits));
+        }
     }
 
     private void SetLiteralsAndLengths(ReadOnlySpan<uint> prices)

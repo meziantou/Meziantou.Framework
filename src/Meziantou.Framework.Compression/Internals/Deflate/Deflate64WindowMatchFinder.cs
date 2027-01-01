@@ -2,7 +2,6 @@ using System.Buffers;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using Meziantou.Framework.Compression.Internals.Lzma;
 
 namespace Meziantou.Framework.Compression.Internals.Deflate;
 
@@ -106,7 +105,7 @@ internal sealed class Deflate64WindowMatchFinder : DeflateMatchFinder
                 int curByte = Unsafe.Add(ref cur, length);
                 if (otherByte == curByte)
                 {
-                    length = (int)LzmaMatchFinder.GetCommonLength(ref other, ref cur, (uint)length + 1, (uint)maxLength);
+                    length = (int)CommonPrefix.GetLength(ref other, ref cur, (uint)length + 1, (uint)maxLength);
                     if (typeof(TMode) == typeof(SearchMode) && length > bestLength)
                     {
                         bestLength = length;

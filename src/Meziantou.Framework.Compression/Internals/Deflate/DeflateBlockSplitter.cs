@@ -3,7 +3,12 @@ using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
+// Compiled into Meziantou.Framework.Compression and Meziantou.Framework.Imaging, internal to each, in the namespace of each library.
+#if MEZIANTOU_FRAMEWORK_IMAGING
+namespace Meziantou.Framework.Imaging.Internals.Deflate;
+#else
 namespace Meziantou.Framework.Compression.Internals.Deflate;
+#endif
 
 /// <summary>
 /// Splits a segment, made of units, into the blocks whose estimated sizes are the smallest. The sizes of all the blocks that end
@@ -61,6 +66,9 @@ internal sealed class DeflateBlockSplitter : IDisposable
 
     /// <summary>Gets the number of units.</summary>
     public int UnitCount { get; private set; }
+
+    /// <summary>Gets the estimated size of the best blocks, in bits, without the extra bits of the symbols.</summary>
+    public float EstimatedBits => _bits[UnitCount];
 
     /// <summary>Removes the units.</summary>
     public void Clear()
@@ -202,14 +210,14 @@ internal sealed class DeflateBlockSplitter : IDisposable
         }
     }
 
-    private static float GetWeightedLog(int count) => (uint)count < (uint)WeightedLogs.Length ? WeightedLogs[count] : count * MathF.Log2(count);
+    private static float GetWeightedLog(int count) => (uint)count < (uint)WeightedLogs.Length ? WeightedLogs[count] : count * DeflateMath.Log2Single(count);
 
     private static float[] CreateWeightedLogs()
     {
         var result = new float[1 << 12];
         for (var i = 1; i < result.Length; i++)
         {
-            result[i] = i * MathF.Log2(i);
+            result[i] = i * DeflateMath.Log2Single(i);
         }
 
         return result;

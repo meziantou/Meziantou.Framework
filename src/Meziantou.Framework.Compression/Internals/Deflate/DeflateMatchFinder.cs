@@ -1,7 +1,11 @@
 using System.Buffers;
-using Meziantou.Framework.Compression.Internals.Lzma;
 
+// Compiled into Meziantou.Framework.Compression and Meziantou.Framework.Imaging, internal to each, in the namespace of each library.
+#if MEZIANTOU_FRAMEWORK_IMAGING
+namespace Meziantou.Framework.Imaging.Internals.Deflate;
+#else
 namespace Meziantou.Framework.Compression.Internals.Deflate;
+#endif
 
 /// <summary>Finds the matches of every position of the input. The derived classes find those of a position in their window.</summary>
 internal abstract class DeflateMatchFinder : IDisposable
@@ -54,9 +58,14 @@ internal abstract class DeflateMatchFinder : IDisposable
     /// <param name="depth">The maximum number of candidates to check per position.</param>
     public static DeflateMatchFinder Create(bool deflate64, int segmentLength, int niceLength, int depth)
     {
-        return deflate64
-            ? new Deflate64WindowMatchFinder(segmentLength, niceLength, depth)
-            : new DeflateWindowMatchFinder(segmentLength, niceLength, depth);
+        if (!deflate64)
+            return new DeflateWindowMatchFinder(segmentLength, niceLength, depth);
+
+#if MEZIANTOU_FRAMEWORK_IMAGING
+        throw new NotSupportedException("PNG does not use Deflate64.");
+#else
+        return new Deflate64WindowMatchFinder(segmentLength, niceLength, depth);
+#endif
     }
 
     /// <summary>Appends input, growing the buffer up to its maximum length, then discarding the data before the window when it is full.</summary>
@@ -146,12 +155,12 @@ internal abstract class DeflateMatchFinder : IDisposable
 
             // The positions inside a long match are not worth a search
             var matchPosition = position - 1;
-            var matchLength = (int)LzmaMatchFinder.GetCommonLength(ref buffer[matchPosition - longest.Distance - 1], ref buffer[matchPosition], (uint)longest.Length, (uint)Math.Min(_maxMatchLength, available));
+            var matchLength = (int)CommonPrefix.GetLength(ref buffer[matchPosition - longest.Distance - 1], ref buffer[matchPosition], (uint)longest.Length, (uint)Math.Min(_maxMatchLength, available));
             longest = longest.WithLength(matchLength);
 
             // These positions repeat the data at the same distance: they are not compared again with them, up to the end of the repetition
             var distance = longest.Distance;
-            var repeatedLength = (int)LzmaMatchFinder.GetCommonLength(ref buffer[matchPosition - distance - 1], ref buffer[matchPosition], (uint)matchLength, (uint)Math.Min(matchLength + niceLength, available));
+            var repeatedLength = (int)CommonPrefix.GetLength(ref buffer[matchPosition - distance - 1], ref buffer[matchPosition], (uint)matchLength, (uint)Math.Min(matchLength + niceLength, available));
             for (var skipEnd = Math.Min(i + matchLength - 1, length); i < skipEnd; i++)
             {
                 starts[i] = count;

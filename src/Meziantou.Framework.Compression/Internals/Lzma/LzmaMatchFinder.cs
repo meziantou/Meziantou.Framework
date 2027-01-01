@@ -872,29 +872,7 @@ internal sealed class LzmaMatchFinder : IDisposable
     /// <paramref name="limit"/>, which must not exceed the input (<paramref name="start"/> when it is after the limit). It reads at most <see cref="Padding"/> - 1 bytes after the limit.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static uint GetCommonLength(ref byte a, ref byte b, uint start, uint limit)
-    {
-        unsafe
-        {
-            if (start >= limit)
-                return start;
-
-            do
-            {
-                var difference = Unsafe.ReadUnaligned<ulong>(ref Unsafe.Add(ref a, (nint)start)) ^ Unsafe.ReadUnaligned<ulong>(ref Unsafe.Add(ref b, (nint)start));
-                if (difference != 0)
-                {
-                    var bits = BitConverter.IsLittleEndian ? BitOperations.TrailingZeroCount(difference) : BitOperations.LeadingZeroCount(difference);
-                    return Math.Min(start + ((uint)bits >> 3), limit);
-                }
-
-                start += sizeof(ulong);
-            }
-            while (start < limit);
-
-            return limit;
-        }
-    }
+    internal static uint GetCommonLength(ref byte a, ref byte b, uint start, uint limit) => CommonPrefix.GetLength(ref a, ref b, start, limit);
 
     private static uint[] CreateCrcTable()
     {

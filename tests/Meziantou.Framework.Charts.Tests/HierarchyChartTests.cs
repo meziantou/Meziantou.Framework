@@ -183,6 +183,56 @@ public sealed class HierarchyChartTests
         ChartAssert.Svg(plot);
     }
 
+    [Theory]
+    [InlineData("tree")]
+    [InlineData("cluster")]
+    [InlineData("partition")]
+    [InlineData("partition-root")]
+    [InlineData("treemap")]
+    [InlineData("pack")]
+    public void NodeOfALargerTree(string kind)
+    {
+        // The subtree of a node is drawn as the same tree built alone, in every kind of coordinates
+        var department = new Department("Engineering", 2, [new("Platform", 3, [new("Cloud", 5, []), new("Tools", 4, [])]), new("Product", 18, []), new("Data", 7, [new("Science", 6, [])])]);
+        var company = new Department("Company", 0, [new("Sales", 9, []), new("Research", 0, [new("Design", 3, []), department])]);
+        var subtree = CreateTree(company).Children[1].Children[1];
+        var alone = CreateTree(department);
+        Assert.Equal(2, subtree.Depth);
+
+        foreach (var coordinates in new Coordinates?[] { null, new CartesianCoordinates { Transposed = true }, new PolarCoordinates() })
+        {
+            Assert.Equal(CreatePlot(alone, coordinates).ToSvg(), CreatePlot(subtree, coordinates).ToSvg());
+        }
+
+        // The shapes: a node each, apart from the root of a treemap and of a partition
+        var shapes = GetNodeShapes(CreatePlot(subtree, coordinates: null));
+        Assert.HasCount(kind is "partition" or "treemap" ? 6 : 7, shapes);
+
+        static HierarchyNode<Department> CreateTree(Department root) => Hierarchy.FromTree(root, node => node.Teams, node => node.Name, node => node.People);
+
+        static List<SceneElement> GetNodeShapes(Plot plot) => [.. plot.CreateScene().Root.Children.OfType<SceneGroup>().Single(group => group.CssClass is "marks").Children.OfType<SceneGroup>().SelectMany(group => group.Children).Where(element => element is SceneRectangle or SceneCircle)];
+
+        Plot CreatePlot(HierarchyNode<Department> root, Coordinates? coordinates)
+        {
+            HierarchyMark<Department> mark = kind switch
+            {
+                "tree" => new TreeMark<Department>(root),
+                "cluster" => new TreeMark<Department>(root) { Layout = TreeLayoutKind.Cluster },
+                "partition" => new PartitionMark<Department>(root),
+                "partition-root" => new PartitionMark<Department>(root) { ShowRoot = true },
+                "treemap" => new TreemapMark<Department>(root),
+                _ => new PackMark<Department>(root),
+            };
+
+            // The default colors and tooltips come from the whole tree
+            mark.FillColor = "#4269d0";
+            mark.Title = node => node.Name;
+            var plot = new Plot { Coordinates = coordinates };
+            plot.Add(mark);
+            return plot;
+        }
+    }
+
     private static void Snapshot(Plot plot, string name, [System.Runtime.CompilerServices.CallerFilePath] string? filePath = null, [System.Runtime.CompilerServices.CallerMemberName] string? memberName = null)
         => ChartAssert.Svg(plot, documentationImage: null, filePath, -1, memberName + "_" + name);
 }

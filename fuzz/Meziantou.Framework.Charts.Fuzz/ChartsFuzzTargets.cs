@@ -228,7 +228,9 @@ public static class ChartsFuzzTargets
     /// The input is a byte that selects the mark (pack, treemap, partition, tree) and the way the tree is built (paths or
     /// identifiers), a byte of options, a byte that selects the size, then rows as in <c>charts-plot</c>: the first field
     /// is the path of the node (or its identifier), the second its value, the third the identifier of its parent.
-    /// <see cref="Hierarchy.Stratify"/> may only reject the rows with an <see cref="ArgumentException"/>.
+    /// <see cref="Hierarchy.Stratify"/> may only reject the rows with an <see cref="ArgumentException"/>. The three low
+    /// bits of the options select the node that is the root of the chart: a node of a larger tree is drawn as the same tree
+    /// built alone.
     /// </summary>
     [FuzzTarget("charts-hierarchy")]
     [FuzzSeedSource(nameof(GetHierarchySeeds))]
@@ -264,7 +266,52 @@ public static class ChartsFuzzTargets
             }
         }
 
-        Mark mark = (selector & 3) switch
+        var nodes = root.Descendants().ToList();
+        var node = nodes[(options & 7) * nodes.Count / 8];
+        CheckHierarchyLayouts(node);
+        var mark = CreateMark(node);
+        CheckPlot(CreateHierarchyPlot(mark), mark.GetType().Name);
+        if (node == root)
+            return;
+
+        HierarchyNode<Row?> alone;
+        if ((selector & 0x10) == 0)
+        {
+            var separator = (selector & 0x20) == 0 ? '/' : ' ';
+            var prefix = node.Ancestors().Reverse().Skip(1).Select(ancestor => ancestor.Name).ToArray();
+            var subtreeRows = rows.Where(row => GetSegments(row).Take(prefix.Length).SequenceEqual(prefix, StringComparer.Ordinal));
+            alone = Hierarchy.FromPaths(subtreeRows, row => string.Join(separator, GetSegments(row).Skip(prefix.Length)), row => row.Number(1), separator);
+
+            string[] GetSegments(Row row) => (row.Text(0) ?? "").Split(separator, StringSplitOptions.RemoveEmptyEntries);
+        }
+        else
+        {
+            var subtreeRows = node.Descendants().Select(descendant => descendant.Data).ToHashSet();
+            alone = Hierarchy.Stratify(rows.Where(subtreeRows.Contains), row => row!.Text(0) ?? "", row => row == node.Data ? null : row!.Text(2), row => row!.Number(1))!;
+        }
+
+        FuzzAssert.Equal(alone.Value, node.Value, "The value of a node depends on the tree above it");
+        FuzzAssert.True(GetPartition(alone).SequenceEqual(GetPartition(node)), "The partition of a node of a larger tree differs from the one of the same tree alone");
+        FuzzAssert.True(GetTreemap(alone).SequenceEqual(GetTreemap(node)), "The treemap of a node of a larger tree differs from the one of the same tree alone");
+        FuzzAssert.True(GetPoints(new TreeLayout().Layout(alone)).SequenceEqual(GetPoints(new TreeLayout().Layout(node))), "The tree of a node of a larger tree differs from the one of the same tree alone");
+        FuzzAssert.True(GetPoints(new ClusterLayout().Layout(alone)).SequenceEqual(GetPoints(new ClusterLayout().Layout(node))), "The cluster of a node of a larger tree differs from the one of the same tree alone");
+        FuzzAssert.True(GetCircles(alone).SequenceEqual(GetCircles(node)), "The circles of a node of a larger tree differ from the ones of the same tree alone");
+
+        // This tiling depends on the depth of the nodes in the whole tree, as in d3
+        if (mark is TreemapMark<Row?> { Tiling: TreemapTiling.SliceDice })
+            return;
+
+        var aloneMark = CreateMark(alone);
+        foreach (var item in new[] { mark, aloneMark })
+        {
+            // The default labels, tooltips and colors come from the whole tree
+            item.Label = item.Title = current => current == item.Root ? "root" : current.Name;
+            item.FillColor = SceneColor.Black;
+        }
+
+        FuzzAssert.Equal(CreateHierarchyPlot(aloneMark).ToSvg(), CreateHierarchyPlot(mark).ToSvg(), "The chart of a node of a larger tree differs from the one of the same tree alone");
+
+        HierarchyMark<Row?> CreateMark(HierarchyNode<Row?> root) => (selector & 3) switch
         {
             0 => new PackMark<Row?>(root) { Padding = (options & 0x40) != 0 ? 0 : 3, Label = node => node.Name },
             1 => new TreemapMark<Row?>(root) { Tiling = (TreemapTiling)(((selector >> 2) & 3) + (selector >> 7)), PaddingOuter = (options & 0x40) != 0 ? 2 : 0, PaddingTop = (options & 0x80) != 0 ? 12 : 0 },
@@ -272,15 +319,56 @@ public static class ChartsFuzzTargets
             _ => new TreeMark<Row?>(root) { Layout = (TreeLayoutKind)((selector >> 2) & 1) },
         };
 
-        var plot = CreatePlot(title, size, options);
-        if ((selector & 0x40) != 0)
+        Plot CreateHierarchyPlot(Mark mark)
         {
-            plot.Coordinates = new PolarCoordinates();
+            var plot = CreatePlot(title, size, options);
+            if ((selector & 0x40) != 0)
+            {
+                plot.Coordinates = new PolarCoordinates();
+            }
+
+            plot.Add(mark);
+            return plot;
+        }
+    }
+
+    /// <summary>The nodes are inside the bounds of the layouts, a square of size 1, whether or not their root is a node of a larger tree.</summary>
+    private static void CheckHierarchyLayouts(HierarchyNode<Row?> root)
+    {
+        foreach (var (x0, y0, x1, y1) in GetPartition(root).Concat(GetTreemap(root)))
+        {
+            // The remainder of a squarified treemap is rounded when a value is much larger than the next ones: their rectangles,
+            // too thin to be seen, can be longer than the space that is left
+            if (x1 - x0 < 1e-7 || y1 - y0 < 1e-7)
+                continue;
+
+            FuzzAssert.True(x0 >= -1e-6 && y0 >= -1e-6 && x1 <= 1 + 1e-6 && y1 <= 1 + 1e-6, $"A rectangle is out of the bounds of its layout: {x0}, {y0}, {x1}, {y1}");
         }
 
-        plot.Add(mark);
-        CheckPlot(plot, mark.GetType().Name);
+        foreach (var (x, y) in GetPoints(new TreeLayout().Layout(root)).Concat(GetPoints(new ClusterLayout().Layout(root))))
+        {
+            FuzzAssert.True(x is >= -1e-6 and <= 1 + 1e-6 && y is >= -1e-6 and <= 1 + 1e-6, $"A point is out of the bounds of its layout: {x}, {y}");
+        }
+
+        // The circles whose values are about 10^20 apart are misplaced, as the positions of the small ones are rounded, and
+        // so are the circles of the tiniest values, as the squares of their radii underflow
+        var values = root.Leaves().Select(leaf => leaf.Value).Where(value => value > 0).DefaultIfEmpty(1).ToArray();
+        if (values.Min() < 1e-100 || values.Max() / values.Min() > 1e15)
+            return;
+
+        foreach (var (x, y, radius) in GetCircles(root))
+        {
+            FuzzAssert.True(x - radius >= -1e-6 && y - radius >= -1e-6 && x + radius <= 1 + 1e-6 && y + radius <= 1 + 1e-6, $"A circle is out of the bounds of its layout: {x}, {y}, {radius}");
+        }
     }
+
+    private static IEnumerable<(double X0, double Y0, double X1, double Y1)> GetPartition(HierarchyNode<Row?> root) => new PartitionLayout().Layout(root).Select(rectangle => (rectangle.X0, rectangle.Y0, rectangle.X1, rectangle.Y1));
+
+    private static IEnumerable<(double X0, double Y0, double X1, double Y1)> GetTreemap(HierarchyNode<Row?> root) => new TreemapLayout().Layout(root).Select(rectangle => (rectangle.X0, rectangle.Y0, rectangle.X1, rectangle.Y1));
+
+    private static IEnumerable<(double X, double Y, double Radius)> GetCircles(HierarchyNode<Row?> root) => new PackLayout().Layout(root).Select(circle => (circle.X, circle.Y, circle.Radius));
+
+    private static IEnumerable<(double X, double Y)> GetPoints(IReadOnlyList<HierarchyPoint<Row?>> points) => points.Select(point => (point.X, point.Y));
 
     /// <summary>
     /// The input is a byte that selects the projection and the options of the map, then a GeoJSON document. Reading it
@@ -1226,6 +1314,12 @@ public static class ChartsFuzzTargets
             yield return FuzzSeed.FromText("ids-" + selector.ToString(CultureInfo.InvariantCulture), [(byte)(0x10 | selector), 0x40, 0x11], Ids);
             yield return FuzzSeed.FromText("specials-" + selector.ToString(CultureInfo.InvariantCulture), [(byte)(selector | 4), 0xC8, 0x23], Specials);
             yield return FuzzSeed.FromText("polar-" + selector.ToString(CultureInfo.InvariantCulture), [(byte)(0x40 | selector), 0, 0], Paths);
+
+            // The root of the chart is a node of a larger tree
+            yield return FuzzSeed.FromText("paths-subtree-" + selector.ToString(CultureInfo.InvariantCulture), [(byte)selector, 1, 0], Paths);
+            yield return FuzzSeed.FromText("paths-nested-subtree-" + selector.ToString(CultureInfo.InvariantCulture), [(byte)(0x40 | selector), 2, 0], Paths);
+            yield return FuzzSeed.FromText("ids-subtree-" + selector.ToString(CultureInfo.InvariantCulture), [(byte)(0x14 | selector), 0x42, 0x11], Ids);
+            yield return FuzzSeed.FromText("specials-subtree-" + selector.ToString(CultureInfo.InvariantCulture), [(byte)selector, 0xCD, 0x23], Specials);
         }
 
         yield return FuzzSeed.FromText("treemap-binary", [0x81, 0, 0], Paths);

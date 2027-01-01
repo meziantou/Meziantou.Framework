@@ -54,6 +54,8 @@ public sealed record FileEntry(string Path, double Size);
 
 The nodes are colored by their top-level group, unless the `Fill` channel of the mark says otherwise.
 
+The root of a mark or of a layout can be a node of a larger tree, such as `root.Children[0]`, to draw only a part of it: the chart fills the plot area as if this node were the root of a tree of its own. The default colors and tooltips still come from the whole tree: the groups are the nodes under its root, and a tooltip starts with the full path of the node.
+
 ## Packed circles
 
 A [PackMark\<T\>](cref:Meziantou.Framework.Charts.PackMark{T}) packs the leaves as circles whose areas are proportional to their values. The layout is deterministic.

@@ -52,9 +52,9 @@ public sealed class PackLayout
         foreach (var node in nodes)
         {
             var circle = circles[node];
-            if (node.Parent is { } parent)
+            if (node != root)
             {
-                var parentCircle = circles[parent];
+                var parentCircle = circles[node.Parent!];
                 circle.Radius *= k;
                 circle.X = parentCircle.X + (k * circle.X);
                 circle.Y = parentCircle.Y + (k * circle.Y);

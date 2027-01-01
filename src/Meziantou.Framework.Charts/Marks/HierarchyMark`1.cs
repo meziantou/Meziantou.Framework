@@ -10,10 +10,10 @@ public abstract class HierarchyMark<T> : Mark
         Root = root;
     }
 
-    /// <summary>Gets the root of the tree. Its values must be computed (<see cref="HierarchyNode{T}.Sum"/>).</summary>
+    /// <summary>Gets the root of the tree, which can be a node of a larger tree: only this node and its descendants are drawn. Its values must be computed (<see cref="HierarchyNode{T}.Sum"/>).</summary>
     public HierarchyNode<T> Root { get; }
 
-    /// <summary>Gets or sets the channel of the fill color of a node, or <see langword="null"/> for the name of its ancestor at depth 1 (its top-level group).</summary>
+    /// <summary>Gets or sets the channel of the fill color of a node, or <see langword="null"/> for the name of its ancestor at depth 1 (its top-level group, in the whole tree when <see cref="Root"/> is a node of a larger one).</summary>
     public Func<HierarchyNode<T>, object?>? Fill { get; set; }
 
     /// <summary>Gets or sets a single fill color for every node, used when <see cref="Fill"/> is not set.</summary>

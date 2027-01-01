@@ -109,6 +109,28 @@ public sealed class LayoutTests
     }
 
     [Fact]
+    public void Layouts_OfASubtree()
+    {
+        // The root of a layout can be a node of a larger tree: it is laid out as the same tree built alone
+        string[] paths = ["a/b/c/1", "a/b/c/2/x", "a/b/d", "a/b/e/3", "f"];
+        var subtree = Hierarchy.FromPaths(paths, path => path, value: path => path.Length).Children[0].Children[0];
+        var alone = Hierarchy.FromPaths(paths.Where(path => path.StartsWith("a/b/", StringComparison.Ordinal)), path => path["a/b/".Length..], value: path => path.Length);
+        Assert.Equal(2, subtree.Depth);
+        Assert.Equal(alone.Value, subtree.Value);
+
+        Assert.Equal(GetRectangles(new PartitionLayout { Width = 100, Height = 80, Padding = 1 }.Layout(alone)), GetRectangles(new PartitionLayout { Width = 100, Height = 80, Padding = 1 }.Layout(subtree)));
+        Assert.Equal(GetRectangles(new TreemapLayout { Width = 100, Height = 80, PaddingInner = 1, PaddingOuter = 2 }.Layout(alone)), GetRectangles(new TreemapLayout { Width = 100, Height = 80, PaddingInner = 1, PaddingOuter = 2 }.Layout(subtree)));
+        Assert.Equal(GetPoints(new TreeLayout { Width = 100, Height = 80 }.Layout(alone)), GetPoints(new TreeLayout { Width = 100, Height = 80 }.Layout(subtree)));
+        Assert.Equal(GetPoints(new ClusterLayout { Width = 100, Height = 80 }.Layout(alone)), GetPoints(new ClusterLayout { Width = 100, Height = 80 }.Layout(subtree)));
+        Assert.Equal(
+            new PackLayout { Width = 100, Height = 80, Padding = 1 }.Layout(alone).Select(circle => (circle.X, circle.Y, circle.Radius)).ToArray(),
+            new PackLayout { Width = 100, Height = 80, Padding = 1 }.Layout(subtree).Select(circle => (circle.X, circle.Y, circle.Radius)).ToArray());
+
+        static (double, double, double, double)[] GetRectangles(IReadOnlyList<HierarchyRectangle<string?>> rectangles) => [.. rectangles.Select(rectangle => (rectangle.X0, rectangle.Y0, rectangle.X1, rectangle.Y1))];
+        static (double, double)[] GetPoints(IReadOnlyList<HierarchyPoint<string?>> points) => [.. points.Select(point => (point.X, point.Y))];
+    }
+
+    [Fact]
     public void Sankey_TwoNodes()
     {
         // A single link fills the height; the nodes are at the two ends

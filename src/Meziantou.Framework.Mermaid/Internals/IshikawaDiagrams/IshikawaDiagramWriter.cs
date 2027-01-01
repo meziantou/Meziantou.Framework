@@ -12,10 +12,7 @@ internal static class IshikawaDiagramWriter
             throw new ArgumentException("An Ishikawa diagram cannot have an accessible title nor a description in Mermaid.", nameof(diagram));
 
         var configuration = new List<string>();
-        if (diagram.Padding != 20)
-        {
-            configuration.Add("diagramPadding: " + MermaidStyle.Number(diagram.Padding));
-        }
+        MermaidWriterHelpers.AddPadding(configuration, diagram, defaultValue: 20);
 
         MermaidWriterHelpers.WriteFrontMatter(builder, diagram, "ishikawa", configuration);
         builder.Append("ishikawa-beta\n");

@@ -150,5 +150,15 @@ public sealed class SankeyDiagramParserTests
         var directive = new SankeyChart();
         directive.AddLink("%%{init}%%", "B", 1);
         Assert.Throws<ArgumentException>("name", () => MermaidWriter.Write(directive));
+
+        // The chart draws without the link that closes the cycle, but the parser rejects it as Mermaid does
+        var cycle = new SankeyChart();
+        cycle.AddLink("A", "B", 1);
+        cycle.AddLink("B", "A", 1);
+        Assert.Throws<ArgumentException>("diagram", () => MermaidWriter.Write(cycle));
+
+        var self = new SankeyChart();
+        self.AddLink("A", "A", 1);
+        Assert.Throws<ArgumentException>("diagram", () => MermaidWriter.Write(self));
     }
 }

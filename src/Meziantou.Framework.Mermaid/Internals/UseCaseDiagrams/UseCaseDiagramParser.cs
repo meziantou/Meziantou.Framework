@@ -40,12 +40,12 @@ internal sealed class UseCaseDiagramParser
 
         ExpectLineEnd();
         MermaidCommon.ApplyCommonConfiguration(_diagram, _context, "usecase");
-        if (_context.Configuration.GetNumber("usecase", "nodeSpacing") is >= 0 and <= 10_000 and var nodeSpacing)
+        if (_context.Configuration.GetNumber("usecase", "nodeSpacing") is >= 0 and <= MermaidCommon.MaxSpacing and var nodeSpacing)
         {
             _diagram.NodeSpacing = nodeSpacing;
         }
 
-        if (_context.Configuration.GetNumber("usecase", "rankSpacing") is >= 0 and <= 10_000 and var rankSpacing)
+        if (_context.Configuration.GetNumber("usecase", "rankSpacing") is >= 0 and <= MermaidCommon.MaxSpacing and var rankSpacing)
         {
             _diagram.RankSpacing = rankSpacing;
         }

@@ -13,7 +13,7 @@ internal sealed class VennDiagramParser
     internal const int MaxSets = 32;
 
     /// <summary>The maximum width and height read from the configuration.</summary>
-    private const double MaxSize = 100_000;
+    internal const double MaxSize = 100_000;
 
     private readonly ParseContext _context;
     private readonly VennDiagramLexer _lexer;

@@ -14,25 +14,10 @@ internal static class FlowchartWriter
             configuration.Add("curve: " + MermaidCommon.FormatCurve(diagram.Curve));
         }
 
-        if (diagram.NodeSpacing != 50)
-        {
-            configuration.Add("nodeSpacing: " + MermaidStyle.Number(diagram.NodeSpacing));
-        }
-
-        if (diagram.RankSpacing != 50)
-        {
-            configuration.Add("rankSpacing: " + MermaidStyle.Number(diagram.RankSpacing));
-        }
-
-        if (diagram.WrappingWidth != 200)
-        {
-            configuration.Add("wrappingWidth: " + (diagram.WrappingWidth is { } width ? MermaidStyle.Number(width) : "100000"));
-        }
-
-        if (diagram.Padding != 8)
-        {
-            configuration.Add("diagramPadding: " + MermaidStyle.Number(diagram.Padding));
-        }
+        MermaidWriterHelpers.AddNumber(configuration, "nodeSpacing", diagram.NodeSpacing, 50, 0, MermaidCommon.MaxSpacing);
+        MermaidWriterHelpers.AddNumber(configuration, "rankSpacing", diagram.RankSpacing, 50, 0, MermaidCommon.MaxSpacing);
+        MermaidWriterHelpers.AddNumber(configuration, "wrappingWidth", diagram.WrappingWidth ?? FlowchartParser.MaxWrappingWidth, 200, 0, FlowchartParser.MaxWrappingWidth);
+        MermaidWriterHelpers.AddPadding(configuration, diagram, defaultValue: 8);
 
         MermaidWriterHelpers.WriteFrontMatter(builder, diagram, "flowchart", configuration);
         builder.Append(diagram.Swimlanes ? "swimlane-beta " : "flowchart ").Append(MermaidCommon.FormatDirection(diagram.Direction)).Append('\n');

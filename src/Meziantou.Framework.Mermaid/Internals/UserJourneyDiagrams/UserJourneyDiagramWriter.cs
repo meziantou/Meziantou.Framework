@@ -8,10 +8,7 @@ internal static class UserJourneyDiagramWriter
     public static void Write(StringBuilder builder, UserJourneyDiagram diagram)
     {
         var configuration = new List<string>();
-        if (diagram.Padding != 8)
-        {
-            configuration.Add("diagramPadding: " + MermaidStyle.Number(diagram.Padding));
-        }
+        MermaidWriterHelpers.AddPadding(configuration, diagram, defaultValue: 8);
 
         // The title statement cannot hold every character: the front matter can
         var titleStatement = diagram.Title is { } title && IsStatementText(title);

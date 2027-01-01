@@ -13,10 +13,7 @@ internal static class ClassDiagramWriter
             configuration.Add("hideEmptyMembersBox: true");
         }
 
-        if (diagram.Padding != 8)
-        {
-            configuration.Add("diagramPadding: " + MermaidStyle.Number(diagram.Padding));
-        }
+        MermaidWriterHelpers.AddPadding(configuration, diagram, defaultValue: 8);
 
         // A nested namespace is written with its short name, as Mermaid qualifies it by its parent. The other identifiers are
         // written as they are: this option keeps the parser from nesting or qualifying them.

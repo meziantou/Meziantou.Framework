@@ -138,7 +138,8 @@ internal static class MermaidPreprocessor
     /// <summary>Reads the directives <c>%%{type: arguments}%%</c>: <c>init</c>, <c>initialize</c> and <c>config</c> set the configuration, <c>wrap</c> wraps the texts.</summary>
     private static void ReadDirectives(ParseContext context, StringBuilder buffer)
     {
-        var text = context.Text;
+        // As in Mermaid, the front matter is not part of the text anymore: spaces replace it, which keeps the positions
+        var text = buffer.ToString();
         var position = 0;
         while ((position = text.IndexOf("%%{", position, StringComparison.Ordinal)) >= 0)
         {

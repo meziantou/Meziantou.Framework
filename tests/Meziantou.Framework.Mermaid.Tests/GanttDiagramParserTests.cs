@@ -341,4 +341,76 @@ public sealed class GanttDiagramParserTests
     {
         Assert.Equal(expected, MermaidDocument.Parse($"gantt\naccDescription {text}\nA: 2024-01-01, 1d").Content.CreateScene().Description);
     }
+
+    [Fact]
+    public void WriteDatesRatherThanReferences()
+    {
+        // The dates take precedence over the references: a task has one start and one end in Mermaid
+        var diagram = new GanttDiagram();
+        var first = diagram.AddTask("First");
+        first.Id = "first";
+        first.Start = new DateTime(2024, 1, 1);
+        first.Duration = new GanttDuration(2, GanttTimeUnit.Day);
+        var second = diagram.AddTask("Second");
+        second.Start = new DateTime(2024, 2, 1);
+        second.After.Add("first");
+        second.Duration = new GanttDuration(3, GanttTimeUnit.Day);
+        var third = diagram.AddTask("Third");
+        third.Start = new DateTime(2024, 1, 10);
+        third.End = new DateTime(2024, 1, 20);
+        third.Until.Add("first");
+
+        // A reference without effect is not checked
+        third.After.Add("not an identifier");
+
+        var text = MermaidWriter.Write(diagram);
+        Assert.Contains("Second : 2024-02-01, 3d\n", text, StringComparison.Ordinal);
+        Assert.Contains("Third : 2024-01-10, 2024-01-20\n", text, StringComparison.Ordinal);
+        Assert.Equal(diagram.ToSvg(), Parse(text).ToSvg());
+    }
+
+    [Theory]
+    [InlineData(1e-30, "0.000000000000000000000000000001d")]
+    [InlineData(1.2345678901234566e-7, "0.00000012345678901234566d")]
+    [InlineData(1.2345678901234567e20, "123456789012345670000d")]
+    [InlineData(double.Epsilon, null)]
+    [InlineData(double.MaxValue, null)]
+    public void WriteDurationsWithoutExponent(double value, string? expected)
+    {
+        var diagram = new GanttDiagram();
+        var task = diagram.AddTask("Task");
+        task.Start = new DateTime(2024, 1, 1);
+        task.Duration = new GanttDuration(value, GanttTimeUnit.Day);
+        var text = MermaidWriter.Write(diagram);
+        if (expected is not null)
+        {
+            Assert.Contains(" 2024-01-01, " + expected + "\n", text, StringComparison.Ordinal);
+        }
+
+        Assert.Equal(task.Duration, Assert.Single(Parse(text).Tasks).Duration);
+    }
+
+    [Theory]
+    [InlineData("after a\tb, 1d", "\tb", "after")]
+    [InlineData("after a.b, 1d", ".b", "after")]
+    [InlineData("2024-01-02, until a.b", ".b", "until")]
+    [InlineData("2024-01-02, until a\tb", "\tb", "until")]
+    public void TextAfterTheReferencesIsReported(string data, string ignored, string keyword)
+    {
+        // As Mermaid, the parser reads the identifiers up to the first character that they cannot have
+        var document = MermaidDocument.Parse("gantt\nA : a, 2024-01-01, 1d\nB : b, 2024-01-05, 1d\nC : " + data);
+        var task = ((GanttDiagram)document.Content).Tasks[2];
+        Assert.Equal(["a"], keyword is "after" ? task.After : task.Until);
+        var warning = Assert.Single(document.Warnings);
+        Assert.Equal($"The text '{ignored}' after the identifiers of '{keyword}' is ignored: an identifier has letters, digits, '_' and '-'.", warning.Message);
+        Assert.Equal(4, warning.Line);
+    }
+
+    [Fact]
+    public void ReferencesWithoutOtherTextAreNotReported()
+    {
+        var document = MermaidDocument.Parse("gantt\nA : a_1, 2024-01-01, 1d\nB : b-2, 2024-01-05, 1d\nC : after a_1  b-2 , until b-2");
+        Assert.Empty(document.Warnings);
+        Assert.Equal(["a_1", "b-2"], ((GanttDiagram)document.Content).Tasks[2].After);
+    }
 }

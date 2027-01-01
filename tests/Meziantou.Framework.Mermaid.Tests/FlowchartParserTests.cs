@@ -145,6 +145,21 @@ public sealed class FlowchartParserTests
     }
 
     [Theory]
+    [InlineData("fill:#f00,fill-opacity:0.5", "#ff000080")]
+    [InlineData("fill-opacity:0.5,fill:#f00", "#ff000080")]
+    [InlineData("fill-opacity:0.5,stroke:#333,fill:#0f0,fill:#f00", "#ff000080")]
+    [InlineData("fill-opacity:0,fill:#f00,fill-opacity:0.5", "#ff000080")]
+    [InlineData("fill-opacity:0.5,fill:#f00,fill-opacity:bad", "#ff000080")]
+    [InlineData("fill:none,fill-opacity:0.5", "#00000000")]
+    [InlineData("fill-opacity:0.5,fill:none", "#00000000")]
+    [InlineData("fill-opacity:0.5", "#ffffff80")]
+    public void FillOpacityInAnyOrder(string style, string expected)
+    {
+        var flowchart = Parse("flowchart LR\nA\nstyle A " + style);
+        Assert.Equal((SceneColor)expected, flowchart.Nodes[0].Style?.Fill);
+    }
+
+    [Theory]
     [InlineData("none")]
     [InlineData("0")]
     [InlineData("0px")]

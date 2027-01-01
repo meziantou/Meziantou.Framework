@@ -8,7 +8,7 @@ description: The parts of Mermaid every diagram shares, the configuration, the e
 Every type of diagram reads the parts of Mermaid they share:
 
 - The YAML front matter between two `---` lines: its `title` is the title of the diagram, and its `config` the configuration. The front matter can be indented, as in a list of a Markdown document, when its two `---` lines have the same indent. A front matter that is not a mapping is ignored.
-- The `%%{init: ...}%%` directives, which also set the configuration.
+- The `%%{init: ...}%%` directives, which also set the configuration. They are read after the front matter: a directive in the title of the front matter is part of the title. As in Mermaid, they are read everywhere else, also inside the labels.
 - The `%%` comments, on their own line. As in Mermaid, a `%%` inside a text is part of the text for most of the types of diagrams (`A --> B : 50%% done`).
 - The accessibility statements `accTitle:` and `accDescr:` (or `accDescr { ... }` on several lines), which become the title and the description of the SVG.
 - The entity codes, such as `#quot;` for a quote and `#35;` for a `#`, in the texts of the diagram and in the accessibility statements. The `title` of the front matter is written as it is.
@@ -56,7 +56,9 @@ var text = MermaidWriter.Write(flowchart);
 ```
 <!-- endref -->
 
-The writer throws an `ArgumentException` for what Mermaid cannot express, such as an identifier with spaces or a keyword (`end`, `style`...). The other cases are the elements that would be lost or read as something else: several nodes with the same identifier, a lollipop interface without relation, a label where the syntax has none, an empty label where Mermaid would show the identifier instead (states, participants, Kanban items)... A text never becomes a directive: the writer encodes `%%`, or throws when the syntax has no way to write it. It writes the theme when it is one of the themes of Mermaid; a modified theme is not written. An empty or blank accessible title or description is not written, so reading the text back gives no title or description. As in Mermaid, only a line feed or a carriage return ends an accessible title: the writer writes them as entity codes (`#10;`, `#13;`), while the other Unicode line breaks (U+0085, U+2028, U+2029) are written as they are.
+The writer throws an `ArgumentException` for what Mermaid cannot express, such as an identifier with spaces or a keyword (`end`, `style`...). The other cases are the elements that would be lost or read as something else: several nodes with the same identifier, a lollipop interface without relation, a label where the syntax has none, an empty label where Mermaid would show the identifier instead (states, participants, Kanban items), a cycle of links in a sankey chart, a setting out of the range that the parser reads... A text never becomes a directive: the writer encodes `%%`, or throws when the syntax has no way to write it. It writes the theme when it is one of the themes of Mermaid; a modified theme is not written. An empty or blank accessible title or description is not written, so reading the text back gives no title or description. As in Mermaid, only a line feed or a carriage return ends an accessible title: the writer writes them as entity codes (`#10;`, `#13;`), while the other Unicode line breaks (U+0085, U+2028, U+2029) are written as they are.
+
+The parser limits the sizes, so that a text cannot ask for a huge drawing: the padding (`diagramPadding`) is at most 1000 pixels, `nodeSpacing` and `rankSpacing` at most 10,000, `flowchart.wrappingWidth` at most 100,000, and the size of a Venn diagram is between 1 and 100,000. The parser ignores a value out of these limits, with a warning for the padding. A diagram built in C# accepts larger values, but writing it throws an `ArgumentException`.
 
 ## Supported diagrams
 

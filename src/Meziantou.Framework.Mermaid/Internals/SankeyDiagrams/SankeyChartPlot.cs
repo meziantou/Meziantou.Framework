@@ -132,7 +132,8 @@ internal static class SankeyChartPlot
         return result;
     }
 
-    private static bool HasCycle(IList<SankeyLink> links)
+    /// <summary>Indicates whether the links form a cycle, which the parser rejects. A link from a node to itself is one.</summary>
+    internal static bool HasCycle(IList<SankeyLink> links)
     {
         // Kahn's algorithm: the links form a cycle when some nodes are never free of incoming links
         var incoming = new Dictionary<string, int>(StringComparer.Ordinal);

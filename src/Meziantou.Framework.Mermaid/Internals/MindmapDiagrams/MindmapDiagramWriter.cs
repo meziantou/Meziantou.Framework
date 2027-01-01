@@ -11,10 +11,7 @@ internal static class MindmapDiagramWriter
             throw new ArgumentException("The mindmaps of Mermaid have no accessible title nor description.", nameof(diagram));
 
         var configuration = new List<string>();
-        if (diagram.Padding != 8)
-        {
-            configuration.Add("diagramPadding: " + MermaidStyle.Number(diagram.Padding));
-        }
+        MermaidWriterHelpers.AddPadding(configuration, diagram, defaultValue: 8);
 
         if (diagram.ColorBy is MindmapColorMode.Depth)
         {

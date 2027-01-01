@@ -87,8 +87,8 @@ internal sealed class TreemapDiagramParser
         MermaidCommon.ApplyCommonConfiguration(_diagram, _context, "treemap");
         var configuration = _context.Configuration;
 
-        // As the diagramPadding of the other diagrams, a value out of range is ignored
-        if (configuration.GetNumber("treemap", "diagramPadding") is >= 0 and <= 1000 and var diagramPadding)
+        // As the diagramPadding of the other diagrams, a value out of range is ignored, with the warning of ApplyCommonConfiguration
+        if (configuration.GetNumber("treemap", "diagramPadding") is >= 0 and <= MermaidCommon.MaxPadding and var diagramPadding)
         {
             _diagram.DiagramPadding = diagramPadding;
         }

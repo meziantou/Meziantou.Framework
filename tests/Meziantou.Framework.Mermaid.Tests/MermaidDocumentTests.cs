@@ -326,6 +326,33 @@ public sealed class MermaidDocumentTests
     }
 
     [Theory]
+    [InlineData("%%{init: {\"theme\": \"dark\"}}%%")]
+    [InlineData("%%{wrap}%%")]
+    [InlineData("%%{unknown}%%")]
+    [InlineData("not closed %%{init")]
+    public void DirectiveInTheFrontMatterIsAText(string title)
+    {
+        // As in Mermaid, the directives are read after the front matter, which is not part of the text anymore
+        var document = MermaidDocument.Parse("---\ntitle: '" + title + "'\n---\n%%{init: {\"flowchart\": {\"nodeSpacing\": 80}}}%%\nflowchart LR\nA");
+        var flowchart = (FlowchartDiagram)document.Content;
+        Assert.Empty(document.Warnings);
+        Assert.Equal((title, 80.0), (flowchart.Title, flowchart.NodeSpacing));
+        Assert.Same(DiagramTheme.Default, flowchart.Theme);
+        Assert.Equal(title, ((Diagram)MermaidDocument.Parse(MermaidWriter.Write(flowchart)).Content).Title);
+    }
+
+    [Fact]
+    public void UnclosedDirectiveInTheFrontMatterIsNotAnError()
+    {
+        var document = MermaidDocument.Parse("---\ntitle: 'not closed %%{init'\n---\nflowchart LR\nA");
+        Assert.Equal("not closed %%{init", ((Diagram)document.Content).Title);
+
+        // The positions of the errors do not change
+        Assert.False(MermaidDocument.TryParse("---\ntitle: 'a'\n---\nflowchart LR\n%%{init", options: null, out _, out var error));
+        Assert.Equal((5, 1), (error.Line, error.Column));
+    }
+
+    [Theory]
     [InlineData("classDiagram\n class A\n classDef a,%%b fill:red\n")]
     [InlineData("flowchart TB\n A\n classDef a,%%b fill:red\n class A a,%%b\n")]
     [InlineData("stateDiagram-v2\n A\n classDef a,%%b fill:red\n class A a,%%b\n")]
@@ -578,6 +605,138 @@ public sealed class MermaidDocumentTests
 
         Assert.Equal(diagram.ToSvg(), ((Diagram)MermaidDocument.Parse(written).Content).ToSvg());
     }
+
+    /// <summary>A diagram of each type with a padding, except the charts and Cynefin, which reads <c>padding</c>.</summary>
+    public static TheoryData<string> DiagramsWithPadding { get; } =
+    [
+        "flowchart LR\nA",
+        "stateDiagram-v2\nA",
+        "classDiagram\nclass A",
+        "erDiagram\nA",
+        "requirementDiagram\nrequirement A {\n}",
+        "sequenceDiagram\nA->>B: x",
+        "C4Context\nPerson(a, \"A\")",
+        "architecture-beta\nservice a(cloud)[A]",
+        "block\nA",
+        "gantt\nA : 2024-01-01, 1d",
+        "gitGraph\ncommit",
+        "timeline\nA : b",
+        "journey\nsection S\nA: 5: Me",
+        "usecase-beta\nactor A",
+        "packet\n0-7: \"A\"",
+        "wardley-beta\ncomponent A [0.5, 0.5]",
+        "treeView-beta\n\"A\"",
+        "cynefin-beta\nclear\n  \"A\"",
+        "railroad-beta\na = terminal(\"b\") ;",
+        "kanban\n  A",
+        "mindmap\n  A",
+        "ishikawa-beta\n  A",
+        "eventmodeling\ntf 01 ui A",
+        "venn-beta\nset A",
+    ];
+
+    [Theory]
+    [MemberData(nameof(DiagramsWithPadding))]
+    public void PaddingReadsBackOrIsNotWritten(string text)
+    {
+        var diagram = (Diagram)MermaidDocument.Parse(text).Content;
+        diagram.Padding = 1000;
+        var written = MermaidDocument.Parse(MermaidWriter.Write(diagram));
+        Assert.Empty(written.Warnings);
+        Assert.Equal(1000, ((Diagram)written.Content).Padding);
+
+        // The parser ignores a larger padding, so a text cannot ask for a huge drawing
+        diagram.Padding = 1001;
+        Assert.Throws<ArgumentException>(() => MermaidWriter.Write(diagram));
+    }
+
+    [Theory]
+    [InlineData("1000", 0)]
+    [InlineData("1001", 1)]
+    [InlineData("-1", 1)]
+    public void PaddingOutOfRangeIsReported(string padding, int warnings)
+    {
+        var document = MermaidDocument.Parse("---\nconfig:\n  packet:\n    diagramPadding: " + padding + "\n---\npacket\n0-7: \"A\"");
+        Assert.Equal(warnings is 0 ? 1000 : 8, ((Diagram)document.Content).Padding);
+        Assert.Equal(warnings is 0 ? [] : ["The configuration 'packet.diagramPadding' must be between 0 and 1000: it is ignored."], document.Warnings.Select(warning => warning.Message));
+    }
+
+    [Theory]
+    [InlineData("flowchart node spacing", 10_000)]
+    [InlineData("flowchart rank spacing", 10_000)]
+    [InlineData("flowchart wrapping width", 100_000)]
+    [InlineData("entity node spacing", 10_000)]
+    [InlineData("entity rank spacing", 10_000)]
+    [InlineData("use case node spacing", 10_000)]
+    [InlineData("use case rank spacing", 10_000)]
+    [InlineData("venn width", 100_000)]
+    [InlineData("venn height", 100_000)]
+    public void SettingReadsBackOrIsNotWritten(string name, double maximum)
+    {
+        Assert.Equal(maximum, GetSetting(name, MermaidDocument.Parse(MermaidWriter.Write(CreateDiagramWithSetting(name, maximum))).Content));
+        Assert.Throws<ArgumentException>(() => MermaidWriter.Write(CreateDiagramWithSetting(name, maximum + 1)));
+    }
+
+    [Fact]
+    public void SettingTooSmallIsNotWritten()
+    {
+        // The spacings of these diagrams accept any number, and a Venn diagram any positive size
+        Assert.Throws<ArgumentException>(() => MermaidWriter.Write(CreateDiagramWithSetting("entity node spacing", -1)));
+        Assert.Throws<ArgumentException>(() => MermaidWriter.Write(CreateDiagramWithSetting("use case rank spacing", double.NaN)));
+        Assert.Throws<ArgumentException>(() => MermaidWriter.Write(CreateDiagramWithSetting("venn width", 0.5)));
+    }
+
+    private static Diagram CreateDiagramWithSetting(string name, double value)
+    {
+        Diagram diagram = name.Split(' ')[0] switch
+        {
+            "flowchart" => new FlowchartDiagram(),
+            "entity" => new ErDiagram(),
+            "use" => new UseCaseDiagram(),
+            _ => new VennDiagram(),
+        };
+        switch (diagram)
+        {
+            case FlowchartDiagram flowchart when name.EndsWith("node spacing", StringComparison.Ordinal):
+                flowchart.NodeSpacing = value;
+                break;
+            case FlowchartDiagram flowchart when name.EndsWith("rank spacing", StringComparison.Ordinal):
+                flowchart.RankSpacing = value;
+                break;
+            case FlowchartDiagram flowchart:
+                flowchart.WrappingWidth = value;
+                break;
+            case ErDiagram entities when name.EndsWith("node spacing", StringComparison.Ordinal):
+                entities.NodeSpacing = value;
+                break;
+            case ErDiagram entities:
+                entities.RankSpacing = value;
+                break;
+            case UseCaseDiagram useCases when name.EndsWith("node spacing", StringComparison.Ordinal):
+                useCases.NodeSpacing = value;
+                break;
+            case UseCaseDiagram useCases:
+                useCases.RankSpacing = value;
+                break;
+            case VennDiagram venn when name.EndsWith("width", StringComparison.Ordinal):
+                venn.Width = value;
+                break;
+            case VennDiagram venn:
+                venn.Height = value;
+                break;
+        }
+
+        return diagram;
+    }
+
+    private static double? GetSetting(string name, ISceneSource content) => content switch
+    {
+        FlowchartDiagram flowchart => name.EndsWith("node spacing", StringComparison.Ordinal) ? flowchart.NodeSpacing : name.EndsWith("rank spacing", StringComparison.Ordinal) ? flowchart.RankSpacing : flowchart.WrappingWidth,
+        ErDiagram entities => name.EndsWith("node spacing", StringComparison.Ordinal) ? entities.NodeSpacing : entities.RankSpacing,
+        UseCaseDiagram useCases => name.EndsWith("node spacing", StringComparison.Ordinal) ? useCases.NodeSpacing : useCases.RankSpacing,
+        VennDiagram venn => name.EndsWith("width", StringComparison.Ordinal) ? venn.Width : venn.Height,
+        _ => null,
+    };
 
     private static Diagram CreateDiagramWithEmptyLabel(string name)
     {

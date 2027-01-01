@@ -10,10 +10,7 @@ internal static class PacketDiagramWriter
     public static void Write(StringBuilder builder, PacketDiagram diagram)
     {
         var configuration = new List<string>();
-        if (diagram.Padding != 8)
-        {
-            configuration.Add("diagramPadding: " + MermaidStyle.Number(diagram.Padding));
-        }
+        MermaidWriterHelpers.AddPadding(configuration, diagram, defaultValue: 8);
 
         if (diagram.BitsPerRow != 32)
         {

@@ -7,6 +7,9 @@ namespace Meziantou.Framework.Mermaid.Internals.Flowcharts;
 /// <summary>Parses the <c>flowchart</c> and <c>graph</c> diagrams of Mermaid.</summary>
 internal sealed class FlowchartParser
 {
+    /// <summary>The largest width that the parser reads, which also stands for no wrapping. The model accepts larger ones, which the writer rejects.</summary>
+    internal const double MaxWrappingWidth = 100_000;
+
     /// <summary>The delimiters of the shapes of a vertex, the longest first: the opening one, and the closing ones that tell the shape.</summary>
     private static readonly (string Open, (string Close, FlowchartNodeShape Shape)[] Closes)[] Shapes =
     [
@@ -99,17 +102,17 @@ internal sealed class FlowchartParser
             _diagram.Curve = curve;
         }
 
-        if (configuration.GetNumber("flowchart", "nodeSpacing") is >= 0 and <= 10_000 and var nodeSpacing)
+        if (configuration.GetNumber("flowchart", "nodeSpacing") is >= 0 and <= MermaidCommon.MaxSpacing and var nodeSpacing)
         {
             _diagram.NodeSpacing = nodeSpacing;
         }
 
-        if (configuration.GetNumber("flowchart", "rankSpacing") is >= 0 and <= 10_000 and var rankSpacing)
+        if (configuration.GetNumber("flowchart", "rankSpacing") is >= 0 and <= MermaidCommon.MaxSpacing and var rankSpacing)
         {
             _diagram.RankSpacing = rankSpacing;
         }
 
-        if (configuration.GetNumber("flowchart", "wrappingWidth") is > 0 and <= 100_000 and var wrappingWidth)
+        if (configuration.GetNumber("flowchart", "wrappingWidth") is > 0 and <= MaxWrappingWidth and var wrappingWidth)
         {
             _diagram.WrappingWidth = wrappingWidth;
         }

@@ -302,7 +302,7 @@ internal sealed class GanttDiagramParser
             if (_previous is null)
                 throw _scanner.Error(dataStart, "The first task needs a start date.");
         }
-        else if (TryParseReferences(startText, "after", task.After))
+        else if (TryParseReferences(startText, "after", task.After, dataStart))
         {
         }
         else if (_diagram.TryParseDate(startText, out var startDate))
@@ -314,7 +314,7 @@ internal sealed class GanttDiagramParser
             throw _scanner.Error(dataStart, $"'{startText}' is not a date in the format '{_diagram.DateFormat}' nor 'after' and task identifiers.");
         }
 
-        if (TryParseReferences(endText, "until", task.Until))
+        if (TryParseReferences(endText, "until", task.Until, dataStart))
         {
         }
         else if (_diagram.TryParseDate(endText, out var endDate))
@@ -343,8 +343,11 @@ internal sealed class GanttDiagramParser
         _ids[id] = task;
     }
 
-    /// <summary>Parses <c>after id1 id2</c> or <c>until id1 id2</c>: the keyword, white space, and identifiers of letters, digits, <c>_</c> and <c>-</c>.</summary>
-    private static bool TryParseReferences(string text, string keyword, IList<string> ids)
+    /// <summary>
+    /// Parses <c>after id1 id2</c> or <c>until id1 id2</c>: the keyword, white space, and identifiers of letters, digits, <c>_</c> and <c>-</c>.
+    /// As in Mermaid, the text from the first other character, such as a tab, is ignored.
+    /// </summary>
+    private bool TryParseReferences(string text, string keyword, IList<string> ids, int offset)
     {
         if (!text.StartsWith(keyword, StringComparison.Ordinal) || text.Length <= keyword.Length || !char.IsWhiteSpace(text[keyword.Length]))
             return false;
@@ -367,6 +370,11 @@ internal sealed class GanttDiagramParser
         foreach (var id in text[position..end].Split(' ', StringSplitOptions.RemoveEmptyEntries))
         {
             ids.Add(id);
+        }
+
+        if (end < text.Length)
+        {
+            _context.Warn(offset, $"The text '{text[end..]}' after the identifiers of '{keyword}' is ignored: an identifier has letters, digits, '_' and '-'.");
         }
 
         return true;

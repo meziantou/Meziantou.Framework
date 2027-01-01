@@ -15,10 +15,7 @@ internal static class RailroadDiagramWriter
     public static void Write(StringBuilder builder, RailroadDiagram diagram)
     {
         var configuration = new List<string>();
-        if (diagram.Padding != 8)
-        {
-            configuration.Add("diagramPadding: " + MermaidStyle.Number(diagram.Padding));
-        }
+        MermaidWriterHelpers.AddPadding(configuration, diagram, defaultValue: 8);
 
         // The title is a statement, as in the examples of Mermaid; the front matter holds the ones a statement cannot
         var titleStatement = FormatTitle(diagram.Title, diagram.Notation);

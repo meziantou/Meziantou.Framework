@@ -17,10 +17,7 @@ internal static class GanttDiagramWriter
     public static void Write(StringBuilder builder, GanttDiagram diagram)
     {
         var configuration = new List<string>();
-        if (diagram.Padding != 8)
-        {
-            configuration.Add("diagramPadding: " + MermaidStyle.Number(diagram.Padding));
-        }
+        MermaidWriterHelpers.AddPadding(configuration, diagram, defaultValue: 8);
 
         if (diagram.Compact)
         {
@@ -151,14 +148,15 @@ internal static class GanttDiagramWriter
             items.Add("vert");
         }
 
+        // A task has a single start and a single end in Mermaid: the dates take precedence over the references, as in the drawing
         string? start = null;
-        if (task.After.Count > 0)
-        {
-            start = "after " + string.Join(' ', task.After.Select(CheckReference));
-        }
-        else if (task.Start is { } startDate)
+        if (task.Start is { } startDate)
         {
             start = diagram.FormatDate(startDate);
+        }
+        else if (task.After.Count > 0)
+        {
+            start = "after " + string.Join(' ', task.After.Select(CheckReference));
         }
         else if (task.Id is not null)
         {
@@ -187,13 +185,13 @@ internal static class GanttDiagramWriter
         }
 
         string end;
-        if (task.Until.Count > 0)
-        {
-            end = "until " + string.Join(' ', task.Until.Select(CheckReference));
-        }
-        else if (task.End is { } endDate)
+        if (task.End is { } endDate)
         {
             end = diagram.FormatDate(endDate);
+        }
+        else if (task.Until.Count > 0)
+        {
+            end = "until " + string.Join(' ', task.Until.Select(CheckReference));
         }
         else if (task.Duration is { } duration)
         {
@@ -226,13 +224,7 @@ internal static class GanttDiagramWriter
 
     internal static string FormatDuration(GanttDuration duration)
     {
-        var number = duration.Value is 0 ? "0" : duration.Value.ToString("R", CultureInfo.InvariantCulture);
-        if (number.Contains('E', StringComparison.Ordinal))
-        {
-            number = duration.Value.ToString("0.############################", CultureInfo.InvariantCulture);
-        }
-
-        return number + duration.Unit switch
+        return MermaidWriterHelpers.FormatDecimal(duration.Value) + duration.Unit switch
         {
             GanttTimeUnit.Millisecond => "ms",
             GanttTimeUnit.Second => "s",

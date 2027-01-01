@@ -19,20 +19,9 @@ internal static class VennDiagramWriter
             throw new ArgumentException("A Venn diagram cannot have an accessible title nor a description in Mermaid.", nameof(diagram));
 
         var configuration = new List<string>();
-        if (diagram.Padding != 8)
-        {
-            configuration.Add("diagramPadding: " + MermaidStyle.Number(diagram.Padding));
-        }
-
-        if (diagram.Width != 800)
-        {
-            configuration.Add("width: " + MermaidStyle.Number(diagram.Width));
-        }
-
-        if (diagram.Height != 450)
-        {
-            configuration.Add("height: " + MermaidStyle.Number(diagram.Height));
-        }
+        MermaidWriterHelpers.AddPadding(configuration, diagram, defaultValue: 8);
+        MermaidWriterHelpers.AddNumber(configuration, "width", diagram.Width, 800, 1, VennDiagramParser.MaxSize);
+        MermaidWriterHelpers.AddNumber(configuration, "height", diagram.Height, 450, 1, VennDiagramParser.MaxSize);
 
         var variables = new List<string>();
         foreach (var (index, color) in diagram.SetColors.OrderBy(entry => entry.Key))

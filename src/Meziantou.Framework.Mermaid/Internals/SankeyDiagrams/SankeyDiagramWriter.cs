@@ -11,6 +11,10 @@ internal static class SankeyDiagramWriter
         if (diagram.AccessibleTitle is not null || diagram.Description is not null)
             throw new ArgumentException("A sankey diagram cannot have an accessible title nor a description in Mermaid.", nameof(diagram));
 
+        // The chart is drawn without the links that close a cycle, but the parser rejects the text
+        if (SankeyChartPlot.HasCycle(diagram.Links))
+            throw new ArgumentException("The links of a sankey diagram cannot form a cycle in Mermaid.", nameof(diagram));
+
         var configuration = new List<string>();
 
         if (diagram.Width != 600)

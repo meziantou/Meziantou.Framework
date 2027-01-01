@@ -13,10 +13,7 @@ internal static class WardleyDiagramWriter
     public static void Write(StringBuilder builder, WardleyDiagram diagram)
     {
         var configuration = new List<string>();
-        if (diagram.Padding != 0)
-        {
-            configuration.Add("diagramPadding: " + MermaidStyle.Number(diagram.Padding));
-        }
+        MermaidWriterHelpers.AddPadding(configuration, diagram, defaultValue: 0);
 
         // The size statement holds integers; the configuration holds the other sizes
         var sizeStatement = diagram.Width == Math.Floor(diagram.Width) && diagram.Height == Math.Floor(diagram.Height);

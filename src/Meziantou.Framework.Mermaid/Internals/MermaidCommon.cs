@@ -3,6 +3,12 @@ namespace Meziantou.Framework.Mermaid.Internals;
 /// <summary>The statements and values that several diagrams share.</summary>
 internal static class MermaidCommon
 {
+    /// <summary>The largest padding of a diagram that the parser reads, so that a text cannot ask for a huge drawing. The model accepts larger ones, which the writer rejects.</summary>
+    public const double MaxPadding = 1000;
+
+    /// <summary>The largest space between the nodes or the ranks of a diagram that the parser reads. The model accepts larger ones, which the writer rejects.</summary>
+    public const double MaxSpacing = 10_000;
+
     public static DiagramDirection? ParseDirection(string value) => value switch
     {
         "TB" or "TD" or "v" => DiagramDirection.TopToBottom,
@@ -126,9 +132,16 @@ internal static class MermaidCommon
             content.Title = title;
         }
 
-        if (context.Configuration.GetNumber(section, "diagramPadding") is >= 0 and <= 1000 and var padding)
+        if (context.Configuration.GetNumber(section, "diagramPadding") is { } padding)
         {
-            content.SetPadding(padding);
+            if (padding is >= 0 and <= MaxPadding)
+            {
+                content.SetPadding(padding);
+            }
+            else
+            {
+                context.Warn(0, $"The configuration '{section}.diagramPadding' must be between 0 and {MermaidStyle.Number(MaxPadding)}: it is ignored.");
+            }
         }
     }
 

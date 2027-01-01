@@ -272,6 +272,56 @@ public sealed class WptWebTransportServerTests : IDisposable
     }
 
     [Fact]
+    public async Task ClientClose_StreamFinAbortedInTheSameTaskOfAWorker()
+    {
+        var token = Guid.NewGuid().ToString();
+        await using var connection = await ConnectAsync("client-close.py?token=" + token);
+        var stream = await connection.OpenStreamAsync(bidirectional: false, waitUntilAvailable: false, CancellationToken);
+
+        // The task of the worker closes the stream, then aborts it. The event loop of the page runs on another thread: it has
+        // the time to run all the tasks of the server in between.
+        var ownerLoop = new DomEventLoop();
+        var workerLoop = new DomEventLoop(ownerLoop, static () => { });
+        var close = new TaskCompletionSource<Task>(TaskCreationOptions.RunContinuationsAsynchronously);
+        workerLoop.QueueTask(() =>
+        {
+            try
+            {
+                var write = stream.WriteAsync(ReadOnlyMemory<byte>.Empty, endOfStream: true, CancellationToken).AsTask();
+                WaitUntilIdleAsync().GetAwaiter().GetResult();
+                stream.AbortWrite(134);
+                close.SetResult(write);
+            }
+            catch (Exception ex)
+            {
+                close.SetException(ex);
+            }
+        });
+
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(CancellationToken);
+        var worker = new Thread(() => workerLoop.RunWorker(static () => false, stop.Token)) { IsBackground = true, Name = "WebTransport test worker" };
+        worker.Start();
+        try
+        {
+            var write = await close.Task.WaitAsync(Timeout, CancellationToken);
+            await Assert.ThrowsAsync<IOException>(() => write.WaitAsync(Timeout, CancellationToken));
+        }
+        finally
+        {
+            await stop.CancelAsync();
+            worker.Join();
+            workerLoop.Dispose();
+            ownerLoop.Dispose();
+        }
+
+        await AssertNoHandlerErrorAsync();
+        using var data = await QueryAsync(token);
+        var info = data.RootElement.GetProperty("stream-close-info");
+        Assert.Equal("reset", info.GetProperty("source").GetString());
+        Assert.Equal(WptWebTransportServer.ToHttpErrorCode(134), info.GetProperty("code").GetInt64());
+    }
+
+    [Fact]
     public async Task AbortStreamFromServer_StopSending()
     {
         await using var connection = await ConnectAsync("abort-stream-from-server.py?code=" + WptWebTransportServer.ToHttpErrorCode(139));

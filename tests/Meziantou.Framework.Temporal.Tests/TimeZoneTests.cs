@@ -101,6 +101,131 @@ public sealed class TimeZoneTests
         Assert.Equal(paris, System.Text.Json.JsonSerializer.Deserialize<ZonedDateTime>(System.Text.Json.JsonSerializer.Serialize(paris)));
     }
 
+    [Theory]
+    [InlineData(9998, 9999)] // Open-ended: the rule ends with the range of DateTime
+    [InlineData(9999, 9999)]
+    [InlineData(9997, 9999)] // The last year has daylight saving time too
+    [InlineData(9997, 9998)] // Bounded
+    [InlineData(9998, 9998)]
+    public void CustomTimeZone_RuleAtTheEndOfTheRange(int firstYear, int lastYear)
+    {
+        foreach (var baseOffset in new[] { -12, -5, 0, 5, 12 })
+        {
+            // Daylight saving time from March 1 to November 1, at 02:00
+            var zone = CreateZone(baseOffset, firstYear, lastYear, CreateTransition(3, 1, 2), CreateTransition(11, 1, 2));
+            TemporalTimeZone timeZone = zone;
+            Assert.Equal(TimeSpan.FromHours(baseOffset + 1), timeZone.GetOffset(Instant.Parse($"{firstYear}-06-01T00:00:00Z")));
+            Assert.Equal(TimeSpan.FromHours(baseOffset), timeZone.GetOffset(Instant.Parse($"{firstYear}-12-01T00:00:00Z")));
+            AssertSameOffsets(zone, firstYear - 1, 9999);
+        }
+    }
+
+    [Fact]
+    public void CustomTimeZone_RuleAtTheEndOfTheRange_LastDay()
+    {
+        // The daylight saving time starts on the last day of the range
+        var zone = CreateZone(baseOffset: 0, 9999, 9999, CreateTransition(12, 31, 12), CreateTransition(6, 1, 2));
+        TemporalTimeZone timeZone = zone;
+        Assert.Equal(Instant.Parse("9999-12-31T12:00:00Z"), timeZone.GetNextTransition(Instant.Parse("9999-12-01T00:00:00Z")));
+
+        // The last rule ends with the year 9998, in the year 9999 of UTC
+        timeZone = CreateZone(baseOffset: -5, 9990, 9998, CreateTransition(10, 1, 2), CreateTransition(3, 1, 2));
+        Assert.Equal(TimeSpan.FromHours(-4), timeZone.GetOffset(Instant.Parse("9998-12-31T00:00:00Z")));
+        Assert.Equal(TimeSpan.FromHours(-5), timeZone.GetOffset(Instant.Parse("9999-01-02T00:00:00Z")));
+    }
+
+    [Theory]
+    [InlineData(9997)]
+    [InlineData(9998)]
+    [InlineData(9999)]
+    public void CustomTimeZone_TransitionAfterTheEndOfTheRange(int firstYear)
+    {
+        // The last transition is in the year 10000 of UTC: TimeZoneInfo.GetUtcOffset throws in the year 9999 on .NET 10
+        TemporalTimeZone timeZone = CreateZone(baseOffset: -5, firstYear, 9999, CreateTransition(3, 1, 2), CreateTransition(12, 31, 22));
+        Assert.Equal(TimeSpan.FromHours(-5), timeZone.GetOffset(Instant.Parse("9996-06-01T00:00:00Z")));
+        Assert.Equal(TimeSpan.FromHours(firstYear is 9997 ? -4 : -5), timeZone.GetOffset(Instant.Parse("9997-06-01T00:00:00Z")));
+        Assert.Equal(TimeSpan.FromHours(firstYear is 9999 ? -5 : -4), timeZone.GetOffset(Instant.Parse("9998-06-01T00:00:00Z")));
+        Assert.Equal(TimeSpan.FromHours(-5), timeZone.GetOffset(Instant.Parse("9999-01-02T00:00:00Z")));
+    }
+
+    [Theory]
+    [InlineData(3, 1, 2, 8)]
+    [InlineData(3, 1, 2, 4)] // One hour of daylight saving time
+    [InlineData(6, 15, 0, 23)]
+    [InlineData(2, 29, 2, 8)] // The last day of February in the other years
+    [InlineData(12, 31, 18, 23)] // In the next year of UTC when the base offset is negative
+    public void CustomTimeZone_TransitionsOnTheSameDay(int month, int day, int startHour, int endHour)
+    {
+        foreach (var lastYear in new[] { 2025, 2026, 9999 })
+        {
+            foreach (var baseOffset in new[] { -12, -5, 0, 5, 12 })
+            {
+                var zone = CreateZone(baseOffset, 2024, lastYear, CreateTransition(month, day, startHour), CreateTransition(month, day, endHour));
+                TemporalTimeZone timeZone = zone;
+                var start = Instant.FromDateTimeOffset(new DateTimeOffset(2024, month, day, startHour, 0, 0, TimeSpan.FromHours(baseOffset)));
+                var end = Instant.FromDateTimeOffset(new DateTimeOffset(2024, month, day, endHour, 0, 0, TimeSpan.FromHours(baseOffset + 1)));
+                Assert.Equal(start, timeZone.GetNextTransition(Instant.Parse("2023-06-01T00:00:00Z")));
+                Assert.Equal(end, timeZone.GetNextTransition(start));
+                Assert.Equal(TimeSpan.FromHours(baseOffset + 1), timeZone.GetOffset(start));
+                Assert.Equal(TimeSpan.FromHours(baseOffset), timeZone.GetOffset(end));
+                AssertSameOffsets(zone, 2023, 2029);
+            }
+        }
+    }
+
+    [Fact]
+    public void CustomTimeZone_TransitionsOnTheSameDay_SeveralRules()
+    {
+        // A day of daylight saving time in 2024, a longer period in 2025, and two hours every year from 2026
+        TimeZoneInfo.AdjustmentRule[] rules =
+        [
+            CreateRule(2024, 2024, CreateTransition(3, 1, 2), CreateTransition(3, 1, 8)),
+            CreateRule(2025, 2025, CreateTransition(3, 1, 2), CreateTransition(10, 1, 2)),
+            CreateRule(2026, 9999, CreateTransition(5, 2, 10), CreateTransition(5, 2, 13)),
+        ];
+        foreach (var baseOffset in new[] { -12, -5, 0, 5, 12 })
+        {
+            AssertSameOffsets(TimeZoneInfo.CreateCustomTimeZone("Custom", TimeSpan.FromHours(baseOffset), "Custom", "Custom", "Custom DST", rules), 2023, 2029);
+        }
+    }
+
+    private static TimeZoneInfo.TransitionTime CreateTransition(int month, int day, int hour)
+    {
+        return TimeZoneInfo.TransitionTime.CreateFixedDateRule(new DateTime(1, 1, 1, hour, 0, 0, DateTimeKind.Unspecified), month, day);
+    }
+
+    private static TimeZoneInfo.AdjustmentRule CreateRule(int firstYear, int lastYear, TimeZoneInfo.TransitionTime start, TimeZoneInfo.TransitionTime end)
+    {
+        return TimeZoneInfo.AdjustmentRule.CreateAdjustmentRule(
+            new DateTime(firstYear, 1, 1, 0, 0, 0, DateTimeKind.Unspecified),
+            new DateTime(lastYear, 12, 31, 0, 0, 0, DateTimeKind.Unspecified),
+            TimeSpan.FromHours(1),
+            start,
+            end);
+    }
+
+    private static TimeZoneInfo CreateZone(int baseOffset, int firstYear, int lastYear, TimeZoneInfo.TransitionTime start, TimeZoneInfo.TransitionTime end)
+    {
+        return TimeZoneInfo.CreateCustomTimeZone("Custom", TimeSpan.FromHours(baseOffset), "Custom", "Custom", "Custom DST", [CreateRule(firstYear, lastYear, start, end)]);
+    }
+
+    /// <summary>Compares the offsets of a zone with the ones of its <see cref="TimeZoneInfo"/>, every 30 minutes.</summary>
+    private static void AssertSameOffsets(TimeZoneInfo zone, int firstYear, int lastYear)
+    {
+        TemporalTimeZone timeZone = zone;
+        var last = new DateTimeOffset(lastYear, 12, 31, 23, 30, 0, TimeSpan.Zero);
+        for (var instant = new DateTimeOffset(firstYear, 1, 1, 0, 0, 0, TimeSpan.Zero); ; instant += TimeSpan.FromMinutes(30))
+        {
+            var expected = zone.GetUtcOffset(instant);
+            var actual = timeZone.GetOffset(Instant.FromDateTimeOffset(instant));
+            if (expected != actual)
+                Assert.Fail($"The offset at {instant:u} is {actual} instead of {expected} (base offset: {zone.BaseUtcOffset})");
+
+            if (instant == last)
+                break;
+        }
+    }
+
     [Fact]
     public void CustomTimeZone_Equality()
     {

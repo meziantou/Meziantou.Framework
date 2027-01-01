@@ -157,7 +157,7 @@ internal sealed class PngOptimizedEncoderSession : ImageEncoderSession
         {
             // The colors of the opaque pixels serve the tRNS color key, which the layout analysis alone does not weigh
             var trackOpaqueColors = !_layoutOnly && (PixelFormats.HasAlpha(options.PixelFormat) || (_animated && _expectedFrameCount > 1));
-            _analysis = new PngLayoutAnalysis(options.Scope, _isWide16, width, trackOpaqueColors, PixelFormats.HasAlpha(options.PixelFormat));
+            _analysis = new PngLayoutAnalysis(options.Scope, _isWide16, width, trackOpaqueColors, PixelFormats.HasAlpha(options.PixelFormat), !PixelFormats.IsGrayscale(options.PixelFormat));
             _rows = new PngFrameRows(options.Scope, _wideFormat, width);
             if (_animated && _expectedFrameCount > 1)
             {

@@ -1593,6 +1593,117 @@ public sealed class WebPEncoderTests
         Assert.Equal(farReferences, bitsPerPixel < 6);
     }
 
+    [Theory]
+    [InlineData(1, 3000, 64, true)]
+    [InlineData(40, 3000, 64, true)]
+    [InlineData(40, 3000, 512, false)]
+    [InlineData(100, 20_000, 64, true)]
+    [InlineData(100, 20_000, 32, false)]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void LosslessChainMatchesAreTheOnesOfASearchAtEveryPixel(int width, int count, int depth, bool commitLongMatches)
+    {
+        // Runs longer than the longest match (4,096 pixels), copies and noise: the lengths known from the previous pixel must
+        // be the ones of a comparison of the pixels
+        var random = new Random(count + depth);
+        var pixels = new uint[count];
+        for (var i = 0; i < count;)
+        {
+            var run = Math.Min(count - i, random.Next(12) == 0 ? random.Next(200, 9000) : random.Next(1, 40));
+            var distance = random.Next(3) switch { 0 => 1, 1 => width, _ => random.Next(1, 500) };
+            for (var end = i + run; i < end; i++)
+            {
+                pixels[i] = i < distance || (run < 200 && random.Next(25) == 0) ? (uint)random.Next(6) : pixels[i - distance];
+            }
+        }
+
+        const int HashBits = 10;
+        var links = new uint[count];
+        Vp8LEncoder.LinkTriples(pixels, HashBits, new uint[1 << HashBits], links, depth);
+        var actual = new uint[count];
+        Vp8LEncoder.FindChainMatches(pixels, width, links, depth, commitLongMatches, actual, CancellationToken.None);
+
+        var expected = new uint[count];
+        var chain = (Distance: 0, Length: 0);
+        for (var position = 0; position <= count - 3; position++)
+        {
+            var neighbors = Math.Max(GetLength(position, 1), width > 1 ? GetLength(position, width) : 0);
+            if (chain.Length > 16)
+            {
+                chain.Length = GetLength(position, chain.Distance);
+            }
+            else if (neighbors >= 16)
+            {
+                chain.Length = 0;
+            }
+            else
+            {
+                chain = Vp8LEncoder.SearchChain(pixels, links, position, width, Math.Min(4096, count - position), depth, neighbors);
+            }
+
+            if (chain.Length >= 3)
+            {
+                expected[position] = ((uint)(chain.Length - 1) << 20) | (uint)(chain.Distance - 1);
+            }
+
+            var longest = Math.Max(neighbors, chain.Length);
+            if (commitLongMatches && longest >= 128)
+            {
+                position += longest - 1;
+                chain.Length = Math.Max(0, chain.Length - (longest - 1));
+            }
+        }
+
+        Assert.Contains(expected, match => match != 0);
+        Assert.Equal(expected, actual);
+
+        int GetLength(int position, int distance)
+        {
+            var maxLength = Math.Min(4096, count - position);
+            return distance > position ? 0 : pixels.AsSpan(position - distance, maxLength).CommonPrefixLength(pixels.AsSpan(position, maxLength));
+        }
+    }
+
+    [Fact]
+    public void LosslessRankingRulesOutTheCandidatesThatCannotWin()
+    {
+        var plain = new Vp8LConfiguration(Vp8LTransformMode.SubtractGreen, 0, EntropyPredictors: false);
+        var with2 = new Vp8LConfiguration(Vp8LTransformMode.Spatial, 2, EntropyPredictors: false, SubtractGreen: true);
+        var without2 = with2 with { SubtractGreen = false };
+        var with4 = with2 with { TransformBits = 4 };
+        var without4 = without2 with { TransformBits = 4 };
+        Vp8LConfiguration[] candidates = [with2, without2, with4, without4, plain];
+        const long Unknown = long.MaxValue;
+
+        // The predictor is more than 15 % larger than the pixels: its other candidates are left out
+        Assert.False(Vp8LEncoder.IsRuledOut(candidates, [Unknown, Unknown, Unknown, Unknown, 1000], index: 0, subtractGreenMargin: 0));
+        Assert.True(Vp8LEncoder.IsRuledOut(candidates, [1151, Unknown, Unknown, Unknown, 1000], index: 1, subtractGreenMargin: 0));
+        Assert.False(Vp8LEncoder.IsRuledOut(candidates, [1150, Unknown, Unknown, Unknown, 1000], index: 1, subtractGreenMargin: 0));
+
+        // The first tiles choose subtract green for the others
+        Assert.False(Vp8LEncoder.IsRuledOut(candidates, [1000, 1010, Unknown, Unknown, 1000], index: 2, subtractGreenMargin: 0));
+        Assert.True(Vp8LEncoder.IsRuledOut(candidates, [1000, 1010, Unknown, Unknown, 1000], index: 3, subtractGreenMargin: 0));
+        Assert.True(Vp8LEncoder.IsRuledOut(candidates, [1010, 1000, Unknown, Unknown, 1000], index: 2, subtractGreenMargin: 0));
+
+        // unless both are close, when a margin is given
+        Assert.False(Vp8LEncoder.IsRuledOut(candidates, [1000, 1010, Unknown, Unknown, 1000], index: 3, subtractGreenMargin: 2));
+        Assert.True(Vp8LEncoder.IsRuledOut(candidates, [1000, 1030, Unknown, Unknown, 1000], index: 3, subtractGreenMargin: 2));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(5)]
+    [InlineData(9)]
+    public void LosslessSinglePixelHasNoColorTable(int effort)
+    {
+        using var image = Image.ImportPixelBytes<Rgba32>([10, 20, 30, 255], 1, 1);
+        using var stream = new MemoryStream();
+        image.Save(stream, new WebPEncoder { Effort = effort });
+        Assert.Equal(32, stream.Length);
+
+        using var decoded = Image.Load<Rgba32>(stream.ToArray());
+        Assert.Equal(new Rgba32(10, 20, 30, 255), decoded.Frames[0][0, 0]);
+    }
+
     [Fact]
     public void LosslessCandidatesFollowTheEffortAndTheImage()
     {

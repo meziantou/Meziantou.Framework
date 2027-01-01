@@ -942,9 +942,9 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
 - **WebP lossless encoder** (`Vp8LEncoder` and its partial files). What each effort does is in `Vp8LEncoderTools`
   (one table for the main image, one for the alpha plane of a lossy frame, which keeps its earlier tools: lossy output
   must not change with a lossless tuning). The transforms of a frame are chosen by measurement (`RankConfigurations`:
-  each candidate is encoded at effort 3 into `LsbBitWriter.CreateCounter`; from effort 8 the two best are encoded
-  fully), the predictor modes and color transform multipliers by the cost of their residuals under the statistics of the
-  tiles chosen before (`Vp8LEncoder.TransformSearch.cs`), the backward references of flat images by a cost model from
+  each candidate is encoded at effort 3 into `LsbBitWriter.CreateCounter`, except those the first sizes rule out; from
+  effort 8 the two best are encoded fully when they are close), the predictor modes and color transform multipliers by
+  the cost of their residuals under the statistics of the tiles chosen before (`Vp8LEncoder.TransformSearch.cs`), the backward references of flat images by a cost model from
   effort 4 and those of other images from effort 5 (`Vp8LEncoder.CostModel.cs`), and an entropy image splits the prefix
   codes from effort 3 (`Vp8LEncoder.EntropyImage.cs`). `cwebp -lossless -exact -z <effort> -metadata none` (in the
   prebuilt tools, not used by the tests) is the yardstick, and `cwebp -v` prints the transforms it chose. Retuned
@@ -988,6 +988,17 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
     whole image before them makes photographs larger, unless they repeat themselves (`IsRepetitive`).
   - Not worth it: references of 2 pixels, a second pass of the predictor search, color transform tiles of 8 pixels, more than
     125 initial groups, encoding every candidate fully (0.02 %).
+  Made faster in 2027-01 with the same output (60 images at 6 efforts, x64: text screenshot 46 to 20 ms at effort 5 and 704
+  to 140 ms at effort 9, logo 52 to 29 ms and 617 to 242 ms, photograph 71 to 65 ms and 335 to 320 ms). What decided it:
+  - The matches of the hash chains do not depend on the costs: one search serves the 2 to 5 parses (`FindChainMatches`).
+  - Merging the groups of the entropy image only reads the used symbols (`GroupEstimates`: a mask per alphabet), and stops
+    when a merge cannot save bits. The estimates are sums of doubles in the order of the alphabet: another order, or a
+    vector sum, changes the output.
+  - A tile whose residuals all have the cheapest value needs no other predictor mode (most tiles of a screenshot).
+  - Ranking: a predictor candidate more than 15 % larger than the plain pixels rules out the others, the first tile size
+    decides subtract green (from effort 8 only when it makes 2 % of difference: the runner-up is often the same tiles with
+    the other choice, 5 % smaller once on a badge), and a runner-up more than 15 % larger is not encoded. The estimates of
+    a synthetic gradient were 12 % off: do not lower these margins without the gradients.
   Measure CPU time per thread (`clock_gettime(CLOCK_THREAD_CPUTIME_ID)`), not wall time: other sessions load this
   machine and wall times varied 3x between identical runs.
 - **Progressive reading.** `ImageReader.ReadFrameRefinementInto` is the only way to see a frame before it is complete.

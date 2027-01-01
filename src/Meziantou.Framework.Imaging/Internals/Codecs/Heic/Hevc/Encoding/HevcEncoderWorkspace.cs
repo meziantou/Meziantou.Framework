@@ -93,7 +93,7 @@ internal sealed class HevcEncoderWorkspace : IDisposable
 
     private const int TreeDepths = 4;
     private const int InitialRecordCapacity = 1 << 14;
-    private const int ScratchBlocks = 7;
+    private const int ScratchBlocks = 8;
     private const int ScratchBlockLength = 32 * 32;
     private const int IntraScratchLength = (2 * HevcIntraPredictor.MaxNeighbourCount) + ScratchBlockLength;
 
@@ -105,6 +105,7 @@ internal sealed class HevcEncoderWorkspace : IDisposable
     private readonly Av1PooledArray<ushort> _samples;
     private readonly Av1PooledArray<int> _scratch;
     private readonly Av1PooledArray<ushort> _intraScratch;
+    private readonly Av1PooledArray<long> _levelCandidates;
     private Av1PooledArray<short>? _records;
 
     public HevcEncoderWorkspace(AllocationScope scope, HevcSequenceParameterSet sps, int width, int height)
@@ -118,6 +119,7 @@ internal sealed class HevcEncoderWorkspace : IDisposable
         Av1PooledArray<ushort>? samples = null;
         Av1PooledArray<int>? scratch = null;
         Av1PooledArray<ushort>? intraScratch = null;
+        Av1PooledArray<long>? levelCandidates = null;
         try
         {
             // The planes of the source have the samples of the picture to encode, in buffers of the size of the planes
@@ -136,6 +138,7 @@ internal sealed class HevcEncoderWorkspace : IDisposable
             samples = Av1PooledArray<ushort>.Rent(scope, (long)(DraftSlots + SampleSlots) * components * BlockLength, clear: true, AllocationKind.Temporary);
             scratch = Av1PooledArray<int>.Rent(scope, ScratchBlocks * ScratchBlockLength, clear: true, AllocationKind.Temporary);
             intraScratch = Av1PooledArray<ushort>.Rent(scope, IntraScratchLength, clear: true, AllocationKind.Temporary);
+            levelCandidates = Av1PooledArray<long>.Rent(scope, 2 * ScratchBlockLength, clear: true, AllocationKind.Temporary);
             _records = Av1PooledArray<short>.Rent(scope, InitialRecordCapacity, clear: false, AllocationKind.Temporary);
             _contexts = contexts;
             _maps = maps;
@@ -143,6 +146,7 @@ internal sealed class HevcEncoderWorkspace : IDisposable
             _samples = samples;
             _scratch = scratch;
             _intraScratch = intraScratch;
+            _levelCandidates = levelCandidates;
             ComponentCount = components;
         }
         catch
@@ -153,6 +157,7 @@ internal sealed class HevcEncoderWorkspace : IDisposable
             samples?.Dispose();
             scratch?.Dispose();
             intraScratch?.Dispose();
+            levelCandidates?.Dispose();
             foreach (var plane in _source)
             {
                 plane?.Dispose();
@@ -212,7 +217,7 @@ internal sealed class HevcEncoderWorkspace : IDisposable
     /// <summary>Gets a snapshot of the context variables.</summary>
     public Span<byte> GetContexts(int slot) => _contexts.Span.Slice(slot * HevcContextLayout.Count, HevcContextLayout.Count);
 
-    /// <summary>Gets a block of 32x32 values: 0 to 6.</summary>
+    /// <summary>Gets a block of 32x32 values: 0 to 7.</summary>
     public Span<int> GetScratch(int index) => _scratch.Span.Slice(index * ScratchBlockLength, ScratchBlockLength);
 
     /// <summary>
@@ -221,6 +226,9 @@ internal sealed class HevcEncoderWorkspace : IDisposable
     /// a mode (32x32 samples).
     /// </summary>
     public Span<ushort> IntraScratch => _intraScratch.Span[..IntraScratchLength];
+
+    /// <summary>Gets the working buffer of the choice of the levels of a block: two values for each coefficient.</summary>
+    public Span<long> LevelCandidates => _levelCandidates.Span[..(2 * ScratchBlockLength)];
 
     /// <summary>Clears the description of the coding unit being searched.</summary>
     public void ClearCodingUnit()
@@ -280,6 +288,7 @@ internal sealed class HevcEncoderWorkspace : IDisposable
         _samples.Dispose();
         _scratch.Dispose();
         _intraScratch.Dispose();
+        _levelCandidates.Dispose();
         _records?.Dispose();
         _records = null;
     }

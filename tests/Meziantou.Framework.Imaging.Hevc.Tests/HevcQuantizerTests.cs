@@ -292,6 +292,119 @@ public sealed class HevcQuantizerTests
         Assert.Equal((-3, 2), (levels[first], levels[last]));
     }
 
+    [Fact]
+    public void HidingASignRegardsWhatTheLevelsCost()
+    {
+        // The step is 32. The coefficients 128, 24 and 79 are 4, 0.75 and 2.47 steps: their levels are 4, 1 and 2, whose sum
+        // is odd where the sign needs an even one
+        var scan = HevcScanOrder.Get(2, HevcScanOrder.Diagonal);
+        var first = (HevcScanOrder.Y(scan[0]) * 4) + HevcScanOrder.X(scan[0]);
+        var second = (HevcScanOrder.Y(scan[2]) * 4) + HevcScanOrder.X(scan[2]);
+        var third = (HevcScanOrder.Y(scan[5]) * 4) + HevcScanOrder.X(scan[5]);
+        var coefficients = new int[16];
+        (coefficients[first], coefficients[second], coefficients[third]) = (128, 24, 79);
+        var levels = new int[16];
+        HevcQuantizer.Quantize(coefficients, levels, 2, qP: 4, bitDepth: 8, [], rounding: 128);
+        Assert.Equal((4, 1, 2), (levels[first], levels[second], levels[third]));
+
+        // When the bits are free, the level whose error is the largest one grows
+        var free = levels.ToArray();
+        Assert.True(HevcQuantizer.HideSigns(coefficients, free, 2, HevcScanOrder.Diagonal, qP: 4, bitDepth: 8, significanceCost: 0, magnitudeCost: 0));
+        Assert.Equal((4, 1, 3), (free[first], free[second], free[third]));
+
+        // In units of 1 / 1024 of a step: a level that disappears saves 600, and one that grows costs 300
+        Assert.True(HevcQuantizer.HideSigns(coefficients, levels, 2, HevcScanOrder.Diagonal, qP: 4, bitDepth: 8, significanceCost: 600, magnitudeCost: 300));
+        Assert.Equal((4, 0, 2), (levels[first], levels[second], levels[third]));
+    }
+
+    [Theory]
+    [InlineData(8)]
+    [InlineData(10)]
+    [InlineData(12)]
+    public void TheChosenLevelsCostLessThanTheRoundedOnes(int bitDepth)
+    {
+        var random = new Random(bitDepth);
+        var scratch = new long[2 * 1024];
+        var chosenCosts = 0.0;
+        var roundedCosts = 0.0;
+        for (var iteration = 0; iteration < 3000; iteration++)
+        {
+            var log2TrafoSize = random.Next(2, 6);
+            var count = 1 << (log2TrafoSize << 1);
+            var cIdx = random.Next(2);
+            var scanIdx = log2TrafoSize <= 3 ? random.Next(3) : HevcScanOrder.Diagonal;
+            var quality = random.Next(101);
+            var decisions = HevcEncoderDecisions.Create(HevcEncoderTestSession.CreateSettings(64, 64, bitDepth, "420", lossless: false, quality, effort: 5));
+            var qP = decisions.SliceQp + (6 * (bitDepth - 8));
+            var factor = 16 * HevcQuantizer.GetLevelScale(qP);
+            var bdShift = HevcQuantizer.GetBdShift(log2TrafoSize, bitDepth);
+            var step = Math.Max(1, factor >> bdShift);
+
+            // Magnitudes that decrease from the first coefficient of the scan, some blocks with a few large ones
+            var coefficients = new int[count];
+            var range = random.Next(1, 8) * step;
+            for (var i = 0; i < count; i++)
+            {
+                var distance = (i >> log2TrafoSize) + (i & ((1 << log2TrafoSize) - 1));
+                var value = iteration % 5 is 0
+                    ? (random.Next(6) is 0 ? random.Next(HevcInverseTransform.CoeffMin, HevcInverseTransform.CoeffMax + 1) : 0)
+                    : random.NextInt64(-range, range + 1) / (1 + (distance / 2));
+                coefficients[i] = (int)Math.Clamp(value, HevcInverseTransform.CoeffMin, HevcInverseTransform.CoeffMax);
+            }
+
+            var contexts = new byte[HevcContextLayout.Count];
+            for (var i = 0; i < contexts.Length; i++)
+            {
+                contexts[i] = (byte)random.Next(60);
+            }
+
+            var original = contexts.ToArray();
+            var chosen = new int[count];
+            var nearest = new int[count];
+            var rounded = new int[count];
+            var hasLevels = HevcSliceCoder.ChooseLevels(contexts, coefficients, chosen, log2TrafoSize, cIdx, scanIdx, qP, bitDepth, decisions.Lambda, scratch);
+            Assert.Equal(original, contexts);
+            Assert.Equal(chosen.AsSpan().ContainsAnyExcept(0), hasLevels);
+
+            // A level is zero, the nearest one, or the one below it
+            HevcQuantizer.Quantize(coefficients, nearest, log2TrafoSize, qP, bitDepth, [], rounding: 128);
+            HevcQuantizer.Quantize(coefficients, rounded, log2TrafoSize, qP, bitDepth, [], rounding: 85);
+            for (var i = 0; i < count; i++)
+            {
+                Assert.True(chosen[i] is 0 || (Math.Sign(chosen[i]) == Math.Sign(nearest[i]) && Math.Abs(nearest[i]) - Math.Abs(chosen[i]) is 0 or 1), $"iteration {iteration}: the level {chosen[i]} for {nearest[i]}");
+            }
+
+            chosenCosts += GetCost(chosen) / decisions.Lambda;
+            roundedCosts += GetCost(rounded) / decisions.Lambda;
+
+            // The cost of the block as the encoder computes it, from the squared error of the coefficients
+            double GetCost(int[] levels)
+            {
+                var error = 0.0;
+                for (var i = 0; i < count; i++)
+                {
+                    var difference = coefficients[i] - ((double)levels[i] * factor / (1L << bdShift));
+                    error += difference * difference;
+                }
+
+                var rate = levels.AsSpan().ContainsAnyExcept(0) ? HevcSliceCoder.MeasureResidualCoding(contexts.ToArray(), levels, log2TrafoSize, cIdx, scanIdx, transformSkipFlag: -1, signHidingAllowed: false) : 0;
+                return (error * 256 / Math.Pow(2, HevcForwardTransform.GetLog2SquaredGain(log2TrafoSize, bitDepth))) + (rate * (double)decisions.Lambda / 256);
+            }
+        }
+
+        TestContext.Current.TestOutputHelper?.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{chosenCosts:F0} against {roundedCosts:F0}: {chosenCosts / roundedCosts:P2}"));
+        Assert.True(chosenCosts < 0.99 * roundedCosts, string.Create(CultureInfo.InvariantCulture, $"The chosen levels cost {chosenCosts:F0}, and the rounded ones {roundedCosts:F0}"));
+    }
+
+    [Fact]
+    public void TheSumOfMagnitudesHoldsTheLargestBlock()
+    {
+        var coefficients = new int[1024];
+        coefficients.AsSpan().Fill(HevcInverseTransform.CoeffMin);
+        Assert.Equal(1 << 25, HevcQuantizer.GetSumOfMagnitudes(coefficients));
+        Assert.Equal(10, HevcQuantizer.GetSumOfMagnitudes([1, -2, 3, -4, 0, 0, 0, 0]));
+    }
+
     [Theory]
     [InlineData(8, false)]
     [InlineData(10, false)]

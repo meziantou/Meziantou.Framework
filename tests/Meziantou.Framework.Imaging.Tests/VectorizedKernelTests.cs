@@ -12098,15 +12098,20 @@ public sealed class VectorizedKernelTests
                     var expected = actual.ToArray();
                     var scanIdx = random.Next(3);
                     var expectedChanged = false;
+
+                    // Without costs, with costs small next to a step, as those of the encoder, and with larger ones
+                    var factor = (int)(16 * HevcQuantizer.GetLevelScale(qP));
+                    var magnitudeCost = (round % 4) switch { 0 => 0, 1 => factor / 20, _ => random.Next(factor) };
+                    var significanceCost = 2 * magnitudeCost;
                     for (var yS = 0; yS < 1 << (log2TrafoSize - 2); yS++)
                     {
                         for (var xS = 0; xS < 1 << (log2TrafoSize - 2); xS++)
                         {
-                            expectedChanged |= HevcQuantizer.HideSign(coefficients, expected, log2TrafoSize, scanIdx, xS, yS, qP, bitDepth, []);
+                            expectedChanged |= HevcQuantizer.HideSign(coefficients, expected, log2TrafoSize, scanIdx, xS, yS, qP, bitDepth, [], significanceCost, magnitudeCost);
                         }
                     }
 
-                    Assert.Equal(expectedChanged, HevcQuantizer.HideSigns(coefficients, actual, log2TrafoSize, scanIdx, qP, bitDepth));
+                    Assert.Equal(expectedChanged, HevcQuantizer.HideSigns(coefficients, actual, log2TrafoSize, scanIdx, qP, bitDepth, significanceCost, magnitudeCost));
                     Assert.Equal(expected, actual);
                 }
             }
@@ -12151,7 +12156,7 @@ public sealed class VectorizedKernelTests
             var signHidingAllowed = round % 2 is 0;
             if (signHidingAllowed)
             {
-                HevcQuantizer.HideSigns(levels.Select(level => Math.Clamp(level * 40, HevcInverseTransform.CoeffMin, HevcInverseTransform.CoeffMax)).ToArray(), levels, log2TrafoSize, scanIdx, qP: 4, bitDepth: 8);
+                HevcQuantizer.HideSigns(levels.Select(level => Math.Clamp(level * 40, HevcInverseTransform.CoeffMin, HevcInverseTransform.CoeffMax)).ToArray(), levels, log2TrafoSize, scanIdx, qP: 4, bitDepth: 8, significanceCost: 0, magnitudeCost: 0);
                 if (!levels.AsSpan().ContainsAnyExcept(0))
                     continue;
             }

@@ -37,26 +37,44 @@ internal readonly struct HevcEncoderDecisions
         MaxTransformHierarchyDepthInter = effort <= 2 ? (lossless ? 1 : 0) : effort <= 5 ? 1 : effort <= 7 ? 2 : 3;
 
         // The intra prediction modes: a first choice with the difference between the prediction and the source, at one
-        // angular mode out of IntraModeStep, then the real cost of the IntraCandidates best ones
+        // angular mode out of IntraModeStep; then a quick cost for the IntraQuickCandidates best ones, which sorts them
+        // better than the difference does; then the real cost of the IntraCandidates best ones
         IntraModeStep = effort <= 1 ? 8 : effort <= 3 ? 4 : effort <= 6 ? 2 : 1;
         IntraModeRefinement = effort is >= 3 and <= 6;
-        IntraCandidates = effort switch
+        (IntraQuickCandidates, IntraCandidates) = effort switch
         {
-            <= 1 => 1,
-            <= 3 => 2,
-            <= 5 => 3,
-            6 => 4,
-            7 => 6,
-            8 => 10,
-            _ => 35,
+            <= 1 => (0, 1),
+            <= 3 => (0, 2),
+            4 => (3, 1),
+            5 => (5, 1),
+            6 => (8, 2),
+            7 => (12, 3),
+            8 => (20, 4),
+            _ => (35, 5),
         };
+        if (lossless)
+        {
+            // The quick cost is about the real one when nothing is quantized
+            IntraQuickCandidates = 0;
+            IntraCandidates = effort switch
+            {
+                <= 1 => 1,
+                <= 3 => 2,
+                <= 5 => 3,
+                6 => 4,
+                7 => 6,
+                8 => 10,
+                _ => 35,
+            };
+        }
+
         ChromaCandidates = effort <= 2 ? 1 : effort <= 4 ? 3 : 5;
 
         // The residual
         CodedBlockDecision = !lossless && effort >= 2;
         OptimizeQuantization = !lossless && settings.OptimizeQuantization;
         SignDataHiding = !lossless && effort >= 4;
-        TransformSkip = !lossless && effort >= 6;
+        TransformSkip = !lossless && effort >= 5;
         SampleAdaptiveOffset = !lossless && effort >= 3;
         SampleAdaptiveOffsetBands = effort >= 5;
 
@@ -79,8 +97,6 @@ internal readonly struct HevcEncoderDecisions
         var qP = SliceQp + (6 * (settings.BitDepth - 8));
         Lambda = lossless ? 0 : GetLambda(qP, LambdaFactor);
         MotionLambda = lossless ? HevcCost.Scale : Math.Max(1, SquareRoot(Lambda << 8));
-        QuantizerRoundingIntra = 85;
-        QuantizerRoundingInter = 43;
     }
 
     // The Lagrange multiplier of a quantization parameter: the squared error that a bit is worth doubles every three
@@ -115,6 +131,12 @@ internal readonly struct HevcEncoderDecisions
 
     /// <summary>Gets a value indicating whether the angular modes around the best one of the first choice are tried.</summary>
     public bool IntraModeRefinement { get; }
+
+    /// <summary>
+    /// Gets the number of intra prediction modes whose quick cost is computed: the one of a transform tree that is not split,
+    /// with levels rounded without regard to their rate; 0 when the first choice gives the modes whose real cost is computed.
+    /// </summary>
+    public int IntraQuickCandidates { get; }
 
     /// <summary>Gets the number of intra prediction modes whose real cost is computed.</summary>
     public int IntraCandidates { get; }
@@ -170,10 +192,6 @@ internal readonly struct HevcEncoderDecisions
     /// squared error.
     /// </summary>
     public long MotionLambda { get; }
-
-    public int QuantizerRoundingIntra { get; }
-
-    public int QuantizerRoundingInter { get; }
 
     public static HevcEncoderDecisions Create(in HevcEncoderSettings settings) => new(settings);
 

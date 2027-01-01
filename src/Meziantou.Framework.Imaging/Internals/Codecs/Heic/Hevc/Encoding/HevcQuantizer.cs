@@ -188,8 +188,10 @@ internal static class HevcQuantizer
     /// <param name="qP">The quantization parameter of the block.</param>
     /// <param name="bitDepth">The bit depth of the samples.</param>
     /// <param name="scalingFactors"><c>m</c>, as for <see cref="Quantize"/>.</param>
+    /// <param name="significanceCost">The cost of a level that becomes different from zero, in the unit of the errors: the gain of one that becomes zero.</param>
+    /// <param name="magnitudeCost">The cost of a magnitude that grows, in the unit of the errors: the gain of one that gets smaller.</param>
     /// <returns><see langword="true"/> when a level was changed.</returns>
-    public static bool HideSign(ReadOnlySpan<int> coefficients, Span<int> levels, int log2TrafoSize, int scanIdx, int xS, int yS, int qP, int bitDepth, ReadOnlySpan<byte> scalingFactors)
+    public static bool HideSign(ReadOnlySpan<int> coefficients, Span<int> levels, int log2TrafoSize, int scanIdx, int xS, int yS, int qP, int bitDepth, ReadOnlySpan<byte> scalingFactors, int significanceCost = 0, int magnitudeCost = 0)
     {
         // A sign is only hidden in a sub-block that has two significant coefficients at least: most sub-blocks have fewer
         var nTbS = 1 << log2TrafoSize;
@@ -260,7 +262,7 @@ internal static class HevcQuantizer
                 Int128 cost = 0;
                 if (flat)
                 {
-                    key = factor - (2 * delta * error);
+                    key = -delta * (error - (magnitude is 0 || candidate is 0 ? significanceCost : magnitudeCost));
                     if (bestPosition >= 0 && key >= bestKey)
                         continue;
                 }
@@ -314,8 +316,10 @@ internal static class HevcQuantizer
     /// <param name="scanIdx">The scan order of the block.</param>
     /// <param name="qP">The quantization parameter of the block.</param>
     /// <param name="bitDepth">The bit depth of the samples: at most 12.</param>
+    /// <param name="significanceCost">The cost of a level that becomes different from zero, in the unit of the errors: the gain of one that becomes zero.</param>
+    /// <param name="magnitudeCost">The cost of a magnitude that grows, in the unit of the errors: the gain of one that gets smaller.</param>
     /// <returns><see langword="true"/> when a level was changed.</returns>
-    public static bool HideSigns(ReadOnlySpan<int> coefficients, Span<int> levels, int log2TrafoSize, int scanIdx, int qP, int bitDepth)
+    public static bool HideSigns(ReadOnlySpan<int> coefficients, Span<int> levels, int log2TrafoSize, int scanIdx, int qP, int bitDepth, int significanceCost, int magnitudeCost)
     {
         // The errors fit in 32 bits: a coefficient has 16 bits with its sign, bdShift is at most 12, and the quotient of a
         // level is less than one step away from the one of its coefficient
@@ -323,6 +327,8 @@ internal static class HevcQuantizer
         var nTbS = 1 << log2TrafoSize;
         var bdShift = GetBdShift(log2TrafoSize, bitDepth);
         var factor = Vector128.Create((int)(FlatScalingFactor * GetLevelScale(qP)));
+        var significanceCosts = Vector128.Create(significanceCost);
+        var magnitudeCosts = Vector128.Create(magnitudeCost);
         var shuffle = Vector128.Create(HevcScanOrder.GetSubBlockRasterPositions(scanIdx));
         var changed = false;
         for (var yS = 0; yS < nTbS; yS += 4)
@@ -357,10 +363,10 @@ internal static class HevcQuantizer
                 var error1 = GetError(Vector128.Create(coefficients.Slice(origin + nTbS, 4)), level1, bdShift, factor);
                 var error2 = GetError(Vector128.Create(coefficients.Slice(origin + (2 * nTbS), 4)), level2, bdShift, factor);
                 var error3 = GetError(Vector128.Create(coefficients.Slice(origin + (3 * nTbS), 4)), level3, bdShift, factor);
-                var gain0 = GetGain(error0, level0);
-                var gain1 = GetGain(error1, level1);
-                var gain2 = GetGain(error2, level2);
-                var gain3 = GetGain(error3, level3);
+                var gain0 = GetGain(error0, level0, significanceCosts, magnitudeCosts);
+                var gain1 = GetGain(error1, level1, significanceCosts, magnitudeCosts);
+                var gain2 = GetGain(error2, level2, significanceCosts, magnitudeCosts);
+                var gain3 = GetGain(error3, level3, significanceCosts, magnitudeCosts);
                 var best = Vector128.Max(Vector128.Max(gain0, gain1), Vector128.Max(gain2, gain3));
                 best = Vector128.Max(best, Vector128.Shuffle(best, Vector128.Create(2, 3, 0, 1)));
                 best = Vector128.Max(best, Vector128.Shuffle(best, Vector128.Create(1, 0, 3, 2)));
@@ -373,10 +379,11 @@ internal static class HevcQuantizer
                 // The first of two equal changes subtracts one. HideSign checks the changes that give another first level to
                 // the sub-block, and keeps the magnitudes in their range
                 var bestGain = best.ToScalar();
-                var candidate = magnitude is not 0 && ((long)Math.Abs(coefficients[position]) << bdShift) - (magnitude * (long)factor.ToScalar()) == -bestGain ? magnitude - 1 : magnitude + 1;
+                var error = ((long)Math.Abs(coefficients[position]) << bdShift) - (magnitude * (long)factor.ToScalar());
+                var candidate = magnitude is not 0 && (magnitude is 1 ? significanceCost : magnitudeCost) - error == bestGain ? magnitude - 1 : magnitude + 1;
                 if (n < first || (n == first && candidate is 0) || candidate > MaxLevel)
                 {
-                    changed |= HideSign(coefficients, levels, log2TrafoSize, scanIdx, xS >> 2, yS >> 2, qP, bitDepth, scalingFactors: default);
+                    changed |= HideSign(coefficients, levels, log2TrafoSize, scanIdx, xS >> 2, yS >> 2, qP, bitDepth, scalingFactors: default, significanceCost, magnitudeCost);
                     continue;
                 }
 
@@ -388,14 +395,32 @@ internal static class HevcQuantizer
         return changed;
     }
 
+    /// <summary>Returns the sum of the magnitudes of the coefficients of a block, whose number is a multiple of 4.</summary>
+    public static int GetSumOfMagnitudes(ReadOnlySpan<int> coefficients)
+    {
+        // At most 2^10 coefficients of at most 2^15
+        var sum = Vector128<int>.Zero;
+        for (; coefficients.Length >= 4; coefficients = coefficients[4..])
+        {
+            sum += Vector128.Abs(Vector128.Create(coefficients[..4]));
+        }
+
+        return Vector128.Sum(sum);
+    }
+
     // The error of 4 levels, in units of 2^-bdShift of a coefficient
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static Vector128<int> GetError(Vector128<int> coefficients, Vector128<int> levels, int bdShift, Vector128<int> factor)
         => (Vector128.Abs(coefficients) << bdShift) - (Vector128.Abs(levels) * factor);
 
+    // The best of the two changes of a level: adding one to its magnitude, or subtracting one when it is not zero
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static Vector128<int> GetGain(Vector128<int> error, Vector128<int> levels)
-        => Vector128.ConditionalSelect(Vector128.Equals(levels, Vector128<int>.Zero), error, Vector128.Abs(error));
+    private static Vector128<int> GetGain(Vector128<int> error, Vector128<int> levels, Vector128<int> significanceCost, Vector128<int> magnitudeCost)
+    {
+        var isOne = Vector128.Equals(Vector128.Abs(levels), Vector128<int>.One);
+        var subtract = Vector128.ConditionalSelect(isOne, significanceCost, magnitudeCost) - error;
+        return Vector128.ConditionalSelect(Vector128.Equals(levels, Vector128<int>.Zero), error - significanceCost, Vector128.Max(error - magnitudeCost, subtract));
+    }
 
     // The bit n is the one of the mask of the scan position n of a sub-block, whose 4 rows are the masks
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

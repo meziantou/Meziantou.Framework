@@ -100,6 +100,9 @@ internal ref partial struct HevcSliceCoder
     private readonly HevcEncoderDecisions _decisions;
     private bool _storing;
 
+    // Whether the cost being computed only sorts the candidates: the levels are then rounded without regard to their rate
+    private bool _quickCost;
+
     /// <summary>Creates the decoder of a slice segment of the picture being decoded.</summary>
     /// <param name="layout">The parameter sets of the picture.</param>
     /// <param name="header">The header of the slice segment.</param>

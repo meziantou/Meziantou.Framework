@@ -155,6 +155,280 @@ internal ref partial struct HevcSliceCoder
         return rate;
     }
 
+    /// <summary>
+    /// Chooses the levels of a transform block by what they cost: the squared error that they leave, and the bits that their
+    /// syntax elements take with the context variables at the start of the block. From the last level to the first one, in
+    /// the order of the syntax, a level is the nearest one or the one below it; then a sub-block is zero when its levels
+    /// cost more than they repair, and so are the levels at the end of the scan.
+    /// </summary>
+    /// <param name="contexts">The context variables, which the method does not change.</param>
+    /// <param name="coefficients">The scaled transform coefficients.</param>
+    /// <param name="levels">The levels.</param>
+    /// <param name="log2TrafoSize">The base 2 logarithm of the size of the block.</param>
+    /// <param name="cIdx">The colour component of the block.</param>
+    /// <param name="scanIdx">The scan order of the block.</param>
+    /// <param name="qP">The quantization parameter of the block.</param>
+    /// <param name="bitDepth">The bit depth of the samples.</param>
+    /// <param name="lambda">The Lagrange multiplier of the squared error of the samples (<see cref="HevcEncoderDecisions.Lambda"/>).</param>
+    /// <param name="scratch">A working buffer of two values for each coefficient.</param>
+    /// <returns>Whether a level is not zero.</returns>
+    internal static bool ChooseLevels(ReadOnlySpan<byte> contexts, ReadOnlySpan<int> coefficients, Span<int> levels, int log2TrafoSize, int cIdx, int scanIdx, int qP, int bitDepth, long lambda, Span<long> scratch)
+    {
+        if (HevcQuantizer.Quantize(coefficients, levels, log2TrafoSize, qP, bitDepth, scalingFactors: default, HevcQuantizer.RoundingScale / 2) is 0)
+            return false;
+
+        // The costs are differences with a block without levels, in units of 1/256 of the squared error of a coefficient: the
+        // squared error of the samples is the one of the coefficients divided by the gain of the transform
+        ReadOnlySpan<uint> transitions = HevcCost.BinTransitions;
+        var gain = HevcForwardTransform.GetLog2SquaredGain(log2TrafoSize, bitDepth);
+        lambda = Math.Max(1, gain >= 0 ? lambda << gain : lambda >> -gain);
+        var bdShift = HevcQuantizer.GetBdShift(log2TrafoSize, bitDepth);
+        var factor = 16 * HevcQuantizer.GetLevelScale(qP);
+        var half = (1L << bdShift) >> 1;
+        var subBlockScan = HevcScanOrder.Get(log2TrafoSize - 2, scanIdx);
+        var rasterPositions = HevcScanOrder.GetSubBlockRasterPositions(scanIdx);
+        var shuffle = Vector128.Create(rasterPositions);
+        var subBlocksPerSide = 1 << (log2TrafoSize - 2);
+        var sigContexts = contexts.Slice(HevcContextLayout.SigCoeffFlag + (cIdx is 0 ? 0 : 27), 27);
+        var greater1Contexts = contexts.Slice(HevcContextLayout.CoeffAbsLevelGreater1Flag + (cIdx is 0 ? 0 : 16), cIdx is 0 ? 16 : 8);
+        var greater2Contexts = contexts.Slice(HevcContextLayout.CoeffAbsLevelGreater2Flag + (cIdx is 0 ? 0 : 4), cIdx is 0 ? 4 : 2);
+        var codedSubBlockContexts = contexts.Slice(HevcContextLayout.CodedSubBlockFlag + (cIdx is 0 ? 0 : 2), 2);
+
+        var coded = 0UL;
+        var greater1Ctx = 1;
+        var total = 0L;
+        var found = false;
+        var candidates = 0;
+        var candidatesClosed = false;
+        for (var i = subBlockScan.Length - 1; i >= 0; i--)
+        {
+            var origin = GetSubBlockOrigin(subBlockScan[i], log2TrafoSize);
+            var mask = GetSignificanceMask(levels, origin, log2TrafoSize, shuffle);
+            if (mask is 0 && !found)
+                continue;
+
+            var xS = HevcScanOrder.X(subBlockScan[i]);
+            var yS = HevcScanOrder.Y(subBlockScan[i]);
+            var rightCsbf = xS < subBlocksPerSide - 1 ? (int)(coded >> ((yS * 8) + xS + 1)) & 1 : 0;
+            var belowCsbf = yS < subBlocksPerSide - 1 ? (int)(coded >> ((yS * 8) + xS + 8)) & 1 : 0;
+            int codedSubBlockContext = codedSubBlockContexts[rightCsbf | belowCsbf];
+            var zeroSubBlockCost = i is 0 ? 0 : GetCost(transitions, codedSubBlockContext, 0, lambda);
+            var codedSubBlockCost = i is 0 ? 0 : GetCost(transitions, codedSubBlockContext, 1, lambda);
+            if (mask is 0 && i > 0)
+            {
+                total += zeroSubBlockCost;
+                continue;
+            }
+
+            ReadOnlySpan<byte> sigCtxs = SigCtxTable.AsSpan(GetSigCtxIndex(log2TrafoSize, cIdx, scanIdx, (xS | yS) is not 0, rightCsbf + (belowCsbf << 1)), 16);
+            var ctxSet = (i is 0 || cIdx > 0 ? 0 : 2) + (greater1Ctx is 0 ? 1 : 0);
+            var subBlockGreater1Ctx = 1;
+            var count = 0;
+            var cRiceParam = 0;
+            var hasGreater1 = false;
+            var foundBefore = found;
+            var subBlockCost = 0L;
+            var subBlockCandidates = candidates;
+            var closedBefore = candidatesClosed;
+            var remainingMask = 0u;
+            var first = found ? 15 : 31 - BitOperations.LeadingZeroCount(mask);
+            var dcSigCost = 0L;
+            for (var n = first; n >= 0; n--)
+            {
+                int sigContext = sigContexts[sigCtxs[n]];
+                var zeroCost = found ? GetCost(transitions, sigContext, 0, lambda) : 0;
+                if (((mask >> n) & 1) is 0)
+                {
+                    subBlockCost += zeroCost;
+                    continue;
+                }
+
+                int raster = rasterPositions[n];
+                var position = origin + ((raster >> 2) << log2TrafoSize) + (raster & 3);
+                long coefficient = Math.Abs(coefficients[position]);
+                var magnitude = Math.Abs(levels[position]);
+                var sigCost = GetCost(transitions, sigContext, 1, lambda);
+                var bestCost = long.MaxValue;
+                var bestLevel = 0;
+                for (var level = magnitude; level >= Math.Max(1, magnitude - 1); level--)
+                {
+                    // The bits of the level, without sig_coeff_flag
+                    var rate = HevcCost.Scale;
+                    var baseLevel = 1;
+                    if (count < 8)
+                    {
+                        baseLevel = 2;
+                        rate += GetRate(transitions, greater1Contexts[(ctxSet * 4) + subBlockGreater1Ctx], level > 1 ? 1 : 0);
+                        if (level > 1 && !hasGreater1)
+                        {
+                            baseLevel = 3;
+                            rate += GetRate(transitions, greater2Contexts[ctxSet], level > 2 ? 1 : 0);
+                        }
+                    }
+
+                    if (level >= baseLevel)
+                    {
+                        rate += HevcCost.GetBypassCost(GetCoeffAbsLevelRemainingLength(level - baseLevel, cRiceParam));
+                    }
+
+                    // What the level repairs: coefficient^2 - error^2
+                    var error = coefficient - (((level * factor) + half) >> bdShift);
+                    var cost = (((error * error) - (coefficient * coefficient)) << 8) + ((rate * lambda) >> 8);
+                    if (cost < bestCost)
+                    {
+                        bestCost = cost;
+                        bestLevel = level;
+                    }
+                }
+
+                // A level of at most 2 may be zero. The last level of the block has no sig_coeff_flag: it is chosen below
+                if (magnitude <= 2 && found && bestCost + sigCost >= zeroCost)
+                {
+                    levels[position] = 0;
+                    subBlockCost += zeroCost;
+                    continue;
+                }
+
+                if (bestLevel != magnitude)
+                {
+                    levels[position] = levels[position] < 0 ? -bestLevel : bestLevel;
+                }
+
+                remainingMask |= 1u << n;
+                if (!candidatesClosed)
+                {
+                    // The level may be the last one of the block, until a level is too large to be dropped. The block then costs
+                    // neither what was counted before the level, nor the flags that say that the level and its sub-block
+                    // are not zero
+                    scratch[candidates * 2] = -(total + subBlockCost + (found ? sigCost : 0) + (foundBefore ? codedSubBlockCost : 0));
+                    scratch[(candidates * 2) + 1] = position;
+                    candidates++;
+                    candidatesClosed = bestLevel > 2;
+                }
+
+                if (found)
+                {
+                    bestCost += sigCost;
+                    dcSigCost = sigCost;
+                }
+
+                found = true;
+                subBlockCost += bestCost;
+                if (count < 8)
+                {
+                    if (bestLevel > 1)
+                    {
+                        subBlockGreater1Ctx = 0;
+                    }
+                    else if (subBlockGreater1Ctx is 1 or 2)
+                    {
+                        subBlockGreater1Ctx++;
+                    }
+                }
+
+                var chosenBase = count < 8 ? (bestLevel > 1 && !hasGreater1 ? 3 : 2) : 1;
+                hasGreater1 |= count < 8 && bestLevel > 1;
+                if (bestLevel >= chosenBase && bestLevel > 3 * (1 << cRiceParam) && cRiceParam < 4)
+                {
+                    cRiceParam++;
+                }
+
+                count++;
+            }
+
+            if (foundBefore && i > 0)
+            {
+                if (remainingMask is 1)
+                {
+                    // sig_coeff_flag of the first coefficient is inferred when it is the only one of the sub-block
+                    subBlockCost -= dcSigCost;
+                }
+
+                if (remainingMask is 0 || subBlockCost + codedSubBlockCost >= zeroSubBlockCost)
+                {
+                    // The sub-block is zero
+                    for (; remainingMask is not 0; remainingMask &= remainingMask - 1)
+                    {
+                        int raster = rasterPositions[BitOperations.TrailingZeroCount(remainingMask)];
+                        levels[origin + ((raster >> 2) << log2TrafoSize) + (raster & 3)] = 0;
+                    }
+
+                    candidates = subBlockCandidates;
+                    candidatesClosed = closedBefore;
+                    total += zeroSubBlockCost;
+                    continue;
+                }
+
+                subBlockCost += codedSubBlockCost;
+            }
+
+            if (remainingMask is not 0)
+            {
+                coded |= 1UL << ((yS * 8) + xS);
+                greater1Ctx = subBlockGreater1Ctx;
+            }
+
+            total += subBlockCost;
+        }
+
+        // The last level: scratch has what each candidate saves, apart from the syntax of its position
+        Span<int> rateX = stackalloc int[10];
+        Span<int> rateY = stackalloc int[10];
+        GetLastSigCoeffPrefixContext(log2TrafoSize, cIdx, out var ctxOffset, out var ctxShift);
+        GetLastPrefixRates(transitions, contexts.Slice(HevcContextLayout.LastSigCoeffXPrefix + ctxOffset), log2TrafoSize, ctxShift, rateX);
+        GetLastPrefixRates(transitions, contexts.Slice(HevcContextLayout.LastSigCoeffYPrefix + ctxOffset), log2TrafoSize, ctxShift, rateY);
+        var best = long.MaxValue;
+        var bestCandidate = -1;
+        for (var k = 0; k < candidates; k++)
+        {
+            var position = (int)scratch[(k * 2) + 1];
+            var x = position & ((1 << log2TrafoSize) - 1);
+            var y = position >> log2TrafoSize;
+            if (scanIdx is HevcScanOrder.Vertical)
+            {
+                (x, y) = (y, x);
+            }
+
+            GetLastSigCoeffSyntax(x, out var prefixX, out _, out var lengthX);
+            GetLastSigCoeffSyntax(y, out var prefixY, out _, out var lengthY);
+            long rate = rateX[prefixX] + rateY[prefixY] + HevcCost.GetBypassCost(lengthX + lengthY);
+
+            var cost = scratch[k * 2] + ((rate * lambda) >> 8);
+            if (cost < best)
+            {
+                best = cost;
+                bestCandidate = k;
+            }
+        }
+
+        // The levels after the last one are dropped
+        for (var k = 0; k < bestCandidate; k++)
+        {
+            levels[(int)scratch[(k * 2) + 1]] = 0;
+        }
+
+        return true;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static int GetRate(ReadOnlySpan<uint> transitions, int context, int binVal) => (int)(transitions[(context << 1) | binVal] >> 8);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static long GetCost(ReadOnlySpan<uint> transitions, int context, int binVal, long lambda) => (GetRate(transitions, context, binVal) * lambda) >> 8;
+
+    // The rate of each value of last_sig_coeff_x_prefix or last_sig_coeff_y_prefix
+    private static void GetLastPrefixRates(ReadOnlySpan<uint> transitions, ReadOnlySpan<byte> contexts, int log2TrafoSize, int ctxShift, Span<int> rates)
+    {
+        var cMax = (log2TrafoSize << 1) - 1;
+        var ones = 0;
+        for (var prefix = 0; prefix <= cMax; prefix++)
+        {
+            var context = contexts[Math.Min(prefix, cMax - 1) >> ctxShift];
+            rates[prefix] = ones + (prefix < cMax ? GetRate(transitions, context, 0) : 0);
+            ones += GetRate(transitions, context, 1);
+        }
+    }
+
     /// <summary>Returns the number of bins of <c>coeff_abs_level_remaining</c> (clause 9.3.3.11).</summary>
     private static int GetCoeffAbsLevelRemainingLength(int value, int cRiceParam)
     {

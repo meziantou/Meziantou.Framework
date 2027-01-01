@@ -541,6 +541,17 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
     change. FFmpeg 9.0.2 is exempt for 12-bit streams whose slice QP is 50 or 51, which it decodes to other
     pictures with no error while libde265 and HM agree (HM also verifies the picture hash): the case fails the day
     FFmpeg agrees.
+  - The levels of a lossy block are chosen by `HevcSliceCoder.ChooseLevels` (the error of each level against its bits,
+    with the context variables at the start of the block), then `HevcQuantizer.HideSigns`, which counts the bits too.
+    The intra modes are sorted by the difference with the source, then by a quick cost (one transform block, rounded
+    levels), and only the best ones get the transform tree and the chosen levels: the counts are in
+    `HevcEncoderDecisions`. Lossless output has its own counts and no quick cost: changing the lossy ones must leave its
+    bytes as they are. Transform skip is tried against the transform with the sums of the magnitudes of both sets of
+    coefficients, which have the same scale.
+  - Measured on ten pictures (screenshots, photos, drawings) at equal PSNR and equal MS-SSIM, and dropped because they gave
+    less than 0.3% or made files larger: other values of `LambdaFactor` (100 to 210), other deblocking offsets, sorting the
+    modes by a Hadamard transform, and chroma quantization offsets (they only move bits between luma and chroma). The
+    quantization parameter is the same in the whole picture: adapting it to the content was not tried.
   - The streams only use tools of version 1 of the specification, whatever their profile: lossless output is the plain
     `cu_transquant_bypass_flag`, because the reference decoders do not all read the lossless tools of the range
     extensions the same way. A stream declares the narrowest profile that holds it (`HevcProfile`), which selects the

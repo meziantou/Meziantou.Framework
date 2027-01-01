@@ -14,7 +14,8 @@ public static partial class GeoFuzzTargets
         "\"central_meridian\"", "\"longitude_of_center\"", "\"latitude_of_origin\"", "\"standard_parallel_1\"", "\"standard_parallel_2\"", "\"scale_factor\"", "\"false_easting\"", "\"false_northing\"", "\"azimuth\"", "\"Auxiliary_Sphere_Type\"",
     ];
 
-    // Web Mercator, Lambert-93, NTF (a shift of datum, and grads from Paris), the UTM zones next to the 180th meridian
+    // Web Mercator, Lambert-93, NTF (a shift of datum, and grads from Paris), the UTM zones next to the 180th meridian, and the
+    // geographic system of NTF
     private static readonly CoordinateReferenceSystem[] CoordinateSystems =
     [
         CoordinateReferenceSystem.Wgs84,
@@ -24,6 +25,7 @@ public static partial class GeoFuzzTargets
         CoordinateReferenceSystem.FromEpsg(27700)!,
         CoordinateReferenceSystem.Utm(1, isNorthernHemisphere: true),
         CoordinateReferenceSystem.Utm(60, isNorthernHemisphere: false),
+        ((ProjectedCoordinateSystem)CoordinateReferenceSystem.FromEpsg(27572)!).GeographicCoordinateSystem,
     ];
 
     /// <summary>
@@ -78,14 +80,14 @@ public static partial class GeoFuzzTargets
             var position = index switch
             {
                 0 or 1 => new GeoPosition(Math.Clamp(x * 1.5, -180, 180), Math.Clamp((int)y, -85, 85)),
-                2 or 3 => new GeoPosition(3 + (x / 20.0), 46.5 + (y / 30.0)),
+                2 or 3 or 7 => new GeoPosition(3 + (x / 20.0), 46.5 + (y / 30.0)),
                 4 => new GeoPosition(-2 + (x / 40.0), 54 + (y / 30.0)),
                 5 => new GeoPosition(-177 + (x * 3 / 128.0), Math.Abs((int)y) / 1.6),
                 _ => new GeoPosition(177 + (x * 3 / 128.0), -Math.Abs((int)y) / 1.6),
             };
 
             // The shifts of datum are accurate to a few centimeters both ways
-            var tolerance = index is 3 or 4 ? 1e-6 : 1e-8;
+            var tolerance = index is 3 or 4 or 7 ? 1e-6 : 1e-8;
             var back = system.ToWgs84(system.FromWgs84(position));
             FuzzAssert.True(Math.Abs(back.Longitude - position.Longitude) <= tolerance && Math.Abs(back.Latitude - position.Latitude) <= tolerance, $"{system}: the position {Describe(position)} becomes {Describe(back)}");
         }

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO.Compression;
 using System.Text;
+using System.Text.Json;
 using Meziantou.Framework.Fuzzing;
 
 namespace Meziantou.Framework.Geo.Fuzz;
@@ -59,6 +60,8 @@ public static partial class GeoFuzzTargets
         "\u0001", "\u0002", "\u0003", "\u0004", "\u0005", "\u0006", "\u0007", "\u000B", "\u000C", "\u000D", "\u000E", "{}", "[1]", "2024-02-29T13:45:00Z", "EPSG", "WGS 84",
     ]);
 
+    private static readonly string[] NumberTokens = ["-", ".", "e", "E+", "e-", "0", "9007199254740993", "9223372036854775807", "18446744073709551615", "999999999999999", "0000000000"];
+
     private static readonly string[] GeoJsonSequenceTokens = ["\u001E", "\n"];
 
     /// <summary>
@@ -88,7 +91,8 @@ public static partial class GeoFuzzTargets
 
     /// <summary>
     /// <c>options, text</c>: <c>options</c> 0 writes without quantization, any other value with a quantization of
-    /// <c>2 + options * 97</c>. The objects read from the topology are written back, and the writer is stable.
+    /// <c>2 + options * 97</c>. The objects read from the topology are written back, and the writer is stable. The rings of a
+    /// quantized topology are closed and have at least 4 positions, unless they are empty.
     /// </summary>
     [FuzzTarget("geo-topojson", MaxLength = 8 * 1024)]
     [FuzzSeedSource(nameof(GetTopoJsonSeeds))]
@@ -121,6 +125,27 @@ public static partial class GeoFuzzTargets
             var second = TopoJson.FormatObjects(read, writerOptions);
             FuzzAssert.Equal(first, second, "Writing the topology read from the output of the writer gives another topology");
         }
+        else if (HasTransform(first))
+        {
+            foreach (var ring in read.Values.SelectMany(collection => collection).SelectMany(feature => feature.Geometry is null ? [] : GetRings(feature.Geometry)))
+            {
+                FuzzAssert.True(ring.Count is 0 || (ring.Count >= 4 && ring[0] == ring[^1]), "A ring of a quantized topology is open or has less than 4 positions");
+            }
+        }
+
+        static bool HasTransform(string json)
+        {
+            using var document = JsonDocument.Parse(json);
+            return document.RootElement.TryGetProperty("transform", out _);
+        }
+
+        static IEnumerable<IReadOnlyList<GeoPosition>> GetRings(GeoGeometry geometry) => geometry switch
+        {
+            GeoPolygon polygon => polygon.Rings,
+            GeoMultiPolygon multiPolygon => multiPolygon.Polygons.SelectMany(polygon => polygon.Rings),
+            GeoGeometryCollection collection => collection.Geometries.SelectMany(GetRings),
+            _ => [],
+        };
     }
 
     /// <summary><c>text</c>: the WKT. What is read is written back to WKT and to WKB, and both writers are stable.</summary>
@@ -303,6 +328,63 @@ public static partial class GeoFuzzTargets
 
             FuzzAssert.True(write < MaxShapefileWrites, $"The .shp file written still changes after {MaxShapefileWrites} writes");
             (currentShp, currentDbf) = (nextShp, nextDbf);
+        }
+    }
+
+    /// <summary>
+    /// <c>kind, text</c>: <c>text</c> is a JSON number when <c>kind</c> is 0, and a <see cref="decimal"/> otherwise. The text of
+    /// the field in the .dbf file is the same number when a decimal of at most 24 characters holds it, and the nearest double
+    /// otherwise.
+    /// </summary>
+    [FuzzTarget("geo-shapefile-number", MaxLength = 128)]
+    [FuzzSeedSource(nameof(GetShapefileNumberSeeds))]
+    [FuzzDictionary(nameof(NumberTokens))]
+    internal static void ShapefileNumberTarget(byte kind, string text)
+    {
+        object value;
+        double number;
+        var hasDecimal = decimal.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var exact);
+        if (kind is 0)
+        {
+            try
+            {
+                using var document = JsonDocument.Parse(text);
+                if (document.RootElement.ValueKind is not JsonValueKind.Number)
+                    return;
+
+                var element = document.RootElement.Clone();
+                value = element;
+                number = element.GetDouble();
+            }
+            catch (Exception ex) when (ex is JsonException or ArgumentException)
+            {
+                // An ArgumentException reports a text with an unpaired surrogate
+                return;
+            }
+
+            if (!double.IsFinite(number))
+                return;
+        }
+        else
+        {
+            if (!hasDecimal)
+                return;
+
+            value = exact;
+            number = (double)exact;
+        }
+
+        var (_, dbf) = WriteShapefile([new GeoFeature(new GeoPoint(new(1, 2)), new Dictionary<string, object?>(StringComparer.Ordinal) { ["n"] = value })]);
+        FuzzAssert.Equal('N', (char)dbf[32 + 11], "The field is not a number");
+        var field = Encoding.ASCII.GetString(dbf, 32 + 32 + 1 + 1, dbf[32 + 16]).Trim(' ');
+        var isExact = decimal.TryParse(field, NumberStyles.Float, CultureInfo.InvariantCulture, out var written) && hasDecimal && written == exact;
+        if (hasDecimal && exact.ToString(CultureInfo.InvariantCulture).Length <= 24)
+        {
+            FuzzAssert.True(isExact, $"The number {text} is written as {field}");
+        }
+        else
+        {
+            FuzzAssert.True(isExact || double.Parse(field, CultureInfo.InvariantCulture) == number, $"The number {text} is written as {field}");
         }
     }
 

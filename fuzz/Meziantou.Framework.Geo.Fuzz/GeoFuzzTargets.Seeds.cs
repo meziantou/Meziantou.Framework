@@ -35,6 +35,12 @@ public static partial class GeoFuzzTargets
             yield return (name, [0, .. data]);
             yield return (name + "-quantized", [100, .. data]);
         }
+
+        // The rings round to one and two positions of a grid of 99 values, and one of them touches another polygon
+        const string SmallRings = """{"type":"Topology","objects":{"a":{"type":"GeometryCollection","geometries":[{"type":"Polygon","arcs":[[0]]},{"type":"MultiPolygon","arcs":[[[1],[2]]]},{"type":"Point","coordinates":[98,98]}]}},"arcs":[[[0,0],[0.1,0],[0,0.1],[0,0]],[[0,0],[50,0],[50,50],[0,0]],[[20,10],[20.1,10],[21,10],[20,10]]]}""";
+        yield return FuzzSeed.FromText("rings-smaller-than-the-grid", [1], SmallRings);
+        yield return FuzzSeed.FromText("rings-smaller-than-the-grid-not-quantized", [0], SmallRings);
+        yield return FuzzSeed.FromText("disconnected-arcs", [0], """{"type":"Topology","objects":{"a":{"type":"LineString","arcs":[0,-2]}},"arcs":[[[0,0],[1,0]],[[1,0],[6,0]]]}""");
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetWktSeeds()
@@ -137,6 +143,16 @@ public static partial class GeoFuzzTargets
             }
 
             return positions;
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetShapefileNumberSeeds()
+    {
+        string[] numbers = ["9007199254740993", "18446744073709551615", "18446744073709551616", "-9223372036854775808", "-1", "1.0", "1e3", "1.5", "-0.0", "0.999999999999999999", "0.12345678901234567890123456", "1e-30", "1.2345e-27", "1e300", "1e400"];
+        foreach (var number in numbers)
+        {
+            yield return FuzzSeed.FromText("json-" + number, [0], number);
+            yield return FuzzSeed.FromText("decimal-" + number, [1], number);
         }
     }
 

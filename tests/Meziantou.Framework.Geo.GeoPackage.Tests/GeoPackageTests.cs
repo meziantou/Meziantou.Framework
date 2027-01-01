@@ -406,6 +406,12 @@ public sealed class GeoPackageTests
         await using var small = await TestDatabase.CreateAsync(CreateFile(5));
         Assert.Equal(32L, Assert.Single(GeoPackage.Read(small.Path)).Properties["n"]);
 
+        // The same columns, read from the table
+        await using var largeTable = await TestDatabase.CreateAsync(CreateFile(19).Replace("'layer'", "'t'", StringComparison.Ordinal));
+        Assert.Throws<FormatException>(() => GeoPackage.Read(largeTable.Path));
+        await using var smallTable = await TestDatabase.CreateAsync(CreateFile(5).Replace("'layer'", "'t'", StringComparison.Ordinal));
+        Assert.Equal(32L, Assert.Single(GeoPackage.Read(smallTable.Path)).Properties["c5"]);
+
         static string CreateFile(int count) => $"""
             CREATE TABLE gpkg_contents(table_name TEXT, data_type TEXT); INSERT INTO gpkg_contents VALUES('layer', 'features');
             CREATE TABLE gpkg_geometry_columns(table_name TEXT, column_name TEXT); INSERT INTO gpkg_geometry_columns VALUES('layer', 'geom');
@@ -413,6 +419,226 @@ public sealed class GeoPackageTests
             CREATE VIEW layer AS SELECT geom, c{count.ToString(CultureInfo.InvariantCulture)} AS n FROM t;
             INSERT INTO t(fid) VALUES (1);
             """;
+    }
+
+    [Fact]
+    public void Read_GeneratedColumns()
+    {
+        using var connection = CreateLayer("""
+            CREATE TABLE layer(fid INTEGER PRIMARY KEY, geom BLOB, base MEDIUMINT, stored MEDIUMINT GENERATED ALWAYS AS (base + 1) STORED, virtual MEDIUMINT AS (base + 2), untyped AS (base + 3));
+            INSERT INTO layer(geom, base) VALUES (NULL, 2);
+            """);
+        var feature = Assert.Single(GeoPackage.Read(connection));
+        Assert.Equal(["base", "stored", "virtual", "untyped"], feature.Properties.Keys);
+        Assert.Equal(3, Assert.IsType<int>(feature.Properties["stored"]));
+        Assert.Equal(4, Assert.IsType<int>(feature.Properties["virtual"]));
+        Assert.Equal(5L, Assert.IsType<long>(feature.Properties["untyped"]));
+    }
+
+    [Fact]
+    public void Read_GeneratedGeometryColumn()
+    {
+        using var connection = CreateLayer($"""
+            CREATE TABLE layer(fid INTEGER PRIMARY KEY, data BLOB, geom BLOB AS (data));
+            INSERT INTO layer(data) VALUES (x'{Convert.ToHexString(CreatePoint(3, 4))}');
+            """);
+        Assert.Equal(new GeoPosition(3, 4), Assert.IsType<GeoPoint>(Assert.Single(GeoPackage.Read(connection)).Geometry).Position);
+    }
+
+    [Fact]
+    public void Read_HiddenColumnsOfVirtualTable()
+    {
+        // An FTS5 table has two hidden columns: one with the name of the table, and "rank"
+        using var connection = CreateLayer("CREATE VIRTUAL TABLE layer USING fts5(geom, name); INSERT INTO layer(geom, name) VALUES (NULL, 'a');");
+        Assert.Equal(["name"], Assert.Single(GeoPackage.Read(connection)).Properties.Keys);
+    }
+
+    [Theory]
+    [InlineData("FLOAT", "1.25", 1.25f)]
+    [InlineData("FLOAT", "3", 3f)]
+    [InlineData("DOUBLE", "1.25", 1.25d)]
+    [InlineData("DOUBLE", "3", 3d)]
+    [InlineData("REAL", "1.25", 1.25d)]
+    [InlineData("REAL", "3", 3d)]
+    public void Read_FloatingPointColumns(string type, string value, object expected)
+    {
+        using var connection = CreateLayer($"CREATE TABLE layer(fid INTEGER PRIMARY KEY, geom BLOB, value {type}); INSERT INTO layer VALUES (1, NULL, {value});");
+        var actual = Assert.Single(GeoPackage.Read(connection)).Properties["value"];
+        Assert.NotNull(actual);
+        Assert.Equal(expected.GetType(), actual.GetType());
+        Assert.Equal(expected, actual);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Read_Bounds_OrdinaryTableNamedAsTheIndex(bool allowViews)
+    {
+        using var connection = CreateLayer($"""
+            CREATE TABLE layer(fid INTEGER PRIMARY KEY, geom BLOB);
+            INSERT INTO layer VALUES (1, x'{Convert.ToHexString(CreatePoint(1, 2))}');
+            CREATE TABLE rtree_layer_geom(id, minx, maxx, miny, maxy);
+            """);
+        var options = new GeoPackageReaderOptions { AllowViews = allowViews, Bounds = new GeoBounds(0, 0, 3, 3) };
+        Assert.Equal("1", Assert.Single(GeoPackage.Read(connection, options: options)).Id);
+        options.Bounds = new GeoBounds(5, 5, 6, 6);
+        Assert.Empty(GeoPackage.Read(connection, options: options));
+    }
+
+    [Theory]
+    [InlineData("CREATE VIRTUAL TABLE rtree_layer_geom USING rtree(id, minx, maxx, miny, maxy)", true)]
+    [InlineData("create virtual table if not exists \"rtree_layer_geom\"\n\tusing\n  RTREE (id, minx, maxx, miny, maxy)", true)]
+    [InlineData("CREATE VIRTUAL TABLE main.[rtree_layer_geom] USING/* index */\"rtree\"(id, minx, maxx, miny, maxy)", true)]
+    [InlineData("CREATE VIRTUAL TABLE rtree_layer_geom USING rtree_i32(id, minx, maxx, miny, maxy)", true)]
+    [InlineData("CREATE VIRTUAL TABLE rtree_layer_geom USING fts5(id, minx, maxx, miny, maxy, \" USING rtree\")", false)]
+    public void Read_Bounds_IndexDeclaration(string index, bool isUsed)
+    {
+        // The index has no row: a read that uses it returns no feature
+        using var connection = CreateLayer($"CREATE TABLE layer(fid INTEGER PRIMARY KEY, geom BLOB); INSERT INTO layer VALUES (1, x'{Convert.ToHexString(CreatePoint(1, 2))}'); {index};");
+        Assert.HasCount(isUsed ? 0 : 1, GeoPackage.Read(connection, options: new GeoPackageReaderOptions { Bounds = new GeoBounds(0, 0, 3, 3) }));
+    }
+
+    [Fact]
+    public void Read_ColumnNames_AsciiCaseOnly()
+    {
+        // SQLite ignores the case of the ASCII letters only: "géom" and "GÉOM" are two columns
+        using var connection = CreateLayer($"""
+            UPDATE gpkg_geometry_columns SET column_name = 'géom';
+            CREATE TABLE layer(fid INTEGER PRIMARY KEY, "géom" BLOB, "GÉOM" TEXT);
+            INSERT INTO layer VALUES (1, x'{Convert.ToHexString(CreatePoint(1, 2))}', 'LABEL');
+            """);
+        var feature = Assert.Single(GeoPackage.Read(connection));
+        Assert.Equal("LABEL", feature.Properties["GÉOM"]);
+        Assert.IsType<GeoPoint>(feature.Geometry);
+
+        Execute(connection, "UPDATE gpkg_geometry_columns SET column_name = 'GéOM'");
+        feature = Assert.Single(GeoPackage.Read(connection));
+        Assert.Equal(["GÉOM"], feature.Properties.Keys);
+        Assert.IsType<GeoPoint>(feature.Geometry);
+    }
+
+    [Fact]
+    public async Task Read_NestedViews_NamesWithNonAsciiCase()
+    {
+        // The size of "v_é" is checked, not the one of "v_É", which is another view
+        await using var file = await TestDatabase.CreateAsync(CreateNestedViews("SELECT fid + fid AS fid, geom FROM {0}", 40)
+            .Replace("CREATE VIEW layer AS SELECT * FROM v40;", "CREATE VIEW \"v_é\" AS SELECT * FROM v40; CREATE VIEW \"v_É\" AS SELECT 1 AS fid, NULL AS geom; CREATE VIEW layer AS SELECT * FROM \"v_é\";", StringComparison.Ordinal));
+        Assert.Throws<FormatException>(() => GeoPackage.Read(file.Path));
+    }
+
+    [Theory]
+    [InlineData("UPDATE sqlite_master SET type = 'View' WHERE name = 'v2'")]
+    [InlineData("UPDATE sqlite_master SET type = 'VIEW' WHERE name = 'layer'")]
+    [InlineData("UPDATE sqlite_master SET type = CAST('view' AS BLOB) WHERE name = 'v2'")]
+    [InlineData("UPDATE sqlite_master SET type = CAST('view' AS BLOB) WHERE name = 'layer'")]
+    [InlineData("UPDATE sqlite_master SET type = 'view' || char(0) || 'x' WHERE name = 'v2'")]
+    [InlineData("UPDATE sqlite_master SET name = CAST(name AS BLOB) WHERE name = 'layer'")]
+    [InlineData("UPDATE sqlite_master SET name = name || char(0) || 'x' WHERE name IN ('v2', 'layer')")]
+    [InlineData("UPDATE sqlite_master SET sql = CAST(sql AS BLOB) WHERE name IN ('v2', 'layer')")]
+    [InlineData("UPDATE sqlite_master SET sql = replace(sql, 'FROM ', 'FROM ' || char(65279)) WHERE name = 'v2'")]
+    [InlineData("UPDATE sqlite_master SET sql = replace(sql, 'FROM v1', 'FROM ( ' || char(11) || 'SELECT * FROM v1)') WHERE name = 'v2'")]
+    [InlineData("INSERT INTO sqlite_master SELECT type, name, tbl_name, rootpage, 'CREATE VIEW IF NOT EXISTS v2 AS SELECT 1 AS fid, NULL AS geom' FROM sqlite_master WHERE name = 'v2'")]
+    [InlineData("INSERT INTO sqlite_master SELECT 'table', name, tbl_name, rootpage, 'CREATE TABLE IF NOT EXISTS layer(fid, geom)' FROM sqlite_master WHERE name = 'layer'")]
+    public async Task Read_NestedViews_UnusualSchemaRows(string update)
+    {
+        // SQLite accepts these rows as views. Without the check of the reader, it processes the 17 views in a short time.
+        const string View = "SELECT fid + fid AS fid, geom FROM {0}";
+        await using var large = await TestDatabase.CreateAsync(CreateNestedViews(View, 17) + "PRAGMA writable_schema = ON;" + update);
+        AssertViewsAreTooLarge(large.Path);
+
+        await using var small = await TestDatabase.CreateAsync(CreateNestedViews(View, 3) + "PRAGMA writable_schema = ON;" + update);
+        Assert.Equal("8", Assert.Single(GeoPackage.Read(small.Path)).Properties["fid"]?.ToString());
+        Assert.Throws<FormatException>(() => GeoPackage.Read(small.Path, options: new GeoPackageReaderOptions { AllowViews = false }));
+    }
+
+    [Fact]
+    public async Task Read_NestedViews_NamesThatAreNotValidUtf8()
+    {
+        // Two views whose names are the same text once decoded: the first one is large
+        await using var file = await TestDatabase.CreateAsync(CreateNestedViews("SELECT fid + fid AS fid, geom FROM {0}", 17) + $"""
+            CREATE VIEW other AS SELECT 1;
+            PRAGMA writable_schema = ON;
+            UPDATE sqlite_master SET (name, tbl_name, sql) = ({Text("a", "FE", "")}, {Text("a", "FE", "")}, {Text("CREATE VIEW \"a", "FE", "\" AS SELECT fid, geom FROM v16")}) WHERE name = 'v17';
+            UPDATE sqlite_master SET (name, tbl_name, sql) = ({Text("a", "FF", "")}, {Text("a", "FF", "")}, {Text("CREATE VIEW \"a", "FF", "\" AS SELECT 1 AS fid, NULL AS geom")}) WHERE name = 'other';
+            UPDATE sqlite_master SET sql = {Text("CREATE VIEW layer AS SELECT * FROM \"a", "FE", "\"")} WHERE name = 'layer';
+            """);
+        AssertViewsAreTooLarge(file.Path);
+
+        static string Text(string start, string hexadecimal, string end) => $"CAST(x'{Convert.ToHexString(Encoding.UTF8.GetBytes(start))}{hexadecimal}{Convert.ToHexString(Encoding.UTF8.GetBytes(end))}' AS TEXT)";
+    }
+
+    [Theory]
+    [InlineData("CREATE VIRTUAL TABLE layer USING fts5(geom, content='v{0}', content_rowid='fid'); PRAGMA writable_schema = ON; UPDATE sqlite_master SET sql = replace(sql, 'CREATE VIRTUAL', 'CREATE  VIRTUAL') WHERE name = 'layer'")]
+    [InlineData("CREATE VIRTUAL TABLE layer USING fts5(geom, content='v{0}', content_rowid='fid'); PRAGMA writable_schema = ON; UPDATE sqlite_master SET type = 'Table' WHERE name = 'layer'")]
+    [InlineData("CREATE VIRTUAL TABLE search USING fts5(geom, content='v{0}', content_rowid='fid'); CREATE VIEW layer AS SELECT * FROM search")]
+    [InlineData("CREATE VIRTUAL TABLE search USING fts5(geom, content='v{0}', content_rowid='fid'); CREATE VIEW layer AS SELECT (SELECT count(*) FROM search) AS n, NULL AS geom")]
+    public async Task Read_VirtualTable_ReadsLargeViews(string layer)
+    {
+        await using var large = await TestDatabase.CreateAsync(CreateFile(17));
+        AssertViewsAreTooLarge(large.Path);
+
+        await using var small = await TestDatabase.CreateAsync(CreateFile(3));
+        Assert.Single(GeoPackage.Read(small.Path));
+
+        string CreateFile(int count)
+        {
+            var text = count.ToString(CultureInfo.InvariantCulture);
+            return CreateNestedViews("SELECT fid + fid AS fid, geom FROM {0}", count)
+                .Replace($"CREATE VIEW layer AS SELECT * FROM v{text};", layer.Replace("{0}", text, StringComparison.Ordinal), StringComparison.Ordinal);
+        }
+    }
+
+    [Theory]
+    [InlineData("pragma_table_list", "")]
+    [InlineData("layer", "DROP VIEW layer; CREATE VIEW layer AS SELECT NULL AS geom, name FROM pragma_table_list")]
+    [InlineData("layer", "DROP VIEW layer; CREATE VIEW layer AS SELECT NULL AS geom, name FROM pragma_table_list()")]
+    public void Read_ListOfTables_LargeViews(string table, string sql)
+    {
+        // SQLite prepares a query on each view to list the tables
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+        Execute(connection, CreateNestedViews("SELECT fid + fid AS fid, geom FROM {0}", 17) + $"UPDATE gpkg_contents SET table_name = '{table}'; UPDATE gpkg_geometry_columns SET table_name = '{table}', column_name = '{(table is "layer" ? "geom" : "name")}'; {sql}");
+        Assert.Null(Assert.Throws<FormatException>(() => GeoPackage.Read(connection)).InnerException);
+        if (table is not "layer")
+        {
+            Assert.Contains("too many times", Assert.Throws<FormatException>(() => GeoPackage.Read(connection, options: new GeoPackageReaderOptions { AllowViews = false })).Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task Read_LargeViewsThatTheLayerDoesNotRead()
+    {
+        await using var file = await TestDatabase.CreateAsync(CreateNestedViews("SELECT fid + fid AS fid, geom FROM {0}", 17)
+            .Replace("CREATE VIEW layer AS SELECT * FROM v17;", "CREATE TABLE t(fid INTEGER PRIMARY KEY, geom BLOB); INSERT INTO t VALUES (1, NULL); CREATE VIEW layer AS SELECT t.* FROM t, json_each('[1]');", StringComparison.Ordinal));
+        Assert.Single(GeoPackage.Read(file.Path));
+    }
+
+    /// <summary>Asserts that the reader rejects the file, and not SQLite, which would have processed the views.</summary>
+    private static void AssertViewsAreTooLarge(string path)
+    {
+        var exception = Assert.Throws<FormatException>(() => GeoPackage.Read(path));
+        Assert.Contains("too many times", exception.Message, StringComparison.Ordinal);
+        Assert.Null(exception.InnerException);
+    }
+
+    /// <summary>Creates a database in memory whose feature table is "layer", with the geometry column "geom".</summary>
+    private static SqliteConnection CreateLayer(string sql)
+    {
+        var connection = new SqliteConnection("Data Source=:memory:");
+        try
+        {
+            connection.Open();
+            Execute(connection, """
+                CREATE TABLE gpkg_contents(table_name TEXT, data_type TEXT); INSERT INTO gpkg_contents VALUES('layer', 'features');
+                CREATE TABLE gpkg_geometry_columns(table_name TEXT, column_name TEXT); INSERT INTO gpkg_geometry_columns VALUES('layer', 'geom');
+                """ + sql);
+            return connection;
+        }
+        catch
+        {
+            connection.Dispose();
+            throw;
+        }
     }
 
     /// <summary>Creates a file whose layer is the last view of a chain. "{0}" is the name of the previous view.</summary>
@@ -475,6 +701,11 @@ public sealed class GeoPackageTests
         Assert.Equal("1", Assert.Single(Read("points", options)).Id);
         options.Bounds = new GeoBounds(12, 13, 14, 15);
         Assert.Empty(Read("points", options));
+
+        // Also when the views are allowed
+        options = new GeoPackageReaderOptions { Bounds = new GeoBounds(2, 3, 4, 5) };
+        Execute(connection, "DROP VIEW ids; CREATE VIEW ids AS SELECT 1 AS id, 13 AS minx, 13 AS maxx, 14 AS miny, 14 AS maxy;");
+        Assert.Equal("1", Assert.Single(Read("points", options)).Id);
 
         // An R-tree is a virtual table that reads only its own rows
         Assert.Equal(["Paris"], GeoPackage.Read(GetPath("places.gpkg"), "cities", new GeoPackageReaderOptions { AllowViews = false, Bounds = new GeoBounds(2, 48, 3, 49) }).Select(city => city.Properties["name"]));

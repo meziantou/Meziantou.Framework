@@ -174,9 +174,19 @@ internal sealed class TopoJsonReader
         var offset = 0;
         foreach (var item in EnumerateArray(arcIndexes))
         {
-            var arc = GetArc(ReadArcIndex(item, out var reversed));
+            var index = ReadArcIndex(item, out var reversed);
+            var arc = GetArc(index);
             if (arc.Length is 0)
                 continue;
+
+            // The altitudes are not compared, as they can be missing in one of the arcs
+            if (offset > 0)
+            {
+                var start = reversed ? arc[^1] : arc[0];
+                var end = positions[offset - 1];
+                if (start.Longitude != end.Longitude || start.Latitude != end.Latitude)
+                    throw new FormatException($"The arc {index} of the TopoJSON topology does not start where the previous arc of the line or the ring ends.");
+            }
 
             var destination = positions.AsSpan(Math.Max(0, offset - 1));
             arc.CopyTo(destination);

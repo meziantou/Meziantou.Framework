@@ -185,6 +185,19 @@ internal sealed class DbaseWriter
         switch (field.Kind)
         {
             case Kind.Integer:
+                if (value is JsonElement element)
+                {
+                    if (element.TryGetInt64(out var int64))
+                        return int64.ToString(CultureInfo.InvariantCulture);
+
+                    if (element.TryGetUInt64(out var uint64))
+                        return uint64.ToString(CultureInfo.InvariantCulture);
+                }
+
+                if (value is decimal wholeDecimal)
+                    return ((long)wholeDecimal).ToString(CultureInfo.InvariantCulture);
+
+                // The other whole numbers are less than MaxWholeNumber, so a double has their exact value
                 if (value is JsonElement || GeoPropertyValue.IsBinaryFloatingPointNumber(value) || GeoPropertyValue.IsDecimalNumber(value))
                 {
                     GeoPropertyValue.TryGetNumber(value, out var whole);
@@ -198,8 +211,8 @@ internal sealed class DbaseWriter
                     return null;
 
                 // The shortest text that gives the value back, as the number type writes it, or as a double when it is too long (a decimal)
-                var text = value is JsonElement ? number.ToString(CultureInfo.InvariantCulture) : GeoPropertyValue.ToText(value)!;
-                return text.Length <= RealLength ? text : number.ToString(CultureInfo.InvariantCulture);
+                var text = value is JsonElement json ? (TryGetDecimal(json, out var exact) ? exact.ToString(CultureInfo.InvariantCulture) : null) : GeoPropertyValue.ToText(value);
+                return text?.Length <= RealLength ? text : number.ToString(CultureInfo.InvariantCulture);
 
             case Kind.Boolean:
                 return (bool)value ? "T" : "F";
@@ -232,6 +245,8 @@ internal sealed class DbaseWriter
                 return Kind.Date;
             case sbyte or byte or short or ushort or int or uint or long or ulong:
                 return Kind.Integer;
+            case JsonElement { ValueKind: JsonValueKind.Number } element when element.TryGetInt64(out _) || element.TryGetUInt64(out _):
+                return Kind.Integer;
         }
 
         if (GeoPropertyValue.TryGetNumber(value, out var number))
@@ -239,10 +254,32 @@ internal sealed class DbaseWriter
             if (!double.IsFinite(number))
                 return Kind.None;
 
-            return Math.Abs(number) < MaxWholeNumber && Math.Floor(number) == number ? Kind.Integer : Kind.Real;
+            return Math.Abs(number) < MaxWholeNumber && IsWhole(value, number) ? Kind.Integer : Kind.Real;
         }
 
         return Kind.Text;
+    }
+
+    // A decimal number close to an integer, such as 0.999999999999999999, is an integer once converted to a double
+    private static bool IsWhole(object value, double number) => value switch
+    {
+        decimal d => decimal.IsInteger(d),
+#if NET11_0_OR_GREATER
+        System.Numerics.Decimal32 d32 => System.Numerics.Decimal32.IsInteger(d32),
+        System.Numerics.Decimal64 d64 => System.Numerics.Decimal64.IsInteger(d64),
+        System.Numerics.Decimal128 d128 => System.Numerics.Decimal128.IsInteger(d128),
+#endif
+        JsonElement element when TryGetDecimal(element, out var exact) => decimal.IsInteger(exact),
+        _ => Math.Floor(number) == number,
+    };
+
+    // The conversion to a decimal rounds to 28 decimals, without an error: 1e-30 is 0. Such a value does not give the double back.
+    // The two doubles come from the same parser: JsonElement.GetDouble rounds some numbers halfway between two doubles otherwise.
+    private static bool TryGetDecimal(JsonElement element, out decimal value)
+    {
+        return element.TryGetDecimal(out value) && ToDoubleBits(element.GetRawText()) == ToDoubleBits(value.ToString(CultureInfo.InvariantCulture));
+
+        static long ToDoubleBits(string text) => BitConverter.DoubleToInt64Bits(double.Parse(text, CultureInfo.InvariantCulture));
     }
 
     // As GDAL: the UTF-8 name, cut to 10 bytes, then "name_1" to "name_99", "nam_100"... when another field has the same name, ignoring the case.

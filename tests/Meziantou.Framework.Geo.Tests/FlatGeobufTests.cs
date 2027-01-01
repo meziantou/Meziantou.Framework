@@ -163,6 +163,36 @@ public sealed class FlatGeobufTests
 #endif
 
     [Fact]
+    public void WriteRead_MixedIntegers()
+    {
+        AssertValues([9007199254740993UL, 1L], [9007199254740993L, 1L]);
+        AssertValues([1L, 9007199254740993UL], [1L, 9007199254740993L]);
+        AssertValues([(sbyte)-1, ulong.MinValue, (ulong)long.MaxValue, uint.MaxValue], [-1L, 0L, long.MaxValue, (long)uint.MaxValue]);
+        AssertValues([(byte)1, (short)-2, (ushort)3], [1L, -2L, 3L]);
+
+        // A value that does not fit in a long
+        AssertValues([ulong.MaxValue, 1, (byte)2, long.MaxValue], [ulong.MaxValue, 1UL, 2UL, (ulong)long.MaxValue]);
+        AssertValues([1, (byte)2, ulong.MaxValue], [1UL, 2UL, ulong.MaxValue]);
+
+        // No integer type holds both values
+        AssertValues([ulong.MaxValue, -1], [(double)ulong.MaxValue, -1d]);
+        AssertValues([-1, 1L, ulong.MaxValue], [-1d, 1d, (double)ulong.MaxValue]);
+
+        // The columns of a single type, and the ones with another type of number, do not change
+        AssertValues([ulong.MaxValue, 1UL], [ulong.MaxValue, 1UL]);
+        AssertValues([1UL], [1UL]);
+        AssertValues([5UL, 1.5], [5d, 1.5]);
+        AssertValues([1UL, 2L, 1.5], [1d, 2d, 1.5]);
+        AssertValues([ulong.MaxValue, 1, "a"], ["18446744073709551615", "1", "a"]);
+
+        static void AssertValues(object[] values, object[] expected)
+        {
+            var features = new GeoFeatureCollection(values.Select(value => new GeoFeature(geometry: null, new Dictionary<string, object?>(StringComparer.Ordinal) { ["id"] = value })));
+            Assert.Equal(expected, FlatGeobuf.Read(FlatGeobuf.Write(features)).Select(feature => feature.Properties["id"]!));
+        }
+    }
+
+    [Fact]
     public void Read_Span_DoesNotKeepTheData()
     {
         #region Geo_FlatGeobufReadSpan

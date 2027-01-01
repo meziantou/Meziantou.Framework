@@ -25,8 +25,9 @@ namespace Meziantou.Framework.Geo;
 /// one geometry type when every geometry has the same type (else each geometry gets its type), and Z values when a
 /// position has an altitude (the positions without altitude get 0), and M values when a position has a measure (the
 /// positions without measure get NaN). The times of the positions are not written. The columns are the property names in the order
-/// they are first seen; a column gets the type of its values, <see cref="long"/> for integers of different types,
-/// <see cref="double"/> for numbers of different types, and the text of the values for other mixes. A date, a
+/// they are first seen; a column gets the type of its values, <see cref="long"/> for integers of different types
+/// (<see cref="ulong"/> when a value is larger than <see cref="long.MaxValue"/>, or <see cref="double"/> when another one is
+/// also negative), <see cref="double"/> for numbers of different types, and the text of the values for other mixes. A date, a
 /// <see cref="DateTime"/> or a <see cref="DateTimeOffset"/> is a date-time column in ISO 8601, to the millisecond (GDAL
 /// reads at most 32 characters), an array of bytes a binary
 /// column, a <see cref="System.Text.Json.JsonElement"/> object or array a JSON column, and other values a string column

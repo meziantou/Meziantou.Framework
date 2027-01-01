@@ -51,10 +51,11 @@ Assert.Equal(1, points);
 - The `name` of the collection is not returned: use [Read](cref:Meziantou.Framework.Geo.GeoJson.Read) to get it.
 - A `Feature` or a geometry is a single feature: it is read whole.
 - Invalid data throws a `FormatException` when the reader reaches it: the features before it are returned first.
+- A feature is returned as soon as the stream returns its last byte. The stream can be a live one, such as a network response that sends the features as they are produced.
 
 ## What the reader keeps
 
-- The seven geometry types, with their altitudes.
+- The seven geometry types, with their altitudes. A third coordinate that is not a number, such as `null`, is ignored: the position has no altitude.
 - The `name` of a `FeatureCollection`, as [Name](cref:Meziantou.Framework.Geo.GeoFeatureCollection.Name). The `bbox` and the other members that GeoJSON does not define are ignored.
 - The properties: a JSON string is a `string`, a number a `double`, `true` and `false` a `bool`, `null` is `null`, and an object or an array is a `JsonElement`.
 - The `id`: a string, or the JSON text of a number (`42`).

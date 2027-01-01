@@ -47,7 +47,7 @@ internal static class EpsgCoordinateSystems
                 code),
             27572 => new ProjectedCoordinateSystem(
                 "NTF (Paris) / Lambert zone II",
-                new GeographicCoordinateSystem("NTF (Paris)", Ellipsoid.Clarke1880Ign) { EpsgCode = 4807, PrimeMeridian = 2.33722917, ToWgs84Transformation = NtfToWgs84 },
+                new GeographicCoordinateSystem("NTF (Paris)", Ellipsoid.Clarke1880Ign) { EpsgCode = 4807, PrimeMeridian = 2.33722917, AngularUnit = Math.PI / 200, ToWgs84Transformation = NtfToWgs84 },
                 new LambertConformalConicConversion { LatitudeOfOrigin = 46.8, ScaleFactor = 0.99987742, FalseEasting = 600_000, FalseNorthing = 2_200_000 })
             {
                 EpsgCode = 27572,

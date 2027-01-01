@@ -27,6 +27,8 @@ public static partial class GeoFuzzTargets
         new MercatorProjection(),
         new EqualEarthProjection(),
         new AlbersProjection(),
+        new AlbersProjection { Parallel1 = 45, Parallel2 = 45, CentralMeridian = 0 },
+        new AlbersProjection { Parallel1 = -45, Parallel2 = -45, CentralMeridian = 0 },
     ];
 
     /// <summary>
@@ -314,8 +316,10 @@ public static partial class GeoFuzzTargets
         {
             FuzzAssert.True(double.IsFinite(inverted.Longitude) && Math.Abs(inverted.Longitude) <= 180 && double.IsFinite(inverted.Latitude) && Math.Abs(inverted.Latitude) <= 90, "Invert returns a position outside of the globe");
 
-            // The position is the one of the point; the edges of the map have a margin
-            if (projection is EquirectangularProjection or MercatorProjection or EqualEarthProjection)
+            // The position is the one of the point; the edges of the map have a margin. The two sides of the meridian opposite to
+            // the center of an Albers projection are the two edges of the map, so a point there can be projected to the other edge.
+            if (projection is EquirectangularProjection or MercatorProjection or EqualEarthProjection
+                || (projection is AlbersProjection albers && Math.Abs(Math.IEEERemainder(inverted.Longitude - albers.CentralMeridian, 360)) < 180 - 1e-6))
             {
                 var (reprojectedX, reprojectedY) = projection.Project(inverted);
                 FuzzAssert.True(Math.Abs(reprojectedX - x) <= 1e-5 && Math.Abs(reprojectedY - y) <= 1e-5, $"The position {Describe(inverted)} of the point ({Format(x)}, {Format(y)}) projects to ({Format(reprojectedX)}, {Format(reprojectedY)})");
@@ -621,6 +625,16 @@ public static partial class GeoFuzzTargets
 
     private static IEnumerable<(string Name, byte[] Data)> GetProjectionSeeds()
     {
+        // The points at the height of the center of the cone of the Albers projections of a single parallel, and past it
+        foreach (var index in new[] { 8, 9 })
+        {
+            var n = Math.Sin((index is 8 ? 45 : -45) * Math.PI / 180);
+            var (x, _) = Projections[index].Project(90 / n, index is 8 ? 20 : -20);
+            var y = Math.Sqrt(1 + (n * n)) / n;
+            yield return ($"albers-center-{index.ToString(CultureInfo.InvariantCulture)}", [(byte)index, .. BitConverter.GetBytes(x), .. BitConverter.GetBytes(y)]);
+            yield return ($"albers-past-the-center-{index.ToString(CultureInfo.InvariantCulture)}", [(byte)index, .. BitConverter.GetBytes(0d), .. BitConverter.GetBytes(y + (0.5 * Math.Sign(n)))]);
+        }
+
         (double Longitude, double Latitude)[] positions = [(0, 0), (2.35, 48.86), (-180, 90), (179.999, -89.999), (135, 0), (-60.5, -90), (45, 85.05112878), (-96, 29.5)];
         for (var projection = 0; projection < Projections.Length; projection++)
         {

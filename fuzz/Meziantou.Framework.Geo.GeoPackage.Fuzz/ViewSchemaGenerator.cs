@@ -49,6 +49,28 @@ internal ref struct ViewSchemaGenerator
         }
 
         _sql.Append(CultureInfo.InvariantCulture, $"CREATE VIEW layer AS SELECT * FROM {(_viewCount is 0 ? "t" : string.Create(CultureInfo.InvariantCulture, $"v{_viewCount - 1}"))};");
+        WriteSchemaChange();
+    }
+
+    // Changes the row of a view, in a way that SQLite accepts: it still reads the same view
+    private void WriteSchemaChange()
+    {
+        var name = _viewCount is 0 || Choose(4) is 0 ? "layer" : string.Create(CultureInfo.InvariantCulture, $"v{Choose(_viewCount)}");
+        var change = Choose(8) switch
+        {
+            0 => "UPDATE sqlite_master SET type = 'View'",
+            1 => "UPDATE sqlite_master SET type = CAST(type AS BLOB)",
+            2 => "UPDATE sqlite_master SET type = type || char(0) || 'x'",
+            3 => "UPDATE sqlite_master SET name = CAST(name AS BLOB)",
+            4 => "UPDATE sqlite_master SET name = upper(name) || char(0)",
+            5 => "UPDATE sqlite_master SET sql = replace(sql, 'FROM ', 'FROM ' || char(65279))",
+            6 => $"INSERT INTO sqlite_master SELECT type, name, tbl_name, rootpage, 'CREATE VIEW IF NOT EXISTS {name} AS SELECT 1 AS a, 2 AS b, NULL AS geom' FROM sqlite_master",
+            _ => null,
+        };
+        if (change is not null)
+        {
+            _sql.Append(CultureInfo.InvariantCulture, $"\nPRAGMA writable_schema = ON; {change} WHERE name = '{name}';");
+        }
     }
 
     private int Choose(int count) => FuzzReader.ReadByte(ref _data) % count;

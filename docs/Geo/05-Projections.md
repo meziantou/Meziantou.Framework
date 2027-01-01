@@ -89,7 +89,7 @@ The [geometry operations](06-GeometryOperations.md) work on longitudes and latit
 | 32601 to 32660, 32701 to 32760 | the UTM zones of WGS 84, north and south |
 | 25828 to 25838, 26901 to 26923 | the UTM zones of ETRS89 and of NAD83 |
 | 2154, 3942 to 3950 | Lambert 93 and the conic conformal zones CC42 to CC50 of France |
-| 27572 | NTF (Paris) / Lambert zone II, the "Lambert II étendu" |
+| 27572 | NTF (Paris) / Lambert zone II, the "Lambert II étendu". Its geographic system, 4807, is in grads from the meridian of Paris |
 | 27700 | OSGB36 / British National Grid |
 
 The projections are the transverse Mercator (UTM, Gauss–Krüger), the Lambert conformal conic with one or two standard parallels, and the Mercator on an ellipsoid or on the sphere of Web Mercator. They give the values of PROJ to a millimeter.

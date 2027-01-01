@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using Meziantou.Framework.Fuzzing;
 
 namespace Meziantou.Framework.Geo.Fuzz;
@@ -46,6 +47,74 @@ public static partial class GeoFuzzTargets
         var expected = reread.Where(feature => feature.Geometry?.GetBounds() is { } bounds && box.Intersects(bounds)).Select(Describe).Order(StringComparer.Ordinal);
         var actual = FlatGeobuf.Read(first, new FlatGeobufReaderOptions { Bounds = box }).Select(Describe).Order(StringComparer.Ordinal);
         FuzzAssert.Equal(string.Join('\n', expected), string.Join('\n', actual), "A bounded read does not give the features that intersect the box");
+    }
+
+    /// <summary>
+    /// <c>(type, value (8 bytes, little-endian))*</c>: the integers that a property has in the features. They are read back
+    /// equal when a <see cref="long"/> or a <see cref="ulong"/> holds them all, and as the nearest doubles otherwise.
+    /// </summary>
+    [FuzzTarget("geo-flatgeobuf-integers", MaxLength = 9 * 64)]
+    [FuzzSeedSource(nameof(GetFlatGeobufIntegersSeeds))]
+    internal static void FlatGeobufIntegersTarget(ReadOnlySpan<byte> data)
+    {
+        var features = new GeoFeatureCollection();
+        var values = new List<Int128>();
+        while (data.Length >= 9)
+        {
+            var bits = BinaryPrimitives.ReadInt64LittleEndian(data[1..]);
+            object value = (data[0] % 8) switch
+            {
+                0 => (sbyte)bits,
+                1 => (byte)bits,
+                2 => (short)bits,
+                3 => (ushort)bits,
+                4 => (int)bits,
+                5 => (uint)bits,
+                6 => bits,
+                _ => (ulong)bits,
+            };
+            values.Add(value is ulong unsigned ? unsigned : Convert.ToInt64(value, System.Globalization.CultureInfo.InvariantCulture));
+            features.Add(new GeoFeature(geometry: null, new Dictionary<string, object?>(StringComparer.Ordinal) { ["n"] = value }));
+            data = data[9..];
+        }
+
+        var reread = FlatGeobuf.Read(FlatGeobuf.Write(features));
+        FuzzAssert.Equal(features.Count, reread.Count, "The FlatGeobuf written does not have a feature per feature");
+        if (features.Count is 0)
+            return;
+
+        var min = values.Min();
+        var isInteger = values.Max() <= (min < 0 ? long.MaxValue : ulong.MaxValue);
+        for (var i = 0; i < values.Count; i++)
+        {
+            var actual = reread[i].Properties["n"];
+            FuzzAssert.Equal(isInteger, actual is not double, "The column is not an integer one exactly when an integer type holds all its values");
+            if (actual is double number)
+            {
+                FuzzAssert.True(number == (double)values[i], $"The integer {values[i]} is read back as {number}");
+            }
+            else
+            {
+                FuzzAssert.True(Convert.ToString(actual, System.Globalization.CultureInfo.InvariantCulture) == values[i].ToString(System.Globalization.CultureInfo.InvariantCulture), $"The integer {values[i]} is read back as {actual}");
+            }
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetFlatGeobufIntegersSeeds()
+    {
+        yield return ("long-and-ulong", [.. Value(7, 9007199254740993), .. Value(6, 1)]);
+        yield return ("ulong-above-long", [.. Value(4, 1), .. Value(7, -1), .. Value(1, 2)]);
+        yield return ("ulong-above-long-and-negative", [.. Value(7, -1), .. Value(4, -1)]);
+        yield return ("ulong", [.. Value(7, -1), .. Value(7, 1)]);
+        yield return ("small-types", [.. Value(0, -1), .. Value(1, 255), .. Value(2, -2), .. Value(3, 65535), .. Value(5, uint.MaxValue)]);
+
+        static byte[] Value(byte type, long value)
+        {
+            var result = new byte[9];
+            result[0] = type;
+            BinaryPrimitives.WriteInt64LittleEndian(result.AsSpan(1), value);
+            return result;
+        }
     }
 
     private static GeoBounds ReadBox(ref ReadOnlySpan<byte> data)

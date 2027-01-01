@@ -65,7 +65,7 @@ internal sealed partial class ComputedStyle
     /// a <c>continue</c> that clamps, so it computes to <c>flow-root</c> or <c>inline-block</c> (set when the display is computed):
     /// <c>continue: -webkit-legacy</c> only takes effect on such a box (https://drafts.csswg.org/css-overflow-4/#valdef-continue--webkit-legacy).
     /// </summary>
-    internal bool IsLegacyLineClampBox { get; set; }
+    internal bool IsLegacyLineClampBox { get => _valueSource?.IsLegacyLineClampBox ?? field; set; }
 
     /// <param name="cascadedShared">Whether the cascaded values are shared with other styles (they are copied before they are modified).</param>
     /// <param name="animated">Whether the animations and the transitions of the element apply to the style.</param>
@@ -166,6 +166,9 @@ internal sealed partial class ComputedStyle
     {
         Parent = parent;
 
+        // The values are computed again from the new parent when they are needed: the value source inherits from the previous one
+        _valueSource = null;
+
         // The styles derived from this one inherit from the styles derived from the style of the parent
         if (_rareData is { } rareData)
         {
@@ -184,7 +187,7 @@ internal sealed partial class ComputedStyle
         var style = new ComputedStyle(Engine, Element, PseudoElement, Parent, InitialCascade, cascadedShared: true) { HighlightParent = HighlightParent, IsCascadeOfRules = IsCascadeOfRules, IncludeTransitions = IncludeTransitions };
         foreach (var entry in CssPropertyRegistry.Entries)
         {
-            if (_computed.TryGetValue(entry, out var value) && style.GetComputedValue(entry.Name) is var expected && expected != value && !value.Contains("random", StringComparison.Ordinal))
+            if (ValueSourceOrSelf._computed.TryGetValue(entry, out var value) && style.GetComputedValue(entry.Name) is var expected && expected != value && !value.Contains("random", StringComparison.Ordinal))
                 throw new InvalidOperationException($"Style invalidation: the style of <{Element.LocalName} id='{Element.Id}'> was kept, but the computed value of {entry.Name} changed: {value} -> {expected}");
         }
     }
@@ -414,6 +417,12 @@ internal sealed partial class ComputedStyle
     /// </summary>
     private double GetFontSize()
     {
+        if (_valueSource is { } source)
+        {
+            Engine.InterruptedStyles?.Add(this);
+            return source.FontSize;
+        }
+
         // The font size inherited from the parent is its font size: the font sizes of the ancestors that are not known yet are
         // computed first, from the topmost one, as a recursion up a deep tree would overflow the stack
         if (double.IsNaN(UnroundedFontSize) && Parent is { _fontSize: double.NaN })
@@ -461,7 +470,7 @@ internal sealed partial class ComputedStyle
     public double RootFontSize => RootStyle?.FontSize ?? (IsRoot && !IsComputing("font-size") ? FontSize : CssValueComputer.MediumFontSize);
 
     /// <summary>The used line height in pixels (normal is computed from the metrics of the first available font).</summary>
-    public double LineHeight => double.IsNaN(_lineHeight) ? _lineHeight = ComputeLineHeightPixels() : _lineHeight;
+    public double LineHeight => double.IsNaN(_lineHeight) ? _lineHeight = _valueSource?.LineHeight ?? ComputeLineHeightPixels() : _lineHeight;
 
     public double ParentLineHeight => Parent?.LineHeight ?? InitialLineHeight;
 
@@ -1199,6 +1208,13 @@ internal sealed partial class ComputedStyle
     /// <summary>Returns the computed value of a longhand (https://drafts.csswg.org/css-cascade-5/#computed).</summary>
     public string GetComputedValue(string property)
     {
+        if (_valueSource is { } source)
+        {
+            // (what this style derives from the value is discarded with it)
+            Engine.InterruptedStyles?.Add(this);
+            return source.GetComputedValue(property);
+        }
+
         // The name is looked up once: the entry gives the index of the property and its definition
         CssPropertyEntry? entry;
         if (_computed.IsPacked)
@@ -1232,6 +1248,12 @@ internal sealed partial class ComputedStyle
     {
         if (CssPropertyRegistry.GetEntry(property) is not { } entry)
             return "";
+
+        if (_valueSource is { } valueSource)
+        {
+            Engine.InterruptedStyles?.Add(this);
+            return valueSource.PeekComputedValue(property);
+        }
 
         if (_computed.TryGetValue(entry, out var computed))
             return computed;
@@ -1398,7 +1420,7 @@ internal sealed partial class ComputedStyle
             parent = GetNonFirstLineParent(parent);
         }
 
-        return parent;
+        return parent?.ValueSourceOrSelf;
     }
 
     /// <inheritdoc cref="GetInheritanceSource(string)"/>
@@ -1413,7 +1435,7 @@ internal sealed partial class ComputedStyle
             parent = GetNonFirstLineParent(parent);
         }
 
-        return parent;
+        return parent?.ValueSourceOrSelf;
     }
 
     /// <summary>Returns the first ancestor that is not a style of a box of the first formatted line, from a style of such a box.</summary>

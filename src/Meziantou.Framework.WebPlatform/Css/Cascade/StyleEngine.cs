@@ -1344,6 +1344,7 @@ internal sealed partial class StyleEngine
 
         var cascaded = Cascade(element, pseudoElement, parent, out var shared);
         var style = new ComputedStyle(this, element, pseudoElement, parent, cascaded, shared) { HighlightParent = highlightParent, IsCascadeOfRules = true };
+        ShareComputedValues(style);
         if (pseudoElement is null && element is HtmlSelectElement && HasBaseAppearance(style))
         {
             // The rules of the user agent of the base appearance replace the ones of the native appearance
@@ -1815,6 +1816,7 @@ internal sealed partial class StyleEngine
         }
 
         _version++;
+        _valueSources.Clear();
         TransitionInheritance = null;
         FloatSiblings = null;
         _useInstanceStyles?.Clear();

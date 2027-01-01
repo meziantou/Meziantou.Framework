@@ -57,14 +57,14 @@ internal static class CssSubstitution
     public static string? Substitute(string text, SubstitutionContext context, out List<(int Start, int End)>? taintedRanges)
     {
         taintedRanges = null;
-        var parsed = ParseText(text);
+        var parsed = ParseText(text, context.Style.Engine);
         if (!parsed.ContainsSubstitutionFunction)
             return text;
 
         var values = parsed.Values;
         var source = parsed.Source;
 
-        var builder = new SubstitutionBuilder();
+        var builder = new SubstitutionBuilder(context.Style.Engine.LongSubstitutions);
         if (!Append(builder, values, source, context))
             return null;
 
@@ -100,10 +100,10 @@ internal static class CssSubstitution
     /// same text (e.g. color: var(--color-base) for every element): it is parsed once. The parsed values only depend on the
     /// text, and the substitution never modifies them, so they are shared.
     /// </summary>
-    private static ParsedText ParseText(string text)
+    private static ParsedText ParseText(string text, StyleEngine engine)
     {
         if (text.Length > MaxParsedTextLength)
-            return Parse(text);
+            return engine.LongSubstitutions.CanCache(text.Length) ? engine.LongSubstitutions.GetParsedText(text, Parse) : Parse(text);
 
         var cache = s_parsedTexts ??= new(StringComparer.Ordinal);
         if (cache.TryGetValue(text, out var parsed))
@@ -126,7 +126,7 @@ internal static class CssSubstitution
     }
 
     /// <summary>The component values of a text to substitute, the preprocessed text their positions are relative to, and whether they contain a substitution function.</summary>
-    private sealed record ParsedText(List<CssComponentValue> Values, string Source, bool ContainsSubstitutionFunction);
+    internal sealed record ParsedText(List<CssComponentValue> Values, string Source, bool ContainsSubstitutionFunction);
 
     /// <summary>
     /// Returns whether an attr()-tainted range of the value is used as or in a &lt;url&gt;: a url(), a src(), or a string
@@ -386,12 +386,12 @@ internal static class CssSubstitution
     /// otherwise be parsed differently (https://drafts.csswg.org/css-syntax-3/#serialization), and the substitution values that
     /// are attr()-tainted are tracked (https://drafts.csswg.org/css-values-5/#attr-security).
     /// </summary>
-    private sealed class SubstitutionBuilder
+    private sealed class SubstitutionBuilder(LongSubstitutionCache longSubstitutions)
     {
-        private readonly StringBuilder _text = new();
+        private readonly List<SubstitutionPart> _parts = [];
         private TokenKind _last;
 
-        public int Length => _text.Length;
+        public int Length { get; private set; }
 
         /// <summary>Whether an attr()-tainted value is part of the result.</summary>
         public bool Tainted => TaintedRanges is not null;
@@ -400,18 +400,23 @@ internal static class CssSubstitution
         public List<(int Start, int End)>? TaintedRanges { get; private set; }
 
         /// <summary>Appends text whose first and last tokens are known.</summary>
-        public void AppendRaw(string text, TokenKind first, TokenKind last)
+        public void AppendRaw(string text, TokenKind first, TokenKind last) => Append(new SubstitutionPart(text, first, last));
+
+        private void Append(SubstitutionPart part)
         {
-            if (text.Length == 0)
+            if (part.Text.Length == 0)
                 return;
 
-            if (RequiresComment(_last, first))
+            if (RequiresComment(_last, part.First))
             {
-                _text.Append("/**/");
+                const string Comment = "/**/";
+                _parts.Add(new SubstitutionPart(Comment, TokenKind.Other, TokenKind.Other));
+                Length += Comment.Length;
             }
 
-            _text.Append(text);
-            _last = last;
+            _parts.Add(part);
+            Length += part.Text.Length;
+            _last = part.Last;
         }
 
         /// <summary>
@@ -419,6 +424,20 @@ internal static class CssSubstitution
         /// it), as a whole attr()-tainted when it is.
         /// </summary>
         public void AppendValue(string value, bool tainted)
+        {
+            var part = longSubstitutions.CanCache(value.Length) ? longSubstitutions.GetValue(value, Tokenize) : Tokenize(value);
+            if (part.Text.Length == 0)
+                return;
+
+            Append(part);
+            if (tainted)
+            {
+                (TaintedRanges ??= []).Add((Length - part.Text.Length, Length));
+            }
+        }
+
+        /// <summary>Returns the text of the tokens of a value, empty when it has none.</summary>
+        private static SubstitutionPart Tokenize(string value)
         {
             var tokenizer = new CssTokenizer(value);
             CssToken? first = null;
@@ -430,19 +449,45 @@ internal static class CssSubstitution
             }
 
             if (first is not { } firstToken)
-                return;
+                return new SubstitutionPart("", TokenKind.None, TokenKind.None);
 
             var input = tokenizer.Input;
-            var text = input[firstToken.Start..Math.Min(last.End, input.Length)];
-            AppendRaw(text, GetTokenKind(firstToken), GetTokenKind(last));
-            if (tainted)
-            {
-                (TaintedRanges ??= []).Add((_text.Length - text.Length, _text.Length));
-            }
+            return new SubstitutionPart(input[firstToken.Start..Math.Min(last.End, input.Length)], GetTokenKind(firstToken), GetTokenKind(last));
         }
 
-        public override string ToString() => _text.ToString();
+        public override string ToString()
+        {
+            if (_parts.Count <= 1)
+                return _parts.Count == 0 ? "" : _parts[0].Text;
+
+            return longSubstitutions.CanCache(Length) ? longSubstitutions.GetResult(_parts, Concat) : Concat(_parts);
+        }
+
+        private static string Concat(List<SubstitutionPart> parts)
+        {
+            var length = 0;
+            foreach (var part in parts)
+            {
+                length += part.Text.Length;
+            }
+
+            return string.Create(length, parts, static (span, parts) =>
+            {
+                foreach (var part in parts)
+                {
+                    part.Text.CopyTo(span);
+                    span = span[part.Text.Length..];
+                }
+            });
+        }
     }
+
+    /// <summary>A part of the result of a substitution.</summary>
+    /// <param name="Text">The text.</param>
+    /// <param name="First">The kind of its first token.</param>
+    /// <param name="Last">The kind of its last token.</param>
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Auto)]
+    internal readonly record struct SubstitutionPart(string Text, TokenKind First, TokenKind Last);
 
     /// <summary>Appends text; an empty comment separates two tokens that would otherwise be parsed as one (e.g. a number followed by an identifier).</summary>
     internal static void AppendSeparated(StringBuilder builder, string text)
@@ -489,7 +534,7 @@ internal static class CssSubstitution
                     values = block.Value;
                 }
 
-                var builder = new SubstitutionBuilder();
+                var builder = new SubstitutionBuilder(context.Style.Engine.LongSubstitutions);
                 arguments.Add(Append(builder, values, source, context) ? (CssSerializer.TrimWhitespace(builder.ToString()), builder.Tainted) : (null, false));
             }
         }
@@ -504,7 +549,7 @@ internal static class CssSubstitution
     /// </summary>
     private static string? ReplaceIdent(CssFunction function, string source, SubstitutionContext context, out bool tainted)
     {
-        var builder = new SubstitutionBuilder();
+        var builder = new SubstitutionBuilder(context.Style.Engine.LongSubstitutions);
         var success = Append(builder, function.Value, source, context);
         tainted = builder.Tainted;
         if (!success)
@@ -594,7 +639,7 @@ internal static class CssSubstitution
             if (matches != true)
                 continue;
 
-            var builder = new SubstitutionBuilder();
+            var builder = new SubstitutionBuilder(context.Style.Engine.LongSubstitutions);
             if (!Append(builder, value, source, context))
                 return null;
 
@@ -617,7 +662,7 @@ internal static class CssSubstitution
     {
         if (condition.Exists(v => v is CssFunction function && (IsSubstitutionFunction(function.Name) || ValueMatcher.IsDashedFunction(function.Name))))
         {
-            var builder = new SubstitutionBuilder();
+            var builder = new SubstitutionBuilder(context.Style.Engine.LongSubstitutions);
             var success = Append(builder, condition, source, context);
             tainted |= builder.Tainted;
             if (!success)
@@ -750,7 +795,7 @@ internal static class CssSubstitution
         var key = arguments[0];
         if (ValueMatcher.ContainsSubstitutionFunction(key))
         {
-            var builder = new SubstitutionBuilder();
+            var builder = new SubstitutionBuilder(context.Style.Engine.LongSubstitutions);
             if (!Append(builder, key, source, context))
                 return null;
 
@@ -800,7 +845,7 @@ internal static class CssSubstitution
         if (ValueMatcher.IsEmptyOrWhitespace(item))
             return null;
 
-        var value = new SubstitutionBuilder();
+        var value = new SubstitutionBuilder(context.Style.Engine.LongSubstitutions);
         if (!Append(value, item, source, context))
             return null;
 
@@ -847,7 +892,7 @@ internal static class CssSubstitution
             return null;
 
         // The fallback can contain substitution functions itself; it is tainted by a tainted name of var()
-        var builder = new SubstitutionBuilder();
+        var builder = new SubstitutionBuilder(context.Style.Engine.LongSubstitutions);
         if (!Append(builder, fallback, source, context))
             return null;
 
@@ -877,7 +922,7 @@ internal static class CssSubstitution
         var nameValues = ValueMatcher.RemoveWhitespace(arguments[index..(comma < 0 ? arguments.Count : comma)]);
         if (ValueMatcher.ContainsSubstitutionFunction(nameValues))
         {
-            var builder = new SubstitutionBuilder();
+            var builder = new SubstitutionBuilder(context.Style.Engine.LongSubstitutions);
             if (!Append(builder, nameValues, source, context))
                 return null;
 
@@ -1356,7 +1401,7 @@ internal static class CssSubstitution
         AttrArguments? arguments;
         if (ValueMatcher.ContainsSubstitutionFunction(first))
         {
-            var builder = new SubstitutionBuilder();
+            var builder = new SubstitutionBuilder(context.Style.Engine.LongSubstitutions);
             var success = Append(builder, first, source, context);
             tainted = builder.Tainted;
             arguments = success ? ParseAttrArguments(CssParser.ParseListOfComponentValues(builder.ToString())) : null;
@@ -1375,7 +1420,7 @@ internal static class CssSubstitution
         if (fallback is null)
             return arguments is { Kind: AttrTypeKind.None } ? "\"\"" : null;
 
-        var fallbackBuilder = new SubstitutionBuilder();
+        var fallbackBuilder = new SubstitutionBuilder(context.Style.Engine.LongSubstitutions);
         if (!Append(fallbackBuilder, fallback, source, context))
             return null;
 

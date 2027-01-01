@@ -75,6 +75,32 @@ public sealed class CalendarTests
     }
 
     [Fact]
+    public void RecurrenceRule_SetterRejectsPartsThatCannotBeUsedTogether()
+    {
+        var rule = RecurrenceRule.Parse("FREQ=DAILY;COUNT=3");
+        var ev = new VEvent { RecurrenceRule = rule };
+        var todo = new VTodo { RecurrenceRule = rule };
+        RecurrenceRule[] invalidRules =
+        [
+            rule with { EndDate = new DateTime(2026, 3, 1) },
+            RecurrenceRule.Parse("FREQ=WEEKLY") with { ByMonthDays = [1] },
+            RecurrenceRule.Parse("FREQ=MONTHLY") with { BySetPositions = [1] },
+        ];
+        foreach (var invalidRule in invalidRules)
+        {
+            Assert.Throws<ArgumentException>(() => ev.RecurrenceRule = invalidRule);
+            Assert.Throws<ArgumentException>(() => todo.RecurrenceRule = invalidRule);
+        }
+
+        // The previous rule is kept
+        Assert.Equal(rule, ev.RecurrenceRule);
+        Assert.Equal(rule, todo.RecurrenceRule);
+
+        ev.RecurrenceRule = null;
+        Assert.Null(ev.GetProperty("RRULE"));
+    }
+
+    [Fact]
     public void VCard_Snippet()
     {
         var path = GetPath("contacts-30.vcf");

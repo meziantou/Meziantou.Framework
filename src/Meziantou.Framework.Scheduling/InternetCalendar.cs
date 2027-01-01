@@ -99,6 +99,7 @@ public sealed class InternetCalendar
 
     /// <summary>Converts the calendar to an iCalendar format string.</summary>
     /// <returns>The iCalendar format string representation of this calendar.</returns>
+    /// <exception cref="InvalidOperationException">A value cannot be written, such as an <see cref="Event.RecurrenceRule"/> whose parts cannot be used together.</exception>
     public string ToIcs()
     {
         using var writer = new StringWriter(CultureInfo.InvariantCulture);
@@ -466,6 +467,7 @@ public sealed class InternetCalendar
     /// </remarks>
     private static string GetRecurrenceRuleValue(RecurrenceRule recurrenceRule, Event @event, TimeZoneInfo? timeZone)
     {
+        recurrenceRule.EnsureValid();
         var text = recurrenceRule.Text;
         if (recurrenceRule.EndDate is not { } endDate || recurrenceRule.EndDateText is not { } written)
             return text;

@@ -246,7 +246,7 @@ Assert.Equal(
 - [Occurrences](cref:Meziantou.Framework.Scheduling.RecurrenceRule.Occurrences) and [EndDate](cref:Meziantou.Framework.Scheduling.RecurrenceRule.EndDate) cannot both have a value. This is checked when the enumeration of the occurrences starts, which throws an `InvalidOperationException`. To replace one with the other, set it to `null` in the same expression: `rule with { Occurrences = null, EndDate = date }`.
 - Setting [EndDate](cref:Meziantou.Framework.Scheduling.RecurrenceRule.EndDate) replaces a date with a date-time, which is an exact bound. Set [IsEndDateDateOnly](cref:Meziantou.Framework.Scheduling.RecurrenceRule.IsEndDateDateOnly) after it to keep a date.
 - The `BY…` lists are copied, so changing a list afterwards does not change the rule. A value out of range, such as `ByHours = [24]`, throws an `ArgumentOutOfRangeException`.
-- The parts that cannot be used together, such as `BYMONTHDAY` in a weekly rule, are checked when the enumeration of the occurrences starts, which throws an `InvalidOperationException`.
+- The parts that cannot be used together, such as `BYMONTHDAY` in a weekly rule, are checked when the enumeration of the occurrences starts, and when [ToIcs](cref:Meziantou.Framework.Scheduling.InternetCalendar.ToIcs) writes the rule, which throws an `InvalidOperationException`. `Text` does not check them.
 - `Text`, and `ToString`, write the rule with the invariant culture. The `X-` rule parts are written at the end.
 
 ## Weeks of the year

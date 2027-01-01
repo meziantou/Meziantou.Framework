@@ -817,7 +817,8 @@ public abstract record RecurrenceRule : IRecurrenceRule
     }
 
     /// <summary>Throws when a value of the rule cannot be written as a valid recurrence rule, which setting properties that cannot be used together allows.</summary>
-    private void EnsureValid()
+    /// <exception cref="InvalidOperationException">The rule is not valid.</exception>
+    internal void EnsureValid()
     {
         if (GetValidationError() is { } error)
             throw new InvalidOperationException("The recurrence rule is invalid: " + error);

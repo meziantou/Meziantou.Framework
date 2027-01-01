@@ -81,9 +81,10 @@ public sealed class VTodo : CalendarComponent
     }
 
     /// <summary>Gets or sets the recurrence rule (<c>RRULE</c>), or <see langword="null"/> when there is none or when it cannot be read.</summary>
+    /// <exception cref="ArgumentException">The rule is not valid: it has parts that cannot be used together.</exception>
     public RecurrenceRule? RecurrenceRule
     {
         get => RecurrenceRules.Read(this);
-        set => SetValue("RRULE", value?.ToString());
+        set => SetValue("RRULE", RecurrenceRules.Format(value));
     }
 }

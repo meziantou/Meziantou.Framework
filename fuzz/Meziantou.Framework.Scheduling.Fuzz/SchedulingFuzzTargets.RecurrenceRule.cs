@@ -83,6 +83,23 @@ public static partial class SchedulingFuzzTargets
         FuzzAssert.Equal(Describe(rule), Describe(reparsed), "The rule parts change when Text is parsed back");
         FuzzAssert.True(rule.Equals(reparsed) && rule.GetHashCode() == reparsed.GetHashCode(), "The rule parsed back from Text is not equal to the rule");
 
+        // A rule changed with other parts is written in a calendar only when its text can be read
+        foreach (var changed in (RecurrenceRule[])[rule with { Occurrences = 2 }, rule with { EndDate = new DateTime(2030, 1, 1) }, rule with { ByMonthDays = [1] }, rule with { BySetPositions = [1] }])
+        {
+            var calendar = new InternetCalendar { Events = { new Event { RecurrenceRule = changed } } };
+            var isWritten = true;
+            try
+            {
+                calendar.ToIcs();
+            }
+            catch (InvalidOperationException)
+            {
+                isWritten = false;
+            }
+
+            FuzzAssert.Equal(RecurrenceRule.TryParse(changed.Text, out _), isWritten, $"The calendar does not reject the same rules as the parser: {FuzzAssert.Format(changed.Text)}");
+        }
+
         foreach (var (culture, isSupported) in HumanizerCultures)
         {
             var humanText = rule.GetHumanText(culture);

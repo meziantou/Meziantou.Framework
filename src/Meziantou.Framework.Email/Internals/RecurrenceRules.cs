@@ -16,6 +16,20 @@ internal static class RecurrenceRules
         return RecurrenceRule.TryParse(string.Join(';', parts), out _);
     }
 
+    /// <summary>Returns the text of a rule. A <see langword="with"/> expression can create a rule whose parts cannot be used together: it is not written.</summary>
+    /// <exception cref="ArgumentException">The rule is not valid.</exception>
+    [return: NotNullIfNotNull(nameof(value))]
+    public static string? Format(RecurrenceRule? value)
+    {
+        if (value is null)
+        {
+            return null;
+        }
+
+        var text = value.Text;
+        return RecurrenceRule.TryParse(text, out _, out var error) ? text : throw new ArgumentException($"The recurrence rule '{text}' is not valid: {error}", nameof(value));
+    }
+
     private static IEnumerable<string> GetParts(string value)
     {
         foreach (var part in value.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))

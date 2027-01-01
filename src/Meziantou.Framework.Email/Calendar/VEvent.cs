@@ -66,10 +66,11 @@ public sealed class VEvent : CalendarComponent
     public bool IsAllDay => Start?.IsDate ?? false;
 
     /// <summary>Gets or sets the recurrence rule (<c>RRULE</c>), or <see langword="null"/> when there is none or when it cannot be read. <see cref="GetOccurrences"/> returns the occurrences of the event: the ones of the rule do not include the start of the event when the rule does not give it.</summary>
+    /// <exception cref="ArgumentException">The rule is not valid: it has parts that cannot be used together.</exception>
     public RecurrenceRule? RecurrenceRule
     {
         get => RecurrenceRules.Read(this);
-        set => SetValue("RRULE", value?.ToString());
+        set => SetValue("RRULE", RecurrenceRules.Format(value));
     }
 
     /// <summary>Gets the dates of the occurrences the recurrence excludes (<c>EXDATE</c>).</summary>

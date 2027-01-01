@@ -12,6 +12,10 @@ internal ref partial struct HevcSliceCoder
     // intra_chroma_pred_mode in the order it is tried: the mode of the luma block, planar, DC, vertical and horizontal
     private static ReadOnlySpan<byte> ChromaModeOrder => [4, 0, 3, 1, 2];
 
+    // The rounding offset of the quick costs, and the value that stands for the levels that ChooseLevels gives
+    private const int QuickRounding = 85;
+    private const int ChosenLevels = -1;
+
     // Clause 7.3.8.4 "Coding quadtree syntax": the coding unit of the block against the coding units of its four
     // quadrants. Returns the cost of the best one, which is recorded and reconstructed.
     private long SearchCodingQuadtree(int x0, int y0, int log2CbSize, int cqtDepth)
@@ -152,7 +156,7 @@ internal ref partial struct HevcSliceCoder
         var flags = (byte)((cqtDepth << HevcPictureState.CuDepthShift) | HevcPictureState.CuIntra | (_cuTransquantBypassFlag ? HevcPictureState.CuTransquantBypass : 0));
         SetCodingUnit(x0, y0, log2CbSize, flags);
         UpdateQpY(x0, y0);
-        var cost = SearchIntraLuma(x0, y0, log2CbSize, HevcConstants.Part2Nx2N);
+        var cost = SearchIntraLuma(x0, y0, log2CbSize, HevcConstants.Part2Nx2N, long.MaxValue);
         if (_decisions.IntraNxN && log2CbSize == _minCbLog2SizeY && log2CbSize > _minTbLog2SizeY)
         {
             // Four prediction blocks, from the context variables that precede the coding unit
@@ -160,7 +164,7 @@ internal ref partial struct HevcSliceCoder
             SaveLuma(HevcEncoderWorkspace.DraftPartBest, x0, y0, nCbS);
             SaveContexts(HevcEncoderWorkspace.ContextPartStart);
             RestoreContexts(HevcEncoderWorkspace.ContextCuStart);
-            if (SearchIntraLuma(x0, y0, log2CbSize, HevcConstants.PartNxN) >= cost)
+            if (SearchIntraLuma(x0, y0, log2CbSize, HevcConstants.PartNxN, cost) >= cost)
             {
                 RestoreLuma(HevcEncoderWorkspace.DraftPartBest, x0, y0, nCbS);
                 RestoreContexts(HevcEncoderWorkspace.ContextPartStart);
@@ -179,8 +183,9 @@ internal ref partial struct HevcSliceCoder
         }
     }
 
-    // The luma prediction blocks of a partitioning of the coding unit being searched: returns their cost
-    private long SearchIntraLuma(int x0, int y0, int log2CbSize, int partMode)
+    // The luma prediction blocks of a partitioning of the coding unit being searched: returns their cost, or long.MaxValue
+    // as soon as it is not less than limit
+    private long SearchIntraLuma(int x0, int y0, int log2CbSize, int partMode, long limit)
     {
         var workspace = _workspace;
         workspace.PartMode = partMode;
@@ -200,6 +205,8 @@ internal ref partial struct HevcSliceCoder
             var xPb = x0 + ((i & 1) << log2PbSize);
             var yPb = y0 + ((i >> 1) << log2PbSize);
             cost += SearchIntraLumaMode(xPb, yPb, log2PbSize, i);
+            if (cost >= limit)
+                return long.MaxValue;
         }
 
         return cost;
@@ -217,8 +224,14 @@ internal ref partial struct HevcSliceCoder
         DeriveCandModeList(xPb, yPb, candModeList);
         Span<long> costs = stackalloc long[35];
         costs.Fill(long.MaxValue);
-        var candidates = Math.Min(_decisions.IntraCandidates, 35);
-        if (candidates < 35)
+        var quickCandidates = _decisions.IntraQuickCandidates;
+        var candidates = _decisions.IntraCandidates;
+        if (Math.Max(quickCandidates, candidates) >= costs.Length)
+        {
+            // Every mode is encoded, whatever the first choice is
+            costs.Clear();
+        }
+        else
         {
             // The neighbouring samples of the block, and their filtered version, are the same for every mode: they are
             // built once, and each mode is predicted into a scratch block
@@ -259,27 +272,24 @@ internal ref partial struct HevcSliceCoder
         }
 
         var trafoDepth = _intraSplitFlag;
-        var bestCost = long.MaxValue;
-        var bestMode = -1;
-        var lastMode = -1;
-        if (candidates > 1)
+        if (quickCandidates > 0 || candidates > 1)
         {
             SaveContexts(HevcEncoderWorkspace.ContextLumaStart);
         }
 
+        if (quickCandidates > 0)
+        {
+            SetQuickIntraLumaCosts(xPb, yPb, log2PbSize, quickCandidates, candModeList, costs);
+        }
+
+        var bestCost = long.MaxValue;
+        var bestMode = -1;
+        var lastMode = -1;
         for (var candidate = 0; candidate < candidates; candidate++)
         {
-            // The next mode: all of them in their order, or the best one that is left
-            var mode = candidate;
-            if (candidates < 35)
-            {
-                var minimum = MinOf(costs);
-                if (minimum is long.MaxValue)
-                    break;
-
-                mode = costs.IndexOf(minimum);
-                costs[mode] = long.MaxValue;
-            }
+            var mode = TakeBestMode(costs);
+            if (mode < 0)
+                break;
 
             if (candidate > 0)
             {
@@ -288,11 +298,12 @@ internal ref partial struct HevcSliceCoder
 
             SetIntraPredModeY(xPb, yPb, nPbS, mode);
             lastMode = mode;
-            var cost = _decisions.GetCost(0, GetIntraLumaPredModeRate(mode, candModeList)) + SearchLumaTree(xPb, yPb, log2PbSize, trafoDepth, long.MaxValue);
-            if (cost >= bestCost)
+            var modeCost = _decisions.GetCost(0, GetIntraLumaPredModeRate(mode, candModeList));
+            var cost = SearchLumaTree(xPb, yPb, log2PbSize, trafoDepth, bestCost is long.MaxValue ? long.MaxValue : bestCost - modeCost);
+            if (cost is long.MaxValue || cost + modeCost >= bestCost)
                 continue;
 
-            bestCost = cost;
+            bestCost = cost + modeCost;
             bestMode = mode;
             if (candidate < candidates - 1)
             {
@@ -310,6 +321,43 @@ internal ref partial struct HevcSliceCoder
 
         workspace.LumaModes |= (uint)bestMode << (pbIdx * 8);
         return bestCost;
+    }
+
+    // The costs of the first choice become quick costs for the best modes, and the other modes are dropped. The context
+    // variables are those of ContextLumaStart before and after.
+    private void SetQuickIntraLumaCosts(int xPb, int yPb, int log2PbSize, int count, scoped ReadOnlySpan<int> candModeList, scoped Span<long> costs)
+    {
+        Span<long> quickCosts = stackalloc long[35];
+        quickCosts.Fill(long.MaxValue);
+        var maxTrafoDepth = _maxTrafoDepth;
+        _maxTrafoDepth = _intraSplitFlag;
+        _quickCost = true;
+        for (var i = 0; i < count; i++)
+        {
+            var mode = TakeBestMode(costs);
+            if (mode < 0)
+                break;
+
+            SetIntraPredModeY(xPb, yPb, 1 << log2PbSize, mode);
+            quickCosts[mode] = _decisions.GetCost(0, GetIntraLumaPredModeRate(mode, candModeList)) + SearchLumaTree(xPb, yPb, log2PbSize, _intraSplitFlag, long.MaxValue);
+            RestoreContexts(HevcEncoderWorkspace.ContextLumaStart);
+        }
+
+        _quickCost = false;
+        _maxTrafoDepth = maxTrafoDepth;
+        quickCosts.CopyTo(costs);
+    }
+
+    // The mode that has the lowest cost, which is then removed: the first one of equal costs, or -1 when none is left
+    private static int TakeBestMode(Span<long> costs)
+    {
+        var minimum = MinOf(costs);
+        if (minimum is long.MaxValue)
+            return -1;
+
+        var mode = costs.IndexOf(minimum);
+        costs[mode] = long.MaxValue;
+        return mode;
     }
 
     private static long MinOf(ReadOnlySpan<long> values)
@@ -607,7 +655,8 @@ internal ref partial struct HevcSliceCoder
     }
 
     // Clause 7.3.8.8 "Transform tree syntax", for the luma blocks: a transform block against its four quadrants. Returns
-    // the cost of the best one, or long.MaxValue as soon as the tree costs more than limit.
+    // the cost of the best one. A tree that does not cost less than limit is abandoned as soon as that is known: the cost
+    // returned is then any value from limit, and the samples, the levels and the context variables are those of no tree.
     private long SearchLumaTree(int x0, int y0, int log2TrafoSize, int trafoDepth, long limit)
     {
         if (log2TrafoSize > _sps.MaxTbLog2SizeY || (_interSplitFlag is 1 && trafoDepth is 0))
@@ -623,6 +672,9 @@ internal ref partial struct HevcSliceCoder
         var rate = _sink.Rate;
         _sink.EncodeDecision(ref _cabac.Contexts[ctxIdx], 0);
         var cost = _decisions.GetCost(0, _sink.Rate - rate) + SearchLumaBlock(x0, y0, log2TrafoSize, trafoDepth);
+
+        // The limit of the four quadrants
+        var splitLimit = Math.Min(cost, limit);
 
         // A block that has no residual is not split
         if (_workspace.GetMap(HevcEncoderWorkspace.MapCbfLuma)[GetCell(x0, y0)] is 0)
@@ -641,9 +693,12 @@ internal ref partial struct HevcSliceCoder
         rate = _sink.Rate;
         _sink.EncodeDecision(ref _cabac.Contexts[ctxIdx], 1);
         var splitFlagCost = _decisions.GetCost(0, _sink.Rate - rate);
-        var splitCost = SearchLumaTreeSplit(x0, y0, log2TrafoSize, trafoDepth, cost - splitFlagCost);
-        if (splitCost < cost - splitFlagCost)
+        var splitCost = SearchLumaTreeSplit(x0, y0, log2TrafoSize, trafoDepth, splitLimit - splitFlagCost);
+        if (splitCost < splitLimit - splitFlagCost)
             return splitCost + splitFlagCost;
+
+        if (cost >= limit)
+            return cost;
 
         RestoreLuma(HevcEncoderWorkspace.DraftTransform + trafoDepth, x0, y0, size);
         RestoreContexts(slot + 1);
@@ -656,9 +711,11 @@ internal ref partial struct HevcSliceCoder
         var cost = 0L;
         for (var i = 0; i < 4; i++)
         {
-            cost += SearchLumaTree(x0 + ((i & 1) * half), y0 + ((i >> 1) * half), log2TrafoSize - 1, trafoDepth + 1, long.MaxValue);
-            if (cost >= limit)
+            var quadrantCost = SearchLumaTree(x0 + ((i & 1) * half), y0 + ((i >> 1) * half), log2TrafoSize - 1, trafoDepth + 1, limit is long.MaxValue ? limit : limit - cost);
+            if (quadrantCost is long.MaxValue || cost + quadrantCost >= limit)
                 return long.MaxValue;
+
+            cost += quadrantCost;
         }
 
         return cost;
@@ -894,13 +951,29 @@ internal ref partial struct HevcSliceCoder
         // Without levels, the block is its prediction
         var bestCost = _decisions.GetCost(energy, 0);
         var qP = cIdx is 0 ? _qpY + _sps.QpBdOffset : GetChromaQp(cIdx);
-        var rounding = _isIntra ? _decisions.QuantizerRoundingIntra : _decisions.QuantizerRoundingInter;
         var scanIdx = GetScanIdx(log2TrafoSize, cIdx, predModeIntra);
-        var coefficients = workspace.GetScratch(1)[..length];
+        var transformCoefficients = workspace.GetScratch(1)[..length];
+        var skipCoefficients = workspace.GetScratch(7)[..length];
         var levels = workspace.GetScratch(2)[..length];
         var block = workspace.GetScratch(3)[..length];
+
+        // Clause 8.6.4.1: 4x4 intra luma blocks use the discrete sine transform
+        HevcForwardTransform.Forward(residual, transformCoefficients, log2TrafoSize, nTbS is 4 && cIdx is 0 && _isIntra ? 1 : 0, _bitDepth);
+        var tryTransform = true;
         var trySkip = _pps.TransformSkipEnabledFlag && log2TrafoSize <= _pps.Log2MaxTransformSkipSize;
-        var optimize = _decisions.OptimizeQuantization;
+        if (trySkip)
+        {
+            // Both sets of coefficients have the same scale, hence about the same energy: the one whose sum of magnitudes is
+            // the smallest has the energy in fewer coefficients, which cost less. The other one is not tried when it is far
+            // from it.
+            HevcForwardTransform.ForwardTransformSkip(residual, skipCoefficients, log2TrafoSize, _bitDepth, rotate: false);
+            var transformSum = HevcQuantizer.GetSumOfMagnitudes(transformCoefficients);
+            var skipSum = HevcQuantizer.GetSumOfMagnitudes(skipCoefficients);
+            tryTransform = skipSum * 4 >= transformSum * 3;
+            trySkip = skipSum * 4 <= transformSum * 5;
+        }
+
+        var optimize = _decisions.OptimizeQuantization && !_quickCost;
         var saveContexts = trySkip || _decisions.CodedBlockDecision || optimize;
         if (saveContexts)
         {
@@ -909,29 +982,24 @@ internal ref partial struct HevcSliceCoder
 
         var candidateLevels = workspace.GetScratch(5)[..length];
         var candidateBlock = workspace.GetScratch(6)[..length];
-        for (var transform = 0; transform < (trySkip ? 2 : 1); transform++)
+        for (var transform = tryTransform ? 0 : 1; transform < (trySkip ? 2 : 1); transform++)
         {
             var skip = transform is 1;
-            if (skip)
-            {
-                HevcForwardTransform.ForwardTransformSkip(residual, coefficients, log2TrafoSize, _bitDepth, rotate: false);
-            }
-            else
-            {
-                // Clause 8.6.4.1: 4x4 intra luma blocks use the discrete sine transform
-                HevcForwardTransform.Forward(residual, coefficients, log2TrafoSize, nTbS is 4 && cIdx is 0 && _isIntra ? 1 : 0, _bitDepth);
-            }
+            var coefficients = skip ? skipCoefficients : transformCoefficients;
 
-            // The original dead zone is the first candidate, so equal costs keep the original levels.
-            ReadOnlySpan<int> offsets = [rounding, 0, 128, 192];
-            foreach (var offset in offsets[..(optimize ? offsets.Length : 1)])
+            // The levels chosen by their cost are the first candidate, so equal costs keep them
+            ReadOnlySpan<int> offsets = [ChosenLevels, 0, 128, 192];
+            foreach (var offset in _quickCost ? [QuickRounding] : offsets[..(optimize ? offsets.Length : 1)])
             {
                 if (saveContexts)
                 {
                     RestoreContexts(HevcEncoderWorkspace.ContextBlock);
                 }
 
-                if (!Quantize(coefficients, candidateLevels, log2TrafoSize, scanIdx, qP, offset))
+                var hasLevels = offset is ChosenLevels
+                    ? ChooseLevels(_cabac.Contexts, coefficients, candidateLevels, log2TrafoSize, cIdx, scanIdx, qP, _bitDepth, _decisions.Lambda, workspace.LevelCandidates)
+                    : HevcQuantizer.Quantize(coefficients, candidateLevels, log2TrafoSize, qP, _bitDepth, scalingFactors: default, offset) is not 0;
+                if (!hasLevels || !HideSigns(coefficients, candidateLevels, log2TrafoSize, scanIdx, qP))
                     continue;
 
                 // Measure every candidate with the same CABAC state and the actual clipped reconstruction.
@@ -969,26 +1037,18 @@ internal ref partial struct HevcSliceCoder
         return bestCost;
     }
 
-    // Quantizes the coefficients of a block, and hides the signs that the syntax does not write (clause 7.3.8.11):
-    // returns whether a level is not zero
-    private readonly bool Quantize(ReadOnlySpan<int> coefficients, Span<int> levels, int log2TrafoSize, int scanIdx, int qP, int rounding)
+    // Returns whether a level is not zero once the signs are hidden, one of them at least being different from zero before
+    private readonly bool HideSigns(ReadOnlySpan<int> coefficients, Span<int> levels, int log2TrafoSize, int scanIdx, int qP)
     {
-        if (HevcQuantizer.Quantize(coefficients, levels, log2TrafoSize, qP, _bitDepth, scalingFactors: default, rounding) is 0)
-            return false;
-
         if (!_pps.SignDataHidingEnabledFlag)
             return true;
 
-        var subBlocks = 1 << (log2TrafoSize - 2);
-        var changed = false;
-        for (var yS = 0; yS < subBlocks; yS++)
-        {
-            for (var xS = 0; xS < subBlocks; xS++)
-            {
-                changed |= HevcQuantizer.HideSign(coefficients, levels, log2TrafoSize, scanIdx, xS, yS, qP, _bitDepth, scalingFactors: default);
-            }
-        }
-
+        // Adding delta to a magnitude adds factor * ( factor - 2 * delta * error ) to the squared error of the coefficient, in
+        // units of 2^( -2 * bdShift ): a bit, which is worth Lambda, is then worth Lambda / ( 2 * factor ) of error. A level that
+        // becomes different from zero takes about two bits more, with its sign, and a magnitude that grows about one.
+        var shift = (2 * HevcQuantizer.GetBdShift(log2TrafoSize, _bitDepth)) + HevcForwardTransform.GetLog2SquaredGain(log2TrafoSize, _bitDepth) - 8;
+        var bitCost = (int)((shift >= 0 ? _decisions.Lambda << shift : _decisions.Lambda >> -shift) / (32 * HevcQuantizer.GetLevelScale(qP)));
+        var changed = HevcQuantizer.HideSigns(coefficients, levels, log2TrafoSize, scanIdx, qP, _bitDepth, significanceCost: 2 * bitCost, magnitudeCost: bitCost);
         return !changed || levels.ContainsAnyExcept(0);
     }
 

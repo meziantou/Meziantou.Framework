@@ -724,6 +724,79 @@ public sealed class HeicEncoderTests
         }
     }
 
+    [Fact]
+    public void AScreenshotIsSmallAtEveryEffort()
+    {
+        // A window of an application: a title bar, a side bar, and lines of text. The limits are the sizes that the encoder
+        // gave when the test was written, plus 5%: a change of the search that loses the gain of transform skip on text, which
+        // is a third of the file, fails.
+        using var image = CreateScreenshot(320, 240);
+        var source = GetBytes(image);
+        var sizes = new List<int>();
+        foreach (var (effort, maxSize, minPsnr) in new[] { (3, 29_900, 45.4), (5, 18_100, 46.6), (9, 18_000, 46.6) })
+        {
+            var data = Encode(image, new HeicEncoder { Compression = HeicCompression.Lossy, Quality = 60, Effort = effort });
+            using var decoded = Image.Load<Rgba32>(data);
+            var actual = GetBytes(decoded);
+            var error = 0L;
+            for (var i = 0; i < source.Length; i++)
+            {
+                long difference = source[i] - actual[i];
+                error += difference * difference;
+            }
+
+            var psnr = 10 * Math.Log10(255.0 * 255 * source.Length / error);
+            TestContext.Current.TestOutputHelper?.WriteLine(string.Create(CultureInfo.InvariantCulture, $"effort {effort}: {data.Length} bytes, {psnr:F2} dB"));
+            Assert.InRange(data.Length, 1, maxSize);
+            Assert.True(psnr >= minPsnr, string.Create(CultureInfo.InvariantCulture, $"effort {effort}: {psnr:F2} dB"));
+            sizes.Add(data.Length);
+        }
+
+        Assert.True(sizes[1] < sizes[0] && sizes[2] <= sizes[1], string.Join(", ", sizes));
+    }
+
+    // Glyphs of 5x8 pixels with two vertical stems and some bars, whose edges are smoothed, in words on a white page
+    private static Image<Rgba32> CreateScreenshot(int width, int height)
+    {
+        var pixels = new Rgba32[width * height];
+        for (var y = 0; y < height; y++)
+        {
+            for (var x = 0; x < width; x++)
+            {
+                pixels[(y * width) + x] = y < 24 ? new Rgba32(45, 62, 80, 255) : x < 72 ? new Rgba32(236, 240, 243, 255) : new Rgba32(255, 255, 255, 255);
+            }
+        }
+
+        var state = 1u;
+        for (var top = 8; top + 8 < height; top += top is 8 ? 24 : 14)
+        {
+            for (var left = 8; left + 6 < width; left += 6)
+            {
+                state = (state * 1103515245) + 12345;
+                var glyph = state >> 16;
+                if (glyph % 6 is 0 || (top > 24 && left is > 56 and < 80))
+                    continue;
+
+                for (var y = 0; y < 8; y++)
+                {
+                    for (var x = 0; x < 5; x++)
+                    {
+                        var isStem = x is 0 || (x is 4 && (glyph & 1) is 0);
+                        var isBar = y == 7 || (y is 0 && (glyph & 2) is 0) || (y is 4 && (glyph & 4) is 0);
+                        var coverage = isStem ? 230 : isBar ? 190 : x is 1 ? 50 : 0;
+                        ref var pixel = ref pixels[((top + y) * width) + left + x];
+                        var ink = top is 8 ? 255 : 40;
+                        pixel = new Rgba32(Blend(pixel.R), Blend(pixel.G), Blend(pixel.B), 255);
+
+                        byte Blend(byte value) => (byte)(((value * (255 - coverage)) + (ink * coverage)) / 255);
+                    }
+                }
+            }
+        }
+
+        return Image.ImportPixelData<Rgba32>(pixels, width, height);
+    }
+
     [Theory]
     [InlineData(false, false)]
     [InlineData(true, false)]

@@ -155,6 +155,30 @@ public sealed class PublicSuffixListTests
     }
 
     [Theory]
+    [InlineData("")]
+    [InlineData("page")]
+    [InlineData("/page")]
+    [InlineData("?q=1")]
+    [InlineData("example.com")]
+    [InlineData("//example.com/")]
+    public void TryGetDomainInfo_RelativeUri(string uri)
+    {
+        Assert.False(PublicSuffixList.TryGetDomainInfo(new System.Uri(uri, UriKind.Relative), out var domainInfo));
+        Assert.Equal(default, domainInfo);
+    }
+
+    [Theory]
+    [InlineData("mailto:")]
+    [InlineData("file:///")]
+    [InlineData("file:///page")]
+    [InlineData("urn:isbn:0451450523")]
+    public void TryGetDomainInfo_AbsoluteUriWithoutHost(string uri)
+    {
+        Assert.False(PublicSuffixList.TryGetDomainInfo(new System.Uri(uri, UriKind.Absolute), out var domainInfo));
+        Assert.Equal(default, domainInfo);
+    }
+
+    [Theory]
     [InlineData(null)]
     [InlineData("")]
     [InlineData("  ")]

@@ -590,38 +590,38 @@ internal static class TomlReflectionTypeInfoResolver
         return member.GetCustomAttribute<TomlPropertyOrderAttribute>(inherit: true)?.Order ?? 0;
     }
 
-    private static List<MemberModel> OrderMembers(List<MemberModel> members, TomlMappingOrderPolicy mappingOrder)
+    // Declaration order, the same as generated code: the members of the base types first, then in each type the
+    // fields then the properties, in declaration order (the metadata token)
+    private static (int Depth, int Kind, int Token) GetDeclarationOrder(MemberModel m)
     {
-        // Declaration order, the same as generated code: the members of the base types first, then in each type the
-        // fields then the properties, in declaration order (the metadata token)
-        static (int Depth, int Kind, int Token) DeclarationOrder(MemberModel m)
+        var depth = 0;
+        for (var current = m.Member.DeclaringType?.BaseType; current is not null; current = current.BaseType)
         {
-            var depth = 0;
-            for (var current = m.Member.DeclaringType?.BaseType; current is not null; current = current.BaseType)
-            {
-                depth++;
-            }
-
-            int token;
-            try
-            {
-                token = m.Member.MetadataToken;
-            }
-            catch (InvalidOperationException)
-            {
-                token = 0;
-            }
-
-            return (depth, m.Member is FieldInfo ? 0 : 1, token);
+            depth++;
         }
 
+        int token;
+        try
+        {
+            token = m.Member.MetadataToken;
+        }
+        catch (InvalidOperationException)
+        {
+            token = 0;
+        }
+
+        return (depth, m.Member is FieldInfo ? 0 : 1, token);
+    }
+
+    private static List<MemberModel> OrderMembers(List<MemberModel> members, TomlMappingOrderPolicy mappingOrder)
+    {
         var comparer = StringComparer.Ordinal;
 
         return mappingOrder switch
         {
-            TomlMappingOrderPolicy.Declaration => members.OrderBy(DeclarationOrder).ToList(),
+            TomlMappingOrderPolicy.Declaration => members.OrderBy(GetDeclarationOrder).ToList(),
             TomlMappingOrderPolicy.Alphabetical => members.OrderBy(m => m.SerializedName, comparer).ToList(),
-            TomlMappingOrderPolicy.OrderThenDeclaration => members.OrderBy(m => m.Order).ThenBy(DeclarationOrder).ToList(),
+            TomlMappingOrderPolicy.OrderThenDeclaration => members.OrderBy(m => m.Order).ThenBy(GetDeclarationOrder).ToList(),
             TomlMappingOrderPolicy.OrderThenAlphabetical => members.OrderBy(m => m.Order).ThenBy(m => m.SerializedName, comparer).ToList(),
             _ => members,
         };
@@ -2175,17 +2175,27 @@ internal static class TomlReflectionTypeInfoResolver
             public byte[] Utf8 { get; } = Encoding.UTF8.GetBytes(name);
         }
 
+        // The member with the exact name of the parameter, else the first one in declaration order whose name only differs by case,
+        // like generated code. The members are in the order they are written, which can be another one.
         private int FindMemberIndexByClrName(string parameterName)
         {
+            var result = -1;
             for (var i = 0; i < _members.Count; i++)
             {
-                if (string.Equals(_members[i].Member.Name, parameterName, StringComparison.OrdinalIgnoreCase))
+                var name = _members[i].Member.Name;
+                if (string.Equals(name, parameterName, StringComparison.Ordinal))
                 {
                     return i;
                 }
+
+                if (string.Equals(name, parameterName, StringComparison.OrdinalIgnoreCase) &&
+                    (result < 0 || GetDeclarationOrder(_members[i]).CompareTo(GetDeclarationOrder(_members[result])) < 0))
+                {
+                    result = i;
+                }
             }
 
-            return -1;
+            return result;
         }
 
         private readonly record struct ParameterBinding(string KeyName, Type ParameterType, bool HasDefaultValue, object? DefaultValue, int? MemberIndex, string? ParameterName = null, bool DisallowNull = false);

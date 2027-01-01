@@ -1278,6 +1278,124 @@ public sealed class GeneratedDateTimeDefaultValues(string name, [Optional, DateT
     public DateTime? NullableDate { get; } = nullableDate;
 }
 
+#pragma warning disable IDE1006 // The names only differ by case on purpose
+public sealed class GeneratedCaseUpperFirst
+{
+    public GeneratedCaseUpperFirst(int code) => this.code = code + 100;
+
+    public int Code { get; set; }
+
+    public int code { get; set; }
+}
+
+public sealed class GeneratedCaseUpperFirstTwoParameters
+{
+    public GeneratedCaseUpperFirstTwoParameters(int code, int Code)
+    {
+        this.code = code + 100;
+        this.Code = Code + 200;
+    }
+
+    public int Code { get; set; }
+
+    public int code { get; set; }
+}
+
+public sealed class GeneratedCaseUpperFirstOtherCase
+{
+    public GeneratedCaseUpperFirstOtherCase(int CODE) => Parameter = CODE;
+
+    [TomlIgnore]
+    public int Parameter { get; }
+
+    public int Code { get; set; }
+
+    public int code { get; set; }
+}
+
+public sealed class GeneratedCaseLowerFirst
+{
+    public GeneratedCaseLowerFirst(int code) => this.code = code + 100;
+
+    public int code { get; set; }
+
+    public int Code { get; set; }
+}
+
+public sealed class GeneratedCaseLowerFirstTwoParameters
+{
+    public GeneratedCaseLowerFirstTwoParameters(int code, int Code)
+    {
+        this.code = code + 100;
+        this.Code = Code + 200;
+    }
+
+    public int code { get; set; }
+
+    public int Code { get; set; }
+}
+
+public sealed class GeneratedCaseLowerFirstOtherCase
+{
+    public GeneratedCaseLowerFirstOtherCase(int CODE) => Parameter = CODE;
+
+    [TomlIgnore]
+    public int Parameter { get; }
+
+    public int code { get; set; }
+
+    public int Code { get; set; }
+}
+
+[TomlMappingOrder(TomlMappingOrderPolicy.Alphabetical)]
+public sealed class GeneratedCaseLowerFirstAlphabetical
+{
+    public GeneratedCaseLowerFirstAlphabetical(int CODE) => Parameter = CODE;
+
+    [TomlIgnore]
+    public int Parameter { get; }
+
+    public int code { get; set; }
+
+    public int Code { get; set; }
+}
+
+#pragma warning restore IDE1006
+
+public sealed class GeneratedObjectDefaultValues(
+    string name,
+    [Optional, DefaultParameterValue(1.0)] object value2,
+    [Optional, DefaultParameterValue(-0.0)] object value3,
+    [Optional, DefaultParameterValue(double.NaN)] object value4,
+    [Optional, DefaultParameterValue(double.PositiveInfinity)] object value5,
+    [Optional, DefaultParameterValue(double.NegativeInfinity)] object value6,
+    [Optional, DefaultParameterValue(1e300)] object value7,
+    [Optional, DefaultParameterValue(1f)] object value8,
+    [Optional, DecimalConstant(0, 0, 0u, 0u, 1u)] object value9,
+    [Optional, DefaultParameterValue((sbyte)-1)] object value10,
+    [Optional, DefaultParameterValue((byte)1)] object value11,
+    [Optional, DefaultParameterValue((short)-1)] object value12,
+    [Optional, DefaultParameterValue((ushort)1)] object value13,
+    [Optional, DefaultParameterValue(1)] object value14,
+    [Optional, DefaultParameterValue(1U)] object value15,
+    [Optional, DefaultParameterValue(1L)] object value16,
+    [Optional, DefaultParameterValue(1UL)] object value17,
+    [Optional, DefaultParameterValue("a\"\\\n{0}")] object value18,
+    [Optional, DefaultParameterValue('\'')] object value19,
+    [Optional, DefaultParameterValue(true)] object value20,
+    [Optional, DateTimeConstant(42)] object value21,
+    object? value1 = null,
+    sbyte value22 = -1,
+    byte? value23 = 1,
+    short value24 = -1,
+    ushort? value25 = 1,
+    double? value26 = 1.0)
+{
+    public string Name { get; } = name;
+
+    public object?[] GetValues() => [value1, value2, value3, value4, value5, value6, value7, value8, value9, value10, value11, value12, value13, value14, value15, value16, value17, value18, value19, value20, value21, value22, value23, value24, value25, value26];
+}
+
 public sealed class GeneratedAmbiguousConstructors
 {
     public GeneratedAmbiguousConstructors(int value) => Value = value;
@@ -1309,6 +1427,14 @@ public sealed class GeneratedMultipleAnnotatedConstructors
 [TomlSerializable(typeof(GeneratedRequiredOfAnotherTypeWithoutSetsRequiredMembers))]
 [TomlSerializable(typeof(GeneratedDefaultValues))]
 [TomlSerializable(typeof(GeneratedDateTimeDefaultValues))]
+[TomlSerializable(typeof(GeneratedObjectDefaultValues))]
+[TomlSerializable(typeof(GeneratedCaseUpperFirst))]
+[TomlSerializable(typeof(GeneratedCaseUpperFirstTwoParameters))]
+[TomlSerializable(typeof(GeneratedCaseUpperFirstOtherCase))]
+[TomlSerializable(typeof(GeneratedCaseLowerFirst))]
+[TomlSerializable(typeof(GeneratedCaseLowerFirstTwoParameters))]
+[TomlSerializable(typeof(GeneratedCaseLowerFirstOtherCase))]
+[TomlSerializable(typeof(GeneratedCaseLowerFirstAlphabetical))]
 [TomlSerializable(typeof(GeneratedReorderedPerson))]
 [TomlSerializable(typeof(GeneratedAmbiguousConstructors))]
 [TomlSerializable(typeof(GeneratedMultipleAnnotatedConstructors))]
@@ -3642,6 +3768,65 @@ public class NewApiSourceGenerationTests
             Assert.Equal(new DateTime(42), value.Date);
             Assert.Equal(new DateTime(42), value.NullableDate);
         }
+    }
+
+    [Fact]
+    public void ConstructorDefaultValues_OfObjectParameters_KeepTheirType()
+    {
+        object?[] expected = [null, 1.0, -0.0, double.NaN, double.PositiveInfinity, double.NegativeInfinity, 1e300, 1f, 1m, (sbyte)-1, (byte)1, (short)-1, (ushort)1, 1, 1U, 1L, 1UL, "a\"\\\n{0}", '\'', true, new DateTime(42), (sbyte)-1, (byte)1, (short)-1, (ushort)1, 1.0];
+        var reflection = TomlSerializer.Deserialize<GeneratedObjectDefaultValues>("Name = \"a\"\n")!;
+        var generated = TomlSerializer.Deserialize("Name = \"a\"\n", TestTomlSerializerContextSingleConstruction.Default.GeneratedObjectDefaultValues)!;
+
+        foreach (var value in (GeneratedObjectDefaultValues[])[reflection, generated])
+        {
+            // Assert.Equal considers that numbers of different types are equal
+            Assert.Equal(expected, value.GetValues());
+            Assert.Equal(expected.Select(item => item?.GetType()), value.GetValues().Select(item => item?.GetType()));
+            Assert.True(double.IsNegative((double)value.GetValues()[2]!));
+        }
+    }
+
+    [Fact]
+    public void ConstructorParameter_BindsTheMemberWithItsExactNameFirst()
+    {
+        const string Toml = "Code = 1\ncode = 2\n";
+        var context = TestTomlSerializerContextSingleConstruction.Default;
+
+        foreach (var value in (GeneratedCaseUpperFirst[])[TomlSerializer.Deserialize<GeneratedCaseUpperFirst>(Toml)!, TomlSerializer.Deserialize(Toml, context.GeneratedCaseUpperFirst)!])
+        {
+            Assert.Equal((1, 102), (value.Code, value.code));
+        }
+
+        foreach (var value in (GeneratedCaseLowerFirst[])[TomlSerializer.Deserialize<GeneratedCaseLowerFirst>(Toml)!, TomlSerializer.Deserialize(Toml, context.GeneratedCaseLowerFirst)!])
+        {
+            Assert.Equal((1, 102), (value.Code, value.code));
+        }
+
+        foreach (var value in (GeneratedCaseUpperFirstTwoParameters[])[TomlSerializer.Deserialize<GeneratedCaseUpperFirstTwoParameters>(Toml)!, TomlSerializer.Deserialize(Toml, context.GeneratedCaseUpperFirstTwoParameters)!])
+        {
+            Assert.Equal((201, 102), (value.Code, value.code));
+        }
+
+        foreach (var value in (GeneratedCaseLowerFirstTwoParameters[])[TomlSerializer.Deserialize<GeneratedCaseLowerFirstTwoParameters>(Toml)!, TomlSerializer.Deserialize(Toml, context.GeneratedCaseLowerFirstTwoParameters)!])
+        {
+            Assert.Equal((201, 102), (value.Code, value.code));
+        }
+    }
+
+    [Fact]
+    public void ConstructorParameter_WithoutMemberOfItsExactName_BindsTheFirstDeclaredMember()
+    {
+        const string Toml = "Code = 1\ncode = 2\n";
+        var context = TestTomlSerializerContextSingleConstruction.Default;
+
+        Assert.Equal(1, TomlSerializer.Deserialize<GeneratedCaseUpperFirstOtherCase>(Toml)!.Parameter);
+        Assert.Equal(1, TomlSerializer.Deserialize(Toml, context.GeneratedCaseUpperFirstOtherCase)!.Parameter);
+        Assert.Equal(2, TomlSerializer.Deserialize<GeneratedCaseLowerFirstOtherCase>(Toml)!.Parameter);
+        Assert.Equal(2, TomlSerializer.Deserialize(Toml, context.GeneratedCaseLowerFirstOtherCase)!.Parameter);
+
+        // The order of the keys that are written does not change the binding
+        Assert.Equal(2, TomlSerializer.Deserialize<GeneratedCaseLowerFirstAlphabetical>(Toml)!.Parameter);
+        Assert.Equal(2, TomlSerializer.Deserialize(Toml, context.GeneratedCaseLowerFirstAlphabetical)!.Parameter);
     }
 
     [Fact]

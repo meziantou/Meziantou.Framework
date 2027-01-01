@@ -521,6 +521,9 @@ public static partial class MediaTagsFuzzTargets
         yield return ("utf-16", [0xFF, 0xFE, .. Encoding.Unicode.GetBytes("Exact Audio Copy")]);
         yield return ("aiff-annotations", [.. "FORM\0\0\0\u0020AIFFANNO\0\0\0\u0005First\0ANNO\0\0\0\u0006Second"u8]);
         yield return ("wav-associated-data", [.. "RIFF\u0032\0\0\0WAVELIST\u0012\0\0\0adtllabl\u0006\0\0\0\u0001\0\0\0A\0LIST\u0010\0\0\0INFOINAM\u0004\0\0\0A\0B\0"u8]);
+        var annotations = Enumerable.Repeat<byte[]>([.. "ANNO\0\0\0\u0005First\0"u8], 3).SelectMany(annotation => annotation);
+        yield return ("aiff-equal-annotations", [.. "FORM\0\0\0\u002EAIFF"u8, .. annotations]);
+        yield return ("aiff-equal-annotations-id3", [.. "FORM\0\0\0\u0054AIFF"u8, .. annotations, .. "ID3 \0\0\0\u001E"u8, .. BuildId3v2(4, ("COMM", [3, .. "eng\0First"u8]))[..^4]]);
 
         // An incomplete chunk, or only padding, after the last chunk
         byte[] aiff = [.. "FORM\0\0\0\u0012AIFFNAME\0\0\0\u0005Title\0"u8];

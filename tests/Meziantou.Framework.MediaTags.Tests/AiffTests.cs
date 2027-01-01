@@ -353,6 +353,37 @@ public sealed class AiffTests
     }
 
     [Fact]
+    public void WriteTags_KeepsTheAdditionalAnnotationsEqualToTheComment()
+    {
+        (string Id, byte[] Data)[] chunks = [("ANNO", "Note"u8.ToArray()), ("ANNO", "Note"u8.ToArray()), ("SSND", new byte[8]), ("ANNO", "Note"u8.ToArray())];
+        var file = CreatePaddedAiff(chunks);
+
+        // The first annotation is the comment, which moves to the ID3v2 tag
+        Assert.Equal(2, CountOccurrences(Rewrite(file, tags => tags.Comment = "New").File, "ANNO"));
+        for (var i = 0; i < 3; i++)
+        {
+            (var tags, file) = Rewrite(file, tags => tags.Title = "Title " + i);
+            Assert.Equal("Note", tags.Comment);
+            Assert.Equal(2, CountOccurrences(file, "ANNO"));
+        }
+
+        // The ID3v2 tag has the comment, so all the annotations are additional ones. The first equal one can be a copy of the comment
+        var id3Tag = Mp3Id3v2Tests.BuildId3Tag(4, 0, ("COMM", 0, [3, .. "eng\0Note"u8]));
+        file = CreatePaddedAiff([.. chunks, ("ID3 ", id3Tag)]);
+        for (var i = 0; i < 2; i++)
+        {
+            (var tags, file) = Rewrite(file, tags => tags.Title = "Title " + i);
+            Assert.Equal("Note", tags.Comment);
+            Assert.Equal(3, CountOccurrences(file, "ANNO"));
+        }
+
+        var (changedTags, changed) = Rewrite(file, tags => tags.Comment = "New");
+        Assert.Equal("New", changedTags.Comment);
+        Assert.Equal(2, CountOccurrences(changed, "ANNO"));
+        Assert.Equal(2, CountOccurrences(Rewrite(changed, tags => tags.Title = "Title").File, "ANNO"));
+    }
+
+    [Fact]
     public void ReadAndWriteTags_TextEndsAtTheFirstNullCharacter()
     {
         var file = CreatePaddedAiff(("NAME", "Title\0garbage"u8.ToArray()), ("ANNO", "Note\0garbage"u8.ToArray()), ("SSND", new byte[8]));

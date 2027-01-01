@@ -49,6 +49,7 @@ public static partial class MediaTagsFuzzTargets
         }
 
         FuzzAssert.Equal(DescribeVorbisComments(comments), DescribeVorbisComments(ReadFlacComments(output.ToArray())), "Changing the title changes the other comments");
+        CheckVorbisPositions(comments, output.ToArray());
 
         // A changed field replaces all of its values
         var artist = read.Value.Artist + "x";
@@ -75,6 +76,32 @@ public static partial class MediaTagsFuzzTargets
         var write = MediaFile.WriteTags(new MemoryStream(file, writable: false), output, tags, MediaFormat.Flac);
         FuzzAssert.True(write.IsSuccess, $"The tags of several blocks cannot be written: {write.ErrorMessage}");
         FuzzAssert.Equal(DescribeVorbisComments(comments), DescribeVorbisComments(ReadFlacComments(output.ToArray())), "Changing the title changes the other comments of several blocks");
+        CheckVorbisPositions(comments, output.ToArray());
+    }
+
+    /// <summary>Checks that the track and disc comments of a file, and those of the file written from it, are all kept.</summary>
+    private static void CheckVorbisPositions(List<string> comments, byte[] written)
+    {
+        var writtenComments = ReadFlacComments(written);
+        foreach (var (numberName, totalName) in (ReadOnlySpan<(string, string)>)[("TRACKNUMBER", "TRACKTOTAL"), ("DISCNUMBER", "DISCTOTAL")])
+        {
+            // A number with a total, such as "3/12", is written as two comments
+            if (comments.Any(comment => GetVorbisName(comment) == numberName && comment.Contains('/', StringComparison.Ordinal)))
+                continue;
+
+            foreach (var name in (ReadOnlySpan<string>)[numberName, totalName])
+            {
+                FuzzAssert.Equal(comments.Count(comment => GetVorbisName(comment) == name), writtenComments.Count(comment => GetVorbisName(comment) == name), $"Changing the title changes the number of {name} comments");
+            }
+        }
+
+        var rewritten = new MemoryStream();
+        var tags = MediaFile.ReadTags(new MemoryStream(written, writable: false), MediaFormat.Flac).Value;
+        FuzzAssert.True(MediaFile.WriteTags(new MemoryStream(written, writable: false), rewritten, tags, MediaFormat.Flac).IsSuccess, "The written file cannot be written again");
+        FuzzAssert.Equal(Describe(writtenComments), Describe(ReadFlacComments(rewritten.ToArray())), "Writing the tags read from a written file changes the track and disc comments");
+
+        static string Describe(List<string> comments)
+            => string.Join('\n', comments.Where(comment => GetVorbisName(comment) is "TRACKNUMBER" or "TRACKTOTAL" or "DISCNUMBER" or "DISCTOTAL").Select(comment => FuzzAssert.Format(comment)));
     }
 
     /// <summary>Checks that the main names win over TOTALTRACKS, TOTALDISCS and YEAR, and that changing the properties leaves none of them with an old value.</summary>
@@ -556,6 +583,8 @@ public static partial class MediaTagsFuzzTargets
             ("aliases", "DESCRIPTION=a\nCOMMENT=b\nUNSYNCEDLYRICS=c\nLYRICS=d\nMusicBrainz Track Id=e\nMUSICBRAINZ_TRACKID=f"),
             ("dates", "DATE=2024-07-26\nDATE=2024\nDATE=unknown\nDATE=other\nDATE=2020-01-01T10:20:30Z"),
             ("numbers", "TRACKNUMBER=3\nTRACKNUMBER=4/10\nTRACKTOTAL=12\nDISCNUMBER=A1\nBPM=1\nBPM=2\nCOMPILATION=1\nCOMPILATION=0"),
+            ("equal-numbers", "TRACKNUMBER=3\nTRACKNUMBER=3\nTRACKTOTAL=12\nTRACKTOTAL=12\nDISCNUMBER=1\nDISCNUMBER=1\nDISCTOTAL=2\nDISCTOTAL=2"),
+            ("equal-numbers-with-totals", "TRACKNUMBER=3/12\nTRACKTOTAL=12\nTRACKNUMBER=3/12\nTOTALTRACKS=12\nDISCNUMBER=/2\nDISCNUMBER=/2"),
             ("total-aliases", "TRACKNUMBER=3\nTOTALTRACKS=12\nDISCNUMBER=1\nTOTALDISCS=2\nYEAR=1999"),
             ("total-aliases-first", "TOTALTRACKS=12\nTOTALDISCS=2\nYEAR=1999\nTRACKTOTAL=15\nDISCNUMBER=1/3\nDATE=2001-02-03"),
             ("total-aliases-invalid", "TOTALTRACKS=many\nTotalTracks=12\nTOTALDISCS=?\nYEAR=unknown\nYEAR=2024-07-26\nDATE=other"),

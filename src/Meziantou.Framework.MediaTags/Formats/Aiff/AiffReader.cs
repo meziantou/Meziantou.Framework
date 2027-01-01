@@ -81,8 +81,10 @@ internal sealed class AiffReader : IMediaTagReader
         }
     }
 
-    /// <summary>Gets the annotations that <see cref="MediaTagInfo.Comment"/> does not represent.</summary>
-    public static List<AiffChunk> GetAdditionalAnnotations(List<AiffChunk> chunks)
+    /// <summary>Gets the annotations to keep next to the comment to write.</summary>
+    /// <param name="chunks">The chunks of the file.</param>
+    /// <param name="newComment">The comment to write.</param>
+    public static List<AiffChunk> GetAdditionalAnnotations(List<AiffChunk> chunks, string newComment)
     {
         var annotations = chunks.FindAll(chunk => chunk is { Id: AiffChunk.AnnotationChunkId, Data: not null } && ReadAiffString(chunk.Data) is not null);
         if (annotations.Count == 0)
@@ -90,8 +92,22 @@ internal sealed class AiffReader : IMediaTagReader
 
         var tags = new MediaTagInfo();
         ReadId3Chunks(chunks, tags);
-        var comment = string.IsNullOrEmpty(tags.Comment) ? ReadAiffString(annotations[0].Data!) : tags.Comment;
-        return annotations.FindAll(chunk => ReadAiffString(chunk.Data!) != comment);
+        if (string.IsNullOrEmpty(tags.Comment))
+        {
+            // The first annotation is the comment
+            annotations.RemoveAt(0);
+        }
+        else if (tags.Comment != newComment)
+        {
+            // Some applications write the comment of the ID3v2 tag as an annotation too. A copy of the old comment must not stay.
+            var copyIndex = annotations.FindIndex(chunk => ReadAiffString(chunk.Data!) == tags.Comment);
+            if (copyIndex >= 0)
+            {
+                annotations.RemoveAt(copyIndex);
+            }
+        }
+
+        return annotations;
     }
 
     private static void ProcessChunk(AiffChunk chunk, MediaTagInfo tags)

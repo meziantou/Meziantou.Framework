@@ -715,6 +715,43 @@ public sealed class FlacTests
         }
     }
 
+    [Theory]
+    [InlineData("basic.flac", MediaFormat.Flac)]
+    [InlineData("basic.ogg", MediaFormat.OggVorbis)]
+    [InlineData("basic.opus", MediaFormat.OggOpus)]
+    public void WriteTags_RepeatedEqualPositions_AreKept(string fileName, MediaFormat format)
+    {
+        string[] comments = ["TRACKNUMBER=3", "TRACKTOTAL=12", "DISCNUMBER=1", "DISCTOTAL=2"];
+        foreach (var source in new[] { BuildFlac([.. comments, .. comments]), BuildFlac(comments, comments) })
+        {
+            var tags = MediaFile.ReadTags(new MemoryStream(source), MediaFormat.Flac).Value;
+            var file = File.ReadAllBytes(GetTestFilePath(fileName));
+            for (var i = 0; i < 3; i++)
+            {
+                tags.Title = "Title " + i;
+                using var output = new MemoryStream();
+                Assert.True(MediaFile.WriteTags(new MemoryStream(file), output, tags, format).IsSuccess);
+                file = output.ToArray();
+                foreach (var comment in comments)
+                {
+                    Assert.Equal(2, CountOccurrences(file, comment));
+                }
+
+                output.Position = 0;
+                tags = MediaFile.ReadTags(output, format).Value;
+            }
+
+            tags.TrackNumber = 4;
+            using var changed = new MemoryStream();
+            Assert.True(MediaFile.WriteTags(new MemoryStream(file), changed, tags, format).IsSuccess);
+            Assert.Equal(0, CountOccurrences(changed.ToArray(), "TRACKNUMBER=3"));
+            Assert.Equal(1, CountOccurrences(changed.ToArray(), "TRACKNUMBER=4"));
+            Assert.Equal(2, CountOccurrences(changed.ToArray(), "DISCNUMBER=1"));
+        }
+
+        static int CountOccurrences(byte[] file, string text) => file.AsSpan().Count(Encoding.UTF8.GetBytes(text));
+    }
+
     [Fact]
     public void ReadTags_ManyVorbisCommentBlocks_AllocatesInProportionToTheBlocks()
     {

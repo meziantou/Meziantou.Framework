@@ -169,6 +169,10 @@ public static partial class MediaTagsFuzzTargets
         FuzzAssert.True(written.AsSpan().SequenceEqual(otherOutput.ToArray()), $"The file written after {prefixLength} other bytes, {maxBytesPerRead} byte(s) at a time, to an output that cannot seek, differs");
 
         CheckBytesAfterTheLastChunk(file, format);
+        if (format is MediaFormat.Aiff && tagsMode is 0 && hasReadTags && !GetChunks(file, format).Exists(chunk => chunk.Id is "ID3 " or "id3 "))
+        {
+            FuzzAssert.Equal(Math.Max(0, CountAnnotations(file) - 1), CountAnnotations(written), "The annotations after the comment are not kept");
+        }
 
         // An MP3 file is any file behind an ID3v2 tag, so the written tag can reveal another format behind it
         // A forced format can be written to a file that is not detected as it, such as an MP4 file without an ftyp box (a
@@ -211,6 +215,10 @@ public static partial class MediaTagsFuzzTargets
         var reread = MediaFile.ReadTags(new MemoryStream(rewritten.ToArray(), writable: false), format);
         FuzzAssert.True(reread.IsSuccess, $"The file written twice does not read back: {reread.Error} {reread.ErrorMessage}");
         FuzzAssert.Equal(Describe(readBackTags), Describe(reread.Value), "Writing the tags read from a written file changes them");
+        if (format is MediaFormat.Aiff)
+        {
+            FuzzAssert.Equal(CountAnnotations(written), CountAnnotations(rewritten.ToArray()), "Writing the tags read from a written file changes the number of annotations");
+        }
     }
 
     /// <summary>Checks that a WAV or AIFF file that was written does not end with bytes that are not in a chunk: the writer does not copy them.</summary>
@@ -220,16 +228,30 @@ public static partial class MediaTagsFuzzTargets
         if (!(format is MediaFormat.Wav && file.StartsWith("RIFF"u8)) && !(format is MediaFormat.Aiff && file.StartsWith("FORM"u8)))
             return;
 
+        var end = GetChunks(file, format) is [.., var lastChunk] ? lastChunk.End : 12;
+        FuzzAssert.False(end < file.Length && file[(int)end..].ContainsAnyExcept((byte)0), "The written file does not have the bytes after the last chunk");
+    }
+
+    /// <summary>Gets the chunks of a WAV or AIFF file, whose content can be after the end of the file, and the position after each one.</summary>
+    private static List<(string Id, int DataPosition, long End)> GetChunks(ReadOnlySpan<byte> file, MediaFormat format)
+    {
+        var result = new List<(string Id, int DataPosition, long End)>();
         var position = 12L;
         while (position + 8 <= file.Length)
         {
-            var sizeField = file.Slice((int)position + 4, 4);
-            var size = format is MediaFormat.Wav ? BinaryPrimitives.ReadUInt32LittleEndian(sizeField) : BinaryPrimitives.ReadUInt32BigEndian(sizeField);
-            position += 8 + size + (size % 2);
+            var header = file.Slice((int)position, 8);
+            var size = format is MediaFormat.Wav ? BinaryPrimitives.ReadUInt32LittleEndian(header[4..]) : BinaryPrimitives.ReadUInt32BigEndian(header[4..]);
+            var end = position + 8 + size + (size % 2);
+            result.Add((Encoding.ASCII.GetString(header[..4]), (int)position + 8, end));
+            position = end;
         }
 
-        FuzzAssert.False(position < file.Length && file[(int)position..].ContainsAnyExcept((byte)0), "The written file does not have the bytes after the last chunk");
+        return result;
     }
+
+    /// <summary>Gets the number of annotations of an AIFF file that have a text, or 0 when the file starts with an ID3v2 tag.</summary>
+    private static int CountAnnotations(byte[] file)
+        => file.AsSpan().StartsWith("FORM"u8) ? GetChunks(file, MediaFormat.Aiff).Count(chunk => chunk.Id is "ANNO" && chunk.End > chunk.DataPosition && file[chunk.DataPosition] is not 0) : 0;
 
     /// <summary>Copies the values read from the audio or video stream rather than from a tag, which no write changes.</summary>
     private static MediaTagInfo WithStreamProperties(MediaTagInfo tags, MediaTagInfo source)

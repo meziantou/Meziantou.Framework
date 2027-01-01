@@ -90,12 +90,13 @@ public static class PublicSuffixList
     /// <summary>
     /// Decomposes the host of the URI into its public suffix, registrable domain, and subdomain.
     /// </summary>
-    /// <returns><see langword="false"/> when the host is not a domain name, such as an IP address.</returns>
+    /// <returns><see langword="false"/> when the URI is relative, or when its host is not a domain name, such as an IP address.</returns>
     public static bool TryGetDomainInfo(Uri uri, out DomainInfo domainInfo, PublicSuffixRuleSources sources = PublicSuffixRuleSources.All)
     {
         ArgumentNullException.ThrowIfNull(uri);
 
-        if (uri.HostNameType is not UriHostNameType.Dns)
+        // HostNameType throws for a relative URI
+        if (!uri.IsAbsoluteUri || uri.HostNameType is not UriHostNameType.Dns)
         {
             domainInfo = default;
             return false;

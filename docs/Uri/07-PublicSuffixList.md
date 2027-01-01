@@ -43,7 +43,7 @@ Assert.True(PublicSuffixList.TryGetDomainInfo(new System.Uri("https://www.exampl
 | [DomainInfo.Domain](cref:Meziantou.Framework.DomainInfo.Domain) | `www.a.example.co.uk`: the normalized host name. |
 
 - [GetRegistrableDomain](cref:Meziantou.Framework.PublicSuffixList.GetRegistrableDomain) returns `null` when the host name is itself a public suffix, such as `co.uk`, and [DomainInfo.Subdomain](cref:Meziantou.Framework.DomainInfo.Subdomain) is `null` when there is no label before the registrable domain.
-- [TryGetDomainInfo](cref:Meziantou.Framework.PublicSuffixList.TryGetDomainInfo) returns everything in one lookup. It accepts a string, a `ReadOnlySpan<char>` or a `Uri`, and returns `false` for a host that is not a domain name, such as an IP address.
+- [TryGetDomainInfo](cref:Meziantou.Framework.PublicSuffixList.TryGetDomainInfo) returns everything in one lookup. It accepts a string, a `ReadOnlySpan<char>` or a `Uri`, and returns `false` for a host that is not a domain name, such as an IP address. A relative `Uri` has no host, so the result is `false` too, even for `//example.com/`.
 - [IsPublicSuffix](cref:Meziantou.Framework.PublicSuffixList.IsPublicSuffix) tells whether the host name is a suffix of the list.
 
 ## Tell whether two hosts are the same site

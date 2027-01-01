@@ -26,6 +26,7 @@ public static partial class UriFuzzTargets
         FuzzAssert.Equal(isValid ? info.RegistrableDomain : null, PublicSuffixList.GetRegistrableDomain(domain, sources), "GetRegistrableDomain disagrees with TryGetDomainInfo");
         FuzzAssert.Equal(isValid && info.IsKnownPublicSuffix && info.RegistrableDomain is null, PublicSuffixList.IsPublicSuffix(domain, sources), "IsPublicSuffix disagrees with TryGetDomainInfo");
         CheckUriDomainInfo(domain, isValid, sources);
+        CheckRelativeUriDomainInfo(domain, sources);
         if (!isValid)
         {
             FuzzAssert.Equal(default, info, "An invalid domain has a decomposition");
@@ -123,6 +124,16 @@ public static partial class UriFuzzTargets
         static int CountLabels(string value) => value.Count(c => c is '.') + 1;
     }
 
+    /// <summary>A relative URI has no host, so it has no decomposition, even when its text is a domain name.</summary>
+    private static void CheckRelativeUriDomainInfo(string value, PublicSuffixRuleSources sources)
+    {
+        if (!System.Uri.TryCreate(value, UriKind.Relative, out var uri))
+            return;
+
+        FuzzAssert.False(PublicSuffixList.TryGetDomainInfo(uri, out var info, sources), $"The relative URI {FuzzAssert.Format(value)} has a decomposition");
+        FuzzAssert.Equal(default, info, "A relative URI has a decomposition");
+    }
+
     private static bool IsLabelSuffix(string domain, string suffix)
         => suffix.Length > 0 && domain.EndsWith(suffix, StringComparison.Ordinal) && (domain.Length == suffix.Length || domain[^(suffix.Length + 1)] is '.');
 
@@ -157,6 +168,11 @@ public static partial class UriFuzzTargets
         foreach (var host in new[] { "192.168.1.1", "127.1", "0x7f.1", "example.0x1", "1.2.3.4.5", "example.1a", "www.example\u3002co\uFF0Euk\uFF61", "\u05D0b.com", "xn--a.\u00E9" })
         {
             yield return FuzzSeed.FromText("host", [(byte)PublicSuffixRuleSources.All], host);
+        }
+
+        foreach (var relativeUri in new[] { "page", "/page", "?q=1", "//example.com/" })
+        {
+            yield return FuzzSeed.FromText("relative-uri", [(byte)PublicSuffixRuleSources.All], relativeUri);
         }
 
         foreach (var literal in GetStringLiterals("PublicSuffixListTests.cs"))

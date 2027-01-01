@@ -1141,7 +1141,7 @@ internal sealed class MultiColumnFormattingContext : FormattingContext
     {
         List<(double Position, double ContentEnd)>? result = null;
         var column = 0;
-        foreach (var candidate in flow.Candidates)
+        foreach (ref readonly var candidate in flow.Candidates)
         {
             if (candidate.Position <= start + 0.01 || candidate.Appeal != BreakAppeal.Forced)
                 continue;

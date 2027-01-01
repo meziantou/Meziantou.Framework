@@ -315,8 +315,8 @@ internal static partial class ColumnBreaker
             _index = index;
             _generation = generation;
             _canBreakBefore = canBreakBefore;
-            _candidateIndex = FindFirstAfter(CollectionsMarshal.AsSpan(flow.Candidates), includesStart || flow.BalanceStartBreaks == BalanceStartBreaks.NotTaken ? start - (2 * Epsilon) : start);
-            _startCandidateIndex = flow.BalanceStartBreaks == BalanceStartBreaks.TakenAgain ? FindFirstAfter(CollectionsMarshal.AsSpan(flow.Candidates), start - (2 * Epsilon)) : _candidateIndex;
+            _candidateIndex = FindFirstAfter(flow.Candidates, includesStart || flow.BalanceStartBreaks == BalanceStartBreaks.NotTaken ? start - (2 * Epsilon) : start);
+            _startCandidateIndex = flow.BalanceStartBreaks == BalanceStartBreaks.TakenAgain ? FindFirstAfter(flow.Candidates, start - (2 * Epsilon)) : _candidateIndex;
 
             // The parallel flows that end before the start were placed by the cursor of the previous portion of the flow
             if (flow.Groups is { } groups)
@@ -566,7 +566,7 @@ internal static partial class ColumnBreaker
             var contentStart = end + candidate.CloneStartEdges;
             var shift = contentStart - GetOffset(candidate.Position);
             var hasContentAfter = GetOffset(_end) + shift <= blockSize + Epsilon;
-            foreach (var range in _flow.Ranges)
+            foreach (ref readonly var range in _flow.Ranges)
             {
                 if (range.Position < candidate.Position - Epsilon && range.RangeEnd > _position + Epsilon)
                     return;
@@ -743,8 +743,7 @@ internal static partial class ColumnBreaker
             }
 
             // (the contents of a parallel flow end before the edges that the boxes around it repeat at the end of the fragmentainer)
-            // (a span: the candidates are large, the list copies them at each access)
-            var candidates = CollectionsMarshal.AsSpan(_flow.Candidates);
+            var candidates = _flow.Candidates;
             var endReserve = _flow.OwnerItem?.Group is { } ownerGroup ? ownerGroup.CloneEndEdges + (ownerGroup.HasEnded ? 0 : ownerGroup.OwnCloneEnd) : 0;
             // (the block-end margin of the last child of the strip is truncated at the end of the last fragmentainer when the
             // content before it fits: it would only make an empty fragmentainer, https://drafts.csswg.org/css-break-3/#break-margins)
@@ -785,7 +784,7 @@ internal static partial class ColumnBreaker
             }
 
             BreakCandidate resolved = default;
-            for (var i = _candidateIndex; i < candidates.Length && !isStartBreakForced; i++)
+            for (var i = _candidateIndex; i < candidates.Count && !isStartBreakForced; i++)
             {
                 ref readonly var candidate = ref BreakCandidate.ResolveRepeated(in candidates[i], ref resolved);
                 // (the forced breaks between the tracks without block size at the end of the flow, at the start of the fragmentainer, are taken)
@@ -926,8 +925,8 @@ internal static partial class ColumnBreaker
 
             // The ranges of breakable positions: the latest position in the fragmentainer
             // (from the first range that ends after the position: the ranges before it were passed)
-            var ranges = CollectionsMarshal.AsSpan(_flow.Ranges);
-            for (var rangeIndex = _flow.GetFirstRangeEndingAfter(_position); rangeIndex < ranges.Length; rangeIndex++)
+            var ranges = _flow.Ranges;
+            for (var rangeIndex = _flow.GetFirstRangeEndingAfter(_position); rangeIndex < ranges.Count; rangeIndex++)
             {
                 ref readonly var range = ref BreakCandidate.ResolveRepeated(in ranges[rangeIndex], ref resolved);
                 if (range.Position >= scanEnd - Epsilon)
@@ -1214,7 +1213,7 @@ internal static partial class ColumnBreaker
             if (sequence != 0 || Math.Abs(position - _position) > Epsilon)
             {
                 _startCandidateIndex = FindFirstAfter(candidates, position - (2 * Epsilon));
-                while (sequence != 0 && _startCandidateIndex < candidates.Length && candidates[_startCandidateIndex].Position <= position + Epsilon && candidates[_startCandidateIndex].Sequence <= sequence)
+                while (sequence != 0 && _startCandidateIndex < candidates.Count && candidates[_startCandidateIndex].Position <= position + Epsilon && candidates[_startCandidateIndex].Sequence <= sequence)
                 {
                     _startCandidateIndex++;
                 }
@@ -1224,7 +1223,7 @@ internal static partial class ColumnBreaker
             _displayOffset = displayOffset;
             _canBreakBefore = false;
             _candidateIndex = FindFirstAfter(candidates, position - (2 * Epsilon));
-            while (_candidateIndex < candidates.Length && candidates[_candidateIndex].Position <= position + Epsilon && (sequence == 0 || candidates[_candidateIndex].Sequence <= sequence))
+            while (_candidateIndex < candidates.Count && candidates[_candidateIndex].Position <= position + Epsilon && (sequence == 0 || candidates[_candidateIndex].Sequence <= sequence))
             {
                 _candidateIndex++;
             }
@@ -1328,8 +1327,8 @@ internal static partial class ColumnBreaker
                 if (!IsStartShifted())
                     return false;
 
-                var startCandidates = CollectionsMarshal.AsSpan(_flow.Candidates);
-                for (var i = _startCandidateIndex; i < startCandidates.Length && startCandidates[i].Position <= _position + Epsilon; i++)
+                var startCandidates = _flow.Candidates;
+                for (var i = _startCandidateIndex; i < startCandidates.Count && startCandidates[i].Position <= _position + Epsilon; i++)
                 {
                     var candidate = startCandidates[i].ResolveRepeated();
                     if (candidate.Position >= _end - Epsilon && !(candidate.Appeal == BreakAppeal.Forced && IsTrackForcedBreak(candidate.Sequence)))
@@ -1585,8 +1584,8 @@ internal static partial class ColumnBreaker
         /// <summary>Returns whether the flow has a possible break at a position (not in a range).</summary>
         private bool HasCandidateAt(double position)
         {
-            var candidates = CollectionsMarshal.AsSpan(_flow.Candidates);
-            for (var i = FindFirstAfter(candidates, position - (2 * Epsilon)); i < candidates.Length && candidates[i].Position <= position + Epsilon; i++)
+            var candidates = _flow.Candidates;
+            for (var i = FindFirstAfter(candidates, position - (2 * Epsilon)); i < candidates.Count && candidates[i].Position <= position + Epsilon; i++)
             {
                 if (Math.Abs(candidates[i].Position - position) <= Epsilon && (!candidates[i].IsBeforeFloat || _flow.BreaksBeforeFloats))
                     return true;
@@ -1598,10 +1597,10 @@ internal static partial class ColumnBreaker
         /// <summary>Returns whether the rest of the flow has a forced break.</summary>
         private bool HasForcedBreak()
         {
-            var candidates = CollectionsMarshal.AsSpan(_flow.Candidates);
+            var candidates = _flow.Candidates;
             var isStartShifted = IsStartShifted();
             var first = isStartShifted ? _startCandidateIndex : _candidateIndex;
-            for (var i = first; i < candidates.Length && candidates[i].Position <= _end + Epsilon; i++)
+            for (var i = first; i < candidates.Count && candidates[i].Position <= _end + Epsilon; i++)
             {
                 // (not a forced break at the start of a page that does not start after a track, which is not taken (see Advance): the
                 // rest of the flow may fit in the page)
@@ -1905,8 +1904,8 @@ internal static partial class ColumnBreaker
         /// <summary>Returns whether the possible break of a sequence at a position is after the start of the fragmentainer (it was not taken yet).</summary>
         private bool IsCandidateLeft(double position, int sequence)
         {
-            var candidates = CollectionsMarshal.AsSpan(_flow.Candidates);
-            for (var i = _candidateIndex; i < candidates.Length && candidates[i].Position <= position + Epsilon; i++)
+            var candidates = _flow.Candidates;
+            for (var i = _candidateIndex; i < candidates.Count && candidates[i].Position <= position + Epsilon; i++)
             {
                 if (candidates[i].Sequence == sequence)
                     return true;
@@ -2400,7 +2399,7 @@ internal static partial class ColumnBreaker
             return start;
 
         var contentStart = start;
-        foreach (var candidate in flow.Candidates)
+        foreach (ref readonly var candidate in flow.Candidates)
         {
             if (candidate.Position >= start - Epsilon)
                 break;
@@ -2421,7 +2420,7 @@ internal static partial class ColumnBreaker
         // (also in the parallel flows of the contents before the start: the items of a flex container)
         static bool HasForcedBreakBefore(FragmentationFlow flow, double start, bool breaksAtStart, int depth)
         {
-            foreach (var candidate in flow.Candidates)
+            foreach (ref readonly var candidate in flow.Candidates)
             {
                 if (candidate.Position > start + Epsilon)
                     break;
@@ -2456,8 +2455,8 @@ internal static partial class ColumnBreaker
     private static BreakCandidate? FindFirstValid(FragmentationFlow flow, int index, double current, double end, double excludedStart = double.PositiveInfinity, double excludedEnd = double.NegativeInfinity, double blockSize = double.PositiveInfinity)
     {
         BreakCandidate? result = null;
-        var candidates = CollectionsMarshal.AsSpan(flow.Candidates);
-        for (var i = index; i < candidates.Length; i++)
+        var candidates = flow.Candidates;
+        for (var i = index; i < candidates.Count; i++)
         {
             ref readonly var candidate = ref candidates[i];
             if (candidate.Position >= end - Epsilon)
@@ -2474,8 +2473,8 @@ internal static partial class ColumnBreaker
             }
         }
 
-        var ranges = CollectionsMarshal.AsSpan(flow.Ranges);
-        for (var rangeIndex = flow.GetFirstRangeEndingAfter(current); rangeIndex < ranges.Length; rangeIndex++)
+        var ranges = flow.Ranges;
+        for (var rangeIndex = flow.GetFirstRangeEndingAfter(current); rangeIndex < ranges.Count; rangeIndex++)
         {
             ref readonly var range = ref ranges[rangeIndex];
 
@@ -2512,9 +2511,9 @@ internal static partial class ColumnBreaker
     /// </summary>
     public static double GetDisplayOffsetAt(FragmentationFlow flow, double position)
     {
-        var candidates = CollectionsMarshal.AsSpan(flow.Candidates);
+        var candidates = flow.Candidates;
         var result = 0d;
-        for (var i = FindFirstAfter(candidates, position - (2 * Epsilon)); i < candidates.Length && candidates[i].Position <= position + Epsilon; i++)
+        for (var i = FindFirstAfter(candidates, position - (2 * Epsilon)); i < candidates.Count && candidates[i].Position <= position + Epsilon; i++)
         {
             result = Math.Max(result, candidates[i].ResolveRepeated().CloneStartEdges);
         }
@@ -2522,10 +2521,10 @@ internal static partial class ColumnBreaker
         return result;
     }
 
-    internal static int FindFirstAfter(ReadOnlySpan<BreakCandidate> candidates, double position)
+    internal static int FindFirstAfter(BlockList<BreakCandidate> candidates, double position)
     {
         var low = 0;
-        var high = candidates.Length;
+        var high = candidates.Count;
         while (low < high)
         {
             var middle = (low + high) / 2;

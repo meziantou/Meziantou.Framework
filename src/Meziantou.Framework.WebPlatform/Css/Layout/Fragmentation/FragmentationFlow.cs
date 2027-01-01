@@ -717,13 +717,13 @@ internal sealed class FragmentationFlow
     public bool ContainsGroup(BoxFragment box) => _root._groupAncestors is { } ancestors && ancestors.Contains(box);
 
     /// <summary>The possible breaks at a single position, sorted by position.</summary>
-    public List<BreakCandidate> Candidates { get; } = [];
+    public BlockList<BreakCandidate> Candidates { get; } = new();
 
     /// <summary>The number of break candidates and of unbreakable intervals read to balance the columns, for the tests.</summary>
     internal long CandidateReadCount { get; private set; }
 
     /// <summary>The ranges of breakable positions (<see cref="BreakCandidate.RangeEnd"/>), sorted by start.</summary>
-    public List<BreakCandidate> Ranges { get; } = [];
+    public BlockList<BreakCandidate> Ranges { get; } = new();
 
     /// <summary>
     /// The gutters between the rows of the grid containers of the strip that no item spans across, and the gaps between the lines
@@ -1005,7 +1005,7 @@ internal sealed class FragmentationFlow
     {
         ApplyFragmentainerTrims();
         // (the breaks at the same position in the order of the content)
-        Candidates.Sort(static (a, b) => a.Position.CompareTo(b.Position) is var order and not 0 ? order : a.Sequence.CompareTo(b.Sequence));
+        Candidates.Sort(static (ref readonly a, ref readonly b) => a.Position.CompareTo(b.Position) is var order and not 0 ? order : a.Sequence.CompareTo(b.Sequence));
         if (_floats is not null)
         {
             // The break before a float that starts a fragmentainer is the break of the in-flow content at that position when
@@ -1034,7 +1034,7 @@ internal sealed class FragmentationFlow
             }
         }
 
-        SortInContentOrder(Ranges, static range => range.Position);
+        SortInContentOrder(Ranges);
         _rangeMaxEnds = null;
         if (Groups is not null)
         {
@@ -1047,6 +1047,19 @@ internal sealed class FragmentationFlow
     /// is not stable): the breaker places the parallel flows in order, up to the first one that continues in the next fragmentainer, so
     /// a table row without block size (its cells span the next row) must stay before the next row, which is at the same position.
     /// </summary>
+    private static void SortInContentOrder(BlockList<BreakCandidate> ranges)
+    {
+        for (var i = 1; i < ranges.Count; i++)
+        {
+            if (ranges[i - 1].Position > ranges[i].Position)
+            {
+                ranges.SortStable(static (ref readonly a, ref readonly b) => a.Position.CompareTo(b.Position));
+                return;
+            }
+        }
+    }
+
+    /// <inheritdoc cref="SortInContentOrder(BlockList{BreakCandidate})"/>
     private static void SortInContentOrder<T>(List<T> items, Func<T, double> getPosition)
     {
         for (var i = 1; i < items.Count; i++)
@@ -1108,12 +1121,12 @@ internal sealed class FragmentationFlow
     public double GetEndWithoutItemOverflow()
     {
         var end = _boxEnd;
-        foreach (var candidate in Candidates)
+        foreach (ref readonly var candidate in Candidates)
         {
             end = Math.Max(end, Math.Max(candidate.Position, double.IsNaN(candidate.RangeEnd) ? 0 : candidate.RangeEnd));
         }
 
-        foreach (var range in Ranges)
+        foreach (ref readonly var range in Ranges)
         {
             end = Math.Max(end, range.RangeEnd);
         }
@@ -1147,8 +1160,8 @@ internal sealed class FragmentationFlow
         if (includesStart)
         {
             // (the candidates are sorted by position: the ones before the portion are not read, a strip can have many portions)
-            var candidates = CollectionsMarshal.AsSpan(Candidates);
-            for (var i = ColumnBreaker.FindFirstAfter(candidates, start - (3 * Epsilon)); i < candidates.Length && candidates[i].Position <= start + (2 * Epsilon); i++)
+            var candidates = Candidates;
+            for (var i = ColumnBreaker.FindFirstAfter(candidates, start - (3 * Epsilon)); i < candidates.Count && candidates[i].Position <= start + (2 * Epsilon); i++)
             {
                 CandidateReadCount++;
                 if (candidates[i].Appeal == BreakAppeal.Forced && Math.Abs(candidates[i].Position - start) <= Epsilon)
@@ -1172,8 +1185,8 @@ internal sealed class FragmentationFlow
             return;
         }
 
-        var candidates = CollectionsMarshal.AsSpan(Candidates);
-        for (var i = ColumnBreaker.FindFirstAfter(candidates, start); i < candidates.Length && candidates[i].Position < end - Epsilon; i++)
+        var candidates = Candidates;
+        for (var i = ColumnBreaker.FindFirstAfter(candidates, start); i < candidates.Count && candidates[i].Position < end - Epsilon; i++)
         {
             CandidateReadCount++;
             if (candidates[i].Appeal == BreakAppeal.Forced)
@@ -1921,8 +1934,8 @@ internal sealed class FragmentationFlow
         unbreakables.Sort(static (a, b) => a.Start.CompareTo(b.Start));
         var next = 0;
         var end = double.NegativeInfinity;
-        var candidates = CollectionsMarshal.AsSpan(Candidates);
-        for (var i = ColumnBreaker.FindFirstAfter(candidates, extent.Start); i < candidates.Length; i++)
+        var candidates = Candidates;
+        for (var i = ColumnBreaker.FindFirstAfter(candidates, extent.Start); i < candidates.Count; i++)
         {
             ref readonly var candidate = ref candidates[i];
             if (candidate.Position >= extent.End - Epsilon)

@@ -1,3 +1,4 @@
+using System.Globalization;
 using Meziantou.Framework.WebPlatform.Css.Layout;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Html;
@@ -66,6 +67,28 @@ public sealed class IncrementalLayoutTests : IDisposable
         var dump = engine.Dump();
         engine.SetNeedsLayout(rebuildBoxTree: true);
         Assert.Equal(engine.Dump(), dump);
+    }
+
+    [Fact]
+    public void ChangesInALargeDocument_GiveTheBoxesOfABuild()
+    {
+        // (the tables of the styles and of the boxes have several blocks)
+        var document = Parse("<style>.on::before { content: 'x' }</style>" + string.Concat(Enumerable.Range(0, 3000).Select(i => $"<p id=p{i}>{i}<b>b</b></p>")));
+        AssertIncremental(document, () => Find(document, "#p2500").ClassName = "on");
+        AssertIncremental(document, () =>
+        {
+            for (var i = 0; i < 3000; i += 3)
+            {
+                Find(document, "#p" + i.ToString(CultureInfo.InvariantCulture)).Remove();
+            }
+        }, patched: null);
+        AssertIncremental(document, () =>
+        {
+            for (var i = 0; i < 1500; i++)
+            {
+                document.Body!.AppendChild(document.CreateElement("p")).AppendChild(document.CreateTextNode("added"));
+            }
+        }, patched: null);
     }
 
     [Fact]

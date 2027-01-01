@@ -114,6 +114,9 @@ internal sealed partial class ComputedStyle
     /// <summary>Whether the language of the element (<see cref="HtmlElementStates.GetLanguage"/>) is the one of the element of the parent style.</summary>
     private bool InheritsLanguageOf(ComputedStyle parent)
     {
+        if (IsValueSource)
+            return true;
+
         // A pseudo-element has the language of its originating element
         if (PseudoElement is not null)
             return ReferenceEquals(parent.Element, Element);

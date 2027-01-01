@@ -614,7 +614,8 @@ internal sealed class LayoutStyle
     /// </summary>
     private ContinueKind GetLegacyContinue()
     {
-        _ = Display;
+        // (not the cached Display: the style may have dropped the style that computed it, see ComputedStyle.ReplaceParent)
+        _ = _style.GetComputedValue("display");
         return _style.IsLegacyLineClampBox ? ContinueKind.WebkitLegacy : ContinueKind.Auto;
     }
 
@@ -1164,14 +1165,20 @@ internal sealed class LayoutStyle
     /// </summary>
     public bool MayHaveBoxEdges => _box is not null || _style.MayHaveCascadedValueStartingWith("margin", "padding", "border");
 
+    /// <summary>
+    /// Returns the view of the style that computes the values of this style (see <see cref="ComputedStyle.ValueSource"/>), whose
+    /// groups are the ones of this view, or null. The boxes of the scoped view transitions depend on the element.
+    /// </summary>
+    private LayoutStyle? GetSharedLayout() => !_style.Element.NodeDocument.HasScopedViewTransitions && _style.GetValueSourceToRead() is { } source ? source.Layout : null;
+
     /// <summary>The box model: sizes, margins, paddings, borders, aspect ratio (converted together on first access).</summary>
-    public BoxModelStyle Box => _box ??= _style.Engine.LayoutStyleGroups.GetBoxModel(_style, EffectiveZoom);
+    public BoxModelStyle Box => _box ??= GetSharedLayout()?.Box ?? _style.Engine.LayoutStyleGroups.GetBoxModel(_style, EffectiveZoom);
 
     /// <summary>The insets and z-index of the positioned boxes.</summary>
     public InsetStyle Insets => _rare?.Insets ?? (Rare.Insets = Share(new InsetStyle(_style, EffectiveZoom)));
 
     /// <summary>The properties of the inline layout and of the line breaking.</summary>
-    public TextLayoutStyle Text => _text ??= GetTextOfParent() ?? Share(new TextLayoutStyle(_style, EffectiveZoom, FontSize));
+    public TextLayoutStyle Text => _text ??= GetSharedLayout()?.Text ?? GetTextOfParent() ?? Share(new TextLayoutStyle(_style, EffectiveZoom, FontSize));
 
     /// <summary>
     /// Returns the text style of the parent when it is the text style of this style (most inline boxes do not declare the text
@@ -1197,10 +1204,10 @@ internal sealed class LayoutStyle
     }
 
     /// <summary>The properties of the font matching (https://drafts.csswg.org/css-fonts-4/#font-matching-algorithm).</summary>
-    public FontLayoutStyle Font => _font ??= new FontLayoutStyle(_style);
+    public FontLayoutStyle Font => _font ??= GetSharedLayout()?.Font ?? new FontLayoutStyle(_style);
 
     /// <summary>The properties read by the painting.</summary>
-    public PaintingStyle Paint => _paint ??= new PaintingStyle(_style);
+    public PaintingStyle Paint => _paint ??= GetSharedLayout()?.Paint ?? new PaintingStyle(_style);
 
     /// <summary>The properties of the flex containers and of the flex items.</summary>
     public FlexLayoutStyle Flex => _rare?.Flex ?? (Rare.Flex = _style.Engine.LayoutStyleGroups.GetFlex(_style, EffectiveZoom));
@@ -1215,7 +1222,7 @@ internal sealed class LayoutStyle
     public TableLayoutStyle Table => _rare?.Table ?? (Rare.Table = new TableLayoutStyle(_style, EffectiveZoom));
 
     /// <summary>The properties of the multi-column layout and of the fragmentation.</summary>
-    public FragmentationStyle Fragmentation => _fragmentation ??= GetFragmentationOfParent() ?? Share(new FragmentationStyle(_style, EffectiveZoom));
+    public FragmentationStyle Fragmentation => _fragmentation ??= GetSharedLayout()?.Fragmentation ?? GetFragmentationOfParent() ?? Share(new FragmentationStyle(_style, EffectiveZoom));
 
     /// <summary>
     /// Returns the fragmentation style of the parent when it is the fragmentation style of this style (see

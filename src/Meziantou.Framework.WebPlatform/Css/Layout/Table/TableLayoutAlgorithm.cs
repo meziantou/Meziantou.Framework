@@ -581,6 +581,14 @@ internal sealed partial class TableLayoutAlgorithm
     {
         ApplyColumnBoxes(columns);
 
+        // Most cells keep the items of their lines (see InlineLayoutAlgorithm.StoreItemsData). The capacity is only reserved when it
+        // at least doubles: a page with many small tables would otherwise copy the items for each of them
+        var itemsData = _context.InlineItemsData ??= new(ReferenceEqualityComparer.Instance);
+        if (Model.Cells.Count > itemsData.Count)
+        {
+            itemsData.EnsureCapacity(itemsData.Count + Model.Cells.Count);
+        }
+
         // The cells that span one column
         var maxSpan = 1;
         var spanned = new bool[columns.Length];

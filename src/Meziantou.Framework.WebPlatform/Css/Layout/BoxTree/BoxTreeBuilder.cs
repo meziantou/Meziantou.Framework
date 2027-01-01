@@ -85,6 +85,7 @@ internal sealed partial class BoxTreeBuilder
             return new BoxTree(viewport: null, [], containerQuoteDepths: null);
 
         var builder = new BoxTreeBuilder(root);
+        builder.ReserveCapacity();
         var viewport = builder.BuildViewport();
         var tree = new BoxTree(viewport, builder._boxes, builder._containerQuoteDepths)
         {
@@ -100,6 +101,29 @@ internal sealed partial class BoxTreeBuilder
 
         builder.RecordUnpatchableFeatures(tree);
         return tree;
+    }
+
+    /// <summary>
+    /// Reserves the capacity of the tables of the styles and of the boxes for the nodes of the document: a large table that grows is
+    /// copied several times, and each copy is a large object whose allocation may start a full garbage collection.
+    /// </summary>
+    private void ReserveCapacity()
+    {
+        // (the nodes may have no box: a huge document does not reserve more)
+        const int MaxCapacity = 1 << 16;
+        var elements = 0;
+        var nodes = 0;
+        for (Node? node = _root; node is not null && nodes < MaxCapacity; node = node.GetNextInTreeOrder(_root))
+        {
+            nodes++;
+            if (node is Element)
+            {
+                elements++;
+            }
+        }
+
+        _engine.ReserveStyles(elements);
+        _boxes.EnsureCapacity(nodes);
     }
 
     /// <summary>

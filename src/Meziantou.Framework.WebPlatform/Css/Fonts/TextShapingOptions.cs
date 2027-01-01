@@ -232,7 +232,7 @@ internal readonly record struct TextShapingOptions
                 disableOptionalLigatures: style.GetComputedValue("letter-spacing") is not ("normal" or "0px" or "0" or "") || IsJustifiedBetweenCharacters(style),
                 style.GetComputedValue("font-feature-settings"),
                 GetMathFeatures(style)),
-            Language = style.Element is { } element ? HtmlElementStates.GetLanguage(element) : null,
+            Language = style.LanguageElement is { } element ? HtmlElementStates.GetLanguage(element) : null,
             LanguageOverride = ParseLanguageOverride(style.GetComputedValue("font-language-override")),
             Caps = ParseCaps(style.GetComputedValue("font-variant-caps")),
             Position = ParsePosition(style.GetComputedValue("font-variant-position")),

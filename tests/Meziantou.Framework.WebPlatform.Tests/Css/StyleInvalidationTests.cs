@@ -2,6 +2,7 @@ using System.Globalization;
 using Meziantou.Framework.WebPlatform.Animations;
 using Meziantou.Framework.WebPlatform.Css.Cascade;
 using Meziantou.Framework.WebPlatform.Css.Om;
+using Meziantou.Framework.WebPlatform.Css.Values;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Scripting;
 using Microsoft.Extensions.Time.Testing;
@@ -2110,5 +2111,120 @@ public sealed class StyleInvalidationTests : IDisposable
         Find(document, "#a").Append(Find(document, "#d"));
         _ = ComputeAll(document);
         Assert.Equal(count + 1, engine.FullInvalidationCount);
+    }
+
+    /// <summary>Checks that the values of the styles that use the values of another style are the ones they would compute, and returns the number of these styles.</summary>
+    private static int AssertSharedValues(Document document)
+    {
+        var engine = document.GetStyleEngine();
+        var count = 0;
+        foreach (var (element, style) in ComputeAll(document))
+        {
+            if (style.ValueSource is null)
+                continue;
+
+            count++;
+            var expected = new ComputedStyle(engine, element, pseudoElement: null, style.Parent, style.InitialCascade, cascadedShared: true);
+            foreach (var entry in CssPropertyRegistry.Entries)
+            {
+                Assert.Equal(expected.GetComputedValue(entry.Name), style.GetComputedValue(entry.Name));
+            }
+
+            Assert.Equal(expected.FontSize, style.FontSize);
+            Assert.Equal(expected.LineHeight, style.LineHeight);
+            Assert.Equal(expected.Layout.Box, style.Layout.Box);
+            Assert.Equal(expected.Layout.Text, style.Layout.Text);
+            Assert.Equal(expected.ShapingOptions.Language, style.ShapingOptions.Language);
+        }
+
+        return count;
+    }
+
+    private const string RepeatedRows = "<table id=t><tr><td>a <b>b</b><td class=x>c<tr><td>a <b>b</b><td class=x>c<tr><td>a <b>b</b><td class=x>c<tr id=r><td id=c>a <b id=b>b</b><td class=x id=x>c</table>";
+
+    [Theory]
+    [InlineData("td { padding: 1em; width: 5ch; line-height: 2ex } b { font-size: 1.5em }")]
+    [InlineData("td { margin-inline-start: 1px; writing-mode: vertical-rl } tr { display: flex } b { float: left; display: inherit }")]
+    [InlineData("td { font-family: monospace; text-emphasis: dot } html { font-size: 20px } b { font-size: 2rem; text-indent: 1lh }")]
+    [InlineData("td { zoom: 2; color: currentcolor } tr { color: green } .x { all: unset }")]
+    public void SharedValues_AreTheValuesOfTheElement(string style)
+    {
+        var document = Parse("<style>" + style + "</style>" + RepeatedRows);
+        Assert.True(AssertSharedValues(document) > 0);
+        Assert.NotNull(Style(document, "#c").ValueSource);
+    }
+
+    [Theory]
+    [InlineData("td { width: calc(sibling-index() * 10px) }")]
+    [InlineData("td { width: attr(width type(<length>), 1px) }")]
+    [InlineData("td { width: var(--a) }")]
+    [InlineData("td { width: 10cqw }")]
+    [InlineData("td { width: random(1px, 2px) }")]
+    public void SharedValues_AreNotUsedByTheValuesThatDependOnTheElement(string style)
+    {
+        var document = Parse("<style>" + style + "</style>" + RepeatedRows);
+        AssertSharedValues(document);
+        Assert.Null(Style(document, "#c").ValueSource);
+        Assert.Null(Style(document, "#x").ValueSource);
+    }
+
+    [Fact]
+    public void SharedValues_DoNotChangeWithTheOtherElements()
+    {
+        var document = Parse("<style>tr { color: red } .g { color: green } b { width: inherit }</style>" + RepeatedRows);
+        Assert.True(AssertSharedValues(document) > 0);
+        var count = document.GetStyleEngine().FullInvalidationCount;
+
+        Find(document, "#r").ClassName = "g";
+        Assert.Equal(Green, Get(document, "#b", "color"));
+        Assert.Equal(Red, Get(document, "tr:nth-child(3) b", "color"));
+        AssertSharedValues(document);
+
+        // (the style of the cell is replaced, and the style of its child is kept or computed again from it)
+        Find(document, "#c").SetAttribute("style", "background-color: green");
+        Assert.Equal(Green, Get(document, "#c", "background-color"));
+        AssertSharedValues(document);
+
+        Find(document, "#c").SetAttribute("style", "width: 40px");
+        Assert.Equal("40px", Style(document, "#b").GetComputedValue("width"));
+        Assert.Equal("auto", Style(document, "tr:nth-child(3) b").GetComputedValue("width"));
+        AssertSharedValues(document);
+
+        Assert.Equal(count, document.GetStyleEngine().FullInvalidationCount);
+
+        // The language of an element is not the one of the equivalent elements (a change of language invalidates all the styles)
+        Find(document, "#r").SetAttribute("lang", "ja");
+        AssertSharedValues(document);
+        Assert.Equal("ja", Style(document, "#b").ShapingOptions.Language);
+        Assert.Null(Style(document, "tr:nth-child(3) b").ShapingOptions.Language);
+
+        Find(document, "tr:nth-child(2)").Remove();
+        AssertSharedValues(document);
+    }
+
+    [Fact]
+    public void SharedValues_OfAChangedStyleSheet()
+    {
+        var document = Parse("<style>td { color: red }</style>" + RepeatedRows);
+        Assert.Equal(Red, Get(document, "#b", "color"));
+        Find(document, "style").TextContent = "td { color: green }";
+        Assert.Equal(Green, Get(document, "#b", "color"));
+        Assert.True(AssertSharedValues(document) > 0);
+    }
+
+    [Fact]
+    public void SharedValues_LegacyLineClampAfterTheStyleOfTheParentIsReplaced()
+    {
+        var document = Parse("<style>p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2 }</style><div id=d><p>a</p><p>b</p><p id=p>c</p></div>");
+        _ = ComputeAll(document);
+        var style = Style(document, "#p");
+        Assert.NotNull(style.ValueSource);
+        _ = style.Layout.Display;
+
+        Find(document, "#d").SetAttribute("style", "background-color: green");
+        _ = ComputeAll(document);
+        Assert.Same(style, Style(document, "#p"));
+        Assert.Null(style.ValueSource);
+        Assert.Equal(Meziantou.Framework.WebPlatform.Css.Layout.ContinueKind.WebkitLegacy, style.Layout.Continue);
     }
 }

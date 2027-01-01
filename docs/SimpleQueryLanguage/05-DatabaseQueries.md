@@ -56,12 +56,13 @@ internal sealed record Customer(string FullName, string Email, int Age, DateTime
 | `AddHandler(key, x => x.Text)` | `x.Text != null && x.Text.Contains(value)` | `:`, `=`, `<>` |
 | `AddHandler(key, x => x.Text, matchMode)` | `x.Text != null && x.Text == value`, or `StartsWith`, `EndsWith`, `Contains` | `:`, `=`, `<>` |
 | `AddHandler<TValue>(key, x => x.Value)` for a type that can be ordered | Comparisons with the parsed value | All, and ranges |
-| `AddHandler<TValue>(key, x => x.Value)` for other types | `x.Value == value` | `:`, `=`, `<>` |
+| `AddHandler<TValue>(key, x => x.Value)` for other types | `x.Value == value`, or `object.Equals(x.Value, value)` | `:`, `=`, `<>` |
 | `AddHandler(key, value => …)` | The expression your function returns for the value | `:`, `=`, `<>` |
 | `AddHandler(key, op, value => …)` | The expression your function returns, for one operator | The one you give |
 
 - A string handler uses `string.Contains(string)` unless you pick another [match mode](#string-match-modes). Its case sensitivity is the provider's: the collation of the column for Entity Framework Core, ordinal in memory. Passing a `StringComparison` makes the query run in memory only: Entity Framework Core cannot translate those overloads.
 - Numbers, `BigInteger`, `nint` and `nuint` included, dates (`DateTime`, `DateTimeOffset`, `DateOnly`), `TimeOnly`, `TimeSpan`, [enums](#enums) and the other types that define `<`, `<=`, `>` and `>=` can be ordered, and their nullable versions. `bool` and `Guid` support equality only.
+- Equality compares values. A type without an `==` operator, such as `IPAddress`, is compared with `object.Equals`, which Entity Framework Core also translates to `=`. In memory, that calls the `Equals(object)` method of the type: a class that does not override it is compared by reference, even if it implements `IEquatable<T>`.
 - `<>` negates the `:` handler of the key when no handler is registered for `<>` itself.
 - A value that cannot be parsed generates a condition that is always false, with `<>` too: `age<>abc` matches nothing.
 - An operator that the key does not accept, such as `name>alice`, also generates a condition that is always false.

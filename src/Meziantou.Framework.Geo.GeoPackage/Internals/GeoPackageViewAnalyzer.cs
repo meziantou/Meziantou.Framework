@@ -35,7 +35,7 @@ internal sealed class GeoPackageViewAnalyzer(IReadOnlyDictionary<string, string>
         "TABLE", "TEMP", "TEMPORARY", "THEN", "TIES", "TO", "TRANSACTION", "TRIGGER", "UNBOUNDED", "UNION", "UNIQUE", "UPDATE", "USING", "VACUUM", "VALUES", "VIEW", "VIRTUAL", "WHEN",
         "WHERE", "WINDOW", "WITH", "WITHIN", "WITHOUT");
 
-    private readonly Dictionary<string, Query> _views = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, Query> _views = new(SqliteNameComparer.Instance);
 
     /// <summary>Checks the size of the query that reads a view.</summary>
     /// <exception cref="FormatException">The estimate is larger than <see cref="MaxSize"/>.</exception>
@@ -49,6 +49,14 @@ internal sealed class GeoPackageViewAnalyzer(IReadOnlyDictionary<string, string>
         {
             Check(view);
         }
+    }
+
+    /// <summary>Gets the name of the module of a virtual table, or <see langword="null"/> when the statement is not valid.</summary>
+    /// <param name="sql">The statement in <c>sqlite_master</c>: <c>CREATE VIRTUAL TABLE name USING module(...)</c>, where SQLite removed the name of the schema and <c>IF NOT EXISTS</c>.</param>
+    public static string? GetVirtualTableModule(string sql)
+    {
+        var tokens = Parser.Tokenize(sql);
+        return tokens.Count > 5 && tokens[4].IsKeyword("USING") && tokens[5].IsTableName ? tokens[5].Text : null;
     }
 
     private Query GetView(string name)
@@ -147,12 +155,12 @@ internal sealed class GeoPackageViewAnalyzer(IReadOnlyDictionary<string, string>
 
     private sealed class QueryPart
     {
-        private readonly HashSet<string> _aliases = new(StringComparer.OrdinalIgnoreCase);
-        private readonly Dictionary<string, double> _usesAfterResult = new(StringComparer.OrdinalIgnoreCase);
-        private readonly Dictionary<string, double> _escapedUses = new(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> _aliases = new(SqliteNameComparer.Instance);
+        private readonly Dictionary<string, double> _usesAfterResult = new(SqliteNameComparer.Instance);
+        private readonly Dictionary<string, double> _escapedUses = new(SqliteNameComparer.Instance);
 
         /// <summary>The number of uses of each name, without the ones in the subqueries of the <c>FROM</c> clause, which cannot use the columns of its other tables.</summary>
-        public Dictionary<string, double> Uses { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string, double> Uses { get; } = new(SqliteNameComparer.Instance);
 
         public List<Source> Sources { get; } = [];
 
@@ -281,7 +289,7 @@ internal sealed class GeoPackageViewAnalyzer(IReadOnlyDictionary<string, string>
 
     private sealed class Parser(string sql, string view)
     {
-        private readonly Dictionary<string, List<Query>> _commonTables = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, List<Query>> _commonTables = new(SqliteNameComparer.Instance);
         private readonly Stack<Scope> _scopes = new();
         private readonly List<Token> _tokens = Tokenize(sql);
         private int _queryDepth;
@@ -500,7 +508,7 @@ internal sealed class GeoPackageViewAnalyzer(IReadOnlyDictionary<string, string>
             || (_tokens[index].IsKeyword("VALUES") && _tokens[index + 1].IsSymbol("("))
             || (_tokens[index].IsKeyword("WITH") && _tokens[index + 1].IsTableName);
 
-        private static List<Token> Tokenize(string sql)
+        public static List<Token> Tokenize(string sql)
         {
             var tokens = new List<Token>();
             var index = 0;

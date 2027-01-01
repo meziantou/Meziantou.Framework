@@ -86,8 +86,8 @@ public static class GeoPackageFuzzTargets
     /// <summary>
     /// <c>west, south, east, north, geometry</c>: a GeoPackage geometry (its header, then the WKB), in a table of a database
     /// in memory. A geometry that is not valid throws a <see cref="FormatException"/>; a read with the box returns the
-    /// feature exactly when the bounds of its geometry intersect the box (the table has no spatial index), whether the
-    /// geometry has an envelope or not.
+    /// feature exactly when the bounds of its geometry intersect the box (the table has no spatial index, but an empty
+    /// ordinary table has its name), whether the geometry has an envelope or not.
     /// </summary>
     [FuzzTarget("geo-geopackage-geometry")]
     [FuzzSeedSource(nameof(GetGeometrySeeds))]
@@ -113,6 +113,7 @@ public static class GeoPackageFuzzTargets
                 INSERT INTO gpkg_contents VALUES ('shapes', 'features');
                 INSERT INTO gpkg_geometry_columns VALUES ('shapes', 'geom');
                 INSERT INTO shapes VALUES (1, $geometry, 'shape');
+                CREATE TABLE rtree_shapes_geom (id, minx, maxx, miny, maxy);
                 """;
             command.Parameters.AddWithValue("$geometry", data.ToArray());
             command.ExecuteNonQuery();
@@ -245,6 +246,13 @@ public static class GeoPackageFuzzTargets
             {string.Concat(Enumerable.Range(1, 40).Select(i => string.Create(CultureInfo.InvariantCulture, $"CREATE VIEW v{i} AS SELECT fid + fid AS fid, geom FROM v{i - 1};")))}
             CREATE VIEW layer AS SELECT * FROM v40;
             """));
+        yield return ("generated-columns", CreateFile("CREATE TABLE layer(fid INTEGER PRIMARY KEY, geom BLOB, base MEDIUMINT, stored MEDIUMINT GENERATED ALWAYS AS (base + 1) STORED, virtual FLOAT AS (base + 0.25), untyped AS (stored + stored)); INSERT INTO layer(base) VALUES (2), (3);"));
+        yield return ("generated-columns-used-several-times", CreateFile($"""
+            CREATE TABLE layer(fid INTEGER PRIMARY KEY, geom BLOB, c0 AS (fid){string.Concat(Enumerable.Range(1, 19).Select(i => string.Create(CultureInfo.InvariantCulture, $", c{i} AS (c{i - 1} + c{i - 1})")))});
+            INSERT INTO layer(fid) VALUES (1);
+            """));
+        yield return ("floating-point-columns", CreateFile("CREATE TABLE layer(fid INTEGER PRIMARY KEY, geom BLOB, f FLOAT, d DOUBLE, r REAL); INSERT INTO layer(f, d, r) VALUES (1.25, 1.25, 1.25), (3, 3, 3);"));
+        yield return ("column-names-with-non-ascii-case", CreateFile("UPDATE gpkg_geometry_columns SET column_name = 'géom'; CREATE TABLE layer(fid INTEGER PRIMARY KEY, \"géom\" BLOB, \"GÉOM\" TEXT); INSERT INTO layer VALUES (1, NULL, 'a');"));
         yield return ("full-text-search-of-a-view", CreateFile("CREATE VIEW v AS SELECT 1 AS id, NULL AS geom, 'a' AS name; CREATE VIRTUAL TABLE layer USING fts5(geom, name, content='v', content_rowid='id');"));
     }
 

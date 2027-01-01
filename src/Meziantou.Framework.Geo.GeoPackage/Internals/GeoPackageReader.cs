@@ -123,13 +123,15 @@ internal static class GeoPackageReader
         var hasGeometryColumn = false;
         using (var command = connection.CreateCommand())
         {
-            command.CommandText = "SELECT name, type, pk FROM pragma_table_info($table) ORDER BY cid";
+            // Unlike table_info, table_xinfo returns the generated columns (2 for a virtual one, 3 for a stored one), and the hidden
+            // columns of the virtual tables (1), which are not read
+            command.CommandText = "SELECT name, type, pk FROM pragma_table_xinfo($table) WHERE hidden IN (0, 2, 3) ORDER BY cid";
             command.Parameters.AddWithValue("$table", table);
             using var reader = command.ExecuteReader();
             while (reader.Read())
             {
                 var name = reader.GetString(0);
-                if (name.Equals(geometryColumn, StringComparison.OrdinalIgnoreCase))
+                if (SqliteNameComparer.Instance.Equals(name, geometryColumn))
                 {
                     hasGeometryColumn = true;
                 }
@@ -153,10 +155,8 @@ internal static class GeoPackageReader
         var select = "SELECT " + header + ", " + Quote(geometryColumn) + ", " + (primaryKey is null ? "NULL" : Quote(primaryKey)) + string.Concat(columns.Select(column => ", " + Quote(column.Name))) + " FROM " + Quote(table);
         var rtree = "rtree_" + table + "_" + geometryColumn;
         var query = connection.CreateCommand();
-        if (bounds is { } box && primaryKey is not null && GetObjectKind(connection, rtree) is { } kind && (kind is ObjectKind.RTree || (allowViews && kind is not ObjectKind.View)))
+        if (bounds is { } box && primaryKey is not null && GetObjectKind(connection, rtree) is ObjectKind.RTree)
         {
-            CheckViews(connection, rtree, kind);
-
             // The R-tree stores 32-bit floats, rounded outward: the features whose bounds intersect the box are kept, maybe a few more
             // The R-tree is searched once per interval of longitudes: it does not use a condition with an OR
             var searches = GetLongitudeIntervals(box).Select((interval, index) =>
@@ -191,7 +191,7 @@ internal static class GeoPackageReader
         if (kind is not (ObjectKind.View or ObjectKind.VirtualTable))
             return;
 
-        var views = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var views = new Dictionary<string, string>(SqliteNameComparer.Instance);
         using (var command = connection.CreateCommand())
         {
             command.CommandText = "SELECT name, sql FROM sqlite_master WHERE type = 'view' AND sql IS NOT NULL";
@@ -246,7 +246,8 @@ internal static class GeoPackageReader
                 };
 
             case double real:
-                return type is "FLOAT" ? (float)real : real;
+                // Each value is boxed on its own: the type of "condition ? (float)real : real" is double
+                return type is "FLOAT" ? (object)(float)real : real;
 
             case string text when type is "DATE":
                 return DateOnly.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) ? day : text;
@@ -277,7 +278,7 @@ internal static class GeoPackageReader
         if (!sql.StartsWith("CREATE VIRTUAL TABLE", StringComparison.OrdinalIgnoreCase))
             return ObjectKind.Table;
 
-        return sql.Contains(" USING rtree", StringComparison.OrdinalIgnoreCase) ? ObjectKind.RTree : ObjectKind.VirtualTable;
+        return GeoPackageViewAnalyzer.GetVirtualTableModule(sql)?.ToUpperInvariant() is "RTREE" or "RTREE_I32" ? ObjectKind.RTree : ObjectKind.VirtualTable;
     }
 
     private static string Quote(string identifier) => "\"" + identifier.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";

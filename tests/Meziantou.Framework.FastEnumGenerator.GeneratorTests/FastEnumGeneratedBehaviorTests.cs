@@ -3,10 +3,12 @@ using Meziantou.Framework.FastEnumGenerator.GeneratorTests.Generated;
 
 [assembly: Meziantou.Framework.Annotations.FastEnumAttribute(typeof(Meziantou.Framework.FastEnumGenerator.GeneratorTests.Color), ExtensionMethodNamespace = "Meziantou.Framework.FastEnumGenerator.GeneratorTests.Generated")]
 [assembly: Meziantou.Framework.Annotations.FastEnumAttribute(typeof(Meziantou.Framework.FastEnumGenerator.GeneratorTests.ColorWithAliases), ExtensionMethodNamespace = "Meziantou.Framework.FastEnumGenerator.GeneratorTests.Generated")]
+[assembly: Meziantou.Framework.Annotations.FastEnumAttribute(typeof(Meziantou.Framework.FastEnumGenerator.GeneratorTests.ColorWithSeparatorsInMetadata), ExtensionMethodNamespace = "Meziantou.Framework.FastEnumGenerator.GeneratorTests.Generated")]
 [assembly: Meziantou.Framework.Annotations.FastEnumAttribute(typeof(Meziantou.Framework.FastEnumGenerator.GeneratorTests.Permission), ExtensionMethodNamespace = "Meziantou.Framework.FastEnumGenerator.GeneratorTests.Generated")]
 [assembly: Meziantou.Framework.Annotations.FastEnumAttribute(typeof(Meziantou.Framework.FastEnumGenerator.GeneratorTests.PermissionWithAliases), ExtensionMethodNamespace = "Meziantou.Framework.FastEnumGenerator.GeneratorTests.Generated")]
 [assembly: Meziantou.Framework.Annotations.FastEnumAttribute(typeof(Meziantou.Framework.FastEnumGenerator.GeneratorTests.PermissionWithCombination), ExtensionMethodNamespace = "Meziantou.Framework.FastEnumGenerator.GeneratorTests.Generated")]
 [assembly: Meziantou.Framework.Annotations.FastEnumAttribute(typeof(Meziantou.Framework.FastEnumGenerator.GeneratorTests.PermissionWithDisplayMetadata), ExtensionMethodNamespace = "Meziantou.Framework.FastEnumGenerator.GeneratorTests.Generated")]
+[assembly: Meziantou.Framework.Annotations.FastEnumAttribute(typeof(Meziantou.Framework.FastEnumGenerator.GeneratorTests.PermissionWithSeparatorsInMetadata), ExtensionMethodNamespace = "Meziantou.Framework.FastEnumGenerator.GeneratorTests.Generated")]
 [assembly: Meziantou.Framework.Annotations.FastEnumAttribute(typeof(Meziantou.Framework.FastEnumGenerator.GeneratorTests.NonConsecutiveEnum), ExtensionMethodNamespace = "Meziantou.Framework.FastEnumGenerator.GeneratorTests.Generated")]
 [assembly: Meziantou.Framework.Annotations.FastEnumAttribute(typeof(Meziantou.Framework.FastEnumGenerator.GeneratorTests.NonZeroEnum), ExtensionMethodNamespace = "Meziantou.Framework.FastEnumGenerator.GeneratorTests.Generated")]
 [assembly: Meziantou.Framework.Annotations.FastEnumAttribute(typeof(Meziantou.Framework.FastEnumGenerator.GeneratorTests.ByteBasedEnum), ExtensionMethodNamespace = "Meziantou.Framework.FastEnumGenerator.GeneratorTests.Generated")]
@@ -352,6 +354,102 @@ public sealed class FastEnumGeneratedBehaviorTests
 
         Assert.True(PermissionWithDisplayMetadata.TryParse("read metadata, write metadata", ignoreCase: true, useMetadata: true, out var parsedMetadata));
         Assert.Equal(combined, parsedMetadata);
+    }
+
+    [Theory]
+    [InlineData(ColorWithSeparatorsInMetadata.DarkBlue, "Blue, dark")]
+    [InlineData(ColorWithSeparatorsInMetadata.Red, " Red ")]
+    [InlineData(ColorWithSeparatorsInMetadata.OtherRed, "Red")]
+    [InlineData(ColorWithSeparatorsInMetadata.LightGreen, "\tGreen, light\u00A0")]
+    [InlineData(ColorWithSeparatorsInMetadata.Transparent, " ")]
+    [InlineData(ColorWithSeparatorsInMetadata.Separator, ",")]
+    [InlineData(ColorWithSeparatorsInMetadata.Numbers, "1, 2")]
+    [InlineData(ColorWithSeparatorsInMetadata.Yellow, "Yellow metadata")]
+    [InlineData(ColorWithSeparatorsInMetadata.White, "White")]
+    public void Parse_ReadsTheMetadataNamesWithACommaOrSurroundingWhiteSpace(ColorWithSeparatorsInMetadata value, string metadataName)
+    {
+        Assert.Equal(metadataName, value.ToStringFast(useMetadata: true));
+
+        Assert.True(ColorWithSeparatorsInMetadata.TryParse(metadataName, ignoreCase: false, useMetadata: true, out var fromString));
+        Assert.Equal(value, fromString);
+        Assert.True(ColorWithSeparatorsInMetadata.TryParse(metadataName.AsSpan(), ignoreCase: false, useMetadata: true, out var fromSpan));
+        Assert.Equal(value, fromSpan);
+        Assert.True(ColorWithSeparatorsInMetadata.TryParse(metadataName.ToUpperInvariant(), ignoreCase: true, useMetadata: true, out var fromOtherCase));
+        Assert.Equal(value, fromOtherCase);
+        Assert.Equal(value, ColorWithSeparatorsInMetadata.Parse(metadataName, ignoreCase: false, useMetadata: true));
+        Assert.Equal(value, ColorWithSeparatorsInMetadata.Parse(metadataName.AsSpan(), ignoreCase: false, useMetadata: true));
+    }
+
+    [Theory]
+    [InlineData("  Blue, dark ", false, ColorWithSeparatorsInMetadata.DarkBlue)]
+    [InlineData("\tblue, DARK\n", true, ColorWithSeparatorsInMetadata.DarkBlue)]
+    [InlineData("  Red", false, ColorWithSeparatorsInMetadata.OtherRed)]
+    [InlineData(" Yellow metadata ", false, ColorWithSeparatorsInMetadata.Yellow)]
+    [InlineData("Yellow metadata , White", false, ColorWithSeparatorsInMetadata.Yellow | ColorWithSeparatorsInMetadata.White)]
+    [InlineData(" 8 ", false, ColorWithSeparatorsInMetadata.White)]
+    public void TryParse_WithSeparatorsInMetadataNames_StillTrimsAndCombinesTheOtherNames(string value, bool ignoreCase, ColorWithSeparatorsInMetadata expected)
+    {
+        Assert.True(ColorWithSeparatorsInMetadata.TryParse(value, ignoreCase, useMetadata: true, out var result));
+        Assert.Equal(expected, result);
+    }
+
+    [Theory]
+    [InlineData("blue, dark", false)]
+    [InlineData("Blue,dark", false)]
+    [InlineData("Blue", false)]
+    [InlineData("Blue, dark, White", false)]
+    [InlineData("Green, light", false)]
+    [InlineData("DarkBlue", true)]
+    [InlineData("", true)]
+    [InlineData("  ", true)]
+    [InlineData(",,", true)]
+    public void TryParse_WithSeparatorsInMetadataNames_RejectsTheOtherTexts(string value, bool ignoreCase)
+    {
+        Assert.False(ColorWithSeparatorsInMetadata.TryParse(value, ignoreCase, useMetadata: true, out var result));
+        Assert.Equal(default, result);
+        Assert.Throws<ArgumentException>(() => ColorWithSeparatorsInMetadata.Parse(value, ignoreCase, useMetadata: true));
+    }
+
+    [Theory]
+    [InlineData("Blue, dark")]
+    [InlineData(" Red ")]
+    [InlineData("DarkBlue, Yellow")]
+    [InlineData("1, 2")]
+    public void Parse_WithoutMetadata_DoesNotReadTheMetadataNamesWithSeparators(string value)
+    {
+        AssertParseMatchesBuiltIn<ColorWithSeparatorsInMetadata>(value, ignoreCase: false, ColorWithSeparatorsInMetadata.Parse, ColorWithSeparatorsInMetadata.Parse);
+    }
+
+    [Theory]
+    [InlineData(PermissionWithSeparatorsInMetadata.None)]
+    [InlineData(PermissionWithSeparatorsInMetadata.Read)]
+    [InlineData(PermissionWithSeparatorsInMetadata.Write)]
+    [InlineData(PermissionWithSeparatorsInMetadata.Edit)]
+    [InlineData(PermissionWithSeparatorsInMetadata.Execute)]
+    [InlineData(PermissionWithSeparatorsInMetadata.Owner)]
+    public void Flags_WithSeparatorsInMetadataNames_ReadEachMember(PermissionWithSeparatorsInMetadata value)
+    {
+        var text = value.ToStringFast(useMetadata: true);
+        Assert.True(PermissionWithSeparatorsInMetadata.TryParse(text, ignoreCase: false, useMetadata: true, out var result));
+        Assert.Equal(value, result);
+        Assert.True(PermissionWithSeparatorsInMetadata.TryParse(text.ToLowerInvariant(), ignoreCase: true, useMetadata: true, out result));
+        Assert.Equal(value, result);
+    }
+
+    [Fact]
+    public void Flags_WithSeparatorsInMetadataNames_ReadTheCombinationsOfTheOtherNames()
+    {
+        Assert.True(PermissionWithSeparatorsInMetadata.TryParse("Write metadata, Read", ignoreCase: false, useMetadata: true, out var result));
+        Assert.Equal(PermissionWithSeparatorsInMetadata.Read | PermissionWithSeparatorsInMetadata.Write, result);
+
+        // The name of a member wins over the list of names with the same text
+        Assert.Equal("Read, Write metadata", (PermissionWithSeparatorsInMetadata.Read | PermissionWithSeparatorsInMetadata.Write).ToStringFast(useMetadata: true));
+        Assert.True(PermissionWithSeparatorsInMetadata.TryParse("Read, Write metadata", ignoreCase: false, useMetadata: true, out result));
+        Assert.Equal(PermissionWithSeparatorsInMetadata.Owner, result);
+
+        // The names of a list are split on the commas and trimmed
+        Assert.False(PermissionWithSeparatorsInMetadata.TryParse((PermissionWithSeparatorsInMetadata.Read | PermissionWithSeparatorsInMetadata.Edit).ToStringFast(useMetadata: true), ignoreCase: false, useMetadata: true, out _));
+        Assert.False(PermissionWithSeparatorsInMetadata.TryParse((PermissionWithSeparatorsInMetadata.Read | PermissionWithSeparatorsInMetadata.Execute).ToStringFast(useMetadata: true), ignoreCase: false, useMetadata: true, out _));
     }
 
     [Fact]

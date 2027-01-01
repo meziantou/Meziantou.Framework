@@ -18,6 +18,12 @@ public sealed class EnumParsers<T>
 
     public required IReadOnlyList<TryParseDelegate<T>> GeneratedTry { get; init; }
 
+    public required IReadOnlyList<ParseDelegate<T>> GeneratedWithMetadata { get; init; }
+
+    public required IReadOnlyList<TryParseDelegate<T>> GeneratedTryWithMetadata { get; init; }
+
     /// <summary>The intercepted <c>ToString</c>.</summary>
     public required Func<T, string> Format { get; init; }
+
+    public required Func<T, string> FormatWithMetadata { get; init; }
 }

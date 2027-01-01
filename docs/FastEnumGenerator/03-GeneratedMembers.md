@@ -140,3 +140,9 @@ Assert.Equal(Color.Red, Color.Parse("red metadata", ignoreCase: true, useMetadat
 Assert.Equal(["Blue metadata", "Red metadata", "Green"], Color.GetNames(useMetadata: true).ToArray());
 ```
 <!-- endref -->
+
+A metadata name can contain a comma, or start or end with white space, such as `[Display(Name = "Yes, please")]`. `Parse` and `TryParse` look for the whole text among the metadata names before they trim it and split it on the commas, so:
+
+- They read back the text of every declared member. When members share the same metadata name, the text gives the first one.
+- They cannot read back a combination of flags that holds such a name, such as `Read, Yes, please`, because each part of a list is trimmed and looked up on its own. The text is rejected, or gives other members when its parts are also metadata names.
+- When a metadata name is also a list of other names, such as `Read, Write`, the text gives the member that has this name, not the combination.

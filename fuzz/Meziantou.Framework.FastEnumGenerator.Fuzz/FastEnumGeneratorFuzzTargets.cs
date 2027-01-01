@@ -1,5 +1,7 @@
 using System.Buffers.Binary;
+using System.ComponentModel.DataAnnotations;
 using System.Globalization;
+using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
 using Meziantou.Framework.FastEnumGenerator.FuzzEnums;
@@ -11,13 +13,15 @@ namespace Meziantou.Framework.FastEnumGenerator.Fuzz;
 /// The intercepted <c>Enum.Parse&lt;TEnum&gt;</c> and <c>Enum.TryParse&lt;TEnum&gt;</c> calls, and the generated
 /// <c>TEnum.Parse</c> and <c>TEnum.TryParse</c> members, agree with the reflection-based <see cref="Enum.Parse(Type, string, bool)"/>
 /// and <see cref="Enum.TryParse(Type, string?, bool, out object?)"/>, which are not intercepted: same result, and for the
-/// intercepted calls the same exception. A parsed value formats back to a text that parses to the same value.
+/// intercepted calls the same exception. A parsed value formats back to a text that parses to the same value, also with the
+/// names of the attributes.
 /// </summary>
 public static partial class FastEnumGeneratorFuzzTargets
 {
     private static readonly string[] Tokens =
     [
         "Red", "red", "RED", "Green", "Blue", "Purple", "Zero", "Alias", "None", "Read", "Write", "Execute", "ReadWrite", "All", "read access",
+        "Delete", "Share", "Yes, please", "yes, PLEASE", " Yes, please ", "Yes", "please", " padded ", " PADDED ", "padded", "read access, Yes, please", "Write,  padded ",
         "Min", "Mid", "Max", ",", ", ", " ", "\t", "\n", "\u00A0", "\u2028", "+", "-", "0", "1", "2", "3", "7", "8", "255", "256", "-3",
         "9223372036854775808", "18446744073709551615", "18446744073709551616", "\u0660", "\uFF11", "\u0130", "\u212A",
     ];
@@ -59,7 +63,7 @@ public static partial class FastEnumGeneratorFuzzTargets
                 CheckFormat(value, flag, FuzzEnumFormatters.Color);
                 break;
             case 1:
-                CheckFormat(value, flag, FuzzEnumFormatters.Permission, hasMetadata: true);
+                CheckFormat(value, flag, FuzzEnumFormatters.Permission);
                 break;
             case 2:
                 CheckFormat(value, flag, FuzzEnumFormatters.Large);
@@ -70,7 +74,7 @@ public static partial class FastEnumGeneratorFuzzTargets
         }
     }
 
-    private static void CheckFormat<T>(ulong number, ulong flagNumber, EnumFormatters<T> formatters, bool hasMetadata = false)
+    private static void CheckFormat<T>(ulong number, ulong flagNumber, EnumFormatters<T> formatters)
         where T : struct, Enum
     {
         var boxed = (Enum)Enum.ToObject(typeof(T), number);
@@ -81,7 +85,14 @@ public static partial class FastEnumGeneratorFuzzTargets
         FuzzAssert.Equal(expected, formatters.InterceptedToString(value), $"The intercepted ToString differs from Enum.ToString for {name} {number}");
         FuzzAssert.Equal(expected, formatters.ToStringFast(value), $"ToStringFast differs from Enum.ToString for {name} {number}");
         var metadata = formatters.ToStringFastWithMetadata(value);
-        FuzzAssert.Equal(hasMetadata ? expected.Replace("Read", "read access", StringComparison.Ordinal).Replace("read accessWrite", "ReadWrite", StringComparison.Ordinal) : expected, metadata, $"ToStringFast(useMetadata: true) does not write the names of Enum.ToString for {name} {number}");
+        var names = expected.Split(", ");
+        FuzzAssert.Equal(string.Join(", ", names.Select(Metadata<T>.GetName)), metadata, $"ToStringFast(useMetadata: true) does not write the names of Enum.ToString for {name} {number}");
+
+        // The text reads back, except a list that holds a name with a comma or surrounding white space: a list is split on
+        // the commas, and its names are trimmed
+        var canReadBack = names.Length == 1 || names.Select(Metadata<T>.GetName).All(static name => !name.Contains(',', StringComparison.Ordinal) && name.Trim().Length == name.Length);
+        FuzzAssert.Equal(canReadBack, formatters.TryParseWithMetadata(metadata, false, out var readBack), $"TryParse(useMetadata: true) disagrees on {FuzzAssert.Format(metadata)}, the text of {name} {number}");
+        FuzzAssert.Equal(canReadBack ? value : default, readBack, $"{FuzzAssert.Format(metadata)} does not parse back to {name} {number} with useMetadata");
 
         var expectedName = Enum.GetName(typeof(T), boxed);
         FuzzAssert.Equal(expectedName, formatters.InterceptedGetName(value), $"The intercepted GetName differs from Enum.GetName for {name} {number}");
@@ -98,7 +109,7 @@ public static partial class FastEnumGeneratorFuzzTargets
     private static IEnumerable<(string Name, byte[] Data)> GetFormatSeeds()
     {
         // The values of the enums, their combinations and their neighbors
-        ulong[] values = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0x100, 0x103, 0x107, 0x8000, 0x8103, unchecked((ulong)-3), unchecked((ulong)-32768), 1UL << 63, ulong.MaxValue - 1, ulong.MaxValue];
+        ulong[] values = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0x10, 0x11, 0x18, 0x1F, 0x100, 0x103, 0x107, 0x8000, 0x8103, unchecked((ulong)-3), unchecked((ulong)-32768), 1UL << 63, ulong.MaxValue - 1, ulong.MaxValue];
         for (byte options = 0; options < 4; options++)
         {
             foreach (var value in values)
@@ -158,6 +169,8 @@ public static partial class FastEnumGeneratorFuzzTargets
             FuzzAssert.Equal(expected, actual, $"{typeof(T).Name}.TryParse returns another value for {FuzzAssert.Format(text)} (ignoreCase: {ignoreCase})");
         }
 
+        CheckMetadata(text, ignoreCase, parsers, expectedSucceeded, expected);
+
         if (!expectedSucceeded)
             return;
 
@@ -166,6 +179,49 @@ public static partial class FastEnumGeneratorFuzzTargets
         FuzzAssert.Equal(((Enum)boxed!).ToString(), formatted, $"The intercepted ToString differs from Enum.ToString for {FuzzAssert.Format(text)}");
         FuzzAssert.True(parsers.InterceptedTry[0](formatted, false, out var roundTripped), $"{FuzzAssert.Format(formatted)}, the text of a parsed value, does not parse");
         FuzzAssert.Equal(expected, roundTripped, $"{FuzzAssert.Format(formatted)} does not parse back to the value it was formatted from");
+    }
+
+    private static void CheckMetadata<T>(string text, bool ignoreCase, EnumParsers<T> parsers, bool succeededWithoutMetadata, T valueWithoutMetadata)
+        where T : struct, Enum
+    {
+        var expectedSucceeded = parsers.GeneratedTryWithMetadata[0](text, ignoreCase, out var expected);
+        foreach (var tryParse in parsers.GeneratedTryWithMetadata)
+        {
+            FuzzAssert.Equal(expectedSucceeded, tryParse(text, ignoreCase, out var actual), $"The overloads of {typeof(T).Name}.TryParse disagree on {FuzzAssert.Format(text)} with useMetadata (ignoreCase: {ignoreCase})");
+            FuzzAssert.Equal(expected, actual, $"The overloads of {typeof(T).Name}.TryParse return other values for {FuzzAssert.Format(text)} with useMetadata (ignoreCase: {ignoreCase})");
+        }
+
+        foreach (var parse in parsers.GeneratedWithMetadata)
+        {
+            var actual = default(T);
+            var exception = GetParseException(() => actual = parse(text, ignoreCase));
+            FuzzAssert.Equal(expectedSucceeded, exception is null, $"{typeof(T).Name}.Parse and TryParse disagree on {FuzzAssert.Format(text)} with useMetadata (ignoreCase: {ignoreCase})");
+            FuzzAssert.Equal(expected, actual, $"{typeof(T).Name}.Parse and TryParse return other values for {FuzzAssert.Format(text)} with useMetadata (ignoreCase: {ignoreCase})");
+        }
+
+        if (!Metadata<T>.HasNames)
+        {
+            FuzzAssert.Equal(succeededWithoutMetadata, expectedSucceeded, $"useMetadata changes the result of {typeof(T).Name}.TryParse for {FuzzAssert.Format(text)} (ignoreCase: {ignoreCase}), without metadata on the enum");
+            FuzzAssert.Equal(valueWithoutMetadata, expected, $"useMetadata changes the value of {typeof(T).Name}.TryParse for {FuzzAssert.Format(text)} (ignoreCase: {ignoreCase}), without metadata on the enum");
+            return;
+        }
+
+        // The whole text is the name of a member, whatever its characters
+        foreach (var (name, value) in Metadata<T>.Members)
+        {
+            if (!string.Equals(name, text, ignoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+                continue;
+
+            FuzzAssert.True(expectedSucceeded, $"{FuzzAssert.Format(text)}, the name of a member of {typeof(T).Name}, does not parse with useMetadata (ignoreCase: {ignoreCase})");
+            FuzzAssert.Equal(value, expected, $"{FuzzAssert.Format(text)} does not parse to the member of {typeof(T).Name} that has this name (ignoreCase: {ignoreCase})");
+        }
+
+        if (expectedSucceeded && Enum.IsDefined(typeof(T), expected))
+        {
+            var formatted = parsers.FormatWithMetadata(expected);
+            FuzzAssert.True(parsers.GeneratedTryWithMetadata[0](formatted, false, out var roundTripped), $"{FuzzAssert.Format(formatted)}, the text of a parsed value, does not parse with useMetadata");
+            FuzzAssert.Equal(expected, roundTripped, $"{FuzzAssert.Format(formatted)} does not parse back to the value it was formatted from with useMetadata");
+        }
     }
 
     private static Exception? GetParseException(Action parse)
@@ -246,6 +302,21 @@ public static partial class FastEnumGeneratorFuzzTargets
         }
 
         return result.ToString();
+    }
+
+    /// <summary>The names that the attributes give to the members, read with reflection.</summary>
+    private static class Metadata<T>
+        where T : struct, Enum
+    {
+        private static readonly Dictionary<string, string> Names = typeof(T).GetFields(BindingFlags.Public | BindingFlags.Static)
+            .Where(static field => field.IsDefined(typeof(DisplayAttribute)))
+            .ToDictionary(static field => field.Name, static field => field.GetCustomAttribute<DisplayAttribute>()!.Name!, StringComparer.Ordinal);
+
+        public static (string Name, T Value)[] Members { get; } = [.. typeof(T).GetFields(BindingFlags.Public | BindingFlags.Static).Select(static field => (GetName(field.Name), (T)field.GetValue(obj: null)!))];
+
+        public static bool HasNames => Names.Count > 0;
+
+        public static string GetName(string name) => Names.GetValueOrDefault(name, name);
     }
 
     [GeneratedRegex(@"(?<![@$])""(?<value>(?:[^""\\\r\n]|\\.)*)""", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 10_000)]

@@ -10,6 +10,8 @@ public sealed class EnumFormatters<T>
 
     public required Func<T, string> ToStringFastWithMetadata { get; init; }
 
+    public required TryParseDelegate<T> TryParseWithMetadata { get; init; }
+
     public required Func<T, string?> InterceptedGetName { get; init; }
 
     public required Func<T, string?> GetName { get; init; }

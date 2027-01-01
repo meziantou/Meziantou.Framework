@@ -17,7 +17,10 @@ public static class FuzzEnumParsers
         InterceptedTryCaseSensitive = [(string value, bool _, out FuzzColor result) => Enum.TryParse(value, out result), (string value, bool _, out FuzzColor result) => Enum.TryParse(value.AsSpan(), out result)],
         Generated = [(value, ic) => FuzzColor.Parse(value, ic), (value, ic) => FuzzColor.Parse(value.AsSpan(), ic)],
         GeneratedTry = [(string value, bool ic, out FuzzColor result) => FuzzColor.TryParse(value, ic, out result), (string value, bool ic, out FuzzColor result) => FuzzColor.TryParse(value.AsSpan(), ic, out result)],
+        GeneratedWithMetadata = [(value, ic) => FuzzColor.Parse(value, ic, useMetadata: true), (value, ic) => FuzzColor.Parse(value.AsSpan(), ic, useMetadata: true)],
+        GeneratedTryWithMetadata = [(string value, bool ic, out FuzzColor result) => FuzzColor.TryParse(value, ic, useMetadata: true, out result), (string value, bool ic, out FuzzColor result) => FuzzColor.TryParse(value.AsSpan(), ic, useMetadata: true, out result)],
         Format = value => value.ToString(),
+        FormatWithMetadata = value => value.ToStringFast(useMetadata: true),
     };
 
     public static EnumParsers<FuzzPermission> Permission { get; } = new()
@@ -28,7 +31,10 @@ public static class FuzzEnumParsers
         InterceptedTryCaseSensitive = [(string value, bool _, out FuzzPermission result) => Enum.TryParse(value, out result), (string value, bool _, out FuzzPermission result) => Enum.TryParse(value.AsSpan(), out result)],
         Generated = [(value, ic) => FuzzPermission.Parse(value, ic), (value, ic) => FuzzPermission.Parse(value.AsSpan(), ic)],
         GeneratedTry = [(string value, bool ic, out FuzzPermission result) => FuzzPermission.TryParse(value, ic, out result), (string value, bool ic, out FuzzPermission result) => FuzzPermission.TryParse(value.AsSpan(), ic, out result)],
+        GeneratedWithMetadata = [(value, ic) => FuzzPermission.Parse(value, ic, useMetadata: true), (value, ic) => FuzzPermission.Parse(value.AsSpan(), ic, useMetadata: true)],
+        GeneratedTryWithMetadata = [(string value, bool ic, out FuzzPermission result) => FuzzPermission.TryParse(value, ic, useMetadata: true, out result), (string value, bool ic, out FuzzPermission result) => FuzzPermission.TryParse(value.AsSpan(), ic, useMetadata: true, out result)],
         Format = value => value.ToString(),
+        FormatWithMetadata = value => value.ToStringFast(useMetadata: true),
     };
 
     public static EnumParsers<FuzzLarge> Large { get; } = new()
@@ -39,7 +45,10 @@ public static class FuzzEnumParsers
         InterceptedTryCaseSensitive = [(string value, bool _, out FuzzLarge result) => Enum.TryParse(value, out result), (string value, bool _, out FuzzLarge result) => Enum.TryParse(value.AsSpan(), out result)],
         Generated = [(value, ic) => FuzzLarge.Parse(value, ic), (value, ic) => FuzzLarge.Parse(value.AsSpan(), ic)],
         GeneratedTry = [(string value, bool ic, out FuzzLarge result) => FuzzLarge.TryParse(value, ic, out result), (string value, bool ic, out FuzzLarge result) => FuzzLarge.TryParse(value.AsSpan(), ic, out result)],
+        GeneratedWithMetadata = [(value, ic) => FuzzLarge.Parse(value, ic, useMetadata: true), (value, ic) => FuzzLarge.Parse(value.AsSpan(), ic, useMetadata: true)],
+        GeneratedTryWithMetadata = [(string value, bool ic, out FuzzLarge result) => FuzzLarge.TryParse(value, ic, useMetadata: true, out result), (string value, bool ic, out FuzzLarge result) => FuzzLarge.TryParse(value.AsSpan(), ic, useMetadata: true, out result)],
         Format = value => value.ToString(),
+        FormatWithMetadata = value => value.ToStringFast(useMetadata: true),
     };
 #pragma warning restore RS0030
 }

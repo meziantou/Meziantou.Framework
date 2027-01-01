@@ -938,6 +938,77 @@ public sealed class HttpRecordingHandlerTests
     }
 
     [Theory]
+    [InlineData("HEAD", 200, "Content-Length", "123", "", 123L)]
+    [InlineData("head", 200, "content-length", "123", null, 123L)]
+    [InlineData("HEAD", 304, "Content-Length", "123", "", 123L)]
+    [InlineData("HEAD", 200, "Content-Length", "5000000000", "", 5_000_000_000L)]
+    [InlineData("HEAD", 200, "Content-Length", "99999", "hello", 5L)]
+    [InlineData("HEAD", 200, "Content-Length", "invalid", "", 0L)]
+    [InlineData("HEAD", 200, "Content-Length", "-1", "", 0L)]
+    [InlineData("HEAD", 200, "Content-Length", null, "", 0L)]
+    [InlineData("GET", 200, "Content-Length", "123", "", 0L)]
+    [InlineData("GET", 304, "Content-Length", "123", "", 0L)]
+    [InlineData("GET", 304, "Content-Length", "5000000000", "", 0L)] // HttpClient cannot buffer a response with this length
+    public async Task ReplayMode_ContentLengthOfResponseWithoutBody(string method, int statusCode, string headerName, string? recordedValue, string? body, long expected)
+    {
+        var entries = new List<HttpRecordingEntry>
+        {
+            new()
+            {
+                Method = method,
+                RequestUri = "https://example.com/api/data",
+                StatusCode = statusCode,
+                ResponseHeaders = new Dictionary<string, string[]>(StringComparer.Ordinal) { [headerName] = recordedValue is null ? null! : [recordedValue] },
+                ResponseBody = body is null ? null : Encoding.UTF8.GetBytes(body),
+            },
+        };
+        using var handler = new HttpRecordingHandler(new InMemoryRecordingStore(entries), new HttpRecordingOptions { Mode = HttpRecordingMode.Replay });
+        using var client = CreateClient(handler);
+        using var request = new HttpRequestMessage(new HttpMethod(method), "/api/data");
+
+        using var response = await client.SendAsync(request);
+
+        Assert.Equal(expected, response.Content.Headers.ContentLength);
+        if (expected <= int.MaxValue)
+        {
+            Assert.Equal(body ?? "", await response.Content.ReadAsStringAsync());
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task HeadRequest_RecordThenReplay_KeepsTheContentLength(bool isHar)
+    {
+        using var temporaryFile = TemporaryFile.Create("recordings");
+        File.Delete(temporaryFile);
+        IHttpRecordingStore CreateStore() => isHar ? new HarHttpRecordingStore(temporaryFile) : new JsonHttpRecordingStore(temporaryFile);
+
+        using var innerHandler = new FakeHttpHandler(() =>
+        {
+            var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([]) };
+            response.Content.Headers.ContentLength = 123;
+            return response;
+        });
+        using (var handler = CreateHandler(innerHandler, CreateStore(), new HttpRecordingOptions { Mode = HttpRecordingMode.Record }))
+        using (var client = CreateClient(handler))
+        using (var request = new HttpRequestMessage(HttpMethod.Head, "/api/data"))
+        using (var response = await client.SendAsync(request))
+        {
+            Assert.Equal(123, response.Content.Headers.ContentLength);
+            await handler.SaveAsync();
+        }
+
+        using var replayHandler = new HttpRecordingHandler(CreateStore(), new HttpRecordingOptions { Mode = HttpRecordingMode.Replay });
+        using var replayClient = CreateClient(replayHandler);
+        using var replayRequest = new HttpRequestMessage(HttpMethod.Head, "/api/data");
+        using var replayResponse = await replayClient.SendAsync(replayRequest);
+
+        Assert.Equal(123, replayResponse.Content.Headers.ContentLength);
+        Assert.Empty(await replayResponse.Content.ReadAsByteArrayAsync());
+    }
+
+    [Theory]
     [InlineData(-1)]
     [InlineData(1000)]
     public async Task ReplayMode_OutOfRangeStatusCode_ThrowsDiagnosableError(int statusCode)

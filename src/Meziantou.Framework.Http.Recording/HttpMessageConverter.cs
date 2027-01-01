@@ -104,12 +104,16 @@ internal static class HttpMessageConverter
 
         if (entry.ResponseHeaders is not null)
         {
+            var isHeadResponseWithoutBody = entry.ResponseBody is not { Length: > 0 } && string.Equals(entry.Method, "HEAD", StringComparison.OrdinalIgnoreCase);
             foreach (var (name, values) in entry.ResponseHeaders)
             {
                 // Content-Length is recomputed from the body we actually have. A recorded value can disagree with it
                 // (a hand-edited recording, a sanitized body, a browser-exported HAR holding a decompressed payload),
                 // and a wrong Content-Length makes consumers read past the data or wait for bytes that never arrive.
-                if (string.Equals(name, "Content-Length", StringComparison.OrdinalIgnoreCase))
+                // The response to a HEAD request is the exception: the header describes the body that a GET request would
+                // get. It also does in a 304 response, but HttpClient buffers the responses to the other methods, and
+                // throws when the Content-Length is larger than its buffer, even though the body is empty.
+                if (!isHeadResponseWithoutBody && string.Equals(name, "Content-Length", StringComparison.OrdinalIgnoreCase))
                 {
                     continue;
                 }

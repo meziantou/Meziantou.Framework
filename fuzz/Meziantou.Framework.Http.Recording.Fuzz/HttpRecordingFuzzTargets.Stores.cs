@@ -19,7 +19,7 @@ public static partial class HttpRecordingFuzzTargets
         "\"method\"", "\"requestUri\"", "\"finalRequestUri\"", "\"requestHeaders\"", "\"requestBody\"", "\"statusCode\"", "\"reasonPhrase\"", "\"httpVersion\"", "\"responseHeaders\"", "\"responseBody\"", "\"responseTrailingHeaders\"", "\"recordedAt\"",
         "\"log\"", "\"entries\"", "\"creator\"", "\"Meziantou.Framework.Http.Recording\"", "\"request\"", "\"response\"", "\"url\"", "\"status\"", "\"statusText\"", "\"headers\"", "\"name\"", "\"value\"", "\"content\"", "\"postData\"", "\"mimeType\"", "\"text\"",
         "\"encoding\"", "\"base64\"", "\"compression\"", "\"x-meziantou-encoding\"", "\"_encoded\"", "\"_finalRequestUri\"", "\"_trailingHeaders\"", "\"startedDateTime\"", "\"2024-01-01T00:00:00Z\"",
-        "\"h2\"", "\"h3\"", "\"HTTP/2\"", "\"HTTP/1.1\"", "\"Content-Type\"", "\"Content-Encoding\"", "\"Content-Length\"", "\"gzip\"", "\"br\"", "\"deflate\"", "\"text/plain; charset=iso-8859-1\"", "\"text/plain; charset=utf-16\"", "\"text/plain; charset=utf-7\"", "\"https://example.com/?a=1\"",
+        "\"h2\"", "\"h3\"", "\"HTTP/2\"", "\"HTTP/1.1\"", "\"Content-Type\"", "\"Content-Encoding\"", "\"Content-Length\"", "\"HEAD\"", "\"123\"", "304", "\"gzip\"", "\"br\"", "\"deflate\"", "\"text/plain; charset=iso-8859-1\"", "\"text/plain; charset=utf-16\"", "\"text/plain; charset=utf-7\"", "\"https://example.com/?a=1\"",
     ];
 
     private static readonly string[] SanitizerTokens = ["\n", "https://example.com/?", "&", "=", "?", "#", "%", "%41", "%61", "%3D", "%26", "%20", "%2B", "+", " ", "%C3%A9", "é", "api_key", "API_KEY", "secret", "***", ";", "user:password@"];
@@ -266,8 +266,35 @@ public static partial class HttpRecordingFuzzTargets
         using (response)
         {
             FuzzAssert.Equal(entry.StatusCode, (int)response.StatusCode, "The status code of the replayed response");
-            FuzzAssert.True(ReadBody(response).AsSpan().SequenceEqual(entry.ResponseBody ?? []), "The body of the replayed response is not the recorded one");
+
+            var contentLength = response.Content.Headers.ContentLength;
+            if (GetExpectedContentLength(entry) is { } expectedContentLength)
+            {
+                FuzzAssert.Equal(expectedContentLength, contentLength, "The Content-Length of the replayed response");
+            }
+
+            // HttpContent cannot buffer a content with a larger Content-Length, even when its body is empty
+            var body = contentLength <= int.MaxValue ? ReadBody(response) : ReadBodyStream(response);
+            FuzzAssert.True(body.AsSpan().SequenceEqual(entry.ResponseBody ?? []), "The body of the replayed response is not the recorded one");
         }
+    }
+
+    /// <summary>Gets the length of the body, or the recorded value for a response to a HEAD request without a body. Returns <see langword="null"/> when this value is invalid or is not unique.</summary>
+    private static long? GetExpectedContentLength(HttpRecordingEntry entry)
+    {
+        if (entry.ResponseBody is { Length: > 0 } || !string.Equals(entry.Method, "HEAD", StringComparison.OrdinalIgnoreCase))
+            return entry.ResponseBody?.Length ?? 0;
+
+        var values = (entry.ResponseHeaders ?? [])
+            .Where(header => string.Equals(header.Key, "Content-Length", StringComparison.OrdinalIgnoreCase))
+            .SelectMany(header => header.Value ?? [])
+            .ToArray();
+        return values switch
+        {
+            [] => 0,
+            [{ Length: > 0 and < 20 } value] when value.All(char.IsAsciiDigit) && long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var result) => result,
+            _ => null,
+        };
     }
 
     private static void CheckSave(IHttpRecordingStore store, string path, IReadOnlyList<HttpRecordingEntry> entries, bool isHar, string message)
@@ -376,6 +403,14 @@ public static partial class HttpRecordingFuzzTargets
 
     private static byte[] ReadBody(HttpResponseMessage response) => Complete(response.Content.ReadAsByteArrayAsync());
 
+    private static byte[] ReadBodyStream(HttpResponseMessage response)
+    {
+        using var stream = response.Content.ReadAsStream();
+        using var result = new MemoryStream();
+        stream.CopyTo(result);
+        return result.ToArray();
+    }
+
     private static T Complete<T>(Task<T> task) => task.GetAwaiter().GetResult();
 
     private static void Complete(Task task) => task.GetAwaiter().GetResult();
@@ -388,6 +423,11 @@ public static partial class HttpRecordingFuzzTargets
             """[{"method":"GET","requestUri":"https://example.com/api/data","statusCode":200}]""",
             """[{"method":"POST","requestUri":"https://example.com/a","finalRequestUri":"https://example.com/b","requestHeaders":{"Content-Type":["text/plain"]},"requestBody":"AAEC","statusCode":599,"reasonPhrase":"Vendor Failure","httpVersion":"2.0","responseHeaders":{"X":["1","2"],"Content-Length":["5"],"Y":null},"responseBody":"aGVsbG8=","responseTrailingHeaders":{"grpc-status":["0"]},"recordedAt":"2025-06-15T10:30:00+00:00"}]""",
             """[{"method":"GET","requestUri":"https://example.com/","statusCode":-1,"reasonPhrase":"a\r\nb"}]""",
+            """[{"method":"HEAD","requestUri":"https://example.com/","statusCode":200,"responseHeaders":{"Content-Length":["123"]},"responseBody":""}]""",
+            """[{"method":"head","requestUri":"https://example.com/","statusCode":304,"responseHeaders":{"content-length":["5000000000"]}}]""",
+            """[{"method":"HEAD","requestUri":"https://example.com/","statusCode":200,"responseHeaders":{"Content-Length":["99999"]},"responseBody":"aGVsbG8="}]""",
+            """[{"method":"HEAD","requestUri":"https://example.com/","statusCode":200,"responseHeaders":{"Content-Length":["invalid"]}}]""",
+            """[{"method":"GET","requestUri":"https://example.com/","statusCode":304,"responseHeaders":{"Content-Length":["5000000000"]}}]""",
         ];
         for (var i = 0; i < jsonFiles.Length; i++)
         {
@@ -402,6 +442,7 @@ public static partial class HttpRecordingFuzzTargets
             """{"log":{"creator":{"name":"Browser","version":"1"},"pages":[{"startedDateTime":"2024-01-01T00:00:00Z","id":"page_1","title":"Home","pageTimings":{"onLoad":12}}],"_f":1,"entries":[{"pageref":"page_1","startedDateTime":"2024-01-01T00:00:00Z","time":42.5,"_p":"High","request":{"method":"GET","url":"https://example.com/api?tag=red&tag=blue&empty=","httpVersion":"HTTP/2","headers":[null,{"name":null,"value":"a"}],"cookies":[{"name":"session","value":"1"}],"queryString":[{"name":"tag","value":"red"},{"name":"tag","value":"blue","comment":"second tag"},{"name":"empty","value":""}]},"response":{"status":200,"statusText":"","httpVersion":"h2","headers":[{"name":"content-type","value":"text/plain; charset=iso-8859-1"},{"name":"content-encoding","value":"gzip"},{"name":"content-length","value":"24"}],"content":{"size":4,"mimeType":"text/plain","text":"café"}},"timings":{"send":1,"wait":40,"receive":1.5}}]}}""",
             """{"log":{"creator":{"name":"Meziantou.Framework.Http.Recording","version":"3.0.6"},"entries":[{"startedDateTime":"2024-01-01T00:00:00Z","request":{"method":"POST","url":"https://example.com/","headers":[{"name":"Content-Type","value":"image/png"}],"postData":{"mimeType":"image/png","text":"AAEC","x-meziantou-encoding":"base64"}},"response":{"status":200,"headers":[{"name":"Content-Encoding","value":"gzip"}],"content":{"mimeType":"text/plain","encoding":"base64","text":"H4sIAAAAAAAAA8tIzcnJBwCGphA2BQAAAA=="},"_finalRequestUri":"https://example.com/b","_trailingHeaders":[{"name":"grpc-status","value":"0"}]}}]}}""",
             """{"log":{"entries":[{"request":{"method":"GET","url":"https://example.com/"},"response":{"status":200,"headers":[{"name":"Content-Type","value":"text/plain; charset=us-ascii"},{"name":"Content-Encoding","value":"unknown"}],"content":{"mimeType":"text/plain","text":"日本","_encoded":true}}}]}}""",
+            """{"log":{"entries":[{"request":{"method":"HEAD","url":"https://example.com/"},"response":{"status":200,"headers":[{"name":"Content-Encoding","value":"gzip"},{"name":"Content-Length","value":"123"}],"content":{"size":0,"mimeType":"text/plain","text":""}}}]}}""",
         ];
         for (var i = 0; i < harFiles.Length; i++)
         {

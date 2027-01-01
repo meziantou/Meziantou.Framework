@@ -38,7 +38,7 @@ public static partial class BencodeFuzzTargets
         "0:", "1:", "2:", "4:", "20:", "00:", "01:", "2147483647:", "2147483648:", "4294967296:", "1:a", "1:b", "3:cow", "3:moo", "4:spam", "4:eggs",
         "4:info", "4:name", "6:length", "12:piece length", "6:pieces", "5:files", "4:path", "7:private", "6:source", "6:md5sum", "8:announce", "13:announce-list", "7:comment", "10:created by", "13:creation date",
         "8:url-list", "9:httpseeds", "5:nodes", "8:encoding", "9:publisher", "13:publisher-url", "2:..", "1:.", "1:/", "1:\\", "i65535e", "i65536e", "i16384e", "i253402300799e", "i253402300800e", "i-62135596801e",
-        "i99999999999999999999e", "i-99999999999999999999e", "12:meta version", "9:file tree", "11:pieces root", "12:piece layers", "4:attr", "1:p", "i2e", "i32768e",
+        "i99999999999999999999e", "i-99999999999999999999e", "12:meta version", "9:file tree", "11:pieces root", "12:piece layers", "4:attr", "1:p", "i2e", "i3e", "i32768e",
         "2:C:", "10:C:evil.exe", "3:a\0b", "l0:e", "ll0:ee",
         "3:GBK", "12:windows-1251", "9:shift_jis", "10:iso-8859-1", "5:UTF-8", "6:utf-16", "32:", "64:", "96:",
     ];
@@ -1151,6 +1151,7 @@ public static partial class BencodeFuzzTargets
         var info = torrent.Info;
         CheckPathSegment(info.Name);
         FuzzAssert.True(info.PieceLength > 0, "The piece length is not positive");
+        FuzzAssert.True(info.MetaVersion is null or <= 2, "A torrent with an unsupported meta version was parsed");
         FuzzAssert.Equal(info.FileTree is not null, info.MetaVersion is 2, "A torrent has a file tree exactly when its meta version is 2");
         var isV2Only = info.FileTree is not null && info.Pieces.IsEmpty && info.Length is null && info.Files is null;
         if (!isV2Only)
@@ -1528,6 +1529,7 @@ public static partial class BencodeFuzzTargets
         yield return ("multi-file-torrent", "d8:announce14:https://t.test13:announce-listll14:https://t.testel15:https://t2.testee7:comment5:hello10:created by4:fuzz13:creation datei1700000000e8:encoding5:UTF-84:infod5:filesld6:lengthi16385e4:pathl3:dir5:a.txteed6:lengthi0e6:md5sum32:000000000000000000000000000000004:pathl5:b.bineee4:name4:root12:piece lengthi16384e6:pieces40:01234567890123456789012345678901234567897:privatei1e6:source3:srce5:nodesll9:127.0.0.1i6881eee9:publisher3:pub13:publisher-url12:https://p.io9:httpseedsl12:https://h.ioe8:url-list12:https://w.ioe"u8.ToArray());
         yield return ("url-list-string", "d4:infod6:lengthi5e4:name1:a12:piece lengthi5e6:pieces20:01234567890123456789e8:url-list12:https://w.ioe"u8.ToArray());
         yield return ("no-content-torrent", "d4:infod6:lengthi0e4:name1:a12:piece lengthi16384e6:pieces0:ee"u8.ToArray());
+        yield return ("unsupported-meta-version-torrent", "d4:infod6:lengthi0e12:meta versioni3e4:name1:a12:piece lengthi16384e6:pieces0:ee"u8.ToArray());
         yield return ("symbolic-link-torrent", "d4:infod5:filesld6:lengthi1e4:pathl1:aeed4:attr1:l6:lengthi99999e4:pathl1:be12:symlink pathl1:aeee4:name1:x12:piece lengthi16384e6:pieces20:01234567890123456789ee"u8.ToArray());
         yield return ("empty-url-list", "d4:infod6:lengthi5e4:name1:a12:piece lengthi5e6:pieces20:01234567890123456789e8:url-list0:e"u8.ToArray());
         yield return ("empty-entries", "d13:announce-listll0:el0:14:https://t.testee9:httpseedsl0:e4:infod6:lengthi5e4:name1:a12:piece lengthi5e6:pieces20:01234567890123456789e5:nodesll0:i1eee8:url-listl0:ee"u8.ToArray());

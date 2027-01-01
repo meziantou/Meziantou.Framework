@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO.Pipelines;
 using System.Security.Cryptography;
 using Meziantou.Framework.Bencode.Torrent;
@@ -944,6 +945,59 @@ public sealed class TorrentFileTests
     public void Parse_InvalidV2Info_Throws(string info)
     {
         Assert.False(TorrentFile.TryParse(Encoding.ASCII.GetBytes("d4:info" + info + "e"), out _));
+    }
+
+    [Theory]
+    [InlineData("d4:infod6:lengthi0e12:meta versioni3e4:name1:a12:piece lengthi16384e6:pieces0:ee", 3)] // v1 keys
+    [InlineData("d4:infod9:file treed1:ad0:d6:lengthi0eeee12:meta versioni3e4:name1:a12:piece lengthi16384eee", 3)] // v2 keys
+    [InlineData("d4:infod12:meta versioni3eee", 3)] // none of the keys of the known versions
+    [InlineData("d4:infod6:lengthi0e12:meta versioni2147483647e4:name1:a12:piece lengthi16384e6:pieces0:ee", int.MaxValue)]
+    public void Parse_UnsupportedMetaVersion_Throws(string content, int version)
+    {
+        var data = Encoding.ASCII.GetBytes(content);
+
+        var exception = Assert.Throws<FormatException>(() => TorrentFile.Parse(data));
+        Assert.Equal(string.Create(CultureInfo.InvariantCulture, $"The 'meta version' {version} is not supported. The latest supported version is 2."), exception.Message);
+        Assert.False(TorrentFile.TryParse(data, out _));
+    }
+
+    [Theory]
+    [InlineData("d4:infod6:lengthi0e4:name1:a12:piece lengthi16384e6:pieces0:ee", null)]
+    [InlineData("d4:infod6:lengthi0e12:meta versioni0e4:name1:a12:piece lengthi16384e6:pieces0:ee", 0)]
+    [InlineData("d4:infod6:lengthi0e12:meta versioni1e4:name1:a12:piece lengthi16384e6:pieces0:ee", 1)]
+    public void Parse_V1MetaVersion_IsAccepted(string content, int? expectedVersion)
+    {
+        var data = Encoding.ASCII.GetBytes(content);
+
+        var torrent = TorrentFile.Parse(data);
+
+        Assert.Equal(expectedVersion, torrent.Info.MetaVersion);
+        Assert.Equal(data, torrent.ToUtf8ByteArray());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Write_UnsupportedMetaVersion_Throws(bool hasFileTree)
+    {
+        var torrent = new TorrentFile
+        {
+            Info = new TorrentInfo
+            {
+                Name = "a",
+                PieceLength = 16384,
+                MetaVersion = 3,
+                Length = hasFileTree ? null : 0,
+                FileTree = hasFileTree ? [new TorrentFileTreeEntry { Path = ["a"], Length = 0 }] : null,
+            },
+        };
+
+        var exception = Assert.Throws<FormatException>(() => torrent.ToUtf8ByteArray());
+        Assert.Equal("The 'meta version' 3 is not supported. The latest supported version is 2.", exception.Message);
+
+        await using var stream = new MemoryStream();
+        await Assert.ThrowsAsync<FormatException>(async () => await torrent.WriteToAsync(stream));
+        Assert.Equal(0, stream.Length);
     }
 
     [Theory]

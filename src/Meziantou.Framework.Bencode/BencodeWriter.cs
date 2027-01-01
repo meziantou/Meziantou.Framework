@@ -44,6 +44,7 @@ public sealed class BencodeWriter
     }
 
     /// <summary>Writes an integer of any size.</summary>
+    /// <remarks>The value can have any number of digits, but the readers of this library reject the integers of more than 4096 digits with a <see cref="FormatException"/>.</remarks>
     public void WriteInteger(BigInteger value)
     {
         var rootValueWasCompleted = StartValue();

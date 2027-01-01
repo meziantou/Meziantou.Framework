@@ -1101,6 +1101,21 @@ public sealed class BencodeDocumentTests
     }
 
     [Fact]
+    public void BencodeWriter_WriteBigInteger_OverTheDigitLimitOfTheReader()
+    {
+        var value = BigInteger.Pow(10, 4096);
+        var buffer = new ArrayBufferWriter<byte>();
+        var writer = new BencodeWriter(buffer);
+        writer.WriteInteger(value);
+        writer.Complete();
+
+        var data = buffer.WrittenSpan.ToArray();
+        Assert.Equal(Encoding.ASCII.GetBytes("i1" + new string('0', 4096) + "e"), data);
+        Assert.Equal(data, new BencodeInteger(value).ToUtf8ByteArray());
+        Assert.Throws<FormatException>(() => BencodeDocument.Parse(data));
+    }
+
+    [Fact]
     public void BencodeWriter_WriteBigInteger()
     {
         var buffer = new ArrayBufferWriter<byte>();

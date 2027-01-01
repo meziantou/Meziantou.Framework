@@ -14,6 +14,8 @@ public sealed class BencodeInteger : BencodeValue, IEquatable<BencodeInteger>
         _value = value;
     }
 
+    /// <summary>Creates an integer of any size.</summary>
+    /// <remarks>The value can have any number of digits, but the readers of this library reject the integers of more than 4096 digits with a <see cref="FormatException"/>.</remarks>
     public BencodeInteger(BigInteger value)
     {
         if (value >= long.MinValue && value <= long.MaxValue)

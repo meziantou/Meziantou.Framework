@@ -43,12 +43,13 @@ internal static class SchemaScalarDecoder
     /// <remarks>
     /// The pattern accepts the lowercase "t" separator, which <see cref="DateTime.Parse(string, IFormatProvider)"/> does
     /// not, and it cannot exclude an impossible date such as "2001-02-30": such a value is decoded as its text, so that
-    /// resolving it never throws.
+    /// resolving it never throws. A text with "Z" gives a UTC value, a text with a numeric offset gives the local time of
+    /// the same instant, and a text without offset gives a value whose kind is unspecified.
     /// </remarks>
     public static object DecodeTimestamp(string text)
     {
         var normalized = text.Replace('t', 'T');
-        return DateTime.TryParse(normalized, CultureInfo.InvariantCulture, DateTimeStyles.AllowWhiteSpaces, out var value) ? value : text;
+        return DateTime.TryParse(normalized, CultureInfo.InvariantCulture, DateTimeStyles.AllowWhiteSpaces | DateTimeStyles.RoundtripKind, out var value) ? value : text;
     }
 
     /// <summary>Decodes an integer scalar written with an explicit base.</summary>

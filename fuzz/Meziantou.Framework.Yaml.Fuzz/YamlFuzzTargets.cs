@@ -41,8 +41,10 @@ public static class YamlFuzzTargets
     private static readonly string[] ScalarResolutionTokens =
     [
         "0x", "0o", "0b", ".inf", ".Inf", ".INF", ".nan", ".NaN", ".NAN", "e+", "E-", "_", "~", "null", "true", "false", "yes", "off",
-        "2001-12-14", "t21:59:43.10-05:00", ":", "-", "+", ".",
+        "2001-12-14", "t21:59:43.10-05:00", "T21:59:43Z", " Z", ":", "-", "+", ".",
     ];
+
+    private static readonly Type[] TypedResolutionTypes = [typeof(int), typeof(long), typeof(ulong), typeof(double), typeof(bool), typeof(DateTime)];
 
     private static readonly string[] NumericsTokens =
     [
@@ -3006,6 +3008,7 @@ public static class YamlFuzzTargets
             var expected = ResolutionSchemas[i].TryParse(new Scalar(anchor: null, tag: null, text, ScalarStyle.Plain, isPlainImplicit: true, isQuotedImplicit: false), decodeValue: false, out var tag, out _) &&
                 !string.Equals(tag, Yaml.Schemas.SchemaBase.StrShortTag, StringComparison.Ordinal);
             FuzzAssert.Equal(expected, Yaml.Serialization.YamlScalar.ResolvesToNonString(text, kinds[i]), $"The {kinds[i]} schema reads {FuzzAssert.Format(text)} as {tag}");
+            CheckDecodedValues(text, ResolutionSchemas[i], kinds[i]);
 
             var writer = new Yaml.Serialization.YamlWriter(new StringBuilder(), new YamlSerializerOptions { Schema = kinds[i] });
             var readsAsOtherValue = text.Length > 0 && !Yaml.Serialization.YamlScalar.IsNull(text) &&
@@ -3039,6 +3042,59 @@ public static class YamlFuzzTargets
                 var encodedNameValue = WriteEncodedNameValue(text, keyOptions, writesInFull: true);
                 FuzzAssert.Equal(expectedError, encodedNameValue.Error, $"The error of the value {FuzzAssert.Format(text)} of an encoded name with the {kinds[i]} schema");
                 FuzzAssert.Equal(encodedNameValue, WriteEncodedNameValue(text, keyOptions, writesInFull: false), $"The value {FuzzAssert.Format(text)} of an encoded name is written differently with the {kinds[i]} schema");
+            }
+        }
+
+        // The typed overload gives a value of the requested type, which is the untyped value when the type can represent it
+        static void CheckDecodedValues(string text, Yaml.Schemas.SchemaBase schema, YamlSchemaKind kind)
+        {
+            var scalar = new Scalar(anchor: null, tag: null, text, ScalarStyle.Plain, isPlainImplicit: true, isQuotedImplicit: false);
+            _ = schema.TryParse(scalar, decodeValue: true, out _, out var untyped);
+            if (untyped is DateTime timestamp)
+            {
+                if (text[^1] is 'Z')
+                {
+                    FuzzAssert.Equal(DateTimeKind.Utc, timestamp.Kind, $"The kind of the timestamp {FuzzAssert.Format(text)}");
+                }
+
+                if (DateTime.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsed))
+                {
+                    FuzzAssert.Equal((parsed.Ticks, parsed.Kind), (timestamp.Ticks, timestamp.Kind), $"The value of the timestamp {FuzzAssert.Format(text)}");
+                }
+            }
+
+            Int128? integer = untyped switch
+            {
+                int value => value,
+                long value => value,
+                ulong value => value,
+                _ => null,
+            };
+
+            foreach (var type in TypedResolutionTypes)
+            {
+                var message = $"The {kind} schema reads {FuzzAssert.Format(text)} as {type}";
+                var isParsed = schema.TryParse(scalar, type, out var typed);
+                FuzzAssert.Equal(isParsed, type.IsInstanceOfType(typed), message);
+
+                if (type == typeof(int) || type == typeof(long) || type == typeof(ulong))
+                {
+                    Int128? expectedInteger = type == typeof(int) ? (integer >= int.MinValue && integer <= int.MaxValue ? integer : null)
+                        : type == typeof(long) ? (integer >= long.MinValue && integer <= long.MaxValue ? integer : null)
+                        : integer >= 0 ? integer : null;
+                    Int128? actualInteger = typed switch
+                    {
+                        int value => value,
+                        long value => value,
+                        ulong value => value,
+                        _ => null,
+                    };
+                    FuzzAssert.Equal(expectedInteger, actualInteger, message);
+                }
+                else if (type.IsInstanceOfType(untyped))
+                {
+                    FuzzAssert.Equal(untyped, typed, message);
+                }
             }
         }
 
@@ -3131,6 +3187,9 @@ public static class YamlFuzzTargets
             "12:30", "1,000", "0.5%", "name", "a b", "app.kubernetes.io/name", "a: b", "a #b", "a:b", "tier", "a ", "a\tb",
             "\ud83d\ude00", "\ud800", "a\udc00", "a\ud800b", "\ude00\ud83d", "a\u0001", "1.5\0", "1.5 \0", "a\u0085b", "k" + new string('x', 1024), "k" + new string('\t', 512),
             "0b" + new string('1', 65), "-0x10000000000000000", "0x_1_0000_0000_0000_0000", "0o7777777777777777777777777", "0xFFFFFFFFFFFFFFFF",
+            "2025-02-03T12:34:56Z", "2001-12-14 21:59:43.10 Z", "2001-12-14t21:59:43Z", "2001-12-14 21:59:43", "2001-12-14T21:59:43+05:00", "2001-12-14 21:59:43 +5",
+            "0001-01-01T00:00:00Z", "9999-12-31T23:59:59-05:00", "2025-02-30", "2025-02-28", "5", "-5", "-0", "99999999999", "2147483648", "-2147483649",
+            "9223372036854775808", "-9223372036854775808", "18446744073709551615", "18446744073709551616",
         ];
 
         for (var i = 0; i < texts.Length; i++)

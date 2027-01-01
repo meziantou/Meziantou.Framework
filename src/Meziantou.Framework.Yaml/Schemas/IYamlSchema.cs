@@ -45,13 +45,11 @@ public interface IYamlSchema
     /// <returns>System.String.</returns>
     bool TryParse(Scalar scalar, bool decodeValue, [NotNullWhen(true)] out string? defaultTag, out object? value);
 
-    /// <summary>
-    /// Gets the default tag and value for the specified <see cref="Scalar" />. The default tag can be different from a actual tag of this <see cref="NodeEvent" />.
-    /// </summary>
+    /// <summary>Gets the value of the specified <see cref="Scalar" /> as an instance of <paramref name="type"/>.</summary>
     /// <param name="scalar">The scalar event.</param>
-    /// <param name="type">The type.</param>
-    /// <param name="value">The value extracted from a scalar.</param>
-    /// <returns>System.String.</returns>
+    /// <param name="type">The type of the value to get.</param>
+    /// <param name="value">The value extracted from the scalar, which is <see langword="null"/> or an instance of <paramref name="type"/>; <see langword="null"/> when the method returns <see langword="false"/>.</param>
+    /// <returns><see langword="true"/> when the schema resolves the scalar to a value of <paramref name="type"/>; <see langword="false"/> when it does not, or when <paramref name="type"/> cannot represent the value, such as an integer out of its range or an impossible date.</returns>
     bool TryParse(Scalar scalar, Type type, out object? value);
 
     /// <summary>Gets the type for a default tag.</summary>

@@ -345,6 +345,62 @@ public sealed class Yaml12CoreTests
         Assert.Equal(43, dt.Second);
     }
 
+    [Theory]
+    [InlineData("2025-02-03T12:34:56Z", "2025-02-03T12:34:56", DateTimeKind.Utc)]
+    [InlineData("2001-12-14 21:59:43.10 Z", "2001-12-14T21:59:43.1", DateTimeKind.Utc)]
+    [InlineData("2001-12-14t21:59:43Z", "2001-12-14T21:59:43", DateTimeKind.Utc)]
+    [InlineData("2001-12-14 21:59:43", "2001-12-14T21:59:43", DateTimeKind.Unspecified)]
+    [InlineData("2001-12-14", "2001-12-14T00:00:00", DateTimeKind.Unspecified)]
+    public void ExtendedSchema_TimestampKeepsTheTimeOfTheText(string text, string expectedText, DateTimeKind expectedKind)
+    {
+        var expected = DateTime.ParseExact(expectedText, "yyyy-MM-ddTHH:mm:ss.FFFFFFF", CultureInfo.InvariantCulture);
+        var schema = new ExtendedSchema();
+
+        Assert.True(schema.TryParse(new Scalar(text), true, out var tag, out var value));
+        Assert.Equal(ExtendedSchema.TimestampShortTag, tag);
+        var untyped = Assert.IsType<DateTime>(value);
+        Assert.Equal(expectedKind, untyped.Kind);
+        Assert.Equal(expected.Ticks, untyped.Ticks);
+
+        Assert.True(schema.TryParse(new Scalar(text), typeof(DateTime), out value));
+        var typed = Assert.IsType<DateTime>(value);
+        Assert.Equal(expectedKind, typed.Kind);
+        Assert.Equal(expected.Ticks, typed.Ticks);
+    }
+
+    [Fact]
+    public void ExtendedSchema_TimestampsReadIntoObject()
+    {
+        var options = new YamlSerializerOptions { UseSchema = true, Schema = YamlSchemaKind.Extended };
+
+        var values = YamlSerializer.Deserialize<List<object>>("[2001-12-14T21:59:43Z, 2001-12-14T21:59:43+05:00, 2001-12-14T21:59:43, 2001-02-30]", options)!;
+
+        var utc = Assert.IsType<DateTime>(values[0]);
+        Assert.Equal(DateTimeKind.Utc, utc.Kind);
+        Assert.Equal(new DateTime(2001, 12, 14, 21, 59, 43, DateTimeKind.Utc), utc);
+        var local = Assert.IsType<DateTime>(values[1]);
+        Assert.Equal(DateTimeKind.Local, local.Kind);
+        Assert.Equal(new DateTime(2001, 12, 14, 16, 59, 43, DateTimeKind.Utc), local.ToUniversalTime());
+        var unspecified = Assert.IsType<DateTime>(values[2]);
+        Assert.Equal(DateTimeKind.Unspecified, unspecified.Kind);
+        Assert.Equal(new DateTime(2001, 12, 14, 21, 59, 43, DateTimeKind.Unspecified), unspecified);
+        Assert.Equal("2001-02-30", values[3]);
+    }
+
+    [Theory]
+    [InlineData("2001-12-14T21:59:43+05:00")]
+    [InlineData("2001-12-14t21:59:43 +5")]
+    public void ExtendedSchema_TimestampWithOffsetIsLocal(string text)
+    {
+        var schema = new ExtendedSchema();
+
+        Assert.True(schema.TryParse(new Scalar(text), true, out var tag, out var value));
+        Assert.Equal(ExtendedSchema.TimestampShortTag, tag);
+        var timestamp = Assert.IsType<DateTime>(value);
+        Assert.Equal(DateTimeKind.Local, timestamp.Kind);
+        Assert.Equal(new DateTime(2001, 12, 14, 16, 59, 43, DateTimeKind.Utc), timestamp.ToUniversalTime());
+    }
+
     [Fact]
     public void ExtendedSchema_TimestampWithMilliseconds()
     {

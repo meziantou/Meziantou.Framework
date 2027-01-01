@@ -176,7 +176,7 @@ public abstract class SchemaBase : IYamlSchema
         return false;
     }
 
-    /// <summary>Tries to parse.</summary>
+    /// <inheritdoc/>
     public bool TryParse(Scalar scalar, Type type, out object? value)
     {
         ArgumentNullException.ThrowIfNull(scalar);
@@ -204,9 +204,8 @@ public abstract class SchemaBase : IYamlSchema
             foreach (var rule in rules)
             {
                 var match = rule.Pattern.Match(scalar.Value);
-                if (match.Success)
+                if (match.Success && TryConvertDecodedValue(rule.Decode(match), type, out value))
                 {
-                    value = rule.Decode(match);
                     return true;
                 }
             }
@@ -214,6 +213,46 @@ public abstract class SchemaBase : IYamlSchema
 
         // Value was not successfully decoded
         return false;
+    }
+
+    // A rule matches the spelling of a scalar, so what it decodes can have another type than the requested one: an integer
+    // has the narrowest type that can represent it, and an impossible date is a string
+    private static bool TryConvertDecodedValue(object? decodedValue, Type type, out object? value)
+    {
+        if (decodedValue is null || type.IsInstanceOfType(decodedValue))
+        {
+            value = decodedValue;
+            return true;
+        }
+
+        Int128? integer = decodedValue switch
+        {
+            sbyte number => number,
+            byte number => number,
+            short number => number,
+            ushort number => number,
+            int number => number,
+            uint number => number,
+            long number => number,
+            ulong number => number,
+            _ => null,
+        };
+
+        value = null;
+        if (type == typeof(int) && integer >= int.MinValue && integer <= int.MaxValue)
+        {
+            value = (int)integer.GetValueOrDefault();
+        }
+        else if (type == typeof(long) && integer >= long.MinValue && integer <= long.MaxValue)
+        {
+            value = (long)integer.GetValueOrDefault();
+        }
+        else if (type == typeof(ulong) && integer >= ulong.MinValue && integer <= ulong.MaxValue)
+        {
+            value = (ulong)integer.GetValueOrDefault();
+        }
+
+        return value is not null;
     }
 
     /// <summary>Gets type For Default Tag.</summary>

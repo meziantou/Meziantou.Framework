@@ -205,6 +205,85 @@ public class SchemaTests
     }
 
     [Fact]
+    public void TypedTryParse_ImpossibleDateIsNotADateTime()
+    {
+        var schema = new ExtendedSchema();
+
+        Assert.False(schema.TryParse(new Scalar("2025-02-30"), typeof(DateTime), out var value));
+        Assert.Null(value);
+
+        Assert.True(schema.TryParse(new Scalar("2025-02-28"), typeof(DateTime), out value));
+        Assert.Equal(new DateTime(2025, 2, 28), Assert.IsType<DateTime>(value));
+    }
+
+    [Theory]
+    [InlineData("5", 5)]
+    [InlineData("5", 5L)]
+    [InlineData("5", 5UL)]
+    [InlineData("-5", -5)]
+    [InlineData("-5", -5L)]
+    [InlineData("-0", 0UL)]
+    [InlineData("2147483647", int.MaxValue)]
+    [InlineData("-2147483648", int.MinValue)]
+    [InlineData("2147483648", 2147483648UL)]
+    [InlineData("99999999999", 99999999999L)]
+    [InlineData("9223372036854775807", long.MaxValue)]
+    [InlineData("-9223372036854775808", long.MinValue)]
+    [InlineData("9223372036854775807", 9223372036854775807UL)]
+    [InlineData("18446744073709551615", ulong.MaxValue)]
+    public void TypedTryParse_IntegerHasTheRequestedType(string text, object expected)
+    {
+        foreach (var schema in new SchemaBase[] { new JsonSchema(), new CoreSchema(), new ExtendedSchema() })
+        {
+            Assert.True(schema.TryParse(new Scalar(text), expected.GetType(), out var value));
+            Assert.Equal(expected.GetType(), value?.GetType());
+            Assert.Equal(expected, value);
+        }
+    }
+
+    [Theory]
+    [InlineData("-5", typeof(ulong))]
+    [InlineData("-9223372036854775808", typeof(ulong))]
+    [InlineData("99999999999", typeof(int))]
+    [InlineData("-2147483649", typeof(int))]
+    [InlineData("18446744073709551615", typeof(int))]
+    [InlineData("9223372036854775808", typeof(long))]
+    [InlineData("18446744073709551616", typeof(int))]
+    [InlineData("18446744073709551616", typeof(long))]
+    [InlineData("18446744073709551616", typeof(ulong))]
+    public void TypedTryParse_IntegerOutOfTheRangeOfTheTypeIsRejected(string text, Type type)
+    {
+        foreach (var schema in new SchemaBase[] { new JsonSchema(), new CoreSchema(), new ExtendedSchema() })
+        {
+            Assert.False(schema.TryParse(new Scalar(text), type, out var value));
+            Assert.Null(value);
+        }
+    }
+
+    [Fact]
+    public void TypedTryParse_RuleThatDoesNotGiveTheRequestedTypeIsSkipped()
+    {
+        var schema = new MixedValueSchema();
+
+        // The first rule gives a text, and the second one an integer
+        Assert.True(schema.TryParse(new Scalar("one"), typeof(int), out var value));
+        Assert.Equal(1, Assert.IsType<int>(value));
+
+        Assert.True(schema.TryParse(new Scalar("none"), typeof(int), out value));
+        Assert.Null(value);
+    }
+
+    private sealed class MixedValueSchema : CoreSchema
+    {
+        protected override void PrepareScalarRules()
+        {
+            AddScalarRule([typeof(int)], "!!int", "one", _ => "one", null);
+            AddScalarRule([typeof(int)], "!!int", "one", _ => 1, null);
+            AddScalarRule([typeof(int)], "!!int", "none", _ => null, null);
+        }
+    }
+
+    [Fact]
     public void RulesAreCreatedOnce_WhenTheSchemaIsFirstUsedByManyThreads()
     {
         for (var i = 0; i < 50; i++)

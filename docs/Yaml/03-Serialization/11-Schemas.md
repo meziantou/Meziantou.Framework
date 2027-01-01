@@ -47,6 +47,18 @@ The core and JSON schemas, which follow YAML 1.2, have no digit separators.
 
 The extended schema follows [YAML 1.1](https://yaml.org/type/int.html) for the integers: `010` is an octal number, whose value is 8. The core schema and the permissive reader follow YAML 1.2, where octal integers have the `0o` prefix and `010` is the decimal number 10. Write `0o10` to get the same value with all of them.
 
+## Timestamps
+
+With `UseSchema = true`, the extended schema reads a plain timestamp as a `DateTime` when the target is `object`. Its `Kind` depends on the offset of the text, and not on the time zone of the computer:
+
+| Text | `DateTime` |
+| --- | --- |
+| `2001-12-14T21:59:43Z` | The time of the text, in UTC (`DateTimeKind.Utc`) |
+| `2001-12-14T21:59:43+05:00` | The same instant, converted to the local time of the computer (`DateTimeKind.Local`) |
+| `2001-12-14T21:59:43`, `2001-12-14` | The time of the text (`DateTimeKind.Unspecified`) |
+
+An impossible date, such as `2001-02-30`, is read as a string.
+
 ## Write JSON-compatible YAML
 
 With `Schema = YamlSchemaKind.Json`, the writer double-quotes every scalar that is not null, a boolean or a number: strings, keys, enum values, dates. The special floating-point values are written with an explicit `!!float` tag.
@@ -55,4 +67,4 @@ Whatever the schema, a `double`, `float` or `Half` value is written so that it r
 
 ## Schema classes
 
-The schema classes [FailsafeSchema](cref:Meziantou.Framework.Yaml.Schemas.FailsafeSchema), [JsonSchema](cref:Meziantou.Framework.Yaml.Schemas.JsonSchema), [CoreSchema](cref:Meziantou.Framework.Yaml.Schemas.CoreSchema) and [ExtendedSchema](cref:Meziantou.Framework.Yaml.Schemas.ExtendedSchema), in the [Meziantou.Framework.Yaml.Schemas](cref:Meziantou.Framework.Yaml.Schemas) namespace, derive from [SchemaBase](cref:Meziantou.Framework.Yaml.Schemas.SchemaBase) and implement [IYamlSchema](cref:Meziantou.Framework.Yaml.Schemas.IYamlSchema). They expand and shorten tags, hold the rules that resolve scalars, and register tags. A [YamlValue](cref:Meziantou.Framework.Yaml.Nodes.YamlValue) of the [document object model](../05-DocumentObjectModel.md) takes one to choose the tag of its value. To build another schema, derive from one of them and override [PrepareScalarRules](cref:Meziantou.Framework.Yaml.Schemas.SchemaBase.PrepareScalarRules). The serializer itself selects its schema with [YamlSchemaKind](cref:Meziantou.Framework.Yaml.YamlSchemaKind).
+The schema classes [FailsafeSchema](cref:Meziantou.Framework.Yaml.Schemas.FailsafeSchema), [JsonSchema](cref:Meziantou.Framework.Yaml.Schemas.JsonSchema), [CoreSchema](cref:Meziantou.Framework.Yaml.Schemas.CoreSchema) and [ExtendedSchema](cref:Meziantou.Framework.Yaml.Schemas.ExtendedSchema), in the [Meziantou.Framework.Yaml.Schemas](cref:Meziantou.Framework.Yaml.Schemas) namespace, derive from [SchemaBase](cref:Meziantou.Framework.Yaml.Schemas.SchemaBase) and implement [IYamlSchema](cref:Meziantou.Framework.Yaml.Schemas.IYamlSchema). They expand and shorten tags, hold the rules that resolve scalars, and register tags. A [YamlValue](cref:Meziantou.Framework.Yaml.Nodes.YamlValue) of the [document object model](../05-DocumentObjectModel.md) takes one to choose the tag of its value. Their `TryParse` method that takes a type gives a value of this type, and returns `false` when the type cannot represent the scalar, such as `-5` for a `ulong` or `2001-02-30` for a `DateTime`. To build another schema, derive from one of them and override [PrepareScalarRules](cref:Meziantou.Framework.Yaml.Schemas.SchemaBase.PrepareScalarRules). The serializer itself selects its schema with [YamlSchemaKind](cref:Meziantou.Framework.Yaml.YamlSchemaKind).

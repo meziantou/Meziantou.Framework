@@ -49,7 +49,7 @@ public static partial class UnicodeFuzzTargets
     /// breaks at every grapheme cluster boundary. Nothing splits a surrogate pair. The shortcuts for the ASCII and Latin
     /// characters give the word segments, their kinds and the script runs of the rules applied to each character, and the
     /// sentences that skip the code points that cannot end them are those of the rules applied to each code point. Both
-    /// brackets of a pair have the same script.
+    /// brackets of a pair have the same script, and a run without a letter takes its script from the text around it.
     /// </summary>
     [FuzzTarget("unicode-segmentation")]
     [FuzzSeedSource(nameof(GetSegmentationSeeds))]
@@ -102,6 +102,7 @@ public static partial class UnicodeFuzzTargets
 
         FuzzAssert.Equal(text.Length, expectedStart, "The script runs do not cover the text");
         CheckBracketPairs(text, graphemeBoundaries, runs);
+        CheckUndecidedRuns(text, runs);
 
         var index = 0;
         foreach (var run in new UnicodeScriptRunEnumerator(text, skipSimpleCharacters: false))
@@ -168,6 +169,52 @@ public static partial class UnicodeFuzzTargets
             }
 
             index += length;
+        }
+    }
+
+    /// <summary>
+    /// Checks the script of the runs of one character that is shared between several scripts: the last of them that is the
+    /// script of a run before it, or else the first one that is after it, or else Han, or else the lowest one. The closing
+    /// brackets, which have the script of their opening bracket, are not checked.
+    /// </summary>
+    private static void CheckUndecidedRuns(string text, List<UnicodeScriptRun> runs)
+    {
+        var extensions = new UnicodeScript[UnicodeScripts.MaxScriptExtensionCount];
+        for (var i = 0; i < runs.Count; i++)
+        {
+            var run = runs[i];
+            var codePoint = CodePointAt(text, run.Index, out var length);
+            if (length != run.Length
+                || UnicodeScripts.GetScript(codePoint) is not (UnicodeScript.Common or UnicodeScript.Inherited)
+                || UnicodeScripts.HasScriptExtension(codePoint, UnicodeScripts.GetScript(codePoint))
+                || UnicodeProperties.GetBidiPairedBracketType(codePoint) is UnicodeBidiPairedBracketType.Close)
+            {
+                continue;
+            }
+
+            var scripts = extensions.AsSpan(0, UnicodeScripts.GetScriptExtensions(codePoint, extensions));
+            var expected = scripts.Contains(UnicodeScript.Han) ? UnicodeScript.Han : scripts[0];
+            var isFound = false;
+            for (var j = i - 1; j >= 0 && !isFound; j--)
+            {
+                if (scripts.Contains(runs[j].Script))
+                {
+                    expected = runs[j].Script;
+                    isFound = true;
+                }
+            }
+
+            for (var index = run.Index + run.Length; index < text.Length && !isFound; index += length)
+            {
+                var script = UnicodeScripts.GetScript(CodePointAt(text, index, out length));
+                if (scripts.Contains(script))
+                {
+                    expected = script;
+                    isFound = true;
+                }
+            }
+
+            FuzzAssert.Equal(expected, run.Script, $"The run of one shared character at {run.Index} does not have the script of the text around it");
         }
     }
 
@@ -304,6 +351,9 @@ public static partial class UnicodeFuzzTargets
         ("cjk-brackets", "\u6F22\u3008\u3042\u3009\u5B57 \u300C\u6F22\u3042\u300D\u3044"),
         ("cjk-brackets-nested", "\u6F22\u300E\u3042\u300C\u30A2\u300D\u3044\u300F\u5B57\u300C\u5B57\u300D\u3001"),
         ("cjk-brackets-latin", "a\u300C\u6F22\u3042\u300Db \u300Cb\u300D\u3042"),
+        ("undecided-before", "\u6F22\u3042a\u3001b\u300Cc\u300D\u30A2"),
+        ("undecided-after", "\u300Cab\u300D\u306F a\u060Cb\u0628"),
+        ("undecided-alone", "\u300Cab\u300D"),
         ("brackets-with-marks", "a(\u0BBEb) a(\u3042)\u3099"),
         ("mixed-scripts", "Latin \u0395\u03BB\u03BB\u03B7\u03BD\u03B9\u03BA\u03AC \u0420\u0443\u0441\u0441\u043A\u0438\u0439 \u05E2\u05D1\u05E8\u05D9\u05EA (\u0627\u0644\u0639\u0631\u0628\u064A\u0629) [x]"),
         ("lone-surrogates", "a\uD800b\uDC00c\uDBFF\U000103FF"),

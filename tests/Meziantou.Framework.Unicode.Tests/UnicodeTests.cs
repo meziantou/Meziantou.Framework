@@ -4488,6 +4488,19 @@ public sealed class UnicodeTests
     [InlineData("a(\u0BBEb)", new[] { 1, 2, 1, 1 }, new[] { UnicodeScript.Latin, UnicodeScript.Tamil, UnicodeScript.Latin, UnicodeScript.Tamil })]
     // A closing bracket with a mark that is not used with the script of its opening bracket keeps the scripts of the mark.
     [InlineData("a(\u3042)\u3099", new[] { 2, 3 }, new[] { UnicodeScript.Latin, UnicodeScript.Hiragana })]
+    // A run that has no letter to choose between its scripts takes the last of them that is before it...
+    [InlineData("\u6F22a\u3001b", new[] { 1, 1, 1, 1 }, new[] { UnicodeScript.Han, UnicodeScript.Latin, UnicodeScript.Han, UnicodeScript.Latin })]
+    [InlineData("\u6F22\u3042a\u3001b\u6F22", new[] { 1, 1, 1, 1, 1, 1 }, new[] { UnicodeScript.Han, UnicodeScript.Hiragana, UnicodeScript.Latin, UnicodeScript.Hiragana, UnicodeScript.Latin, UnicodeScript.Han })]
+    [InlineData("\u30A2 a\u300Cb\u300D", new[] { 2, 1, 1, 1, 1 }, new[] { UnicodeScript.Katakana, UnicodeScript.Latin, UnicodeScript.Katakana, UnicodeScript.Latin, UnicodeScript.Katakana })]
+    // ... or else the first of them that is after it...
+    [InlineData("\u300Cab\u300D\u306F", new[] { 1, 2, 2 }, new[] { UnicodeScript.Hiragana, UnicodeScript.Latin, UnicodeScript.Hiragana })]
+    [InlineData("\u300Cab\u300D\u6F22\u5B57", new[] { 1, 2, 3 }, new[] { UnicodeScript.Han, UnicodeScript.Latin, UnicodeScript.Han })]
+    [InlineData("\u300Cab\u300D\uD55C", new[] { 1, 2, 2 }, new[] { UnicodeScript.Hangul, UnicodeScript.Latin, UnicodeScript.Hangul })]
+    [InlineData("a\u3001b\u3001c\u30A2", new[] { 1, 1, 1, 1, 1, 1 }, new[] { UnicodeScript.Latin, UnicodeScript.Katakana, UnicodeScript.Latin, UnicodeScript.Katakana, UnicodeScript.Latin, UnicodeScript.Katakana })]
+    [InlineData("a\u060Cb\u0628", new[] { 1, 1, 1, 1 }, new[] { UnicodeScript.Latin, UnicodeScript.Arabic, UnicodeScript.Latin, UnicodeScript.Arabic })]
+    // ... or else Han, when it is one of them.
+    [InlineData("\u300Cab\u300D", new[] { 1, 2, 1 }, new[] { UnicodeScript.Han, UnicodeScript.Latin, UnicodeScript.Han })]
+    [InlineData("\u3001", new[] { 1 }, new[] { UnicodeScript.Han })]
     public void EnumerateScriptRuns_ReturnsTheRuns(string text, int[] expectedLengths, UnicodeScript[] expectedScripts)
     {
         var lengths = new List<int>();

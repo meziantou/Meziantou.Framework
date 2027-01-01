@@ -46,7 +46,8 @@ Assert.Equal(["gamma (: Latin", "\u03B3: Greek", ") is: Latin"], runs);
 <!-- endref -->
 
 - Combining marks follow their base, and spaces and punctuation follow the text before them.
-- `Script_Extensions` are honored, and both brackets of a pair are in the same run.
+- `Script_Extensions` are honored, and both brackets of a pair have the same script.
+- A run that only has characters shared between several scripts, such as the bracket that starts `「Windows」は`, takes the last of these scripts that is before it in the text, or else the first one that is after it (Hiragana in this example). When there is none, it is [Han](cref:Meziantou.Framework.UnicodeScript.Han) if the characters are used with it.
 - Each [UnicodeScriptRun](cref:Meziantou.Framework.UnicodeScriptRun) has the [Index](cref:Meziantou.Framework.UnicodeScriptRun.Index) and the [Length](cref:Meziantou.Framework.UnicodeScriptRun.Length) of the run in the text, and its `Script`.
 
 To find out whether a user name mixes scripts in a suspicious way, use [Unicode.IsMixedScript](cref:Meziantou.Framework.Unicode.IsMixedScript): see [Look-alike characters](13-LookAlikeCharacters.md#detect-mixed-scripts).

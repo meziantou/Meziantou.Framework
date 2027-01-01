@@ -25,6 +25,10 @@ public ref struct UnicodeScriptRunEnumerator
     private BracketStack _brackets;
     private int _bracketCount;
 
+    // The scripts of the runs before the current one, each one once, the most recent first
+    private ScriptHistory _previousScripts;
+    private int _previousScriptCount;
+
     internal UnicodeScriptRunEnumerator(ReadOnlySpan<char> text, bool skipSimpleCharacters = true)
     {
         _text = text;
@@ -148,10 +152,11 @@ public ref struct UnicodeScriptRunEnumerator
         }
 
         // The script of the run: the script of its first character that has one when every cluster can be written
-        // in it, and the candidate with the lowest value otherwise.
+        // in it, and a candidate chosen from the text around the run otherwise.
         var resolved = !hasCandidates ? UnicodeScript.Common
             : hasFirstScript && candidates.Contains((int)firstScript) ? firstScript
-            : (UnicodeScript)candidates.GetFirst();
+            : ChooseCandidate(candidates);
+        AddPreviousScript(resolved);
 
         // The brackets opened in this run now have a script.
         for (var i = _bracketCount - 1; i >= 0 && _brackets[i].Script == PendingScript; i--)
@@ -161,6 +166,63 @@ public ref struct UnicodeScriptRunEnumerator
 
         _current = new UnicodeScriptRun(start, _position - start, resolved);
         return true;
+    }
+
+    /// <summary>Chooses the script of a run that only has characters shared between several scripts, such as a CJK bracket before a Latin word.</summary>
+    /// <returns>The last of the scripts that is before the run; otherwise the first one that is after it; otherwise Han or, when the run cannot be written in it, the script with the lowest value.</returns>
+    /// <remarks>
+    /// The text after the run is read only when none of the candidates is the script of a previous run, and the result is
+    /// then one of them: this happens at most once per script, so the enumeration stays linear.
+    /// </remarks>
+    private readonly UnicodeScript ChooseCandidate(ScriptSet candidates)
+    {
+        if (candidates.HasSingleScript)
+            return (UnicodeScript)candidates.GetFirst();
+
+        ReadOnlySpan<byte> previousScripts = _previousScripts;
+        foreach (var script in previousScripts[.._previousScriptCount])
+        {
+            if (candidates.Contains(script))
+                return (UnicodeScript)script;
+        }
+
+        var skipAscii = !candidates.Contains((int)UnicodeScript.Latin);
+        for (var index = _position; index < _text.Length;)
+        {
+            if (skipAscii && char.IsAscii(_text[index]))
+            {
+                // The ASCII characters are Latin letters or script-neutral
+                var skipped = _text[index..].IndexOfAnyExceptInRange('\0', '\u007F');
+                if (skipped < 0)
+                    break;
+
+                index += skipped;
+            }
+
+            var script = UnicodeScripts.GetScript(Unicode.DecodeAt(_text, index, out var length));
+            if (candidates.Contains((int)script))
+                return script;
+
+            index += length;
+        }
+
+        return candidates.Contains((int)UnicodeScript.Han) ? UnicodeScript.Han : (UnicodeScript)candidates.GetFirst();
+    }
+
+    /// <summary>Moves the script of a run to the start of the scripts of the previous runs.</summary>
+    private void AddPreviousScript(UnicodeScript script)
+    {
+        // Each script moves one place further, up to the place where the script was
+        Span<byte> scripts = _previousScripts;
+        var moved = (byte)script;
+        for (var i = 0; i < _previousScriptCount; i++)
+        {
+            (scripts[i], moved) = (moved, scripts[i]);
+            if (moved == (byte)script)
+                return;
+        }
+
+        scripts[_previousScriptCount++] = moved;
     }
 
     /// <summary>Tracks an opening bracket of the current run, whose script is only known at the end of the run.</summary>
@@ -373,6 +435,12 @@ public ref struct UnicodeScriptRunEnumerator
         private Bracket _first;
     }
 
+    [InlineArray(UnicodeScripts.ScriptCount)]
+    private struct ScriptHistory
+    {
+        private byte _first;
+    }
+
     /// <summary>A set of scripts, by numeric value; the tables store a script in one byte.</summary>
     [StructLayout(LayoutKind.Auto)]
     private struct ScriptSet
@@ -383,6 +451,8 @@ public ref struct UnicodeScriptRunEnumerator
         private ulong _bits3;
 
         public readonly bool IsEmpty => (_bits0 | _bits1 | _bits2 | _bits3) == 0;
+
+        public readonly bool HasSingleScript => BitOperations.PopCount(_bits0) + BitOperations.PopCount(_bits1) + BitOperations.PopCount(_bits2) + BitOperations.PopCount(_bits3) == 1;
 
         public void Add(int script)
         {

@@ -660,9 +660,12 @@ namespace Meziantou.Framework.CodeDom
         public IndentedTextWriter(System.IO.TextWriter writer, string tabString) { }
         public IndentedTextWriter(System.IO.TextWriter writer, string tabString, bool closeWriter) { }
         public override void Close() { }
+        protected override void Dispose(bool disposing) { }
+        public override System.Threading.Tasks.ValueTask DisposeAsync() => throw null;
         public void EnsureNewLine() { }
         public override void Flush() { }
         protected virtual void OutputTabs() { }
+        public override void Write(System.Text.StringBuilder? value) { }
         public override void Write(bool value) { }
         public override void Write(char value) { }
         public override void Write(char[]? buffer) { }
@@ -677,7 +680,9 @@ namespace Meziantou.Framework.CodeDom
         public override void Write(char[] buffer, int index, int count) { }
         public override void Write(string format, object? arg0, object? arg1) { }
         public override System.Threading.Tasks.Task WriteAsync(System.ReadOnlyMemory<char> buffer, System.Threading.CancellationToken cancellationToken = default) => throw null;
+        public override System.Threading.Tasks.Task WriteAsync(System.Text.StringBuilder? value, System.Threading.CancellationToken cancellationToken = default) => throw null;
         public override void WriteLine() { }
+        public override void WriteLine(System.Text.StringBuilder? value) { }
         public override void WriteLine(bool value) { }
         public override void WriteLine(char value) { }
         public override void WriteLine(char[]? buffer) { }

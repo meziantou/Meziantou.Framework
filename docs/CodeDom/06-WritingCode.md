@@ -27,7 +27,7 @@ Assert.Equal("""
 ```
 <!-- endref -->
 
-The generator writes `\n` line endings and indents with four spaces. To use other settings, create an [IndentedTextWriter](cref:Meziantou.Framework.CodeDom.IndentedTextWriter) with the indentation and line ending you want, and pass it to [Write](cref:Meziantou.Framework.CodeDom.CSharpCodeGenerator.Write). The `NewLine` of a `TextWriter` that you pass is not changed.
+The generator writes `\n` line endings and indents with four spaces. To use other settings, create an [IndentedTextWriter](cref:Meziantou.Framework.CodeDom.IndentedTextWriter) with the indentation and line ending you want, and pass it to [Write](cref:Meziantou.Framework.CodeDom.CSharpCodeGenerator.Write). The `NewLine` of a `TextWriter` that you pass is not changed. Disposing an [IndentedTextWriter](cref:Meziantou.Framework.CodeDom.IndentedTextWriter) also disposes the writer it writes to, unless you create it with `closeWriter: false`.
 
 ## Walk the tree
 

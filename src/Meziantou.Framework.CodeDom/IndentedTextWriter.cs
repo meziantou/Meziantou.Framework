@@ -4,6 +4,7 @@ namespace Meziantou.Framework.CodeDom;
 public class IndentedTextWriter : TextWriter
 {
     private bool _tabsPending;
+    private bool _disposed;
     public const string DefaultTabString = "    ";
 
     public override Encoding Encoding => InnerWriter.Encoding;
@@ -38,6 +39,7 @@ public class IndentedTextWriter : TextWriter
     /// <summary>Gets or sets the expression that the generator is writing in another form than the usual one, because of its place in the code.</summary>
     internal Expression? AlternateFormExpression { get; set; }
 
+    /// <summary>Gets whether disposing this writer disposes the <see cref="InnerWriter"/>.</summary>
     public bool CloseWriter { get; }
     public TextWriter InnerWriter { get; }
     public string TabString { get; }
@@ -63,10 +65,36 @@ public class IndentedTextWriter : TextWriter
 
     public override void Close()
     {
-        if (!CloseWriter)
-            return;
+        Dispose();
+    }
 
-        InnerWriter.Close();
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing && !_disposed)
+        {
+            _disposed = true;
+            if (CloseWriter)
+            {
+                InnerWriter.Dispose();
+            }
+        }
+
+        base.Dispose(disposing);
+    }
+
+    public override async ValueTask DisposeAsync()
+    {
+        if (!_disposed)
+        {
+            // The base method calls Dispose, which must not dispose the inner writer again
+            _disposed = true;
+            if (CloseWriter)
+            {
+                await InnerWriter.DisposeAsync().ConfigureAwait(false);
+            }
+        }
+
+        await base.DisposeAsync().ConfigureAwait(false);
     }
 
     public override void Flush()
@@ -95,18 +123,32 @@ public class IndentedTextWriter : TextWriter
         WriteLine();
     }
 
-    public override void Write(string? value)
+    /// <summary>Writes the indentation before a text, except when the text only ends the line: an empty line has no indentation.</summary>
+    private void OutputTabsBefore(ReadOnlySpan<char> text)
     {
-        if (!string.Equals(value, NewLine, StringComparison.Ordinal))
+        if (text is not "\n" && !text.SequenceEqual(NewLine))
         {
             OutputTabs();
         }
+    }
 
-        InnerWriter.Write(value);
-        if (value is not null && value.EndsWith(NewLine, StringComparison.Ordinal))
+    /// <summary>
+    /// Indents the next text when this one ends with a new line. The new lines inside a text are not followed by an indentation,
+    /// because they can be a part of a string literal.
+    /// </summary>
+    private void SetTabsPendingAfter(ReadOnlySpan<char> text)
+    {
+        if (text.EndsWith('\n') || text.EndsWith(NewLine, StringComparison.Ordinal))
         {
             _tabsPending = true;
         }
+    }
+
+    public override void Write(string? value)
+    {
+        OutputTabsBefore(value);
+        InnerWriter.Write(value);
+        SetTabsPendingAfter(value);
     }
 
     public override void Write(bool value)
@@ -117,20 +159,35 @@ public class IndentedTextWriter : TextWriter
 
     public override void Write(char value)
     {
-        OutputTabs();
+        OutputTabsBefore([value]);
         InnerWriter.Write(value);
+        SetTabsPendingAfter([value]);
     }
 
     public override void Write(char[]? buffer)
     {
-        OutputTabs();
+        OutputTabsBefore(buffer);
         InnerWriter.Write(buffer);
+        SetTabsPendingAfter(buffer);
     }
 
     public override void Write(char[] buffer, int index, int count)
     {
-        OutputTabs();
+        ArgumentNullException.ThrowIfNull(buffer);
+
+        var text = buffer.AsSpan(index, count);
+        OutputTabsBefore(text);
         InnerWriter.Write(buffer, index, count);
+        SetTabsPendingAfter(text);
+    }
+
+    // The base implementation writes each chunk as a text, so a new line at the end of a chunk would indent the next one
+    public override void Write(StringBuilder? value)
+    {
+        if (value is not null)
+        {
+            Write(value.ToString());
+        }
     }
 
     public override void Write(double value)
@@ -159,31 +216,28 @@ public class IndentedTextWriter : TextWriter
 
     public override void Write(object? value)
     {
-        OutputTabs();
-        InnerWriter.Write(value);
+        Write(value is IFormattable formattable ? formattable.ToString(format: null, InnerWriter.FormatProvider) : value?.ToString());
     }
 
     public override void Write(string format, object? arg0)
     {
-        OutputTabs();
-        InnerWriter.Write(format, arg0);
+        Write(string.Format(InnerWriter.FormatProvider, format, arg0));
     }
 
     public override void Write(string format, object? arg0, object? arg1)
     {
-        OutputTabs();
-        InnerWriter.Write(format, arg0, arg1);
+        Write(string.Format(InnerWriter.FormatProvider, format, arg0, arg1));
     }
 
     public override void Write(string format, params object?[] arg)
     {
-        OutputTabs();
-        InnerWriter.Write(format, arg);
+        Write(string.Format(InnerWriter.FormatProvider, format, arg));
     }
 
     public void WriteLineNoTabs(string s)
     {
         InnerWriter.WriteLine(s);
+        _tabsPending = true;
     }
 
     public override void WriteLine(string? value)
@@ -197,6 +251,11 @@ public class IndentedTextWriter : TextWriter
         OutputTabs();
         InnerWriter.WriteLine(value);
         _tabsPending = true;
+    }
+
+    public override void WriteLine(StringBuilder? value)
+    {
+        WriteLine(value?.ToString());
     }
 
     public override void WriteLine()
@@ -224,6 +283,15 @@ public class IndentedTextWriter : TextWriter
         }
 
         await base.WriteAsync(buffer, cancellationToken).ConfigureAwait(false);
+    }
+
+    // The base implementation writes each chunk as a text, as Write(StringBuilder)
+    public override Task WriteAsync(StringBuilder? value, CancellationToken cancellationToken = default)
+    {
+        if (cancellationToken.IsCancellationRequested)
+            return Task.FromCanceled(cancellationToken);
+
+        return value is null ? Task.CompletedTask : WriteAsync(value.ToString());
     }
 
     public override async Task WriteLineAsync(StringBuilder? value, CancellationToken cancellationToken = default)

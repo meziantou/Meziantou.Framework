@@ -12,7 +12,7 @@ namespace Meziantou.Framework.CodeDom.Fuzz;
 /// line or inline comment before or after a code object, XML documentation), Roslyn reads the same tokens in the generated
 /// code as in the code generated without the comment, and no error. A string literal, and a character literal of each
 /// character, is read back by Roslyn as one literal token whose value is the original value, after the code is encoded in
-/// UTF-8, and a number as a number of the same type. A tree of statements and expressions, a type and a name are read back by Roslyn as the same tree, type and name.
+/// UTF-8, and a number as a number of the same type. The output of the indented writer does not depend on the overloads. A tree of statements and expressions, a type and a name are read back by Roslyn as the same tree, type and name.
 /// </summary>
 public static partial class CodeDomFuzzTargets
 {
@@ -23,6 +23,8 @@ public static partial class CodeDomFuzzTargets
     private static readonly string ParagraphSeparator = new((char)0x2029, 1);
 
     private static readonly string[] LineTerminators = ["\r", "\n", "\r\n", NextLine, LineSeparator, ParagraphSeparator];
+
+    private static readonly string[] WriterTexts = ["a", "\n", "b", "\r\n", "\r", " ", "\t", "{", "}"];
 
     private static readonly Placement[] Placements = Enum.GetValues<Placement>();
 
@@ -202,6 +204,139 @@ public static partial class CodeDomFuzzTargets
         }
     }
 
+    /// <summary>
+    /// The input is the new line and the indentation of the writer, then a list of texts: a kind byte, a length byte and the characters.
+    /// The output does not depend on the overloads that write the texts, and has only these texts when there is no indentation.
+    /// </summary>
+    [FuzzTarget("codedom-indented-writer")]
+    [FuzzSeedSource(nameof(GetIndentedWriterSeeds))]
+    internal static void IndentedWriter(ReadOnlySpan<byte> data)
+    {
+        var option = FuzzReader.ReadByte(ref data);
+        var newLine = option % 2 == 0 ? "\n" : "\r\n";
+        var indent = option / 2 % 3;
+        var texts = new List<(byte Kind, string Text)>();
+        while (!data.IsEmpty)
+        {
+            var kind = FuzzReader.ReadByte(ref data);
+            var length = Math.Min(FuzzReader.ReadByte(ref data) % 8, data.Length);
+            var text = string.Concat(data[..length].ToArray().Select(value => FuzzReader.Pick(WriterTexts, value)));
+            data = data[length..];
+            texts.Add((kind, text));
+        }
+
+        var expected = Write(indent, WriteString);
+        var actual = Write(indent, WriteOverload);
+        FuzzAssert.Equal(expected, actual, $"The output depends on the overloads that write {FuzzAssert.Format(string.Join('|', texts))}");
+
+        var content = string.Concat(texts.Select(text => text.Text + (IsLine(text.Kind) ? newLine : "")));
+        FuzzAssert.Equal(content, Write(indent: 0, WriteOverload), "The writer changes the texts");
+
+        string Write(int indent, Action<IndentedTextWriter, byte, string> write)
+        {
+            using var output = new StringWriter { NewLine = newLine };
+            using var writer = new IndentedTextWriter(output, "\t") { Indent = indent };
+            foreach (var (kind, text) in texts)
+            {
+                write(writer, kind, text);
+            }
+
+            return output.ToString();
+        }
+
+        static bool IsLine(byte kind) => kind % 20 is >= 11;
+
+        static void WriteString(IndentedTextWriter writer, byte kind, string text)
+        {
+            if (kind % 20 == 19)
+            {
+                writer.WriteLineNoTabs(text);
+            }
+            else if (IsLine(kind))
+            {
+                writer.WriteLine(text);
+            }
+            else
+            {
+                writer.Write(text);
+            }
+        }
+
+        static void WriteOverload(IndentedTextWriter writer, byte kind, string text)
+        {
+            switch (kind % 20)
+            {
+                case 1:
+                    writer.Write(text.ToCharArray());
+                    break;
+                case 2:
+                    writer.Write(("\n" + text + "\n").ToCharArray(), 1, text.Length);
+                    break;
+                case 3:
+                    writer.Write(text.AsSpan());
+                    break;
+                case 4:
+                    writer.Write(CreateBuilder(text));
+                    break;
+                case 5:
+                    writer.Write((object)text);
+                    break;
+                case 6:
+                    writer.Write("{0}", text);
+                    break;
+                case 7:
+                    writer.Write("{0}{1}", "", text);
+                    break;
+                case 8:
+                    writer.Write("{0}{1}{2}{3}", "", text, "", "");
+                    break;
+                case 9 when text.Length == 1:
+                    writer.Write(text[0]);
+                    break;
+                case 10 when text != Environment.NewLine:
+                    // WriteAsync reads the line terminator of the base class as the end of a line, and writes the new line of the writer
+                    writer.WriteAsync(text.AsMemory()).GetAwaiter().GetResult();
+                    break;
+                case 12:
+                    writer.WriteLine(text.ToCharArray());
+                    break;
+                case 13:
+                    writer.WriteLine(("\n" + text + "\n").ToCharArray(), 1, text.Length);
+                    break;
+                case 14:
+                    writer.WriteLine(text.AsSpan());
+                    break;
+                case 15:
+                    writer.WriteLine(CreateBuilder(text));
+                    break;
+                case 16:
+                    writer.WriteLine((object)text);
+                    break;
+                case 17:
+                    writer.WriteLine("{0}", text);
+                    break;
+                case 18 when text.Length == 1:
+                    writer.WriteLine(text[0]);
+                    break;
+                default:
+                    WriteString(writer, kind, text);
+                    break;
+            }
+        }
+
+        // The builder has several chunks
+        static StringBuilder CreateBuilder(string text)
+        {
+            var builder = new StringBuilder(capacity: 1);
+            foreach (var c in text)
+            {
+                builder.Append(c);
+            }
+
+            return builder;
+        }
+    }
+
     private static SyntaxToken ParseLiteral(string code, SyntaxKind kind)
     {
         // The generated code is saved to a file: UTF-8 replaces a surrogate that is not in a pair
@@ -357,6 +492,18 @@ public static partial class CodeDomFuzzTargets
         yield return ("float", [8, .. BitConverter.GetBytes(-1.5e-40f)]);
         yield return ("double-power-of-2", [9, .. BitConverter.GetBytes(2.9802322387695312E-08d)]);
         yield return ("double", [9, .. BitConverter.GetBytes(1e300d)]);
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetIndentedWriterSeeds()
+    {
+        for (byte kind = 0; kind < 20; kind++)
+        {
+            for (byte option = 2; option < 4; option++)
+            {
+                // "a\n", "\n", "a\nb", "\r\n", "b"
+                yield return (string.Create(CultureInfo.InvariantCulture, $"writer-{kind}-{option}"), [option, kind, 2, 0, 1, kind, 1, 1, kind, 3, 0, 1, 2, kind, 1, 3, kind, 1, 2]);
+            }
+        }
     }
 
     /// <summary>Gets texts that try to end a comment or a literal and continue with code.</summary>

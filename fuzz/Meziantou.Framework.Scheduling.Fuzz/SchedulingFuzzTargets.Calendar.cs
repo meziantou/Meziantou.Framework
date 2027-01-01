@@ -129,8 +129,11 @@ public static partial class SchedulingFuzzTargets
         if (!InternetCalendar.TryParse(ics, out var reparsed, out var reparseError))
             FuzzAssert.Fail($"The written calendar does not parse back: {reparseError}{Environment.NewLine}{FuzzAssert.Format(ics)}");
 
-        // The sub-components of a VTIMEZONE component that was read are written back as is, so the whole text is the same
-        FuzzAssert.Equal(ics, reparsed.ToIcs(), "Writing the calendar parsed from the written calendar gives another text");
+        // The sub-components of a VTIMEZONE component that was read are written back as is, so the whole text is the same, unless
+        // an event is read back without its time zone, whose VTIMEZONE component is then not written again
+        var rewritten = reparsed.ToIcs();
+        var hasLostTimeZone = calendar.Events.Zip(reparsed.Events).Any(events => IsWrittenWithoutTimeZone(events.First) && events.Second.TimeZone is null);
+        FuzzAssert.Equal(hasLostTimeZone ? InternetCalendar.Parse(rewritten).ToIcs() : ics, rewritten, "Writing the calendar parsed from the written calendar gives another text");
         FuzzAssert.Equal(DescribeCalendar(calendar), DescribeCalendar(reparsed), "The calendar parsed from the written calendar differs");
 
         for (var i = 0; i < calendar.Events.Count; i++)
@@ -142,9 +145,54 @@ public static partial class SchedulingFuzzTargets
             if (@event.TimeZone is { } timeZone)
             {
                 CheckTimeZone(timeZone, @event.Start);
-                CheckSameOffsets(timeZone, reparsed.Events[i].TimeZone, @event.Start);
+                CheckSameWallClock(@event.Start, reparsed.Events[i].Start, "start");
+                CheckSameWallClock(@event.End, reparsed.Events[i].End, "end");
+                if (reparsed.Events[i].TimeZone is not null || !IsWrittenWithoutTimeZone(@event))
+                {
+                    CheckSameOffsets(timeZone, reparsed.Events[i].TimeZone, @event.Start);
+                }
             }
         }
+
+        // The description of an event in a time zone holds the instants, which several wall-clock times can denote
+        static void CheckSameWallClock(DateTime expected, DateTime actual, string name)
+        {
+            if (expected.Kind is DateTimeKind.Unspecified)
+            {
+                FuzzAssert.Equal(Format(expected), Format(actual), $"The wall-clock time of the {name} changes once written and parsed back");
+            }
+        }
+    }
+
+    /// <summary>Indicates whether no date of an event in a time zone is written with its TZID: each one is the second occurrence of a repeated local time, or is not set.</summary>
+    private static bool IsWrittenWithoutTimeZone(Event @event)
+    {
+        return !@event.IsAllDay
+            && @event.TimeZone is { } timeZone
+            && (@event.Start != default || @event.End != default)
+            && (@event.Start == default || (!IsRecurring(@event) && IsSecondOccurrence(@event.Start, timeZone)))
+            && (@event.End == default || IsSecondOccurrence(@event.End, timeZone));
+    }
+
+    /// <summary>Indicates whether a parsed UTC value is the second occurrence of a local time the time zone repeats.</summary>
+    private static bool IsSecondOccurrence(DateTime value, TimeZoneInfo timeZone)
+    {
+        return value.Kind is DateTimeKind.Utc && !IsClamped(value, timeZone) && ReadAsInstant(Utilities.ToWallClock(value, timeZone), timeZone) != value;
+    }
+
+    /// <summary>A series recurs at the wall clock of its time zone, so its start keeps its TZID.</summary>
+    private static bool IsRecurring(Event @event)
+    {
+        return @event.RecurrenceRule is not null || @event.AdditionalProperties.ContainsKey("RDATE") || @event.RawProperties.Any(property => property.Name.ToUpperInvariant() is "RRULE" or "RDATE");
+    }
+
+    /// <summary>The wall clock of an instant is clamped to the range of <see cref="DateTime"/>, in which case the instant is not kept.</summary>
+    private static bool IsClamped(DateTime utc, TimeZoneInfo timeZone) => !Utilities.IsInRange(utc.Ticks + timeZone.GetUtcOffset(utc).Ticks);
+
+    /// <summary>Reads a wall clock as RFC 5545 section 3.3.5 requires, or returns it as is when its instant is out of range.</summary>
+    private static DateTime ReadAsInstant(DateTime wallClock, TimeZoneInfo timeZone)
+    {
+        return Utilities.TryToDateTimeOffset(wallClock, timeZone, out var instant) is InstantConversion.Success ? instant.UtcDateTime : wallClock;
     }
 
     /// <summary>Evaluates the recurrence of an event, as an application would, and returns a description of its occurrences.</summary>
@@ -276,11 +324,14 @@ public static partial class SchedulingFuzzTargets
             AppendProperty(sb, "CREATED", FormatModelDate(@event.Created), @event.CreatedParameters);
             AppendProperty(sb, "LAST-MODIFIED", FormatModelDate(@event.LastModified), @event.LastModifiedParameters);
             AppendProperty(sb, "DTSTAMP", FormatModelDate(@event.DateTimeStamp), @event.DateTimeStampParameters);
-            AppendProperty(sb, "DTSTART", FormatModelDate(@event.Start) is { } start ? start + (@event.IsAllDay ? " (date)" : "") : null, @event.StartParameters);
-            AppendProperty(sb, "DTEND", FormatModelDate(@event.End), @event.EndParameters);
+            AppendProperty(sb, "DTSTART", FormatEventDate(@event, @event.Start, keepTimeZone: IsRecurring(@event)) is { } start ? start + (@event.IsAllDay ? " (date)" : "") : null, @event.StartParameters);
+
+            // The end moves with the start of a series that is written as the first occurrence of its local time
+            var isStartMoved = IsRecurring(@event) && @event.TimeZone is { } eventTimeZone && IsSecondOccurrence(@event.Start, eventTimeZone);
+            AppendProperty(sb, "DTEND", FormatEventDate(@event, @event.End, keepTimeZone: isStartMoved), @event.EndParameters);
 
             // The time zone is written with the start and the end of an event that is not all day
-            var hasTimeZone = !@event.IsAllDay && (@event.Start != default || @event.End != default);
+            var hasTimeZone = !@event.IsAllDay && (@event.Start != default || @event.End != default) && !IsWrittenWithoutTimeZone(@event);
             AppendProperty(sb, "TZID", hasTimeZone ? @event.TimeZone?.Id : null, parameters: null);
             AppendProperty(sb, "RRULE", @event.RecurrenceRule is null ? null : "(set)", @event.RecurrenceRuleParameters);
             AppendProperties(sb, @event.AdditionalProperties, @event.RawProperties);
@@ -316,7 +367,116 @@ public static partial class SchedulingFuzzTargets
 
         static string? FormatModelDate(DateTime value) => value.Ticks is 0 ? null : Format(value);
 
+        // In a time zone, a date is described by its instant: an instant is written as a wall clock, or in UTC when it is the
+        // second occurrence of a repeated local time. The start of a series is always written as a wall clock, and so is the end
+        // that moves with it.
+        static string? FormatEventDate(Event @event, DateTime value, bool keepTimeZone)
+        {
+            if (value.Ticks is 0 || @event.IsAllDay || @event.TimeZone is not { } timeZone)
+                return FormatModelDate(value);
+
+            if (value.Kind is DateTimeKind.Utc && !keepTimeZone && !IsClamped(value, timeZone))
+                return Format(value);
+
+            return FormatModelDate(ReadAsInstant(DateTime.SpecifyKind(Utilities.ToWallClock(value, timeZone), DateTimeKind.Unspecified), timeZone));
+        }
+
         static string WrittenText(string? value) => value is null ? "" : string.Concat(value.Where(c => c is '\t' or '\n' || (c >= 0x20 && c != 0x7F)));
+    }
+
+    /// <summary>
+    /// The first bytes select a start, the time zone, the recurrence and the kind of the end, the next ones are the duration in
+    /// seconds. Once written and parsed back, a wall clock is the same, and a UTC or local value denotes the same instant, which
+    /// is read back in UTC only when it is the second occurrence of a repeated local time. The start of a series keeps its wall
+    /// clock, and so does its end when the start is such a second occurrence.
+    /// </summary>
+    [FuzzTarget("scheduling-ics-instants")]
+    [FuzzSeedSource(nameof(GetInstantSeeds))]
+    internal static void CalendarInstants(ReadOnlySpan<byte> data)
+    {
+        var start = ReadStart(ref data, allowLocal: true);
+        var options = FuzzReader.ReadByte(ref data);
+        var endKind = (DateTimeKind)(FuzzReader.ReadByte(ref data) % 3);
+        var seconds = (FuzzReader.ReadByte(ref data) << 16) | (FuzzReader.ReadByte(ref data) << 8) | FuzzReader.ReadByte(ref data);
+
+        // The instants around the limits of DateTime have no wall clock in every time zone
+        if (start.Year is < 3 or > 9997)
+            return;
+
+        var timeZone = FuzzReader.Pick(TimeZones, (byte)(options & 0x3F));
+        var startInstant = ToInstant(start, timeZone);
+        var endInstant = startInstant.AddSeconds(seconds);
+        var @event = new Event
+        {
+            Start = start,
+            End = endKind switch
+            {
+                DateTimeKind.Utc => endInstant,
+                DateTimeKind.Local => endInstant.ToLocalTime(),
+                _ => DateTime.SpecifyKind(TimeZoneInfo.ConvertTimeFromUtc(endInstant, timeZone), DateTimeKind.Unspecified),
+            },
+            TimeZone = timeZone,
+        };
+        switch (options >> 6)
+        {
+            case 1:
+                @event.RecurrenceRule = RecurrenceRule.Parse("FREQ=DAILY;COUNT=2");
+                break;
+            case 2:
+                @event.RawProperties.Add(new InternetCalendarProperty("RDATE", "20240102T080000Z"));
+                break;
+            case 3:
+                @event.AdditionalProperties["RDATE"] = "20240102T080000Z";
+                break;
+        }
+
+        var calendar = new InternetCalendar();
+        calendar.Events.Add(@event);
+        var ics = calendar.ToIcs();
+        if (!InternetCalendar.TryParse(ics, out var reparsed, out var error))
+            FuzzAssert.Fail($"The written calendar does not parse back: {error}{Environment.NewLine}{FuzzAssert.Format(ics)}");
+
+        var isRecurring = (options >> 6) is not 0;
+        var isStartSecondOccurrence = Check(@event.Start, reparsed.Events[0].Start, keepTimeZone: isRecurring, "start");
+        Check(@event.End, reparsed.Events[0].End, keepTimeZone: isRecurring && isStartSecondOccurrence, "end");
+
+        bool Check(DateTime value, DateTime actual, bool keepTimeZone, string name)
+        {
+            var what = $"The {name} {Format(value)} in {timeZone.Id}, read back as {Format(actual)},";
+            var expected = TruncateToSeconds(ToInstant(value, timeZone));
+            var wallClock = DateTime.SpecifyKind(TruncateToSeconds(value.Kind is DateTimeKind.Unspecified ? value : TimeZoneInfo.ConvertTimeFromUtc(expected, timeZone)), DateTimeKind.Unspecified);
+
+            // The test time zones repeat 30 minutes or an hour
+            var isSecondOccurrence = value.Kind is not DateTimeKind.Unspecified && (IsReadAt(expected.AddMinutes(-30)) || IsReadAt(expected.AddHours(-1)));
+            if (isSecondOccurrence && !keepTimeZone)
+            {
+                FuzzAssert.Equal(DateTimeKind.Utc, actual.Kind, $"{what} is not in UTC");
+                FuzzAssert.Equal(expected.Ticks, actual.Ticks, $"{what} denotes another instant");
+            }
+            else
+            {
+                FuzzAssert.Equal(DateTimeKind.Unspecified, actual.Kind, $"{what} is not a wall-clock time");
+                FuzzAssert.Equal(wallClock.Ticks, actual.Ticks, $"{what} has another wall-clock time");
+                if (!isSecondOccurrence)
+                {
+                    FuzzAssert.True(reparsed.Events[0].TimeZone is not null, $"{what} has no time zone");
+                    FuzzAssert.Equal(expected.Ticks, ToInstant(actual, reparsed.Events[0].TimeZone!).Ticks, $"{what} denotes another instant");
+                }
+            }
+
+            return isSecondOccurrence;
+
+            bool IsReadAt(DateTime instant) => TimeZoneInfo.ConvertTimeFromUtc(instant, timeZone).Ticks == wallClock.Ticks;
+        }
+
+        static DateTime ToInstant(DateTime value, TimeZoneInfo timeZone) => value.Kind switch
+        {
+            DateTimeKind.Utc => value,
+            DateTimeKind.Local => Utilities.LocalToUniversalTime(value),
+            _ => Utilities.ToDateTimeOffset(value, timeZone).UtcDateTime,
+        };
+
+        static DateTime TruncateToSeconds(DateTime value) => value.AddTicks(-(value.Ticks % TimeSpan.TicksPerSecond));
     }
 
     /// <summary>
@@ -609,6 +769,30 @@ public static partial class SchedulingFuzzTargets
         {
             yield return FuzzSeed.FromText(string.Create(CultureInfo.InvariantCulture, $"tzid-{index++}"), id);
         }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetInstantSeeds()
+    {
+        // 2024-11-03T00:00:00 in UTC (0xA0) or unspecified (0x80), which lasts until the second 01:30 of Test/Eastern (1)
+        byte[] utcDate = [0xA0, 0x07, 0xE7, 10, 2, 0, 0, 0, 0];
+        byte[] wallClockDate = [0x80, 0x07, 0xE7, 10, 2, 0, 0, 0, 0];
+        yield return ("end-utc", [.. utcDate, 0x01, 1, 0x00, 0x5B, 0x68]);
+        yield return ("end-local", [.. wallClockDate, 0x01, 2, 0x00, 0x23, 0x28]);
+        yield return ("end-wall-clock", [.. wallClockDate, 0x01, 0, 0x00, 0x23, 0x28]);
+        yield return ("end-first-occurrence", [.. utcDate, 0x01, 1, 0x00, 0x4D, 0x58]);
+        yield return ("end-recurring", [.. wallClockDate, 0x41, 1, 0x00, 0x23, 0x28]);
+
+        // 2024-11-03T06:30:00Z is the second 01:30 of Test/Eastern
+        byte[] secondOccurrence = [0xA0, 0x07, 0xE7, 10, 2, 6, 30, 0, 0];
+        yield return ("start-utc", [.. secondOccurrence, 0x01, 1, 0x00, 0x0E, 0x10]);
+        yield return ("start-and-end-utc", [.. secondOccurrence, 0x01, 1, 0x00, 0x03, 0x84]);
+        yield return ("start-rrule", [.. secondOccurrence, 0x41, 1, 0x00, 0x0E, 0x10]);
+        yield return ("start-and-end-rrule", [.. secondOccurrence, 0x41, 1, 0x00, 0x03, 0x84]);
+        yield return ("start-raw-rdate", [.. secondOccurrence, 0x81, 1, 0x00, 0x0E, 0x10]);
+        yield return ("start-additional-rdate", [.. secondOccurrence, 0xC1, 1, 0x00, 0x0E, 0x10]);
+
+        // 2024-04-06T15:15:00Z is the second 01:45 of Test/LordHowe (3), which repeats 30 minutes
+        yield return ("start-lord-howe", [0xA0, 0x07, 0xE7, 3, 5, 15, 15, 0, 0, 0x03, 1, 0x00, 0x03, 0x84]);
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetDurationSeeds()

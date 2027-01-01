@@ -100,6 +100,8 @@ Assert.Contains("DTSTART;TZID=America/New_York:20240102T080000\r\n", ics);
 ```
 <!-- endref -->
 
+When the clocks go back, a local time such as 01:30 occurs twice, and RFC 5545 reads it as the first one. A `Utc` or `Local` value that is the second one is therefore written in UTC, such as `DTEND:20241103T063000Z`, so that it denotes the same instant once read. The start of a recurring event is the exception: it keeps its time zone, in which the event recurs, and so denotes the first occurrence. Its end then keeps the time zone too, so that the duration of the event does not change when both are in the repeated hour. When both the start and the end are written in UTC, the event read back has no [TimeZone](cref:Meziantou.Framework.Scheduling.Event.TimeZone).
+
 A time zone read from the `VTIMEZONE` component of a calendar is written back with the `STANDARD` and `DAYLIGHT` sub-components it was read from, also when you add the event to another calendar. The other content of the component, such as an `X-` property, is not kept. A `TimeZoneInfo` that you create from it, such as a copy, is described by a new component, like any other time zone.
 
 A `TimeZoneInfo` only approximates a `VTIMEZONE` component whose UTC offset changes more than twice in a year, such as a daylight saving time suspended for a few weeks. In such a time zone, set [Start](cref:Meziantou.Framework.Scheduling.Event.Start) and [End](cref:Meziantou.Framework.Scheduling.Event.End) to wall-clock times: a `Utc` or `Local` value is converted with the approximation, so it can be written with the wrong wall-clock time.

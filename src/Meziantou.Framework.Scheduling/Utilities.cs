@@ -445,6 +445,30 @@ internal static class Utilities
         };
     }
 
+    /// <summary>Indicates whether <paramref name="value"/> is an instant that its wall-clock reading in <paramref name="timeZone"/> does not denote, as that reading occurs twice and RFC 5545 section 3.3.5 keeps the first occurrence.</summary>
+    /// <remarks>
+    /// The instants are compared to the second, the precision of a date-time in iCalendar. The reading is converted back rather
+    /// than given to <see cref="TimeZoneInfo.IsAmbiguousTime(DateTime)"/>, which ignores the local times repeated by a change of
+    /// the standard offset.
+    /// </remarks>
+    public static bool IsSecondOccurrenceOfWallClock(DateTime value, TimeZoneInfo timeZone)
+    {
+        if (value.Kind is DateTimeKind.Unspecified)
+            return false;
+
+        var utc = value.Kind is DateTimeKind.Local ? LocalToUniversalTime(value) : value;
+        var wallClock = TimeZoneInfo.ConvertTimeFromUtc(utc, timeZone);
+
+        // A reading clamped to the range of DateTime denotes another instant too, but it is not a repeated time.
+        if (wallClock == DateTime.MinValue || wallClock == DateTime.MaxValue)
+            return false;
+
+        return TryToDateTimeOffset(TruncateToSeconds(wallClock), timeZone, out var instant) is InstantConversion.Success
+            && instant.UtcTicks != TruncateToSeconds(utc).Ticks;
+
+        static DateTime TruncateToSeconds(DateTime dateTime) => dateTime.AddTicks(-(dateTime.Ticks % TimeSpan.TicksPerSecond));
+    }
+
     /// <summary>Converts a <see cref="DateTimeKind.Local"/> value to UTC, clamped to the range of <see cref="DateTime"/>.</summary>
     /// <remarks>
     /// A local time skipped by a forward transition is read with the UTC offset in effect before the transition, as RFC 5545

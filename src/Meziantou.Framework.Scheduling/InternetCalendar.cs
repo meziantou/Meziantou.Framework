@@ -194,8 +194,9 @@ public sealed class InternetCalendar
                 WriteProperty(writer, "DTSTAMP", @event.DateTimeStampParameters, InternetCalendarParser.IsDateTimeParameterSetByTheWriter, Utilities.UtcDateTimeToString(@event.DateTimeStamp));
 
             var timeZone = @event.IsAllDay ? null : @event.TimeZone;
+            var isRecurring = IsRecurring(@event);
             if (@event.Start != default)
-                WriteDateTimeProperty(writer, "DTSTART", @event.StartParameters, @event.Start, @event.IsAllDay, timeZone);
+                WriteDateTimeProperty(writer, "DTSTART", @event.StartParameters, @event.Start, @event.IsAllDay, timeZone, keepTimeZone: isRecurring);
 
             if (@event.End != default)
             {
@@ -207,7 +208,10 @@ public sealed class InternetCalendar
                 }
                 else
                 {
-                    WriteDateTimeProperty(writer, "DTEND", @event.EndParameters, @event.End, @event.IsAllDay, timeZone);
+                    // The start of a series in the second occurrence of a repeated local time is written as the first one, so the
+                    // end moves with it: an end in UTC would make every occurrence longer.
+                    var isStartMoved = isRecurring && timeZone is not null && Utilities.IsSecondOccurrenceOfWallClock(@event.Start, timeZone);
+                    WriteDateTimeProperty(writer, "DTEND", @event.EndParameters, @event.End, @event.IsAllDay, timeZone, keepTimeZone: isStartMoved);
                 }
             }
 
@@ -239,6 +243,14 @@ public sealed class InternetCalendar
             return false;
 
         return EventPropertyNames.Contains(name);
+    }
+
+    /// <summary>Gets a value indicating whether the event is written with a recurrence rule or with recurrence dates.</summary>
+    private static bool IsRecurring(Event @event)
+    {
+        return @event.RecurrenceRule is not null
+            || @event.AdditionalProperties.ContainsKey("RDATE")
+            || @event.RawProperties.Any(property => property is not null && (string.Equals(property.Name, "RRULE", StringComparison.OrdinalIgnoreCase) || string.Equals(property.Name, "RDATE", StringComparison.OrdinalIgnoreCase)));
     }
 
     private static string GetStatusValue(EventStatus status)
@@ -434,7 +446,12 @@ public sealed class InternetCalendar
     }
 
     /// <summary>Writes a date-time property, using the TZID form (RFC 5545 section 3.3.5) when the event has a time zone, or a DATE value (section 3.3.4).</summary>
-    private static void WriteDateTimeProperty(TextWriter writer, string name, IEnumerable<KeyValuePair<string, string>> parameters, DateTime value, bool isDate, TimeZoneInfo? timeZone)
+    /// <remarks>
+    /// The TZID form cannot denote the second occurrence of a local time the time zone repeats, as it is read as the first one. An
+    /// instant that is the second occurrence is written in UTC, unless <paramref name="keepTimeZone"/> is set, as for the start of
+    /// a series, which recurs at the wall clock of its time zone, and for the end that moves with such a start.
+    /// </remarks>
+    private static void WriteDateTimeProperty(TextWriter writer, string name, IEnumerable<KeyValuePair<string, string>> parameters, DateTime value, bool isDate, TimeZoneInfo? timeZone, bool keepTimeZone)
     {
         if (isDate)
         {
@@ -442,7 +459,7 @@ public sealed class InternetCalendar
             return;
         }
 
-        if (timeZone is null)
+        if (timeZone is null || (!keepTimeZone && Utilities.IsSecondOccurrenceOfWallClock(value, timeZone)))
         {
             WriteProperty(writer, name, parameters, InternetCalendarParser.IsDateTimeParameterSetByTheWriter, Utilities.DateTimeToString(value));
             return;

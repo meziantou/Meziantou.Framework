@@ -13,7 +13,7 @@ public static class TemporalFuzzTargets
     private static readonly string[] Calendars = ["iso8601", "gregory", "japanese", "buddhist", "roc", "hebrew", "islamic-civil", "islamic-tbla", "islamic-umalqura", "chinese", "dangi", "persian", "indian", "coptic", "ethiopic", "ethioaa"];
 
     /// <summary>The number of bytes that describe the rules of a custom time zone.</summary>
-    private const int CustomTimeZoneLength = 7;
+    private const int CustomTimeZoneLength = 9;
 
     private static readonly string[] CustomTimeZoneIds = ["Custom/Zone", "+01:00", "Zone é"];
 
@@ -215,9 +215,10 @@ public static class TemporalFuzzTargets
 
     /// <summary>
     /// Two custom time zones with the same identifier, and an instant, read from the input: a zone is equal to another instance
-    /// with the same rules, and two equal zones have the same hash code, offsets and transitions.
+    /// with the same rules, two equal zones have the same hash code, offsets and transitions, and the offsets are the ones of the
+    /// <see cref="TimeZoneInfo"/>.
     /// </summary>
-    [FuzzTarget("temporal-custom-time-zone", MaxLength = 19)]
+    [FuzzTarget("temporal-custom-time-zone", MaxLength = 23)]
     [FuzzSeedSource(nameof(GetCustomTimeZoneSeeds))]
     internal static void CustomTimeZone(ReadOnlySpan<byte> data)
     {
@@ -232,6 +233,8 @@ public static class TemporalFuzzTargets
         TemporalTimeZone copy = CreateCustomTimeZone(id, leftData)!;
         FuzzAssert.True(left.Equals(copy) && copy.Equals(left), $"{left} is not equal to a time zone with the same rules");
         FuzzAssert.Equal(left.GetHashCode(), copy.GetHashCode(), "The hash codes of two equal time zones differ");
+
+        CheckOffsets(leftInfo, left);
 
         var areEqual = left.Equals(right);
         FuzzAssert.Equal(areEqual, right.Equals(left), "The equality of the time zones is not symmetric");
@@ -258,17 +261,135 @@ public static class TemporalFuzzTargets
         FuzzAssert.True(!leftValue.TryFormat(bytes[..^1], out bytesWritten) && bytesWritten == 0, "The UTF-8 TryFormat writes in a buffer too small");
     }
 
-    /// <summary>Creates a time zone from its base offset, the size, the start and the end of its daylight saving time, and the first year of its rule.</summary>
+    /// <summary>Checks the offsets around the transitions of the rule of a custom time zone, from the year before the rule.</summary>
+    private static void CheckOffsets(TimeZoneInfo info, TemporalTimeZone timeZone)
+    {
+        // A zone without daylight saving time has no rule
+        if (info.GetAdjustmentRules() is not [var rule])
+            return;
+
+        // The TimeZoneInfo reads the floating dates of January at 00:00 as the start of the year
+        if (IsStartOfYear(rule.DaylightTransitionStart) || IsStartOfYear(rule.DaylightTransitionEnd))
+            return;
+
+        var firstYear = rule.DateStart.Year - 1;
+
+        // The library repeats the rule that never ends from its second year, after comparing two years of it with the TimeZoneInfo
+        var isOpenEnded = rule.DateEnd.Year == DateTime.MaxValue.Year;
+        var lastYear = Math.Min(DateTime.MaxValue.Year, isOpenEnded ? rule.DateStart.Year + 2 : rule.DateEnd.Year + 1);
+        var last = isOpenEnded ? new DateTimeOffset(lastYear, 12, 30, 0, 0, 0, TimeSpan.Zero) : new DateTimeOffset(lastYear, 12, 31, 23, 59, 59, TimeSpan.Zero);
+
+        // When the order of the transitions is not the same every year, the TimeZoneInfo changes the offset at the start of some
+        // local years, where the rule has no transition: the library does not import these changes
+        var order = GetOrder(firstYear);
+        for (var year = firstYear; year <= Math.Min(DateTime.MaxValue.Year, lastYear + 1); year++)
+        {
+            if (order == 0 || GetOrder(year) != order)
+                return;
+        }
+
+#if !NET11_0_OR_GREATER
+        var hasTransitionAtNewYear = IsNewYear(rule.DaylightTransitionStart) || IsNewYear(rule.DaylightTransitionEnd);
+        static bool IsNewYear(TimeZoneInfo.TransitionTime transition) => GetLocalTime(1970, transition) is { Month: 1, Day: 1 } or { Month: 12, Day: 31 };
+#endif
+
+        Span<DateTime> days = stackalloc DateTime[3];
+        for (var year = firstYear; year <= lastYear; year++)
+        {
+            days[0] = new DateTime(year, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+            days[1] = GetLocalTime(year, rule.DaylightTransitionStart).Date;
+            days[2] = GetLocalTime(year, rule.DaylightTransitionEnd).Date;
+            foreach (var day in days)
+            {
+                // The transitions are at a full hour and the offsets are multiples of 15 minutes, up to 14 hours
+                for (var quarter = -96; quarter <= 192; quarter++)
+                {
+                    var ticks = day.Ticks + (quarter * 15 * TimeSpan.TicksPerMinute);
+                    CheckOffset(ticks);
+                    CheckOffset(ticks - TimeSpan.TicksPerSecond);
+                }
+            }
+        }
+
+        void CheckOffset(long ticks)
+        {
+            if (ticks > last.Ticks || ticks < 0)
+                return;
+
+            var instant = new DateTimeOffset(ticks, TimeSpan.Zero);
+#if !NET11_0_OR_GREATER
+            // .NET 10 ends a daylight saving time from the first or last day of the year to March 1 one day too early, for some
+            // hours, in the leap years. .NET 11 and the library give the right offset.
+            if (hasTransitionAtNewYear && DateTime.IsLeapYear(instant.Year) && instant is { Month: 2, Day: >= 28 } or { Month: 3, Day: 1 })
+                return;
+#endif
+
+            TimeSpan expected;
+            try
+            {
+                expected = info.GetUtcOffset(instant);
+            }
+            catch (ArgumentOutOfRangeException) when (instant.Year == DateTime.MaxValue.Year)
+            {
+                return; // .NET 10, when a transition of the year 9999 is after the range
+            }
+
+            var actual = timeZone.GetOffset(Instant.FromDateTimeOffset(instant));
+            FuzzAssert.True(expected == actual, $"The offset at {instant:u} is {actual} instead of {expected} (base offset {info.BaseUtcOffset}, daylight delta {rule.DaylightDelta} from {GetLocalTime(instant.Year, rule.DaylightTransitionStart):s} to {GetLocalTime(instant.Year, rule.DaylightTransitionEnd):s}, years {rule.DateStart.Year} to {rule.DateEnd.Year})");
+        }
+
+        // The order is 0 when the local times are so close that it depends on the offset of each one
+        int GetOrder(int year)
+        {
+            var difference = GetLocalTime(year, rule.DaylightTransitionStart) - GetLocalTime(year, rule.DaylightTransitionEnd);
+            return difference.Duration() > rule.DaylightDelta.Duration() ? Math.Sign(difference.Ticks) : 0;
+        }
+
+        static bool IsStartOfYear(TimeZoneInfo.TransitionTime transition) => transition is { IsFixedDateRule: false, Month: 1, TimeOfDay.Hour: 0 };
+
+        static DateTime GetLocalTime(int year, TimeZoneInfo.TransitionTime transition)
+        {
+            var daysInMonth = DateTime.DaysInMonth(year, transition.Month);
+            var day = transition.Day;
+            if (!transition.IsFixedDateRule)
+            {
+                // The fifth week is the last one of the month
+                var firstDay = new DateTime(year, transition.Month, 1, 0, 0, 0, DateTimeKind.Unspecified).DayOfWeek;
+                day = 1 + (((int)transition.DayOfWeek - (int)firstDay + 7) % 7) + ((transition.Week - 1) * 7);
+                if (day > daysInMonth)
+                {
+                    day -= 7;
+                }
+            }
+
+            return new DateTime(year, transition.Month, Math.Min(day, daysInMonth), 0, 0, 0, DateTimeKind.Unspecified) + transition.TimeOfDay.TimeOfDay;
+        }
+    }
+
+    /// <summary>
+    /// Creates a time zone from its base offset, the size, the start and the end of its daylight saving time, the first and the
+    /// last year of its rule (from 1970, or the last years of the range), and how to read the transitions.
+    /// </summary>
     private static TimeZoneInfo? CreateCustomTimeZone(string id, ReadOnlySpan<byte> data)
     {
         var baseOffset = TimeSpan.FromMinutes(15 * (data[0] % 97 - 48));
         var delta = TimeSpan.FromMinutes(30 * (data[1] % 5 - 2));
-        var start = ReadTransition(data[2], data[3]);
-        var end = ReadTransition(data[4], data[5]);
-        var firstYear = 1970 + (data[6] % 64);
+        var fromEndOfMonth = (data[8] & 1) != 0;
+        var isSameDay = (data[8] & 2) != 0;
+        var start = ReadTransition(data[2], data[3] / 24, data[3] % 24, fromEndOfMonth);
+        var end = isSameDay
+            ? ReadTransition(data[2], data[3] / 24, data[5] % 24, fromEndOfMonth)
+            : ReadTransition(data[4], data[5] / 24, data[5] % 24, fromEndOfMonth);
+        var firstYear = data[6] < 128 ? 1970 + (data[6] % 64) : 9990 + (data[6] % 10);
+        var lastYear = data[7] == 0 ? DateTime.MaxValue.Year : Math.Min(DateTime.MaxValue.Year, firstYear + (data[7] % 8));
         try
         {
-            var rule = TimeZoneInfo.AdjustmentRule.CreateAdjustmentRule(new DateTime(firstYear, 1, 1, 0, 0, 0, DateTimeKind.Unspecified), DateTime.MaxValue.Date, delta, start, end);
+            var rule = TimeZoneInfo.AdjustmentRule.CreateAdjustmentRule(
+                new DateTime(firstYear, 1, 1, 0, 0, 0, DateTimeKind.Unspecified),
+                new DateTime(lastYear, 12, 31, 0, 0, 0, DateTimeKind.Unspecified),
+                delta,
+                start,
+                end);
             return TimeZoneInfo.CreateCustomTimeZone(id, baseOffset, id, id, id, [rule]);
         }
         catch (ArgumentException)
@@ -276,13 +397,13 @@ public static class TemporalFuzzTargets
             return null; // The start is the end, or the offset is more than 14 hours
         }
 
-        static TimeZoneInfo.TransitionTime ReadTransition(byte date, byte time)
+        static TimeZoneInfo.TransitionTime ReadTransition(byte date, int day, int hour, bool fromEndOfMonth)
         {
-            var timeOfDay = new DateTime(1, 1, 1, time % 24, 0, 0, DateTimeKind.Unspecified);
-            var month = 1 + (date % 12);
+            var timeOfDay = new DateTime(1, 1, 1, hour, 0, 0, DateTimeKind.Unspecified);
+            var month = 1 + ((date & 0x7F) % 12);
             return (date & 0x80) == 0
-                ? TimeZoneInfo.TransitionTime.CreateFixedDateRule(timeOfDay, month, 1 + (time / 24))
-                : TimeZoneInfo.TransitionTime.CreateFloatingDateRule(timeOfDay, month, 1 + (time / 24 % 5), (DayOfWeek)(((date >> 4) & 7) % 7));
+                ? TimeZoneInfo.TransitionTime.CreateFixedDateRule(timeOfDay, month, fromEndOfMonth ? 31 - day : 1 + day)
+                : TimeZoneInfo.TransitionTime.CreateFloatingDateRule(timeOfDay, month, 1 + (day % 5), (DayOfWeek)(((date >> 4) & 7) % 7));
         }
     }
 
@@ -466,18 +587,42 @@ public static class TemporalFuzzTargets
 
     private static IEnumerable<(string Name, byte[] Data)> GetCustomTimeZoneSeeds()
     {
-        // Base offset +01:00 (52), daylight saving time of 1 hour (4) from March 1 to October 1 at 02:00, from 2000 (30)
-        byte[] rules = [52, 4, 2, 2, 9, 2, 30];
+        // Base offset +01:00 (52), daylight saving time of 1 hour (4) from March 1 to October 1 at 02:00, from 2000 (30), never ends (0)
+        byte[] rules = [52, 4, 2, 2, 9, 2, 30, 0, 0];
         byte[] instant = [0x66, 0x5A, 0x64, 0x80]; // 2024-06-01
         for (byte id = 0; id < CustomTimeZoneIds.Length; id++)
         {
             yield return ($"{id}-same", [id, .. rules, .. rules, .. instant]);
-            yield return ($"{id}-base-offset", [id, .. rules, 68, 4, 2, 2, 9, 2, 30, .. instant]);
-            yield return ($"{id}-delta", [id, .. rules, 52, 3, 2, 2, 9, 2, 30, .. instant]);
-            yield return ($"{id}-no-delta", [id, .. rules, 52, 2, 2, 2, 9, 2, 30, .. instant]);
-            yield return ($"{id}-start", [id, .. rules, 52, 4, 3, 2, 9, 2, 30, .. instant]);
-            yield return ($"{id}-floating", [id, .. rules, 52, 4, 0x82, 98, 0x89, 99, 30, .. instant]);
-            yield return ($"{id}-first-year", [id, .. rules, 52, 4, 2, 2, 9, 2, 31, .. instant]);
+            yield return ($"{id}-base-offset", [id, .. rules, 68, 4, 2, 2, 9, 2, 30, 0, 0, .. instant]);
+            yield return ($"{id}-delta", [id, .. rules, 52, 3, 2, 2, 9, 2, 30, 0, 0, .. instant]);
+            yield return ($"{id}-no-delta", [id, .. rules, 52, 2, 2, 2, 9, 2, 30, 0, 0, .. instant]);
+            yield return ($"{id}-start", [id, .. rules, 52, 4, 3, 2, 9, 2, 30, 0, 0, .. instant]);
+            yield return ($"{id}-floating", [id, .. rules, 52, 4, 0x82, 98, 0x89, 99, 30, 0, 0, .. instant]);
+            yield return ($"{id}-first-year", [id, .. rules, 52, 4, 2, 2, 9, 2, 31, 0, 0, .. instant]);
+            yield return ($"{id}-bounded", [id, .. rules, 52, 4, 2, 2, 9, 2, 30, 3, 0, .. instant]);
+        }
+
+        // The offsets of the left zone are compared with the ones of the TimeZoneInfo: base offsets of -12:00, -05:00, 00:00, +05:00 and +12:00
+        foreach (var baseOffset in new byte[] { 0, 28, 48, 68, 96 })
+        {
+            // 9997 (135), 9998 (136) and 9999 (137), to the end of the range (0) or of the first year (8)
+            foreach (var firstYear in new byte[] { 135, 136, 137 })
+            {
+                yield return ($"end-of-range-december-{baseOffset}-{firstYear}", [0, baseOffset, 4, 2, 2, 11, 22, firstYear, 0, 1, .. rules, .. instant]);
+                foreach (var lastYear in new byte[] { 0, 8 })
+                {
+                    yield return ($"end-of-range-{baseOffset}-{firstYear}-{lastYear}", [0, baseOffset, 4, 2, 2, 9, 2, firstYear, lastYear, 0, .. rules, .. instant]);
+                    yield return ($"end-of-range-south-{baseOffset}-{firstYear}-{lastYear}", [0, baseOffset, 4, 9, 2, 2, 2, firstYear, lastYear, 0, .. rules, .. instant]);
+                }
+            }
+
+            // Both transitions on the same day (2), at 02:00 and 08:00, or 18:00 and 23:00: March 1, December 31 (3) and the last Sunday of March
+            foreach (var lastYear in new byte[] { 0, 8, 9 })
+            {
+                yield return ($"same-day-{baseOffset}-{lastYear}", [0, baseOffset, 4, 2, 2, 0, 8, 54, lastYear, 2, .. rules, .. instant]);
+                yield return ($"same-day-december-{baseOffset}-{lastYear}", [0, baseOffset, 4, 11, 18, 0, 23, 54, lastYear, 3, .. rules, .. instant]);
+                yield return ($"same-day-floating-{baseOffset}-{lastYear}", [0, baseOffset, 4, 0x82, 98, 0, 8, 54, lastYear, 2, .. rules, .. instant]);
+            }
         }
     }
 

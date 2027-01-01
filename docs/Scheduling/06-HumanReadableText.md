@@ -35,7 +35,7 @@ Assert.Null(RecurrenceRule.Parse("FREQ=DAILY").GetHumanText(CultureInfo.GetCultu
 | `fr`, `fr-*`, such as `fr-CA` | French |
 | Any other culture | Not supported: [GetHumanText](cref:Meziantou.Framework.Scheduling.RecurrenceRuleHumanizerExtensions.GetHumanText) returns `null` |
 
-The language is read from the culture name, so the result is the same when the application runs in invariant globalization mode. [GetHumanText](cref:Meziantou.Framework.Scheduling.RecurrenceRuleHumanizerExtensions.GetHumanText) also returns `null` for a class that derives from [RecurrenceRule](cref:Meziantou.Framework.Scheduling.RecurrenceRule) outside of the library.
+The language is read from the culture name, so the result is the same when the application runs in invariant globalization mode.
 
 English always writes dates as month, day and year, and times with a 24-hour clock, whatever the region of the culture, `en-GB` included. A UTC `UNTIL` is shown in UTC, such as "until January 1, 2025 at 10:30 UTC".
 

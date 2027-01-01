@@ -15,20 +15,34 @@ namespace Meziantou.Framework.Scheduling;
 ///     nextOccurrences);
 /// </code>
 /// </example>
-public sealed class YearlyRecurrenceRule : RecurrenceRule
+public sealed record YearlyRecurrenceRule : RecurrenceRule
 {
+    internal YearlyRecurrenceRule()
+    {
+    }
+
     /// <summary>Limits occurrences to specific days of the week with optional ordinal positions.</summary>
-    public IReadOnlyList<ByDay>? ByWeekDays { get; set; }
+    /// <exception cref="ArgumentOutOfRangeException">A value is out of range.</exception>
+    public IReadOnlyList<ByDay>? ByWeekDays
+    {
+        get;
+        init => field = CopyDays(value);
+    }
 
     /// <summary>Limits occurrences to specific weeks of the year (1-53, -53 to -1), numbered as RFC 5545 defines using <see cref="RecurrenceRule.WeekStart"/>.</summary>
-    public IReadOnlyList<int>? ByWeekNumbers { get; set; }
+    /// <exception cref="ArgumentOutOfRangeException">A value is out of range.</exception>
+    public IReadOnlyList<int>? ByWeekNumbers
+    {
+        get;
+        init => field = CopyValues(value, "BYWEEKNO", min: 1, max: 53, allowNegative: true);
+    }
 
     /// <summary>Limits occurrences to specific days of the year (1-366).</summary>
-    public IReadOnlyList<int>? ByYearDays { get; set; }
-
-    protected override IEnumerable<DateTime> GetNextOccurrencesInternal(DateTime startDate)
+    /// <exception cref="ArgumentOutOfRangeException">A value is out of range.</exception>
+    public IReadOnlyList<int>? ByYearDays
     {
-        return GetNextOccurrencesInternal(startDate, endBound: null);
+        get;
+        init => field = CopyValues(value, "BYYEARDAY", min: 1, max: 366, allowNegative: true);
     }
 
     private protected override IEnumerable<DateTime> GetNextOccurrencesInternal(DateTime startDate, DateTime? endBound)
@@ -126,4 +140,10 @@ public sealed class YearlyRecurrenceRule : RecurrenceRule
             return sb.ToString();
         }
     }
+
+    /// <inheritdoc />
+    public bool Equals([NotNullWhen(true)] YearlyRecurrenceRule? other) => base.Equals(other);
+
+    /// <inheritdoc />
+    public override int GetHashCode() => base.GetHashCode();
 }

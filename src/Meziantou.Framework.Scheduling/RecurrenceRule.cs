@@ -35,8 +35,10 @@ namespace Meziantou.Framework.Scheduling;
 /// <para>An RFC 2445 extension rule part, whose name starts with <c>X-</c>, is kept in <see cref="Text"/> and ignored by the evaluation.
 /// Any other unknown rule part makes the rule invalid.</para>
 /// <para>The start date of the enumeration is the DTSTART of the recurrence: COUNT and INTERVAL are counted from it.</para>
+/// <para>A rule is immutable. <see cref="Parse(string)"/> creates it, and a <see langword="with"/> expression copies it with other
+/// values. Two rules are equal when they have the same <see cref="Text"/>.</para>
 /// </remarks>
-public abstract class RecurrenceRule : IRecurrenceRule
+public abstract record RecurrenceRule : IRecurrenceRule
 {
     /// <summary>The default first day of the week (Monday).</summary>
     public static readonly DayOfWeek DefaultFirstDayOfWeek = DayOfWeek.Monday;
@@ -53,6 +55,10 @@ public abstract class RecurrenceRule : IRecurrenceRule
     /// <summary>Gets the RFC 2445 extension rule parts (<c>X-NAME=value</c>), in the order they were parsed, so <see cref="Text"/> writes them back.</summary>
     private List<KeyValuePair<string, string>>? _extensionParts;
 
+    private protected RecurrenceRule()
+    {
+    }
+
     /// <summary>End date (inclusive)</summary>
     /// <remarks>
     /// <para>A <see cref="DateTimeKind.Utc"/> or <see cref="DateTimeKind.Local"/> value denotes an instant, and a
@@ -64,25 +70,21 @@ public abstract class RecurrenceRule : IRecurrenceRule
     /// <para>A parsed date designates the whole day, so it keeps every occurrence on that day, whatever its time. Setting this
     /// property stores a date-time, unless <see cref="IsEndDateDateOnly"/> is set afterwards. UNTIL has a precision of one second, so a date-time bounds the occurrences at that
     /// precision: an occurrence within the second of the value, such as one taking the fractional second of the start date, is kept.</para>
-    /// <para>UNTIL and COUNT cannot be used in the same recurrence rule, so <see cref="Occurrences"/> must be <see langword="null"/> to set a value.</para>
+    /// <para>UNTIL and COUNT cannot be used in the same recurrence rule, so <see cref="Occurrences"/> must be <see langword="null"/> when this property has a value. It is validated when the occurrences are enumerated.</para>
     /// </remarks>
-    /// <exception cref="InvalidOperationException">The value is not <see langword="null"/> and <see cref="Occurrences"/> is set.</exception>
     public DateTime? EndDate
     {
         get => field;
-        set
+        init
         {
-            if (value.HasValue && Occurrences.HasValue)
-                throw new InvalidOperationException($"Cannot set {nameof(EndDate)} when {nameof(Occurrences)} is set: UNTIL and COUNT cannot be used in the same recurrence rule.");
-
             field = value;
             IsEndDateDateOnly = false;
         }
     }
 
-    /// <summary>Gets or sets a value indicating whether <see cref="EndDate"/> is a date without a time (<c>UNTIL=20240131</c>), which includes the whole day.</summary>
+    /// <summary>Gets a value indicating whether <see cref="EndDate"/> is a date without a time (<c>UNTIL=20240131</c>), which includes the whole day.</summary>
     /// <remarks>The parser sets it when UNTIL is a DATE value. Setting <see cref="EndDate"/> resets it, so set this property after <see cref="EndDate"/>. The time and the <see cref="DateTime.Kind"/> of <see cref="EndDate"/> are then ignored.</remarks>
-    public bool IsEndDateDateOnly { get; set; }
+    public bool IsEndDateDateOnly { get; init; }
 
     /// <summary>Gets the last value an occurrence can take: the last tick of the second of <see cref="EndDate"/>, or of its day when it was parsed from a DATE value.</summary>
     /// <remarks>UNTIL is written with a precision of one second, so an occurrence with a fractional second, which it takes from the start date, is compared at that precision.</remarks>
@@ -97,19 +99,16 @@ public abstract class RecurrenceRule : IRecurrenceRule
     internal string? EndDateText => EndDate is { } endDate ? Utilities.EndDateToString(endDate, IsEndDateDateOnly) : null;
 
     /// <summary>The number of occurrences before the recurrence ends.</summary>
-    /// <remarks>UNTIL and COUNT cannot be used in the same recurrence rule, so <see cref="EndDate"/> must be <see langword="null"/> to set a value.</remarks>
+    /// <remarks>UNTIL and COUNT cannot be used in the same recurrence rule, so <see cref="EndDate"/> must be <see langword="null"/> when this property has a value. It is validated when the occurrences are enumerated.</remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
-    /// <exception cref="InvalidOperationException">The value is not <see langword="null"/> and <see cref="EndDate"/> is set.</exception>
     public int? Occurrences
     {
         get => field;
-        set
+        init
         {
             if (value.HasValue)
             {
                 ArgumentOutOfRangeException.ThrowIfNegative(value.Value);
-                if (EndDate.HasValue)
-                    throw new InvalidOperationException($"Cannot set {nameof(Occurrences)} when {nameof(EndDate)} is set: UNTIL and COUNT cannot be used in the same recurrence rule.");
             }
 
             field = value;
@@ -121,7 +120,7 @@ public abstract class RecurrenceRule : IRecurrenceRule
     public int Interval
     {
         get => field;
-        set
+        init
         {
             ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
             field = value;
@@ -133,7 +132,7 @@ public abstract class RecurrenceRule : IRecurrenceRule
     public DayOfWeek WeekStart
     {
         get => field;
-        set
+        init
         {
             if (value is < DayOfWeek.Sunday or > DayOfWeek.Saturday)
                 throw new ArgumentOutOfRangeException(nameof(value), value, "The value is not a day of the week.");
@@ -144,28 +143,52 @@ public abstract class RecurrenceRule : IRecurrenceRule
 
     /// <summary>Limits occurrences to specific seconds (0-59). A BYSECOND value of 60 denotes a
     /// leap second, which <see cref="DateTime"/> cannot represent, and is normalized to 59.</summary>
-    /// <remarks>The values are validated when the occurrences are enumerated.</remarks>
-    public IReadOnlyList<int>? BySeconds { get; set; }
+    /// <exception cref="ArgumentOutOfRangeException">A value is out of range.</exception>
+    public IReadOnlyList<int>? BySeconds
+    {
+        get;
+        init => field = CopyValues(value, "BYSECOND", min: 0, max: 60, allowNegative: false);
+    }
 
     /// <summary>Limits occurrences to specific minutes (0-59).</summary>
-    /// <remarks>The values are validated when the occurrences are enumerated.</remarks>
-    public IReadOnlyList<int>? ByMinutes { get; set; }
+    /// <exception cref="ArgumentOutOfRangeException">A value is out of range.</exception>
+    public IReadOnlyList<int>? ByMinutes
+    {
+        get;
+        init => field = CopyValues(value, "BYMINUTE", min: 0, max: 59, allowNegative: false);
+    }
 
     /// <summary>Limits occurrences to specific hours (0-23).</summary>
-    /// <remarks>The values are validated when the occurrences are enumerated.</remarks>
-    public IReadOnlyList<int>? ByHours { get; set; }
+    /// <exception cref="ArgumentOutOfRangeException">A value is out of range.</exception>
+    public IReadOnlyList<int>? ByHours
+    {
+        get;
+        init => field = CopyValues(value, "BYHOUR", min: 0, max: 23, allowNegative: false);
+    }
 
     /// <summary>Limits occurrences to specific months (1-12).</summary>
-    /// <remarks>The values are validated when the occurrences are enumerated.</remarks>
-    public IReadOnlyList<int> ByMonths { get; set; } = [];
+    /// <exception cref="ArgumentOutOfRangeException">A value is out of range.</exception>
+    public IReadOnlyList<int> ByMonths
+    {
+        get;
+        init => field = CopyValues(value, "BYMONTH", min: 1, max: 12, allowNegative: false);
+    } = [];
 
     /// <summary>Limits occurrences to specific days of the month (1-31, -1 to -31). It cannot be used when the frequency is weekly.</summary>
-    /// <remarks>The values are validated when the occurrences are enumerated.</remarks>
-    public IReadOnlyList<int> ByMonthDays { get; set; } = [];
+    /// <exception cref="ArgumentOutOfRangeException">A value is out of range.</exception>
+    public IReadOnlyList<int> ByMonthDays
+    {
+        get;
+        init => field = CopyValues(value, "BYMONTHDAY", min: 1, max: 31, allowNegative: true);
+    } = [];
 
     /// <summary>Limits occurrences to specific positions in the recurrence set (1-366, -1 to -366). It can only be used with another BYxxx rule part.</summary>
-    /// <remarks>The values are validated when the occurrences are enumerated.</remarks>
-    public IReadOnlyList<int>? BySetPositions { get; set; }
+    /// <exception cref="ArgumentOutOfRangeException">A value is out of range.</exception>
+    public IReadOnlyList<int>? BySetPositions
+    {
+        get;
+        init => field = CopyValues(value, "BYSETPOS", min: 1, max: 366, allowNegative: true);
+    }
 
     /// <summary>Gets a value indicating whether the recurrence rule never ends.</summary>
     public bool IsForever => !Occurrences.HasValue && !EndDate.HasValue;
@@ -398,7 +421,7 @@ public abstract class RecurrenceRule : IRecurrenceRule
                     return false;
                 }
 
-                result.Interval = interval;
+                result = result with { Interval = interval };
             }
 
             if (TryGetValue(values, "COUNT", out var countText))
@@ -415,7 +438,7 @@ public abstract class RecurrenceRule : IRecurrenceRule
                     return false;
                 }
 
-                result.Occurrences = occurrences;
+                result = result with { Occurrences = occurrences };
             }
 
             if (TryGetValue(values, "UNTIL", out var until))
@@ -426,18 +449,20 @@ public abstract class RecurrenceRule : IRecurrenceRule
                     return false;
                 }
 
-                result.EndDate = endDate;
-                result.IsEndDateDateOnly = until.Length is 8;
+                result = result with { EndDate = endDate, IsEndDateDateOnly = until.Length is 8 };
             }
 
-            result.BySetPositions = ParseBySetPos(values);
-            result.WeekStart = ParseWeekStart(values);
-            result.BySeconds = ParseBySeconds(values);
-            result.ByMinutes = ParseByMinutes(values);
-            result.ByHours = ParseByHours(values);
-            result.ByMonths = ParseByMonth(values);
-            result.ByMonthDays = ParseByMonthDays(values);
-            result._extensionParts = extensionParts;
+            result = result with
+            {
+                BySetPositions = ParseBySetPos(values),
+                WeekStart = ParseWeekStart(values),
+                BySeconds = ParseBySeconds(values),
+                ByMinutes = ParseByMinutes(values),
+                ByHours = ParseByHours(values),
+                ByMonths = ParseByMonth(values),
+                ByMonthDays = ParseByMonthDays(values),
+                _extensionParts = extensionParts,
+            };
 
             error = result.GetValidationError();
             if (error is not null)
@@ -584,7 +609,7 @@ public abstract class RecurrenceRule : IRecurrenceRule
         if (!TryGetValue(values, "BYSETPOS", out var str))
             return null;
 
-        return SplitToInt32List(str.AsSpan(), "BYSETPOS", allowSign: true, maxDigits: 3);
+        return SplitToInt32List(str.AsSpan(), "BYSETPOS", min: 1, max: 366, allowNegative: true, maxDigits: 3);
     }
 
     private static List<int> ParseByMonthDays(Dictionary<string, string> values)
@@ -592,7 +617,7 @@ public abstract class RecurrenceRule : IRecurrenceRule
         if (!TryGetValue(values, "BYMONTHDAY", out var str))
             return [];
 
-        return SplitToInt32List(str.AsSpan(), "BYMONTHDAY", allowSign: true, maxDigits: 2);
+        return SplitToInt32List(str.AsSpan(), "BYMONTHDAY", min: 1, max: 31, allowNegative: true, maxDigits: 2);
     }
 
     private static List<int> ParseByMonth(Dictionary<string, string> values)
@@ -600,7 +625,7 @@ public abstract class RecurrenceRule : IRecurrenceRule
         if (!TryGetValue(values, "BYMONTH", out var str))
             return [];
 
-        return SplitToInt32List(str.AsSpan(), "BYMONTH", allowSign: false, maxDigits: 2);
+        return SplitToInt32List(str.AsSpan(), "BYMONTH", min: 1, max: 12, allowNegative: false, maxDigits: 2);
     }
 
     private static List<int> ParseByYearDay(Dictionary<string, string> values)
@@ -608,7 +633,7 @@ public abstract class RecurrenceRule : IRecurrenceRule
         if (!TryGetValue(values, "BYYEARDAY", out var str))
             return [];
 
-        return SplitToInt32List(str.AsSpan(), "BYYEARDAY", allowSign: true, maxDigits: 3);
+        return SplitToInt32List(str.AsSpan(), "BYYEARDAY", min: 1, max: 366, allowNegative: true, maxDigits: 3);
     }
 
     private static List<int>? ParseByWeekNo(Dictionary<string, string> values)
@@ -616,7 +641,7 @@ public abstract class RecurrenceRule : IRecurrenceRule
         if (!TryGetValue(values, "BYWEEKNO", out var str))
             return null;
 
-        return SplitToInt32List(str.AsSpan(), "BYWEEKNO", allowSign: true, maxDigits: 2);
+        return SplitToInt32List(str.AsSpan(), "BYWEEKNO", min: 1, max: 53, allowNegative: true, maxDigits: 2);
     }
 
     private static DayOfWeek ParseWeekStart(Dictionary<string, string> values)
@@ -632,7 +657,7 @@ public abstract class RecurrenceRule : IRecurrenceRule
         if (!TryGetValue(values, "BYSECOND", out var str))
             return null;
 
-        var seconds = SplitToInt32List(str.AsSpan(), "BYSECOND", allowSign: false, maxDigits: 2);
+        var seconds = SplitToInt32List(str.AsSpan(), "BYSECOND", min: 0, max: 60, allowNegative: false, maxDigits: 2);
         for (var i = 0; i < seconds.Count; i++)
         {
             // RFC 5545 allows 60 to denote a leap second. DateTime cannot represent one, so it
@@ -651,7 +676,7 @@ public abstract class RecurrenceRule : IRecurrenceRule
         if (!TryGetValue(values, "BYMINUTE", out var str))
             return null;
 
-        return SplitToInt32List(str.AsSpan(), "BYMINUTE", allowSign: false, maxDigits: 2);
+        return SplitToInt32List(str.AsSpan(), "BYMINUTE", min: 0, max: 59, allowNegative: false, maxDigits: 2);
     }
 
     private static List<int>? ParseByHours(Dictionary<string, string> values)
@@ -659,7 +684,7 @@ public abstract class RecurrenceRule : IRecurrenceRule
         if (!TryGetValue(values, "BYHOUR", out var str))
             return null;
 
-        return SplitToInt32List(str.AsSpan(), "BYHOUR", allowSign: false, maxDigits: 2);
+        return SplitToInt32List(str.AsSpan(), "BYHOUR", min: 0, max: 23, allowNegative: false, maxDigits: 2);
     }
 
     private static ByDay[] ParseByDayWithOffset(Dictionary<string, string> values)
@@ -721,11 +746,15 @@ public abstract class RecurrenceRule : IRecurrenceRule
         if (index is 0)
             return new ByDay(ParseDayOfWeek(str));
 
-        // ordwk = 1*2DIGIT; the range of the ordinal is checked by GetValidationError
+        // ordwk = 1*2DIGIT
         if (!TryParseInt32(str[..index], allowSign: true, maxDigits: 2, out var ordinal))
             throw new FormatException($"Day of week '{str}' is invalid. The ordinal must be between 1 and 53 or between -53 and -1.");
 
-        return new ByDay(ParseDayOfWeek(str[index..]), ordinal);
+        var result = new ByDay(ParseDayOfWeek(str[index..]), ordinal);
+        if (GetDayError(result) is { } error)
+            throw new FormatException(error);
+
+        return result;
     }
 
     private static DayOfWeek ParseDayOfWeek(ReadOnlySpan<char> str)
@@ -787,14 +816,14 @@ public abstract class RecurrenceRule : IRecurrenceRule
         }
     }
 
-    /// <summary>Throws when a value of the rule cannot be written as a valid recurrence rule, which the public mutable lists allow.</summary>
+    /// <summary>Throws when a value of the rule cannot be written as a valid recurrence rule, which setting properties that cannot be used together allows.</summary>
     private void EnsureValid()
     {
         if (GetValidationError() is { } error)
             throw new InvalidOperationException("The recurrence rule is invalid: " + error);
     }
 
-    /// <summary>Gets a description of the first value that RFC 5545 section 3.3.10 does not allow, or <see langword="null"/> when the rule is valid.</summary>
+    /// <summary>Gets a description of the first rule parts that RFC 5545 section 3.3.10 does not allow together, or <see langword="null"/> when the rule is valid. The properties check their own values.</summary>
     /// <remarks>It is shared by the parser and the evaluation, so a rule built by setting properties obeys the same rules as a parsed one.</remarks>
     private string? GetValidationError()
     {
@@ -828,37 +857,8 @@ public abstract class RecurrenceRule : IRecurrenceRule
                 break;
         }
 
-        var error = GetRangeError(BySeconds, "BYSECOND", min: 0, max: 60, allowNegative: false)
-            ?? GetRangeError(ByMinutes, "BYMINUTE", min: 0, max: 59, allowNegative: false)
-            ?? GetRangeError(ByHours, "BYHOUR", min: 0, max: 23, allowNegative: false)
-            ?? GetRangeError(ByMonths, "BYMONTH", min: 1, max: 12, allowNegative: false)
-            ?? GetRangeError(ByMonthDays, "BYMONTHDAY", min: 1, max: 31, allowNegative: true)
-            ?? GetRangeError(yearDays, "BYYEARDAY", min: 1, max: 366, allowNegative: true)
-            ?? GetRangeError(weekNumbers, "BYWEEKNO", min: 1, max: 53, allowNegative: true)
-            ?? GetRangeError(BySetPositions, "BYSETPOS", min: 1, max: 366, allowNegative: true);
-        if (error is not null)
-            return error;
-
-        if (weekDays is not null)
-        {
-            foreach (var weekDay in weekDays)
-            {
-                if (weekDay is < DayOfWeek.Sunday or > DayOfWeek.Saturday)
-                    return $"BYDAY value '{weekDay}' is not a day of the week.";
-            }
-        }
-
-        if (byDays is not null)
-        {
-            foreach (var byDay in byDays)
-            {
-                if (byDay.DayOfWeek is < DayOfWeek.Sunday or > DayOfWeek.Saturday)
-                    return $"BYDAY value '{byDay.DayOfWeek}' is not a day of the week.";
-
-                if (byDay.Ordinal is { } ordinal && ordinal is 0 or > 53 or < -53)
-                    return $"BYDAY value '{byDay}' is invalid. The ordinal must be between 1 and 53 or between -53 and -1.";
-            }
-        }
+        if (EndDate.HasValue && Occurrences.HasValue)
+            return "Cannot set UNTIL and COUNT in the same recurrence rule.";
 
         if (frequency is Frequency.Weekly && !IsEmpty(ByMonthDays))
             return "BYMONTHDAY cannot be used when FREQ is WEEKLY.";
@@ -866,8 +866,7 @@ public abstract class RecurrenceRule : IRecurrenceRule
         if (!IsEmpty(weekNumbers) && byDays is not null && byDays.Any(day => day.Ordinal.HasValue))
             return "BYDAY cannot have a numeric value when BYWEEKNO is specified.";
 
-        // The rule parts of an unknown derived type are unknown, so it cannot be told whether BYSETPOS has another rule part to apply to
-        if (frequency is not Frequency.None && !IsEmpty(BySetPositions) &&
+        if (!IsEmpty(BySetPositions) &&
             IsEmpty(BySeconds) && IsEmpty(ByMinutes) && IsEmpty(ByHours) && IsEmpty(ByMonths) && IsEmpty(ByMonthDays) &&
             IsEmpty(weekDays) && IsEmpty(byDays) && IsEmpty(yearDays) && IsEmpty(weekNumbers))
         {
@@ -875,29 +874,85 @@ public abstract class RecurrenceRule : IRecurrenceRule
         }
 
         return null;
+    }
 
-        static string? GetRangeError(IEnumerable<int>? values, string partName, int min, int max, bool allowNegative)
-        {
-            if (values is null)
-                return null;
-
-            foreach (var value in values)
-            {
-                if ((value >= min && value <= max) || (allowNegative && value <= -min && value >= -max))
-                    continue;
-
-                var range = allowNegative
-                    ? $"between {min.ToString(CultureInfo.InvariantCulture)} and {max.ToString(CultureInfo.InvariantCulture)} or between -{max.ToString(CultureInfo.InvariantCulture)} and -{min.ToString(CultureInfo.InvariantCulture)}"
-                    : $"between {min.ToString(CultureInfo.InvariantCulture)} and {max.ToString(CultureInfo.InvariantCulture)}";
-                return $"{partName} value '{value.ToString(CultureInfo.InvariantCulture)}' is invalid. Must be {range}.";
-            }
-
+    /// <summary>Copies the values of a rule part, so the rule does not change with the list, and checks their range.</summary>
+    [return: NotNullIfNotNull(nameof(value))]
+    private protected static IReadOnlyList<int>? CopyValues(IReadOnlyList<int>? value, string partName, int min, int max, bool allowNegative)
+    {
+        if (value is null)
             return null;
+
+        int[] copy = [.. value];
+        if (GetRangeError(copy, partName, min, max, allowNegative) is { } error)
+            throw new ArgumentOutOfRangeException(nameof(value), error);
+
+        return Array.AsReadOnly(copy);
+    }
+
+    /// <summary>Copies the days of BYDAY, and checks them.</summary>
+    [return: NotNullIfNotNull(nameof(value))]
+    private protected static IReadOnlyList<DayOfWeek>? CopyDays(IReadOnlyList<DayOfWeek>? value)
+    {
+        if (value is null)
+            return null;
+
+        DayOfWeek[] copy = [.. value];
+        foreach (var day in copy)
+        {
+            if (day is < DayOfWeek.Sunday or > DayOfWeek.Saturday)
+                throw new ArgumentOutOfRangeException(nameof(value), $"BYDAY value '{day}' is not a day of the week.");
         }
+
+        return Array.AsReadOnly(copy);
+    }
+
+    /// <summary>Copies the days of BYDAY, and checks them.</summary>
+    [return: NotNullIfNotNull(nameof(value))]
+    private protected static IReadOnlyList<ByDay>? CopyDays(IReadOnlyList<ByDay>? value)
+    {
+        if (value is null)
+            return null;
+
+        ByDay[] copy = [.. value];
+        foreach (var day in copy)
+        {
+            if (GetDayError(day) is { } error)
+                throw new ArgumentOutOfRangeException(nameof(value), error);
+        }
+
+        return Array.AsReadOnly(copy);
+    }
+
+    private static string? GetDayError(ByDay day)
+    {
+        if (day.DayOfWeek is < DayOfWeek.Sunday or > DayOfWeek.Saturday)
+            return $"BYDAY value '{day.DayOfWeek}' is not a day of the week.";
+
+        if (day.Ordinal is 0 or > 53 or < -53)
+            return $"BYDAY value '{day}' is invalid. The ordinal must be between 1 and 53 or between -53 and -1.";
+
+        return null;
+    }
+
+    private static string? GetRangeError(IEnumerable<int> values, string partName, int min, int max, bool allowNegative)
+    {
+        foreach (var value in values)
+        {
+            if ((value >= min && value <= max) || (allowNegative && value <= -min && value >= -max))
+                continue;
+
+            var range = allowNegative
+                ? $"between {min.ToString(CultureInfo.InvariantCulture)} and {max.ToString(CultureInfo.InvariantCulture)} or between -{max.ToString(CultureInfo.InvariantCulture)} and -{min.ToString(CultureInfo.InvariantCulture)}"
+                : $"between {min.ToString(CultureInfo.InvariantCulture)} and {max.ToString(CultureInfo.InvariantCulture)}";
+            return $"{partName} value '{value.ToString(CultureInfo.InvariantCulture)}' is invalid. Must be {range}.";
+        }
+
+        return null;
     }
 
     /// <summary>Parses a comma-separated list of integers, each one written as <see cref="TryParseInt32"/> requires.</summary>
-    private static List<int> SplitToInt32List(ReadOnlySpan<char> text, string partName, bool allowSign, int maxDigits)
+    private static List<int> SplitToInt32List(ReadOnlySpan<char> text, string partName, int min, int max, bool allowNegative, int maxDigits)
     {
         var list = new List<int>();
         var remaining = text;
@@ -905,7 +960,7 @@ public abstract class RecurrenceRule : IRecurrenceRule
         {
             var commaIndex = remaining.IndexOf(',');
             var part = commaIndex >= 0 ? remaining[..commaIndex] : remaining;
-            if (!TryParseInt32(part, allowSign, maxDigits, out var value))
+            if (!TryParseInt32(part, allowNegative, maxDigits, out var value))
                 throw new FormatException($"{partName} value '{part}' is invalid.");
 
             list.Add(value);
@@ -914,6 +969,9 @@ public abstract class RecurrenceRule : IRecurrenceRule
 
             remaining = remaining[(commaIndex + 1)..];
         }
+
+        if (GetRangeError(list, partName, min, max, allowNegative) is { } error)
+            throw new FormatException(error);
 
         return list;
     }
@@ -929,7 +987,7 @@ public abstract class RecurrenceRule : IRecurrenceRule
     /// <para>A rule cannot express a fraction of a second, so every occurrence takes the fractional second of <paramref name="startDate"/>,
     /// as it takes the other time components the rule does not specify.</para>
     /// </remarks>
-    /// <exception cref="InvalidOperationException">A rule part holds a value that RFC 5545 does not allow, such as a <see cref="ByHours"/> value of 24. It is thrown when the enumeration starts.</exception>
+    /// <exception cref="InvalidOperationException">The rule has parts that RFC 5545 does not allow together, such as <see cref="EndDate"/> and <see cref="Occurrences"/>. It is thrown when the enumeration starts.</exception>
     public virtual IEnumerable<DateTime> GetNextOccurrences(DateTime startDate)
     {
         return GetNextOccurrences(startDate, offset: null);
@@ -941,7 +999,6 @@ public abstract class RecurrenceRule : IRecurrenceRule
     {
         EnsureValid();
 
-        // The rule parts are read when the enumeration starts, so modifying the rule does not affect a running enumeration
         var maxCount = Occurrences;
         if (maxCount is 0)
             yield break;
@@ -1006,7 +1063,7 @@ public abstract class RecurrenceRule : IRecurrenceRule
     /// first one after the range.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="timeZone"/> is <see langword="null"/>.</exception>
-    /// <exception cref="InvalidOperationException">A rule part holds a value that RFC 5545 does not allow, such as a <see cref="ByHours"/> value of 24. It is thrown when the enumeration starts.</exception>
+    /// <exception cref="InvalidOperationException">The rule has parts that RFC 5545 does not allow together, such as <see cref="EndDate"/> and <see cref="Occurrences"/>. It is thrown when the enumeration starts.</exception>
     public virtual IEnumerable<DateTimeOffset> GetNextOccurrences(DateTime startDate, TimeZoneInfo timeZone)
     {
         ArgumentNullException.ThrowIfNull(timeZone);
@@ -1096,7 +1153,7 @@ public abstract class RecurrenceRule : IRecurrenceRule
     /// generate it or ends before it. <see cref="GetNextOccurrences(DateTime)"/> returns only the dates the rule generates.
     /// </remarks>
     /// <exception cref="NotSupportedException"><paramref name="isAllDay"/> is <see langword="true"/>, and the rule has a frequency of less than a day, or has <see cref="BySetPositions"/> with times.</exception>
-    /// <exception cref="InvalidOperationException">A rule part holds a value that RFC 5545 does not allow, such as a <see cref="ByHours"/> value of 24. It is thrown when the enumeration starts.</exception>
+    /// <exception cref="InvalidOperationException">The rule has parts that RFC 5545 does not allow together, such as <see cref="EndDate"/> and <see cref="Occurrences"/>. It is thrown when the enumeration starts.</exception>
     public IEnumerable<DateTime> GetEventOccurrences(DateTime start, bool isAllDay = false)
     {
         if (!isAllDay)
@@ -1112,10 +1169,7 @@ public abstract class RecurrenceRule : IRecurrenceRule
             if (!IsEmpty(BySetPositions))
                 throw new NotSupportedException($"The recurrence rule '{this}' selects times with BYSETPOS, which an all-day event does not support.");
 
-            rule = (RecurrenceRule)MemberwiseClone();
-            rule.ByHours = null;
-            rule.ByMinutes = null;
-            rule.BySeconds = null;
+            rule = this with { ByHours = null, ByMinutes = null, BySeconds = null };
         }
 
         return Iterate(rule, start.Date);
@@ -1144,25 +1198,25 @@ public abstract class RecurrenceRule : IRecurrenceRule
         }
     }
 
-    /// <summary>When implemented in a derived class, generates the internal sequence of occurrence dates.</summary>
-    /// <param name="startDate">The date to start generating occurrences from.</param>
-    /// <returns>An enumerable sequence of occurrence dates.</returns>
-    protected abstract IEnumerable<DateTime> GetNextOccurrencesInternal(DateTime startDate);
-
     /// <summary>Generates the sequence of occurrence dates, in increasing order and without duplicates.</summary>
     /// <param name="startDate">The date to start generating occurrences from.</param>
     /// <param name="endBound">A wall-clock value after which no occurrence is needed, so that a rule whose periods stop matching still ends.</param>
     /// <returns>An enumerable sequence of occurrence dates.</returns>
-    private protected virtual IEnumerable<DateTime> GetNextOccurrencesInternal(DateTime startDate, DateTime? endBound)
-    {
-        return GetNextOccurrencesInternal(startDate);
-    }
+    private protected abstract IEnumerable<DateTime> GetNextOccurrencesInternal(DateTime startDate, DateTime? endBound);
 
     /// <summary>Gets the RFC 5545 string representation of this recurrence rule.</summary>
     public abstract string Text { get; }
 
+    /// <summary>Indicates whether the rules have the same <see cref="Text"/>.</summary>
+    /// <param name="other">The other rule.</param>
+    /// <returns><see langword="true"/> when the rules are equal; otherwise, <see langword="false"/>.</returns>
+    public virtual bool Equals([NotNullWhen(true)] RecurrenceRule? other) => ReferenceEquals(this, other) || (other is not null && Text == other.Text);
+
     /// <inheritdoc />
-    public override string ToString()
+    public override int GetHashCode() => StringComparer.Ordinal.GetHashCode(Text);
+
+    /// <inheritdoc />
+    public sealed override string ToString()
     {
         return Text;
     }

@@ -194,40 +194,35 @@ Set `isAllDay` when the start is a date: the occurrences are dates, and `BYHOUR`
 
 An instant bounds the occurrences of a start date whose `Kind` is `Utc` or `Local`, or of a `DateTimeOffset`, by instant; it bounds the occurrences of an `Unspecified` start date by wall clock. A wall-clock `UNTIL` always bounds them by wall clock. `UNTIL` has a precision of one second, so an occurrence within the second of `UNTIL`, such as one that takes the fraction of a second of the start date, is included.
 
-## Create a rule
+## The types of the rules
 
-A rule can also be created without its text. There is a type per frequency: [SecondlyRecurrenceRule](cref:Meziantou.Framework.Scheduling.SecondlyRecurrenceRule), [MinutelyRecurrenceRule](cref:Meziantou.Framework.Scheduling.MinutelyRecurrenceRule), [HourlyRecurrenceRule](cref:Meziantou.Framework.Scheduling.HourlyRecurrenceRule), [DailyRecurrenceRule](cref:Meziantou.Framework.Scheduling.DailyRecurrenceRule), [WeeklyRecurrenceRule](cref:Meziantou.Framework.Scheduling.WeeklyRecurrenceRule), [MonthlyRecurrenceRule](cref:Meziantou.Framework.Scheduling.MonthlyRecurrenceRule) and [YearlyRecurrenceRule](cref:Meziantou.Framework.Scheduling.YearlyRecurrenceRule). Each one has the rule parts that only its frequency accepts, such as `ByWeekDays` (`BYDAY`), whose days have a position in the month or the year in the monthly and yearly rules ([ByDay](cref:Meziantou.Framework.Scheduling.ByDay)):
+[Parse](cref:Meziantou.Framework.Scheduling.RecurrenceRule.Parse) and [TryParse](cref:Meziantou.Framework.Scheduling.RecurrenceRule.TryParse) create the rules. They return a type per frequency: [SecondlyRecurrenceRule](cref:Meziantou.Framework.Scheduling.SecondlyRecurrenceRule), [MinutelyRecurrenceRule](cref:Meziantou.Framework.Scheduling.MinutelyRecurrenceRule), [HourlyRecurrenceRule](cref:Meziantou.Framework.Scheduling.HourlyRecurrenceRule), [DailyRecurrenceRule](cref:Meziantou.Framework.Scheduling.DailyRecurrenceRule), [WeeklyRecurrenceRule](cref:Meziantou.Framework.Scheduling.WeeklyRecurrenceRule), [MonthlyRecurrenceRule](cref:Meziantou.Framework.Scheduling.MonthlyRecurrenceRule) and [YearlyRecurrenceRule](cref:Meziantou.Framework.Scheduling.YearlyRecurrenceRule). Each one has the rule parts that only its frequency accepts, such as `ByWeekDays` (`BYDAY`), whose days have a position in the month or the year in the monthly and yearly rules ([ByDay](cref:Meziantou.Framework.Scheduling.ByDay)):
 
-<!-- ref:../../tests/Meziantou.Framework.Scheduling.Tests/RecurrenceRuleTests.cs;region=RecurrenceRule_Create;format=md-fenced-code-block;dedent=true -->
+<!-- ref:../../tests/Meziantou.Framework.Scheduling.Tests/RecurrenceRuleTests.cs;region=RecurrenceRule_Types;format=md-fenced-code-block;dedent=true -->
 ```csharp
 // The first Monday and the last Friday of each month, until the end of March 31
-var rule = new MonthlyRecurrenceRule
-{
-    ByWeekDays = [new ByDay(DayOfWeek.Monday, 1), new ByDay(DayOfWeek.Friday, -1)],
-    EndDate = new DateTime(2024, 03, 31),
-    IsEndDateDateOnly = true,
-};
-Assert.Equal("FREQ=MONTHLY;UNTIL=20240331;BYDAY=1MO,-1FR", rule.Text);
+var rule = RecurrenceRule.Parse("FREQ=MONTHLY;UNTIL=20240331;BYDAY=1MO,-1FR");
 
-// The type of a parsed rule is its frequency
-var parsed = Assert.IsType<MonthlyRecurrenceRule>(RecurrenceRule.Parse(rule.Text));
-Assert.Equal(new ByDay(DayOfWeek.Friday, -1), parsed.ByWeekDays[1]);
+// The type of the rule is its frequency
+var monthly = Assert.IsType<MonthlyRecurrenceRule>(rule);
+Assert.Equal([new ByDay(DayOfWeek.Monday, 1), new ByDay(DayOfWeek.Friday, -1)], monthly.ByWeekDays);
+Assert.Equal(new DateTime(2024, 03, 31), monthly.EndDate);
+Assert.True(monthly.IsEndDateDateOnly);
 ```
 <!-- endref -->
 
-Parsing a rule gives one of these types, so the type tells the frequency of a rule. The `BY…` lists are read-only: assign a new list to change them.
+Two rules are equal when they have the same [Text](cref:Meziantou.Framework.Scheduling.RecurrenceRule.Text).
 
 ## Modify a rule
 
-The properties of a parsed rule can be changed, and `Text` writes the rule back:
+A rule is immutable. Use a `with` expression to copy it with other values. `Text` writes the rule back:
 
 <!-- ref:../../tests/Meziantou.Framework.Scheduling.Tests/RecurrenceRuleTests.cs;region=RecurrenceRule_Modify;format=md-fenced-code-block;dedent=true -->
 ```csharp
-var rule = RecurrenceRule.Parse("FREQ=DAILY;BYHOUR=9");
-rule.Interval = 2;
-rule.Occurrences = 3;
-rule.ByMinutes = [30];
+var daily = RecurrenceRule.Parse("FREQ=DAILY;BYHOUR=9");
+var rule = daily with { Interval = 2, Occurrences = 3, ByMinutes = [30] };
 
+Assert.Equal("FREQ=DAILY;BYHOUR=9", daily.Text);
 Assert.Equal("FREQ=DAILY;INTERVAL=2;COUNT=3;BYHOUR=9;BYMINUTE=30", rule.Text);
 Assert.Equal(
     [
@@ -248,10 +243,10 @@ Assert.Equal(
 | [WeekStart](cref:Meziantou.Framework.Scheduling.RecurrenceRule.WeekStart) | `WKST` |
 | [BySeconds](cref:Meziantou.Framework.Scheduling.RecurrenceRule.BySeconds), [ByMinutes](cref:Meziantou.Framework.Scheduling.RecurrenceRule.ByMinutes), [ByHours](cref:Meziantou.Framework.Scheduling.RecurrenceRule.ByHours), [ByMonths](cref:Meziantou.Framework.Scheduling.RecurrenceRule.ByMonths), [ByMonthDays](cref:Meziantou.Framework.Scheduling.RecurrenceRule.ByMonthDays), [BySetPositions](cref:Meziantou.Framework.Scheduling.RecurrenceRule.BySetPositions) | The `BY…` rule parts |
 
-- [Occurrences](cref:Meziantou.Framework.Scheduling.RecurrenceRule.Occurrences) and [EndDate](cref:Meziantou.Framework.Scheduling.RecurrenceRule.EndDate) cannot both be set: setting one while the other has a value throws an `InvalidOperationException`.
+- [Occurrences](cref:Meziantou.Framework.Scheduling.RecurrenceRule.Occurrences) and [EndDate](cref:Meziantou.Framework.Scheduling.RecurrenceRule.EndDate) cannot both have a value. This is checked when the enumeration of the occurrences starts, which throws an `InvalidOperationException`. To replace one with the other, set it to `null` in the same expression: `rule with { Occurrences = null, EndDate = date }`.
 - Setting [EndDate](cref:Meziantou.Framework.Scheduling.RecurrenceRule.EndDate) replaces a date with a date-time, which is an exact bound. Set [IsEndDateDateOnly](cref:Meziantou.Framework.Scheduling.RecurrenceRule.IsEndDateDateOnly) after it to keep a date.
-- The values of the `BY…` lists are checked when the enumeration of the occurrences starts, which throws an `InvalidOperationException` for a value such as `ByHours = [24]`.
-- The rule is read when the enumeration starts: changing it does not change an enumeration in progress.
+- The `BY…` lists are copied, so changing a list afterwards does not change the rule. A value out of range, such as `ByHours = [24]`, throws an `ArgumentOutOfRangeException`.
+- The parts that cannot be used together, such as `BYMONTHDAY` in a weekly rule, are checked when the enumeration of the occurrences starts, which throws an `InvalidOperationException`.
 - `Text`, and `ToString`, write the rule with the invariant culture. The `X-` rule parts are written at the end.
 
 ## Weeks of the year

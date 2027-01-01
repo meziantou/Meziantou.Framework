@@ -81,6 +81,7 @@ public static partial class SchedulingFuzzTargets
         FuzzAssert.Equal(rule.IsEndDateDateOnly, reparsed.IsEndDateDateOnly, "A DATE UNTIL changes when Text is parsed back");
         FuzzAssert.Equal(rule.WeekStart, reparsed.WeekStart, "WKST changes when Text is parsed back");
         FuzzAssert.Equal(Describe(rule), Describe(reparsed), "The rule parts change when Text is parsed back");
+        FuzzAssert.True(rule.Equals(reparsed) && rule.GetHashCode() == reparsed.GetHashCode(), "The rule parsed back from Text is not equal to the rule");
 
         foreach (var (culture, isSupported) in HumanizerCultures)
         {
@@ -134,7 +135,7 @@ public static partial class SchedulingFuzzTargets
         if (rule.Occurrences is { } count)
         {
             var unbounded = RecurrenceRule.Parse(text);
-            unbounded.Occurrences = null;
+            unbounded = unbounded with { Occurrences = null };
             var expected = unbounded.GetNextOccurrences(start).Take(Math.Min(count, MaxOccurrences)).ToList();
             FuzzAssert.True(occurrences.SequenceEqual(expected), $"{description}: COUNT does not keep the first occurrences of the rule without it{Environment.NewLine}Expected: {Format(expected)}{Environment.NewLine}Actual:   {Format(occurrences)}");
         }
@@ -142,7 +143,7 @@ public static partial class SchedulingFuzzTargets
         if (rule.EndBound is { } bound)
         {
             var unbounded = RecurrenceRule.Parse(text);
-            unbounded.EndDate = null;
+            unbounded = unbounded with { EndDate = null };
             var expected = unbounded.GetNextOccurrences(start).Take(MaxOccurrences).TakeWhile(occurrence => occurrence.Ticks <= bound.Ticks).ToList();
             FuzzAssert.True(occurrences.SequenceEqual(expected), $"{description}: UNTIL does not keep the occurrences of the rule without it up to {Format(bound)}{Environment.NewLine}Expected: {Format(expected)}{Environment.NewLine}Actual:   {Format(occurrences)}");
         }

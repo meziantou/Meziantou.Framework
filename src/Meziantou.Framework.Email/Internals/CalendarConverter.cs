@@ -713,34 +713,33 @@ internal static class CalendarConverter
     private static RecurrenceRule? ToRule(MapiRecurrencePattern pattern, Series series)
     {
         var yearly = pattern.Frequency == MapiRecurrenceFrequency.Yearly;
-        RecurrenceRule rule;
+        string rule;
         switch (pattern.PatternType)
         {
             case MapiRecurrencePatternType.Day:
-                rule = new DailyRecurrenceRule { Interval = Math.Max(1, pattern.Period / 1440) };
+                rule = Format($"FREQ=DAILY;INTERVAL={Math.Max(1, pattern.Period / 1440)}");
                 break;
             case MapiRecurrencePatternType.Week:
-                rule = new WeeklyRecurrenceRule { Interval = Math.Max(1, pattern.Period), ByWeekDays = [.. GetDays(pattern.DaysOfWeek)] };
+                rule = Format($"FREQ=WEEKLY;INTERVAL={Math.Max(1, pattern.Period)}") + FormatDays(pattern.DaysOfWeek);
                 break;
             case MapiRecurrencePatternType.Month or MapiRecurrencePatternType.MonthEnd or MapiRecurrencePatternType.MonthNth:
-                var isNth = pattern.PatternType == MapiRecurrencePatternType.MonthNth;
-                List<ByDay> days = isNth ? [.. GetDays(pattern.DaysOfWeek).Select(day => new ByDay(day))] : [];
-                if (isNth && days.Count == 0)
-                {
-                    return null;
-                }
-
                 rule = yearly
-                    ? new YearlyRecurrenceRule { Interval = Math.Max(1, pattern.Period / 12), ByMonths = [pattern.StartDate.Month], ByWeekDays = days }
-                    : new MonthlyRecurrenceRule { Interval = Math.Max(1, pattern.Period), ByWeekDays = days };
-                if (isNth)
+                    ? Format($"FREQ=YEARLY;INTERVAL={Math.Max(1, pattern.Period / 12)};BYMONTH={pattern.StartDate.Month}")
+                    : Format($"FREQ=MONTHLY;INTERVAL={Math.Max(1, pattern.Period)}");
+                if (pattern.PatternType == MapiRecurrencePatternType.MonthNth)
                 {
-                    rule.BySetPositions = [pattern.WeekOfMonth >= 5 ? -1 : Math.Max(1, pattern.WeekOfMonth)];
+                    var days = FormatDays(pattern.DaysOfWeek);
+                    if (days.Length == 0)
+                    {
+                        return null;
+                    }
+
+                    rule += days + Format($";BYSETPOS={(pattern.WeekOfMonth >= 5 ? -1 : Math.Max(1, pattern.WeekOfMonth))}");
                 }
                 else
                 {
                     // The day 31 is the last day of the shorter months, which a rule skips ([MS-OXCICAL] 2.1.3.2.2.3)
-                    rule.ByMonthDays = [pattern.PatternType == MapiRecurrencePatternType.MonthEnd || pattern.DayOfMonth >= 31 ? -1 : Math.Max(1, pattern.DayOfMonth)];
+                    rule += Format($";BYMONTHDAY={(pattern.PatternType == MapiRecurrencePatternType.MonthEnd || pattern.DayOfMonth >= 31 ? -1 : Math.Max(1, pattern.DayOfMonth))}");
                 }
 
                 break;
@@ -748,20 +747,26 @@ internal static class CalendarConverter
                 return null;
         }
 
-        rule.WeekStart = pattern.FirstDayOfWeek;
+        rule += ";WKST=" + new ByDay(pattern.FirstDayOfWeek);
         switch (pattern.EndType)
         {
             case MapiRecurrenceEndType.EndAfterOccurrences:
-                rule.Occurrences = Math.Max(1, pattern.OccurrenceCount);
+                rule += Format($";COUNT={Math.Max(1, pattern.OccurrenceCount)}");
                 break;
             case MapiRecurrenceEndType.EndAfterDate when pattern.EndDate.Year <= MaxYear:
-                var until = series.GetUntil(pattern.EndDate);
-                rule.EndDate = until.Value;
-                rule.IsEndDateDateOnly = until.IsDate;
+                rule += ";UNTIL=" + series.GetUntil(pattern.EndDate);
                 break;
         }
 
-        return rule;
+        return RecurrenceRule.Parse(rule);
+
+        static string Format(FormattableString value) => value.ToString(CultureInfo.InvariantCulture);
+
+        static string FormatDays(MapiDaysOfWeek daysOfWeek)
+        {
+            var days = string.Join(',', GetDays(daysOfWeek).Select(day => new ByDay(day)));
+            return days.Length == 0 ? "" : ";BYDAY=" + days;
+        }
     }
 
     /// <summary>Returns the pattern of a rule, or <see langword="null"/> when Outlook cannot represent the rule.</summary>

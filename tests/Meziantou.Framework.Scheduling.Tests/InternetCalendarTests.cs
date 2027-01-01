@@ -499,7 +499,7 @@ public sealed class InternetCalendarTests
     public void ToIcs_WritesTheRecurrenceUntilInUtcWhenTheEventHasATimeZone()
     {
         var rrule = RecurrenceRule.Parse("FREQ=DAILY");
-        rrule.EndDate = new DateTime(2024, 03, 01, 08, 00, 00, DateTimeKind.Unspecified);
+        rrule = rrule with { EndDate = new DateTime(2024, 03, 01, 08, 00, 00, DateTimeKind.Unspecified) };
         var @event = CreateEvent();
         @event.TimeZone = CreateTestTimeZone();
         @event.RecurrenceRule = rrule;
@@ -514,7 +514,7 @@ public sealed class InternetCalendarTests
     public void ToIcs_WritesARecurrenceUntilInAForwardGapAtTheOffsetBeforeIt()
     {
         var rrule = RecurrenceRule.Parse("FREQ=DAILY");
-        rrule.EndDate = new DateTime(2024, 03, 10, 02, 30, 00, DateTimeKind.Unspecified);
+        rrule = rrule with { EndDate = new DateTime(2024, 03, 10, 02, 30, 00, DateTimeKind.Unspecified) };
         var @event = CreateEvent();
         @event.TimeZone = CreateTestTimeZone();
         @event.RecurrenceRule = rrule;
@@ -529,7 +529,7 @@ public sealed class InternetCalendarTests
     public void ToIcs_WritesAnAmbiguousRecurrenceUntilAtItsFirstOccurrence()
     {
         var rrule = RecurrenceRule.Parse("FREQ=DAILY");
-        rrule.EndDate = new DateTime(2024, 11, 03, 01, 30, 00, DateTimeKind.Unspecified);
+        rrule = rrule with { EndDate = new DateTime(2024, 11, 03, 01, 30, 00, DateTimeKind.Unspecified) };
         var @event = CreateEvent();
         @event.TimeZone = CreateTestTimeZone();
         @event.RecurrenceRule = rrule;
@@ -558,7 +558,7 @@ public sealed class InternetCalendarTests
         var timeZone = TimeZoneInfo.CreateCustomTimeZone("Test/Shifted", TimeSpan.FromHours(-5), "Test Shifted", "STD", "DST", [rule]);
 
         var rrule = RecurrenceRule.Parse("FREQ=DAILY");
-        rrule.EndDate = new DateTime(2024, 03, 10, 02, 30, 00, DateTimeKind.Unspecified);
+        rrule = rrule with { EndDate = new DateTime(2024, 03, 10, 02, 30, 00, DateTimeKind.Unspecified) };
         var @event = CreateEvent();
         @event.TimeZone = timeZone;
         @event.RecurrenceRule = rrule;
@@ -611,7 +611,7 @@ public sealed class InternetCalendarTests
     public void ToIcs_KeepsTheRecurrenceUntilUnchangedWithoutATimeZone()
     {
         var rrule = RecurrenceRule.Parse("FREQ=DAILY");
-        rrule.EndDate = new DateTime(2024, 03, 01, 08, 00, 00, DateTimeKind.Unspecified);
+        rrule = rrule with { EndDate = new DateTime(2024, 03, 01, 08, 00, 00, DateTimeKind.Unspecified) };
         var @event = CreateFloatingEvent();
         @event.RecurrenceRule = rrule;
 
@@ -624,7 +624,7 @@ public sealed class InternetCalendarTests
     public void ToIcs_FloatingRecurrenceUntil_RoundTrips()
     {
         var rrule = RecurrenceRule.Parse("FREQ=DAILY");
-        rrule.EndDate = new DateTime(2024, 03, 01, 08, 00, 00, DateTimeKind.Unspecified);
+        rrule = rrule with { EndDate = new DateTime(2024, 03, 01, 08, 00, 00, DateTimeKind.Unspecified) };
         var @event = CreateFloatingEvent();
         @event.RecurrenceRule = rrule;
 
@@ -693,7 +693,7 @@ public sealed class InternetCalendarTests
     {
         var until = new DateTime(2024, 03, 01, 08, 00, 00, DateTimeKind.Unspecified);
         var rrule = RecurrenceRule.Parse("FREQ=DAILY");
-        rrule.EndDate = until;
+        rrule = rrule with { EndDate = until };
         var @event = new Event { Start = new DateTime(2024, 01, 02, 08, 00, 00, DateTimeKind.Local), RecurrenceRule = rrule };
 
         var ics = CreateCalendarWithEvent(@event).ToIcs();
@@ -743,7 +743,7 @@ public sealed class InternetCalendarTests
     public void ToIcs_WritesTheUntilOfAnAllDayEventAsADateInTheFrameOfTheStart()
     {
         var rrule = RecurrenceRule.Parse("FREQ=DAILY");
-        rrule.EndDate = new DateTime(2024, 01, 05, 23, 30, 00, DateTimeKind.Local);
+        rrule = rrule with { EndDate = new DateTime(2024, 01, 05, 23, 30, 00, DateTimeKind.Local) };
         var @event = new Event { Start = new DateTime(2024, 01, 01, 00, 00, 00, DateTimeKind.Utc), IsAllDay = true, RecurrenceRule = rrule };
 
         var ics = CreateCalendarWithEvent(@event).ToIcs();
@@ -3396,7 +3396,7 @@ public sealed class InternetCalendarTests
     public void Parse_ReadsTheOutputOfToIcsForAnEventWithATimeZone()
     {
         var recurrenceRule = RecurrenceRule.Parse("FREQ=DAILY");
-        recurrenceRule.EndDate = new DateTime(2024, 02, 01, 08, 00, 00, DateTimeKind.Unspecified);
+        recurrenceRule = recurrenceRule with { EndDate = new DateTime(2024, 02, 01, 08, 00, 00, DateTimeKind.Unspecified) };
 
         var calendar = CreateCalendarWithEvent(new Event
         {

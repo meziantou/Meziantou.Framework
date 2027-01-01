@@ -11,15 +11,19 @@ namespace Meziantou.Framework.Scheduling;
 /// Assert.Equal(new DateTime(2024, 01, 03, 09, 00, 00), nextOccurrences[1]);
 /// </code>
 /// </example>
-public sealed class DailyRecurrenceRule : RecurrenceRule
+public sealed record DailyRecurrenceRule : RecurrenceRule
 {
-    /// <summary>Limits occurrences to specific days of the week.</summary>
-    public IReadOnlyList<DayOfWeek> ByWeekDays { get; set; } = [];
-
-    protected override IEnumerable<DateTime> GetNextOccurrencesInternal(DateTime startDate)
+    internal DailyRecurrenceRule()
     {
-        return GetNextOccurrencesInternal(startDate, endBound: null);
     }
+
+    /// <summary>Limits occurrences to specific days of the week.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">A value is out of range.</exception>
+    public IReadOnlyList<DayOfWeek> ByWeekDays
+    {
+        get;
+        init => field = CopyDays(value);
+    } = [];
 
     private protected override IEnumerable<DateTime> GetNextOccurrencesInternal(DateTime startDate, DateTime? endBound)
     {
@@ -104,4 +108,10 @@ public sealed class DailyRecurrenceRule : RecurrenceRule
             return sb.ToString();
         }
     }
+
+    /// <inheritdoc />
+    public bool Equals([NotNullWhen(true)] DailyRecurrenceRule? other) => base.Equals(other);
+
+    /// <inheritdoc />
+    public override int GetHashCode() => base.GetHashCode();
 }

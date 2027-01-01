@@ -11,18 +11,27 @@ namespace Meziantou.Framework.Scheduling;
 /// Assert.Equal(new DateTime(2024, 01, 01, 09, 15, 00), nextOccurrences[1]);
 /// </code>
 /// </example>
-public sealed class MinutelyRecurrenceRule : RecurrenceRule
+public sealed record MinutelyRecurrenceRule : RecurrenceRule
 {
+    internal MinutelyRecurrenceRule()
+    {
+    }
+
     /// <summary>Limits occurrences to specific days of the week.</summary>
-    public IReadOnlyList<DayOfWeek> ByWeekDays { get; set; } = [];
+    /// <exception cref="ArgumentOutOfRangeException">A value is out of range.</exception>
+    public IReadOnlyList<DayOfWeek> ByWeekDays
+    {
+        get;
+        init => field = CopyDays(value);
+    } = [];
 
     /// <summary>Limits occurrences to specific days of the year (1-366, -1 to -366).</summary>
-    public IReadOnlyList<int> ByYearDays { get; set; } = [];
-
-    protected override IEnumerable<DateTime> GetNextOccurrencesInternal(DateTime startDate)
+    /// <exception cref="ArgumentOutOfRangeException">A value is out of range.</exception>
+    public IReadOnlyList<int> ByYearDays
     {
-        return GetNextOccurrencesInternal(startDate, endBound: null);
-    }
+        get;
+        init => field = CopyValues(value, "BYYEARDAY", min: 1, max: 366, allowNegative: true);
+    } = [];
 
     private protected override IEnumerable<DateTime> GetNextOccurrencesInternal(DateTime startDate, DateTime? endBound)
     {
@@ -113,4 +122,10 @@ public sealed class MinutelyRecurrenceRule : RecurrenceRule
             return sb.ToString();
         }
     }
+
+    /// <inheritdoc />
+    public bool Equals([NotNullWhen(true)] MinutelyRecurrenceRule? other) => base.Equals(other);
+
+    /// <inheritdoc />
+    public override int GetHashCode() => base.GetHashCode();
 }

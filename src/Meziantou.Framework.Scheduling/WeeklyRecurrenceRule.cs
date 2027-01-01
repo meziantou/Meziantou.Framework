@@ -17,15 +17,19 @@ namespace Meziantou.Framework.Scheduling;
 ///     nextOccurrences);
 /// </code>
 /// </example>
-public sealed class WeeklyRecurrenceRule : RecurrenceRule
+public sealed record WeeklyRecurrenceRule : RecurrenceRule
 {
-    /// <summary>Limits occurrences to specific days of the week.</summary>
-    public IReadOnlyList<DayOfWeek> ByWeekDays { get; set; } = [];
-
-    protected override IEnumerable<DateTime> GetNextOccurrencesInternal(DateTime startDate)
+    internal WeeklyRecurrenceRule()
     {
-        return GetNextOccurrencesInternal(startDate, endBound: null);
     }
+
+    /// <summary>Limits occurrences to specific days of the week.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">A value is out of range.</exception>
+    public IReadOnlyList<DayOfWeek> ByWeekDays
+    {
+        get;
+        init => field = CopyDays(value);
+    } = [];
 
     private protected override IEnumerable<DateTime> GetNextOccurrencesInternal(DateTime startDate, DateTime? endBound)
     {
@@ -110,4 +114,10 @@ public sealed class WeeklyRecurrenceRule : RecurrenceRule
             return sb.ToString();
         }
     }
+
+    /// <inheritdoc />
+    public bool Equals([NotNullWhen(true)] WeeklyRecurrenceRule? other) => base.Equals(other);
+
+    /// <inheritdoc />
+    public override int GetHashCode() => base.GetHashCode();
 }

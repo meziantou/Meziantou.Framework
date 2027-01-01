@@ -212,14 +212,14 @@ public sealed class VEvent : CalendarComponent
 
         if (FindTimeZone(start) is not { } timeZone || timeZone.GetUtcOffset(start.Value) is null)
         {
-            rule.EndDate = DateTime.SpecifyKind(until, DateTimeKind.Unspecified);
+            rule = rule with { EndDate = DateTime.SpecifyKind(until, DateTimeKind.Unspecified) };
             return rule.GetEventOccurrences(start.Value);
         }
 
         // The local times are not in the order of the times in UTC around a transition: the occurrences are compared in UTC.
         // An offset is less than a day: it is needed only for the occurrences less than a day from the end.
         var untilTicks = until.Ticks;
-        rule.EndDate = new DateTime(Math.Min(untilTicks + TimeSpan.TicksPerDay, DateTime.MaxValue.Ticks), DateTimeKind.Unspecified);
+        rule = rule with { EndDate = new DateTime(Math.Min(untilTicks + TimeSpan.TicksPerDay, DateTime.MaxValue.Ticks), DateTimeKind.Unspecified) };
         return rule.GetEventOccurrences(start.Value).Where((date, index) =>
             index == 0 ||
             date.Ticks <= untilTicks - TimeSpan.TicksPerDay ||

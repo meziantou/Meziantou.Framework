@@ -52,7 +52,7 @@ The `style` attribute is a list of styles separated by commas:
 - `rounded` rounds the corners of a box (`shape=box`, `record`).
 - `dashed` and `dotted` draw dashed and dotted lines. An edge that is `dashed` or `dotted` is a [Dotted](cref:Meziantou.Framework.Diagrams.FlowchartLineStyle.Dotted) edge.
 - `bold` draws a [Thick](cref:Meziantou.Framework.Diagrams.FlowchartLineStyle.Thick) edge, and the border of a node 2 pixels wide. `setlinewidth(n)` sets the width of the lines.
-- `invis` hides the element: an [Invisible](cref:Meziantou.Framework.Diagrams.FlowchartLineStyle.Invisible) edge, or a node or a cluster whose opacity is 0, which keeps its place in the layout.
+- `invis` hides the element: an [Invisible](cref:Meziantou.Framework.Diagrams.FlowchartLineStyle.Invisible) edge, or a node or a cluster whose opacity is 0, which keeps its place in the layout. The writer also uses it for an edge whose opacity is 0, which reads back as an invisible edge. DOT has no attribute for the opacity, so a partial opacity is not written.
 
 The other styles (`diagonals`, `striped`, `wedged`, `radial`, `tapered`) are ignored and reported as warnings.
 

@@ -8,8 +8,9 @@ namespace Meziantou.Framework.Graphviz.Fuzz;
 
 /// <summary>
 /// Reading a DOT text only throws a <see cref="GraphvizParseException"/>, agrees with TryParse, and reports its errors and
-/// warnings inside the text. A graph that reads writes back as a DOT text that reads to a graph written the same way.
-/// Any text is written as the identifier, the label or the class of an element, and reads back as the same text.
+/// warnings inside the text. The text after the first graph changes nothing but the warnings. A graph that reads writes back as a DOT text that reads to a graph written the same way.
+/// Any text is written as the identifier, the label or the class of an element, and reads back as the same text. An edge
+/// with an opacity of 0 reads back as an invisible edge.
 /// Drawing a graph gives finite coordinates and a well-formed, deterministic SVG.
 /// </summary>
 public static partial class GraphvizFuzzTargets
@@ -33,12 +34,16 @@ public static partial class GraphvizFuzzTargets
     // The written text of an expanded graph can be longer than the text it was read from
     private static readonly GraphvizParseOptions WrittenOptions = new() { MaxEdges = 400, MaxNodes = 200, MaxTextSize = int.MaxValue, MaxDepth = 16, MaxInheritedAttributes = int.MaxValue, MaxSubgraphs = int.MaxValue, MaxAttributeTextSize = int.MaxValue };
 
-    /// <summary><see cref="GraphvizDocument.Parse(string, GraphvizParseOptions?)"/> agrees with TryParse, and its errors and warnings are inside the text.</summary>
+    // Texts that are not DOT tokens, or that are not closed: nothing reads them after the first graph
+    private static readonly string[] Suffixes = ["@", "\"", "<", "/*", "/", "-", "}", "\\", "\0", "digraph {"];
+
+    /// <summary><see cref="GraphvizDocument.Parse(string, GraphvizParseOptions?)"/> agrees with TryParse, and its errors and warnings are inside the text. The text after the first graph is not checked.</summary>
     [FuzzTarget("graphviz-parse", MaxLength = 32 * 1024)]
     [FuzzSeedSource(nameof(GetSeeds))]
     [FuzzDictionary(nameof(Tokens))]
     internal static void ParseTarget(string text)
     {
+        CheckTextAfterGraph(text);
         var succeeded = GraphvizDocument.TryParse(text, Options, out var document, out var tryError);
         GraphvizParseError? error = null;
         try
@@ -67,6 +72,41 @@ public static partial class GraphvizFuzzTargets
 
         CheckLinks(document.Diagram.Nodes, document.Diagram.Subgraphs);
         CheckLimits(document.Diagram, text.Length);
+        CheckSuffix(text, document);
+    }
+
+    /// <summary>Any text can follow a graph: it gives one warning, or none when it has only white space and comments.</summary>
+    private static void CheckTextAfterGraph(string text)
+    {
+        const string Graph = "digraph { a }";
+        if (!GraphvizDocument.TryParse(Graph + text, WrittenOptions, out var document, out var error))
+        {
+            FuzzAssert.Fail($"The graph followed by {FuzzAssert.Format(text)} does not read: {error}");
+            return;
+        }
+
+        FuzzAssert.Equal(1, document.Diagram.Nodes.Count, "The number of nodes of the first graph");
+        FuzzAssert.True(document.Warnings.Count <= 1, $"The text after the graph gives {document.Warnings.Count} warnings");
+        foreach (var warning in document.Warnings)
+        {
+            FuzzAssert.True(warning.Line > 1 || warning.Column > Graph.Length, $"The warning {warning} is not after the graph");
+        }
+    }
+
+    /// <summary>A text that reads gives the same graph when anything else follows its last brace, which closes the graph or is after it.</summary>
+    private static void CheckSuffix(string text, GraphvizDocument document)
+    {
+        var suffixed = text[..(text.AsSpan().LastIndexOf('}') + 1)] + Suffixes[text.Length % Suffixes.Length];
+        if (!GraphvizDocument.TryParse(suffixed, WrittenOptions, out var other, out var error))
+        {
+            FuzzAssert.Fail($"{FuzzAssert.Format(suffixed)} does not read: {error}");
+            return;
+        }
+
+        FuzzAssert.Equal(document.Name, other.Name, "The name of the graph with a suffix");
+        FuzzAssert.Equal(document.IsDirected, other.IsDirected, "The direction of the graph with a suffix");
+        FuzzAssert.Equal(document.IsStrict, other.IsStrict, "The strictness of the graph with a suffix");
+        FuzzAssert.Equal(GraphvizWriter.Write(document.Diagram), GraphvizWriter.Write(other.Diagram), "The graph with a suffix");
     }
 
     /// <summary>The size of the diagram is bounded by the options, whatever the text.</summary>
@@ -148,7 +188,7 @@ public static partial class GraphvizFuzzTargets
         FuzzAssert.Equal(written, again, $"Writing the graph of {FuzzAssert.Format(text)} twice gives different texts");
     }
 
-    /// <summary>Any text can be the identifier, the label, the tooltip, the title or the class of an element: the written graph reads back with the same text.</summary>
+    /// <summary>Any text can be the identifier, the label, the tooltip, the title or the class of an element: the written graph reads back with the same text. The edges with an opacity of 0 read back as invisible edges.</summary>
     [FuzzTarget("graphviz-write-text")]
     [FuzzSeedSource(nameof(GetTextSeeds))]
     [FuzzDictionary(nameof(Tokens))]
@@ -183,6 +223,7 @@ public static partial class GraphvizFuzzTargets
         var subgraph = Read(GraphvizWriter.Write(cluster)).Subgraphs[0];
         FuzzAssert.Equal(text, subgraph.Id, "The identifier of the subgraph");
         FuzzAssert.Equal(text, subgraph.Label?.Text, "The title of the subgraph");
+        CheckInvisibleEdges(text, classes);
 
         static FlowchartDiagram Read(string written)
         {
@@ -192,6 +233,50 @@ public static partial class GraphvizFuzzTargets
             }
 
             return document.Diagram;
+        }
+    }
+
+    /// <summary>The edges whose opacity is 0, from the default style, a class or their own style, read back as invisible edges that are written the same way.</summary>
+    private static void CheckInvisibleEdges(string text, List<string> classes)
+    {
+        var invisible = new DiagramStyle { Opacity = 0, StrokeDashArray = [5, 2] };
+        var byDefault = new FlowchartDiagram { DefaultEdgeStyle = invisible };
+        Check(byDefault, edge => { });
+
+        var byStyle = new FlowchartDiagram();
+        Check(byStyle, edge => edge.Style = invisible);
+
+        if (classes.Count > 0)
+        {
+            var byClass = new FlowchartDiagram();
+            byClass.ClassDefinitions[classes[0]] = invisible;
+            Check(byClass, edge => edge.CssClasses.Add(classes[0]));
+        }
+
+        void Check(FlowchartDiagram diagram, Action<FlowchartEdge> configure)
+        {
+            foreach (var lineStyle in Enum.GetValues<FlowchartLineStyle>())
+            {
+                var edge = diagram.AddEdge("a", "b", text);
+                edge.LineStyle = lineStyle;
+                configure(edge);
+            }
+
+            var written = GraphvizWriter.Write(diagram);
+            if (!GraphvizDocument.TryParse(written, WrittenOptions, out var document, out var error))
+            {
+                FuzzAssert.Fail($"The written text does not read back: {error}\n{written}");
+                return;
+            }
+
+            FuzzAssert.Equal(diagram.Edges.Count, document.Diagram.Edges.Count, $"The number of edges of {written}");
+            foreach (var edge in document.Diagram.Edges)
+            {
+                FuzzAssert.Equal(FlowchartLineStyle.Invisible, edge.LineStyle, $"The style of an edge of {written}");
+                FuzzAssert.Equal(text, edge.Label?.Text, "The label of an invisible edge");
+            }
+
+            FuzzAssert.Equal(written, GraphvizWriter.Write(document.Diagram), "Writing the invisible edges twice gives different texts");
         }
     }
 
@@ -296,6 +381,11 @@ public static partial class GraphvizFuzzTargets
         yield return FuzzSeed.FromText("undirected", "graph G { a -- b -- c; c -- a [label=\"x\"] }");
         yield return FuzzSeed.FromText("html", "digraph { a [label=<<b>x</b><br/>y>]; a -> b }");
         yield return FuzzSeed.FromText("record", "digraph { r [shape=record, label=\"<f0> a|{b|<f1> c}\"]; r:f0 -> r:f1 }");
+        yield return FuzzSeed.FromText("trailing-character", "digraph { a } @");
+        yield return FuzzSeed.FromText("trailing-unclosed-string", "digraph { a }\n/* b */ // c\n# d\n\"b");
+        yield return FuzzSeed.FromText("trailing-unclosed-html", "digraph { a } <b");
+        yield return FuzzSeed.FromText("trailing-unclosed-comment", "digraph { a } /* b */ /* c");
+        yield return FuzzSeed.FromText("trailing-comments", "digraph { a } /* b */ // c\n# d\n/**/");
 
         var assembly = typeof(GraphvizFuzzTargets).Assembly;
         foreach (var file in new[] { "GraphvizDocumentTests.cs", "GraphvizWriterTests.cs" })

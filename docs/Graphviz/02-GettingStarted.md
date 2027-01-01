@@ -42,7 +42,7 @@ var svg = flowchart.ToSvg();
 ```
 <!-- endref -->
 
-The clusters (the subgraphs whose name starts with `cluster`) become the [Subgraphs](cref:Meziantou.Framework.Diagrams.FlowchartDiagram.Subgraphs) of the flowchart. The document also gives the [Name](cref:Meziantou.Framework.Graphviz.GraphvizDocument.Name) of the graph, and whether it is [directed](cref:Meziantou.Framework.Graphviz.GraphvizDocument.IsDirected) and [strict](cref:Meziantou.Framework.Graphviz.GraphvizDocument.IsStrict). Only the first graph of a text is read.
+The clusters (the subgraphs whose name starts with `cluster`) become the [Subgraphs](cref:Meziantou.Framework.Diagrams.FlowchartDiagram.Subgraphs) of the flowchart. The document also gives the [Name](cref:Meziantou.Framework.Graphviz.GraphvizDocument.Name) of the graph, and whether it is [directed](cref:Meziantou.Framework.Graphviz.GraphvizDocument.IsDirected) and [strict](cref:Meziantou.Framework.Graphviz.GraphvizDocument.IsStrict). Only the first graph of a text is read. The text after it is not checked, so it does not have to be valid DOT: it gives a [warning](#warnings), unless it contains only white space and comments.
 
 [ToSvg](cref:Meziantou.Framework.Diagrams.Diagram.ToSvg) draws the flowchart as SVG; see [image rendering](../Diagrams/06-ImageRendering.md) to draw it as PNG, WebP or JPEG, and [themes](../Diagrams/05-Theming.md) for its colors. [GraphvizParseOptions.DefaultTheme](cref:Meziantou.Framework.Graphviz.GraphvizParseOptions.DefaultTheme) sets the theme of the diagrams a parser reads.
 

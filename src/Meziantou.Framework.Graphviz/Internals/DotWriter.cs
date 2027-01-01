@@ -314,7 +314,9 @@ internal sealed class DotWriter
 
         style = style?.Merge(edge.Style) ?? edge.Style;
         var styles = new List<string>();
-        switch (edge.LineStyle)
+
+        // An edge with an opacity of 0 reads back as an invisible edge, which has no other style
+        switch (style?.Opacity is 0 ? FlowchartLineStyle.Invisible : edge.LineStyle)
         {
             case FlowchartLineStyle.Dotted:
                 styles.Add(IsPattern(style?.StrokeDashArray, DotFlowchartBuilder.DashedPattern) ? "dashed" : "dotted");

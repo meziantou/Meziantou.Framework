@@ -62,10 +62,9 @@ internal sealed class DotParser
         _graph = new DotGraph(isStrict, isDirected, name, root);
         ParseStatements(new Scope(root, new DotAttributes(), new DotAttributes()));
         Expect(DotTokenKind.RightBrace, "'}'");
-        var next = _lexer.Peek();
-        if (next.Kind is not DotTokenKind.End)
+        if (_lexer.FindRemainingText() is { } position)
         {
-            _context.Warn(next.Start, "Only the first graph of the text is read.");
+            _context.Warn(position, "Only the first graph of the text is read.");
         }
 
         return _graph;

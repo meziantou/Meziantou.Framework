@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 
@@ -38,13 +39,23 @@ internal sealed class DotLexer
         return token;
     }
 
+    /// <summary>Finds the text that follows the last token, without reading it: it can be anything, and not only DOT tokens.</summary>
+    /// <returns>The position of the first character that is not a white space or in a closed comment, or <see langword="null"/> when there is none.</returns>
+    public int? FindRemainingText()
+    {
+        Debug.Assert(_peeked is null, "A token that is already read would be skipped");
+        return SkipTrivia() && _position >= _text.Length ? null : _position;
+    }
+
     internal static bool IsIdentifierStart(char c) => c is (>= 'a' and <= 'z') or (>= 'A' and <= 'Z') or '_' or >= (char)0x80;
 
     internal static bool IsIdentifierPart(char c) => IsIdentifierStart(c) || char.IsAsciiDigit(c);
 
     private DotToken Read()
     {
-        SkipTrivia();
+        if (!SkipTrivia())
+            throw _context.Error(_position, "The comment is not closed: '*/' is missing.");
+
         if (_position >= _text.Length)
             return new DotToken(DotTokenKind.End, string.Empty, _text.Length);
 
@@ -108,7 +119,9 @@ internal sealed class DotLexer
 
     private char Next(int offset) => _position + offset < _text.Length ? _text[_position + offset] : '\0';
 
-    private void SkipTrivia()
+    /// <summary>Skips the white space and the comments.</summary>
+    /// <returns><see langword="false"/> when it stops at a comment that is not closed.</returns>
+    private bool SkipTrivia()
     {
         while (_position < _text.Length)
         {
@@ -125,7 +138,7 @@ internal sealed class DotLexer
             {
                 var end = _text.IndexOf("*/", _position + 2, StringComparison.Ordinal);
                 if (end < 0)
-                    throw _context.Error(_position, "The comment is not closed: '*/' is missing.");
+                    return false;
 
                 _position = end + 2;
             }
@@ -136,9 +149,11 @@ internal sealed class DotLexer
             }
             else
             {
-                return;
+                return true;
             }
         }
+
+        return true;
     }
 
     private void SkipLine()

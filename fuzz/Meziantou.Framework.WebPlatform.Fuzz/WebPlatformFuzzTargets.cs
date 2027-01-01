@@ -795,6 +795,28 @@ public static partial class WebPlatformFuzzTargets
     }
 
     /// <summary>
+    /// Sets a custom property of a parsed block, whose name can contain any code point (they are escaped in the style sheet), in
+    /// an empty block: it has the same value, and the serialization of the block is parsed as the same name.
+    /// </summary>
+    private static void CssCustomProperty(string name, string value)
+    {
+        var element = CreateDocument().CreateElement<HtmlElement>("div");
+        if (value.Length > 0)
+        {
+            element.Style.SetProperty(name, value);
+            FuzzAssert.Equal(value, element.Style.GetPropertyValue(name), $"The value of the custom property {FuzzAssert.Format(name)} changes when it is set");
+        }
+
+        // (not with the value, which can be left open at the end of the input)
+        element.Style.SetProperty(name, "a", "important");
+        var parsed = CreateDocument().CreateElement<HtmlElement>("div");
+        parsed.SetAttribute("style", element.GetAttribute("style") ?? "");
+        FuzzAssert.Equal(1u, parsed.Style.Length, $"The serialization of the custom property {FuzzAssert.Format(name)} is not parsed as one declaration");
+        FuzzAssert.Equal(name, parsed.Style.Item(0), "The serialization of a custom property is parsed as another name");
+        FuzzAssert.Equal("a", parsed.Style.GetPropertyValue(name), $"The serialization of the custom property {FuzzAssert.Format(name)} is parsed as another value");
+    }
+
+    /// <summary>
     /// The @layer statements that follow an @import or @namespace rule, and the other rules, end the @import and @namespace rules
     /// of a style sheet (https://drafts.csswg.org/css-cascade-5/#layer-empty). A constructed style sheet has no @import rule, so
     /// the rules are the ones of a style element.
@@ -879,7 +901,11 @@ public static partial class WebPlatformFuzzTargets
         for (var i = 0u; i < element.Style.Length; i++)
         {
             var property = element.Style.Item(i);
-            _ = element.Style.GetPropertyValue(property);
+            var value = element.Style.GetPropertyValue(property);
+            if (property.StartsWith("--", StringComparison.Ordinal))
+            {
+                CssCustomProperty(property, value);
+            }
         }
 
         _ = CssApi.Supports(input);

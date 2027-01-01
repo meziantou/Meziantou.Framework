@@ -9,17 +9,17 @@ description: "The results of the web-platform-tests of css/css-variables, and wh
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 576 | 594 | 0 | 97% |
+| [Stable](#stable-tests) | 574 | 594 | 0 | 97% |
 | Tentative | 0 | 0 | 0 | – |
 | [Reftests](#reftests) | 183 | 183 | 0 | 100% |
 | [Crash tests](#crash-tests) | 4 | 4 | 0 | 100% |
-| **All** | **763** | **781** | **0** | **98%** |
+| **All** | **761** | **781** | **0** | **97%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 1 (0 passed by two browsers or more)
+- **TEST BUG**: 2 (0 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 1 (0 passed by two browsers or more)
 
 ## Stable tests
@@ -60,7 +60,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`variable-definition-border-shorthand-serialize.html`](https://wpt.fyi/results/css/css-variables/variable-definition-border-shorthand-serialize.html) | Pass | 1 / 1 | CFS |  |  |
 | [`variable-definition-cascading.html`](https://wpt.fyi/results/css/css-variables/variable-definition-cascading.html) | Pass | 9 / 9 | CFS |  |  |
 | [`variable-definition-keywords.html`](https://wpt.fyi/results/css/css-variables/variable-definition-keywords.html) | Pass | 8 / 8 | CFS |  |  |
-| [`variable-definition.html`](https://wpt.fyi/results/css/css-variables/variable-definition.html) | Pass | 73 / 73 | none |  |  |
+| [`variable-definition.html`](https://wpt.fyi/results/css/css-variables/variable-definition.html) | Fail | 71 / 73 | none | TEST BUG | 2 of 73 subtests: `setProperty()` is expected to ignore a custom property whose name contains a space. The specification does not check the name of a custom property (https://drafts.csswg.org/cssom/#dom-cssstyledeclaration-setproperty), which can contain any code point since a style sheet can escape them, and the browsers set the property; no browser passes this test |
 | [`variable-empty-name-reserved.html`](https://wpt.fyi/results/css/css-variables/variable-empty-name-reserved.html) | Pass | 1 / 1 | CFS |  |  |
 | [`variable-exponential-blowup.html`](https://wpt.fyi/results/css/css-variables/variable-exponential-blowup.html) | Pass | 1 / 1 | CFS |  |  |
 | [`variable-first-letter.html`](https://wpt.fyi/results/css/css-variables/variable-first-letter.html) | Pass | 4 / 4 | CFS |  |  |

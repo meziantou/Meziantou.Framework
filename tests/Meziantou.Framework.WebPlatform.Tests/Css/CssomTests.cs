@@ -140,7 +140,7 @@ public sealed class CssomTests
     [InlineData("--x", " ", " ")] // An empty custom property is serialized as a space (https://github.com/w3c/csswg-drafts/issues/9847)
     [InlineData("--x", " /* c */ ", " ")]
     [InlineData("--x", "", "")]
-    [InlineData("--x y", "a", "")]
+    [InlineData("--x y", "a", "a")] // The name is the unescaped one: it can contain any code point
     public void SpecifiedValue(string property, string value, string expected)
     {
         var element = CreateElement("");
@@ -783,7 +783,50 @@ public sealed class CssomTests
         Assert.Equal(5u, list.Length);
         list.DeleteMedium("SCREEN");
         Assert.Equal(4u, list.Length);
-        Assert.Throws<DomException>(() => list.DeleteMedium("tv"));
+        Assert.Equal("NotFoundError", Assert.Throws<DomException>(() => list.DeleteMedium("tv")).Name);
+
+        // A list of media queries, including the empty one, is not a media query
+        var text = list.MediaText;
+        list.AppendMedium("screen");
+        list.DeleteMedium("print, screen");
+        list.DeleteMedium("tv, screen");
+        list.DeleteMedium("");
+        Assert.Equal(text + ", screen", list.MediaText);
+    }
+
+    [Theory]
+    [InlineData("--theme:button", "--theme\\:button")]
+    [InlineData("--a b", "--a\\ b")]
+    [InlineData("--a;b", "--a\\;b")]
+    [InlineData("--\\", "--\\\\")]
+    [InlineData("--1.5/2", "--1\\.5\\/2")]
+    [InlineData("--a}{\n", "--a\\}\\{\\a ")]
+    public void CustomPropertyNameThatNeedsEscaping(string name, string escapedName)
+    {
+        using var context = new BrowsingContext();
+        var document = context.Navigate(_ => "<!DOCTYPE html><div></div>");
+        var element = (HtmlElement)document.QuerySelector("div")!;
+        var style = element.Style;
+        style.SetProperty(name, "green", "important");
+        Assert.Equal(1u, style.Length);
+        Assert.Equal(name, style.Item(0));
+        Assert.Equal("green", style.GetPropertyValue(name));
+        Assert.Equal("important", style.GetPropertyPriority(name));
+        Assert.Equal(escapedName + ": green !important;", style.CssText);
+        Assert.Equal(style.CssText, element.GetAttribute("style"));
+
+        // The serialization is parsed as the same declaration
+        var other = document.CreateElement<HtmlElement>("p");
+        other.SetAttribute("style", element.GetAttribute("style")!);
+        Assert.Equal(name, other.Style.Item(0));
+        Assert.Equal("green", other.Style.GetPropertyValue(name));
+        Assert.Equal(style.CssText, other.Style.CssText);
+
+        style.SetProperty("color", "var(" + escapedName + ")");
+        Assert.Equal("rgb(0, 128, 0)", document.DefaultView!.GetComputedStyle(element).Color);
+        Assert.Equal("green", style.RemoveProperty(name));
+        Assert.Equal("", style.GetPropertyValue(name));
+        Assert.Equal(1u, style.Length);
     }
 
     // An unknown feature, an invalid value or a function is a <general-enclosed>: it is serialized as specified

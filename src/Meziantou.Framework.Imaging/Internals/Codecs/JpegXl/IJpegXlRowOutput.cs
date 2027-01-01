@@ -7,7 +7,9 @@ internal interface IJpegXlRowOutput
     int ScratchLength { get; }
 
     /// <summary>Starts the frame, once everything that precedes its groups is read, then calls <paramref name="decodeRows"/>, which writes every row.</summary>
-    void Write(Action decodeRows);
+    /// <param name="patches">The patches of the frame, which are blended onto its rows, or <see langword="null"/>.</param>
+    /// <param name="decodeRows">Writes every row.</param>
+    void Write(JpegXlPatchDictionary? patches, Action decodeRows);
 
     /// <summary>Converts and stores a row. Several threads may write different rows at the same time, in any order.</summary>
     /// <param name="y">The row index.</param>

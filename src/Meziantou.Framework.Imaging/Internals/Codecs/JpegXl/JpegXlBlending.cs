@@ -108,17 +108,9 @@ internal static class JpegXlBlending
 
         // Without an alpha channel, a weighted addition is an addition, and blending replaces
         var color = blendings[0];
-        var mode = color.Mode;
-        if (image.AlphaChannelIndex < 0)
-        {
-            mode = mode switch
-            {
-                JpegXlChannelBlending.ModeAddWeightedAbove or JpegXlChannelBlending.ModeAddWeightedBelow => JpegXlChannelBlending.ModeAdd,
-                JpegXlChannelBlending.ModeBlendAbove or JpegXlChannelBlending.ModeBlendBelow => JpegXlChannelBlending.ModeReplace,
-                _ => mode,
-            };
-        }
-        else if (color.UsesAlpha)
+        var hasAlpha = image.AlphaChannelIndex >= 0;
+        var mode = hasAlpha ? color.Mode : GetModeWithoutAlpha(color.Mode);
+        if (hasAlpha && color.UsesAlpha)
         {
             EnsureAlphaChannel(color.AlphaChannel, extraCount);
         }
@@ -192,6 +184,37 @@ internal static class JpegXlBlending
         for (var extra = 0; extra < extraCount; extra++)
         {
             scratch.Slice((colorChannelCount + extra) * width, width).CopyTo(target.GetRow(targetExtra + extra, targetY).Slice(targetX, width));
+        }
+    }
+
+    /// <summary>Gets the mode that an image without alpha channel uses for the color channels: a weighted addition is an addition, and blending replaces.</summary>
+    public static int GetModeWithoutAlpha(int mode) => mode switch
+    {
+        JpegXlChannelBlending.ModeAddWeightedAbove or JpegXlChannelBlending.ModeAddWeightedBelow => JpegXlChannelBlending.ModeAdd,
+        JpegXlChannelBlending.ModeBlendAbove or JpegXlChannelBlending.ModeBlendBelow => JpegXlChannelBlending.ModeReplace,
+        _ => mode,
+    };
+
+    /// <summary>Blends a row of a color channel, in place, for an image without extra channels.</summary>
+    /// <param name="mode">The mode (<see cref="GetModeWithoutAlpha"/>).</param>
+    /// <param name="clamp">Whether the samples of the new layer are clamped before a multiplication.</param>
+    /// <param name="row">The samples that are replaced with the result.</param>
+    /// <param name="added">The samples of the new layer.</param>
+    public static void BlendRowWithoutAlpha(int mode, bool clamp, Span<float> row, ReadOnlySpan<float> added)
+    {
+        switch (mode)
+        {
+            case JpegXlChannelBlending.ModeAdd:
+                Add(row, added, row);
+                break;
+
+            case JpegXlChannelBlending.ModeMultiply:
+                Multiply(row, added, row, clamp);
+                break;
+
+            case JpegXlChannelBlending.ModeReplace:
+                added.CopyTo(row);
+                break;
         }
     }
 

@@ -657,7 +657,9 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
     filters, converts and stores the rows as soon as the groups they depend on are decoded. The band of a row of groups ends
     above its last rows by the reach of the filters, so it reads this row of groups and the one above, never the one
     below. `JpegXlFrameDecoder.CanWriteRows` and `JpegXlDecoder.OnFrame` list what still needs the whole frame: extra
-    channels (alpha), noise, patches, splines, upsampling, subsampled channels, blending, references, layers and refinements.
+    channels (alpha), noise, splines, upsampling, subsampled channels, blending, references, layers and refinements.
+    The patches are blended with each band of rows when its samples are converted (`JpegXlPatchDictionary.RowPatches`).
+    The decode at 1/8 adds them too, as means of 8x8 samples, when all of them are added (`ApplyToLfImage`).
     A frame that would not save more than the memory of a group keeps its samples too: the image is allocated while the
     groups are decoded, and the smallest live-allocation limit that decodes a file must not increase.
   - The noise (`JpegXlNoise`) is synthesized and filtered a row of groups at a time, with the rows its 5x5 filter reads
@@ -831,6 +833,21 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
   speed and is 9 % smaller than cjxl at its effort 7 (SSIMULACRA 2). A quality writes 8 to 15 % smaller files from 75 to
   95, a little further from the source (SSIMULACRA 2 at most 0.8 lower), and closer to it below 70. Measure again before
   changing a constant, on real photographs: the synthetic patterns of the tests are noise and say nothing.
+  - *Patches* (`JpegXlPatchEncoder`, 2027-01), at every effort: the shapes on plain backgrounds (letters, icons, lines)
+    are differences with their background, stored once in a hidden Modular frame in XYB (slot 3) and added to the frame,
+    which the VarDCT encoder compresses with the shapes erased. Screenshots of text and charts are 40 to 95 % smaller at
+    the same quality, with a higher MS-SSIM, and decode as fast. Photographs leave after the first pass (`IsMostlyPlain`)
+    or without a background, and keep the same bytes. What decided it:
+    - The shapes are compared after the quantization of their differences, not before: this makes the letters equal.
+    - A cell of the atlas is an index, whose color is the mean of the differences it stands for. A shape of one color
+      keeps it exactly, and a faint difference is never 0: otherwise table borders and grid lines disappear.
+    - The color fringes of the letters drawn with subpixels cancel out along a row (`ChromaBalance`). Dropping the faint
+      ones saves 15 to 35 %; doubling their step too saved more, but gave a purple tint to black text.
+    - A small plain region whose color is not the one of a large region is part of a shape (the inside of large
+      letters), and a plain region inside a shape has its own shapes (a button in a card).
+    - A minimum background smaller than 8192 pixels makes icons of less than 64x64 pixels larger: the two frame headers
+      and the tree of the atlas cost more than they save.
+    - The bounds (area of the patches, count, sparsity) are below the limits of the decoder, for any image.
   - *Transform selection* (`ChooseSquare`, `GetTransformCost`): squares of 16, 32 and 64 samples and their halves
     against their quarters, on the luma, by `bits + weight * squared error`. The squared error of the samples is exact
     (every DCT of the format has basis functions of the same energy); the bits are a model fitted on frames coded with

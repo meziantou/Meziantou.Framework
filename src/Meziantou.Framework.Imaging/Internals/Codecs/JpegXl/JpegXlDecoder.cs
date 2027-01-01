@@ -30,10 +30,10 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// </description></item>
 /// <item><description>
 /// Scaled decoding (<see cref="ImageDecodeRequest.ScaleDenominator"/>, <see cref="ImageDecodeRequest.TargetSize"/>): a
-/// still image without extra channels whose only frame is a VarDCT frame of 4:4:4 samples that covers the image, without
-/// patches, splines, noise, upsampling or LF frame, is decoded at 1/8 of its size from the LF image of its frame
-/// (<see cref="JpegXlFrameDecoder.DecodeLfImage"/>): one pixel per block of 8x8 pixels, close to their mean, without
-/// reading the HF coefficients. The sink is created with the first frame, once it is known whether it is such a frame;
+/// still image without extra channels whose only frame that is shown is a VarDCT frame of 4:4:4 samples that covers the
+/// image, without splines, noise, upsampling or LF frame, and whose patches only add samples, is decoded at 1/8 of its
+/// size from the LF image of its frame (<see cref="JpegXlFrameDecoder.DecodeLfImage"/>): one pixel per block of 8x8
+/// pixels, close to their mean, without reading the HF coefficients. The sink is created with that frame, once it is known whether it is such a frame;
 /// another image is decoded at full size for a target size, and is rejected for an exact scale. Readers decode at full
 /// resolution.
 /// </description></item>
@@ -175,7 +175,7 @@ internal sealed class JpegXlDecoder : JpegXlDecodeObserver, IPartialFrameRendere
     /// <summary>Gets a value indicating whether the LF image of a frame stands for the image at 1/8 of its size: see the remarks of the class.</summary>
     private static bool IsReducibleFrame(JpegXlImageHeader header, JpegXlFrameHeader frame, bool isDisplayed)
         => isDisplayed && frame.IsLast && frame.IsRegular && !frame.IsModular && frame.Upsampling == 1 && frame.ChromaSubsampling == default
-            && (frame.Flags & (JpegXlFrameHeader.FlagNoise | JpegXlFrameHeader.FlagPatches | JpegXlFrameHeader.FlagSplines | JpegXlFrameHeader.FlagUseLfFrame)) == 0
+            && (frame.Flags & (JpegXlFrameHeader.FlagNoise | JpegXlFrameHeader.FlagSplines | JpegXlFrameHeader.FlagUseLfFrame)) == 0
             && frame.Width == header.Width && frame.Height == header.Height && !JpegXlFrameRenderer.NeedsBlending(frame);
 
     public override bool OnFrame(JpegXlStructureParser structure, JpegXlFrameHeader frame, JpegXlToc toc, WebPPayloadBuffer sections)
@@ -189,20 +189,25 @@ internal sealed class JpegXlDecoder : JpegXlDecodeObserver, IPartialFrameRendere
         if (_layers is not null)
             return OnLayerFrame(structure, frame, toc, sections, isDisplayed);
 
-        if (_mayDecodeLfImage)
+        // The hidden frames that hold the patches of the image come first
+        if (_mayDecodeLfImage && frame.Type != JpegXlFrameHeader.TypeReferenceOnly)
         {
-            // The first frame decides: the image is its LF image, or is decoded at full size
+            // The first other frame decides: the image is its LF image, or is decoded at full size
             _mayDecodeLfImage = false;
-            if (IsReducibleFrame(header, frame, isDisplayed))
-                return DecodeLfImage(structure, frame, toc, sections);
+            if (IsReducibleFrame(header, frame, isDisplayed) && TryDecodeLfImage(structure, frame, toc, sections))
+                return true;
 
             if (_request.ScaleDenominator > 1)
-                throw _request.CreateUnsupportedScaleException(ImageFormat.JpegXl, "only a JPEG XL image of one VarDCT frame of 4:4:4 samples, without patches, splines, noise or upsampling, is reduced");
+                throw _request.CreateUnsupportedScaleException(ImageFormat.JpegXl, "only a JPEG XL image of one VarDCT frame of 4:4:4 samples, without splines, noise, upsampling or patches that replace samples, is reduced");
 
             CreateSink(structure.Size);
         }
 
-        var sink = _sink ?? throw new InvalidOperationException("The JPEG XL header was not parsed.");
+        // A hidden frame may precede the one that decides of the size of the image
+        var sink = _sink;
+        if (sink is null && !_mayDecodeLfImage)
+            throw new InvalidOperationException("The JPEG XL header was not parsed.");
+
         _stages.Clear();
         _renderedPassCount = -1;
         if (isDisplayed)
@@ -236,14 +241,14 @@ internal sealed class JpegXlDecoder : JpegXlDecodeObserver, IPartialFrameRendere
         if (isDisplayed)
         {
             // Before the frame is decoded: its pixels count for the budget of the work of its transforms, trees and splines
-            sink.ChargeNextFrame();
+            sink!.ChargeNextFrame();
         }
 
         ChargeFollowingFrame(header, frame);
         var duration = structure.GetDuration(frame);
 
         // The rows of a large frame that nothing else reads are written while its groups are decoded, from a part of its samples
-        var rowOutput = isDisplayed && !canBeReferenced && _inkConversion is null && !header.IsAlphaPremultiplied && sink.CanWriteRowsConcurrently
+        var rowOutput = isDisplayed && !canBeReferenced && _inkConversion is null && !header.IsAlphaPremultiplied && sink!.CanWriteRowsConcurrently
             && frame.Width == header.Width && frame.Height == header.Height && !JpegXlFrameRenderer.NeedsBlending(frame) && JpegXlFrameDecoder.CanWriteRows(header, frame)
             ? new RowOutput(this, structure, sink, frame, duration)
             : null;
@@ -253,7 +258,7 @@ internal sealed class JpegXlDecoder : JpegXlDecodeObserver, IPartialFrameRendere
             {
                 // The frame is written
             }
-            else if (isDisplayed && _inkConversion is null && !PixelFormats.IsFloatingPoint(sink.SourcePixelFormat) && CanWriteSamplesAsStored(header, frame, decoded, canBeReferenced))
+            else if (isDisplayed && _inkConversion is null && !PixelFormats.IsFloatingPoint(sink!.SourcePixelFormat) && CanWriteSamplesAsStored(header, frame, decoded, canBeReferenced))
             {
                 sink.BeginFrame(duration, isFullyWritten: true);
                 WriteFrame(sink, header, decoded.Modular);
@@ -264,13 +269,13 @@ internal sealed class JpegXlDecoder : JpegXlDecodeObserver, IPartialFrameRendere
                 if (canvas is null)
                     return true;
 
-                sink.BeginFrame(duration, isFullyWritten: true);
+                sink!.BeginFrame(duration, isFullyWritten: true);
                 WriteCanvas(sink, header, canvas, GetRenderer(structure).OutputColorChannelCount);
             }
         }
 
         if (header.HasAnimation)
-            return sink.EndImage();
+            return sink!.EndImage();
 
         // The still image ends in OnEnd, after the metadata boxes that follow the codestream
         _stillFramePending = true;
@@ -449,15 +454,19 @@ internal sealed class JpegXlDecoder : JpegXlDecodeObserver, IPartialFrameRendere
         return _row.RawBuffer.AsSpan(0, length);
     }
 
-    /// <summary>Decodes a still image at 1/8 of its size from the LF image of its only frame.</summary>
-    private bool DecodeLfImage(JpegXlStructureParser structure, JpegXlFrameHeader frame, JpegXlToc toc, WebPPayloadBuffer sections)
+    /// <summary>Decodes a still image at 1/8 of its size from the LF image of the only frame that is shown.</summary>
+    /// <returns><see langword="false"/> when the frame has patches whose means cannot be added to its LF image: nothing is written.</returns>
+    private bool TryDecodeLfImage(JpegXlStructureParser structure, JpegXlFrameHeader frame, JpegXlToc toc, WebPPayloadBuffer sections)
     {
         var header = structure.Header;
-        CreateSink(new Size(ImageDecodeRequest.GetScaledLength(structure.Size.Width, 8), ImageDecodeRequest.GetScaledLength(structure.Size.Height, 8)));
-        var sink = _sink!;
-        _visibleFrameIndex++;
         using (var decoded = JpegXlFrameDecoder.DecodeLfImage(header, frame, toc, sections.Data, _context.Tracker.Work, _context.Scope, _context.CancellationToken))
         {
+            if (decoded.Patches is { IsAdditive: false })
+                return false;
+
+            CreateSink(new Size(ImageDecodeRequest.GetScaledLength(structure.Size.Width, 8), ImageDecodeRequest.GetScaledLength(structure.Size.Height, 8)));
+            var sink = _sink!;
+            _visibleFrameIndex++;
             _renderer ??= new JpegXlFrameRenderer(header, structure.XybIccOutput, _context.Tracker.Work, _context.Scope, _context.CancellationToken, _context.Configuration.EffectiveMaxDegreeOfParallelism);
             using var canvas = _renderer.RenderLfImage(decoded, frame);
             sink.BeginFrame(FrameDuration.Zero);
@@ -1175,12 +1184,15 @@ internal sealed class JpegXlDecoder : JpegXlDecodeObserver, IPartialFrameRendere
         private JpegXlFrameRenderer? _frameRenderer;
         private PixelStorage? _storage;
         private bool _isGray;
+        private JpegXlPatchDictionary.RowPatches? _patches;
 
         public int ScratchLength { get; } = sink.Plan.IsIdentity ? 0 : checked(sink.Canvas.Width * PixelFormats.GetBytesPerPixel(sink.SourcePixelFormat));
 
-        public void Write(Action decodeRows)
+        public void Write(JpegXlPatchDictionary? patches, Action decodeRows)
         {
             _frameRenderer = decoder.GetRenderer(structure);
+            using var patchRows = patches is null ? null : _frameRenderer.CreatePatchRows(patches, frame);
+            _patches = patchRows;
             _isGray = _frameRenderer.OutputColorChannelCount == 1;
             sink.BeginFrame(duration, isFullyWritten: true);
             using var target = sink.LeaseCurrentFrame();
@@ -1190,6 +1202,7 @@ internal sealed class JpegXlDecoder : JpegXlDecodeObserver, IPartialFrameRendere
 
         public void WriteRow(int y, Span<float> first, Span<float> second, Span<float> third, Span<byte> scratch)
         {
+            _patches?.Apply(y, first, second, third);
             _frameRenderer!.ConvertRow(frame, first, second, third);
 
             // The gray samples are replicated when the pixel format has three color channels

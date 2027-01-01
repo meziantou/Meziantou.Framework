@@ -16,17 +16,17 @@ internal sealed class JpegXlPatchDictionary : IDisposable
     internal const int MaxFrameCoverage = 16;
     internal const ulong AreaAllowance = 1UL << 20;
 
-    private const int ContextCount = 10;
-    private const int ContextReferenceCount = 0;
-    private const int ContextReferenceFrame = 1;
-    private const int ContextSize = 2;
-    private const int ContextReferencePosition = 3;
-    private const int ContextPosition = 4;
-    private const int ContextBlendMode = 5;
-    private const int ContextOffset = 6;
-    private const int ContextCount2 = 7;
-    private const int ContextAlphaChannel = 8;
-    private const int ContextClamp = 9;
+    internal const int ContextCount = 10;
+    internal const int ContextReferenceCount = 0;
+    internal const int ContextReferenceFrame = 1;
+    internal const int ContextSize = 2;
+    internal const int ContextReferencePosition = 3;
+    internal const int ContextPosition = 4;
+    internal const int ContextBlendMode = 5;
+    internal const int ContextOffset = 6;
+    internal const int ContextCount2 = 7;
+    internal const int ContextAlphaChannel = 8;
+    internal const int ContextClamp = 9;
 
     // A source is five values: the reference frame, the position in it and the size. A patch is three values: its source
     // and its position in the frame, followed by one packed blending per channel group
@@ -82,22 +82,11 @@ internal sealed class JpegXlPatchDictionary : IDisposable
         if (_patchCount == 0)
             return;
 
+        var colorCount = frame.ColorChannelCount;
+        EnsureSources(references, colorCount);
         var sources = _sources!.Span;
         var patches = _patches!.Span;
         var patchLength = PatchFieldCount + _blendingsPerPatch;
-        var colorCount = frame.ColorChannelCount;
-        for (var i = 0; i < _sourceCount; i++)
-        {
-            // A patch copies samples that the color transform has not converted, from a frame of the same channels
-            var source = sources.Slice(i * SourceFieldCount, SourceFieldCount);
-            var reference = references[source[0]];
-            if (reference is null || !reference.IsBeforeColorTransform || reference.ColorChannelCount != colorCount)
-                throw JpegXlFormat.Invalid("a patch copies from a reference frame that does not exist or that was kept after its color transform.");
-
-            if ((long)source[1] + source[3] > reference.Width || (long)source[2] + source[4] > reference.Height)
-                throw JpegXlFormat.Invalid("a patch copies from outside its reference frame.");
-        }
-
         using var scratch = Av1PooledArray<float>.Rent(_scope, (long)frame.ChannelCount * frame.Width, clear: false);
         // A codestream may declare up to 4096 extra channels: only small counts take the stack, larger ones are charged to the scope
         using var blendingsRental = _blendingsPerPatch <= JpegXlFormat.MaxStackChannels ? null : Av1PooledArray<JpegXlChannelBlending>.Rent(_scope, _blendingsPerPatch);
@@ -132,6 +121,117 @@ internal sealed class JpegXlPatchDictionary : IDisposable
                 JpegXlBlending.BlendRow(image, frame, x, y + row, reference, source[1], source[2] + row, width, colorCount, blendings, scratch.Span);
             }
         }
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether the patches only add samples to the frame of an image without extra channels: the
+    /// mean of the frame is then the one of its samples plus the one of its patches.
+    /// </summary>
+    public bool IsAdditive
+    {
+        get
+        {
+            if (_blendingsPerPatch != 1)
+                return false;
+
+            for (var i = 0; i < _patchCount; i++)
+            {
+                if (JpegXlBlending.GetModeWithoutAlpha(_patches!.Span[(i * (PatchFieldCount + 1)) + PatchFieldCount] & 0xFF) is not (JpegXlChannelBlending.ModeNone or JpegXlChannelBlending.ModeAdd))
+                    return false;
+            }
+
+            return true;
+        }
+    }
+
+    /// <summary>Adds the means of the patches (<see cref="IsAdditive"/>) to the LF image of a frame, whose samples are the means of its blocks of 8x8 samples.</summary>
+    /// <param name="lfImage">The LF image, before its color transform.</param>
+    /// <param name="width">The width of the frame.</param>
+    /// <param name="height">The height of the frame.</param>
+    /// <param name="references">The reference frames.</param>
+    /// <param name="cancellationToken">The token checked between patches.</param>
+    public void ApplyToLfImage(JpegXlImageBuffer lfImage, int width, int height, ReadOnlySpan<JpegXlImageBuffer?> references, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(lfImage);
+        if (_patchCount == 0)
+            return;
+
+        EnsureSources(references, lfImage.ColorChannelCount);
+        for (var i = 0; i < _patchCount; i++)
+        {
+            if ((i & 255) == 0)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
+            GetPatch(i, width, height, references, out var patch);
+            if (patch.Mode == JpegXlChannelBlending.ModeNone)
+                continue;
+
+            for (var row = 0; row < patch.Height; row++)
+            {
+                var y = patch.Y + row;
+                var blockHeight = Math.Min(8, height - (y & ~7));
+                for (var c = 0; c < lfImage.ColorChannelCount; c++)
+                {
+                    var target = lfImage.GetRow(c, y >> 3);
+                    var samples = patch.Reference.GetRow(c, patch.SourceY + row).Slice(patch.SourceX, patch.Width);
+                    for (var start = 0; start < samples.Length;)
+                    {
+                        // The samples of a block; the last blocks are partly outside the frame
+                        var x = patch.X + start;
+                        var end = Math.Min(samples.Length, start + 8 - (x & 7));
+                        var sum = 0f;
+                        foreach (var sample in samples[start..end])
+                        {
+                            sum += sample;
+                        }
+
+                        target[x >> 3] += sum / (blockHeight * Math.Min(8, width - (x & ~7)));
+                        start = end;
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>Prepares the patches of an image without extra channels to be blended row by row.</summary>
+    /// <param name="width">The width of the frame.</param>
+    /// <param name="height">The height of the frame.</param>
+    /// <param name="references">The reference frames, which must stay valid as long as the rows are used.</param>
+    /// <returns>The rows, which the caller disposes before the patches.</returns>
+    public RowPatches CreateRows(int width, int height, JpegXlImageBuffer?[] references)
+    {
+        ArgumentNullException.ThrowIfNull(references);
+        if (_blendingsPerPatch != 1)
+            throw new InvalidOperationException("The patches blend extra channels.");
+
+        EnsureSources(references, colorChannelCount: 3);
+        return new RowPatches(this, width, height, references);
+    }
+
+    /// <summary>Checks that the patches copy samples that the color transform has not converted, from frames of the same channels.</summary>
+    private void EnsureSources(ReadOnlySpan<JpegXlImageBuffer?> references, int colorChannelCount)
+    {
+        for (var i = 0; i < _sourceCount; i++)
+        {
+            var source = _sources!.Span.Slice(i * SourceFieldCount, SourceFieldCount);
+            var reference = references[source[0]];
+            if (reference is null || !reference.IsBeforeColorTransform || reference.ColorChannelCount != colorChannelCount)
+                throw JpegXlFormat.Invalid("a patch copies from a reference frame that does not exist or that was kept after its color transform.");
+
+            if ((long)source[1] + source[3] > reference.Width || (long)source[2] + source[4] > reference.Height)
+                throw JpegXlFormat.Invalid("a patch copies from outside its reference frame.");
+        }
+    }
+
+    /// <summary>Gets a patch of an image without extra channels, and the part of it that is on the frame: a patch may reach the padding of the frame.</summary>
+    private void GetPatch(int index, int width, int height, ReadOnlySpan<JpegXlImageBuffer?> references, out Patch patch)
+    {
+        var fields = _patches!.Span.Slice(index * (PatchFieldCount + 1), PatchFieldCount + 1);
+        var source = _sources!.Span.Slice(fields[0] * SourceFieldCount, SourceFieldCount);
+        var packed = fields[PatchFieldCount];
+        patch = new Patch(references[source[0]]!, source[1], source[2], fields[1], fields[2], Math.Max(0, Math.Min(source[3], width - fields[1])), Math.Max(0, Math.Min(source[4], height - fields[2])), JpegXlBlending.GetModeWithoutAlpha(packed & 0xFF), (packed >> 24) != 0);
     }
 
     public void Dispose()
@@ -247,6 +347,111 @@ internal sealed class JpegXlPatchDictionary : IDisposable
             throw JpegXlFormat.Invalid("a patch has a position or a size that is too large.");
 
         return (int)value;
+    }
+
+    private readonly record struct Patch(JpegXlImageBuffer Reference, int SourceX, int SourceY, int X, int Y, int Width, int Height, int Mode, bool Clamp);
+
+    /// <summary>The patches of a frame, by bands of rows. Several threads may blend different rows.</summary>
+    public sealed class RowPatches : IDisposable
+    {
+        private const int RowsPerBand = 16;
+
+        private readonly JpegXlPatchDictionary _dictionary;
+        private readonly JpegXlImageBuffer?[] _references;
+        private readonly int _width;
+        private readonly int _height;
+
+        // The patches of a band, in their order, follow the ones of the previous band
+        private Av1PooledArray<int>? _bandStarts;
+        private Av1PooledArray<int>? _bandPatches;
+
+        internal RowPatches(JpegXlPatchDictionary dictionary, int width, int height, JpegXlImageBuffer?[] references)
+        {
+            _dictionary = dictionary;
+            _references = references;
+            _width = width;
+            _height = height;
+            try
+            {
+                var bandCount = (height + RowsPerBand - 1) / RowsPerBand;
+                _bandStarts = Av1PooledArray<int>.Rent(dictionary._scope, bandCount + 1L);
+                var starts = _bandStarts.Span;
+                long count = 0;
+                for (var i = 0; i < dictionary._patchCount; i++)
+                {
+                    GetBands(i, out var first, out var end);
+                    count += end - first;
+                    for (var band = first; band < end; band++)
+                    {
+                        starts[band + 1]++;
+                    }
+                }
+
+                _bandPatches = Av1PooledArray<int>.Rent(dictionary._scope, count, clear: false);
+                for (var band = 0; band < bandCount; band++)
+                {
+                    starts[band + 1] += starts[band];
+                }
+
+                // The start of each band moves to its end, which is the start of the next one
+                for (var i = 0; i < dictionary._patchCount; i++)
+                {
+                    GetBands(i, out var first, out var end);
+                    for (var band = first; band < end; band++)
+                    {
+                        _bandPatches.Span[starts[band]++] = i;
+                    }
+                }
+
+                starts[..bandCount].CopyTo(starts[1..]);
+                starts[0] = 0;
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
+        }
+
+        /// <summary>Blends the patches onto a row of the frame, before its color transform.</summary>
+        /// <param name="y">The index of the row.</param>
+        /// <param name="first">The samples of the first channel.</param>
+        /// <param name="second">The samples of the second channel.</param>
+        /// <param name="third">The samples of the third channel.</param>
+        public void Apply(int y, Span<float> first, Span<float> second, Span<float> third)
+        {
+            var starts = _bandStarts!.Span;
+            var band = y / RowsPerBand;
+            foreach (var index in _bandPatches!.Span[starts[band]..starts[band + 1]])
+            {
+                _dictionary.GetPatch(index, _width, _height, _references, out var patch);
+                var row = y - patch.Y;
+                if (row < 0 || row >= patch.Height || patch.Width == 0)
+                    continue;
+
+                Blend(patch, 0, row, first);
+                Blend(patch, 1, row, second);
+                Blend(patch, 2, row, third);
+            }
+
+            static void Blend(in Patch patch, int channel, int row, Span<float> samples)
+                => JpegXlBlending.BlendRowWithoutAlpha(patch.Mode, patch.Clamp, samples.Slice(patch.X, patch.Width), patch.Reference.GetRow(channel, patch.SourceY + row).Slice(patch.SourceX, patch.Width));
+        }
+
+        public void Dispose()
+        {
+            _bandStarts?.Dispose();
+            _bandStarts = null;
+            _bandPatches?.Dispose();
+            _bandPatches = null;
+        }
+
+        private void GetBands(int index, out int first, out int end)
+        {
+            _dictionary.GetPatch(index, _width, _height, _references, out var patch);
+            first = patch.Y / RowsPerBand;
+            end = patch.Height == 0 ? first : ((patch.Y + patch.Height - 1) / RowsPerBand) + 1;
+        }
     }
 
     /// <summary>Appends values to a list that grows by doubling, in memory charged to the scope.</summary>

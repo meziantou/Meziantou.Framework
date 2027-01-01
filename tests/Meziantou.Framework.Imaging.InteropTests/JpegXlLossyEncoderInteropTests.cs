@@ -3,6 +3,7 @@ using Meziantou.Framework.Imaging.Formats;
 using Meziantou.Framework.Imaging.Metadata;
 using Meziantou.Framework.Imaging.TestHarness.Adapters;
 using Meziantou.Framework.Imaging.TestHarness.ExternalTools;
+using Meziantou.Framework.Imaging.TestHarness.JpegXl;
 using Meziantou.Framework.Imaging.TestHarness.Pixels;
 
 namespace Meziantou.Framework.Imaging.InteropTests;
@@ -159,6 +160,80 @@ public sealed class JpegXlLossyEncoderInteropTests
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// The shapes on plain backgrounds are stored once, in a hidden frame, and added to the frame: both reference decoders
+    /// show each at its place, as the library does, and the alpha channel is exact. The floors are measured on what the
+    /// library decodes, minus a margin of 1 dB or more.
+    /// </summary>
+    [Theory]
+    [InlineData(PixelFormat.Rgb24, 20, 5, false, 27)]
+    [InlineData(PixelFormat.Rgb24, 50, 0, false, 30)]
+    [InlineData(PixelFormat.Rgb24, 50, 5, true, 30)]
+    [InlineData(PixelFormat.Rgb24, 90, 7, false, 36)]
+    [InlineData(PixelFormat.Rgba32, 75, 5, false, 33)]
+    [InlineData(PixelFormat.Rgba64, 75, 9, true, 33)]
+    [InlineData(PixelFormat.Gray8, 75, 5, false, 33)]
+    public async Task RepeatedShapesDecodeLikeTheReferenceDecoders(PixelFormat format, int quality, int effort, bool progressive, double minimumPsnr)
+    {
+        const int Width = 560;
+        const int Height = 300;
+        var pixels = new Rgba32[Width * Height];
+        for (var i = 0; i < pixels.Length; i++)
+        {
+            var (x, y) = (i % Width, i / Width);
+            var alpha = (byte)(y > 220 ? 128 : 255);
+            var background = y < 50 ? (30, 70, 120) : x < 130 ? (240, 242, 245) : (255, 255, 255);
+
+            // 24 shapes of 7x10 pixels, in two colors, on lines
+            var shape = (uint)(((x / 9) * 7919) + ((y / 16) * 104729)) * 2654435761u >> 27;
+            var coverage = 0;
+            if (shape < 24 && x % 9 < 7 && y % 16 < 10 && x < (Width / 9 * 9) && y < (Height / 16 * 16))
+            {
+                coverage = (((uint)((x % 9) + (y % 16 * 7) + (shape * 70)) * 2654435761u) >> 29) switch { < 3 => 255, 3 => 130, _ => 0 };
+            }
+
+            var ink = y < 50 ? (255, 255, 255) : y / 16 % 5 == 0 ? (190, 30, 40) : (34, 34, 34);
+            pixels[i] = new Rgba32(Mix(background.Item1, ink.Item1), Mix(background.Item2, ink.Item2), Mix(background.Item3, ink.Item3), alpha);
+
+            byte Mix(int from, int to) => (byte)(((from * (255 - coverage)) + (to * coverage) + 127) / 255);
+        }
+
+        var name = $"{format}-q{quality}-e{effort}{(progressive ? "-progressive" : "")}";
+        var path = InteropSettings.GetArtifactsDirectory(nameof(RepeatedShapesDecodeLikeTheReferenceDecoders)) / (name + ".jxl");
+        using var rgba = Image.ImportPixelData<Rgba32>(pixels, Width, Height);
+        var flatten = new PixelConversionOptions { BackgroundColor = new Rgba64(65535, 65535, 65535, 65535) };
+        using Image source = format switch
+        {
+            PixelFormat.Rgb24 => rgba.CloneAs<Rgb24>(flatten),
+            PixelFormat.Gray8 => rgba.CloneAs<Gray8>(flatten),
+            PixelFormat.Rgba64 => rgba.CloneAs<Rgba64>(),
+            _ => rgba.Clone(),
+        };
+        await source.SaveAsync(path, new JpegXlEncoder { Compression = JpegXlCompression.Lossy, Quality = quality, Effort = effort, Progressive = progressive }, XunitCancellationToken);
+        Assert.Equal([2, 0], ReferenceJpegXl.Parse(await File.ReadAllBytesAsync(path, XunitCancellationToken)).Frames!.Select(frame => frame.Type));
+
+        // The tolerances of the two reference decoders in the tests above
+        using var decoded = await JpegXlReferenceComparison.AssertDecodesLikeTheReferencesAsync(path, 0.0008, 0.0004, name);
+        using var expected = source.CloneAs<Rgba64>();
+        using var actual = decoded.CloneAs<Rgba64>(new PixelConversionOptions { DiscardIncompatibleColorProfile = true });
+        var expectedPixels = new Rgba64[Width * Height];
+        var actualPixels = new Rgba64[Width * Height];
+        expected.Frames[0].CopyPixelDataTo(expectedPixels);
+        actual.Frames[0].CopyPixelDataTo(actualPixels);
+        double squares = 0;
+        for (var i = 0; i < expectedPixels.Length; i++)
+        {
+            double red = expectedPixels[i].R - actualPixels[i].R;
+            double green = expectedPixels[i].G - actualPixels[i].G;
+            double blue = expectedPixels[i].B - actualPixels[i].B;
+            squares += (red * red) + (green * green) + (blue * blue);
+            Assert.Equal(expectedPixels[i].A, actualPixels[i].A);
+        }
+
+        var psnr = 10 * Math.Log10(65535.0 * 65535.0 * Width * Height * 3 / squares);
+        Assert.True(psnr >= minimumPsnr, $"{name}: {psnr:F2} dB, less than {minimumPsnr:F1} dB.");
     }
 
     /// <summary>

@@ -305,6 +305,196 @@ public sealed class JpegXlLossyEncoderTests
     }
 
     /// <summary>
+    /// The shapes on plain backgrounds (letters, icons) are stored once, in a hidden frame that the frame refers to, whatever
+    /// the format and the quality: the structure read by the harness, the closeness to the source, and the exact alpha channel.
+    /// </summary>
+    [Theory]
+    [InlineData(PixelFormat.Gray8, 50, 5, false)]
+    [InlineData(PixelFormat.Gray16, 90, 5, false)]
+    [InlineData(PixelFormat.Rgb24, 20, 5, false)]
+    [InlineData(PixelFormat.Rgb24, 50, 0, false)]
+    [InlineData(PixelFormat.Rgb24, 75, 9, false)]
+    [InlineData(PixelFormat.Rgb24, 97, 7, true)]
+    [InlineData(PixelFormat.Rgba32, 75, 5, false)]
+    [InlineData(PixelFormat.Bgra32, 75, 5, true)]
+    [InlineData(PixelFormat.Rgba64, 75, 5, false)]
+    public void RepeatedShapesAreStoredOnce(PixelFormat format, int quality, int effort, bool progressive)
+    {
+        using var source = CreateText(600, 420, seed: 1, translucent: true);
+        using var image = ConvertTo(source, format);
+        var data = Save(image, new JpegXlEncoder { Compression = JpegXlCompression.Lossy, Quality = quality, Effort = effort, Progressive = progressive });
+        var reference = ReferenceJpegXl.Parse(data);
+        Assert.HasCount(2, reference.Frames);
+        var (atlas, frame) = (reference.Frames[0], reference.Frames[1]);
+        Assert.Equal((2, true, false, 3), (atlas.Type, atlas.IsModular, atlas.IsLast, atlas.SaveAsReference));
+        Assert.Equal((0, false, true, 2UL), (frame.Type, frame.IsModular, frame.IsLast, frame.Flags & 2));
+        Assert.True(atlas.Width * atlas.Height < image.Width * image.Height / 8, $"The hidden frame has {atlas.Width}x{atlas.Height} pixels.");
+
+        using var decoded = Image.Load(data);
+        Assert.Equal((image.Size, 1), (decoded.Size, decoded.Frames.Count));
+        var (psnr, alphaIsExact) = Measure(image, decoded);
+        Assert.True(alphaIsExact);
+        Assert.True(psnr >= (quality < 50 ? 30 : 34), $"PSNR {psnr:F2} dB.");
+        Assert.Equal(1, Image.Identify(data, new ImageIdentifyOptions { Mode = ImageIdentifyMode.FullScan }).FrameCount);
+    }
+
+    /// <summary>No shape is missing, misplaced or left behind: every block of the image is close to the source.</summary>
+    [Theory]
+    [InlineData(20)]
+    [InlineData(50)]
+    [InlineData(90)]
+    public void EveryRepeatedShapeIsAtItsPlace(int quality)
+    {
+        // Several groups, several backgrounds
+        using var source = CreateText(1100, 560, seed: 2, translucent: false);
+        using var image = ConvertTo(source, PixelFormat.Rgba64);
+        using var decoded = Image.Load<Rgba64>(Save(image, new JpegXlEncoder { Compression = JpegXlCompression.Lossy, Quality = quality }));
+        using var expected = ReduceByEight(image);
+        using var actual = ReduceByEight(decoded);
+        var a = GetPixels(expected);
+        var b = GetPixels(actual);
+        var worst = 0;
+        for (var i = 0; i < a.Length; i++)
+        {
+            worst = Math.Max(worst, Math.Max(Math.Abs(a[i].R - b[i].R), Math.Max(Math.Abs(a[i].G - b[i].G), Math.Abs(a[i].B - b[i].B))));
+        }
+
+        Assert.True(worst <= 12 * 257, $"The mean of a block differs by {worst / 257.0:F1} of 255.");
+    }
+
+    [Fact]
+    public void ImagesWithoutPlainBackgroundHaveNoPatches()
+    {
+        using var photo = CreatePhoto(300, 270, seed: 4);
+        using var waves = CreateWaves();
+        using var noise = CreateNoisyImage(300, 270, seed: 4);
+        using var small = CreateText(40, 30, seed: 4, translucent: false);
+        foreach (var image in new Image[] { photo, waves, noise, small })
+        {
+            var frame = Assert.Single(ReferenceJpegXl.Parse(Save(image, new JpegXlEncoder { Compression = JpegXlCompression.Lossy })).Frames!);
+            Assert.Equal(0UL, frame.Flags & 2);
+        }
+    }
+
+    [Theory]
+    [InlineData(5)]
+    [InlineData(9)]
+    public void TheBytesOfAnImageWithPatchesDoNotDependOnTheWorkers(int effort)
+    {
+        var encoder = new JpegXlEncoder { Compression = JpegXlCompression.Lossy, Effort = effort };
+        using var sequential = CreateText(700, 520, seed: 5, translucent: true, new ImageConfiguration { MaxDegreeOfParallelism = 1 });
+        using var parallel = CreateText(700, 520, seed: 5, translucent: true, new ImageConfiguration { MaxDegreeOfParallelism = 4 });
+        var data = Save(sequential, encoder);
+        Assert.HasCount(2, ReferenceJpegXl.Parse(data).Frames!);
+        Assert.Equal(data, Save(parallel, encoder));
+    }
+
+    /// <summary>The frames of an animation each have their hidden frame, which is not a frame of the image.</summary>
+    [Fact]
+    public void AnimationsKeepTheirFramesWithPatches()
+    {
+        using var image = CreateText(320, 240, seed: 6, translucent: false);
+        using (var second = CreateText(320, 240, seed: 7, translucent: false))
+        {
+            image.AppendFrame(second.Frames[0]);
+        }
+
+        image.Frames[0].Metadata.Duration = new FrameDuration(1, 10);
+        image.Frames[1].Metadata.Duration = new FrameDuration(1, 4);
+        image.Animation = new AnimationMetadata { TotalPlays = 3 };
+        var data = Save(image, new JpegXlEncoder { Compression = JpegXlCompression.Lossy, Quality = 90 });
+        Assert.Equal([2, 0, 2, 0], ReferenceJpegXl.Parse(data).Frames!.Select(frame => frame.Type));
+        using var decoded = Image.Load<Rgba32>(data);
+        Assert.Equal(2, decoded.Frames.Count);
+        for (var i = 0; i < 2; i++)
+        {
+            Assert.Equal(image.Frames[i].Metadata.Duration, decoded.Frames[i].Metadata.Duration);
+            using var expected = image.CloneFrame(i);
+            using var actual = decoded.CloneFrame(i);
+            var (psnr, alphaIsExact) = Measure(expected, actual);
+            Assert.True(alphaIsExact && psnr >= 36, $"frame {i}: PSNR {psnr:F2} dB.");
+        }
+    }
+
+    /// <summary>The reader and the decode at 1/8, which do not keep the whole frame, add the patches too.</summary>
+    [Theory]
+    [InlineData(PixelFormat.Rgb24)]
+    [InlineData(PixelFormat.Gray8)]
+    public void PatchesAreAddedByTheRowsAndByTheEighthOfAnImage(PixelFormat format)
+    {
+        using var source = CreateText(1100, 900, seed: 8, translucent: false);
+        using var image = ConvertTo(source, format);
+        var data = Save(image, new JpegXlEncoder { Compression = JpegXlCompression.Lossy, Quality = 75 });
+        Assert.HasCount(2, ReferenceJpegXl.Parse(data).Frames);
+        using var full = Image.Load(data);
+
+        // A frame decoded as a whole: the output in floating point does not go through the rows
+        using var whole = Image.Load<RgbaFloat>(data);
+        using var wholeAsIntegers = whole.CloneAs<Rgba64>(new PixelConversionOptions { DiscardIncompatibleColorProfile = true, OutOfRangeSamples = OutOfRangeSampleHandling.Clip });
+        Assert.True(Measure(wholeAsIntegers, full).Psnr >= 50);
+
+        using var eighth = Image.Load(data, new ImageDecodeOptions { ScaleDenominator = 8 });
+        Assert.Equal(new Size(138, 113), eighth.Size);
+        using var mean = ReduceByEight(full);
+        var (psnr, _) = Measure(mean, eighth);
+        Assert.True(psnr >= 30, $"PSNR {psnr:F2} dB against the mean of the blocks of the full decode.");
+        Assert.True(eighth.Owner.Scope.GetDiagnostics().PeakLiveBytes * 2 < full.Owner.Scope.GetDiagnostics().PeakLiveBytes);
+    }
+
+    /// <summary>When the memory limit leaves no room for the patches, the frame is written without them.</summary>
+    [Fact]
+    public void AFrameWithoutMemoryForItsPatchesIsWrittenWithoutThem()
+    {
+        const int Width = 1200;
+        const int Height = 900;
+        using var unlimited = CreateText(Width, Height, seed: 9, translucent: false);
+        var encoder = new JpegXlEncoder { Compression = JpegXlCompression.Lossy };
+        Assert.HasCount(2, ReferenceJpegXl.Parse(Save(unlimited, encoder)).Frames!);
+
+        var withoutPatches = 0;
+        for (var bytesPerPixel = 5; bytesPerPixel <= 40; bytesPerPixel += 2)
+        {
+            using var image = CreateText(Width, Height, seed: 9, translucent: false, new ImageConfiguration { Limits = new ImageResourceLimits { MaxLiveAllocationBytes = (long)bytesPerPixel * Width * Height } });
+            byte[] data;
+            try
+            {
+                data = Save(image, encoder);
+            }
+            catch (ImageResourceLimitException)
+            {
+                continue;
+            }
+
+            withoutPatches += ReferenceJpegXl.Parse(data).Frames!.Count == 1 ? 1 : 0;
+            using var decoded = Image.Load(data);
+            var (psnr, _) = Measure(unlimited, decoded);
+            Assert.True(psnr >= 28, $"{bytesPerPixel} bytes per pixel, {ReferenceJpegXl.Parse(data).Frames!.Count} frames: PSNR {psnr:F2} dB.");
+        }
+
+        Assert.True(withoutPatches > 0);
+    }
+
+    [Fact]
+    public void AFailedEncodingOfPatchesReturnsItsMemory()
+    {
+        var encoder = new JpegXlEncoder { Compression = JpegXlCompression.Lossy, Effort = 1 };
+        using var audit = new PoolAudit();
+        using var image = CreateText(300, 270, seed: 10, translucent: true, new ImageConfiguration { MaxDegreeOfParallelism = 1 });
+        var live = audit.LiveBytes;
+        audit.FailureInjector = _ => null;
+        Assert.HasCount(2, ReferenceJpegXl.Parse(Save(image, encoder)).Frames!);
+        var rentals = audit.Attempts;
+        Assert.Equal(live, audit.LiveBytes);
+        for (var rental = 1; rental <= rentals; rental += Math.Max(1, rentals / 100))
+        {
+            var failing = rental;
+            audit.FailureInjector = attempt => attempt == failing ? new InsufficientMemoryException() : null;
+            Assert.Throws<InsufficientMemoryException>(() => Save(image, encoder));
+            Assert.Equal(live, audit.LiveBytes);
+        }
+    }
+
+    /// <summary>
     /// What each tier of the effort adds is used, and pays, on an image of slow ramps, of bands that vary in one direction,
     /// of noise and of hard edges. The effort 3 gives each block its own quantization factor and chooses between the 8x8
     /// and the 16x16 transform: the file is closer to the source, for a size that stays the one of the quality (measured:
@@ -1229,6 +1419,65 @@ public sealed class JpegXlLossyEncoderTests
         {
             value %= 2 * period;
             return value < period ? value : (2 * period) - value;
+        }
+    }
+
+    /// <summary>
+    /// Creates lines of small antialiased shapes, as the letters of a text, in several colors, on a panel, on a colored
+    /// header and on a white page. Integer operations only.
+    /// </summary>
+    private static Image<Rgba32> CreateText(int width, int height, int seed, bool translucent, ImageConfiguration? configuration = null)
+    {
+        const int GlyphCount = 24;
+        const int GlyphWidth = 7;
+        const int GlyphHeight = 10;
+        var random = (uint)seed * 2654435761u;
+        var glyphs = new byte[GlyphCount * GlyphWidth * GlyphHeight];
+        for (var i = 0; i < glyphs.Length; i++)
+        {
+            glyphs[i] = (Next() % 5) switch { 0 or 1 => 255, 2 => 130, _ => 0 };
+        }
+
+        var pixels = new Rgba32[width * height];
+        for (var y = 0; y < height; y++)
+        {
+            for (var x = 0; x < width; x++)
+            {
+                var color = y < height / 5 ? new Rgba32(30, 70, 120, 255) : x < width / 4 ? new Rgba32(240, 242, 245, 255) : new Rgba32(255, 255, 255, 255);
+                pixels[(y * width) + x] = translucent && y > height * 3 / 4 ? new Rgba32(color.R, color.G, color.B, 128) : color;
+            }
+        }
+
+        for (var top = 4; top + GlyphHeight < height; top += 16)
+        {
+            for (var left = 3; left + GlyphWidth < width; left += GlyphWidth + 2)
+            {
+                var value = Next();
+                if (value % 6 == 0)
+                    continue;
+
+                var glyph = (int)(value / 6 % GlyphCount) * GlyphWidth * GlyphHeight;
+                var (red, green, blue) = top < height / 5 ? (255, 255, 255) : top % 5 == 0 ? (190, 30, 40) : (34, 34, 34);
+                for (var y = 0; y < GlyphHeight; y++)
+                {
+                    for (var x = 0; x < GlyphWidth; x++)
+                    {
+                        var coverage = glyphs[glyph + (y * GlyphWidth) + x];
+                        ref var pixel = ref pixels[((top + y) * width) + left + x];
+                        pixel = new Rgba32(Mix(pixel.R, red, coverage), Mix(pixel.G, green, coverage), Mix(pixel.B, blue, coverage), pixel.A);
+                    }
+                }
+            }
+        }
+
+        return Image.ImportPixelData<Rgba32>(pixels, width, height, configuration: configuration);
+
+        static byte Mix(int background, int color, int coverage) => (byte)(((background * (255 - coverage)) + (color * coverage) + 127) / 255);
+
+        uint Next()
+        {
+            random = (random * 1664525) + 1013904223;
+            return random >> 12;
         }
     }
 

@@ -112,6 +112,9 @@ internal sealed class JpegXlVarDctEncoder : IDisposable
 
     private static readonly JpegXlHybridUintConfig CoefficientConfig = new(4, 2, 0);
 
+    /// <summary>Gets or sets the shapes that are stored as patches, and removed from the frame; the caller disposes them.</summary>
+    public JpegXlPatchEncoder? Patches { get; set; }
+
     private readonly JpegXlImageHeader _image;
     private readonly JpegXlFrameHeader _frame;
     private readonly PixelFormat _format;
@@ -367,15 +370,14 @@ internal sealed class JpegXlVarDctEncoder : IDisposable
     }
 
     /// <summary>Encodes a frame: its sections, one after the other, and their sizes.</summary>
-    /// <param name="lease">The pixels of the frame.</param>
+    /// <param name="pixels">The pixels of the frame, which the caller keeps alive.</param>
     /// <param name="writer">Receives the sections.</param>
     /// <param name="sizes">Receives the size of each section, in bytes.</param>
     /// <param name="alpha">The encoder of the alpha channel, when the image has one.</param>
-    public void Encode(scoped in PixelLease lease, LsbBitWriter writer, List<int> sizes, JpegXlAlphaEncoder? alpha)
+    public void Encode(PixelStorage pixels, LsbBitWriter writer, List<int> sizes, JpegXlAlphaEncoder? alpha)
     {
         ArgumentNullException.ThrowIfNull(writer);
         ArgumentNullException.ThrowIfNull(sizes);
-        var pixels = lease.Storage;
         AllocateFrame(isJpeg: false);
         _color = new JpegXlForwardColor(_image, PixelFormats.GetBitsPerComponent(_format), _scope);
         _matrices = JpegXlDequantMatrices.CreateDefault(_scope);
@@ -720,6 +722,7 @@ internal sealed class JpegXlVarDctEncoder : IDisposable
 
             previous = sourceY;
             _color!.Convert(pixels.GetRowSpanCore(sourceY), _format, first, rowX[(first - x0)..(last - x0)], rowY[(first - x0)..(last - x0)], rowB[(first - x0)..(last - x0)]);
+            Patches?.Erase(sourceY, first, rowX[(first - x0)..(last - x0)], rowY[(first - x0)..(last - x0)], rowB[(first - x0)..(last - x0)]);
             rowX[..(first - x0)].Fill(rowX[first - x0]);
             rowY[..(first - x0)].Fill(rowY[first - x0]);
             rowB[..(first - x0)].Fill(rowB[first - x0]);
@@ -1790,6 +1793,7 @@ internal sealed class JpegXlVarDctEncoder : IDisposable
             }
 
             _color!.Convert(pixels.GetRowSpanCore(y0 + y), _format, x0, rowX[..available], rowY[..available], rowB[..available]);
+            Patches?.Erase(y0 + y, x0, rowX[..available], rowY[..available], rowB[..available]);
             rowX[available..].Fill(rowX[available - 1]);
             rowY[available..].Fill(rowY[available - 1]);
             rowB[available..].Fill(rowB[available - 1]);
@@ -1800,6 +1804,7 @@ internal sealed class JpegXlVarDctEncoder : IDisposable
     {
         var isSingleSection = _groupCount == 1 && _passCount == 1;
         var total = writer.Length;
+        Patches?.WriteDictionary(writer, _image.ExtraChannels.Length);
 
         // LfGlobal: the LF dequantization, the quantizer, the default block contexts and the chroma from luma parameters
         if (_jpegQuantization is { } tables)

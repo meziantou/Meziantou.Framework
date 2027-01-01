@@ -153,6 +153,8 @@ For lossless output, the effort sets how much the encoder learns about the image
 
 For lossy output, from effort 3 the encoder also learns how to code the low-frequency image and the description of the blocks, as it does for lossless output. On 1024x1024 photographs this makes the files 4% smaller at the same quality (7% at quality 30, 2% at quality 90), and 1% on 356x356 ones, for about 15% more encoding time (25% on the small images).
 
+Lossy output stores the repeated shapes of screenshots and drawings once. At every effort, the encoder looks for shapes on plain backgrounds, such as letters, icons and lines, stores each distinct one in a hidden frame, and refers to it wherever it appears. The letters stay sharp, without the noise that lossy compression usually leaves around them, and the files are much smaller: on screenshots of text, 40% to 95% smaller at the same [Quality](cref:Meziantou.Framework.Imaging.Formats.JpegXlEncoder.Quality). Photographs, gradients, noise and images of less than about 90x90 pixels have no such shapes, and their files do not change. There is nothing to enable.
+
 The alpha channel of lossy output is lossless at every effort and every quality, and it can take more bytes than the colors. From effort 3, the encoder learns how to code it from the whole frame, and copies its repeated runs: the higher the effort, the longer it searches. An alpha channel that has the same value everywhere, such as the one of an opaque image, takes a few bytes: you do not need to convert the image to a pixel format without alpha before saving it.
 
 ## Show an image while it downloads
@@ -192,7 +194,7 @@ See [Show an image while it downloads](../05-LoadingAndSaving/06-ShowImagesWhile
 A lossy frame stores an image at 1/8 of its size before its details: its LF image, one value per block of 8x8 pixels. [ImageDecodeOptions.TargetSize](cref:Meziantou.Framework.Imaging.ImageDecodeOptions.TargetSize) and [ScaleDenominator](cref:Meziantou.Framework.Imaging.ImageDecodeOptions.ScaleDenominator) = 8 decode that image alone, without reading the details, for a thumbnail of a large photo at a fraction of the memory and the time of a full decode:
 
 - Each pixel is the LF value of its block, which is close to the mean of its pixels. On the right and bottom edges, a block that is not whole also covers the pixels the encoder added to complete it, so an image of a few pixels can differ more.
-- Only a still image of one lossy (VarDCT) frame without alpha or other extra channels, without patches, splines, noise or subsampled chrominance is reduced: other files are decoded at full size for a target size, and an exact scale throws an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException). So does a scale other than 1/8.
+- Only a still image of one lossy (VarDCT) frame without alpha or other extra channels, without splines, noise or subsampled chrominance is reduced (patches, which the lossy encoder writes for text, are reduced when they are added to the frame): other files are decoded at full size for a target size, and an exact scale throws an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException). So does a scale other than 1/8.
 - Readers ([ImageReaderOptions](cref:Meziantou.Framework.Imaging.ImageReaderOptions)) decode at full resolution.
 
 See [Decode a smaller image](../05-LoadingAndSaving/02-LoadingImages.md#decode-a-smaller-image).

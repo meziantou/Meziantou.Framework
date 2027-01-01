@@ -224,9 +224,21 @@ internal sealed class JpegXlFrameRenderer : IDisposable
         }
     }
 
+    /// <summary>Prepares the patches of a frame without extra channels to be blended row by row, before the color transform (<see cref="ConvertRow(JpegXlFrameHeader, Span{float}, Span{float}, Span{float})"/>).</summary>
+    /// <param name="patches">The patches.</param>
+    /// <param name="frame">The header of the frame.</param>
+    /// <returns>The rows, which the caller disposes.</returns>
+    public JpegXlPatchDictionary.RowPatches CreatePatchRows(JpegXlPatchDictionary patches, JpegXlFrameHeader frame)
+    {
+        ArgumentNullException.ThrowIfNull(patches);
+        ArgumentNullException.ThrowIfNull(frame);
+        return patches.CreateRows((int)frame.Width, (int)frame.Height, _references);
+    }
+
     /// <summary>
     /// Renders the LF image of a frame (<see cref="JpegXlFrameDecoder.DecodeLfImage"/>): its color transform only. The frame
-    /// is the only one of the image, shown as it is: it is neither blended nor kept as a reference.
+    /// is the only one that is shown, as it is: it is neither blended nor kept as a reference. Its patches, which only add
+    /// samples, are added to it.
     /// </summary>
     /// <param name="decoded">The LF image; its planes are taken from it.</param>
     /// <param name="frame">The header of the frame.</param>
@@ -243,6 +255,7 @@ internal sealed class JpegXlFrameRenderer : IDisposable
                 buffer.Adopt(c, decoded.DetachPlane(c), decoded.GetPlaneWidth(c));
             }
 
+            decoded.Patches?.ApplyToLfImage(buffer, (int)frame.Width, (int)frame.Height, _references, _cancellationToken);
             ApplyColorTransform(buffer, frame);
             return buffer;
         }

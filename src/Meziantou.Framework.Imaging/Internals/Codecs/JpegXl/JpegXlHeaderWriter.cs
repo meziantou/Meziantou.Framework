@@ -104,14 +104,15 @@ internal static class JpegXlHeaderWriter
     /// <param name="isLast">Whether the frame is the last one of the codestream.</param>
     /// <param name="layout">The rectangle, the blending and the reference slots of the frame, or <see langword="null"/> for a frame that covers the image and replaces it.</param>
     /// <param name="imageSize">The size of the image, which tells whether a frame with its own size covers it.</param>
-    public static void WriteFrameHeader(LsbBitWriter writer, JpegXlFrameSettings settings, bool isXybEncoded, bool hasAlpha, uint? duration, bool isLast, JpegXlFrameLayout? layout = null, Size imageSize = default)
+    /// <param name="extraFlags">Flags of this frame that are not in <paramref name="settings"/>.</param>
+    public static void WriteFrameHeader(LsbBitWriter writer, JpegXlFrameSettings settings, bool isXybEncoded, bool hasAlpha, uint? duration, bool isLast, JpegXlFrameLayout? layout = null, Size imageSize = default, ulong extraFlags = 0)
     {
         ArgumentNullException.ThrowIfNull(settings);
         layout ??= JpegXlFrameLayout.Full;
         writer.WriteBool(false);
         writer.WriteBits(JpegXlFrameHeader.TypeRegular, 2);
         writer.WriteBool(settings.IsModular);
-        writer.WriteU64(settings.Flags);
+        writer.WriteU64(settings.Flags | extraFlags);
         if (!isXybEncoded)
         {
             writer.WriteBool(settings.IsYCbCr);
@@ -246,6 +247,44 @@ internal static class JpegXlHeaderWriter
         writer.WriteU64(0);
     }
 
+    /// <summary>Writes the header of a hidden Modular frame of an XYB image that is saved, before its color transform, for the patches of the next frame.</summary>
+    /// <param name="writer">The writer.</param>
+    /// <param name="hasAlpha">Whether the image has an alpha channel.</param>
+    /// <param name="size">The size of the frame.</param>
+    /// <param name="slot">The reference slot the frame is saved to.</param>
+    public static void WriteReferenceFrameHeader(LsbBitWriter writer, bool hasAlpha, Size size, int slot)
+    {
+        ArgumentNullException.ThrowIfNull(writer);
+        writer.WriteBool(false);
+        writer.WriteBits(JpegXlFrameHeader.TypeReferenceOnly, 2);
+        writer.WriteBool(true);
+        writer.WriteU64(0);
+
+        // No upsampling, of the colors and of the alpha channel
+        writer.WriteBits(0, 2);
+        if (hasAlpha)
+        {
+            writer.WriteBits(0, 2);
+        }
+
+        writer.WriteBits(GroupSizeShift, 2);
+
+        // The frame has its own size, and no position
+        writer.WriteBool(true);
+        writer.WriteU32((uint)size.Width, 0, 8, 256, 11, 2304, 14, 18688, 30);
+        writer.WriteU32((uint)size.Height, 0, 8, 256, 11, 2304, 14, 18688, 30);
+        writer.WriteBits((uint)slot, 2);
+
+        // Saved before the color transform, without a name, a restoration filter or extensions
+        writer.WriteBool(true);
+        writer.WriteU32(0, 0, 0, 0, 4, 16, 5, 48, 10);
+        writer.WriteBool(false);
+        writer.WriteBool(false);
+        writer.WriteBits(0, 2);
+        writer.WriteU64(0);
+        writer.WriteU64(0);
+    }
+
     /// <summary>Writes a <c>BlendingInfo</c> bundle: the alpha channel of the modes that weight by alpha is the first extra channel, and the alpha values are not clamped.</summary>
     private static void WriteBlendingInfo(LsbBitWriter writer, JpegXlFrameLayout layout, bool hasAlpha, bool isPartial)
     {
@@ -269,7 +308,7 @@ internal static class JpegXlHeaderWriter
     }
 
     /// <summary>Packs a signed integer (<c>PackSigned</c>): even values are positive, odd values negative.</summary>
-    private static uint PackSigned(int value) => value >= 0 ? (uint)value << 1 : ((uint)(-(long)value) << 1) - 1;
+    internal static uint PackSigned(int value) => value >= 0 ? (uint)value << 1 : ((uint)(-(long)value) << 1) - 1;
 
     /// <summary>Writes a table of contents that is not permuted.</summary>
     /// <param name="writer">The writer, after the frame header.</param>

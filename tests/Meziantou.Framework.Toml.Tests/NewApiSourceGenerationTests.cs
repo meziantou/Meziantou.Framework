@@ -1278,6 +1278,35 @@ public sealed class GeneratedDateTimeDefaultValues(string name, [Optional, DateT
     public DateTime? NullableDate { get; } = nullableDate;
 }
 
+public sealed class GeneratedObjectDefaultValues(
+    string name,
+    [Optional, DefaultParameterValue((sbyte)-1)] object sbyteValue,
+    [Optional, DefaultParameterValue((byte)1)] object byteValue,
+    [Optional, DefaultParameterValue((short)-1)] object shortValue,
+    [Optional, DefaultParameterValue((ushort)1)] object ushortValue,
+    [Optional, DefaultParameterValue(-1)] object intValue,
+    [Optional, DefaultParameterValue(1U)] object uintValue,
+    [Optional, DefaultParameterValue(long.MinValue)] object longValue,
+    [Optional, DefaultParameterValue(1UL)] object ulongValue,
+    [Optional, DefaultParameterValue(1F)] object floatValue,
+    [Optional, DefaultParameterValue(1D)] object wholeDoubleValue,
+    [Optional, DefaultParameterValue(-1E+20D)] object largeDoubleValue,
+    [Optional, DefaultParameterValue(-0D)] object negativeZeroValue,
+    [Optional, DateTimeConstant(42)] object dateValue,
+    [Optional, DefaultParameterValue("a\"\\\n")] object stringValue,
+    [Optional, DefaultParameterValue(true)] object trueValue,
+    [Optional, DefaultParameterValue(false)] object falseValue,
+    [Optional, DefaultParameterValue('\'')] object charValue,
+    sbyte typedSByte = sbyte.MinValue,
+    byte? typedByte = byte.MaxValue,
+    short typedShort = short.MinValue,
+    ushort? typedUShort = ushort.MaxValue)
+{
+    public string Name { get; } = name;
+
+    public object?[] GetValues() => [sbyteValue, byteValue, shortValue, ushortValue, intValue, uintValue, longValue, ulongValue, floatValue, wholeDoubleValue, largeDoubleValue, negativeZeroValue, dateValue, stringValue, trueValue, falseValue, charValue, typedSByte, typedByte, typedShort, typedUShort];
+}
+
 public sealed class GeneratedAmbiguousConstructors
 {
     public GeneratedAmbiguousConstructors(int value) => Value = value;
@@ -1309,6 +1338,7 @@ public sealed class GeneratedMultipleAnnotatedConstructors
 [TomlSerializable(typeof(GeneratedRequiredOfAnotherTypeWithoutSetsRequiredMembers))]
 [TomlSerializable(typeof(GeneratedDefaultValues))]
 [TomlSerializable(typeof(GeneratedDateTimeDefaultValues))]
+[TomlSerializable(typeof(GeneratedObjectDefaultValues))]
 [TomlSerializable(typeof(GeneratedReorderedPerson))]
 [TomlSerializable(typeof(GeneratedAmbiguousConstructors))]
 [TomlSerializable(typeof(GeneratedMultipleAnnotatedConstructors))]
@@ -3641,6 +3671,21 @@ public class NewApiSourceGenerationTests
         {
             Assert.Equal(new DateTime(42), value.Date);
             Assert.Equal(new DateTime(42), value.NullableDate);
+        }
+    }
+
+    [Fact]
+    public void ConstructorDefaultValues_OfObjectParameters_KeepTheirType()
+    {
+        object[] expected = [(sbyte)-1, (byte)1, (short)-1, (ushort)1, -1, 1U, long.MinValue, 1UL, 1F, 1D, -1E+20D, -0D, new DateTime(42), "a\"\\\n", true, false, '\'', sbyte.MinValue, byte.MaxValue, short.MinValue, ushort.MaxValue];
+        var reflection = TomlSerializer.Deserialize<GeneratedObjectDefaultValues>("Name = \"a\"\n")!;
+        var generated = TomlSerializer.Deserialize("Name = \"a\"\n", TestTomlSerializerContextSingleConstruction.Default.GeneratedObjectDefaultValues)!;
+
+        foreach (var value in (GeneratedObjectDefaultValues[])[reflection, generated])
+        {
+            // Assert.Equal considers that numbers of different types are equal
+            Assert.Equal(expected, value.GetValues());
+            Assert.Equal(expected.Select(item => item.GetType()), value.GetValues().Select(item => item?.GetType()));
         }
     }
 

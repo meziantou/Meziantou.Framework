@@ -6275,19 +6275,20 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
             return true;
         }
 
-        if (type.SpecialType == SpecialType.System_String && value is string s)
+        // The expression has the type of the value, which a parameter of type 'object' keeps
+        if (value is string s)
         {
             expression = $"\"{EscapeStringLiteral(s)}\"";
             return true;
         }
 
-        if (type.SpecialType == SpecialType.System_Boolean && value is bool bval)
+        if (value is bool bval)
         {
             expression = bval ? "true" : "false";
             return true;
         }
 
-        if (type.SpecialType == SpecialType.System_Char && value is char c)
+        if (value is char c)
         {
             expression = c switch
             {
@@ -6304,16 +6305,16 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         switch (value)
         {
             case sbyte sb:
-                expression = sb.ToString(CultureInfo.InvariantCulture);
+                expression = $"(sbyte)({sb.ToString(CultureInfo.InvariantCulture)})";
                 return true;
             case byte bb:
-                expression = bb.ToString(CultureInfo.InvariantCulture);
+                expression = "(byte)" + bb.ToString(CultureInfo.InvariantCulture);
                 return true;
             case short sh:
-                expression = sh.ToString(CultureInfo.InvariantCulture);
+                expression = $"(short)({sh.ToString(CultureInfo.InvariantCulture)})";
                 return true;
             case ushort ush:
-                expression = ush.ToString(CultureInfo.InvariantCulture);
+                expression = "(ushort)" + ush.ToString(CultureInfo.InvariantCulture);
                 return true;
             case int ii:
                 expression = ii.ToString(CultureInfo.InvariantCulture);
@@ -6370,7 +6371,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
                 }
                 else
                 {
-                    expression = dd.ToString("R", CultureInfo.InvariantCulture);
+                    expression = dd.ToString("R", CultureInfo.InvariantCulture) + "d";
                 }
                 return true;
             case decimal dec:

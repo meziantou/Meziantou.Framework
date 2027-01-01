@@ -13,6 +13,9 @@ namespace Meziantou.Framework.Email.Calendar;
 /// </example>
 public sealed class RecurrenceRule
 {
+    // December 31st, 9999, as a number of days from January 1st of the year 1
+    private const long LastDay = 3_652_058;
+
     /// <summary>Gets or sets the frequency.</summary>
     public RecurrenceFrequency Frequency { get; set; } = RecurrenceFrequency.Daily;
 
@@ -54,7 +57,7 @@ public sealed class RecurrenceRule
 
     /// <summary>Reads a rule.</summary>
     /// <param name="value">The rule, such as <c>FREQ=MONTHLY;BYDAY=-1FR</c>.</param>
-    /// <returns>The rule, or <see langword="null"/> when it is malformed, has no <c>FREQ</c>, has a part more than once, or has a position in <c>BYDAY</c> (<c>1MO</c>) with a frequency other than <c>MONTHLY</c> and <c>YEARLY</c>.</returns>
+    /// <returns>The rule, or <see langword="null"/> when it is malformed, has no <c>FREQ</c>, has a part more than once, has both <c>COUNT</c> and <c>UNTIL</c>, or has a position in <c>BYDAY</c> (<c>1MO</c>) with a frequency other than <c>MONTHLY</c> and <c>YEARLY</c>.</returns>
     public static RecurrenceRule? Parse(string value)
     {
         ArgumentNullException.ThrowIfNull(value);
@@ -144,8 +147,13 @@ public sealed class RecurrenceRule
             }
         }
 
-        // [RFC 5545] 3.3.10: the days have a position only in a month or a year
-        return names.Contains("FREQ") && !rule.HasUnsupportedPosition() ? rule : null;
+        // [RFC 5545] 3.3.10: a rule cannot have both ends, and the days have a position only in a month or a year
+        if (!names.Contains("FREQ") || (rule.Count is not null && rule.Until is not null) || rule.HasUnsupportedPosition())
+        {
+            return null;
+        }
+
+        return rule;
     }
 
     /// <summary>Returns the rule as it is written in a <c>RRULE</c> property.</summary>
@@ -269,7 +277,7 @@ public sealed class RecurrenceRule
                 yield break;
             }
 
-            var dates = GetDates(parts, start, periodStart);
+            var dates = GetDates(parts, start, period, periodStart);
             if (dates.Count == 0)
             {
                 if (++emptyPeriods >= maxEmptyPeriods)
@@ -309,6 +317,10 @@ public sealed class RecurrenceRule
         }
     }
 
+    /// <summary>Returns the first day of a week of a weekly rule, as a number of days from January 1st of the year 1. It is negative when the first week starts in the year before.</summary>
+    private long GetFirstDayOfWeek(DateTime start, long period) => (start.Ticks / TimeSpan.TicksPerDay) - (((int)start.DayOfWeek - (int)WeekStart + 7) % 7) + (period * Interval * 7);
+
+    /// <summary>Gets the first date of a period, or the first date of the calendar for a week that starts before it. Returns <see langword="false"/> when the period is after the last date.</summary>
     private bool TryGetPeriod(DateTime start, long period, out DateTime periodStart)
     {
         periodStart = default;
@@ -321,7 +333,13 @@ public sealed class RecurrenceRule
                     periodStart = start.Date.AddDays(step);
                     break;
                 case RecurrenceFrequency.Weekly:
-                    periodStart = start.Date.AddDays(-(((int)start.DayOfWeek - (int)WeekStart + 7) % 7)).AddDays(step * 7);
+                    var firstDay = GetFirstDayOfWeek(start, period);
+                    if (firstDay > LastDay)
+                    {
+                        return false;
+                    }
+
+                    periodStart = new DateTime(Math.Max(firstDay, 0) * TimeSpan.TicksPerDay);
                     break;
                 case RecurrenceFrequency.Monthly:
                     if (step > 120_000)
@@ -350,7 +368,7 @@ public sealed class RecurrenceRule
     }
 
     /// <summary>Returns the dates of a period, in order, after the BYxxx parts and BYSETPOS.</summary>
-    private List<DateTime> GetDates(ByParts parts, DateTime start, DateTime periodStart)
+    private List<DateTime> GetDates(ByParts parts, DateTime start, long period, DateTime periodStart)
     {
         var dates = new List<DateTime>();
         switch (Frequency)
@@ -363,14 +381,11 @@ public sealed class RecurrenceRule
 
                 break;
             case RecurrenceFrequency.Weekly:
-                for (var i = 0; i < 7; i++)
+                // The first and the last weeks can have days that are not in the calendar
+                var firstDay = GetFirstDayOfWeek(start, period);
+                for (var day = Math.Max(firstDay, 0); day < firstDay + 7 && day <= LastDay; day++)
                 {
-                    if (periodStart > DateTime.MaxValue.AddDays(-i - 1))
-                    {
-                        break;
-                    }
-
-                    var date = periodStart.AddDays(i);
+                    var date = new DateTime(day * TimeSpan.TicksPerDay);
                     var matchesDay = parts.HasDays ? parts.ContainsDay(date.DayOfWeek) : date.DayOfWeek == start.DayOfWeek;
                     if (matchesDay && parts.MatchesMonth(date) && parts.MatchesMonthDay(date))
                     {
@@ -477,10 +492,7 @@ public sealed class RecurrenceRule
             }
 
             var date = first.AddDays(((int)day - (int)first.DayOfWeek + 7) % 7);
-
-            // The days of the week never expand to December 31st, 9999, the last date
-            var lastOfExpansion = last == DateTime.MaxValue.Date ? last.AddDays(-1) : last;
-            var count = ((lastOfExpansion - date).Days / 7) + 1;
+            var count = ((last - date).Days / 7) + 1;
             for (var i = 0; i < count; i++)
             {
                 if (parts.MatchesPosition(day, i, count))

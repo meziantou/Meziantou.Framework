@@ -89,6 +89,21 @@ public sealed class EmailMessageTests
         Assert.Null(direct.Sender);
     }
 
+    [Fact]
+    public void FromMime_AttachedMultipart_IsReadAsAttachments()
+    {
+        var message = MimeMessage.Load("Content-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: multipart/mixed; boundary=c\r\nContent-Disposition: attachment\r\n\r\n--c\r\nContent-Type: text/plain\r\n\r\nAttached\r\n--c\r\nContent-Type: text/html\r\n\r\n<p>Attached</p>\r\n--c--\r\n--b--\r\n"u8.ToArray());
+
+        var email = EmailMessage.FromMime(message);
+        foreach (var item in new[] { email, EmailMessage.FromMime(MimeMessage.Load(email.ToMime().ToByteArray())) })
+        {
+            Assert.True(string.IsNullOrEmpty(item.TextBody));
+            Assert.Null(item.HtmlBody);
+            Assert.Equal(["Attached", "<p>Attached</p>"], item.Attachments.Select(attachment => Encoding.ASCII.GetString(attachment.Content.Span)));
+            Assert.Equal(["text/plain", "text/html"], item.Attachments.Select(attachment => attachment.ContentType));
+        }
+    }
+
     [Theory]
     [InlineData("multipart/mixed")]
     [InlineData("multipart/signed; boundary=b")]

@@ -92,25 +92,25 @@ internal static class CalendarConverter
 
         builder.Properties.SetValue(PropertyIds.DisplayNamePrefix, MapiPropertyType.Unicode, card.NamePrefix);
         builder.Properties.SetValue(PropertyIds.Generation, MapiPropertyType.Unicode, card.NameSuffix);
-        var emails = card.Emails.OrderByDescending(email => email.HasType("pref")).Select(email => email.Value).ToList();
+        var emails = card.Emails.OrderBy(email => VCard.GetPreferenceRank(email.Types, email.Parameters)).Select(email => email.Value).ToList();
         builder.Email1Address = emails.ElementAtOrDefault(0);
         builder.Email2Address = emails.ElementAtOrDefault(1);
         builder.Email3Address = emails.ElementAtOrDefault(2);
         var faxes = card.Phones.Where(phone => phone.HasType("fax")).ToList();
-        builder.Properties.SetValue(PropertyIds.BusinessFaxNumber, MapiPropertyType.Unicode, (faxes.Find(fax => !fax.HasType("home")) ?? faxes.FirstOrDefault())?.Value);
+        builder.Properties.SetValue(PropertyIds.BusinessFaxNumber, MapiPropertyType.Unicode, (faxes.Find(fax => !fax.HasType("home")) ?? faxes.FirstOrDefault()) is { } fax ? GetNumber(fax) : null);
         foreach (var phone in card.Phones.Where(phone => !phone.HasType("fax") && !phone.HasType("pager")))
         {
             if (phone.HasType("cell"))
             {
-                builder.MobileTelephoneNumber ??= phone.Value;
+                builder.MobileTelephoneNumber ??= GetNumber(phone);
             }
             else if (phone.HasType("home"))
             {
-                builder.HomeTelephoneNumber ??= phone.Value;
+                builder.HomeTelephoneNumber ??= GetNumber(phone);
             }
             else
             {
-                builder.BusinessTelephoneNumber ??= phone.Value;
+                builder.BusinessTelephoneNumber ??= GetNumber(phone);
             }
         }
 
@@ -162,6 +162,8 @@ internal static class CalendarConverter
         }
 
         return builder;
+
+        static string GetNumber(VCardValue phone) => phone.GetTelephoneNumber() ?? phone.Value;
     }
 
     /// <summary>Adds the components of an item. The properties of the item are read as they are converted: when one is malformed, the components that are already added are removed.</summary>
@@ -458,7 +460,11 @@ internal static class CalendarConverter
         {
             // The times that are not in a time zone of the calendar are stored as they are in UTC
             var timeZone = first.IsDate || first.ToUtc(ev.Calendar) is null ? null : ev.FindTimeZone(first);
-            if (ToPattern(rule, first, lastUtc - firstUtc, ev, timeZone, builder) is { } pattern)
+            // The occurrences of an event with a duration have this duration, whose days are nominal: the first occurrence is shorter
+            // or longer in UTC when the offset changes during it. The ones of an event with an end last the time between its start
+            // and its end ([RFC 5545] 3.8.5.3).
+            var duration = ev.End is null ? AddClamped(firstUtc, GetNominalDuration(ev)) - firstUtc : lastUtc - firstUtc;
+            if (ToPattern(rule, first, duration, ev, timeZone, builder) is { } pattern)
             {
                 var outlookTimeZone = (timeZone is null ? null : OutlookTimeZone.FromVTimeZone(timeZone, first.Value)) ?? OutlookTimeZone.Fixed(TimeSpan.Zero, "UTC");
                 builder.Recurrence = pattern;
@@ -486,8 +492,17 @@ internal static class CalendarConverter
             return (startUtc, ToUtc(end, ev.Calendar));
         }
 
-        return (startUtc, AddClamped(startUtc, ev.Duration ?? (ev.IsAllDay ? TimeSpan.FromDays(1) : TimeSpan.Zero)));
+        // The days of a duration are nominal: they are added to the local time. The time is exact ([RFC 5545] 3.3.6).
+        if (!start.IsDate && !start.IsUtc && start.ToUtc(ev.Calendar) is not null && CalendarDuration.ParseParts(ev.GetProperty("DURATION")?.Value) is { } duration && duration.Days != TimeSpan.Zero)
+        {
+            return (startUtc, AddClamped(ToUtc(new CalendarDateTime(AddClamped(start.Value, duration.Days), start.TimeZoneId), ev.Calendar), duration.Time));
+        }
+
+        return (startUtc, AddClamped(startUtc, GetNominalDuration(ev)));
     }
+
+    /// <summary>Returns the duration of an event without an end, with days of 24 hours. The default is one day for a date, and no time otherwise ([RFC 5545] 3.6.1).</summary>
+    private static TimeSpan GetNominalDuration(VEvent ev) => ev.Duration ?? (ev.IsAllDay ? TimeSpan.FromDays(1) : TimeSpan.Zero);
 
     private static DateTime ToUtc(CalendarDateTime value, VCalendar? calendar) => DateTime.SpecifyKind(value.ToUtc(calendar) ?? value.Value, DateTimeKind.Utc);
 
@@ -497,8 +512,19 @@ internal static class CalendarConverter
         var duration = end > start ? end.Value - start.Value : TimeSpan.Zero;
         foreach (var alarm in ev.Components.Where(component => component.Name == "VALARM"))
         {
-            if (alarm.GetProperty("TRIGGER") is not { } property || CalendarDuration.Parse(property.Value) is not { } trigger)
+            if (alarm.GetProperty("TRIGGER") is not { } property)
             {
+                continue;
+            }
+
+            if (CalendarDuration.Parse(property.Value) is not { } trigger)
+            {
+                // The reminder of Outlook is relative to the start: an alarm at a given time is the time between both ([MS-OXCICAL] 2.1.3.1.1.20.62)
+                if (CalendarDateTime.Parse(property) is { IsDate: false } time && time.ToUtc(ev.Calendar) is { } alarmTime && alarmTime <= start)
+                {
+                    return start.Value - alarmTime;
+                }
+
                 continue;
             }
 
@@ -808,9 +834,10 @@ internal static class CalendarConverter
                     pattern.Period = yearly ? rule.Interval * 12 : rule.Interval;
                     if (rule.ByDay.Count > 0)
                     {
-                        // The nth day: BYDAY=2MO, or BYDAY=MO,TU;BYSETPOS=2
+                        // The nth day: BYDAY=2MO, or BYDAY=MO,TU;BYSETPOS=2. BYDAY=1MO,1TU is two days of each month, while Outlook has only
+                        // the first of its days
                         var positions = rule.ByDay.Select(day => day.Position).Distinct().ToList();
-                        var position = positions is [0] && rule.BySetPosition.Count == 1 ? rule.BySetPosition[0] : positions is [var single] && single != 0 && rule.BySetPosition.Count == 0 ? single : 0;
+                        var position = positions is [0] && rule.BySetPosition.Count == 1 ? rule.BySetPosition[0] : positions is [var single] && single != 0 && rule.BySetPosition.Count == 0 && rule.ByDay.Select(day => day.Day).Distinct().Count() == 1 ? single : 0;
                         if (position is 0 or < -1 or > 4 || rule.ByMonthDay.Count > 0)
                         {
                             return null;

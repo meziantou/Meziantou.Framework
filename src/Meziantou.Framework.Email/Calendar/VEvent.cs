@@ -51,7 +51,8 @@ public sealed class VEvent : CalendarComponent
         set => SetDateTime("DTEND", value);
     }
 
-    /// <summary>Gets or sets the duration (<c>DURATION</c>), which an event has instead of an end.</summary>
+    /// <summary>Gets or sets the duration (<c>DURATION</c>), which an event has instead of an end, or <see langword="null"/> when it has none or a malformed one.</summary>
+    /// <remarks>The days and the weeks of a duration are nominal ([RFC 5545] 3.3.6): an event of one day (<c>P1D</c>) ends at the same local time, even when the offset of its time zone changes. The value has days of 24 hours, and 24 hours are written as one day.</remarks>
     /// <exception cref="ArgumentException">The value has a fraction of a second: the durations of iCalendar are integer numbers of seconds.</exception>
     public TimeSpan? Duration
     {
@@ -138,7 +139,7 @@ public sealed class VEvent : CalendarComponent
     }
 
     /// <summary>Creates the builder of an appointment of Outlook from the event: its times in UTC (with the time zones of the calendar), its recurrence and the time zone of its start when Outlook can represent the rule, its attendees and its first reminder.</summary>
-    /// <remarks>The events of the calendar with the same <c>UID</c> and a <c>RECURRENCE-ID</c> are the modified occurrences of the recurrence, or its deleted ones when their status is <c>CANCELLED</c>. The additional dates (<c>RDATE</c>) are not converted, as Outlook cannot represent them.</remarks>
+    /// <remarks>The events of the calendar with the same <c>UID</c> and a <c>RECURRENCE-ID</c> are the modified occurrences of the recurrence, or its deleted ones when their status is <c>CANCELLED</c>. The additional dates (<c>RDATE</c>) are not converted, as Outlook cannot represent them. The reminder is relative to the start: an alarm at a given time (<c>TRIGGER;VALUE=DATE-TIME</c>) gives the time between this alarm and the start, which applies to each occurrence of a series.</remarks>
     /// <returns>The builder.</returns>
     /// <exception cref="NotSupportedException">The definition of a time zone has a recurrence rule that is not supported, as <see cref="VTimeZone.GetUtcOffset"/> describes.</exception>
     public MapiAppointmentBuilder ToMapiAppointmentBuilder() => Internals.CalendarConverter.ToAppointment(this);

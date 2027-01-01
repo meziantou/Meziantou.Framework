@@ -16,9 +16,9 @@ public static partial class EmailFuzzTargets
 
     private static readonly string[] MimeTokens =
     [
-        "From: ", "To: ", "Cc: ", "Subject: ", "Date: ", "Message-ID: ", "MIME-Version: 1.0", "Content-Type: ", "Content-Transfer-Encoding: ", "Content-Disposition: ", "Content-ID: ",
+        "From: ", "To: ", "Cc: ", "Subject: ", "Date: ", "Message-ID: ", "In-Reply-To: ", "References: ", "MIME-Version: 1.0", "Content-Type: ", "Content-Transfer-Encoding: ", "Content-Disposition: ", "Content-ID: ",
         "multipart/mixed", "multipart/alternative", "multipart/related", "multipart/digest", "message/rfc822", "text/plain", "text/html", "application/octet-stream",
-        "; boundary=", "; charset=", "; name=", "; filename=", "filename*0*=", "filename*=utf-8''", "base64", "quoted-printable", "x-uuencode", "8bit", "attachment", "inline",
+        "; boundary=", "; charset=", "; name=", "; filename=", "; start=\"<a>\"", "filename*0*=", "filename*=utf-8''", "base64", "quoted-printable", "x-uuencode", "8bit", "attachment", "inline",
         "=?utf-8?B?", "=?iso-8859-1?Q?", "?=", "=\r\n", "=E9", "\u00EF\u00BB\u00BF", "From - Thu Jan  1 00:00:00 2026\n", "Resent-To: ", "\r\n\r\n", "\r\n--", "--\r\n", "\r\n ", "<", ">", "\"", "(", ")", ":", ";", ",", "@", "begin 644 ", "end",
     ];
 
@@ -59,6 +59,8 @@ public static partial class EmailFuzzTargets
             FuzzAssert.True(message.ToByteArray().AsSpan().SequenceEqual(content), "The message written without changes has different bytes");
         }
 
+        CheckBodies(message);
+        CheckIdentifiers(message);
         var description = DescribeMime(message);
         FuzzAssert.True(message.IsUnchanged, "Reading the members of a message changes it");
         FuzzAssert.Equal(string.Join('\n', description), string.Join('\n', DescribeMime(message)), "The values that were already read are different");
@@ -72,6 +74,50 @@ public static partial class EmailFuzzTargets
         // The writer normalizes the delimiter lines once: a formatted message is formatted byte for byte the same
         MarkAsChanged(reread, depth: 0);
         FuzzAssert.True(reread.ToByteArray().AsSpan().SequenceEqual(written), "The formatted message is not formatted byte for byte the same");
+    }
+
+    /// <summary>A body is not in a nested multipart that is an attachment, and it is the root of a <c>multipart/related</c> when its <c>start</c> parameter gives it.</summary>
+    private static void CheckBodies(MimeMessage message)
+    {
+        // The depth of the parts is limited by the options
+        var displayed = GetDisplayedTexts(message.Body).ToList();
+        foreach (var (subtype, body) in new[] { ("plain", message.TextBody), ("html", message.HtmlBody), ("calendar", message.CalendarBody) })
+        {
+            var candidates = displayed.Where(part => part.ContentType.IsMimeType("text", subtype)).ToList();
+            FuzzAssert.Equal(candidates.Count > 0, body is not null, "A displayed part is not read as a body, or an attachment is");
+            FuzzAssert.True(body is null || candidates.Exists(part => part.GetText() == body), "The body is not a displayed part");
+        }
+
+        if (message.Body is MimeMultipart related && related.ContentType.IsMimeType("multipart", "related") && related.ContentType.Parameters.TryGetValue("start", out var start)
+            && start.Trim().TrimStart('<').TrimEnd('>') is { Length: > 0 } id && related.Parts.FirstOrDefault(part => part.ContentId == id) is MimePart { IsAttachment: false } root && root.ContentType.IsMimeType("text", "html"))
+        {
+            FuzzAssert.Equal(root.GetText(), message.HtmlBody, "The HTML body is not the root of the multipart/related");
+        }
+
+        static IEnumerable<MimePart> GetDisplayedTexts(MimeEntity entity) => entity switch
+        {
+            MimePart { IsAttachment: false } part when part.ContentType.IsMimeType("text", "*") => [part],
+            MimeMultipart multipart => multipart.Parts.Where(part => part is not MimeMultipart || part.ContentDisposition?.IsAttachment != true).SelectMany(GetDisplayedTexts),
+            _ => [],
+        };
+    }
+
+    /// <summary>A comment before the identifiers does not change them, even when it has one.</summary>
+    private static void CheckIdentifiers(MimeMessage message)
+    {
+        foreach (var name in new[] { "Message-ID", "In-Reply-To", "References" })
+        {
+            if (message.Headers.FirstOrDefault(header => header.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) is not { } header)
+            {
+                continue;
+            }
+
+            var expected = new MimeMessage();
+            expected.Headers.Add(MimeHeader.CreateRaw("References", header.RawValue));
+            var actual = new MimeMessage();
+            actual.Headers.Add(MimeHeader.CreateRaw("References", "(replaces <old@x> (\\) <a@x>)) " + header.RawValue));
+            FuzzAssert.Equal(string.Join('|', expected.References), string.Join('|', actual.References), "A comment changes the identifiers");
+        }
     }
 
     private static void MarkAsChanged(MimeMessage message, int depth)
@@ -273,10 +319,43 @@ public static partial class EmailFuzzTargets
 
         // The parsers of structured values never throw
         _ = MimeDate.Parse(text);
+        CheckDates(data);
         CheckAddresses(text);
         CheckTransferEncoding(text);
         _ = MimeContentDisposition.Parse(text).FileName;
         CheckNames(text);
+    }
+
+    /// <summary>A date with an offset is the instant of the date in UTC, or is not read when a <see cref="DateTimeOffset"/> cannot hold it, and the comments and the spaces around the colons of its time do not change it.</summary>
+    private static void CheckDates(ReadOnlySpan<byte> data)
+    {
+        // The bytes are the number of seconds of the local date from the first one or to the last one, the offset, then the separator
+        var fromEnd = FuzzReader.ReadByte(ref data) % 2 == 1;
+        var seconds = 0L;
+        for (var i = 0; i < 5; i++)
+        {
+            seconds = (seconds * 256) + FuzzReader.ReadByte(ref data);
+        }
+
+        var maxSeconds = DateTime.MaxValue.Ticks / TimeSpan.TicksPerSecond;
+        seconds %= maxSeconds + 1;
+        var local = new DateTime((fromEnd ? maxSeconds - seconds : seconds) * TimeSpan.TicksPerSecond);
+        var isNegative = FuzzReader.ReadByte(ref data) % 2 == 1;
+        var hours = FuzzReader.ReadByte(ref data) % 100;
+        var minutes = FuzzReader.ReadByte(ref data) % 60;
+
+        var utcTicks = local.Ticks - ((isNegative ? -1 : 1) * new TimeSpan(hours, minutes, 0).Ticks);
+        DateTimeOffset? expected = utcTicks >= 0 && utcTicks <= DateTime.MaxValue.Ticks ? new DateTimeOffset(utcTicks, TimeSpan.Zero) : null;
+        var date = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{local:d MMM yyyy} ");
+        var time = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{local:HH':'mm':'ss}");
+        var zone = string.Create(System.Globalization.CultureInfo.InvariantCulture, $" {(isNegative ? '-' : '+')}{hours:00}{minutes:00}");
+        var actual = MimeDate.Parse(date + time + zone);
+        FuzzAssert.Equal(expected, actual?.ToUniversalTime(), "A date with an offset is another instant");
+
+        string[] separators = [":", " :", ": ", "(a (b):1) :", ": (\\):1)", " (:) : (:) "];
+        var parts = time.Split(':');
+        time = parts[0] + FuzzReader.Pick(separators, FuzzReader.ReadByte(ref data)) + parts[1] + FuzzReader.Pick(separators, FuzzReader.ReadByte(ref data)) + parts[2];
+        FuzzAssert.Equal(actual, MimeDate.Parse(date + time + zone), "The comments of a time change the date");
     }
 
     /// <summary>A name of a parameter, a type or an identifier is refused, or is read back: its text does not add another parameter.</summary>
@@ -516,6 +595,12 @@ public static partial class EmailFuzzTargets
             yield return FuzzSeed.FromText("transfer-encoding-" + name, $"Content-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Transfer-Encoding: {encoding}\r\n\r\naGVsbG8=\r\n--b\r\nContent-Type: message/rfc822\r\nContent-Transfer-Encoding: {encoding}\r\n\r\nU3ViamVjdDogeA==\r\n--b--\r\n");
         }
 
+        yield return FuzzSeed.FromText("identifiers-comments", "Message-ID: (replaces <old@x>) <a@x>\r\nIn-Reply-To: \"Smith <smith@x>\" <b@x> (<c@x>)\r\nReferences: <d@x> (never ends <e@x>\r\n\r\nText");
+        yield return FuzzSeed.FromText("identifiers-bare", "Message-ID: a@x (comment)\r\nReferences: (b) \"c\"@x\r\n\r\nText");
+        const string Resource = "--b\r\nContent-Type: text/html\r\nContent-ID: <resource>\r\n\r\nResource\r\n";
+        yield return FuzzSeed.FromText("related-start", $"Content-Type: multipart/related; boundary=b; start=\"<root>\"\r\n\r\n{Resource}--b\r\nContent-Type: text/html\r\nContent-ID: <root>\r\n\r\nRoot\r\n--b--\r\n");
+        yield return FuzzSeed.FromText("related-start-alternative", $"Content-Type: multipart/related; boundary=b; start=root\r\n\r\n{Resource}--b\r\nContent-Type: multipart/alternative; boundary=c\r\nContent-ID: <root>\r\n\r\n--c\r\n\r\nText\r\n--c\r\nContent-Type: text/html\r\n\r\nRoot\r\n--c--\r\n--b--\r\n");
+        yield return FuzzSeed.FromText("attached-multipart", "Content-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: multipart/mixed; boundary=c\r\nContent-Disposition: attachment\r\n\r\n--c\r\n\r\nAttached\r\n--c--\r\n--b\r\n\r\nText\r\n--b--\r\n");
         yield return FuzzSeed.FromText("resent-to", "Resent-To: =?utf-8?Q?Smith=2C_J=C3=B6rg?= <joerg@example.com>, bob@example.com\r\n\r\nText");
     }
 
@@ -539,6 +624,10 @@ public static partial class EmailFuzzTargets
         yield return FuzzSeed.FromText("accents", "Réunion à Zürich 😀 = ? _");
         yield return FuzzSeed.FromText("encoded-word", "=?utf-8?q?caf=C3=A9?=");
         yield return FuzzSeed.FromText("date", "Tue, 1 Jul 2003 10:52:37 +0200");
+        yield return FuzzSeed.FromText("date-large-offset", "Tue, 1 Jul 2003 10:52:37 +1500");
+        yield return FuzzSeed.FromText("date-comments", "Tue, 1 Jul 2003 10 (clock) : 52 : 37 (zone) +0200");
+        yield return ("date-first-year", [0, 0, 0, 0, 0, 1, 0, 15, 0, 3, 4]);
+        yield return ("date-last-year", [1, 0, 0, 0, 0, 1, 1, 99, 59, 5, 1]);
         yield return FuzzSeed.FromText("addresses", "\"Smith, John\" <john@example.com>, Team: a@example.com;");
         yield return FuzzSeed.FromText("address-quoted", "\"mallory@evil.example x\"@good.example");
         yield return FuzzSeed.FromText("address-comments", "a . \"b c\" (>) . d@example . com (work)");

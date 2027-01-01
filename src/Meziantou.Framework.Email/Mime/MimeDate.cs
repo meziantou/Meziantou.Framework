@@ -7,6 +7,9 @@ internal static class MimeDate
 {
     private static readonly string[] Months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 
+    /// <summary>The largest offset of a <see cref="DateTimeOffset"/>.</summary>
+    private static readonly TimeSpan MaxOffset = TimeSpan.FromHours(14);
+
     public static string Format(DateTimeOffset value)
     {
         var offset = value.Offset;
@@ -45,6 +48,13 @@ internal static class MimeDate
                 continue;
             }
 
+            // The time follows the year: a day or a year followed by a colon is not an hour
+            if (time is null && year is not null && TryReadTime(ref tokenizer) is { } spacedTime)
+            {
+                time = spacedTime;
+                continue;
+            }
+
             var token = tokenizer.ReadTokenSpan(",");
             if (token.Length == 0)
             {
@@ -60,11 +70,10 @@ internal static class MimeDate
 
             if (token.Length == 5 && token[0] is '+' or '-' && TryParseNumber(token[1..], out var zone))
             {
-                var hours = zone / 100;
                 var minutes = zone % 100;
-                if (hours <= 14 && minutes < 60)
+                if (minutes < 60)
                 {
-                    offset = new TimeSpan(hours, minutes, 0) * (token[0] == '-' ? -1 : 1);
+                    offset = new TimeSpan(zone / 100, minutes, 0) * (token[0] == '-' ? -1 : 1);
                 }
 
                 continue;
@@ -107,15 +116,51 @@ internal static class MimeDate
             return null;
         }
 
-        try
-        {
-            return new DateTimeOffset(year.Value, month.Value, day.Value, 0, 0, 0, offset) + (time ?? TimeSpan.Zero);
-        }
-        catch (ArgumentOutOfRangeException)
+        var local = new DateTime(year.Value, month.Value, day.Value) + (time ?? TimeSpan.Zero);
+        var utcTicks = local.Ticks - offset.Ticks;
+        if (utcTicks < DateTime.MinValue.Ticks || utcTicks > DateTime.MaxValue.Ticks)
         {
             return null;
         }
+
+        // The offsets go up to 99:59 ([RFC 5322] 3.3), but a DateTimeOffset cannot hold more than 14 hours
+        return offset.Duration() <= MaxOffset ? new DateTimeOffset(local, offset) : new DateTimeOffset(utcTicks, TimeSpan.Zero);
     }
+
+    /// <summary>Reads a time whose colons can have comments and white space around them ([RFC 5322] 4.3), such as <c>10 (clock) : 52 : 37</c>. The position does not move when the text is not a valid time.</summary>
+    private static TimeSpan? TryReadTime(ref MimeTokenizer tokenizer)
+    {
+        var start = tokenizer.Position;
+        if (TryReadTimePart(ref tokenizer, out var hour) && tokenizer.TryConsume(':') && TryReadTimePart(ref tokenizer, out var minute))
+        {
+            var second = 0;
+            if (!tokenizer.TryConsume(':') || (TryReadTimePart(ref tokenizer, out second, allowFraction: true) && !tokenizer.TryConsume(':')))
+            {
+                if (CreateTime(hour, minute, second) is { } time)
+                {
+                    return time;
+                }
+            }
+        }
+
+        tokenizer.Position = start;
+        return null;
+    }
+
+    private static bool TryReadTimePart(ref MimeTokenizer tokenizer, out int value, bool allowFraction = false)
+    {
+        var token = tokenizer.ReadTokenSpan(":,");
+        if (allowFraction && token.IndexOf('.') is >= 0 and var dot)
+        {
+            token = token[..dot];
+        }
+
+        // More than two digits are a year
+        value = 0;
+        return token.Length <= 2 && TryParseNumber(token, out value);
+    }
+
+    private static TimeSpan? CreateTime(int hour, int minute, int second) => hour < 24 && minute < 60 && second <= 60 ? new TimeSpan(hour, minute, Math.Min(second, 59)) : null;
 
     /// <summary>Parses a time such as <c>10:52:37</c>, with optional seconds whose fraction is ignored.</summary>
     private static TimeSpan? ParseTime(ReadOnlySpan<char> token)
@@ -138,7 +183,7 @@ internal static class MimeDate
             }
         }
 
-        return hour < 24 && minute < 60 && second <= 60 ? new TimeSpan(hour, minute, Math.Min(second, 59)) : null;
+        return CreateTime(hour, minute, second);
     }
 
     private static bool TryParseNumber(ReadOnlySpan<char> text, out int value) => int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out value);

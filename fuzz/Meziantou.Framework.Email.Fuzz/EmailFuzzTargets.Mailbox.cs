@@ -7,7 +7,7 @@ namespace Meziantou.Framework.Email.Fuzz;
 /// The mbox reader reads any input or throws an <see cref="EmailException"/>; the messages it reads, written in an mboxrd file
 /// and read back, have the same bytes (with LF line breaks). Any messages written in an mbox file of any variant read back as the
 /// same number of messages, with the same lines. The .emlx reader reads any input or throws a
-/// <see cref="EmailException"/>, and a message it writes reads back. The Mork reader reads any database that starts with its
+/// <see cref="EmailException"/>, and a message it writes reads back with the same parts. The Mork reader reads any database that starts with its
 /// header, and a database written and read back has the same tables and rows.
 /// </summary>
 public static partial class EmailFuzzTargets
@@ -18,6 +18,7 @@ public static partial class EmailFuzzTargets
 
     private static readonly string[] MailboxTokens =
     [
+        "Content-Type: ", "multipart/mixed; boundary=b", "message/rfc822", "Content-Transfer-Encoding: ", "binary", "--b\r\n", "\r",
         "From ", ">From ", ">>From ", "\nFrom a@b Mon Jan  1 00:00:00 2024\n", "Content-Length: ", "\n\n", "\r\n",
         "<?xml version=\"1.0\"?>", "<plist version=\"1.0\">", "<dict>", "</dict>", "<key>flags</key>", "<integer>", "</integer>", "<string>", "<array>", "<true/>", "<data>", "<date>",
         "// <!-- <mdb:mork:z v=\"1.4\"/> -->\n", "< <(a=c)>", "(80=", "(^80=", "(^80^81)", "[1:^80", "{1:^80 {(k^81:c)(s=9)}", "@$${1{@", "@$$}1}@", "@$$}~~}@", "$C3$A9", "\\)", "\\\n",
@@ -31,7 +32,25 @@ public static partial class EmailFuzzTargets
         FuzzSeed.FromText("byte-order-mark", [0], "\uFEFFFrom alice@example.com Thu Jan  1 00:00:00 2026\nSubject: One\n\nBody\n\nFrom - Thu Jan  1 00:00:00 2026\nX-Mozilla-Status: 0009\nX-Mozilla-Status2: 10000000\nSubject: Two\n\nBody\n"),
     ];
 
-    private static IEnumerable<(string Name, byte[] Data)> GetMailboxEmlxSeeds() => GetMailboxSeeds(".emlx", prefix: false);
+    private static IEnumerable<(string Name, byte[] Data)> GetMailboxEmlxSeeds()
+    {
+        foreach (var seed in GetMailboxSeeds(".emlx", prefix: false))
+        {
+            yield return seed;
+        }
+
+        const string BinaryPart = "Content-Transfer-Encoding: binary\r\n\r\na\r\nb\rc\nd\0\r\n";
+        foreach (var (name, message) in new[]
+        {
+            ("binary", BinaryPart),
+            ("binary-in-multipart", $"Content-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\n\r\nText\r\n--b\r\n{BinaryPart}\r\n--b--\r\n"),
+            ("binary-in-message", $"Content-Type: message/rfc822\r\n\r\n{BinaryPart}"),
+            ("lines", "Content-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Transfer-Encoding: 8bit\r\n\r\na\r\nb\r\n--b\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\na=\r\nb=0D=0A\r\n--b--\r\n"),
+        })
+        {
+            yield return FuzzSeed.FromText(name, $"{message.Length}\n{message}");
+        }
+    }
 
     private static IEnumerable<(string Name, byte[] Data)> GetMailboxMsfSeeds() =>
     [
@@ -221,12 +240,42 @@ public static partial class EmailFuzzTargets
             return;
         }
 
+        var written = message.Message.ToByteArray();
         using var stream = new MemoryStream();
         EmlxFile.Save(message.Message, stream, message.Flags);
-        var copy = EmlxFile.Load(stream.ToArray());
+        var copy = EmlxFile.Load(stream.ToArray(), MailboxMimeOptions);
         FuzzAssert.Equal(message.Flags, copy.Flags, "The flags of a message written in an .emlx file read back differently");
         FuzzAssert.Equal(message.Message.Subject, copy.Message.Subject, "The subject of a message written in an .emlx file reads back differently");
+
+        // The lines end with LF, except in a message with a binary part, which is written as it is. A CR before a CRLF becomes a
+        // part of the line break: a line that has only a CR would then be the empty line that ends the headers.
+        var parts = GetEmlxParts(message.Message.Body).ToList();
+        var hasBinaryPart = parts.Exists(part => part.ContentTransferEncoding is "binary");
+        if (hasBinaryPart || written.AsSpan().IndexOf("\r\r\n"u8) < 0)
+        {
+            var copies = GetEmlxParts(copy.Message.Body).ToList();
+            FuzzAssert.Equal(parts.Count, copies.Count, "A message written in an .emlx file has a different number of parts");
+            for (var i = 0; i < parts.Count; i++)
+            {
+                FuzzAssert.Equal(GetContent(parts[i]), GetContent(copies[i]), "The content of a part written in an .emlx file reads back differently");
+            }
+        }
+
+        // An encoded CR can precede a line break
+        string GetContent(MimePart part)
+        {
+            var content = Encoding.Latin1.GetString(part.GetContent());
+            return hasBinaryPart ? content : string.Join('\n', content.Split('\n').Select(line => line.TrimEnd('\r')));
+        }
     }
+
+    private static IEnumerable<MimePart> GetEmlxParts(MimeEntity entity) => entity switch
+    {
+        MimePart part => [part],
+        MimeMultipart multipart => multipart.Parts.SelectMany(GetEmlxParts),
+        MimeMessagePart messagePart => GetEmlxParts(messagePart.Message.Body),
+        _ => [],
+    };
 
     [FuzzTarget("mork-read")]
     [FuzzSeedSource(nameof(GetMailboxMsfSeeds))]

@@ -52,7 +52,7 @@ public static class EmlxFile
         return Load(data, options, path.EndsWith(".partial.emlx", StringComparison.OrdinalIgnoreCase));
     }
 
-    /// <summary>Writes a message as an .emlx file. The lines of the message end with LF, as in the files of Apple Mail.</summary>
+    /// <summary>Writes a message as an .emlx file. The lines of the message end with LF, as in the files of Apple Mail, except when a part has the <c>binary</c> transfer encoding: the message is then written with its own line breaks, as the ones of the part are data.</summary>
     /// <param name="message">The message.</param>
     /// <param name="stream">The stream.</param>
     /// <param name="flags">The flags of the message.</param>
@@ -61,7 +61,12 @@ public static class EmlxFile
     {
         ArgumentNullException.ThrowIfNull(message);
         ArgumentNullException.ThrowIfNull(stream);
-        var content = ToLf(message.ToByteArray());
+        var content = message.ToByteArray();
+        if (!HasBinaryPart(message.Body))
+        {
+            content = ToLf(content);
+        }
+
         stream.Write(Encoding.ASCII.GetBytes(content.Length.ToString(CultureInfo.InvariantCulture).PadRight(10) + "\n"));
         stream.Write(content);
         var properties = new Dictionary<string, object?>(StringComparer.Ordinal)
@@ -77,7 +82,7 @@ public static class EmlxFile
         PropertyList.Write(stream, properties);
     }
 
-    /// <summary>Writes a message as an .emlx file.</summary>
+    /// <summary>Writes a message as an .emlx file. The lines of the message end with LF, as in the files of Apple Mail, except when a part has the <c>binary</c> transfer encoding: the message is then written with its own line breaks, as the ones of the part are data.</summary>
     /// <param name="message">The message.</param>
     /// <param name="path">The path of the file.</param>
     /// <param name="flags">The flags of the message.</param>
@@ -109,6 +114,15 @@ public static class EmlxFile
         var properties = rest.Trim("\r\n\t "u8).IsEmpty ? new Dictionary<string, object?>(StringComparer.Ordinal) : PropertyList.ReadDictionary(rest);
         return new EmlxMessage(message, properties, isPartial);
     }
+
+    /// <summary>Returns whether a part, also one of an embedded message, is written without encoding and is not made of lines: changing its line breaks would change its content.</summary>
+    private static bool HasBinaryPart(MimeEntity entity) => entity switch
+    {
+        MimePart part => part.ContentTransferEncoding is "binary",
+        MimeMultipart multipart => multipart.PartList.Exists(HasBinaryPart),
+        MimeMessagePart messagePart => HasBinaryPart(messagePart.Message.Body),
+        _ => false,
+    };
 
     private static byte[] ToLf(byte[] content)
     {

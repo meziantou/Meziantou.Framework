@@ -23,8 +23,8 @@ public static partial class EmailFuzzTargets
         "BEGIN:VCARD\r\n", "END:VCARD\r\n", "VERSION:2.1\r\n", "VERSION:3.0\r\n", "VERSION:4.0\r\n", "FN:", "N:", "EMAIL;TYPE=work:", "TEL;CELL:", "ADR;HOME:", "ORG:", "BDAY:", "PHOTO;ENCODING=b;TYPE=PNG:", "data:image/png;base64,",
         ";CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:", "=C3=A9", "=\r\n", "=0D=0A", "item1.", ";PREF=2", ";VALUE=uri", ";LABEL=\"", ";LANGUAGE=en", "TITLE:", "ROLE:", "NOTE:", "KEY;ENCODING=BASE64:",
         "BEGIN:VCALENDAR\r\n", "END:VCALENDAR\r\n", "BEGIN:VEVENT\r\n", "END:VEVENT\r\n", "BEGIN:VTIMEZONE\r\n", "BEGIN:STANDARD\r\n", "BEGIN:DAYLIGHT\r\n", "TZOFFSETTO:+0100\r\n",
-        "DTSTART;TZID=Europe/Paris:", "DTSTART;VALUE=DATE:", "20260115T090000Z", "RRULE:FREQ=", "WEEKLY", "MONTHLY", "YEARLY", ";BYDAY=", "-1FR", "2MO", ";BYMONTHDAY=", ";BYSETPOS=", ";COUNT=", ";UNTIL=", ";INTERVAL=", "EXDATE:", "RDATE:", "DURATION:PT1H", "RDATE;VALUE=PERIOD:", "20260115T090000Z/PT1H", "RECURRENCE-ID:", "UID:", "STATUS:CANCELLED\r\n", "RSCALE=GREGORIAN;", ";SKIP=FORWARD",
-        "BEGIN:VALARM\r\n", "END:VALARM\r\n", "TRIGGER;RELATED=END:-PT15M", "BEGIN:VTODO\r\n", "END:VTODO\r\n", "DUE;TZID=Europe/Paris:",
+        "DTSTART;TZID=Europe/Paris:", "DTSTART;VALUE=DATE:", "20260115T090000Z", "RRULE:FREQ=", "WEEKLY", "MONTHLY", "YEARLY", ";BYDAY=", "-1FR", "2MO", "1MO,1TU", ";BYMONTHDAY=", ";BYSETPOS=", ";COUNT=", ";UNTIL=", ";INTERVAL=", "EXDATE:", "RDATE:", "DURATION:PT1H", "DURATION:P1D", "DURATION:P1W", "RDATE;VALUE=PERIOD:", "20260115T090000Z/PT1H", "RECURRENCE-ID:", "UID:", "STATUS:CANCELLED\r\n", "RSCALE=GREGORIAN;", ";SKIP=FORWARD",
+        "BEGIN:VALARM\r\n", "END:VALARM\r\n", "TRIGGER;RELATED=END:-PT15M", "TRIGGER;VALUE=DATE-TIME:", "BEGIN:VTODO\r\n", "END:VTODO\r\n", "DUE;TZID=Europe/Paris:",
         "\\n", "\\,", "\\;", "\r\n ", ":", ";", ",", "\"",
     ];
 
@@ -46,15 +46,20 @@ public static partial class EmailFuzzTargets
         foreach (var card in cards)
         {
             var hasFormattedName = card.FormattedName is not null;
-            var expected = DescribeCard(card, hasFormattedName);
             foreach (var version in Enum.GetValues<VCardVersion>())
             {
                 var written = card.ToString(version);
                 var copies = VCard.Parse(written);
                 FuzzAssert.Equal(1, copies.Count, "A card written in " + version + " reads as " + copies.Count + " cards");
+
+                // The URIs of the telephones are numbers in vCard 2.1 and 3.0, unless the card was read in this version
+                var expected = DescribeCard(card, hasFormattedName, hasTelephoneNumbers: version != VCardVersion.V40 && version != card.Version);
                 FuzzAssert.Equal(expected, DescribeCard(copies[0], hasFormattedName), "A card written in " + version + " reads back differently");
 
                 FuzzAssert.Equal(DescribeProperties(written), DescribeProperties(copies[0].ToString(version)), "A card written in " + version + " and read back writes different properties");
+                CheckUris(written, card);
+                CheckTypes(written, card, version);
+                CheckPreferences(written, version);
             }
         }
     }
@@ -86,7 +91,10 @@ public static partial class EmailFuzzTargets
                 try
                 {
                     CheckTimes(calendar, ev);
-                    CheckRecurrence(ev, ev.ToMapiAppointmentBuilder());
+                    var appointment = ev.ToMapiAppointmentBuilder();
+                    FuzzAssert.True(appointment.Reminder is null || appointment.Reminder >= TimeSpan.Zero, "The reminder is after the start");
+                    CheckNominalDuration(ev, appointment);
+                    CheckRecurrence(ev, appointment);
                 }
                 catch (NotSupportedException)
                 {
@@ -137,6 +145,19 @@ public static partial class EmailFuzzTargets
 
         static string Describe(VEvent ev) => ev.ToMapiAppointmentBuilder().Recurrence is not { } recurrence ? "" :
             string.Join(',', recurrence.DeletedInstanceDates.Select(date => date.Ticks)) + "|" + string.Join(',', recurrence.Exceptions.Select(exception => exception.OriginalStartDate.Ticks + " " + exception.StartDateTime.Ticks + " " + exception.EndDateTime.Ticks + " " + exception.Subject));
+    }
+
+    /// <summary>An event that lasts days, and that starts in a time zone, ends at the same local time.</summary>
+    private static void CheckNominalDuration(VEvent ev, MapiAppointmentBuilder builder)
+    {
+        if (ev.End is not null || ev.Start is not { IsDate: false, IsUtc: false } start || start.ToUtc(ev.Calendar) is null
+            || ev.GetProperty("DURATION")?.Value.Trim().ToUpperInvariant() is not [.., 'D' or 'W'] || ev.Duration is not { } duration
+            || start.Value.Year + (duration.TotalDays / 365) is < 3 or > 9900)
+        {
+            return;
+        }
+
+        FuzzAssert.Equal(new CalendarDateTime(start.Value + duration, start.TimeZoneId).ToUtc(ev.Calendar), builder.End, "An event that lasts days does not end at the same local time");
     }
 
     /// <summary>The dates of a recurrence of Outlook are in order, and the appointment has the same occurrences as its event.</summary>
@@ -292,7 +313,10 @@ public static partial class EmailFuzzTargets
     [FuzzDictionary(nameof(CalendarTokens))]
     internal static void DurationRead(ReadOnlySpan<byte> data)
     {
-        if (CalendarDuration.Parse(FuzzText.Decode(data)) is { } parsed)
+        var text = FuzzText.Decode(data);
+        var duration = CalendarDuration.Parse(text);
+        FuzzAssert.Equal(GetDurationSeconds(text) * TimeSpan.TicksPerSecond, duration?.Ticks, "A duration is not the sum of its units");
+        if (duration is { } parsed)
         {
             FuzzAssert.Equal(parsed, CalendarDuration.Parse(CalendarDuration.Format(parsed)), "A duration written and read back is different");
         }
@@ -315,9 +339,31 @@ public static partial class EmailFuzzTargets
         }
     }
 
+    /// <summary>Returns the number of seconds of a duration, or <see langword="null"/> when its text does not match the grammar (where a unit can be skipped) or is out of the range of <see cref="TimeSpan"/>.</summary>
+    private static long? GetDurationSeconds(string text)
+    {
+        if (DurationRegex().Match(text.Trim()) is not { Success: true } match)
+        {
+            return null;
+        }
+
+        Int128 result = 0;
+        foreach (var (name, factor) in new[] { ("w", 7 * 86400), ("d", 86400), ("h", 3600), ("m", 60), ("s", 1) })
+        {
+            // A number of more digits is larger than any duration
+            var digits = match.Groups[name].Value.TrimStart('0');
+            result += digits.Length > 20 ? Int128.MaxValue / 1000 : digits.Length == 0 ? 0 : Int128.Parse(digits, System.Globalization.CultureInfo.InvariantCulture) * factor;
+        }
+
+        return result > TimeSpan.MaxValue.Ticks / TimeSpan.TicksPerSecond ? null : (long)result * (match.Value[0] == '-' ? -1 : 1);
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex("""\A[+-]?[Pp](?:(?<w>[0-9]+)[Ww]|(?=[0-9Tt])(?:(?<d>[0-9]+)[Dd])?(?:[Tt](?=[0-9])(?:(?<h>[0-9]+)[Hh])?(?:(?<m>[0-9]+)[Mm])?(?:(?<s>[0-9]+)[Ss])?)?)\z""", System.Text.RegularExpressions.RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: -1)]
+    private static partial System.Text.RegularExpressions.Regex DurationRegex();
+
     private static IEnumerable<(string Name, byte[] Data)> GetDurationSeeds()
     {
-        string[] durations = ["P1W", "PT1H30M", "-P1D", "PT0S", "PT1S", "-PT1S", "-P1DT1H1M1S", "P", "PT0.5S"];
+        string[] durations = ["P1W", "PT1H30M", "-P1D", "PT0S", "PT1S", "-PT1S", "-P1DT1H1M1S", "P", "PT0.5S", "P2635249153387078803W", "PT", "P1DT", "P1W1D", "P1WT1H", "PT2M1H", "PT1H1H", "P1H", "PT1D", "PT1H30S", "+p1dt2h3m4s", "P10675199DT2H48M5S", "P10675199DT2H48M6S"];
         for (var i = 0; i < durations.Length; i++)
         {
             yield return FuzzSeed.FromText("duration-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), durations[i]);
@@ -414,7 +460,21 @@ public static partial class EmailFuzzTargets
         FuzzAssert.True(rule.Frequency is RecurrenceFrequency.Monthly or RecurrenceFrequency.Yearly || rule.ByDay.All(day => day.Position == 0), "A rule has a position in BYDAY, which its frequency does not support");
         var written = rule.ToString();
         FuzzAssert.Equal(written, RecurrenceRule.Parse(written)?.ToString(), "A rule written and read back writes a different text");
+        FuzzAssert.True(rule.Count is null || rule.Until is null, "A rule has both COUNT and UNTIL");
         CheckOccurrences(() => rule.GetOccurrences(start), start, rule.Count);
+
+        // A weekly rule that has only an interval repeats the start until the last date
+        if (rule is { Frequency: RecurrenceFrequency.Weekly, Until: null, ByDay.Count: 0, ByMonth.Count: 0, ByMonthDay.Count: 0, BySetPosition.Count: 0, OtherParts.Count: 0 })
+        {
+            var days = 7L * rule.Interval;
+            var expected = Math.Min(200, Math.Min(rule.Count ?? int.MaxValue, ((DateTime.MaxValue.Date - start.Date).Days / days) + 1));
+            var occurrences = rule.GetOccurrences(start).Take(200).ToList();
+            FuzzAssert.Equal(expected, occurrences.Count, "A weekly rule does not have all its occurrences");
+            for (var i = 0; i < occurrences.Count; i++)
+            {
+                FuzzAssert.Equal(start.AddDays(i * days), occurrences[i], "An occurrence of a weekly rule is not at its interval");
+            }
+        }
     }
 
     private static void CheckOccurrences(Func<IEnumerable<DateTime>> getOccurrences, DateTime? start, int? count = null)
@@ -446,7 +506,7 @@ public static partial class EmailFuzzTargets
     }
 
     // The writer adds the formatted name to a card that has none, from the other names: it is compared when the card has one
-    private static string DescribeCard(VCard card, bool includeFormattedName) => NormalizeLineBreaks(string.Join("\u0001",
+    private static string DescribeCard(VCard card, bool includeFormattedName, bool hasTelephoneNumbers = false) => NormalizeLineBreaks(string.Join("\u0001",
         includeFormattedName ? card.FormattedName : null,
         card.FamilyName,
         card.GivenName,
@@ -455,7 +515,7 @@ public static partial class EmailFuzzTargets
         card.NameSuffix,
         string.Join(",", card.Nicknames),
         string.Join(",", card.Emails.Select(DescribeValue)),
-        string.Join(",", card.Phones.Select(DescribeValue)),
+        string.Join(",", card.Phones.Select(phone => hasTelephoneNumbers ? DescribePhone(phone) : DescribeValue(phone))),
         string.Join(",", card.Addresses.Select(address => address + ":" + Types(address.Types) + ":" + address.Group + ":" + Parameters(address.Parameters))),
         string.Join(",", card.Urls.Select(DescribeValue)),
         card.Organization,
@@ -484,14 +544,87 @@ public static partial class EmailFuzzTargets
             FuzzAssert.Equal(Describe(lines, name), Describe(Internals.ContentLineReader.Parse(card.ToString()), name), "The properties " + name + " are written differently");
         }
 
+        FuzzAssert.Equal(DescribeBirthdays(lines), DescribeBirthdays(Internals.ContentLineReader.Parse(card.ToString())), "The birthdays are written with other parameters");
+
+        // The birthday that has a member is written before the other ones
+        static string DescribeBirthdays(IEnumerable<ContentLine> lines) => string.Join("\n", lines.Where(line => line.Name == "BDAY").Select(line => NormalizeLineBreaks(line.Group + "." + Parameters(line.Parameters))).Order(StringComparer.Ordinal));
+
         // The line breaks are normalized before the lines are joined: a CR at the end of a value is not a part of the line break that follows it
         static string Describe(IEnumerable<ContentLine> lines, string name) => string.Join("\n", lines.Where(line => line.Name == name && line.GetValues().Count > 0).Select(line => NormalizeLineBreaks(line.Group + "." + Parameters(line.Parameters) + ":" + string.Join(",", line.GetValues()))));
+    }
+
+    /// <summary>The URLs are written without the escapes of a text.</summary>
+    private static void CheckUris(string written, VCard card)
+    {
+        foreach (var (line, url) in Internals.ContentLineReader.Parse(written).Where(line => line.Name == "URL").Zip(card.Urls))
+        {
+            if (line.GetParameter("VALUE") is null && url.Value.AsSpan().IndexOfAny("\\\r\n") < 0)
+            {
+                FuzzAssert.Equal(url.Value, line.Value, "A URL is escaped");
+            }
+        }
+    }
+
+    /// <summary>The first birthday and the first identifier, which have members, have the types of the version that is written.</summary>
+    private static void CheckTypes(string written, VCard card, VCardVersion version)
+    {
+        if (version == card.Version)
+        {
+            return;
+        }
+
+        var lines = Internals.ContentLineReader.Parse(written).ToList();
+        if (card.Birthday is not null)
+        {
+            var type = lines.First(line => line.Name == "BDAY").GetParameter("VALUE");
+            FuzzAssert.True(type is null || (type == "date-time" && version != VCardVersion.V40), "A birthday has the type " + type + " in " + version);
+        }
+
+        if (card.Uid is not null && version == VCardVersion.V40 && lines.First(line => line.Name == "UID").GetParameter("VALUE") is null)
+        {
+            var colon = card.Uid.IndexOf(':', StringComparison.Ordinal);
+            FuzzAssert.True(colon > 0 && Uri.CheckSchemeName(card.Uid[..colon]), "An identifier that is not a URI has no type");
+        }
+    }
+
+    /// <summary>In vCard 2.1 and 3.0, a value with the type pref does not have a larger rank than another value of the same property.</summary>
+    private static void CheckPreferences(string written, VCardVersion version)
+    {
+        if (version == VCardVersion.V40)
+        {
+            return;
+        }
+
+        foreach (var property in Internals.ContentLineReader.Parse(written).Where(line => line.Name is "EMAIL" or "TEL" or "ADR" or "URL").GroupBy(line => line.Name))
+        {
+            var values = property.Select(line => (HasType: line.Parameters.Any(parameter => parameter.Name is null or "TYPE" && parameter.Values.Contains("pref", StringComparer.OrdinalIgnoreCase)), Rank: GetRank(line))).ToList();
+            var ranks = values.Where(value => value.Rank is not null).ToList();
+            FuzzAssert.True(ranks.TrueForAll(value => value.HasType == (value.Rank == ranks.Min(other => other.Rank))), "The type pref of " + property.Key + " is not on the values with the best rank in " + version);
+        }
+
+        static int? GetRank(ContentLine line)
+        {
+            if (!line.GetTypes().Contains("pref"))
+            {
+                return null;
+            }
+
+            return line.GetParameterValues("PREF") switch
+            {
+                [] => 1,
+                [var value, ..] => int.TryParse(value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var rank) && rank is >= 1 and <= 100 ? rank : 100,
+            };
+        }
     }
 
     // The number of properties, and the group and the parameters of each one
     private static string DescribeProperties(string text) => string.Join("\n", Internals.ContentLineReader.Parse(text).Select(line => NormalizeLineBreaks(line.Group + "." + line.Name + ":" + Parameters(line.Parameters))));
 
     private static string DescribeValue(VCardValue value) => value.Value + ":" + Types(value.Types) + ":" + value.Group + ":" + Parameters(value.Parameters);
+
+    private static string DescribePhone(VCardValue phone) => phone.GetTelephoneNumber() is { } number
+        ? number + ":" + Types(phone.Types) + ":" + phone.Group + ":" + Parameters(phone.Parameters.Where(parameter => parameter.Name != "VALUE"))
+        : DescribeValue(phone);
 
     // The encoding of a value depends on the version, vCard 2.1 writes the types without a name, and the preference is written first
     private static string Parameters(IEnumerable<ContentLineParameter> parameters) => string.Join("/", parameters.Where(parameter => parameter.Name is not (null or "TYPE" or "ENCODING" or "CHARSET")).Select(parameter => parameter.ToString()).Order(StringComparer.Ordinal));
@@ -524,6 +657,10 @@ public static partial class EmailFuzzTargets
             "VERSION:4.0\r\nFN:Ann\r\nEMAIL;PREF=1:a@example.com\r\nEMAIL;PREF=2:b@example.com\r\nTEL;VALUE=uri;TYPE=home:tel:+33-1\r\nADR;LABEL=\"1 Rue, Paris\";GEO=\"geo:1,2\":;;1 Rue,Bis;Paris;;;",
             "VERSION:2.1\r\nFN:Ann\r\nNOTE:one two\r\n three\r\nTITLE;ENCODING=QUOTED-PRINTABLE:Caf=C3=A9=\r\n au=0D=0Alait\r\nPHOTO;ENCODING=BASE64;PNG:AAEC\r\n  AwQF\r\n\r\nKEY;BASE64:AAEC\r\n AwQF",
             "VERSION:2.1\r\nFN:Ann\r\nURL:https://example.com/a/very/long/address/that/does/not/fit/on/a/single/line/of/75/bytes\r\nADR;WORK:;;1\\,2;Paris;;;",
+            "VERSION:4.0\r\nFN:Ann\r\nTEL;VALUE=uri:tel:+1555;ext=42\r\nTEL:1\\,2\r\nURL:https://example.com/a,b;c\r\nURL;VALUE=text:a\\,b\r\nUID;VALUE=uri:https://example.com/a,b",
+            "VERSION:4.0\r\nFN:Ann\r\nBDAY;VALUE=text:20260101\r\nBDAY;VALUE=date-and-or-time:20000102T12-05\r\nUID:internal-42",
+            "VERSION:3.0\r\nFN:Ann\r\nBDAY;VALUE=date-time:2000-01-02T12:00:00.5Z\r\nUID:internal-42",
+            "VERSION:4.0\r\nFN:Ann\r\nEMAIL;PREF=2:b@example.com\r\nEMAIL;PREF=1:a@example.com\r\nEMAIL:c@example.com\r\nTEL;PREF=30;VALUE=uri:tel:+1%2D555;ext=4\r\nTEL;PREF=20;VALUE=uri:sip:a@example.com",
         ];
         for (var i = 0; i < cards.Length; i++)
         {
@@ -551,6 +688,9 @@ public static partial class EmailFuzzTargets
             ("cancelled-without-start", "BEGIN:VEVENT\r\n" + Start + "RRULE:FREQ=DAILY;COUNT=5\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:a\r\nRECURRENCE-ID:20260103T090000Z\r\nSTATUS:CANCELLED\r\nEND:VEVENT\r\n"),
             ("modified-offset-change", "BEGIN:VTIMEZONE\r\nTZID:T\r\nBEGIN:STANDARD\r\nDTSTART:20251026T030000\r\nTZOFFSETFROM:+0200\r\nTZOFFSETTO:+0100\r\nEND:STANDARD\r\nBEGIN:DAYLIGHT\r\nDTSTART:20260329T020000\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0200\r\nEND:DAYLIGHT\r\nEND:VTIMEZONE\r\nBEGIN:VEVENT\r\nUID:a\r\nDTSTART;TZID=T:20260327T090000\r\nRRULE:FREQ=DAILY;COUNT=5\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:a\r\nRECURRENCE-ID;TZID=T:20260329T090000\r\nDTSTART;TZID=T:20260329T013000\r\nDTEND;TZID=T:20260329T043000\r\nEND:VEVENT\r\n"),
             ("all-day", "BEGIN:VEVENT\r\nDTSTART;VALUE=DATE:20260101\r\nRRULE:FREQ=DAILY;UNTIL=20260105\r\nBEGIN:VALARM\r\nTRIGGER;RELATED=END:-PT15M\r\nEND:VALARM\r\nEND:VEVENT\r\n"),
+            ("nth-days", "BEGIN:VEVENT\r\nDTSTART:20240101T100000Z\r\nRRULE:FREQ=MONTHLY;BYDAY=1MO,1TU;COUNT=4\r\nEND:VEVENT\r\n"),
+            ("absolute-alarm", "BEGIN:VEVENT\r\n" + Start + "BEGIN:VALARM\r\nTRIGGER;VALUE=DATE-TIME:20260101T100000Z\r\nEND:VALARM\r\nBEGIN:VALARM\r\nTRIGGER;VALUE=DATE-TIME:20260101T080000Z\r\nEND:VALARM\r\nEND:VEVENT\r\n"),
+            ("nominal-duration", "BEGIN:VTIMEZONE\r\nTZID:T\r\nBEGIN:STANDARD\r\nDTSTART:20251026T030000\r\nTZOFFSETFROM:+0200\r\nTZOFFSETTO:+0100\r\nEND:STANDARD\r\nBEGIN:DAYLIGHT\r\nDTSTART:20260329T020000\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0200\r\nEND:DAYLIGHT\r\nEND:VTIMEZONE\r\nBEGIN:VEVENT\r\nUID:a\r\nDTSTART;TZID=T:20260328T120000\r\nDURATION:P1D\r\nRRULE:FREQ=WEEKLY;COUNT=3\r\nEND:VEVENT\r\n"),
             ("task", TimeZone + "BEGIN:VTODO\r\nDTSTART:20260104T230000Z\r\nDUE;TZID=T:20260105T000000\r\nEND:VTODO\r\n"),
         ];
         foreach (var (name, components) in seeds)
@@ -596,6 +736,10 @@ public static partial class EmailFuzzTargets
             "20260115T090000\nFREQ=DAILY;BYMONTH=1;BYMONTH=1;BYMONTH=1",
             "20130210T090000\nRSCALE=CHINESE;FREQ=YEARLY",
             "20260131T090000\nRSCALE=GREGORIAN;FREQ=MONTHLY;SKIP=FORWARD",
+            "99991224T090000\nFREQ=WEEKLY;COUNT=2",
+            "99991126T090000\nFREQ=MONTHLY;BYDAY=-1FR;COUNT=2",
+            "00010101T000000\nFREQ=WEEKLY;WKST=SU;COUNT=3",
+            "20260115T090000\nFREQ=DAILY;COUNT=5;UNTIL=20260201",
         ];
 
         for (var i = 0; i < rules.Length; i++)

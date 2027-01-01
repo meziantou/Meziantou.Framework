@@ -41,6 +41,28 @@ public sealed class VCardValue
     /// <returns><see langword="true"/> when the value has the type.</returns>
     public bool HasType(string type) => Types.Contains(type, StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Returns the number of a <c>tel:</c> URI ([RFC 3966]) as a text, with its extension, or <see langword="null"/> for the other values. The other parameters of the URI are lost.</summary>
+    internal string? GetTelephoneNumber()
+    {
+        const string Scheme = "tel:";
+        var type = Parameters.FirstOrDefault(parameter => string.Equals(parameter.Name, "VALUE", StringComparison.OrdinalIgnoreCase))?.Values.FirstOrDefault();
+        if (!string.Equals(type, "uri", StringComparison.OrdinalIgnoreCase) || !Value.StartsWith(Scheme, StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        var parts = Value[Scheme.Length..].Split(';');
+        if (parts[0].Length == 0)
+        {
+            return null;
+        }
+
+        var number = Uri.UnescapeDataString(parts[0]);
+        const string ExtensionPrefix = "ext=";
+        var extension = parts.Skip(1).FirstOrDefault(part => part.StartsWith(ExtensionPrefix, StringComparison.OrdinalIgnoreCase))?[ExtensionPrefix.Length..];
+        return string.IsNullOrEmpty(extension) ? number : number + " ext. " + Uri.UnescapeDataString(extension);
+    }
+
     /// <summary>Returns the value.</summary>
     /// <returns>The value.</returns>
     public override string ToString() => Value;

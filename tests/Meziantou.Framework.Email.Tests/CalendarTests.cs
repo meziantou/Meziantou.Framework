@@ -506,11 +506,57 @@ public sealed class CalendarTests
     [InlineData(1, "PT1S")]
     [InlineData(-1, "-PT1S")]
     [InlineData(-90061, "-P1DT1H1M1S")]
+    [InlineData(3605, "PT1H0M5S")]
+    [InlineData(86405, "P1DT5S")]
+    [InlineData(7200, "PT2H")]
     public void VEvent_Duration(int seconds, string expected)
     {
         var ev = new VEvent { Duration = TimeSpan.FromSeconds(seconds) };
         Assert.Equal(expected, ev.GetProperty("DURATION")!.Value);
         Assert.Equal(TimeSpan.FromSeconds(seconds), ev.Duration);
+    }
+
+    [Theory]
+    [InlineData("P1W", 7 * 86400)]
+    [InlineData("-P2W", -14 * 86400)]
+    [InlineData("+p1dt2h3m4s", 93784)]
+    [InlineData("PT1H30S", 3630)]
+    [InlineData("P0000000000000000000000001D", 86400)]
+    [InlineData("P10675199DT2H48M5S", 922337203685)]
+    [InlineData("-P10675199DT2H48M5S", -922337203685)]
+    public void VEvent_Duration_Read(string value, long seconds)
+    {
+        Assert.Equal(TimeSpan.FromTicks(seconds * TimeSpan.TicksPerSecond), CreateEvent("DURATION:" + value).Duration);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("-")]
+    [InlineData("P")]
+    [InlineData("PT")]
+    [InlineData("P1")]
+    [InlineData("P1DT")]
+    [InlineData("P1W1D")]
+    [InlineData("P1D1W")]
+    [InlineData("P1WT1H")]
+    [InlineData("PT2M1H")]
+    [InlineData("PT1H1H")]
+    [InlineData("P1D1D")]
+    [InlineData("P1H")]
+    [InlineData("PT1D")]
+    [InlineData("PT1H5")]
+    [InlineData("PTT1H")]
+    [InlineData("PT0.5S")]
+    [InlineData("PT1\u017F")]
+    [InlineData("P2635249153387078803W")]
+    [InlineData("-P2635249153387078803W")]
+    [InlineData("P1525029W")]
+    [InlineData("P10675200D")]
+    [InlineData("P10675199DT2H48M6S")]
+    [InlineData("PT99999999999999999999999999999999999999999S")]
+    public void VEvent_Duration_Invalid(string value)
+    {
+        Assert.Null(CreateEvent("DURATION:" + value).Duration);
     }
 
     [Theory]
@@ -1055,6 +1101,39 @@ public sealed class CalendarTests
         Assert.NotNull(RecurrenceRule.Parse(rule[..rule.LastIndexOf(';', StringComparison.Ordinal)]));
     }
 
+    [Theory]
+    [InlineData("FREQ=DAILY;COUNT=5;UNTIL=20260131T090000Z")]
+    [InlineData("FREQ=DAILY;UNTIL=20260131;COUNT=5")]
+    [InlineData("freq=daily;until=20260131;interval=2;count=5")]
+    public void RecurrenceRule_CountAndUntil_Rejected(string rule)
+    {
+        Assert.Null(RecurrenceRule.Parse(rule));
+        Assert.NotNull(RecurrenceRule.Parse(rule[..rule.LastIndexOf(';', StringComparison.Ordinal)]));
+
+        // An event with a malformed rule has one occurrence
+        Assert.Single(CreateEvent("DTSTART:20260101T090000Z\r\nRRULE:" + rule).GetOccurrences());
+    }
+
+    [Theory]
+    [InlineData("9999-12-24T09:00:00", "FREQ=WEEKLY;COUNT=2", "9999-12-24,9999-12-31")]
+    [InlineData("9999-12-24T09:00:00", "FREQ=WEEKLY;WKST=SU", "9999-12-24,9999-12-31")]
+    [InlineData("9999-12-20T23:59:59", "FREQ=WEEKLY;BYDAY=MO,FR", "9999-12-20,9999-12-24,9999-12-27,9999-12-31")]
+    [InlineData("9999-11-26T09:00:00", "FREQ=MONTHLY;BYDAY=-1FR;COUNT=2", "9999-11-26,9999-12-31")]
+    [InlineData("9999-11-26T09:00:00", "FREQ=MONTHLY;BYDAY=-2FR", "9999-11-26,9999-12-24")]
+    [InlineData("9999-11-05T09:00:00", "FREQ=MONTHLY;BYDAY=5FR", "9999-11-05,9999-12-31")]
+    [InlineData("9998-12-25T09:00:00", "FREQ=YEARLY;BYDAY=-1FR", "9998-12-25,9999-12-31")]
+    [InlineData("0001-01-01T00:00:00", "FREQ=WEEKLY;COUNT=3", "0001-01-01,0001-01-08,0001-01-15")]
+    [InlineData("0001-01-01T00:00:00", "FREQ=WEEKLY;WKST=SU;COUNT=3", "0001-01-01,0001-01-08,0001-01-15")]
+    [InlineData("0001-01-01T00:00:00", "FREQ=WEEKLY;WKST=TU;UNTIL=00010115", "0001-01-01,0001-01-08,0001-01-15")]
+    [InlineData("0001-01-01T09:00:00", "FREQ=WEEKLY;WKST=SU;INTERVAL=2;COUNT=3", "0001-01-01,0001-01-15,0001-01-29")]
+    [InlineData("0001-01-01T09:00:00", "FREQ=WEEKLY;WKST=SU;BYDAY=SU,MO;COUNT=4", "0001-01-01,0001-01-07,0001-01-08,0001-01-14")]
+    public void RecurrenceRule_LimitsOfDateTime(string start, string rule, string expected)
+    {
+        var occurrences = RecurrenceRule.Parse(rule)!.GetOccurrences(DateTime.Parse(start, CultureInfo.InvariantCulture)).ToList();
+        Assert.Equal(expected, string.Join(",", occurrences.Select(date => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))));
+        Assert.All(occurrences, date => Assert.Equal(start[11..], date.ToString("HH:mm:ss", CultureInfo.InvariantCulture)));
+    }
+
     [Fact]
     public void RecurrenceRule_ManyRepeatedParts_Rejected()
     {
@@ -1181,6 +1260,9 @@ public sealed class CalendarTests
     [InlineData("20260302T090000Z", "FREQ=YEARLY;BYDAY=MO,TU;BYSETPOS=2")]
     [InlineData("20260302T090000Z", "FREQ=YEARLY;BYMONTHDAY=2")]
     [InlineData("20260331T090000Z", "FREQ=YEARLY;BYMONTHDAY=-1")]
+    [InlineData("20240101T100000Z", "FREQ=MONTHLY;BYDAY=1MO,1TU;COUNT=4")]
+    [InlineData("20240129T100000Z", "FREQ=MONTHLY;BYDAY=-1MO,-1FR")]
+    [InlineData("20240101T100000Z", "FREQ=YEARLY;BYMONTH=1;BYDAY=1MO,1TU")]
     [InlineData("00010101T000000Z", "FREQ=WEEKLY;WKST=SU")]
     [InlineData("16001231T235959Z", "FREQ=DAILY")]
     [InlineData("45010101T000000Z", "FREQ=DAILY")]
@@ -1198,7 +1280,9 @@ public sealed class CalendarTests
     [InlineData("20260322T090000Z", "FREQ=YEARLY;BYMONTH=3;BYDAY=4SU;COUNT=4")]
     [InlineData("20260302T090000Z", "FREQ=YEARLY;BYMONTH=3;BYMONTHDAY=2;COUNT=4")]
     [InlineData("20260331T090000Z", "FREQ=YEARLY;BYMONTH=3;BYMONTHDAY=-1;COUNT=4")]
-    public void ToMapiAppointmentBuilder_YearlyRule_KeepsOccurrences(string start, string rule)
+    [InlineData("20240101T100000Z", "FREQ=MONTHLY;BYDAY=1MO,1MO;COUNT=4")]
+    [InlineData("20240101T100000Z", "FREQ=MONTHLY;BYDAY=MO,TU;BYSETPOS=1;COUNT=4")]
+    public void ToMapiAppointmentBuilder_NthDayAndYearlyRules_KeepOccurrences(string start, string rule)
     {
         // Without BYMONTH, the nth day of the week is the one of the year: Outlook has it only in January, or in December for the last one
         var ev = CreateEvent($"DTSTART:{start}\r\nRRULE:{rule}");
@@ -1646,6 +1730,50 @@ public sealed class CalendarTests
         Assert.Equal("DTEND;TZID=Europe/Paris:" + expectedEnd, Assert.Single(copy.Events, ev => ev.RecurrenceId is not null).GetProperty("DTEND")!.ToString());
     }
 
+    [Theory]
+    [InlineData("TZID=Europe/Paris:20260328T120000", "P1D", "2026-03-29T10:00:00Z")]
+    [InlineData("TZID=Europe/Paris:20261024T120000", "P1D", "2026-10-25T11:00:00Z")]
+    [InlineData("TZID=Europe/Paris:20260325T120000", "P1W", "2026-04-01T10:00:00Z")]
+    [InlineData("TZID=Europe/Paris:20261021T120000", "P1W", "2026-10-28T11:00:00Z")]
+    [InlineData("TZID=Europe/Paris:20260328T120000", "PT24H", "2026-03-29T11:00:00Z")]
+    [InlineData("TZID=Europe/Paris:20260328T120000", "P1DT1H", "2026-03-29T11:00:00Z")]
+    // The days end at a time that the transition skips, and the exact time is added after them
+    [InlineData("TZID=Europe/Paris:20260328T023000", "P1D", "2026-03-29T01:30:00Z")]
+    [InlineData("TZID=Europe/Paris:20260328T013000", "P1DT1H", "2026-03-29T01:30:00Z")]
+    [InlineData("TZID=Unknown:20260328T120000", "P1D", "2026-03-29T12:00:00Z")]
+    [InlineData("VALUE=DATE-TIME:20260328T120000Z", "P1D", "2026-03-29T12:00:00Z")]
+    [InlineData("VALUE=DATE:20260328", "P2D", "2026-03-30T00:00:00Z")]
+    [InlineData("TZID=Europe/Paris:20260328T120000", "P1W1D", "2026-03-28T11:00:00Z")]
+    public void ToMapiAppointmentBuilder_NominalDuration(string start, string duration, string expectedEnd)
+    {
+        var ev = CreateCalendar(ParisTimeZone + $"BEGIN:VEVENT\r\nDTSTART;{start}\r\nDURATION:{duration}\r\nEND:VEVENT\r\n").Events.Single();
+        Assert.Equal(DateTime.Parse(expectedEnd, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal), ev.ToMapiAppointmentBuilder().End);
+    }
+
+    [Theory]
+    [InlineData("DURATION:P1D", 24)]
+    [InlineData("DURATION:PT24H", 24)]
+    [InlineData("DURATION:P1DT1H", 25)]
+    [InlineData("DTEND;TZID=Europe/Paris:20260329T120000", 23)]
+    public void ToMapiAppointmentBuilder_NominalDuration_Series(string end, int expectedHours)
+    {
+        // The first occurrence crosses a transition, the other ones do not
+        var ev = CreateCalendar(ParisTimeZone + $"BEGIN:VEVENT\r\nDTSTART;TZID=Europe/Paris:20260328T120000\r\n{end}\r\nRRULE:FREQ=WEEKLY\r\nEND:VEVENT\r\n").Events.Single();
+        var pattern = ev.ToMapiAppointmentBuilder().Recurrence!;
+        Assert.Equal(TimeSpan.FromHours(12), pattern.StartTimeOffset);
+        Assert.Equal(TimeSpan.FromHours(12 + expectedHours), pattern.EndTimeOffset);
+    }
+
+    [Fact]
+    public void ToMapiAppointmentBuilder_NominalDuration_ModifiedOccurrence()
+    {
+        var calendar = CreateCalendar(ParisTimeZone + "BEGIN:VEVENT\r\nUID:a\r\nDTSTART;TZID=Europe/Paris:20260320T090000\r\nDURATION:PT1H\r\nRRULE:FREQ=DAILY;COUNT=20\r\nEND:VEVENT\r\n"
+            + "BEGIN:VEVENT\r\nUID:a\r\nRECURRENCE-ID;TZID=Europe/Paris:20260328T090000\r\nDTSTART;TZID=Europe/Paris:20260328T120000\r\nDURATION:P1D\r\nEND:VEVENT\r\n");
+        var exception = Assert.Single(calendar.Events.First().ToMapiAppointmentBuilder().Recurrence!.Exceptions);
+        Assert.Equal(new DateTime(2026, 3, 28, 12, 0, 0), exception.StartDateTime);
+        Assert.Equal(new DateTime(2026, 3, 29, 12, 0, 0), exception.EndDateTime);
+    }
+
     [Fact]
     public void ToMapiAppointmentBuilder_AdditionalDates_AreNotConverted()
     {
@@ -1762,6 +1890,15 @@ public sealed class CalendarTests
         Assert.Equal("20260105", copy.Due.ToString());
     }
 
+    [Theory]
+    [InlineData("TRIGGER;VALUE=DATE-TIME:20260105T070000Z")]
+    [InlineData("TRIGGER;VALUE=DATE-TIME;TZID=Europe/Paris:20260105T080000")]
+    public void ToMapiAppointmentBuilder_AbsoluteReminder_StartInTimeZone(string trigger)
+    {
+        var ev = CreateCalendar(ParisTimeZone + $"BEGIN:VEVENT\r\nDTSTART;TZID=Europe/Paris:20260105T090000\r\nRRULE:FREQ=DAILY\r\nBEGIN:VALARM\r\n{trigger}\r\nEND:VALARM\r\nEND:VEVENT\r\n").Events.Single();
+        Assert.Equal(TimeSpan.FromHours(1), ev.ToMapiAppointmentBuilder().Reminder);
+    }
+
     [Fact]
     public void AddAppointment_DefaultReminder()
     {
@@ -1777,7 +1914,14 @@ public sealed class CalendarTests
     [InlineData("TRIGGER;RELATED=END:-PT2H", 0)]
     [InlineData("TRIGGER;related=end:-PT3H", 60)]
     [InlineData("TRIGGER:PT15M", null)]
-    [InlineData("TRIGGER;VALUE=DATE-TIME:20260101T080000Z", null)]
+    [InlineData("TRIGGER;VALUE=DATE-TIME:20260101T080000Z", 60)]
+    [InlineData("TRIGGER;VALUE=DATE-TIME;RELATED=END:20260101T080000Z", 60)]
+    [InlineData("TRIGGER;VALUE=DATE-TIME:20260101T090000Z", 0)]
+    [InlineData("TRIGGER;VALUE=DATE-TIME:20260101T090001Z", null)]
+    [InlineData("TRIGGER;VALUE=DATE-TIME:20260101T080000", null)]
+    [InlineData("TRIGGER;VALUE=DATE:20260101", null)]
+    [InlineData("TRIGGER:invalid\r\nEND:VALARM\r\nBEGIN:VALARM\r\nTRIGGER;VALUE=DATE-TIME:20260101T083000Z", 30)]
+    [InlineData("TRIGGER;VALUE=DATE-TIME:20260101T100000Z\r\nEND:VALARM\r\nBEGIN:VALARM\r\nTRIGGER:-PT5M", 5)]
     public void ToMapiAppointmentBuilder_Reminder(string trigger, int? expectedMinutes)
     {
         foreach (var end in new[] { "DTEND:20260101T110000Z", "DURATION:PT2H" })
@@ -1852,7 +1996,7 @@ public sealed class CalendarTests
         Assert.Equal(new DateOnly(1980, 5, 6), card.Birthday);
 
         // vCard 4.0 has only the basic format of the times
-        Assert.Contains("BDAY;VALUE=date-time:19800506T102030-0500\r\n", card.ToString(VCardVersion.V40), StringComparison.Ordinal);
+        Assert.Contains("\r\nBDAY:19800506T102030-0500\r\n", card.ToString(VCardVersion.V40), StringComparison.Ordinal);
 
         // The values that change are written from the members
         card.AdditionalNames = "Philip, Paul";
@@ -1885,14 +2029,45 @@ public sealed class CalendarTests
         Assert.Equal("PREF=2", Assert.Single(card.Emails[1].Parameters).ToString());
         Assert.Equal(["GEO", "LABEL"], card.Addresses.Single().Parameters.Select(parameter => parameter.Name));
 
-        // The order of preference is also kept in the other versions
+        // The order of preference is also kept in the other versions, which have no URI of a telephone
+        var expected = text.Replace("TEL;TYPE=home;VALUE=uri:tel:", "TEL;TYPE=home:", StringComparison.Ordinal);
         foreach (var version in new[] { VCardVersion.V21, VCardVersion.V30 })
         {
-            Assert.Equal(text, VCard.Parse(card.ToString(version)).Single().ToString(VCardVersion.V40).Replace("internet,", "", StringComparison.Ordinal).Replace(",internet", "", StringComparison.Ordinal));
+            Assert.Equal(expected, VCard.Parse(card.ToString(version)).Single().ToString(VCardVersion.V40).Replace("internet,", "", StringComparison.Ordinal).Replace(",internet", "", StringComparison.Ordinal));
         }
 
         card.Emails[1].Types.Remove("pref");
         Assert.Contains("\r\nEMAIL;TYPE=home:second@example.com\r\n", card.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void VCard_Uris_AreNotEscaped()
+    {
+        var text = FormatCard(VCardVersion.V40,
+            "FN:Ann",
+            "TEL;VALUE=uri:tel:+1555;ext=42",
+            "TEL:1,2;3",
+            "URL:https://example.com/a,b;c",
+            "URL;VALUE=text:a\\,b",
+            "UID;VALUE=uri:https://example.com/a,b");
+        var card = VCard.Parse(text).Single();
+        Assert.Equal(text.Replace("TEL:1,2;3", "TEL:1\\,2\\;3", StringComparison.Ordinal), card.ToString());
+        Assert.Equal("a,b", card.Urls[1].Value);
+        Assert.Contains("\r\nURL:https://example.com/a,b;c\r\n", card.ToString(VCardVersion.V30), StringComparison.Ordinal);
+        Assert.Contains("\r\nURL:https://example.com/a,b;c\r\n", card.ToString(VCardVersion.V21), StringComparison.Ordinal);
+
+        // The URLs that other writers, and the previous versions of this one, escape as texts
+        card = VCard.Parse(FormatCard(VCardVersion.V30, "FN:Ann", "URL:https://example.com/a\\,b")).Single();
+        Assert.Equal("https://example.com/a,b", card.Urls.Single().Value);
+
+        // The values that are not valid URIs are read back too, and a line break does not end the line
+        foreach (var version in Enum.GetValues<VCardVersion>())
+        {
+            card.Urls[0].Value = "https://example.com/\\n\\,\r\nNOTE:injected\\";
+            var copy = VCard.Parse(card.ToString(version)).Single();
+            Assert.Equal("https://example.com/\\n\\,\nNOTE:injected\\", copy.Urls.Single().Value);
+            Assert.Null(copy.Note);
+        }
     }
 
     [Theory]
@@ -1905,6 +2080,163 @@ public sealed class CalendarTests
         Assert.Equal(text, card.ToString());
         card.Birthday = new DateOnly(1981, 5, 6);
         Assert.Equal(FormatCard(VCardVersion.V30, "FN:Ann", "N:Lee;Ann;;;", expected), card.ToString());
+    }
+
+    [Theory]
+    [InlineData("BDAY;VALUE=text:20260101")]
+    [InlineData("BDAY;VALUE=TEXT;X-A=1:2026-01-01")]
+    [InlineData("BDAY;VALUE=uri:20260101")]
+    public void VCard_BirthdayThatIsNotADate_IsAnOtherProperty(string line)
+    {
+        var text = FormatCard(VCardVersion.V40, "FN:Ann", line);
+        var card = VCard.Parse(text).Single();
+        Assert.Null(card.Birthday);
+        Assert.Equal("BDAY", Assert.Single(card.OtherProperties).Name);
+        Assert.Equal(text, card.ToString());
+    }
+
+    [Theory]
+    [InlineData("BDAY:20260101")]
+    [InlineData("BDAY;VALUE=date:20260101")]
+    [InlineData("BDAY;VALUE=Date-And-Or-Time:20260101")]
+    [InlineData("BDAY;VALUE=date-and-or-time:20260101T10")]
+    [InlineData("BDAY;VALUE=date-time:20260101T102030Z")]
+    public void VCard_Birthday_KeepsItsTypeInTheSameVersion(string line)
+    {
+        var text = FormatCard(VCardVersion.V40, "FN:Ann", line);
+        var card = VCard.Parse(text).Single();
+        Assert.Equal(new DateOnly(2026, 1, 1), card.Birthday);
+        Assert.Equal(text, card.ToString());
+    }
+
+    [Theory]
+    [InlineData(VCardVersion.V40, "BDAY;VALUE=date-and-or-time:20000102T120000Z", VCardVersion.V30, "BDAY;VALUE=date-time:2000-01-02T12:00:00Z")]
+    [InlineData(VCardVersion.V40, "BDAY:20000102T120000Z", VCardVersion.V30, "BDAY;VALUE=date-time:2000-01-02T12:00:00Z")]
+    [InlineData(VCardVersion.V40, "BDAY:20000102T120000Z", VCardVersion.V21, "BDAY;VALUE=date-time:2000-01-02T12:00:00Z")]
+    [InlineData(VCardVersion.V40, "BDAY:20000102T12Z", VCardVersion.V30, "BDAY;VALUE=date-time:2000-01-02T12:00:00Z")]
+    [InlineData(VCardVersion.V40, "BDAY:20000102T1234", VCardVersion.V30, "BDAY;VALUE=date-time:2000-01-02T12:34:00")]
+    [InlineData(VCardVersion.V40, "BDAY:20000102T123456-05", VCardVersion.V30, "BDAY;VALUE=date-time:2000-01-02T12:34:56-05:00")]
+    [InlineData(VCardVersion.V40, "BDAY:20000102T123456+0530", VCardVersion.V30, "BDAY;VALUE=date-time:2000-01-02T12:34:56+05:30")]
+    [InlineData(VCardVersion.V40, "BDAY:20000102Tnoon", VCardVersion.V30, "BDAY;VALUE=date-time:2000-01-02Tnoon")]
+    [InlineData(VCardVersion.V40, "item1.BDAY;VALUE=date-and-or-time;X-A=1:20000102", VCardVersion.V30, "item1.BDAY;X-A=1:2000-01-02")]
+    [InlineData(VCardVersion.V30, "BDAY;VALUE=date:2000-01-02", VCardVersion.V40, "BDAY:20000102")]
+    [InlineData(VCardVersion.V30, "BDAY;VALUE=date-time:2000-01-02T12:00:00.5Z", VCardVersion.V21, "BDAY;VALUE=date-time:2000-01-02T12:00:00.5Z")]
+    [InlineData(VCardVersion.V21, "BDAY:20000102T120000Z", VCardVersion.V40, "BDAY:20000102T120000Z")]
+    [InlineData(VCardVersion.V30, "BDAY:20000102T120000Z", VCardVersion.V30, "BDAY:2000-01-02T12:00:00Z")]
+    public void VCard_Birthday_HasTheTypeOfTheVersion(VCardVersion version, string line, VCardVersion targetVersion, string expected)
+    {
+        var card = VCard.Parse(FormatCard(version, "FN:Ann", "N:Lee;Ann;;;", line)).Single();
+        Assert.Equal(FormatCard(targetVersion, "FN:Ann", "N:Lee;Ann;;;", expected), card.ToString(targetVersion));
+    }
+
+    [Theory]
+    [InlineData(VCardVersion.V30, "UID:internal-42", VCardVersion.V40, "UID;VALUE=text:internal-42")]
+    [InlineData(VCardVersion.V30, "UID:a\\,b", VCardVersion.V40, "UID;VALUE=text:a\\,b")]
+    [InlineData(VCardVersion.V30, "UID:folder/a:b", VCardVersion.V40, "UID;VALUE=text:folder/a:b")]
+    [InlineData(VCardVersion.V21, "UID:1:2", VCardVersion.V40, "UID;VALUE=text:1:2")]
+    [InlineData(VCardVersion.V30, "UID:urn:uuid:4fbe8971-0bc3-424c-9c26-36c3e1eff6b1", VCardVersion.V40, "UID:urn:uuid:4fbe8971-0bc3-424c-9c26-36c3e1eff6b1")]
+    [InlineData(VCardVersion.V30, "UID:https://example.com/a\\,b", VCardVersion.V40, "UID:https://example.com/a,b")]
+    [InlineData(VCardVersion.V40, "UID:internal-42", VCardVersion.V40, "UID:internal-42")]
+    [InlineData(VCardVersion.V40, "UID:a\\,b", VCardVersion.V40, "UID:a\\,b")]
+    [InlineData(VCardVersion.V40, "UID:internal-42", VCardVersion.V30, "UID:internal-42")]
+    [InlineData(VCardVersion.V40, "UID;VALUE=text:internal-42", VCardVersion.V30, "UID:internal-42")]
+    [InlineData(VCardVersion.V40, "UID;VALUE=text:internal-42", VCardVersion.V21, "UID:internal-42")]
+    [InlineData(VCardVersion.V40, "UID;VALUE=uri;X-A=1:https://example.com/a,b", VCardVersion.V30, "UID;X-A=1:https://example.com/a\\,b")]
+    [InlineData(VCardVersion.V30, "UID;VALUE=uri:urn:uuid:1", VCardVersion.V30, "UID;VALUE=uri:urn:uuid:1")]
+    public void VCard_Uid_HasTheTypeOfTheVersion(VCardVersion version, string line, VCardVersion targetVersion, string expected)
+    {
+        var card = VCard.Parse(FormatCard(version, "FN:Ann", "N:Lee;Ann;;;", line)).Single();
+        Assert.Equal(FormatCard(targetVersion, "FN:Ann", "N:Lee;Ann;;;", expected), card.ToString(targetVersion));
+    }
+
+    [Fact]
+    public void VCard_ChangedUid_HasItsType()
+    {
+        var card = new VCard { FormattedName = "Ann", Uid = "internal-42" };
+        Assert.Equal(FormatCard(VCardVersion.V40, "FN:Ann", "UID;VALUE=text:internal-42"), card.ToString());
+        card.Uid = "urn:uuid:1";
+        Assert.Equal(FormatCard(VCardVersion.V40, "FN:Ann", "UID:urn:uuid:1"), card.ToString());
+
+        card = VCard.Parse(FormatCard(VCardVersion.V40, "FN:Ann", "UID:internal-42")).Single();
+        card.Uid = "internal-43";
+        Assert.Equal(FormatCard(VCardVersion.V40, "FN:Ann", "UID;VALUE=text:internal-43"), card.ToString());
+
+        // The type that was read is the one of the previous identifier
+        card = VCard.Parse(FormatCard(VCardVersion.V40, "FN:Ann", "UID;VALUE=uri:urn:uuid:1")).Single();
+        card.Uid = "internal-42";
+        Assert.Equal(FormatCard(VCardVersion.V40, "FN:Ann", "UID;VALUE=text:internal-42"), card.ToString());
+    }
+
+    [Theory]
+    [InlineData(new[] { "EMAIL;PREF=2:next@example.com", "EMAIL;PREF=1:first@example.com", "EMAIL:last@example.com" }, new[] { "EMAIL;PREF=2:next@example.com", "EMAIL;TYPE=pref:first@example.com", "EMAIL:last@example.com" }, "first@example.com,next@example.com,last@example.com")]
+    [InlineData(new[] { "EMAIL;TYPE=home:a@example.com", "EMAIL;PREF=30;TYPE=work:b@example.com", "EMAIL;PREF=20;TYPE=work:c@example.com", "EMAIL;PREF=20:d@example.com" }, new[] { "EMAIL;TYPE=home:a@example.com", "EMAIL;PREF=30;TYPE=work:b@example.com", "EMAIL;PREF=20;TYPE=pref,work:c@example.com", "EMAIL;PREF=20;TYPE=pref:d@example.com" }, "c@example.com,d@example.com,b@example.com")]
+    [InlineData(new[] { "EMAIL:a@example.com", "EMAIL;PREF=50:b@example.com" }, new[] { "EMAIL:a@example.com", "EMAIL;PREF=50;TYPE=pref:b@example.com" }, "b@example.com,a@example.com,")]
+    [InlineData(new[] { "EMAIL:a@example.com", "EMAIL;PREF=0:b@example.com", "EMAIL;PREF=99:c@example.com" }, new[] { "EMAIL:a@example.com", "EMAIL;PREF=0:b@example.com", "EMAIL;PREF=99;TYPE=pref:c@example.com" }, "c@example.com,b@example.com,a@example.com")]
+    [InlineData(new[] { "EMAIL;PREF=first:a@example.com", "EMAIL;PREF=101:b@example.com" }, new[] { "EMAIL;PREF=first;TYPE=pref:a@example.com", "EMAIL;PREF=101;TYPE=pref:b@example.com" }, "a@example.com,b@example.com,")]
+    public void VCard_Preferences_InTheOtherVersions(string[] lines, string[] expected, string outlookAddresses)
+    {
+        var text = FormatCard(VCardVersion.V40, ["FN:Ann", "N:Lee;Ann;;;", .. lines]);
+        var card = VCard.Parse(text).Single();
+        Assert.Equal(text, card.ToString());
+        Assert.Equal(FormatCard(VCardVersion.V30, ["FN:Ann", "N:Lee;Ann;;;", .. expected]), card.ToString(VCardVersion.V30));
+
+        // vCard 2.1 writes the types without a name, and a rank is not a type
+        var card21 = card.ToString(VCardVersion.V21).Split("\r\n").Where(line => line.StartsWith("EMAIL", StringComparison.Ordinal));
+        Assert.Equal(expected.Select(line => line.Contains("TYPE=", StringComparison.Ordinal) && line.Contains("pref", StringComparison.Ordinal)), card21.Select(line => line.Split(':')[0].Split(';').Contains("PREF")));
+        foreach (var version in new[] { VCardVersion.V21, VCardVersion.V30 })
+        {
+            Assert.Equal(card.Emails.Select(email => email.HasType("pref")), VCard.Parse(card.ToString(version)).Single().Emails.Select(email => email.HasType("pref")));
+        }
+
+        var contact = card.ToMapiContactBuilder();
+        Assert.Equal(outlookAddresses, contact.Email1Address + "," + contact.Email2Address + "," + contact.Email3Address);
+    }
+
+    [Theory]
+    [InlineData("tel:+12015550123", "+12015550123")]
+    [InlineData("TEL:+1-201-555-0123", "+1-201-555-0123")]
+    [InlineData("tel:+1-201-555-0123;ext=42", "+1-201-555-0123 ext. 42")]
+    [InlineData("tel:0123;phone-context=a.com;EXT=4%2C2;a=b", "0123 ext. 4,2")]
+    [InlineData("tel:+1%20201%3B5", "+1 201;5")]
+    [InlineData("tel:0123;ext=", "0123")]
+    public void VCard_TelephoneUris_AreNumbersInTheOtherVersions(string uri, string number)
+    {
+        var text = FormatCard(VCardVersion.V40, "FN:Ann", "TEL;TYPE=work;VALUE=uri;X-A=1:" + uri);
+        var card = VCard.Parse(text).Single();
+        Assert.Equal(text, card.ToString());
+        foreach (var version in new[] { VCardVersion.V21, VCardVersion.V30 })
+        {
+            var written = card.ToString(version);
+            Assert.DoesNotContain("VALUE", written, StringComparison.Ordinal);
+            var phone = VCard.Parse(written).Single().Phones.Single();
+            Assert.Equal(number, phone.Value);
+            Assert.Equal(["work"], phone.Types);
+            Assert.Equal("X-A=1", Assert.Single(phone.Parameters).ToString());
+        }
+
+        Assert.Equal(number, card.ToMapiContactBuilder().BusinessTelephoneNumber);
+    }
+
+    [Theory]
+    [InlineData("TEL;VALUE=uri:sip:ann@example.com")]
+    [InlineData("TEL;VALUE=uri:tel:")]
+    [InlineData("TEL;VALUE=uri:tel:;ext=42")]
+    [InlineData("TEL:tel:+12015550123")]
+    public void VCard_OtherTelephones_AreNotConverted(string line)
+    {
+        var card = VCard.Parse(FormatCard(VCardVersion.V40, "FN:Ann", "N:Lee;Ann;;;", line)).Single();
+        Assert.Equal(FormatCard(VCardVersion.V30, "FN:Ann", "N:Lee;Ann;;;", line), card.ToString(VCardVersion.V30));
+        Assert.Equal(card.Phones.Single().Value, card.ToMapiContactBuilder().BusinessTelephoneNumber);
+    }
+
+    [Fact]
+    public void VCard_TelephoneUri_IsKeptInTheVersionOfTheCard()
+    {
+        var text = FormatCard(VCardVersion.V30, "FN:Ann", "N:Lee;Ann;;;", "TEL;TYPE=fax;VALUE=uri:tel:+12015550123");
+        var card = VCard.Parse(text).Single();
+        Assert.Equal(text, card.ToString());
+        Assert.Contains("\r\nTEL;FAX:+12015550123\r\n", card.ToString(VCardVersion.V21), StringComparison.Ordinal);
+        Assert.Equal("+12015550123", RoundTrip<MapiContact>(card.ToMapiContactBuilder()).BusinessFaxNumber);
     }
 
     [Fact]
@@ -1979,7 +2311,7 @@ public sealed class CalendarTests
         card.FamilyName,
         card.GivenName,
         string.Join(",", card.Emails.Select(email => email.Value)),
-        string.Join(",", card.Phones.Select(phone => phone.Value)),
+        string.Join(",", card.Phones.Select(phone => phone.Value.StartsWith("tel:", StringComparison.Ordinal) ? phone.Value[4..] : phone.Value)),
         card.Organization,
         string.Join(",", card.OrganizationUnits),
         card.Title,

@@ -1,3 +1,4 @@
+using System.Text;
 using Meziantou.Framework.Email.Internals;
 
 namespace Meziantou.Framework.Email;
@@ -134,13 +135,13 @@ public sealed class MimeMessage
         set => Headers.Set("References", FormatIds("References", value ?? []));
     }
 
-    /// <summary>Gets the plain text body: the first <c>text/plain</c> part that is not an attachment.</summary>
+    /// <summary>Gets the plain text body: the first <c>text/plain</c> part that is not an attachment, nor in a multipart that is one. The root of a <c>multipart/related</c> (its <c>start</c> parameter) comes before its other parts.</summary>
     public string? TextBody => FindBody("plain")?.GetText();
 
-    /// <summary>Gets the HTML body: the first <c>text/html</c> part that is not an attachment.</summary>
+    /// <summary>Gets the HTML body: the first <c>text/html</c> part that is not an attachment, nor in a multipart that is one. The root of a <c>multipart/related</c> (its <c>start</c> parameter) comes before its other parts.</summary>
     public string? HtmlBody => FindBody("html")?.GetText();
 
-    /// <summary>Gets the calendar body: the first <c>text/calendar</c> part that is not an attachment, such as the invitation of a meeting (iMIP, RFC 6047).</summary>
+    /// <summary>Gets the calendar body: the first <c>text/calendar</c> part that is not an attachment, nor in a multipart that is one, such as the invitation of a meeting (iMIP, RFC 6047).</summary>
     public string? CalendarBody => FindBody("calendar")?.GetText();
 
     /// <summary>Gets the attachments: the leaf parts and the embedded messages, except the text, HTML and calendar bodies.</summary>
@@ -263,9 +264,16 @@ public sealed class MimeMessage
     {
         if (entity is MimeMultipart multipart && depth < 128)
         {
+            // The root of a multipart/related is the part its start parameter identifies, wherever it is (RFC 2387, section 3.2)
+            var root = FindRelatedRoot(multipart);
+            if (root is not null && FindBodyInPart(root, subtype, depth + 1) is { } rootResult)
+            {
+                return rootResult;
+            }
+
             foreach (var part in multipart.PartList)
             {
-                if (FindBody(part, subtype, depth + 1) is { } result)
+                if (part != root && FindBodyInPart(part, subtype, depth + 1) is { } result)
                 {
                     return result;
                 }
@@ -275,6 +283,36 @@ public sealed class MimeMessage
         }
 
         return entity is MimePart leaf && leaf.SharedContentType.IsMimeType("text", subtype) && !leaf.IsAttachment ? leaf : null;
+    }
+
+    /// <summary>Finds the body in a part of a multipart: the parts of a multipart that is an attachment are not displayed.</summary>
+    private static MimePart? FindBodyInPart(MimeEntity part, string subtype, int depth)
+        => part is MimeMultipart && part.SharedContentDisposition?.IsAttachment == true ? null : FindBody(part, subtype, depth);
+
+    /// <summary>Returns the part that the start parameter of a <c>multipart/related</c> identifies, or <see langword="null"/> when there is none.</summary>
+    private static MimeEntity? FindRelatedRoot(MimeMultipart multipart)
+    {
+        var contentType = multipart.SharedContentType;
+        if (!contentType.IsMimeType("multipart", "related") || !contentType.Parameters.TryGetValue("start", out var start))
+        {
+            return null;
+        }
+
+        start = MimeEntity.TrimAngleBrackets(start);
+        if (start.Length == 0)
+        {
+            return null;
+        }
+
+        foreach (var part in multipart.PartList)
+        {
+            if (part.ContentId == start)
+            {
+                return part;
+            }
+        }
+
+        return null;
     }
 
     private List<MailboxAddress> GetAddresses(string name)
@@ -304,6 +342,7 @@ public sealed class MimeMessage
         return values.Count == 0 ? null : MimeHeader.CreateRaw(name, string.Join(' ', values.Select(id => "<" + id + ">")));
     }
 
+    /// <summary>Reads the identifiers between angle brackets, or the one the value is when it has no angle brackets. The brackets of the comments and of the quoted strings (the obsolete phrases of [RFC 5322] 4.5.4) are not the ones of an identifier.</summary>
     private static List<string> ParseIds(string? value)
     {
         var result = new List<string>();
@@ -312,35 +351,69 @@ public sealed class MimeMessage
             return result;
         }
 
-        var position = 0;
-        while (position < value.Length)
+        // The text outside the angle brackets and the comments: an identifier without angle brackets
+        var bare = new StringBuilder();
+
+        // The opening character of a comment or of a quoted string that does not end is an ordinary character, as the next ones:
+        // the identifiers after it are read, and the text is not searched again for each one
+        var hasComments = true;
+        var hasQuotedStrings = true;
+        var tokenizer = new MimeTokenizer(value);
+        while (!tokenizer.IsAtEnd)
         {
-            var start = value.IndexOf("<", position, StringComparison.Ordinal);
-            if (start < 0)
+            var start = tokenizer.Position;
+            switch (tokenizer.Current)
             {
-                // An identifier without angle brackets
-                var bare = value[position..].Trim();
-                if (bare.Length > 0 && result.Count == 0 && !bare.Contains(' ', StringComparison.Ordinal))
-                {
-                    result.Add(bare);
-                }
+                case '<':
+                    var length = tokenizer.Remaining.IndexOf('>');
+                    if (length < 0)
+                    {
+                        return result;
+                    }
 
-                break;
+                    var id = tokenizer.Remaining[1..length].Trim();
+                    if (id.Length > 0)
+                    {
+                        result.Add(id.ToString());
+                    }
+
+                    bare.Clear();
+                    tokenizer.Position += length + 1;
+                    continue;
+
+                case '(' when hasComments:
+                    if (tokenizer.TrySkipComment())
+                    {
+                        continue;
+                    }
+
+                    hasComments = false;
+                    tokenizer.Position = start + 1;
+                    break;
+
+                case '"' when hasQuotedStrings:
+                    if (!tokenizer.TrySkipQuotedString())
+                    {
+                        hasQuotedStrings = false;
+                        tokenizer.Position = start + 1;
+                    }
+
+                    break;
+
+                default:
+                    tokenizer.Position++;
+                    break;
             }
 
-            var end = value.IndexOf(">", start, StringComparison.Ordinal);
-            if (end < 0)
+            if (result.Count == 0)
             {
-                break;
+                bare.Append(value, start, tokenizer.Position - start);
             }
+        }
 
-            var id = value[(start + 1)..end].Trim();
-            if (id.Length > 0)
-            {
-                result.Add(id);
-            }
-
-            position = end + 1;
+        if (result.Count == 0 && bare.ToString().Trim() is { Length: > 0 } bareId && !bareId.Contains(' ', StringComparison.Ordinal))
+        {
+            result.Add(bareId);
         }
 
         return result;

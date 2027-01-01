@@ -1082,6 +1082,83 @@ public sealed class MimeMessageTests
         Assert.Null(part.FileName);
     }
 
+    [Theory]
+    [InlineData("--b\r\nContent-Type: multipart/mixed; boundary=c\r\nContent-Disposition: attachment\r\n\r\n--c\r\n\r\nAttached\r\n--c\r\nContent-Type: text/html\r\n\r\nAttached html\r\n--c--\r\n", null, null, 2)]
+    [InlineData("--b\r\nContent-Type: multipart/alternative; boundary=c\r\nContent-Disposition: ATTACHMENT; filename=a\r\n\r\n--c\r\n\r\nAttached\r\n--c\r\nContent-Type: text/html\r\n\r\nAttached html\r\n--c--\r\n--b\r\n\r\nText\r\n--b\r\nContent-Type: text/html\r\n\r\nHtml\r\n", "Text", "Html", 2)]
+    [InlineData("--b\r\nContent-Type: multipart/alternative; boundary=c\r\nContent-Disposition: inline\r\n\r\n--c\r\n\r\nText\r\n--c\r\nContent-Type: text/html\r\n\r\nHtml\r\n--c--\r\n", "Text", "Html", 0)]
+    public void Bodies_AttachedMultipart_IsSkipped(string parts, string? text, string? html, int attachmentCount)
+    {
+        // The disposition of the message does not hide its body
+        foreach (var disposition in new[] { "", "Content-Disposition: attachment\r\n" })
+        {
+            var message = MimeMessage.Load(Encoding.ASCII.GetBytes($"Content-Type: multipart/mixed; boundary=b\r\n{disposition}\r\n{parts}--b--\r\n"));
+            Assert.Equal(text, message.TextBody);
+            Assert.Equal(html, message.HtmlBody);
+            Assert.HasCount(attachmentCount, message.Attachments);
+        }
+    }
+
+    [Theory]
+    [InlineData("; start=\"<root>\"", "Html root")]
+    [InlineData("; start=root", "Html root")]
+    [InlineData("; START=\"<root>\"", "Html root")]
+    [InlineData("; start=\"<other>\"", "Html resource")]
+    [InlineData("; start=\"<>\"", "Html resource")]
+    [InlineData("", "Html resource")]
+    public void Bodies_MultipartRelated_StartParameter(string parameter, string expected)
+    {
+        var resource = "--b\r\nContent-Type: text/html\r\nContent-ID: <resource>\r\n\r\nHtml resource\r\n";
+        var root = "--b\r\nContent-Type: text/html\r\nContent-ID: <root>\r\n\r\nHtml root\r\n";
+        var message = MimeMessage.Load(Encoding.ASCII.GetBytes($"Content-Type: multipart/related; boundary=b{parameter}\r\n\r\n{resource}{root}--b--\r\n"));
+        Assert.Equal(expected, message.HtmlBody);
+        Assert.Single(message.Attachments);
+        Assert.Null(message.TextBody);
+
+        // The root has several forms of the body
+        var alternative = "--b\r\nContent-Type: multipart/alternative; boundary=c\r\nContent-ID: <root>\r\n\r\n--c\r\n\r\nText root\r\n--c\r\nContent-Type: text/html\r\n\r\nHtml root\r\n--c--\r\n";
+        message = MimeMessage.Load(Encoding.ASCII.GetBytes($"Content-Type: multipart/related; boundary=b{parameter}\r\n\r\n{resource}{alternative}--b--\r\n"));
+        Assert.Equal(expected, message.HtmlBody);
+        Assert.Equal("Text root", message.TextBody);
+
+        // The start parameter has a meaning in multipart/related only
+        message = MimeMessage.Load(Encoding.ASCII.GetBytes($"Content-Type: multipart/mixed; boundary=b{parameter}\r\n\r\n{resource}{root}--b--\r\n"));
+        Assert.Equal("Html resource", message.HtmlBody);
+    }
+
+    [Theory]
+    [InlineData("<a@x> <b@x>", "a@x|b@x")]
+    [InlineData("(replaces <old@x>) <new@x>", "new@x")]
+    [InlineData("<a@x> (then <old@x>) <b@x> (<other@x>)", "a@x|b@x")]
+    [InlineData("(a (b <old@x>) \\) <old@y>) <new@x>", "new@x")]
+    [InlineData("\"Smith <smith@x>\" of <new@x>", "new@x")]
+    [InlineData("\"a \\\" <old@x>\"<new@x>", "new@x")]
+    [InlineData("<a@x> (never ends <b@x>", "a@x|b@x")]
+    [InlineData("(never ends (closed) <a@x> \"never ends <b@x>", "a@x|b@x")]
+    [InlineData("<a(b@x> <c\"d@x>", "a(b@x|c\"d@x")]
+    [InlineData("a@x", "a@x")]
+    [InlineData("(comment <old@x>) a@x (comment)", "a@x")]
+    [InlineData("\"a\"@x (comment)", "\"a\"@x")]
+    [InlineData("<> a@x", "a@x")]
+    [InlineData("a b", "")]
+    [InlineData("(a@x)", "")]
+    [InlineData("a@x <b@x", "")]
+    public void Identifiers_IgnoreCommentsAndQuotedStrings(string value, string expected)
+    {
+        var message = MimeMessage.Load(Encoding.ASCII.GetBytes($"Message-ID: {value}\r\nIn-Reply-To: {value}\r\nReferences: {value}\r\n\r\nText"));
+        var ids = expected.Split('|', StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(ids, message.References);
+        Assert.Equal(ids.FirstOrDefault(), message.MessageId);
+        Assert.Equal(ids.FirstOrDefault(), message.InReplyTo);
+    }
+
+    [Fact]
+    public void Identifiers_UnterminatedComments_AreReadInLinearTime()
+    {
+        var message = new MimeMessage();
+        message.Headers.Set("References", MimeHeader.CreateRaw("References", string.Concat(Enumerable.Repeat("(\"", 500_000)) + "<a@x>"));
+        Assert.Equal(["a@x"], message.References);
+    }
+
     [Fact]
     public void ReadValues_AreCopies()
     {
@@ -1148,6 +1225,30 @@ public sealed class MimeMessageTests
     [InlineData("1 Jul 2003 1:2:3:4 10:52:x pDt", "2003-07-01T10:52:00-07:00")]
     [InlineData("1 Jul 2003 25:00 23:59:60 GMT+1", "2003-07-01T23:59:59+00:00")]
     [InlineData("1 Jul Aug 103 ::", "2003-07-01T00:00:00+00:00")]
+    [InlineData("1 Jul 2003 10:52:37 +1400", "2003-07-01T10:52:37+14:00")]
+    [InlineData("1 Jul 2003 10:52:37 +1459", "2003-06-30T19:53:37+00:00")]
+    [InlineData("1 Jul 2003 10:52:37 +1500", "2003-06-30T19:52:37+00:00")]
+    [InlineData("1 Jul 2003 10:52:37 -1500", "2003-07-02T01:52:37+00:00")]
+    [InlineData("1 Jul 2003 10:52:37 +9959", "2003-06-27T06:53:37+00:00")]
+    [InlineData("1 Jul 2003 10:52:37 +1460", "2003-07-01T10:52:37+00:00")]
+    [InlineData("1 Jan 0001 10:00:00 +0200", "0001-01-01T10:00:00+02:00")]
+    [InlineData("1 Jan 0001 01:00:00 +0200", null)]
+    [InlineData("1 Jan 0001 23:00:00 +1500", "0001-01-01T08:00:00+00:00")]
+    [InlineData("1 Jan 0001 10:00:00 +1500", null)]
+    [InlineData("31 Dec 9999 10:00:00 -0200", "9999-12-31T10:00:00-02:00")]
+    [InlineData("31 Dec 9999 23:00:00 -0200", null)]
+    [InlineData("31 Dec 9999 08:59:59 -1500", "9999-12-31T23:59:59+00:00")]
+    [InlineData("31 Dec 9999 09:00:00 -1500", null)]
+    [InlineData("1 Jul 2003 10 (clock) : 52 : 37 +0200", "2003-07-01T10:52:37+02:00")]
+    [InlineData("1 Jul 2003 10:52 :37 +0200", "2003-07-01T10:52:37+02:00")]
+    [InlineData("1 Jul 2003 10:52: 37 +0200", "2003-07-01T10:52:37+02:00")]
+    [InlineData("1 Jul 2003 10 :52 +0200", "2003-07-01T10:52:00+02:00")]
+    [InlineData("1 Jul 2003 10: (a (b)) 52(c) (zone) -0100", "2003-07-01T10:52:00-01:00")]
+    [InlineData("1 Jul 2003 10 : 52 : 37.5 (d) EST", "2003-07-01T10:52:37-05:00")]
+    [InlineData("1 Jul 2003 10:52 : x", "2003-07-01T10:52:00+00:00")]
+    [InlineData("1 : Jul 2003 10:52", "2003-07-01T10:52:00+00:00")]
+    [InlineData("1 Jul 03 : 10:52", "2003-07-01T10:52:00+00:00")]
+    [InlineData("1 Jul 2003 10 : 75", "2003-07-01T00:00:00+00:00")]
     public void Date_Parse(string value, string? expected)
     {
         Assert.Equal(expected is null ? null : DateTimeOffset.Parse(expected, System.Globalization.CultureInfo.InvariantCulture), MimeDate.Parse(value));

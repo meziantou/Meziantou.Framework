@@ -687,7 +687,7 @@ internal sealed partial class PosixParser
         }
 
         _hereDocuments.Add(new PendingHereDocument(
-            GetHereDocumentDelimiter(text, _options.Dialect.HasFeature(ShellDialectFeatures.DollarQuoting)),
+            GetHereDocumentDelimiter(text, _options.Dialect),
             isQuoted,
             stripsTabs,
             IsFollowedByCarriageReturn: _lexer.Current == '\r'));
@@ -697,8 +697,10 @@ internal sealed partial class PosixParser
     /// Returns the line that ends a here-document introduced with <paramref name="word"/>. The delimiter is the word
     /// with its quotes removed and nothing expanded, so <c>&lt;&lt;"$EOF"</c> ends at a line reading <c>$EOF</c>.
     /// </summary>
-    internal static string GetHereDocumentDelimiter(string word, bool hasDollarQuoting)
+    internal static string GetHereDocumentDelimiter(string word, ShellDialect dialect)
     {
+        var hasDollarQuoting = dialect.HasFeature(ShellDialectFeatures.DollarQuoting);
+        var isZsh = dialect.HasFeature(ShellDialectFeatures.ZshExtensions);
         var delimiter = new StringBuilder(word.Length);
         var quote = '\0';
         for (var index = 0; index < word.Length; index++)
@@ -736,7 +738,7 @@ internal sealed partial class PosixParser
                 // `$"EOF"` quotes the delimiter the same way the plain form does, and `$'EOF'` also has escapes.
                 if (word[index + 1] == '\'')
                 {
-                    delimiter.Append(AnsiCString.Decode(word, index + 2, stopsAtNull: true, out var end));
+                    delimiter.Append(AnsiCString.Decode(word, index + 2, isZsh, out var end));
                     index = Math.Min(end, word.Length - 1);
                 }
             }

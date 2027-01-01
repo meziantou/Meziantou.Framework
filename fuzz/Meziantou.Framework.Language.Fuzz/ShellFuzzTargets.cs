@@ -34,7 +34,7 @@ public static class ShellFuzzTargets
         "@echo off", "set ", "set /a ", "set \"x=1\"", "%x%", "!x!", "%%i", "%~dp0", "goto ", ":eof", "call ", "rem ", "::", "^", "if exist ", "if errorlevel 1 ", "for /f ", "for /l ", "setlocal enabledelayedexpansion", "endlocal", "else (", " equ ", "==", "(", ")",
         "@@", ":x", "\n:x\n:y & ", "\n::x\n::y & ", ",", "=", "^\n", "^&", "&& :", "|| rem ", ">out (", ">&2", "2>&1(", "<&3", ">>&2", "%x:", "%x:~1& ", "\x1A", "\r", "\v", "i^f 1==1 ", ") else ", "for %%i in (", ") do ",
         "\\\n", "\\\r\n", "$\\\n(", "${ ", "${| ", "${x:-", "${x#", "${x/", "${a[", "$[", "a[1 2]=", "a[$(cmd)]=", "]=", "]+=", "=~ ", " =~ (", "@(", "+(", "!(", "\\`", "\\\"", "<<$'E\\x4fF'", "<<'EOF'", "\nEOF\n",
-        "\\ud800", "$'\\ud800'", "$'\\''", "$'\\cA'", "$'\\xc3'", "# it's\n", "for ((;;))", "time -p ", "{fd}>", "{a,b}", "\0", "[$a]", "@(a|$b)", "[\"$a\"]",
+        "\\ud800", "$'\\ud800'", "$'\\''", "$'\\cA'", "$'\\xc3'", "# it's\n", "for ((;;))", "time -p ", "{fd}>", "{a,b}", "\0", "[$a]", "@(a|$b)", "[\"$a\"]", "$'\\x{41}'", "$'\\M-a'", "$'\\C-a'", "\\C-", "\\M-", "<<$'A\\0B'",
     ];
 
     /// <summary>Byte 0: the dialect. Byte 1: the nesting limit, bit 6 also compares the tree with others, and bit 7 also parses the text as a single command. Then the script.</summary>
@@ -477,6 +477,8 @@ public static class ShellFuzzTargets
             "case x in ) a;; esac; case x in a|) b;; esac; a && fi; for x in a b do echo; done\n; b\n[[ a <= b ]]",
             "time -p ls; a=<(b) c; exec {fd}>file; echo $((a[i+1]+2)) $[ 1 | x ]; for ((i=0;i<$(x);i++)); do :; done; [[ !x == y ]]",
             "cat <<$'E\\x4fF'\nx\nEOF\n{cmd,x} ~/bin *.txt",
+            "echo $'\\x{41}' $'\\M-a' $'\\C-a' $'\\C-\\M-?\\M-\\u41\\x-1' $'\\q\\c' $'\\C-\u00e9\\M-\U0001F600' $'\\M-'",
+            "cat <<$'A\\0B'\nx\nA\ny\nA\0B\nz; echo $(cat <<$'\\qE'\nqE\n\\qE\n) $(cat <<$'E\\C-a')\nE\u0001\n",
             "echo [$a] file[$i] [\"$a\"] [$((1))] [!${a}] []$a] ['$a'] [\\$a] [$'\\'$a'] [a$] `echo [\\$a] [\\\\$a]`",
             "echo @(a|$b) (x|$a) *($a) *(.) ?(a$((i + 1))) [$\\\na]; b=([1 + $a]=x); case x in @(x|$a)) ;; [$a]) ;; esac",
         ];

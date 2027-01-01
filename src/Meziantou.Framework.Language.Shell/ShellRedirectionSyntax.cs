@@ -137,7 +137,7 @@ public sealed partial class ShellRedirectionSyntax
             => !hereDocument.DelimiterToken.IsMissing
                 && string.Equals(
                     hereDocument.DelimiterToken.Text.Trim('\t', '\r', '\n'),
-                    Syntax.InternalSyntax.PosixParser.GetHereDocumentDelimiter(redirection.Target!.ToString(), hasDollarQuoting: true),
+                    Syntax.InternalSyntax.PosixParser.GetHereDocumentDelimiter(redirection.Target!.ToString(), redirection.Dialect ?? ShellDialect.Bash),
                     StringComparison.Ordinal);
     }
 }

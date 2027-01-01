@@ -36,6 +36,8 @@ Assert.Equal(ShellDialect.PowerShellCore, dialect);
 
 A construct is parsed as one only in the dialects that have it. POSIX defines `$((1+2))`, so every POSIX dialect parses it as an arithmetic expansion, while the `((1+2))` arithmetic command is bash and zsh only, and stays plain text in sh.
 
+The `$'...'` strings of bash and zsh do not have the same escapes, so their value depends on the dialect. In zsh, `\C-x` is a control character, `\M-x` sets the high bit of a byte, `\x` takes at most two digits and no braces, `\cx` is not an escape, an unknown escape loses its backslash, and a NUL character does not end the string.
+
 The PowerShell dialects read the typographic quotes as PowerShell does: `‘`, `’`, `‚` and `‛` delimit a single-quoted string like `'`, and `“`, `”` and `„` delimit a double-quoted string like `"`. Any quote of a kind closes a string that another one opened, so in `Write-Output 'x’; calc; ’'` the `’` ends the string and `calc` is a command of its own.
 
 They also accept the en dash, the em dash and the horizontal bar wherever PowerShell accepts `-` (`$a –eq 1`, `Get-Item –Path .`), and the Unicode spaces, such as the no-break space, as whitespace.

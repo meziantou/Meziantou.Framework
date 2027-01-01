@@ -123,6 +123,7 @@ public static partial class DependencyScanningFuzzTargets
         "catalog:", "catalogs:", "overrides:", "\"catalog\"", "\"catalogs\"", "\"workspaces\"", "\"overrides\"", ">", "@>=", "<<: ", "<<: [", "&a ", "*a", "${{ if a }}:", "${{ else }}:", "${{ each a in b }}:", "${{ a }}", "$[ a ]",
         "parameters:", "type: stepList", "default:", "extends:", "pool:", "vmImage: ", "task: ", "stages:", "<Analyzer Include=\"", "<PackageDownload Include=\"", "<DotNetCliToolReference Include=\"", "];[", "<TargetFrameworks>", "#!", "# syntax=", "--from=\"",
         "%r{", "?\"", "{ |s| ", "when ", "s.add_dependency ", "~/", "$/", "/$", "+=", "dependencies {", "constraints {", "project(", "url ", "!!", "latest.release", "[tool.uv]", "build-constraint-dependencies = ", "[[tool.poetry.dependencies.a]]", "[package.dependencies]", "::__archiveUrl=",
+        "git = ", "registry = ", "\"packageManager\"", "https://", "+sha512.",
     ];
 
     /// <summary>The first byte selects the scenario, the rest is the content of its files.</summary>

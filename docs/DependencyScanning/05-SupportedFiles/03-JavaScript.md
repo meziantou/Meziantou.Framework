@@ -17,7 +17,7 @@ The version is the text of the file, such as `^1.2.0`. More rules:
 - In overrides and resolutions, the package is the last one of the key, without its version selector: `"**/a/@scope/b@^1.0.0": "2.0.0"` is reported as `@scope/b` version `2.0.0`. The version selector of a pnpm override can be a range that contains `>`, such as `"foo@>=1.0.0 <2.0.0"`.
 - An alias (`"name": "npm:package@1.0.0"`) is reported as the aliased package, with the alias name in [Dependency.Metadata](cref:Meziantou.Framework.DependencyScanning.Dependency.Metadata) under the `alias` key.
 - Protocol and path specifiers (`workspace:`, `catalog:`, `file:`, `link:`, git URLs, `github:`, tarball URLs, `owner/repo` shorthands, ...) and override references (`$name`) are reported with a version location that is not updatable.
-- The version of `packageManager` is not updatable when a Corepack hash (`+sha512...`) follows it, as the hash would no longer match.
+- The version of `packageManager` is not updatable when a Corepack hash (`+sha512...`) follows it, as the hash would no longer match. The URL of an archive (`yarn@https://example.com/yarn.js`) is reported whole, with a version location that is not updatable.
 
 ## pnpm-workspace.yaml
 

@@ -122,6 +122,15 @@ public sealed class NpmPackageJsonDependencyScanner : DependencyScanner
             return;
 
         versionStart++;
+        if (!NpmPackageSpecifier.IsRegistryVersion(value.AsSpan(versionStart)))
+        {
+            // Corepack also accepts the URL of an archive, in which a '+' does not start a hash
+            context.ReportDependency(this, value[..(versionStart - 1)], value[versionStart..], DependencyType.Npm,
+                nameLocation: new NonUpdatableLocation(context),
+                versionLocation: new NonUpdatableLocation(context));
+            return;
+        }
+
         var hashStart = value.IndexOf('+', versionStart, StringComparison.Ordinal);
         var versionEnd = hashStart < 0 ? value.Length : hashStart;
         if (versionEnd == versionStart)

@@ -1689,6 +1689,100 @@ public sealed partial class ScannerTests(ITestOutputHelper testOutputHelper) : I
     }
 
     [Fact]
+    public async Task CargoDependencies_VersionOfGitAndPathDependencies_IsNotUpdatable()
+    {
+        const string Original = """
+            dependencies.top.git = "https://example.com/top.git"
+            dependencies.top.version = "0.1"
+
+            [dependencies]
+            inline = { git = "https://example.com/inline.git", version = "1.0" }
+            inline-reversed = { version = "1.1", git = "https://example.com/inline.git" }
+            inline-path = { path = "../inline", version = "1.2" }
+            inline-path-reversed = { version = "1.3", path = "../inline" }
+            dotted.git = "https://example.com/dotted.git"
+            dotted.version = "1.4"
+            dotted-reversed.version = "1.5"
+            dotted-reversed.git = "https://example.com/dotted.git"
+            dotted-path.path = "../dotted"
+            dotted-path.version = "1.6"
+            json = { package = "renamed", git = "https://example.com/renamed.git", version = "1.7" }
+            registry = { version = "2.0", registry = "private" }
+            registry-index = { registry-index = "https://example.com/index", version = "2.1" }
+
+            [dependencies.table]
+            git = "https://example.com/table.git"
+            version = "1.8"
+
+            [dependencies.table-reversed]
+            version = "1.9"
+            path = "../table"
+
+            [dev-dependencies]
+            inline = "3.0"
+            """;
+        const string Expected = """
+            dependencies.top.git = "https://example.com/top.git"
+            dependencies.top.version = "0.1"
+
+            [dependencies]
+            inline = { git = "https://example.com/inline.git", version = "1.0" }
+            inline-reversed = { version = "1.1", git = "https://example.com/inline.git" }
+            inline-path = { path = "../inline", version = "1.2" }
+            inline-path-reversed = { version = "1.3", path = "../inline" }
+            dotted.git = "https://example.com/dotted.git"
+            dotted.version = "1.4"
+            dotted-reversed.version = "1.5"
+            dotted-reversed.git = "https://example.com/dotted.git"
+            dotted-path.path = "../dotted"
+            dotted-path.version = "1.6"
+            json = { package = "renamed", git = "https://example.com/renamed.git", version = "1.7" }
+            registry = { version = "9.9.9", registry = "private" }
+            registry-index = { registry-index = "https://example.com/index", version = "9.9.9" }
+
+            [dependencies.table]
+            git = "https://example.com/table.git"
+            version = "1.8"
+
+            [dependencies.table-reversed]
+            version = "1.9"
+            path = "../table"
+
+            [dev-dependencies]
+            inline = "9.9.9"
+            """;
+
+        AddFile("Cargo.toml", Original);
+        var result = await GetDependencies<CargoDependencyScanner>();
+        AssertContainDependency(result,
+            (DependencyType.RustCrate, "top", "0.1", 0, 0),
+            (DependencyType.RustCrate, "inline", "1.0", 0, 0),
+            (DependencyType.RustCrate, "inline-reversed", "1.1", 0, 0),
+            (DependencyType.RustCrate, "inline-path", "1.2", 0, 0),
+            (DependencyType.RustCrate, "inline-path-reversed", "1.3", 0, 0),
+            (DependencyType.RustCrate, "dotted", "1.4", 0, 0),
+            (DependencyType.RustCrate, "dotted-reversed", "1.5", 0, 0),
+            (DependencyType.RustCrate, "dotted-path", "1.6", 0, 0),
+            (DependencyType.RustCrate, "renamed", "1.7", 0, 0),
+            (DependencyType.RustCrate, "table", "1.8", 0, 0),
+            (DependencyType.RustCrate, "table-reversed", "1.9", 0, 0),
+            (DependencyType.RustCrate, "registry", "2.0", 16, 25),
+            (DependencyType.RustCrate, "registry-index", "2.1", 17, 77),
+            (DependencyType.RustCrate, "inline", "3.0", 28, 11));
+        Assert.HasCount(14, result);
+
+        // Cargo only checks that the crate of a git or path source matches the version, so a version of the registry would break the manifest
+        Assert.Equal(["2.0", "2.1", "3.0"], result.Where(d => d.VersionLocation!.IsUpdatable).Select(d => d.Version!).Order(StringComparer.Ordinal).ToArray());
+
+        foreach (var dependency in result.Where(d => d.VersionLocation!.IsUpdatable))
+        {
+            await dependency.UpdateVersionAsync("9.9.9", XunitCancellationToken);
+        }
+
+        AssertFileContentEqual("Cargo.toml", Expected, ignoreNewLines: false);
+    }
+
+    [Fact]
     public async Task CargoDependencies_WithEscapeSequences_AreNotUpdatable()
     {
         AddFile("Cargo.toml", """
@@ -2250,6 +2344,29 @@ public sealed partial class ScannerTests(ITestOutputHelper testOutputHelper) : I
 
         // The version is not updatable as the integrity of the package would not match anymore
         Assert.DoesNotContain(result, d => d.VersionLocation!.IsUpdatable);
+    }
+
+    [Fact]
+    public async Task NpmPackageJsonDependencies_PackageManagerUrl_IsNotUpdatable()
+    {
+        AddFile("url/package.json", """
+            { "packageManager": "yarn@https://example.com/yarn-4.1.0.js" }
+            """);
+        AddFile("plus/package.json", """
+            { "packageManager": "pnpm@https://example.com/pnpm-9.1.0+build.1.tgz" }
+            """);
+        AddFile("hash/package.json", """
+            { "packageManager": "npm@https://example.com/npm-10.5.0.tgz#sha224.0123abcd" }
+            """);
+
+        var result = await GetDependencies<NpmPackageJsonDependencyScanner>();
+
+        Assert.HasCount(3, result);
+        AssertContainDependency(result,
+            (DependencyType.Npm, "yarn", "https://example.com/yarn-4.1.0.js", 0, 0),
+            (DependencyType.Npm, "pnpm", "https://example.com/pnpm-9.1.0+build.1.tgz", 0, 0),
+            (DependencyType.Npm, "npm", "https://example.com/npm-10.5.0.tgz#sha224.0123abcd", 0, 0));
+        Assert.All(result, dependency => Assert.False(dependency.VersionLocation!.IsUpdatable));
     }
 
     [Fact]

@@ -38,7 +38,7 @@ Reported as [RustCrate](cref:Meziantou.Framework.DependencyScanning.DependencyTy
 **`Cargo.toml`** ([CargoDependencyScanner](cref:Meziantou.Framework.DependencyScanning.Scanners.CargoDependencyScanner)): the `[dependencies]`, `[dev-dependencies]`, `[build-dependencies]` and `[workspace.dependencies]` sections, and their platform-specific `[target.'cfg(...)'.dependencies]` and `[target.<triple>.dependencies]` forms.
 
 - A crate declared over several entries, such as a `[dependencies.serde]` table or dotted keys (`serde.version` and `serde.features`), is reported once.
-- Registry version requirements are updatable; git, path, workspace and other specifications are not.
+- Registry version requirements are updatable; git, path, workspace and other specifications are not. The version written next to `git` or `path` is reported, but is not updatable: Cargo only checks that the crate of this source matches it.
 - A renamed dependency (`json = { package = "serde_json" }`) is reported as the crate of its `package`, which is its name location, with the key in [Dependency.Metadata](cref:Meziantou.Framework.DependencyScanning.Dependency.Metadata) under the `alias` key.
 - A key is updatable only when it appears once, and a key or a value only when its text in the file is exactly its value (no escape sequences).
 

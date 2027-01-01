@@ -17,7 +17,7 @@ internal sealed class UrlEncodedFormFormatter : ValueFormatter
             return;
         }
 
-        if (!_options.PrettyFormat && !_options.OrderProperties)
+        if (!_options.PrettyFormat && !_options.OrderProperties && !_options.UnescapeValues)
         {
             writer.WriteValue(value);
             return;
@@ -38,7 +38,8 @@ internal sealed class UrlEncodedFormFormatter : ValueFormatter
 
         if (_options.OrderProperties)
         {
-            items = items.OrderBy(item => item.Key, StringComparer.Ordinal).ThenBy(item => item.Value, StringComparer.Ordinal).ToList();
+            // The sort is stable: the order of the values of a repeated name has a meaning in a form
+            items = items.OrderBy(item => item.Key, StringComparer.Ordinal).ToList();
         }
 
         if (!_options.PrettyFormat)
@@ -95,11 +96,6 @@ internal sealed class UrlEncodedFormFormatter : ValueFormatter
 
             if (equalIndex < delimiterIndex)
             {
-                while (scanIndex != equalIndex && char.IsWhiteSpace(urlEncodedValue[scanIndex]))
-                {
-                    ++scanIndex;
-                }
-
                 var name = urlEncodedValue[scanIndex..equalIndex];
                 var value = urlEncodedValue.Substring(equalIndex + 1, delimiterIndex - equalIndex - 1);
                 result.Add((name, value));

@@ -77,7 +77,7 @@ public static class HumanReadableSerializerFormatterFuzzTargets
         "<!--a-->\n<!--b-->\n<?p q?>\n<a>\n<b/>\n<!--c-->\n<b> <c/> </b>\n<?p q?>\n<b/></a>\n<!--d-->\n",
     ];
 
-    private static readonly string[] FormExamples = ["a=b&c=d&ab", "a%22=b%22&c%26=d+fs", "z=b&a=d", "z=a%26b%3Dc%2Bd+e&a=%25", "", "&", "=", "a==b&&=c", "  a=b& c", "%FF=%2&+x=%20"];
+    private static readonly string[] FormExamples = ["a=b&c=d&ab", "a%22=b%22&c%26=d+fs", "z=b&a=d", "z=a%26b%3Dc%2Bd+e&a=%25", "", "&", "=", "a==b&&=c", "  a=b& c", "%FF=%2&+x=%20", "b=1&a=2&a=1", "a=1& a=2&+a=3& b", "a=1&\nb=2", "z=one+two&&a=%22%26&b"];
 
     /// <summary>The input is an option byte (bit 0: order the properties; bit 1: indent) followed by a JSON text.</summary>
     [FuzzTarget("human-readable-serializer-json")]
@@ -202,10 +202,10 @@ public static class HumanReadableSerializerFormatterFuzzTargets
         foreach (var item in text.Split('&', StringSplitOptions.RemoveEmptyEntries))
         {
             var index = item.IndexOf('=', StringComparison.Ordinal);
-            items.Add(index < 0 ? (item, "") : (item[..index].TrimStart(), item[(index + 1)..]));
+            items.Add(index < 0 ? (item, "") : (item[..index], item[(index + 1)..]));
         }
 
-        if (items.Count is 0 || (!order && !pretty))
+        if (items.Count is 0 || (!order && !pretty && !unescape))
         {
             FuzzAssert.Equal(text.ReplaceLineEndings("\n"), output, "The form is not written as is");
             return;
@@ -218,7 +218,8 @@ public static class HumanReadableSerializerFormatterFuzzTargets
 
         if (order)
         {
-            items = [.. items.OrderBy(item => item.Name, StringComparer.Ordinal).ThenBy(item => item.Value, StringComparer.Ordinal)];
+            // The values of a repeated name keep their order
+            items = [.. items.OrderBy(item => item.Name, StringComparer.Ordinal)];
         }
 
         using var writer = new HumanReadableTextWriter(FormOptions[0]);

@@ -29,7 +29,7 @@ public static partial class CompressionFuzzTargets
     FuzzDictionary.Binary([
         "PK\u0003\u0004", "PK\u0005\u0006", "7z\u00BC\u00AF'\u001C", "Rar!\u001A\u0007\u0000", "Rar!\u001A\u0007\u0001\u0000", "BZh9",
         "\u00FD7zXZ\u0000", "(\u00B5/\u00FD", "P*M\u0018", "LZIP", "\u001F\u008B", "\u001F\u009D", "ustar\u0000", "ustar  \u0000", "MZ",
-        "././@LongLink", "PaxHeader", "path=", "linkpath=", "size=", "mtime=",
+        "././@LongLink", "PaxHeader", "path=", "linkpath=", "size=", "mtime=", "atime=", "ctime=", "LIBARCHIVE.creationtime=",
         "GNU.sparse.map=", "GNU.sparse.name=", "GNU.sparse.size=", "GNU.sparse.realsize=", "GNU.sparse.offset=", "GNU.sparse.numbytes=",
         "GNU.sparse.major=1\n", "GNU.sparse.minor=0\n",
     ]);
@@ -206,7 +206,8 @@ public static partial class CompressionFuzzTargets
     /// rejected by its checksum. <see cref="ArchiveFile.Open(Stream, ArchiveReaderOptions?, bool)"/>, the forward reader and its
     /// asynchronous methods, on a stream that refuses the synchronous reads, return the same entries and accept the same
     /// archives. When <see cref="TarReader"/> accepts the archive too, the files that are not sparse have the same names and
-    /// contents. The archive is detected whatever its first name is.
+    /// contents. The archive is detected whatever its first name is, global extended attributes before it only change the times,
+    /// whatever they contain, and a global modification time is read as the one of an entry.
     /// </summary>
     [FuzzTarget("tar-reader", MaxLength = 32 * 1024)]
     [FuzzSeedSource(nameof(GetTarReaderSeeds))]
@@ -225,7 +226,7 @@ public static partial class CompressionFuzzTargets
             using var archive = ArchiveFile.Open(new MemoryStream(bytes, writable: false), CreateArchiveOptions());
             foreach (var entry in archive.Entries)
             {
-                entries.Add((entry.FullName, entry.Length, IsTarLink(entry) ? null : ExerciseEntry(entry, entry.Open)));
+                entries.Add((entry.FullName, entry.Length, GetTimes(entry), IsTarLink(entry) ? null : ExerciseEntry(entry, entry.Open)));
             }
         });
         var forward = ReadTarEntries(entries =>
@@ -233,12 +234,19 @@ public static partial class CompressionFuzzTargets
             using var reader = ArchiveReader.Create(new ForwardOnlyFuzzStream(bytes, readSize), CreateArchiveOptions());
             while (reader.MoveToNextEntry())
             {
-                entries.Add((reader.Entry!.FullName, reader.Entry.Length, ExerciseEntry(reader.Entry, reader.OpenEntryStream)));
+                entries.Add((reader.Entry!.FullName, reader.Entry.Length, GetTimes(reader.Entry), ExerciseEntry(reader.Entry, reader.OpenEntryStream)));
             }
         });
         var forwardAsync = ReadTarEntries(entries => ReadTarEntriesAsync(bytes, readSize, entries).GetAwaiter().GetResult());
         AssertSameTarEntries(random, forward, "The forward reader");
         AssertSameTarEntries(random, forwardAsync, "The asynchronous forward reader");
+        if (random is not null)
+        {
+            CheckGlobalAttributesOnlyChangeTheTimes(bytes, random.Select(entry => (entry.Name, entry.Length)));
+        }
+
+        CheckGlobalModificationTime(bytes);
+
         // TarReader gives another name to the entry that follows a long name entry without content, which the library ignores
         if (random is null || hasEmptyLongName || bytes.AsSpan().IndexOf("GNU.sparse"u8) >= 0)
             return;
@@ -269,7 +277,7 @@ public static partial class CompressionFuzzTargets
         // TarReader may return more files: the library returns an empty file whose name ends with a slash as a directory, and
         // TarReader continues after a single block of zeros, where GNU tar and the library stop
         var position = 0;
-        foreach (var (name, _, content) in random.Where(entry => entry.Content is not null))
+        foreach (var (name, _, _, content) in random.Where(entry => entry.Content is not null))
         {
             while (position < reference.Count && !(IsSameTarName(name, reference[position].Name) && reference[position].Content.AsSpan().SequenceEqual(content)))
             {
@@ -293,11 +301,56 @@ public static partial class CompressionFuzzTargets
         return reference == name || reference.EndsWith("/" + name, StringComparison.Ordinal) || name.EndsWith("/" + reference, StringComparison.Ordinal);
     }
 
+    private static string GetTimes(ArchiveEntry entry) => FormattableString.Invariant($"{entry.LastWriteTime:O} {entry.LastAccessTime:O} {entry.CreationTime:O}");
+
     private static bool IsTarLink(ArchiveEntry entry) => entry.LinkTarget is not null || entry.HardLinkTarget is not null;
 
-    private static List<(string Name, long Length, byte[]? Content)>? ReadTarEntries(Action<List<(string Name, long Length, byte[]? Content)>> read)
+    /// <summary>Checks that a tar archive is still read, with the same entries, after global extended attributes: the start of the archive, which is rarely valid, then valid ones.</summary>
+    private static void CheckGlobalAttributesOnlyChangeTheTimes(byte[] tar, IEnumerable<(string Name, long Length)> entries)
     {
-        var entries = new List<(string Name, long Length, byte[]? Content)>();
+        foreach (var attributes in new[] { tar.AsSpan(0, Math.Min(tar.Length, 1000)).ToArray(), [.. CreatePaxRecord("path", "x"u8), .. CreatePaxRecord("size", "1"u8), .. CreatePaxRecord("mtime", "1"u8)] })
+        {
+            using var archive = ArchiveFile.Open(new MemoryStream([.. CreateTarRecord('g', attributes), .. tar]), CreateArchiveOptions());
+            FuzzAssert.True(entries.SequenceEqual(archive.Entries.Select(entry => (entry.FullName, entry.Length))), "Global extended attributes change the entries");
+        }
+    }
+
+    /// <summary>Checks that the first <c>mtime=</c> of the input gives the same time to a file in its extended attributes and in global ones.</summary>
+    private static void CheckGlobalModificationTime(byte[] data)
+    {
+        var start = data.AsSpan().IndexOf("mtime="u8);
+        if (start < 0)
+            return;
+
+        var value = data.AsSpan(start + "mtime=".Length);
+        var length = value[..Math.Min(value.Length, 64)].IndexOf((byte)'\n');
+        if (length < 0)
+            return;
+
+        var attributes = CreatePaxRecord("mtime", value[..length]);
+        DateTimeOffset? expected;
+        try
+        {
+            expected = Read('x');
+        }
+        catch (InvalidDataException)
+        {
+            // A time out of the range of a date is only ignored in the global attributes: the file has the time of its header
+            expected = DateTimeOffset.UnixEpoch;
+        }
+
+        FuzzAssert.Equal(expected, Read('g'), "A global modification time is not read as the one of an entry");
+
+        DateTimeOffset? Read(char type)
+        {
+            using var archive = ArchiveFile.Open(new MemoryStream([.. CreateTarRecord(type, attributes), .. CreateTarRecord('0', [])]), CreateArchiveOptions());
+            return archive.Entries.Single().LastWriteTime;
+        }
+    }
+
+    private static List<(string Name, long Length, string Times, byte[]? Content)>? ReadTarEntries(Action<List<(string Name, long Length, string Times, byte[]? Content)>> read)
+    {
+        var entries = new List<(string Name, long Length, string Times, byte[]? Content)>();
         try
         {
             read(entries);
@@ -309,7 +362,7 @@ public static partial class CompressionFuzzTargets
         }
     }
 
-    private static async Task ReadTarEntriesAsync(byte[] bytes, int readSize, List<(string Name, long Length, byte[]? Content)> entries)
+    private static async Task ReadTarEntriesAsync(byte[] bytes, int readSize, List<(string Name, long Length, string Times, byte[]? Content)> entries)
     {
         await using var reader = await ArchiveReader.CreateAsync(new ForwardOnlyFuzzStream(bytes, readSize, asyncOnly: true), CreateArchiveOptions()).ConfigureAwait(false);
         while (await reader.MoveToNextEntryAsync().ConfigureAwait(false))
@@ -324,11 +377,11 @@ public static partial class CompressionFuzzTargets
                 content = copy.ToArray();
             }
 
-            entries.Add((entry.FullName, entry.Length, content));
+            entries.Add((entry.FullName, entry.Length, GetTimes(entry), content));
         }
     }
 
-    private static void AssertSameTarEntries(List<(string Name, long Length, byte[]? Content)>? expected, List<(string Name, long Length, byte[]? Content)>? actual, string reader)
+    private static void AssertSameTarEntries(List<(string Name, long Length, string Times, byte[]? Content)>? expected, List<(string Name, long Length, string Times, byte[]? Content)>? actual, string reader)
     {
         FuzzAssert.Equal(expected is null, actual is null, reader + " and ArchiveFile.Open do not accept the same tar archives");
         if (expected is null || actual is null)
@@ -337,7 +390,7 @@ public static partial class CompressionFuzzTargets
         FuzzAssert.Equal(expected.Count, actual.Count, reader + " and ArchiveFile.Open return a different number of entries");
         for (var i = 0; i < expected.Count; i++)
         {
-            FuzzAssert.Equal((expected[i].Name, expected[i].Length), (actual[i].Name, actual[i].Length), reader + " and ArchiveFile.Open return different entries");
+            FuzzAssert.Equal((expected[i].Name, expected[i].Length, expected[i].Times), (actual[i].Name, actual[i].Length, actual[i].Times), reader + " and ArchiveFile.Open return different entries");
             FuzzAssert.True(expected[i].Content is null || actual[i].Content is null || expected[i].Content.AsSpan().SequenceEqual(actual[i].Content), $"{reader} and ArchiveFile.Open return a different content for '{expected[i].Name}'");
         }
     }
@@ -391,6 +444,7 @@ public static partial class CompressionFuzzTargets
         _ = entry.Name;
         _ = entry.LastWriteTime;
         _ = entry.CreationTime;
+        _ = entry.LastAccessTime;
         _ = entry.Attributes;
         _ = entry.UnixFileMode;
         _ = entry.HardLinkTarget;
@@ -479,6 +533,28 @@ public static partial class CompressionFuzzTargets
         }
     }
 
+    /// <summary>Creates a header of the ustar format, whose time is the Unix epoch, and its content.</summary>
+    private static byte[] CreateTarRecord(char type, ReadOnlySpan<byte> content)
+    {
+        var record = new byte[512 + ((content.Length + 511) / 512 * 512)];
+        "file"u8.CopyTo(record);
+        Encoding.ASCII.GetBytes(Convert.ToString(content.Length, 8).PadLeft(11, '0'), record.AsSpan(124));
+        "00000000000"u8.CopyTo(record.AsSpan(136));
+        record[156] = (byte)type;
+        "ustar\000"u8.CopyTo(record.AsSpan(257));
+        WriteTarChecksum(record.AsSpan(0, 512));
+        content.CopyTo(record.AsSpan(512));
+        return record;
+    }
+
+    /// <summary>Creates a record of extended attributes of less than 100 bytes, whose length counts its own digits.</summary>
+    private static byte[] CreatePaxRecord(string key, ReadOnlySpan<byte> value)
+    {
+        var length = key.Length + value.Length + 4;
+        length += length >= 10 ? 1 : 0;
+        return [.. Encoding.ASCII.GetBytes(FormattableString.Invariant($"{length} {key}=")), .. value, (byte)'\n'];
+    }
+
     private static byte[] CreateTarWithOneFile(TarEntryFormat format, string name)
     {
         using var tar = new MemoryStream();
@@ -523,6 +599,19 @@ public static partial class CompressionFuzzTargets
                 yield return ($"archive-{format}-{name}.tar", CreateTarWithOneFile(format, name));
             }
         }
+
+        var file = CreateTarRecord('0', "content"u8);
+        foreach (var time in new[] { "1700000000.5", "253402300799.5", "253402300800", "" })
+        {
+            var attributes = CreatePaxRecord("mtime", Encoding.ASCII.GetBytes(time));
+            yield return ($"archive-pax-mtime-{time}.tar", [.. CreateTarRecord('x', attributes), .. file]);
+            yield return ($"archive-pax-global-mtime-{time}.tar", [.. CreateTarRecord('g', attributes), .. file, .. CreateTarRecord('x', CreatePaxRecord("mtime", "1"u8)), .. file]);
+        }
+
+        byte[] times = [.. CreatePaxRecord("mtime", "1"u8), .. CreatePaxRecord("atime", "2"u8), .. CreatePaxRecord("ctime", "3"u8), .. CreatePaxRecord("LIBARCHIVE.creationtime", "4"u8)];
+        yield return ("archive-pax-times.tar", [.. CreateTarRecord('x', times), .. file]);
+        yield return ("archive-pax-global-times.tar", [.. CreateTarRecord('g', times), .. file, .. CreateTarRecord('g', CreatePaxRecord("mtime", "5"u8)), .. file, .. CreateTarRecord('x', CreatePaxRecord("mtime", default)), .. file]);
+        yield return ("archive-pax-global-malformed.tar", [.. CreateTarRecord('g', "99 mtime=1\n"u8), .. file, .. CreateTarRecord('g', times)]);
     }
 
     /// <summary>A non-seekable stream over bytes, whose reads return at most a given number of bytes, and which may refuse the synchronous reads.</summary>

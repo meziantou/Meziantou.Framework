@@ -1287,6 +1287,212 @@ public sealed class ArchiveFileTests
         Assert.Throws<InvalidDataException>(() => reader.MoveToNextEntry());
     }
 
+    [Theory]
+    [InlineData("253402300799.5", 5_000_000)]
+    [InlineData("253402300799.99999999", 9_999_999)]
+    public async Task Tar_LastSecondOfTheLastYearOfADate(string time, long ticks)
+    {
+        var data = CreateRawTar(('x', "pax", PaxRecord("mtime", time)), ('0', "a.txt", "content"));
+        Assert.Equal([("a.txt", new DateTimeOffset(9999, 12, 31, 23, 59, 59, TimeSpan.Zero).AddTicks(ticks), null, null)], await ReadTarTimes(data));
+    }
+
+    [Fact]
+    public void Tar_FirstSecondAfterTheLastYearOfADate_Throws()
+    {
+        var data = CreateRawTar(('x', "pax", PaxRecord("mtime", "253402300800")), ('0', "a.txt", "content"));
+        Assert.Throws<InvalidDataException>(() => ArchiveFile.Open(new MemoryStream(data)));
+    }
+
+    [Fact]
+    public async Task Tar_CreationTime()
+    {
+        // ctime is the last change of the inode, not the creation of the file
+        var data = CreateRawTar(
+            ('x', "pax", PaxRecord("ctime", "1700000200")), ('0', "ctime", ""),
+            ('x', "pax", PaxRecord("LIBARCHIVE.creationtime", "1700000300.5")), ('0', "creation", ""),
+            ('x', "pax", PaxRecord("LIBARCHIVE.creationtime", "1700000300") + PaxRecord("ctime", "1700000200")), ('0', "both", ""),
+            ('x', "pax", PaxRecord("LIBARCHIVE.creationtime", "999999999999999")), ('0', "out of range", ""));
+        Assert.Equal(
+            [
+                ("ctime", RawTarTime, null, null),
+                ("creation", RawTarTime, null, DateTimeOffset.FromUnixTimeMilliseconds(1700000300_500)),
+                ("both", RawTarTime, null, DateTimeOffset.FromUnixTimeSeconds(1700000300)),
+                ("out of range", RawTarTime, null, null),
+            ],
+            await ReadTarTimes(data));
+    }
+
+    [Fact]
+    public async Task Tar_GlobalTimes()
+    {
+        var data = CreateRawTar(
+            ('0', "before", ""),
+            ('g', "global", PaxRecord("mtime", "100.5") + PaxRecord("atime", "200") + PaxRecord("LIBARCHIVE.creationtime", "300")),
+            ('0', "global", "content"),
+            ('x', "pax", PaxRecord("mtime", "1") + PaxRecord("atime", "2") + PaxRecord("LIBARCHIVE.creationtime", "3")), ('0', "own", "content"),
+            ('x', "pax", PaxRecord("comment", "x")), ('5', "directory/", ""),
+
+            // An empty value removes the global time, for one entry
+            ('x', "pax", PaxRecord("mtime", "") + PaxRecord("atime", "") + PaxRecord("LIBARCHIVE.creationtime", "")), ('0', "removed", ""),
+            ('0', "global again", ""),
+
+            // The second global header only replaces the times it contains. The extended attributes before it still apply
+            ('x', "pax", PaxRecord("atime", "4")), ('g', "global", PaxRecord("mtime", "101") + PaxRecord("atime", "")), ('0', "second", ""),
+            ('0', "after second", ""));
+        var mtime = DateTimeOffset.FromUnixTimeMilliseconds(100_500);
+        var atime = DateTimeOffset.FromUnixTimeSeconds(200);
+        var creationTime = DateTimeOffset.FromUnixTimeSeconds(300);
+        Assert.Equal(
+            [
+                ("before", RawTarTime, null, null),
+                ("global", mtime, atime, creationTime),
+                ("own", DateTimeOffset.FromUnixTimeSeconds(1), DateTimeOffset.FromUnixTimeSeconds(2), DateTimeOffset.FromUnixTimeSeconds(3)),
+                ("directory/", mtime, atime, creationTime),
+                ("removed", RawTarTime, null, null),
+                ("global again", mtime, atime, creationTime),
+                ("second", DateTimeOffset.FromUnixTimeSeconds(101), DateTimeOffset.FromUnixTimeSeconds(4), creationTime),
+                ("after second", DateTimeOffset.FromUnixTimeSeconds(101), null, creationTime),
+            ],
+            await ReadTarTimes(data));
+    }
+
+    [Fact]
+    public async Task Tar_GlobalAttributesOtherThanTheTimesAreIgnored()
+    {
+        var data = CreateRawTar(
+            ('g', "global", PaxRecord("path", "global") + PaxRecord("size", "1") + PaxRecord("linkpath", "target") + PaxRecord("GNU.sparse.major", "1") + PaxRecord("GNU.sparse.minor", "0") + PaxRecord("mtime", "100")),
+            ('0', "a.txt", "content"));
+        Assert.Equal([("a.txt", DateTimeOffset.FromUnixTimeSeconds(100), null, null)], await ReadTarTimes(data));
+        using var archive = ArchiveFile.Open(new MemoryStream(data));
+        Assert.Equal("content"u8.ToArray(), Read(archive.Entries[0]));
+    }
+
+    [Fact]
+    public async Task Tar_GlobalAttributesThatCannotBeUsedAreIgnored()
+    {
+        foreach (var attributes in new[]
+        {
+            "",
+            "not a record",
+            "99 mtime=100\n",
+            PaxRecord("mtime", "100") + "x",
+            PaxRecord("mtime", "100") + PaxRecord("size", "x"),
+            PaxRecord("mtime", "253402300800"),
+            PaxRecord("mtime", "-99999999999999999999"),
+            PaxRecord("mtime", "x") + PaxRecord("atime", "x") + PaxRecord("LIBARCHIVE.creationtime", "x"),
+
+            // Larger than the largest attributes (1 MiB)
+            PaxRecord("mtime", "100") + PaxRecord("comment", new string('x', 1024 * 1024)),
+        })
+        {
+            var data = CreateRawTar(('g', "global", attributes), ('0', "a.txt", "content"), ('0', "b.txt", ""));
+            Assert.Equal([("a.txt", RawTarTime, null, null), ("b.txt", RawTarTime, null, null)], await ReadTarTimes(data));
+        }
+    }
+
+    [Fact]
+    public async Task Tar_EndsAfterGlobalAttributes()
+    {
+        var file = CreateRawTar(('0', "a.txt", "content"))[..1024];
+        var global = CreateRawTar(('g', "global", PaxRecord("mtime", "100")))[..1024];
+        var contentLength = PaxRecord("mtime", "100").Length;
+
+        // Like the end of an entry, the padding of the attributes is optional
+        foreach (var length in new[] { 1024, 512 + contentLength })
+        {
+            Assert.Equal([("a.txt", RawTarTime, null, null)], await ReadTarTimes([.. file, .. global[..length]]));
+        }
+
+        byte[] truncated = [.. file, .. global[..(512 + contentLength - 1)]];
+        Assert.Throws<InvalidDataException>(() => ArchiveFile.Open(new MemoryStream(truncated)));
+        using var reader = ArchiveReader.Create(ZipTestData.CreateForwardOnlyStream(truncated, 100));
+        Assert.True(reader.MoveToNextEntry());
+        Assert.Throws<InvalidDataException>(() => reader.MoveToNextEntry());
+    }
+
+    [Fact]
+    public async Task Tar_GlobalAccessTime_GnuFormat()
+    {
+        // The header of the GNU format has an access time
+        using var tar = new MemoryStream();
+        using (var writer = new TarWriter(tar, TarEntryFormat.Gnu, leaveOpen: true))
+        {
+            writer.WriteEntry(new GnuTarEntry(TarEntryType.RegularFile, "a.txt") { ModificationTime = RawTarTime, AccessTime = RawTarTime.AddDays(1) });
+        }
+
+        foreach (var (attributes, expected) in new[]
+        {
+            (PaxRecord("atime", "200"), DateTimeOffset.FromUnixTimeSeconds(200)),
+            (PaxRecord("atime", "x"), RawTarTime.AddDays(1)),
+            (PaxRecord("atime", ""), RawTarTime.AddDays(1)),
+            (PaxRecord("comment", "x"), RawTarTime.AddDays(1)),
+        })
+        {
+            byte[] data = [.. CreateRawTar(('g', "global", attributes))[..1024], .. tar.ToArray()];
+            Assert.Equal([("a.txt", RawTarTime, expected, null)], await ReadTarTimes(data));
+        }
+    }
+
+    /// <summary>The modification time in the headers of <see cref="CreateRawTar"/>.</summary>
+    private static readonly DateTimeOffset RawTarTime = DateTimeOffset.FromUnixTimeSeconds(777);
+
+    /// <summary>Creates a tar archive from its records, which <see cref="TarWriter"/> may not accept.</summary>
+    private static byte[] CreateRawTar(params (char Type, string Name, string Content)[] records)
+    {
+        using var data = new MemoryStream();
+        foreach (var (type, name, content) in records)
+        {
+            var header = new byte[512];
+            Encoding.ASCII.GetBytes(name, header);
+            Encoding.ASCII.GetBytes(Convert.ToString(content.Length, 8).PadLeft(11, '0'), header.AsSpan(124));
+            Encoding.ASCII.GetBytes(Convert.ToString(RawTarTime.ToUnixTimeSeconds(), 8).PadLeft(11, '0'), header.AsSpan(136));
+            header[156] = (byte)type;
+            "ustar\000"u8.CopyTo(header.AsSpan(257));
+            UpdateTarChecksum(header);
+            data.Write(header);
+            data.Write(Encoding.ASCII.GetBytes(content));
+            data.Write(new byte[-content.Length & 511]);
+        }
+
+        data.Write(new byte[1024]);
+        return data.ToArray();
+    }
+
+    /// <summary>Creates a record of the extended attributes, whose length counts its own digits.</summary>
+    private static string PaxRecord(string key, string value)
+    {
+        var length = key.Length + value.Length + 3;
+        var digits = 1;
+        while ((length + digits).ToString(CultureInfo.InvariantCulture).Length != digits)
+        {
+            digits++;
+        }
+
+        return string.Create(CultureInfo.InvariantCulture, $"{length + digits} {key}={value}\n");
+    }
+
+    /// <summary>Gets the times of the entries of a tar archive, and checks that the forward reader returns the same ones.</summary>
+    private static async Task<List<(string Name, DateTimeOffset? LastWriteTime, DateTimeOffset? LastAccessTime, DateTimeOffset? CreationTime)>> ReadTarTimes(byte[] data)
+    {
+        using var archive = ArchiveFile.Open(new MemoryStream(data));
+        var expected = archive.Entries.Select(GetTimes).ToList();
+        foreach (var stream in new Stream[] { new MemoryStream(data), ZipTestData.CreateForwardOnlyStream(data, 100) })
+        {
+            await using var reader = ArchiveReader.Create(stream);
+            var actual = new List<(string, DateTimeOffset?, DateTimeOffset?, DateTimeOffset?)>();
+            while (actual.Count % 2 is 0 ? reader.MoveToNextEntry() : await reader.MoveToNextEntryAsync(TestContext.Current.CancellationToken))
+            {
+                actual.Add(GetTimes(reader.Entry!));
+            }
+
+            Assert.Equal(expected, actual);
+        }
+
+        return expected;
+
+        static (string, DateTimeOffset?, DateTimeOffset?, DateTimeOffset?) GetTimes(ArchiveEntry entry) => (entry.FullName, entry.LastWriteTime, entry.LastAccessTime, entry.CreationTime);
+    }
+
     [Fact]
     public void Open_LeaveOpen()
     {

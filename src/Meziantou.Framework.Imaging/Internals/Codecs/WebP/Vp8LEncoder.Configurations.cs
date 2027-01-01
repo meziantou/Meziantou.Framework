@@ -35,6 +35,19 @@ internal sealed partial class Vp8LEncoder
     /// </summary>
     private const int PaletteBonusDivisor = 32;
 
+    /// <summary>
+    /// How much larger than another one a candidate must be to be left out: the first predictor candidate, against the pixels
+    /// without a predictor, stands for the other predictor candidates (mostly less than 13 % apart on graphics), and the second
+    /// best candidate is not encoded from effort 8 (on 51 images, it never was the smallest above 12 %).
+    /// </summary>
+    private const int RankingMarginPercent = 15;
+
+    /// <summary>
+    /// How much smaller subtract green must make the first predictor candidate, or larger, to decide for the other tile sizes,
+    /// when two configurations are encoded: the second one is often the same tiles with the other choice.
+    /// </summary>
+    private const int SubtractGreenMarginPercent = 2;
+
     /// <summary>Images up to this many pixels are ranked whole; larger ones on a sample of bands of rows.</summary>
     private const int RankingSamplePixels = 1 << 18;
 
@@ -55,9 +68,13 @@ internal sealed partial class Vp8LEncoder
     /// <param name="effort">The effort, 0 to 9.</param>
     /// <param name="cancellationToken">Checked between candidates and rows.</param>
     /// <param name="alphaPlane">Whether the image is the alpha plane of a lossy frame (<see cref="EncodeImageStream"/>).</param>
-    /// <returns>At least one configuration.</returns>
+    /// <returns>At least one configuration. The candidates that cannot be the smallest according to the others are left out.</returns>
     public static Vp8LConfiguration[] RankConfigurations(AllocationScope scope, ReadOnlySpan<uint> argb, int width, int height, int effort, CancellationToken cancellationToken, bool alphaPlane = false)
     {
+        // A color table would only repeat the color of a single pixel
+        if (argb.Length == 1 && !alphaPlane)
+            return [new(Vp8LTransformMode.SubtractGreen, 0, EntropyPredictors: false, Flat: false)];
+
         var candidates = GetCandidates(effort, CountColors(scope, argb), IsFlat(argb, width), alphaPlane);
         if (candidates.Length == 1)
             return candidates;
@@ -82,9 +99,13 @@ internal sealed partial class Vp8LEncoder
         using (var copyBuffer = scope.Rent((int)Math.Min(CheckedSizes.MaxBufferLength, sampleLength * sizeof(uint)), AllocationKind.Temporary, clear: false))
         {
             var copy = unsafe(MemoryMarshal.Cast<byte, uint>(copyBuffer.RawBuffer.AsSpan()))[..(int)sampleLength];
-            for (var i = 0; i < candidates.Length; i++)
+            sizes.AsSpan().Fill(long.MaxValue);
+            foreach (var i in GetRankingOrder(candidates))
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                if (!alphaPlane && IsRuledOut(candidates, sizes, i, effort >= TwoEncodingsEffort ? SubtractGreenMarginPercent : 0))
+                    continue;
+
                 var offset = 0;
                 for (var band = 0; band < bandCount; band++)
                 {
@@ -104,21 +125,10 @@ internal sealed partial class Vp8LEncoder
             }
         }
 
-        // A stable sort: on a tie, the candidate listed first
-        var order = new int[candidates.Length];
-        for (var i = 0; i < order.Length; i++)
-        {
-            order[i] = i;
-        }
-
-        Array.Sort(order, (a, b) => sizes[a] != sizes[b] ? sizes[a].CompareTo(sizes[b]) : a.CompareTo(b));
-        var ranked = new Vp8LConfiguration[candidates.Length];
-        for (var i = 0; i < ranked.Length; i++)
-        {
-            ranked[i] = candidates[order[i]];
-        }
-
-        return ranked;
+        // A stable sort: on a tie, the candidate listed first. The candidates ruled out without a measurement are not returned,
+        // nor those of a main image that are too large to become the smallest with the tools of the effort
+        var limit = alphaPlane ? long.MaxValue - 1 : AddMargin(sizes.Min());
+        return [.. Enumerable.Range(0, candidates.Length).Where(i => sizes[i] <= limit).OrderBy(i => sizes[i]).Select(i => candidates[i])];
 
         // The bands are evenly spaced; the last one ends with the image
         (int Start, int Rows) GetBand(int band)
@@ -128,6 +138,62 @@ internal sealed partial class Vp8LEncoder
             var start = index * RankingBandHeight;
             return (start, Math.Min(RankingBandHeight, height - start));
         }
+    }
+
+    /// <summary>Gets the indexes of the candidates in the order they are measured: the ones without a predictor first (<see cref="IsRuledOut"/>).</summary>
+    private static IEnumerable<int> GetRankingOrder(Vp8LConfiguration[] candidates)
+    {
+        return Enumerable.Range(0, candidates.Length).OrderBy(i => candidates[i].Mode switch
+        {
+            Vp8LTransformMode.Palette or Vp8LTransformMode.SubtractGreen => 0,
+            Vp8LTransformMode.Spatial => 1,
+            _ => 2,
+        });
+    }
+
+    private static long AddMargin(long size) => size + (size * RankingMarginPercent / 100);
+
+    /// <summary>
+    /// Whether a candidate of a main image cannot be the smallest according to the candidates measured before
+    /// (<paramref name="sizes"/>, <see cref="long.MaxValue"/> for the others). Subtract green is decided by the first predictor
+    /// tiles when it makes a difference of more than <paramref name="subtractGreenMargin"/> percent.
+    /// </summary>
+    internal static bool IsRuledOut(ReadOnlySpan<Vp8LConfiguration> candidates, ReadOnlySpan<long> sizes, int index, int subtractGreenMargin)
+    {
+        var candidate = candidates[index];
+        if (candidate.Mode is Vp8LTransformMode.Palette or Vp8LTransformMode.SubtractGreen)
+            return false;
+
+        // The first predictor tiles, with and without subtract green, and the smallest size without a predictor
+        long with = long.MaxValue, without = long.MaxValue, plain = long.MaxValue;
+        var firstBits = 0;
+        for (var i = 0; i < candidates.Length; i++)
+        {
+            if (candidates[i].Mode is Vp8LTransformMode.Palette or Vp8LTransformMode.SubtractGreen)
+            {
+                plain = Math.Min(plain, sizes[i]);
+            }
+            else if (candidates[i].Mode is Vp8LTransformMode.Spatial && (firstBits == 0 || candidates[i].TransformBits == firstBits))
+            {
+                firstBits = candidates[i].TransformBits;
+                if (candidates[i].SubtractGreen is true)
+                {
+                    with = sizes[i];
+                }
+                else
+                {
+                    without = sizes[i];
+                }
+            }
+        }
+
+        // The predictor loses on a screenshot, whatever its tiles
+        if (with != long.MaxValue && plain != long.MaxValue && with > AddMargin(plain))
+            return true;
+
+        // Subtract green wins or loses with every tile size
+        return candidate.Mode is Vp8LTransformMode.Spatial && candidate.TransformBits != firstBits && with != long.MaxValue && without != long.MaxValue
+            && candidate.SubtractGreen != (with <= without) && Math.Max(with, without) >= Math.Min(with, without) * (100 + subtractGreenMargin) / 100;
     }
 
     /// <summary>

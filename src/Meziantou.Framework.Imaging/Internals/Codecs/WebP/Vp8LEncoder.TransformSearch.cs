@@ -74,6 +74,7 @@ internal sealed partial class Vp8LEncoder
         {
             _cancellationToken.ThrowIfCancellationRequested();
             statistics.Refresh();
+            var lowestPixelCost = statistics.GetLowestPixelCost();
             var y0 = ty << bits;
             var y1 = Math.Min(height, y0 + (1 << bits));
             for (var tx = 0; tx < tilesX; tx++)
@@ -85,8 +86,13 @@ internal sealed partial class Vp8LEncoder
                 var leftMode = tx > 0 ? (int)((modes[(ty * tilesX) + tx - 1] >> 8) & 0xF) : -1;
                 var bestMode = 0;
                 var bestCost = long.MaxValue;
+                var lowestCost = lowestPixelCost * count;
                 for (var mode = 0; mode < 14; mode++)
                 {
+                    // No mode is cheaper than the lowest cost (a flat tile reaches it with most modes), except the left one
+                    if (bestCost <= lowestCost && mode != leftMode)
+                        continue;
+
                     for (var y = y0; y < y1; y++)
                     {
                         PredictionResiduals(argb, width, y, x0, x1, mode, candidate.Slice((y - y0) * tileWidth, tileWidth));
@@ -120,6 +126,7 @@ internal sealed partial class Vp8LEncoder
         var tilesY = Vp8LDecoder.DivRoundUp(height, bits);
         var elements = RentPixels((long)tilesX * tilesY);
         using var statistics = new ResidualStatistics(_scope, channels: 2);
+        using var tileBuffer = RentScratch(((long)Math.Min(1 << bits, width) * Math.Min(1 << bits, height)) + 1, out var tileArea);
         Span<int> greenToRedCandidates = stackalloc int[6];
         Span<(int GreenToBlue, int RedToBlue)> blueCandidates = stackalloc (int, int)[9];
         for (var ty = 0; ty < tilesY; ty++)
@@ -135,19 +142,30 @@ internal sealed partial class Vp8LEncoder
                 var left = tx > 0 ? elements[(ty * tilesX) + tx - 1] : 0xFF000000u;
                 var top = ty > 0 ? elements[((ty - 1) * tilesX) + tx] : 0xFF000000u;
 
-                // Least squares: red ~ greenToRed * green / 32, blue ~ (greenToBlue * green + redToBlue * red) / 32
-                double gg = 0, gr = 0, rr = 0, gb = 0, rb = 0;
+                // The pixels without green and red cost the same whatever the multipliers: they are left out of the search
+                var tile = tileArea;
+                var tileCount = 0;
                 for (var y = y0; y < y1; y++)
                 {
                     foreach (var pixel in argb.Slice((y * width) + x0, x1 - x0))
                     {
-                        int g = (sbyte)(pixel >> 8), r = (sbyte)(pixel >> 16), b = (sbyte)pixel;
-                        gg += g * g;
-                        gr += g * r;
-                        rr += r * r;
-                        gb += g * b;
-                        rb += r * b;
+                        tile[tileCount] = pixel;
+                        tileCount += (pixel & 0x00FFFF00) != 0 ? 1 : 0;
                     }
+                }
+
+                tile = tile[..tileCount];
+
+                // Least squares: red ~ greenToRed * green / 32, blue ~ (greenToBlue * green + redToBlue * red) / 32
+                double gg = 0, gr = 0, rr = 0, gb = 0, rb = 0;
+                foreach (var pixel in tile)
+                {
+                    int g = (sbyte)(pixel >> 8), r = (sbyte)(pixel >> 16), b = (sbyte)pixel;
+                    gg += g * g;
+                    gr += g * r;
+                    rr += r * r;
+                    gb += g * b;
+                    rb += r * b;
                 }
 
                 var estimate = gg > 0 ? ToMultiplier(32 * gr / gg) : 0;
@@ -163,12 +181,9 @@ internal sealed partial class Vp8LEncoder
                 foreach (var multiplier in greenToRedCandidates[..redCount])
                 {
                     long cost = 0;
-                    for (var y = y0; y < y1; y++)
+                    foreach (var pixel in tile)
                     {
-                        foreach (var pixel in argb.Slice((y * width) + x0, x1 - x0))
-                        {
-                            cost += statistics.Bits(0, (int)(pixel >> 16) - Vp8LTransforms.ColorTransformDelta((sbyte)multiplier, (sbyte)(pixel >> 8)));
-                        }
+                        cost += statistics.Bits(0, (int)(pixel >> 16) - Vp8LTransforms.ColorTransformDelta((sbyte)multiplier, (sbyte)(pixel >> 8)));
                     }
 
                     if (cost < bestCost)
@@ -207,12 +222,9 @@ internal sealed partial class Vp8LEncoder
                     var greenMultiplier = (sbyte)Math.Clamp(greenCandidate, -128, 127);
                     var redMultiplier = (sbyte)Math.Clamp(redCandidate, -128, 127);
                     long cost = 0;
-                    for (var y = y0; y < y1; y++)
+                    foreach (var pixel in tile)
                     {
-                        foreach (var pixel in argb.Slice((y * width) + x0, x1 - x0))
-                        {
-                            cost += statistics.Bits(1, (int)pixel - Vp8LTransforms.ColorTransformDelta(greenMultiplier, (sbyte)(pixel >> 8)) - Vp8LTransforms.ColorTransformDelta(redMultiplier, (sbyte)(pixel >> 16)));
-                        }
+                        cost += statistics.Bits(1, (int)pixel - Vp8LTransforms.ColorTransformDelta(greenMultiplier, (sbyte)(pixel >> 8)) - Vp8LTransforms.ColorTransformDelta(redMultiplier, (sbyte)(pixel >> 16)));
                     }
 
                     if (cost < bestCost)
@@ -315,6 +327,24 @@ internal sealed partial class Vp8LEncoder
                     _bits[(channel * 256) + value] = (int)Math.Round((log2Total - Log2Count(_counts[(channel * 256) + value])) * CostScale, MidpointRounding.ToEven);
                 }
             }
+        }
+
+        /// <summary>Computes the sum of the lowest bit costs of the channels (as of the last <see cref="Refresh"/>): no residual pixel costs less.</summary>
+        public long GetLowestPixelCost()
+        {
+            long cost = 0;
+            for (var channel = 0; channel < _channels; channel++)
+            {
+                var lowest = int.MaxValue;
+                foreach (var bits in _bits.Slice(channel * 256, 256))
+                {
+                    lowest = Math.Min(lowest, bits);
+                }
+
+                cost += lowest;
+            }
+
+            return cost;
         }
 
         /// <summary>Gets the bit cost (scaled) of the low byte of <paramref name="value"/> in a channel.</summary>

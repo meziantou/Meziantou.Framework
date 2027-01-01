@@ -20,7 +20,8 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// (sorted color table, pixel bundling for 16 colors or fewer), otherwise the predictor transform on tiles of 64 (effort 0),
 /// 32 (effort 1) or 16 pixels (effort 2). From effort 3, candidates (color indexing, color indexing with predicted indexes,
 /// the predictor on tiles of 4 to 32 pixels with and without subtract green, subtract green alone) are ranked by encoding
-/// them at effort 3 (<see cref="RankConfigurations"/>); from effort 8 the two best are encoded and the smaller stream is kept.
+/// them at effort 3 (<see cref="RankConfigurations"/>), except those that the sizes of the first ones rule out; from effort 8
+/// the two best are encoded, when their sizes are close, and the smaller stream is kept.
 /// </description></item>
 /// <item><description>
 /// Below effort 3, subtract green when it makes the residuals cheaper (<see cref="IsSubtractGreenCheaper"/>). The predictor modes: the
@@ -43,8 +44,8 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// <para>
 /// Memory (all <see cref="AllocationKind.Temporary"/>, from the writer scope): the ARGB image (transformed in place), the
 /// subresolution images, the recorded LZ77 tokens, the output bit stream, during the parses only the hash chains (4 bytes per
-/// pixel and a table of up to 1 MiB, when they are searched) and, with a parse with a cost model, its arrivals (4 bytes per
-/// pixel), the symbols of the tiles of the entropy image (about 6 bytes per pixel of a photograph), and, while the configurations are
+/// pixel and a table of up to 1 MiB, when they are searched) and, with a parse with a cost model, the matches of the chains,
+/// which replace them, and its arrivals (4 bytes per pixel each), the symbols of the tiles of the entropy image (about 6 bytes per pixel of a photograph), and, while the configurations are
 /// ranked, a copy of the image (or of a sample of it) with the state of one encoding into a counting writer. The fixed
 /// tables (symbol statistics, color caches, color tables, the slots of the color transform search) are rented from the
 /// scope too, so that encoding small images one after the other allocates almost nothing. Each spatial
@@ -1026,6 +1027,7 @@ internal sealed partial class Vp8LEncoder : IDisposable
         var codeArea = isMainImage ? default : unsafe(MemoryMarshal.AsBytes(tokenArea[(int)(tokenCapacity + chainLength)..]));
         PooledBuffer? headBuffer = null;
         PooledBuffer? chainBuffer = null;
+        PooledBuffer? matchBuffer = null;
         Statistics? parsedStatistics = null;
         EntropyImagePlan? plan = null;
         var seedLiterals = _tools.SeedLiterals;
@@ -1067,9 +1069,20 @@ internal sealed partial class Vp8LEncoder : IDisposable
             // Without far references in the first parse, the groups have no costs for them: when a single parse with the costs of
             // the groups follows, an image that repeats itself gets a parse with the costs of the whole image first
             var costModelRounds = _tools.CostModelRounds == 0 && linkTriples && _tools.GroupCostRounds == 1 && IsRepetitive(previous) ? 1 : _tools.CostModelRounds;
+            var useGroupCosts = isMainImage && _tools.EntropyImageBits.Length > 0 && !Ranking && _tools.GroupCostRounds > 0;
+            Span<uint> matches = default;
+            if (linkTriples && (costModelRounds > 0 || useGroupCosts))
+            {
+                // The links are not needed once the matches are found
+                matchBuffer = RentScratch(pixels.Length, out matches);
+                FindChainMatches(pixels, width, previous, _tools.CostModelChainDepth, _tools.CommitLongMatches, matches, _cancellationToken);
+                chainBuffer?.Dispose();
+                chainBuffer = null;
+            }
+
             if (costModelRounds > 0 && isMainImage)
             {
-                tokenCount = ParseWithCostModel(pixels, width, previous, tokens, tokenCount, costModelRounds, seedLiterals, ref chosen);
+                tokenCount = ParseWithCostModel(pixels, width, matches, tokens, tokenCount, costModelRounds, seedLiterals, ref chosen);
                 if (!statistics.Contains(chosen))
                 {
                     // The statistics of a parse with a cost model are not one of the candidates: they are released here
@@ -1081,12 +1094,14 @@ internal sealed partial class Vp8LEncoder : IDisposable
             if (isMainImage && _tools.EntropyImageBits.Length > 0 && !Ranking)
             {
                 plan = PlanEntropyImage(pixels, width, height, tokens[..tokenCount], cacheBits, chosen.Histograms);
-                if (plan is not null && _tools.GroupCostRounds > 0)
+                if (plan is not null && useGroupCosts)
                 {
-                    tokenCount = ParseWithGroupCosts(pixels, width, height, previous, tokens, tokenCount, cacheBits, ref plan);
+                    tokenCount = ParseWithGroupCosts(pixels, width, height, matches, tokens, tokenCount, cacheBits, ref plan);
                 }
             }
 
+            matchBuffer?.Dispose();
+            matchBuffer = null;
             chainBuffer?.Dispose();
             chainBuffer = null;
             WriteSpatialImage(pixels, width, isMainImage, tokens[..tokenCount], cacheBits, chosen.Histograms, plan, codeArea);
@@ -1095,6 +1110,7 @@ internal sealed partial class Vp8LEncoder : IDisposable
         {
             headBuffer?.Dispose();
             chainBuffer?.Dispose();
+            matchBuffer?.Dispose();
             parsedStatistics?.Dispose();
             plan?.Dispose();
         }
@@ -1693,8 +1709,8 @@ internal sealed partial class Vp8LEncoder : IDisposable
         public double EstimateBits() => Entropy(Green) + Entropy(Red) + Entropy(Blue) + Entropy(Alpha) + Entropy(Distance) + ExtraBits;
 
         /// <summary>Gets the estimated size of the prefix codes and their symbols (<see cref="EstimateAlphabetBits"/>), extra bits included.</summary>
-        public double EstimateCodedBits() => EstimateAlphabetBits(Green, default) + EstimateAlphabetBits(Red, default) + EstimateAlphabetBits(Blue, default)
-            + EstimateAlphabetBits(Alpha, default) + EstimateAlphabetBits(Distance, default) + ExtraBits;
+        public double EstimateCodedBits() => EstimateAlphabetBits(Green) + EstimateAlphabetBits(Red) + EstimateAlphabetBits(Blue)
+            + EstimateAlphabetBits(Alpha) + EstimateAlphabetBits(Distance) + ExtraBits;
 
         public void Dispose() => _buffer.Dispose();
 

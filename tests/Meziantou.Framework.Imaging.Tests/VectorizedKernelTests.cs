@@ -12958,6 +12958,114 @@ public sealed class VectorizedKernelTests
         }
     }
 
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void WebPLosslessAlphabetEstimatesMatchTheScalarReference()
+    {
+        // The output depends on the last bit of the estimates: they must be equal, not close
+        var random = new Random(91);
+        foreach (var size in (ReadOnlySpan<int>)[1, 3, 40, 63, 64, 65, 256, 280, 296, 1304])
+        {
+            for (var round = 0; round < 40; round++)
+            {
+                var first = CreateCounts(size, round);
+                var second = CreateCounts(size, random.Next(40));
+                var merged = first.Zip(second, (a, b) => a + b).ToArray();
+                Assert.Equal(EstimateReference(first), Vp8LEncoder.EstimateAlphabetBits(first));
+
+                var firstMasks = new ulong[Vp8LEncoder.GetMaskLength(size)];
+                var secondMasks = new ulong[firstMasks.Length];
+                var total = Vp8LEncoder.MeasureAlphabet(first, firstMasks) + Vp8LEncoder.MeasureAlphabet(second, secondMasks);
+                Assert.Equal(merged.Sum(count => (long)count), total);
+
+                var expected = EstimateReference(merged);
+                Assert.Equal(expected, Vp8LEncoder.EstimateMeasuredAlphabetBits(first, second, firstMasks, secondMasks, total, double.PositiveInfinity));
+                Assert.Equal(expected, Vp8LEncoder.EstimateMeasuredAlphabetBits(first, second, firstMasks, secondMasks, total, expected + 1));
+
+                // Above the limit: a value between the limit and the estimate
+                var limit = expected / 2;
+                var limited = Vp8LEncoder.EstimateMeasuredAlphabetBits(first, second, firstMasks, secondMasks, total, limit);
+                Assert.InRange(limited, limit, expected);
+            }
+        }
+
+        uint[] CreateCounts(int size, int round)
+        {
+            var counts = new uint[size];
+            for (var i = 0; i < size; i++)
+            {
+                // Empty, one or two symbols, sparse, dense, and counts above the table of logarithms
+                counts[i] = (round % 5) switch
+                {
+                    0 => 0,
+                    1 => i == round % size || i == round * 7 % size ? (uint)round : 0,
+                    2 => random.Next(20) == 0 ? (uint)random.Next(1, 50) : 0,
+                    3 => (uint)random.Next(4),
+                    _ => random.Next(3) == 0 ? (uint)random.Next(1, 20_000) : 0,
+                };
+            }
+
+            return counts;
+        }
+
+        static double EstimateReference(uint[] counts)
+        {
+            var total = counts.Sum(count => (long)count);
+            var used = counts.Count(count => count != 0);
+            var last = Array.FindLastIndex(counts, count => count != 0);
+            if (used <= 1)
+                return used == 0 || last < 2 ? 4 : 11;
+
+            if (used == 2 && last < 256)
+                return 19 + total;
+
+            var gaps = counts.Where((count, i) => count == 0 && (i == 0 || counts[i - 1] != 0)).Count();
+            var bits = 40.0 + (3.0 * used) + (7.0 * gaps);
+            foreach (var count in counts)
+            {
+                if (count != 0)
+                {
+                    bits += Math.Max(count * (Math.Log2(total) - Math.Log2(count)), count);
+                }
+            }
+
+            return bits;
+        }
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void WebPLosslessRelaxedLengthsMatchTheScalarReference()
+    {
+        var random = new Random(17);
+        for (var round = 0; round < 2000; round++)
+        {
+            // A ring of 64 entries: the lengths often wrap around its end
+            var position = random.Next(200);
+            var from = random.Next(3, 33);
+            var to = random.Next(from, 34);
+            var code = random.Next(1, 1 << 20);
+            var start = random.NextDouble() * 20;
+            var costs = Enumerable.Range(0, 34).Select(_ => random.Next(8) / 2f).ToArray();
+            var expectedRing = Enumerable.Range(0, 64).Select(_ => random.Next(3) == 0 ? double.PositiveInfinity : random.Next(4) == 0 ? start + 1 : random.NextDouble() * 25).ToArray();
+            var expectedArrivals = Enumerable.Range(0, 240).Select(i => (uint)i).ToArray();
+            var ring = expectedRing.ToArray();
+            var arrivals = expectedArrivals.ToArray();
+            for (var length = from; length < to; length++)
+            {
+                if (start + costs[length] < expectedRing[(position + length) % 64])
+                {
+                    expectedRing[(position + length) % 64] = start + costs[length];
+                    expectedArrivals[position + length] = ((uint)(length - 1) << 20) | (uint)(code - 1);
+                }
+            }
+
+            Vp8LEncoder.RelaxLengths(ring, arrivals, position, from, to, start, costs, code);
+            Assert.Equal(expectedRing, ring);
+            Assert.Equal(expectedArrivals, arrivals);
+        }
+    }
+
     /// <summary>Sets the alpha of every pixel to the maximum; returns <see langword="false"/> for a format without alpha.</summary>
     private static bool MakeOpaque(PixelFormat format, byte[] bytes)
     {

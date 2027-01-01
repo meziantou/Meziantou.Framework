@@ -1,5 +1,7 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 
 namespace Meziantou.Framework.Imaging.Internals;
 
@@ -14,8 +16,9 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// on the parse: the cost of a literal is exact for the statistics. At each pixel the candidate references are the left and
 /// top neighbors and the longest match of the hash chains of the first parse; a candidate covers the lengths that no cheaper
 /// distance covers. Lengths up to 32 are tried one by one, longer ones only at the end of each length prefix and at the full
-/// length (the length cost is constant within a prefix). A match is extended from the previous pixel instead of searched
-/// again, and the chains (<see cref="Vp8LEncoderTools.CostModelChainDepth"/> entries) are not searched while a match of 16
+/// length (the length cost is constant within a prefix). The matches do not depend on the costs: those of the chains are
+/// searched once (<see cref="FindChainMatches"/>) for all the parses. A match is extended from the previous pixel instead of
+/// searched again, and the chains (<see cref="Vp8LEncoderTools.CostModelChainDepth"/> entries) are not searched while a match of 16
 /// pixels or more is known. Below effort 9, a match of 128 pixels or more is taken as it is: the pixels it covers start no
 /// reference (visiting them made the parse of flat images several times slower for 0.2 % of size).
 /// </para>
@@ -24,8 +27,8 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// size of their prefix codes, at least one bit per symbol; the entropy of the symbols kept parses that made photographs
 /// larger); a second round uses the statistics of the first at effort 9. From effort 5, once the prefix code groups are made,
 /// other rounds price each pixel with the group of its tile (<see cref="ParseWithGroupCosts"/>): photographs only have
-/// these, as a round with the statistics of the whole image before them made the result larger. Memory: the arrival of each pixel (4 bytes per pixel), into which the tokens are
-/// traced; the costs are a ring of 8,192 entries (a reference is at most 4,096 pixels long), fewer for a smaller image.
+/// these, as a round with the statistics of the whole image before them made the result larger. Memory: the match of each
+/// pixel (4 bytes per pixel), the arrival of each pixel (4 bytes per pixel), into which the tokens are traced; the costs are a ring of 8,192 entries (a reference is at most 4,096 pixels long), fewer for a smaller image.
 /// </para>
 /// </remarks>
 internal sealed partial class Vp8LEncoder
@@ -37,7 +40,7 @@ internal sealed partial class Vp8LEncoder
 
     /// <summary>
     /// Parses the pixels again with the costs of <paramref name="statistics"/>, and keeps the parse when it is estimated smaller.
-    /// <paramref name="links"/> holds the triple links of every position (<see cref="LinkTriples"/>).
+    /// <paramref name="matches"/> holds the matches of the hash chains (<see cref="FindChainMatches"/>).
     /// </summary>
     /// <returns>The number of tokens of the kept parse.</returns>
     /// <remarks>
@@ -45,7 +48,7 @@ internal sealed partial class Vp8LEncoder
     /// in stay the caller's); the statistics of the parses that are not kept are released here. When a round fails, the
     /// statistics of the parse kept so far are released and <paramref name="statistics"/> is left as it was.
     /// </remarks>
-    private int ParseWithCostModel(ReadOnlySpan<uint> pixels, int width, ReadOnlySpan<uint> links, Span<uint> tokens, int tokenCount, int rounds, bool seedLiterals, ref Statistics statistics)
+    private int ParseWithCostModel(ReadOnlySpan<uint> pixels, int width, ReadOnlySpan<uint> matches, Span<uint> tokens, int tokenCount, int rounds, bool seedLiterals, ref Statistics statistics)
     {
         var count = pixels.Length;
         if (count < MinLength)
@@ -60,7 +63,7 @@ internal sealed partial class Vp8LEncoder
             {
                 using (var models = CreateCostModel(pixels, kept, seedLiterals: round == 0 && seedLiterals))
                 {
-                    FindShortestPath(pixels, width, links, in models, entropyImage: default, prefixBits: 0, kept.CacheBits, arrivals);
+                    FindShortestPath(pixels, width, matches, in models, entropyImage: default, prefixBits: 0, kept.CacheBits, arrivals);
                 }
 
                 var candidates = TraceArrivals(arrivals);
@@ -152,7 +155,7 @@ internal sealed partial class Vp8LEncoder
     /// The first parses price the symbols with the statistics of the whole image, where the sky and the trees of a
     /// photograph have the same costs. A round ends with the plan of its parse, which starts from the groups of the previous one.
     /// </remarks>
-    private int ParseWithGroupCosts(ReadOnlySpan<uint> pixels, int width, int height, ReadOnlySpan<uint> links, Span<uint> tokens, int tokenCount, int cacheBits, ref EntropyImagePlan plan)
+    private int ParseWithGroupCosts(ReadOnlySpan<uint> pixels, int width, int height, ReadOnlySpan<uint> matches, Span<uint> tokens, int tokenCount, int cacheBits, ref EntropyImagePlan plan)
     {
         if (pixels.Length < MinLength)
             return tokenCount;
@@ -160,7 +163,7 @@ internal sealed partial class Vp8LEncoder
         var bestBits = plan.EstimatedBits + CountExtraBits(tokens[..tokenCount]);
         for (var round = 0; round < _tools.GroupCostRounds; round++)
         {
-            using var candidateBuffer = FindGroupCostParse(pixels, width, links, cacheBits, plan, out var candidates);
+            using var candidateBuffer = FindGroupCostParse(pixels, width, matches, cacheBits, plan, out var candidates);
             var candidatePlan = BuildEntropyImagePlan(pixels, width, height, candidates, cacheBits, plan.Bits, plan.Groups);
             if (candidatePlan is null)
                 break;
@@ -182,12 +185,12 @@ internal sealed partial class Vp8LEncoder
         return tokenCount;
 
         // The arrivals are released before the groups are made, and only the tokens (few, for a photograph) are kept
-        PooledBuffer FindGroupCostParse(ReadOnlySpan<uint> pixels, int width, ReadOnlySpan<uint> links, int cacheBits, EntropyImagePlan plan, out Span<uint> result)
+        PooledBuffer FindGroupCostParse(ReadOnlySpan<uint> pixels, int width, ReadOnlySpan<uint> matches, int cacheBits, EntropyImagePlan plan, out Span<uint> result)
         {
             using var arrivalBuffer = RentScratch(pixels.Length + 1L, out var arrivals);
             using (var models = new CostModels(_scope, plan.Histograms, plan.GroupCount, GreenAlphabetSize(cacheBits), pixels.Length))
             {
-                FindShortestPath(pixels, width, links, in models, plan.Groups, plan.Bits, cacheBits, arrivals);
+                FindShortestPath(pixels, width, matches, in models, plan.Groups, plan.Bits, cacheBits, arrivals);
             }
 
             var traced = TraceArrivals(arrivals);
@@ -216,7 +219,7 @@ internal sealed partial class Vp8LEncoder
     /// Finds the parse of least cost. <paramref name="entropyImage"/> gives the model of each tile of <c>2^prefixBits</c>
     /// pixels, and is empty for a single model.
     /// </summary>
-    private void FindShortestPath(ReadOnlySpan<uint> pixels, int width, ReadOnlySpan<uint> links, in CostModels models, ReadOnlySpan<int> entropyImage, int prefixBits, int cacheBits, Span<uint> arrivals)
+    private void FindShortestPath(ReadOnlySpan<uint> pixels, int width, ReadOnlySpan<uint> chainMatches, in CostModels models, ReadOnlySpan<int> entropyImage, int prefixBits, int cacheBits, Span<uint> arrivals)
     {
         var count = pixels.Length;
 
@@ -228,14 +231,10 @@ internal sealed partial class Vp8LEncoder
         ring[0] = 0;
         using var cacheBuffer = RentColorCache(cacheBits, out var cache);
         var neighborCodes = NeighborCodes;
-        var chainDepth = _tools.CostModelChainDepth;
-
         var commitLength = _tools.CommitLongMatches ? CommitLength : int.MaxValue;
         Span<(int Distance, int Length, double Cost, int Code)> matches = stackalloc (int, int, double, int)[3];
         var leftLength = 0;
         var topLength = 0;
-        var chainDistance = 0;
-        var chainLength = 0;
         var model = models[0];
         var tilesX = entropyImage.IsEmpty ? 0 : Vp8LDecoder.DivRoundUp(width, prefixBits);
         var modelEnd = entropyImage.IsEmpty ? int.MaxValue : 0;
@@ -277,24 +276,15 @@ internal sealed partial class Vp8LEncoder
             var maxLength = Math.Min(MaxLength, count - position);
             if (maxLength < MinLength)
             {
-                leftLength = topLength = chainLength = 0;
+                leftLength = topLength = 0;
                 continue;
             }
 
             leftLength = Extend(pixels, position, 1, leftLength, maxLength);
             topLength = width > 1 ? Extend(pixels, position, width, topLength, maxLength) : 0;
-            if (chainLength > 1 && chainLength - 1 >= SkipLength)
-            {
-                chainLength = Extend(pixels, position, chainDistance, chainLength, maxLength);
-            }
-            else if (Math.Max(leftLength, topLength) >= SkipLength)
-            {
-                chainLength = 0;
-            }
-            else
-            {
-                (chainDistance, chainLength) = SearchChain(pixels, links, position, width, maxLength, chainDepth, Math.Max(leftLength, topLength));
-            }
+            var chainMatch = chainMatches[position];
+            var chainDistance = (int)(chainMatch & TokenValueMask) + 1;
+            var chainLength = chainMatch == 0 ? 0 : (int)(chainMatch >> TokenLengthShift) + 1;
 
             // The candidates by increasing distance cost; each covers the lengths beyond those of the cheaper ones
             var matchCount = 0;
@@ -316,7 +306,15 @@ internal sealed partial class Vp8LEncoder
                     continue;
 
                 var start = cost + distanceCost;
-                for (var current = covered + 1; current <= length; current = NextLength(current, length))
+                var current = covered + 1;
+                if (current <= ShortLengths)
+                {
+                    var end = Math.Min(length, ShortLengths) + 1;
+                    RelaxLengths(ring, arrivals, position, current, end, start, model.Lengths, code);
+                    current = end <= ShortLengths ? length + 1 : NextLength(ShortLengths, length);
+                }
+
+                for (; current <= length; current = NextLength(current, length))
                 {
                     Relax(ring, arrivals, position + current, start + model.Lengths[current], CreateCopyToken(current, code));
                 }
@@ -338,23 +336,13 @@ internal sealed partial class Vp8LEncoder
                     }
                 }
 
-                leftLength = Math.Max(0, leftLength - (covered - 1));
-                topLength = Math.Max(0, topLength - (covered - 1));
-                chainLength = Math.Max(0, chainLength - (covered - 1));
+                leftLength = SkipPixels(leftLength, covered - 1);
+                topLength = SkipPixels(topLength, covered - 1);
                 position += covered - 1;
             }
         }
 
-        static void Relax(Span<double> ring, Span<uint> arrivals, int target, double cost, uint arrival)
-        {
-            ref var slot = ref ring[target & (ring.Length - 1)];
-            if (cost < slot)
-            {
-                slot = cost;
-                arrivals[target] = arrival;
-            }
-        }
-
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         static void AddMatch(Span<(int, int, double, int)> matches, ref int matchCount, int distance, int length, int width, in CostModel model, ReadOnlySpan<byte> neighborCodes)
         {
             if (length < MinLength)
@@ -371,23 +359,130 @@ internal sealed partial class Vp8LEncoder
         }
     }
 
+    /// <summary>Relaxes the pixels reached by the lengths <paramref name="from"/> (included) to <paramref name="to"/> (excluded) of a reference.</summary>
+    internal static void RelaxLengths(Span<double> ring, Span<uint> arrivals, int position, int from, int to, double start, ReadOnlySpan<float> lengthCosts, int code)
+    {
+        var length = from;
+        if (Vector128.IsHardwareAccelerated)
+        {
+            // Four lengths at a time, where the ring does not wrap
+            for (; length <= to - 4; length += 4)
+            {
+                var index = (position + length) & (ring.Length - 1);
+                if (index > ring.Length - 4)
+                    break;
+
+                var slots = ring.Slice(index, 4);
+                var targets = arrivals.Slice(position + length, 4);
+                var costs = Vector128.Create(lengthCosts.Slice(length, 4));
+                var low = Vector128.WidenLower(costs) + Vector128.Create(start);
+                var high = Vector128.WidenUpper(costs) + Vector128.Create(start);
+                var currentLow = Vector128.Create(slots[..2]);
+                var currentHigh = Vector128.Create(slots[2..]);
+                var lowIsLess = Vector128.LessThan(low, currentLow);
+                var highIsLess = Vector128.LessThan(high, currentHigh);
+                var isLess = Vector128.Narrow(lowIsLess.AsUInt64(), highIsLess.AsUInt64());
+                if (isLess == Vector128<uint>.Zero)
+                    continue;
+
+                Vector128.ConditionalSelect(lowIsLess, low, currentLow).CopyTo(slots[..2]);
+                Vector128.ConditionalSelect(highIsLess, high, currentHigh).CopyTo(slots[2..]);
+                var tokens = Vector128.Create(CreateCopyToken(length, code)) + Vector128.Create(0u, 1u << TokenLengthShift, 2u << TokenLengthShift, 3u << TokenLengthShift);
+                Vector128.ConditionalSelect(isLess, tokens, Vector128.Create(targets)).CopyTo(targets);
+            }
+        }
+
+        for (; length < to; length++)
+        {
+            Relax(ring, arrivals, position + length, start + lengthCosts[length], CreateCopyToken(length, code));
+        }
+    }
+
+    private static void Relax(Span<double> ring, Span<uint> arrivals, int target, double cost, uint arrival)
+    {
+        ref var slot = ref ring[target & (ring.Length - 1)];
+        if (cost < slot)
+        {
+            slot = cost;
+            arrivals[target] = arrival;
+        }
+    }
+
+    /// <summary>
+    /// Finds the matches of the hash chains that the parses with a cost model try, as they do not depend on the costs: for each
+    /// pixel, zero, or the length minus 1 in the high 12 bits and the distance minus 1 in the low 20 bits.
+    /// <paramref name="links"/> holds the triple links of every position (<see cref="LinkTriples"/>).
+    /// </summary>
+    internal static void FindChainMatches(ReadOnlySpan<uint> pixels, int width, ReadOnlySpan<uint> links, int chainDepth, bool commitLongMatches, Span<uint> matches, CancellationToken cancellationToken)
+    {
+        var count = pixels.Length;
+        var commitLength = commitLongMatches ? CommitLength : int.MaxValue;
+        var leftLength = 0;
+        var topLength = 0;
+        var chainDistance = 0;
+        var chainLength = 0;
+        var nextCheck = 0;
+        for (var position = 0; position <= count - MinLength; position++)
+        {
+            if (position >= nextCheck)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                nextCheck = position + 65536;
+            }
+
+            var maxLength = Math.Min(MaxLength, count - position);
+            leftLength = Extend(pixels, position, 1, leftLength, maxLength);
+            topLength = width > 1 ? Extend(pixels, position, width, topLength, maxLength) : 0;
+            if (chainLength > SkipLength)
+            {
+                chainLength = Extend(pixels, position, chainDistance, chainLength, maxLength);
+            }
+            else if (Math.Max(leftLength, topLength) >= SkipLength)
+            {
+                chainLength = 0;
+            }
+            else
+            {
+                (chainDistance, chainLength) = SearchChain(pixels, links, position, width, maxLength, chainDepth, Math.Max(leftLength, topLength));
+            }
+
+            if (chainLength >= MinLength)
+            {
+                matches[position] = CreateCopyToken(chainLength, chainDistance);
+            }
+
+            var longest = Math.Max(Math.Max(leftLength, topLength), chainLength);
+            if (longest >= commitLength)
+            {
+                leftLength = SkipPixels(leftLength, longest - 1);
+                topLength = SkipPixels(topLength, longest - 1);
+                chainLength = SkipPixels(chainLength, longest - 1);
+                position += longest - 1;
+            }
+        }
+    }
+
     /// <summary>
     /// The length of the match at <paramref name="distance"/>, from the length of the match of the previous pixel at the same
-    /// distance (one shorter, then extended).
+    /// distance (zero when it is not known): one shorter, unless it had the maximum length, which may hide more equal pixels.
     /// </summary>
     private static int Extend(ReadOnlySpan<uint> pixels, int position, int distance, int previousLength, int maxLength)
     {
+        if (previousLength is > 0 and < MaxLength)
+            return previousLength - 1;
+
         if (distance > position || distance > MaxDistance)
             return 0;
 
         var length = Math.Min(Math.Max(previousLength - 1, 0), maxLength);
-        if (length < maxLength)
-        {
-            length += pixels.Slice(position - distance + length, maxLength - length).CommonPrefixLength(pixels.Slice(position + length, maxLength - length));
-        }
+        if (length < maxLength && pixels[position - distance + length] != pixels[position + length])
+            return length;
 
-        return length;
+        return length + pixels.Slice(position - distance + length, maxLength - length).CommonPrefixLength(pixels.Slice(position + length, maxLength - length));
     }
+
+    /// <summary>The length of a match after skipping <paramref name="count"/> pixels, for <see cref="Extend"/>.</summary>
+    private static int SkipPixels(int length, int count) => length >= MaxLength ? 0 : Math.Max(0, length - count);
 
     /// <summary>
     /// The longest match of the first <paramref name="depth"/> entries of the hash chain of a position that is longer than
@@ -430,6 +525,7 @@ internal sealed partial class Vp8LEncoder
     /// length of the next prefix (5-6, 7-8, 9-12, ... share a prefix: the last ones are the powers of two and their multiples
     /// by 1.5), and <paramref name="length"/> itself last.
     /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static int NextLength(int current, int length)
     {
         if (current < ShortLengths || current >= length)

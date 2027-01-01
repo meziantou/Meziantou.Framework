@@ -118,6 +118,97 @@ public static partial class ImagingFuzzTargets
     }
 
     /// <summary>
+    /// The backward references and the size estimates of the lossless WebP encoder, on images larger than those of
+    /// <see cref="WebPEncoderTarget"/>. The input is a byte of effort, a byte of width, then commands of 3 bytes: a run of
+    /// pixels that copies the ones at a distance, or a run of one color, so that a few bytes make matches longer than the
+    /// longest reference. Every match found is the longest at its distance, a merged estimate stops at its limit only, and the
+    /// output decodes to the same pixels.
+    /// </summary>
+    [FuzzTarget("imaging-webp-lossless-parse")]
+    [FuzzSeedSource(nameof(GetWebPLosslessParseSeeds))]
+    internal static void WebPLosslessParseTarget(byte effortByte, byte widthByte, ReadOnlySpan<byte> data)
+    {
+        const int MaxPixels = 12_000;
+        const int HashBits = 10;
+        var pixels = new List<uint>();
+        for (; data.Length >= 3 && pixels.Count < MaxPixels; data = data[3..])
+        {
+            var length = (data[0] & 0x7F) < 0x70 ? (data[0] & 0x7F) + 1 : ((data[0] & 0x0F) + 1) * 400;
+            var distance = data[1] + 1 + ((data[2] & 0x0F) * 256);
+            var copy = (data[0] & 0x80) != 0 && distance <= pixels.Count;
+            var color = 0xFF000000u | (data[1] * 0x010301u) ^ ((uint)data[2] << 24);
+            for (var i = 0; i < length && pixels.Count < MaxPixels; i++)
+            {
+                pixels.Add(copy ? pixels[^distance] : color);
+            }
+        }
+
+        var width = widthByte + 1;
+        var height = pixels.Count / width;
+        if (height == 0)
+            return;
+
+        var argb = pixels.Take(width * height).ToArray();
+        var effort = effortByte % 10;
+        var depth = 1 << (effortByte % 8);
+        var links = new uint[argb.Length];
+        var matches = new uint[argb.Length];
+        Vp8LEncoder.LinkTriples(argb, HashBits, new uint[1 << HashBits], links, depth);
+        Vp8LEncoder.FindChainMatches(argb, width, links, depth, commitLongMatches: effort < 9, matches, CancellationToken.None);
+        for (var position = 0; position < matches.Length; position++)
+        {
+            if (matches[position] == 0)
+                continue;
+
+            var length = (int)(matches[position] >> 20) + 1;
+            var distance = (int)(matches[position] & 0xFFFFF) + 1;
+            FuzzAssert.True(distance <= position, $"The match of pixel {position} starts before the image");
+            var maxLength = Math.Min(4096, argb.Length - position);
+            FuzzAssert.Equal(argb.AsSpan(position - distance, maxLength).CommonPrefixLength(argb.AsSpan(position, maxLength)), length, $"The length of the match of pixel {position}");
+        }
+
+        // Two histograms of the image: the green and the red components
+        var first = new uint[256];
+        var second = new uint[256];
+        foreach (var pixel in argb)
+        {
+            first[(pixel >> 8) & 0xFF]++;
+            second[(pixel >> 16) & 0xFF]++;
+        }
+
+        var firstMasks = new ulong[Vp8LEncoder.GetMaskLength(256)];
+        var secondMasks = new ulong[firstMasks.Length];
+        var total = Vp8LEncoder.MeasureAlphabet(first, firstMasks) + Vp8LEncoder.MeasureAlphabet(second, secondMasks);
+        var merged = Vp8LEncoder.EstimateAlphabetBits([.. first.Zip(second, (a, b) => a + b)]);
+        FuzzAssert.Equal(merged, Vp8LEncoder.EstimateMeasuredAlphabetBits(first, second, firstMasks, secondMasks, total, double.PositiveInfinity), "The merged estimate");
+        var limited = Vp8LEncoder.EstimateMeasuredAlphabetBits(first, second, firstMasks, secondMasks, total, merged / 2);
+        FuzzAssert.True(limited >= merged / 2 && limited <= merged, "The limited estimate");
+
+        var bytes = new byte[argb.Length * 4];
+        for (var i = 0; i < argb.Length; i++)
+        {
+            (bytes[i * 4], bytes[(i * 4) + 1], bytes[(i * 4) + 2], bytes[(i * 4) + 3]) = ((byte)(argb[i] >> 16), (byte)(argb[i] >> 8), (byte)argb[i], (byte)(argb[i] >> 24));
+        }
+
+        using var image = Image.ImportPixelBytes<Rgba32>(bytes, width, height);
+        using var decoded = Image.Load<Rgba32>(Save(image, new WebPEncoder { Effort = effort }));
+        FuzzAssert.True(GetRgbaBytes(decoded.Frames[0]).AsSpan().SequenceEqual(bytes), "The pixels changed");
+    }
+
+    internal static IEnumerable<byte[]> GetWebPLosslessParseSeeds()
+    {
+        // Noise and its copy, runs longer than the longest reference, a single pixel, and repeated rows
+        var noise = Enumerable.Range(0, 40).SelectMany(i => new byte[] { (byte)(i % 3), (byte)(i * 37), (byte)(i % 5 * 16) }).ToArray();
+        foreach (var effort in (byte[])[0, 3, 5, 9])
+        {
+            yield return [effort, 39, .. noise, 0xFF, 39, 0];
+            yield return [effort, 99, 0x7F, 10, 0, 1, 20, 0, 0x7F, 30, 0, 0xFF, 0, 1];
+            yield return [effort, 0, 0, 10, 0];
+            yield return [effort, 19, .. noise, 0xA0, 19, 0, 2, 7, 0, 0xFC, 19, 1];
+        }
+    }
+
+    /// <summary>
     /// The trellis quantization of the lossy WebP encoder. The input is a byte of options (first position, token type, context),
     /// a quantizer index, a byte of weight of the rate, a byte that changes the token probabilities, then the 16 coefficients
     /// (two bytes each). The levels keep the signs (a zero

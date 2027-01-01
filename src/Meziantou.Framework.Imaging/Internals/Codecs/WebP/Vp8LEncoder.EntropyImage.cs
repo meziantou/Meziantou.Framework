@@ -110,7 +110,8 @@ internal sealed partial class Vp8LEncoder
                 return null;
 
             var workBytes = SpanCarver.Size<uint>((long)groupCount * size) + SpanCarver.Size<double>(groupCount) + SpanCarver.Size<double>((long)groupCount * groupCount)
-                + SpanCarver.Size<int>(groupCount) + SpanCarver.Size<float>((long)groupCount * size) + SpanCarver.Size<int>(tileCount) + SpanCarver.Size<float>(size + groupCount);
+                + SpanCarver.Size<int>(groupCount) + SpanCarver.Size<float>((long)groupCount * size) + SpanCarver.Size<int>(tileCount) + SpanCarver.Size<float>(size + groupCount)
+                + SpanCarver.Size<ulong>((long)groupCount * GroupEstimates.GetGroupMaskLength(greenSize)) + SpanCarver.Size<double>(AlphabetCount * (long)groupCount) + SpanCarver.Size<long>(AlphabetCount * (long)groupCount);
             using var workBuffer = RentSpan<byte>(workBytes, out var work);
             var carver = new SpanCarver(work);
             var histograms = carver.Take<uint>(groupCount * size);
@@ -120,8 +121,9 @@ internal sealed partial class Vp8LEncoder
             var symbolCosts = carver.Take<float>(groupCount * size);
             var previousGroups = carver.Take<int>(tileCount);
             var scratch = carver.Take<float>(size + groupCount);
+            var estimates = new GroupEstimates(histograms, greenSize, carver.Take<ulong>(groupCount * GroupEstimates.GetGroupMaskLength(greenSize)), carver.Take<double>(AlphabetCount * groupCount), carver.Take<long>(AlphabetCount * groupCount));
             SumGroups(tiles, size, groups, histograms);
-            groupCount = MergeGroups(histograms, groupCount, size, greenSize, groups, mergeCosts, gains, targets);
+            groupCount = MergeGroups(histograms, estimates, groupCount, size, groups, mergeCosts, gains, targets);
             groupCount = RefineGroups(tiles, size, greenSize, groups, histograms, groupCount, symbolCosts, previousGroups, scratch);
             if (groupCount <= 1)
                 return null;
@@ -309,11 +311,11 @@ internal sealed partial class Vp8LEncoder
 
     /// <summary>Merges groups pairwise while a merge saves bits, the largest saving first, and renumbers the groups of the tiles.</summary>
     /// <returns>The number of groups.</returns>
-    private int MergeGroups(Span<uint> histograms, int groupCount, int size, int greenSize, Span<int> groups, Span<double> costs, Span<double> gains, Span<int> targets)
+    private int MergeGroups(Span<uint> histograms, GroupEstimates estimates, int groupCount, int size, Span<int> groups, Span<double> costs, Span<double> gains, Span<int> targets)
     {
         for (var i = 0; i < groupCount; i++)
         {
-            costs[i] = EstimateGroupBits(histograms.Slice(i * size, size), greenSize);
+            costs[i] = estimates.Measure(i);
             targets[i] = i;
         }
 
@@ -322,7 +324,7 @@ internal sealed partial class Vp8LEncoder
             _cancellationToken.ThrowIfCancellationRequested();
             for (var j = i + 1; j < groupCount; j++)
             {
-                gains[(i * groupCount) + j] = MergeGain(histograms, costs, size, greenSize, i, j);
+                gains[(i * groupCount) + j] = MergeGain(estimates, costs, i, j);
             }
         }
 
@@ -358,13 +360,13 @@ internal sealed partial class Vp8LEncoder
             }
 
             targets[second] = first;
-            costs[first] = EstimateGroupBits(target, greenSize);
+            costs[first] = estimates.Measure(first);
             for (var k = 0; k < groupCount; k++)
             {
                 if (k != first && targets[k] == k)
                 {
                     var (i, j) = k < first ? (k, first) : (first, k);
-                    gains[(i * groupCount) + j] = MergeGain(histograms, costs, size, greenSize, i, j);
+                    gains[(i * groupCount) + j] = MergeGain(estimates, costs, i, j);
                 }
             }
         }
@@ -406,8 +408,9 @@ internal sealed partial class Vp8LEncoder
 
         return count;
 
-        static double MergeGain(ReadOnlySpan<uint> all, ReadOnlySpan<double> costs, int size, int greenSize, int i, int j)
-            => costs[i] + costs[j] - EstimateMergedGroupBits(all.Slice(i * size, size), all.Slice(j * size, size), greenSize);
+        // Only the gains above zero matter: the estimate of a pair stops when it reaches the cost of both groups
+        static double MergeGain(GroupEstimates estimates, ReadOnlySpan<double> costs, int i, int j)
+            => costs[i] + costs[j] - estimates.EstimateMerged(i, j, costs[i] + costs[j]);
     }
 
     /// <summary>

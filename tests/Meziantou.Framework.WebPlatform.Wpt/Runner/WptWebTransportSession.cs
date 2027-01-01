@@ -563,8 +563,8 @@ internal sealed class WptWebTransportSession
     }
 
     /// <summary>
-    /// Writes data of the browser. The server receives it once the browser waits for the write (see
-    /// <see cref="PendingWrite"/>).
+    /// Writes data of the browser. The server receives it once the browser waits for the write, and after the current task
+    /// of a worker (see <see cref="PendingWrite"/>).
     /// </summary>
     public ValueTask WriteAsync(WptWebTransportStream stream, ReadOnlyMemory<byte> buffer, bool endOfStream, CancellationToken cancellationToken)
     {
@@ -882,6 +882,8 @@ internal sealed class WptWebTransportSession
     /// task of the effects of the handler (e.g. the end of a connection the handler closes when it receives the data). The
     /// browser may run on another thread (a worker): when the server got the data before the browser waits for the
     /// write, both tasks could run before the browser waits, and the browser would see the end of the connection first.
+    /// For the same reason, the data written by a worker is posted by a task of its event loop: the write must not complete
+    /// before the end of the task that started it, as in a window (e.g. a script that closes a stream, then aborts it).
     /// </summary>
     private sealed class PendingWrite(Task task, Action deliver) : IValueTaskSource
     {
@@ -907,7 +909,14 @@ internal sealed class WptWebTransportSession
                 awaiter.UnsafeOnCompleted(() => continuation(state));
             }
 
-            Deliver();
+            if (DomEventLoop.CurrentWorkerLoop is { } workerLoop)
+            {
+                workerLoop.QueueTask(Deliver);
+            }
+            else
+            {
+                Deliver();
+            }
         }
 
         // A caller that blocks on the write without waiting for it first

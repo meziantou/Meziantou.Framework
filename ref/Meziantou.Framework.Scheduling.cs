@@ -175,12 +175,12 @@ namespace Meziantou.Framework.Scheduling
     {
         public static readonly System.DayOfWeek DefaultFirstDayOfWeek;
         public const string DefaultFirstDayOfWeekString = "MO";
-        public System.Collections.Generic.IList<int>? ByHours { get => throw null; set { } }
-        public System.Collections.Generic.IList<int>? ByMinutes { get => throw null; set { } }
-        public System.Collections.Generic.IList<int> ByMonthDays { get => throw null; set { } }
-        public System.Collections.Generic.IList<int> ByMonths { get => throw null; set { } }
-        public System.Collections.Generic.IList<int>? BySeconds { get => throw null; set { } }
-        public System.Collections.Generic.IList<int>? BySetPositions { get => throw null; set { } }
+        public System.Collections.Generic.IReadOnlyList<int>? ByHours { get => throw null; set { } }
+        public System.Collections.Generic.IReadOnlyList<int>? ByMinutes { get => throw null; set { } }
+        public System.Collections.Generic.IReadOnlyList<int> ByMonthDays { get => throw null; set { } }
+        public System.Collections.Generic.IReadOnlyList<int> ByMonths { get => throw null; set { } }
+        public System.Collections.Generic.IReadOnlyList<int>? BySeconds { get => throw null; set { } }
+        public System.Collections.Generic.IReadOnlyList<int>? BySetPositions { get => throw null; set { } }
         public System.DateTime? EndDate { get => throw null; set { } }
         public int Interval { get => throw null; set { } }
         public bool IsEndDateDateOnly { get => throw null; set { } }

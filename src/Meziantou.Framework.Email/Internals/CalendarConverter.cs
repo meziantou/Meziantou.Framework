@@ -770,7 +770,7 @@ internal static class CalendarConverter
         // [MS-OXOCAL] 2.2.1.44.1: the maximum intervals are 999 days, 99 weeks and 99 months, and the dates are from 1601 to 4500
         var start = eventStart.Value;
         var maxInterval = rule switch { DailyRecurrenceRule => 999, YearlyRecurrenceRule => 99 / 12, _ => 99 };
-        IList<int> setPositions = rule.BySetPositions ?? [];
+        IReadOnlyList<int> setPositions = rule.BySetPositions ?? [];
         if (rule.ByHours is not null || rule.ByMinutes is not null || rule.BySeconds is not null || setPositions.Count > 1 || rule.Interval > maxInterval || start < MapiRecurrencePattern.Origin || start.Year > MaxYear)
         {
             return null;

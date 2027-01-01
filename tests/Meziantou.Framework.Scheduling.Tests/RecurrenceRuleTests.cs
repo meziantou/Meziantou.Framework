@@ -1723,7 +1723,7 @@ public partial class RecurrenceRuleTests
         Assert.Equal(startDate, expected[0]);
         Assert.Equal(expected, limitedRule.GetNextOccurrences(startDate).Take(5).ToArray());
 
-        static bool IsIncluded(IList<int>? values, int value) => values is null || values.Count is 0 || values.Contains(value);
+        static bool IsIncluded(IReadOnlyList<int>? values, int value) => values is null || values.Count is 0 || values.Contains(value);
     }
 
     [Fact]
@@ -2342,7 +2342,7 @@ public partial class RecurrenceRuleTests
     public void GetNextOccurrences_RejectsAnInvalidValueSetAfterParsing(string rruleText, string propertyName, int value, string expectedPart, string expectedError)
     {
         var rrule = RecurrenceRule.Parse(rruleText);
-        IList<int> values = [value];
+        IReadOnlyList<int> values = [value];
         switch (propertyName)
         {
             case nameof(RecurrenceRule.BySeconds):
@@ -2380,9 +2380,10 @@ public partial class RecurrenceRuleTests
     [Fact]
     public void GetNextOccurrences_ValidatesAListModifiedInPlace()
     {
-        var rrule = RecurrenceRule.Parse("FREQ=DAILY;BYHOUR=9");
-        Assert.NotNull(rrule.ByHours);
-        rrule.ByHours.Add(24);
+        var hours = new List<int> { 9 };
+        var rrule = new DailyRecurrenceRule { ByHours = hours };
+        Assert.Equal("FREQ=DAILY;BYHOUR=9", rrule.Text);
+        hours.Add(24);
 
         Assert.Equal("FREQ=DAILY;BYHOUR=9,24", rrule.Text);
         Assert.Throws<InvalidOperationException>(() => rrule.GetNextOccurrences(new DateTime(2024, 01, 01)).First());

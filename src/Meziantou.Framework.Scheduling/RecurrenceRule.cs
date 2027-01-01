@@ -145,27 +145,27 @@ public abstract class RecurrenceRule : IRecurrenceRule
     /// <summary>Limits occurrences to specific seconds (0-59). A BYSECOND value of 60 denotes a
     /// leap second, which <see cref="DateTime"/> cannot represent, and is normalized to 59.</summary>
     /// <remarks>The values are validated when the occurrences are enumerated.</remarks>
-    public IList<int>? BySeconds { get; set; }
+    public IReadOnlyList<int>? BySeconds { get; set; }
 
     /// <summary>Limits occurrences to specific minutes (0-59).</summary>
     /// <remarks>The values are validated when the occurrences are enumerated.</remarks>
-    public IList<int>? ByMinutes { get; set; }
+    public IReadOnlyList<int>? ByMinutes { get; set; }
 
     /// <summary>Limits occurrences to specific hours (0-23).</summary>
     /// <remarks>The values are validated when the occurrences are enumerated.</remarks>
-    public IList<int>? ByHours { get; set; }
+    public IReadOnlyList<int>? ByHours { get; set; }
 
     /// <summary>Limits occurrences to specific months (1-12).</summary>
     /// <remarks>The values are validated when the occurrences are enumerated.</remarks>
-    public IList<int> ByMonths { get; set; } = [];
+    public IReadOnlyList<int> ByMonths { get; set; } = [];
 
     /// <summary>Limits occurrences to specific days of the month (1-31, -1 to -31). It cannot be used when the frequency is weekly.</summary>
     /// <remarks>The values are validated when the occurrences are enumerated.</remarks>
-    public IList<int> ByMonthDays { get; set; } = [];
+    public IReadOnlyList<int> ByMonthDays { get; set; } = [];
 
     /// <summary>Limits occurrences to specific positions in the recurrence set (1-366, -1 to -366). It can only be used with another BYxxx rule part.</summary>
     /// <remarks>The values are validated when the occurrences are enumerated.</remarks>
-    public IList<int>? BySetPositions { get; set; }
+    public IReadOnlyList<int>? BySetPositions { get; set; }
 
     /// <summary>Gets a value indicating whether the recurrence rule never ends.</summary>
     public bool IsForever => !Occurrences.HasValue && !EndDate.HasValue;
@@ -749,11 +749,6 @@ public abstract class RecurrenceRule : IRecurrenceRule
             return DayOfWeek.Saturday;
 
         throw new FormatException($"Day of week '{str}' is invalid.");
-    }
-
-    private protected static bool IsEmpty<T>([NotNullWhen(false)] IList<T>? list)
-    {
-        return list is null || list.Count is 0;
     }
 
     private protected static bool IsEmpty<T>([NotNullWhen(false)] IReadOnlyList<T>? list)

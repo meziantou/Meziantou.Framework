@@ -81,8 +81,8 @@ internal sealed class RecurrenceRuleEvaluator
         DateTime? endBound,
         IReadOnlyList<DayOfWeek>? weekDays,
         IReadOnlyList<ByDay>? byDays,
-        IList<int>? months,
-        IList<int>? monthDays,
+        IReadOnlyList<int>? months,
+        IReadOnlyList<int>? monthDays,
         IReadOnlyList<int>? yearDays,
         IReadOnlyList<int>? weekNumbers)
     {
@@ -297,8 +297,8 @@ internal sealed class RecurrenceRuleEvaluator
         DateTime? endBound,
         IReadOnlyList<DayOfWeek>? weekDays = null,
         IReadOnlyList<ByDay>? byDays = null,
-        IList<int>? months = null,
-        IList<int>? monthDays = null,
+        IReadOnlyList<int>? months = null,
+        IReadOnlyList<int>? monthDays = null,
         IReadOnlyList<int>? yearDays = null,
         IReadOnlyList<int>? weekNumbers = null)
     {
@@ -947,11 +947,9 @@ internal sealed class RecurrenceRuleEvaluator
         return distinctCount;
     }
 
-    private static bool IsEmpty<T>([NotNullWhen(false)] IList<T>? list) => list is null || list.Count is 0;
-
     private static bool IsEmpty<T>([NotNullWhen(false)] IReadOnlyList<T>? list) => list is null || list.Count is 0;
 
-    private static ulong CreateMask(IList<int>? values, int max, bool normalizeLeapSecond)
+    private static ulong CreateMask(IReadOnlyList<int>? values, int max, bool normalizeLeapSecond)
     {
         ulong mask = 0;
         if (values is not null)

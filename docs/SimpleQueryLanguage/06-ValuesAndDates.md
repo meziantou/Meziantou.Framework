@@ -28,7 +28,7 @@ A date has a year, a month and a day. These forms are accepted, with the invaria
 | --- | --- |
 | ISO 8601 | `2026-03-18`, `2026/03/18` |
 | Month, day, year | `03/18/2026`, `3-18-2026`, `3.18.2026` |
-| With the name of the month | `"18 Mar 2026"`, `"March 18, 2026"`, `"Wed, 18 Mar 2026"` |
+| With the name of the month | `"18 Mar 2026"`, `"March 18, 2026"`, `"Wed, 18 Mar 2026"`, `"18 Wed Mar 2026"` |
 | With a time, for `DateTime` and `DateTimeOffset` | `2026-03-18T10:30`, `2026-03-18T10:30:15.123`, `"03/18/2026 10:30 AM"`, `"2026-03-18 AM 10:30"`, `"10:30, 2026-03-18"` |
 | With an offset, for `DateTime` and `DateTimeOffset` | `2026-03-18T10:30Z`, `2026-03-18T10:30-08:00`, `"Wed, 18 Mar 2026 10:30:00 GMT"` |
 | With the Chinese, Japanese or Korean units | `2026年3月18日`, `"2026年3月18日 10時30分"` |

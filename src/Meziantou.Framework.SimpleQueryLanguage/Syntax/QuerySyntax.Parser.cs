@@ -44,7 +44,7 @@ public partial class QuerySyntax
 
         private QueryToken MatchOperator()
         {
-            if (Current.Kind is QuerySyntaxKind.ColonToken or QuerySyntaxKind.EqualOperatorToken or QuerySyntaxKind.NotEqualOperatorToken or QuerySyntaxKind.LessThanOperatorToken or QuerySyntaxKind.LessThanOrEqualOperatorToken or QuerySyntaxKind.GreaterThanOperatorToken or QuerySyntaxKind.GreaterThanOrEqualOperatorToken)
+            if (IsKeyOperator(Current.Kind))
                 return Next();
 
             var token = new QueryToken(QuerySyntaxKind.ColonToken, Current.QueryText, new TextSpan(Current.Span.End, 0), "");
@@ -73,6 +73,7 @@ public partial class QuerySyntax
             // The tokens are read before the parser turns some of them into text
             var tokenDiagnostics = GetTokenDiagnostics();
             MarkUnmatchedCloseParenthesesAsText();
+            MarkKeywordsUsedAsKeysAsText();
 
         Again:
             var result = ParseExpression();
@@ -168,6 +169,23 @@ public partial class QuerySyntax
                     case QuerySyntaxKind.CloseParenthesisToken:
                         depth--;
                         break;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Turns every AND and OR directly followed by an operator into text, as it is a key: <c>and:value</c>.
+        /// ParseNotExpression does it for NOT.
+        /// </summary>
+        private void MarkKeywordsUsedAsKeysAsText()
+        {
+            for (var i = 0; i < _tokens.Count - 1; i++)
+            {
+                if (_tokens[i].Kind is QuerySyntaxKind.AndKeyword or QuerySyntaxKind.OrKeyword &&
+                    IsKeyOperator(_tokens[i + 1].Kind) &&
+                    _tokens[i].Span.End == _tokens[i + 1].Span.Start)
+                {
+                    _tokens[i] = _tokens[i].AsText();
                 }
             }
         }
@@ -274,8 +292,7 @@ public partial class QuerySyntax
 
         private QuerySyntax ParseTextOrKeyValueExpression()
         {
-            if (Current.Kind is QuerySyntaxKind.TextToken &&
-                Lookahead.Kind is QuerySyntaxKind.ColonToken or QuerySyntaxKind.EqualOperatorToken or QuerySyntaxKind.NotEqualOperatorToken or QuerySyntaxKind.LessThanOperatorToken or QuerySyntaxKind.LessThanOrEqualOperatorToken or QuerySyntaxKind.GreaterThanOperatorToken or QuerySyntaxKind.GreaterThanOrEqualOperatorToken)
+            if (Current.Kind is QuerySyntaxKind.TextToken && IsKeyOperator(Lookahead.Kind))
             {
                 var key = Current;
                 var op = Lookahead;
@@ -371,6 +388,11 @@ public partial class QuerySyntax
                 default:
                     return false;
             }
+        }
+
+        private static bool IsKeyOperator(QuerySyntaxKind kind)
+        {
+            return kind is QuerySyntaxKind.ColonToken or QuerySyntaxKind.EqualOperatorToken or QuerySyntaxKind.NotEqualOperatorToken or QuerySyntaxKind.LessThanOperatorToken or QuerySyntaxKind.LessThanOrEqualOperatorToken or QuerySyntaxKind.GreaterThanOperatorToken or QuerySyntaxKind.GreaterThanOrEqualOperatorToken;
         }
 
         private static bool CanFollowOperator(QuerySyntaxKind kind)

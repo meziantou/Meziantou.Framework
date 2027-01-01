@@ -1727,6 +1727,64 @@ public sealed class QueryBuilderTests
         Assert.False(compiledQuery.Evaluate(new Sample { Int32Value = 99, StringValue = "OR" }));
     }
 
+    [Theory]
+    [InlineData("and:1", "[and EqualTo 1]")]
+    [InlineData("or:1", "[or EqualTo 1]")]
+    [InlineData("AND:1", "[AND EqualTo 1]")]
+    [InlineData("text and:1", "[text] && [and EqualTo 1]")]
+    [InlineData("text or:1", "[text] && [or EqualTo 1]")]
+    [InlineData("text AND and:1", "[text] && [and EqualTo 1]")]
+    [InlineData("text OR or:1", "[text] || [or EqualTo 1]")]
+    [InlineData("text and<>1", "[text] && [and NotEqualTo 1]")]
+    [InlineData("text or>=1", "[text] && [or GreaterThanOrEqual 1]")]
+    [InlineData("(text or:1)", "[text] && [or EqualTo 1]")]
+    [InlineData("-and:1", "[NOT and EqualTo 1]")]
+    [InlineData("NOT or:1", "[NOT or EqualTo 1]")]
+    [InlineData("and:or", "[and EqualTo or]")]
+    [InlineData("state:or", "[state EqualTo or]")]
+    [InlineData("state:or:1", "[state EqualTo or:1]")]
+    [InlineData("text AND key:1", "[text] && [key EqualTo 1]")]
+    [InlineData("text OR key:1", "[text] || [key EqualTo 1]")]
+    [InlineData("text and :1", "[text] && [:] && [1]")]
+    [InlineData("text or :1", "[text] || [:] && [1]")]
+    public void AndOrDirectlyBeforeOperator_IsTheKey(string query, string expected)
+    {
+        var disjunctions = BoundQuery.Create(QuerySyntax.Parse(query));
+
+        Assert.Equal(expected, string.Join(" || ", disjunctions.Select(conjunction => string.Join(" && ", conjunction.Select(FormatTerm)))));
+
+        static string FormatTerm(BoundQuery term)
+        {
+            return term switch
+            {
+                BoundKeyValueQuery keyValue => $"[{(keyValue.IsNegated ? "NOT " : "")}{keyValue.Key} {keyValue.Operator} {keyValue.Value}]",
+                BoundTextQuery text => $"[{(text.IsNegated ? "NOT " : "")}{text.Text}]",
+                _ => throw new InvalidOperationException($"Unexpected term {term}"),
+            };
+        }
+    }
+
+    [Theory]
+    [InlineData("a:1 and:2", true)]
+    [InlineData("a:1 or:2", true)]
+    [InlineData("a:1 and:3", false)]
+    [InlineData("a:1 or:3", false)]
+    [InlineData("a:3 OR or:2", true)]
+    [InlineData("a:1 AND and:2", true)]
+    [InlineData("a:1 -and:2", false)]
+    public void KeyNamedAndOr_IsEvaluated(string query, bool expectedResult)
+    {
+        var queryBuilder = new QueryBuilder<Sample>();
+        queryBuilder.AddHandler<int>("a", (obj, value) => value == 1);
+        queryBuilder.AddHandler<int>("and", (obj, value) => value == 2);
+        queryBuilder.AddHandler<int>("or", (obj, value) => value == 2);
+
+        var compiledQuery = queryBuilder.Build(query);
+
+        Assert.Empty(compiledQuery.Diagnostics);
+        Assert.Equal(expectedResult, compiledQuery.Evaluate(new Sample()));
+    }
+
     [Fact]
     public void OpenParenthesisAtEndAsText()
     {
@@ -1765,6 +1823,11 @@ public sealed class QueryBuilderTests
     [InlineData("a -", "MissingOperand[2,3)")]
     [InlineData("(NOT)", "MissingOperand[1,4)")]
     [InlineData("not:value", "")]
+    [InlineData("and:value", "")]
+    [InlineData("or:value", "")]
+    [InlineData("a and:value", "")]
+    [InlineData("a OR or:value", "")]
+    [InlineData("a and:", "MissingValue[5,6)")]
     [InlineData("state:or", "")]
     [InlineData("(a", "MissingCloseParenthesis[0,1)")]
     [InlineData("a (", "MissingCloseParenthesis[2,3)")]

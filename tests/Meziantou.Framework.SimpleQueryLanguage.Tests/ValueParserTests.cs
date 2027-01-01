@@ -66,6 +66,7 @@ public class ValueParserTests
     [Theory]
     [InlineData("3|2019|Jan|.|-| |:|AM", 100)]
     [InlineData("3|2019|年|月|日| |:|時", 10)]
+    [InlineData("3|2019|Jan|Fri|-| |:|AM", 100)]
     public void ParseDateTime_EveryShortText_DoesNotCompleteTheDate(string tokenList, int minParsedCount)
     {
         // Neither the first day of a month nor the year of the clock is in a token, so .NET completed a date that has one of them
@@ -198,6 +199,18 @@ public class ValueParserTests
     [InlineData("10:30:15.123", false)]
     [InlineData("10 AM", false)]
     [InlineData("Wed 10:00", false)]
+    [InlineData("18 Wed Mar 2026", true)]
+    [InlineData("18 Wednesday March 2026", true)]
+    [InlineData("Mar Wed 18 2026", true)]
+    [InlineData("18 Mar Wed 2026", true)]
+    [InlineData("18 Wed Mar 2026 10:30", true)]
+    [InlineData("18 Wed Mar", false)]
+    [InlineData("Wed 18", false)]
+    [InlineData("Wed Mar 2026", false)]
+    [InlineData("Sun Mar 2026", false)]
+    [InlineData("Mar Sun 2026", false)]
+    [InlineData("2019-3 Fri -3", false)]
+    [InlineData("Jan 2019 Tue-3", false)]
     public void ParseDate_RequiresYearMonthAndDay(string value, bool expected)
     {
         Assert.Equal(expected, ValueConverter.TryParseValue<DateTime>(value, out _));

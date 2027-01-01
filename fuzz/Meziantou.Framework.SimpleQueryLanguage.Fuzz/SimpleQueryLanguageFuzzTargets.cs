@@ -1,5 +1,7 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Linq.Expressions;
+using System.Net;
 using System.Numerics;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -39,12 +41,12 @@ public static partial class SimpleQueryLanguageFuzzTargets
 
     private static readonly QueryItem[] Items =
     [
-        new(0, "John Doe", 42, Rank: 1, new DateTime(2026, 3, 15, 10, 0, 0, DateTimeKind.Utc), new DateOnly(2026, 3, 15), 4.5, IsOpen: true, QueryItemStatus.Active, ["bug", "ui"]) { Previous = QueryItemStatus.Closed, Release = new Version(1, 0) },
+        new(0, "John Doe", 42, Rank: 1, new DateTime(2026, 3, 15, 10, 0, 0, DateTimeKind.Utc), new DateOnly(2026, 3, 15), 4.5, IsOpen: true, QueryItemStatus.Active, ["bug", "ui"]) { Previous = QueryItemStatus.Closed, Release = new Version(1, 0), Address = IPAddress.Parse("10.0.0.1"), Code = new QueryItemCode(1) },
         new(1, Name: null, 0, Rank: null, new DateTime(2022, 1, 1, 0, 0, 0, DateTimeKind.Utc), new DateOnly(2022, 1, 1), -1, IsOpen: false, QueryItemStatus.Closed, []),
         new(2, "jane", -10, Rank: -5, new DateTime(2026, 3, 9, 0, 0, 0, DateTimeKind.Utc), new DateOnly(2026, 2, 28), double.NaN, IsOpen: true, QueryItemStatus.Pending, ["feature"]),
         new(3, "", int.MaxValue, Rank: int.MinValue, DateTime.MaxValue, DateOnly.MaxValue, double.PositiveInfinity, IsOpen: false, (QueryItemStatus)42, ["BUG"]),
-        new(4, "\"quoted\" name:value", int.MinValue, Rank: 0, DateTime.MinValue, DateOnly.MinValue, 0, IsOpen: true, QueryItemStatus.Active, ["a", "b", "c"]) { Previous = QueryItemStatus.Pending, Release = new Version(2, 0, 1) },
-        new(5, "JOHN", 1, Rank: 2, new DateTime(2026, 3, 1, 0, 0, 0, DateTimeKind.Utc), new DateOnly(2026, 3, 1), 2, IsOpen: false, (QueryItemStatus)(-1), ["bug"]) { Previous = (QueryItemStatus)42 },
+        new(4, "\"quoted\" name:value", int.MinValue, Rank: 0, DateTime.MinValue, DateOnly.MinValue, 0, IsOpen: true, QueryItemStatus.Active, ["a", "b", "c"]) { Previous = QueryItemStatus.Pending, Release = new Version(2, 0, 1), Address = IPAddress.IPv6Loopback, Code = new QueryItemCode(0) },
+        new(5, "JOHN", 1, Rank: 2, new DateTime(2026, 3, 1, 0, 0, 0, DateTimeKind.Utc), new DateOnly(2026, 3, 1), 2, IsOpen: false, (QueryItemStatus)(-1), ["bug"]) { Previous = (QueryItemStatus)42, Address = IPAddress.Parse("10.0.0.1"), Code = new QueryItemCode(-1) },
     ];
 
     private static readonly string[] QueryBuilderKeys = ["name", "age", "rank", "created", "day", "score", "price", "open", "status", "is", "tag"];
@@ -52,10 +54,10 @@ public static partial class SimpleQueryLanguageFuzzTargets
 
     private static readonly string[] Tokens =
     [
-        "AND", "OR", "NOT", "and", "or", "not", "-", "(", ")", ":", "=", "<", "<=", ">", ">=", "<>", "\"", "\"\"", "..", "*", " ", "\t", "\u00A0", "\u3000",
-        "name", "previous", "price", "size", "total", "release", "age", "rank", "created", "day", "score", "open", "status", "is", "tag", "other", "today", "yesterday", "this week", "this_week", "this month",
+        "AND", "OR", "NOT", "and", "or", "not", "and:", "or:", "-", "(", ")", ":", "=", "<", "<=", ">", ">=", "<>", "\"", "\"\"", "..", "*", " ", "\t", "\u00A0", "\u3000",
+        "name", "previous", "price", "size", "total", "release", "address", "code", "age", "rank", "created", "day", "score", "open", "status", "is", "tag", "other", "today", "yesterday", "this week", "this_week", "this month",
         "last_month", "this year", "last year", "@today", "@today-1w", "@today+3d", "2026-03-15", "2022-01-01T00:00:00Z", "10:00", "true", "false", "Active",
-        "Closed", "Pending", "closed", "John", "Doe", "john", "1", "-1", "0", "1.5", "1e308", "NaN", "Infinity", "2147483647", "2147483648", "1.0", "2.0.1",
+        "Closed", "Pending", "closed", "John", "Doe", "john", "1", "-1", "0", "1.5", "1e308", "NaN", "Infinity", "2147483647", "2147483648", "1.0", "2.0.1", "10.0.0.1", "\"::1\"",
     ];
 
     private static IEnumerable<(string Name, byte[] Data)> GetParseSeeds() => GetSeeds(optionsMask: 0xFF);
@@ -90,6 +92,15 @@ public static partial class SimpleQueryLanguageFuzzTargets
         FuzzAssert.Equal(syntax.ToString(), syntaxWithDiagnostics.ToString(), "Reporting diagnostics changes the syntax tree");
         CheckDiagnostics(text, diagnostics, allowUnknownKeys: false);
         CheckDiagnosticsMatchTree(syntax, text, diagnostics);
+
+        // Directly before an operator, "and" and "or" are keys like any other: another key of the same length gives the same nodes at the same positions
+        var renamedText = KeywordBeforeOperatorRegex().Replace(text, match => match.Length is 3 ? "abc" : "ab");
+        if (renamedText != text)
+        {
+            var renamedSyntax = QuerySyntax.Parse(renamedText, out var renamedDiagnostics);
+            FuzzAssert.Equal(GetShape(renamedSyntax), GetShape(syntax), $"{FuzzAssert.Format(text)} and {FuzzAssert.Format(renamedText)} do not have the same syntax tree");
+            FuzzAssert.Equal(string.Join(", ", renamedDiagnostics.Select(diagnostic => $"{diagnostic.Code}{diagnostic.Span}")), string.Join(", ", diagnostics.Select(diagnostic => $"{diagnostic.Code}{diagnostic.Span}")), $"{FuzzAssert.Format(text)} and {FuzzAssert.Format(renamedText)} do not have the same diagnostics");
+        }
 
         foreach (var term in terms.Take(MaxTerms))
         {
@@ -225,6 +236,24 @@ public static partial class SimpleQueryLanguageFuzzTargets
                 FuzzAssert.Equal(oracle(item), actual, $"{FuzzAssert.Format(text)} and the combination of its terms disagree on item {item.Id}");
             }
         }
+    }
+
+    /// <summary>Gets the kind and the position of each node and token of the tree.</summary>
+    private static string GetShape(QuerySyntax root)
+    {
+        var result = new StringBuilder();
+        var stack = new Stack<QueryNodeOrToken>();
+        stack.Push(root);
+        while (stack.TryPop(out var current))
+        {
+            result.Append(current.Kind).Append(current.Span).Append(' ');
+            foreach (var child in current.GetChildren())
+            {
+                stack.Push(child);
+            }
+        }
+
+        return result.ToString();
     }
 
     /// <summary>
@@ -676,7 +705,7 @@ public static partial class SimpleQueryLanguageFuzzTargets
 
     /// <summary>
     /// Builds the query with an <see cref="ExpressionQueryBuilder{T}"/> holding a string handler (the first byte selects its
-    /// case sensitivity and match mode), and enum, nullable, number and date handlers, and with a <see cref="QueryBuilder{T}"/> whose handlers do the same
+    /// case sensitivity and match mode), and enum, nullable, number, date and equality-only handlers, and with a <see cref="QueryBuilder{T}"/> whose handlers do the same
     /// in memory: an enum range compares with <see cref="Comparer{T}.Default"/>, which orders the numeric values. The compiled
     /// expression, the interpreted expression and <see cref="ExpressionQuery{T}.Apply"/> agree with the AND/OR/NOT combination
     /// of the terms evaluated by <see cref="QueryBuilder{T}"/>.
@@ -700,6 +729,10 @@ public static partial class SimpleQueryLanguageFuzzTargets
         builder.AddHandler<BigInteger>("total", item => item.Age);
         builder.AddHandler<Version?>("release", item => item.Release);
 
+        // A class and a struct without an equality operator
+        builder.AddHandler<IPAddress?>("address", item => item.Address);
+        builder.AddHandler<QueryItemCode?>("code", item => item.Code);
+
         var reference = new QueryBuilder<QueryItem>(new FixedTimeProvider(Now));
         // Without a comparison, the builder emits string.StartsWith(string) and string.EndsWith(string), which use the current culture
 #pragma warning disable MFGS0001 // Both builders compare with the current culture, so their agreement does not depend on ICU
@@ -716,6 +749,8 @@ public static partial class SimpleQueryLanguageFuzzTargets
         reference.AddRangeHandler<nint>("size", (item, range) => range.IsInRange(item.Age));
         reference.AddRangeHandler<BigInteger>("total", (item, range) => range.IsInRange(item.Age));
         reference.AddRangeHandler<Version?>("release", (item, range) => range.IsInRange(item.Release));
+        reference.AddHandler<IPAddress?>("address", (item, value) => EqualityComparer<IPAddress?>.Default.Equals(item.Address, value));
+        reference.AddHandler<QueryItemCode?>("code", (item, value) => EqualityComparer<QueryItemCode?>.Default.Equals(item.Code, value));
 
         ExpressionQuery<QueryItem> query;
         try
@@ -900,7 +935,7 @@ public static partial class SimpleQueryLanguageFuzzTargets
     private static readonly string[] DateTokens =
     [
         "2026", "26", "03", "3", "18", "1", "12", "31", "10", "30", "-", "/", ".", ":", " ", ",", "T", "Z", "+", "+02:00", "-0800", "AM", "PM", "GMT",
-        "Jan", "January", "Mar", "March", "Dec", "Wed", "Wednesday", "A.D.", "9999-12", "0001-01", "10:30:15.123", "10:30, ", "AM 10:30", "年", "月", "日", "時", "分", "秒", "년", "월", "일",
+        "Jan", "January", "Mar", "March", "Dec", "Wed", "Wednesday", "Sunday", "Fri", "A.D.", "9999-12", "0001-01", "10:30:15.123", "10:30, ", "AM 10:30", "年", "月", "日", "時", "分", "秒", "년", "월", "일",
     ];
 
     private static IEnumerable<(string Name, byte[] Data)> GetDateSeeds()
@@ -913,6 +948,7 @@ public static partial class SimpleQueryLanguageFuzzTargets
             "2026-01 -08:00", "2026-01 10:00 -0800", "1/2", "1.5", "Mar 18", "3/18 10 AM", "10:00", "10:30:15.123", "10 AM", "Wed 10:00", "9999-12-31", "0001-01-01",
             "10:30 AM, 3/18/2026", "10:30:15.5, 3/18/2026", "10:30:15.5, 3/18", "10:30 Wed, 18 Mar 2026", "2026-03-18 AM 10:30", "3/18 AM 10:30",
             "2026年3月18日 10時30分15秒", "2026年3月18", "2026년 3월 18일 PM 10:30", "3月18日 10時30分", "10时30分 3月18日", "3/18 10時", "3月18 10",
+            "18 Wed Mar 2026", "Mar Wed 18 2026", "18 Mar Wednesday 2026 10:30", "18 Wed Mar", "Wed 18", "Sun Mar 2026", "2019-3 Fri -3",
         ];
 
         var index = 0;
@@ -1389,6 +1425,8 @@ public static partial class SimpleQueryLanguageFuzzTargets
             "created:2026-03", "created<>2026-03", "created>2026-02", "created:2026-01..2026-03", "created:1/2", "created:10:00", "created<>1.5",
             "age<>abc", "status<>unknown", "size<5 OR size>=1", "size:1..5", "total<5 total>-1", "total:*..5", "rank<5", "rank<>1..5", "score<5 OR score>=NaN", "size<>abc", "name>john",
             "release<2.0", "release>=1.0", "release:*..2.0", "release<>1.0..2.0", "release<>1.0", "-release<=2.0.1",
+            "address:10.0.0.1", "address<>10.0.0.1", "-address:\"::1\"", "address<10.0.0.1", "address<>abc", "code:1", "code<>1", "code=-1 OR code:0", "code>=1",
+            "name:john and:x", "or:x OR and:y", "-and<>1 (or:\"a b\")", "a and :x", "a AND or>=", "state:and:x",
             "(name:john OR name:doe) (age>1 OR rank<5) (status:active OR created:today)", "a -(b OR c d) (e OR f (g OR h))",
         ];
 
@@ -1456,6 +1494,9 @@ public static partial class SimpleQueryLanguageFuzzTargets
     [GeneratedRegex(@"\A *(?<year>[0-9]{4})-(?<month>[0-9]{1,2}) *\z", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 10_000)]
     private static partial Regex MonthRegex();
 
+    [GeneratedRegex("(and|or)(?=[:=<>])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 10_000)]
+    private static partial Regex KeywordBeforeOperatorRegex();
+
     [GeneratedRegex("[0-9]+", RegexOptions.None, matchTimeoutMilliseconds: 10_000)]
     private static partial Regex NumberRegex();
 
@@ -1474,9 +1515,28 @@ public static partial class SimpleQueryLanguageFuzzTargets
         Pending,
     }
 
+    /// <summary>A value without an equality operator.</summary>
+    private readonly struct QueryItemCode(int value) : IEquatable<QueryItemCode>
+    {
+        private readonly int _value = value;
+
+        public bool Equals(QueryItemCode other) => _value == other._value;
+        public override bool Equals([NotNullWhen(true)] object? obj) => obj is QueryItemCode other && Equals(other);
+        public override int GetHashCode() => _value;
+
+        public static bool TryParse(string value, IFormatProvider? provider, out QueryItemCode result)
+        {
+            var parsed = int.TryParse(value, provider, out var number);
+            result = new QueryItemCode(number);
+            return parsed;
+        }
+    }
+
     private sealed record QueryItem(int Id, string? Name, int Age, int? Rank, DateTime Created, DateOnly Day, double Score, bool IsOpen, QueryItemStatus Status, IReadOnlyList<string> Tags)
     {
         public QueryItemStatus? Previous { get; init; }
         public Version? Release { get; init; }
+        public IPAddress? Address { get; init; }
+        public QueryItemCode? Code { get; init; }
     }
 }

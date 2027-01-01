@@ -27,6 +27,8 @@ namespace Meziantou.Framework.SimpleQueryLanguage;
 /// </example>
 public sealed class ExpressionQueryBuilder<T>
 {
+    private static readonly MethodInfo ObjectEqualsMethod = ((Func<object?, object?, bool>)Equals).Method;
+
     // A handler returns null when it cannot parse the value: the term then matches nothing, with ':' as with '<>'
     private readonly Dictionary<ExpressionFilterKey, Func<string, Expression<Func<T, bool>>?>> _handlers = [];
     private readonly HashSet<string> _keys = [];
@@ -375,17 +377,19 @@ public sealed class ExpressionQueryBuilder<T>
             type == typeof(sbyte) || type == typeof(short) || type == typeof(int) || type == typeof(long) ||
             type == typeof(byte) || type == typeof(ushort) || type == typeof(uint) || type == typeof(ulong) ||
             type == typeof(nint) || type == typeof(nuint) || type == typeof(char) ||
-            type == typeof(float) || type == typeof(double))
+            type == typeof(float) || type == typeof(double) ||
+            (type == typeof(bool) && comparison is ExpressionType.Equal))
         {
             return true;
         }
 
-        // Everything else that can be ordered exposes an operator method: decimal, DateTime, DateTimeOffset,
+        // Everything else that can be compared exposes an operator method: decimal, DateTime, DateTimeOffset,
         // DateOnly, TimeOnly, TimeSpan, Half, Int128, UInt128, BigInteger, and any user-defined type.
         // Probing for it also keeps types that cannot be ordered, such as Guid, out of the comparison path
         // instead of letting Expression.LessThan throw. A type can have other overloads, such as BigInteger < long.
         var methodName = comparison switch
         {
+            ExpressionType.Equal => "op_Equality",
             ExpressionType.LessThan => "op_LessThan",
             ExpressionType.LessThanOrEqual => "op_LessThanOrEqual",
             ExpressionType.GreaterThan => "op_GreaterThan",
@@ -428,8 +432,30 @@ public sealed class ExpressionQueryBuilder<T>
             right = Expression.Convert(right, comparisonType);
         }
 
-        var body = Expression.MakeBinary(comparison, left, right);
+        var body = comparison is ExpressionType.Equal ? CreateEqualityExpression(left, right) : Expression.MakeBinary(comparison, left, right);
         return Expression.Lambda<Func<T, bool>>(body, selector.Parameters);
+    }
+
+    /// <summary>
+    /// Compares two values with the <c>==</c> operator of their type, or with <see cref="object.Equals(object, object)"/> when it has none:
+    /// <see cref="Expression.Equal(Expression, Expression)"/> then throws for a struct, and compares the references for a class.
+    /// </summary>
+    private static Expression CreateEqualityExpression(Expression left, Expression right)
+    {
+        if (left.Type.IsValueType)
+        {
+            if (SupportsComparison(left.Type, ExpressionType.Equal))
+                return Expression.Equal(left, right);
+        }
+        else
+        {
+            // Without a method, the expression compares the references
+            var equality = Expression.Equal(left, right);
+            if (equality.Method is not null && equality.Type == typeof(bool))
+                return equality;
+        }
+
+        return Expression.Call(ObjectEqualsMethod, Expression.Convert(left, typeof(object)), Expression.Convert(right, typeof(object)));
     }
 
     /// <summary>

@@ -31,7 +31,14 @@ internal static class DateText
             else if (char.IsAsciiLetter(text[index]))
             {
                 index = SkipWhile(text, index, char.IsAsciiLetter);
-                parts = IsMonthName(text[start..index]) ? parts + 1 : 0;
+                if (IsMonthName(text[start..index]))
+                {
+                    parts++;
+                }
+                else if (!IsDayName(text[start..index]) || text[index..].TrimStart() is ['-', ..])
+                {
+                    parts = 0;
+                }
 
                 // .NET accepts many designators, and ignores the numbers between them: 1PM 2PM 3/18
                 if (IsDesignator(text[start..index]))
@@ -117,6 +124,21 @@ internal static class DateText
         static bool IsDesignator(ReadOnlySpan<char> text)
         {
             return text.StartsWith("AM", StringComparison.OrdinalIgnoreCase) || text.StartsWith("PM", StringComparison.OrdinalIgnoreCase);
+        }
+
+        // The day of the week can be between the parts of the date: 18 Wed Mar 2026. A '-' after it is the sign of the offset: Jan 3 Sun-3
+        static bool IsDayName(ReadOnlySpan<char> word)
+        {
+            if (word.Length < 3)
+                return false;
+
+            foreach (var name in CultureInfo.InvariantCulture.DateTimeFormat.DayNames)
+            {
+                if (name.StartsWith(word, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+
+            return false;
         }
 
         static bool IsMonthName(ReadOnlySpan<char> word)

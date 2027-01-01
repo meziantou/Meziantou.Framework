@@ -1,4 +1,6 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
+using System.Net;
 using System.Numerics;
 using Microsoft.Extensions.Time.Testing;
 
@@ -859,6 +861,72 @@ public sealed class ExpressionQueryBuilderTests
         Assert.Equal(expectedCount, queryBuilder.Build(query).Apply(items).Count());
     }
 
+    [Fact]
+    public void TypeWithoutEqualityOperator_ComparesValues()
+    {
+        AssertEquality(IPAddress.Parse("10.0.0.1"), IPAddress.Parse("10.0.0.2"), "10.0.0.1");
+        AssertEquality<IPAddress?>(IPAddress.Parse("10.0.0.1"), null, "10.0.0.1");
+        AssertEquality(new WithoutEqualityOperator(1), new WithoutEqualityOperator(2), "1");
+        AssertEquality<WithoutEqualityOperator?>(new WithoutEqualityOperator(1), new WithoutEqualityOperator(2), "1");
+        AssertEquality<WithoutEqualityOperator?>(new WithoutEqualityOperator(1), null, "1");
+
+        static void AssertEquality<TValue>(TValue equal, TValue different, string text)
+        {
+            var queryBuilder = new ExpressionQueryBuilder<Box<TValue>>();
+            queryBuilder.AddHandler<TValue>("value", item => item.Value);
+            var items = new[] { new Box<TValue>(equal), new Box<TValue>(different) }.AsQueryable();
+
+            AssertQuery($"value:{text}", equal);
+            AssertQuery($"value={text}", equal);
+            AssertQuery($"value<>{text}", different);
+            AssertQuery($"NOT value:{text}", different);
+            AssertQuery($"-value<>{text}", equal);
+
+            // These types cannot be ordered
+            AssertQuery($"value>={text}");
+
+            void AssertQuery(string query, params TValue[] expected)
+            {
+                Assert.Equal(expected, queryBuilder.Build(query).Apply(items).Select(item => item.Value));
+            }
+        }
+    }
+
+    // LINQ providers translate the operator, so the types that have one keep it
+    [Fact]
+    public void TypeWithEqualityOperator_UsesTheOperator()
+    {
+        AssertOperator<bool>("true");
+        AssertOperator<bool?>("true");
+        AssertOperator<char>("a");
+        AssertOperator<int>("1");
+        AssertOperator<int?>("1");
+        AssertOperator<nint>("1");
+        AssertOperator<double>("1");
+        AssertOperator<decimal>("1");
+        AssertOperator<BigInteger>("1");
+        AssertOperator<DayOfWeek>("Friday");
+        AssertOperator<DayOfWeek?>("Friday");
+        AssertOperator<Guid>("3f2504e0-4f89-11d3-9a0c-0305e82c3301");
+        AssertOperator<Guid?>("3f2504e0-4f89-11d3-9a0c-0305e82c3301");
+        AssertOperator<DateOnly>("2026-03-18");
+        AssertOperator<DateTimeOffset?>("2026-03-18T10:30Z");
+        AssertOperator<Version>("1.0");
+        AssertOperator<string>("text");
+
+        static void AssertOperator<TValue>(string text)
+        {
+            var queryBuilder = new ExpressionQueryBuilder<Box<TValue>>();
+            queryBuilder.AddHandler<TValue>("value", item => item.Value);
+            var body = queryBuilder.Build($"value:\"{text}\"").Predicate!.Body;
+
+            Assert.Equal(ExpressionType.Equal, body.NodeType);
+            var equality = (BinaryExpression)body;
+            Assert.Equal(typeof(TValue), equality.Left.Type);
+            Assert.Equal(typeof(TValue), equality.Right.Type);
+        }
+    }
+
     // <> negates the condition of ':', but not the one of a value that cannot be parsed
     [Theory]
     [InlineData("age:abc", 0)]
@@ -1138,6 +1206,22 @@ public sealed class ExpressionQueryBuilderTests
         {
             var parsed = int.TryParse(value, provider, out var number);
             result = new PartiallyOrdered(number);
+            return parsed;
+        }
+    }
+
+    private readonly struct WithoutEqualityOperator(int value) : IEquatable<WithoutEqualityOperator>
+    {
+        private readonly int _value = value;
+
+        public bool Equals(WithoutEqualityOperator other) => _value == other._value;
+        public override bool Equals([NotNullWhen(true)] object? obj) => obj is WithoutEqualityOperator other && Equals(other);
+        public override int GetHashCode() => _value;
+
+        public static bool TryParse(string value, IFormatProvider? provider, out WithoutEqualityOperator result)
+        {
+            var parsed = int.TryParse(value, provider, out var number);
+            result = new WithoutEqualityOperator(number);
             return parsed;
         }
     }

@@ -8,16 +8,20 @@ namespace Meziantou.Framework.JavaScriptEngine.Fuzz;
 /// <summary>
 /// <see cref="JsSourceMap.Parse"/> rejects an invalid source map with a <see cref="FormatException"/> only, and
 /// <see cref="JsSourceMap.TryParse"/> agrees with it. A parsed source map maps a 1-based position to a 1-based position of
-/// one of its sources, or does not map it; a position that is not 1-based is never mapped. A source map built from
-/// known mappings maps each position to the original position of the last mapping of its line that starts at or before
-/// it, like a direct search of the mappings. <see cref="JsSourceMapper.MapStackTrace"/> only replaces the positions of the
-/// frames that the source map maps, and keeps the other lines unchanged.
+/// one of its sources, or does not map it; a position that is not 1-based, or whose source is null, is never mapped. A
+/// source map built from known mappings maps each position to the original position of the last mapping of its line that
+/// starts at or before it, like a direct search of the mappings. <see cref="JsSourceMapper.MapStackTrace"/> only replaces
+/// the positions of the frames that the source map maps, keeps the other lines unchanged, and does not depend on the line
+/// endings.
 /// </summary>
 public static partial class JavaScriptEngineFuzzTargets
 {
     private const string Base64Characters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
     private const string GeneratedScriptUrl = "bundle.js";
+
+    // Replaces the null sources of a source map
+    private const string NullSourceMarker = "null-source:///marker";
 
     // The URLs of the source map, against which the relative sources are resolved
     private static readonly string?[] SourceMapUrls =
@@ -32,7 +36,7 @@ public static partial class JavaScriptEngineFuzzTargets
         "\"version\"", "\"file\"", "\"sourceRoot\"", "\"sources\"", "\"sourcesContent\"", "\"names\"", "\"mappings\"", "\"sections\"", "\"offset\"", "\"line\"", "\"column\"", "\"map\"", "\"x_google_ignoreList\"", "\"ignoreList\"",
         "\"a.js\"", "\"../src/a.ts\"", "\"/abs.js\"", "\"webpack:///./src/b.ts\"", "\"https://example.com/c.js\"", "\"./\"", "\"..\"", "\"src/\"", "\"C:\\\\x.js\"",
         "AAAA", "AACA", "AAAC", "ACAA", "CAAA", "A", "B", "D", "g", "f", "/", "+", "gB", "//////D", "+/+/+/+/+/+/+/+/", ";", ";;", ",", ",,", "AAAAA", "AAAAAA",
-        "\n", "    at ", "at ", " (", ")", "bundle.js:1:1", "bundle.js:", ":1:1", ":0:0", ":-1:5", ":99999999999:1", "eval at ", "<anonymous>", "Error: x\n",
+        "\n", "    at ", "at ", " (", ")", "bundle.js:1:1", "bundle.js:", ":1:1", ":0:0", ":-1:5", ":99999999999:1", "eval at ", "<anonymous>", "Error: x\n", "\r\n",
     ];
 
     // The input is the URL of the source map (an index into SourceMapUrls), its JSON text, NUL, and a stack trace
@@ -66,6 +70,10 @@ public static partial class JavaScriptEngineFuzzTargets
         FuzzAssert.True(sourceMap.Sources.Count == other.Sources.Count && sourceMap.Sources.SequenceEqual(other.Sources, StringComparer.Ordinal), "The source map is parsed differently twice");
         CheckSourceCount(json, sourceMap);
 
+        // The same source map, whose null sources have a URL that no other source has: only the positions of these sources are mapped differently
+        JsSourceMap? markedSourceMap = null;
+        var hasMarkedSourceMap = !sourceMap.Sources.Contains(NullSourceMarker, StringComparer.Ordinal) && JsSourceMap.TryParse(ReplaceNullSources(json), url, out markedSourceMap);
+
         // Every position, the ones that are not 1-based included, is mapped to a 1-based position of a source, or not mapped
         var sources = sourceMap.Sources.ToHashSet(StringComparer.Ordinal);
         int[] lines = [int.MinValue, -1, 0, 1, 2, 3, 4, 5, 8, 16, 100, int.MaxValue];
@@ -77,6 +85,14 @@ public static partial class JavaScriptEngineFuzzTargets
                 var isMapped = sourceMap.TryGetOriginalLocation(line, column, out var location);
                 FuzzAssert.Equal(isMapped, other.TryGetOriginalLocation(line, column, out var otherLocation), $"The position {line}:{column} is mapped differently by two parses of the source map");
                 FuzzAssert.Equal(location, otherLocation, $"The position {line}:{column} is mapped differently by two parses of the source map");
+                if (hasMarkedSourceMap)
+                {
+                    var isMarkedMapped = markedSourceMap!.TryGetOriginalLocation(line, column, out var markedLocation);
+                    var hasNullSource = isMarkedMapped && markedLocation.Url == NullSourceMarker;
+                    FuzzAssert.Equal(isMarkedMapped && !hasNullSource, isMapped, $"The position {line}:{column}, whose source is {(hasNullSource ? "null" : "not null")}, is {(isMapped ? "mapped to " + location : "not mapped")}");
+                    FuzzAssert.Equal(hasNullSource ? default : markedLocation, location, $"The position {line}:{column} depends on the null sources of the source map");
+                }
+
                 if (!isMapped)
                     continue;
 
@@ -104,16 +120,87 @@ public static partial class JavaScriptEngineFuzzTargets
                 FuzzAssert.Equal(originalLines[i], mappedLines[i], $"MapStackTrace changes the line {i + 1}, which is not a frame");
             }
         }
+
+        // The line endings are kept, and do not change the mapping
+        if (!stackTrace.Contains('\r', StringComparison.Ordinal) && !sourceMap.Sources.Any(source => source.Contains('\r', StringComparison.Ordinal)))
+        {
+            FuzzAssert.Equal(mapped.Replace("\n", "\r\n", StringComparison.Ordinal), mapper.MapStackTrace(stackTrace.Replace("\n", "\r\n", StringComparison.Ordinal)), "The stack trace is mapped differently with the line endings of Windows");
+        }
     }
 
-    // A source map without sections has one source per item of its "sources" array
+    // A source map without sections has one source per item of its "sources" array; a null source is an empty string
     private static void CheckSourceCount(string json, JsSourceMap sourceMap)
     {
         using var document = JsonDocument.Parse(json);
         if (document.RootElement.TryGetProperty("sections", out _))
             return;
 
-        FuzzAssert.Equal(document.RootElement.GetProperty("sources").GetArrayLength(), sourceMap.Sources.Count, "The source map does not have one source per item of its sources");
+        var sources = document.RootElement.GetProperty("sources");
+        FuzzAssert.Equal(sources.GetArrayLength(), sourceMap.Sources.Count, "The source map does not have one source per item of its sources");
+        var index = 0;
+        foreach (var source in sources.EnumerateArray())
+        {
+            if (source.ValueKind is not JsonValueKind.String)
+            {
+                FuzzAssert.Equal("", sourceMap.Sources[index], $"The source {index}, which is not a string, has a URL");
+            }
+
+            index++;
+        }
+    }
+
+    // Writes the fields of a valid source map that change the positions, with a URL for the sources that are not strings
+    private static string ReplaceNullSources(string json)
+    {
+        using var document = JsonDocument.Parse(json);
+        using var stream = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(stream))
+        {
+            WriteMap(writer, document.RootElement);
+        }
+
+        return Encoding.UTF8.GetString(stream.ToArray());
+
+        static void WriteMap(Utf8JsonWriter writer, JsonElement map)
+        {
+            writer.WriteStartObject();
+            writer.WriteNumber("version", 3);
+            if (map.TryGetProperty("sections", out var sections))
+            {
+                writer.WriteStartArray("sections");
+                foreach (var section in sections.EnumerateArray())
+                {
+                    writer.WriteStartObject();
+                    writer.WriteStartObject("offset");
+                    writer.WriteNumber("line", section.GetProperty("offset").GetProperty("line").GetInt32());
+                    writer.WriteNumber("column", section.GetProperty("offset").GetProperty("column").GetInt32());
+                    writer.WriteEndObject();
+                    writer.WritePropertyName("map");
+                    WriteMap(writer, section.GetProperty("map"));
+                    writer.WriteEndObject();
+                }
+
+                writer.WriteEndArray();
+            }
+            else
+            {
+                if (map.TryGetProperty("sourceRoot", out var sourceRoot) && sourceRoot.ValueKind is JsonValueKind.String)
+                {
+                    writer.WriteString("sourceRoot", sourceRoot.GetString());
+                }
+
+                writer.WriteStartArray("sources");
+                foreach (var source in map.GetProperty("sources").EnumerateArray())
+                {
+                    writer.WriteStringValue(source.ValueKind is JsonValueKind.String ? source.GetString() : NullSourceMarker);
+                }
+
+                writer.WriteEndArray();
+                writer.WriteString("mappings", map.GetProperty("mappings").GetString());
+            }
+
+            writer.WriteEndObject();
+        }
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetSourceMapSeeds()
@@ -131,6 +218,9 @@ public static partial class JavaScriptEngineFuzzTargets
             """{"version":2,"sources":["a.js"],"mappings":"AAAA"}""",
             """{"version":3,"sources":["a.js"],"mappings":"AAAAAA"}""",
             """{"version":3,"sources":["a.js"],"mappings":"AAAA;!"}""",
+            """{"version":3,"sources":[null],"mappings":"AAAA"}""",
+            """{"version":3,"sourceRoot":"src","sources":[null,"a.js",1,""],"mappings":"AAAA,ICAA;ACAA,ICAA"}""",
+            """{"version":3,"sections":[{"offset":{"line":0,"column":0},"map":{"version":3,"sources":[null,"a.js"],"mappings":"AAAA,ICAA"}},{"offset":{"line":1,"column":0},"map":{"version":3,"sources":[null],"mappings":"AAAA"}}]}""",
         ];
 
         var index = 0;
@@ -139,6 +229,8 @@ public static partial class JavaScriptEngineFuzzTargets
             yield return ($"source-map-{index}", [(byte)(index % SourceMapUrls.Length), .. FuzzText.Encode(map), Separator, .. FuzzText.Encode(Stack)]);
             index++;
         }
+
+        yield return ("source-map-crlf", [0, .. FuzzText.Encode(maps[0]), Separator, .. FuzzText.Encode(Stack.Replace("\n", "\r\n", StringComparison.Ordinal))]);
     }
 
     // The input builds the mappings of a source map: the sources and the sections, then a list of segments and line breaks.

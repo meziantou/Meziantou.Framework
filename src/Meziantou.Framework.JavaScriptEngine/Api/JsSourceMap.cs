@@ -33,7 +33,8 @@ public sealed class JsSourceMap
 
     /// <summary>
     /// Gets the URLs of the original sources: the <c>sources</c> field, prefixed by <c>sourceRoot</c> and resolved against
-    /// the URL of the source map when they are relative.
+    /// the URL of the source map when they are relative. A source without URL (<c>null</c> in the source map) is an empty string:
+    /// <see cref="TryGetOriginalLocation"/> does not map the positions of this source.
     /// </summary>
     public IReadOnlyList<string> Sources => _sources;
 
@@ -186,11 +187,18 @@ public sealed class JsSourceMap
         if (!root.TryGetProperty("sources", out var sourcesElement) || sourcesElement.ValueKind != JsonValueKind.Array)
             throw new FormatException("The source map has no sources");
 
-        var resolvedSources = new string[sourcesElement.GetArrayLength()];
+        // The sources that are not strings have no URL: they stay null
+        var resolvedSources = new string?[sourcesElement.GetArrayLength()];
         var index = 0;
         foreach (var source in sourcesElement.EnumerateArray())
         {
-            var resolvedSource = ResolveSourceUrl(url, sourceRoot, source.ValueKind == JsonValueKind.String ? source.GetString()! : "");
+            if (source.ValueKind != JsonValueKind.String)
+            {
+                index++;
+                continue;
+            }
+
+            var resolvedSource = ResolveSourceUrl(url, sourceRoot, source.GetString()!);
             if (resolvedSource.Length > remainingSourcesLength)
                 throw new FormatException("The URLs of the sources of the source map are too long");
 
@@ -201,7 +209,8 @@ public sealed class JsSourceMap
         if (!root.TryGetProperty("mappings", out var mappings) || mappings.ValueKind != JsonValueKind.String)
             throw new FormatException("The source map has no mappings");
 
-        return new JsSourceMap(file, resolvedSources, DecodeMappings(mappings.GetString()!, resolvedSources.Length), sections: null);
+        var lines = DecodeMappings(mappings.GetString()!, resolvedSources);
+        return new JsSourceMap(file, [.. resolvedSources.Select(static source => source ?? "")], lines, sections: null);
     }
 
     private static int GetInt32(JsonElement element, string name)
@@ -212,7 +221,7 @@ public sealed class JsSourceMap
         return result;
     }
 
-    private static Segment[][] DecodeMappings(string mappings, int sourceCount)
+    private static Segment[][] DecodeMappings(string mappings, string?[] sources)
     {
         var lines = new List<Segment[]>();
         var segments = new List<Segment>();
@@ -257,10 +266,11 @@ public sealed class JsSourceMap
                 originalLine += fields[2];
                 originalColumn += fields[3];
                 // The original positions are returned 1-based: int.MaxValue has no 1-based position
-                if (source < 0 || source >= sourceCount || originalLine is < 0 or int.MaxValue || originalColumn is < 0 or int.MaxValue)
+                if (source < 0 || source >= sources.Length || originalLine is < 0 or int.MaxValue || originalColumn is < 0 or int.MaxValue)
                     throw new FormatException("A segment of the mappings refers to an invalid source position");
 
-                segments.Add(new Segment(generatedColumn, source, originalLine, originalColumn));
+                // A mapping to a source without URL has no original position, like a mapping without source
+                segments.Add(new Segment(generatedColumn, sources[source] is null ? -1 : source, originalLine, originalColumn));
             }
 
             // The segments are sorted by column (stable: the first mapping of a column is kept first)

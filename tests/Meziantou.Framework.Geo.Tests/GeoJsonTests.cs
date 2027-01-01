@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -320,6 +321,93 @@ public sealed class GeoJsonTests
         Assert.Equal(stream.Length, stream.Position);
     }
 
+    [Theory]
+    [InlineData("""{"type":"FeatureCollection","features":[{"type":"Feature","id":1""", ""","properties":{}},{"type":"Feature","id":2}""")]
+    [InlineData("""{"type":"FeatureCollection","features":[{"type":"Feature","id":1}]}""")]
+    [InlineData("""{"type":"FeatureCollection","features":[{"type":"Feature","id":1}""", """,{"type":"Feature","id":2}""")]
+    [InlineData("{\"na", "me\":\"a\\", "\"b\" ", " , \"type\":\"FeatureCollection\",\"features\":[{\"type\":\"Feature\",\"id\":1", "}", " ,", " {\"id\":2,\"type\":\"Fea", "ture\"}")]
+    public async Task ReadFeaturesAsync_LiveStream_ReturnsTheFeaturesAsSoonAsTheyAreReceived(params string[] reads)
+    {
+        // The stream stays open after the last read: nothing tells the reader that more data will come
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        cts.CancelAfter(TimeSpan.FromSeconds(30));
+        using var stream = new LiveStream([.. reads.Select(Encoding.UTF8.GetBytes)]);
+        var expected = reads.Sum(read => read.Split("\"id\":").Length - 1);
+        await using var features = GeoJson.ReadFeaturesAsync(stream, cts.Token).GetAsyncEnumerator(cts.Token);
+        for (var i = 1; i <= expected; i++)
+        {
+            Assert.True(await features.MoveNextAsync());
+            Assert.Equal(i.ToString(CultureInfo.InvariantCulture), features.Current.Id);
+        }
+
+        var next = features.MoveNextAsync();
+        Assert.False(next.IsCompleted);
+        await cts.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await next);
+    }
+
+    [Fact]
+    public async Task ReadFeaturesAsync_ReturnsEachFeatureBeforeReadingTheNextOne()
+    {
+        byte[] prefix = [.. """{"type":"FeatureCollection","features":["""u8];
+        byte[] feature = [.. """{"type":"Feature","geometry":{"type":"Point","coordinates":[1,2]}},"""u8];
+        byte[] document = [.. prefix, .. feature, .. feature, .. feature[..^1], .. "]}"u8];
+        using var stream = new CountingStream(document, canSeek: false, maxReadLength: 1);
+        var index = 0;
+        await foreach (var _ in GeoJson.ReadFeaturesAsync(stream, TestContext.Current.CancellationToken))
+        {
+            index++;
+            Assert.Equal(prefix.Length + (index * feature.Length) - 1, stream.BytesRead);
+        }
+
+        Assert.Equal(3, index);
+        Assert.Equal(document.Length, stream.BytesRead);
+    }
+
+    [Theory]
+    [InlineData("positions")]
+    [InlineData("string")]
+    [InlineData("name")]
+    [InlineData("number")]
+    [InlineData("white-space")]
+    [InlineData("member")]
+    public async Task ReadFeaturesAsync_LargeTokensInShortReads_IsNotQuadratic(string kind)
+    {
+        // 5 MB in reads of 64 bytes: reading the feature, or the token, again after each read would read 200 GB
+        const int Length = 5 * 1024 * 1024;
+        var json = kind switch
+        {
+            "positions" => """{"type":"FeatureCollection","features":[{"type":"Feature","geometry":{"type":"LineString","coordinates":[[1,2]""" + Repeat(",[1,2]") + "]}}]}",
+            "string" => """{"type":"FeatureCollection","features":[{"type":"Feature","properties":{"a":""" + "\"" + Repeat("\\\"a\\\\") + "\"}}]}",
+            "name" => """{"type":"FeatureCollection","features":[{"type":"Feature","properties":{""" + "\"" + Repeat("a") + "\"" + Repeat(" ") + ":1}}]}",
+            "number" => """{"type":"FeatureCollection","features":[{"type":"Feature","properties":{"a":0.""" + Repeat("1") + "}}]}",
+            "white-space" => """{"type":"FeatureCollection","features":[{"type":"Feature","id":1,""" + Repeat(" ") + "\"properties\":null}]}",
+            _ => """{"type":"FeatureCollection","other":[1""" + Repeat(",{}") + """],"features":[{"type":"Feature","properties":null}]}""",
+        };
+
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        cts.CancelAfter(TimeSpan.FromSeconds(60));
+        using var stream = new CountingStream(Encoding.UTF8.GetBytes(json), canSeek: false, maxReadLength: 64);
+        Assert.Single(await GeoJson.ReadFeaturesAsync(stream, cts.Token).ToListAsync(cts.Token));
+
+        static string Repeat(string value) => new StringBuilder(Length).Insert(0, value, Length / value.Length).ToString();
+    }
+
+    [Theory]
+    [InlineData("""{"type":"FeatureCollection","features":[{"type":"Feature","id":1""")]
+    [InlineData("""{"type":"FeatureCollection","features":[{"type":"Feature","id":"a""")]
+    [InlineData("""{"type":"FeatureCollection","features":[{"type":"Feature"},   """)]
+    [InlineData("""{"type":"FeatureCollection","features":[{"type":"Feature"}],"other":{"a":1""")]
+    [InlineData("""{"type":"FeatureCollection","features":[{"type":"Feature"}],"other":"a\""")]
+    public async Task ReadFeaturesAsync_TruncatedDocument_Throws(string json)
+    {
+        foreach (var maxReadLength in new[] { 1, 7, int.MaxValue })
+        {
+            using var stream = new CountingStream(Encoding.UTF8.GetBytes(json), canSeek: false, maxReadLength);
+            await Assert.ThrowsAsync<FormatException>(async () => await GeoJson.ReadFeaturesAsync(stream, TestContext.Current.CancellationToken).ToListAsync(TestContext.Current.CancellationToken));
+        }
+    }
+
     [Fact]
     public async Task Documentation_ReadFeaturesAsync()
     {
@@ -443,5 +531,35 @@ public sealed class GeoJsonTests
             LargestWrite = Math.Max(LargestWrite, buffer.Length);
             base.Write(buffer);
         }
+    }
+
+    /// <summary>A stream that returns one array per read, then waits for data that never comes.</summary>
+    private sealed class LiveStream(byte[][] reads) : Stream
+    {
+        private int _index;
+
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (_index == reads.Length)
+            {
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+            }
+
+            var read = reads[_index++];
+            read.CopyTo(buffer);
+            return read.Length;
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override void Flush() => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 }

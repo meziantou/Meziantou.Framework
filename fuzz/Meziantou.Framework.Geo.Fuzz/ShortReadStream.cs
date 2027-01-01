@@ -8,6 +8,9 @@ internal sealed class ShortReadStream(byte[] buffer, int maxReadLength, bool can
 {
     private readonly MemoryStream _inner = new(buffer, writable: false);
 
+    /// <summary>Gets the number of bytes read, also when the stream cannot seek.</summary>
+    public long ReadPosition => _inner.Position;
+
     public override bool CanRead => true;
 
     public override bool CanSeek => canSeek;

@@ -9,9 +9,21 @@ namespace Meziantou.Framework.Geo.Internals;
 /// <c>FeatureCollection</c> are parsed as soon as they are read, and dropped from the buffer. Another document, such as
 /// a <c>Feature</c> or a geometry, is read whole, as <see cref="GeoJson.Read"/> does.
 /// </summary>
+/// <remarks>
+/// The data is read as soon as the stream returns it, so a feature is returned before the stream returns the next one. The
+/// stream may return a few bytes at a time: the scan continues after the last token read, and never starts a feature again,
+/// which would be quadratic in its size.
+/// </remarks>
 internal sealed class GeoJsonStreamReader : IDisposable
 {
     private const int InitialBufferLength = 64 * 1024;
+
+    /// <summary>The depth of the items of the 'features' array of the root object.</summary>
+    private const int FeatureDepth = 2;
+
+    private static readonly SearchValues<byte> Separators = SearchValues.Create(" \t\r\n,"u8);
+    private static readonly SearchValues<byte> WhiteSpaces = SearchValues.Create(" \t\r\n"u8);
+    private static readonly SearchValues<byte> NumberCharacters = SearchValues.Create("0123456789+-.eE"u8);
 
     private static ReadOnlySpan<byte> Utf8Bom => [0xEF, 0xBB, 0xBF];
 
@@ -25,11 +37,17 @@ internal sealed class GeoJsonStreamReader : IDisposable
 
     // The start of the document while it may have to be read whole: until the 'features' array of a FeatureCollection starts
     private int _anchor;
+    private int _featureStart;
     private Mode _mode;
+    private Member _member;
     private string? _type;
     private bool _isNameInvalid;
     private GeoFeature? _feature;
     private GeoFeatureCollection? _features;
+
+    // The token cut by the end of the buffer, and the position up to which its end was searched for
+    private CutToken _cutToken;
+    private int _cutTokenPosition;
 
     private GeoJsonStreamReader()
     {
@@ -40,8 +58,31 @@ internal sealed class GeoJsonStreamReader : IDisposable
         Start,
         Root,
         Features,
+        Feature,
         Whole,
         End,
+    }
+
+    /// <summary>The member of the root object whose value is being read.</summary>
+    private enum Member
+    {
+        Other,
+        Type,
+        Name,
+        Features,
+    }
+
+    private enum CutToken
+    {
+        None,
+
+        /// <summary>The white space and the comma before a token.</summary>
+        Separator,
+        String,
+
+        /// <summary>The white space after a string, which is a property name when a colon follows.</summary>
+        StringEnd,
+        Number,
     }
 
     private enum Step
@@ -97,36 +138,41 @@ internal sealed class GeoJsonStreamReader : IDisposable
 
     private async ValueTask FillAsync(Stream stream, CancellationToken cancellationToken)
     {
-        // Keep the bytes that are not consumed yet, and the whole document while it may be read whole
-        var keep = _mode is Mode.Features or Mode.End ? _start : _anchor;
+        // Keep the bytes that are not consumed yet, the feature being read, and the whole document while it may be read whole
+        var keep = _mode switch
+        {
+            Mode.Features or Mode.End => _start,
+            Mode.Feature => _featureStart,
+            _ => _anchor,
+        };
+
         if (keep > 0)
         {
             _buffer.AsSpan(keep, _end - keep).CopyTo(_buffer);
             _start -= keep;
             _anchor -= keep;
+            _featureStart -= keep;
+            _cutTokenPosition -= keep;
             _end -= keep;
         }
 
-        // A feature larger than the buffer is read again from its start once more data is read: doubling the buffer keeps it linear
-        if (_end == _buffer.Length)
+        do
         {
-            var buffer = ArrayPool<byte>.Shared.Rent(checked(_buffer.Length * 2));
-            _buffer.AsSpan(0, _end).CopyTo(buffer);
-            ArrayPool<byte>.Shared.Return(_buffer);
-            _buffer = buffer;
-        }
+            if (_end == _buffer.Length)
+            {
+                var buffer = ArrayPool<byte>.Shared.Rent(checked(_buffer.Length * 2));
+                _buffer.AsSpan(0, _end).CopyTo(buffer);
+                ArrayPool<byte>.Shared.Return(_buffer);
+                _buffer = buffer;
+            }
 
-        // The buffer is filled: a stream that returns a few bytes at a time would make the reader parse an incomplete feature
-        // again after each read, which is quadratic in the size of the feature
-        var minimum = _buffer.Length - _end;
-        _isReading = true;
-        var read = await stream.ReadAtLeastAsync(_buffer.AsMemory(_end), minimum, throwOnEndOfStream: false, cancellationToken).ConfigureAwait(false);
-        _isReading = false;
-        _end += read;
-        if (read < minimum)
-        {
-            _isFinalBlock = true;
+            _isReading = true;
+            var read = await stream.ReadAsync(_buffer.AsMemory(_end), cancellationToken).ConfigureAwait(false);
+            _isReading = false;
+            _end += read;
+            _isFinalBlock = read is 0;
         }
+        while (!_isFinalBlock && (_isFirstBlock ? _end < Utf8Bom.Length : !IsCutTokenComplete()));
 
         if (_isFirstBlock)
         {
@@ -137,6 +183,61 @@ internal sealed class GeoJsonStreamReader : IDisposable
                 _anchor = _start;
             }
         }
+    }
+
+    /// <summary>
+    /// Indicates whether the token cut by the end of the buffer may now be complete. The JSON reader reads such a token from
+    /// its start: doing so after each read would be quadratic in the size of a long string.
+    /// </summary>
+    private bool IsCutTokenComplete()
+    {
+        while (_cutToken is not CutToken.None)
+        {
+            // The position is after the end of the buffer when the character that follows a backslash is not read yet
+            var data = _cutTokenPosition < _end ? _buffer.AsSpan(_cutTokenPosition, _end - _cutTokenPosition) : [];
+            var index = _cutToken switch
+            {
+                CutToken.Separator => data.IndexOfAnyExcept(Separators),
+                CutToken.String => data.IndexOfAny((byte)'"', (byte)'\\'),
+                CutToken.StringEnd => data.IndexOfAnyExcept(WhiteSpaces),
+                _ => data.IndexOfAnyExcept(NumberCharacters),
+            };
+
+            if (index < 0)
+            {
+                _cutTokenPosition = Math.Max(_cutTokenPosition, _end);
+                return false;
+            }
+
+            _cutTokenPosition += index;
+            switch (_cutToken)
+            {
+                case CutToken.Separator when data[index] is (byte)'"':
+                    _cutToken = CutToken.String;
+                    _cutTokenPosition++;
+                    break;
+
+                case CutToken.Separator:
+                    // The other tokens are short: their first character is not one of a number, so they are read at once
+                    _cutToken = CutToken.Number;
+                    break;
+
+                case CutToken.String when data[index] is (byte)'\\':
+                    _cutTokenPosition += 2;
+                    break;
+
+                case CutToken.String:
+                    _cutToken = CutToken.StringEnd;
+                    _cutTokenPosition++;
+                    break;
+
+                default:
+                    _cutToken = CutToken.None;
+                    break;
+            }
+        }
+
+        return true;
     }
 
     private Step Next()
@@ -159,104 +260,48 @@ internal sealed class GeoJsonStreamReader : IDisposable
     private Step NextCore()
     {
         var reader = new Utf8JsonReader(_buffer.AsSpan(_start, _end - _start), _isFinalBlock, _state);
-        while (true)
+        while (reader.Read())
         {
-            // The position to come back to when a token, a property or a feature is not complete yet
-            var checkpoint = reader;
-            if (!reader.Read())
-            {
-                if (!_isFinalBlock)
-                    return Rewind(ref checkpoint);
-
-                if (_mode is Mode.End)
-                    return Step.End;
-
-                // The document is complete, and is not a FeatureCollection whose features were streamed
-                using var document = JsonDocument.Parse(_buffer.AsMemory(_anchor, _end - _anchor));
-                _features = GeoJson.ReadFeatures(document.RootElement);
-                _mode = Mode.End;
-                return Step.Features;
-            }
-
             switch (_mode)
             {
                 case Mode.Start:
                     _mode = reader.TokenType is JsonTokenType.StartObject ? Mode.Root : Mode.Whole;
                     break;
 
-                case Mode.Root when reader.TokenType is JsonTokenType.EndObject:
+                case Mode.Root when reader.TokenType is JsonTokenType.EndObject && reader.CurrentDepth is 0:
                     // The root object of a document without a 'features' array is read whole
                     _mode = Mode.Whole;
                     break;
 
-                case Mode.Root when reader.TokenType is JsonTokenType.PropertyName && NameEquals(ref reader, "features"u8) && _type is null or "FeatureCollection":
-                    if (!reader.Read())
-                        return Rewind(ref checkpoint);
-
-                    if (reader.TokenType is JsonTokenType.StartArray)
-                    {
-                        _mode = Mode.Features;
-                    }
-                    else if (!reader.TrySkip())
-                    {
-                        return Rewind(ref checkpoint);
-                    }
-
-                    break;
-
-                case Mode.Root or Mode.End when reader.TokenType is JsonTokenType.PropertyName && NameEquals(ref reader, "type"u8):
-                    var value = reader;
-                    if (!value.TrySkip())
-                        return Rewind(ref checkpoint);
-
-                    _ = reader.Read();
-                    if (reader.TokenType is JsonTokenType.String)
-                    {
-                        _type = reader.GetString();
-                    }
-
-                    reader = value;
-                    break;
-
-                // The name of a collection is not returned, but GeoJson.Read decodes it: a name that is not a valid string makes
-                // a FeatureCollection invalid
-                case Mode.Root or Mode.End when reader.TokenType is JsonTokenType.PropertyName && NameEquals(ref reader, "name"u8):
-                    var name = reader;
-                    if (!name.TrySkip())
-                        return Rewind(ref checkpoint);
-
-                    _ = reader.Read();
-                    _isNameInvalid = reader.TokenType is JsonTokenType.String && !IsValidString(ref reader);
-                    reader = name;
-                    break;
-
-                case Mode.Root or Mode.End when reader.TokenType is JsonTokenType.PropertyName:
-                    if (!reader.TrySkip())
-                        return Rewind(ref checkpoint);
-
+                // The deeper tokens are in the value of a member that is skipped
+                case Mode.Root or Mode.End when reader.CurrentDepth is 1:
+                    ReadRootMember(ref reader);
                     break;
 
                 case Mode.Features when reader.TokenType is JsonTokenType.EndArray:
                     // The features were streamed: the rest of the root is checked and skipped
                     _mode = Mode.End;
+                    _member = Member.Other;
                     break;
 
                 case Mode.Features when reader.TokenType is JsonTokenType.StartObject:
-                    var featureStart = _start + (int)reader.TokenStartIndex;
-                    if (!reader.TrySkip())
-                        return Rewind(ref checkpoint);
+                    _featureStart = _start + (int)reader.TokenStartIndex;
+                    _mode = Mode.Feature;
+                    break;
 
+                case Mode.Features:
+                    throw new FormatException("The items of a FeatureCollection must be features.");
+
+                case Mode.Feature when reader.TokenType is JsonTokenType.EndObject && reader.CurrentDepth is FeatureDepth:
                     var featureEnd = _start + (int)reader.BytesConsumed;
-                    using (var document = JsonDocument.Parse(_buffer.AsMemory(featureStart, featureEnd - featureStart)))
+                    using (var document = JsonDocument.Parse(_buffer.AsMemory(_featureStart, featureEnd - _featureStart)))
                     {
                         _feature = GeoJson.ReadFeature(document.RootElement);
                     }
 
+                    _mode = Mode.Features;
                     Commit(ref reader);
                     return Step.Feature;
-
-                case Mode.Features:
-                    throw new FormatException("The items of a FeatureCollection must be features.");
 
                 case Mode.End when reader.TokenType is JsonTokenType.EndObject && reader.CurrentDepth is 0:
                     if (_type is not "FeatureCollection")
@@ -267,6 +312,65 @@ internal sealed class GeoJsonStreamReader : IDisposable
 
                     break;
             }
+        }
+
+        if (!_isFinalBlock)
+        {
+            // The reader is after the last token that is complete
+            Commit(ref reader);
+            _cutToken = _start == _end ? CutToken.None : CutToken.Separator;
+            _cutTokenPosition = _start;
+            return Step.NeedMoreData;
+        }
+
+        if (_mode is Mode.End)
+            return Step.End;
+
+        // The document is complete, and is not a FeatureCollection whose features were streamed
+        using (var document = JsonDocument.Parse(_buffer.AsMemory(_anchor, _end - _anchor)))
+        {
+            _features = GeoJson.ReadFeatures(document.RootElement);
+        }
+
+        _mode = Mode.End;
+        return Step.Features;
+    }
+
+    /// <summary>Reads a token of a member of the root object: its name, or its value, whose nested tokens are skipped.</summary>
+    private void ReadRootMember(ref Utf8JsonReader reader)
+    {
+        switch (reader.TokenType)
+        {
+            case JsonTokenType.PropertyName when NameEquals(ref reader, "features"u8):
+                _member = Member.Features;
+                break;
+
+            case JsonTokenType.PropertyName when NameEquals(ref reader, "type"u8):
+                _member = Member.Type;
+                break;
+
+            case JsonTokenType.PropertyName when NameEquals(ref reader, "name"u8):
+                _member = Member.Name;
+                _isNameInvalid = false;
+                break;
+
+            case JsonTokenType.PropertyName:
+                _member = Member.Other;
+                break;
+
+            case JsonTokenType.StartArray when _mode is Mode.Root && _member is Member.Features && _type is null or "FeatureCollection":
+                _mode = Mode.Features;
+                break;
+
+            case JsonTokenType.String when _member is Member.Type:
+                _type = reader.GetString();
+                break;
+
+            // The name of a collection is not returned, but GeoJson.Read decodes it: a name that is not a valid string makes
+            // a FeatureCollection invalid
+            case JsonTokenType.String when _member is Member.Name:
+                _isNameInvalid = !IsValidString(ref reader);
+                break;
         }
     }
 
@@ -308,12 +412,6 @@ internal sealed class GeoJsonStreamReader : IDisposable
             // Not valid UTF-8, or an escaped unpaired surrogate
             return false;
         }
-    }
-
-    private Step Rewind(ref Utf8JsonReader checkpoint)
-    {
-        Commit(ref checkpoint);
-        return Step.NeedMoreData;
     }
 
     private void Commit(ref Utf8JsonReader reader)

@@ -12,6 +12,8 @@ public static partial class GeoFuzzTargets
     /// <see cref="GeoJson.Read"/> returns, and fails when it fails, with a <see cref="FormatException"/>. The members of the
     /// root object can be in any order; the streaming reader only differs when the root has several <c>type</c>,
     /// <c>features</c> or <c>name</c> members, or a <c>features</c> member and another type than <c>FeatureCollection</c>.
+    /// The features of a collection are returned as soon as they are received: the stream is at most a read after the end of
+    /// the feature.
     /// </summary>
     [FuzzTarget("geo-geojson-stream", MaxLength = 256 * 1024)]
     [FuzzSeedSource(nameof(GetGeoJsonStreamSeeds))]
@@ -20,7 +22,9 @@ public static partial class GeoFuzzTargets
     {
         var bytes = data.ToArray();
         var expected = Read(() => GeoJson.Read(new MemoryStream(bytes, writable: false)));
-        var (actual, error) = ReadAll(() => GeoJson.ReadFeaturesAsync(new ShortReadStream(bytes, GetChunkLength(chunk), canSeek: false)));
+        using var stream = new ShortReadStream(bytes, GetChunkLength(chunk), canSeek: false);
+        var positions = new List<long>();
+        var (actual, error) = ReadAll(() => GeoJson.ReadFeaturesAsync(stream), () => positions.Add(stream.ReadPosition));
         if (IsAmbiguousGeoJson(bytes))
             return;
 
@@ -29,6 +33,54 @@ public static partial class GeoFuzzTargets
         {
             expected.Name = null;
             FuzzAssert.Equal(Describe(expected), Describe(actual), "GeoJson.ReadFeaturesAsync returns other features than GeoJson.Read");
+
+            var ends = GetFeatureEnds(bytes);
+            for (var i = 0; i < ends.Count; i++)
+            {
+                FuzzAssert.True(positions[i] < (long)ends[i] + GetChunkLength(chunk), $"The feature {i} ends at {ends[i]}, and was returned after reading {positions[i]} bytes");
+            }
+        }
+    }
+
+    private static int GetPreambleLength(byte[] data) => data.AsSpan().StartsWith(Encoding.UTF8.Preamble) ? Encoding.UTF8.Preamble.Length : 0;
+
+    /// <summary>Gets the position of the end of the items of the <c>features</c> array of a valid document, none when it has no such array.</summary>
+    private static List<int> GetFeatureEnds(byte[] data)
+    {
+        var ends = new List<int>();
+        var offset = GetPreambleLength(data);
+        var reader = new Utf8JsonReader(data.AsSpan(offset));
+        var isInFeatures = false;
+        while (reader.Read())
+        {
+            if (reader.CurrentDepth is 1)
+            {
+                isInFeatures = reader.TokenType switch
+                {
+                    JsonTokenType.PropertyName => IsFeatures(ref reader),
+                    JsonTokenType.StartArray => isInFeatures,
+                    _ => false,
+                };
+            }
+            else if (isInFeatures && reader.CurrentDepth is 2 && reader.TokenType is JsonTokenType.EndObject)
+            {
+                ends.Add(offset + (int)reader.BytesConsumed);
+            }
+        }
+
+        return ends;
+
+        static bool IsFeatures(ref Utf8JsonReader reader)
+        {
+            try
+            {
+                return reader.ValueTextEquals("features"u8);
+            }
+            catch (InvalidOperationException)
+            {
+                // An escaped unpaired surrogate
+                return false;
+            }
         }
     }
 
@@ -132,7 +184,26 @@ public static partial class GeoFuzzTargets
     }
 
     // The seeds of the targets that read the whole data, read 1, 7 and any number of bytes at a time
-    private static IEnumerable<(string Name, byte[] Data)> GetGeoJsonStreamSeeds() => WithChunks(GetGeoJsonSeeds());
+    private static IEnumerable<(string Name, byte[] Data)> GetGeoJsonStreamSeeds()
+    {
+        foreach (var seed in WithChunks(GetGeoJsonSeeds()))
+        {
+            yield return seed;
+        }
+
+        // The tokens and the features cut by the end of a read
+        const string Escaped = """{"na\u006de":"a\"b\\" , "type":"FeatureCollection","other":{"features":[{}],"a":[1,{"b":-1.5e+10}]},"features":[{"type":"Feature","id":1,"properties":{"a\"" :"\\","b":12345.678}} , {"type":"Feature","id":"b"}],"bbox":[1,2,3,4]}""";
+        byte[] chunks = [0, 1, 2, 6, 63];
+        foreach (var chunk in chunks)
+        {
+            yield return ($"cut-tokens-{chunk + 1}", [chunk, .. Encoding.UTF8.GetBytes(Escaped)]);
+        }
+
+        yield return ("cut-bom", [0, .. Encoding.UTF8.Preamble, .. """{"type":"FeatureCollection","features":[{"type":"Feature","id":1},{"type":"Feature","id":2}]}"""u8]);
+        yield return ("long-string", [0, .. Encoding.UTF8.GetBytes("""{"type":"FeatureCollection","features":[{"type":"Feature","properties":{"a":""" + "\"" + new string('a', 2000) + "\"" + new string(' ', 2000) + "}}]}")]);
+        yield return ("long-number", [0, .. Encoding.UTF8.GetBytes("""{"type":"FeatureCollection","features":[{"type":"Feature","properties":{"a":0.""" + new string('1', 2000) + "}}]}")]);
+        yield return ("truncated-string", [0, .. """{"type":"FeatureCollection","features":[{"type":"Feature","id":"a\"""u8]);
+    }
 
     private static IEnumerable<(string Name, byte[] Data)> GetShapefileStreamSeeds() => WithChunks(GetShapefileSeeds());
 
@@ -152,7 +223,7 @@ public static partial class GeoFuzzTargets
     private static int GetChunkLength(byte chunk) => chunk is 255 ? int.MaxValue : 1 + (chunk % 64);
 
     /// <summary>Enumerates the features of a streaming reader: the features read, and the <see cref="FormatException"/> that stopped it.</summary>
-    private static (List<GeoFeature> Features, FormatException? Error) ReadAll(Func<IAsyncEnumerable<GeoFeature>> read)
+    private static (List<GeoFeature> Features, FormatException? Error) ReadAll(Func<IAsyncEnumerable<GeoFeature>> read, Action? onFeature = null)
     {
         var features = new List<GeoFeature>();
         try
@@ -163,6 +234,7 @@ public static partial class GeoFuzzTargets
                 while (WaitMoveNext(enumerator.MoveNextAsync()))
                 {
                     features.Add(enumerator.Current);
+                    onFeature?.Invoke();
                 }
             }
             finally
@@ -199,7 +271,7 @@ public static partial class GeoFuzzTargets
     {
         try
         {
-            using var document = JsonDocument.Parse(data);
+            using var document = JsonDocument.Parse(data.AsMemory(GetPreambleLength(data)));
             if (document.RootElement.ValueKind is not JsonValueKind.Object)
                 return false;
 

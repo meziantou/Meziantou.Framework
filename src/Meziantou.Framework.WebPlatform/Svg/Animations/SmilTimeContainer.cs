@@ -564,10 +564,10 @@ internal sealed class SmilAnimations(Document document)
 
             if (current.ParentNode is SvgSwitchElement parent)
             {
-                // The first child whose conditional processing attributes evaluate to true
-                for (var sibling = parent.FirstChild; sibling is not null && !ReferenceEquals(sibling, current); sibling = sibling.NextSibling)
+                // (the styles are not computed here: a child that is not displayed is the one the switch element renders)
+                for (var sibling = parent.FirstElementChild; sibling is not null && !ReferenceEquals(sibling, current); sibling = sibling.NextElementSibling)
                 {
-                    if (sibling is SvgElement previous && SvgConditionalProcessing.Evaluate(previous))
+                    if (SvgConditionalProcessing.IsSwitchCandidate(sibling))
                         return false;
                 }
             }

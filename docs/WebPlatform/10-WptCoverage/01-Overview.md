@@ -50,18 +50,18 @@ The features of `REQUIRES`:
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 2,286,513 | 2,301,004 | 47 | 99% |
+| [Stable](#stable-tests) | 2,286,511 | 2,301,004 | 47 | 99% |
 | [Tentative](#tentative-tests) | 35,755 | 43,803 | 1 | 82% |
 | [Reftests](#reftests) | 30,213 | 30,925 | 1 | 98% |
 | [Crash tests](#crash-tests) | 2,277 | 2,285 | 0 | 99.6% |
-| **All** | **2,354,758** | **2,378,017** | **49** | **99%** |
+| **All** | **2,354,756** | **2,378,017** | **49** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **BUG**: 124 (11 passed by two browsers or more)
-- **TEST BUG**: 974 (68 passed by two browsers or more)
+- **TEST BUG**: 975 (68 passed by two browsers or more)
 - **JS ENGINE**: 1 (0 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 2,296 (40 passed by two browsers or more)
 - **REQUIRES**: 125 (5 passed by two browsers or more)
@@ -112,7 +112,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`cors`](cors.md) | 459 | 459 | 0 | 100% |
 | [`cpu-performance`](cpu-performance.md) | 1 | 1 | 0 | 100% |
 | [`credential-management`](credential-management.md) | 122 | 161 | 0 | 76% |
-| [`css`](css/01-Overview.md) | 194,315 | 195,316 | 0 | 99% |
+| [`css`](css/01-Overview.md) | 194,313 | 195,316 | 0 | 99% |
 | [`custom-elements`](custom-elements.md) | 4,977 | 4,985 | 0 | 99.8% |
 | [`delegated-ink`](delegated-ink.md) | 1 | 1 | 0 | 100% |
 | [`density-size-correction`](density-size-correction.md) | 6 | 6 | 0 | 100% |
@@ -321,7 +321,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`x-frame-options`](x-frame-options.md) | 164 | 164 | 0 | 100% |
 | [`xhr`](xhr.md) | 2,370 | 2,372 | 0 | 99.9% |
 | [`xml`](xml.md) | 83 | 90 | 0 | 92% |
-| **Total (246 directories)** | **2,286,513** | **2,301,004** | **47** | **99%** |
+| **Total (246 directories)** | **2,286,511** | **2,301,004** | **47** | **99%** |
 
 ## Tentative tests
 

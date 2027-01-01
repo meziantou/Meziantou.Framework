@@ -24,6 +24,8 @@ Set [BrowsingContextOptions.Viewport](cref:Meziantou.Framework.WebPlatform.Dom.B
 
 [BrowsingContextOptions.UserAgent](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.UserAgent) sets `navigator.userAgent` and the `User-Agent` header of the requests.
 
+[BrowsingContextOptions.Languages](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.Languages) sets the preferred languages of the user: `navigator.languages`, the `Accept-Language` header of the requests, and the languages that the `systemLanguage` attribute of the SVG elements matches. With `["fr-FR"]`, an SVG `<switch>` element, which renders only its first child whose conditions match, renders the child with `systemLanguage="fr"`.
+
 ## Emulate a device
 
 [DeviceDescriptor](cref:Meziantou.Framework.WebPlatform.Dom.DeviceDescriptor) describes a device with the names of the device descriptors of Playwright, and creates its viewport. The library has no list of devices: copy the values of the device you need.

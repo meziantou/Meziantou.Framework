@@ -109,6 +109,10 @@ public abstract partial class Node : EventTarget, Scripting.IScriptWrapperHolder
 
     // First: the collector marks the fields of an object from the first, so the wrapper of a node is marked before its
     // siblings (otherwise the wrappers of a long list of siblings stay on the mark stack, which overflows)
+    // The numbers of the nodes compared with another node that has the same identity hash code
+    private static readonly ConditionalWeakTable<Node, StrongBox<long>> NodeNumbers = [];
+    private static long s_lastNodeNumber;
+
     private Scripting.ScriptWrapperSlot? _scriptWrapper;
     private Document _nodeDocument;
     private Node? _parent;
@@ -758,7 +762,9 @@ public abstract partial class Node : EventTarget, Scripting.IScriptWrapperHolder
         if (node1 is null || node2 is null || !ReferenceEquals(node1.GetRoot(), node2.GetRoot()))
         {
             // Consistent but arbitrary ordering
-            var preceding = System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(node1 ?? (Node)attr1!) < System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(node2 ?? (Node)attr2!);
+            var first = node1 ?? attr1!;
+            var second = node2 ?? attr2!;
+            var preceding = IsBeforeInArbitraryOrder(first, RuntimeHelpers.GetHashCode(first), second, RuntimeHelpers.GetHashCode(second));
             return (ushort)(DocumentPositionDisconnected | DocumentPositionImplementationSpecific | (preceding ? DocumentPositionPreceding : DocumentPositionFollowing));
         }
 
@@ -769,6 +775,20 @@ public abstract partial class Node : EventTarget, Scripting.IScriptWrapperHolder
             return DocumentPositionContainedBy | DocumentPositionFollowing;
 
         return node1.IsPreceding(node2) ? DocumentPositionPreceding : DocumentPositionFollowing;
+    }
+
+    /// <summary>
+    /// Returns whether a node is before another one in an arbitrary order that does not change. Two nodes can have the same
+    /// identity hash code: these nodes get a number the first time they are compared.
+    /// </summary>
+    internal static bool IsBeforeInArbitraryOrder(Node first, int firstHashCode, Node second, int secondHashCode)
+    {
+        if (firstHashCode != secondHashCode)
+            return firstHashCode < secondHashCode;
+
+        return GetNumber(first) < GetNumber(second);
+
+        static long GetNumber(Node node) => NodeNumbers.GetValue(node, static _ => new StrongBox<long>(Interlocked.Increment(ref s_lastNodeNumber))).Value;
     }
 
     /// <summary>https://dom.spec.whatwg.org/#dom-node-contains</summary>

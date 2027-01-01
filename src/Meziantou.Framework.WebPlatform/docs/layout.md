@@ -5950,8 +5950,8 @@ in document order (the [painter's model](https://svgwg.org/svg2-draft/render.htm
 
 - **Elements** (`PaintSvgElement`, with a `SvgPaintContext`): the transform of the element (`SvgUserSpace.GetTransform`), the
   [conditional processing](https://svgwg.org/svg2-draft/struct.html#ConditionalProcessing) (`SvgConditionalProcessing`:
-  `requiredExtensions` supports the HTML and MathML namespaces, `systemLanguage` matches the primary subtag `en`; `switch`
-  paints its first matching child), the group opacity and the effects (`ApplySvgEffects`, the builder is transformed to the
+  `requiredExtensions` supports the HTML and MathML namespaces, `systemLanguage` matches the primary
+  subtags of `BrowsingContextOptions.Languages`; `switch` paints its first matching child), the group opacity and the effects (`ApplySvgEffects`, the builder is transformed to the
   user space of the element: `_svgBuilderTransform` keeps the transform from the builder to the coordinates of the group,
   used by the non-scaling strokes, the context paints and the `foreignObject` stacking contexts), `display: contents` unboxes
   `g`/`svg`/`a`/`switch`/`use` (https://drafts.csswg.org/css-display/#unbox-svg). The shapes without geometry and their

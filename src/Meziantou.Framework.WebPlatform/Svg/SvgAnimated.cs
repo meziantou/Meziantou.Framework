@@ -542,6 +542,8 @@ public sealed class SvgAnimatedRect
             HeightValue = valid ? numbers[3] : 0;
         }
 
+        private protected override void OnReading() => Sync();
+
         private void Set(Action action)
         {
             if (binding.IsReadOnly)

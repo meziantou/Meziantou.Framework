@@ -1,0 +1,1 @@
+@layer a; @import url(a.css); @namespace x url(u); @layer b; @namespace y url(v); @import url(b.css); x|x { color: red } y|y { color: red }

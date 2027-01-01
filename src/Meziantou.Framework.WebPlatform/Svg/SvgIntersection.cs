@@ -65,11 +65,11 @@ internal static class SvgIntersection
 
     private static bool IsGraphicsElement(Element element) => element is SvgElement && element.LocalName is "rect" or "circle" or "ellipse" or "line" or "polyline" or "polygon" or "path" or "text" or "image" or "use" or "foreignObject";
 
-    private static bool IsRendered(Element element) => SvgUserSpace.GetStyle(element) is { } style && BoxGeneration.Get(style).IsBeingRendered;
+    private static bool IsRendered(Element element) => SvgUserSpace.GetStyle(element) is { } style && BoxGeneration.Get(style).IsBeingRendered && SvgConditionalProcessing.IsRendered(element);
 
     private static bool Test(SvgSvgElement svg, Element element, (double MinX, double MinY, double MaxX, double MaxY) rect, bool enclosure)
     {
-        if (SvgUserSpace.GetStyle(element) is not { } style || !BoxGeneration.Get(style).IsBeingRendered || style.GetComputedValue("pointer-events") == "none")
+        if (!IsRendered(element) || SvgUserSpace.GetStyle(element) is not { } style || style.GetComputedValue("pointer-events") == "none")
             return false;
 
         // The transform from the user space of the element to the user space of the children of the svg element

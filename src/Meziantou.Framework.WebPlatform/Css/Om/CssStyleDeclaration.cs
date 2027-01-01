@@ -343,12 +343,6 @@ public partial class CssStyleDeclaration : IReadOnlyList<string>
         {
             property = InfraAscii.ToAsciiLowercase(property);
         }
-        else if (!IsValidCustomPropertyName(property))
-        {
-            // The name of a custom property is a <dashed-ident> (https://drafts.csswg.org/css-variables/#custom-property),
-            // e.g. it cannot contain whitespace
-            return;
-        }
 
         if (!IsSupported(_atRule, property))
             return;
@@ -426,18 +420,6 @@ public partial class CssStyleDeclaration : IReadOnlyList<string>
             Version++;
             UpdateStyleAttribute();
         }
-    }
-
-    /// <summary>Returns whether the name of a custom property only contains identifier code points (the non-ASCII code points are not checked).</summary>
-    private static bool IsValidCustomPropertyName(string name)
-    {
-        foreach (var c in name)
-        {
-            if (c < 0x80 && !CssTokenizer.IsIdentCodePoint(c))
-                return false;
-        }
-
-        return true;
     }
 
     /// <summary>

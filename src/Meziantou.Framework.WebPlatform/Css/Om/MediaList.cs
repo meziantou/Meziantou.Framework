@@ -119,7 +119,10 @@ public sealed class MediaList : IReadOnlyList<string>
     {
         ArgumentNullException.ThrowIfNull(medium);
         var queries = MediaQueries.ParseList(medium);
-        if (queries.Count != 1 || _queries.RemoveAll(q => q == queries[0]) == 0)
+        if (queries.Count != 1)
+            return;
+
+        if (_queries.RemoveAll(q => q == queries[0]) == 0)
             throw DomException.NotFound("The medium is not in the list");
 
         Cascade.CssStyleVersion.Increment(StyleDocument);

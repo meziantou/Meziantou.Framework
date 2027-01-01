@@ -371,7 +371,7 @@ public sealed class LegacyCollectionTests
         var dataset = div.Dataset;
         Assert.Equal("A1", dataset["cp"]);
         Assert.Equal("1", dataset["fooBar"]);
-        Assert.Equal("1", dataset["foo-bar"]);
+        Assert.Null(dataset["foo-bar"]);
         Assert.Null(dataset["upPer"]);
         Assert.Equal("3", dataset[""]);
         Assert.Equal("4", dataset["a-"]);
@@ -388,6 +388,91 @@ public sealed class LegacyCollectionTests
         Assert.False(names.IsSupportedPropertyName("foo-bar"));
         Assert.False(names.IsSupportedPropertyName("ns"));
         Assert.Equal(["cp", "fooBar", "", "a-", "x"], dataset.Select(pair => pair.Key));
+
+        // A name with a '-' followed by a lowercase letter is not the name of a pair
+        dataset.Remove("foo-bar");
+        Assert.Equal("1", div.GetAttribute("data-foo-bar"));
+        dataset["-"] = "7";
+        Assert.Equal("7", dataset["-"]);
+        dataset.Remove("-");
+        Assert.Null(div.GetAttribute("data--"));
+        dataset.Remove("a-");
+        dataset.Remove("fooBar");
+        Assert.Null(div.GetAttribute("data-foo-bar"));
+        Assert.Equal(["cp", "", "x"], dataset.Select(pair => pair.Key));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AdoptNode_AttachedAttributeIsRemovedFromItsElement(bool sameDocument)
+    {
+        var document = HtmlDocumentParser.ParseDocument("<!DOCTYPE html><div title=a lang=b></div>");
+        var destination = sameDocument ? document : HtmlDocumentParser.ParseDocument("");
+        var div = document.QuerySelector("div")!;
+        var attribute = div.GetAttributeNode("title")!;
+
+        Assert.Same(attribute, destination.AdoptNode(attribute));
+        Assert.Null(attribute.OwnerElement);
+        Assert.Equal("a", attribute.Value);
+        Assert.Same(destination, attribute.OwnerDocument);
+        Assert.Equal(["lang"], div.GetAttributeNames());
+
+        // The attribute can be used by another element
+        var other = destination.CreateElement("p");
+        Assert.Null(other.SetAttributeNode(attribute));
+        Assert.Equal("a", other.GetAttribute("title"));
+
+        // An attribute without element
+        var detached = document.CreateAttribute("id");
+        Assert.Same(detached, destination.AdoptNode(detached));
+        Assert.Same(destination, detached.OwnerDocument);
+    }
+
+    [Fact]
+    public void CompareDocumentPosition_DisconnectedNodesWithTheSameHashCode()
+    {
+        // The identity hash codes have 26 bits: a collision is found in some thousands of nodes
+        var document = HtmlDocumentParser.ParseDocument("");
+        var nodes = new Dictionary<int, Node>();
+        (Node First, Node Second)? collision = null;
+        for (var i = 0; i < 200_000 && collision is null; i++)
+        {
+            var node = document.CreateTextNode("");
+            var hashCode = System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(node);
+            if (!nodes.TryAdd(hashCode, node))
+            {
+                collision = (nodes[hashCode], node);
+            }
+        }
+
+        var (first, second) = collision ?? throw new InvalidOperationException("No collision");
+        var position = first.CompareDocumentPosition(second);
+        const ushort Direction = Node.DocumentPositionPreceding | Node.DocumentPositionFollowing;
+        Assert.Equal(Node.DocumentPositionDisconnected | Node.DocumentPositionImplementationSpecific, position & ~Direction);
+        Assert.Equal(Direction, (position ^ second.CompareDocumentPosition(first)) & Direction);
+        Assert.Equal(position, first.CompareDocumentPosition(second));
+    }
+
+    [Fact]
+    public void IsBeforeInArbitraryOrder_SameHashCode()
+    {
+        var document = HtmlDocumentParser.ParseDocument("");
+        Node[] nodes = [document.CreateTextNode(""), document.CreateElement("p"), document.CreateAttribute("a"), document];
+        foreach (var first in nodes)
+        {
+            foreach (var second in nodes)
+            {
+                Assert.True(Node.IsBeforeInArbitraryOrder(first, 1, second, 2));
+                Assert.False(Node.IsBeforeInArbitraryOrder(first, 2, second, 1));
+                if (!ReferenceEquals(first, second))
+                {
+                    var isBefore = Node.IsBeforeInArbitraryOrder(first, 1, second, 1);
+                    Assert.Equal(!isBefore, Node.IsBeforeInArbitraryOrder(second, 1, first, 1));
+                    Assert.Equal(isBefore, Node.IsBeforeInArbitraryOrder(first, 1, second, 1));
+                }
+            }
+        }
     }
 
     [Fact]

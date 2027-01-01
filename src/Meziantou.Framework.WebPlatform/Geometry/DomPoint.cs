@@ -32,7 +32,11 @@ public sealed class DomPointInit
 public class DomPointReadOnly : Scripting.IStructuredSerializable
 {
     /// <summary>https://drafts.fxtf.org/geometry/#structured-serialization</summary>
-    object Scripting.IStructuredSerializable.CloneForStructuredSerialization() => this is DomPoint ? new DomPoint(XValue, YValue, ZValue, WValue) : new DomPointReadOnly(XValue, YValue, ZValue, WValue);
+    object Scripting.IStructuredSerializable.CloneForStructuredSerialization()
+    {
+        OnReading();
+        return this is DomPoint ? new DomPoint(XValue, YValue, ZValue, WValue) : new DomPointReadOnly(XValue, YValue, ZValue, WValue);
+    }
 
     /// <summary>Creates a point with the given coordinates.</summary>
     /// <seealso href="https://drafts.fxtf.org/geometry/#dom-dompointreadonly-dompointreadonly"/>
@@ -43,6 +47,11 @@ public class DomPointReadOnly : Scripting.IStructuredSerializable
         YValue = y;
         ZValue = z;
         WValue = w;
+    }
+
+    /// <summary>Called before the coordinates are read: the objects that reflect an attribute synchronize them with it.</summary>
+    private protected virtual void OnReading()
+    {
     }
 
     private protected double XValue { get; set; }
@@ -65,22 +74,50 @@ public class DomPointReadOnly : Scripting.IStructuredSerializable
     /// <summary>Gets the X coordinate of the point.</summary>
     /// <seealso href="https://drafts.fxtf.org/geometry/#dom-dompointreadonly-x"/>
     [IdlMember("x", "https://drafts.fxtf.org/geometry/#dom-dompointreadonly-x")]
-    public double X => XValue;
+    public double X
+    {
+        get
+        {
+            OnReading();
+            return XValue;
+        }
+    }
 
     /// <summary>Gets the Y coordinate of the point.</summary>
     /// <seealso href="https://drafts.fxtf.org/geometry/#dom-dompointreadonly-y"/>
     [IdlMember("y", "https://drafts.fxtf.org/geometry/#dom-dompointreadonly-y")]
-    public double Y => YValue;
+    public double Y
+    {
+        get
+        {
+            OnReading();
+            return YValue;
+        }
+    }
 
     /// <summary>Gets the Z coordinate of the point.</summary>
     /// <seealso href="https://drafts.fxtf.org/geometry/#dom-dompointreadonly-z"/>
     [IdlMember("z", "https://drafts.fxtf.org/geometry/#dom-dompointreadonly-z")]
-    public double Z => ZValue;
+    public double Z
+    {
+        get
+        {
+            OnReading();
+            return ZValue;
+        }
+    }
 
     /// <summary>Gets the W coordinate of the point.</summary>
     /// <seealso href="https://drafts.fxtf.org/geometry/#dom-dompointreadonly-w"/>
     [IdlMember("w", "https://drafts.fxtf.org/geometry/#dom-dompointreadonly-w")]
-    public double W => WValue;
+    public double W
+    {
+        get
+        {
+            OnReading();
+            return WValue;
+        }
+    }
 
     /// <summary>https://drafts.fxtf.org/geometry/#dom-dompointreadonly-matrixtransform</summary>
     /// <seealso href="https://drafts.fxtf.org/geometry/#dom-dompointreadonly-matrixtransform"/>
@@ -88,13 +125,18 @@ public class DomPointReadOnly : Scripting.IStructuredSerializable
     public DomPoint MatrixTransform(DomMatrixInit? matrix = null)
     {
         var m = DomMatrixReadOnly.FromMatrixInit(matrix);
+        OnReading();
         return m.TransformPointCore(XValue, YValue, ZValue, WValue);
     }
 
     /// <summary>Returns a dictionary representation of the point, as used by <c>JSON.stringify()</c>.</summary>
     /// <seealso href="https://drafts.fxtf.org/geometry/#dom-dompointreadonly-tojson"/>
     [IdlMember("toJSON", "https://drafts.fxtf.org/geometry/#dom-dompointreadonly-tojson")]
-    public DomPointInit ToJson() => new() { X = XValue, Y = YValue, Z = ZValue, W = WValue };
+    public DomPointInit ToJson()
+    {
+        OnReading();
+        return new() { X = XValue, Y = YValue, Z = ZValue, W = WValue };
+    }
 }
 
 /// <summary>https://drafts.fxtf.org/geometry/#dompoint</summary>
@@ -124,7 +166,11 @@ public class DomPoint : DomPointReadOnly
     [IdlMember("x", "https://drafts.fxtf.org/geometry/#dom-dompoint-x")]
     public new virtual double X
     {
-        get => XValue;
+        get
+        {
+            OnReading();
+            return XValue;
+        }
         set => XValue = value;
     }
 
@@ -133,7 +179,11 @@ public class DomPoint : DomPointReadOnly
     [IdlMember("y", "https://drafts.fxtf.org/geometry/#dom-dompoint-y")]
     public new virtual double Y
     {
-        get => YValue;
+        get
+        {
+            OnReading();
+            return YValue;
+        }
         set => YValue = value;
     }
 
@@ -142,7 +192,11 @@ public class DomPoint : DomPointReadOnly
     [IdlMember("z", "https://drafts.fxtf.org/geometry/#dom-dompoint-z")]
     public new double Z
     {
-        get => ZValue;
+        get
+        {
+            OnReading();
+            return ZValue;
+        }
         set => ZValue = value;
     }
 
@@ -151,7 +205,11 @@ public class DomPoint : DomPointReadOnly
     [IdlMember("w", "https://drafts.fxtf.org/geometry/#dom-dompoint-w")]
     public new double W
     {
-        get => WValue;
+        get
+        {
+            OnReading();
+            return WValue;
+        }
         set => WValue = value;
     }
 }
@@ -188,7 +246,11 @@ public sealed class DomRectInit
 public class DomRectReadOnly : Scripting.IStructuredSerializable
 {
     /// <summary>https://drafts.fxtf.org/geometry/#structured-serialization</summary>
-    object Scripting.IStructuredSerializable.CloneForStructuredSerialization() => this is DomRect ? new DomRect(XValue, YValue, WidthValue, HeightValue) : new DomRectReadOnly(XValue, YValue, WidthValue, HeightValue);
+    object Scripting.IStructuredSerializable.CloneForStructuredSerialization()
+    {
+        OnReading();
+        return this is DomRect ? new DomRect(XValue, YValue, WidthValue, HeightValue) : new DomRectReadOnly(XValue, YValue, WidthValue, HeightValue);
+    }
 
     /// <summary>Creates a rectangle with the given origin and size.</summary>
     /// <seealso href="https://drafts.fxtf.org/geometry/#dom-domrectreadonly-domrectreadonly"/>
@@ -199,6 +261,11 @@ public class DomRectReadOnly : Scripting.IStructuredSerializable
         YValue = y;
         WidthValue = width;
         HeightValue = height;
+    }
+
+    /// <summary>Called before the coordinates and the size are read: the objects that reflect an attribute synchronize them with it.</summary>
+    private protected virtual void OnReading()
+    {
     }
 
     private protected double XValue { get; set; }
@@ -221,47 +288,107 @@ public class DomRectReadOnly : Scripting.IStructuredSerializable
     /// <summary>Gets the X coordinate of the origin of the rectangle.</summary>
     /// <seealso href="https://drafts.fxtf.org/geometry/#dom-domrectreadonly-x"/>
     [IdlMember("x", "https://drafts.fxtf.org/geometry/#dom-domrectreadonly-x")]
-    public double X => XValue;
+    public double X
+    {
+        get
+        {
+            OnReading();
+            return XValue;
+        }
+    }
 
     /// <summary>Gets the Y coordinate of the origin of the rectangle.</summary>
     /// <seealso href="https://drafts.fxtf.org/geometry/#dom-domrectreadonly-y"/>
     [IdlMember("y", "https://drafts.fxtf.org/geometry/#dom-domrectreadonly-y")]
-    public double Y => YValue;
+    public double Y
+    {
+        get
+        {
+            OnReading();
+            return YValue;
+        }
+    }
 
     /// <summary>Gets the width of the rectangle.</summary>
     /// <seealso href="https://drafts.fxtf.org/geometry/#dom-domrectreadonly-width"/>
     [IdlMember("width", "https://drafts.fxtf.org/geometry/#dom-domrectreadonly-width")]
-    public double Width => WidthValue;
+    public double Width
+    {
+        get
+        {
+            OnReading();
+            return WidthValue;
+        }
+    }
 
     /// <summary>Gets the height of the rectangle.</summary>
     /// <seealso href="https://drafts.fxtf.org/geometry/#dom-domrectreadonly-height"/>
     [IdlMember("height", "https://drafts.fxtf.org/geometry/#dom-domrectreadonly-height")]
-    public double Height => HeightValue;
+    public double Height
+    {
+        get
+        {
+            OnReading();
+            return HeightValue;
+        }
+    }
 
     /// <summary>Gets the Y coordinate of the top edge of the rectangle.</summary>
     /// <seealso href="https://drafts.fxtf.org/geometry/#dom-domrectreadonly-top"/>
     [IdlMember("top", "https://drafts.fxtf.org/geometry/#dom-domrectreadonly-top")]
-    public double Top => Min(YValue, YValue + HeightValue);
+    public double Top
+    {
+        get
+        {
+            OnReading();
+            return Min(YValue, YValue + HeightValue);
+        }
+    }
 
     /// <summary>Gets the X coordinate of the right edge of the rectangle.</summary>
     /// <seealso href="https://drafts.fxtf.org/geometry/#dom-domrectreadonly-right"/>
     [IdlMember("right", "https://drafts.fxtf.org/geometry/#dom-domrectreadonly-right")]
-    public double Right => Max(XValue, XValue + WidthValue);
+    public double Right
+    {
+        get
+        {
+            OnReading();
+            return Max(XValue, XValue + WidthValue);
+        }
+    }
 
     /// <summary>Gets the Y coordinate of the bottom edge of the rectangle.</summary>
     /// <seealso href="https://drafts.fxtf.org/geometry/#dom-domrectreadonly-bottom"/>
     [IdlMember("bottom", "https://drafts.fxtf.org/geometry/#dom-domrectreadonly-bottom")]
-    public double Bottom => Max(YValue, YValue + HeightValue);
+    public double Bottom
+    {
+        get
+        {
+            OnReading();
+            return Max(YValue, YValue + HeightValue);
+        }
+    }
 
     /// <summary>Gets the X coordinate of the left edge of the rectangle.</summary>
     /// <seealso href="https://drafts.fxtf.org/geometry/#dom-domrectreadonly-left"/>
     [IdlMember("left", "https://drafts.fxtf.org/geometry/#dom-domrectreadonly-left")]
-    public double Left => Min(XValue, XValue + WidthValue);
+    public double Left
+    {
+        get
+        {
+            OnReading();
+            return Min(XValue, XValue + WidthValue);
+        }
+    }
 
     /// <summary>Returns a dictionary representation of the rectangle, as used by <c>JSON.stringify()</c>.</summary>
     /// <seealso href="https://drafts.fxtf.org/geometry/#dom-domrectreadonly-tojson"/>
     [IdlMember("toJSON", "https://drafts.fxtf.org/geometry/#dom-domrectreadonly-tojson")]
-    public DomRectInit ToJson() => new() { X = XValue, Y = YValue, Width = WidthValue, Height = HeightValue };
+    public DomRectInit ToJson()
+    {
+        OnReading();
+        return new() { X = XValue, Y = YValue, Width = WidthValue, Height = HeightValue };
+    }
 
     // NaN-safe min/max (https://drafts.fxtf.org/geometry/#dom-domrectreadonly-top): NaN propagates
     private static double Min(double a, double b) => double.IsNaN(a) || double.IsNaN(b) ? double.NaN : Math.Min(a, b);
@@ -296,7 +423,11 @@ public class DomRect : DomRectReadOnly
     [IdlMember("x", "https://drafts.fxtf.org/geometry/#dom-domrect-x")]
     public new virtual double X
     {
-        get => XValue;
+        get
+        {
+            OnReading();
+            return XValue;
+        }
         set => XValue = value;
     }
 
@@ -305,7 +436,11 @@ public class DomRect : DomRectReadOnly
     [IdlMember("y", "https://drafts.fxtf.org/geometry/#dom-domrect-y")]
     public new virtual double Y
     {
-        get => YValue;
+        get
+        {
+            OnReading();
+            return YValue;
+        }
         set => YValue = value;
     }
 
@@ -314,7 +449,11 @@ public class DomRect : DomRectReadOnly
     [IdlMember("width", "https://drafts.fxtf.org/geometry/#dom-domrect-width")]
     public new virtual double Width
     {
-        get => WidthValue;
+        get
+        {
+            OnReading();
+            return WidthValue;
+        }
         set => WidthValue = value;
     }
 
@@ -323,7 +462,11 @@ public class DomRect : DomRectReadOnly
     [IdlMember("height", "https://drafts.fxtf.org/geometry/#dom-domrect-height")]
     public new virtual double Height
     {
-        get => HeightValue;
+        get
+        {
+            OnReading();
+            return HeightValue;
+        }
         set => HeightValue = value;
     }
 }

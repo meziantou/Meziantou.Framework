@@ -140,7 +140,7 @@ public sealed class CssomTests
     [InlineData("--x", " ", " ")] // An empty custom property is serialized as a space (https://github.com/w3c/csswg-drafts/issues/9847)
     [InlineData("--x", " /* c */ ", " ")]
     [InlineData("--x", "", "")]
-    [InlineData("--x y", "a", "")]
+    [InlineData("--x y", "a", "a")] // The name is the unescaped one: it can contain any code point
     public void SpecifiedValue(string property, string value, string expected)
     {
         var element = CreateElement("");
@@ -277,7 +277,7 @@ public sealed class CssomTests
     public void StyleSheets_ManyNamespaceRules_ParsedInLinearTime()
     {
         const int Count = 200_000;
-        var css = new System.Text.StringBuilder("@import url(a.css); @layer x;");
+        var css = new System.Text.StringBuilder("@layer x; @import url(a.css);");
         for (var i = 0; i < Count; i++)
         {
             css.Append("@namespace p").Append(i).Append(" url(u);");
@@ -287,8 +287,8 @@ public sealed class CssomTests
         var rules = CpuTimeBudget.Run("Parsing many @namespace rules", TimeSpan.FromSeconds(5), () => HtmlDocumentParser.ParseDocument("<!DOCTYPE html><style>" + css + "</style>").StyleSheets[0].CssRules);
 
         Assert.Equal((uint)Count + 4, rules.Length);
-        Assert.IsType<CssImportRule>(rules[0]);
-        Assert.IsType<CssLayerStatementRule>(rules[1]);
+        Assert.IsType<CssLayerStatementRule>(rules[0]);
+        Assert.IsType<CssImportRule>(rules[1]);
         Assert.IsType<CssNamespaceRule>(rules[Count + 1]);
         Assert.IsType<CssStyleRule>(rules[Count + 2]);
         Assert.IsType<CssLayerStatementRule>(rules[Count + 3]);
@@ -700,37 +700,61 @@ public sealed class CssomTests
                         var document = HtmlDocumentParser.ParseDocument("<style>" + string.Concat(list.Select(r => rules[r])) + "</style>");
                         var sheet = document.StyleSheets[0];
                         Assert.Equal((uint)length, sheet.CssRules.Length);
-                        var inserted = true;
+                        string? error = null;
                         try
                         {
                             sheet.InsertRule(rules[rule], (uint)index);
                         }
-                        catch (DomException)
+                        catch (DomException exception)
                         {
-                            inserted = false;
+                            error = exception.Name;
                         }
 
-                        Assert.True((IsValid(expected) && (rule != 2 || list.TrueForAll(r => r is 0 or 2))) == inserted, string.Join(' ', list) + " <- " + rule + " at " + index);
-                        Assert.Equal((uint)(inserted ? length + 1 : length), sheet.CssRules.Length);
+                        // The position is checked before the other rules of the list
+                        var expectedError = !IsValid(expected) ? "HierarchyRequestError" : rule == 2 && list.Exists(r => r is not (0 or 2)) ? "InvalidStateError" : null;
+                        Assert.True(expectedError == error, string.Join(' ', list) + " <- " + rule + " at " + index + ": " + error);
+                        Assert.Equal((uint)(error is null ? length + 1 : length), sheet.CssRules.Length);
                     }
                 }
             }
         }
 
-        // The @import rules and the @layer statements, then the @namespace rules, then the other rules
+        // The @layer statements, then the @import rules, then the @namespace rules, then the other rules, including the @layer
+        // statements (https://drafts.csswg.org/css-cascade-5/#layer-empty)
         static bool IsValid(List<int> list)
         {
             var state = 0;
             foreach (var rule in list)
             {
-                if ((rule == 0 && state > 0) || (rule == 2 && state > 1))
+                if ((rule == 0 && state > 1) || (rule == 2 && state > 2))
                     return false;
 
-                state = Math.Max(state, rule switch { 0 => 0, 1 => state == 0 ? 0 : 2, 2 => 1, _ => 2 });
+                state = rule switch { 0 => 1, 1 => state == 0 ? 0 : 3, 2 => 2, _ => 3 };
             }
 
             return true;
         }
+    }
+
+    [Theory]
+    [InlineData("@layer a; @import 'a.css'; @import 'b.css'; @namespace x url(u); x|x { }", "@layer a;|@import url(\"a.css\");|@import url(\"b.css\");|@namespace x url(\"u\");|x|x { }")]
+    [InlineData("@import 'a.css'; @layer a; @import 'b.css'; b { }", "@import url(\"a.css\");|@layer a;|b { }")]
+    [InlineData("@import 'a.css'; @layer a; @namespace x url(u); x|x { }", "@import url(\"a.css\");|@layer a;")]
+    [InlineData("@namespace x url(u); @layer a; @namespace y url(v); x|x { } y|y { }", "@namespace x url(\"u\");|@layer a;|x|x { }")]
+    public void StyleSheets_LayerStatementAfterAnImportOrNamespaceRule(string css, string expected)
+    {
+        var rules = HtmlDocumentParser.ParseDocument("<style>" + css + "</style>").StyleSheets[0].CssRules;
+        Assert.Equal(expected, string.Join('|', rules.Select(rule => rule.CssText)));
+    }
+
+    [Fact]
+    public void InsertRule_NamespaceAfterAStyleRule()
+    {
+        var sheet = new CssStyleSheet();
+        sheet.ReplaceSync("div { }");
+        Assert.Equal("HierarchyRequestError", Assert.Throws<DomException>(() => sheet.InsertRule("@namespace url(u);", 1)).Name);
+        Assert.Equal("InvalidStateError", Assert.Throws<DomException>(() => sheet.InsertRule("@namespace url(u);", 0)).Name);
+        Assert.Equal(1u, sheet.CssRules.Length);
     }
 
     [Fact]
@@ -759,7 +783,50 @@ public sealed class CssomTests
         Assert.Equal(5u, list.Length);
         list.DeleteMedium("SCREEN");
         Assert.Equal(4u, list.Length);
-        Assert.Throws<DomException>(() => list.DeleteMedium("tv"));
+        Assert.Equal("NotFoundError", Assert.Throws<DomException>(() => list.DeleteMedium("tv")).Name);
+
+        // A list of media queries, including the empty one, is not a media query
+        var text = list.MediaText;
+        list.AppendMedium("screen");
+        list.DeleteMedium("print, screen");
+        list.DeleteMedium("tv, screen");
+        list.DeleteMedium("");
+        Assert.Equal(text + ", screen", list.MediaText);
+    }
+
+    [Theory]
+    [InlineData("--theme:button", "--theme\\:button")]
+    [InlineData("--a b", "--a\\ b")]
+    [InlineData("--a;b", "--a\\;b")]
+    [InlineData("--\\", "--\\\\")]
+    [InlineData("--1.5/2", "--1\\.5\\/2")]
+    [InlineData("--a}{\n", "--a\\}\\{\\a ")]
+    public void CustomPropertyNameThatNeedsEscaping(string name, string escapedName)
+    {
+        using var context = new BrowsingContext();
+        var document = context.Navigate(_ => "<!DOCTYPE html><div></div>");
+        var element = (HtmlElement)document.QuerySelector("div")!;
+        var style = element.Style;
+        style.SetProperty(name, "green", "important");
+        Assert.Equal(1u, style.Length);
+        Assert.Equal(name, style.Item(0));
+        Assert.Equal("green", style.GetPropertyValue(name));
+        Assert.Equal("important", style.GetPropertyPriority(name));
+        Assert.Equal(escapedName + ": green !important;", style.CssText);
+        Assert.Equal(style.CssText, element.GetAttribute("style"));
+
+        // The serialization is parsed as the same declaration
+        var other = document.CreateElement<HtmlElement>("p");
+        other.SetAttribute("style", element.GetAttribute("style")!);
+        Assert.Equal(name, other.Style.Item(0));
+        Assert.Equal("green", other.Style.GetPropertyValue(name));
+        Assert.Equal(style.CssText, other.Style.CssText);
+
+        style.SetProperty("color", "var(" + escapedName + ")");
+        Assert.Equal("rgb(0, 128, 0)", document.DefaultView!.GetComputedStyle(element).Color);
+        Assert.Equal("green", style.RemoveProperty(name));
+        Assert.Equal("", style.GetPropertyValue(name));
+        Assert.Equal(1u, style.Length);
     }
 
     // An unknown feature, an invalid value or a function is a <general-enclosed>: it is serialized as specified

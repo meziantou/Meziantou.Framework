@@ -11,18 +11,18 @@ description: "The pass rate of the web-platform-tests of css, per section."
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 194,315 | 195,316 | 0 | 99% |
+| [Stable](#stable-tests) | 194,313 | 195,316 | 0 | 99% |
 | [Tentative](#tentative-tests) | 5,287 | 5,679 | 0 | 93% |
 | [Reftests](#reftests) | 26,953 | 27,421 | 1 | 98% |
 | [Crash tests](#crash-tests) | 1,312 | 1,313 | 0 | 99.9% |
-| **All** | **227,867** | **229,729** | **1** | **99%** |
+| **All** | **227,865** | **229,729** | **1** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **BUG**: 60 (10 passed by two browsers or more)
-- **TEST BUG**: 420 (41 passed by two browsers or more)
+- **TEST BUG**: 421 (41 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 221 (4 passed by two browsers or more)
 - **REQUIRES**: 1 (1 passed by two browsers or more)
   - `media`: 1
@@ -100,7 +100,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`css-typed-om`](css-typed-om.md) | 12,200 | 12,409 | 0 | 98% |
 | [`css-ui`](css-ui.md) | 2,437 | 2,444 | 0 | 99.7% |
 | [`css-values`](css-values.md) | 9,758 | 9,810 | 0 | 99% |
-| [`css-variables`](css-variables.md) | 576 | 594 | 0 | 97% |
+| [`css-variables`](css-variables.md) | 574 | 594 | 0 | 97% |
 | [`css-view-transitions`](css-view-transitions.md) | 1,438 | 1,454 | 0 | 99% |
 | [`css-viewport`](css-viewport.md) | 885 | 885 | 0 | 100% |
 | [`css-will-change`](css-will-change.md) | 173 | 173 | 0 | 100% |
@@ -115,7 +115,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`mediaqueries`](mediaqueries.md) | 1,695 | 1,700 | 0 | 99.7% |
 | [`motion`](motion.md) | 4,974 | 4,974 | 0 | 100% |
 | [`selectors`](selectors.md) | 6,250 | 6,252 | 0 | 99.9% |
-| **Total (81 directories)** | **194,315** | **195,316** | **0** | **99%** |
+| **Total (81 directories)** | **194,313** | **195,316** | **0** | **99%** |
 
 ## Tentative tests
 

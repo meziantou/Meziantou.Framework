@@ -170,8 +170,7 @@ internal sealed partial class Painter
         {
             for (var child = parent.FirstElementChild; child is not null; child = child.NextElementSibling)
             {
-                if (child is SvgElement && !BoxGeneration.IsNeverRenderedSvgElement(child) && child.LocalName is not ("animate" or "animateMotion" or "animateTransform" or "set" or "mpath")
-                    && GetSvgStyle(child, context).Layout.Display.Box != DisplayBox.None && SvgConditionalProcessing.Evaluate(child))
+                if (SvgConditionalProcessing.IsSwitchCandidate(child) && GetSvgStyle(child, context).Layout.Display.Box != DisplayBox.None)
                 {
                     PaintSvgElement(child, parentToGroup, context);
                     return;

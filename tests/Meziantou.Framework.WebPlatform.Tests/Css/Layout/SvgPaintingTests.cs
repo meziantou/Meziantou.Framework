@@ -21,9 +21,9 @@ public sealed class SvgPaintingTests : IDisposable
 
     public void Dispose() => _contexts.Dispose();
 
-    private Document Parse(string html)
+    private Document Parse(string html, IReadOnlyList<string>? languages = null)
     {
-        var context = _contexts.Create(new BrowsingContextOptions { TimeProvider = _clock, Viewport = new ViewportOptions { Width = 800, Height = 600 } });
+        var context = _contexts.Create(new BrowsingContextOptions { TimeProvider = _clock, Viewport = new ViewportOptions { Width = 800, Height = 600 }, Languages = languages });
         var document = context.Navigate("https://example.com/", _ => "<!DOCTYPE html><style>body { margin: 0; font: 10px/1 Ahem }</style>" + html);
         _contexts.EventLoop.RunUntilIdle();
         return document;
@@ -641,6 +641,60 @@ public sealed class SvgPaintingTests : IDisposable
             </switch></svg>
             """);
         Assert.Equal(DisplayColor.FromRgb(0, 128, 0), Items(document).OfType<DrawPathItem>().Single().Paint.Color);
+    }
+
+    [Theory]
+    [InlineData(null, "en")]
+    [InlineData("fr-FR", "fr")]
+    [InlineData("FR", "fr")]
+    [InlineData("de,fr", "fr")]
+    [InlineData("de", "other")]
+    public void ConditionalProcessing_SystemLanguageMatchesTheLanguagesOfTheBrowsingContext(string? languages, string expected)
+    {
+        var document = Parse("""
+            <svg width=100 height=100 style='display: block'><switch>
+              <rect id=en width=10 height=10 fill='rgb(0, 0, 1)' systemLanguage='en-GB'/>
+              <rect id=fr width=10 height=10 fill='rgb(0, 0, 2)' systemLanguage='es, fr-CA'/>
+              <rect id=other width=10 height=10 fill='rgb(0, 0, 3)'/>
+            </switch></svg>
+            """, languages?.Split(','));
+        var ids = new[] { "en", "fr", "other" };
+        Assert.Equal(DisplayColor.FromRgb(0, 0, (byte)(Array.IndexOf(ids, expected) + 1)), Items(document).OfType<DrawPathItem>().Single().Paint.Color);
+        Assert.Equal([expected], ids.Where(id => document.GetElementById(id)!.GetBoundingClientRect().Width > 0));
+        Assert.Same(document.GetElementById(expected), document.ElementFromPoint(5, 5));
+    }
+
+    [Theory]
+    [InlineData(null, "#000003")]
+    [InlineData("fr-FR", "#000002")]
+    public void ConditionalProcessing_SvgImageUsesTheLanguagesOfItsHost(string? language, string expected)
+    {
+        var host = Parse("<p>x</p>", language is null ? null : [language]);
+        var bytes = Encoding.UTF8.GetBytes("<svg xmlns='http://www.w3.org/2000/svg' width='50' height='50'><switch><rect systemLanguage='fr' width='50' height='50' fill='#000002'/><rect width='50' height='50' fill='#000003'/></switch></svg>");
+        var image = SvgImage.Get(new PaintImage("data:image/svg+xml,", 50, 50, bytes, "image/svg+xml"), host)!;
+        Assert.Equal(DisplayColor.FromRgb(0, 0, (byte)(expected[^1] - '0')), image.GetDisplayList(new PhysicalSize(50, 50))!.Items.ToArray().OfType<DrawPathItem>().Single().Paint.Color);
+
+        // An image in the image has the languages of the document that uses the outer image
+        var nested = SvgImage.Get(new PaintImage("data:image/svg+xml,", 50, 50, bytes, "image/svg+xml"), image.Document)!;
+        Assert.Equal(DisplayColor.FromRgb(0, 0, (byte)(expected[^1] - '0')), nested.GetDisplayList(new PhysicalSize(50, 50))!.Items.ToArray().OfType<DrawPathItem>().Single().Paint.Color);
+    }
+
+    [Theory]
+    [InlineData(null, 3)]
+    [InlineData("fr-FR", 2)]
+    public void ConditionalProcessing_ExternalDocumentOfAUseElementUsesTheLanguagesOfItsHost(string? language, int expected)
+    {
+        const string Sprite = "<svg xmlns='http://www.w3.org/2000/svg'><switch id='s'><rect systemLanguage='fr' width='5' height='5' fill='#000002'/><rect width='5' height='5' fill='#000003'/></switch></svg>";
+        var context = _contexts.Create(new BrowsingContextOptions
+        {
+            TimeProvider = _clock,
+            Viewport = new ViewportOptions { Width = 800, Height = 600 },
+            Languages = language is null ? null : [language],
+            DocumentLoader = new DelegateLoader(_ => new DocumentResource(Encoding.UTF8.GetBytes(Sprite)) { Headers = [new("Content-Type", "image/svg+xml")] }),
+        });
+        var document = context.Navigate("https://example.com/", _ => "<!DOCTYPE html><svg width=100 height=100 style='display: block'><use href='a.svg#s'/></svg>");
+        _contexts.EventLoop.RunUntilIdle();
+        Assert.Equal(DisplayColor.FromRgb(0, 0, (byte)expected), Items(document).OfType<DrawPathItem>().Single().Paint.Color);
     }
 
     [Fact]

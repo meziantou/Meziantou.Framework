@@ -386,6 +386,15 @@ public sealed class SvgTransform
             }
         }
 
+        // (the synchronization of the owner sets the components with SetRaw)
+        private protected override void OnReading()
+        {
+            if (!_updating)
+            {
+                transform.Owner?.Sync();
+            }
+        }
+
         private protected override void OnChanging()
         {
             if (!_updating)

@@ -79,7 +79,11 @@ A `datetime-local` input has no time zone. For a `DateTimeOffset`, set [Offset](
 
 Displaying a value and reading it back gives the same instant, whatever its original offset: `2025-03-14T09:30+01:00` is displayed as `08:30` when [Offset](cref:Meziantou.AspNetCore.Components.InputDateTime{TValue}.Offset) is zero. [Offset](cref:Meziantou.AspNetCore.Components.InputDateTime{TValue}.Offset) has no effect on a `DateTime`.
 
+[Offset](cref:Meziantou.AspNetCore.Components.InputDateTime{TValue}.Offset) must be a whole number of minutes, from -14 to +14 hours, as the offset of a `DateTimeOffset`. Another value throws an `ArgumentOutOfRangeException` when the component renders, unless the input edits a `DateTime`.
+
 Without [Offset](cref:Meziantou.AspNetCore.Components.InputDateTime{TValue}.Offset), the times of the hour that is repeated at the end of the daylight saving time are ambiguous. The input keeps the offset of the current value for them, so that changing the minutes does not move the value by an hour. When there is no current value, it uses the standard time.
+
+The times of the hour that is skipped at the start of the daylight saving time do not exist. Without [Offset](cref:Meziantou.AspNetCore.Components.InputDateTime{TValue}.Offset), the input rejects them for a `DateTimeOffset`, with the same message as a value that is not a date and time. It accepts them when [Offset](cref:Meziantou.AspNetCore.Components.InputDateTime{TValue}.Offset) is set, and for a `DateTime`, which has no offset.
 
 In a statically rendered form, Blazor reads the posted value, not the component: it reads a `DateTimeOffset` in the offset of the server. Use a `DateTime` in these forms, and convert it.
 

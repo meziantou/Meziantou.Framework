@@ -126,7 +126,8 @@ public static partial class ComponentsFuzzTargets
 
     /// <summary>
     /// Without an offset, the value is displayed in the local time zone. The text is read back as the same instant, even in the
-    /// hour that is repeated at the end of the daylight saving time.
+    /// hour that is repeated at the end of the daylight saving time. A date and time that the user types is displayed back
+    /// unchanged, or rejected when the clock skips it at the start of the daylight saving time.
     /// </summary>
     [FuzzTarget("aspnetcore-components-inputdatetime-timezone", MaxLength = 16)]
     [FuzzSeedSource(nameof(GetInputDateTimeTimeZoneSeeds))]
@@ -135,7 +136,8 @@ public static partial class ComponentsFuzzTargets
         // The transitions are the ones of the United States
         var start = TimeZoneInfo.TransitionTime.CreateFloatingDateRule(new DateTime(1, 1, 1, 2, 0, 0), month: 3, week: 2, DayOfWeek.Sunday);
         var end = TimeZoneInfo.TransitionTime.CreateFloatingDateRule(new DateTime(1, 1, 1, 2, 0, 0), month: 11, week: 1, DayOfWeek.Sunday);
-        var rule = TimeZoneInfo.AdjustmentRule.CreateAdjustmentRule(DateTime.MinValue.Date, DateTime.MaxValue.Date, FuzzReader.Pick(DaylightDeltas, options), start, end);
+        var daylightDelta = FuzzReader.Pick(DaylightDeltas, options);
+        var rule = TimeZoneInfo.AdjustmentRule.CreateAdjustmentRule(DateTime.MinValue.Date, DateTime.MaxValue.Date, daylightDelta, start, end);
         var timeZone = TimeZoneInfo.CreateCustomTimeZone("Fuzz", TimeSpan.FromMinutes(offsetInMinutes % (12 * 60)), "Fuzz", "Fuzz", "Fuzz", [rule]);
 
         // The dates close to the limits cannot be displayed in every offset
@@ -143,7 +145,20 @@ public static partial class ComponentsFuzzTargets
         var dateTimeOffset = new DateTimeOffset(ticks, TimeSpan.Zero);
         FuzzAssert.True(DateTimeInput<DateTimeOffset>.TryRoundTrip(dateTimeOffset, timeZone, out var text, out var result), "The displayed date is not valid");
         FuzzAssert.Equal(dateTimeOffset.UtcDateTime, result.UtcDateTime, $"The displayed date '{text}' is another instant");
+
+        // The same ticks, as the date and time that the user types
+        var wallTime = new DateTime(ticks, DateTimeKind.Unspecified);
+        var accepted = DateTimeInput<DateTimeOffset>.TryParseAndDisplay(wallTime, dateTimeOffset, timeZone, out text, out var displayedText);
+        FuzzAssert.Equal(!IsSkippedTime(wallTime, daylightDelta), accepted, $"The input must reject only the skipped times: '{text}'");
+        if (accepted)
+        {
+            FuzzAssert.Equal(text, displayedText, "The accepted date and time is displayed as another one");
+        }
     }
+
+    // The clock goes forward at 02:00 on the second Sunday of March
+    private static bool IsSkippedTime(DateTime value, TimeSpan daylightDelta)
+        => value is { Month: 3, DayOfWeek: DayOfWeek.Sunday, Day: >= 8 and <= 14 } && value.TimeOfDay >= TimeSpan.FromHours(2) && value.TimeOfDay < TimeSpan.FromHours(2) + daylightDelta;
 
     private static TimeSpan GetOffset(short offsetInMinutes) => TimeSpan.FromMinutes(offsetInMinutes % ((14 * 60) + 1));
 
@@ -281,6 +296,16 @@ public static partial class ComponentsFuzzTargets
                 yield return (string.Create(CultureInfo.InvariantCulture, $"month-{transition.Month}-{minutes}"), [0, .. BitConverter.GetBytes((short)-300), .. BitConverter.GetBytes(ticks)]);
             }
         }
+
+        // The ticks are also a date and time that the user types: around the hour that is skipped, with each daylight delta
+        for (byte delta = 0; delta < DaylightDeltas.Length; delta++)
+        {
+            foreach (var minutes in (int[])[119, 120, 149, 150, 179, 180, 239, 240])
+            {
+                var ticks = new DateTime(2024, 3, 10).AddMinutes(minutes).Ticks - TimeSpan.TicksPerDay;
+                yield return (string.Create(CultureInfo.InvariantCulture, $"skipped-{delta}-{minutes}"), [delta, .. BitConverter.GetBytes((short)-300), .. BitConverter.GetBytes(ticks)]);
+            }
+        }
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetQueryStringSeeds()
@@ -340,6 +365,22 @@ public static partial class ComponentsFuzzTargets
             };
             text = input.FormatValueAsString(value);
             return input.TryParseValueFromString(text, out result, out _);
+        }
+
+        // The user replaces the current value with another date and time, which the input then displays
+        public static bool TryParseAndDisplay(DateTime value, TValue currentValue, TimeZoneInfo timeZone, out string text, out string? displayedText)
+        {
+            using var input = new DateTimeInput<TValue>
+            {
+                LocalTimeZone = timeZone,
+                Value = currentValue,
+                AdditionalAttributes = new Dictionary<string, object>(StringComparer.Ordinal) { ["step"] = "any" },
+            };
+            text = value.ToString("yyyy-MM-ddTHH:mm:ss.FFFFFFF", CultureInfo.InvariantCulture);
+            var success = input.TryParseValueFromString(text, out var result, out var errorMessage);
+            FuzzAssert.Equal(success, errorMessage is null, "The error message");
+            displayedText = success ? input.FormatValueAsString(result) : null;
+            return success;
         }
 
         private static DateTimeInput<TValue> Create(TimeSpan offset, string step) => new()

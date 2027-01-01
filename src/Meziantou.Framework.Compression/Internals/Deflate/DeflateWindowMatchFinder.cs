@@ -2,9 +2,13 @@ using System.Buffers;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using Meziantou.Framework.Compression.Internals.Lzma;
 
+// Compiled into Meziantou.Framework.Compression and Meziantou.Framework.Imaging, internal to each, in the namespace of each library.
+#if MEZIANTOU_FRAMEWORK_IMAGING
+namespace Meziantou.Framework.Imaging.Internals.Deflate;
+#else
 namespace Meziantou.Framework.Compression.Internals.Deflate;
+#endif
 
 /// <summary>
 /// Finds the matches of Deflate with a binary tree per hash of 4 bytes, and the closest match of 3 bytes with a hash table.
@@ -105,7 +109,7 @@ internal sealed class DeflateWindowMatchFinder : DeflateMatchFinder
                 int curByte = Unsafe.Add(ref cur, length);
                 if (otherByte == curByte)
                 {
-                    length = (int)LzmaMatchFinder.GetCommonLength(ref other, ref cur, (uint)length + 1, (uint)maxLength);
+                    length = (int)CommonPrefix.GetLength(ref other, ref cur, (uint)length + 1, (uint)maxLength);
                     if (typeof(TMode) == typeof(SearchMode) && length > bestLength)
                     {
                         bestLength = length;

@@ -2,7 +2,12 @@ using System.Buffers;
 using System.Buffers.Binary;
 using System.Runtime.CompilerServices;
 
+// Compiled into Meziantou.Framework.Compression and Meziantou.Framework.Imaging, internal to each, in the namespace of each library.
+#if MEZIANTOU_FRAMEWORK_IMAGING
+namespace Meziantou.Framework.Imaging.Internals.Deflate;
+#else
 namespace Meziantou.Framework.Compression.Internals.Deflate;
+#endif
 
 /// <summary>Writes bits from the lowest one of each byte, as Deflate does, to a buffer that grows.</summary>
 internal sealed class DeflateBitWriter : IDisposable

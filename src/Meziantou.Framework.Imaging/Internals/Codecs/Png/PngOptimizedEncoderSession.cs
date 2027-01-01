@@ -125,7 +125,12 @@ internal sealed class PngOptimizedEncoderSession : ImageEncoderSession
     private bool _writeStarted;
     private int _screenContentLevel;
     private bool _filterFollowsContent;
+    private PngDataSettings _photographSettings;
+    private PngDataSettings _optimalSettings;
     private FramePlan _plan;
+
+    // The datastream of the optimal trial of the image of the operation, then of its plan
+    private PngOptimalData? _optimalData;
     private PendingFrame? _pending;
 
     public PngOptimizedEncoderSession(ImageEncoderSessionOptions options)
@@ -195,6 +200,7 @@ internal sealed class PngOptimizedEncoderSession : ImageEncoderSession
         Probe,
         Rank,
         Smallest,
+        Optimal,
         Last,
         Done,
     }
@@ -894,9 +900,10 @@ internal sealed class PngOptimizedEncoderSession : ImageEncoderSession
     /// encoder tell what the image contains (<see cref="GetContent"/>):
     /// <list type="bullet">
     /// <item><description>In a drawing, no fast level tells which filter strategy the level 9 compresses best: it compresses them all.</description></item>
-    /// <item><description>In a photograph, the order of the strategies is almost the same at every level: a fast one ranks them, and the level 9 compresses the best ones.</description></item>
-    /// <item><description>In a noisy photograph, the short matches are what makes the data larger: the strategies are ranked without them (<see cref="ZLibCompressionStrategy.Filtered"/>), and the best one is compressed again at a higher level if it may be the smallest. The level 9 saves nothing more than the level 8 there, for twice the time.</description></item>
+    /// <item><description>In a photograph, the order of the strategies is almost the same at every level: a fast one ranks them, and a higher one compares the best two when they are close.</description></item>
     /// </list>
+    /// The scanlines of the best strategy are then compressed by the encoder of the library (<see cref="PngZlib.OptimalSettings"/>),
+    /// and with the other settings of zlib if it saves too little.
     /// </summary>
     /// <returns><see langword="true"/> when trials were added.</returns>
     private bool StartNextFilterTrials()
@@ -904,7 +911,7 @@ internal sealed class PngOptimizedEncoderSession : ImageEncoderSession
         var count = _trials.Count;
         while (_trials.Count == count && _filterStage != FilterStage.Done)
         {
-            var best = GetSmallestTrial(ranking: false);
+            var best = GetSmallestTrial();
             switch (_filterStage)
             {
                 case FilterStage.Probe:
@@ -925,36 +932,35 @@ internal sealed class PngOptimizedEncoderSession : ImageEncoderSession
 
                 case FilterStage.Rank:
                     _filterStage = FilterStage.Smallest;
-                    if (GetSmallestTrial(ranking: true) is not { } ranked)
+                    if (_content == ImageContent.Drawing || GetSmallestTrial(RankingSettings) is not { } ranked)
                         break;
 
-                    if (_content == ImageContent.NoisyPhotograph)
-                    {
-                        if (ranked.Size <= AddMargin(best!.Size, NoisyRankingMargin))
-                        {
-                            AddFilterTrial(ranked.Settings with { Level = FilteredLevel });
-                        }
-
-                        break;
-                    }
-
-                    AddFilterTrial(ranked.Settings with { Level = PngZlib.SmallestLevel });
+                    _photographSettings = ranked.Settings;
                     ranked.IsRanked = true;
-                    if (GetSmallestTrial(ranking: true) is { } second && second.Size <= AddMargin(ranked.Size, RankingMargin))
+                    if (GetSmallestTrial(RankingSettings) is { } second && second.Size <= AddMargin(ranked.Size, RankingMargin))
                     {
-                        AddFilterTrial(second.Settings with { Level = PngZlib.SmallestLevel });
+                        AddFilterTrial(CompareSettings with { Filter = ranked.Settings.Filter, ByEntropy = ranked.Settings.ByEntropy });
+                        AddFilterTrial(CompareSettings with { Filter = second.Settings.Filter, ByEntropy = second.Settings.ByEntropy });
                     }
 
                     break;
 
                 case FilterStage.Smallest:
-                    _filterStage = FilterStage.Last;
-                    var settings = best is null || (_plan.HasSize && _plan.Size <= best.Size) ? _plan.Settings : best.Settings;
-                    if (_content != ImageContent.NoisyPhotograph)
-                    {
-                        AddFilterTrial(settings with { Level = FilteredLevel, Strategy = ZLibCompressionStrategy.Filtered });
-                    }
+                    // The encoder of the library is the slowest one: it only compresses one filter strategy, which is not always the
+                    // one of the smallest trial in a photograph, whose smallest trial may have no matches
+                    _filterStage = FilterStage.Optimal;
+                    _optimalSettings = (_content == ImageContent.Drawing ? GetSmallestSettings(best) : GetSmallestTrial(CompareSettings)?.Settings ?? _photographSettings) with { Level = PngZlib.SmallestLevel, Strategy = ZLibCompressionStrategy.Default, Optimal = true };
+                    AddFilterTrial(_optimalSettings);
+                    break;
 
+                case FilterStage.Optimal:
+                    _filterStage = FilterStage.Last;
+                    if (IsOptimalSmallest())
+                        break;
+
+                    var settings = _optimalSettings with { Optimal = false };
+                    AddFilterTrial(settings);
+                    AddFilterTrial(settings with { Level = FilteredLevel, Strategy = ZLibCompressionStrategy.Filtered });
                     if (_content == ImageContent.Drawing)
                     {
                         // The deflater of a lower level is sometimes smaller (other match strategies)
@@ -976,11 +982,46 @@ internal sealed class PngOptimizedEncoderSession : ImageEncoderSession
         return _trials.Count > count;
     }
 
+    /// <summary>Gets the settings of the smallest encoding so far: a finished trial, or the plan.</summary>
+    private PngDataSettings GetSmallestSettings(Trial? best) => best is null || (_plan.HasSize && _plan.Size <= best.Size) ? _plan.Settings : best.Settings;
+
+    /// <summary>
+    /// Gets a value indicating whether the optimal trial is so much smaller than the other ones that no other setting of zlib can
+    /// be the smallest: they compress the same scanlines. The trials of a small image are all fast, and a few bytes decide.
+    /// </summary>
+    private bool IsOptimalSmallest()
+    {
+        var optimal = long.MaxValue;
+        var other = _plan.HasSize ? _plan.Size : long.MaxValue;
+        foreach (var trial in _trials)
+        {
+            if (trial.Size == 0)
+                continue;
+
+            if (trial.Settings.Optimal)
+            {
+                optimal = trial.Size;
+            }
+            else
+            {
+                other = Math.Min(other, trial.Size);
+            }
+        }
+
+        return other >= MinOptimalBytes && optimal <= other - (other * OptimalMargin / 1000);
+    }
+
+    /// <summary>The gain, in thousandths, of the optimal trial from which the other settings of zlib are not tried (<see cref="IsOptimalSmallest"/>).</summary>
+    private const int OptimalMargin = 10;
+
     /// <summary>The level of <see cref="ZLibCompressionStrategy.Filtered"/>, whose data is as small as at the level 9 in half the time.</summary>
     private const int FilteredLevel = 8;
 
     /// <summary>The size of the data, at the default level, under which an image is handled as a drawing (<see cref="GetContent"/>).</summary>
-    private const int MinPhotographBytes = 4 * 1024;
+    private const int MinPhotographBytes = 32 * 1024;
+
+    /// <summary>The size of the data under which every setting of zlib is tried (<see cref="IsOptimalSmallest"/>).</summary>
+    private const int MinOptimalBytes = 4 * 1024;
 
     /// <summary>The margin, in thousandths, by which the literals of a photograph may be larger than the data of the default level (<see cref="GetContent"/>).</summary>
     private const int PhotographMargin = 350;
@@ -988,31 +1029,32 @@ internal sealed class PngOptimizedEncoderSession : ImageEncoderSession
     /// <summary>The margin, in thousandths, by which a filter strategy is larger than the best one at the level that ranks them and may still be the smallest at the level 9.</summary>
     private const int RankingMargin = 20;
 
-    /// <summary>The gain, in thousandths, that <see cref="FilteredLevel"/> may have over the level that ranks the strategies of a noisy photograph.</summary>
-    private const int NoisyRankingMargin = 15;
+    /// <summary>
+    /// Gets the compression that ranks the filter strategies, or that compresses them all in a drawing. In 15 photographs, the
+    /// level 4 puts the strategy that <see cref="PngZlib.OptimalSettings"/> suits in the first two, and in the first one in 12 of them.
+    /// </summary>
+    private PngDataSettings RankingSettings => new(PngFilter.Adaptive, _content == ImageContent.Drawing ? PngZlib.SmallestLevel : 4);
 
-    /// <summary>Gets the compression that ranks the filter strategies, or that compresses them all in a drawing.</summary>
-    private PngDataSettings RankingSettings => _content switch
-    {
-        ImageContent.NoisyPhotograph => new PngDataSettings(PngFilter.Adaptive, FilteredLevel - 1, ZLibCompressionStrategy.Filtered),
-        ImageContent.Photograph => new PngDataSettings(PngFilter.Adaptive, Level: 4),
-        _ => new PngDataSettings(PngFilter.Adaptive, PngZlib.SmallestLevel),
-    };
-
-    private bool IsRanking(Trial trial) => !trial.IsRanked && trial.Settings.Level == RankingSettings.Level && trial.Settings.Strategy == RankingSettings.Strategy;
+    /// <summary>Gets the compression that compares the best two filter strategies of a photograph: the level 9 finds misleading short matches in a noisy one.</summary>
+    private PngDataSettings CompareSettings => _content == ImageContent.NoisyPhotograph
+        ? new(PngFilter.Adaptive, FilteredLevel - 1, ZLibCompressionStrategy.Filtered)
+        : new(PngFilter.Adaptive, PngZlib.SmallestLevel);
 
     private static long AddMargin(long size, int thousandths) => size + (size * thousandths / 1000);
 
-    /// <summary>Gets the smallest of the finished trials, or of the ones that rank the filter strategies.</summary>
-    private Trial? GetSmallestTrial(bool ranking)
+    /// <summary>Gets the smallest of the finished trials, or of the ones with the level and the strategy of <paramref name="compression"/> that are not ranked yet.</summary>
+    private Trial? GetSmallestTrial(PngDataSettings? compression = null)
     {
         Trial? best = null;
         foreach (var trial in _trials)
         {
-            if (trial.Size > 0 && !trial.IsAbandoned && (!ranking || IsRanking(trial)) && (best is null || trial.Size < best.Size))
-            {
-                best = trial;
-            }
+            if (trial.Size == 0 || trial.IsAbandoned || (best is not null && trial.Size >= best.Size))
+                continue;
+
+            if (compression is { } settings && (trial.IsRanked || trial.Settings.Optimal || trial.Settings.Level != settings.Level || trial.Settings.Strategy != settings.Strategy))
+                continue;
+
+            best = trial;
         }
 
         return best;
@@ -1042,7 +1084,7 @@ internal sealed class PngOptimizedEncoderSession : ImageEncoderSession
             }
         }
 
-        // A few bytes decide for a small image, and all its trials are fast
+        // The level 4 ranks the strategies of a small image badly, and all its trials are fast
         if (searched < MinPhotographBytes)
             return ImageContent.Drawing;
 
@@ -1095,6 +1137,16 @@ internal sealed class PngOptimizedEncoderSession : ImageEncoderSession
             }
         }
 
+        if (_plan.Settings.Optimal)
+        {
+            _optimalData!.Complete();
+        }
+        else
+        {
+            _optimalData?.Dispose();
+            _optimalData = null;
+        }
+
         _trials.Clear();
         _writeStarted = false;
         _row = 0;
@@ -1144,7 +1196,20 @@ internal sealed class PngOptimizedEncoderSession : ImageEncoderSession
             }
 
             _scanlines!.Set(trial.Layout, _rows, trial.Region, over);
-            data.StartSource(_scanlines, trial.Settings, frameData: false, sequenceNumber: 0, count: true, _filterFollowsContent);
+            if (trial.Settings.Optimal)
+            {
+                var length = (long)trial.Region.Height * (1 + trial.Layout.GetScanlineLength(trial.Region.Width));
+                _optimalData = PngOptimalData.TryCreate(Options.Scope, length, GetTrialBound(_trialIndex));
+                if (_optimalData is null)
+                {
+                    trial.IsAbandoned = true;
+                    trial.Size = long.MaxValue;
+                    _rows.SetFrame(_frame);
+                    return ++_trialIndex == _trials.Count;
+                }
+            }
+
+            data.StartSource(_scanlines, trial.Settings, frameData: false, sequenceNumber: 0, count: true, _filterFollowsContent, keptData: trial.Settings.Optimal ? _optimalData : null);
             _trialStarted = true;
         }
 
@@ -1183,14 +1248,12 @@ internal sealed class PngOptimizedEncoderSession : ImageEncoderSession
     private long GetTrialBound(int index)
     {
         var trial = _trials[index];
-        if (_step == Step.FilterTrials && _filterStage == FilterStage.Rank)
+        if (_step == Step.FilterTrials && _content != ImageContent.Drawing && _filterStage is FilterStage.Rank or FilterStage.Smallest)
         {
-            // A trial that ranks the strategies must only be close to the best one
-            var ranked = GetSmallestTrial(ranking: true);
-            if (_content != ImageContent.NoisyPhotograph)
-                return ranked is null ? long.MaxValue : AddMargin(ranked.Size, RankingMargin);
-
-            return Math.Min(ranked?.Size ?? long.MaxValue, AddMargin(GetSmallestTrial(ranking: false)!.Size, NoisyRankingMargin));
+            // These trials only compare the strategies of a photograph: a trial that ranks them must be close to the best one
+            return _filterStage == FilterStage.Rank
+                ? GetSmallestTrial(RankingSettings) is { } ranked ? AddMargin(ranked.Size, RankingMargin) : long.MaxValue
+                : GetSmallestTrial(CompareSettings)?.Size ?? long.MaxValue;
         }
 
         var bound = _step == Step.FilterTrials && _plan.HasSize ? _plan.Size : long.MaxValue;
@@ -1216,12 +1279,14 @@ internal sealed class PngOptimizedEncoderSession : ImageEncoderSession
         {
             PngEncoderCodec.WriteFrameControl(output, _sequenceNumber++, pending.Region, pending.Delay, _plan.PreviousDispose, pending.Over ? PngFrameControl.BlendOver : PngFrameControl.BlendSource);
             _scanlines!.Set(_layout!, _displayed!, pending.Region, pending.Over ? new PngCanvasReference(_canvas, Rectangle.Empty) : null);
-            StartData(data, pending.FrameData, pending.Settings);
+            StartData(data, pending.FrameData, pending.Settings, pending.OptimalData);
             _writeStarted = true;
         }
 
-        if (!data.EncodeSource(output))
+        if (!EncodeData(data, pending.OptimalData, output))
             return false;
+
+        pending.OptimalData?.Dispose();
 
         EndData(data, pending.FrameData);
         return true;
@@ -1242,26 +1307,38 @@ internal sealed class PngOptimizedEncoderSession : ImageEncoderSession
 
             _rows!.SetFrame(_frame);
             _scanlines!.Set(_layout!, _rows, _plan.Region, _plan.Over);
-            StartData(data, frameData, _plan.Settings);
+            StartData(data, frameData, _plan.Settings, _optimalData);
             _writeStarted = true;
         }
 
-        if (!data.EncodeSource(output))
+        if (!EncodeData(data, _optimalData, output))
             return false;
+
+        _optimalData?.Dispose();
+        _optimalData = null;
 
         EndData(data, frameData);
         return true;
     }
 
-    private void StartData(PngImageDataEncoder data, bool frameData, PngDataSettings settings)
+    private void StartData(PngImageDataEncoder data, bool frameData, PngDataSettings settings, PngOptimalData? optimalData)
     {
         if (frameData)
         {
             PngEncoderCodec.EnsureSequenceNumber(_sequenceNumber);
         }
 
+        if (optimalData is { Datastream.IsEmpty: false })
+        {
+            data.StartCompressed(optimalData, frameData, _sequenceNumber);
+            return;
+        }
+
         data.StartSource(_scanlines!, settings, frameData, _sequenceNumber, count: false, _filterFollowsContent, choosesStrategy: _layoutOnly && !_screenContent);
     }
+
+    private static bool EncodeData(PngImageDataEncoder data, PngOptimalData? optimalData, ImageOutputBuffer output)
+        => optimalData is { Datastream.IsEmpty: false } ? data.EncodeCompressed(output) : data.EncodeSource(output);
 
     private void EndData(PngImageDataEncoder data, bool frameData)
     {
@@ -1316,7 +1393,8 @@ internal sealed class PngOptimizedEncoderSession : ImageEncoderSession
         }
 
         var frameData = _index > 0 || _posterWritten;
-        _pending = new PendingFrame(_plan.Region, _plan.Over is not null, _plan.Settings, _delay!.Value, frameData, _index);
+        _pending = new PendingFrame(_plan.Region, _plan.Over is not null, _plan.Settings, _delay!.Value, frameData, _index, _optimalData);
+        _optimalData = null;
         return true;
     }
 
@@ -1345,6 +1423,10 @@ internal sealed class PngOptimizedEncoderSession : ImageEncoderSession
         _plannedPoster = null;
         _plannedFrames = null;
         _trials.Clear();
+        _optimalData?.Dispose();
+        _optimalData = null;
+        _pending?.OptimalData?.Dispose();
+        _pending = null;
         _data?.Dispose();
         _data = null;
         _scanlines?.Dispose();
@@ -1412,7 +1494,7 @@ internal sealed class PngOptimizedEncoderSession : ImageEncoderSession
     private readonly record struct FramePlan(Rectangle Region, PngCanvasReference? Over, PngDataSettings Settings, byte PreviousDispose, Rectangle PreviousRegion, bool HasSize, long Size);
 
     /// <summary>A frame written once the next one chose the disposal of this one.</summary>
-    private sealed record PendingFrame(Rectangle Region, bool Over, PngDataSettings Settings, (ushort Numerator, ushort Denominator) Delay, bool FrameData, int Index);
+    private sealed record PendingFrame(Rectangle Region, bool Over, PngDataSettings Settings, (ushort Numerator, ushort Denominator) Delay, bool FrameData, int Index, PngOptimalData? OptimalData);
 
     /// <summary>The comparison of a frame with one canvas.</summary>
     [StructLayout(LayoutKind.Auto)]

@@ -1,4 +1,9 @@
+// Compiled into Meziantou.Framework.Compression and Meziantou.Framework.Imaging, internal to each, in the namespace of each library.
+#if MEZIANTOU_FRAMEWORK_IMAGING
+namespace Meziantou.Framework.Imaging.Internals.Deflate;
+#else
 namespace Meziantou.Framework.Compression.Internals.Deflate;
+#endif
 
 /// <summary>The parameters of <see cref="OptimalDeflateEncoder"/>.</summary>
 internal sealed record DeflateEncoderSettings
@@ -23,6 +28,13 @@ internal sealed record DeflateEncoderSettings
     /// data: it avoids a description of the codes per segment, which is most of the output for data made of long runs.
     /// </summary>
     public bool ContinueBlocks { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether the matches of a segment where they save little are also chosen from the prices of its
+    /// literals, and the smallest choice is kept. The short matches of noisy data, such as the filtered rows of a photograph, cost
+    /// more than literals, but the prices of a first choice that uses them make them look cheap to the next passes.
+    /// </summary>
+    public bool TryLiterals { get; init; }
 
     /// <summary>
     /// Gets the parameters of <see cref="System.IO.Compression.CompressionLevel.SmallestSize"/>. The long matches give most of

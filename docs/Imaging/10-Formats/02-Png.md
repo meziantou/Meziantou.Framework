@@ -86,7 +86,7 @@ public static void SavePalettePng(string inputPath, string outputPath)
 
 ## Write the smallest file
 
-`Effort = 9` tries the layouts the pixels need (grayscale, a transparent color key, a palette, 8 instead of 16 bits), several filter strategies, zlib levels and zlib strategies, and for an animation the rectangle that changed in each frame. The pixels, alpha values, frames, durations and metadata stay exact; encoding takes several times longer:
+`Effort = 9` tries the layouts the pixels need (grayscale, a transparent color key, a palette, 8 instead of 16 bits), several filter strategies and several ways to compress the data, and for an animation the rectangle that changed in each frame. The pixels, alpha values, frames, durations and metadata stay exact; encoding takes many times longer and uses up to about 35 MB of memory in addition to the image, whatever its size:
 
 <!-- ref:../../../samples/Meziantou.Framework.Imaging.Samples/Examples.cs;region=Imaging_SavePngMinimumSize;format=md-fenced-code-block;dedent=true -->
 ```csharp

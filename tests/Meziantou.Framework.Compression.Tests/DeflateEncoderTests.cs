@@ -66,6 +66,19 @@ public sealed class DeflateEncoderTests
         return Encoding.ASCII.GetBytes(builder.ToString(0, length));
     }
 
+    /// <summary>Creates data as the filtered rows of a noisy photograph: small differences around zero.</summary>
+    private static byte[] CreateNoise(int length)
+    {
+        var data = new byte[length];
+        var random = new BZip2StreamTests.PseudoRandom(7);
+        for (var i = 0; i < data.Length; i++)
+        {
+            data[i] = (byte)(random.Next(12) + random.Next(12) + random.Next(12) - 17);
+        }
+
+        return data;
+    }
+
     private static byte[] CreateRandomData(int length)
     {
         var data = new byte[length];
@@ -280,6 +293,52 @@ public sealed class DeflateEncoderTests
                 Assert.Equal(encoded, Encode(data, DeflateEncoderSettings.SmallestSize, writeSize: 5003));
             }
         }
+    }
+
+    [Fact]
+    public void TryLiterals_RoundTrip()
+    {
+        var settings = DeflateEncoderSettings.SmallestSize with { TryLiterals = true };
+        foreach (var length in new[] { 0, 1, 2, 3, 4, 5, 30, 400, 32768, SegmentLength - 1, SegmentLength, SegmentLength + 1, SegmentLength + 259, (2 * SegmentLength) + 3 })
+        {
+            foreach (var data in new[] { CreateText(length), CreateRandomData(length), CreateNoise(length), new byte[length] })
+            {
+                var encoded = AssertRoundTrip(data, settings);
+                Assert.Equal(encoded, Encode(data, settings, writeSize: 5003));
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(10_000)]
+    [InlineData(SegmentLength + 50_000)]
+    public void TryLiterals_SmallerForNoise(int length)
+    {
+        // The short matches of noise cost more than its literals
+        var data = CreateNoise(length);
+        var reference = Encode(data, DeflateEncoderSettings.SmallestSize).Length;
+        Assert.InRange(AssertRoundTrip(data, DeflateEncoderSettings.SmallestSize with { TryLiterals = true }).Length, 1, reference - (reference / 200));
+    }
+
+    [Fact]
+    public void TryLiterals_KeepsTheMatchesThatSaveMuch()
+    {
+        byte[][] inputs = [CreateText(300_000), new byte[300_000], [.. CreateNoise(20_000), .. CreateNoise(20_000), .. CreateNoise(20_000)]];
+        foreach (var data in inputs)
+        {
+            Assert.Equal(Encode(data, DeflateEncoderSettings.SmallestSize), Encode(data, DeflateEncoderSettings.SmallestSize with { TryLiterals = true }));
+        }
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(1000)]
+    [InlineData(SegmentLength)]
+    [InlineData(long.MaxValue)]
+    public void MaxMemory_IsBounded(long length)
+    {
+        Assert.InRange(OptimalDeflateEncoder.GetMaxMemory(length), 1, 17 * 1024 * 1024);
+        Assert.True(OptimalDeflateEncoder.GetMaxMemory(length) >= OptimalDeflateEncoder.GetMaxMemory(length - 1));
     }
 
     [Fact]

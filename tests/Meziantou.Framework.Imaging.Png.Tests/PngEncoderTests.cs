@@ -1,7 +1,10 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
+using System.Numerics;
+using Meziantou.Framework.Hashing;
 using Meziantou.Framework.Imaging.Formats;
 using Meziantou.Framework.Imaging.Internals;
+using Meziantou.Framework.Imaging.Internals.Deflate;
 using Meziantou.Framework.Imaging.Metadata;
 using Meziantou.Framework.Imaging.TestHarness.Adapters;
 using Meziantou.Framework.Imaging.TestHarness.Fixtures;
@@ -1908,6 +1911,168 @@ public sealed class PngEncoderTests
     }
 
     [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(70_000)]
+    [InlineData(600_000)]
+    public void OptimalZlibDatastreamRoundTrips(int length)
+    {
+        var data = new byte[length];
+        for (var i = 0; i < data.Length; i++)
+        {
+            data[i] = i % 100_000 < 20_000 ? (byte)((uint)i * 2654435761u >> 29) : (byte)(i % 251 / 3);
+        }
+
+        using var output = new MemoryStream();
+        using (var zlib = new PngZlibStream(output, PngZlib.OptimalSettings, leaveOpen: true))
+        {
+            Assert.True(zlib.CanWrite);
+            foreach (var piece in data.Chunk(7001))
+            {
+                zlib.Write(piece);
+            }
+        }
+
+        var datastream = output.ToArray();
+        Assert.Equal([0x78, 0xDA], datastream.AsSpan(0, 2).ToArray());
+        using var decompressed = new MemoryStream();
+        using (var zlib = new ZLibStream(new MemoryStream(datastream), CompressionMode.Decompress))
+        {
+            zlib.CopyTo(decompressed);
+        }
+
+        Assert.Equal(data, decompressed.ToArray());
+        Assert.Equal(Adler32.Compute(data), BinaryPrimitives.ReadUInt32BigEndian(datastream.AsSpan(datastream.Length - 4)));
+    }
+
+    [Fact]
+    public void LogarithmsOfTheOptimalEncoderAreTheSameOnEveryPlatform()
+    {
+        var hash = 14695981039346656037UL;
+        for (var value = 1; value <= 300_000; value++)
+        {
+            var log = DeflateMath.Log2(value);
+            Assert.Equal(Math.Log2(value), log, tolerance: 1e-13);
+            hash = unchecked((hash ^ BitConverter.DoubleToUInt64Bits(log)) * 1099511628211UL);
+            if (BitOperations.IsPow2(value))
+            {
+                Assert.Equal((double)BitOperations.Log2((uint)value), log);
+            }
+        }
+
+        Assert.Equal(7266662087310866668UL, hash);
+    }
+
+    [Fact]
+    public void AbandonedOptimalZlibDatastreamIsNotCompressed()
+    {
+        using var output = new MemoryStream();
+        using var zlib = new PngZlibStream(output, PngZlib.OptimalSettings, leaveOpen: true);
+        zlib.Write(new byte[100_000]);
+        zlib.Abandon();
+        Assert.Equal(0, output.Length);
+        Assert.False(zlib.CanWrite);
+        Assert.Throws<ObjectDisposedException>(() => zlib.Write(new byte[1]));
+    }
+
+    [Fact]
+    public void OptimalDatastreamIsKeptWhenItFits()
+    {
+        var encoderBytes = OptimalDeflateEncoder.GetMaxMemory(1000);
+        var scope = new AllocationScope(new ImageResourceLimits { MaxLiveAllocationBytes = encoderBytes + 8192 });
+        using (var data = PngOptimalData.TryCreate(scope, unfilteredLength: 1000, maxLength: 100)!)
+        {
+            data.Append([1, 2, 3]);
+            data.Append([4]);
+            data.Complete();
+            Assert.Equal([1, 2, 3, 4], data.Datastream.ToArray());
+            Assert.InRange(scope.LiveBytes, 1, 8192);
+        }
+
+        Assert.Equal(0, scope.LiveBytes);
+
+        // Longer than expected: it is compressed again when it is written, with the memory of the encoder
+        using (var data = PngOptimalData.TryCreate(scope, unfilteredLength: 1000, maxLength: 100)!)
+        {
+            data.Append(new byte[5000]);
+            data.Complete();
+            Assert.True(data.Datastream.IsEmpty);
+            Assert.InRange(scope.LiveBytes, encoderBytes, long.MaxValue);
+        }
+
+        // The datastream does not fit in the limit, then is longer than what is kept, then the encoder does not fit either
+        using (var data = PngOptimalData.TryCreate(scope, unfilteredLength: 1000, maxLength: 100_000)!)
+        {
+            data.Append([1]);
+            Assert.True(data.Datastream.IsEmpty);
+        }
+
+        using (var data = PngOptimalData.TryCreate(new AllocationScope(ImageResourceLimits.Default), unfilteredLength: 1000, maxLength: PngOptimalData.MaxLength + 1)!)
+        {
+            data.Append([1]);
+            Assert.True(data.Datastream.IsEmpty);
+        }
+
+        using var charge = scope.Charge(10_000, AllocationKind.Temporary);
+        Assert.Null(PngOptimalData.TryCreate(scope, unfilteredLength: 1000, maxLength: 100));
+    }
+
+    [Theory]
+    [InlineData(PixelFormat.Rgb24, 0, false)]
+    [InlineData(PixelFormat.Rgb24, 12, false)]
+    [InlineData(PixelFormat.Rgba32, 12, true)]
+    [InlineData(PixelFormat.Gray8, 3, false)]
+    public void HighestEffortIsSmallerThanEveryZlibSetting(PixelFormat format, int noise, bool interlaced)
+    {
+        using var image = CreatePhotograph(format, 320, 240, noise);
+        var png = Encode(image, new PngEncoder { Effort = 9, Interlaced = interlaced });
+        var reference = AssertDecodesIndependently(png, image, interlaced);
+        AssertRoundTripsThroughLibraryDecoder(png, image);
+        var datastream = reference.GetChunks("IDAT").SelectMany(chunk => chunk.Data.ToArray()).ToArray();
+        using var scanlines = new MemoryStream();
+        using (var inflater = new ZLibStream(new MemoryStream(datastream), CompressionMode.Decompress))
+        {
+            inflater.CopyTo(scanlines);
+        }
+
+        foreach (var strategy in Enum.GetValues<ZLibCompressionStrategy>())
+        {
+            foreach (var level in new[] { 2, 6, 9 })
+            {
+                using var other = new MemoryStream();
+                using (var zlib = new PngZlibStream(other, level, leaveOpen: true, strategy))
+                {
+                    zlib.Write(scanlines.ToArray());
+                }
+
+                Assert.HasCountLessThan((int)other.Length, datastream, $"{strategy}, level {level}");
+            }
+        }
+    }
+
+    [Fact]
+    public void MinimumSizeDoesNotNeedTheMemoryOfTheOptimalEncoder()
+    {
+        using var image = (Image<Rgb24>)CreatePhotograph(PixelFormat.Rgb24, 320, 240, noise: 3);
+        var (optimal, _) = Save(ImageResourceLimits.Default.MaxLiveAllocationBytes);
+        var (zlib, peak) = Save(8 * 1024 * 1024);
+        Assert.InRange(peak, 1, 8 * 1024 * 1024);
+        AssertDecodesIndependently(zlib, image, interlaced: false);
+        Assert.HasCountLessThan(zlib.Length, optimal);
+
+        (byte[] Png, long Peak) Save(long limit)
+        {
+            using var stream = new TestOutputStream();
+            var configuration = new ImageConfiguration { Limits = new ImageResourceLimits { MaxLiveAllocationBytes = limit } };
+            using var writer = Image.CreateWriter<Rgb24>(stream, new ImageWriterOptions(320, 240) { Encoder = new PngEncoder { Effort = 9 }, ExpectedFrameCount = 1, Configuration = configuration });
+            writer.WriteFrame(image.Frames[0]);
+            writer.Complete();
+            Assert.Equal(0, writer.Core.Scope.LiveBytes);
+            return (stream.ToArray(), writer.Core.Scope.GetDiagnostics().PeakLiveBytes);
+        }
+    }
+
+    [Theory]
     [InlineData("photo", PixelFormat.Rgb24)]
     [InlineData("photo", PixelFormat.Rgba32)]
     [InlineData("photo", PixelFormat.Rgba64)]
@@ -2026,8 +2191,11 @@ public sealed class PngEncoderTests
             writer.Complete();
         }
 
-        // The analysis (palette and the 2 MiB set of opaque colors) and a few rows, far below the 6.6 MB of pixels
-        Assert.InRange(peak, 1, 4 * 1024 * 1024);
+        // The analysis (palette and the 2 MiB set of opaque colors), a few rows, the segment of the optimal encoder, whose size
+        // does not depend on the one of the image, and the compressed data
+        var encoderBytes = OptimalDeflateEncoder.GetMaxMemory(long.MaxValue);
+        Assert.InRange(encoderBytes, 1, 17 * 1024 * 1024);
+        Assert.InRange(peak, 1, (4 * 1024 * 1024) + encoderBytes + (2 * stream.ToArray().Length));
         OptimizedPngOutputVerifier.VerifyStill(stream.ToArray(), image);
     }
 

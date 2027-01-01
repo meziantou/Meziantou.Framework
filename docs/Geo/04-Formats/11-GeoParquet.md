@@ -45,6 +45,8 @@ Assert.Equal(["Canada", "United States of America"], names);
 
 The box can cross the 180th meridian: its west side is then east of its east side, such as `new GeoBounds(West: 170, South: -50, East: -170, North: 0)`. The bbox of a geometry can cross it too, with its `xmin` greater than its `xmax`. The statistics of a row group can hide such a bbox when it is wider than 180 degrees, and the reader may then skip the geometry.
 
+The bounds of a geometry depend on the `edges` of its column in the metadata of the file. Without a value, or with `planar`, the edges are straight lines in degrees. With `spherical`, they are [great-circle arcs](../03-FeaturesAndGeometries.md#great-circles): a line from (-45, 60) to (45, 60) goes up to the latitude 67.8, so the reader returns it for a box around the latitude 67, and an edge from 179 to -179 crosses the 180th meridian, not the Greenwich meridian. The arcs are computed on a sphere. A geometry that has a position out of the globe, such as projected coordinates, always has planar edges. Any other value of `edges` throws a `FormatException` when you set a box. The reader trusts the bbox covering column: when a writer stores the bbox of the planar edges in a file with spherical edges, the reader may skip geometries whose arcs are in the box.
+
 The features are kept whole: a feature that crosses the edge of the box is not cut. Cut them with [Clip](cref:Meziantou.Framework.Geo.GeoGeometry.Clip), see [geometry operations](../06-GeometryOperations.md).
 
 ## Read a file that you do not trust

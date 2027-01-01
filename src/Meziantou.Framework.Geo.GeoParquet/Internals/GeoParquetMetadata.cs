@@ -2,10 +2,14 @@ using System.Text.Json;
 
 namespace Meziantou.Framework.Geo.Internals;
 
-/// <summary>The <c>geo</c> metadata of a GeoParquet file: the geometry column to read, the names of all the geometry columns, and the bbox covering of the column to read.</summary>
-internal sealed record GeoParquetMetadata(string GeometryColumn, HashSet<string> GeometryColumns, GeoParquetCovering? Covering)
+/// <summary>The <c>geo</c> metadata of a GeoParquet file: the geometry column to read, the names of all the geometry columns, and the edges and the bbox covering of the column to read.</summary>
+internal sealed record GeoParquetMetadata(string GeometryColumn, HashSet<string> GeometryColumns, GeoEdgeType EdgeType, GeoParquetCovering? Covering)
 {
-    public static GeoParquetMetadata Read(IReadOnlyDictionary<string, string> metadata, string? geometryColumn)
+    /// <summary>Reads the metadata.</summary>
+    /// <param name="metadata">The key-value metadata of the Parquet file.</param>
+    /// <param name="geometryColumn">The name of the geometry column to read, or <see langword="null"/> for the primary one.</param>
+    /// <param name="readEdges">Whether the edges are needed, to compute bounds. Otherwise, they are planar, and an unknown value is not an error.</param>
+    public static GeoParquetMetadata Read(IReadOnlyDictionary<string, string> metadata, string? geometryColumn, bool readEdges)
     {
         if (!metadata.TryGetValue("geo", out var json))
             throw new FormatException("The Parquet file is not a GeoParquet file: it has no 'geo' metadata.");
@@ -33,13 +37,29 @@ internal sealed record GeoParquetMetadata(string GeometryColumn, HashSet<string>
             if (!string.Equals(encoding, "WKB", StringComparison.OrdinalIgnoreCase))
                 throw new FormatException($"The encoding '{encoding}' of the geometry column '{name}' of the GeoParquet file is not supported: only WKB is.");
 
-            return new GeoParquetMetadata(name, columns.EnumerateObject().Select(property => property.Name).ToHashSet(StringComparer.Ordinal), ReadCovering(column));
+            return new GeoParquetMetadata(name, columns.EnumerateObject().Select(property => property.Name).ToHashSet(StringComparer.Ordinal), readEdges ? ReadEdgeType(column, name) : GeoEdgeType.Planar, ReadCovering(column));
         }
         // Reading a string with an unpaired surrogate, such as "\uD800", throws an InvalidOperationException
         catch (Exception ex) when (ex is JsonException or InvalidOperationException)
         {
             throw new FormatException("The 'geo' metadata of the GeoParquet file is not valid JSON: " + ex.Message, ex);
         }
+    }
+
+    // "edges": "planar" (the default) or "spherical"
+    private static GeoEdgeType ReadEdgeType(JsonElement column, string name)
+    {
+        if (!column.TryGetProperty("edges", out var element))
+            return GeoEdgeType.Planar;
+
+        var edges = element.ValueKind is JsonValueKind.String ? element.GetString() : element.GetRawText();
+        if (string.Equals(edges, "planar", StringComparison.OrdinalIgnoreCase))
+            return GeoEdgeType.Planar;
+
+        if (string.Equals(edges, "spherical", StringComparison.OrdinalIgnoreCase))
+            return GeoEdgeType.Geodesic;
+
+        throw new FormatException($"The edges '{edges}' of the geometry column '{name}' of the GeoParquet file are not supported to read the features of a box: only planar and spherical are.");
     }
 
     // GeoParquet 1.1: "covering": {"bbox": {"xmin": ["bbox", "xmin"], "ymin": [...], "xmax": [...], "ymax": [...]}}

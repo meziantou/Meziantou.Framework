@@ -74,6 +74,8 @@ internal sealed class ParquetFileBuilder
         yield return ("encrypted-column", EncryptedColumn(hasMetadata: true));
         yield return ("covering-double", AntimeridianHiddenByOtherRows(isFloat: false, withStatistics: true));
         yield return ("covering-float", AntimeridianHiddenByOtherRows(isFloat: true, withStatistics: true));
+        yield return ("spherical-edges", SphericalEdges(withStatistics: true));
+        yield return ("unknown-edges", new ParquetFileBuilder(WithEdges(Geo, "geodesic")).AddRowGroup(1, Geometry(Point(1, 2))).Build());
         foreach (var codec in Codecs)
         {
             yield return (string.Create(CultureInfo.InvariantCulture, $"null-page-codec-{codec}"), NullPage(codec));
@@ -325,10 +327,20 @@ internal sealed class ParquetFileBuilder
             [(new GeoPoint(new(10, 0)), new GeoBounds(10, 0, 10, 0))],
         ], isFloat, withStatistics);
 
-    /// <summary>Row groups of geometries with their bbox: an "id" column, the geometries and the bbox covering.</summary>
-    public static byte[] WithCovering(IReadOnlyList<IReadOnlyList<(GeoGeometry Geometry, GeoBounds Bbox)>> rowGroups, bool isFloat, bool withStatistics)
+    /// <summary>Lines whose great-circle edges go past their ends: toward the North Pole, and across the antimeridian.</summary>
+    public static byte[] SphericalEdges(bool withStatistics)
     {
-        var builder = new ParquetFileBuilder(GeoWithCovering);
+        GeoGeometry[] lines = [new GeoLineString([new(-45, 60), new(45, 60)]), new GeoLineString([new(179, 0), new(-179, 0)])];
+        return WithCovering([.. lines.Select(line => new[] { (line, line.GetBounds(GeoEdgeType.Geodesic)!.Value) })], isFloat: false, withStatistics, edges: "spherical");
+    }
+
+    /// <summary>Adds the edges to the metadata of the geometry columns.</summary>
+    public static string WithEdges(string geo, string edges) => geo.Replace("\"encoding\"", $"\"edges\":\"{edges}\",\"encoding\"", StringComparison.Ordinal);
+
+    /// <summary>Row groups of geometries with their bbox: an "id" column, the geometries and the bbox covering.</summary>
+    public static byte[] WithCovering(IReadOnlyList<IReadOnlyList<(GeoGeometry Geometry, GeoBounds Bbox)>> rowGroups, bool isFloat, bool withStatistics, string? edges = null)
+    {
+        var builder = new ParquetFileBuilder(edges is null ? GeoWithCovering : WithEdges(GeoWithCovering, edges));
         var id = 0;
         foreach (var rows in rowGroups)
         {
@@ -363,6 +375,9 @@ internal sealed class ParquetFileBuilder
     }
 
     public static byte[] Point(double x, double y) => [1, 1, 0, 0, 0, .. DoubleBytes(x), .. DoubleBytes(y)];
+
+    /// <summary>A WKB line. <see cref="WellKnownBinary"/> does not write the positions that are not finite.</summary>
+    public static byte[] Line(params GeoPosition[] positions) => [1, 2, 0, 0, 0, .. Int32Bytes(positions.Length), .. positions.SelectMany(position => (byte[])[.. DoubleBytes(position.Longitude), .. DoubleBytes(position.Latitude)])];
 
     /// <summary>A geometry column of WKB values.</summary>
     public static Column Geometry(params byte[][] values)

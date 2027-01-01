@@ -30,7 +30,7 @@ public static class GeoParquetFuzzTargets
 
     private static readonly byte[][] ParquetTokens =
     FuzzDictionary.Binary([
-        "PAR1", "PARE", "geo", "\"primary_column\"", "\"columns\"", "\"encoding\"", "\"WKB\"", "\"covering\"", "\"bbox\"", "\"xmin\"", "geometry",
+        "PAR1", "PARE", "geo", "\"primary_column\"", "\"columns\"", "\"encoding\"", "\"WKB\"", "\"covering\"", "\"bbox\"", "\"xmin\"", "\"edges\"", "\"planar\"", "\"spherical\"", "geometry",
         "\u0015", "\u0016", "\u0018", "\u0019", "\u001C", "&", "\u0000", "\u0001", "\u0002", "\u0003", "\u0004", "\u0005", "\u0006", "\u0007", "\u0008",
         "ÿÿÿÿ\u000F", "\u0080\u0080\u0080\u0080\u0010", "\u0001\u0001\u0000\u0000\u0000", "\u0000\u0000\u0000\u0000\u0000\u0000ø\u007F",
     ]);
@@ -85,8 +85,14 @@ public static class GeoParquetFuzzTargets
             return;
 
         FuzzAssert.True(isComplete, "A read with a box returns more features than a read of the whole file");
+        if (GetEdgeType(bytes) is not { } edgeType)
+        {
+            FuzzAssert.True(boundedError is FormatException && bounded.Count is 0, "A read with a box succeeds where the edges of the geometries are not known");
+            return;
+        }
+
         FuzzAssert.True(boundedError is null, $"A read with a box fails where a read of the whole file succeeds: {boundedError?.Message}");
-        var filtered = expected.Where(feature => feature.Geometry?.GetBounds() is { } bounds && box.Intersects(bounds)).Select(feature => Describe([feature])).ToList();
+        var filtered = expected.Where(feature => feature.Geometry is { } geometry && GetExpectedBounds(geometry, edgeType) is { } bounds && box.Intersects(bounds)).Select(feature => Describe([feature])).ToList();
         var next = 0;
         foreach (var feature in bounded.Select(feature => Describe([feature])))
         {
@@ -104,7 +110,7 @@ public static class GeoParquetFuzzTargets
     /// <c>options, west, south, east, north, rows</c>: a file whose statistics are the ones of its geometries, with a FLOAT
     /// (bit 0 of <c>options</c>) or a DOUBLE bbox covering. A row is 4 bytes: its kind, a longitude, a latitude and a
     /// width. A read with a box returns exactly the features whose bounds intersect it, with and without statistics. The box
-    /// crosses the antimeridian with bit 1 of <c>options</c>.
+    /// crosses the antimeridian with bit 1 of <c>options</c>, and the edges are spherical with bit 2.
     /// </summary>
     [FuzzTarget("geo-geoparquet-bounds", MaxLength = 1024)]
     [FuzzSeedSource(nameof(GetGeoParquetBoundsSeeds))]
@@ -136,14 +142,20 @@ public static class GeoParquetFuzzTargets
             return;
 
         var isFloat = (options & 1) is not 0;
+        var edgeType = (options & 4) is not 0 ? GeoEdgeType.Geodesic : GeoEdgeType.Planar;
+        if (edgeType is GeoEdgeType.Geodesic)
+        {
+            rowGroups = [.. rowGroups.Select(rows => rows.Select(row => (row.Geometry, GetExpectedBounds(row.Geometry, edgeType)!.Value)).ToList())];
+        }
+
         var expected = rowGroups.SelectMany(rows => rows)
             .Select((row, index) => (row.Geometry, Id: index))
-            .Where(row => box.Intersects(row.Geometry.GetBounds()!.Value))
+            .Where(row => box.Intersects(GetExpectedBounds(row.Geometry, edgeType)!.Value))
             .Select(row => row.Id)
             .ToArray();
         foreach (var withStatistics in new[] { true, false })
         {
-            var file = ParquetFileBuilder.WithCovering(rowGroups, isFloat, withStatistics);
+            var file = ParquetFileBuilder.WithCovering(rowGroups, isFloat, withStatistics, edgeType is GeoEdgeType.Geodesic ? "spherical" : null);
             var features = Wait(GeoParquet.ReadAsync(new MemoryStream(file, writable: false), new GeoParquetReaderOptions { Bounds = box }));
             FuzzAssert.True(expected.SequenceEqual(features.Select(feature => (int)feature.Properties["id"]!)), $"A read with the box {box} {(withStatistics ? "with" : "without")} statistics does not return the features that intersect it");
         }
@@ -467,6 +479,24 @@ public static class GeoParquetFuzzTargets
         }
     }
 
+    // The edges of the primary geometry column of a file that can be read, or null when a read with a box rejects them
+    private static GeoEdgeType? GetEdgeType(byte[] data)
+    {
+        var file = Wait(ParquetFile.OpenAsync(new MemoryStream(data, writable: false), CancellationToken.None).AsTask());
+        try
+        {
+            return GeoParquetMetadata.Read(file.KeyValueMetadata, geometryColumn: null, readEdges: true).EdgeType;
+        }
+        catch (FormatException)
+        {
+            return null;
+        }
+    }
+
+    // There is no great-circle arc to a position that is not on the globe
+    private static GeoBounds? GetExpectedBounds(GeoGeometry geometry, GeoEdgeType edgeType) =>
+        geometry.GetBounds(geometry.GetPositions().All(position => double.IsFinite(position.Longitude) && Math.Abs(position.Latitude) <= 90) ? edgeType : GeoEdgeType.Planar);
+
     private static bool HasFewRows(byte[] data)
     {
         try
@@ -532,6 +562,11 @@ public static class GeoParquetFuzzTargets
         yield return ("hidden", [0, 118, 0xF0, 119, 0x10, 3, 10, 0, 10, 1, 0x8C, 0, 12, 1, 115, 0, 12]);
         yield return ("hidden-float", [1, 118, 0xF0, 119, 0x10, 3, 10, 0, 10, 1, 0x8C, 0, 12, 1, 115, 0, 12]);
         yield return ("wrapped-box", [2, 100, 0x81, 0x90, 0x7F, 0, 0, 0, 0, 0x81, 110, 10, 40, 0x81, 0x91, 10, 40, 0x80, 1, 2, 3]);
+        // Spherical edges: a line at the latitude 60.2 that goes up to 64.1, with a box from 63.8 to the pole, and one from 63.1 to 63.8
+        yield return ("spherical-pole", [4, 20, 90, 40, 127, 1, 10, 85, 255]);
+        yield return ("spherical-arc", [4, 30, 89, 33, 90, 1, 10, 85, 255, 0x81, 10, 0, 255, 0, 31, 90, 0]);
+        // A line from 165.1 to 225.1, which crosses the antimeridian, and one out of the globe, with a box on the other side
+        yield return ("spherical-antimeridian", [5, 0x88, 0xF0, 0x90, 0x10, 1, 110, 0, 240, 0x81, 110, 0x80, 240, 3, 10, 0, 10]);
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetGeoParquetSeeds()
@@ -541,6 +576,12 @@ public static class GeoParquetFuzzTargets
             yield return (name, [255, 0x80, 0x80, 0x7F, 0x7F, .. data]);
             yield return (name + "-bounded", [0x80 | 6, 0xE2, 0, 0xE7, 10, .. data]);
         }
+
+        // A box that only the great-circle edges enter, one across the antimeridian, and one that only the planar edges enter
+        var spherical = ParquetFileBuilder.SphericalEdges(withStatistics: false);
+        yield return ("spherical-arc", [0x80 | 6, 0xFF, 66, 1, 70, .. spherical]);
+        yield return ("spherical-antimeridian", [0xC0 | 6, 0x81, 0xFF, 0x7F, 1, .. spherical]);
+        yield return ("spherical-greenwich", [0x80 | 6, 0xFF, 0xFF, 1, 1, .. spherical]);
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetParquetCompressionSeeds()

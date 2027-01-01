@@ -139,7 +139,7 @@ public sealed partial class ScannerTests(ITestOutputHelper testOutputHelper) : I
             dependencies = ["requests[socks]==2.31.0", "flask == 3.0.0",
               "django (==5.0.1)", 'attrs==23.2.0 ; python_version < "3.12"',
               "range>=1.0", "arbitrary===1.0", "multiple==1.0,!=1.1", "url @ https://example.com/url-1.0.tar.gz",
-              "escaped\u003D=1.0.0", """multiline==1.0.0"""]
+              "escaped\u003D=1.0.0", """multiline==1.0.0""", "prefix==1.2.*", "prefix (==1.*) ; python_version > '3.8'"]
 
             [project.optional-dependencies]
             dev = ["pytest==8.0.0"]
@@ -163,7 +163,7 @@ public sealed partial class ScannerTests(ITestOutputHelper testOutputHelper) : I
             dependencies = ["dummy2[socks]==9.9.9", "dummy3 == 9.9.9",
               "dummy4 (==9.9.9)", 'dummy5==9.9.9 ; python_version < "3.12"',
               "range>=1.0", "arbitrary===1.0", "multiple==1.0,!=1.1", "url @ https://example.com/url-1.0.tar.gz",
-              "escaped\u003D=1.0.0", """multiline==1.0.0"""]
+              "escaped\u003D=1.0.0", """multiline==1.0.0""", "prefix==1.2.*", "prefix (==1.*) ; python_version > '3.8'"]
 
             [project.optional-dependencies]
             dev = ["dummy6==9.9.9"]
@@ -226,6 +226,9 @@ public sealed partial class ScannerTests(ITestOutputHelper testOutputHelper) : I
 
             [tool.poetry.dev-dependencies]
             black = '24.1.0'
+            prefix = "1.2.*"
+            pinned-prefix = "==1.2.*"
+            any = "*"
 
             [project.urls]
             Homepage = "https://example.com"
@@ -252,6 +255,9 @@ public sealed partial class ScannerTests(ITestOutputHelper testOutputHelper) : I
 
             [tool.poetry.dev-dependencies]
             dummy7 = '9.9.9'
+            prefix = "1.2.*"
+            pinned-prefix = "==1.2.*"
+            any = "*"
 
             [project.urls]
             Homepage = "https://example.com"
@@ -351,6 +357,8 @@ public sealed partial class ScannerTests(ITestOutputHelper testOutputHelper) : I
 
             [dev-packages]
             pytest = "==8.0.0"
+            prefix = "==8.*"
+            bare-prefix = { version = "1.2.*" }
             """;
         const string Expected = """
             [packages]
@@ -361,6 +369,8 @@ public sealed partial class ScannerTests(ITestOutputHelper testOutputHelper) : I
 
             [dev-packages]
             dummy2 = "==9.9.9"
+            prefix = "==8.*"
+            bare-prefix = { version = "1.2.*" }
             """;
 
         AddFile("Pipfile", Original);
@@ -823,6 +833,74 @@ public sealed partial class ScannerTests(ITestOutputHelper testOutputHelper) : I
             .Replace("<version> 7.0.0 </version>", "<version> 10.0.0 </version>", StringComparison.Ordinal)
             .Replace("<version>8.0.0</version>", "<version>10.0.0</version>", StringComparison.Ordinal)
             .Replace("<version>9.0.0</version>", "<version>10.0.0</version>", StringComparison.Ordinal), ignoreNewLines: true);
+    }
+
+    [Fact]
+    public async Task JavaMavenDependencies_PropertiesInNames()
+    {
+        const string Original = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <project xmlns="http://maven.apache.org/POM/4.0.0">
+              <groupId>org.project</groupId>
+              <properties>
+                <jackson.group> com.fasterxml.jackson.core </jackson.group>
+                <jackson.artifact>jackson-databind</jackson.artifact>
+                <jackson.version>2.17.0</jackson.version>
+                <jackson.module>annotations</jackson.module>
+                <scala.version>2.13</scala.version>
+                <profile.group>org.profile</profile.group>
+              </properties>
+              <dependencies>
+                <dependency><groupId>${jackson.group}</groupId><artifactId>jackson-core</artifactId></dependency>
+                <dependency><groupId>org.literal</groupId><artifactId>${jackson.artifact}</artifactId><version>1.0.0</version></dependency>
+                <dependency><groupId>${jackson.group}</groupId><artifactId>${jackson.artifact}</artifactId><version>${jackson.version}</version></dependency>
+                <dependency><groupId>${jackson.group}</groupId><artifactId>jackson-${jackson.module}</artifactId><version>${unknown.version}</version></dependency>
+                <dependency><groupId>${unknown.group}</groupId><artifactId>${jackson.artifact}</artifactId><version>3.0.0</version></dependency>
+                <dependency><groupId>org.partial</groupId><artifactId>${jackson.module}-${unknown.artifact}</artifactId><version>4.0.0</version></dependency>
+                <dependency><groupId>${profile.group}</groupId><artifactId>profile</artifactId><version>5.0.0</version></dependency>
+                <dependency><groupId>${project.groupId}</groupId><artifactId>module</artifactId><version>6.0.0</version></dependency>
+                <dependency><groupId>org.scala</groupId><artifactId>library_${scala.version}</artifactId><version>${scala.version}</version></dependency>
+              </dependencies>
+              <build>
+                <plugins>
+                  <plugin><artifactId>${jackson.artifact}</artifactId><version>7.0.0</version></plugin>
+                </plugins>
+              </build>
+              <profiles>
+                <profile>
+                  <properties>
+                    <profile.group>org.other</profile.group>
+                  </properties>
+                </profile>
+              </profiles>
+            </project>
+            """;
+
+        AddFile("pom.xml", Original);
+        var result = await GetDependencies<JavaDependencyScanner>();
+
+        Assert.HasCount(10, result);
+        AssertContainDependency(result,
+            (DependencyType.JavaPackage, "com.fasterxml.jackson.core:jackson-core", null, 0, 0),
+            (DependencyType.JavaPackage, "org.literal:jackson-databind", "1.0.0", 0, 0),
+            (DependencyType.JavaPackage, "com.fasterxml.jackson.core:jackson-databind", "2.17.0", 7, 6),
+            (DependencyType.JavaPackage, "com.fasterxml.jackson.core:jackson-annotations", "${unknown.version}", 0, 0),
+            (DependencyType.JavaPackage, "${unknown.group}:jackson-databind", "3.0.0", 0, 0),
+            (DependencyType.JavaPackage, "org.partial:${jackson.module}-${unknown.artifact}", "4.0.0", 0, 0),
+            (DependencyType.JavaPackage, "${profile.group}:profile", "5.0.0", 0, 0),
+            (DependencyType.JavaPackage, "${project.groupId}:module", "6.0.0", 0, 0),
+            (DependencyType.JavaPackage, "org.scala:library_2.13", "2.13", 9, 6),
+            (DependencyType.JavaPackage, "org.apache.maven.plugins:jackson-databind", "7.0.0", 0, 0));
+        Assert.All(result, d => Assert.False(d.NameLocation!.IsUpdatable));
+
+        // The metadata is the property of the version, not the ones of the name
+        Assert.Equal(
+            ["jackson.version", "scala.version", "unknown.version"],
+            result.Where(d => d.Metadata.ContainsKey("property")).Select(d => (string)d.Metadata["property"]!).Order(StringComparer.Ordinal).ToArray());
+
+        await Assert.Single(result, d => d.Name == "org.scala:library_2.13").UpdateVersionAsync("3.10", XunitCancellationToken);
+        AssertFileContentEqual("pom.xml", Original.Replace("<scala.version>2.13<", "<scala.version>3.10<", StringComparison.Ordinal), ignoreNewLines: false);
+        AssertContainDependency(await GetDependencies<JavaDependencyScanner>(), (DependencyType.JavaPackage, "org.scala:library_3.10", "3.10", 9, 6));
     }
 
     [Fact]
@@ -1689,6 +1767,100 @@ public sealed partial class ScannerTests(ITestOutputHelper testOutputHelper) : I
     }
 
     [Fact]
+    public async Task CargoDependencies_VersionOfGitAndPathDependencies_IsNotUpdatable()
+    {
+        const string Original = """
+            dependencies.top.git = "https://example.com/top.git"
+            dependencies.top.version = "0.1"
+
+            [dependencies]
+            inline = { git = "https://example.com/inline.git", version = "1.0" }
+            inline-reversed = { version = "1.1", git = "https://example.com/inline.git" }
+            inline-path = { path = "../inline", version = "1.2" }
+            inline-path-reversed = { version = "1.3", path = "../inline" }
+            dotted.git = "https://example.com/dotted.git"
+            dotted.version = "1.4"
+            dotted-reversed.version = "1.5"
+            dotted-reversed.git = "https://example.com/dotted.git"
+            dotted-path.path = "../dotted"
+            dotted-path.version = "1.6"
+            json = { package = "renamed", git = "https://example.com/renamed.git", version = "1.7" }
+            registry = { version = "2.0", registry = "private" }
+            registry-index = { registry-index = "https://example.com/index", version = "2.1" }
+
+            [dependencies.table]
+            git = "https://example.com/table.git"
+            version = "1.8"
+
+            [dependencies.table-reversed]
+            version = "1.9"
+            path = "../table"
+
+            [dev-dependencies]
+            inline = "3.0"
+            """;
+        const string Expected = """
+            dependencies.top.git = "https://example.com/top.git"
+            dependencies.top.version = "0.1"
+
+            [dependencies]
+            inline = { git = "https://example.com/inline.git", version = "1.0" }
+            inline-reversed = { version = "1.1", git = "https://example.com/inline.git" }
+            inline-path = { path = "../inline", version = "1.2" }
+            inline-path-reversed = { version = "1.3", path = "../inline" }
+            dotted.git = "https://example.com/dotted.git"
+            dotted.version = "1.4"
+            dotted-reversed.version = "1.5"
+            dotted-reversed.git = "https://example.com/dotted.git"
+            dotted-path.path = "../dotted"
+            dotted-path.version = "1.6"
+            json = { package = "renamed", git = "https://example.com/renamed.git", version = "1.7" }
+            registry = { version = "9.9.9", registry = "private" }
+            registry-index = { registry-index = "https://example.com/index", version = "9.9.9" }
+
+            [dependencies.table]
+            git = "https://example.com/table.git"
+            version = "1.8"
+
+            [dependencies.table-reversed]
+            version = "1.9"
+            path = "../table"
+
+            [dev-dependencies]
+            inline = "9.9.9"
+            """;
+
+        AddFile("Cargo.toml", Original);
+        var result = await GetDependencies<CargoDependencyScanner>();
+        AssertContainDependency(result,
+            (DependencyType.RustCrate, "top", "0.1", 0, 0),
+            (DependencyType.RustCrate, "inline", "1.0", 0, 0),
+            (DependencyType.RustCrate, "inline-reversed", "1.1", 0, 0),
+            (DependencyType.RustCrate, "inline-path", "1.2", 0, 0),
+            (DependencyType.RustCrate, "inline-path-reversed", "1.3", 0, 0),
+            (DependencyType.RustCrate, "dotted", "1.4", 0, 0),
+            (DependencyType.RustCrate, "dotted-reversed", "1.5", 0, 0),
+            (DependencyType.RustCrate, "dotted-path", "1.6", 0, 0),
+            (DependencyType.RustCrate, "renamed", "1.7", 0, 0),
+            (DependencyType.RustCrate, "table", "1.8", 0, 0),
+            (DependencyType.RustCrate, "table-reversed", "1.9", 0, 0),
+            (DependencyType.RustCrate, "registry", "2.0", 16, 25),
+            (DependencyType.RustCrate, "registry-index", "2.1", 17, 77),
+            (DependencyType.RustCrate, "inline", "3.0", 28, 11));
+        Assert.HasCount(14, result);
+
+        // Cargo only checks that the crate of a git or path source matches the version, so a version of the registry would break the manifest
+        Assert.Equal(["2.0", "2.1", "3.0"], result.Where(d => d.VersionLocation!.IsUpdatable).Select(d => d.Version!).Order(StringComparer.Ordinal).ToArray());
+
+        foreach (var dependency in result.Where(d => d.VersionLocation!.IsUpdatable))
+        {
+            await dependency.UpdateVersionAsync("9.9.9", XunitCancellationToken);
+        }
+
+        AssertFileContentEqual("Cargo.toml", Expected, ignoreNewLines: false);
+    }
+
+    [Fact]
     public async Task CargoDependencies_WithEscapeSequences_AreNotUpdatable()
     {
         AddFile("Cargo.toml", """
@@ -2253,6 +2425,29 @@ public sealed partial class ScannerTests(ITestOutputHelper testOutputHelper) : I
     }
 
     [Fact]
+    public async Task NpmPackageJsonDependencies_PackageManagerUrl_IsNotUpdatable()
+    {
+        AddFile("url/package.json", """
+            { "packageManager": "yarn@https://example.com/yarn-4.1.0.js" }
+            """);
+        AddFile("plus/package.json", """
+            { "packageManager": "pnpm@https://example.com/pnpm-9.1.0+build.1.tgz" }
+            """);
+        AddFile("hash/package.json", """
+            { "packageManager": "npm@https://example.com/npm-10.5.0.tgz#sha224.0123abcd" }
+            """);
+
+        var result = await GetDependencies<NpmPackageJsonDependencyScanner>();
+
+        Assert.HasCount(3, result);
+        AssertContainDependency(result,
+            (DependencyType.Npm, "yarn", "https://example.com/yarn-4.1.0.js", 0, 0),
+            (DependencyType.Npm, "pnpm", "https://example.com/pnpm-9.1.0+build.1.tgz", 0, 0),
+            (DependencyType.Npm, "npm", "https://example.com/npm-10.5.0.tgz#sha224.0123abcd", 0, 0));
+        Assert.All(result, dependency => Assert.False(dependency.VersionLocation!.IsUpdatable));
+    }
+
+    [Fact]
     public async Task NpmPackageLockV1Dependencies()
     {
         AddFile("package-lock.json", /*lang=json,strict*/ """
@@ -2738,6 +2933,44 @@ __metadata:
               removed: "-"
               react: $react
             """, ignoreNewLines: true);
+    }
+
+    [Fact]
+    public async Task PnpmWorkspaceDependencies_SharedVersions()
+    {
+        const string Original = """
+            catalog:
+              react: &reactVersion ^18.3.1
+              react-dom: *reactVersion
+              first: &package npm:package@1.0.0
+              second: *package
+            catalogs:
+              testing: &testing
+                jest: 30.0.0
+              integration: *testing
+            overrides:
+              react: *reactVersion
+              "scheduler@1": *reactVersion
+            """;
+
+        AddFile("pnpm-workspace.yaml", Original);
+        var result = await GetDependencies<PnpmWorkspaceDependencyScanner>();
+
+        Assert.HasCount(7, result);
+        AssertContainDependency(result,
+            (DependencyType.Npm, "react", "^18.3.1", 2, 24),
+            (DependencyType.Npm, "react-dom", "^18.3.1", 2, 24),
+            (DependencyType.Npm, "scheduler", "^18.3.1", 2, 24),
+            (DependencyType.Npm, "package", "1.0.0", 4, 31),
+            (DependencyType.Npm, "jest", "30.0.0", 8, 11));
+        Assert.Equal(2, result.Count(dependency => dependency.Name == "react"));
+        Assert.Equal(["first", "second"], result.Where(dependency => dependency.Name == "package").Select(dependency => (string)dependency.Metadata["alias"]!).Order(StringComparer.Ordinal).ToArray());
+
+        // The anchor holds the version of all its packages
+        await result.First(dependency => dependency.Name == "react").UpdateVersionAsync("^19.0.0", XunitCancellationToken);
+        AssertFileContentEqual("pnpm-workspace.yaml", Original.Replace("^18.3.1", "^19.0.0", StringComparison.Ordinal), ignoreNewLines: false);
+        await Assert.Single(result, dependency => dependency.Name == "react-dom").UpdateVersionAsync("^19.10.0", XunitCancellationToken);
+        AssertFileContentEqual("pnpm-workspace.yaml", Original.Replace("^18.3.1", "^19.10.0", StringComparison.Ordinal), ignoreNewLines: false);
     }
 
     [Theory]
@@ -3732,7 +3965,9 @@ __metadata:
             "arbitrary===1.0\n" +
             "range>=1.0\n" +
             "-r other.txt\n" +
-            "extras[security] == 1.2.3\n";
+            "extras[security] == 1.2.3\n" +
+            "prefix==1.2.*\n" +
+            "prefix == 1.* ; python_version<'3.8'\n";
         const string Expected =
             "dummy1==9.9.9 # pinned\n" +
             "dummy2==9.9.9 ; python_version<'3.8'\n" +
@@ -3745,7 +3980,9 @@ __metadata:
             "arbitrary===1.0\n" +
             "range>=1.0\n" +
             "-r other.txt\n" +
-            "dummy6[security] == 9.9.9\n";
+            "dummy6[security] == 9.9.9\n" +
+            "prefix==1.2.*\n" +
+            "prefix == 1.* ; python_version<'3.8'\n";
 
         AddFile("requirements.txt", Original);
         var result = await GetDependencies<PythonRequirementsDependencyScanner>();
@@ -3760,6 +3997,66 @@ __metadata:
 
         await UpdateDependencies(result, "dummy", "9.9.9");
         AssertFileContentEqual("requirements.txt", Expected, ignoreNewLines: false);
+    }
+
+    [Fact]
+    public async Task PythonRequirementsDependencies_ContinuedLines()
+    {
+        AddFile("requirements.txt", """
+            demo \
+              == 1.2
+            requests[socks,\
+              security]==2.31.0 \
+              --hash=sha256:abc \
+              --hash=sha256:def
+            flask==3.0.0 ; \
+              python_version > "3.8"
+            certifi==2024.\
+            2.2
+            dja\
+            ngo==5.0
+            range==1.0 \
+              , <2.0
+            --index-url https://example.com \
+              ignored==1.0
+            pinned==1.0\
+            # a comment ends the requirement
+            commented==2.0 # not continued \
+            next==3.0
+            last==4.0 \
+            """);
+
+        var result = await GetDependencies<PythonRequirementsDependencyScanner>();
+
+        Assert.HasCount(9, result);
+        AssertContainDependency(result,
+            (DependencyType.PyPi, "demo", "1.2", 2, 6),
+            (DependencyType.PyPi, "requests", "2.31.0", 4, 14),
+            (DependencyType.PyPi, "flask", "3.0.0", 7, 8),
+            (DependencyType.PyPi, "certifi", "2024.2.2", 0, 0),
+            (DependencyType.PyPi, "django", "5.0", 12, 6),
+            (DependencyType.PyPi, "pinned", "1.0", 17, 9),
+            (DependencyType.PyPi, "commented", "2.0", 19, 12),
+            (DependencyType.PyPi, "next", "3.0", 20, 7),
+            (DependencyType.PyPi, "last", "4.0", 21, 7));
+
+        // A value split by a backslash is not at a single place of the file
+        Assert.Equal(["certifi"], result.Where(d => !d.VersionLocation!.IsUpdatable).Select(d => d.Name!).ToArray());
+        Assert.Equal(["django"], result.Where(d => !d.NameLocation!.IsUpdatable).Select(d => d.Name!).ToArray());
+    }
+
+    [Fact]
+    public async Task PythonRequirementsDependencies_ContinuedLines_Update()
+    {
+        AddFile("requirements.txt", "demo \\\r\n  == 1.2 \\\r\n  --hash=sha256:abc\r\nflask==3.0.0\r\n");
+
+        var result = await GetDependencies<PythonRequirementsDependencyScanner>();
+
+        Assert.HasCount(2, result);
+        await Assert.Single(result, d => d.Name == "demo").UpdateVersionAsync("1.10.0", XunitCancellationToken);
+        await Assert.Single(result, d => d.Name == "demo").UpdateNameAsync("sample", XunitCancellationToken);
+        await Assert.Single(result, d => d.Name == "flask").UpdateVersionAsync("3.1.0", XunitCancellationToken);
+        AssertFileContentEqual("requirements.txt", "sample \\\r\n  == 1.10.0 \\\r\n  --hash=sha256:abc\r\nflask==3.1.0\r\n", ignoreNewLines: false);
     }
 
     [Theory]
@@ -5245,6 +5542,50 @@ __metadata:
     }
 
     [Fact]
+    public async Task DockerComposeDependencies_MergeKeysAtTheRoot()
+    {
+        AddFile("merged/compose.yml", """
+            x-common: &common
+              services:
+                web:
+                  image: nginx:1.25
+            <<: *common
+            """);
+        AddFile("own/compose.yml", """
+            x-common: &common
+              services:
+                web:
+                  image: nginx:1.26
+            <<: *common
+            services:
+              db:
+                image: postgres:16
+            """);
+        AddFile("list/compose.yml", """
+            x-volumes: &volumes
+              volumes:
+                data:
+            x-first: &first
+              services:
+                cache:
+                  image: redis:7.2
+            x-second: &second
+              services:
+                cache:
+                  image: redis:7.3
+            <<: [*volumes, *first, *second]
+            """);
+
+        var result = await GetDependencies<DockerComposeDependencyScanner>();
+
+        Assert.HasCount(3, result);
+        AssertContainDependency(result,
+            (DependencyType.DockerImage, "nginx", "1.25", 4, 20),
+            (DependencyType.DockerImage, "postgres", "16", 8, 21),
+            (DependencyType.DockerImage, "redis", "7.2", 7, 20));
+    }
+
+    [Fact]
     public async Task KubernetesDependencies()
     {
         const string Original = """
@@ -5327,6 +5668,34 @@ __metadata:
 
         await Assert.Single(result, d => d.Name == "nginx").UpdateVersionAsync("1.27", XunitCancellationToken);
         AssertFileContentEqual("k8s/manifests.yaml", Original.Replace("nginx:1.25", "nginx:1.27", StringComparison.Ordinal), ignoreNewLines: false);
+    }
+
+    [Fact]
+    public async Task KubernetesDependencies_EscapedKeys()
+    {
+        AddFile("k8s/containers.yaml", """
+            apiVersion: v1
+            kind: Pod
+            spec:
+              "contain\u0065rs":
+              - name: web
+                image: nginx:1.25
+            """);
+        AddFile("k8s/kind.yaml", """
+            apiVersion: v1
+            "k\x69nd": Pod
+            spec:
+              containers:
+              - name: db
+                image: postgres:16
+            """);
+
+        var result = await GetDependencies<KubernetesDependencyScanner>();
+
+        Assert.HasCount(2, result);
+        AssertContainDependency(result,
+            (DependencyType.DockerImage, "nginx", "1.25", 6, 18),
+            (DependencyType.DockerImage, "postgres", "16", 6, 21));
     }
 
     [Theory]
@@ -8216,6 +8585,70 @@ jobs:
         Assert.Equal("@bitnami", redis.Metadata["repository"]);
         Assert.Equal("cache", redis.Metadata["alias"]);
         Assert.Null(Assert.Single(result, d => d.Name == "local-chart").Metadata["repository"]);
+    }
+
+    [Fact]
+    public async Task HelmChartsDependencies_Anchors()
+    {
+        const string Original = """
+            dependencies:
+            - name: &redis redis
+              version: 17.0.0
+              alias: cache
+            - name: *redis
+              version: 18.0.0
+              alias: sessions
+            - name: first
+              version: &version 1.0.0
+            - name: second
+              version: *version
+            - &whole
+              name: whole
+              version: 2.0.0
+            - *whole
+            """;
+
+        AddFile("Chart.yaml", Original);
+        AddFile("Chart.lock", Original);
+        var result = await GetDependencies<HelmChartDependencyScanner>();
+
+        Assert.HasCount(5, result);
+        AssertContainDependency(result,
+            (DependencyType.HelmChart, "redis", "17.0.0", 3, 12),
+            (DependencyType.HelmChart, "redis", "18.0.0", 6, 12),
+            (DependencyType.HelmChart, "first", "1.0.0", 9, 21),
+            (DependencyType.HelmChart, "second", "1.0.0", 9, 21),
+            (DependencyType.HelmChart, "whole", "2.0.0", 14, 12));
+        Assert.Equal("cache", Assert.Single(result, d => d.Version == "17.0.0").Metadata["alias"]);
+        Assert.Equal("sessions", Assert.Single(result, d => d.Version == "18.0.0").Metadata["alias"]);
+
+        var lockResult = await GetDependencies<HelmChartLockFileDependencyScanner>();
+        Assert.Equal(
+            ["first@1.0.0", "redis@17.0.0", "redis@18.0.0", "second@1.0.0", "whole@2.0.0"],
+            lockResult.Select(d => d.Name + "@" + d.Version).Order(StringComparer.Ordinal).ToArray());
+
+        await Assert.Single(result, d => d.Version == "18.0.0").UpdateVersionAsync("18.10.0", XunitCancellationToken);
+        await Assert.Single(result, d => d.Version == "17.0.0").UpdateVersionAsync("17.10.0", XunitCancellationToken);
+        await Assert.Single(result, d => d.Name == "first").UpdateVersionAsync("1.10.0", XunitCancellationToken);
+        await Assert.Single(result, d => d.Name == "second").UpdateVersionAsync("1.20.0", XunitCancellationToken);
+        await result.First(d => d.Name == "redis").UpdateNameAsync("valkey", XunitCancellationToken);
+        AssertFileContentEqual("Chart.yaml", """
+            dependencies:
+            - name: &redis valkey
+              version: 17.10.0
+              alias: cache
+            - name: *redis
+              version: 18.10.0
+              alias: sessions
+            - name: first
+              version: &version 1.20.0
+            - name: second
+              version: *version
+            - &whole
+              name: whole
+              version: 2.0.0
+            - *whole
+            """, ignoreNewLines: false);
     }
 
     [Fact]

@@ -53,7 +53,7 @@ public sealed partial class JavaDependencyScanner
                 groupId = DefaultMavenPluginGroupId;
             }
 
-            var name = groupId + ":" + artifactId;
+            var name = ResolveMavenValue(properties, groupId) + ":" + ResolveMavenValue(properties, artifactId);
             var versionElement = element.Element(ns + "version");
             var version = GetMavenValue(versionElement);
             if (versionElement is null || version is null)
@@ -72,6 +72,12 @@ public sealed partial class JavaDependencyScanner
 
             context.ReportDependency(this, name, version, DependencyType.JavaPackage, new NonUpdatableLocation(context), CreateMavenLocation(context, versionElement));
         }
+    }
+
+    /// <summary>Replaces the property references of a value, or returns it as written when one of them cannot be resolved.</summary>
+    private static string ResolveMavenValue(VariableDefinitions properties, string value)
+    {
+        return properties.Resolve(value, GetMavenPropertyReferences(value)).Value ?? value;
     }
 
     private static bool IsMavenCoordinateElement(XElement root, XElement element, XNamespace ns)
@@ -100,7 +106,7 @@ public sealed partial class JavaDependencyScanner
         return true;
     }
 
-    /// <summary>Gets the properties of the project that a version can be resolved from, with the location to update them.</summary>
+    /// <summary>Gets the properties of the project that the coordinates can be resolved from, with the location to update them.</summary>
     /// <remarks>
     /// A property is only resolved when the project defines it once, outside any profile, as a profile can override it,
     /// and when its value does not reference another property.

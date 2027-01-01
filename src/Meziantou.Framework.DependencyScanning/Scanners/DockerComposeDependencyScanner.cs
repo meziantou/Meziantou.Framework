@@ -34,7 +34,7 @@ public sealed class DockerComposeDependencyScanner : DependencyScanner
         foreach (var document in yaml.Stream)
         {
             // https://docs.docker.com/reference/compose-file/services/#image
-            foreach (var service in GetMergedProperties(GetProperty(document.Contents, "services", StringComparison.Ordinal)))
+            foreach (var service in GetMergedProperties(GetMergedProperty(document.Contents, "services")))
             {
                 // A service often merges the settings it shares with other ones: <<: *base
                 YamlNode? image = null;

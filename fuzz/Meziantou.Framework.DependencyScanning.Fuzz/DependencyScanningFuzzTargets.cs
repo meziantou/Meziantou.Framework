@@ -18,7 +18,8 @@ namespace Meziantou.Framework.DependencyScanning.Fuzz;
 /// list scans agree with the scan of the file, and an update the file cannot take is refused as documented. The version
 /// is the resolved version when there is one, and the raw version otherwise, the version location is the resolved version
 /// location, the raw version location holds the raw version, and the dependencies that share a version location, such as
-/// the definition of a property, have the same version.
+/// the definition of a property, have the same version. The Python manifests only report exact versions, never a prefix
+/// match such as 1.2.*.
 /// </summary>
 public static partial class DependencyScanningFuzzTargets
 {
@@ -123,6 +124,7 @@ public static partial class DependencyScanningFuzzTargets
         "catalog:", "catalogs:", "overrides:", "\"catalog\"", "\"catalogs\"", "\"workspaces\"", "\"overrides\"", ">", "@>=", "<<: ", "<<: [", "&a ", "*a", "${{ if a }}:", "${{ else }}:", "${{ each a in b }}:", "${{ a }}", "$[ a ]",
         "parameters:", "type: stepList", "default:", "extends:", "pool:", "vmImage: ", "task: ", "stages:", "<Analyzer Include=\"", "<PackageDownload Include=\"", "<DotNetCliToolReference Include=\"", "];[", "<TargetFrameworks>", "#!", "# syntax=", "--from=\"",
         "%r{", "?\"", "{ |s| ", "when ", "s.add_dependency ", "~/", "$/", "/$", "+=", "dependencies {", "constraints {", "project(", "url ", "!!", "latest.release", "[tool.uv]", "build-constraint-dependencies = ", "[[tool.poetry.dependencies.a]]", "[package.dependencies]", "::__archiveUrl=",
+        "git = ", "registry = ", "\"packageManager\"", "https://", "+sha512.", "- &a ", "- *a", ": &a ", ": *a", "<<: *a", "alias: ", "\\x69", "==1.*", " \\\n", "<artifactId>${", "</properties>",
     ];
 
     /// <summary>The first byte selects the scenario, the rest is the content of its files.</summary>
@@ -156,6 +158,7 @@ public static partial class DependencyScanningFuzzTargets
             CheckNotUpdatable(dependency, dependency.ResolvedVersionLocation);
             FuzzAssert.Equal(dependency.ResolvedVersion ?? dependency.RawVersion, dependency.Version, $"The version of {dependency} is neither its resolved version nor its raw version");
             FuzzAssert.True(dependency.RawVersion is null || dependency.RawVersionLocation is not null, $"The raw version of {dependency} has no location");
+            FuzzAssert.True(scenario.Path is not ("requirements.txt" or "pyproject.toml" or "Pipfile") || dependency.Version?.Contains('*', StringComparison.Ordinal) is not true, $"The version of {dependency} is a prefix match");
             FuzzAssert.True(dependency.ResolvedVersionLocation is null || ReferenceEquals(dependency.ResolvedVersionLocation, dependency.VersionLocation), $"The version location of {dependency} is not its resolved version location");
         }
 
@@ -561,9 +564,9 @@ public static partial class DependencyScanningFuzzTargets
 
         // A value that contains the updated text may follow it, such as the coordinates "group:name:version" of which
         // the version is also reported on its own
-        var remaining = actual.Select(Describe).ToList();
-        var unmatched = expected.Where(dependency => !remaining.Remove(Describe(dependency))).ToArray();
-        var mismatch = unmatched.Any(dependency => !GetReplacements(dependency.Name).Any(name => GetReplacements(dependency.Version).Any(version => remaining.Remove(Describe((dependency.Type, name, version))))));
+        var remaining = actual.ToList();
+        var unmatched = expected.Where(dependency => !remaining.Remove(dependency)).ToArray();
+        var mismatch = unmatched.Any(dependency => !GetReplacements(dependency.Name).Any(name => GetReplacements(dependency.Version).Any(version => remaining.Remove((dependency.Type, name, version)))) && !RemoveMavenReplacement(dependency));
         if (mismatch || remaining.Count > 0)
         {
             var content = fileSystem.GetContent(updatedFilePath)!;
@@ -601,6 +604,51 @@ public static partial class DependencyScanningFuzzTargets
                     yield return newValue[index..end];
                 }
             }
+        }
+
+        // A property of a pom can be used several times in the coordinates, next to the same text written literally, such as
+        // a1-${v}-${v}, so any of the occurrences are replaced
+        bool RemoveMavenReplacement((DependencyType Type, string? Name, string? Version) dependency)
+        {
+            if (!filePath.EndsWith("/pom.xml", StringComparison.Ordinal))
+                return false;
+
+            var index = remaining.FindIndex(other => other.Type == dependency.Type && HasReplacements(dependency.Name, other.Name) && HasReplacements(dependency.Version, other.Version));
+            if (index < 0)
+                return false;
+
+            remaining.RemoveAt(index);
+            return true;
+        }
+
+        // The old and the new values have the same length, so the two texts are compared at the same positions
+        bool HasReplacements(string? value, string? updated)
+        {
+            if (value == updated)
+                return true;
+
+            if (value is null || updated is null || value.Length != updated.Length || change.Value.Length is 0 || change.Value.Length != newValue.Length)
+                return false;
+
+            var isReachable = new bool[value.Length + 1];
+            isReachable[0] = true;
+            for (var i = 0; i < value.Length; i++)
+            {
+                if (!isReachable[i])
+                    continue;
+
+                if (value[i] == updated[i])
+                {
+                    isReachable[i + 1] = true;
+                }
+
+                if (value.AsSpan(i).StartsWith(change.Value, StringComparison.Ordinal) && updated.AsSpan(i).StartsWith(newValue, StringComparison.Ordinal))
+                {
+                    isReachable[i + change.Value.Length] = true;
+                }
+            }
+
+            return isReachable[^1];
         }
 
         static bool IsInFile(Dependency dependency, string path)
@@ -817,6 +865,9 @@ public static partial class DependencyScanningFuzzTargets
         // More references to one definition than the locations that are searched in a list
         yield return ("dockerfile-shared-argument", CreateInput(FindScenario("Dockerfile"), Encoding.UTF8.GetBytes("ARG A=1\n" + string.Concat(Enumerable.Range(0, 20).Select(i => string.Create(CultureInfo.InvariantCulture, $"FROM image{i}:$A\n"))))));
         yield return ("csproj-shared-property", CreateInput(FindScenario("sample.csproj"), Encoding.UTF8.GetBytes("<Project>\n  <PropertyGroup><V>1.0</V></PropertyGroup>\n  <ItemGroup>\n" + string.Concat(Enumerable.Range(0, 20).Select(i => string.Create(CultureInfo.InvariantCulture, $"    <PackageReference Include=\"P{i}\" Version=\"$(V)\" />\n"))) + "  </ItemGroup>\n</Project>\n")));
+
+        // The name of the dependency holds the value of the property that is also its version, next to the same text written literally
+        yield return ("pom-property-in-name-and-version", CreateInput(FindScenario("pom.xml"), "<project>\n  <properties><v>1</v></properties>\n  <dependencies>\n    <dependency><groupId>g</groupId><artifactId>a1-${v}-${v}</artifactId><version>${v}</version></dependency>\n  </dependencies>\n</project>\n"u8.ToArray()));
         yield return ("utf16-package-json", CreateInput(FindScenario("package.json"), [.. Encoding.Unicode.GetPreamble(), .. Encoding.Unicode.GetBytes("""{ "dependencies": { "react": "^18.2.0" } }""")]));
         yield return ("renovate", CreateInput(FindScenario("renovate.json"), """{ "extends": ["config:recommended", "github>meziantou/renovate-config#v1.0.0"] }"""u8.ToArray()));
         yield return ("compose", CreateInput(FindScenario("compose.yaml"), "services:\n  web:\n    image: nginx:1.25\n  db:\n    image: \"postgres:16@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"\n"u8.ToArray()));

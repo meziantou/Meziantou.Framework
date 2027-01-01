@@ -7,14 +7,14 @@ description: The packages found in the manifests and lock files of Python, Ruby,
 
 Reported as [PyPi](cref:Meziantou.Framework.DependencyScanning.DependencyType.PyPi).
 
-**Requirements files** ([PythonRequirementsDependencyScanner](cref:Meziantou.Framework.DependencyScanning.Scanners.PythonRequirementsDependencyScanner)): `*requirements*.txt` and `*constraints*.txt` files, their pip-tools `.in` counterparts (such as `requirements.in`), and the `.txt` and `.in` files of a `requirements` folder. Only exact pins (`==`) are reported; arbitrary equality (`===`) is not.
+**Requirements files** ([PythonRequirementsDependencyScanner](cref:Meziantou.Framework.DependencyScanning.Scanners.PythonRequirementsDependencyScanner)): `*requirements*.txt` and `*constraints*.txt` files, their pip-tools `.in` counterparts (such as `requirements.in`), and the `.txt` and `.in` files of a `requirements` folder. Only exact pins (`==`) are reported; ranges, including prefix matches (`==1.2.*`), and arbitrary equality (`===`) are not. The lines joined with a backslash are read as a single one; a name or a version that a backslash splits is not updatable.
 
 **Projects** ([PythonProjectDependencyScanner](cref:Meziantou.Framework.DependencyScanning.Scanners.PythonProjectDependencyScanner)): `pyproject.toml` and `Pipfile`.
 
 - The exact versions of the dependency sections are reported: `[project]` `dependencies`, `[project.optional-dependencies]`, `[dependency-groups]`, `[build-system]` `requires`, `[tool.uv]` `dev-dependencies`, `constraint-dependencies`, `build-constraint-dependencies` and `override-dependencies`, the Poetry dependency tables, and the Pipfile `[packages]` and `[dev-packages]`.
 - Requirement strings follow PEP 508 (`name[extras] == version ; marker`). Poetry and Pipfile entries can be a string or a table with a `version` key.
 - A Poetry package with several constraints, written as an array (`foo = [{ version = "1.9", python = "<3.8" }, { version = "2.0", python = ">=3.8" }]`) or as `[[tool.poetry.dependencies.foo]]` tables, is reported once per exact version, each with its own location. The name of an array is not updatable, as its constraints share it.
-- Only exact pins (`==`, or a bare version in Poetry and Pipfile) are reported; ranges and arbitrary equality (`===`) are not. Poetry's `python` entry is not a package and is ignored.
+- Only exact pins (`==`, or a bare version in Poetry and Pipfile) are reported; ranges, including prefix matches (`==1.2.*` or `1.2.*`), and arbitrary equality (`===`) are not. Poetry's `python` entry is not a package and is ignored.
 - A name or a version is not updatable when its TOML string contains an escape sequence or spans several lines.
 
 **Lock files** ([PythonLockFileDependencyScanner](cref:Meziantou.Framework.DependencyScanning.Scanners.PythonLockFileDependencyScanner)): `poetry.lock`, `uv.lock` and `Pipfile.lock`. The versions are not updatable. The local projects are ignored: the `editable`, `virtual`, `path` or `directory` sources of `uv.lock`, and the `directory` or `file` sources of `poetry.lock`.
@@ -38,7 +38,7 @@ Reported as [RustCrate](cref:Meziantou.Framework.DependencyScanning.DependencyTy
 **`Cargo.toml`** ([CargoDependencyScanner](cref:Meziantou.Framework.DependencyScanning.Scanners.CargoDependencyScanner)): the `[dependencies]`, `[dev-dependencies]`, `[build-dependencies]` and `[workspace.dependencies]` sections, and their platform-specific `[target.'cfg(...)'.dependencies]` and `[target.<triple>.dependencies]` forms.
 
 - A crate declared over several entries, such as a `[dependencies.serde]` table or dotted keys (`serde.version` and `serde.features`), is reported once.
-- Registry version requirements are updatable; git, path, workspace and other specifications are not.
+- Registry version requirements are updatable; git, path, workspace and other specifications are not. The version written next to `git` or `path` is reported, but is not updatable: Cargo only checks that the crate of this source matches it.
 - A renamed dependency (`json = { package = "serde_json" }`) is reported as the crate of its `package`, which is its name location, with the key in [Dependency.Metadata](cref:Meziantou.Framework.DependencyScanning.Dependency.Metadata) under the `alias` key.
 - A key is updatable only when it appears once, and a key or a value only when its text in the file is exactly its value (no escape sequences).
 
@@ -65,6 +65,7 @@ Reported as [JavaPackage](cref:Meziantou.Framework.DependencyScanning.Dependency
 
 - A dependency without a version, such as one managed by an imported BOM, is reported with a `null` version.
 - A version that references properties defined once in the `properties` of the same pom with a literal value, and not redefined by a profile, such as `${junit.version}`, is resolved. A version that is exactly one reference is reported with the property name in [Dependency.Metadata](cref:Meziantou.Framework.DependencyScanning.Dependency.Metadata) under the `property` key, and the location of the property definition, shared by every dependency that uses the property: one update changes all of them.
+- The properties of a `groupId` or an `artifactId`, such as `${jackson.group}`, are resolved with the same rules, and the name is reported as written when one of them cannot be resolved. The `property` key is only the property of the version.
 - Other property references, such as `${project.version}` or a property of a parent pom, are not resolved, and are reported as written with a location that is not updatable. See [Properties and variables](01-Overview.md#properties-and-variables).
 
 **Gradle** (`build.gradle`, `build.gradle.kts`):

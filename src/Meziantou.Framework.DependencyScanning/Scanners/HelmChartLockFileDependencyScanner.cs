@@ -37,7 +37,9 @@ public sealed class HelmChartLockFileDependencyScanner : DependencyScanner
                 {
                     var nameNode = GetProperty(dependency, "name", StringComparison.Ordinal);
                     var name = GetScalarValue(nameNode);
-                    if (string.IsNullOrEmpty(name) || !yaml.TryMarkAsReported(nameNode))
+
+                    // Several dependencies can share a name with an anchor, such as a chart declared under two aliases
+                    if (string.IsNullOrEmpty(name) || !yaml.TryMarkAsReported(dependency, nameNode))
                         continue;
 
                     var versionNode = GetProperty(dependency, "version", StringComparison.Ordinal);

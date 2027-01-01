@@ -268,7 +268,9 @@ public sealed class PythonProjectDependencyScanner : DependencyScanner
 
         versionLength = index - versionIndex;
         index = SkipWhitespaces(text, index);
-        return versionLength > 0 && char.IsAsciiLetterOrDigit(text[versionIndex]);
+
+        // 1.2.* matches every version that starts with 1.2, so it is a range
+        return versionLength > 0 && char.IsAsciiLetterOrDigit(text[versionIndex]) && !text.AsSpan(versionIndex, versionLength).Contains('*');
     }
 
     // https://packaging.python.org/en/latest/specifications/name-normalization/

@@ -60,6 +60,14 @@ internal static class NpmPackageSpecifier
         return path[(index + 1)..];
     }
 
+    /// <summary>Determines whether a version is one of the registry, which can be updated, rather than another kind of specifier.</summary>
+    /// <remarks>
+    /// Protocols (workspace:, catalog:, file:, link:, portal:, git+https:, github:, http(s)://...) and paths or GitHub shorthands (owner/repo#tag)
+    /// are not registry versions, so they cannot be updated as such. Semver ranges never contain ':' or '/'. An override can also
+    /// reference the version of a dependency, as in "$foo".
+    /// </remarks>
+    public static bool IsRegistryVersion(ReadOnlySpan<char> version) => !version.ContainsAny(':', '/') && !version.StartsWith('$');
+
     /// <summary>Reports a package declared with a range, an alias or another protocol, such as <c>"react": "^18.2.0"</c>.</summary>
     /// <param name="scanner">The scanner that found the package.</param>
     /// <param name="context">The context of the scanned file.</param>
@@ -93,13 +101,9 @@ internal static class NpmPackageSpecifier
             return;
         }
 
-        // Protocols (workspace:, catalog:, file:, link:, portal:, git+https:, github:, http(s)://...) and paths or GitHub shorthands (owner/repo#tag)
-        // are not registry versions, so they cannot be updated as such. Semver ranges never contain ':' or '/'. An override can also
-        // reference the version of a dependency, as in "$foo".
-        var isRegistryVersion = !version.AsSpan().ContainsAny(':', '/') && !version.StartsWith('$', StringComparison.Ordinal);
         context.ReportDependency(scanner, name, version, DependencyType.Npm,
             nameLocation: new NonUpdatableLocation(context),
-            versionLocation: isRegistryVersion ? getLocation(0, version.Length) : new NonUpdatableLocation(context));
+            versionLocation: IsRegistryVersion(version) ? getLocation(0, version.Length) : new NonUpdatableLocation(context));
     }
 
     /// <summary>Reports a package of a lock file, whose name and version are not updatable.</summary>

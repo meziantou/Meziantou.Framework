@@ -59,7 +59,8 @@ public sealed class PnpmWorkspaceDependencyScanner : DependencyScanner
                     continue;
             }
 
-            if (yaml.TryMarkAsReported(value))
+            // Several packages can share a version with an anchor, and an alias of a whole catalog holds the same packages
+            if (yaml.TryMarkAsReported(key, value))
             {
                 NpmPackageSpecifier.ReportDeclaredPackage(this, yaml.Context, name, version, (start, length) => yaml.GetLocation(value, start, length));
             }

@@ -1,4 +1,7 @@
+using System.Runtime.InteropServices;
+using System.Text;
 using Meziantou.Framework.DependencyScanning.Internals;
+using Meziantou.Framework.DependencyScanning.Locations;
 
 namespace Meziantou.Framework.DependencyScanning.Scanners;
 
@@ -26,26 +29,61 @@ public sealed class PythonRequirementsDependencyScanner : DependencyScanner
     {
         using var sr = await StreamUtilities.CreateReaderAsync(context.Content, context.CancellationToken).ConfigureAwait(false);
         var lineNo = 0;
-        var isContinuation = false;
+
+        // A line ending with a backslash, and without a comment, is joined with the next one. The parts are the lines of
+        // the file that the logical line is made of.
+        var logicalLine = new StringBuilder();
+        var parts = new List<LinePart>();
         string? line;
         while ((line = await sr.ReadLineAsync(context.CancellationToken).ConfigureAwait(false)) is not null)
         {
             lineNo++;
 
-            // A line ending with a backslash, and without a comment, is joined with the next one. The requirement is on
-            // the first line, the next ones hold options such as --hash=sha256:...
-            var wasContinuation = isContinuation;
-            isContinuation = line.AsSpan().TrimEnd().EndsWith('\\') && !HasComment(line);
-            if (wasContinuation)
-                continue;
+            // As pip does, a line that is a comment stays a comment, whatever the previous line ends with
+            if (parts.Count > 0 && line.StartsWith('#', StringComparison.Ordinal))
+            {
+                logicalLine.Append(' ');
+            }
 
-            if (!TryParseLine(line, out var nameIndex, out var nameLength, out var versionIndex, out var versionLength))
-                continue;
+            parts.Add(new LinePart(logicalLine.Length, lineNo));
 
-            context.ReportDependency(this, line.Substring(nameIndex, nameLength), line.Substring(versionIndex, versionLength), DependencyType.PyPi,
-                nameLocation: new TextLocation(context.FileSystem, context.FullPath, lineNo, nameIndex + 1, nameLength),
-                versionLocation: new TextLocation(context.FileSystem, context.FullPath, lineNo, versionIndex + 1, versionLength));
+            var isContinued = line.AsSpan().TrimEnd().EndsWith('\\') && !HasComment(line);
+            logicalLine.Append(isContinued ? line.AsSpan(0, line.LastIndexOf('\\', StringComparison.Ordinal)) : line);
+            if (!isContinued)
+            {
+                ScanLogicalLine(context, logicalLine.ToString(), parts);
+                logicalLine.Clear();
+                parts.Clear();
+            }
         }
+
+        // The last line of the file ends with a backslash
+        if (parts.Count > 0)
+        {
+            ScanLogicalLine(context, logicalLine.ToString(), parts);
+        }
+    }
+
+    private void ScanLogicalLine(ScanFileContext context, string line, List<LinePart> parts)
+    {
+        if (!TryParseLine(line, out var nameIndex, out var nameLength, out var versionIndex, out var versionLength))
+            return;
+
+        context.ReportDependency(this, line.Substring(nameIndex, nameLength), line.Substring(versionIndex, versionLength), DependencyType.PyPi,
+            nameLocation: CreateLocation(context, parts, nameIndex, nameLength),
+            versionLocation: CreateLocation(context, parts, versionIndex, versionLength));
+    }
+
+    private static Location CreateLocation(ScanFileContext context, List<LinePart> parts, int index, int length)
+    {
+        var partIndex = parts.FindLastIndex(part => part.Start <= index);
+
+        // A value split by a backslash is not at a single place of the file
+        if (partIndex + 1 < parts.Count && parts[partIndex + 1].Start < index + length)
+            return new NonUpdatableLocation(context);
+
+        var part = parts[partIndex];
+        return new TextLocation(context.FileSystem, context.FullPath, part.LineNumber, index - part.Start + 1, length);
     }
 
     private static bool HasComment(string line)
@@ -60,7 +98,7 @@ public sealed class PythonRequirementsDependencyScanner : DependencyScanner
         return false;
     }
 
-    // name[extras] == version [; marker] [--option ...] [# comment] [\]
+    // name[extras] == version [; marker] [--option ...] [# comment]
     // https://pip.pypa.io/en/stable/reference/requirements-file-format/
     private static bool TryParseLine(string line, out int nameIndex, out int nameLength, out int versionIndex, out int versionLength)
     {
@@ -110,6 +148,10 @@ public sealed class PythonRequirementsDependencyScanner : DependencyScanner
         if (versionLength is 0)
             return false;
 
+        // ==1.2.* matches every version that starts with 1.2, so it is a range
+        if (line.AsSpan(versionIndex, versionLength).Contains('*'))
+            return false;
+
         var afterVersion = SkipWhitespaces(line, index);
         if (afterVersion >= line.Length)
             return true;
@@ -117,9 +159,6 @@ public sealed class PythonRequirementsDependencyScanner : DependencyScanner
         var next = line[afterVersion];
         if (next is ';') // environment marker
             return true;
-
-        if (next is '\\') // line continuation
-            return line.AsSpan(afterVersion + 1).IsWhiteSpace();
 
         // A comment or a per-requirement option (--hash=...) must be separated from the version by a whitespace
         if (afterVersion == index)
@@ -137,4 +176,10 @@ public sealed class PythonRequirementsDependencyScanner : DependencyScanner
             return index;
         }
     }
+
+    /// <summary>A line of the file in a logical line.</summary>
+    /// <param name="Start">The index of the first character of the line in the logical line.</param>
+    /// <param name="LineNumber">The 1-based number of the line in the file.</param>
+    [StructLayout(LayoutKind.Auto)]
+    private readonly record struct LinePart(int Start, int LineNumber);
 }

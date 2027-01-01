@@ -61,7 +61,9 @@ public sealed class CargoDependencyScanner : DependencyScanner
 
         foreach (var crate in orderedCrates)
         {
-            Location versionLocation = crate.Version is not null ? TomlUtilities.CreateValueLocation(context, tree, crate.Version) : new NonUpdatableLocation(context);
+            // Cargo only checks that the crate of a git or path source matches the version, so updating it to a version of
+            // the registry would break the manifest
+            Location versionLocation = crate.Version is not null && !crate.HasNonRegistrySource ? TomlUtilities.CreateValueLocation(context, tree, crate.Version) : new NonUpdatableLocation(context);
             if (crate.Package is not null)
             {
                 // json = { package = "serde_json" } is the serde_json crate, used as json in the code. The key is only
@@ -111,6 +113,11 @@ public sealed class CargoDependencyScanner : DependencyScanner
                             crate.HasInvalidPackage = true;
                         }
 
+                        break;
+
+                    case 1 when value is not null && parts[^1].ValueText is "git" or "path":
+                        // The registry and registry-index fields select another registry, whose versions are updatable
+                        crate.HasNonRegistrySource = true;
                         break;
                 }
             }
@@ -179,5 +186,8 @@ public sealed class CargoDependencyScanner : DependencyScanner
         public TomlStringSyntax? Package { get; set; }
 
         public bool HasInvalidPackage { get; set; }
+
+        /// <summary>Gets or sets whether the crate comes from a Git repository or a local folder rather than from a registry.</summary>
+        public bool HasNonRegistrySource { get; set; }
     }
 }

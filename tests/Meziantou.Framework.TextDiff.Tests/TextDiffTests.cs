@@ -986,9 +986,33 @@ public sealed class TextDiffTests
     [InlineData("--- a\n+++ b\n@@ -1,2 +1 @@\n-a\n\\ No newline at end of file\n-c\n+b\n")]
     [InlineData("--- a\n+++ b\n@@ -1,2 +1 @@\n-a\n\\ No newline at end of file\n c\n")]
     [InlineData("--- a\n+++ b\n@@ -1,2 +1 @@\n a\n\\ No newline at end of file\n-c\n")]
+    [InlineData("--- a\n+++ b\n@@ -1 +1 @@\n-a\n+b\n\n@@ -3 +3 @@\n-c\n+d\n")]
+    [InlineData("--- a\r\n+++ b\r\n@@ -1 +1 @@\r\n-a\r\n+b\r\n\r\n\r\n@@ -3 +3 @@\r\n-c\r\n+d\r\n")]
+    [InlineData("--- a\n+++ b\n\n@@ -1 +1 @@\n-a\n+b\n")]
     public void UnifiedDiff_Parse_MalformedHunk_Throws(string patch)
     {
         Assert.Throws<FormatException>(() => UnifiedDiff.Parse(patch));
+    }
+
+    [Fact]
+    public void UnifiedDiff_Parse_EmptyLinesAfterTheHunks()
+    {
+        var patch = "--- a\n+++ b\n@@ -1 +1 @@\n-a\n+b\n\n\n--- c\n+++ d\n@@ -1 +1 @@\n-c\n+d\n\n";
+
+        var files = UnifiedDiff.Parse(patch);
+
+        Assert.Equal(2, files.Count);
+        Assert.Equal("b\n", files[0].Apply("a\n"));
+        Assert.Equal("d\n", files[1].Apply("c\n"));
+    }
+
+    // The message of the second patch of a git format-patch series can quote the header of a hunk
+    [Fact]
+    public void UnifiedDiff_Parse_HunkHeaderInAMessageBetweenFiles()
+    {
+        var patch = "--- a/f\n+++ b/f\n@@ -1 +1 @@\n-a\n+b\n-- \n2.47.0\n\nSubject: [PATCH 2/2] x\n\n@@ -1 +1 @@ was wrong\n\n--- a/g\n+++ b/g\n@@ -1 +1 @@\n-c\n+d\n";
+
+        Assert.Equal(["b/f", "b/g"], UnifiedDiff.Parse(patch).Select(file => file.NewFileName));
     }
 
     [Fact]

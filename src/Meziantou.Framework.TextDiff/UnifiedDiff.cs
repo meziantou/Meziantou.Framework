@@ -119,8 +119,9 @@ public static class UnifiedDiff
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="patch"/> is <see langword="null"/>.</exception>
     /// <exception cref="FormatException">A hunk is malformed: an invalid <c>@@</c> line, a line with an unknown prefix,
-    /// fewer lines than its header gives, or an old or a new line after the one marked <c>\ No newline at end of file</c>
-    /// as the last one of its text. The combined diffs of git, whose hunks start with <c>@@@</c>, are not supported.</exception>
+    /// fewer lines than its header gives, an old or a new line after the one marked <c>\ No newline at end of file</c> as
+    /// the last one of its text, or an empty line before its header. The combined diffs of git, whose hunks
+    /// start with <c>@@@</c>, are not supported.</exception>
     public static IReadOnlyList<UnifiedDiffFile> Parse(string patch)
     {
         ArgumentNullException.ThrowIfNull(patch);
@@ -147,6 +148,16 @@ public static class UnifiedDiff
                 if (IsExtraHunkLine(lines, index))
                     throw new FormatException($"Line {index + 1}: the hunk has more lines than its header gives.");
             }
+
+            // The empty lines end the file, so the hunk would be skipped with the lines outside the files
+            var nextIndex = index;
+            while (nextIndex < lines.Length && TrimLineEnd(lines[nextIndex].AsSpan()).IsEmpty)
+            {
+                nextIndex++;
+            }
+
+            if (nextIndex < lines.Length && lines[nextIndex].StartsWith("@@", StringComparison.Ordinal))
+                throw new FormatException($"Line {nextIndex + 1}: a hunk follows an empty line that is not part of a hunk.");
 
             files.Add(new UnifiedDiffFile(oldFileName, newFileName, hunks));
         }

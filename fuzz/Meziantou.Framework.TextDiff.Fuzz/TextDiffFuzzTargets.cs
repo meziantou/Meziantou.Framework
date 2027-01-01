@@ -377,7 +377,8 @@ public static partial class TextDiffFuzzTargets
         return lines;
     }
 
-    // Each hunk is where the previous one ends, and the line after the last one does not start another one
+    // Each hunk is where the previous one ends, and the line after the last one, or after the empty lines that follow it,
+    // does not start another one
     private static void CheckHunkPositions(string patch, IReadOnlyList<UnifiedDiffFile> files)
     {
         var lines = patch.Split('\n');
@@ -396,6 +397,11 @@ public static partial class TextDiffFuzzTargets
 
                 // A line without a line feed is followed by its marker
                 index += 1 + hunk.Lines.Count + hunk.Lines.Count(line => line.Text is not [.., '\n']);
+            }
+
+            while (index < lines.Length && lines[index].TrimEnd('\r') is "")
+            {
+                index++;
             }
 
             FuzzAssert.False(index < lines.Length && lines[index].StartsWith("@@", StringComparison.Ordinal), "The header of a hunk is skipped");

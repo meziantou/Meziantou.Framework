@@ -79,12 +79,12 @@ internal sealed class RecurrenceRuleEvaluator
         RecurrenceRule rule,
         DateTime startDate,
         DateTime? endBound,
-        IList<DayOfWeek>? weekDays,
-        IList<ByDay>? byDays,
-        IList<int>? months,
-        IList<int>? monthDays,
-        IList<int>? yearDays,
-        IList<int>? weekNumbers)
+        IReadOnlyList<DayOfWeek>? weekDays,
+        IReadOnlyList<ByDay>? byDays,
+        IReadOnlyList<int>? months,
+        IReadOnlyList<int>? monthDays,
+        IReadOnlyList<int>? yearDays,
+        IReadOnlyList<int>? weekNumbers)
     {
         _frequency = frequency;
         _interval = rule.Interval;
@@ -203,7 +203,7 @@ internal sealed class RecurrenceRuleEvaluator
             for (var i = 0; i < byDays.Count; i++)
             {
                 var byDay = byDays[i];
-                if (byDay is null || byDay.DayOfWeek is < DayOfWeek.Sunday or > DayOfWeek.Saturday)
+                if (byDay.DayOfWeek is < DayOfWeek.Sunday or > DayOfWeek.Saturday)
                     continue;
 
                 if (byDay.Ordinal is null)
@@ -272,7 +272,7 @@ internal sealed class RecurrenceRuleEvaluator
         var setPositions = rule.BySetPositions;
         if (!IsEmpty(setPositions))
         {
-            _setPositions = [.. setPositions.Where(position => position is not 0)];
+            _setPositions = [.. setPositions.Where(position => position is not 0).Distinct()];
         }
 
         // The Gregorian calendar, week days included, repeats every 400 years, so the instances of a period only depend on
@@ -295,12 +295,12 @@ internal sealed class RecurrenceRuleEvaluator
         RecurrenceRule rule,
         DateTime startDate,
         DateTime? endBound,
-        IList<DayOfWeek>? weekDays = null,
-        IList<ByDay>? byDays = null,
-        IList<int>? months = null,
-        IList<int>? monthDays = null,
-        IList<int>? yearDays = null,
-        IList<int>? weekNumbers = null)
+        IReadOnlyList<DayOfWeek>? weekDays = null,
+        IReadOnlyList<ByDay>? byDays = null,
+        IReadOnlyList<int>? months = null,
+        IReadOnlyList<int>? monthDays = null,
+        IReadOnlyList<int>? yearDays = null,
+        IReadOnlyList<int>? weekNumbers = null)
     {
         var evaluator = new RecurrenceRuleEvaluator(frequency, rule, startDate, endBound, weekDays, byDays, months, monthDays, yearDays, weekNumbers);
         return evaluator.Enumerate();
@@ -357,6 +357,10 @@ internal sealed class RecurrenceRuleEvaluator
                 firstPeriodAfterLastInstance = periodIndex;
                 for (var dayIndex = 0; dayIndex < dayCount; dayIndex++)
                 {
+                    // The times of these days are all before the start date, and a year can have millions of them
+                    if (days[dayIndex] < _startDayNumber)
+                        continue;
+
                     foreach (var h in hours)
                     {
                         foreach (var m in minutes)
@@ -943,9 +947,9 @@ internal sealed class RecurrenceRuleEvaluator
         return distinctCount;
     }
 
-    private static bool IsEmpty<T>([NotNullWhen(false)] IList<T>? list) => list is null || list.Count is 0;
+    private static bool IsEmpty<T>([NotNullWhen(false)] IReadOnlyList<T>? list) => list is null || list.Count is 0;
 
-    private static ulong CreateMask(IList<int>? values, int max, bool normalizeLeapSecond)
+    private static ulong CreateMask(IReadOnlyList<int>? values, int max, bool normalizeLeapSecond)
     {
         ulong mask = 0;
         if (values is not null)

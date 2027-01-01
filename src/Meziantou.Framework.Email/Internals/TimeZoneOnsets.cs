@@ -8,8 +8,11 @@ internal sealed class TimeZoneOnsets
     /// <summary>The maximum number of onsets before a time. A time zone changes its offset a few times a year: a rule with more onsets, such as a daily rule over centuries, is not the one of a time zone.</summary>
     public const int MaxOnsets = 10_000;
 
-    // The periods of a rule without a date (such as the 11 other months of a monthly rule with a BYMONTH part)
-    private const int MaxEmptyPeriods = 500_000;
+    // The days the rules are searched, to bound the time the rules with almost no onset take. 10,000 yearly onsets of a time zone with two observances are 3,650,000 days
+    private const long MaxSearchedDays = 20_000_000;
+
+    // A rule without an onset in this cycle of the Gregorian calendar has no other one
+    private const long DaysPerCycle = 146_097;
 
     private readonly Lock _lock = new();
     private readonly List<Onset> _onsets = [];
@@ -17,7 +20,7 @@ internal sealed class TimeZoneOnsets
     // The next onset of each observance. The first observance is the last one of the observances with the same onset, so that it is the one found from the end.
     private readonly PriorityQueue<Source, (long UtcTicks, int Index)> _next = new();
     private readonly (TimeSpan Offset, TimeSpan PreviousOffset)? _initialOffsets;
-    private int _emptyPeriods;
+    private long _searchedDays;
 
     // The rule of an observance cannot be evaluated after a time
     private (long UtcTicks, string Message)? _failure;
@@ -109,16 +112,7 @@ internal sealed class TimeZoneOnsets
         while (_failure is null && _onsets.Count <= MaxOnsets && _next.TryPeek(out var source, out var priority) && priority.UtcTicks <= utcTicks)
         {
             _next.Dequeue();
-            if (source.Onsets.Current.IsOccurrence)
-            {
-                _onsets.Add(new Onset(priority.UtcTicks, source.OffsetTo, source.OffsetFrom, source.IsDaylight));
-            }
-            else if (++_emptyPeriods > MaxEmptyPeriods)
-            {
-                _failure = (priority.UtcTicks, $"The rules of the observances of the time zone have more than {MaxEmptyPeriods} periods without an onset before the time.");
-                break;
-            }
-
+            _onsets.Add(new Onset(priority.UtcTicks, source.OffsetTo, source.OffsetFrom, source.IsDaylight));
             try
             {
                 Enqueue(source);
@@ -161,56 +155,73 @@ internal sealed class TimeZoneOnsets
     {
         if (source.Onsets.MoveNext())
         {
-            _next.Enqueue(source, (source.Onsets.Current.Date.Ticks - source.OffsetFrom.Ticks, -source.Index));
+            _next.Enqueue(source, (source.Onsets.Current.Ticks - source.OffsetFrom.Ticks, -source.Index));
         }
     }
 
-    private static IEnumerable<(DateTime Date, bool IsOccurrence)> EnumerateRule(CalendarComponent observance, DateTime start, TimeSpan offsetFrom)
+    /// <summary>Returns the onsets of an observance. The rules that are not supported are reported only for a time after the start: the times before it do not need the rule.</summary>
+    private IEnumerable<DateTime> EnumerateRule(CalendarComponent observance, DateTime start, TimeSpan offsetFrom)
     {
-        if (observance.GetProperty("RRULE") is not { } rrule || RecurrenceRule.Parse(rrule.Value) is not { } rule)
+        start = DateTime.SpecifyKind(start, DateTimeKind.Unspecified);
+        yield return start;
+        if (observance.GetProperty("RRULE")?.Value is not { } text)
         {
-            return [(start, true)];
+            yield break;
         }
 
-        RemoveTimeOfStart(rule, "BYHOUR", start.Hour);
-        RemoveTimeOfStart(rule, "BYMINUTE", start.Minute);
-        RemoveTimeOfStart(rule, "BYSECOND", start.Second);
-        if (rule.Until is { IsUtc: true } until)
+        if (RecurrenceRules.Parse(text) is not { } rule)
+        {
+            if (RecurrenceRules.IsUnsupported(text))
+            {
+                throw new NotSupportedException($"The recurrence rule '{text}' is not supported.");
+            }
+
+            yield break;
+        }
+
+        // The time zones have at most one onset a day
+        if (rule is HourlyRecurrenceRule or MinutelyRecurrenceRule or SecondlyRecurrenceRule || rule.ByHours?.Count > 1 || rule.ByMinutes?.Count > 1 || rule.BySeconds?.Count > 1)
+        {
+            throw new NotSupportedException($"The recurrence rule '{text}' has several onsets a day, which is not supported.");
+        }
+
+        if (rule.EndDate is { Kind: DateTimeKind.Utc } until)
         {
             // The end of the rule is in UTC, and the onsets are local times with the offset before the transition
-            rule.Until = new CalendarDateTime(new DateTime(Math.Clamp(until.Value.Ticks + offsetFrom.Ticks, DateTime.MinValue.Ticks, DateTime.MaxValue.Ticks), DateTimeKind.Unspecified));
+            rule = rule.WithEndDate(new DateTime(Math.Clamp(until.Ticks + offsetFrom.Ticks, DateTime.MinValue.Ticks, DateTime.MaxValue.Ticks), DateTimeKind.Unspecified));
         }
 
-        return EnumerateFromStart(rule, DateTime.SpecifyKind(start, DateTimeKind.Unspecified));
-    }
-
-    /// <summary>Returns the occurrences of a rule. The parts that are not supported are reported only for a time after the start: the times before it do not need the rule.</summary>
-    private static IEnumerable<(DateTime Date, bool IsOccurrence)> EnumerateFromStart(RecurrenceRule rule, DateTime start)
-    {
-        yield return (start, true);
-        foreach (var period in rule.GetPeriods(start).Skip(1))
+        var previous = start;
+        foreach (var onset in rule.GetEventOccurrences(start).Skip(1))
         {
-            yield return period;
+            AddSearchedDays((onset - previous).Days);
+            yield return onset;
+            previous = onset;
+        }
+
+        // The rule is searched until its end, except when it has all the onsets of COUNT. A rule without an onset is searched in the whole cycle.
+        if (rule.Occurrences is null || previous == start)
+        {
+            AddSearchedDays(rule.EndDate is { } end && previous != start ? Math.Clamp((end - previous).Days, 0, DaysPerCycle) : DaysPerCycle);
         }
     }
 
-    private static IEnumerable<(DateTime Date, bool IsOccurrence)> GetRecurrenceDates(CalendarComponent observance, DateTime start) => observance.GetProperties("RDATE")
+    private void AddSearchedDays(long days)
+    {
+        _searchedDays += days;
+        if (_searchedDays > MaxSearchedDays)
+        {
+            throw new NotSupportedException("The rules of the observances of the time zone have too few onsets to be searched.");
+        }
+    }
+
+    private static IEnumerable<DateTime> GetRecurrenceDates(CalendarComponent observance, DateTime start) => observance.GetProperties("RDATE")
         .SelectMany(property => property.Value.Split(','))
         .Select(value => CalendarDateTime.Parse(value)?.Value)
         .OfType<DateTime>()
         .Where(date => date > start)
         .Distinct()
-        .Order()
-        .Select(date => (date, true));
-
-    /// <summary>Removes a part of the rule that has only the value of the start, as it does not change the occurrences.</summary>
-    private static void RemoveTimeOfStart(RecurrenceRule rule, string name, int value)
-    {
-        if (rule.OtherParts.TryGetValue(name, out var text) && int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number == value)
-        {
-            rule.OtherParts.Remove(name);
-        }
-    }
+        .Order();
 
     /// <summary>The start of an observance: a transition.</summary>
     /// <param name="UtcTicks">The time in UTC, which can be out of the range of <see cref="DateTime"/> by less than a day.</param>
@@ -220,5 +231,5 @@ internal sealed class TimeZoneOnsets
     [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Auto)]
     public readonly record struct Onset(long UtcTicks, TimeSpan OffsetTo, TimeSpan OffsetFrom, bool IsDaylight);
 
-    private sealed record Source(int Index, bool IsDaylight, TimeSpan OffsetTo, TimeSpan OffsetFrom, IEnumerator<(DateTime Date, bool IsOccurrence)> Onsets);
+    private sealed record Source(int Index, bool IsDaylight, TimeSpan OffsetTo, TimeSpan OffsetFrom, IEnumerator<DateTime> Onsets);
 }

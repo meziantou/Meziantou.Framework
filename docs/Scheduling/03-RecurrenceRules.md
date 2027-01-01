@@ -140,6 +140,29 @@ Assert.Null(rule.GetNextOccurrences(dtStart).Where(occurrence => occurrence > af
 ```
 <!-- endref -->
 
+### The occurrences of an event
+
+The start of an iCalendar event is always its first occurrence, and counts in `COUNT`, even when the rule does not match it (RFC 5545 section 3.8.5.3). [GetNextOccurrences](cref:Meziantou.Framework.Scheduling.RecurrenceRule.GetNextOccurrences) returns only the dates of the rule. Use [GetEventOccurrences](cref:Meziantou.Framework.Scheduling.RecurrenceRule.GetEventOccurrences) for the occurrences of an event:
+
+<!-- ref:../../tests/Meziantou.Framework.Scheduling.Tests/RecurrenceRuleTests.cs;region=RecurrenceRule_GetEventOccurrences;format=md-fenced-code-block;dedent=true -->
+```csharp
+var rule = RecurrenceRule.Parse("FREQ=MONTHLY;BYDAY=-1FR;COUNT=3");
+var dtStart = new DateTime(2026, 01, 15, 17, 00, 00); // A Thursday
+
+// The start of an event is its first occurrence, and counts in COUNT
+Assert.Equal(
+    [new DateTime(2026, 01, 15, 17, 00, 00), new DateTime(2026, 01, 30, 17, 00, 00), new DateTime(2026, 02, 27, 17, 00, 00)],
+    rule.GetEventOccurrences(dtStart));
+
+// The dates of the rule only
+Assert.Equal(
+    [new DateTime(2026, 01, 30, 17, 00, 00), new DateTime(2026, 02, 27, 17, 00, 00), new DateTime(2026, 03, 27, 17, 00, 00)],
+    rule.GetNextOccurrences(dtStart));
+```
+<!-- endref -->
+
+Set `isAllDay` when the start is a date: the occurrences are dates, and `BYHOUR`, `BYMINUTE` and `BYSECOND` are ignored. A rule with a frequency of less than a day, or that selects times with `BYSETPOS`, then throws a `NotSupportedException`.
+
 ## End the series
 
 `COUNT` ends the series after a number of occurrences, `UNTIL` after a date. A rule with neither never ends: [IsForever](cref:Meziantou.Framework.Scheduling.RecurrenceRule.IsForever) returns `true`.
@@ -171,40 +194,58 @@ Assert.Null(rule.GetNextOccurrences(dtStart).Where(occurrence => occurrence > af
 
 An instant bounds the occurrences of a start date whose `Kind` is `Utc` or `Local`, or of a `DateTimeOffset`, by instant; it bounds the occurrences of an `Unspecified` start date by wall clock. A wall-clock `UNTIL` always bounds them by wall clock. `UNTIL` has a precision of one second, so an occurrence within the second of `UNTIL`, such as one that takes the fraction of a second of the start date, is included.
 
-## Modify a rule
+## The types of the rules
 
-The properties of a parsed rule can be changed, and `Text` writes the rule back:
+[Parse](cref:Meziantou.Framework.Scheduling.RecurrenceRule.Parse) and [TryParse](cref:Meziantou.Framework.Scheduling.RecurrenceRule.TryParse) create the rules. They return a type per frequency: [SecondlyRecurrenceRule](cref:Meziantou.Framework.Scheduling.SecondlyRecurrenceRule), [MinutelyRecurrenceRule](cref:Meziantou.Framework.Scheduling.MinutelyRecurrenceRule), [HourlyRecurrenceRule](cref:Meziantou.Framework.Scheduling.HourlyRecurrenceRule), [DailyRecurrenceRule](cref:Meziantou.Framework.Scheduling.DailyRecurrenceRule), [WeeklyRecurrenceRule](cref:Meziantou.Framework.Scheduling.WeeklyRecurrenceRule), [MonthlyRecurrenceRule](cref:Meziantou.Framework.Scheduling.MonthlyRecurrenceRule) and [YearlyRecurrenceRule](cref:Meziantou.Framework.Scheduling.YearlyRecurrenceRule). Each one has the rule parts that only its frequency accepts, such as `ByWeekDays` (`BYDAY`), whose days have a position in the month or the year in the monthly and yearly rules ([ByDay](cref:Meziantou.Framework.Scheduling.ByDay)):
 
-<!-- ref:../../tests/Meziantou.Framework.Scheduling.Tests/RecurrenceRuleTests.cs;region=RecurrenceRule_Modify;format=md-fenced-code-block;dedent=true -->
+<!-- ref:../../tests/Meziantou.Framework.Scheduling.Tests/RecurrenceRuleTests.cs;region=RecurrenceRule_Types;format=md-fenced-code-block;dedent=true -->
 ```csharp
-var rule = RecurrenceRule.Parse("FREQ=DAILY;BYHOUR=9");
-rule.Interval = 2;
-rule.Occurrences = 3;
-rule.ByMinutes = [30];
+// The first Monday and the last Friday of each month, until the end of March 31
+var rule = RecurrenceRule.Parse("FREQ=MONTHLY;UNTIL=20240331;BYDAY=1MO,-1FR");
 
-Assert.Equal("FREQ=DAILY;INTERVAL=2;COUNT=3;BYHOUR=9;BYMINUTE=30", rule.Text);
-Assert.Equal(
-    [
-        new DateTime(2024, 01, 01, 09, 30, 00),
-        new DateTime(2024, 01, 03, 09, 30, 00),
-        new DateTime(2024, 01, 05, 09, 30, 00),
-    ],
-    rule.GetNextOccurrences(new DateTime(2024, 01, 01)));
+// The type of the rule is its frequency
+var monthly = Assert.IsType<MonthlyRecurrenceRule>(rule);
+Assert.Equal([new ByDay(DayOfWeek.Monday, 1), new ByDay(DayOfWeek.Friday, -1)], monthly.ByWeekDays);
+Assert.Equal(new DateTime(2024, 03, 31), monthly.EndDate);
+Assert.True(monthly.IsEndDateDateOnly);
 ```
 <!-- endref -->
 
-| Property | Rule part |
-| --- | --- |
-| [Interval](cref:Meziantou.Framework.Scheduling.RecurrenceRule.Interval) | `INTERVAL`; at least 1 |
-| [Occurrences](cref:Meziantou.Framework.Scheduling.RecurrenceRule.Occurrences) | `COUNT`; not negative |
-| [EndDate](cref:Meziantou.Framework.Scheduling.RecurrenceRule.EndDate) | `UNTIL` |
-| [WeekStart](cref:Meziantou.Framework.Scheduling.RecurrenceRule.WeekStart) | `WKST` |
-| [BySeconds](cref:Meziantou.Framework.Scheduling.RecurrenceRule.BySeconds), [ByMinutes](cref:Meziantou.Framework.Scheduling.RecurrenceRule.ByMinutes), [ByHours](cref:Meziantou.Framework.Scheduling.RecurrenceRule.ByHours), [ByMonths](cref:Meziantou.Framework.Scheduling.RecurrenceRule.ByMonths), [ByMonthDays](cref:Meziantou.Framework.Scheduling.RecurrenceRule.ByMonthDays), [BySetPositions](cref:Meziantou.Framework.Scheduling.RecurrenceRule.BySetPositions) | The `BY…` rule parts |
+Two rules are equal when they have the same [Text](cref:Meziantou.Framework.Scheduling.RecurrenceRule.Text).
 
-- [Occurrences](cref:Meziantou.Framework.Scheduling.RecurrenceRule.Occurrences) and [EndDate](cref:Meziantou.Framework.Scheduling.RecurrenceRule.EndDate) cannot both be set: setting one while the other has a value throws an `InvalidOperationException`.
-- Setting [EndDate](cref:Meziantou.Framework.Scheduling.RecurrenceRule.EndDate) replaces a date with a date-time, which is an exact bound.
-- The values of the `BY…` lists are checked when the enumeration of the occurrences starts, which throws an `InvalidOperationException` for a value such as `ByHours = [24]`.
-- The rule is read when the enumeration starts: changing it does not change an enumeration in progress.
+## Modify a rule
+
+A rule is immutable, and always valid. [WithInterval](cref:Meziantou.Framework.Scheduling.RecurrenceRule.WithInterval), [WithOccurrences](cref:Meziantou.Framework.Scheduling.RecurrenceRule.WithOccurrences) and [WithEndDate](cref:Meziantou.Framework.Scheduling.RecurrenceRule.WithEndDate) return a copy with another value. `Text` writes the rule back:
+
+<!-- ref:../../tests/Meziantou.Framework.Scheduling.Tests/RecurrenceRuleTests.cs;region=RecurrenceRule_Modify;format=md-fenced-code-block;dedent=true -->
+```csharp
+var daily = RecurrenceRule.Parse("FREQ=DAILY;BYHOUR=9");
+var rule = daily.WithInterval(2).WithOccurrences(3);
+
+Assert.Equal("FREQ=DAILY;BYHOUR=9", daily.Text);
+Assert.Equal("FREQ=DAILY;INTERVAL=2;COUNT=3;BYHOUR=9", rule.Text);
+Assert.Equal(
+    [
+        new DateTime(2024, 01, 01, 09, 00, 00),
+        new DateTime(2024, 01, 03, 09, 00, 00),
+        new DateTime(2024, 01, 05, 09, 00, 00),
+    ],
+    rule.GetNextOccurrences(new DateTime(2024, 01, 01)));
+
+// UNTIL replaces COUNT
+Assert.Equal("FREQ=DAILY;INTERVAL=2;UNTIL=20240131;BYHOUR=9", rule.WithEndDate(new DateTime(2024, 01, 31), isDateOnly: true).Text);
+```
+<!-- endref -->
+
+| Method | Rule part |
+| --- | --- |
+| [WithInterval](cref:Meziantou.Framework.Scheduling.RecurrenceRule.WithInterval) | `INTERVAL`; at least 1 |
+| [WithOccurrences](cref:Meziantou.Framework.Scheduling.RecurrenceRule.WithOccurrences) | `COUNT`; not negative. It removes `UNTIL` |
+| [WithEndDate](cref:Meziantou.Framework.Scheduling.RecurrenceRule.WithEndDate) | `UNTIL`. It removes `COUNT` |
+
+- `COUNT` and `UNTIL` cannot be used together, so setting one removes the other. `null` removes only the part of the method: `rule.WithOccurrences(null)` keeps `UNTIL`.
+- `WithEndDate(date)` ends the rule at an exact time. `WithEndDate(date, isDateOnly: true)` writes a date (`UNTIL=20240131`), which includes the whole day.
+- To change another part, such as `BYDAY`, parse a new rule.
 - `Text`, and `ToString`, write the rule with the invariant culture. The `X-` rule parts are written at the end.
 
 ## Weeks of the year

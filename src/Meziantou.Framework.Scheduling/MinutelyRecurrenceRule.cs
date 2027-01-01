@@ -11,18 +11,25 @@ namespace Meziantou.Framework.Scheduling;
 /// Assert.Equal(new DateTime(2024, 01, 01, 09, 15, 00), nextOccurrences[1]);
 /// </code>
 /// </example>
-internal sealed class MinutelyRecurrenceRule : RecurrenceRule
+public sealed class MinutelyRecurrenceRule : RecurrenceRule
 {
+    internal MinutelyRecurrenceRule()
+    {
+    }
+
     /// <summary>Limits occurrences to specific days of the week.</summary>
-    public IList<DayOfWeek> ByWeekDays { get; set; } = [];
+    public IReadOnlyList<DayOfWeek> ByWeekDays
+    {
+        get;
+        internal init => field = CopyDays(value);
+    } = [];
 
     /// <summary>Limits occurrences to specific days of the year (1-366, -1 to -366).</summary>
-    public IList<int> ByYearDays { get; set; } = [];
-
-    protected override IEnumerable<DateTime> GetNextOccurrencesInternal(DateTime startDate)
+    public IReadOnlyList<int> ByYearDays
     {
-        return GetNextOccurrencesInternal(startDate, endBound: null);
-    }
+        get;
+        internal init => field = CopyValues(value, "BYYEARDAY", min: 1, max: 366, allowNegative: true);
+    } = [];
 
     private protected override IEnumerable<DateTime> GetNextOccurrencesInternal(DateTime startDate, DateTime? endBound)
     {

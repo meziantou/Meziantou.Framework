@@ -1250,7 +1250,7 @@ internal static class VTimeZoneReader
                         }
 
                         // The bound is applied by the reader, which knows the offset a UTC bound is compared in.
-                        recurrenceRule.EndDate = null;
+                        recurrenceRule = recurrenceRule.WithEndDate(null);
                     }
 
                     RecurrenceRule = recurrenceRule;

@@ -17,15 +17,18 @@ namespace Meziantou.Framework.Scheduling;
 ///     nextOccurrences);
 /// </code>
 /// </example>
-internal sealed class WeeklyRecurrenceRule : RecurrenceRule
+public sealed class WeeklyRecurrenceRule : RecurrenceRule
 {
-    /// <summary>Limits occurrences to specific days of the week.</summary>
-    public IList<DayOfWeek> ByWeekDays { get; set; } = new List<DayOfWeek>();
-
-    protected override IEnumerable<DateTime> GetNextOccurrencesInternal(DateTime startDate)
+    internal WeeklyRecurrenceRule()
     {
-        return GetNextOccurrencesInternal(startDate, endBound: null);
     }
+
+    /// <summary>Limits occurrences to specific days of the week.</summary>
+    public IReadOnlyList<DayOfWeek> ByWeekDays
+    {
+        get;
+        internal init => field = CopyDays(value);
+    } = [];
 
     private protected override IEnumerable<DateTime> GetNextOccurrencesInternal(DateTime startDate, DateTime? endBound)
     {

@@ -38,12 +38,6 @@ public sealed class CalendarTests
     internal static string GetPath(string fileName) => Path.Combine(AppContext.BaseDirectory, "TestData", "Calendar", fileName);
 
     // The rules of python-dateutil whose occurrences differ. Remove a rule from the list when its occurrences are the ones dateutil expects.
-    private static readonly Dictionary<string, string> DateutilDifferences = new(StringComparer.Ordinal)
-    {
-        // [RFC 5545] 3.3.10: BYMONTHDAY must not be used with FREQ=WEEKLY. dateutil gives the days of the month, the reader limits the weekday of the start to them
-        ["testWeeklyByMonthDay"] = "BYMONTHDAY with FREQ=WEEKLY",
-        ["testWeeklyByMonthAndMonthDay"] = "BYMONTHDAY with FREQ=WEEKLY",
-    };
 
     // [RFC 5545] 3.3.10: BYDAY must not have a position with FREQ=WEEKLY and FREQ=DAILY. dateutil ignores the position
     private static readonly HashSet<string> DateutilRejectedRules = new(StringComparer.Ordinal)
@@ -52,6 +46,12 @@ public sealed class CalendarTests
         "testWeeklyByMonthAndNWeekDay",
         "testDailyByNWeekDay",
         "testDailyByMonthAndNWeekDay",
+
+        // [RFC 5545] 3.3.10: BYMONTHDAY must not be used with FREQ=WEEKLY
+        "testWeeklyByMonthDay",
+        "testWeeklyByMonthAndMonthDay",
+        "testWeeklyByMonthDayAndWeekDay",
+        "testWeeklyByMonthAndMonthDayAndWeekDay",
     };
 
     public static TheoryData<string> DateutilRules => [.. File.ReadLines(GetPath("dateutil-rrule.tsv")).Select(line => line[..line.IndexOf('\t', StringComparison.Ordinal)])];
@@ -72,6 +72,20 @@ public sealed class CalendarTests
                 Assert.Equal(card.Photo?.ToArray(), copy.Photo?.ToArray());
             }
         }
+    }
+
+    [Fact]
+    public void RecurrenceRule_Setter()
+    {
+        var rule = RecurrenceRule.Parse("FREQ=DAILY;COUNT=3").WithEndDate(new DateTime(2026, 3, 1), isDateOnly: true);
+        var ev = new VEvent { RecurrenceRule = rule };
+        var todo = new VTodo { RecurrenceRule = rule };
+        Assert.Equal("FREQ=DAILY;UNTIL=20260301", ev.GetProperty("RRULE")?.Value);
+        Assert.Equal(rule, ev.RecurrenceRule);
+        Assert.Equal(rule, todo.RecurrenceRule);
+
+        ev.RecurrenceRule = null;
+        Assert.Null(ev.GetProperty("RRULE"));
     }
 
     [Fact]
@@ -138,6 +152,21 @@ public sealed class CalendarTests
         Assert.Equal([new DateTime(2026, 1, 5, 9, 0, 0), new DateTime(2026, 1, 10, 9, 0, 0), new DateTime(2026, 1, 11, 9, 0, 0), new DateTime(2026, 1, 20, 9, 0, 0)], actual);
     }
 
+    /// <summary>Reads a rule as the property of an event does.</summary>
+    private static RecurrenceRule? ParseRule(string rule)
+    {
+        var ev = new VEvent();
+        ev.SetValue("RRULE", rule);
+        return ev.RecurrenceRule;
+    }
+
+    private static List<DateTime> GetOccurrences(string rule, DateTime start, int maxCount = 200, bool isDate = false)
+    {
+        var ev = new VEvent { Start = new CalendarDateTime(start, isDate: isDate) };
+        ev.SetValue("RRULE", rule);
+        return [.. ev.GetOccurrences().Take(maxCount)];
+    }
+
     [Theory]
     [MemberData(nameof(Rules))]
     public void RecurrenceRule_RoundTrip(string rule)
@@ -154,9 +183,9 @@ public sealed class CalendarTests
             Assert.Equal(actual.Order(), actual);
             Assert.Equal(actual.Distinct(), actual);
 
-            var written = RecurrenceRule.Parse(rule)!.ToString();
-            Assert.Equal(written, RecurrenceRule.Parse(written)!.ToString());
-            Assert.Equal(actual, RecurrenceRule.Parse(written)!.GetOccurrences(ev.Start.Value.Value).Take(60));
+            var written = ParseRule(rule)!.ToString();
+            Assert.Equal(written, ParseRule(written)!.ToString());
+            Assert.Equal(actual, GetOccurrences(written, ev.Start.Value.Value, 60));
         }
     }
 
@@ -170,31 +199,24 @@ public sealed class CalendarTests
         var expected = fields[3] is "-" ? [] : fields[3].Split(',').Select(ParseDateTime).ToList();
         if (DateutilRejectedRules.Contains(name))
         {
-            Assert.Null(RecurrenceRule.Parse(fields[2]));
+            Assert.Null(ParseRule(fields[2]));
             return;
         }
 
-        var rule = RecurrenceRule.Parse(fields[2])!;
-        var actual = rule.GetOccurrences(start).ToList();
+        var rule = ParseRule(fields[2])!;
+        var actual = GetOccurrences(fields[2], start, int.MaxValue);
         if (expected.FirstOrDefault() != start)
         {
             // [RFC 5545] 3.8.5.3: the start is the first occurrence, and counts in COUNT, even when the rule does not give it; dateutil does not count it
             Assert.Equal(start, actual[0]);
             actual.RemoveAt(0);
-            if (rule.Count is { } count)
+            if (rule.Occurrences is { } count)
             {
                 expected = [.. expected.Take(count - 1)];
             }
         }
 
-        if (DateutilDifferences.TryGetValue(name, out var difference))
-        {
-            Assert.NotEqual(expected, actual, "The occurrences are the ones dateutil expects: remove the rule from the differences (" + difference + ")");
-        }
-        else
-        {
-            Assert.Equal(expected, actual);
-        }
+        Assert.Equal(expected, actual);
 
         static DateTime ParseDateTime(string value) => DateTime.ParseExact(value, "yyyyMMdd'T'HHmmss", CultureInfo.InvariantCulture);
     }
@@ -208,14 +230,14 @@ public sealed class CalendarTests
     [InlineData("FREQ=YEARLY;BYDAY=WE;BYSETPOS=2,-2", "FREQ=YEARLY;BYDAY=WE,WE;BYSETPOS=-2,2,2,-2")]
     [InlineData("FREQ=MONTHLY;BYDAY=1SA,-1SU", "FREQ=MONTHLY;BYDAY=-1SU,1SA,1SA,-1SU")]
     [InlineData("FREQ=MONTHLY;BYMONTHDAY=29,-1", "FREQ=MONTHLY;BYMONTHDAY=-1,29,-1,29")]
-    [InlineData("FREQ=WEEKLY;BYDAY=MO,FR;BYMONTHDAY=13,-13", "FREQ=WEEKLY;BYDAY=FR,MO,MO,FR;BYMONTHDAY=-13,13,13,-13")]
+    [InlineData("FREQ=WEEKLY;BYDAY=MO,FR;BYMONTH=1,6", "FREQ=WEEKLY;BYDAY=FR,MO,MO,FR;BYMONTH=6,1,1,6")]
     [InlineData("FREQ=DAILY;BYDAY=SU;BYMONTH=1,6", "FREQ=DAILY;BYDAY=SU,SU;BYMONTH=6,1,6,1")]
     public void RecurrenceRule_RepeatedValues(string rule, string ruleWithRepeatedValues)
     {
         foreach (var start in new[] { new DateTime(2026, 1, 15, 9, 0, 0), new DateTime(2028, 2, 29, 8, 0, 0), new DateTime(9995, 12, 31, 0, 0, 0) })
         {
-            var expected = RecurrenceRule.Parse(rule)!.GetOccurrences(start).Take(100);
-            var actual = RecurrenceRule.Parse(ruleWithRepeatedValues)!.GetOccurrences(start).Take(100);
+            var expected = GetOccurrences(rule, start, 100);
+            var actual = GetOccurrences(ruleWithRepeatedValues, start, 100);
             Assert.Equal(expected, actual);
         }
     }
@@ -227,28 +249,32 @@ public sealed class CalendarTests
         // The time to search a year must not depend on the number of repeated values.
         var days = string.Join(',', Enumerable.Repeat("MO", 100_000));
         var monthDays = string.Join(',', Enumerable.Repeat("-3", 100_000));
+        var positions = string.Join(',', Enumerable.Repeat("13", 100_000));
         var start = new DateTime(2026, 1, 15, 9, 0, 0);
         foreach (var frequency in new[] { "YEARLY", "MONTHLY" })
         {
-            var rule = RecurrenceRule.Parse($"FREQ={frequency};BYDAY={days};BYMONTHDAY={monthDays};BYSETPOS=13")!;
-            Assert.Equal([start], rule.GetOccurrences(start));
+            Assert.Equal([start], GetOccurrences($"FREQ={frequency};BYDAY={days};BYMONTHDAY={monthDays};BYSETPOS=13", start));
+            Assert.Equal([start], GetOccurrences($"FREQ={frequency};BYDAY=MO;BYMONTHDAY=-3;BYSETPOS={positions}", start));
         }
     }
 
     [Fact]
-    public void RecurrenceRule_Snippet()
+    public void VEvent_GetOccurrences_Snippet()
     {
-        #region RecurrenceRule_GetOccurrences
-        var rule = RecurrenceRule.Parse("FREQ=MONTHLY;BYDAY=-1FR;COUNT=3")!;
-        var occurrences = rule.GetOccurrences(new DateTime(2026, 1, 30, 17, 0, 0)).ToList();
-        Assert.Equal([new DateTime(2026, 1, 30, 17, 0, 0), new DateTime(2026, 2, 27, 17, 0, 0), new DateTime(2026, 3, 27, 17, 0, 0)], occurrences);
+        #region VEvent_GetOccurrences
+        var ev = new VEvent
+        {
+            Start = new CalendarDateTime(new DateTime(2026, 1, 15, 17, 0, 0)),
+            RecurrenceRule = RecurrenceRule.Parse("FREQ=MONTHLY;BYDAY=-1FR;COUNT=3"),
+        };
+
+        // The start of the event is its first occurrence, and counts in COUNT, even when it is not a last Friday
+        Assert.Equal([new DateTime(2026, 1, 15, 17, 0, 0), new DateTime(2026, 1, 30, 17, 0, 0), new DateTime(2026, 2, 27, 17, 0, 0)], ev.GetOccurrences());
         #endregion
 
-        Assert.Null(RecurrenceRule.Parse("COUNT=3"));
-        Assert.Null(RecurrenceRule.Parse("FREQ=WEEKLY;BYDAY=XX"));
-        Assert.Throws<NotSupportedException>(() => RecurrenceRule.Parse("FREQ=DAILY;BYHOUR=9,17")!.GetOccurrences(new DateTime(2026, 1, 1)).First());
-        Assert.Throws<NotSupportedException>(() => RecurrenceRule.Parse("FREQ=HOURLY")!.GetOccurrences(new DateTime(2026, 1, 1)));
-        Assert.Equal("FREQ=DAILY;BYHOUR=9,17", RecurrenceRule.Parse("FREQ=DAILY;BYHOUR=9,17")!.ToString());
+        Assert.Null(ParseRule("COUNT=3"));
+        Assert.Null(ParseRule("FREQ=WEEKLY;BYDAY=XX"));
+        Assert.Equal("FREQ=DAILY;BYHOUR=9,17", ParseRule("FREQ=DAILY;BYHOUR=9,17")!.ToString());
     }
 
     [Fact]
@@ -389,7 +415,8 @@ public sealed class CalendarTests
     [Theory]
     [InlineData("BYHOUR=2")]
     [InlineData("BYHOUR=02;BYMINUTE=0;BYSECOND=00")]
-    public void VTimeZone_TimeOfStart(string parts)
+    [InlineData("BYHOUR=3")]
+    public void VTimeZone_TimeOfRule(string parts)
     {
         var timeZone = GetParisTimeZone("FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU;" + parts, "FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU");
         Assert.Equal(TimeSpan.FromHours(2), timeZone.GetUtcOffset(new DateTime(2026, 7, 1)));
@@ -397,9 +424,8 @@ public sealed class CalendarTests
     }
 
     [Theory]
-    [InlineData("FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU;BYHOUR=3")]
     [InlineData("FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU;BYHOUR=2,3")]
-    [InlineData("FREQ=YEARLY;BYYEARDAY=88")]
+    [InlineData("RSCALE=CHINESE;FREQ=YEARLY")]
     [InlineData("FREQ=HOURLY")]
     public void VTimeZone_UnsupportedRule(string rule)
     {
@@ -565,37 +591,30 @@ public sealed class CalendarTests
     [InlineData("HOURLY")]
     public void RecurrenceRule_PositionOfDay_Rejected(string frequency)
     {
-        Assert.Null(RecurrenceRule.Parse($"FREQ={frequency};BYDAY=1MO"));
-        Assert.Null(RecurrenceRule.Parse($"BYDAY=TU,-1MO;FREQ={frequency}"));
-        Assert.NotNull(RecurrenceRule.Parse($"FREQ={frequency};BYDAY=MO"));
-
-        var rule = new RecurrenceRule { Frequency = Enum.Parse<RecurrenceFrequency>(frequency, ignoreCase: true), ByDay = { new RecurrenceDay(DayOfWeek.Monday, 1) } };
-        Assert.Throws<NotSupportedException>(() => rule.GetOccurrences(new DateTime(2026, 1, 1)));
+        Assert.Null(ParseRule($"FREQ={frequency};BYDAY=1MO"));
+        Assert.Null(ParseRule($"BYDAY=TU,-1MO;FREQ={frequency}"));
+        Assert.NotNull(ParseRule($"FREQ={frequency};BYDAY=MO"));
     }
 
     [Theory]
     [InlineData("FREQ=DAILY;BYMONTH=2;BYMONTHDAY=29", "2096-02-29", "2104-02-29")]
-    [InlineData("FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR,SA,SU;BYMONTH=2;BYMONTHDAY=29", "2096-02-29", "2104-02-29")]
     [InlineData("FREQ=DAILY;BYMONTH=2;BYMONTHDAY=29;BYDAY=WE", "2096-02-29", "2108-02-29")]
-    [InlineData("FREQ=WEEKLY;BYMONTH=2;BYMONTHDAY=29;BYDAY=WE", "2096-02-29", "2108-02-29")]
     [InlineData("FREQ=MONTHLY;BYMONTH=2;BYMONTHDAY=29;BYDAY=MO", "2072-02-29", "2112-02-29")]
     public void RecurrenceRule_SparseOccurrences(string rule, string start, string expected)
     {
-        var parsed = RecurrenceRule.Parse(rule + ";COUNT=2")!;
-        Assert.Equal([ParseDate(start), ParseDate(expected)], parsed.GetOccurrences(ParseDate(start)));
+        Assert.Equal([ParseDate(start), ParseDate(expected)], GetOccurrences(rule + ";COUNT=2", ParseDate(start)));
 
         static DateTime ParseDate(string value) => DateTime.ParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture);
     }
 
     [Theory]
     [InlineData("FREQ=DAILY;BYMONTH=2;BYMONTHDAY=30")]
-    [InlineData("FREQ=WEEKLY;BYMONTH=4;BYMONTHDAY=31")]
     [InlineData("FREQ=MONTHLY;BYMONTH=2;BYMONTHDAY=30")]
     [InlineData("FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=30")]
     public void RecurrenceRule_Impossible(string rule)
     {
         var start = new DateTime(2026, 1, 15, 9, 0, 0);
-        Assert.Equal([start], RecurrenceRule.Parse(rule)!.GetOccurrences(start));
+        Assert.Equal([start], GetOccurrences(rule, start));
     }
 
     private static VTimeZone GetParisTimeZone(string daylightRule, string standardRule)
@@ -1092,13 +1111,12 @@ public sealed class CalendarTests
     [InlineData("FREQ=DAILY;BYDAY=MO;BYDAY=MO")]
     [InlineData("FREQ=DAILY;BYMONTHDAY=1;BYMONTHDAY=1")]
     [InlineData("FREQ=DAILY;BYMONTH=1;bymonth=1")]
-    [InlineData("FREQ=DAILY;BYSETPOS=1;BYSETPOS=1")]
+    [InlineData("FREQ=DAILY;BYDAY=MO;BYSETPOS=1;BYSETPOS=1")]
     [InlineData("FREQ=DAILY;BYHOUR=1;BYHOUR=1")]
-    [InlineData("FREQ=DAILY;X-A=1;X-A=1")]
     public void RecurrenceRule_RepeatedPart_Rejected(string rule)
     {
-        Assert.Null(RecurrenceRule.Parse(rule));
-        Assert.NotNull(RecurrenceRule.Parse(rule[..rule.LastIndexOf(';', StringComparison.Ordinal)]));
+        Assert.Null(ParseRule(rule));
+        Assert.NotNull(ParseRule(rule[..rule.LastIndexOf(';', StringComparison.Ordinal)]));
     }
 
     [Theory]
@@ -1107,8 +1125,8 @@ public sealed class CalendarTests
     [InlineData("freq=daily;until=20260131;interval=2;count=5")]
     public void RecurrenceRule_CountAndUntil_Rejected(string rule)
     {
-        Assert.Null(RecurrenceRule.Parse(rule));
-        Assert.NotNull(RecurrenceRule.Parse(rule[..rule.LastIndexOf(';', StringComparison.Ordinal)]));
+        Assert.Null(ParseRule(rule));
+        Assert.NotNull(ParseRule(rule[..rule.LastIndexOf(';', StringComparison.Ordinal)]));
 
         // An event with a malformed rule has one occurrence
         Assert.Single(CreateEvent("DTSTART:20260101T090000Z\r\nRRULE:" + rule).GetOccurrences());
@@ -1129,7 +1147,7 @@ public sealed class CalendarTests
     [InlineData("0001-01-01T09:00:00", "FREQ=WEEKLY;WKST=SU;BYDAY=SU,MO;COUNT=4", "0001-01-01,0001-01-07,0001-01-08,0001-01-14")]
     public void RecurrenceRule_LimitsOfDateTime(string start, string rule, string expected)
     {
-        var occurrences = RecurrenceRule.Parse(rule)!.GetOccurrences(DateTime.Parse(start, CultureInfo.InvariantCulture)).ToList();
+        var occurrences = GetOccurrences(rule, DateTime.Parse(start, CultureInfo.InvariantCulture));
         Assert.Equal(expected, string.Join(",", occurrences.Select(date => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))));
         Assert.All(occurrences, date => Assert.Equal(start[11..], date.ToString("HH:mm:ss", CultureInfo.InvariantCulture)));
     }
@@ -1137,37 +1155,75 @@ public sealed class CalendarTests
     [Fact]
     public void RecurrenceRule_ManyRepeatedParts_Rejected()
     {
-        Assert.Null(RecurrenceRule.Parse("FREQ=DAILY" + string.Concat(Enumerable.Repeat(";BYMONTH=1", 200_000))));
-        Assert.HasCount(200_001, RecurrenceRule.Parse("FREQ=DAILY;BYMONTH=1" + string.Concat(Enumerable.Repeat(",1", 200_000)))!.ByMonth);
+        Assert.Null(ParseRule("FREQ=DAILY" + string.Concat(Enumerable.Repeat(";BYMONTH=1", 200_000))));
+        Assert.HasCount(200_001, ParseRule("FREQ=DAILY;BYMONTH=1" + string.Concat(Enumerable.Repeat(",1", 200_000)))!.ByMonths);
     }
 
     [Theory]
     [InlineData("RSCALE=CHINESE;FREQ=YEARLY;COUNT=3")]
     [InlineData("RSCALE=GREGORIAN;FREQ=MONTHLY;SKIP=FORWARD;COUNT=3")]
-    [InlineData("FREQ=DAILY;BYHOUR=9")]
-    [InlineData("FREQ=DAILY;BYMINUTE=9")]
-    [InlineData("FREQ=DAILY;BYSECOND=9")]
-    [InlineData("FREQ=YEARLY;BYYEARDAY=9")]
-    [InlineData("FREQ=YEARLY;BYWEEKNO=9")]
-    public void RecurrenceRule_UnsupportedPart_Throws(string rule)
+    [InlineData("FREQ=WEEKLY;BYMONTHDAY=13")]
+    [InlineData("FREQ=DAILY;BYSETPOS=1")]
+    [InlineData("FREQ=MONTHLY;BYYEARDAY=9")]
+    [InlineData("FREQ=MONTHLY;BYWEEKNO=9")]
+    [InlineData("FREQ=DAILY;UNKNOWN=1")]
+    public void VEvent_GetOccurrences_UnsupportedRule_Throws(string rule)
     {
-        Assert.Throws<NotSupportedException>(() => RecurrenceRule.Parse(rule)!.GetOccurrences(new DateTime(2013, 2, 10)));
+        // The event repeats: it must not look like an event with one occurrence
+        Assert.Null(ParseRule(rule));
+        Assert.Throws<NotSupportedException>(() => GetOccurrences(rule, new DateTime(2013, 2, 10)));
+    }
+
+    [Theory]
+    [InlineData("FREQ=DAILY;BYHOUR=9,17;COUNT=4", "2026-01-01T09:00:00,2026-01-01T17:00:00,2026-01-02T09:00:00,2026-01-02T17:00:00")]
+    [InlineData("FREQ=HOURLY;INTERVAL=5;COUNT=3", "2026-01-01T09:00:00,2026-01-01T14:00:00,2026-01-01T19:00:00")]
+    [InlineData("FREQ=YEARLY;BYYEARDAY=32;COUNT=3", "2026-01-01T09:00:00,2026-02-01T09:00:00,2027-02-01T09:00:00")]
+    [InlineData("FREQ=YEARLY;BYWEEKNO=20;BYDAY=MO;COUNT=3", "2026-01-01T09:00:00,2026-05-11T09:00:00,2027-05-17T09:00:00")]
+    [InlineData(" FREQ=DAILY; INTERVAL = 2 ;BYDAY=TH, SA;COUNT=3 ", "2026-01-01T09:00:00,2026-01-03T09:00:00,2026-01-15T09:00:00")]
+    [InlineData("FREQ=DAILY;UNTIL=20260102T235960z", "2026-01-01T09:00:00,2026-01-02T09:00:00")]
+    [InlineData("FREQ=DAILY;COUNT=0", "2026-01-01T09:00:00")]
+    public void VEvent_GetOccurrences_Rules(string rule, string expected)
+    {
+        var occurrences = GetOccurrences(rule, new DateTime(2026, 1, 1, 9, 0, 0));
+        Assert.Equal(expected, string.Join(",", occurrences.Select(date => date.ToString("s", CultureInfo.InvariantCulture))));
+    }
+
+    [Fact]
+    public void VEvent_GetOccurrences_TimesOfDate()
+    {
+        // [RFC 5545] 3.3.10: the times of the rule are ignored when the start is a date
+        var start = new DateTime(2026, 1, 1);
+        Assert.Equal([start, start.AddDays(1)], GetOccurrences("FREQ=DAILY;BYHOUR=9,17;BYMINUTE=30;COUNT=2", start, isDate: true));
+        Assert.Throws<NotSupportedException>(() => GetOccurrences("FREQ=HOURLY;COUNT=2", start, isDate: true));
+        Assert.Throws<NotSupportedException>(() => GetOccurrences("FREQ=DAILY;BYHOUR=9,17;BYSETPOS=1;COUNT=2", start, isDate: true));
+    }
+
+    [Theory]
+    [InlineData(DateTimeKind.Unspecified)]
+    [InlineData(DateTimeKind.Utc)]
+    public void VEvent_GetOccurrences_KeepsKind(DateTimeKind kind)
+    {
+        // The result does not depend on the time zone of the system
+        var occurrences = GetOccurrences("FREQ=DAILY;UNTIL=20260102T090000Z", new DateTime(2026, 1, 1, 9, 0, 0, kind));
+        Assert.Equal([new DateTime(2026, 1, 1, 9, 0, 0), new DateTime(2026, 1, 2, 9, 0, 0)], occurrences);
+        Assert.All(occurrences, date => Assert.Equal(kind, date.Kind));
+    }
+
+    [Fact]
+    public void VTimeZone_ManyRulesWithoutOnset_Throws()
+    {
+        // Each rule is searched in 400 years: the time must not depend on the number of observances
+        var timeZone = CreateCalendar("BEGIN:VTIMEZONE\r\nTZID:T\r\n"
+            + string.Concat(Enumerable.Repeat("BEGIN:STANDARD\r\nDTSTART:19990101T000000\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0100\r\nRRULE:FREQ=DAILY;BYMONTHDAY=29;BYMONTH=2;BYDAY=MO;INTERVAL=7\r\nEND:STANDARD\r\n", 10_000))
+            + "END:VTIMEZONE\r\n").TimeZones.Single();
+        Assert.Throws<NotSupportedException>(() => timeZone.GetUtcOffset(new DateTime(2026, 1, 1)));
+        Assert.Equal(TimeSpan.FromHours(1), timeZone.GetUtcOffset(new DateTime(1998, 1, 1)));
     }
 
     [Fact]
     public void RecurrenceRule_DefaultScale()
     {
-        var rule = RecurrenceRule.Parse("RSCALE=GREGORIAN;FREQ=MONTHLY;SKIP=OMIT;COUNT=2")!;
-        Assert.Equal([new DateTime(2026, 1, 31), new DateTime(2026, 3, 31)], rule.GetOccurrences(new DateTime(2026, 1, 31)));
-    }
-
-    [Fact]
-    public void RecurrenceRule_Interval_LessThanOne_Throws()
-    {
-        var rule = new RecurrenceRule();
-        Assert.Throws<ArgumentOutOfRangeException>(() => rule.Interval = 0);
-        Assert.Throws<ArgumentOutOfRangeException>(() => rule.Interval = -1);
-        Assert.Equal(1, rule.Interval);
+        Assert.Equal([new DateTime(2026, 1, 31), new DateTime(2026, 3, 31)], GetOccurrences("RSCALE=GREGORIAN;FREQ=MONTHLY;SKIP=OMIT;COUNT=2", new DateTime(2026, 1, 31)));
     }
 
     [Fact]
@@ -1443,7 +1499,7 @@ public sealed class CalendarTests
         Assert.Equal("DTSTART;TZID=\"UTC-08:00\":20260302T170000", ev.GetProperty("DTSTART")!.ToString());
         Assert.Equal("DTEND;TZID=\"UTC-08:00\":20260302T180000", ev.GetProperty("DTEND")!.ToString());
         Assert.Equal("EXDATE;TZID=\"UTC-08:00\":20260309T170000", ev.GetProperty("EXDATE")!.ToString());
-        Assert.Equal("FREQ=WEEKLY;UNTIL=20260324T000000Z;BYDAY=MO;WKST=SU", ev.GetProperty("RRULE")!.Value);
+        Assert.Equal("FREQ=WEEKLY;UNTIL=20260324T000000Z;WKST=SU;BYDAY=MO", ev.GetProperty("RRULE")!.Value);
         Assert.Equal([new DateTime(2026, 3, 2, 17, 0, 0), new DateTime(2026, 3, 16, 17, 0, 0), new DateTime(2026, 3, 23, 17, 0, 0)], ev.GetOccurrences());
         Assert.Equal(new DateTime(2026, 3, 24, 0, 0, 0, DateTimeKind.Utc), new CalendarDateTime(new DateTime(2026, 3, 23, 17, 0, 0), "UTC-08:00").ToUtc(calendar));
 
@@ -1939,8 +1995,21 @@ public sealed class CalendarTests
     {
         var pattern = new MapiRecurrencePattern { Frequency = MapiRecurrenceFrequency.Monthly, PatternType = type, DayOfMonth = day };
         var ev = new VCalendar().AddAppointment(CreateRecurringAppointment(new DateTime(2026, 1, day, 9, 0, 0), 0, pattern));
-        Assert.Equal($"FREQ=MONTHLY;{expectedPart};WKST=SU", ev.GetProperty("RRULE")!.Value);
+        Assert.Equal($"FREQ=MONTHLY;WKST=SU;{expectedPart}", ev.GetProperty("RRULE")!.Value);
         Assert.Equal(expectedDays, string.Join(",", ev.GetOccurrences().Take(4).Select(date => date.Day.ToString(CultureInfo.InvariantCulture))));
+    }
+
+    [Theory]
+    [InlineData(MapiRecurrenceFrequency.Monthly, 1)]
+    [InlineData(MapiRecurrenceFrequency.Yearly, 12)]
+    public void AddAppointment_NthDayWithoutDays(MapiRecurrenceFrequency frequency, int period)
+    {
+        // BYSETPOS needs the days it selects ([RFC 5545] 3.3.10)
+        var start = new DateTime(2026, 1, 15, 9, 0, 0);
+        var pattern = new MapiRecurrencePattern { Frequency = frequency, PatternType = MapiRecurrencePatternType.MonthNth, Period = period, WeekOfMonth = 2 };
+        var ev = new VCalendar().AddAppointment(CreateRecurringAppointment(start, 0, pattern));
+        Assert.Null(ev.GetProperty("RRULE"));
+        Assert.Equal([start], ev.GetOccurrences());
     }
 
     [Fact]

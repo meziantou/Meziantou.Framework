@@ -405,26 +405,39 @@ public sealed class SmimeTests
 
         // The message of a content encrypted for somebody else
         var expected = Assert.Throws<CryptographicException>(() => Smime.Decrypt(CreatePkcs7Mime("enveloped-data", content), [Alice])).Message;
-        foreach (var length in (int[])[0, 1, 7, 11, 40, 200])
+        foreach (var length in (int[])[0, 1, 7, 11])
         {
             publicKey.Encrypt(new byte[length], RSAEncryptionPadding.Pkcs1).CopyTo(content, offset);
             Assert.Equal(expected, Assert.Throws<CryptographicException>(() => Smime.Decrypt(CreatePkcs7Mime("enveloped-data", content), [Bob])).Message);
         }
 
-        // The last byte of an encrypted key is changed: its padding is not valid. The key used instead is random, and one time in
-        // 256 the content decrypts to something else
+        // Windows uses the first bytes of a key that is too long
+        foreach (var length in (int[])[40, 200])
+        {
+            publicKey.Encrypt(new byte[length], RSAEncryptionPadding.Pkcs1).CopyTo(content, offset);
+            AssertNotDecrypted();
+        }
+
+        // The last byte of an encrypted key is changed: its padding is not valid, and the key used instead is random
         encryptedKey[^1] ^= 1;
         encryptedKey.CopyTo(content, offset);
-        try
+        AssertNotDecrypted();
+
+        // With a wrong key of a valid length, one time in 256 the padding of the content is valid, and it decrypts to something else
+        void AssertNotDecrypted()
         {
-            Smime.Decrypt(CreatePkcs7Mime("enveloped-data", content), [Bob]);
-        }
-        catch (CryptographicException ex)
-        {
-            Assert.Equal(expected, ex.Message);
-        }
-        catch (InvalidEmailDataException)
-        {
+            try
+            {
+                var entity = Smime.Decrypt(CreatePkcs7Mime("enveloped-data", content), [Bob]);
+                Assert.DoesNotContain("Secret", Encoding.Latin1.GetString(ToEntityBytes(entity)));
+            }
+            catch (CryptographicException ex)
+            {
+                Assert.Equal(expected, ex.Message);
+            }
+            catch (InvalidEmailDataException)
+            {
+            }
         }
     }
 

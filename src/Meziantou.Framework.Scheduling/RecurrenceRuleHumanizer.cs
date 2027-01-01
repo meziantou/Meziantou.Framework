@@ -12,7 +12,7 @@ internal abstract class RecurrenceRuleHumanizer
 
     /// <summary>Converts a recurrence rule to human-readable text using the current UI culture.</summary>
     /// <param name="rrule">The recurrence rule to convert.</param>
-    /// <returns>A human-readable string representation of the recurrence rule, or <see langword="null"/> when the culture is not supported or the rule is not one of the types created by <see cref="RecurrenceRule.Parse(string)"/>.</returns>
+    /// <returns>A human-readable string representation of the recurrence rule, or <see langword="null"/> when the culture is not supported.</returns>
     public static string? GetText(RecurrenceRule rrule)
     {
         return GetText(rrule, cultureInfo: null);
@@ -21,7 +21,7 @@ internal abstract class RecurrenceRuleHumanizer
     /// <summary>Converts a recurrence rule to human-readable text using the specified culture.</summary>
     /// <param name="rrule">The recurrence rule to convert.</param>
     /// <param name="cultureInfo">The culture to use for formatting, or <see langword="null"/> to use the current UI culture.</param>
-    /// <returns>A human-readable string representation of the recurrence rule, or <see langword="null"/> when the culture is not supported or the rule is not one of the types created by <see cref="RecurrenceRule.Parse(string)"/>.</returns>
+    /// <returns>A human-readable string representation of the recurrence rule, or <see langword="null"/> when the culture is not supported.</returns>
     public static string? GetText(RecurrenceRule rrule, CultureInfo? cultureInfo)
     {
         ArgumentNullException.ThrowIfNull(rrule);
@@ -30,12 +30,7 @@ internal abstract class RecurrenceRuleHumanizer
         if (humanizer is null)
             return null;
 
-        // A class deriving from RecurrenceRule outside of this library defines its own occurrences, which its rule parts may not describe
-        var parts = RuleParts.Create(rrule);
-        if (parts is null)
-            return null;
-
-        return humanizer.GetText(parts);
+        return humanizer.GetText(RuleParts.Create(rrule));
     }
 
     /// <summary>Gets the humanizer of the language of a culture.</summary>
@@ -300,13 +295,13 @@ internal abstract class RecurrenceRuleHumanizer
     /// <summary>A frequency-independent view of the parts of a recurrence rule.</summary>
     protected sealed class RuleParts
     {
-        private RuleParts(Frequency frequency, RecurrenceRule rrule, IEnumerable<ByDay>? byDays, IList<int>? byYearDays, IList<int>? byWeekNumbers)
+        private RuleParts(Frequency frequency, RecurrenceRule rrule, IEnumerable<ByDay>? byDays, IEnumerable<int>? byYearDays, IEnumerable<int>? byWeekNumbers)
         {
             Frequency = frequency;
             Interval = rrule.Interval;
             Occurrences = rrule.Occurrences;
             EndDate = rrule.EndDate;
-            IsEndDateDate = rrule.IsEndDateDate;
+            IsEndDateDateOnly = rrule.IsEndDateDateOnly;
             WeekStart = rrule.WeekStart;
             ByDays = byDays is null ? [] : [.. byDays.Distinct()];
             ByMonthDays = SortPositions(rrule.ByMonthDays);
@@ -328,7 +323,7 @@ internal abstract class RecurrenceRuleHumanizer
         public DateTime? EndDate { get; }
 
         /// <summary>Gets a value indicating whether <see cref="EndDate"/> is a DATE, which has no time of day.</summary>
-        public bool IsEndDateDate { get; }
+        public bool IsEndDateDateOnly { get; }
 
         public DayOfWeek WeekStart { get; }
 
@@ -354,8 +349,8 @@ internal abstract class RecurrenceRuleHumanizer
 
         public List<DayOfWeek> DaysOfWeek => [.. ByDays.Select(day => day.DayOfWeek)];
 
-        /// <summary>Gets the parts of a recurrence rule, or <see langword="null"/> when the rule is a type this library does not define.</summary>
-        public static RuleParts? Create(RecurrenceRule rrule)
+        /// <summary>Gets the parts of a recurrence rule.</summary>
+        public static RuleParts Create(RecurrenceRule rrule)
         {
             return rrule switch
             {
@@ -366,11 +361,11 @@ internal abstract class RecurrenceRuleHumanizer
                 WeeklyRecurrenceRule rule => new RuleParts(Frequency.Weekly, rrule, ToByDays(rule.ByWeekDays), byYearDays: null, byWeekNumbers: null),
                 MonthlyRecurrenceRule rule => new RuleParts(Frequency.Monthly, rrule, rule.ByWeekDays, byYearDays: null, byWeekNumbers: null),
                 YearlyRecurrenceRule rule => new RuleParts(Frequency.Yearly, rrule, rule.ByWeekDays, rule.ByYearDays, rule.ByWeekNumbers),
-                _ => null,
+                _ => throw new ArgumentException($"The type of the rule '{rrule}' is unknown.", nameof(rrule)),
             };
         }
 
-        private static IEnumerable<ByDay>? ToByDays(IList<DayOfWeek>? daysOfWeek)
+        private static IEnumerable<ByDay>? ToByDays(IEnumerable<DayOfWeek>? daysOfWeek)
         {
             return daysOfWeek?.Select(day => new ByDay(day));
         }

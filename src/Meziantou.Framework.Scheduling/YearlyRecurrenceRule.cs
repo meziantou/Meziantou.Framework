@@ -15,20 +15,31 @@ namespace Meziantou.Framework.Scheduling;
 ///     nextOccurrences);
 /// </code>
 /// </example>
-internal sealed class YearlyRecurrenceRule : RecurrenceRule
+public sealed class YearlyRecurrenceRule : RecurrenceRule
 {
+    internal YearlyRecurrenceRule()
+    {
+    }
+
     /// <summary>Limits occurrences to specific days of the week with optional ordinal positions.</summary>
-    public IList<ByDay>? ByWeekDays { get; set; }
+    public IReadOnlyList<ByDay>? ByWeekDays
+    {
+        get;
+        internal init => field = CopyDays(value);
+    }
 
     /// <summary>Limits occurrences to specific weeks of the year (1-53, -53 to -1), numbered as RFC 5545 defines using <see cref="RecurrenceRule.WeekStart"/>.</summary>
-    public IList<int>? ByWeekNumbers { get; set; }
+    public IReadOnlyList<int>? ByWeekNumbers
+    {
+        get;
+        internal init => field = CopyValues(value, "BYWEEKNO", min: 1, max: 53, allowNegative: true);
+    }
 
     /// <summary>Limits occurrences to specific days of the year (1-366).</summary>
-    public IList<int>? ByYearDays { get; set; }
-
-    protected override IEnumerable<DateTime> GetNextOccurrencesInternal(DateTime startDate)
+    public IReadOnlyList<int>? ByYearDays
     {
-        return GetNextOccurrencesInternal(startDate, endBound: null);
+        get;
+        internal init => field = CopyValues(value, "BYYEARDAY", min: 1, max: 366, allowNegative: true);
     }
 
     private protected override IEnumerable<DateTime> GetNextOccurrencesInternal(DateTime startDate, DateTime? endBound)

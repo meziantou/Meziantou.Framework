@@ -278,7 +278,7 @@ internal sealed class RecurrenceRuleHumanizerFrench : RecurrenceRuleHumanizer
             sb.Append(ToInvariantString(endDate.Year));
 
             // A DATE-TIME ends the recurrence at its time of day, midnight included, so only a DATE omits it
-            if (!rule.IsEndDateDate)
+            if (!rule.IsEndDateDateOnly)
             {
                 sb.Append(" à ");
                 sb.Append(FormatTime(endDate.Hour, endDate.Minute, endDate.Second is 0 ? null : endDate.Second));

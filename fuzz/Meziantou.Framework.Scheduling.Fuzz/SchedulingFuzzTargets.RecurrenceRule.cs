@@ -78,9 +78,21 @@ public static partial class SchedulingFuzzTargets
         FuzzAssert.Equal(rule.Occurrences, reparsed.Occurrences, "COUNT changes when Text is parsed back");
         FuzzAssert.Equal(rule.EndDate, reparsed.EndDate, "UNTIL changes when Text is parsed back");
         FuzzAssert.Equal(rule.EndDate?.Kind, reparsed.EndDate?.Kind, "The kind of UNTIL changes when Text is parsed back");
-        FuzzAssert.Equal(rule.IsEndDateDate, reparsed.IsEndDateDate, "A DATE UNTIL changes when Text is parsed back");
+        FuzzAssert.Equal(rule.IsEndDateDateOnly, reparsed.IsEndDateDateOnly, "A DATE UNTIL changes when Text is parsed back");
         FuzzAssert.Equal(rule.WeekStart, reparsed.WeekStart, "WKST changes when Text is parsed back");
         FuzzAssert.Equal(Describe(rule), Describe(reparsed), "The rule parts change when Text is parsed back");
+        FuzzAssert.True(rule.Equals(reparsed) && rule.GetHashCode() == reparsed.GetHashCode(), "The rule parsed back from Text is not equal to the rule");
+
+        // The public methods that change a rule always give a valid one, with the value they set
+        foreach (var changed in (RecurrenceRule[])[rule.WithInterval(3), rule.WithOccurrences(2), rule.WithOccurrences(null), rule.WithEndDate(new DateTime(2030, 1, 1, 8, 0, 0)), rule.WithEndDate(new DateTime(2030, 1, 1, 8, 0, 0), isDateOnly: true), rule.WithEndDate(null)])
+        {
+            FuzzAssert.True(RecurrenceRule.TryParse(changed.Text, out var changedReparsed), $"A changed rule is not valid: {FuzzAssert.Format(changed.Text)}");
+            FuzzAssert.Equal(changed.EndDate, changedReparsed?.EndDate, "UNTIL of a changed rule changes when Text is parsed back");
+            FuzzAssert.Equal(rule.GetType(), changed.GetType(), "The frequency of a changed rule changes");
+            FuzzAssert.Equal(Describe(changed), Describe(changedReparsed!), "The rule parts of a changed rule change when Text is parsed back");
+        }
+
+        FuzzAssert.Equal(ruleText, rule.Text, "A method that changes a copy changes the rule");
 
         foreach (var (culture, isSupported) in HumanizerCultures)
         {
@@ -118,6 +130,13 @@ public static partial class SchedulingFuzzTargets
         var occurrences = rule.GetNextOccurrences(start).Take(MaxOccurrences).ToList();
         CheckRecurrenceRuleOccurrences(rule, start, occurrences, description);
 
+        // The occurrences of an event are its start, then the ones of the rule, with COUNT for all of them
+        var eventCount = Math.Min(MaxOccurrences, Math.Max(1, rule.Occurrences ?? int.MaxValue));
+        var expectedEventOccurrences = occurrences.Where(occurrence => occurrence != start).Prepend(start).Take(eventCount).ToList();
+        var eventOccurrences = rule.GetEventOccurrences(start).Take(MaxOccurrences).ToList();
+        FuzzAssert.True(eventOccurrences.SequenceEqual(expectedEventOccurrences), $"{description}: the occurrences of an event are not its start and the ones of the rule{Environment.NewLine}Expected: {Format(expectedEventOccurrences)}{Environment.NewLine}Actual:   {Format(eventOccurrences)}");
+        CheckAllDayEventOccurrences(rule, start, description);
+
         // The rule parsed back from its text is the same rule
         var reparsed = RecurrenceRule.Parse(rule.Text);
         var reparsedOccurrences = reparsed.GetNextOccurrences(start).Take(MaxOccurrences).ToList();
@@ -127,7 +146,7 @@ public static partial class SchedulingFuzzTargets
         if (rule.Occurrences is { } count)
         {
             var unbounded = RecurrenceRule.Parse(text);
-            unbounded.Occurrences = null;
+            unbounded = unbounded.WithOccurrences(null);
             var expected = unbounded.GetNextOccurrences(start).Take(Math.Min(count, MaxOccurrences)).ToList();
             FuzzAssert.True(occurrences.SequenceEqual(expected), $"{description}: COUNT does not keep the first occurrences of the rule without it{Environment.NewLine}Expected: {Format(expected)}{Environment.NewLine}Actual:   {Format(occurrences)}");
         }
@@ -135,7 +154,7 @@ public static partial class SchedulingFuzzTargets
         if (rule.EndBound is { } bound)
         {
             var unbounded = RecurrenceRule.Parse(text);
-            unbounded.EndDate = null;
+            unbounded = unbounded.WithEndDate(null);
             var expected = unbounded.GetNextOccurrences(start).Take(MaxOccurrences).TakeWhile(occurrence => occurrence.Ticks <= bound.Ticks).ToList();
             FuzzAssert.True(occurrences.SequenceEqual(expected), $"{description}: UNTIL does not keep the occurrences of the rule without it up to {Format(bound)}{Environment.NewLine}Expected: {Format(expected)}{Environment.NewLine}Actual:   {Format(occurrences)}");
         }
@@ -164,6 +183,25 @@ public static partial class SchedulingFuzzTargets
             CheckZonedOccurrences(fromInstant, timeZone, description + " from the instant " + Format(instant) + " in " + timeZone.Id);
             FuzzAssert.True(fromInstant.All(occurrence => occurrence >= instant), $"{description}: an occurrence precedes the instant {Format(instant)} in {timeZone.Id}: {Format(fromInstant)}");
             CheckNextOccurrence(rule, instant, description);
+        }
+    }
+
+    private static void CheckAllDayEventOccurrences(RecurrenceRule rule, DateTime start, string description)
+    {
+        List<DateTime> occurrences;
+        try
+        {
+            occurrences = rule.GetEventOccurrences(start, isAllDay: true).Take(MaxOccurrences).ToList();
+        }
+        catch (NotSupportedException)
+        {
+            return;
+        }
+
+        FuzzAssert.Equal(start.Date, occurrences[0], $"{description}: the first occurrence of an all-day event is not its start");
+        for (var i = 1; i < occurrences.Count; i++)
+        {
+            FuzzAssert.True(occurrences[i - 1] < occurrences[i] && occurrences[i].TimeOfDay == TimeSpan.Zero, $"{description}: the occurrences of an all-day event are not increasing dates: {Format(occurrences)}");
         }
     }
 
@@ -267,7 +305,7 @@ public static partial class SchedulingFuzzTargets
         FuzzAssert.True(periods % interval is 0, $"{what} is not in a period aligned on the start every {interval.ToString(CultureInfo.InvariantCulture)} periods");
     }
 
-    private static bool IsEmpty<T>(ICollection<T>? values) => values is null || values.Count is 0;
+    private static bool IsEmpty<T>(IEnumerable<T>? values) => values is null || !values.Any();
 
     private static long GetStartOfWeek(DateTime value, DayOfWeek weekStart)
     {
@@ -301,7 +339,7 @@ public static partial class SchedulingFuzzTargets
     }
 
     /// <summary>Checks the week number of a date, in its week-numbering year: week 1 is the first week with at least 4 days of the year, weeks starting on <paramref name="weekStart"/>.</summary>
-    private static bool MatchesWeekNumber(IList<int> weekNumbers, DayOfWeek weekStart, DateTime occurrence)
+    private static bool MatchesWeekNumber(IReadOnlyList<int> weekNumbers, DayOfWeek weekStart, DateTime occurrence)
     {
         var year = occurrence.Year;
         if (year is <= 1 or >= 9999)
@@ -337,7 +375,7 @@ public static partial class SchedulingFuzzTargets
         _ => throw new FuzzAssertionException($"Unexpected rule type {rule.GetType()}"),
     };
 
-    private static (IList<DayOfWeek>? WeekDays, IList<ByDay>? ByDays, IList<int>? YearDays, IList<int>? WeekNumbers) GetDayParts(RecurrenceRule rule) => rule switch
+    private static (IReadOnlyList<DayOfWeek>? WeekDays, IReadOnlyList<ByDay>? ByDays, IReadOnlyList<int>? YearDays, IReadOnlyList<int>? WeekNumbers) GetDayParts(RecurrenceRule rule) => rule switch
     {
         SecondlyRecurrenceRule value => (value.ByWeekDays, null, value.ByYearDays, null),
         MinutelyRecurrenceRule value => (value.ByWeekDays, null, value.ByYearDays, null),

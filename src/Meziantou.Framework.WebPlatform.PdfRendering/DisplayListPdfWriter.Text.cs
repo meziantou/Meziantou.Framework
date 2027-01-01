@@ -46,6 +46,12 @@ internal sealed partial class DisplayListPdfWriter
         var colorFont = hasColorGlyph ? GetColorFont(face, draw, count) : null;
         if (hasColorGlyph && colorFont is null)
         {
+            if (_originY != 0)
+            {
+                DrawGlyphsOutOfRow(draw);
+                return;
+            }
+
             // The bounds are estimated from the metrics of the font, but the artwork of a color glyph (an SVG document, an
             // image, a COLR glyph) can extend beyond them: the area rasterized has a margin of one em
             var bounds = PdfGeometry.GetBounds(draw) is { } estimate ? PdfGeometry.Inflate(estimate, font.Size) : (PhysicalRect?)null;
@@ -60,6 +66,12 @@ internal sealed partial class DisplayListPdfWriter
         var isAssembly = draw.AlternateText is { } alternateText && alternateText.EnumerateRunes().Count() < count;
         var isText = run.Source is null && !isAssembly && !run.Glyphs.AsSpan(0, count).Contains((ushort)0);
         var pdfFont = colorFont ?? (isText ? _owner.GetFont(font.File, font.FaceIndex, face) : null);
+        if (pdfFont is null && _originY != 0)
+        {
+            DrawGlyphsOutOfRow(draw);
+            return;
+        }
+
         var scaleX = double.IsFinite(run.ScaleX) && run.ScaleX > 0 ? run.ScaleX : 1;
 
         // https://drafts.csswg.org/css-fonts-4/#font-synthesis-weight: the outline is thickened by a stroke;
@@ -72,13 +84,15 @@ internal sealed partial class DisplayListPdfWriter
         if (!BeginPaint(paint, fills, strokes, PdfGeometry.GetBounds(draw), out var restore))
             return;
 
-        if (!restore)
-        {
-            _builder.SaveGraphicsState();
-        }
-
+        // The line style and the text rendering mode of a stroke are not those of the next drawings
         if (strokes)
         {
+            if (!restore)
+            {
+                SaveState();
+                restore = true;
+            }
+
             SetStroke(stroke is null ? new StrokeStyle(boldWidth, Join: LineJoin.Round) : stroke with { Width = stroke.Width + boldWidth });
         }
 
@@ -89,7 +103,11 @@ internal sealed partial class DisplayListPdfWriter
             if (isAssembly)
             {
                 // Some readers (Poppler) lose the rest of a content after the replacement text of a bracket
-                _builder.RestoreGraphicsState();
+                if (restore)
+                {
+                    RestoreState();
+                }
+
                 CloseMarkedContent();
                 return;
             }
@@ -99,7 +117,19 @@ internal sealed partial class DisplayListPdfWriter
             ShowGlyphs(pdfFont, run, draw.AlternateText ?? run.Text, count, glyphCount, scaleX, shear, fills, strokes);
         }
 
-        _builder.RestoreGraphicsState();
+        if (restore)
+        {
+            RestoreState();
+        }
+    }
+
+    /// <summary>Draws a glyph run of a row that is not shown with a font (<see cref="BeginRow"/>): its outlines, its image and its invisible text are written in the coordinates of the items.</summary>
+    private void DrawGlyphsOutOfRow(DrawGlyphsItem draw)
+    {
+        var originY = _originY;
+        MoveOrigin(0);
+        DrawGlyphs(draw);
+        MoveOrigin(originY);
     }
 
     /// <summary>Returns the face of a font, or null when it cannot be drawn.</summary>
@@ -180,13 +210,20 @@ internal sealed partial class DisplayListPdfWriter
         if (length == 0)
             return;
 
-        _builder.BeginText().SetFont(pdfFont, run.Font.Size);
+        _builder.BeginText();
+        var paintState = _state.Paint;
+        if (paintState.Font != pdfFont || paintState.FontSize != run.Font.Size)
+        {
+            _builder.SetFont(pdfFont, run.Font.Size);
+            _state = _state with { Paint = paintState with { Font = pdfFont, FontSize = run.Font.Size } };
+        }
+
         if (strokes)
         {
             _builder.SetTextRenderingMode(fills ? PdfTextRenderingMode.FillStroke : PdfTextRenderingMode.Stroke);
         }
 
-        _builder.SetTextMatrix(new PdfMatrix(scaleX, 0, shear, -1, origin.X, origin.Y))
+        _builder.SetTextMatrix(new PdfMatrix(scaleX, 0, shear, -1, origin.X, origin.Y - _originY))
             .ShowGlyphs(_glyphs.AsSpan(0, length), text.Length > 0 ? text : null)
             .EndText();
     }
@@ -245,7 +282,7 @@ internal sealed partial class DisplayListPdfWriter
                 continue;
 
             Mark(draw, imageSource);
-            _builder.SaveGraphicsState();
+            SaveState();
             if (clip is { } area)
             {
                 _builder.Rectangle(area.X, area.Y, area.Width, area.Height).Clip().EndPath();
@@ -253,7 +290,7 @@ internal sealed partial class DisplayListPdfWriter
 
             _builder.Transform(PdfGeometry.ToPdf(transform));
             DrawInvisibleText(face, draw);
-            _builder.RestoreGraphicsState();
+            RestoreState();
             CloseMarkedContent();
         }
     }

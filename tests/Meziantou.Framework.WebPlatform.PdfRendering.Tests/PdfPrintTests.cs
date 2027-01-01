@@ -57,6 +57,21 @@ public sealed class PdfPrintTests : IDisposable
             <div style='position: absolute; left: 10px; top: 50px; font: 10px/1 Ahem; color: red; text-decoration: underline'>Underlined text</div>
             <div style='position: absolute; left: 10px; top: 80px; font: 16px/1 Ahem; color: rgba(0, 0, 0, 0.5)'>Half</div>
             """,
+        ["rows"] = """
+            <style>
+              table { position: absolute; left: 5px; top: 3px; border-collapse: collapse; font: 10px/1 Ahem; color: #3366cc }
+              td { border: 1px solid #999; padding: 3px; height: 12px }
+              tr:nth-child(even) td { background: #ffcc00 }
+            </style>
+            <table>
+              <tr><td>a</td><td>b</td><td style='color: red'>c</td><td>d</td></tr>
+              <tr><td>a</td><td>b</td><td>c</td><td>d</td></tr>
+              <tr><td>a</td><td style='-webkit-text-stroke: 1px green'>b</td><td>c</td><td>d</td></tr>
+              <tr><td>a</td><td style='border-radius: 4px; background: rgba(0, 128, 0, 0.4)'>b</td><td style='opacity: 0.5'>c</td><td>d</td></tr>
+              <tr><td>a</td><td><div style='transform: rotate(20deg)'>b</div></td><td style='background: linear-gradient(red, blue)'>c</td><td>d</td></tr>
+            </table>
+            <p style='position: absolute; left: 105px; top: 3px; margin: 0; font: 10px/1.4 Ahem'>a <b>b</b> <i>c</i> <u>d</u> <s>e</s> a <b>b</b> <i>c</i> <u>d</u> <s>e</s></p>
+            """,
         ["stroked text"] = """
             <svg width=200 height=150 style='display: block'>
               <radialGradient id=r gradientUnits=userSpaceOnUse spreadMethod=reflect cx=100 cy=30 r=20><stop offset=0 stop-color=red /><stop offset=1 stop-color=blue /></radialGradient>
@@ -1152,6 +1167,54 @@ public sealed class PdfPrintTests : IDisposable
     }
 
     [Fact]
+    public void PrintToPdf_RowsOfATableAreWrittenFromTheirOrigin()
+    {
+        var rows = string.Concat(Enumerable.Range(0, 5).Select(row => "<tr>" + string.Concat(Enumerable.Range(0, 5).Select(column => $"<td>{(char)('a' + row)}{column}</td>")) + "</tr>"));
+        var context = _pages.Load(PageStyle + "<style>table { border-collapse: collapse; font: 10px/1 Ahem } td { border: 1px solid black; padding: 2px } tr { height: 20px }</style><table>" + rows + "</table><p>Last</p>");
+
+        var pdf = Reopen(context.PrintToPdf());
+
+        // The texts of the cells of a column have the same coordinates in each row, and the color and the font are not repeated
+        var lines = Encoding.Latin1.GetString(pdf.Pages[0].GetContentData()).Split('\n');
+        Assert.Equal(5, lines.Where(line => line.EndsWith(" 0 Tm", StringComparison.Ordinal)).Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(25, lines.Count(line => line.EndsWith(" 0 Tm", StringComparison.Ordinal)));
+        Assert.True(lines.Count(line => line.EndsWith(" Tf", StringComparison.Ordinal)) <= 6);
+
+        // The origin does not change what is read
+        var words = pdf.Pages[0].ExtractText().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal([.. Enumerable.Range(0, 25).Select(i => $"{(char)('a' + (i / 5))}{i % 5}"), "Last"], words);
+        var cells = Descendants(pdf.StructureTree.Elements).Where(element => element.Type is "TD").ToArray();
+        Assert.Equal(25, cells.Length);
+        Assert.All(cells, cell => Assert.IsType<PdfInteger>(cell.Dictionary[PdfName.Create("K")]));
+        Assert.DoesNotContain(PdfAccessibilityInspector.Inspect(pdf).Issues, issue => issue.Kind is PdfAccessibilityIssueKind.UntaggedContent or PdfAccessibilityIssueKind.ReadingOrder);
+    }
+
+    [Fact]
+    public void PrintToPdf_LineOfSeveralTextsStaysOneMarkedContent()
+    {
+        // The line has as many texts as a row, but they are the start of the content of one element
+        var context = _pages.Load(PageStyle + "<p style='font: 10px/1 Ahem; margin: 0; width: 100px'><b>a</b> <i>b</i> <b>c</b> <i>d</i> <b>e</b> <i>f</i> <b>g</b> <i>h</i></p>");
+
+        var pdf = Reopen(context.PrintToPdf());
+
+        Assert.All(Descendants(pdf.StructureTree.Elements).Where(element => element.Children.Count == 0), element => Assert.Single(GetKids(element)));
+    }
+
+    [Fact]
+    public void PrintToPdf_RowWithTextDrawnAsPaths()
+    {
+        // A character that no font has is drawn as a path, with an invisible text, in the middle of a row
+        var context = _pages.Load(PageStyle + "<style>table { font: 10px/1 Ahem } td { padding: 2px }</style><table style='margin-top: 60px'><tr><td>a</td><td>b</td><td>\U000F0000</td><td>c</td><td>d</td></tr></table>");
+
+        var pdf = Reopen(context.PrintToPdf());
+
+        AssertRendersAsTheRasterizer(context, pdf);
+        var text = pdf.Pages[0].ExtractText();
+        Assert.Contains("\U000F0000", text, StringComparison.Ordinal);
+        Assert.Single(text.Trim().Split('\n'));
+    }
+
+    [Fact]
     public void PrintToPdf_PositionedTextIsReadAtItsPlaceInTheDocument()
     {
         var context = _pages.Load(PageStyle + "<p>Before <span style='position: relative'>positioned</span> after</p>");
@@ -1161,7 +1224,7 @@ public sealed class PdfPrintTests : IDisposable
         // The positioned text is painted last, and read between the two other texts, which are not one sequence
         var paragraph = Assert.Single(Assert.Single(pdf.StructureTree.Elements).Children);
         var kids = Assert.IsType<PdfArray>(paragraph.Dictionary[PdfName.Create("K")]);
-        Assert.Equal([0, 2, 1], kids.Select(kid => (int)Assert.IsType<PdfInteger>(Assert.IsType<PdfDictionary>(kid)[PdfName.Create("MCID")]).Value));
+        Assert.Equal([0, 2, 1], kids.Select(GetMarkedContentIdentifier));
     }
 
     [Theory]
@@ -1179,7 +1242,7 @@ public sealed class PdfPrintTests : IDisposable
         // after it for a background, whose clip starts another marked content
         var paragraph = Assert.Single(Assert.Single(pdf.StructureTree.Elements).Children);
         var kids = Assert.IsType<PdfArray>(paragraph.Dictionary[PdfName.Create("K")]);
-        Assert.Equal(expected, kids.Select(kid => (int)(((kid as PdfDictionary)?[PdfName.Create("MCID")] as PdfInteger)?.Value ?? -1)));
+        Assert.Equal(expected, kids.Select(GetMarkedContentIdentifier));
     }
 
     [Fact]
@@ -1192,7 +1255,7 @@ public sealed class PdfPrintTests : IDisposable
 
         var paragraph = Assert.Single(Assert.Single(pdf.StructureTree.Elements).Children);
         var kids = Assert.IsType<PdfArray>(paragraph.Dictionary[PdfName.Create("K")]);
-        Assert.Equal([2, 1, 0], kids.Select(kid => (int)Assert.IsType<PdfInteger>(Assert.IsType<PdfDictionary>(kid)[PdfName.Create("MCID")]).Value));
+        Assert.Equal([2, 1, 0], kids.Select(GetMarkedContentIdentifier));
     }
 
     [Fact]
@@ -1204,7 +1267,7 @@ public sealed class PdfPrintTests : IDisposable
 
         var group = Assert.Single(Assert.Single(pdf.StructureTree.Elements).Children);
         Assert.Equal(["H1", "P"], group.Children.Select(element => element.Type));
-        Assert.All(group.Children, element => Assert.NotEmpty(Assert.IsType<PdfArray>(element.Dictionary[PdfName.Create("K")])));
+        Assert.All(group.Children, element => Assert.True(GetMarkedContentIdentifier(Assert.Single(GetKids(element))) >= 0));
         Assert.DoesNotContain(PdfAccessibilityIssueKind.UntaggedContent, PdfAccessibilityInspector.Inspect(pdf).Issues.Select(issue => issue.Kind));
     }
 
@@ -1476,9 +1539,9 @@ public sealed class PdfPrintTests : IDisposable
         var text = pdf.Pages[0].ExtractText();
         Assert.Contains("Title", text, StringComparison.Ordinal);
         Assert.Contains("Text", text, StringComparison.Ordinal);
-        var elements = Descendants(pdf.StructureTree.Elements).Where(element => element.Dictionary[PdfName.Create("K")] is PdfArray kids && kids.Any(kid => kid is PdfDictionary dictionary && dictionary.ContainsKey(PdfName.Create("MCID")))).ToArray();
+        var elements = Descendants(pdf.StructureTree.Elements).Where(element => GetKids(element).Any(kid => GetMarkedContentIdentifier(kid) >= 0)).ToArray();
         Assert.Equal(types, string.Join(' ', elements.Select(element => element.Type)));
-        Assert.All(elements, element => Assert.Single(Assert.IsType<PdfArray>(element.Dictionary[PdfName.Create("K")])));
+        Assert.All(elements, element => Assert.Single(GetKids(element)));
         Assert.DoesNotContain(PdfAccessibilityIssueKind.UntaggedContent, PdfAccessibilityInspector.Inspect(pdf).Issues.Select(issue => issue.Kind));
     }
 
@@ -1556,7 +1619,7 @@ public sealed class PdfPrintTests : IDisposable
         Assert.True(pdf.Pages.Count > 1);
         var paragraphs = Assert.Single(Assert.Single(pdf.StructureTree.Elements).Children).Children;
         Assert.Equal(["P", "P"], paragraphs.Select(element => element.Type));
-        Assert.All(paragraphs, element => Assert.Single(Assert.IsType<PdfArray>(element.Dictionary[PdfName.Create("K")])));
+        Assert.All(paragraphs, element => Assert.Single(GetKids(element)));
     }
 
     [Fact]
@@ -1583,6 +1646,21 @@ public sealed class PdfPrintTests : IDisposable
 
         Assert.Equal(expected, string.Join(' ', Descendants(pdf.StructureTree.Elements).Where(element => element.Type == "TH").Select(cell => Assert.IsType<PdfName>(cell.GetAttribute("Table", "Scope")).Value)));
     }
+
+    private static PdfObject[] GetKids(PdfStructureElement element) => element.Dictionary[PdfName.Create("K")] switch
+    {
+        null => [],
+        PdfArray kids => [.. kids],
+        var kid => [kid],
+    };
+
+    /// <summary>Returns the identifier of the marked content a kid of a structure element is, or -1 when it is an element.</summary>
+    private static int GetMarkedContentIdentifier(PdfObject kid) => kid switch
+    {
+        PdfInteger identifier => (int)identifier.Value,
+        PdfDictionary dictionary => (int)Assert.IsType<PdfInteger>(dictionary[PdfName.Create("MCID")]).Value,
+        _ => -1,
+    };
 
     private static IEnumerable<PdfStructureElement> Descendants(IEnumerable<PdfStructureElement> elements) => elements.SelectMany(element => Descendants(element.Children).Prepend(element));
 

@@ -80,7 +80,7 @@ internal sealed partial class DisplayListPdfWriter
         var blend = ToPdf(paint.BlendMode);
         if (alpha < 1 || blend != PdfBlendMode.Normal || softMask is not null)
         {
-            _builder.SaveGraphicsState();
+            SaveState();
             restore = true;
             if (softMask is null || PdfGeometry.Invert(_state.ToPageSpace) is not { } toItems)
             {
@@ -100,24 +100,28 @@ internal sealed partial class DisplayListPdfWriter
             if (fill)
             {
                 _builder.SetFillPattern(pattern);
+                _state = _state with { Paint = _state.Paint with { FillColor = null } };
             }
 
             if (stroke)
             {
                 _builder.SetStrokePattern(pattern);
+                _state = _state with { Paint = _state.Paint with { StrokeColor = null } };
             }
         }
         else
         {
             var color = ToPdf(paint.Color);
-            if (fill)
+            if (fill && _state.Paint.FillColor != color)
             {
                 _builder.SetFillColor(color);
+                _state = _state with { Paint = _state.Paint with { FillColor = color } };
             }
 
-            if (stroke)
+            if (stroke && _state.Paint.StrokeColor != color)
             {
                 _builder.SetStrokeColor(color);
+                _state = _state with { Paint = _state.Paint with { StrokeColor = color } };
             }
         }
 

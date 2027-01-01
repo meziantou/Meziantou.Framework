@@ -49,7 +49,7 @@ internal sealed partial class DisplayListPdfWriter
     {
         _owner = owner;
         _builder = builder;
-        _state = state;
+        _state = state with { Paint = default };
         _taggedPage = taggedPage;
     }
 
@@ -105,9 +105,22 @@ internal sealed partial class DisplayListPdfWriter
         }
 
         var items = _list.Items;
+        var rowEnd = -1;
         while (_index < items.Length)
         {
             _owner.InterruptCheck?.Invoke();
+            if (_index == rowEnd)
+            {
+                EndRow();
+                rowEnd = -1;
+            }
+
+            if (!_isInRow && FindRow(_index) is { } row)
+            {
+                BeginRow(row.Y);
+                rowEnd = row.End;
+            }
+
             var item = items[_index++];
             switch (item)
             {
@@ -173,6 +186,11 @@ internal sealed partial class DisplayListPdfWriter
                     DrawItem(item);
                     break;
             }
+        }
+
+        if (rowEnd >= 0)
+        {
+            EndRow();
         }
     }
 
@@ -266,7 +284,8 @@ internal sealed partial class DisplayListPdfWriter
         }
 
         CloseMarkedContent();
-        _builder.Rectangle(rect.X, rect.Y, rect.Width, rect.Height).Clip().EndPath();
+        WriteRectangle(rect);
+        _builder.Clip().EndPath();
         IntersectClip(rect);
     }
 
@@ -363,10 +382,10 @@ internal sealed partial class DisplayListPdfWriter
             return;
 
         FirstDrawItem ??= first;
-        _builder.SaveGraphicsState();
+        SaveState();
         _builder.SetGraphicsState(_owner.GetGraphicsState(opacity, ToPdf(layer.BlendMode)));
         _builder.DrawForm(form);
-        _builder.RestoreGraphicsState();
+        RestoreState();
     }
 
     /// <summary>
@@ -671,7 +690,7 @@ internal sealed partial class DisplayListPdfWriter
             case DrawPaintItem draw:
                 if (GetLocalClip() is { } clip)
                 {
-                    FillShape(draw.Paint, clip, b => b.Rectangle(clip.X, clip.Y, clip.Width, clip.Height), PdfFillRule.NonZero, item);
+                    FillShape(draw.Paint, clip, _ => WriteRectangle(clip), PdfFillRule.NonZero, item);
                 }
 
                 break;
@@ -681,13 +700,13 @@ internal sealed partial class DisplayListPdfWriter
                 {
                     if (draw.Rect.Width > 0 && draw.Rect.Height > 0)
                     {
-                        FillShape(draw.Paint, draw.Rect, b => b.Rectangle(draw.Rect.X, draw.Rect.Y, draw.Rect.Width, draw.Rect.Height), PdfFillRule.NonZero, item);
+                        FillShape(draw.Paint, draw.Rect, _ => WriteRectangle(draw.Rect), PdfFillRule.NonZero, item);
                     }
                 }
                 else if (draw.Rect.Width != 0 || draw.Rect.Height != 0)
                 {
                     var rect = draw.Rect;
-                    StrokeShape(draw.Paint, draw.Paint.Stroke ?? new StrokeStyle(1), PdfGeometry.GetBounds(item), b => b.MoveTo(rect.Left, rect.Top).LineTo(rect.Right, rect.Top).LineTo(rect.Right, rect.Bottom).LineTo(rect.Left, rect.Bottom).ClosePath(), item);
+                    StrokeShape(draw.Paint, draw.Paint.Stroke ?? new StrokeStyle(1), PdfGeometry.GetBounds(item), b => b.MoveTo(rect.Left, rect.Top - _originY).LineTo(rect.Right, rect.Top - _originY).LineTo(rect.Right, rect.Bottom - _originY).LineTo(rect.Left, rect.Bottom - _originY).ClosePath(), item);
                 }
 
                 break;
@@ -698,7 +717,7 @@ internal sealed partial class DisplayListPdfWriter
                     var rect = draw.Rect.Rect;
                     if (rect.Width > 0 && rect.Height > 0)
                     {
-                        FillShape(draw.Paint, rect, b => b.Rectangle(rect.X, rect.Y, rect.Width, rect.Height), PdfFillRule.NonZero, item);
+                        FillShape(draw.Paint, rect, _ => WriteRectangle(rect), PdfFillRule.NonZero, item);
                     }
                 }
                 else
@@ -729,7 +748,7 @@ internal sealed partial class DisplayListPdfWriter
             {
                 // A line is always stroked (a hairline for a paint that is not a stroke)
                 var stroke = draw.Paint.Style == PaintStyle.Stroke ? draw.Paint.Stroke ?? new StrokeStyle(1) : new StrokeStyle(0);
-                StrokeShape(draw.Paint, stroke, PdfGeometry.GetBounds(item), b => b.MoveTo(draw.Start.X, draw.Start.Y).LineTo(draw.End.X, draw.End.Y), item);
+                StrokeShape(draw.Paint, stroke, PdfGeometry.GetBounds(item), b => b.MoveTo(draw.Start.X, draw.Start.Y - _originY).LineTo(draw.End.X, draw.End.Y - _originY), item);
                 break;
             }
 
@@ -767,7 +786,7 @@ internal sealed partial class DisplayListPdfWriter
         _builder.Fill(fillRule);
         if (restore)
         {
-            _builder.RestoreGraphicsState();
+            RestoreState();
         }
     }
 
@@ -779,13 +798,13 @@ internal sealed partial class DisplayListPdfWriter
 
         if (!restore)
         {
-            _builder.SaveGraphicsState();
+            SaveState();
         }
 
         SetStroke(stroke);
         writePath(_builder);
         _builder.Stroke();
-        _builder.RestoreGraphicsState();
+        RestoreState();
     }
 
     private void SetStroke(StrokeStyle stroke)
@@ -812,6 +831,8 @@ internal sealed partial class DisplayListPdfWriter
         }
     }
 
+    private void WriteRectangle(PhysicalRect rect) => _builder.Rectangle(rect.X, rect.Y - _originY, rect.Width, rect.Height);
+
     /// <summary>Writes the subpaths of a path (the quadratic curves become cubic curves).</summary>
     private void WritePath(DisplayPath path)
     {
@@ -825,12 +846,12 @@ internal sealed partial class DisplayListPdfWriter
             {
                 case PathVerb.MoveTo:
                     current = start = points[index++];
-                    _builder.MoveTo(current.X, current.Y);
+                    _builder.MoveTo(current.X, current.Y - _originY);
                     break;
 
                 case PathVerb.LineTo:
                     current = points[index++];
-                    _builder.LineTo(current.X, current.Y);
+                    _builder.LineTo(current.X, current.Y - _originY);
                     break;
 
                 case PathVerb.QuadTo:
@@ -840,17 +861,17 @@ internal sealed partial class DisplayListPdfWriter
                     index += 2;
                     _builder.CurveTo(
                         current.X + (2d / 3 * (control.X - current.X)),
-                        current.Y + (2d / 3 * (control.Y - current.Y)),
+                        current.Y + (2d / 3 * (control.Y - current.Y)) - _originY,
                         end.X + (2d / 3 * (control.X - end.X)),
-                        end.Y + (2d / 3 * (control.Y - end.Y)),
+                        end.Y + (2d / 3 * (control.Y - end.Y)) - _originY,
                         end.X,
-                        end.Y);
+                        end.Y - _originY);
                     current = end;
                     break;
                 }
 
                 case PathVerb.CubicTo:
-                    _builder.CurveTo(points[index].X, points[index].Y, points[index + 1].X, points[index + 1].Y, points[index + 2].X, points[index + 2].Y);
+                    _builder.CurveTo(points[index].X, points[index].Y - _originY, points[index + 1].X, points[index + 1].Y - _originY, points[index + 2].X, points[index + 2].Y - _originY);
                     current = points[index + 2];
                     index += 3;
                     break;
@@ -895,8 +916,12 @@ internal sealed partial class DisplayListPdfWriter
 /// <param name="PageMatrix">The transform from the CSS px of the page to its default space, in points.</param>
 /// <param name="Clip">The bounds of the clip, in the CSS px of the page.</param>
 /// <param name="ImageSource">The node whose image the items are a part of (see <see cref="PdfDocumentStructure.GetImageSource"/>), or null.</param>
-internal readonly record struct WriterState(DisplayMatrix ToStream, DisplayMatrix ToPage, DisplayMatrix PageMatrix, PhysicalRect Clip, Node? ImageSource = null)
+/// <param name="Paint">The colors and the font of the graphics state of the content stream.</param>
+internal readonly record struct WriterState(DisplayMatrix ToStream, DisplayMatrix ToPage, DisplayMatrix PageMatrix, PhysicalRect Clip, Node? ImageSource = null, PaintState Paint = default)
 {
     /// <summary>The transform from the coordinates of the items to the default space of the page.</summary>
     public DisplayMatrix ToPageSpace => PageMatrix.PreConcat(ToPage);
 }
+
+/// <summary>The colors and the font that the content stream has set, which are not written again: a value is null when it is not known, or when it is a pattern.</summary>
+internal readonly record struct PaintState(PdfColor? FillColor, PdfColor? StrokeColor, PdfFont? Font, double FontSize);

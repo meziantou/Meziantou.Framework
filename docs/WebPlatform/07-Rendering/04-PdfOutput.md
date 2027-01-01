@@ -72,6 +72,7 @@ Pass a `CancellationToken` to stop the printing of a page that takes too long, f
 - **Languages**: the `lang` attribute of the elements, inline ones included, so that each text is read in its language.
 - **Generated content**: the text of `::before`, `::after` and `::marker` is read at its place. An alternative text replaces it: `content: "⚠" / "Warning"` is read "Warning", and `content: "★" / ""` is an artifact.
 - **Repeated content**: the headers and the footers of the pages (the margin boxes of `@page`, such as a page number) are artifacts. The shadows and the stroke of a text are artifacts: the text is read once. The header and the footer of a table, and the `position: fixed` elements, are painted on each page and read once.
+- **Size**: the structure is a part of the size of the file, which grows with the number of elements: in a long table, each cell has a structure element, and the structure can be more than half of the file. Set `Tagged` to `false` only when nobody has to read the document with a screen reader, and the size matters more.
 
 ## PDF options
 

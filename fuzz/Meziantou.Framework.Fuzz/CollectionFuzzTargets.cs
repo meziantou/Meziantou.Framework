@@ -57,7 +57,8 @@ public static class CollectionFuzzTargets
     [FuzzSeedSource(nameof(GetOperationSeeds))]
     internal static void SortedList(ReadOnlySpan<byte> data)
     {
-        var list = new Meziantou.Framework.Collections.SortedList<int>();
+        var comparer = new ThrowingComparer();
+        var list = new Meziantou.Framework.Collections.SortedList<int>(comparer);
         var expected = new List<int>();
         while (!data.IsEmpty)
         {
@@ -73,8 +74,15 @@ public static class CollectionFuzzTargets
                     break;
                 case 3:
                     int[] values = [value, value / 2, 31 - value];
-                    list.AddRange(values);
-                    expected.AddRange(values);
+
+                    // The other bits of the operation are the number of comparisons before the comparer throws
+                    comparer.RemainingComparisons = operation < 8 ? int.MaxValue : (operation / 8) - 1;
+                    if (TryAddRange(list, values))
+                    {
+                        expected.AddRange(values);
+                    }
+
+                    comparer.RemainingComparisons = int.MaxValue;
                     break;
                 case 4:
                     FuzzAssert.Equal(expected.Remove(value), list.Remove(value), "Remove");
@@ -93,12 +101,58 @@ public static class CollectionFuzzTargets
                     list.Clear();
                     expected.Clear();
                     break;
+                case 7:
+                    FuzzAssert.False(TryAddRange(list, GetThrowingSequence(value)), "AddRange ignores the exception of the sequence");
+                    break;
             }
 
             expected.Sort();
         }
 
         AssertSequence(expected, list, list.Count, nameof(list));
+
+        // Returns false when the comparer or the sequence throws: the list must not change
+        static bool TryAddRange(Meziantou.Framework.Collections.SortedList<int> list, IEnumerable<int> values)
+        {
+            var items = list.ToArray();
+            using var enumerator = list.GetEnumerator();
+            try
+            {
+                list.AddRange(values);
+                return true;
+            }
+            catch (Exception ex) when (ex is InvalidTimeZoneException or InvalidOperationException { InnerException: InvalidTimeZoneException })
+            {
+                // Array.Sort wraps the exceptions of the comparer
+                AssertSequence(items, list, list.Count, "The list after a failed AddRange");
+                FuzzAssert.Equal(items.Length > 0, enumerator.MoveNext(), "MoveNext after a failed AddRange");
+                return false;
+            }
+        }
+
+        static IEnumerable<int> GetThrowingSequence(int count)
+        {
+            for (var i = 0; i < count; i++)
+            {
+                yield return i;
+            }
+
+            throw new InvalidTimeZoneException();
+        }
+    }
+
+    private sealed class ThrowingComparer : IComparer<int>
+    {
+        public int RemainingComparisons { get; set; } = int.MaxValue;
+
+        public int Compare(int x, int y)
+        {
+            if (RemainingComparisons is 0)
+                throw new InvalidTimeZoneException();
+
+            RemainingComparisons--;
+            return x.CompareTo(y);
+        }
     }
 
     /// <summary>The first byte of the input is the capacity.</summary>
@@ -349,6 +403,9 @@ public static class CollectionFuzzTargets
         yield return ("empty", []);
         yield return ("add-and-remove", [3, 0, 1, 0, 2, 2, 3, 2, 4, 5, 0, 6, 0, 4, 2, 7, 3, 6, 1]);
         yield return ("clear", [3, 0, 1, 0, 2, 7, 0, 8, 0, 2, 3]);
+
+        // SortedList.AddRange: a comparer that throws after each number of comparisons, then sequences that throw
+        yield return ("failed-add-range", [0, 10, 0, 20, 0, 30, .. Enumerable.Range(1, 31).SelectMany(i => new byte[] { (byte)((i * 8) + 3), 1 }), 7, 1, 7, 16, 7, 17]);
 
         // Enough operations to split and merge the nodes
         foreach (var step in new[] { 1, 7, 85 })

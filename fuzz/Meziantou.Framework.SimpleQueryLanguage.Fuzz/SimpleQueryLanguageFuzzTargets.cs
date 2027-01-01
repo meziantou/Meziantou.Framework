@@ -54,7 +54,7 @@ public static partial class SimpleQueryLanguageFuzzTargets
 
     private static readonly string[] Tokens =
     [
-        "AND", "OR", "NOT", "and", "or", "not", "-", "(", ")", ":", "=", "<", "<=", ">", ">=", "<>", "\"", "\"\"", "..", "*", " ", "\t", "\u00A0", "\u3000",
+        "AND", "OR", "NOT", "and", "or", "not", "and:", "or:", "-", "(", ")", ":", "=", "<", "<=", ">", ">=", "<>", "\"", "\"\"", "..", "*", " ", "\t", "\u00A0", "\u3000",
         "name", "previous", "price", "size", "total", "release", "address", "code", "age", "rank", "created", "day", "score", "open", "status", "is", "tag", "other", "today", "yesterday", "this week", "this_week", "this month",
         "last_month", "this year", "last year", "@today", "@today-1w", "@today+3d", "2026-03-15", "2022-01-01T00:00:00Z", "10:00", "true", "false", "Active",
         "Closed", "Pending", "closed", "John", "Doe", "john", "1", "-1", "0", "1.5", "1e308", "NaN", "Infinity", "2147483647", "2147483648", "1.0", "2.0.1", "10.0.0.1", "\"::1\"",
@@ -92,6 +92,15 @@ public static partial class SimpleQueryLanguageFuzzTargets
         FuzzAssert.Equal(syntax.ToString(), syntaxWithDiagnostics.ToString(), "Reporting diagnostics changes the syntax tree");
         CheckDiagnostics(text, diagnostics, allowUnknownKeys: false);
         CheckDiagnosticsMatchTree(syntax, text, diagnostics);
+
+        // Directly before an operator, "and" and "or" are keys like any other: another key of the same length gives the same nodes at the same positions
+        var renamedText = KeywordBeforeOperatorRegex().Replace(text, match => match.Length is 3 ? "abc" : "ab");
+        if (renamedText != text)
+        {
+            var renamedSyntax = QuerySyntax.Parse(renamedText, out var renamedDiagnostics);
+            FuzzAssert.Equal(GetShape(renamedSyntax), GetShape(syntax), $"{FuzzAssert.Format(text)} and {FuzzAssert.Format(renamedText)} do not have the same syntax tree");
+            FuzzAssert.Equal(string.Join(", ", renamedDiagnostics.Select(diagnostic => $"{diagnostic.Code}{diagnostic.Span}")), string.Join(", ", diagnostics.Select(diagnostic => $"{diagnostic.Code}{diagnostic.Span}")), $"{FuzzAssert.Format(text)} and {FuzzAssert.Format(renamedText)} do not have the same diagnostics");
+        }
 
         foreach (var term in terms.Take(MaxTerms))
         {
@@ -227,6 +236,24 @@ public static partial class SimpleQueryLanguageFuzzTargets
                 FuzzAssert.Equal(oracle(item), actual, $"{FuzzAssert.Format(text)} and the combination of its terms disagree on item {item.Id}");
             }
         }
+    }
+
+    /// <summary>Gets the kind and the position of each node and token of the tree.</summary>
+    private static string GetShape(QuerySyntax root)
+    {
+        var result = new StringBuilder();
+        var stack = new Stack<QueryNodeOrToken>();
+        stack.Push(root);
+        while (stack.TryPop(out var current))
+        {
+            result.Append(current.Kind).Append(current.Span).Append(' ');
+            foreach (var child in current.GetChildren())
+            {
+                stack.Push(child);
+            }
+        }
+
+        return result.ToString();
     }
 
     /// <summary>
@@ -1398,6 +1425,7 @@ public static partial class SimpleQueryLanguageFuzzTargets
             "age<>abc", "status<>unknown", "size<5 OR size>=1", "size:1..5", "total<5 total>-1", "total:*..5", "rank<5", "rank<>1..5", "score<5 OR score>=NaN", "size<>abc", "name>john",
             "release<2.0", "release>=1.0", "release:*..2.0", "release<>1.0..2.0", "release<>1.0", "-release<=2.0.1",
             "address:10.0.0.1", "address<>10.0.0.1", "-address:\"::1\"", "address<10.0.0.1", "address<>abc", "code:1", "code<>1", "code=-1 OR code:0", "code>=1",
+            "name:john and:x", "or:x OR and:y", "-and<>1 (or:\"a b\")", "a and :x", "a AND or>=", "state:and:x",
             "(name:john OR name:doe) (age>1 OR rank<5) (status:active OR created:today)", "a -(b OR c d) (e OR f (g OR h))",
         ];
 
@@ -1464,6 +1492,9 @@ public static partial class SimpleQueryLanguageFuzzTargets
 
     [GeneratedRegex(@"\A *(?<year>[0-9]{4})-(?<month>[0-9]{1,2}) *\z", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 10_000)]
     private static partial Regex MonthRegex();
+
+    [GeneratedRegex("(and|or)(?=[:=<>])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 10_000)]
+    private static partial Regex KeywordBeforeOperatorRegex();
 
     [GeneratedRegex("[0-9]+", RegexOptions.None, matchTimeoutMilliseconds: 10_000)]
     private static partial Regex NumberRegex();

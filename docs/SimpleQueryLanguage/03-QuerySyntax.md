@@ -35,7 +35,7 @@ Keys are case-insensitive: `Author:alice` is `author:alice`. Whether values are 
 | `NOT a` or `-a` | The term does not match. |
 | `( … )` | Groups terms. |
 
-`NOT` binds tighter than `AND`, which binds tighter than `OR`: `a OR b AND c` is `a OR (b AND c)`. Use parentheses to group otherwise. The keywords are case-insensitive. Directly after an operator, a keyword is a value: `state:or` searches for `or`.
+`NOT` binds tighter than `AND`, which binds tighter than `OR`: `a OR b AND c` is `a OR (b AND c)`. Use parentheses to group otherwise. The keywords are case-insensitive. Directly after an operator, a keyword is a value: `state:or` searches for `or`. Directly before an operator, a keyword is a key: `a and:b` is the term `a` and the key `and` with the value `b`.
 
 ## Examples
 

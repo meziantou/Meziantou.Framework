@@ -2,7 +2,7 @@ namespace Meziantou.Framework.Charts;
 
 /// <summary>
 /// Fills the area between a line through the rows and a baseline, one area per series (the <see cref="Series"/>
-/// channel, else <see cref="Mark{T}.Fill"/>). The baseline is <see cref="Y1"/>, else zero. With a
+/// channel, else <see cref="Mark{T}.Fill"/>, else <see cref="Mark{T}.Stroke"/>). The baseline is <see cref="Y1"/>, else zero. With a
 /// <see cref="StackTransform"/>, the areas are stacked; with <see cref="StackOffset.Silhouette"/>, they make a streamgraph.
 /// </summary>
 /// <typeparam name="T">The type of the rows.</typeparam>
@@ -30,7 +30,7 @@ public sealed class AreaMark<T> : Mark<T>
     /// <summary>Gets or sets the channel of the baseline, or <see langword="null"/> for zero.</summary>
     public Func<T, object?>? Y1 { get; set; }
 
-    /// <summary>Gets or sets the channel of the series, when it differs from <see cref="Mark{T}.Fill"/>.</summary>
+    /// <summary>Gets or sets the channel of the series, or <see langword="null"/> for <see cref="Mark{T}.Fill"/>, or <see cref="Mark{T}.Stroke"/> without a fill channel.</summary>
     public Func<T, object?>? Series { get; set; }
 
     /// <summary>Gets or sets how the points are joined. The default is <see cref="Curve.Linear"/>.</summary>
@@ -54,8 +54,12 @@ public sealed class AreaMark<T> : Mark<T>
         data.Series = Evaluate(rows, Series)?.ToCategorical();
         if (Series is null)
         {
-            // The fill names the series of the areas
+            // The fill names the series of the areas, or the stroke without a fill
             data.Fill = data.Fill?.ToCategorical();
+            if (data.Fill is null)
+            {
+                data.Stroke = data.Stroke?.ToCategorical();
+            }
         }
     }
 
@@ -68,7 +72,7 @@ public sealed class AreaMark<T> : Mark<T>
 
         // The bottom goes from the last point to the first one: the steps before a point are then after it
         var bottomCurve = Curve switch { Curve.StepBefore => Curve.StepAfter, Curve.StepAfter => Curve.StepBefore, _ => Curve };
-        foreach (var rows in MarkData.GroupBy(data.Count, data.Series ?? data.Fill))
+        foreach (var rows in MarkData.GroupBy(data.Count, data.SeriesKey))
         {
             if (rows.Count is 0)
                 continue;

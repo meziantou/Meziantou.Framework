@@ -182,7 +182,8 @@ public static class ChartsFuzzTargets
     /// The input is a byte that selects a property, a byte of options, then small numbers (a byte each). The properties are
     /// those a reader expects of a chart: the stacks of each group start at the baseline, a tick is at the place of the
     /// value of its label, a bar, a box and a violin are centered on their x value, every row with values is drawn, and
-    /// the approximations and the incremental computations agree with the direct ones.
+    /// the connectors of a waterfall are between its bars, and the approximations and the incremental computations agree with
+    /// the direct ones.
     /// </summary>
     [FuzzTarget("charts-properties")]
     [FuzzSeedSource(nameof(GetPropertiesSeeds))]
@@ -192,7 +193,7 @@ public static class ChartsFuzzTargets
         if (values.Length is 0)
             return;
 
-        switch (selector % 9)
+        switch (selector % 10)
         {
             case 0:
                 CheckStacks(values, options);
@@ -217,6 +218,9 @@ public static class ChartsFuzzTargets
                 break;
             case 7:
                 CheckFlows(values, options);
+                break;
+            case 9:
+                CheckWaterfall(values, options);
                 break;
             default:
                 CheckQuadtree(values);
@@ -723,6 +727,62 @@ public static class ChartsFuzzTargets
                 CheckClose(top, point.Start, "Two areas overlap");
                 top = point.End;
             }
+        }
+
+        // The series of the areas are the values of their fill, or of their stroke without a fill
+        var fillPaths = GetPaths(useStroke: false);
+        var strokePaths = GetPaths(useStroke: true);
+        FuzzAssert.Equal(rows.DistinctBy(row => row.Series).Count(), strokePaths.Count, "There is not an area for each stroke");
+        FuzzAssert.True(fillPaths.Zip(strokePaths).All(pair => pair.First.Data.Commands.SequenceEqual(pair.Second.Data.Commands)), "The areas whose series are their strokes differ from the ones whose series are their fills");
+
+        List<ScenePath> GetPaths(bool useStroke)
+        {
+            var plot = new Plot();
+            plot.Legend.Visible = false;
+            plot.Add(new AreaMark<(double X, int Series, double Y)>(rows, row => row.X, row => row.Y)
+            {
+                Fill = useStroke ? null : row => row.Series,
+                Stroke = useStroke ? row => row.Series : null,
+                Curve = (Curve)((options & 7) % 6),
+                Transform = (options & 16) == 0 ? new StackTransform { Offset = (StackOffset)((options >> 5) & 3) } : null,
+            });
+            return GetShapes<ScenePath>(plot);
+        }
+    }
+
+    /// <summary>A connector of a waterfall goes from a bar to the next one without crossing them, in any order of the axis.</summary>
+    private static void CheckWaterfall(byte[] values, byte options)
+    {
+        var rows = values.Distinct().Select((value, i) => (X: (int)value, Y: (sbyte)(value ^ (i * 37)))).ToArray();
+        var transposed = (options & 2) != 0;
+        var plot = new Plot
+        {
+            Coordinates = new CartesianCoordinates { Transposed = transposed },
+            XScale = ((options >> 2) & 3) switch
+            {
+                0 => new BandScale(),
+                1 => new PointScale(),
+                2 => new BandScale { Domain = [.. rows.Select(row => row.X.ToString(CultureInfo.InvariantCulture)).Order(StringComparer.Ordinal)] },
+                _ => new LinearScale(),
+            },
+        };
+        plot.XScale.Reverse = (options & 1) != 0;
+        plot.Add(new WaterfallMark<(int X, sbyte Y)>(rows, row => row.X, row => row.Y));
+        var bars = GetShapes<SceneRectangle>(plot).Select(bar => transposed ? (Start: bar.Y, End: bar.Y + bar.Height) : (Start: bar.X, End: bar.X + bar.Width)).ToArray();
+        var connectors = GetShapes<SceneLine>(plot).Select(line => transposed ? (Start: Math.Min(line.Y1, line.Y2), End: Math.Max(line.Y1, line.Y2)) : (Start: Math.Min(line.X1, line.X2), End: Math.Max(line.X1, line.X2))).ToArray();
+        FuzzAssert.Equal(rows.Length, bars.Length, "A bar is not drawn");
+        FuzzAssert.Equal(rows.Length - 1, connectors.Length, "There is not a connector between each bar and the next one");
+        var inOrder = ((options >> 2) & 3) < 2;
+        for (var i = 0; i < connectors.Length; i++)
+        {
+            // When the axis has another order than the rows, a connector can only cross the bars that are between the two
+            foreach (var bar in inOrder ? bars : [bars[i], bars[i + 1]])
+            {
+                FuzzAssert.True(Math.Min(connectors[i].End, bar.End) - Math.Max(connectors[i].Start, bar.Start) < 1e-6, "A connector crosses a bar");
+            }
+
+            var gap = Math.Max(bars[i].Start, bars[i + 1].Start) - Math.Min(bars[i].End, bars[i + 1].End);
+            CheckClose(gap, connectors[i].End - connectors[i].Start, "A connector does not join two bars");
         }
     }
 
@@ -1294,7 +1354,7 @@ public static class ChartsFuzzTargets
 
     private static IEnumerable<(string Name, byte[] Data)> GetPropertiesSeeds()
     {
-        for (byte property = 0; property < 9; property++)
+        for (byte property = 0; property < 10; property++)
         {
             for (byte options = 0; options < 16; options++)
             {

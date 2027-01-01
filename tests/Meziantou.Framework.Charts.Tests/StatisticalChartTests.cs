@@ -113,6 +113,46 @@ public sealed class StatisticalChartTests
         ChartAssert.Svg(plot, "Waterfall");
     }
 
+    [Theory]
+    [InlineData("default")]
+    [InlineData("reversed")]
+    [InlineData("domain")]
+    [InlineData("numbers")]
+    [InlineData("reversed-numbers")]
+    public void Waterfall_TheConnectorsJoinTheFacingEdges(string scale)
+    {
+        (string Name, int Position, int Change)[] rows = [("a", 1, 5), ("b", 2, 3), ("c", 3, -4), ("d", 4, 2)];
+        foreach (var transposed in new[] { false, true })
+        {
+            var plot = new Plot
+            {
+                Coordinates = new CartesianCoordinates { Transposed = transposed },
+                XScale = scale switch
+                {
+                    "default" => null,
+                    "reversed" => new BandScale { Reverse = true },
+                    "domain" => new BandScale { Domain = ["b", "a", "d", "c"] },
+                    "numbers" => new LinearScale(),
+                    _ => new LinearScale { Reverse = true },
+                },
+            };
+            plot.Add(new WaterfallMark<(string Name, int Position, int Change)>(rows, row => scale.EndsWith("numbers", StringComparison.Ordinal) ? row.Position : row.Name, row => row.Change));
+
+            var shapes = EnumerateScene(plot).SkipWhile(element => element.CssClass is not "marks").TakeWhile(element => element.CssClass is not "axes").ToArray();
+            var bars = shapes.OfType<SceneRectangle>().Select(bar => transposed ? (Start: bar.Y, End: bar.Y + bar.Height) : (Start: bar.X, End: bar.X + bar.Width)).ToArray();
+            var connectors = shapes.OfType<SceneLine>().Select(line => transposed ? (Start: line.Y1, End: line.Y2) : (Start: line.X1, End: line.X2)).ToArray();
+            Assert.HasCount(4, bars);
+            Assert.HasCount(3, connectors);
+            for (var i = 0; i < connectors.Length; i++)
+            {
+                var (previous, next) = (bars[i], bars[i + 1]);
+                var (start, end) = previous.Start < next.Start ? (previous.End, next.Start) : (previous.Start, next.End);
+                Assert.Equal(start, connectors[i].Start, 1e-9);
+                Assert.Equal(end, connectors[i].End, 1e-9);
+            }
+        }
+    }
+
     [Fact]
     public void Funnel()
     {

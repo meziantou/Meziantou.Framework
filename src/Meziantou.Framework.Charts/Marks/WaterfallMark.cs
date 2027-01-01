@@ -63,7 +63,7 @@ public sealed class WaterfallMark<T> : Mark<T>
 
         var kinds = data.Extra[KindColumn];
         var bandwidth = BarMark<T>.GetBandwidth(context.X, data);
-        (double End, double Level)? previous = null;
+        (double Start, double End, double Level)? previous = null;
         for (var i = 0; i < data.Count; i++)
         {
             var start = BarMark<T>.GetBandStart(context.X, context.MapX(data.X, i), bandwidth);
@@ -77,7 +77,9 @@ public sealed class WaterfallMark<T> : Mark<T>
 
             if (previous is { } link)
             {
-                var connector = context.Segment(link.End, link.Level, start, link.Level);
+                // The next bar is before the previous one on a reversed axis, or when the domain gives another order
+                var (from, to) = start < link.Start ? (link.Start, start + bandwidth) : (link.End, start);
+                var connector = context.Segment(from, link.Level, to, link.Level);
                 connector.Stroke = context.Theme.AxisColor;
                 connector.StrokeDashArray = [3, 3];
                 group.Add(connector);
@@ -99,7 +101,7 @@ public sealed class WaterfallMark<T> : Mark<T>
             }
 
             group.Add(Decorate(shape, data, i));
-            previous = (start + bandwidth, y2);
+            previous = (start, start + bandwidth, y2);
         }
     }
 }

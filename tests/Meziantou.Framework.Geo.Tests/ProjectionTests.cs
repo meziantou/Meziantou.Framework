@@ -139,6 +139,38 @@ public sealed class ProjectionTests
         }
     }
 
+    [Theory]
+    [InlineData(45, 1, 20)]
+    [InlineData(45, -1, 20)]
+    [InlineData(-45, 1, -20)]
+    [InlineData(-45, -1, -20)]
+    public void Invert_Albers_AtTheHeightOfTheCenterOfTheCone(double parallel, int side, double latitude)
+    {
+        // The angle on the cone is exactly ±90°, so the longitude is ±90° / |n|
+        var projection = new AlbersProjection { CentralMeridian = 0, Parallel1 = parallel, Parallel2 = parallel };
+        var n = Math.Sin(parallel * Math.PI / 180);
+        var longitude = side * 90 / Math.Abs(n);
+        var (x, _) = projection.Project(longitude, latitude);
+        var position = projection.Invert(x, Math.Sqrt(1 + (n * n)) / n);
+        Assert.NotNull(position);
+        Assert.Equal(longitude, position.Value.Longitude, 1e-9);
+        Assert.Equal(latitude, position.Value.Latitude, 1e-9);
+    }
+
+    [Theory]
+    [InlineData(45, 1)]
+    [InlineData(-45, -1)]
+    public void Invert_Albers_PastTheCenterOfTheCone(double parallel, int direction)
+    {
+        // On the central meridian, 0.5 past the center of the cone: no position of the map is there
+        var projection = new AlbersProjection { CentralMeridian = 0, Parallel1 = parallel, Parallel2 = parallel };
+        var n = Math.Sin(parallel * Math.PI / 180);
+        var center = Math.Sqrt(1 + (n * n)) / n;
+        Assert.Null(projection.Invert(0, center + (direction * 0.5)));
+        Assert.Null(projection.Invert(1e-9, center + (direction * 0.5)));
+        Assert.NotNull(projection.Invert(0, center - (direction * 0.5)));
+    }
+
     [Fact]
     public void Invert_OutsideOfTheMap()
     {
@@ -319,6 +351,24 @@ public sealed class ProjectionTests
         var position = ntfParis.FromWgs84(new GeoPosition(-178, 0));
         Assert.Equal((180 - 0.33722917) / 0.9, position.Longitude, 1e-9);
         Assert.Equal(-178, ntfParis.ToWgs84(position).Longitude, 1e-9);
+    }
+
+    [Fact]
+    public void CoordinateReferenceSystem_FromEpsg_GeographicSystemOfNtfParis()
+    {
+        // EPSG:4807 is in grads: the latitude of origin of the zone II, 46.8°, is 52 grads
+        var ntfParis = Assert.IsType<ProjectedCoordinateSystem>(CoordinateReferenceSystem.FromEpsg(27572)).GeographicCoordinateSystem;
+        Assert.Equal(4807, ntfParis.EpsgCode);
+        Assert.Equal(Math.PI / 200, ntfParis.AngularUnit);
+        Assert.Equal(2.33722917, ntfParis.PrimeMeridian);
+
+        // The shift of datum is less than 0.001°
+        var position = ntfParis.ToWgs84(new GeoPosition(0, 52));
+        Assert.Equal(2.33722917, position.Longitude, 0.001);
+        Assert.Equal(46.8, position.Latitude, 0.001);
+        var back = ntfParis.FromWgs84(position);
+        Assert.Equal(0, back.Longitude, 1e-7);
+        Assert.Equal(52, back.Latitude, 1e-7);
     }
 
     [Fact]

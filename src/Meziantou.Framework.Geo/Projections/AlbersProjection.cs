@@ -76,12 +76,9 @@ public sealed class AlbersProjection : GeoProjection
         {
             var c = 1 + (sin0 * ((2 * n) - sin0));
             var r0y = (Math.Sqrt(c) / n) - y;
-            var angle = Math.Atan2(x, Math.Abs(r0y)) * Math.Sign(r0y);
-            if (r0y * n < 0)
-            {
-                angle -= Math.PI * Math.Sign(x) * Math.Sign(r0y);
-            }
 
+            // The radius has the sign of n. The angle is ±π/2 at the height of the center of the cone, and π past it, out of the map.
+            var angle = n > 0 ? Math.Atan2(x, r0y) : Math.Atan2(-x, -r0y);
             lambda = angle / n;
             sinPhi = (c - (((x * x) + (r0y * r0y)) * n * n)) / (2 * n);
         }

@@ -170,7 +170,13 @@ public sealed class PngEncoderTests
     [InlineData(7)]
     [InlineData(8)]
     [InlineData(9)]
-    public void ZlibDatastreamIsTheOneOfZLibStream(int level)
+    [InlineData(2, ZLibCompressionStrategy.HuffmanOnly)]
+    [InlineData(6, ZLibCompressionStrategy.HuffmanOnly)]
+    [InlineData(6, ZLibCompressionStrategy.RunLengthEncoding)]
+    [InlineData(9, ZLibCompressionStrategy.RunLengthEncoding)]
+    [InlineData(7, ZLibCompressionStrategy.Filtered)]
+    [InlineData(8, ZLibCompressionStrategy.Filtered)]
+    public void ZlibDatastreamIsTheOneOfZLibStream(int level, ZLibCompressionStrategy strategy = ZLibCompressionStrategy.Default)
     {
         // The encoder writes the header and computes the Adler-32 trailer itself, around a raw deflate datastream
         var data = new byte[70_000];
@@ -180,15 +186,15 @@ public sealed class PngEncoderTests
         }
 
         // zlib-ng's output depends on how the data is split into writes: both streams get the same writes
-        Assert.Equal(CompressWithZLibStream(level, data), CompressWithPngZlib(level, data));
+        Assert.Equal(CompressWithZLibStream(level, strategy, data), CompressWithPngZlib(level, strategy, data));
 
         // Like ZLibStream, a stream without data writes what zlib-ng gives for no data (nothing on .NET 10)
-        Assert.Equal(CompressWithZLibStream(level, []), CompressWithPngZlib(level, []));
+        Assert.Equal(CompressWithZLibStream(level, strategy, []), CompressWithPngZlib(level, strategy, []));
 
-        static byte[] CompressWithZLibStream(int level, byte[] data)
+        static byte[] CompressWithZLibStream(int level, ZLibCompressionStrategy strategy, byte[] data)
         {
             using var output = new MemoryStream();
-            using (var zlib = new ZLibStream(output, new ZLibCompressionOptions { CompressionLevel = level }, leaveOpen: true))
+            using (var zlib = new ZLibStream(output, new ZLibCompressionOptions { CompressionLevel = level, CompressionStrategy = strategy }, leaveOpen: true))
             {
                 WritePieces(zlib, data);
             }
@@ -196,10 +202,10 @@ public sealed class PngEncoderTests
             return output.ToArray();
         }
 
-        static byte[] CompressWithPngZlib(int level, byte[] data)
+        static byte[] CompressWithPngZlib(int level, ZLibCompressionStrategy strategy, byte[] data)
         {
             using var output = new MemoryStream();
-            using (var zlib = new PngZlibStream(output, level, leaveOpen: true))
+            using (var zlib = new PngZlibStream(output, level, leaveOpen: true, strategy))
             {
                 WritePieces(zlib, data);
             }
@@ -239,11 +245,121 @@ public sealed class PngEncoderTests
         }
 
         using var image = Image.ImportPixelBytes<Rgb24>(data, Width, Height);
-        var png = Encode(image, new PngEncoder { Effort = 1 });
+        var png = Encode(image, new PngEncoder { Effort = 1, Filter = PngFilter.Sub }); // A fixed filter keeps the strategy of the level
         var reference = AssertDecodesIndependently(png, image, interlaced: false);
         var zlib = reference.GetChunks("IDAT").First().Data.Span;
         Assert.Equal(1, zlib[1] >> 6); // FLEVEL 1: zlib levels 2 to 5
         Assert.Equal(2, (zlib[2] >> 1) & 3); // BTYPE 2: dynamic Huffman codes
+    }
+
+    [Theory]
+    [InlineData(PixelFormat.Rgb24, 1, false)]
+    [InlineData(PixelFormat.Rgb24, 5, false)]
+    [InlineData(PixelFormat.Rgb24, 5, true)]
+    [InlineData(PixelFormat.Rgb24, 8, false)]
+    [InlineData(PixelFormat.Rgb24, 9, false)]
+    [InlineData(PixelFormat.Rgb24, 9, true)]
+    [InlineData(PixelFormat.Gray8, 5, false)]
+    [InlineData(PixelFormat.Rgba32, 5, false)]
+    [InlineData(PixelFormat.Rgba32, 9, false)]
+    [InlineData(PixelFormat.Rgba64, 5, false)]
+    [InlineData(PixelFormat.Rgba64, 9, true)]
+    public void NoisyPhotographsAreSmallerThanWithASearchForMatches(PixelFormat format, int effort, bool interlaced)
+    {
+        using var image = CreatePhotograph(format, 320, 240, noise: 12);
+        var png = Encode(image, new PngEncoder { Effort = effort, Interlaced = interlaced });
+        var reference = AssertDecodesIndependently(png, image, interlaced);
+        AssertRoundTripsThroughLibraryDecoder(png, image);
+
+        // The same scanlines, compressed at the zlib level of the effort
+        var datastream = reference.GetChunks("IDAT").SelectMany(chunk => chunk.Data.ToArray()).ToArray();
+        using var scanlines = new MemoryStream();
+        using (var inflater = new ZLibStream(new MemoryStream(datastream), CompressionMode.Decompress))
+        {
+            inflater.CopyTo(scanlines);
+        }
+
+        using var searched = new MemoryStream();
+        using (var zlib = new ZLibStream(searched, new ZLibCompressionOptions { CompressionLevel = PngZlib.GetLevel(effort) }, leaveOpen: true))
+        {
+            zlib.Write(scanlines.ToArray());
+        }
+
+        Assert.True(datastream.Length < searched.Length, $"{datastream.Length} bytes instead of {searched.Length}");
+    }
+
+    [Theory]
+    [InlineData(PixelFormat.Rgb24)]
+    [InlineData(PixelFormat.Gray8)]
+    public void DrawingsKeepTheSearchForMatches(PixelFormat format)
+    {
+        // Noise on a third of the image, and flat areas on the rest: the literals would be larger
+        using var image = CreatePhotograph(format, 320, 240, noise: 12, noisyWidth: 100);
+        var png = Encode(image, new PngEncoder());
+        var reference = AssertDecodesIndependently(png, image, interlaced: false);
+        Assert.Equal(2, reference.GetChunks("IDAT").First().Data.Span[1] >> 6); // FLEVEL 2: zlib level 6
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    [InlineData(12)]
+    [InlineData(200)]
+    public void HighestEffortIsNeverLargerForPhotographs(int noise)
+    {
+        using var image = CreatePhotograph(PixelFormat.Rgb24, 300, 200, noise);
+        var smallest = Encode(image, new PngEncoder { Effort = 9 });
+        AssertDecodesIndependently(smallest, image, interlaced: false);
+        Assert.HasCountLessThanOrEqual(Encode(image, new PngEncoder()).Length, smallest);
+        foreach (var filter in new[] { PngFilter.Sub, PngFilter.Average, PngFilter.Paeth })
+        {
+            Assert.HasCountLessThanOrEqual(Encode(image, new PngEncoder { Filter = filter }).Length, smallest);
+        }
+    }
+
+    [Theory]
+    [InlineData(30_000, 1)]
+    [InlineData(20_000, 4)]
+    [InlineData(1, 30_000)]
+    [InlineData(3, 15_000)]
+    public void StrategyIsChosenForEveryGeometry(int width, int height)
+    {
+        using var image = CreatePhotograph(PixelFormat.Rgb24, width, height, noise: 12);
+        foreach (var interlaced in new[] { false, true })
+        {
+            AssertDecodesIndependently(Encode(image, new PngEncoder { Interlaced = interlaced }), image, interlaced);
+        }
+    }
+
+    [Fact]
+    public void RowEntropyMatchesItsDefinition()
+    {
+        foreach (var value in new[] { 1, 2, 3, 255, 4095, 4096, 4097, 123_456_789, int.MaxValue })
+        {
+            Assert.Equal(Math.Log2(value), PngRowEntropy.Log2(value) / 4096.0, tolerance: 0.001);
+        }
+
+        Assert.Equal(0, PngRowEntropy.Log2(0));
+        foreach (var length in new[] { 0, 1, 3, 4, 7, 1000, 70_001 })
+        {
+            var data = new byte[length];
+            FillRandom(data, seed: length);
+            for (var i = 0; i < data.Length; i++)
+            {
+                data[i] = (byte)(data[i] * data[i] >> 10);
+            }
+
+            var counts = new int[256];
+            foreach (var value in data)
+            {
+                counts[value]++;
+            }
+
+            var redundancy = counts.Where(count => count > 0).Sum(count => count * Math.Log2(count));
+            Assert.Equal(redundancy, PngRowEntropy.GetRedundancy(data) / 4096.0, tolerance: 1 + (length * 0.001));
+            Assert.Equal(PngRowEntropy.GetRedundancy(data), PngRowEntropy.GetRedundancy(counts));
+            Assert.Equal(length == 0 ? 0 : (length * Math.Log2(length)) - redundancy, PngRowEntropy.GetBits(counts, length), tolerance: 2 + (length * 0.001));
+        }
     }
 
     [Theory]
@@ -2476,6 +2592,38 @@ public sealed class PngEncoderTests
         var data = new byte[width * height * PixelFormats.GetBytesPerPixel(PixelFormats.GetPixelFormat<TPixel>())];
         FillRandom(data, seed);
         return Image.ImportPixelBytes<TPixel>(data, width, height);
+    }
+
+    /// <summary>Creates smooth shapes with noise, as the sensor of a camera adds, on the first columns and a flat color on the others.</summary>
+    private static Image CreatePhotograph(PixelFormat format, int width, int height, int noise, int noisyWidth = int.MaxValue)
+    {
+        var bytesPerPixel = PixelFormats.GetBytesPerPixel(format);
+        var bytesPerSample = PixelFormats.GetBitsPerComponent(format) / 8;
+        var data = new byte[width * height * bytesPerPixel];
+        FillRandom(data, seed: noise);
+        for (var i = 0; i < data.Length; i += bytesPerSample)
+        {
+            var (x, y) = (i / bytesPerPixel % width, i / bytesPerPixel / width);
+            var channel = i % bytesPerPixel / bytesPerSample;
+
+            // The mean of four random values: small deviations are more likely than large ones
+            var random = (data[i] & 15) + (data[i] >> 4) + (data[(i * 7 + 1) % data.Length] & 15) + (data[(i * 5 + 2) % data.Length] & 15) - 30;
+            var value = x >= noisyWidth ? 200 : 128 + (((x / 5 * (channel + 1)) + (y / 3)) % 90) - 45 + (random * noise / 30);
+            var alpha = (byte)(x < 8 ? 128 : byte.MaxValue); // Keeps the alpha channel at the effort 9
+            data[i + bytesPerSample - 1] = channel == 3 ? alpha : (byte)Math.Clamp(value, 0, 255);
+            if (bytesPerSample == 2)
+            {
+                data[i] = channel == 3 ? alpha : x >= noisyWidth ? (byte)0 : (byte)(data[i] & 15);
+            }
+        }
+
+        return format switch
+        {
+            PixelFormat.Rgb24 => Image.ImportPixelBytes<Rgb24>(data, width, height),
+            PixelFormat.Gray8 => Image.ImportPixelBytes<Gray8>(data, width, height),
+            PixelFormat.Rgba32 => Image.ImportPixelBytes<Rgba32>(data, width, height),
+            _ => Image.ImportPixelBytes<Rgba64>(data, width, height),
+        };
     }
 
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]

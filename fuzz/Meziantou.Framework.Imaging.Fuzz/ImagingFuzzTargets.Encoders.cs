@@ -170,6 +170,83 @@ public static partial class ImagingFuzzTargets
         FuzzAssert.True(GetRgbaBytes(decoded.Frames[0]).AsSpan().SequenceEqual(pixels), "The PNG file stores other pixels");
     }
 
+    /// <summary>
+    /// The PNG files of photographs, whose filters and zlib strategy follow a sample of the pixels, and that the effort 9 searches
+    /// in another way than drawings: the pixels are stored exactly, the file is deterministic, and the effort 9 is not larger
+    /// than the default one. An image is made of slopes, noise and a pattern of bytes, so that it is large enough to be sampled.
+    /// </summary>
+    [FuzzTarget("imaging-png-photograph")]
+    [FuzzSeedSource(nameof(GetPngPhotographSeeds))]
+    internal static void PngPhotographTarget(byte widthByte, byte heightByte, byte format, byte effortByte, byte noise, byte noisyPart, ReadOnlySpan<byte> data)
+    {
+        var width = 1 + (widthByte * 2);
+        var height = 1 + heightByte;
+        var pixelFormat = (format % 5) switch
+        {
+            0 => PixelFormat.Rgb24,
+            1 => PixelFormat.Rgba32,
+            2 => PixelFormat.Gray8,
+            3 => PixelFormat.Rgb48,
+            _ => PixelFormat.La16,
+        };
+        var bytesPerPixel = PixelFormats.GetBytesPerPixel(pixelFormat);
+        var rowLength = width * bytesPerPixel;
+        var pixels = new byte[rowLength * height];
+        var state = 2463534242u;
+        for (var i = 0; i < pixels.Length; i++)
+        {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            var (x, y) = (i % rowLength, i / rowLength);
+            var isNoisy = (x ^ (y * 3)) % 256 <= noisyPart;
+            pixels[i] = (byte)((x / 7) + (y / 3) + (data.IsEmpty ? 0 : data[(i / 5) % data.Length]) + (isNoisy ? (int)(state % (noise + 1u)) : 0));
+        }
+
+        using var image = pixelFormat switch
+        {
+            PixelFormat.Rgb24 => (Image)Image.ImportPixelBytes<Rgb24>(pixels, width, height),
+            PixelFormat.Rgba32 => Image.ImportPixelBytes<Rgba32>(pixels, width, height),
+            PixelFormat.Gray8 => Image.ImportPixelBytes<Gray8>(pixels, width, height),
+            PixelFormat.Rgb48 => Image.ImportPixelBytes<Rgb48>(pixels, width, height),
+            _ => Image.ImportPixelBytes<La16>(pixels, width, height),
+        };
+        var effort = effortByte % 10;
+        var encoder = new PngEncoder { Effort = effort, Interlaced = (format & 0x80) != 0, PixelLayout = (format & 0x40) != 0 ? PngPixelLayout.Narrowest : PngPixelLayout.Auto };
+        var encoded = Save(image, encoder);
+        FuzzAssert.True(encoded.AsSpan().SequenceEqual(Save(image, encoder)), "The PNG encoder is not deterministic");
+        if (effort == 9)
+        {
+            FuzzAssert.True(encoded.Length <= Save(image, new PngEncoder { Interlaced = encoder.Interlaced }).Length, "The effort 9 writes a larger file than the default effort");
+        }
+
+        using var decoded = Image.Load(encoded);
+        FuzzAssert.Equal(image.Size, decoded.Size, "The size of the PNG file");
+        using var expected = image.CloneAs<Rgba64>();
+        using var actual = decoded.CloneAs<Rgba64>();
+        var expectedPixels = new Rgba64[width * height];
+        var actualPixels = new Rgba64[width * height];
+        expected.Frames[0].CopyPixelDataTo(expectedPixels);
+        actual.Frames[0].CopyPixelDataTo(actualPixels);
+        FuzzAssert.True(actualPixels.AsSpan().SequenceEqual(expectedPixels), "The PNG file stores other pixels");
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetPngPhotographSeeds()
+    {
+        // Width, height, pixel format and options, effort, noise, noisy part of the image, then a pattern
+        yield return ("rgb-noisy", [100, 120, 0, 5, 40, 255]);
+        yield return ("rgb-noisy-smallest", [70, 90, 0, 9, 40, 255]);
+        yield return ("rgb-smooth-smallest", [70, 90, 0, 9, 3, 255]);
+        yield return ("rgb-partly-noisy", [100, 120, 0, 5, 90, 80]);
+        yield return ("rgba-noisy-fast", [100, 90, 1, 1, 60, 255]);
+        yield return ("rgba-smallest", [50, 60, 1, 9, 60, 255]);
+        yield return ("gray-noisy", [200, 200, 2, 5, 30, 255]);
+        yield return ("rgb48-interlaced", [60, 90, 0x83, 5, 30, 255]);
+        yield return ("gray-alpha-narrowest", [150, 130, 0x44, 7, 30, 255]);
+        yield return ("pattern", [90, 120, 0, 5, 0, 0, 1, 90, 200, 13, 54, 250, 8]);
+        yield return ("one-pixel", [0, 0, 0, 9, 0, 0]);
+    }
+
     private static IEnumerable<(string Name, byte[] Data)> GetPngScreenContentSeeds()
     {
         // Width, height (two bytes), settings, then the pattern of pixels

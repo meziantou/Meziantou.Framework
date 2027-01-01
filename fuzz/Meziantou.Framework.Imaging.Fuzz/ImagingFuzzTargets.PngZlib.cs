@@ -6,12 +6,12 @@ namespace Meziantou.Framework.Imaging.Fuzz;
 
 /// <summary>
 /// The zlib datastreams of the PNG codec: the encoder writes a raw deflate datastream between a zlib header and an Adler-32
-/// trailer computed by the library, and the bytes must be those of a <see cref="ZLibStream"/> of the same level; the
+/// trailer computed by the library, and the bytes must be those of a <see cref="ZLibStream"/> of the same level and strategy; the
 /// inflater of the decoder, pushed pieces of any size, must give the data back as soon as the bytes before the trailer
 /// were pushed and see the end of the datastream.
 /// </summary>
 /// <remarks>
-/// The input is a byte of zlib level (0 to 9), a byte of piece size (the size of the writes and of the pushes, 1 to 64, so
+/// The input is a byte of zlib level (0 to 9) and strategy (the tens), a byte of piece size (the size of the writes and of the pushes, 1 to 64, so
 /// that the bytes held back by the inflater span several pushes) and the data.
 /// </remarks>
 public static partial class ImagingFuzzTargets
@@ -22,10 +22,11 @@ public static partial class ImagingFuzzTargets
     internal static void PngZlibTarget(byte levelByte, byte pieceSizeByte, ReadOnlySpan<byte> data)
     {
         var level = levelByte % 10;
+        var strategy = (ZLibCompressionStrategy)(levelByte / 10 % 4);
         var pieceSize = 1 + (pieceSizeByte % 64);
 
         using var expected = new MemoryStream();
-        using (var stream = new ZLibStream(expected, new ZLibCompressionOptions { CompressionLevel = level }, leaveOpen: true))
+        using (var stream = new ZLibStream(expected, new ZLibCompressionOptions { CompressionLevel = level, CompressionStrategy = strategy }, leaveOpen: true))
         {
             // zlib-ng's output depends on how the data is split into writes: both streams get the same writes
             for (var offset = 0; offset < data.Length; offset += pieceSize)
@@ -35,7 +36,7 @@ public static partial class ImagingFuzzTargets
         }
 
         using var actual = new MemoryStream();
-        using (var stream = new PngZlibStream(actual, level, leaveOpen: true))
+        using (var stream = new PngZlibStream(actual, level, leaveOpen: true, strategy))
         {
             for (var offset = 0; offset < data.Length; offset += pieceSize)
             {
@@ -94,6 +95,12 @@ public static partial class ImagingFuzzTargets
             yield return (FormattableString.Invariant($"empty-{level}"), [(byte)level, 63]);
             yield return (FormattableString.Invariant($"text-{level}"), [(byte)level, 0, .. text]);
             yield return (FormattableString.Invariant($"noise-{level}"), [(byte)level, (byte)(level * 7), .. noise]);
+        }
+
+        foreach (var strategy in new[] { ZLibCompressionStrategy.Filtered, ZLibCompressionStrategy.HuffmanOnly, ZLibCompressionStrategy.RunLengthEncoding })
+        {
+            yield return (FormattableString.Invariant($"text-{strategy}"), [(byte)(((int)strategy * 10) + 6), 63, .. text]);
+            yield return (FormattableString.Invariant($"noise-{strategy}"), [(byte)(((int)strategy * 10) + 8), 63, .. noise]);
         }
 
         yield return ("one-byte", [6, 4, 42]);

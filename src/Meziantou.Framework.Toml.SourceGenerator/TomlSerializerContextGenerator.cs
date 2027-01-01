@@ -5464,20 +5464,16 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
             var setsRequiredMembers = HasAttributeByName(selectedConstructor, SetsRequiredMembersAttributeMetadataName);
             if (selectedConstructor.Parameters.Length > 0)
             {
-                var memberIndexByClrName = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
                 var membersSoFar = members.ToImmutable();
-                for (var i = 0; i < membersSoFar.Length; i++)
-                {
-                    memberIndexByClrName[membersSoFar[i].MemberName] = i;
-                }
 
                 // The instance is created after the members are read, so a get-only member cannot be populated; like the
                 // reflection resolver, an explicit Populate on it is an error rather than a silently lost value
-                var parameterNames = new HashSet<string>(selectedConstructor.Parameters.Select(static parameter => parameter.Name), StringComparer.OrdinalIgnoreCase);
-                foreach (var member in membersSoFar)
+                var boundMemberIndexes = new HashSet<int>(selectedConstructor.Parameters.Select(parameter => FindMemberIndexByClrName(membersSoFar, parameter.Name)));
+                for (var i = 0; i < membersSoFar.Length; i++)
                 {
+                    var member = membersSoFar[i];
                     if (!member.CanSet && !member.HasSingleOrArray && !member.IsIgnoredOnRead && member.HasExplicitObjectCreationHandling &&
-                        member.ObjectCreationHandling == ObjectCreationHandlingKind.Populate && !parameterNames.Contains(member.MemberName))
+                        member.ObjectCreationHandling == ObjectCreationHandlingKind.Populate && !boundMemberIndexes.Contains(i))
                     {
                         context.ReportDiagnostic(DiagnosticInfo.Create(
                             InvalidAttributeUsage,
@@ -5497,7 +5493,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
                     var parameter = selectedConstructor.Parameters[i];
                     var parameterName = string.IsNullOrEmpty(parameter.Name) ? $"arg{i}" : parameter.Name;
 
-                    var linkedMemberIndex = memberIndexByClrName.TryGetValue(parameterName, out var linkedIndex) ? linkedIndex : -1;
+                    var linkedMemberIndex = FindMemberIndexByClrName(membersSoFar, parameterName);
                     var keyName = linkedMemberIndex >= 0
                         ? membersSoFar[linkedMemberIndex].SerializedName
                         : GetConstructorParameterKeyName(parameterName, namingPolicy);
@@ -6226,6 +6222,28 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         return parameterName;
     }
 
+    // The member with the exact name of the parameter, else the first one in declaration order whose name only differs by case,
+    // like the reflection resolver
+    private static int FindMemberIndexByClrName(ImmutableArray<PocoMember> members, string parameterName)
+    {
+        var result = -1;
+        for (var i = 0; i < members.Length; i++)
+        {
+            if (string.Equals(members[i].MemberName, parameterName, StringComparison.Ordinal))
+            {
+                return i;
+            }
+
+            if (result < 0 && string.Equals(members[i].MemberName, parameterName, StringComparison.OrdinalIgnoreCase))
+            {
+                result = i;
+            }
+        }
+
+        return result;
+    }
+
+    // The expression has the type of the value, which a parameter of type 'object' keeps
     private static bool TryGetDefaultValueExpression(ITypeSymbol type, object? value, out string expression)
     {
         expression = null!;
@@ -6275,19 +6293,19 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
             return true;
         }
 
-        if (type.SpecialType == SpecialType.System_String && value is string s)
+        if (value is string s)
         {
             expression = $"\"{EscapeStringLiteral(s)}\"";
             return true;
         }
 
-        if (type.SpecialType == SpecialType.System_Boolean && value is bool bval)
+        if (value is bool bval)
         {
             expression = bval ? "true" : "false";
             return true;
         }
 
-        if (type.SpecialType == SpecialType.System_Char && value is char c)
+        if (value is char c)
         {
             expression = c switch
             {
@@ -6304,16 +6322,16 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         switch (value)
         {
             case sbyte sb:
-                expression = sb.ToString(CultureInfo.InvariantCulture);
+                expression = $"(sbyte)({sb.ToString(CultureInfo.InvariantCulture)})";
                 return true;
             case byte bb:
-                expression = bb.ToString(CultureInfo.InvariantCulture);
+                expression = "(byte)" + bb.ToString(CultureInfo.InvariantCulture);
                 return true;
             case short sh:
-                expression = sh.ToString(CultureInfo.InvariantCulture);
+                expression = $"(short)({sh.ToString(CultureInfo.InvariantCulture)})";
                 return true;
             case ushort ush:
-                expression = ush.ToString(CultureInfo.InvariantCulture);
+                expression = "(ushort)" + ush.ToString(CultureInfo.InvariantCulture);
                 return true;
             case int ii:
                 expression = ii.ToString(CultureInfo.InvariantCulture);
@@ -6370,7 +6388,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
                 }
                 else
                 {
-                    expression = dd.ToString("R", CultureInfo.InvariantCulture);
+                    expression = dd.ToString("R", CultureInfo.InvariantCulture) + "d";
                 }
                 return true;
             case decimal dec:

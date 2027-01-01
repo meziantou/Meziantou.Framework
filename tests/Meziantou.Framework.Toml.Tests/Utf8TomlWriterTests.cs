@@ -216,6 +216,12 @@ public sealed class Utf8TomlWriterTests
         AssertWritesNothing<TomlException>(isValue: true, writer => writer.WriteRawValue("[1, "));
         AssertWritesNothing<TomlException>(isValue: true, writer => writer.WriteRawValue("1\nc = 2"));
         AssertWritesNothing<TomlException>(isValue: true, writer => writer.WriteRawValue("[1] 2"));
+        AssertWritesNothing<TomlException>(isValue: true, writer => writer.WriteRawValue("'\uD800'"));
+        AssertWritesNothing<TomlException>(isValue: true, writer => writer.WriteRawValue("'\uD800'", skipInputValidation: true));
+        AssertWritesNothing<TomlException>(isValue: true, writer => writer.WriteRawValue("'\uDC00'"));
+        AssertWritesNothing<TomlException>(isValue: true, writer => writer.WriteRawValue("'\uDC00'", skipInputValidation: true));
+        AssertWritesNothing<TomlException>(isValue: true, writer => writer.WriteRawValue("['a', '\uDC00\uD800']"));
+        AssertWritesNothing<TomlException>(isValue: true, writer => writer.WriteRawValue("['a', '\uDC00\uD800']", skipInputValidation: true));
         AssertWritesNothing<TomlException>(isValue: false, writer => writer.WritePropertyName("k\uD800"));
         AssertWritesNothing<ArgumentException>(isValue: false, writer => writer.WritePropertyName([(byte)'x', 0xFF]));
         AssertWritesNothing<TomlException>(isValue: false, writer => writer.WriteDottedPropertyName("ok", "\uD800"));
@@ -368,6 +374,32 @@ public sealed class Utf8TomlWriterTests
             new Utf8TomlWriterOptions { MaxDepth = maxDepth });
 
         TomlDocument.Parse(toml, new TomlDocumentOptions { MaxDepth = maxDepth }).Dispose();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void WriteRawValue_String(bool skipInputValidation)
+    {
+        var toml = Write(writer =>
+        {
+            writer.WritePropertyName("a");
+            writer.WriteRawValue("['é\U0001F600', \"\uFFFD\"]", skipInputValidation);
+        });
+
+        Assert.Equal("a = ['é\U0001F600', \"\uFFFD\"]\n", toml);
+    }
+
+    [Fact]
+    public void WriteRawValue_UnpairedSurrogate_ReportsItsLocation()
+    {
+        Write(writer =>
+        {
+            writer.WritePropertyName("a");
+            var exception = Assert.Throws<TomlException>(() => writer.WriteRawValue("'é\uD800'"));
+            Assert.Equal("The value contains an unpaired surrogate (U+D800) at index 2, which TOML cannot represent.", exception.Message);
+            writer.WriteIntegerValue(1);
+        });
     }
 
     [Theory]

@@ -190,6 +190,36 @@ public sealed class SourceGenerationDiagnosticsTests
         Assert.Contains("DefaultIgnoreCondition", diagnostic.GetMessage(CultureInfo.InvariantCulture), StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("items", true)]
+    [InlineData("Items", false)]
+    [InlineData("ITEMS", false)]
+    public void Generator_ReportsPopulateOnGetOnlyMemberThatIsNotBoundToTheConstructor(string parameterName, bool isReported)
+    {
+        var source = """
+            #nullable enable
+            using System.Collections.Generic;
+            using Meziantou.Framework.Toml;
+            using Meziantou.Framework.Toml.Serialization;
+
+            [TomlSerializable(typeof(Model))]
+            internal partial class Ctx : TomlSerializerContext { }
+
+            public sealed class Model
+            {
+                public Model(List<int> PARAMETER) { }
+
+                [TomlObjectCreationHandling(TomlObjectCreationHandling.Populate)]
+                public List<int> Items { get; } = [];
+
+                public List<int> items { get; } = [];
+            }
+            """.Replace("PARAMETER", parameterName, StringComparison.Ordinal);
+
+        var diagnostics = RunGenerator(source);
+        Assert.Equal(isReported, diagnostics.Any(d => d.GetMessage(CultureInfo.InvariantCulture).Contains("cannot be used on a get-only member", StringComparison.Ordinal)));
+    }
+
     [Fact]
     public void Generator_ReportsInvalidEnumOption()
     {

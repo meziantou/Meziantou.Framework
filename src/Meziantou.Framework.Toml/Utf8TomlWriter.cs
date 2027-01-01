@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Text;
+using System.Text.Unicode;
 using Meziantou.Framework.Toml.Helpers;
 
 namespace Meziantou.Framework.Toml;
@@ -794,11 +795,25 @@ public sealed class Utf8TomlWriter : IDisposable, IAsyncDisposable
     /// <summary>Writes a value given as TOML text, such as <c>[1, 2]</c> or <c>0xff</c>.</summary>
     /// <param name="value">The TOML text of a single value.</param>
     /// <param name="skipInputValidation"><see langword="true"/> to write the text without checking that it is a single valid value.</param>
-    /// <exception cref="TomlException">The text is not a single valid TOML value, or its arrays and inline tables exceed <see cref="Utf8TomlWriterOptions.MaxDepth"/> with the ones that contain it.</exception>
+    /// <exception cref="TomlException">The text is not a single valid TOML value, or its arrays and inline tables exceed <see cref="Utf8TomlWriterOptions.MaxDepth"/> with the ones that contain it. The text contains an unpaired surrogate, even when <paramref name="skipInputValidation"/> is <see langword="true"/>: UTF-8 cannot represent it.</exception>
     public void WriteRawValue(string value, bool skipInputValidation = false)
     {
         ArgumentNullException.ThrowIfNull(value);
-        WriteRawValue(Encoding.UTF8.GetBytes(value), skipInputValidation);
+        var buffer = ArrayPool<byte>.Shared.Rent(Encoding.UTF8.GetByteCount(value));
+        var written = 0;
+        try
+        {
+            if (Utf8.FromUtf16(value, buffer, out var read, out written, replaceInvalidSequences: false) != OperationStatus.Done)
+            {
+                throw TomlTextFormatter.CreateUnpairedSurrogateException(value, read, "value");
+            }
+
+            WriteRawValue(buffer.AsSpan(0, written), skipInputValidation);
+        }
+        finally
+        {
+            TomlBufferPool.Return(buffer, written);
+        }
     }
 
     internal void WriteRawValueCore(ReadOnlySpan<byte> utf8Value)

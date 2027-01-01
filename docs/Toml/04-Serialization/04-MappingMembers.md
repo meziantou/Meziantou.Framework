@@ -60,7 +60,7 @@ The C# `required` modifier makes a member required too, unless the constructor u
 
 ## Choose the constructor
 
-A type without a parameterless constructor, such as a positional record, is created with its constructor: each parameter receives the value of the key with the same name. When a type has several constructors, mark the one to use with [\[TomlConstructor\]](cref:Meziantou.Framework.Toml.Serialization.TomlConstructorAttribute), as `Endpoint` does above.
+A type without a parameterless constructor, such as a positional record, is created with its constructor: each parameter receives the value of the key with the same name. A parameter matches the member with its exact name, or else the first declared member whose name only differs by case. When a type has several constructors, mark the one to use with [\[TomlConstructor\]](cref:Meziantou.Framework.Toml.Serialization.TomlConstructorAttribute), as `Endpoint` does above.
 
 A constructor parameter without a default value must be present in the document, unless [RespectRequiredConstructorParameters](cref:Meziantou.Framework.Toml.TomlSerializerOptions.RespectRequiredConstructorParameters) is `false`: it then receives the default value of its type.
 

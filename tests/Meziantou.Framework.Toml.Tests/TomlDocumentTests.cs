@@ -388,6 +388,41 @@ public sealed class TomlDocumentTests
             """.ReplaceLineEndings("\n"), WriteToString(document.RootElement));
     }
 
+    [Theory]
+    [InlineData("[[a]]", "[{}]")]
+    [InlineData("[[a]]  # comment\nx = 1", "[{x = 1}]")]
+    [InlineData("[[a]]\nx = 1\n\n[[a]]\nx = 0x2 # comment\ny.z = 'b'\n\n[[a]]", "[{x = 1}, {x = 0x2, y = {z = 'b'}}, {}]")]
+    [InlineData("[[a]]\nx = 1\n[a.b]\ny = 2\n[a.b.c]\n[[a]]\n[a.b]\ny = 3", "[{x = 1, b = {y = 2, c = {}}}, {b = {y = 3}}]")]
+    [InlineData("[[a]]\n[[a.b]]\nx = 1\n[[a.b]]\nx = 2\n[[a]]\n[[a.b]]\nx = 3", "[{b = [{x = 1}, {x = 2}]}, {b = [{x = 3}]}]")]
+    [InlineData("[[a]]\n\"k\\x41\" = \"\\e\"\nt = 07:30\ni = [\n  1, # comment\n  { b = 2, },\n]", "[{kA = \"\\u001B\", t = 07:30:00, i = [1, {b = 2}]}]")]
+    [InlineData("a = [ {x = 1} , {x=2}, # comment\n]", "[ {x = 1} , {x=2}, # comment\n]")]
+    public void ToString_Array(string toml, string expected)
+    {
+        using var document = TomlDocument.Parse(toml);
+        var element = document.RootElement.GetProperty("a");
+        Assert.Equal(expected, element.ToString());
+
+        using var reloaded = TomlDocument.Parse("a = " + element);
+        Assert.Equal(element.GetArrayLength(), reloaded.RootElement.GetProperty("a").GetArrayLength());
+    }
+
+    [Fact]
+    public void ToString_ArrayOfTables_KeepsTheRawText()
+    {
+        using var document = TomlDocument.Parse("[[a]] # first\nx = 1\n[[a]] # second\nx = 2");
+        var element = document.RootElement.GetProperty("a");
+        Assert.Equal("[[a]] # first", element.GetRawText());
+        Assert.Equal("x = 2\n", element[1].ToString());
+    }
+
+    [Fact]
+    public void ToString_ArrayOfTables_DeeperThanTheDefaultMaxDepth()
+    {
+        var value = new string('[', 100) + "1" + new string(']', 100);
+        using var document = TomlDocument.Parse("[[a]]\nx = " + value, new TomlDocumentOptions { MaxDepth = 200 });
+        Assert.Equal("[{x = " + value + "}]", document.RootElement.GetProperty("a").ToString());
+    }
+
     internal static string WriteToString(TomlElement element)
     {
         var buffer = new ArrayBufferWriter<byte>();

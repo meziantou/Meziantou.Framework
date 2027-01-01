@@ -308,23 +308,31 @@ public sealed class GeoParquetTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [InlineData(false, null)]
+    [InlineData(true, null)]
+    [InlineData(false, "spherical")]
+    [InlineData(true, "spherical")]
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
-    public async Task ReadAsync_Bounds_RandomFiles_MatchUnfilteredRead(bool isFloat)
+    public async Task ReadAsync_Bounds_RandomFiles_MatchUnfilteredRead(bool isFloat, string? edges)
     {
+        var edgeType = edges is null ? GeoEdgeType.Planar : GeoEdgeType.Geodesic;
         var random = new Random(42);
         for (var i = 0; i < 500; i++)
         {
             var rowGroups = Enumerable.Range(0, random.Next(1, 5)).Select(_ => CreateRowGroup(random)).ToArray();
-            var withStatistics = ParquetFileBuilder.WithCovering(rowGroups, isFloat, withStatistics: true);
-            var withoutStatistics = ParquetFileBuilder.WithCovering(rowGroups, isFloat, withStatistics: false);
+            if (edges is not null)
+            {
+                rowGroups = [.. rowGroups.Select(rows => rows.Select(row => (row.Item1, row.Item1.GetBounds(edgeType)!.Value)).ToArray())];
+            }
+
+            var withStatistics = ParquetFileBuilder.WithCovering(rowGroups, isFloat, withStatistics: true, edges);
+            var withoutStatistics = ParquetFileBuilder.WithCovering(rowGroups, isFloat, withStatistics: false, edges);
             for (var j = 0; j < 10; j++)
             {
                 var (south, north) = (random.Next(-9, 10) * 10, random.Next(-9, 10) * 10);
                 var bounds = new GeoBounds(CreateLongitude(random), Math.Min(south, north), CreateLongitude(random), Math.Max(south, north));
-                await AssertReadWithBounds(withStatistics, bounds, minimumCount: 0);
-                await AssertReadWithBounds(withoutStatistics, bounds, minimumCount: 0);
+                await AssertReadWithBounds(withStatistics, bounds, minimumCount: 0, edgeType);
+                await AssertReadWithBounds(withoutStatistics, bounds, minimumCount: 0, edgeType);
             }
         }
 
@@ -348,6 +356,89 @@ public sealed class GeoParquetTests
                 return (new GeoLineString([new(west, latitude), new(east, latitude)]), new GeoBounds(west, latitude, east, latitude));
             })];
         }
+    }
+
+    [Theory]
+    [InlineData(null, 0)]
+    [InlineData("planar", 0)]
+    [InlineData("spherical", 1)]
+    [InlineData("SPHERICAL", 1)]
+    public async Task ReadAsync_Bounds_LineThatBendsTowardThePole(string? edges, int expectedCount)
+    {
+        // The great-circle arc goes up to the latitude 67.79, at the longitude 0
+        var data = CreateFileWithEdges(edges, ParquetFileBuilder.Line(new(-45, 60), new(45, 60)));
+        Assert.HasCount(expectedCount, await ReadWithBounds(data, new GeoBounds(-1, 66, 1, 70)));
+        Assert.Empty(await ReadWithBounds(data, new GeoBounds(-1, 68, 1, 70)));
+        Assert.Single(await ReadWithBounds(data, new GeoBounds(-46, 59, -44, 61)));
+    }
+
+    [Theory]
+    [InlineData(null, 0, 1)]
+    [InlineData("planar", 0, 1)]
+    [InlineData("spherical", 1, 0)]
+    public async Task ReadAsync_Bounds_EdgeAcrossTheAntimeridian(string? edges, int expectedCountAtAntimeridian, int expectedCountAtGreenwich)
+    {
+        var data = CreateFileWithEdges(edges, ParquetFileBuilder.Line(new(179, 0), new(-179, 0)));
+        Assert.HasCount(expectedCountAtAntimeridian, await ReadWithBounds(data, new GeoBounds(179.4, -1, -179.4, 1)));
+        Assert.HasCount(expectedCountAtGreenwich, await ReadWithBounds(data, new GeoBounds(-1, -1, 1, 1)));
+    }
+
+    [Theory]
+    [InlineData("\"geodesic\"")]
+    [InlineData("\"\"")]
+    [InlineData("\"\\uD800\"")]
+    [InlineData("null")]
+    [InlineData("1")]
+    public async Task ReadAsync_UnknownEdges_ThrowsFormatExceptionWithBoundsOnly(string edges)
+    {
+        var data = CreateFileWithJsonEdges(edges, ParquetFileBuilder.Point(1, 2));
+        using var stream = new MemoryStream(data);
+        Assert.Single(await GeoParquet.ReadAsync(stream, cancellationToken: TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<FormatException>(() => ReadWithBounds(data, new GeoBounds(0, 0, 10, 10)));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ReadAsync_Bounds_SphericalEdgesWithCovering(bool withStatistics)
+    {
+        var data = ParquetFileBuilder.SphericalEdges(withStatistics);
+        await AssertIds(new GeoBounds(-1, 66, 1, 70), 0);
+        await AssertIds(new GeoBounds(179.4, -1, 179.6, 1), 1);
+        await AssertIds(new GeoBounds(-1, -1, 1, 1));
+
+        async Task AssertIds(GeoBounds bounds, params int[] expected) => Assert.Equal(expected, (await ReadWithBounds(data, bounds)).Select(feature => (int)feature.Properties["id"]!));
+    }
+
+    [Fact]
+    public async Task ReadAsync_Bounds_EdgesOfAnotherGeometryColumn_AreIgnored()
+    {
+        var geo = ParquetFileBuilder.GeoWithTwoGeometries.Replace("\"other_geometry\":{", "\"other_geometry\":{\"edges\":\"spherical\",", StringComparison.Ordinal);
+        var line = ParquetFileBuilder.Line(new(-45, 60), new(45, 60));
+        var data = new ParquetFileBuilder(geo).AddRowGroup(1, ParquetFileBuilder.Geometry(line), ParquetFileBuilder.Geometry(line) with { Path = "other_geometry" }).Build();
+        var bounds = new GeoBounds(-1, 66, 1, 70);
+        Assert.Empty(await ReadWithBounds(data, bounds));
+
+        using var stream = new MemoryStream(data);
+        Assert.Single(await GeoParquet.ReadAsync(stream, new GeoParquetReaderOptions { Bounds = bounds, GeometryColumn = "other_geometry" }, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task ReadAsync_Bounds_SphericalEdgesOutOfTheGlobe_UsePlanarBounds()
+    {
+        // Projected coordinates, and positions that are not finite: there is no great-circle arc between them
+        var projected = ParquetFileBuilder.Line(new(500_000, 4_600_000), new(500_100, 4_600_100));
+        foreach (var geometry in new[] { projected, ParquetFileBuilder.Line(new(double.NaN, 0), new(3, 4)), ParquetFileBuilder.Line(new(double.NegativeInfinity, 0), new(3, 4)), ParquetFileBuilder.Line(new(0, double.NaN), new(3, 4)) })
+        {
+            foreach (var bounds in new GeoBounds[] { new(500_050, 4_600_050, 500_060, 4_600_060), new(-180, -90, 180, 90), new(-10, -10, 10, 10), new(100, 0, 110, 1) })
+            {
+                var expected = await ReadWithBounds(CreateFileWithEdges("planar", geometry), bounds);
+                var actual = await ReadWithBounds(CreateFileWithEdges("spherical", geometry), bounds);
+                Assert.HasCount(expected.Count, actual);
+            }
+        }
+
+        Assert.Single(await ReadWithBounds(CreateFileWithEdges("spherical", projected), new GeoBounds(500_050, 4_600_050, 500_060, 4_600_060)));
     }
 
     [Theory]
@@ -715,12 +806,26 @@ public sealed class GeoParquetTests
         Assert.Equal([new GeoPosition(double.NaN, 0), new(3, 4)], Assert.IsType<GeoLineString>(features[6].Geometry).Positions);
     }
 
+    private static byte[] CreateFileWithEdges(string? edges, byte[] wkb) => CreateFileWithJsonEdges(edges is null ? null : $"\"{edges}\"", wkb);
+
+    private static byte[] CreateFileWithJsonEdges(string? edges, byte[] wkb)
+    {
+        var geo = edges is null ? ParquetFileBuilder.Geo : ParquetFileBuilder.Geo.Replace("\"encoding\"", $"\"edges\":{edges},\"encoding\"", StringComparison.Ordinal);
+        return new ParquetFileBuilder(geo).AddRowGroup(1, ParquetFileBuilder.Geometry(wkb)).Build();
+    }
+
+    private static async Task<GeoFeatureCollection> ReadWithBounds(byte[] data, GeoBounds bounds)
+    {
+        using var stream = new MemoryStream(data);
+        return await GeoParquet.ReadAsync(stream, new GeoParquetReaderOptions { Bounds = bounds }, TestContext.Current.CancellationToken);
+    }
+
     // A read with a box returns the features of a read of the whole file whose bounds intersect it
-    private static async Task AssertReadWithBounds(byte[] data, GeoBounds bounds, int minimumCount)
+    private static async Task AssertReadWithBounds(byte[] data, GeoBounds bounds, int minimumCount, GeoEdgeType edgeType = GeoEdgeType.Planar)
     {
         using var stream = new MemoryStream(data);
         var all = await GeoParquet.ReadAsync(stream, cancellationToken: TestContext.Current.CancellationToken);
-        var expected = all.Where(feature => feature.Geometry?.GetBounds() is { } featureBounds && bounds.Intersects(featureBounds)).ToList();
+        var expected = all.Where(feature => feature.Geometry?.GetBounds(edgeType) is { } featureBounds && bounds.Intersects(featureBounds)).ToList();
         using var boundedStream = new MemoryStream(data);
         var actual = await GeoParquet.ReadAsync(boundedStream, new GeoParquetReaderOptions { Bounds = bounds }, TestContext.Current.CancellationToken);
         Assert.HasCountGreaterThanOrEqual(minimumCount, expected);

@@ -24,7 +24,8 @@ internal static class GeoParquetReader
             throw new FormatException("The metadata of the Parquet file is not valid: " + ex.Message, ex);
         }
 
-        var metadata = GeoParquetMetadata.Read(file.KeyValueMetadata, options?.GeometryColumn);
+        var bounds = options?.Bounds;
+        var metadata = GeoParquetMetadata.Read(file.KeyValueMetadata, options?.GeometryColumn, readEdges: bounds is not null);
         var columns = file.Columns;
         var geometryColumn = Array.FindIndex(columns, column => column.Path.Length == 1 && column.Name == metadata.GeometryColumn);
         if (geometryColumn < 0)
@@ -40,7 +41,7 @@ internal static class GeoParquetReader
             .Where(i => !metadata.GeometryColumns.Contains(columns[i].Name) && columns[i].Path.Length == 1 && columns[i].MaxRepetitionLevel == 0 && columns[i].Name != coveringColumn)
             .ToArray();
         var covering = metadata.Covering is { } c ? GetCoveringColumns(columns, c) : null;
-        var bounds = options?.Bounds;
+        ParquetBytesConverter convertGeometry = bounds is null ? ReadGeometry : metadata.EdgeType is GeoEdgeType.Geodesic ? ReadGeodesicBoundedGeometry : ReadBoundedGeometry;
 
         ParquetColumnReader? geometryReader = null;
         ParquetColumnReader[]? propertyReaders = null;
@@ -57,7 +58,7 @@ internal static class GeoParquetReader
             var budget = file.CreatePageBudget();
 
             // The properties are read for the first feature that is in the box: they are not read when there is none
-            geometryReader = await file.OpenColumnAsync(rowGroup, geometryColumn, budget, bounds is null ? ReadGeometry : ReadBoundedGeometry, cancellationToken).ConfigureAwait(false);
+            geometryReader = await file.OpenColumnAsync(rowGroup, geometryColumn, budget, convertGeometry, cancellationToken).ConfigureAwait(false);
             var skippedRows = 0;
             for (var row = 0; row < rowCount; row++)
             {
@@ -98,6 +99,19 @@ internal static class GeoParquetReader
     // The rows that use the same value of a dictionary share its bounds: they are computed once, whatever the number of rows
     private static object ReadBoundedGeometry(ReadOnlySpan<byte> wkb) =>
         ReadGeometry(wkb) is GeoGeometry geometry ? new BoundedGeometry(geometry, geometry.GetBounds()) : EmptyGeometry;
+
+    // There is no great-circle arc to a position that is not on the globe, such as projected or not finite coordinates: the
+    // bounds of its geometry are the planar ones. The longitudes past 180 or -180 go around the world.
+    private static object ReadGeodesicBoundedGeometry(ReadOnlySpan<byte> wkb)
+    {
+        if (ReadGeometry(wkb) is not GeoGeometry geometry)
+            return EmptyGeometry;
+
+        var edgeType = geometry.GetPositions().All(IsOnGlobe) ? GeoEdgeType.Geodesic : GeoEdgeType.Planar;
+        return new BoundedGeometry(geometry, geometry.GetBounds(edgeType));
+
+        static bool IsOnGlobe(GeoPosition position) => double.IsFinite(position.Longitude) && position.Latitude is >= -90 and <= 90;
+    }
 
     // An empty geometry, such as POINT EMPTY (NaN coordinates) or POLYGON EMPTY, gives a feature without geometry
     private static object ReadGeometry(ReadOnlySpan<byte> wkb)

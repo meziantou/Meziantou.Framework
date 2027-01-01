@@ -2857,6 +2857,44 @@ __metadata:
             """, ignoreNewLines: true);
     }
 
+    [Fact]
+    public async Task PnpmWorkspaceDependencies_SharedVersions()
+    {
+        const string Original = """
+            catalog:
+              react: &reactVersion ^18.3.1
+              react-dom: *reactVersion
+              first: &package npm:package@1.0.0
+              second: *package
+            catalogs:
+              testing: &testing
+                jest: 30.0.0
+              integration: *testing
+            overrides:
+              react: *reactVersion
+              "scheduler@1": *reactVersion
+            """;
+
+        AddFile("pnpm-workspace.yaml", Original);
+        var result = await GetDependencies<PnpmWorkspaceDependencyScanner>();
+
+        Assert.HasCount(7, result);
+        AssertContainDependency(result,
+            (DependencyType.Npm, "react", "^18.3.1", 2, 24),
+            (DependencyType.Npm, "react-dom", "^18.3.1", 2, 24),
+            (DependencyType.Npm, "scheduler", "^18.3.1", 2, 24),
+            (DependencyType.Npm, "package", "1.0.0", 4, 31),
+            (DependencyType.Npm, "jest", "30.0.0", 8, 11));
+        Assert.Equal(2, result.Count(dependency => dependency.Name == "react"));
+        Assert.Equal(["first", "second"], result.Where(dependency => dependency.Name == "package").Select(dependency => (string)dependency.Metadata["alias"]!).Order(StringComparer.Ordinal).ToArray());
+
+        // The anchor holds the version of all its packages
+        await result.First(dependency => dependency.Name == "react").UpdateVersionAsync("^19.0.0", XunitCancellationToken);
+        AssertFileContentEqual("pnpm-workspace.yaml", Original.Replace("^18.3.1", "^19.0.0", StringComparison.Ordinal), ignoreNewLines: false);
+        await Assert.Single(result, dependency => dependency.Name == "react-dom").UpdateVersionAsync("^19.10.0", XunitCancellationToken);
+        AssertFileContentEqual("pnpm-workspace.yaml", Original.Replace("^18.3.1", "^19.10.0", StringComparison.Ordinal), ignoreNewLines: false);
+    }
+
     [Theory]
     [InlineData("packages: [a]")]
     [InlineData("catalog: 1.0.0")]
@@ -5362,6 +5400,50 @@ __metadata:
     }
 
     [Fact]
+    public async Task DockerComposeDependencies_MergeKeysAtTheRoot()
+    {
+        AddFile("merged/compose.yml", """
+            x-common: &common
+              services:
+                web:
+                  image: nginx:1.25
+            <<: *common
+            """);
+        AddFile("own/compose.yml", """
+            x-common: &common
+              services:
+                web:
+                  image: nginx:1.26
+            <<: *common
+            services:
+              db:
+                image: postgres:16
+            """);
+        AddFile("list/compose.yml", """
+            x-volumes: &volumes
+              volumes:
+                data:
+            x-first: &first
+              services:
+                cache:
+                  image: redis:7.2
+            x-second: &second
+              services:
+                cache:
+                  image: redis:7.3
+            <<: [*volumes, *first, *second]
+            """);
+
+        var result = await GetDependencies<DockerComposeDependencyScanner>();
+
+        Assert.HasCount(3, result);
+        AssertContainDependency(result,
+            (DependencyType.DockerImage, "nginx", "1.25", 4, 20),
+            (DependencyType.DockerImage, "postgres", "16", 8, 21),
+            (DependencyType.DockerImage, "redis", "7.2", 7, 20));
+    }
+
+    [Fact]
     public async Task KubernetesDependencies()
     {
         const string Original = """
@@ -5444,6 +5526,34 @@ __metadata:
 
         await Assert.Single(result, d => d.Name == "nginx").UpdateVersionAsync("1.27", XunitCancellationToken);
         AssertFileContentEqual("k8s/manifests.yaml", Original.Replace("nginx:1.25", "nginx:1.27", StringComparison.Ordinal), ignoreNewLines: false);
+    }
+
+    [Fact]
+    public async Task KubernetesDependencies_EscapedKeys()
+    {
+        AddFile("k8s/containers.yaml", """
+            apiVersion: v1
+            kind: Pod
+            spec:
+              "contain\u0065rs":
+              - name: web
+                image: nginx:1.25
+            """);
+        AddFile("k8s/kind.yaml", """
+            apiVersion: v1
+            "k\x69nd": Pod
+            spec:
+              containers:
+              - name: db
+                image: postgres:16
+            """);
+
+        var result = await GetDependencies<KubernetesDependencyScanner>();
+
+        Assert.HasCount(2, result);
+        AssertContainDependency(result,
+            (DependencyType.DockerImage, "nginx", "1.25", 6, 18),
+            (DependencyType.DockerImage, "postgres", "16", 6, 21));
     }
 
     [Theory]
@@ -8333,6 +8443,70 @@ jobs:
         Assert.Equal("@bitnami", redis.Metadata["repository"]);
         Assert.Equal("cache", redis.Metadata["alias"]);
         Assert.Null(Assert.Single(result, d => d.Name == "local-chart").Metadata["repository"]);
+    }
+
+    [Fact]
+    public async Task HelmChartsDependencies_Anchors()
+    {
+        const string Original = """
+            dependencies:
+            - name: &redis redis
+              version: 17.0.0
+              alias: cache
+            - name: *redis
+              version: 18.0.0
+              alias: sessions
+            - name: first
+              version: &version 1.0.0
+            - name: second
+              version: *version
+            - &whole
+              name: whole
+              version: 2.0.0
+            - *whole
+            """;
+
+        AddFile("Chart.yaml", Original);
+        AddFile("Chart.lock", Original);
+        var result = await GetDependencies<HelmChartDependencyScanner>();
+
+        Assert.HasCount(5, result);
+        AssertContainDependency(result,
+            (DependencyType.HelmChart, "redis", "17.0.0", 3, 12),
+            (DependencyType.HelmChart, "redis", "18.0.0", 6, 12),
+            (DependencyType.HelmChart, "first", "1.0.0", 9, 21),
+            (DependencyType.HelmChart, "second", "1.0.0", 9, 21),
+            (DependencyType.HelmChart, "whole", "2.0.0", 14, 12));
+        Assert.Equal("cache", Assert.Single(result, d => d.Version == "17.0.0").Metadata["alias"]);
+        Assert.Equal("sessions", Assert.Single(result, d => d.Version == "18.0.0").Metadata["alias"]);
+
+        var lockResult = await GetDependencies<HelmChartLockFileDependencyScanner>();
+        Assert.Equal(
+            ["first@1.0.0", "redis@17.0.0", "redis@18.0.0", "second@1.0.0", "whole@2.0.0"],
+            lockResult.Select(d => d.Name + "@" + d.Version).Order(StringComparer.Ordinal).ToArray());
+
+        await Assert.Single(result, d => d.Version == "18.0.0").UpdateVersionAsync("18.10.0", XunitCancellationToken);
+        await Assert.Single(result, d => d.Version == "17.0.0").UpdateVersionAsync("17.10.0", XunitCancellationToken);
+        await Assert.Single(result, d => d.Name == "first").UpdateVersionAsync("1.10.0", XunitCancellationToken);
+        await Assert.Single(result, d => d.Name == "second").UpdateVersionAsync("1.20.0", XunitCancellationToken);
+        await result.First(d => d.Name == "redis").UpdateNameAsync("valkey", XunitCancellationToken);
+        AssertFileContentEqual("Chart.yaml", """
+            dependencies:
+            - name: &redis valkey
+              version: 17.10.0
+              alias: cache
+            - name: *redis
+              version: 18.10.0
+              alias: sessions
+            - name: first
+              version: &version 1.20.0
+            - name: second
+              version: *version
+            - &whole
+              name: whole
+              version: 2.0.0
+            - *whole
+            """, ignoreNewLines: false);
     }
 
     [Fact]

@@ -96,6 +96,18 @@ internal static class YamlParserUtilities
         static bool IsMergeKey(YamlValue key) => key.Value is "<<" && key.Scalar.Style is ScalarStyle.Plain;
     }
 
+    /// <summary>Gets a property of a mapping, or of the mappings it merges with the <c>&lt;&lt;</c> key. See <see cref="GetMergedProperties"/>.</summary>
+    public static YamlNode? GetMergedProperty(YamlNode? node, string propertyName)
+    {
+        foreach (var (name, value) in GetMergedProperties(node))
+        {
+            if (name == propertyName)
+                return value;
+        }
+
+        return null;
+    }
+
     public static string? GetScalarValue(YamlNode? node)
     {
         if (node is YamlValue scalar)
@@ -109,6 +121,7 @@ internal static class YamlParserUtilities
         private readonly ScanFileContext _context;
         private readonly string _text;
         private readonly HashSet<int> _reportedScalars = [];
+        private readonly HashSet<(int First, int Second)> _reportedPairs = [];
 
         public YamlFile(ScanFileContext context, string text, YamlStream stream)
         {
@@ -131,6 +144,23 @@ internal static class YamlParserUtilities
                 return true;
 
             return _reportedScalars.Add(scalar.Scalar.Start.Index);
+        }
+
+        /// <summary>
+        /// Identifies a dependency by the source positions of two nodes, when a single one can be shared by several dependencies,
+        /// such as the version of <c>react: &amp;v 1.0.0</c> and <c>react-dom: *v</c>.
+        /// Returns <see langword="false"/> when a dependency at the same positions was already reported, such as with an alias of the node that contains both.
+        /// </summary>
+        public bool TryMarkAsReported(YamlNode first, YamlNode? second)
+        {
+            return _reportedPairs.Add((GetStart(first), GetStart(second)));
+
+            static int GetStart(YamlNode? node) => node switch
+            {
+                YamlValue scalar => scalar.Scalar.Start.Index,
+                YamlMapping mapping => mapping.MappingStart.Start.Index,
+                _ => -1,
+            };
         }
 
         public void ReportDependencyWithSeparator(DependencyScanner scanner, YamlNode? node, DependencyType dependencyType, char versionSeparator)

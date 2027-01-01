@@ -26,7 +26,7 @@ The version is the text of the file, such as `^1.2.0`. More rules:
 - the packages of the default catalog (`catalog`) and of the named catalogs (`catalogs`);
 - the `overrides`, with the same rules as the ones of `package.json`. A dependency that an override removes (`"foo": "-"`) is not reported.
 
-A `package.json` file that uses a catalog (`"react": "catalog:"`) does not contain the version: update the entry of the catalog, which changes the version for all the packages of the workspace.
+A `package.json` file that uses a catalog (`"react": "catalog:"`) does not contain the version: update the entry of the catalog, which changes the version for all the packages of the workspace. The packages that share a version with an anchor (`react: &react ^19.0.0` and `react-dom: *react`) are all reported, and updating one of them updates all of them.
 
 ## Lock files
 

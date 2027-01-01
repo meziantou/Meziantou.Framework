@@ -26,15 +26,20 @@ internal sealed class EnumerableConverter<T> : HumanReadableConverter<IEnumerabl
             return;
         }
 
-        if (CollectionUtils.IsOrderedByHashCode(value))
+        WriteItems(writer, value, CollectionUtils.IsOrderedByHashCode(value), options);
+    }
+
+    internal static void WriteItems(HumanReadableTextWriter writer, IEnumerable<T> items, bool isOrderedByHashCode, HumanReadableSerializerOptions options)
+    {
+        if (isOrderedByHashCode)
         {
-            WriteUnorderedItems(writer, value, options);
+            WriteUnorderedItems(writer, items, options);
             return;
         }
 
         var hasItem = false;
 
-        foreach (var item in value)
+        foreach (var item in items)
         {
             if (!hasItem)
             {

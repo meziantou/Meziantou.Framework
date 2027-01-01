@@ -40,16 +40,17 @@ internal sealed class ScalarKeyDictionaryConverterFactory : HumanReadableConvert
         {
             Debug.Assert(value is not null);
 
+            var isOrderedByHashCode = CollectionUtils.IsOrderedByHashCode(value);
             var entries = value.ToArray();
             var keys = DictionaryKeyFormatter.FormatKeys(Array.ConvertAll(entries, entry => entry.Key), typeof(TKey), options);
             if (keys is null)
             {
-                // A key cannot be written as a property name
-                EnumerableConverter<KeyValuePair<TKey, TValue>>.WriteValueCore(writer, value, options);
+                // A key cannot be written as a property name. The entries are already read, and the dictionary may be readable only once.
+                EnumerableConverter<KeyValuePair<TKey, TValue>>.WriteItems(writer, entries, isOrderedByHashCode, options);
                 return;
             }
 
-            var keyOrder = options.DictionaryKeyOrder ?? (CollectionUtils.IsOrderedByHashCode(value) ? StringComparer.Ordinal : null);
+            var keyOrder = options.DictionaryKeyOrder ?? (isOrderedByHashCode ? StringComparer.Ordinal : null);
             DictionaryKeyFormatter.WriteMap(writer, keys, Array.ConvertAll(entries, entry => entry.Value), keyOrder, options);
         }
     }

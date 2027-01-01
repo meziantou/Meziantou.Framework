@@ -58,6 +58,9 @@ public sealed class HumanReadableTextWriter : IDisposable
     // The text is the key of a dictionary: the names are never quoted
     internal bool IsWritingKey { get; init; }
 
+    // The text is written again with another writer, which replaces the invisible characters. Replacing them twice could break the emoji sequences.
+    internal bool KeepInvisibleCharacters { get; init; }
+
     // Makes the writer as new, whatever a converter wrote, and keeps its buffer
     internal void Reset()
     {
@@ -117,7 +120,7 @@ public sealed class HumanReadableTextWriter : IDisposable
         if (value.IsEmpty)
             return;
 
-        showInvisibleCharacters &= _options.ShowInvisibleCharactersInValues;
+        showInvisibleCharacters &= _options.ShowInvisibleCharactersInValues && !KeepInvisibleCharacters;
 
         // Most values fit on one line, so they do not need the line enumerator
         if (!multipleLines)

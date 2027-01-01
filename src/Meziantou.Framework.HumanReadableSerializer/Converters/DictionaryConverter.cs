@@ -28,7 +28,9 @@ internal sealed class DictionaryConverter : HumanReadableConverter<IDictionary>
             var keys = DictionaryKeyFormatter.FormatKeys(Array.ConvertAll(entryArray, entry => entry.Key), typeof(object), options);
             if (keys is not null)
             {
-                DictionaryKeyFormatter.WriteMap(writer, keys, Array.ConvertAll(entryArray, entry => entry.Value), options.DictionaryKeyOrder, options);
+                // The entries whose keys are strings are already sorted, by their original key
+                var mapKeyOrder = entryArray is [{ Key: string }, ..] ? null : options.DictionaryKeyOrder;
+                DictionaryKeyFormatter.WriteMap(writer, keys, Array.ConvertAll(entryArray, entry => entry.Value), mapKeyOrder, options);
                 return;
             }
         }

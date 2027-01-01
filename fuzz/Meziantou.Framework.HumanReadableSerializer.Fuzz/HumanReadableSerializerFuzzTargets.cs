@@ -103,7 +103,8 @@ public static class HumanReadableSerializerFuzzTargets
 
     /// <summary>
     /// The input is an option byte (bit 0: show the invisible characters) followed by a text. The characters of the text are the keys of dictionaries.
-    /// A dictionary whose keys are characters is written as the dictionary whose keys are the same strings, unless a key is written on several lines.
+    /// A dictionary whose keys are characters is written as the dictionary whose keys are the same strings, as a list of key-value pairs when a key is written on several lines.
+    /// A converter that writes the strings as the built-in one does not change the output.
     /// </summary>
     [FuzzTarget("human-readable-serializer-dictionary-keys")]
     [FuzzSeedSource(nameof(GetSeeds))]
@@ -118,11 +119,13 @@ public static class HumanReadableSerializerFuzzTargets
         var charDictionary = new Dictionary<char, int>();
         var stringDictionary = new Dictionary<string, int>(StringComparer.Ordinal);
         var hashtable = new Hashtable();
+        var stringHashtable = new Hashtable();
         for (var i = 0; i < keys.Length; i++)
         {
             charDictionary[keys[i]] = i;
             stringDictionary[keys[i].ToString()] = i;
             hashtable[keys[i]] = i;
+            stringHashtable[keys[i].ToString()] = i;
         }
 
         var output = HumanReadableSerializer.Serialize(charDictionary, options);
@@ -133,10 +136,38 @@ public static class HumanReadableSerializerFuzzTargets
         {
             FuzzAssert.True(output.StartsWith("- Key:", StringComparison.Ordinal), "A dictionary with a multi-line key is not written as a list of key-value pairs");
         }
-        else
+
+        FuzzAssert.Equal(HumanReadableSerializer.Serialize(stringDictionary, options), output, "A dictionary with scalar keys is not written as the dictionary with the same string keys");
+        FuzzAssert.Equal(HumanReadableSerializer.Serialize(stringHashtable, options), output, "A Hashtable is not written as the generic dictionary with the same string keys");
+        FuzzAssert.Equal(HumanReadableSerializer.Serialize(stringDictionary.ToList(), options), output, "A list of pairs is not written as the dictionary with the same string keys");
+
+        object[] values =
+        [
+            new Dictionary<string, string>(StringComparer.Ordinal) { [text] = text },
+            new System.Collections.Specialized.ListDictionary { [text] = text },
+            new System.Collections.Specialized.StringDictionary { [text] = text },
+        ];
+        var stringConverterOptions = showInvisibleCharacters ? ShowInvisibleCharactersStringConverterOptions : StringConverterOptions;
+        foreach (var value in values)
         {
-            FuzzAssert.Equal(HumanReadableSerializer.Serialize(stringDictionary, options), output, "A dictionary with scalar keys is not written as the dictionary with the same string keys");
+            FuzzAssert.Equal(HumanReadableSerializer.Serialize(value, options), HumanReadableSerializer.Serialize(value, stringConverterOptions), "A converter that writes the strings as is changes the output");
         }
+    }
+
+    private static readonly HumanReadableSerializerOptions StringConverterOptions = CreateStringConverterOptions(showInvisibleCharacters: false);
+    private static readonly HumanReadableSerializerOptions ShowInvisibleCharactersStringConverterOptions = CreateStringConverterOptions(showInvisibleCharacters: true);
+
+    private static HumanReadableSerializerOptions CreateStringConverterOptions(bool showInvisibleCharacters)
+    {
+        var options = new HumanReadableSerializerOptions { ShowInvisibleCharactersInValues = showInvisibleCharacters };
+        options.Converters.Add(new AsIsStringConverter());
+        options.MakeReadOnly();
+        return options;
+    }
+
+    private sealed class AsIsStringConverter : HumanReadableConverter<string>
+    {
+        protected override void WriteValue(HumanReadableTextWriter writer, string? value, HumanReadableSerializerOptions options) => writer.WriteValue(value!);
     }
 
     /// <summary>
@@ -292,6 +323,10 @@ public static class HumanReadableSerializerFuzzTargets
         var sortedDictionary = new SortedDictionary<string, int>(items.ToDictionary(item => item, item => item.Length, StringComparer.Ordinal), StringComparer.Ordinal);
         FuzzAssert.Equal(HumanReadableSerializer.Serialize(new { Items = sortedDictionary }), dictionaries[0], "The keys of the dictionary are not sorted");
 
+        // A line break in the text is a key that cannot be written as the name of a property
+        var charDictionaries = comparers.Select(comparer => HumanReadableSerializer.Serialize(new { Items = text.Distinct().ToImmutableDictionary(item => item, item => (int)item, comparer) })).ToArray();
+        FuzzAssert.Equal(charDictionaries[0], charDictionaries[1], "The output of a dictionary with scalar keys depends on the hash codes");
+
         // The marker of the first item is on the line of the parent item
         static string SortLines(string value) => string.Join('\n', value.Split('\n').Select(line => line.TrimStart(' ', '-')).Order(StringComparer.Ordinal));
     }
@@ -370,8 +405,12 @@ public static class HumanReadableSerializerFuzzTargets
     }
 
     // The order of the immutable collections depends on the hash codes, which this comparer changes without starting another process
-    private sealed class SeededComparer(int seed) : IEqualityComparer<string>
+    private sealed class SeededComparer(int seed) : IEqualityComparer<string>, IEqualityComparer<char>
     {
+        public bool Equals(char x, char y) => x == y;
+
+        public int GetHashCode(char obj) => unchecked(obj * seed);
+
         public bool Equals(string? x, string? y) => string.Equals(x, y, StringComparison.Ordinal);
 
         public int GetHashCode(string obj)

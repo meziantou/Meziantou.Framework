@@ -89,7 +89,9 @@ Assert.Equal("""
 ```
 <!-- endref -->
 
-The other dictionaries are written as a list of entries, each with a `Key` and a `Value`: those whose keys are objects, those whose keys have different types (`1` and `"1"` would look the same), and those with a key written on several lines.
+The other dictionaries are written as a list of entries, each with a `Key` and a `Value`: those whose keys are objects, those whose keys have different types (`1` and `"1"` would look the same), and those with a key written on several lines, such as a string that contains a line break. The properties of a JSON object written with [FormatAsStandardObject](06-JsonXmlAndHtml.md) are always written as a map.
+
+A `NameValueCollection` is always written as a map too. It can have a null key, written `<null>`: `HttpUtility.ParseQueryString("?abc")` creates one.
 
 ## Values that give the same text
 

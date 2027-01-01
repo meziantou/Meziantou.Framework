@@ -1761,12 +1761,25 @@ public sealed partial class SerializerTests : SerializerTestsBase
         };
 
         AssertSerialization(value, new HumanReadableSerializerOptions { DictionaryKeyOrder = StringComparer.Ordinal }, """
-            : value0
+            <null>: value0
             key1:
               - value1a
               - value1b
             key2: value2
             """);
+    }
+
+    [Fact]
+    public void NameValueCollection_NullAndEmptyKeys()
+    {
+        var options = new HumanReadableSerializerOptions { DictionaryKeyOrder = StringComparer.Ordinal };
+
+        AssertSerialization(new NameValueCollection { { null, "a" } }, "<null>: a");
+        AssertSerialization(new NameValueCollection { { null, "a" } }, options, "<null>: a");
+        AssertSerialization(new NameValueCollection { { "", "a" } }, ": a");
+        AssertSerialization(new NameValueCollection { { "", "a" } }, options, ": a");
+        AssertSerialization(new NameValueCollection { { "b", "1" }, { "", "2" }, { null, "3" } }, "b: 1\n: 2\n<null>: 3");
+        AssertSerialization(new NameValueCollection { { "b", "1" }, { null, "3" }, { "", "2" } }, options, "<null>: 3\n: 2\nb: 1");
     }
 
     [Fact]
@@ -1980,9 +1993,12 @@ public sealed partial class SerializerTests : SerializerTestsBase
             Options = new HumanReadableSerializerOptions { ShowInvisibleCharactersInValues = true },
             Expected = """
             A:
-              a␊
-              b: 1
-              : 2
+              - Key:
+                  a␊
+                  b
+                Value: 1
+              - Key:
+                Value: 2
             """,
         });
     }
@@ -1995,9 +2011,12 @@ public sealed partial class SerializerTests : SerializerTestsBase
             Subject = new Dictionary<string, int> { ["a\nb"] = 1, ["z"] = 2 },
             Options = new HumanReadableSerializerOptions { ShowInvisibleCharactersInValues = true },
             Expected = """
-            a␊
-            b: 1
-            z: 2
+            - Key:
+                a␊
+                b
+              Value: 1
+            - Key: z
+              Value: 2
             """,
         });
     }
@@ -2009,11 +2028,158 @@ public sealed partial class SerializerTests : SerializerTestsBase
         {
             Subject = new Dictionary<string, int> { ["a\nb"] = 1, ["z"] = 2 },
             Expected = """
-            a
-            b: 1
-            z: 2
+            - Key:
+                a
+                b
+              Value: 1
+            - Key: z
+              Value: 2
             """,
         });
+    }
+
+    [Theory]
+    [InlineData("\r")]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    [InlineData("\f")]
+    [InlineData("\u0085")]
+    [InlineData("\u2028")]
+    [InlineData("\u2029")]
+    public void Dictionary_MultiLineStringKey_IsWrittenAsAList(string lineBreak)
+    {
+        const string Expected = """
+            - Key: a
+              Value: 1
+            - Key:
+                b
+                c
+              Value: 2
+            - Key: d
+              Value: 3
+            """;
+
+        var key = "b" + lineBreak + "c";
+        AssertSerialization(new Dictionary<string, int> { ["a"] = 1, [key] = 2, ["d"] = 3 }, Expected);
+        AssertSerialization(new List<KeyValuePair<string, int>> { new("a", 1), new(key, 2), new("d", 3) }, Expected);
+        AssertSerialization(new Hashtable { ["a"] = 1, [key] = 2, ["d"] = 3 }, Expected);
+        AssertSerialization(new ListDictionary { ["a"] = 1, [key] = 2, ["d"] = 3 }, Expected);
+        AssertSerialization(new StringDictionary { ["a"] = "1", [key] = "2", ["d"] = "3" }, Expected);
+        AssertSerialization(ToAsyncEnumerable(new("a", 1), new(key, 2), new("d", 3)), Expected);
+    }
+
+    [Fact]
+    public void Dictionary_MultiLineStringKey_IsWrittenAsTheOtherKeys()
+    {
+        var expected = HumanReadableSerializer.Serialize(new Dictionary<char, int> { ['a'] = 1, ['\n'] = 2 });
+
+        AssertSerialization(new Dictionary<string, int> { ["a"] = 1, ["\n"] = 2 }, expected);
+        AssertSerialization(new ListDictionary { ["a"] = 1, ["\n"] = 2 }, expected);
+    }
+
+    [Fact]
+    public void Dictionary_MultiLineStringKey_Order()
+    {
+        const string Expected = """
+            - Key: a
+              Value: 1
+            - Key:
+                b
+                c
+              Value: 2
+            - Key: d
+              Value: 3
+            """;
+
+        var value = new Dictionary<string, int> { ["d"] = 3, ["b\nc"] = 2, ["a"] = 1 };
+        AssertSerialization(value, new HumanReadableSerializerOptions { DictionaryKeyOrder = StringComparer.Ordinal }, Expected);
+
+        // Its enumeration order changes from one process to the next
+        AssertSerialization(value.ToImmutableDictionary(StringComparer.Ordinal), Expected);
+    }
+
+    private static async IAsyncEnumerable<KeyValuePair<string, int>> ToAsyncEnumerable(params KeyValuePair<string, int>[] items)
+    {
+        foreach (var item in items)
+        {
+            await Task.Yield();
+            yield return item;
+        }
+    }
+
+    [Fact]
+    public void Dictionary_StringKeys_UseStringConverter()
+    {
+        const string Expected = "<a>: 1\n<b>: 2";
+        var options = new HumanReadableSerializerOptions();
+        options.Converters.Add<string>(value => "<" + value + ">");
+
+        AssertSerialization(new Dictionary<string, int> { ["a"] = 1, ["b"] = 2 }, options, Expected);
+        AssertSerialization(new Dictionary<string, int> { ["a"] = 1, ["b"] = 2 }.ToImmutableDictionary(StringComparer.Ordinal), options, Expected);
+        AssertSerialization(new List<KeyValuePair<string, int>> { new("a", 1), new("b", 2) }, options, Expected);
+        AssertSerialization(new Hashtable { ["a"] = 1, ["b"] = 2 }, options, Expected);
+        AssertSerialization(new ListDictionary { ["a"] = 1, ["b"] = 2 }, options, Expected);
+        AssertSerialization(ToAsyncEnumerable(new("a", 1), new("b", 2)), options, Expected);
+        AssertSerialization(new StringDictionary { ["a"] = "1", ["b"] = "2" }, options, "<a>: <1>\n<b>: <2>");
+        AssertSerialization(new Dictionary<string, int>(), options, "{}");
+        AssertSerialization(new StringDictionary(), options, "{}");
+
+        // The keys are not quoted, as without a converter
+        var quoteOptions = options with { QuoteAmbiguousStrings = true };
+        AssertSerialization(new Dictionary<string, int> { ["1"] = 1 }, quoteOptions, "<1>: 1");
+    }
+
+    [Fact]
+    public void Dictionary_StringKeys_StringConverter_ReplacesInvisibleCharactersOnce()
+    {
+        var value = new Dictionary<string, int> { [" a\u00A0"] = 1, ["\u2765\uFE0F\u200D\uD83D\uDD25"] = 2 };
+        var options = new HumanReadableSerializerOptions { ShowInvisibleCharactersInValues = true };
+        var expected = HumanReadableSerializer.Serialize(value, options);
+
+        var converterOptions = options with { };
+        converterOptions.Converters.Add<string>(value => value);
+
+        Assert.Equal("\u2420a<U+00A0>: 1\n\u2765<U+FE0F>\u200D\uD83D\uDD25: 2", expected);
+        AssertSerialization(value, converterOptions, expected);
+    }
+
+    [Fact]
+    public void Dictionary_StringKeys_ConverterGivesTheSameTextToAllKeys()
+    {
+        var options = new HumanReadableSerializerOptions();
+        options.Converters.Add<string>(value => "[redacted]");
+        const string Expected = "[redacted]: 1\n[redacted]: 2\n[redacted]: 3";
+
+        // The order of these collections depends on the hash codes, so the entries are sorted by their original key
+        var value = new Dictionary<string, int> { ["c"] = 3, ["a"] = 1, ["b"] = 2 };
+        AssertSerialization(value.ToImmutableDictionary(StringComparer.Ordinal), options, Expected);
+        AssertSerialization(new Hashtable(value), options, Expected);
+        AssertSerialization(value, options with { DictionaryKeyOrder = StringComparer.Ordinal }, Expected);
+    }
+
+    [Fact]
+    public void Dictionary_StringKeys_AreSortedByTheOriginalKey()
+    {
+        var options = new HumanReadableSerializerOptions { DictionaryKeyOrder = StringComparer.Ordinal };
+        options.Converters.Add<string>(value => value is "a" ? "z" : value);
+
+        AssertSerialization(new Dictionary<string, int> { ["b"] = 2, ["a"] = 1 }, options, "z: 1\nb: 2");
+        AssertSerialization(new ListDictionary { ["b"] = 2, ["a"] = 1 }, options, "z: 1\nb: 2");
+        AssertSerialization(new StringDictionary { ["b"] = null, ["a"] = null }, options, "z: <null>\nb: <null>");
+    }
+
+    [Fact]
+    public void Dictionary_StringKeys_ConverterWritesSeveralLines()
+    {
+        var options = new HumanReadableSerializerOptions();
+        options.Converters.Add<string>(value => value + "\n" + value);
+
+        AssertSerialization(new Dictionary<string, int> { ["a"] = 1 }, options, """
+            - Key:
+                a
+                a
+              Value: 1
+            """);
     }
 
     [Fact]
@@ -3977,6 +4143,45 @@ public sealed partial class SerializerTests : SerializerTestsBase
                 b
               Value: 1
             """);
+    }
+
+    [Fact]
+    public void Dictionary_ScalarKeys_MultiLineKey_EnumeratesTheDictionaryOnce()
+    {
+        var value = new ReadOnceDictionary<char, int>(new('a', 1), new('\n', 2));
+
+        AssertSerialization(value, HumanReadableSerializer.Serialize(new Dictionary<char, int> { ['a'] = 1, ['\n'] = 2 }));
+        Assert.Equal(1, value.EnumerationCount);
+    }
+
+    [Fact]
+    public void Dictionary_MultiLineStringKey_EnumeratesTheDictionaryOnce()
+    {
+        var value = new ReadOnceDictionary<string, int>(new("a", 1), new("\n", 2));
+
+        AssertSerialization(value, HumanReadableSerializer.Serialize(new Dictionary<char, int> { ['a'] = 1, ['\n'] = 2 }));
+        Assert.Equal(1, value.EnumerationCount);
+    }
+
+    [Fact]
+    public void ImmutableDictionary_ScalarKeys_MultiLineKey_AreSorted()
+    {
+        var options = new HumanReadableSerializerOptions();
+        options.Converters.Add<Uri>(value => value.AbsolutePath + "\nend");
+        var value = new[] { "b", "a", "d", "c" }.ToImmutableDictionary(key => new Uri("https://example.com/" + key), key => key);
+
+        var expected = string.Join('\n', new[] { "a", "b", "c", "d" }.Select(key => $"- Key:\n    /{key}\n    end\n  Value: {key}"));
+        AssertSerialization(value, options, expected);
+    }
+
+    private sealed class ReadOnceDictionary<TKey, TValue>(params KeyValuePair<TKey, TValue>[] items) : OneShotSequence<KeyValuePair<TKey, TValue>>(items), IReadOnlyDictionary<TKey, TValue>
+    {
+        public TValue this[TKey key] => throw new NotSupportedException();
+        public IEnumerable<TKey> Keys => throw new NotSupportedException();
+        public IEnumerable<TValue> Values => throw new NotSupportedException();
+        public int Count => ItemCount;
+        public bool ContainsKey(TKey key) => throw new NotSupportedException();
+        public bool TryGetValue(TKey key, [MaybeNullWhen(false)] out TValue value) => throw new NotSupportedException();
     }
 
     [Fact]

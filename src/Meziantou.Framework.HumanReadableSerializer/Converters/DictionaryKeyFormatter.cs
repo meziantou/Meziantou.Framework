@@ -42,11 +42,16 @@ internal static class DictionaryKeyFormatter
             || type == typeof(IPAddress);
     }
 
+    // The string keys are written as is, unless the user registered a converter for the strings
+    public static bool UseBuiltInStringConverter(HumanReadableSerializerOptions options)
+        => options.GetConverter(typeof(string)) is NullConverterWrapper { InnerConverter: StringConverter };
+
     // Formats each key the way it would be written as a value, so the converters registered in the options apply.
     // Returns null when a key is written on several lines, as a property name must fit on one line.
     public static string[]? FormatKeys<TKey>(IReadOnlyList<TKey> keys, Type keyType, HumanReadableSerializerOptions options)
     {
         var result = new string[keys.Count];
+        var writeStringsAsIs = UseBuiltInStringConverter(options);
 
         // One writer for all the keys: it has a buffer and a stack, which are much larger than the text of a key.
         // It is not used anymore after an exception, as a converter could have left it in any state.
@@ -56,15 +61,18 @@ internal static class DictionaryKeyFormatter
             for (var i = 0; i < keys.Count; i++)
             {
                 var key = keys[i];
-                if (key is string str)
+                if (writeStringsAsIs && key is string str)
                 {
+                    if (StringUtils.IsMultiLines(str))
+                        return null;
+
                     result[i] = str;
                     continue;
                 }
 
                 if (writer is null)
                 {
-                    writer = new HumanReadableTextWriter(options) { IsWritingKey = true };
+                    writer = new HumanReadableTextWriter(options) { IsWritingKey = true, KeepInvisibleCharacters = key is string };
                 }
                 else
                 {

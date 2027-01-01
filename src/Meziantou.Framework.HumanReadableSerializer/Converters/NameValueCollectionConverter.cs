@@ -25,7 +25,8 @@ internal sealed class NameValueCollectionConverter : HumanReadableConverter<Name
         writer.StartObject();
         foreach (var index in indices)
         {
-            writer.WritePropertyName(value.GetKey(index) ?? "");
+            // The same text as a null key of the other dictionaries
+            writer.WritePropertyName(value.GetKey(index) ?? "<null>");
             var values = value.GetValues(index);
             if (values is null)
             {

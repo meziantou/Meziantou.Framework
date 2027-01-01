@@ -11,19 +11,15 @@ internal sealed class StringDictionaryConverter : HumanReadableConverter<StringD
 
         // StringDictionary is backed by a Hashtable, so its enumeration order depends on the randomized string hash codes
         var keys = value.Keys.Cast<string>().Order(options.DictionaryKeyOrder ?? StringComparer.Ordinal).ToArray();
-        if (keys.Length is 0)
+        var formattedKeys = DictionaryKeyFormatter.FormatKeys(keys, typeof(string), options);
+        if (formattedKeys is null)
         {
-            writer.WriteEmptyObject();
+            // A key cannot be written as a property name
+            EnumerableConverter<KeyValuePair<string, string?>>.WriteValueCore(writer, Array.ConvertAll(keys, key => KeyValuePair.Create(key, value[key])), options);
             return;
         }
 
-        writer.StartObject();
-        foreach (var key in keys)
-        {
-            writer.WritePropertyName(key);
-            HumanReadableSerializer.Serialize(writer, value[key], typeof(string), options);
-        }
-
-        writer.EndObject();
+        // The keys are already sorted
+        DictionaryKeyFormatter.WriteMap(writer, formattedKeys, Array.ConvertAll(keys, key => value[key]), keyOrder: null, options);
     }
 }

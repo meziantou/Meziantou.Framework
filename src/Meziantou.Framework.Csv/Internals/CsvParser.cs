@@ -156,7 +156,7 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
     private BufferLease? _lastBufferLease;
     private RecordsLease? _lastRecordsLease;
 
-    public CsvParser(CsvReaderOptions options, CsvSource<T>? source, ReadOnlyMemory<T> data)
+    public CsvParser(CsvReaderOptions options, CsvSource<T>? source, ReadOnlyMemory<T> data, bool skipByteOrderMark = true)
     {
         CsvReaderOptions.Validate(options, utf8: typeof(T) == typeof(byte));
 
@@ -166,6 +166,7 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
         _columnEnds = ArrayPool<int>.Shared.Rent(256);
 
         _source = source;
+        _bomChecked = !skipByteOrderMark;
         _hasQuote = options.Quote.HasValue;
         _quote = T.CreateTruncating(options.Quote.GetValueOrDefault());
         _quoteFilter = _hasQuote ? ulong.MaxValue : 0;

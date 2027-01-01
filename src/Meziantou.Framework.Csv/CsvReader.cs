@@ -61,11 +61,16 @@ public sealed class CsvReader : IDisposable, IAsyncDisposable
     public static CsvReader Create(Stream stream, Encoding? encoding = null, CsvReaderOptions? options = null, bool leaveOpen = false)
     {
         ArgumentNullException.ThrowIfNull(stream);
+        encoding ??= Encoding.UTF8;
 
         // StreamReader looks for a byte order mark after the start of the data when the first read of the stream is too short
-        var reader = new StreamReader(new ByteOrderMarkDetectionStream(stream), encoding ?? Encoding.UTF8, detectEncodingFromByteOrderMarks: true, CsvStreamBuffers.GetReaderBufferSize(stream), leaveOpen: true);
-        return new CsvReader(new CsvParser<char>(options ?? CsvReaderOptions.Default, new TextReaderCsvSource(reader, leaveOpen: false, leaveOpen ? null : stream), default));
+        var reader = new StreamReader(new ByteOrderMarkDetectionStream(stream), encoding, detectEncodingFromByteOrderMarks: true, CsvStreamBuffers.GetReaderBufferSize(stream), leaveOpen: true);
+        return new CsvReader(new CsvParser<char>(options ?? CsvReaderOptions.Default, new TextReaderCsvSource(reader, leaveOpen: false, leaveOpen ? null : stream), default, skipByteOrderMark: !IsByteOrderMarkRemovedByStreamReader(encoding)));
     }
+
+    // StreamReader detects and removes the byte order marks of UTF-8, UTF-16 and UTF-32, even when the encoding has no preamble: the next U+FEFF is
+    // data. It leaves the byte order mark of the other encodings, such as GB18030, in the text.
+    private static bool IsByteOrderMarkRemovedByStreamReader(Encoding encoding) => encoding.CodePage is 65001 or 1200 or 1201 or 12000 or 12001;
 
     /// <summary>Creates a reader that reads CSV data from memory.</summary>
     /// <param name="csv">The CSV data.</param>
@@ -154,6 +159,8 @@ public sealed class CsvReader : IDisposable, IAsyncDisposable
     /// <exception cref="CsvException">The data is invalid.</exception>
     public ValueTask<bool> ReadAsync(CancellationToken cancellationToken = default)
     {
+        // There is no current record after an exception, which the parser can throw before it returns a task
+        _hasCurrent = false;
         var task = _parser.ReadAsync(cancellationToken);
         if (task.IsCompletedSuccessfully)
         {
@@ -167,7 +174,6 @@ public sealed class CsvReader : IDisposable, IAsyncDisposable
 
     private async ValueTask<bool> ReadAsyncCore(ValueTask<bool> task)
     {
-        _hasCurrent = false;
         return _hasCurrent = await task.ConfigureAwait(false);
     }
 

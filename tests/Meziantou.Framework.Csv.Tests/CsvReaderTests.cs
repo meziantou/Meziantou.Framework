@@ -708,6 +708,32 @@ public class CsvReaderTests
         Assert.Equal(2, exception.LineNumber);
     }
 
+    // With the large buffer, the invalid record is already in the buffer when the reader looks for it. With the small one, the reader needs more data.
+    [Theory]
+    [InlineData(4096, false)]
+    [InlineData(4096, true)]
+    [InlineData(4, false)]
+    [InlineData(4, true)]
+    public async Task ReadAsync_NoCurrentRecordAfterException(int bufferSize, bool completesAsynchronously)
+    {
+        var options = new CsvReaderOptions { HasHeaderRow = false, BufferSize = bufferSize, MaxRowLength = 10 };
+        var data = Encoding.UTF8.GetBytes("short\n" + new string('a', 11) + "\nb");
+
+        using var reader = CsvReader.Create(CreateStream(), options: options);
+        Assert.True(await reader.ReadAsync());
+        Assert.Equal("short", reader.Current[0].ToString());
+        await Assert.ThrowsAsync<CsvException>(async () => await reader.ReadAsync());
+        Assert.Throws<InvalidOperationException>(() => reader.Current.ToStringArray());
+
+        using var utf8Reader = Utf8CsvReader.Create(CreateStream(), options);
+        Assert.True(await utf8Reader.ReadAsync());
+        Assert.Equal("short", utf8Reader.Current[0].ToString());
+        await Assert.ThrowsAsync<CsvException>(async () => await utf8Reader.ReadAsync());
+        Assert.Throws<InvalidOperationException>(() => utf8Reader.Current.ToStringArray());
+
+        MemoryStream CreateStream() => completesAsynchronously ? new AsynchronousStream(data) : new MemoryStream(data);
+    }
+
     [Fact]
     public void ManyRecords()
     {
@@ -1094,6 +1120,64 @@ public class CsvReaderTests
         using var reader = CsvReader.Create(new MemoryStream(bytes));
         Assert.True(reader.Read());
         Assert.Equal("Élise", reader.Current["Name"].ToString());
+    }
+
+    [Fact]
+    public async Task StreamWithSeveralByteOrderMarks()
+    {
+        // Only the first U+FEFF is a byte order mark: the next one is data
+        var options = new CsvReaderOptions { HasHeaderRow = false };
+        Encoding?[] encodings =
+        [
+            null,
+            Encoding.UTF8,
+            new UTF8Encoding(encoderShouldEmitUTF8Identifier: false),
+            Encoding.Unicode,
+            new UnicodeEncoding(bigEndian: false, byteOrderMark: false),
+            Encoding.BigEndianUnicode,
+            new UnicodeEncoding(bigEndian: true, byteOrderMark: false),
+            Encoding.UTF32,
+            new UTF32Encoding(bigEndian: true, byteOrderMark: false),
+        ];
+
+        foreach (var encoding in encodings)
+        {
+            for (var count = 0; count <= 3; count++)
+            {
+                var bytes = (encoding ?? Encoding.UTF8).GetBytes(new string('\uFEFF', count) + "a,b\nc,d");
+                string[] expected = [new string('\uFEFF', Math.Max(count - 1, 0)) + "a", "b"];
+
+                using var reader = CsvReader.Create(new MemoryStream(bytes), encoding, options);
+                Assert.True(reader.Read());
+                Assert.Equal(expected, reader.Current.ToStringArray());
+
+                using var asyncReader = CsvReader.Create(new MemoryStream(bytes), encoding, options);
+                Assert.True(await asyncReader.ReadAsync());
+                Assert.Equal(expected, asyncReader.Current.ToStringArray());
+
+                if (encoding is null or UTF8Encoding)
+                {
+                    using var utf8Reader = Utf8CsvReader.Create(new MemoryStream(bytes), options);
+                    Assert.True(utf8Reader.Read());
+                    Assert.Equal(expected, utf8Reader.Current.ToStringArray());
+                }
+            }
+        }
+
+        // The byte order mark of the data selects the encoding, whatever the encoding of the caller
+        using var detectedReader = CsvReader.Create(new MemoryStream(Encoding.Unicode.GetBytes("\uFEFF\uFEFFA\n1")), Encoding.UTF8);
+        Assert.True(detectedReader.Read());
+        Assert.Equal(["\uFEFFA"], detectedReader.Header!.ColumnNames);
+    }
+
+    [Fact]
+    public void StreamByteOrderMark_EncodingWithoutDetection()
+    {
+        // StreamReader does not remove the byte order mark of the encodings it does not detect
+        var encoding = CodePagesEncodingProvider.Instance.GetEncoding("gb18030")!;
+        using var reader = CsvReader.Create(new MemoryStream(encoding.GetBytes("\uFEFFA\n1")), encoding);
+        Assert.True(reader.Read());
+        Assert.Equal(["A"], reader.Header!.ColumnNames);
     }
 
     [Fact]
@@ -2325,6 +2409,15 @@ public class CsvReaderTests
     private sealed class ChunkedStream(byte[] data) : MemoryStream(data)
     {
         public override int Read(Span<byte> buffer) => base.Read(buffer[..Math.Min(buffer.Length, 1 + (int)(Position % 3))]);
+    }
+
+    private sealed class AsynchronousStream(byte[] data) : MemoryStream(data)
+    {
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            await Task.Yield();
+            return Read(buffer.Span);
+        }
     }
 
     private sealed class ShortFirstReadStream(byte[] data, int firstReadLength) : MemoryStream(data)

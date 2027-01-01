@@ -1,4 +1,5 @@
 using System.Formats.Tar;
+using System.Text;
 using Meziantou.Framework.Compression;
 using Meziantou.Framework.Fuzzing;
 
@@ -27,7 +28,7 @@ public static partial class CompressionFuzzTargets
     private static byte[][] ArchiveTokens =>
     FuzzDictionary.Binary([
         "PK\u0003\u0004", "PK\u0005\u0006", "7z\u00BC\u00AF'\u001C", "Rar!\u001A\u0007\u0000", "Rar!\u001A\u0007\u0001\u0000", "BZh9",
-        "\u00FD7zXZ\u0000", "(\u00B5/\u00FD", "LZIP", "\u001F\u008B", "\u001F\u009D", "ustar\u0000", "ustar  \u0000", "MZ",
+        "\u00FD7zXZ\u0000", "(\u00B5/\u00FD", "P*M\u0018", "LZIP", "\u001F\u008B", "\u001F\u009D", "ustar\u0000", "ustar  \u0000", "MZ",
         "././@LongLink", "PaxHeader", "path=", "linkpath=", "size=", "mtime=",
         "GNU.sparse.map=", "GNU.sparse.name=", "GNU.sparse.size=", "GNU.sparse.realsize=", "GNU.sparse.offset=", "GNU.sparse.numbytes=",
         "GNU.sparse.major=1\n", "GNU.sparse.minor=0\n",
@@ -38,7 +39,8 @@ public static partial class CompressionFuzzTargets
     /// stream; <see cref="ArchiveFile.Open(Stream, ArchiveReaderOptions?, bool)"/> opens the formats it reports, or rejects
     /// invalid data with an <see cref="InvalidDataException"/> (an <see cref="ArchivePasswordException"/> for a wrong password,
     /// a <see cref="NotSupportedException"/> for a method it does not support), and never throws anything else. The asynchronous
-    /// methods give the same results, without any synchronous read.
+    /// methods give the same results, without any synchronous read. A tar archive is detected whatever its first name is, and a
+    /// skippable frame before Zstandard data changes nothing.
     /// </summary>
     [FuzzTarget("archive-detect", MaxLength = 32 * 1024)]
     [FuzzSeedSource(nameof(GetArchiveDetectSeeds))]
@@ -58,6 +60,21 @@ public static partial class CompressionFuzzTargets
             DescribeArchive(() => ArchiveFile.OpenAsync(asyncStream, CreateArchiveOptions(), leaveOpen: true).GetAwaiter().GetResult()),
             "ArchiveFile.OpenAsync does not open the same archive as ArchiveFile.Open");
 
+        if (info is { Format: ArchiveFormat.Tar, CompressionFormat: CompressionFormat.None })
+        {
+            CheckTarIsDetectedWhateverItsFirstName(bytes);
+        }
+        else if (info.CompressionFormat is CompressionFormat.Zstandard)
+        {
+            var prefixed = AddSkippableFrame(bytes);
+            FuzzAssert.Equal(info, ArchiveFile.DetectFormat(new MemoryStream(prefixed)), "A skippable frame before Zstandard data changes the format");
+            stream.Position = 0;
+            FuzzAssert.Equal(
+                DescribeArchive(() => ArchiveFile.Open(stream, CreateArchiveOptions(), leaveOpen: true)),
+                DescribeArchive(() => ArchiveFile.Open(new MemoryStream(prefixed), CreateArchiveOptions())),
+                "A skippable frame before Zstandard data changes the archive");
+        }
+
         // An archive that is open moves the position of the stream
         stream.Position = 0;
 
@@ -74,6 +91,29 @@ public static partial class CompressionFuzzTargets
         catch (Exception ex) when (IsArchiveFuzzException(ex))
         {
         }
+    }
+
+    /// <summary>Checks that a tar archive is still detected when its first name starts with the signature of a compression format.</summary>
+    private static void CheckTarIsDetectedWhateverItsFirstName(byte[] tar)
+    {
+        // (a tar archive without entries has no header)
+        if (!tar.AsSpan(0, 512).ContainsAnyExcept((byte)0))
+            return;
+
+        foreach (var signature in new[] { "LZIP", "BZh1", "BZh9", "P*M\u0018" })
+        {
+            var renamed = tar.ToArray();
+            Encoding.ASCII.GetBytes(signature, renamed);
+            WriteTarChecksum(renamed.AsSpan(0, 512));
+            FuzzAssert.Equal(new ArchiveFormatInfo(ArchiveFormat.Tar, CompressionFormat.None), ArchiveFile.DetectFormat(new MemoryStream(renamed)), $"A tar archive whose first name starts with '{signature}' is not detected");
+        }
+    }
+
+    /// <summary>Adds a skippable frame before Zstandard data. Its length depends on the data, so that it ends inside or outside the bytes that are read to detect the format.</summary>
+    private static byte[] AddSkippableFrame(byte[] data)
+    {
+        var length = data.Length % 1100;
+        return [(byte)(0x50 + (data.Length % 16)), 0x2A, 0x4D, 0x18, .. BitConverter.GetBytes(length), .. new byte[length], .. data];
     }
 
     /// <summary>Opens an archive, and gets the names and the lengths of its entries, or the exception.</summary>
@@ -94,7 +134,8 @@ public static partial class CompressionFuzzTargets
     /// <c>readSize, data</c>: an archive, read forward only by <see cref="ArchiveReader.Create(Stream, ArchiveReaderOptions?, bool)"/>
     /// from a non-seekable stream whose reads return at most <c>1 + readSize * 64</c> bytes. It rejects invalid data as
     /// <see cref="ArchiveFile.Open(Stream, ArchiveReaderOptions?, bool)"/> does. For an uncompressed tar archive that both
-    /// read without error, the entries are the same, in the same order, with the same content.
+    /// read without error, the entries are the same, in the same order, with the same content. A skippable frame before
+    /// Zstandard data does not change the entries.
     /// </summary>
     [FuzzTarget("archive-reader", MaxLength = 64 * 1024)]
     [FuzzSeedSource(nameof(GetArchiveReaderSeeds))]
@@ -103,26 +144,16 @@ public static partial class CompressionFuzzTargets
     {
         var readSize = 1 + (readSizeByte * 64);
         var bytes = data.ToArray();
-        List<(string Name, byte[]? Content)>? forward = [];
-        try
-        {
-            using var reader = ArchiveReader.Create(new ForwardOnlyFuzzStream(bytes, readSize), CreateArchiveOptions());
-            FuzzAssert.True(reader.Format is ArchiveFormat.Zip or ArchiveFormat.Rar or ArchiveFormat.Tar, "ArchiveReader reads a format it does not support");
-            while (reader.MoveToNextEntry())
-            {
-                var entry = reader.Entry!;
-                forward.Add((entry.FullName, ExerciseEntry(entry, reader.OpenEntryStream)));
-            }
-
-            FuzzAssert.False(reader.MoveToNextEntry(), "ArchiveReader moves past the end of the archive");
-        }
-        catch (Exception ex) when (IsArchiveFuzzException(ex))
-        {
-            forward = null;
-        }
-
+        var forward = ReadForward(bytes);
         using var stream = new MemoryStream(bytes, writable: false);
         var info = ArchiveFile.DetectFormat(stream);
+        if (info.CompressionFormat is CompressionFormat.Zstandard)
+        {
+            var prefixed = ReadForward(AddSkippableFrame(bytes));
+            FuzzAssert.Equal(forward is null, prefixed is null, "ArchiveReader does not accept the same Zstandard data after a skippable frame");
+            FuzzAssert.True(forward is null || prefixed is null || forward.Select(entry => entry.Name).SequenceEqual(prefixed.Select(entry => entry.Name)), "A skippable frame before Zstandard data changes the entries");
+        }
+
         if (forward is null || info is not { Format: ArchiveFormat.Tar, CompressionFormat: CompressionFormat.None })
             return;
 
@@ -146,6 +177,28 @@ public static partial class CompressionFuzzTargets
             FuzzAssert.Equal(random[i].Name, forward[i].Name, "ArchiveReader and ArchiveFile.Open read different names");
             FuzzAssert.True(random[i].Content is null || forward[i].Content is null || random[i].Content.AsSpan().SequenceEqual(forward[i].Content), $"ArchiveReader and ArchiveFile.Open read a different content for '{random[i].Name}'");
         }
+
+        List<(string Name, byte[]? Content)>? ReadForward(byte[] archive)
+        {
+            List<(string Name, byte[]? Content)> entries = [];
+            try
+            {
+                using var reader = ArchiveReader.Create(new ForwardOnlyFuzzStream(archive, readSize), CreateArchiveOptions());
+                FuzzAssert.True(reader.Format is ArchiveFormat.Zip or ArchiveFormat.Rar or ArchiveFormat.Tar, "ArchiveReader reads a format it does not support");
+                while (reader.MoveToNextEntry())
+                {
+                    var entry = reader.Entry!;
+                    entries.Add((entry.FullName, ExerciseEntry(entry, reader.OpenEntryStream)));
+                }
+
+                FuzzAssert.False(reader.MoveToNextEntry(), "ArchiveReader moves past the end of the archive");
+                return entries;
+            }
+            catch (Exception ex) when (IsArchiveFuzzException(ex))
+            {
+                return null;
+            }
+        }
     }
 
     /// <summary>
@@ -153,7 +206,7 @@ public static partial class CompressionFuzzTargets
     /// rejected by its checksum. <see cref="ArchiveFile.Open(Stream, ArchiveReaderOptions?, bool)"/>, the forward reader and its
     /// asynchronous methods, on a stream that refuses the synchronous reads, return the same entries and accept the same
     /// archives. When <see cref="TarReader"/> accepts the archive too, the files that are not sparse have the same names and
-    /// contents.
+    /// contents. The archive is detected whatever its first name is.
     /// </summary>
     [FuzzTarget("tar-reader", MaxLength = 32 * 1024)]
     [FuzzSeedSource(nameof(GetTarReaderSeeds))]
@@ -166,6 +219,7 @@ public static partial class CompressionFuzzTargets
         if (ArchiveFile.DetectFormat(new MemoryStream(bytes)) is not { Format: ArchiveFormat.Tar, CompressionFormat: CompressionFormat.None })
             return;
 
+        CheckTarIsDetectedWhateverItsFirstName(bytes);
         var random = ReadTarEntries(entries =>
         {
             using var archive = ArchiveFile.Open(new MemoryStream(bytes, writable: false), CreateArchiveOptions());
@@ -299,19 +353,7 @@ public static partial class CompressionFuzzTargets
             if (!header.ContainsAnyExcept((byte)0))
                 return;
 
-            "        "u8.CopyTo(header[148..]);
-            var checksum = 0;
-            foreach (var value in header)
-            {
-                checksum += value;
-            }
-
-            for (var i = 0; i < 6; i++)
-            {
-                header[148 + i] = (byte)('0' + ((checksum >> (3 * (5 - i))) & 7));
-            }
-
-            header[154] = 0;
+            WriteTarChecksum(header);
             long size = 0;
             foreach (var digit in header.Slice(124, 12))
             {
@@ -324,6 +366,23 @@ public static partial class CompressionFuzzTargets
             hasEmptyLongName |= size is 0 && header[156] is (byte)'L' or (byte)'K';
             position += RecordLength + ((size + RecordLength - 1) / RecordLength * RecordLength);
         }
+    }
+
+    private static void WriteTarChecksum(Span<byte> header)
+    {
+        "        "u8.CopyTo(header[148..]);
+        var checksum = 0;
+        foreach (var value in header)
+        {
+            checksum += value;
+        }
+
+        for (var i = 0; i < 6; i++)
+        {
+            header[148 + i] = (byte)('0' + ((checksum >> (3 * (5 - i))) & 7));
+        }
+
+        header[154] = 0;
     }
 
     /// <summary>Reads the metadata and up to <see cref="MaxArchiveEntryOutput"/> bytes of the content of an entry; returns the content when it is read to its end without error.</summary>
@@ -410,22 +469,34 @@ public static partial class CompressionFuzzTargets
 
         foreach (var format in new[] { TarEntryFormat.V7, TarEntryFormat.Ustar, TarEntryFormat.Pax, TarEntryFormat.Gnu })
         {
-            using var tar = new MemoryStream();
-            using (var writer = new TarWriter(tar, format, leaveOpen: true))
+            var name = format switch
             {
-                TarEntry entry = format switch
-                {
-                    TarEntryFormat.V7 => new V7TarEntry(TarEntryType.V7RegularFile, "dir/a.txt"),
-                    TarEntryFormat.Ustar => new UstarTarEntry(TarEntryType.RegularFile, new string('d', 90) + "/a.txt"),
-                    TarEntryFormat.Gnu => new GnuTarEntry(TarEntryType.RegularFile, new string('d', 120) + "/a.txt"),
-                    _ => new PaxTarEntry(TarEntryType.RegularFile, new string('d', 120) + "/a.txt"),
-                };
-                entry.DataStream = new MemoryStream("content"u8.ToArray());
-                writer.WriteEntry(entry);
-            }
-
-            yield return ("tar-writer-" + format, [255, .. tar.ToArray()]);
+                TarEntryFormat.V7 => "dir/a.txt",
+                TarEntryFormat.Ustar => new string('d', 90) + "/a.txt",
+                _ => new string('d', 120) + "/a.txt",
+            };
+            yield return ("tar-writer-" + format, [255, .. CreateTarWithOneFile(format, name)]);
         }
+    }
+
+    private static byte[] CreateTarWithOneFile(TarEntryFormat format, string name)
+    {
+        using var tar = new MemoryStream();
+        using (var writer = new TarWriter(tar, format, leaveOpen: true))
+        {
+            TarEntry entry = format switch
+            {
+                TarEntryFormat.V7 => new V7TarEntry(TarEntryType.V7RegularFile, name),
+                TarEntryFormat.Ustar => new UstarTarEntry(TarEntryType.RegularFile, name),
+                TarEntryFormat.Gnu => new GnuTarEntry(TarEntryType.RegularFile, name),
+                _ => new PaxTarEntry(TarEntryType.RegularFile, name),
+            };
+            entry.DataStream = new MemoryStream("content"u8.ToArray());
+            entry.ModificationTime = DateTimeOffset.UnixEpoch;
+            writer.WriteEntry(entry);
+        }
+
+        return tar.ToArray();
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetArchiveTestFiles()
@@ -436,7 +507,21 @@ public static partial class CompressionFuzzTargets
             using var stream = FuzzResources.Open(assembly, resourceName);
             using var memory = new MemoryStream();
             stream.CopyTo(memory);
-            yield return ("archive-" + resourceName["TestData/".Length..].Replace('/', '-'), memory.ToArray());
+            var data = memory.ToArray();
+            yield return ("archive-" + resourceName["TestData/".Length..].Replace('/', '-'), data);
+            if (resourceName.EndsWith(".tar.zst", StringComparison.Ordinal))
+            {
+                yield return ("archive-skippable-frame.tar.zst", [0x50, 0x2A, 0x4D, 0x18, 0, 0, 0, 0, .. data]);
+                yield return ("archive-skippable-frames.tar.zst", [0x50, 0x2A, 0x4D, 0x18, 0, 0, 0, 0, 0x5F, 0x2A, 0x4D, 0x18, 0xB0, 4, 0, 0, .. new byte[1200], .. data]);
+            }
+        }
+
+        foreach (var format in new[] { TarEntryFormat.V7, TarEntryFormat.Ustar })
+        {
+            foreach (var name in new[] { "LZIP-notes.txt", "BZh9.txt" })
+            {
+                yield return ($"archive-{format}-{name}.tar", CreateTarWithOneFile(format, name));
+            }
         }
     }
 

@@ -132,6 +132,161 @@ public sealed class ArchiveFileTests
         Assert.False(reader.MoveToNextEntry());
     }
 
+    [Theory]
+    [InlineData(TarEntryFormat.V7)]
+    [InlineData(TarEntryFormat.Ustar)]
+    [InlineData(TarEntryFormat.Pax)]
+    [InlineData(TarEntryFormat.Gnu)]
+    public async Task Tar_FirstNameThatLooksLikeACompressionSignature(TarEntryFormat format)
+    {
+        foreach (var name in new[] { "LZIP-notes.txt", "BZh1", "BZh9.txt" })
+        {
+            using var tar = new MemoryStream();
+            using (var writer = new TarWriter(tar, format, leaveOpen: true))
+            {
+                TarEntry entry = format switch
+                {
+                    TarEntryFormat.V7 => new V7TarEntry(TarEntryType.V7RegularFile, name),
+                    TarEntryFormat.Ustar => new UstarTarEntry(TarEntryType.RegularFile, name),
+                    TarEntryFormat.Gnu => new GnuTarEntry(TarEntryType.RegularFile, name),
+                    _ => new PaxTarEntry(TarEntryType.RegularFile, name),
+                };
+                entry.DataStream = new MemoryStream("content"u8.ToArray());
+                writer.WriteEntry(entry);
+            }
+
+            var data = tar.ToArray();
+            await AssertSingleTarEntry(data, CompressionFormat.None, name);
+            await AssertSingleTarEntry(CompressGZip(data), CompressionFormat.GZip, name);
+        }
+    }
+
+    [Theory]
+    [InlineData("BZh9", CompressionFormat.BZip2)]
+    [InlineData("LZIP", CompressionFormat.LZip)]
+    public void DetectFormat_CompressionSignatureWithTheMagicOfTarOnly(string signature, CompressionFormat compression)
+    {
+        // Compressed data can contain the magic of ustar at its position, but not with the checksum of a header
+        var data = new byte[1024];
+        Encoding.ASCII.GetBytes(signature, data);
+        "ustar\000"u8.CopyTo(data.AsSpan(257));
+        Assert.Equal(new ArchiveFormatInfo(ArchiveFormat.Unknown, compression), ArchiveFile.DetectFormat(new MemoryStream(data)));
+    }
+
+    // The frames that do not end in the first bytes that are read to detect the format (1 KiB) are in the last cases
+    [Theory]
+    [InlineData(0)]
+    [InlineData(5)]
+    [InlineData(0, 0, 7)]
+    [InlineData(1008)]
+    [InlineData(1016)]
+    [InlineData(2000)]
+    [InlineData(100, 200_000, 0)]
+    public async Task Zstandard_LeadingSkippableFrames(params int[] lengths)
+    {
+        var frames = CreateSkippableFrames(lengths);
+        byte[] data = [.. frames, .. File.ReadAllBytes(GetPath("Archive/sample.tar.zst"))];
+        var expectedFormat = new ArchiveFormatInfo(ArchiveFormat.Tar, CompressionFormat.Zstandard);
+        Assert.Equal(expectedFormat, ArchiveFile.DetectFormat(new MemoryStream(data)));
+        Assert.Equal(expectedFormat, await ArchiveFile.DetectFormatAsync(new MemoryStream(data), cancellationToken: TestContext.Current.CancellationToken));
+
+        using (var archive = ArchiveFile.Open(new MemoryStream(data)))
+        {
+            AssertSample(archive.Entries, readTwice: false);
+        }
+
+        await using (var archive = await ArchiveFile.OpenAsync(new MemoryStream(data), cancellationToken: TestContext.Current.CancellationToken))
+        {
+            AssertSample(archive.Entries, readTwice: false);
+        }
+
+        foreach (var stream in new Stream[] { new MemoryStream(data), ZipTestData.CreateForwardOnlyStream(data, 333) })
+        {
+            using var reader = ArchiveReader.Create(stream);
+            Assert.Equal(CompressionFormat.Zstandard, reader.CompressionFormat);
+            var entries = new List<ArchiveEntry>();
+            while (reader.MoveToNextEntry())
+            {
+                entries.Add(reader.Entry!);
+            }
+
+            AssertSampleEntries(entries);
+        }
+
+        foreach (var stream in new Stream[] { new MemoryStream(data), ZipTestData.CreateForwardOnlyStream(data, 333) })
+        {
+            await using var reader = await ArchiveReader.CreateAsync(stream, cancellationToken: TestContext.Current.CancellationToken);
+            Assert.Equal(CompressionFormat.Zstandard, reader.CompressionFormat);
+            var entries = new List<ArchiveEntry>();
+            while (await reader.MoveToNextEntryAsync(TestContext.Current.CancellationToken))
+            {
+                entries.Add(reader.Entry!);
+            }
+
+            AssertSampleEntries(entries);
+        }
+    }
+
+    [Fact]
+    public void DetectFormat_SkippableFrameBeforeOtherData()
+    {
+        // LZ4 has the same skippable frames: the frame that follows tells the format, when it is in the first bytes
+        byte[] lz4 = [.. CreateSkippableFrames(0, 10), 0x04, 0x22, 0x4D, 0x18, .. new byte[100]];
+        Assert.Equal(new ArchiveFormatInfo(ArchiveFormat.Unknown, CompressionFormat.None), ArchiveFile.DetectFormat(new MemoryStream(lz4)));
+        Assert.Throws<InvalidDataException>(() => ArchiveFile.Open(new MemoryStream(lz4)));
+
+        // Only skippable frames, or a part of one: valid or truncated Zstandard data, but not an archive
+        foreach (var data in new[] { CreateSkippableFrames(10), CreateSkippableFrames(10)[..12], CreateSkippableFrames(10)[..6], CreateSkippableFrames(10, 0)[..20] })
+        {
+            Assert.Equal(new ArchiveFormatInfo(ArchiveFormat.Unknown, CompressionFormat.Zstandard), ArchiveFile.DetectFormat(new MemoryStream(data)));
+            Assert.Throws<InvalidDataException>(() => ArchiveFile.Open(new MemoryStream(data)));
+            Assert.Throws<InvalidDataException>(() => ArchiveReader.Create(new MemoryStream(data)));
+        }
+    }
+
+    /// <summary>Creates Zstandard skippable frames, with each of their 16 magic numbers in turn.</summary>
+    private static byte[] CreateSkippableFrames(params int[] lengths)
+    {
+        using var frames = new MemoryStream();
+        for (var i = 0; i < lengths.Length; i++)
+        {
+            frames.Write([(byte)(0x50 + (i % 16)), 0x2A, 0x4D, 0x18]);
+            frames.Write(BitConverter.GetBytes(lengths[i]));
+            frames.Write(Enumerable.Repeat((byte)0xA5, lengths[i]).ToArray());
+        }
+
+        return frames.ToArray();
+    }
+
+    /// <summary>Checks that the methods that detect the format read a tar archive that has one file, whose content is "content".</summary>
+    private static async Task AssertSingleTarEntry(byte[] data, CompressionFormat compression, string name)
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        Assert.Equal(new ArchiveFormatInfo(ArchiveFormat.Tar, compression), ArchiveFile.DetectFormat(new MemoryStream(data)));
+        Assert.Equal(new ArchiveFormatInfo(ArchiveFormat.Tar, compression), await ArchiveFile.DetectFormatAsync(new MemoryStream(data), cancellationToken: cancellationToken));
+        using (var archive = ArchiveFile.Open(new MemoryStream(data)))
+        {
+            var entry = Assert.Single(archive.Entries);
+            Assert.Equal(name, entry.FullName);
+            Assert.Equal("content"u8.ToArray(), Read(entry));
+        }
+
+        using (var reader = ArchiveReader.Create(ZipTestData.CreateForwardOnlyStream(data, 100)))
+        {
+            Assert.Equal(compression, reader.CompressionFormat);
+            Assert.True(reader.MoveToNextEntry());
+            Assert.Equal(name, reader.Entry!.FullName);
+            Assert.Equal("content"u8.ToArray(), Read(reader.Entry));
+            Assert.False(reader.MoveToNextEntry());
+        }
+
+        await using var asyncReader = await ArchiveReader.CreateAsync(ZipTestData.CreateForwardOnlyStream(data, 100), cancellationToken: cancellationToken);
+        Assert.Equal(compression, asyncReader.CompressionFormat);
+        Assert.True(await asyncReader.MoveToNextEntryAsync(cancellationToken));
+        Assert.Equal(name, asyncReader.Entry!.FullName);
+        Assert.False(await asyncReader.MoveToNextEntryAsync(cancellationToken));
+    }
+
     [Fact]
     public void DetectFormat_UsesTheMemoryLimitOfTheOptions()
     {

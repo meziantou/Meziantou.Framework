@@ -171,12 +171,8 @@ public static partial class CsvFuzzTargets
             FuzzAssert.Equal(ReadUtf8(Utf8CsvReader.Create(bytes, options with { PoolStrings = false })), expectedUtf8, "Pooling the strings of the UTF-8 reader gives different records");
         }
 
-        // The stream reader removes a byte order mark, then the reader removes the next one
-        if (text is not ['\uFEFF', ..])
-        {
-            FuzzAssert.Equal(expectedUtf8, ReadUtf16(CsvReader.Create(new ChunkedStream(bytes, new ChunkSizer(chunks)), Encoding.UTF8, options)), "Reading the decoded stream gives different records");
-            FuzzAssert.Equal(expectedUtf8, ReadUtf16(CsvReader.Create(new ChunkedStream(bytes, new ChunkSizer(chunks)), Encoding.UTF8, options), async: true), "Reading the decoded stream asynchronously gives different records");
-        }
+        FuzzAssert.Equal(expectedUtf8, ReadUtf16(CsvReader.Create(new ChunkedStream(bytes, new ChunkSizer(chunks)), Encoding.UTF8, options)), "Reading the decoded stream gives different records");
+        FuzzAssert.Equal(expectedUtf8, ReadUtf16(CsvReader.Create(new ChunkedStream(bytes, new ChunkSizer(chunks)), Encoding.UTF8, options), async: true), "Reading the decoded stream asynchronously gives different records");
     }
 
     /// <summary>
@@ -258,7 +254,8 @@ public static partial class CsvFuzzTargets
     /// trims the spaces around the values. With a bad data handler that accepts every error, the readers return the records of non-strict mode; the errors
     /// are the same whatever the SIMD path, the chunks and whether the data is read asynchronously, they are in the order of the data and point into the
     /// records, and strict mode throws the first one, at the same position when reading asynchronously. With a handler that skips every record with an error,
-    /// the readers return the other records. Reading again after each exception of strict mode returns the same records, and throws the same errors.
+    /// the readers return the other records. Reading again after each exception of strict mode returns the same records, and throws the same errors. There is
+    /// no current record after an exception.
     /// </summary>
     [FuzzTarget("csv-reader-bad-data")]
     [FuzzSeedSource(nameof(GetReaderBadDataSeeds))]
@@ -327,6 +324,7 @@ public static partial class CsvFuzzTargets
 
         FuzzAssert.Equal(expectedContinuing, ReadContinuing(CsvReader.Create(new ChunkedTextReader(text, new ChunkSizer(chunks)), strictOptions), async: false), "Reading the text in chunks again after an exception does not continue with the next record");
         FuzzAssert.Equal(expectedContinuing, ReadContinuing(CsvReader.Create(new ChunkedTextReader(text, new ChunkSizer(chunks)), strictOptions), async: true), "Reading the text in chunks asynchronously again after an exception does not continue with the next record");
+        FuzzAssert.Equal(expectedContinuing, ReadContinuing(CsvReader.CreateFromString(text, strictOptions), async: true), "Reading the text asynchronously again after an exception does not continue with the next record");
 
         if (separator > 0x7F || quote > 0x7F)
             return;
@@ -350,6 +348,11 @@ public static partial class CsvFuzzTargets
         FuzzAssert.Equal(Describe([.. memoryUtf8]) + "\n" + DescribeErrors(memoryUtf8Errors), Describe([.. asyncUtf8]) + "\n" + DescribeErrors(asyncUtf8Errors), "Reading the UTF-8 data in chunks asynchronously reports different errors");
         FuzzAssert.Equal(DescribeException(ReadStrictUtf8(o => Utf8CsvReader.Create(bytes, o), async: false)), DescribeException(ReadStrictUtf8(o => Utf8CsvReader.Create(new ChunkedStream(bytes, new ChunkSizer(chunks)), o), async: true)), "Strict mode throws another exception when reading UTF-8 data asynchronously");
 
+        // The records before and after each exception are the same when reading asynchronously
+        var continuingUtf8 = ReadContinuingUtf8(Utf8CsvReader.Create(bytes, strictOptions), async: false);
+        FuzzAssert.Equal(continuingUtf8, ReadContinuingUtf8(Utf8CsvReader.Create(bytes, strictOptions), async: true), "Reading the UTF-8 data asynchronously again after an exception does not continue with the next record");
+        FuzzAssert.Equal(continuingUtf8, ReadContinuingUtf8(Utf8CsvReader.Create(new ChunkedStream(bytes, new ChunkSizer(chunks)), strictOptions), async: true), "Reading the UTF-8 data in chunks asynchronously again after an exception does not continue with the next record");
+
         // Reads until the end of the data, whatever the exceptions
         static string ReadContinuing(CsvReader reader, bool async)
         {
@@ -370,8 +373,60 @@ public static partial class CsvFuzzTargets
                     catch (CsvException ex)
                     {
                         exceptions.Add(ex.Message);
+                        FuzzAssert.False(HasCurrent(reader), "There is a current record after an exception");
                     }
                 }
+            }
+        }
+
+        static string ReadContinuingUtf8(Utf8CsvReader reader, bool async)
+        {
+            using (reader)
+            {
+                var records = new List<string[]>();
+                var exceptions = new List<string>();
+                while (true)
+                {
+                    FuzzAssert.True(records.Count + exceptions.Count <= 1_000_000, "The reader does not reach the end of the data");
+                    try
+                    {
+                        if (!(async ? reader.ReadAsync().AsTask().GetAwaiter().GetResult() : reader.Read()))
+                            return Describe([.. records]) + "\n" + string.Join("\n", exceptions);
+
+                        records.Add(reader.Current.ToStringArray());
+                    }
+                    catch (CsvException ex)
+                    {
+                        exceptions.Add(ex.Message);
+                        FuzzAssert.False(HasCurrentUtf8(reader), "There is a current record after an exception");
+                    }
+                }
+            }
+        }
+
+        static bool HasCurrent(CsvReader reader)
+        {
+            try
+            {
+                _ = reader.Current;
+                return true;
+            }
+            catch (InvalidOperationException)
+            {
+                return false;
+            }
+        }
+
+        static bool HasCurrentUtf8(Utf8CsvReader reader)
+        {
+            try
+            {
+                _ = reader.Current;
+                return true;
+            }
+            catch (InvalidOperationException)
+            {
+                return false;
             }
         }
 
@@ -2352,6 +2407,11 @@ public static partial class CsvFuzzTargets
         yield return FuzzSeed.FromText("pooled-strings-long", [0x00, 0xC0], longPooled);
         yield return FuzzSeed.FromText("pooled-strings-long-chunks", [0x40, 0xD2], longPooled);
         yield return FuzzSeed.FromText("pooled-strings-short", [0x00, 0xCB], pooled);
+
+        // Only the first byte order mark is skipped
+        yield return FuzzSeed.FromText("byte-order-marks", [0x00, 0x00], "\uFEFF\uFEFFa,b\nc,d");
+        yield return FuzzSeed.FromText("byte-order-marks-header-chunks", [0x40, 0x13], "\uFEFF\uFEFF\uFEFFa,b\nc,d");
+        yield return FuzzSeed.FromText("byte-order-marks-only", [0x00, 0x10], "\uFEFF\uFEFF");
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetValueKernelsSeeds()

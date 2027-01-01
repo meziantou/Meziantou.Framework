@@ -874,6 +874,15 @@ public sealed class CsvSerializerContextGenerator : IIncrementalGenerator
                 float f => FormatFloatingPoint(f, "float", f.ToString("G9", CultureInfo.InvariantCulture) + "F", "-0F"),
                 double d => FormatFloatingPoint(d, "double", d.ToString("G17", CultureInfo.InvariantCulture) + "D", "-0D"),
                 decimal m => m.ToString(CultureInfo.InvariantCulture) + "M",
+                // The literal has the type of the value, which a parameter of type 'object' keeps
+                sbyte i => "(sbyte)(" + i.ToString(CultureInfo.InvariantCulture) + ")",
+                byte i => "(byte)" + i.ToString(CultureInfo.InvariantCulture),
+                short i => "(short)(" + i.ToString(CultureInfo.InvariantCulture) + ")",
+                ushort i => "(ushort)" + i.ToString(CultureInfo.InvariantCulture),
+                uint i => i.ToString(CultureInfo.InvariantCulture) + "U",
+                long i => i.ToString(CultureInfo.InvariantCulture) + "L",
+                ulong i => i.ToString(CultureInfo.InvariantCulture) + "UL",
+                DateTime d => "new global::System.DateTime(" + d.Ticks.ToString(CultureInfo.InvariantCulture) + "L)",
                 _ => Convert.ToString(value, CultureInfo.InvariantCulture) ?? "default",
             };
 

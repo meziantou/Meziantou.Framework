@@ -124,6 +124,8 @@ public sealed class Utf8CsvReader : IDisposable, IAsyncDisposable
     /// <exception cref="CsvException">The data is invalid.</exception>
     public ValueTask<bool> ReadAsync(CancellationToken cancellationToken = default)
     {
+        // There is no current record after an exception, which the parser can throw before it returns a task
+        _hasCurrent = false;
         var task = _parser.ReadAsync(cancellationToken);
         if (task.IsCompletedSuccessfully)
         {
@@ -137,7 +139,6 @@ public sealed class Utf8CsvReader : IDisposable, IAsyncDisposable
 
     private async ValueTask<bool> ReadAsyncCore(ValueTask<bool> task)
     {
-        _hasCurrent = false;
         return _hasCurrent = await task.ConfigureAwait(false);
     }
 

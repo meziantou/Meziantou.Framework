@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Text;
 using Meziantou.Framework.Toml.Nodes;
 using Meziantou.Framework.Toml.Serialization;
@@ -1267,6 +1269,15 @@ public enum GeneratedDefaultColor
 
 public sealed record GeneratedDefaultValues(string Name, GeneratedDefaultColor? Color = GeneratedDefaultColor.Green, GeneratedDefaultColor Negative = GeneratedDefaultColor.Negative, int? Count = 5);
 
+public sealed class GeneratedDateTimeDefaultValues(string name, [Optional, DateTimeConstant(42)] DateTime date, [Optional, DateTimeConstant(42)] DateTime? nullableDate)
+{
+    public string Name { get; } = name;
+
+    public DateTime Date { get; } = date;
+
+    public DateTime? NullableDate { get; } = nullableDate;
+}
+
 public sealed class GeneratedAmbiguousConstructors
 {
     public GeneratedAmbiguousConstructors(int value) => Value = value;
@@ -1297,6 +1308,7 @@ public sealed class GeneratedMultipleAnnotatedConstructors
 [TomlSerializable(typeof(GeneratedInitOfAnotherType))]
 [TomlSerializable(typeof(GeneratedRequiredOfAnotherTypeWithoutSetsRequiredMembers))]
 [TomlSerializable(typeof(GeneratedDefaultValues))]
+[TomlSerializable(typeof(GeneratedDateTimeDefaultValues))]
 [TomlSerializable(typeof(GeneratedReorderedPerson))]
 [TomlSerializable(typeof(GeneratedAmbiguousConstructors))]
 [TomlSerializable(typeof(GeneratedMultipleAnnotatedConstructors))]
@@ -3617,6 +3629,19 @@ public class NewApiSourceGenerationTests
 
         Assert.Equal(expected, TomlSerializer.Deserialize<GeneratedDefaultValues>("Name = \"a\"\n"));
         Assert.Equal(expected, TomlSerializer.Deserialize("Name = \"a\"\n", TestTomlSerializerContextSingleConstruction.Default.GeneratedDefaultValues));
+    }
+
+    [Fact]
+    public void ConstructorDefaultValues_OfDateTimeParameters_AreUsed()
+    {
+        var reflection = TomlSerializer.Deserialize<GeneratedDateTimeDefaultValues>("Name = \"a\"\n")!;
+        var generated = TomlSerializer.Deserialize("Name = \"a\"\n", TestTomlSerializerContextSingleConstruction.Default.GeneratedDateTimeDefaultValues)!;
+
+        foreach (var value in (GeneratedDateTimeDefaultValues[])[reflection, generated])
+        {
+            Assert.Equal(new DateTime(42), value.Date);
+            Assert.Equal(new DateTime(42), value.NullableDate);
+        }
     }
 
     [Fact]

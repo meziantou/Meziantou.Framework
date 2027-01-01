@@ -6376,6 +6376,9 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
             case decimal dec:
                 expression = dec.ToString(CultureInfo.InvariantCulture) + "m";
                 return true;
+            case DateTime dateTime:
+                expression = $"new global::System.DateTime({dateTime.Ticks.ToString(CultureInfo.InvariantCulture)}L)";
+                return true;
         }
 
         return false;

@@ -6,6 +6,7 @@ using System.Collections.Immutable;
 using System.Collections.ObjectModel;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Meziantou.Framework.Yaml.Nodes;
 using Meziantou.Framework.Yaml.Serialization;
@@ -28,6 +29,26 @@ internal sealed class GeneratedContainer
 internal static partial class GeneratedCompilationModels
 {
     public sealed record ConstructorOnly(int X);
+
+    public sealed class TypedDefaultValues(
+        int id,
+        [Optional, DateTimeConstant(42)] DateTime date,
+        [Optional, DateTimeConstant(42)] DateTime? nullableDate,
+        [Optional, DateTimeConstant(42)] object objectDate,
+        [Optional, DefaultParameterValue(-1L)] object int64,
+        [Optional, DefaultParameterValue(long.MinValue)] object minInt64,
+        [Optional, DefaultParameterValue(1UL)] object uint64,
+        [Optional, DefaultParameterValue(1U)] object uint32,
+        [Optional, DefaultParameterValue(1)] object int32,
+        [Optional, DefaultParameterValue((short)-1)] object int16,
+        [Optional, DefaultParameterValue((ushort)1)] object uint16,
+        [Optional, DefaultParameterValue((byte)1)] object uint8,
+        [Optional, DefaultParameterValue((sbyte)-1)] object int8)
+    {
+        public int Id { get; } = id;
+
+        public object?[] GetValues() => [date, nullableDate, objectDate, int64, minInt64, uint64, uint32, int32, int16, uint16, uint8, int8];
+    }
 
     public struct RequiredStruct
     {
@@ -160,6 +181,7 @@ internal static partial class GeneratedCompilationModels
     [YamlSerializable(typeof(RequiredStruct))]
     [YamlSerializable(typeof(RequiredStructWithConstructor))]
     [YamlSerializable(typeof(RequiredSetByConstructor))]
+    [YamlSerializable(typeof(TypedDefaultValues))]
     [YamlSerializable(typeof(InParameter))]
     [YamlSerializable(typeof(WithEnum))]
     [YamlSerializable(typeof(Alias))]
@@ -2975,6 +2997,21 @@ public class YamlSerializerSourceGenerationTests
 
         Assert.Equal(3, YamlSerializer.Deserialize("x: 3", context.GeneratedCompilationModelsConstructorOnly)!.X);
         Assert.Throws<YamlException>(() => YamlSerializer.Deserialize("{}", context.GeneratedCompilationModelsConstructorOnly));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ConstructorDefaultValuesHaveTheirDeclaredType(bool sourceGenerated)
+    {
+        var options = sourceGenerated ? GeneratedCompilationModels.Context.Default.Options : new YamlSerializerOptions();
+        object[] expected = [new DateTime(42), new DateTime(42), new DateTime(42), -1L, long.MinValue, 1UL, 1U, 1, (short)-1, (ushort)1, (byte)1, (sbyte)-1];
+
+        var result = YamlSerializer.Deserialize<GeneratedCompilationModels.TypedDefaultValues>("Id: 1", options)!;
+
+        // Assert.Equal considers that numbers of different types are equal
+        Assert.Equal(expected, result.GetValues());
+        Assert.Equal(expected.Select(value => value.GetType()), result.GetValues().Select(value => value?.GetType()));
     }
 
     [Theory]

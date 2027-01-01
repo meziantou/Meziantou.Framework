@@ -1,6 +1,7 @@
 using Meziantou.Framework.WebPlatform.Css.Cascade;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Html;
+using Meziantou.Framework.WebPlatform.Svg;
 
 namespace Meziantou.Framework.WebPlatform.Css.Layout;
 
@@ -30,7 +31,8 @@ internal enum BoxGenerationKind : byte
     /// <summary>
     /// The pseudo-element is not generated: the <c>content</c> of a <c>::before</c>/<c>::after</c> is <c>none</c>, the originating
     /// element of a <c>::marker</c> is not a list item. An <c>embed</c> element that represents nothing has no box either
-    /// (<see cref="BoxGeneration.RepresentsNothing"/>).
+    /// (<see cref="BoxGeneration.RepresentsNothing"/>), nor an outermost svg element whose conditional processing attributes
+    /// evaluate to false (<see cref="BoxGeneration.IsExcludedSvgRoot"/>).
     /// </summary>
     NotGenerated,
 
@@ -141,7 +143,7 @@ internal static class BoxGeneration
         {
             kind = BoxGenerationKind.NotRenderedSvg;
         }
-        else if (kind != BoxGenerationKind.DisplayNone && RepresentsNothing(style.Element))
+        else if (kind != BoxGenerationKind.DisplayNone && (RepresentsNothing(style.Element) || IsExcludedSvgRoot(style.Element)))
         {
             kind = BoxGenerationKind.NotGenerated;
         }
@@ -185,8 +187,9 @@ internal static class BoxGeneration
             var element = parent.Element;
             if (kind != BoxGenerationKind.NotRenderedSvg && IsSvgElement(element))
             {
-                // A non-SVG element is only rendered in a foreignObject element; an SVG element is not rendered in a never-rendered element
-                if (IsSvgElement(child.Element) ? IsNeverRenderedSvgElement(element) : element.LocalName != "foreignObject")
+                // A non-SVG element is only rendered in a foreignObject element; an SVG element is not rendered in a never-rendered
+                // element, nor in an outermost svg element that is not rendered
+                if (IsSvgElement(child.Element) ? IsNeverRenderedSvgElement(element) || IsExcludedSvgRoot(element) : element.LocalName != "foreignObject")
                 {
                     kind = BoxGenerationKind.NotRenderedSvg;
                 }
@@ -287,6 +290,13 @@ internal static class BoxGeneration
     /// whose contents are SVG boxes.
     /// </summary>
     public static bool IsSvgRoot(Element element) => IsSvgElement(element) && element.LocalName == "svg" && !IsInSvgContent(element);
+
+    /// <summary>
+    /// Whether the element is an outermost svg element whose conditional processing attributes evaluate to false
+    /// (https://svgwg.org/svg2-draft/struct.html#ConditionalProcessing): it is not rendered, so it generates no box. The
+    /// attributes of the root element of a document are ignored (see <see cref="SvgConditionalProcessing.AppliesTo"/>).
+    /// </summary>
+    public static bool IsExcludedSvgRoot(Element element) => IsSvgRoot(element) && SvgConditionalProcessing.AppliesTo(element) && !SvgConditionalProcessing.Evaluate(element);
 
     /// <summary>Whether the parent of an element in the flat tree is an SVG element other than foreignObject (the element is in the SVG content of an svg element).</summary>
     private static bool IsInSvgContent(Element element) => HtmlElement.GetFlatTreeParent(element) is Element parent && IsSvgElement(parent) && parent.LocalName != "foreignObject";

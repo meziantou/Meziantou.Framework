@@ -794,6 +794,48 @@ public sealed class SvgLayoutTests : IDisposable
         Assert.Same(svg, document.ElementFromPoint(65, 5));
     }
 
+    [Theory]
+    [InlineData("systemLanguage", "x-none")]
+    [InlineData("requiredExtensions", "")]
+    public void ConditionalProcessing_OutermostSvgElementThatIsNotRenderedHasNoBox(string name, string value)
+    {
+        var document = Parse("<style>body { margin: 0 }</style><svg id=s width=60 height=40 style='display: block'><circle id=c cx=20 cy=20 r=15 /><foreignObject width=20 height=20><div id=f>a</div></foreignObject></svg><p id=p style='margin: 0'>b</p>");
+        var svg = Get<SvgSvgElement>(document, "s");
+        var all = new DomRect(0, 0, 100, 100);
+        AssertRendered();
+
+        svg.SetAttribute(name, value);
+        Assert.Equal(["p", "", ""], document.ElementsFromPoint(20, 1).Select(e => e.Id));
+        Assert.Empty(svg.GetClientRects());
+        Assert.Empty(document.GetElementById("c")!.GetClientRects());
+        Assert.Empty(document.GetElementById("f")!.GetClientRects());
+        Assert.Equal(0, document.GetElementById("p")!.GetBoundingClientRect().Y);
+        Assert.Empty(svg.GetIntersectionList(all, referenceElement: null));
+
+        svg.RemoveAttribute(name);
+        AssertRendered();
+
+        void AssertRendered()
+        {
+            Assert.Same(document.GetElementById("c"), document.ElementFromPoint(30, 25));
+            Assert.Equal(60, svg.GetBoundingClientRect().Width);
+            Assert.Equal(30, document.GetElementById("c")!.GetBoundingClientRect().Width);
+            Assert.Single(document.GetElementById("f")!.GetClientRects());
+            Assert.Equal(40, document.GetElementById("p")!.GetBoundingClientRect().Y);
+            Assert.Equal(2, svg.GetIntersectionList(all, referenceElement: null).Count);
+        }
+    }
+
+    [Fact]
+    public void ConditionalProcessing_RootElementOfADocumentIsRendered()
+    {
+        var context = _contexts.Create(new BrowsingContextOptions { TimeProvider = new FakeTimeProvider() });
+        var document = context.Navigate("https://example.com/test.svg", _ => new DocumentResource("<svg xmlns='http://www.w3.org/2000/svg' width='60' height='40' systemLanguage='x-none'><circle id='c' cx='20' cy='20' r='15'/></svg>") { Headers = [new("Content-Type", "image/svg+xml")] });
+        Assert.Same(document.GetElementById("c"), document.ElementFromPoint(20, 20));
+        Assert.Equal(30, document.GetElementById("c")!.GetBoundingClientRect().Width);
+        Assert.Single(((SvgSvgElement)document.DocumentElement!).GetIntersectionList(new DomRect(0, 0, 100, 100), referenceElement: null));
+    }
+
     [Fact]
     public void ConditionalProcessing_HitTestingOfASwitchInAUseElement()
     {

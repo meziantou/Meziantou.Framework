@@ -819,7 +819,7 @@ internal sealed partial class BoxTreeBuilder
         // The SVG elements generate SVG boxes, except the outermost svg element, a CSS replaced box (https://svgwg.org/svg2-draft/render.html#Rendering)
         if (BoxGeneration.IsSvgElement(element))
         {
-            if (BoxGeneration.IsSvgRoot(element) && !display.IsContents)
+            if (BoxGeneration.IsSvgRoot(element) && !display.IsContents && !BoxGeneration.IsExcludedSvgRoot(element))
             {
                 BuildSvgRoot(element, style, display, parent);
             }

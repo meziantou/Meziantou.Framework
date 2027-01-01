@@ -559,7 +559,7 @@ internal sealed class SmilAnimations(Document document)
     {
         for (Node? node = element; node is SvgElement current; node = current.ParentNode)
         {
-            if (!SvgConditionalProcessing.Evaluate(current))
+            if (SvgConditionalProcessing.AppliesTo(current) && !SvgConditionalProcessing.Evaluate(current))
                 return false;
 
             if (current.ParentNode is SvgSwitchElement parent)

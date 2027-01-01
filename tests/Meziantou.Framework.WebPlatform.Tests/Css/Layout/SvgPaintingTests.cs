@@ -1127,6 +1127,15 @@ public sealed class SvgPaintingTests : IDisposable
         Assert.Empty(Items(document).OfType<SaveLayerItem>());
     }
 
+    [Theory]
+    [InlineData("systemLanguage='x-none'")]
+    [InlineData("requiredExtensions=''")]
+    public void ConditionalProcessing_OutermostSvgElementThatIsNotRenderedIsNotPainted(string attribute)
+    {
+        var expected = Dump(Parse("<p>a</p>"));
+        Assert.Equal(expected, Dump(Parse($"<svg width=100 height=100 style='display: block; background: red' {attribute}><rect width=10 height=10 /><foreignObject width=50 height=50><p>b</p></foreignObject></svg><p>a</p>")));
+    }
+
     [Fact]
     public void ConditionalProcessing_ElementThatIsNotRenderedHasNoBoundingBox()
     {

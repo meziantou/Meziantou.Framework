@@ -24,7 +24,7 @@ Set [BrowsingContextOptions.Viewport](cref:Meziantou.Framework.WebPlatform.Dom.B
 
 [BrowsingContextOptions.UserAgent](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.UserAgent) sets `navigator.userAgent` and the `User-Agent` header of the requests.
 
-[BrowsingContextOptions.Languages](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.Languages) sets the preferred languages of the user: `navigator.languages`, the `Accept-Language` header of the requests, and the languages that the `systemLanguage` attribute of the SVG elements matches. With `["fr-FR"]`, an SVG `<switch>` element, which renders only its first child whose conditions match, renders the child with `systemLanguage="fr"`.
+[BrowsingContextOptions.Languages](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.Languages) sets the preferred languages of the user: `navigator.languages`, the `Accept-Language` header of the requests, and the languages that the `systemLanguage` attribute of the SVG elements matches. With `["fr-FR"]`, an SVG `<switch>` element, which renders only its first child whose conditions match, renders the child with `systemLanguage="fr"`. An `<svg>` element of an HTML page whose conditions do not match generates no box: it is not painted and takes no space.
 
 ## Emulate a device
 

@@ -9,6 +9,7 @@ public static class HarEntryExtensions
     private const string ContentTypeHeaderName = "Content-Type";
     private const string CookieHeaderName = "Cookie";
     private const string SetCookieHeaderName = "Set-Cookie";
+    private const string FormMediaType = "application/x-www-form-urlencoded";
 
     private static readonly HashSet<string> ContentHeaderNames = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -67,8 +68,12 @@ public static class HarEntryExtensions
     /// rebuilt this way because the original boundary is not part of the archive; they convert to an empty body.
     /// </para>
     /// <para>
-    /// The body is encoded with the charset of the content type. When .NET does not know this charset, or when it cannot
-    /// represent the text, the body is encoded in UTF-8 and the charset of the <c>Content-Type</c> header is replaced.
+    /// A body whose <see cref="HarPostDataExtensions.DefaultEncodingExtensionName"/> custom field is <c>base64</c> is decoded.
+    /// When the text is not valid base64, or when the encoding is not known, the text is used as it is.
+    /// </para>
+    /// <para>
+    /// A text is encoded with the charset of the content type. When .NET does not know this charset, or when it cannot
+    /// represent the text, the text is encoded in UTF-8 and the charset of the <c>Content-Type</c> header is replaced.
     /// </para>
     /// <para>
     /// A header, a cookie or a MIME type that contains a carriage return, a line feed or a NUL character is skipped, as a
@@ -90,7 +95,7 @@ public static class HarEntryExtensions
         // When the body was not captured but the entity headers describing it were, an empty content holds them.
         if (request.PostData is not null || HasContentHeader(request.Headers))
         {
-            message.Content = CreateTextContent(GetRequestText(request.PostData), request.Headers, request.PostData?.MimeType);
+            message.Content = CreateRequestContent(request.PostData, request.Headers);
         }
 
         CopyMessageHeaders(request.Headers, message.Headers);
@@ -104,18 +109,45 @@ public static class HarEntryExtensions
         return message;
     }
 
+    private static ByteArrayContent CreateRequestContent(HarPostData? postData, List<HarHeader>? headers)
+    {
+        if (postData?.Text is { } text &&
+            HarPostDataExtensions.TryGetEncoding(postData, HarPostDataExtensions.DefaultEncodingExtensionName, out var encoding) &&
+            string.Equals(encoding, "base64", StringComparison.OrdinalIgnoreCase) &&
+            HarBase64.TryDecode(text, out var bytes))
+        {
+            var content = new ByteArrayContent(bytes);
+            CopyContentHeaders(headers, content.Headers, postData.MimeType);
+            return content;
+        }
+
+        return CreateTextContent(GetRequestText(postData), headers, postData?.MimeType);
+    }
+
     private static string? GetRequestText(HarPostData? postData)
     {
         if (postData?.Text is { } text)
             return text;
 
-        if (postData?.Params is { Count: > 0 } parameters &&
-            postData.MimeType?.StartsWith("application/x-www-form-urlencoded", StringComparison.OrdinalIgnoreCase) is true)
+        if (postData?.Params is { Count: > 0 } parameters && IsFormMediaType(postData.MimeType))
         {
             return BuildFormUrlEncodedBody(parameters);
         }
 
         return null;
+    }
+
+    private static bool IsFormMediaType(string? mimeType)
+    {
+        // MediaTypeHeaderValue rejects a form type whose parameters are malformed
+        var mediaType = mimeType.AsSpan();
+        var parametersIndex = mediaType.IndexOf(';');
+        if (parametersIndex >= 0)
+        {
+            mediaType = mediaType[..parametersIndex];
+        }
+
+        return mediaType.Trim().Equals(FormMediaType, StringComparison.OrdinalIgnoreCase);
     }
 
     private static string BuildFormUrlEncodedBody(List<HarPostDataParameter> parameters)

@@ -146,9 +146,17 @@ public static partial class HttpArchiveFuzzTargets
                 {
                     CheckHeaderValues(request.Headers, request.Content);
                     CheckHeaders(request.Content, entry.Request!.Headers, entry.Request.PostData?.MimeType);
-                    if (entry.Request.PostData?.Text is { } text)
+                    if (entry.Request.PostData is { Text: { } text } postData)
                     {
-                        CheckText(request.Content!, text);
+                        if (IsBase64(postData) && postData.TryGetRawData(out var rawData))
+                        {
+                            FuzzAssert.True(Convert.FromBase64String(text).AsSpan().SequenceEqual(rawData), "The Base64 text of the request is not decoded correctly");
+                            FuzzAssert.True(request.Content!.ReadAsByteArrayAsync().GetAwaiter().GetResult().AsSpan().SequenceEqual(rawData), "The content of the request is not the raw data of the archive");
+                        }
+                        else
+                        {
+                            CheckText(request.Content!, text);
+                        }
                     }
                 }
             }
@@ -174,6 +182,22 @@ public static partial class HttpArchiveFuzzTargets
                     }
                 }
             }
+        }
+    }
+
+    private static bool IsBase64(HarPostData postData)
+    {
+        if (postData.ExtensionData is null || !postData.ExtensionData.TryGetValue(HarPostDataExtensions.DefaultEncodingExtensionName, out var encoding) || encoding.ValueKind is not JsonValueKind.String)
+            return false;
+
+        try
+        {
+            return string.Equals(encoding.GetString(), "base64", StringComparison.OrdinalIgnoreCase);
+        }
+        catch (InvalidOperationException)
+        {
+            // Invalid UTF-8, or an unpaired surrogate
+            return false;
         }
     }
 
@@ -358,6 +382,16 @@ public static partial class HttpArchiveFuzzTargets
         yield return FuzzSeed.FromText("null-items", [0], """{"log":{"pages":[null],"entries":[null,{"request":{"method":"GET","url":"https://example.com/","headers":[null],"cookies":[null],"queryString":[null],"postData":{"mimeType":"application/x-www-form-urlencoded","params":[null]}},"response":{"cookies":[null]}}]}}""");
         yield return FuzzSeed.FromText("line-breaks-in-headers", [0], """{"log":{"entries":[{"request":{"method":"POST","url":"https://example.com/","headers":[{"name":"A","value":"1\r\nB: 2"},{"name":"Content-Language","value":"en\nB: 2"}],"cookies":[{"name":"a","value":"1\nB: 2"},{"name":"b\u0000","value":"2"},{"name":"c","value":"3"}],"postData":{"mimeType":"text/plain\r\nB: 2","text":"a\r\nb"}},"response":{"status":200,"headers":[{"name":"A","value":"1\rB: 2"}],"cookies":[{"name":"a","value":"1","path":"/\nB: 2"}],"content":{"mimeType":"text/plain\nB: 2","text":"a\nb"}}}]}}""");
         yield return FuzzSeed.FromText("duplicate-fields", [0], """{"log":{"a":1},"LOG":{"_a":1,"_a":{"b":[1.0,"\u00e9<"]},"_A":null,"entries":[]}}""");
+
+        foreach (var (name, text, encoding) in new[] { ("base64", "AAF/gP8=", "\"base64\""), ("base64-case", "AAF/gP8=", "\"BASE64\""), ("base64-white-space", " AA F/\\r\\ngP8= ", "\"base64\""), ("base64-empty", "", "\"base64\""), ("base64-invalid", "not!valid!base64", "\"base64\""), ("encoding-unknown", "48656c6c6f", "\"hex\""), ("encoding-number", "AAF/gP8=", "1") })
+        {
+            yield return FuzzSeed.FromText("request-" + name, [0], $$$$"""{"log":{"entries":[{"request":{"method":"POST","url":"https://example.com/","headers":[{"name":"Content-Type","value":"text/plain; charset=utf-16"}],"postData":{"mimeType":"text/plain","text":"{{{{text}}}}","x-meziantou-encoding":{{{{encoding}}}}}}}]}}""");
+        }
+
+        foreach (var mimeType in new[] { "application/x-www-form-urlencoded", "Application/X-WWW-Form-Urlencoded ; charset=UTF-8", "application/x-www-form-urlencoded;", "application/x-www-form-urlencoded-extra" })
+        {
+            yield return FuzzSeed.FromText("params-" + mimeType, [0], $$$$"""{"log":{"entries":[{"request":{"method":"POST","url":"https://example.com/","postData":{"mimeType":"{{{{mimeType}}}}","params":[{"name":"a","value":"1"},{"name":"b","value":"2"}]}}}]}}""");
+        }
 
         // The exponents do not fit in an int
         yield return FuzzSeed.FromText("large-exponents-in-unknown-field", [0], """{"log":{"_a":[922337203e6854775808,-1.50E+6854775808,1e-6854775808,0e6854775808,0.1e01234567890123456789],"entries":[{"_b":1e6854775808}]}}""");

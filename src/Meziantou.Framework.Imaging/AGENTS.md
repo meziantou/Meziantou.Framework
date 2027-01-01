@@ -298,6 +298,19 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
   (`GetSmallestUnfiltered`), and compresses once with the filter strategy and the effort of the encoder. Its analysis does
   not record the opaque colors (no color key, no 2 MiB set), which lets `PngLayoutAnalysis` stop reading rows once nothing
   can change. Keep these findings:
+  - **Rendered pages** (`PngEncoder.ScreenContent`, internal, set by the screenshots of `WebPlatform.Imaging`) go through the
+    same session, for still images with 8-bit samples. Measured 2026-12 on 16 pages, Arm64 and x64: the files are 1 to 80%
+    smaller than RGBA with the adaptive filter at the effort 1, for 1.03 to 1.27 times the time of the whole
+    conversion. What decided the design:
+    - The adaptive heuristic makes text larger (the same glyph gets other bytes on each row), but a repeated row must be
+      written as zeros (`Up`): a copy of the row costs a match per 258 bytes. Gradients, shadows and photographs need the
+      heuristic. `PngRowContent` tells them apart by the share of small differences (about 10% of the changed bytes for
+      text, more than 90% for gradients).
+    - RGB is not always smaller than RGBA: the deflater hashes 4 bytes, so it finds the pixels of text again in RGBA (an
+      article is 5 to 10% larger in RGB), while cards and short pages are smaller in RGB. Nothing cheap predicts it, so a
+      sample of at most 64 rows is compressed with both.
+    - For text, the zlib level 4 instead of 3 saves 4% more and makes the conversion of a long article 1.35 times slower; for
+      photographs, a level above 2 saves nothing.
   - A lower zlib level is sometimes smaller than 9 (zlib-ng uses other match strategies): the last stage
     tries the levels 2, 6 and 9. The efforts 1 to 8 are the levels 2 to 9 (`PngZlib.GetLevel`).
   - zlib-ng computes Adler-32 with scalar code on Arm64 (about 1 cycle per byte, 10x the vectorized `Adler32`). The

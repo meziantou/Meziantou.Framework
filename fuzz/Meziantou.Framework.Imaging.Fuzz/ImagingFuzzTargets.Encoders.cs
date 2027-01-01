@@ -123,6 +123,67 @@ public static partial class ImagingFuzzTargets
         }
     }
 
+    /// <summary>
+    /// The PNG files of rendered pages, whose layout, filters and level follow the pixels: the pixels are stored exactly, and the
+    /// file is deterministic. A page is made of a pattern of pixels repeated with offsets, so that it has blank and repeated
+    /// rows, and enough rows for the sample that chooses the layout.
+    /// </summary>
+    [FuzzTarget("imaging-png-screen-content")]
+    [FuzzSeedSource(nameof(GetPngScreenContentSeeds))]
+    internal static void PngScreenContentTarget(byte widthByte, ushort heightWord, byte settings, ReadOnlySpan<byte> data)
+    {
+        var width = 1 + (widthByte % 96);
+        var height = 1 + (heightWord % 900);
+        var opaque = (settings & 1) != 0;
+        var gray = (settings & 2) != 0;
+        var continuous = (settings & 4) != 0;
+        var blankRows = (settings >> 3) & 7;
+        var pixels = new byte[width * height * 4];
+        pixels.AsSpan().Fill(byte.MaxValue);
+        for (var y = 0; y < height && data.Length >= 4; y++)
+        {
+            if (y % 8 < blankRows)
+                continue;
+
+            for (var x = 0; x < width; x++)
+            {
+                var pixel = pixels.AsSpan(((y * width) + x) * 4, 4);
+                var source = data.Slice((x + (y * 3)) % (data.Length / 4) * 4, 4);
+                for (var i = 0; i < 4; i++)
+                {
+                    pixel[i] = (byte)(source[gray && i < 3 ? 0 : i] + (continuous ? (x * 2) + y : 0));
+                }
+
+                if (opaque)
+                {
+                    pixel[3] = byte.MaxValue;
+                }
+            }
+        }
+
+        using var image = Image.ImportPixelBytes<Rgba32>(pixels, width, height);
+        var encoder = new PngEncoder { ScreenContent = true, Interlaced = (settings & 0x80) != 0 };
+        var encoded = Save(image, encoder);
+        FuzzAssert.True(encoded.AsSpan().SequenceEqual(Save(image, encoder)), "The PNG encoder is not deterministic");
+        using var decoded = Image.Load<Rgba32>(encoded);
+        FuzzAssert.Equal(image.Size, decoded.Size, "The size of the PNG file");
+        FuzzAssert.True(GetRgbaBytes(decoded.Frames[0]).AsSpan().SequenceEqual(pixels), "The PNG file stores other pixels");
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetPngScreenContentSeeds()
+    {
+        // Width, height (two bytes), settings, then the pattern of pixels
+        yield return ("blank", [40, 30, 0, 1]);
+        yield return ("gray-text", [90, 200, 1, 0x23, 0, 0, 0, 0, 90, 0, 0, 0, 255, 0, 0, 0, 200, 0, 0, 0, 255, 0, 0, 0]);
+        yield return ("two-levels", [17, 50, 0, 0x23, 0, 0, 0, 0, 255, 0, 0, 0, 0, 0, 0, 0]);
+        yield return ("palette", [90, 200, 1, 0x21, 0, 0, 200, 0, 90, 20, 7, 0, 255, 255, 255, 0, 200, 0, 30, 0]);
+        yield return ("gradient", [90, 90, 2, 5, 10, 20, 30, 0, 12, 22, 32, 0]);
+        yield return ("many-colors", [95, 131, 3, 0x25, 0, 0, 0, 0, 250, 10, 40, 0, 20, 200, 90, 0, 130, 60, 220, 0]);
+        yield return ("transparent", [60, 120, 1, 0x24, 0, 0, 0, 0, 0, 0, 0, 90, 10, 20, 30, 255]);
+        yield return ("interlaced", [33, 40, 0, 0x85, 1, 2, 3, 0, 9, 90, 200, 0]);
+        yield return ("one-pixel", [0, 0, 0, 0, 1, 2, 3, 4]);
+    }
+
     [FuzzTarget("imaging-dng-encoder")]
     [FuzzSeedSource(nameof(GetDngEncoderSeeds))]
     [FuzzDictionary(nameof(Tokens))]

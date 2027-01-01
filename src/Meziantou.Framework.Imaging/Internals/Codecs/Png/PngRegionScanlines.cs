@@ -39,6 +39,8 @@ internal sealed class PngRegionScanlines : PngScanlineSource, IDisposable
 
     public override int FilterDistance => Layout.FilterDistance;
 
+    public override bool SuitsAdaptiveFilter => Layout.SuitsAdaptiveFilter;
+
     private PngOptimizedLayout Layout => _layout ?? throw new InvalidOperationException("No region is set.");
 
     /// <summary>Sets the region that is read.</summary>

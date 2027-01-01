@@ -71,6 +71,8 @@ internal sealed class PngImageDataEncoder : IDisposable
     private int _passHeight;
     private int _passRow;
     private bool _started;
+    private bool _filterFollowsContent;
+    private PngRowContent _content;
 
     /// <summary>Creates the encoder of images of one size and pixel format, and rents its working buffers.</summary>
     /// <param name="scope">The writer scope, charged for every buffer.</param>
@@ -214,7 +216,8 @@ internal sealed class PngImageDataEncoder : IDisposable
     /// <param name="frameData">Whether the datastream is emitted as APNG <c>fdAT</c> chunks.</param>
     /// <param name="sequenceNumber">The sequence number of the first <c>fdAT</c> chunk.</param>
     /// <param name="count">Whether the datastream is only counted (<see cref="CountedBytes"/>): nothing is written.</param>
-    public void StartSource(PngScanlineSource source, PngFilter filter, int compressionLevel, bool frameData, uint sequenceNumber, bool count)
+    /// <param name="filterFollowsContent">Whether <see cref="PngFilter.Adaptive"/> follows the content of the rows of a rendered page (<see cref="PngRowContent"/>): a repeated row is written as zeros, text and flat areas without a filter, and continuous tones with the heuristic.</param>
+    public void StartSource(PngScanlineSource source, PngFilter filter, int compressionLevel, bool frameData, uint sequenceNumber, bool count, bool filterFollowsContent = false)
     {
         ArgumentNullException.ThrowIfNull(source);
         ObjectDisposedException.ThrowIf(_chunks is null, this);
@@ -232,6 +235,8 @@ internal sealed class PngImageDataEncoder : IDisposable
         _height = source.Height;
         _fixedFilter = GetFilterType(filter);
         _compressionLevel = compressionLevel;
+        _filterFollowsContent = filterFollowsContent;
+        _content = default;
         StartCore(frameData, sequenceNumber, count);
     }
 
@@ -464,6 +469,10 @@ internal sealed class PngImageDataEncoder : IDisposable
             filtered[0] = (byte)_fixedFilter;
             PngFilters.Filter((byte)_fixedFilter, current, previous, bytesPerPixel, filtered[1..]);
         }
+        else if (_filterFollowsContent)
+        {
+            filtered = FilterScreenContent(current, previous, bytesPerPixel, length, source.SuitsAdaptiveFilter);
+        }
         else
         {
             filtered = FilterAdaptive(current, previous, bytesPerPixel, length);
@@ -479,6 +488,26 @@ internal sealed class PngImageDataEncoder : IDisposable
 
         // The work of a scanline follows its pixels, whatever their packing
         return Math.Max(length, _passWidth) + 1;
+    }
+
+    private Span<byte> FilterScreenContent(ReadOnlySpan<byte> current, ReadOnlySpan<byte> previous, int bytesPerPixel, int length, bool suitsAdaptiveFilter)
+    {
+        // The adaptive filter also writes the repeated rows as zeros, which cost less than a copy of the row
+        if (current.SequenceEqual(previous))
+            return FilterAdaptive(current, previous, bytesPerPixel, length);
+
+        if (suitsAdaptiveFilter)
+        {
+            _content.Fade();
+            _content.Add(current, previous, bytesPerPixel);
+            if (_content.IsContinuousTone)
+                return FilterAdaptive(current, previous, bytesPerPixel, length);
+        }
+
+        var filtered = _filtered!.RawBuffer.AsSpan(0, length + 1);
+        filtered[0] = PngFilters.None;
+        current.CopyTo(filtered[1..]);
+        return filtered;
     }
 
     private Span<byte> FilterAdaptive(ReadOnlySpan<byte> current, ReadOnlySpan<byte> previous, int bytesPerPixel, int length)

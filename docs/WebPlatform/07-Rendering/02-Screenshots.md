@@ -94,6 +94,8 @@ The parts of the element outside of the viewport are painted too. An element tha
 
 The size of a screenshot is the size of its area in CSS pixels multiplied by the device pixel ratio. The pixels are sRGB, 8 bits per component, not premultiplied. The JPEG screenshots are drawn over white.
 
+A PNG file has exactly the pixels of the screenshot. Its color type follows them, to make the file smaller: shades of gray or a palette when the page has few colors, RGB or RGBA otherwise, with an alpha channel whenever a pixel is not opaque. Code that reads the samples of the file must not expect a given color type: load the file as [Rgba32](cref:Meziantou.Framework.Imaging.Rgba32) pixels to get the same format for every page. The row filters and the compression level follow the content too: text, gradients and photographs do not compress the same way.
+
 ## Size and memory limits
 
 A screenshot has at most 268,435,456 pixels (for example 1,200 x 223,000): beyond, the methods throw an [ImageResourceLimitException](cref:Meziantou.Framework.Imaging.ImageResourceLimitException). A JPEG file has at most 65,535 pixels per side: [TakeScreenshotAsJpeg](cref:Meziantou.Framework.WebPlatform.Imaging.ImagingScreenshotExtensions.TakeScreenshotAsJpeg) throws an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException) for a larger page. Use the PNG format for it.

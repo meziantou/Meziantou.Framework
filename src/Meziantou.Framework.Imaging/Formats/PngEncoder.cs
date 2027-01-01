@@ -190,6 +190,14 @@ public sealed class PngEncoder : ImageEncoder
         }
     }
 
+    /// <summary>
+    /// Gets a value indicating whether the image is a rendered page (text, flat areas, gradients, photographs). For a still
+    /// image with 8-bit samples, the layout, the row filters and the compression level then follow the pixels, and
+    /// <see cref="PixelLayout"/>, <see cref="Filter"/> and <see cref="Effort"/> are ignored: see
+    /// <see cref="PngOptimizedEncoderSession"/>. The pixels are stored exactly.
+    /// </summary>
+    internal bool ScreenContent { get; init; }
+
     /// <summary>Gets a value indicating whether Adam7 interlacing is used. Defaults to <see langword="false"/>.</summary>
     public bool Interlaced { get; init; }
 

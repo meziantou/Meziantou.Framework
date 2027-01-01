@@ -25,6 +25,7 @@ internal sealed class PngEncoderCodec : ImageEncoderCodec
         // The layout analysis only applies to still images: the default session writes animations, as with Auto
         return options.Encoder switch
         {
+            PngEncoder { ScreenContent: true } when PngOptimizedEncoderSession.SupportsScreenContent(options) => new PngOptimizedEncoderSession(options),
             PngEncoder { Effort: PngZlib.SearchEffort } => new PngOptimizedEncoderSession(options),
             PngEncoder { PixelLayout: PngPixelLayout.Narrowest } when !options.Capabilities.IsAnimated => new PngOptimizedEncoderSession(options),
             _ => new Session(options),

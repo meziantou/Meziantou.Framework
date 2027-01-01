@@ -10,6 +10,7 @@ using Meziantou.Framework.WebPlatform.Scripting;
 using Meziantou.Framework.WebPlatform.Tests;
 using Meziantou.Framework.WebPlatform.Tests.Scripting;
 using Meziantou.Framework.Imaging;
+using PngEncoder = Meziantou.Framework.Imaging.Formats.PngEncoder;
 
 namespace Meziantou.Framework.WebPlatform.Imaging.Tests;
 
@@ -237,8 +238,8 @@ public sealed class ScreenshotTests : IDisposable
         using var actual = Image.Load<Rgba32>(png);
         ScreenshotAssert.SamePixels(expected, actual);
 
-        // 8 bits per channel with alpha, and no metadata: the pixels without tag are sRGB
-        Assert.Equal((8, 6), (png[24], png[25]));
+        // 8 bits per channel, with alpha only when a pixel needs it, and no metadata: the pixels without tag are sRGB
+        Assert.Equal((8, omitBackground ? 6 : 2), (png[24], png[25]));
         var chunks = new List<string>();
         for (var position = 8; position < png.Length; position += System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(position)) + 12)
         {
@@ -246,6 +247,39 @@ public sealed class ScreenshotTests : IDisposable
         }
 
         Assert.Equal(["IHDR", "IDAT", "IEND"], chunks.Distinct(StringComparer.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("#000", new byte[] { 0 }, 0.55)] // black text on white and gray rows: gray levels
+    [InlineData("#06c", new byte[] { 2, 6 }, 0.95)] // blue text, antialiased with more than 256 colors: the smaller of RGB and RGBA
+    public void Png_OfAPageOfTextIsSmall(string color, byte[] colorTypes, double maxRatio)
+    {
+        var rows = string.Concat(Enumerable.Range(1, 60).Select(i => string.Create(CultureInfo.InvariantCulture, $"<tr><td>{i}<td>Product {i * 7919 % 1000}<td>{i * 104729 % 100000}<td>customer {i * 37 % 211}</tr>")));
+        var context = _pages.Load($"<style>body {{ font: 14px sans-serif; color: {color} }} table {{ border-collapse: collapse; width: 100% }} td {{ border: 1px solid #ddd; padding: 4px }} tr:nth-child(even) {{ background: #f5f5f5 }}</style><table>{rows}</table>", width: 800, height: 600);
+        var options = new ScreenshotOptions { FullPage = true };
+        using var screenshot = context.TakeScreenshot(options);
+        var png = context.TakeScreenshotAsPng(options);
+        using var decoded = Image.Load<Rgba32>(png);
+        ScreenshotAssert.SamePixels(screenshot, decoded);
+        Assert.Contains(png[25], colorTypes);
+
+        // Against the fastest effort with the layout of the pixels and the same filters on every page
+        using var reference = new MemoryStream();
+        screenshot.Save(reference, new PngEncoder { Effort = 1 });
+        Assert.InRange(png.Length / (double)reference.Length, 0, maxRatio);
+    }
+
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(1, 40)]
+    [InlineData(40, 1)]
+    public void Png_OfASinglePixelSide(int width, int height)
+    {
+        var context = _pages.Load("<body style='margin: 0; background: linear-gradient(red, blue)'>", width, height);
+        using var screenshot = context.TakeScreenshot();
+        using var decoded = Image.Load<Rgba32>(context.TakeScreenshotAsPng());
+        Assert.Equal((width, height), (decoded.Width, decoded.Height));
+        ScreenshotAssert.SamePixels(screenshot, decoded);
     }
 
     [Fact]

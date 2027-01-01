@@ -454,13 +454,15 @@ public static class ImagingScreenshotExtensions
         }
     }
 
-    /// <summary>Encodes the pixels as a PNG image with an alpha channel, 8 bits per channel (the array can be longer than the pixels: it can be rented).</summary>
+    /// <summary>Encodes the pixels as a PNG image (the array can be longer than the pixels: it can be rented).</summary>
     internal static byte[] EncodePng(byte[] pixels, int width, int height)
     {
-        // The lowest effort that compresses the data: the default one takes several times longer on photos, for files about 15% smaller
+        // The color type, the row filters and the compression level follow the content of the page: no single effort suits both
+        // text, where the filters make the files larger, and photos, where the default effort takes several times longer for
+        // files that are hardly smaller
         using var image = Image.ImportPixelBytes<Rgba32>(pixels.AsSpan(0, width * height * 4), width, height, width * 4, ImagingImageDecoder.Configuration);
         using var stream = new MemoryStream();
-        image.Save(stream, new PngEncoder { Effort = 1 });
+        image.Save(stream, new PngEncoder { ScreenContent = true });
         return stream.ToArray();
     }
 

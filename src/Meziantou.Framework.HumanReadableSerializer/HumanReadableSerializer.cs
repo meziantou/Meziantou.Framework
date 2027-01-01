@@ -55,6 +55,7 @@ public static class HumanReadableSerializer
         // Successive calls on a thread often produce texts of similar lengths (e.g. the tests of a class), so the buffer
         // starts with the length of the previous text: growing it would copy the text written so far each time.
         var writer = new HumanReadableTextWriter(options, s_previousLength);
+        var previousContext = options.IsolateContext();
         try
         {
             Serialize(writer, value, type, options);
@@ -62,6 +63,7 @@ public static class HumanReadableSerializer
         }
         finally
         {
+            HumanReadableSerializerOptions.RestoreContext(previousContext);
             s_previousLength = Math.Min(writer.Length, MaxInitialCapacity);
             writer.Dispose();
         }

@@ -90,12 +90,27 @@ public sealed record HumanReadableSerializerOptions
         return s_currentContext.GetOrSetSerializationData(name, addValue);
     }
 
-    [SuppressMessage("Performance", "CA1822:Mark members as static", Justification = "By design")]
     internal SerializationContext.ScopeContext BeginScope()
     {
         s_currentContext ??= new SerializationContext();
-        return s_currentContext.BeginScope();
+        return s_currentContext.BeginScope(this);
     }
+
+    // A converter can serialize a value to a string with other options. The converters of these options must not see the data of the active call,
+    // as they can use the same names for other data. The caller must give the result to RestoreContext.
+    internal SerializationContext? IsolateContext()
+    {
+        var context = s_currentContext;
+        if (context?.Options is not null && !ReferenceEquals(context.Options, this))
+        {
+            s_currentContext = null;
+        }
+
+        return context;
+    }
+
+    // Keeps the context that a first call created, so the next calls of the thread reuse it
+    internal static void RestoreContext(SerializationContext? context) => s_currentContext = context ?? s_currentContext;
 
     /// <summary>Gets whether this instance is read-only.</summary>
     public bool IsReadOnly { get; private set; }

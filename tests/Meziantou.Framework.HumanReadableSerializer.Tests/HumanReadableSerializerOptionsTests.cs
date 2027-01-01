@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Mail;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json.Nodes;
 using System.Xml.Linq;
@@ -257,6 +258,86 @@ public sealed class HumanReadableSerializerOptionsTests
         var subject = new Payload();
 
         Assert.Equal(HumanReadableSerializer.Serialize(subject, new HumanReadableSerializerOptions()), HumanReadableSerializer.Serialize(subject));
+    }
+
+    [Fact]
+    public void SerializationData_NestedCallWithOtherOptions_IsIsolated()
+    {
+        var innerOptions = new HumanReadableSerializerOptions();
+        innerOptions.Converters.Add<Uri>(value => innerOptions.GetOrSetSerializationData("slot", () => "inner"));
+
+        var options = new HumanReadableSerializerOptions();
+        options.Converters.Add<Version>(value =>
+        {
+            var before = options.GetOrSetSerializationData("slot", () => value.Major);
+            var inner = HumanReadableSerializer.Serialize(new Uri("https://example.com/"), innerOptions);
+            return FormattableString.Invariant($"{before} {inner} {options.GetOrSetSerializationData("slot", () => 0)}");
+        });
+
+        // The inner call neither reads nor changes the data of the outer call, and the data of an inner call is not kept for the next one
+        Assert.Equal("- 1 inner 1\n- 1 inner 1", HumanReadableSerializer.Serialize(new[] { new Version(1, 0), new Version(2, 0) }, options));
+
+        // The data does not outlive the outer call
+        Assert.Equal("3 inner 3", HumanReadableSerializer.Serialize(new Version(3, 0), options));
+    }
+
+    [Fact]
+    public void SerializationData_NestedCallWithEqualOptions_IsIsolated()
+    {
+        // Two distinct instances, even when they are created the same way
+        var innerOptions = CreateOptions(value => "");
+        var options = CreateOptions(value => HumanReadableSerializer.Serialize(value, innerOptions));
+        Assert.Equal("- #1\n- #2", HumanReadableSerializer.Serialize(new[] { new Version(1, 0), new Version(2, 0) }, options));
+
+        static HumanReadableSerializerOptions CreateOptions(Func<Uri, string> nestedCall)
+        {
+            var options = new HumanReadableSerializerOptions();
+            options.Converters.Add<Version>(value =>
+            {
+                nestedCall(new Uri("https://example.com/"));
+                return "#" + GetNextNumber(options);
+            });
+            options.Converters.Add<Uri>(value => GetNextNumber(options));
+            return options;
+        }
+    }
+
+    [Fact]
+    public void SerializationData_NestedCallWithOtherOptions_Throws()
+    {
+        var innerOptions = new HumanReadableSerializerOptions();
+        innerOptions.Converters.Add<Uri>(value =>
+        {
+            GetNextNumber(innerOptions);
+            throw new NotSupportedException();
+        });
+
+        var options = new HumanReadableSerializerOptions();
+        options.Converters.Add<Version>(value =>
+        {
+            Assert.Throws<NotSupportedException>(() => HumanReadableSerializer.Serialize(new Uri("https://example.com/"), innerOptions));
+            return GetNextNumber(options);
+        });
+
+        Assert.Equal("- 1\n- 2", HumanReadableSerializer.Serialize(new[] { new Version(1, 0), new Version(2, 0) }, options));
+    }
+
+    [Fact]
+    public void SerializationData_NestedCallWithSameOptions_IsShared()
+    {
+        var options = new HumanReadableSerializerOptions();
+        options.Converters.Add<Uri>(value => GetNextNumber(options));
+        options.Converters.Add<Version>(value => GetNextNumber(options) + " " + HumanReadableSerializer.Serialize(new Uri("https://example.com/"), options));
+
+        Assert.Equal("- 1 2\n- 3 4", HumanReadableSerializer.Serialize(new[] { new Version(1, 0), new Version(2, 0) }, options));
+        Assert.Equal("1 2", HumanReadableSerializer.Serialize(new Version(1, 0), options));
+    }
+
+    private static string GetNextNumber(HumanReadableSerializerOptions options)
+    {
+        var counter = options.GetOrSetSerializationData("counter", () => new StrongBox<int>());
+        counter.Value++;
+        return counter.Value.ToString(CultureInfo.InvariantCulture);
     }
 
     [Fact]

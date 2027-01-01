@@ -39,6 +39,57 @@ public static partial class WebPlatformFuzzTargets
 
     private static string[] PdfStructureTokens => [.. Enumerable.Range(0, 26).Select(static i => ((char)('a' + i)).ToString()), .. Enumerable.Range(0, 16).Select(static i => ((char)('A' + i)).ToString()), ")", "."];
 
+    /// <summary>
+    /// The table of the nodes of a printed document finds and lists the same entries as a dictionary. Each byte of the input
+    /// is a number of keys to add, then the position of a key to look up.
+    /// </summary>
+    [FuzzTarget("webplatform-pdf-reference-table", MaxLength = 64)]
+    [FuzzSeedSource(nameof(GetReferenceTableSeeds))]
+    internal static void PdfReferenceTable(ReadOnlySpan<byte> data)
+    {
+        var table = new ReferenceTable<object, ReferenceTableEntry>();
+        var expected = new Dictionary<object, ReferenceTableEntry>(ReferenceEqualityComparer.Instance);
+        var keys = new List<object>();
+        foreach (var value in data)
+        {
+            for (var i = 0; i < value * 8; i++)
+            {
+                // (the keys are equal: only their references are different)
+                object key = new string('k', 1);
+                FuzzAssert.True(table.Find(key) is null, "An unknown key has an entry");
+                var entry = new ReferenceTableEntry(key);
+                table.Add(entry);
+                expected.Add(key, entry);
+                keys.Add(key);
+            }
+
+            if (keys.Count > 0)
+            {
+                var key = keys[value * 31 % keys.Count];
+                FuzzAssert.True(ReferenceEquals(expected[key], table.Find(key)), "A key has another entry");
+            }
+        }
+
+        FuzzAssert.Equal(expected.Count, table.Count, "The table has another number of entries");
+        var index = 0;
+        for (var entry = table.First; entry is not null; entry = entry.NextAdded)
+        {
+            FuzzAssert.True(ReferenceEquals(keys[index], entry.Key) && ReferenceEquals(entry, table.Find(entry.Key)), "The entries are not in the order they were added");
+            index++;
+        }
+
+        FuzzAssert.Equal(keys.Count, index, "An entry is missing");
+    }
+
+    private sealed class ReferenceTableEntry(object key) : ReferenceTable<object, ReferenceTableEntry>.Entry(key);
+
+    private static IEnumerable<(string Name, byte[] Data)> GetReferenceTableSeeds()
+    {
+        yield return ("small", [1, 0, 1]);
+        yield return ("blocks", [255, 255, 255, 1]);
+        yield return ("grow", [2, 3, 4, 5, 60]);
+    }
+
     [FuzzTarget("webplatform-pdf-structure")]
     [FuzzSeedSource(nameof(GetPdfStructureSeeds))]
     [FuzzDictionary(nameof(PdfStructureTokens))]

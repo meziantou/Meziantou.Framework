@@ -137,8 +137,8 @@ public sealed class PdfStructureTree
         ArgumentException.ThrowIfNullOrEmpty(type);
         var root = EnsureRoot();
         _modified = true;
-        // The /Type of an element is optional (Table 355): a long table has thousands of elements
-        var dictionary = new PdfDictionary { [PdfNames.S] = PdfName.Create(type) };
+        // The /Type of an element is optional (Table 355): a long table has thousands of elements, with the entries /S, /P, /Pg and /K
+        var dictionary = new PdfDictionary(4) { [PdfNames.S] = PdfName.Create(type) };
         var reference = _document.Objects.Add(dictionary);
         var element = new PdfStructureElement(this, dictionary, reference);
         if (parent is null)

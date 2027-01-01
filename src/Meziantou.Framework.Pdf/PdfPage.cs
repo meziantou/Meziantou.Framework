@@ -311,6 +311,7 @@ public sealed partial class PdfPage
         // Each builder saves the state at the start of the content and restores it before its own content:
         // q q ... (content before) Q (first builder) Q (second builder)
         var stream = new PdfStream();
+        stream.ReserveAppendedData(Document.GetExpectedContentLength(stream));
         if (streams.Count > 0)
         {
             if (_saveStream is not null && ReferenceEquals(PdfReference.ResolveIfReference(streams[0]), _saveStream))

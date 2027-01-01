@@ -52,38 +52,32 @@ internal sealed class PdfDocumentStructure
     private static readonly PdfName StructureTypeName = PdfName.Create("S");
 
     private readonly Document _document;
-    private readonly Dictionary<Node, NodeInfo?> _nodes = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<Element, ElementRecord> _records = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<Element, PdfStructureElement> _structureElements = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<Element, PdfStructureElement> _contentElements = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<Element, string?> _roles = new(ReferenceEqualityComparer.Instance);
 
-    /// <summary>The structure element of the nodes whose content belongs to a part of the structure element of their element: the base text of a <c>ruby</c>.</summary>
-    private readonly Dictionary<Node, PdfStructureElement> _nodeElements = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<PdfStructureElement, Kids> _kids = new(ReferenceEqualityComparer.Instance);
+    /// <summary>What is known of each node that is painted or that contains one that is, and of the nodes of the structure.</summary>
+    private readonly ReferenceTable<Node, NodeState> _nodes = new();
 
-    /// <summary>The positions of the start and of the end of the nodes in the document (the nodes that paint content, and the structure elements).</summary>
-    private readonly Dictionary<Node, (int Start, int End)> _positions = new(ReferenceEqualityComparer.Instance);
+    // The last node searched: the consecutive items often draw the same one
+    private NodeState? _lastNode;
+    private readonly ReferenceTable<PdfStructureElement, Kids> _kids = new();
 
-    /// <summary>The content painted, by its source: its offset in a text, whether it is after the content of an element.</summary>
-    private readonly HashSet<(Node Source, int Offset, bool IsAfterContent)> _contents = [];
+    /// <summary>The content painted, by its source: its offset in a text, whether it is after the content of an element. The same one can be there several times.</summary>
+    private readonly List<(Node Source, int Offset, bool IsAfterContent)> _contents = [];
 
     /// <summary>The text painted before each ellipsis: the ellipsis is at its place.</summary>
     private readonly Dictionary<DisplayItem, DisplayItem> _ellipsisTexts = new(ReferenceEqualityComparer.Instance);
     private readonly List<Element> _links = [];
+    private readonly Dictionary<string, Uri?> _uris = new(StringComparer.Ordinal);
 
     // For each tree, the painted element after each element that is not painted: the destinations of the empty anchors
     private readonly Dictionary<Node, Dictionary<Element, Element>> _nextPaintedElements = new(ReferenceEqualityComparer.Instance);
 
-    /// <summary>The spans of the cells, as the document sets them.</summary>
-    private readonly Dictionary<PdfStructureElement, CellSpan> _cellSpans = new(ReferenceEqualityComparer.Instance);
     private readonly List<PdfStructureElement> _tables = [];
+
+    /// <summary>The ancestors visited by <see cref="GetInfo"/>: the list is empty between two calls.</summary>
+    private readonly List<Element> _ancestors = [];
 
     /// <summary>The structure elements added around a content that is not in the element it needs, by the element they are in: the cell of a text in a row.</summary>
     private readonly Dictionary<PdfStructureElement, (PdfStructureElement First, PdfStructureElement Content)> _wrappers = new(ReferenceEqualityComparer.Instance);
-
-    /// <summary>The nodes that paint content.</summary>
-    private readonly HashSet<Node> _contentNodes = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>Whether the documents are the printed document, or are shown in it by an element (<c>iframe</c>).</summary>
     private readonly Dictionary<Document, bool> _documents = new(ReferenceEqualityComparer.Instance);
@@ -97,8 +91,6 @@ internal sealed class PdfDocumentStructure
     /// <summary>The structure elements of the generated content that has an alternative text (null until the tree is built), in the order it is painted.</summary>
     private readonly OrderedDictionary<(Element Element, string PseudoElement), (string Role, bool IsAfterContent, PdfStructureElement? StructureElement)> _generatedContents = [];
 
-    /// <summary>The language of the structure elements, theirs or the one they inherit.</summary>
-    private readonly Dictionary<PdfStructureElement, string?> _languages = new(ReferenceEqualityComparer.Instance);
     private int _nextPosition;
     private DisplayItem? _lastContent;
     private PdfStructureElement? _root;
@@ -148,7 +140,7 @@ internal sealed class PdfDocumentStructure
             // The first area each element (and its ancestors) is painted in
             for (Element? element = info.Element; element is not null; element = GetParent(element))
             {
-                var record = GetRecord(element);
+                var record = GetState(element);
                 if (record.FirstPage >= 0)
                     break;
 
@@ -158,10 +150,10 @@ internal sealed class PdfDocumentStructure
 
             if (info.Link is { } link && item is not DrawPaintItem && PdfGeometry.Intersect(rect, clip) is { IsEmpty: false } area)
             {
-                var record = GetRecord(link);
+                var record = GetState(link);
                 if (record.LinkAreas is null)
                 {
-                    record.LinkAreas = [];
+                    record.LinkAreas = new(1);
                     _links.Add(link);
                 }
 
@@ -176,7 +168,7 @@ internal sealed class PdfDocumentStructure
         {
             if (alternateText.Length > 0 && item is not DrawGlyphsItem { IsDecoration: true })
             {
-                GetRecord(info.StructureElement).HasContent = true;
+                GetState(info.StructureElement).HasContent = true;
                 _generatedContents.TryAdd(((Element)source, item.GeneratedContent!), (item is DrawGlyphsItem && imageSource is null ? "Span" : "Figure", item.IsAfterContent, null));
             }
 
@@ -185,7 +177,7 @@ internal sealed class PdfDocumentStructure
 
         if (info.StructureElement is { } structureElement && IsContent(item, imageSource, info))
         {
-            GetRecord(structureElement).HasContent = true;
+            GetState(structureElement).HasContent = true;
             if (imageSource is null && item is DrawGlyphsItem { IsEllipsis: true })
             {
                 if (_lastContent is not null)
@@ -195,7 +187,7 @@ internal sealed class PdfDocumentStructure
             }
             else
             {
-                _contentNodes.Add(source);
+                GetState(source).IsContentSource = true;
                 _contents.Add((source, GetOffset(item, imageSource), item.IsAfterContent));
                 _lastContent = imageSource is null ? item : null;
             }
@@ -209,20 +201,27 @@ internal sealed class PdfDocumentStructure
             return;
 
         // An element is in the tree when it or one of its descendants paints content
-        var needed = new HashSet<Element>(ReferenceEqualityComparer.Instance);
-        foreach (var (element, record) in _records)
+        var painted = new List<Element>();
+        for (var state = _nodes.First; state is not null; state = state.NextAdded)
         {
-            if (!record.HasContent && record.LinkAreas is null)
-                continue;
-
-            for (Element? current = element; current is not null && needed.Add(current); current = GetParent(current))
+            if (state.HasContent || state.LinkAreas is not null)
             {
+                painted.Add((Element)state.Key);
+            }
+        }
+
+        foreach (var element in painted)
+        {
+            for (Element? current = element; current is not null && GetState(current) is { IsNeeded: false } state; current = GetParent(current))
+            {
+                state.IsNeeded = true;
             }
         }
 
         _root = pdf.StructureTree.AddElement("Document");
-        _languages[_root] = documentElement.GetAttribute("lang");
-        Build(documentElement, _root, needed, _languages[_root], contentElement: null);
+        var language = documentElement.GetAttribute("lang");
+        GetKids(_root).Language = language;
+        Build(documentElement, _root, language, contentElement: null);
         BuildGeneratedContents();
         foreach (var table in _tables)
         {
@@ -233,13 +232,13 @@ internal sealed class PdfDocumentStructure
         {
             if (GetInfo(source)?.StructureElement is { } element && GetContentElement(source, element) is { } structureElement)
             {
-                GetKids(structureElement).Expected.Add(GetPosition(source, offset, isAfterContent));
+                GetKids(structureElement).AddExpected(GetPosition(source, offset, isAfterContent));
             }
         }
 
-        foreach (var kids in _kids.Values)
+        for (var kids = _kids.First; kids is not null; kids = kids.NextAdded)
         {
-            kids.Expected.Sort();
+            kids.Expected?.Sort();
         }
     }
 
@@ -252,7 +251,7 @@ internal sealed class PdfDocumentStructure
             if (GetInfo(key.Element)?.StructureElement is not { } element || GetContentElement(key.Element, element) is not { } parent)
                 continue;
 
-            var (start, end) = _positions.GetValueOrDefault(key.Element);
+            var (start, end) = GetPositions(key.Element);
             var position = isAfterContent ? end : start;
             var structureElement = AddElement(GetValidParent(parent, role, position), role, position);
             structureElement.AlternateDescription = _generatedContentTexts[key];
@@ -292,25 +291,45 @@ internal sealed class PdfDocumentStructure
         if (nextPosition <= position)
             return nextPosition == position;
 
-        var expected = GetKids(element).Expected;
+        if (GetKids(element).Expected is not { } expected)
+            return true;
+
         var index = expected.BinarySearch(position + 1);
         return (index >= 0 ? expected[index] : ~index < expected.Count ? expected[~index] : long.MaxValue) >= nextPosition;
     }
 
     /// <summary>Records the position of a marked-content sequence that was just added to a structure element.</summary>
-    public void AddContent(PdfStructureElement element, long position) => GetKids(element).Positions.Add(position);
+    public void AddContent(PdfStructureElement element, long position) => GetKids(element).AddPosition(position);
 
     /// <summary>Sorts the content and the children of the structure elements in the order of the document, once the pages are written.</summary>
     public void SortTree()
     {
-        foreach (var (element, kids) in _kids)
+        for (var kids = _kids.First; kids is not null; kids = kids.NextAdded)
         {
-            var positions = kids.Positions;
-            if (element.Dictionary[KidsName] is not PdfArray array || IsSorted(positions))
-                continue;
+            var element = kids.Key;
+            if (kids.Positions is { Count: > 1 } positions && element.Dictionary[KidsName] is PdfArray array && !IsSorted(positions))
+            {
+                element.Dictionary[KidsName] = Sort(array, positions);
+            }
+        }
 
-            // The sort is stable: the parts of a text (its lines, its pages) stay in the order they are painted
-            element.Dictionary[KidsName] = new PdfArray([.. Enumerable.Range(0, array.Count).OrderBy(index => positions[index]).Select(index => array[index])]);
+        // The sort is stable: the parts of a text (its lines, its pages) stay in the order they are painted
+        static PdfArray Sort(PdfArray array, List<long> positions)
+        {
+            var order = new (long Position, int Index)[array.Count];
+            for (var i = 0; i < order.Length; i++)
+            {
+                order[i] = (positions[i], i);
+            }
+
+            Array.Sort(order, static (x, y) => x.Position != y.Position ? x.Position.CompareTo(y.Position) : x.Index.CompareTo(y.Index));
+            var items = new PdfObject[order.Length];
+            for (var i = 0; i < items.Length; i++)
+            {
+                items[i] = array[order[i].Index];
+            }
+
+            return new PdfArray(items);
         }
 
         static bool IsSorted(List<long> positions)
@@ -351,7 +370,14 @@ internal sealed class PdfDocumentStructure
         return IsContent(item, imageSource, info) ? GetContentElement(source, element) : null;
     }
 
-    private PdfStructureElement? GetContentElement(Node source, Element element) => _nodeElements.GetValueOrDefault(source) ?? _contentElements.GetValueOrDefault(element) ?? _structureElements.GetValueOrDefault(element) ?? _root;
+    private PdfStructureElement? GetContentElement(Node source, Element element)
+    {
+        if (FindState(source)?.NodeElement is { } nodeElement)
+            return nodeElement;
+
+        var state = FindState(element);
+        return state?.ContentElement ?? state?.StructureElement ?? _root;
+    }
 
     /// <summary>
     /// Returns the node whose image the items of a scope of the display list are a part of: the element that shows an SVG
@@ -366,9 +392,12 @@ internal sealed class PdfDocumentStructure
     /// <summary>Returns the position of a content: the position of its node, then its offset in the text of the node.</summary>
     private long GetPosition(Node source, int offset, bool isAfterContent)
     {
-        var (start, end) = _positions.GetValueOrDefault(source);
+        var (start, end) = GetPositions(source);
         return ToPosition(isAfterContent ? end : start) + offset;
     }
+
+    /// <summary>Returns the positions of the start and of the end of a node in the document (the nodes that paint content, and the structure elements).</summary>
+    private (int Start, int End) GetPositions(Node node) => FindState(node) is { } state ? (state.Start, state.End) : default;
 
     private static long ToPosition(int nodePosition) => (long)nodePosition << 32;
 
@@ -417,10 +446,10 @@ internal sealed class PdfDocumentStructure
 
     private Kids GetKids(PdfStructureElement element)
     {
-        if (!_kids.TryGetValue(element, out var kids))
+        if (_kids.Find(element) is not { } kids)
         {
-            kids = new Kids();
-            _kids.Add(element, kids);
+            kids = new Kids(element);
+            _kids.Add(kids);
         }
 
         return kids;
@@ -430,11 +459,11 @@ internal sealed class PdfDocumentStructure
     private PdfStructureElement AddElement(PdfStructureElement parent, string role, int nodePosition)
     {
         var kids = GetKids(parent);
-        kids.Positions.Add(ToPosition(nodePosition));
-        kids.Expected.Add(ToPosition(nodePosition));
+        kids.AddPosition(ToPosition(nodePosition));
+        kids.AddExpected(ToPosition(nodePosition));
         var element = parent.AddElement(role);
-        kids.Elements.Add(element);
-        _languages[element] = _languages.GetValueOrDefault(parent);
+        kids.AddElement(element);
+        GetKids(element).Language = kids.Language;
         return element;
     }
 
@@ -444,7 +473,7 @@ internal sealed class PdfDocumentStructure
         foreach (var link in _links)
         {
             _interruptCheck?.Invoke();
-            var areas = _records[link].LinkAreas!;
+            var areas = GetState(link).LinkAreas!;
             var href = GetHref(link);
             if (href is null || !TryGetLinkTarget(link, href, pages, out var uri, out var destination))
                 continue;
@@ -461,7 +490,7 @@ internal sealed class PdfDocumentStructure
                 contents = contents[..(char.IsHighSurrogate(contents[MaxLinkContentsLength - 1]) ? MaxLinkContentsLength - 1 : MaxLinkContentsLength)];
             }
 
-            _structureElements.TryGetValue(link, out var structureElement);
+            var structureElement = GetState(link).StructureElement;
             foreach (var (pageIndex, rect) in MergeLines(areas))
             {
                 var (page, size) = pages[pageIndex];
@@ -473,7 +502,7 @@ internal sealed class PdfDocumentStructure
                     if ((structureElement ?? _root) is { } parent)
                     {
                         parent.AddAnnotation(annotation);
-                        GetKids(parent).Positions.Add(long.MaxValue);
+                        GetKids(parent).AddPosition(long.MaxValue);
                     }
                 }
             }
@@ -523,21 +552,17 @@ internal sealed class PdfDocumentStructure
 
     /// <param name="element">The element.</param>
     /// <param name="parent">The structure element the element is in.</param>
-    /// <param name="needed">The elements that paint content, or that contain an element that does.</param>
     /// <param name="inheritedLanguage">The language of the parent.</param>
     /// <param name="contentElement">The structure element of the content that has no structure element of its own, when it is not the one of the nearest element that has one.</param>
-    private void Build(Element element, PdfStructureElement parent, HashSet<Element> needed, string? inheritedLanguage, PdfStructureElement? contentElement)
+    private void Build(Element element, PdfStructureElement parent, string? inheritedLanguage, PdfStructureElement? contentElement)
     {
         if (!StackGuard.HasSufficientStack)
         {
-            _ = StackGuard.RunOnNewStack(() =>
-            {
-                Build(element, parent, needed, inheritedLanguage, contentElement);
-                return true;
-            });
+            BuildOnNewStack(element, parent, inheritedLanguage, contentElement);
             return;
         }
 
+        var state = GetState(element);
         var role = GetRole(element);
         var childParent = parent;
         var position = _nextPosition++;
@@ -551,15 +576,15 @@ internal sealed class PdfDocumentStructure
                 SetAttributes(element, cellRole, parent, isHidden: true);
             }
 
-            BuildHiddenLinks(element, parent, needed, language);
+            BuildHiddenLinks(element, parent, language);
             return;
         }
 
         if (role == Root)
         {
-            _structureElements[element] = parent;
+            state.StructureElement = parent;
         }
-        else if (role is not null && (needed.Contains(element) || IsEmptyTablePart(element, role, parent)))
+        else if (role is not null && (state.IsNeeded || IsEmptyTablePart(element, role, parent)))
         {
             // A table has one header and one footer: the other ones are ordinary groups (https://drafts.csswg.org/css-tables-3/#table-header-group)
             if (role is "THead" or "TFoot" && GetKids(parent).Elements.Exists(sibling => sibling.Type == role))
@@ -569,7 +594,7 @@ internal sealed class PdfDocumentStructure
 
             parent = GetValidParent(parent, role, position);
             var structureElement = AddElement(parent, role, position);
-            _structureElements[element] = structureElement;
+            state.StructureElement = structureElement;
             SetLanguage(structureElement, language);
             SetAttributes(element, role, structureElement);
             if (role == "Table")
@@ -583,52 +608,67 @@ internal sealed class PdfDocumentStructure
             {
                 // The content of a list item is its body (14.8.4.3.3)
                 childParent = AddElement(structureElement, "LBody", position);
-                _contentElements[element] = childParent;
+                state.ContentElement = childParent;
             }
             else if (role == "Ruby")
             {
-                BuildRuby(element, parent, structureElement, needed, language);
-                _positions[element] = (position, _nextPosition++);
+                BuildRuby(element, parent, structureElement, language);
+                (state.Start, state.End) = (position, _nextPosition++);
                 return;
             }
         }
         else if (contentElement is not null)
         {
-            _nodeElements[element] = contentElement;
+            state.NodeElement = contentElement;
         }
 
-        foreach (var child in GetChildren(element))
+        if (GetNestedRoot(element) is { } root)
         {
-            BuildNode(child, childParent, needed, language, contentElement);
+            BuildNode(root, childParent, language, contentElement);
+        }
+        else
+        {
+            foreach (var child in HtmlElement.GetFlatTreeChildren(element))
+            {
+                BuildNode(child, childParent, language, contentElement);
+            }
         }
 
-        _positions[element] = (position, _nextPosition++);
+        (state.Start, state.End) = (position, _nextPosition++);
     }
+
+    // (in its own method: a lambda in Build would allocate its variables for each element)
+    private void BuildOnNewStack(Element element, PdfStructureElement parent, string? inheritedLanguage, PdfStructureElement? contentElement)
+        => StackGuard.RunOnNewStack(() =>
+        {
+            Build(element, parent, inheritedLanguage, contentElement);
+            return true;
+        });
 
     /// <summary>
     /// Adds the structure elements of the links of hidden content. They can be followed in the pages, so PDF/UA requires a
     /// structure element for their annotations (ISO 14289-1, 7.18.5), but their content is an artifact.
     /// </summary>
-    private void BuildHiddenLinks(Element element, PdfStructureElement parent, HashSet<Element> needed, string? language)
+    private void BuildHiddenLinks(Element element, PdfStructureElement parent, string? language)
     {
         if (!StackGuard.HasSufficientStack)
         {
             StackGuard.RunOnNewStack(() =>
             {
-                BuildHiddenLinks(element, parent, needed, language);
+                BuildHiddenLinks(element, parent, language);
                 return true;
             });
             return;
         }
 
-        if (!needed.Contains(element))
+        if (!IsNeeded(element))
             return;
 
         if (!StackGuard.HasSufficientStack)
         {
             _ = StackGuard.RunOnNewStack(() =>
             {
-                BuildHiddenLinks(element, parent, needed, language);
+                BuildHiddenLinks(element, parent, language);
                 return true;
             });
             return;
@@ -640,11 +680,12 @@ internal sealed class PdfDocumentStructure
             language = lang;
         }
 
-        if (_records.TryGetValue(element, out var record) && record.LinkAreas is not null)
+        var state = GetState(element);
+        if (state.LinkAreas is not null)
         {
             var position = _nextPosition++;
             var link = AddElement(GetValidParent(parent, "Link", position), "Link", position);
-            _structureElements[element] = link;
+            state.StructureElement = link;
             SetLanguage(link, language);
         }
 
@@ -652,29 +693,29 @@ internal sealed class PdfDocumentStructure
         {
             if (child is Element childElement)
             {
-                BuildHiddenLinks(childElement, parent, needed, language);
+                BuildHiddenLinks(childElement, parent, language);
             }
         }
     }
 
-    private void BuildNode(Node node, PdfStructureElement parent, HashSet<Element> needed, string? language, PdfStructureElement? contentElement)
+    private void BuildNode(Node node, PdfStructureElement parent, string? language, PdfStructureElement? contentElement)
     {
         if (node is Element element)
         {
-            Build(element, parent, needed, language, contentElement);
+            Build(element, parent, language, contentElement);
         }
-        else if (_nodes.ContainsKey(node))
+        else if (FindState(node) is { HasInfo: true } state)
         {
-            if (contentElement is null && _contentNodes.Contains(node) && GetValidParent(parent, role: null, _nextPosition) is var validParent && validParent != parent)
+            if (contentElement is null && state.IsContentSource && GetValidParent(parent, role: null, _nextPosition) is var validParent && validParent != parent)
             {
                 contentElement = validParent;
             }
 
-            _positions[node] = (_nextPosition, _nextPosition);
+            (state.Start, state.End) = (_nextPosition, _nextPosition);
             _nextPosition++;
             if (contentElement is not null)
             {
-                _nodeElements[node] = contentElement;
+                state.NodeElement = contentElement;
             }
         }
     }
@@ -711,7 +752,7 @@ internal sealed class PdfDocumentStructure
         {
             first = AddElement(parent, parent.Type is "TR" ? "TD" : "TR", position);
             content = parent.Type is "TR" ? first : AddElement(first, "TD", position);
-            _cellSpans.Add(content, new CellSpan(1, 1));
+            GetKids(content).Span = new CellSpan(1, 1);
         }
 
         _wrappers[parent] = (first, content);
@@ -722,22 +763,22 @@ internal sealed class PdfDocumentStructure
     /// Builds the content of a <c>ruby</c> element (14.8.4.4.2): the base text is in a <c>RB</c> structure element, and each base
     /// text with its annotations in its own <c>Ruby</c> structure element.
     /// </summary>
-    private void BuildRuby(Element element, PdfStructureElement parent, PdfStructureElement ruby, HashSet<Element> needed, string? language)
+    private void BuildRuby(Element element, PdfStructureElement parent, PdfStructureElement ruby, string? language)
     {
         PdfStructureElement? baseText = null;
         var isAnnotated = false;
         foreach (var child in GetChildren(element))
         {
             var childRole = child is Element childElement ? GetRole(childElement) : null;
-            if (childRole is "RT" or "RP" || !IsPainted(child, needed))
+            if (childRole is "RT" or "RP" || !IsPainted(child))
             {
-                if (childRole is "RT" && needed.Contains((Element)child))
+                if (childRole is "RT" && IsNeeded((Element)child))
                 {
                     isAnnotated = true;
                     baseText = null;
                 }
 
-                BuildNode(child, ruby, needed, language, contentElement: null);
+                BuildNode(child, ruby, language, contentElement: null);
                 continue;
             }
 
@@ -751,38 +792,40 @@ internal sealed class PdfDocumentStructure
             if (childRole is "RB")
             {
                 baseText = null;
-                BuildNode(child, ruby, needed, language, contentElement: null);
+                BuildNode(child, ruby, language, contentElement: null);
                 continue;
             }
 
             baseText ??= AddElement(ruby, "RB", _nextPosition);
-            BuildNode(child, baseText, needed, language, baseText);
+            BuildNode(child, baseText, language, baseText);
         }
     }
 
     /// <summary>Whether a node, or one of its descendants, is the source of something painted.</summary>
-    private bool IsPainted(Node node, HashSet<Element> needed)
+    private bool IsPainted(Node node)
     {
         if (!StackGuard.HasSufficientStack)
-            return StackGuard.RunOnNewStack(() => IsPainted(node, needed));
+            return IsPaintedOnNewStack(node);
 
         if (node is not Element element)
-            return _nodes.ContainsKey(node) && !string.IsNullOrWhiteSpace(node.TextContent);
+            return FindState(node) is { HasInfo: true } && !string.IsNullOrWhiteSpace(node.TextContent);
 
-        if (needed.Contains(element) || _nodes.ContainsKey(element))
+        if (FindState(element) is { } state && (state.IsNeeded || state.HasInfo))
             return true;
-
-        if (!StackGuard.HasSufficientStack)
-            return StackGuard.RunOnNewStack(() => IsPainted(node, needed));
 
         foreach (var child in GetChildren(element))
         {
-            if (IsPainted(child, needed))
+            if (IsPainted(child))
                 return true;
         }
 
         return false;
     }
+
+    private bool IsPaintedOnNewStack(Node node) => StackGuard.RunOnNewStack(() => IsPainted(node));
+
+    /// <summary>Whether an element paints content, or contains an element that does.</summary>
+    private bool IsNeeded(Element element) => FindState(element) is { IsNeeded: true };
 
     /// <summary>
     /// Whether an element that paints nothing is a part of a table of the structure: without its empty cells, the rows of the
@@ -799,7 +842,7 @@ internal sealed class PdfDocumentStructure
     private bool HasDisplayedChild(Element element, string role, string otherRole)
     {
         if (!StackGuard.HasSufficientStack)
-            return StackGuard.RunOnNewStack(() => HasDisplayedChild(element, role, otherRole));
+            return HasDisplayedChildOnNewStack(element, role, otherRole);
 
         foreach (var child in GetChildren(element))
         {
@@ -813,6 +856,8 @@ internal sealed class PdfDocumentStructure
 
         return false;
     }
+
+    private bool HasDisplayedChildOnNewStack(Element element, string role, string otherRole) => StackGuard.RunOnNewStack(() => HasDisplayedChild(element, role, otherRole));
 
     private static bool IsDisplayed(Element element)
     {
@@ -828,10 +873,10 @@ internal sealed class PdfDocumentStructure
     /// <summary>Sets the language of a structure element, unless it inherits it: the elements between it and its parent in the structure can have their own.</summary>
     private void SetLanguage(PdfStructureElement structureElement, string? language)
     {
-        if (language is not null && !string.Equals(language, _languages.GetValueOrDefault(structureElement), StringComparison.OrdinalIgnoreCase))
+        if (language is not null && GetKids(structureElement) is var kids && !string.Equals(language, kids.Language, StringComparison.OrdinalIgnoreCase))
         {
             structureElement.Language = language;
-            _languages[structureElement] = language;
+            kids.Language = language;
         }
     }
 
@@ -862,7 +907,7 @@ internal sealed class PdfDocumentStructure
                     structureElement.SetAttribute("Table", "Scope", PdfName.Create(GetHeaderScope(element)));
                 }
 
-                _cellSpans.Add(structureElement, new CellSpan(GetSpan(element, "rowspan", "aria-rowspan", minimum: 0, MaxRowSpan), GetSpan(element, "colspan", "aria-colspan", minimum: 1, MaxColumnSpan)));
+                GetKids(structureElement).Span = new CellSpan(GetSpan(element, "rowspan", "aria-rowspan", minimum: 0, MaxRowSpan), GetSpan(element, "colspan", "aria-colspan", minimum: 1, MaxColumnSpan));
                 break;
             }
         }
@@ -1020,7 +1065,7 @@ internal sealed class PdfDocumentStructure
                 var column = 0;
                 foreach (var element in GetKids(elements[i]).Elements)
                 {
-                    if (!_cellSpans.TryGetValue(element, out var span))
+                    if (GetKids(element).Span is not { } span)
                         continue;
 
                     while (column < covered.Count && covered[column] > 0)
@@ -1097,24 +1142,28 @@ internal sealed class PdfDocumentStructure
     /// </summary>
     private string? GetRole(Element element)
     {
-        if (_roles.TryGetValue(element, out var role))
-            return role;
+        var state = GetState(element);
+        if (state.HasRole)
+            return state.Role;
 
         // The role of an element depends on the ones of its ancestors: they are computed first, from the outermost one (their
         // depth comes from the document)
-        var elements = new Stack<Element>();
-        for (Element? current = element; current is not null && !_roles.ContainsKey(current); current = GetParent(current))
+        if (GetParent(element) is { } parent && !GetState(parent).HasRole)
         {
-            elements.Push(current);
+            var ancestors = new Stack<Element>();
+            for (Element? current = parent; current is not null && !GetState(current).HasRole; current = GetParent(current))
+            {
+                ancestors.Push(current);
+            }
+
+            while (ancestors.TryPop(out var ancestor))
+            {
+                GetState(ancestor).SetRole(ComputeRole(ancestor));
+            }
         }
 
-        while (elements.TryPop(out var current))
-        {
-            role = ComputeRole(current);
-            _roles.Add(current, role);
-        }
-
-        return role;
+        state.SetRole(ComputeRole(element));
+        return state.Role;
     }
 
     private string? ComputeRole(Element element)
@@ -1323,61 +1372,84 @@ internal sealed class PdfDocumentStructure
         _ => info.IsFigure,
     };
 
-    private ElementRecord GetRecord(Element element)
+    private NodeState GetState(Node node)
     {
-        if (!_records.TryGetValue(element, out var record))
+        if (FindState(node) is not { } state)
         {
-            record = new ElementRecord();
-            _records.Add(element, record);
+            state = new NodeState(node);
+            _nodes.Add(state);
+            _lastNode = state;
         }
 
-        return record;
+        return state;
+    }
+
+    private NodeState? FindState(Node node)
+    {
+        if (_lastNode is { } last && ReferenceEquals(last.Key, node))
+            return last;
+
+        var state = _nodes.Find(node);
+        if (state is not null)
+        {
+            _lastNode = state;
+        }
+
+        return state;
     }
 
     /// <summary>Returns what a node painted by an item belongs to, or null when the node is not in the document.</summary>
     private NodeInfo? GetInfo(Node node)
     {
-        if (_nodes.TryGetValue(node, out var info))
-            return info;
+        var state = GetState(node);
+        if (state.HasInfo)
+            return state.Info;
 
         var element = node as Element ?? GetParent(node);
         if (element is null || !IsShown(element.OwnerDocument))
         {
-            info = null;
+            state.SetInfo(null);
+            return null;
         }
-        else
+
+        // What an element belongs to depends on its parent: the ancestors not known yet are done first, from the outermost
+        // one (their depth comes from the document). A text belongs to what its parent belongs to
+        NodeInfo? info = null;
+        for (var current = element; current is not null; current = GetParent(current))
         {
-            Element? structureElement = null;
-            Element? link = null;
-            var hidden = false;
-            var isFigure = false;
-            for (var current = element; current is not null; current = GetParent(current))
+            if (GetState(current) is { HasInfo: true } known)
             {
-                var role = GetRole(current);
-                if (role == Hidden)
-                {
-                    // (the link of hidden content, e.g. an icon, can still be followed)
-                    hidden = true;
-                }
-
-                if (structureElement is null && role is not null)
-                {
-                    // (the shapes of a link of an SVG image are its content)
-                    structureElement = current;
-                    isFigure = role is "Figure" or "Formula" || (role is "Link" && string.Equals(current.NamespaceUri, SvgNamespace, StringComparison.Ordinal));
-                }
-
-                if (link is null && IsLink(current))
-                {
-                    link = current;
-                }
+                info = known.Info;
+                break;
             }
 
-            info = new NodeInfo(element, hidden ? null : structureElement, link, isFigure);
+            _ancestors.Add(current);
         }
 
-        _nodes.Add(node, info);
+        for (var i = _ancestors.Count - 1; i >= 0; i--)
+        {
+            info = CreateInfo(_ancestors[i], info);
+            GetState(_ancestors[i]).SetInfo(info);
+        }
+
+        _ancestors.Clear();
+        state.SetInfo(info);
         return info;
+    }
+
+    private NodeInfo CreateInfo(Element element, NodeInfo? parent)
+    {
+        var role = GetRole(element);
+
+        // (the link of hidden content, e.g. an icon, can still be followed)
+        var isHidden = role == Hidden || parent is { IsHidden: true };
+        var link = IsLink(element) ? element : parent?.Link;
+        if (role is null)
+            return new NodeInfo(element, parent?.NearestStructureElement, link, parent is { IsFigure: true }, isHidden);
+
+        // (the shapes of a link of an SVG image are its content)
+        var isFigure = role is "Figure" or "Formula" || (role is "Link" && string.Equals(element.NamespaceUri, SvgNamespace, StringComparison.Ordinal));
+        return new NodeInfo(element, element, link, isFigure, isHidden);
     }
 
     /// <summary>Calls a method with the destination of each element of the printed document that a fragment of a URL names (see <see cref="PdfPrintOptions.AnchorCallback"/>).</summary>
@@ -1464,7 +1536,7 @@ internal sealed class PdfDocumentStructure
 
         return result;
 
-        bool IsPainted(Element element) => _records.TryGetValue(element, out var record) && record.FirstPage >= 0;
+        bool IsPainted(Element element) => FindState(element) is { FirstPage: >= 0 };
 
         static Node? GetNextNode(Node node, Node root)
         {
@@ -1484,7 +1556,7 @@ internal sealed class PdfDocumentStructure
     /// <summary>Returns the destination of the first area an element is painted in, or null when it is not painted.</summary>
     private PdfDestination? GetDestination(Element element, IReadOnlyList<(PdfPage Page, PhysicalSize Size)> pages)
     {
-        if (!_records.TryGetValue(element, out var record) || record.FirstPage < 0)
+        if (FindState(element) is not { FirstPage: >= 0 } record)
             return null;
 
         var (page, size) = pages[record.FirstPage];
@@ -1496,7 +1568,7 @@ internal sealed class PdfDocumentStructure
     {
         uri = null;
         destination = null;
-        if (!Uri.TryCreate(link.BaseUri, UriKind.Absolute, out var baseUri) || !Uri.TryCreate(baseUri, href.Trim(), out var target))
+        if (GetAbsoluteUri(link.BaseUri) is not { } baseUri || !Uri.TryCreate(baseUri, href.Trim(), out var target))
             return false;
 
         if (target.Scheme is "javascript" or "data")
@@ -1517,12 +1589,27 @@ internal sealed class PdfDocumentStructure
         // (a fragment alone is always one of the document of the link: the base URL of a srcdoc document is the one of its container)
         bool IsDocument(Document document)
             => (href.AsSpan().TrimStart().StartsWith('#') && document == link.NodeDocument)
-                || (Uri.TryCreate(document.DocumentUri, UriKind.Absolute, out var documentUri) && Uri.Compare(target, documentUri, UriComponents.SchemeAndServer | UriComponents.PathAndQuery, UriFormat.Unescaped, StringComparison.Ordinal) == 0);
+                || (GetAbsoluteUri(document.DocumentUri) is { } documentUri && Uri.Compare(target, documentUri, UriComponents.SchemeAndServer | UriComponents.PathAndQuery, UriFormat.Unescaped, StringComparison.Ordinal) == 0);
+    }
+
+    /// <summary>Parses the base URI of a link or the URI of a document: the links of a document have the same ones.</summary>
+    private Uri? GetAbsoluteUri(string text)
+    {
+        if (!_uris.TryGetValue(text, out var uri))
+        {
+            _ = Uri.TryCreate(text, UriKind.Absolute, out uri);
+            _uris.Add(text, uri);
+        }
+
+        return uri;
     }
 
     /// <summary>Merges the areas of a link that are on the same line of a page: one link annotation per line.</summary>
     private static List<(int Page, PhysicalRect Rect)> MergeLines(List<(int Page, PhysicalRect Rect)> areas)
     {
+        if (areas.Count <= 1)
+            return areas;
+
         var result = new List<(int Page, PhysicalRect Rect)>();
         foreach (var (page, rect) in areas)
         {
@@ -1594,7 +1681,11 @@ internal sealed class PdfDocumentStructure
     }
 
     /// <summary>What a node belongs to: its element, the element of its structure element (null for an artifact), its link.</summary>
-    private sealed record NodeInfo(Element Element, Element? StructureElement, Element? Link, bool IsFigure);
+    private sealed record NodeInfo(Element Element, Element? NearestStructureElement, Element? Link, bool IsFigure, bool IsHidden)
+    {
+        /// <summary>The element whose structure element has the content, or null when the content is an artifact.</summary>
+        public Element? StructureElement => IsHidden ? null : NearestStructureElement;
+    }
 
     /// <summary>The spans of a cell: the number of rows (0 for the rest of the group) and of columns.</summary>
     [StructLayout(LayoutKind.Auto)]
@@ -1604,27 +1695,90 @@ internal sealed class PdfDocumentStructure
     [StructLayout(LayoutKind.Auto)]
     private readonly record struct TableCell(PdfStructureElement Element, int Column, int RowSpan, int ColumnSpan);
 
-    /// <summary>The positions in the document of the content and of the children of a structure element.</summary>
-    private sealed class Kids
+    /// <summary>The content and the children of a structure element. The lists are created when they have an item: most elements are the cells of a table or the parts of a text.</summary>
+    private sealed class Kids(PdfStructureElement element) : ReferenceTable<PdfStructureElement, Kids>.Entry(element)
     {
-        /// <summary>The positions of the entries of the <c>/K</c> array, in its order.</summary>
-        public List<long> Positions { get; } = [];
+        private static readonly List<PdfStructureElement> NoElements = [];
+
+        private List<PdfStructureElement>? _elements;
+
+        /// <summary>The positions in the document of the entries of the <c>/K</c> array, in its order.</summary>
+        public List<long>? Positions { get; private set; }
 
         /// <summary>The sorted positions of everything the element has in the document, known before the pages are written.</summary>
-        public List<long> Expected { get; } = [];
+        public List<long>? Expected { get; private set; }
 
-        /// <summary>The child elements, in the order of the document.</summary>
-        public List<PdfStructureElement> Elements { get; } = [];
+        /// <summary>The child elements, in the order of the document (see <see cref="AddElement"/>).</summary>
+        public List<PdfStructureElement> Elements => _elements ?? NoElements;
+
+        /// <summary>The language of the element, its own or the one it inherits.</summary>
+        public string? Language { get; set; }
+
+        /// <summary>The spans of a cell, as the document sets them.</summary>
+        public CellSpan? Span { get; set; }
+
+        public void AddPosition(long position) => (Positions ??= new(1)).Add(position);
+
+        public void AddExpected(long position) => (Expected ??= new(1)).Add(position);
+
+        public void AddElement(PdfStructureElement element) => (_elements ??= []).Add(element);
     }
 
-    private sealed class ElementRecord
+    /// <summary>What is known of a node.</summary>
+    private sealed class NodeState(Node node) : ReferenceTable<Node, NodeState>.Entry(node)
     {
+        /// <summary>What the node belongs to, once <see cref="HasInfo"/> is true: null when it is not in the document.</summary>
+        public NodeInfo? Info { get; private set; }
+
+        /// <summary>Whether the node is the source of an item.</summary>
+        public bool HasInfo { get; private set; }
+
+        /// <summary>The role of an element, once <see cref="HasRole"/> is true.</summary>
+        public string? Role { get; private set; }
+
+        public bool HasRole { get; private set; }
+
+        /// <summary>The page an element is painted on first, or -1.</summary>
         public int FirstPage { get; set; } = -1;
 
         public PhysicalRect FirstBounds { get; set; }
 
+        /// <summary>Whether an element is the structure element of a content that is painted.</summary>
         public bool HasContent { get; set; }
 
+        /// <summary>Whether the node itself paints content.</summary>
+        public bool IsContentSource { get; set; }
+
+        /// <summary>Whether an element, or one of its descendants, paints content: it is in the structure.</summary>
+        public bool IsNeeded { get; set; }
+
         public List<(int Page, PhysicalRect Rect)>? LinkAreas { get; set; }
+
+        /// <summary>The structure element of an element.</summary>
+        public PdfStructureElement? StructureElement { get; set; }
+
+        /// <summary>The part of the structure element that has the content of an element: the body of a list item.</summary>
+        public PdfStructureElement? ContentElement { get; set; }
+
+        /// <summary>The structure element of a node whose content belongs to a part of the structure element of its element: the base text of a <c>ruby</c>.</summary>
+        public PdfStructureElement? NodeElement { get; set; }
+
+        /// <summary>The position of the start of the node in the document.</summary>
+        public int Start { get; set; }
+
+        /// <summary>The position of the end of the node in the document.</summary>
+        public int End { get; set; }
+
+        public void SetInfo(NodeInfo? info)
+        {
+            Info = info;
+            HasInfo = true;
+        }
+
+        public void SetRole(string? role)
+        {
+            Role = role;
+            HasRole = true;
+        }
     }
 }

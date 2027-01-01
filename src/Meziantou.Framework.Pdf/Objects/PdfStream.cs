@@ -1,4 +1,3 @@
-using System.Buffers;
 using Meziantou.Framework.Pdf.Filters;
 using Meziantou.Framework.Pdf.Parsing;
 
@@ -19,7 +18,11 @@ public sealed class PdfStream : PdfObject
     private ReadOnlyMemory<byte> _encoded;
     private Func<ReadOnlyMemory<byte>>? _pendingData;
     private PdfInputRange? _pendingRange;
-    private ArrayBufferWriter<byte>? _appended;
+
+    // The data of a stream that is appended to, in a buffer that can be longer
+    private byte[]? _appended;
+    private int _appendedLength;
+    private int _reservedLength;
 
     /// <summary>Initializes a new instance of the <see cref="PdfStream"/> class with an empty dictionary and no data.</summary>
     public PdfStream()
@@ -200,15 +203,32 @@ public sealed class PdfStream : PdfObject
             if (Dictionary.ContainsKey(PdfNames.Filter))
                 throw new InvalidOperationException("Data cannot be appended to an encoded stream");
 
-            _appended = new ArrayBufferWriter<byte>(Math.Max(256, _encoded.Length + data.Length));
-            _appended.Write(_encoded.Span);
+            _appended = new byte[Math.Max(Math.Max(256, _reservedLength), _encoded.Length + data.Length)];
+            _encoded.Span.CopyTo(_appended);
+            _appendedLength = _encoded.Length;
             IsCompressible = true;
         }
 
-        _appended.Write(data);
+        var length = (long)_appendedLength + data.Length;
+        if (length > _appended.Length)
+        {
+            if (length > Array.MaxLength)
+                throw new PdfResourceLimitException("The data of the stream exceeds the maximum size of an array");
+
+            Array.Resize(ref _appended, (int)Math.Min(Math.Max(length, _appended.Length * 2L), Array.MaxLength));
+        }
+
+        data.CopyTo(_appended.AsSpan(_appendedLength));
+        _appendedLength = (int)length;
         DataVersion++;
         Dictionary.ReportChange();
     }
+
+    /// <summary>Gets the length of the data when it was appended, else 0.</summary>
+    internal int AppendedLength => _appended is null ? 0 : _appendedLength;
+
+    /// <summary>Sets the length expected for the data that will be appended to a stream without data, so that its buffer does not grow step by step.</summary>
+    internal void ReserveAppendedData(int length) => _reservedLength = length;
 
     private void LoadPendingData()
     {
@@ -222,9 +242,9 @@ public sealed class PdfStream : PdfObject
 
     private void Flush()
     {
-        if (_appended is not null && _encoded.Length != _appended.WrittenCount)
+        if (_appended is not null && _encoded.Length != _appendedLength)
         {
-            _encoded = _appended.WrittenMemory;
+            _encoded = _appended.AsMemory(0, _appendedLength);
             Dictionary[PdfNames.Length] = PdfInteger.Get(_encoded.Length);
         }
     }

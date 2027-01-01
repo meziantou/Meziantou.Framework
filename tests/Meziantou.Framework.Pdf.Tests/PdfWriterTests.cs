@@ -205,6 +205,29 @@ public sealed class PdfWriterTests
         }
     }
 
+    [Theory]
+    [InlineData(7)]
+    [InlineData(5000)]
+    [InlineData(1_000_000)]
+    public void ObjectsWithLargeNumbers(int number)
+    {
+        static byte[] Create(int number) => new HandWrittenPdf()
+            .Add(1, string.Create(CultureInfo.InvariantCulture, $"<< /Type /Catalog /Pages 2 0 R /Private {number} 0 R >>"))
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Add(3, string.Create(CultureInfo.InvariantCulture, $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Extra [{number} 0 R] >>"))
+            .Add(number, "<< /Value 42 >>")
+            .ToArray();
+
+        // The numbers of the file do not change what a full save writes
+        foreach (var options in new[] { Uncompressed, new PdfSaveOptions { CompressStreams = false, UseObjectStreams = true }, new PdfSaveOptions { Linearize = true } })
+        {
+            var saved = PdfDocument.Open(Create(number)).ToByteArray(options);
+
+            Assert.Equal(PdfDocument.Open(Create(6)).ToByteArray(options), saved);
+            Assert.Equal(42, PdfDocument.Open(saved).Catalog.Get<PdfDictionary>(PdfName.Create("Private"))!.Get<PdfInteger>(PdfName.Create("Value"))!.Value);
+        }
+    }
+
     [Fact]
     public void DocumentSummaryDoesNotDependOnObjectNumbers()
     {

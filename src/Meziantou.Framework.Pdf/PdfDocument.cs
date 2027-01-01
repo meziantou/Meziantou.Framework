@@ -22,6 +22,7 @@ public sealed partial class PdfDocument
     private PdfDocumentInformation? _information;
     private PdfOutlineCollection? _outlines;
     private PdfStructureTree? _structureTree;
+    private PdfStream? _lastPageContent;
     private PdfEmbeddedFileCollection? _embeddedFiles;
     private PdfPageLabelCollection? _pageLabels;
     private PdfInteractiveForm? _form;
@@ -636,6 +637,18 @@ public sealed partial class PdfDocument
         var sink = new SegmentedOutputSink();
         WriteSave(new PdfByteWriter(sink), options, incremental, cancellationToken);
         return sink;
+    }
+
+    /// <summary>
+    /// Returns the length expected for the content of a page that is being written: the one of the page written before, as
+    /// the pages of a document are often alike. It is limited, so that the buffer of a short page is never a large object.
+    /// </summary>
+    internal int GetExpectedContentLength(PdfStream stream)
+    {
+        const int MaxLength = 80_000;
+        var length = _lastPageContent?.AppendedLength ?? 0;
+        _lastPageContent = stream;
+        return Math.Min(length + (length / 8), MaxLength);
     }
 
     /// <summary>Writes into the objects what the save needs, before the file is written.</summary>

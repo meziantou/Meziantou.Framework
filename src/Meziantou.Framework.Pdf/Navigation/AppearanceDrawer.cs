@@ -58,7 +58,7 @@ internal static class AppearanceDrawer
             builder.BeginMarkedContentWithResource("OC", optionalContent!);
         }
 
-        builder.SaveGraphicsState().Transform(transform).PaintXObject(name).RestoreGraphicsState();
+        builder.SaveGraphicsState().Transform(transform).PaintXObject(name.Value).RestoreGraphicsState();
         if (hasOptionalContent)
         {
             builder.EndMarkedContent();

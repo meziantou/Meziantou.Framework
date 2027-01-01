@@ -16,6 +16,7 @@ internal sealed class PdfByteWriter : IBufferWriter<byte>
     private const int CopyChunkSize = 64 * 1024;
 
     private readonly PdfOutputSink? _sink;
+    private readonly bool _isPooled;
     private byte[] _buffer;
     private int _length;
     private long _flushed;
@@ -34,6 +35,30 @@ internal sealed class PdfByteWriter : IBufferWriter<byte>
         : this(bufferSize)
     {
         _sink = sink;
+    }
+
+    private PdfByteWriter(byte[] pooledBuffer)
+    {
+        _buffer = pooledBuffer;
+        _isPooled = true;
+    }
+
+    /// <summary>
+    /// Creates a writer whose buffers come from the shared pool, for the bytes that are only used during a save: a large
+    /// one is not allocated for each document. <see cref="ReturnBuffer"/> gives the last one back.
+    /// </summary>
+    public static PdfByteWriter CreatePooled(int capacity) => new(ArrayPool<byte>.Shared.Rent(capacity));
+
+    /// <summary>Gives the buffer of a writer created by <see cref="CreatePooled"/> back to the pool, and removes the bytes written.</summary>
+    public void ReturnBuffer()
+    {
+        var buffer = _buffer;
+        _buffer = [];
+        Clear();
+        if (_isPooled && buffer.Length > 0)
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
     }
 
     /// <summary>Gets the number of bytes in the buffer: for a writer without sink, the number of bytes written.</summary>
@@ -290,6 +315,19 @@ internal sealed class PdfByteWriter : IBufferWriter<byte>
             throw new PdfResourceLimitException("The output exceeds the maximum size of an array");
 
         var newSize = Math.Max(required, Math.Min((long)_buffer.Length * 2, Array.MaxLength));
-        Array.Resize(ref _buffer, (int)newSize);
+        if (!_isPooled)
+        {
+            Array.Resize(ref _buffer, (int)newSize);
+            return;
+        }
+
+        var previous = _buffer;
+        var buffer = ArrayPool<byte>.Shared.Rent((int)newSize);
+        previous.AsSpan(0, _length).CopyTo(buffer);
+        _buffer = buffer;
+        if (previous.Length > 0)
+        {
+            ArrayPool<byte>.Shared.Return(previous);
+        }
     }
 }

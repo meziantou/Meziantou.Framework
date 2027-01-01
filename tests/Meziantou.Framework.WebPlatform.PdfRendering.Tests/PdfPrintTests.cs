@@ -1443,6 +1443,19 @@ public sealed class PdfPrintTests : IDisposable
     }
 
     [Theory]
+    [InlineData("a::before { content: 'Before ' } a::after { content: ' after' }", "Before Text after")]
+    [InlineData("b::after { content: '!' }", "Text!")]
+    [InlineData("p::before { content: 'Other' }", "Text")]
+    public void PrintToPdf_GeneratedContentIsInTheDescriptionOfTheLinks(string style, string expected)
+    {
+        var context = _pages.Load(PageStyle + "<style>" + style + "</style><p><a href='https://example.org/'><b>Text</b></a></p>");
+
+        var pdf = Reopen(context.PrintToPdf());
+
+        Assert.Equal(expected, Assert.Single(pdf.Pages[0].Annotations.OfType<PdfLinkAnnotation>()).Contents);
+    }
+
+    [Theory]
     [InlineData("<p><a href='https://example.com/' aria-label=Home><span aria-hidden=true>X</span></a></p>", "P(Link)", "Home")]
     [InlineData("<p><a href='https://example.com/' aria-label=Home><svg aria-hidden=true width=20 height=20><rect width=20 height=20 /></svg></a></p>", "P(Link)", "Home")]
     [InlineData("<p><a href='https://example.com/' aria-hidden=true>X</a>A</p>", "P(Link)", "X")]
@@ -1761,6 +1774,54 @@ public sealed class PdfPrintTests : IDisposable
         var context = _pages.Load(PageStyle + RenderingDocuments["gradients"] + RenderingDocuments["text"]);
 
         Assert.Equal(context.PrintToPdf().ToByteArray(), context.PrintToPdf().ToByteArray());
+    }
+
+    [Fact]
+    public void PrintToPdf_LongDocument_HasEachElementOnce()
+    {
+        // More nodes than a block of the tables of the structure has buckets
+        const int RowCount = 2500;
+        var html = new System.Text.StringBuilder("<style>@page { size: 300px 2000px; margin: 0 } td { padding: 0 }</style><table>");
+        for (var i = 0; i < RowCount; i++)
+        {
+            html.Append(System.Globalization.CultureInfo.InvariantCulture, $"<tr><td>a{i}<td><b>b{i}</b>");
+        }
+
+        var pdf = Reopen(_pages.Load(html.Append("</table>").ToString()).PrintToPdf());
+
+        var cells = Descendants(pdf.StructureTree.Elements).Where(element => element.Type == "TD").ToArray();
+        Assert.Equal(RowCount * 2, cells.Length);
+        Assert.All(cells, cell => Assert.Single(GetKids(cell)));
+        Assert.Equal(Enumerable.Range(0, RowCount).Select(i => $"a{i} b{i}"), pdf.Pages.SelectMany(page => page.ExtractText().Split('\n')));
+    }
+
+    [Fact]
+    public void PrintToPdf_DocumentsConvertedInParallel_AreTheSame()
+    {
+        // The documents have different glyphs of the same fonts, and instances of a variable font
+        string[] documents =
+        [
+            "<p style='font: 14px sans-serif'>Invoice 42</p><a href='https://example.com/'>Link</a>",
+            "<p style='font: 14px sans-serif'>Quick <b>brown</b> fox</p>",
+            "<p style='font: 600 14px sans-serif'>Jumps <i>over</i></p><table><tr><td>A<td>B</table>",
+            "<p style='font: 14px serif'>\u00C9t\u00E9 \u0395\u03BB</p><h1>Title</h1>",
+        ];
+        var expected = documents.Select(Print).ToArray();
+        var results = new byte[documents.Length * 8][];
+
+        Parallel.For(0, results.Length, index => results[index] = Print(documents[index % documents.Length]));
+
+        for (var i = 0; i < results.Length; i++)
+        {
+            Assert.True(expected[i % documents.Length].AsSpan().SequenceEqual(results[i]), $"The document {i} is not the same");
+        }
+
+        static byte[] Print(string html)
+        {
+            using var context = new BrowsingContext(new BrowsingContextOptions { RenderingBackend = new ImagingRenderingBackend() });
+            context.Navigate("https://example.com/", _ => "<!DOCTYPE html>" + html);
+            return context.PrintToPdf().ToByteArray();
+        }
     }
 
     /// <summary>Serves the Noto Sans font, and returns the style that declares it as the <c>Noto</c> family.</summary>

@@ -52,7 +52,7 @@ internal sealed partial class DisplayListPdfWriter
             {
                 case GradientShader gradient:
                 {
-                    if (CreateGradient(gradient, shapeBounds, _state) is not { } created)
+                    if (CreateGradient(gradient, shapeBounds, State) is not { } created)
                         return false;
 
                     pattern = created.Pattern;
@@ -69,7 +69,7 @@ internal sealed partial class DisplayListPdfWriter
                 }
 
                 default:
-                    pattern = CreateTilingPattern(shader, _state);
+                    pattern = CreateTilingPattern(shader, State);
                     if (pattern is null)
                         return false;
 
@@ -82,7 +82,7 @@ internal sealed partial class DisplayListPdfWriter
         {
             SaveState();
             restore = true;
-            if (softMask is null || PdfGeometry.Invert(_state.ToPageSpace) is not { } toItems)
+            if (softMask is null || PdfGeometry.Invert(State.ToPageSpace) is not { } toItems)
             {
                 _builder.SetGraphicsState(_owner.GetGraphicsState(alpha, blend));
             }
@@ -91,7 +91,7 @@ internal sealed partial class DisplayListPdfWriter
                 // The coordinates of a soft mask are those of the graphics state that sets it (11.6.5.2): those of the page
                 _builder.Transform(PdfGeometry.ToPdf(toItems));
                 _builder.SetGraphicsState(new PdfExtGState { FillAlpha = alpha, StrokeAlpha = alpha, BlendMode = blend, SoftMask = softMask });
-                _builder.Transform(PdfGeometry.ToPdf(_state.ToPageSpace));
+                _builder.Transform(PdfGeometry.ToPdf(State.ToPageSpace));
             }
         }
 
@@ -100,28 +100,28 @@ internal sealed partial class DisplayListPdfWriter
             if (fill)
             {
                 _builder.SetFillPattern(pattern);
-                _state = _state with { Paint = _state.Paint with { FillColor = null } };
+                State.Paint = State.Paint with { FillColor = null };
             }
 
             if (stroke)
             {
                 _builder.SetStrokePattern(pattern);
-                _state = _state with { Paint = _state.Paint with { StrokeColor = null } };
+                State.Paint = State.Paint with { StrokeColor = null };
             }
         }
         else
         {
             var color = ToPdf(paint.Color);
-            if (fill && _state.Paint.FillColor != color)
+            if (fill && State.Paint.FillColor != color)
             {
                 _builder.SetFillColor(color);
-                _state = _state with { Paint = _state.Paint with { FillColor = color } };
+                State.Paint = State.Paint with { FillColor = color };
             }
 
-            if (stroke && _state.Paint.StrokeColor != color)
+            if (stroke && State.Paint.StrokeColor != color)
             {
                 _builder.SetStrokeColor(color);
-                _state = _state with { Paint = _state.Paint with { StrokeColor = color } };
+                State.Paint = State.Paint with { StrokeColor = color };
             }
         }
 
@@ -217,7 +217,7 @@ internal sealed partial class DisplayListPdfWriter
     /// </summary>
     private PdfSoftMask? CreateSoftMask(PdfShadingPattern alphaPattern, PhysicalRect bounds)
     {
-        if (PdfGeometry.TryTransform(_state.ToPageSpace, bounds) is not { } pageBounds)
+        if (PdfGeometry.TryTransform(State.ToPageSpace, bounds) is not { } pageBounds)
             return null;
 
         var area = PdfGeometry.Inflate(pageBounds, 1);

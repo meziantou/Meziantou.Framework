@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Meziantou.Framework.Fonts;
 using Meziantou.Framework.Pdf;
 using Meziantou.Framework.WebPlatform.Css.Fonts;
@@ -18,6 +19,12 @@ namespace Meziantou.Framework.WebPlatform.PdfRendering;
 internal sealed class PdfDocumentWriter
 {
     private readonly Dictionary<(FontFile File, int FaceIndex, string Instance), PdfFont?> _fonts = [];
+
+    /// <summary>The faces of the instances of the variable fonts: each run has the values of its axes, and a new instance of a font reads its tables again.</summary>
+    private readonly Dictionary<FontInstanceKey, FontFace?> _instances = [];
+
+    // The font of the last run: most runs have the font of the one before them
+    private (FontFile? File, int FaceIndex, FontFace? Face, PdfFont? Font) _lastFont;
     private readonly Dictionary<(PdfFont Font, int Glyph), bool> _colorGlyphs = [];
     private readonly Dictionary<(PdfFont Font, int Glyph), string> _colorGlyphTexts = [];
     private readonly Dictionary<ImageKey, PdfImage?> _images = [];
@@ -183,10 +190,48 @@ internal sealed class PdfDocumentWriter
         }
     }
 
+    /// <summary>Returns the face of a font, or null when it cannot be drawn.</summary>
+    public FontFace? GetFace(DisplayFont font)
+    {
+        if (!(font.Size > 0) || !double.IsFinite(font.Size) || font.File.Faces is not { } faces || (uint)font.FaceIndex >= (uint)faces.Count)
+            return null;
+
+        var openTypeFont = faces[font.FaceIndex];
+        if (font.Variations.Length == 0 || !openTypeFont.Variations.IsVariable)
+            return openTypeFont.Face;
+
+        var key = new FontInstanceKey(font.File, font.FaceIndex, font.Variations);
+        if (!_instances.TryGetValue(key, out var face))
+        {
+            try
+            {
+                face = openTypeFont.Variations.CreateInstance(font.Variations).Face;
+            }
+            catch (FontException)
+            {
+                face = null;
+            }
+
+            _instances.Add(key, face);
+        }
+
+        return face;
+    }
+
     /// <summary>Returns the font of a face of a font file, or of an instance of it, or null when it cannot be embedded.</summary>
     public PdfFont? GetFont(FontFile file, int faceIndex, FontFace face)
     {
-        // The runs of an instance have their own faces: the instance is known by its coordinates
+        if (_lastFont.Face == face && _lastFont.File == file && _lastFont.FaceIndex == faceIndex)
+            return _lastFont.Font;
+
+        var font = FindFont(file, faceIndex, face);
+        _lastFont = (file, faceIndex, face, font);
+        return font;
+    }
+
+    private PdfFont? FindFont(FontFile file, int faceIndex, FontFace face)
+    {
+        // Different values of the axes can give the same instance: the instance is known by its coordinates
         var key = (file, faceIndex, face.Instance is { } instance ? string.Join(",", instance.UserCoordinates.ToArray().Select(value => value.ToString(CultureInfo.InvariantCulture))) : "");
         if (!_fonts.TryGetValue(key, out var font))
         {
@@ -352,5 +397,32 @@ internal sealed class PdfDocumentWriter
 
         public override int GetHashCode()
             => _image.Data.IsEmpty ? RuntimeHelpers.GetHashCode(_image) : HashCode.Combine(_image.Url, _image.Orientation, _image.Frame, _image.Data.Length);
+    }
+
+    /// <summary>The values of the axes of a variable font.</summary>
+    [StructLayout(LayoutKind.Auto)]
+    private readonly struct FontInstanceKey(FontFile file, int faceIndex, FontVariationSetting[] variations) : IEquatable<FontInstanceKey>
+    {
+        private readonly FontFile _file = file;
+        private readonly int _faceIndex = faceIndex;
+        private readonly FontVariationSetting[] _variations = variations;
+
+        // (the runs of a text share the array of their font)
+        public bool Equals(FontInstanceKey other) => _file == other._file && _faceIndex == other._faceIndex && (_variations == other._variations || _variations.AsSpan().SequenceEqual(other._variations));
+
+        public override bool Equals([NotNullWhen(true)] object? obj) => obj is FontInstanceKey other && Equals(other);
+
+        public override int GetHashCode()
+        {
+            var hash = new HashCode();
+            hash.Add(_file);
+            hash.Add(_faceIndex);
+            foreach (var variation in _variations)
+            {
+                hash.Add(variation);
+            }
+
+            return hash.ToHashCode();
+        }
     }
 }

@@ -36,7 +36,16 @@ public sealed class PdfContentBuilder
     private readonly PdfStream _stream;
     private readonly PdfPage? _page;
     private readonly PdfForm? _form;
+    private static readonly PdfName ArtifactName = PdfName.Create("Artifact");
+    private static readonly PdfName PaginationName = PdfName.Create("Pagination");
+    private static readonly PdfName LayoutName = PdfName.Create("Layout");
+    private static readonly PdfName PageName = PdfName.Create("Page");
+    private static readonly PdfName BackgroundName = PdfName.Create("Background");
+
     private readonly PdfByteWriter _buffer = new(256);
+
+    // The glyphs of the run that is being written: the buffer is used again for the next run
+    private ShapedGlyph[] _shapedGlyphs = [];
     private int _graphicsStateDepth;
     private int _markedContentDepth;
     private readonly Stack<(PdfFont? Font, double FontSize, double TextRise)> _savedTextStates = new();
@@ -727,7 +736,12 @@ public sealed class PdfContentBuilder
 
         // Check first: an invalid glyph leaves the content unchanged
         var glyphCount = font.Face.GlyphCount;
-        var shaped = new ShapedGlyph[glyphs.Length];
+        if (_shapedGlyphs.Length < glyphs.Length)
+        {
+            _shapedGlyphs = new ShapedGlyph[Math.Max(glyphs.Length, 64)];
+        }
+
+        var shaped = _shapedGlyphs.AsSpan(0, glyphs.Length);
         var scale = 1000 / _fontSize;
         var pen = 0d;
         for (var i = 0; i < glyphs.Length; i++)
@@ -750,6 +764,10 @@ public sealed class PdfContentBuilder
 
         EnsureFinite(shaped, trailingAdjustment: 0);
 
+        // Each glyph of most texts shows one character: they are recorded without a list of the texts of the glyphs
+        if (text is not null && !font.HasColorGlyphs && font.ShowsCharacters(shaped, text))
+            return WriteGlyphs(shaped, 0, font.GetUsage(_document).RecordCharacters(shaped, text) ? null : text, nextLine: false);
+
         var needsActualText = false;
         (int Glyph, string Text)[] mappings = [];
         if (text is not null)
@@ -758,7 +776,7 @@ public sealed class PdfContentBuilder
             needsActualText = !inOrder;
         }
 
-        var consistent = RecordGlyphs(font, new ShapedText(shaped, 0, mappings, needsActualText));
+        var consistent = RecordGlyphs(font, new ShapedText(shaped.ToArray(), 0, mappings, needsActualText));
         needsActualText |= text is not null && !consistent;
         return WriteGlyphs(shaped, 0, needsActualText ? text : null, nextLine: false);
     }
@@ -1368,7 +1386,15 @@ public sealed class PdfContentBuilder
         EnsureNotCompleted();
 
         var mcid = element.Tree.AddMarkedContent(element, _page, _form);
-        return BeginMarkedContent(element.Type, new PdfDictionary { [PdfName.Create("MCID")] = PdfInteger.Get(mcid) });
+        ArgumentException.ThrowIfNullOrEmpty(element.Type, nameof(element));
+
+        // Written without a dictionary: a page has a sequence for each paragraph or cell
+        WriteName(element.Dictionary.GetName(PdfNames.S)!);
+        _buffer.WriteAscii("<</MCID ");
+        _buffer.WriteInteger(mcid);
+        _buffer.WriteAscii(">> ");
+        _markedContentDepth++;
+        return Operator("BDC");
     }
 
     /// <summary>
@@ -1384,13 +1410,19 @@ public sealed class PdfContentBuilder
 
         var name = type switch
         {
-            PdfArtifactType.Pagination => "Pagination",
-            PdfArtifactType.Layout => "Layout",
-            PdfArtifactType.Page => "Page",
-            PdfArtifactType.Background => "Background",
+            PdfArtifactType.Pagination => PaginationName,
+            PdfArtifactType.Layout => LayoutName,
+            PdfArtifactType.Page => PageName,
+            PdfArtifactType.Background => BackgroundName,
             _ => throw new ArgumentOutOfRangeException(nameof(type), type, "The artifact type is not valid."),
         };
-        return BeginMarkedContent("Artifact", new PdfDictionary { [PdfNames.Type] = PdfName.Create(name) });
+        EnsureNotCompleted();
+        WriteName(ArtifactName);
+        _buffer.WriteAscii("<</Type ");
+        PdfObjectSerializer.WriteName(_buffer, name);
+        _buffer.WriteAscii(">> ");
+        _markedContentDepth++;
+        return Operator("BDC");
     }
 
     /// <summary>Ends the marked-content sequence of the matching <c>BeginMarkedContent</c> call (<c>EMC</c>).</summary>
@@ -1449,7 +1481,7 @@ public sealed class PdfContentBuilder
     /// names of the objects of a category are indexed, so that a page with many resources does not scan them on each
     /// call; the index is rebuilt when the dictionary changes outside the builder.
     /// </summary>
-    internal string AddResource(PdfName category, string prefix, PdfObject reference)
+    internal PdfName AddResource(PdfName category, string prefix, PdfObject reference)
     {
         EnsureNotCompleted();
         if (_resources.Get<PdfDictionary>(category) is not { } dictionary)
@@ -1472,11 +1504,10 @@ public sealed class PdfContentBuilder
         index.NextNumbers.TryGetValue(prefix, out var number);
         for (number = Math.Max(number, 1); ; number++)
         {
-            var name = prefix + number.ToString(CultureInfo.InvariantCulture);
-            var key = PdfName.Create(name);
-            if (!dictionary.ContainsKey(key))
+            var name = PdfName.Create(prefix + number.ToString(CultureInfo.InvariantCulture));
+            if (!dictionary.ContainsKey(name))
             {
-                dictionary[key] = reference;
+                dictionary[name] = reference;
                 index.Names[reference] = name;
                 index.NextNumbers[prefix] = number + 1;
                 index.Version = dictionary.Version;
@@ -1822,7 +1853,7 @@ public sealed class PdfContentBuilder
     }
 
     /// <summary>Gets the name of the color space resource <c>[/Pattern /DeviceX]</c>, adding it when the resources do not have it.</summary>
-    private string GetPatternColorSpace(PdfDeviceColorSpace colorSpace)
+    private PdfName GetPatternColorSpace(PdfDeviceColorSpace colorSpace)
     {
         var underlying = colorSpace switch
         {
@@ -1866,9 +1897,11 @@ public sealed class PdfContentBuilder
         _buffer.WriteSpace();
     }
 
-    private void WriteName(string name)
+    private void WriteName(string name) => WriteName(PdfName.Create(name));
+
+    private void WriteName(PdfName name)
     {
-        PdfObjectSerializer.WriteName(_buffer, PdfName.Create(name));
+        PdfObjectSerializer.WriteName(_buffer, name);
         _buffer.WriteSpace();
     }
 
@@ -1969,7 +2002,7 @@ public sealed class PdfContentBuilder
             Version = dictionary.Version;
             foreach (var entry in dictionary)
             {
-                Names.TryAdd(entry.Value, entry.Key.Value);
+                Names.TryAdd(entry.Value, entry.Key);
             }
         }
 
@@ -1977,7 +2010,7 @@ public sealed class PdfContentBuilder
 
         public int Version { get; set; }
 
-        public Dictionary<PdfObject, string> Names { get; } = [];
+        public Dictionary<PdfObject, PdfName> Names { get; } = [];
 
         public Dictionary<string, int> NextNumbers { get; } = new(StringComparer.Ordinal);
     }

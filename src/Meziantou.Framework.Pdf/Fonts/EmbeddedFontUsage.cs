@@ -73,22 +73,7 @@ internal sealed class EmbeddedFontUsage
     {
         foreach (var glyph in text.Glyphs)
         {
-            // Most glyphs of a text were shown before: a bit says so without the search of the sorted set
-            var id = glyph.Glyph;
-            if ((uint)id < MaxRecordedGlyph)
-            {
-                ref var word = ref _recorded[id >> 6];
-                var bit = 1UL << (id & 63);
-                if ((word & bit) != 0)
-                    continue;
-
-                word |= bit;
-            }
-
-            if (_glyphs.Add(id))
-            {
-                _version++;
-            }
+            RecordGlyph(glyph.Glyph);
         }
 
         if (text.NeedsActualText)
@@ -117,6 +102,48 @@ internal sealed class EmbeddedFontUsage
         }
 
         return consistent;
+    }
+
+    /// <summary>Records the glyphs of a text that each show one of its characters, in its order (<see cref="EmbeddedPdfFont.ShowsCharacters"/>).</summary>
+    /// <returns><see langword="false"/> when a glyph already shows another text in the document: the text then needs a replacement text to be extracted.</returns>
+    public bool RecordCharacters(ReadOnlySpan<ShapedGlyph> glyphs, string text)
+    {
+        var consistent = true;
+        for (var i = 0; i < glyphs.Length; i++)
+        {
+            var glyph = glyphs[i].Glyph;
+            RecordGlyph(glyph);
+            if (_texts.TryGetValue(glyph, out var existing))
+            {
+                consistent &= existing.Length == 1 && existing[0] == text[i];
+            }
+            else
+            {
+                _texts.Add(glyph, EmbeddedPdfFont.GetCharacterText(text[i]));
+                _version++;
+            }
+        }
+
+        return consistent;
+    }
+
+    private void RecordGlyph(int glyph)
+    {
+        // Most glyphs of a text were shown before: a bit says so without the search of the sorted set
+        if ((uint)glyph < MaxRecordedGlyph)
+        {
+            ref var word = ref _recorded[glyph >> 6];
+            var bit = 1UL << (glyph & 63);
+            if ((word & bit) != 0)
+                return;
+
+            word |= bit;
+        }
+
+        if (_glyphs.Add(glyph))
+        {
+            _version++;
+        }
     }
 
     /// <summary>Writes the font objects, when glyphs were added since they were written.</summary>

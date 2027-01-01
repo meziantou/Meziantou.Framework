@@ -183,7 +183,7 @@ internal sealed partial class PdfFileWriter
         main.AddRange(all.Where(o => o.Part == LinearizedPart.Other));
 
         // The numbers: the objects of the main cross-reference table from 1, then the objects of the first page's table
-        var numbers = new Dictionary<IndirectObjectEntry, int>();
+        var numbers = new ObjectNumbers(objects);
         for (var i = 0; i < main.Count; i++)
         {
             main[i].Number = i + 1;

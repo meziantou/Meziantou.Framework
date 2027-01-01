@@ -189,6 +189,14 @@ Measured with `benchmarks/Meziantou.Framework.Pdf.Benchmarks`; each kept an outp
 - The writer checks the capacity of its buffer in `PdfByteWriter.WriteByte` itself, and writes the runs of a literal
   string that need no escape as blocks. The content builder formats the glyph identifiers of the `TJ` arrays in place;
   `EmbeddedFontUsage` records the glyphs in a bit set before its sorted set.
+- A tagged document of an application is a large graph of small objects: most of the time of a collection is spent on it, so
+  that what a page, a run of glyphs or a structure element allocates matters more than the instructions. `ShowGlyphs` records
+  a text whose glyphs each show one character without a list of their texts (`EmbeddedPdfFont.ShowsCharacters`), the
+  marked content is written without a dictionary, the buffer of a page has the length of the content of the page before it
+  (`PdfDocument.GetExpectedContentLength`), and a full save numbers the objects in an array (`ObjectNumbers`).
+- Arrays of 85,000 bytes or more are large objects, which only the collections of all the generations release. The buffer
+  of the object streams comes from the shared pool (`PdfByteWriter.CreatePooled`) and is returned when the save ends: the
+  bytes given to the caller never come from it.
 - The PNG predictors (`Predictor.Unfilter`) reverse the Sub, Average and Paeth rows after the first one with the
   vectorized filters of the PNG codec of Imaging (`PngFilters`, compiled into this library like the CCITT decoder): the
   row is copied, then reconstructed in place. `Predictor.UnfilterScalar` is the reference they are compared with

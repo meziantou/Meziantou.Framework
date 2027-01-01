@@ -744,7 +744,7 @@ internal sealed partial class Painter
         var index = 0;
         for (var i = start; i < end; i++)
         {
-            var glyph = glyphs[i];
+            ref readonly var glyph = ref glyphs[i];
             if (glyph.IsInvisible)
                 continue;
 
@@ -819,7 +819,7 @@ internal sealed partial class Painter
         var index = 0;
         for (var i = start; i < end; i++)
         {
-            var glyph = glyphs[i];
+            ref readonly var glyph = ref glyphs[i];
             if (glyph.IsInvisible)
                 continue;
 

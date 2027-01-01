@@ -56,7 +56,7 @@ A [GanttTask](cref:Meziantou.Framework.Diagrams.GanttTask) has a name, an option
 
 [IsDone](cref:Meziantou.Framework.Diagrams.GanttTask.IsDone), [IsActive](cref:Meziantou.Framework.Diagrams.GanttTask.IsActive) and [IsCritical](cref:Meziantou.Framework.Diagrams.GanttTask.IsCritical) change the colors of the bar. [IsMilestone](cref:Meziantou.Framework.Diagrams.GanttTask.IsMilestone) draws a diamond at the middle of the task, and [IsVertical](cref:Meziantou.Framework.Diagrams.GanttTask.IsVertical) a vertical line across the chart at its start. [Link](cref:Meziantou.Framework.Diagrams.GanttTask.Link) makes the name a hyperlink.
 
-The tasks of [Tasks](cref:Meziantou.Framework.Diagrams.GanttDiagram.Tasks) come before the [sections](cref:Meziantou.Framework.Diagrams.GanttDiagram.Sections). A reference to an unknown task, or a cycle of references, places the task at the start of the chart.
+The tasks of [Tasks](cref:Meziantou.Framework.Diagrams.GanttDiagram.Tasks) come before the [sections](cref:Meziantou.Framework.Diagrams.GanttDiagram.Sections). A reference to an unknown task, or a cycle of references, places the task at the start of the chart. The tasks after a cycle still follow it: when `a` and `b` are after each other, both are at the start of the chart, and a task after `a` starts at the end of `a`.
 
 ## Dates
 

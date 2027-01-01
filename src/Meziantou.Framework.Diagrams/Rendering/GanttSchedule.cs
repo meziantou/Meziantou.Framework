@@ -3,7 +3,7 @@ namespace Meziantou.Framework.Diagrams.Rendering;
 /// <summary>
 /// Computes the times of the tasks of a Gantt chart as Mermaid: a task starts at its date, after the tasks it names
 /// (the latest of their ends), or after the previous task; it ends at its date, at the earliest start of the tasks it
-/// names, or after its duration; the excluded days make it longer. A reference to a task that does not exist, or a
+/// names, or after its duration; the excluded days make it longer. A task after a task that does not exist, or in a
 /// cycle, starts at the earliest date of the chart, where Mermaid uses the current date.
 /// </summary>
 internal static class GanttSchedule
@@ -73,7 +73,7 @@ internal static class GanttSchedule
         // The start of a task is known before its end: an "until" reference needs only the start of the task it names
         var startKnown = new bool[tasks.Count];
         var remaining = tasks.Count;
-        for (var pass = 0; pass <= 2 * tasks.Count && remaining > 0; pass++)
+        while (remaining > 0)
         {
             var progress = false;
             for (var i = 0; i < tasks.Count; i++)
@@ -94,29 +94,49 @@ internal static class GanttSchedule
                 }
             }
 
+            // The tasks left are in a cycle, or after one
             if (!progress)
-                break;
-        }
-
-        // The tasks left are in a cycle: the ones whose start is not known start at the origin
-        for (var i = 0; i < tasks.Count; i++)
-        {
-            if (!startKnown[i])
             {
-                tasks[i].Start = origin;
-                startKnown[i] = true;
-            }
-        }
-
-        for (var i = 0; i < tasks.Count; i++)
-        {
-            if (!tasks[i].IsResolved)
-            {
-                Finish(tasks[i]);
+                BreakCycle();
             }
         }
 
         return tasks;
+
+        // Follows the first unknown time that each time needs, from the first task left, until a start repeats: the starts
+        // from there are a cycle, and they are at the origin. The tasks before it on the path only follow the cycle.
+        void BreakCycle()
+        {
+            var path = new List<int>();
+            var positions = new Dictionary<int, int>();
+            var index = GetUnknownStart(tasks.FindIndex(task => !task.IsResolved));
+            while (positions.TryAdd(index, path.Count))
+            {
+                path.Add(index);
+                var task = tasks[index].Task;
+                index = GetUnknownStart(task.After.Count > 0 ? FindReference(task.After, reference => !tasks[reference].IsResolved) : index - 1);
+            }
+
+            foreach (var member in path.Skip(positions[index]))
+            {
+                tasks[member].Start = origin;
+                startKnown[member] = true;
+            }
+        }
+
+        // The end of a task needs its start, then the starts of the tasks of its "until" references
+        int GetUnknownStart(int index) => startKnown[index] ? FindReference(tasks[index].Task.Until, reference => !startKnown[reference]) : index;
+
+        int FindReference(IList<string> references, Func<int, bool> predicate)
+        {
+            foreach (var id in references)
+            {
+                if (ids.TryGetValue(id, out var reference) && predicate(reference))
+                    return reference;
+            }
+
+            throw new InvalidOperationException("The time of the task is known.");
+        }
 
         bool TryResolveStart(int index)
         {
@@ -200,7 +220,7 @@ internal static class GanttSchedule
                 DateTime? earliest = null;
                 foreach (var id in task.Until)
                 {
-                    if (ids.TryGetValue(id, out var reference) && startKnown[reference] && (earliest is null || tasks[reference].Start < earliest))
+                    if (ids.TryGetValue(id, out var reference) && (earliest is null || tasks[reference].Start < earliest))
                     {
                         earliest = tasks[reference].Start;
                     }

@@ -167,6 +167,79 @@ public sealed class GanttDiagramTests
         Assert.DoesNotContain("NaN", diagram.ToSvg(), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void TasksAfterACycleFollowIt()
+    {
+        var diagram = new GanttDiagram();
+        AddTask(diagram, "origin", days: 1).Start = new DateTime(2025, 1, 1);
+        AddTask(diagram, "a", days: 2, "b");
+        AddTask(diagram, "b", days: 3, "a");
+        AddTask(diagram, "previous", days: 1);
+        AddTask(diagram, "c", days: 1, "a");
+        AddTask(diagram, "d", days: 1, "c", "b");
+
+        // Only the tasks of the cycle, a and b, start at the start of the chart
+        Assert.Equal(
+            [
+                ("origin", new DateTime(2025, 1, 1), new DateTime(2025, 1, 2)),
+                ("a", new DateTime(2025, 1, 1), new DateTime(2025, 1, 3)),
+                ("b", new DateTime(2025, 1, 1), new DateTime(2025, 1, 4)),
+                ("previous", new DateTime(2025, 1, 4), new DateTime(2025, 1, 5)),
+                ("c", new DateTime(2025, 1, 3), new DateTime(2025, 1, 4)),
+                ("d", new DateTime(2025, 1, 4), new DateTime(2025, 1, 5)),
+            ],
+            GanttSchedule.Compute(diagram).Select(task => (task.Task.Id, task.Start, task.End)));
+    }
+
+    [Fact]
+    public void TaskBeforeTwoCyclesFollowsThem()
+    {
+        var diagram = new GanttDiagram();
+        AddTask(diagram, "last", days: 1, "b", "d");
+        AddTask(diagram, "a", days: 1, "b");
+        AddTask(diagram, "b", days: 2, "a");
+        AddTask(diagram, "c", days: 3, "d");
+        AddTask(diagram, "d", days: 4, "c");
+        AddTask(diagram, "self", days: 5, "self");
+
+        var schedule = GanttSchedule.Compute(diagram);
+        Assert.Equal(new DateTime(1970, 1, 5), schedule[0].Start);
+        Assert.All(schedule.Skip(1), task => Assert.Equal(new DateTime(1970, 1, 1), task.Start));
+    }
+
+    [Fact]
+    public void TaskAfterACycleThroughUntilFollowsIt()
+    {
+        // The end of a is the start of b, which is after the end of a
+        var diagram = new GanttDiagram();
+        var a = AddTask(diagram, "a", days: 1);
+        a.Start = new DateTime(2025, 1, 1);
+        a.Until.Add("b");
+        AddTask(diagram, "b", days: 2, "a");
+        AddTask(diagram, "c", days: 1, "b");
+
+        Assert.Equal(
+            [
+                (new DateTime(2025, 1, 1), new DateTime(2025, 1, 1)),
+                (new DateTime(2025, 1, 1), new DateTime(2025, 1, 3)),
+                (new DateTime(2025, 1, 3), new DateTime(2025, 1, 4)),
+            ],
+            GanttSchedule.Compute(diagram).Select(task => (task.Start, task.End)));
+    }
+
+    private static GanttTask AddTask(GanttDiagram diagram, string id, int days, params string[] after)
+    {
+        var task = diagram.AddTask(id);
+        task.Id = id;
+        task.Duration = new GanttDuration(days, GanttTimeUnit.Day);
+        foreach (var reference in after)
+        {
+            task.After.Add(reference);
+        }
+
+        return task;
+    }
+
     [Theory]
     [InlineData("YYYY-MM-DD", "2024-03-05")]
     [InlineData("YYYY-MM-DD HH:mm:ss", "2024-03-05 14:07:09")]
@@ -251,6 +324,36 @@ public sealed class GanttDiagramTests
 
         var months = GanttTimeAxis.GetTicks(new DateTime(2024, 1, 15), new DateTime(2024, 12, 1), new GanttTickInterval(3, GanttTimeUnit.Month), DayOfWeek.Sunday);
         Assert.Equal([new DateTime(2024, 4, 1), new DateTime(2024, 7, 1), new DateTime(2024, 10, 1)], months);
+    }
+
+    [Theory]
+    [InlineData(12)]
+    [InlineData(24)]
+    public void AxisTicksOfTwelveMonthsOrMoreAreEveryYear(int months)
+    {
+        // As d3, the month of a tick is a multiple of the interval: January only
+        var interval = new GanttTickInterval(months, GanttTimeUnit.Month);
+        var ticks = GanttTimeAxis.GetTicks(new DateTime(2023, 6, 15), new DateTime(2026, 2, 1), interval, DayOfWeek.Sunday);
+        Assert.Equal([new DateTime(2024, 1, 1), new DateTime(2025, 1, 1), new DateTime(2026, 1, 1)], ticks);
+    }
+
+    [Fact]
+    public void AxisTicksNearTheFirstYear()
+    {
+        // 0001-01-01 is a Monday: the first Sunday is January 7
+        var sundays = GanttTimeAxis.GetTicks(DateTime.MinValue, new DateTime(1, 1, 15), new GanttTickInterval(1, GanttTimeUnit.Week), DayOfWeek.Sunday);
+        Assert.Equal([new DateTime(1, 1, 7), new DateTime(1, 1, 14)], sundays);
+        var mondays = GanttTimeAxis.GetTicks(DateTime.MinValue, new DateTime(1, 1, 15), new GanttTickInterval(1, GanttTimeUnit.Week), DayOfWeek.Monday);
+        Assert.Equal([new DateTime(1, 1, 1), new DateTime(1, 1, 8), new DateTime(1, 1, 15)], mondays);
+
+        var years = GanttTimeAxis.GetTicks(DateTime.MinValue, new DateTime(25, 1, 1), interval: null, DayOfWeek.Sunday);
+        Assert.Equal([2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24], years.Select(year => year.Year));
+        Assert.All(years, year => Assert.Equal((1, 1), (year.Month, year.Day)));
+
+        // The ticks are at the multiples of 7 seconds from 1970-01-01
+        var milliseconds = GanttTimeAxis.GetTicks(DateTime.MinValue, DateTime.MinValue.AddSeconds(20), new GanttTickInterval(7000, GanttTimeUnit.Millisecond), DayOfWeek.Sunday);
+        Assert.Equal([4, 11, 18], milliseconds.Select(date => date.Second));
+        Assert.All(milliseconds, date => Assert.Equal(0, (date - DateTime.UnixEpoch).Ticks % TimeSpan.FromSeconds(7).Ticks));
     }
 
     [Fact]

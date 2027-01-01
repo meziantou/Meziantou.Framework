@@ -18,9 +18,13 @@ internal static class HevcScanOrder
     private static readonly byte[][] Orders = Create();
 
     private static readonly byte[][] Indexes = CreateIndexes();
+    private static readonly byte[] SubBlockRasterPositions = CreateSubBlockRasterPositions();
 
     /// <summary>Gets the positions of the scan <paramref name="scanIdx"/> of a block of <c>1 &lt;&lt; log2BlockSize</c> positions on a side.</summary>
     public static ReadOnlySpan<byte> Get(int log2BlockSize, int scanIdx) => Orders[(log2BlockSize * 3) + scanIdx];
+
+    /// <summary>Gets the index in the rows of a block of 4x4 positions of each position of the scan <paramref name="scanIdx"/>.</summary>
+    public static ReadOnlySpan<byte> GetSubBlockRasterPositions(int scanIdx) => SubBlockRasterPositions.AsSpan(scanIdx * 16, 16);
 
     /// <summary>Gets the index of the position ( x, y ) in the scan <paramref name="scanIdx"/> (<see cref="Get"/>).</summary>
     public static int GetIndex(int log2BlockSize, int scanIdx, int x, int y) => Indexes[(log2BlockSize * 3) + scanIdx][(y << log2BlockSize) + x];
@@ -60,6 +64,21 @@ internal static class HevcScanOrder
         }
 
         return indexes;
+    }
+
+    private static byte[] CreateSubBlockRasterPositions()
+    {
+        var positions = new byte[3 * 16];
+        for (var scanIdx = 0; scanIdx < 3; scanIdx++)
+        {
+            var order = Get(2, scanIdx);
+            for (var n = 0; n < 16; n++)
+            {
+                positions[(scanIdx * 16) + n] = (byte)((Y(order[n]) * 4) + X(order[n]));
+            }
+        }
+
+        return positions;
     }
 
     // Clause 6.5.3 "Up-right diagonal scan order array initialization process"

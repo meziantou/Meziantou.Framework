@@ -755,29 +755,41 @@ internal ref partial struct HevcSliceCoder
         }
     }
 
+    // The transform coefficient levels of a transform block: measured at once when only their rate is needed
+    private readonly void WriteResidualCoding(scoped ReadOnlySpan<int> levels, int log2TrafoSize, int cIdx, int predModeIntra, bool transformSkipFlag)
+    {
+        var skipFlag = _pps.TransformSkipEnabledFlag && !_cuTransquantBypassFlag && log2TrafoSize <= _pps.Log2MaxTransformSkipSize ? (transformSkipFlag ? 1 : 0) : -1;
+        Debug.Assert(skipFlag >= 0 || !transformSkipFlag);
+        var scanIdx = GetScanIdx(log2TrafoSize, cIdx, predModeIntra);
+        var signHidingAllowed = _pps.SignDataHidingEnabledFlag && !_cuTransquantBypassFlag;
+        if (_sink.Mode is HevcBinSinkMode.Cost)
+        {
+            _sink.Rate += MeasureResidualCoding(_cabac.Contexts, levels, log2TrafoSize, cIdx, scanIdx, skipFlag, signHidingAllowed);
+            return;
+        }
+
+        WriteResidualCoding(_sink, _cabac.Contexts, levels, log2TrafoSize, cIdx, scanIdx, skipFlag, signHidingAllowed);
+    }
+
     /// <summary>
     /// Writes the transform coefficient levels of a transform block (clause 7.3.8.11 "Residual coding syntax").
     /// </summary>
+    /// <param name="sink">Where the bins go.</param>
+    /// <param name="contexts">The context variables.</param>
     /// <param name="levels"><c>TransCoeffLevel</c>: the rows of the block, one of which at least is not zero.</param>
     /// <param name="log2TrafoSize">The base 2 logarithm of the size of the block.</param>
     /// <param name="cIdx">The colour component of the block.</param>
-    /// <param name="predModeIntra">The intra prediction mode of the block; or -1.</param>
-    /// <param name="transformSkipFlag"><c>transform_skip_flag</c>.</param>
-    private void WriteResidualCoding(scoped ReadOnlySpan<int> levels, int log2TrafoSize, int cIdx, int predModeIntra, bool transformSkipFlag)
+    /// <param name="scanIdx">The scan order of the block.</param>
+    /// <param name="transformSkipFlag"><c>transform_skip_flag</c>; or -1 when the syntax of the block does not have it.</param>
+    /// <param name="signHidingAllowed"><c>sign_data_hiding_enabled_flag</c>, for a block that does not bypass the transform.</param>
+    internal static void WriteResidualCoding(HevcBinSink sink, Span<byte> contexts, scoped ReadOnlySpan<int> levels, int log2TrafoSize, int cIdx, int scanIdx, int transformSkipFlag, bool signHidingAllowed)
     {
-        var sink = _sink;
-        var contexts = _cabac.Contexts;
-        if (_pps.TransformSkipEnabledFlag && !_cuTransquantBypassFlag && log2TrafoSize <= _pps.Log2MaxTransformSkipSize)
+        if (transformSkipFlag >= 0)
         {
-            sink.EncodeDecision(ref contexts[HevcContextLayout.TransformSkipFlag + (cIdx is 0 ? 0 : 1)], transformSkipFlag ? 1 : 0);
-        }
-        else
-        {
-            Debug.Assert(!transformSkipFlag);
+            sink.EncodeDecision(ref contexts[HevcContextLayout.TransformSkipFlag + (cIdx is 0 ? 0 : 1)], transformSkipFlag);
         }
 
         // The last significant coefficient: the first one in the reverse order of the scan
-        var scanIdx = GetScanIdx(log2TrafoSize, cIdx, predModeIntra);
         var subBlockScan = HevcScanOrder.Get(log2TrafoSize - 2, scanIdx);
         var positionScan = HevcScanOrder.Get(2, scanIdx);
         var nTbS = 1 << log2TrafoSize;
@@ -856,7 +868,6 @@ internal ref partial struct HevcSliceCoder
         Span<int> subBlock = stackalloc int[16];
         Span<byte> significant = stackalloc byte[16];
         Span<int> absLevel = stackalloc int[16];
-        var signHidingAllowed = _pps.SignDataHidingEnabledFlag && !_cuTransquantBypassFlag;
         var greater1Ctx = 1;
         for (var i = lastSubBlock; i >= 0; i--)
         {
@@ -988,7 +999,7 @@ internal ref partial struct HevcSliceCoder
 
                 // Equations 9-24 and 9-25
                 var cRiceParam = Math.Min(cLastRiceParam + (cLastAbsLevel > 3 * (1 << cLastRiceParam) ? 1 : 0), 4);
-                WriteCoeffAbsLevelRemaining(absLevel[k] - baseLevel, cRiceParam);
+                WriteCoeffAbsLevelRemaining(sink, absLevel[k] - baseLevel, cRiceParam);
                 cLastAbsLevel = absLevel[k];
                 cLastRiceParam = cRiceParam;
             }
@@ -1013,13 +1024,13 @@ internal ref partial struct HevcSliceCoder
     }
 
     // The binarization of coeff_abs_level_remaining (clause 9.3.3.11)
-    private readonly void WriteCoeffAbsLevelRemaining(int value, int cRiceParam)
+    private static void WriteCoeffAbsLevelRemaining(HevcBinSink sink, int value, int cRiceParam)
     {
         var prefix = value >> cRiceParam;
         if (prefix <= 3)
         {
-            _sink.EncodeBypassBits((uint)((1 << (prefix + 1)) - 2), prefix + 1);
-            _sink.EncodeBypassBits((uint)(value - (prefix << cRiceParam)), cRiceParam);
+            sink.EncodeBypassBits((uint)((1 << (prefix + 1)) - 2), prefix + 1);
+            sink.EncodeBypassBits((uint)(value - (prefix << cRiceParam)), cRiceParam);
             return;
         }
 
@@ -1030,7 +1041,7 @@ internal ref partial struct HevcSliceCoder
             prefix++;
         }
 
-        _sink.EncodeBypassBits((uint)((1L << (prefix + 1)) - 2), prefix + 1);
-        _sink.EncodeBypassBits((uint)(value - (((1 << (prefix - 3)) + 2) << cRiceParam)), prefix - 3 + cRiceParam);
+        sink.EncodeBypassBits((uint)((1L << (prefix + 1)) - 2), prefix + 1);
+        sink.EncodeBypassBits((uint)(value - (((1 << (prefix - 3)) + 2) << cRiceParam)), prefix - 3 + cRiceParam);
     }
 }

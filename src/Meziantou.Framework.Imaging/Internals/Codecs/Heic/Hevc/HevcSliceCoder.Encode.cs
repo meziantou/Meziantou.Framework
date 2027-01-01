@@ -152,7 +152,7 @@ internal ref partial struct HevcSliceCoder
         var flags = (byte)((cqtDepth << HevcPictureState.CuDepthShift) | HevcPictureState.CuIntra | (_cuTransquantBypassFlag ? HevcPictureState.CuTransquantBypass : 0));
         SetCodingUnit(x0, y0, log2CbSize, flags);
         UpdateQpY(x0, y0);
-        var cost = SearchIntraLuma(x0, y0, log2CbSize, HevcConstants.Part2Nx2N);
+        var cost = SearchIntraLuma(x0, y0, log2CbSize, HevcConstants.Part2Nx2N, long.MaxValue);
         if (_decisions.IntraNxN && log2CbSize == _minCbLog2SizeY && log2CbSize > _minTbLog2SizeY)
         {
             // Four prediction blocks, from the context variables that precede the coding unit
@@ -160,7 +160,7 @@ internal ref partial struct HevcSliceCoder
             SaveLuma(HevcEncoderWorkspace.DraftPartBest, x0, y0, nCbS);
             SaveContexts(HevcEncoderWorkspace.ContextPartStart);
             RestoreContexts(HevcEncoderWorkspace.ContextCuStart);
-            if (SearchIntraLuma(x0, y0, log2CbSize, HevcConstants.PartNxN) >= cost)
+            if (SearchIntraLuma(x0, y0, log2CbSize, HevcConstants.PartNxN, cost) >= cost)
             {
                 RestoreLuma(HevcEncoderWorkspace.DraftPartBest, x0, y0, nCbS);
                 RestoreContexts(HevcEncoderWorkspace.ContextPartStart);
@@ -179,8 +179,9 @@ internal ref partial struct HevcSliceCoder
         }
     }
 
-    // The luma prediction blocks of a partitioning of the coding unit being searched: returns their cost
-    private long SearchIntraLuma(int x0, int y0, int log2CbSize, int partMode)
+    // The luma prediction blocks of a partitioning of the coding unit being searched: returns their cost, or long.MaxValue
+    // as soon as it is not less than limit
+    private long SearchIntraLuma(int x0, int y0, int log2CbSize, int partMode, long limit)
     {
         var workspace = _workspace;
         workspace.PartMode = partMode;
@@ -200,6 +201,8 @@ internal ref partial struct HevcSliceCoder
             var xPb = x0 + ((i & 1) << log2PbSize);
             var yPb = y0 + ((i >> 1) << log2PbSize);
             cost += SearchIntraLumaMode(xPb, yPb, log2PbSize, i);
+            if (cost >= limit)
+                return long.MaxValue;
         }
 
         return cost;
@@ -288,11 +291,12 @@ internal ref partial struct HevcSliceCoder
 
             SetIntraPredModeY(xPb, yPb, nPbS, mode);
             lastMode = mode;
-            var cost = _decisions.GetCost(0, GetIntraLumaPredModeRate(mode, candModeList)) + SearchLumaTree(xPb, yPb, log2PbSize, trafoDepth, long.MaxValue);
-            if (cost >= bestCost)
+            var modeCost = _decisions.GetCost(0, GetIntraLumaPredModeRate(mode, candModeList));
+            var cost = SearchLumaTree(xPb, yPb, log2PbSize, trafoDepth, bestCost is long.MaxValue ? long.MaxValue : bestCost - modeCost);
+            if (cost is long.MaxValue || cost + modeCost >= bestCost)
                 continue;
 
-            bestCost = cost;
+            bestCost = cost + modeCost;
             bestMode = mode;
             if (candidate < candidates - 1)
             {
@@ -607,7 +611,8 @@ internal ref partial struct HevcSliceCoder
     }
 
     // Clause 7.3.8.8 "Transform tree syntax", for the luma blocks: a transform block against its four quadrants. Returns
-    // the cost of the best one, or long.MaxValue as soon as the tree costs more than limit.
+    // the cost of the best one. A tree that does not cost less than limit is abandoned as soon as that is known: the cost
+    // returned is then any value from limit, and the samples, the levels and the context variables are those of no tree.
     private long SearchLumaTree(int x0, int y0, int log2TrafoSize, int trafoDepth, long limit)
     {
         if (log2TrafoSize > _sps.MaxTbLog2SizeY || (_interSplitFlag is 1 && trafoDepth is 0))
@@ -623,6 +628,9 @@ internal ref partial struct HevcSliceCoder
         var rate = _sink.Rate;
         _sink.EncodeDecision(ref _cabac.Contexts[ctxIdx], 0);
         var cost = _decisions.GetCost(0, _sink.Rate - rate) + SearchLumaBlock(x0, y0, log2TrafoSize, trafoDepth);
+
+        // The limit of the four quadrants
+        var splitLimit = Math.Min(cost, limit);
 
         // A block that has no residual is not split
         if (_workspace.GetMap(HevcEncoderWorkspace.MapCbfLuma)[GetCell(x0, y0)] is 0)
@@ -641,9 +649,12 @@ internal ref partial struct HevcSliceCoder
         rate = _sink.Rate;
         _sink.EncodeDecision(ref _cabac.Contexts[ctxIdx], 1);
         var splitFlagCost = _decisions.GetCost(0, _sink.Rate - rate);
-        var splitCost = SearchLumaTreeSplit(x0, y0, log2TrafoSize, trafoDepth, cost - splitFlagCost);
-        if (splitCost < cost - splitFlagCost)
+        var splitCost = SearchLumaTreeSplit(x0, y0, log2TrafoSize, trafoDepth, splitLimit - splitFlagCost);
+        if (splitCost < splitLimit - splitFlagCost)
             return splitCost + splitFlagCost;
+
+        if (cost >= limit)
+            return cost;
 
         RestoreLuma(HevcEncoderWorkspace.DraftTransform + trafoDepth, x0, y0, size);
         RestoreContexts(slot + 1);
@@ -656,9 +667,11 @@ internal ref partial struct HevcSliceCoder
         var cost = 0L;
         for (var i = 0; i < 4; i++)
         {
-            cost += SearchLumaTree(x0 + ((i & 1) * half), y0 + ((i >> 1) * half), log2TrafoSize - 1, trafoDepth + 1, long.MaxValue);
-            if (cost >= limit)
+            var quadrantCost = SearchLumaTree(x0 + ((i & 1) * half), y0 + ((i >> 1) * half), log2TrafoSize - 1, trafoDepth + 1, limit is long.MaxValue ? limit : limit - cost);
+            if (quadrantCost is long.MaxValue || cost + quadrantCost >= limit)
                 return long.MaxValue;
+
+            cost += quadrantCost;
         }
 
         return cost;
@@ -979,16 +992,7 @@ internal ref partial struct HevcSliceCoder
         if (!_pps.SignDataHidingEnabledFlag)
             return true;
 
-        var subBlocks = 1 << (log2TrafoSize - 2);
-        var changed = false;
-        for (var yS = 0; yS < subBlocks; yS++)
-        {
-            for (var xS = 0; xS < subBlocks; xS++)
-            {
-                changed |= HevcQuantizer.HideSign(coefficients, levels, log2TrafoSize, scanIdx, xS, yS, qP, _bitDepth, scalingFactors: default);
-            }
-        }
-
+        var changed = HevcQuantizer.HideSigns(coefficients, levels, log2TrafoSize, scanIdx, qP, _bitDepth);
         return !changed || levels.ContainsAnyExcept(0);
     }
 

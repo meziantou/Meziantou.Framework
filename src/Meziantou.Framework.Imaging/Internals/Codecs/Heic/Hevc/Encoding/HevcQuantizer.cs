@@ -303,6 +303,105 @@ internal static class HevcQuantizer
         return true;
     }
 
+    /// <summary>
+    /// Applies <see cref="HideSign"/> to every sub-block of a transform block that has no scaling list, with the same
+    /// result: the best change is looked for in the 16 levels at once, and the few sub-blocks where it would move the
+    /// sign that is hidden go through <see cref="HideSign"/>.
+    /// </summary>
+    /// <param name="coefficients">The scaled transform coefficients that the levels were quantized from, of at most 16 bits.</param>
+    /// <param name="levels">The levels of the transform block.</param>
+    /// <param name="log2TrafoSize">The base 2 logarithm of <c>nTbS</c>: 2 to 5.</param>
+    /// <param name="scanIdx">The scan order of the block.</param>
+    /// <param name="qP">The quantization parameter of the block.</param>
+    /// <param name="bitDepth">The bit depth of the samples: at most 12.</param>
+    /// <returns><see langword="true"/> when a level was changed.</returns>
+    public static bool HideSigns(ReadOnlySpan<int> coefficients, Span<int> levels, int log2TrafoSize, int scanIdx, int qP, int bitDepth)
+    {
+        // The errors fit in 32 bits: a coefficient has 16 bits with its sign, bdShift is at most 12, and the quotient of a
+        // level is less than one step away from the one of its coefficient
+        Debug.Assert(bitDepth <= 12);
+        var nTbS = 1 << log2TrafoSize;
+        var bdShift = GetBdShift(log2TrafoSize, bitDepth);
+        var factor = Vector128.Create((int)(FlatScalingFactor * GetLevelScale(qP)));
+        var shuffle = Vector128.Create(HevcScanOrder.GetSubBlockRasterPositions(scanIdx));
+        var changed = false;
+        for (var yS = 0; yS < nTbS; yS += 4)
+        {
+            for (var xS = 0; xS < nTbS; xS += 4)
+            {
+                var origin = (yS << log2TrafoSize) + xS;
+                var level0 = Vector128.Create(levels.Slice(origin, 4));
+                var level1 = Vector128.Create(levels.Slice(origin + nTbS, 4));
+                var level2 = Vector128.Create(levels.Slice(origin + (2 * nTbS), 4));
+                var level3 = Vector128.Create(levels.Slice(origin + (3 * nTbS), 4));
+                if ((level0 | level1 | level2 | level3) == Vector128<int>.Zero)
+                    continue;
+
+                // The scan positions of the levels that are not zero
+                var zero = Vector128<int>.Zero;
+                var significant = ~GetScanMask(Vector128.Equals(level0, zero), Vector128.Equals(level1, zero), Vector128.Equals(level2, zero), Vector128.Equals(level3, zero), shuffle) & 0xFFFF;
+                var first = BitOperations.TrailingZeroCount(significant);
+                if (31 - BitOperations.LeadingZeroCount(significant) - first <= 3)
+                    continue;
+
+                // The parity of a sum is the one of the exclusive or
+                var negative = GetScanMask(level0 >> 31, level1 >> 31, level2 >> 31, level3 >> 31, shuffle);
+                var parity = level0 ^ level1 ^ level2 ^ level3;
+                var odd = (parity[0] ^ parity[1] ^ parity[2] ^ parity[3]) & 1;
+                if (odd == (int)((negative >> first) & 1))
+                    continue;
+
+                // What a change brings: the error of the level to add one to its magnitude, and its opposite to subtract one
+                // from a magnitude that is not zero
+                var error0 = GetError(Vector128.Create(coefficients.Slice(origin, 4)), level0, bdShift, factor);
+                var error1 = GetError(Vector128.Create(coefficients.Slice(origin + nTbS, 4)), level1, bdShift, factor);
+                var error2 = GetError(Vector128.Create(coefficients.Slice(origin + (2 * nTbS), 4)), level2, bdShift, factor);
+                var error3 = GetError(Vector128.Create(coefficients.Slice(origin + (3 * nTbS), 4)), level3, bdShift, factor);
+                var gain0 = GetGain(error0, level0);
+                var gain1 = GetGain(error1, level1);
+                var gain2 = GetGain(error2, level2);
+                var gain3 = GetGain(error3, level3);
+                var best = Vector128.Max(Vector128.Max(gain0, gain1), Vector128.Max(gain2, gain3));
+                best = Vector128.Max(best, Vector128.Shuffle(best, Vector128.Create(2, 3, 0, 1)));
+                best = Vector128.Max(best, Vector128.Shuffle(best, Vector128.Create(1, 0, 3, 2)));
+                var n = BitOperations.TrailingZeroCount(GetScanMask(Vector128.Equals(gain0, best), Vector128.Equals(gain1, best), Vector128.Equals(gain2, best), Vector128.Equals(gain3, best), shuffle));
+                int raster = shuffle[n];
+                var position = origin + ((raster >> 2) << log2TrafoSize) + (raster & 3);
+                var level = levels[position];
+                var magnitude = Math.Abs(level);
+
+                // The first of two equal changes subtracts one. HideSign checks the changes that give another first level to
+                // the sub-block, and keeps the magnitudes in their range
+                var bestGain = best.ToScalar();
+                var candidate = magnitude is not 0 && ((long)Math.Abs(coefficients[position]) << bdShift) - (magnitude * (long)factor.ToScalar()) == -bestGain ? magnitude - 1 : magnitude + 1;
+                if (n < first || (n == first && candidate is 0) || candidate > MaxLevel)
+                {
+                    changed |= HideSign(coefficients, levels, log2TrafoSize, scanIdx, xS >> 2, yS >> 2, qP, bitDepth, scalingFactors: default);
+                    continue;
+                }
+
+                levels[position] = (magnitude is 0 ? coefficients[position] : level) < 0 ? -candidate : candidate;
+                changed = true;
+            }
+        }
+
+        return changed;
+    }
+
+    // The error of 4 levels, in units of 2^-bdShift of a coefficient
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector128<int> GetError(Vector128<int> coefficients, Vector128<int> levels, int bdShift, Vector128<int> factor)
+        => (Vector128.Abs(coefficients) << bdShift) - (Vector128.Abs(levels) * factor);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector128<int> GetGain(Vector128<int> error, Vector128<int> levels)
+        => Vector128.ConditionalSelect(Vector128.Equals(levels, Vector128<int>.Zero), error, Vector128.Abs(error));
+
+    // The bit n is the one of the mask of the scan position n of a sub-block, whose 4 rows are the masks
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static uint GetScanMask(Vector128<int> row0, Vector128<int> row1, Vector128<int> row2, Vector128<int> row3, Vector128<byte> shuffle)
+        => Vector128.ExtractMostSignificantBits(Vector128.Shuffle(Vector128.Narrow(Vector128.Narrow(row0, row1), Vector128.Narrow(row2, row3)).AsByte(), shuffle));
+
     /// <summary>Returns <c>bdShift</c> of the scaling process (Equations 8-301 and 8-305, without extended precision processing).</summary>
     public static int GetBdShift(int log2TrafoSize, int bitDepth) => bitDepth + log2TrafoSize - 5;
 

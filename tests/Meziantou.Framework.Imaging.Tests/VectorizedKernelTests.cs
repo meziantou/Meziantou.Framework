@@ -12063,6 +12063,109 @@ public sealed class VectorizedKernelTests
     [Theory]
     [InlineData(8)]
     [InlineData(10)]
+    [InlineData(12)]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void HevcSignHidingMatchesTheReference(int bitDepth)
+    {
+        // Every size, scan order and quantization parameter, with coefficients around the steps, many of which tie or make
+        // the first level of a sub-block appear or disappear, and the extremes of the range
+        var random = new Random(bitDepth);
+        for (var log2TrafoSize = 2; log2TrafoSize <= 5; log2TrafoSize++)
+        {
+            var count = 1 << (log2TrafoSize << 1);
+            var bdShift = HevcQuantizer.GetBdShift(log2TrafoSize, bitDepth);
+            for (var qP = 0; qP <= 51 + (6 * (bitDepth - 8)); qP++)
+            {
+                var step = (int)Math.Max(1, (16 * HevcQuantizer.GetLevelScale(qP)) >> bdShift);
+                for (var round = 0; round < 30; round++)
+                {
+                    var coefficients = new int[count];
+                    for (var i = 0; i < count; i++)
+                    {
+                        var value = (round % 5) switch
+                        {
+                            0 => random.Next(HevcInverseTransform.CoeffMin, HevcInverseTransform.CoeffMax + 1),
+                            1 => random.Next(3) is 0 ? random.Next(-2, 3) * step : 0,
+                            2 => random.Next(4) is 0 ? random.NextInt64(-2L * step, (2L * step) + 1) : 0,
+                            3 => random.Next(2) is 0 ? HevcInverseTransform.CoeffMin : HevcInverseTransform.CoeffMax,
+                            _ => random.NextInt64(-step, step + 1L),
+                        };
+                        coefficients[i] = (int)Math.Clamp(value, HevcInverseTransform.CoeffMin, HevcInverseTransform.CoeffMax);
+                    }
+
+                    var actual = new int[count];
+                    HevcQuantizer.Quantize(coefficients, actual, log2TrafoSize, qP, bitDepth, [], (round % 3) switch { 0 => 85, 1 => 128, _ => 43 });
+                    var expected = actual.ToArray();
+                    var scanIdx = random.Next(3);
+                    var expectedChanged = false;
+                    for (var yS = 0; yS < 1 << (log2TrafoSize - 2); yS++)
+                    {
+                        for (var xS = 0; xS < 1 << (log2TrafoSize - 2); xS++)
+                        {
+                            expectedChanged |= HevcQuantizer.HideSign(coefficients, expected, log2TrafoSize, scanIdx, xS, yS, qP, bitDepth, []);
+                        }
+                    }
+
+                    Assert.Equal(expectedChanged, HevcQuantizer.HideSigns(coefficients, actual, log2TrafoSize, scanIdx, qP, bitDepth));
+                    Assert.Equal(expected, actual);
+                }
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void HevcResidualRateIsTheOneOfItsBins(int log2TrafoSize)
+    {
+        // Blocks with a few levels, with many of them and with the largest ones, from random context variables: the rate and
+        // the context variables are those of the syntax elements written one bin at a time
+        var random = new Random(log2TrafoSize);
+        var count = 1 << (log2TrafoSize << 1);
+        for (var round = 0; round < 3000; round++)
+        {
+            var levels = new int[count];
+            var density = random.Next(1, 20);
+            var max = (round % 4) switch { 0 => 1, 1 => 3, 2 => 40, _ => HevcInverseTransform.CoeffMax };
+            for (var i = 0; i < count; i++)
+            {
+                levels[i] = random.Next(density) is 0 ? random.Next(-max, max + 1) : 0;
+            }
+
+            levels[random.Next(count)] = random.Next(2) is 0 ? 1 : -max;
+            var expectedContexts = new byte[HevcContextLayout.Count];
+            for (var i = 0; i < expectedContexts.Length; i++)
+            {
+                expectedContexts[i] = (byte)random.Next(126);
+            }
+
+            var actualContexts = expectedContexts.ToArray();
+            var cIdx = random.Next(3);
+            var scanIdx = random.Next(3);
+            var transformSkipFlag = random.Next(-1, 2);
+
+            // The signs are only hidden in levels whose parity tells them
+            var signHidingAllowed = round % 2 is 0;
+            if (signHidingAllowed)
+            {
+                HevcQuantizer.HideSigns(levels.Select(level => Math.Clamp(level * 40, HevcInverseTransform.CoeffMin, HevcInverseTransform.CoeffMax)).ToArray(), levels, log2TrafoSize, scanIdx, qP: 4, bitDepth: 8);
+                if (!levels.AsSpan().ContainsAnyExcept(0))
+                    continue;
+            }
+
+            var sink = new HevcBinSink { Mode = HevcBinSinkMode.Cost };
+            HevcSliceCoder.WriteResidualCoding(sink, expectedContexts, levels, log2TrafoSize, cIdx, scanIdx, transformSkipFlag, signHidingAllowed);
+            Assert.Equal(sink.Rate, HevcSliceCoder.MeasureResidualCoding(actualContexts, levels, log2TrafoSize, cIdx, scanIdx, transformSkipFlag, signHidingAllowed));
+            Assert.Equal(expectedContexts, actualContexts);
+        }
+    }
+
+    [Theory]
+    [InlineData(8)]
+    [InlineData(10)]
     [InlineData(HevcDeblockingFilter.MaxSegmentBitDepth)]
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
     public void HevcDeblockingSegmentsMatchTheReferenceByLine(int bitDepth)

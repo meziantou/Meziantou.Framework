@@ -33,7 +33,14 @@ internal static class HevcCost
 
     // BinCosts[ ( context << 1 ) | binVal ], a context being ( pStateIdx << 1 ) | valMps
     private static readonly ushort[] BinCosts = CreateBinCosts();
+    private static readonly uint[] Transitions = CreateTransitions();
     private static readonly int[] TerminateCosts = CreateTerminateCosts();
+
+    /// <summary>
+    /// Gets what a bin coded with a context variable does, at the index <c>( context &lt;&lt; 1 ) | binVal</c>: the state that
+    /// follows in the low 8 bits, and the cost of the bin in the others.
+    /// </summary>
+    public static ReadOnlySpan<uint> BinTransitions => Transitions;
 
     /// <summary>Returns the cost of the bin <paramref name="binVal"/> coded with a context variable in the state <paramref name="context"/>.</summary>
     public static int GetBinCost(byte context, int binVal)
@@ -110,6 +117,19 @@ internal static class HevcCost
         }
 
         return costs;
+    }
+
+    private static uint[] CreateTransitions()
+    {
+        var transitions = new uint[256];
+        for (var i = 0; i < transitions.Length; i++)
+        {
+            var context = (byte)(i >> 1);
+            HevcCabacEncoder.UpdateContext(ref context, i & 1);
+            transitions[i] = ((uint)BinCosts[i] << 8) | context;
+        }
+
+        return transitions;
     }
 
     private static int[] CreateTerminateCosts()

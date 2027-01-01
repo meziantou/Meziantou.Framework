@@ -86,6 +86,7 @@ ReplayGain values are stored with at least 2 decimals for a gain and 6 for a pea
 - The text of these chunks ends at its first null character.
 - An AIFF file can have several annotations (`ANNO`). The first one is read as the comment when the ID3v2 tag has none. The others are kept when the tags are written, unless the [Comment](cref:Meziantou.Framework.MediaTags.MediaTagInfo.Comment) is empty.
 - The other lists of a WAV file, such as the cue labels, are copied unchanged. A file whose `INFO` list has a text that cannot be read is refused with [CorruptFile](cref:Meziantou.Framework.MediaTags.MediaTagError.CorruptFile), as the text would be lost. Removing the tags does not fail.
+- A WAV or AIFF file that ends with an incomplete chunk is read, but writing or removing its tags fails with [CorruptFile](cref:Meziantou.Framework.MediaTags.MediaTagError.CorruptFile), as the bytes of this chunk would be lost. Zeros after the last chunk are padding: they are not written back.
 
 ## Monkey's Audio, WavPack and Musepack
 

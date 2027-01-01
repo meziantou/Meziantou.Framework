@@ -46,8 +46,8 @@ internal sealed class AiffWriter : IMediaTagWriter
                 return MediaTagResult.Failure(MediaTagError.InvalidTagData, buildError);
 
             // Without a comment in the tag, the first annotation that is left would be read as the comment
-            var hasComment = !string.IsNullOrEmpty(tags.Comment?.TrimEnd('\0'));
-            var annotations = options.PreserveUnrecognizedFrames && hasComment ? AiffReader.GetAdditionalAnnotations(chunks) : [];
+            var comment = tags.Comment?.TrimEnd('\0');
+            var annotations = options.PreserveUnrecognizedFrames && !string.IsNullOrEmpty(comment) ? AiffReader.GetAdditionalAnnotations(chunks, comment) : [];
             var preservedChunks = new List<AiffChunk>();
             foreach (var chunk in chunks)
             {

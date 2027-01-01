@@ -300,6 +300,55 @@ public sealed class VorbisCommentTests
         Assert.Equal(["TRACKNUMBER=3", "TRACKTOTAL=12"], ReadRawComments(VorbisCommentWriter.Build(tags)));
     }
 
+    [Theory]
+    [InlineData("TRACKNUMBER=3", "TRACKNUMBER=3")]
+    [InlineData("TRACKTOTAL=12", "TRACKTOTAL=12")]
+    [InlineData("DISCNUMBER=1", "DISCNUMBER=1")]
+    [InlineData("DISCTOTAL=2", "DISCTOTAL=2")]
+    [InlineData("TRACKTOTAL=12", "TOTALTRACKS=12")]
+    [InlineData("TRACKNUMBER=3", "TRACKTOTAL=12", "TRACKNUMBER=3/12", "TRACKTOTAL=12", "TRACKNUMBER=3")]
+    [InlineData("DISCNUMBER=1", "DISCTOTAL=2", "DISCNUMBER=1/2", "DISCTOTAL=3", "DISCTOTAL=2")]
+    public void RoundTrip_RepeatedEqualPositions_AreKept(params string[] comments)
+    {
+        foreach (var commentsPerBlock in new[] { comments.Length, 1 })
+        {
+            var tags = new MediaTagInfo();
+            foreach (var block in comments.Chunk(commentsPerBlock))
+            {
+                Assert.True(VorbisCommentReader.TryParseBlock(BuildVorbisComment("Vendor", block), tags));
+            }
+
+            VorbisCommentReader.SetRepeatedCommentValues(tags);
+            for (var i = 0; i < 2; i++)
+            {
+                var written = VorbisCommentWriter.Build(tags);
+                Assert.Equal(comments, ReadRawComments(written));
+                tags = ReadComments(written);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("TRACKNUMBER=/12", "TRACKNUMBER=/12")]
+    [InlineData("TRACKNUMBER=/12", "TRACKNUMBER=3", "TRACKNUMBER=/12")]
+    [InlineData("TRACKNUMBER=3/12", "TRACKNUMBER=3/12")]
+    [InlineData("DISCNUMBER=1", "DISCNUMBER=1/2", "DISCNUMBER=1/2")]
+    public void RoundTrip_RepeatedPositionsWithATotal_AreAFixedPoint(params string[] comments)
+    {
+        var written = VorbisCommentWriter.Build(ReadComments(BuildVorbisComment("Vendor", comments)));
+        Assert.Equal(ReadRawComments(written), ReadRawComments(VorbisCommentWriter.Build(ReadComments(written))));
+    }
+
+    [Fact]
+    public void RoundTrip_ChangedPosition_ReplacesItsRepeatedEqualComments()
+    {
+        var tags = ReadComments(BuildVorbisComment("Vendor", ["TRACKNUMBER=3", "TRACKNUMBER=3", "DISCTOTAL=2", "DISCTOTAL=2"]));
+        tags.TrackNumber = 4;
+        tags.DiscTotal = null;
+
+        Assert.Equal(["TRACKNUMBER=4"], ReadRawComments(VorbisCommentWriter.Build(tags)));
+    }
+
     [Fact]
     public void TryParse_TotalAndYearAliases()
     {

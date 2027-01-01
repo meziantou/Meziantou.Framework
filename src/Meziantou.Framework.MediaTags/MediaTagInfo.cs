@@ -223,6 +223,9 @@ public sealed class MediaTagInfo
     /// <summary>Gets or sets the Vorbis comments that repeat a field.</summary>
     internal List<VorbisRepeatedComment>? RepeatedVorbisComments { get; set; }
 
+    /// <summary>Gets or sets the canonical names of the track and disc comments already read from the Vorbis comments, which can be in several blocks.</summary>
+    internal HashSet<string>? ReadVorbisPositionNames { get; set; }
+
     /// <summary>Gets or sets the ASF attributes that the file has several times.</summary>
     internal List<AsfRepeatedAttribute>? AsfRepeatedAttributes { get; set; }
 

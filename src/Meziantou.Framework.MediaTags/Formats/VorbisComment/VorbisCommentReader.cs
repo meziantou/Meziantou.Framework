@@ -198,9 +198,10 @@ internal static class VorbisCommentReader
                     break;
                 }
 
+                var isRepeated = IsRepeatedPosition(name, number, total, tags.TrackNumber, tags.TrackTotal, tags);
                 tags.TrackNumber ??= number;
                 tags.TrackTotal ??= total;
-                if ((number is not null && number != tags.TrackNumber) || (total is not null && total != tags.TrackTotal))
+                if (isRepeated)
                     AddRepeatedComment(fieldName, value, name, tags);
 
                 break;
@@ -215,9 +216,10 @@ internal static class VorbisCommentReader
                     break;
                 }
 
+                var isRepeated = IsRepeatedPosition(name, number, total, tags.DiscNumber, tags.DiscTotal, tags);
                 tags.DiscNumber ??= number;
                 tags.DiscTotal ??= total;
-                if ((number is not null && number != tags.DiscNumber) || (total is not null && total != tags.DiscTotal))
+                if (isRepeated)
                     AddRepeatedComment(fieldName, value, name, tags);
 
                 break;
@@ -305,6 +307,27 @@ internal static class VorbisCommentReader
         number = null;
         total = int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var parsedTotal) ? parsedTotal : null;
         return total is not null;
+    }
+
+    /// <summary>
+    /// Gets whether a track or disc comment must be written in addition to the ones of the properties: it has another value than them, or it
+    /// repeats a comment with the same name.
+    /// </summary>
+    private static bool IsRepeatedPosition(string name, int? number, int? total, int? currentNumber, int? currentTotal, MediaTagInfo tags)
+    {
+        var hasNewValue = (number is not null && currentNumber is null) || (total is not null && currentTotal is null);
+        var hasOtherValue = (number is not null && currentNumber is not null && number != currentNumber) || (total is not null && currentTotal is not null && total != currentTotal);
+
+        // TRACKNUMBER=3/12 then TRACKTOTAL=12 repeats nothing: the writer stores the number and the total in these two comments. It stores
+        // TRACKNUMBER=/12 as a total, so this comment does not count as a first TRACKNUMBER.
+        var isNameRead = tags.ReadVorbisPositionNames?.Contains(name) is true;
+        if (number is not null || name is VorbisCommentFieldNames.TrackTotal or VorbisCommentFieldNames.DiscTotal)
+        {
+            tags.ReadVorbisPositionNames ??= new HashSet<string>(StringComparer.Ordinal);
+            tags.ReadVorbisPositionNames.Add(name);
+        }
+
+        return hasOtherValue || (isNameRead && !hasNewValue);
     }
 
     private static void AddCustomField(string fieldName, string value, MediaTagInfo tags)

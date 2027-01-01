@@ -108,6 +108,10 @@ public sealed class Event
     /// reading in this time zone. A <see cref="DateTimeKind.Utc"/> or <see cref="DateTimeKind.Local"/> value denotes an
     /// instant and is converted to this time zone; a local time skipped by a forward transition of the local time zone is
     /// read with the offset in effect before the transition, as RFC 5545 section 3.3.5 reads a wall clock.</para>
+    /// <para>A wall clock that occurs twice, when a backward transition repeats an hour, denotes its first occurrence. An instant
+    /// that is the second one is written in UTC instead, except the start of a recurring event, which recurs at the wall clock
+    /// of its time zone, and its end when the start is itself the second one. An event whose start and end are both
+    /// written in UTC is read back without a time zone.</para>
     /// <para><see cref="Created"/>, <see cref="LastModified"/> and <see cref="DateTimeStamp"/> are not affected, and the time
     /// zone is ignored when <see cref="IsAllDay"/> is <see langword="true"/>.</para>
     /// </remarks>

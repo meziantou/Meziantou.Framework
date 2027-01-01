@@ -221,6 +221,173 @@ public sealed class InternetCalendarTests
     }
 
     [Fact]
+    public void ToIcs_KeepsTheInstantOfAUtcEndInTheSecondRepeatedHour()
+    {
+        string[] timeZone =
+        [
+            "TZID:Test/Repeated",
+            "BEGIN:DAYLIGHT",
+            "DTSTART:20070311T020000",
+            "TZOFFSETFROM:-0500",
+            "TZOFFSETTO:-0400",
+            "RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=2SU",
+            "END:DAYLIGHT",
+            "BEGIN:STANDARD",
+            "DTSTART:20071104T020000",
+            "TZOFFSETFROM:-0400",
+            "TZOFFSETTO:-0500",
+            "RRULE:FREQ=YEARLY;BYMONTH=11;BYDAY=1SU",
+            "END:STANDARD",
+        ];
+
+        // The start is the first 01:30, at -04:00, and the end is the second one, at -05:00
+        var calendar = InternetCalendar.Parse(CreateIcsWithTimeZone(timeZone, "DTSTART;TZID=Test/Repeated:20241103T013000", "DTEND:20241103T063000Z"));
+
+        var ics = calendar.ToIcs();
+
+        Assert.Equal("DTSTART;TZID=Test/Repeated:20241103T013000", GetContentLine(ics, "DTSTART"));
+        Assert.Equal("DTEND:20241103T063000Z", GetContentLine(ics, "DTEND"));
+        var @event = Assert.Single(InternetCalendar.Parse(ics).Events);
+        Assert.NotNull(@event.TimeZone);
+        Assert.Equal(new DateTime(2024, 11, 03, 01, 30, 00), @event.Start);
+        Assert.Equal(new DateTime(2024, 11, 03, 06, 30, 00, DateTimeKind.Utc), @event.End);
+        Assert.Equal(DateTimeKind.Utc, @event.End.Kind);
+        Assert.Equal(ics, InternetCalendar.Parse(ics).ToIcs());
+    }
+
+    [Theory]
+    [InlineData("04:59:59", ";TZID=Test/New_York:20241103T005959")]
+    [InlineData("05:00:00", ";TZID=Test/New_York:20241103T010000")]
+    [InlineData("05:30:00", ";TZID=Test/New_York:20241103T013000")]
+    [InlineData("05:59:59.9999999", ";TZID=Test/New_York:20241103T015959")]
+    [InlineData("06:00:00", ":20241103T060000Z")]
+    [InlineData("06:30:00.5", ":20241103T063000Z")]
+    [InlineData("06:59:59.9999999", ":20241103T065959Z")]
+    [InlineData("07:00:00", ";TZID=Test/New_York:20241103T020000")]
+    public void ToIcs_WritesAUtcValueInUtcOnlyInTheSecondRepeatedHour(string utcTime, string expected)
+    {
+        var value = new DateTime(2024, 11, 03, 00, 00, 00, DateTimeKind.Utc) + TimeSpan.Parse(utcTime, CultureInfo.InvariantCulture);
+        var timeZone = CreateTestTimeZone();
+
+        var ics = CreateCalendarWithEvent(new Event { Start = value.AddDays(-1), End = value, TimeZone = timeZone }).ToIcs();
+        Assert.Equal("DTEND" + expected, GetContentLine(ics, "DTEND"));
+
+        ics = CreateCalendarWithEvent(new Event { Start = value, End = value.AddDays(1), TimeZone = timeZone }).ToIcs();
+        Assert.Equal("DTSTART" + expected, GetContentLine(ics, "DTSTART"));
+    }
+
+    [Fact]
+    public void ToIcs_KeepsTheInstantOfALocalEndInTheSecondRepeatedHour()
+    {
+        var end = new DateTime(2024, 11, 03, 06, 30, 00, DateTimeKind.Utc).ToLocalTime();
+        var @event = new Event { Start = new DateTime(2024, 11, 03, 00, 30, 00), End = end, TimeZone = CreateTestTimeZone() };
+
+        var ics = CreateCalendarWithEvent(@event).ToIcs();
+
+        Assert.Equal("DTSTART;TZID=Test/New_York:20241103T003000", GetContentLine(ics, "DTSTART"));
+        Assert.Equal("DTEND:20241103T063000Z", GetContentLine(ics, "DTEND"));
+    }
+
+    [Fact]
+    public void ToIcs_WritesAWallClockEndInTheRepeatedHourWithTheTimeZoneIdentifier()
+    {
+        // A wall clock does not denote the second occurrence, so it is written as is
+        var @event = new Event { Start = new DateTime(2024, 11, 03, 00, 30, 00), End = new DateTime(2024, 11, 03, 01, 30, 00), TimeZone = CreateTestTimeZone() };
+
+        var ics = CreateCalendarWithEvent(@event).ToIcs();
+
+        Assert.Equal("DTEND;TZID=Test/New_York:20241103T013000", GetContentLine(ics, "DTEND"));
+    }
+
+    [Theory]
+    [InlineData("RRULE")]
+    [InlineData("raw RRULE")]
+    [InlineData("raw RDATE")]
+    [InlineData("additional RDATE")]
+    public void ToIcs_KeepsTheTimeZoneOfARecurringStartInTheSecondRepeatedHour(string recurrence)
+    {
+        // A series recurs at the wall clock of its time zone, which a start in UTC would lose
+        var @event = new Event
+        {
+            Start = new DateTime(2024, 11, 03, 06, 30, 00, DateTimeKind.Utc),
+            End = new DateTime(2024, 11, 03, 07, 30, 00, DateTimeKind.Utc),
+            TimeZone = CreateTestTimeZone(),
+        };
+
+        switch (recurrence)
+        {
+            case "RRULE":
+                @event.RecurrenceRule = RecurrenceRule.Parse("FREQ=DAILY;COUNT=2");
+                break;
+            case "raw RRULE":
+                @event.RawProperties.Add(new InternetCalendarProperty("RRULE", "FREQ=DAILY;COUNT=2"));
+                break;
+            case "raw RDATE":
+                @event.RawProperties.Add(new InternetCalendarProperty("rdate", "20241104T063000Z"));
+                break;
+            default:
+                @event.AdditionalProperties["RDATE"] = "20241104T063000Z";
+                break;
+        }
+
+        var ics = CreateCalendarWithEvent(@event).ToIcs();
+
+        Assert.Equal("DTSTART;TZID=Test/New_York:20241103T013000", GetContentLine(ics, "DTSTART"));
+        Assert.Equal("DTEND;TZID=Test/New_York:20241103T023000", GetContentLine(ics, "DTEND"));
+    }
+
+    [Theory]
+    [InlineData(DateTimeKind.Utc)]
+    [InlineData(DateTimeKind.Local)]
+    public void ToIcs_KeepsTheDurationOfARecurringEventInTheSecondRepeatedHour(DateTimeKind kind)
+    {
+        // The start is written as the first 01:30, so the end has to move with it
+        var start = new DateTime(2024, 11, 03, 06, 30, 00, DateTimeKind.Utc);
+        var end = new DateTime(2024, 11, 03, 06, 45, 00, DateTimeKind.Utc);
+        var @event = new Event
+        {
+            Start = kind is DateTimeKind.Local ? start.ToLocalTime() : start,
+            End = kind is DateTimeKind.Local ? end.ToLocalTime() : end,
+            TimeZone = CreateTestTimeZone(),
+            RecurrenceRule = RecurrenceRule.Parse("FREQ=DAILY;COUNT=2"),
+        };
+
+        var ics = CreateCalendarWithEvent(@event).ToIcs();
+
+        Assert.Equal("DTSTART;TZID=Test/New_York:20241103T013000", GetContentLine(ics, "DTSTART"));
+        Assert.Equal("DTEND;TZID=Test/New_York:20241103T014500", GetContentLine(ics, "DTEND"));
+    }
+
+    [Fact]
+    public void ToIcs_WritesTheUtcEndOfARecurringEventInUtcInTheSecondRepeatedHour()
+    {
+        var @event = new Event
+        {
+            Start = new DateTime(2024, 11, 03, 00, 30, 00),
+            End = new DateTime(2024, 11, 03, 06, 30, 00, DateTimeKind.Utc),
+            TimeZone = CreateTestTimeZone(),
+            RecurrenceRule = RecurrenceRule.Parse("FREQ=DAILY;COUNT=2"),
+        };
+
+        var ics = CreateCalendarWithEvent(@event).ToIcs();
+
+        Assert.Equal("DTSTART;TZID=Test/New_York:20241103T003000", GetContentLine(ics, "DTSTART"));
+        Assert.Equal("DTEND:20241103T063000Z", GetContentLine(ics, "DTEND"));
+    }
+
+    [Fact]
+    public void ToIcs_KeepsTheTimeZoneOfAUtcEndOutsideTheRangeOfItsWallClock()
+    {
+        // The wall clock is clamped to the range of DateTime, which is not a repeated hour
+        var timeZone = TimeZoneInfo.CreateCustomTimeZone("Test/PlusFive", TimeSpan.FromHours(5), "Test", "Test");
+        var @event = new Event { Start = new DateTime(2024, 01, 01, 00, 00, 00), End = DateTime.SpecifyKind(DateTime.MaxValue, DateTimeKind.Utc), TimeZone = timeZone };
+
+        var ics = CreateCalendarWithEvent(@event).ToIcs();
+
+        Assert.Equal("DTEND;TZID=Test/PlusFive:99991231T235959", GetContentLine(ics, "DTEND"));
+    }
+
+    [Fact]
     public void ToIcs_ConvertsALocalStartToTheEventTimeZone()
     {
         var timeZone = CreateTestTimeZone();

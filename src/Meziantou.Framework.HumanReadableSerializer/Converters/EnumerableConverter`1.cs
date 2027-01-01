@@ -1,15 +1,20 @@
+using System.Collections;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Meziantou.Framework.HumanReadable.Utils;
 
 namespace Meziantou.Framework.HumanReadable.Converters;
 
-internal sealed class EnumerableConverter<T> : HumanReadableConverter<IEnumerable<T>>
+internal sealed class EnumerableConverter<T> : HumanReadableConverter<IEnumerable<T>>, IEnumerableConverter
 {
     protected override void WriteValue(HumanReadableTextWriter writer, IEnumerable<T>? value, HumanReadableSerializerOptions options)
     {
         WriteValueCore(writer, value, options);
     }
+
+    ICollection IEnumerableConverter.ReadItems(object value) => ((IEnumerable<T>)value).ToList();
+
+    void IEnumerableConverter.WriteItems(HumanReadableTextWriter writer, ICollection items, HumanReadableSerializerOptions options) => WriteValueCore(writer, (List<T>)items, options);
 
     internal static void WriteValueCore(HumanReadableTextWriter writer, IEnumerable<T>? value, HumanReadableSerializerOptions options)
     {
@@ -21,15 +26,20 @@ internal sealed class EnumerableConverter<T> : HumanReadableConverter<IEnumerabl
             return;
         }
 
-        if (CollectionUtils.IsOrderedByHashCode(value))
+        WriteItems(writer, value, CollectionUtils.IsOrderedByHashCode(value), options);
+    }
+
+    internal static void WriteItems(HumanReadableTextWriter writer, IEnumerable<T> items, bool isOrderedByHashCode, HumanReadableSerializerOptions options)
+    {
+        if (isOrderedByHashCode)
         {
-            WriteUnorderedItems(writer, value, options);
+            WriteUnorderedItems(writer, items, options);
             return;
         }
 
         var hasItem = false;
 
-        foreach (var item in value)
+        foreach (var item in items)
         {
             if (!hasItem)
             {

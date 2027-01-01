@@ -89,7 +89,9 @@ Assert.Equal("""
 ```
 <!-- endref -->
 
-The other dictionaries are written as a list of entries, each with a `Key` and a `Value`: those whose keys are objects, those whose keys have different types (`1` and `"1"` would look the same), and those with a key written on several lines.
+The other dictionaries are written as a list of entries, each with a `Key` and a `Value`: those whose keys are objects, those whose keys have different types (`1` and `"1"` would look the same), and those with a key written on several lines, such as a string that contains a line break. The properties of a JSON object written with [FormatAsStandardObject](06-JsonXmlAndHtml.md) are always written as a map.
+
+A `NameValueCollection` is always written as a map too. It can have a null key, written `<null>`: `HttpUtility.ParseQueryString("?abc")` creates one.
 
 ## Values that give the same text
 
@@ -162,7 +164,7 @@ Assert.Equal("""
 ```
 <!-- endref -->
 
-The stack trace is not written by default: its frames change with the build configuration, as the JIT inlines methods in Release builds, and with the runtime version. Call `AddExceptionConverter(includeStackTrace: true)` to write it. Each frame is then written as `at Namespace.Type.Method(parameters)`, without the path of the source file and the line number, so editing the file or building on another machine does not change the output. `TargetSite`, `Source`, `HResult` and `HelpLink` are not written. A `TargetInvocationException` is replaced by its inner exception, with or without this converter.
+The stack trace is not written by default: its frames change with the build configuration, as the JIT inlines methods in Release builds, and with the runtime version. Call `AddExceptionConverter(includeStackTrace: true)` to write it. Each frame is then written as `at Namespace.Type.Method(parameters)`, without the path of the source file and the line number, so editing the file or building on another machine does not change the output. `TargetSite`, `Source`, `HResult` and `HelpLink` are not written. These rules follow the members of `Exception`, whatever the names they are written with. A `TargetInvocationException` is replaced by its inner exception, with or without this converter. Without an inner exception, it is written as any other exception.
 
 ## Invisible characters and line endings
 

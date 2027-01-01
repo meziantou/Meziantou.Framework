@@ -186,6 +186,16 @@ public sealed class HttpJsonSerializerTests : SerializerTestsBase
     }
 
     [Fact]
+    public void SerializeAsClassicObject_MultiLinePropertyName_IsWrittenAsAMap()
+    {
+        var options = new HumanReadableSerializerOptions()
+            .AddJsonFormatter(new JsonFormatterOptions { FormatAsStandardObject = true });
+
+        // A dictionary with the same content is written as a list of keys and values
+        AssertSerialization(System.Text.Json.Nodes.JsonNode.Parse("""{"a\nb":1,"c":{"d\ne":2}}"""), options, "a\nb: 1\nc:\n  d\n  e: 2");
+    }
+
+    [Fact]
     public void SerializeAsClassicObject()
     {
         var options = new HumanReadableSerializerOptions()

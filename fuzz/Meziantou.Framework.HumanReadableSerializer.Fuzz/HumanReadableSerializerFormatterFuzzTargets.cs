@@ -42,6 +42,7 @@ public static class HumanReadableSerializerFormatterFuzzTargets
     {
         options.QuoteAmbiguousStrings = (flags & QuoteFlag) != 0;
         options.Converters.Add(new RawNumberConverter());
+        options.Converters.Add(new ObjectPropertiesConverter());
     });
 
     private static readonly HumanReadableSerializerOptions[] XmlOptions = CreateOptions(4, static (options, flags) => options.AddXmlFormatter(new XmlFormatterOptions
@@ -65,7 +66,7 @@ public static class HumanReadableSerializerFormatterFuzzTargets
     [
         "dummy", "null", "\"a\"", "{}", "[]", """{"foo":"bar","answers":[1,2,3]}""", """{"foo":"bar","answers":[ {"z": 1, "a": 2, "c":3 } ]}""", """{"b":1,"a":2}""",
         """{"big":123456789012345678901234567890,"tiny":1e-30,"huge":1.5e300,"precise":0.12345678901234567890123456789012,"decimal":1.50,"exponent":1e2,"negative":-12.5,"zero":-0}""",
-        """{"a":[],"b":{},"c":null,"d":[null,[1,"x\ny"],{"e":true}],"f":false}""", """{"a":1,"a":2}""", """{"a":"\uD800"}""", """["\u2028 \u0085 é <b>",79228162514264337593543950335,79228162514264337593543950336]""", "0e99999999999",
+        """{"a":[],"b":{},"c":null,"d":[null,[1,"x\ny"],{"e":true}],"f":false}""", """{"a":1,"a":2}""", """{"c\nd":1,"b":{"\u2028":[2]},"a":3}""", """{"a":"\uD800"}""", """["\u2028 \u0085 é <b>",79228162514264337593543950335,79228162514264337593543950336]""", "0e99999999999",
     ];
 
     private static readonly string[] XmlExamples =
@@ -76,7 +77,7 @@ public static class HumanReadableSerializerFormatterFuzzTargets
         "<!--a-->\n<!--b-->\n<?p q?>\n<a>\n<b/>\n<!--c-->\n<b> <c/> </b>\n<?p q?>\n<b/></a>\n<!--d-->\n",
     ];
 
-    private static readonly string[] FormExamples = ["a=b&c=d&ab", "a%22=b%22&c%26=d+fs", "z=b&a=d", "z=a%26b%3Dc%2Bd+e&a=%25", "", "&", "=", "a==b&&=c", "  a=b& c", "%FF=%2&+x=%20"];
+    private static readonly string[] FormExamples = ["a=b&c=d&ab", "a%22=b%22&c%26=d+fs", "z=b&a=d", "z=a%26b%3Dc%2Bd+e&a=%25", "", "&", "=", "a==b&&=c", "  a=b& c", "%FF=%2&+x=%20", "b=1&a=2&a=1", "a=1& a=2&+a=3& b", "a=1&\nb=2", "z=one+two&&a=%22%26&b"];
 
     /// <summary>The input is an option byte (bit 0: order the properties; bit 1: indent) followed by a JSON text.</summary>
     [FuzzTarget("human-readable-serializer-json")]
@@ -106,7 +107,7 @@ public static class HumanReadableSerializerFormatterFuzzTargets
     }
 
     /// <summary>
-    /// The input is an option byte (bit 0: order the properties; bit 1: quote the ambiguous strings) followed by a JSON text. The text is written as the dictionaries, lists and values it contains.
+    /// The input is an option byte (bit 0: order the properties; bit 1: quote the ambiguous strings) followed by a JSON text. The text is written as the objects, lists and values it contains.
     /// </summary>
     [FuzzTarget("human-readable-serializer-json-object")]
     [FuzzSeedSource(nameof(GetJsonSeeds))]
@@ -201,10 +202,10 @@ public static class HumanReadableSerializerFormatterFuzzTargets
         foreach (var item in text.Split('&', StringSplitOptions.RemoveEmptyEntries))
         {
             var index = item.IndexOf('=', StringComparison.Ordinal);
-            items.Add(index < 0 ? (item, "") : (item[..index].TrimStart(), item[(index + 1)..]));
+            items.Add(index < 0 ? (item, "") : (item[..index], item[(index + 1)..]));
         }
 
-        if (items.Count is 0 || (!order && !pretty))
+        if (items.Count is 0 || (!order && !pretty && !unescape))
         {
             FuzzAssert.Equal(text.ReplaceLineEndings("\n"), output, "The form is not written as is");
             return;
@@ -217,7 +218,8 @@ public static class HumanReadableSerializerFormatterFuzzTargets
 
         if (order)
         {
-            items = [.. items.OrderBy(item => item.Name, StringComparer.Ordinal).ThenBy(item => item.Value, StringComparer.Ordinal)];
+            // The values of a repeated name keep their order
+            items = [.. items.OrderBy(item => item.Name, StringComparer.Ordinal)];
         }
 
         using var writer = new HumanReadableTextWriter(FormOptions[0]);
@@ -353,7 +355,7 @@ public static class HumanReadableSerializerFormatterFuzzTargets
     {
         return element.ValueKind switch
         {
-            JsonValueKind.Object => GetProperties(element, orderProperties).ToDictionary(property => property.Name, property => ToObject(property.Value, orderProperties), StringComparer.Ordinal),
+            JsonValueKind.Object => new ObjectProperties([.. GetProperties(element, orderProperties).Select(property => (property.Name, ToObject(property.Value, orderProperties)))]),
             JsonValueKind.Array => element.EnumerateArray().Select(item => ToObject(item, orderProperties)).ToList(),
             JsonValueKind.String => element.GetString(),
             JsonValueKind.Number => ToNumber(element.GetRawText()),
@@ -377,6 +379,30 @@ public static class HumanReadableSerializerFormatterFuzzTargets
     private sealed class RawNumberConverter : HumanReadableConverter<RawNumber>
     {
         protected override void WriteValue(HumanReadableTextWriter writer, RawNumber? value, HumanReadableSerializerOptions options) => writer.WriteValue(value!.Text);
+    }
+
+    private sealed record ObjectProperties((string Name, object? Value)[] Properties);
+
+    // Unlike a dictionary, an object is always written as a map, even when the name of a property has several lines
+    private sealed class ObjectPropertiesConverter : HumanReadableConverter<ObjectProperties>
+    {
+        protected override void WriteValue(HumanReadableTextWriter writer, ObjectProperties? value, HumanReadableSerializerOptions options)
+        {
+            if (value!.Properties.Length is 0)
+            {
+                writer.WriteEmptyObject();
+                return;
+            }
+
+            writer.StartObject();
+            foreach (var (name, propertyValue) in value.Properties)
+            {
+                writer.WritePropertyName(name);
+                HumanReadableSerializer.Serialize(writer, propertyValue, options);
+            }
+
+            writer.EndObject();
+        }
     }
 
     // The digits without the zeros at both ends, and the exponent of the last digit. Returns null when the exponent is not an Int32.

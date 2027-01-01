@@ -18,7 +18,7 @@ internal static class AmbiguousStrings
         if (IsNumber(value) || IsNumberTuple(value))
             return true;
 
-        // Every line is checked, as the name of a member can be written on several lines (a dictionary key)
+        // Every line is checked, as the name of a member can be written on several lines (a property of a JSON object)
         foreach (var (line, _) in StringUtils.EnumerateLines(value))
         {
             // Item: "- value", or "-" when the value is empty or starts on the next line

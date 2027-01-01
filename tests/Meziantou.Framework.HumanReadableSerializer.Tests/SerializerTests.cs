@@ -105,6 +105,30 @@ public sealed partial class SerializerTests : SerializerTestsBase
     public void SerializeObject_Null_Nested() => AssertSerialization(new { Obj = (object?)null }, "Obj: <null>");
 
     [Fact]
+    public void SerializeObject_Nested() => AssertSerialization(new { Obj = new object(), Items = new[] { new object(), null } }, "Obj: {}\nItems:\n  - {}\n  - <null>");
+
+    [Theory]
+    [InlineData(false, "<null>")]
+    [InlineData(true, "custom null")]
+    public void SerializeObject_RegisteredConverter(bool handleNull, string expectedNull)
+    {
+        var options = new HumanReadableSerializerOptions();
+        options.Converters.Add(new ExactObjectConverter(handleNull));
+
+        AssertSerialization(new object(), options, "custom");
+        AssertSerialization(null, options, expectedNull);
+        AssertSerialization(new[] { new object(), null }, options, "- custom\n- " + expectedNull);
+        AssertSerialization(new { Obj = new object(), Null = (object?)null, Text = (object)"a" }, options, "Obj: custom\nNull: " + expectedNull + "\nText: a");
+    }
+
+    private sealed class ExactObjectConverter(bool handleNull) : HumanReadableConverter
+    {
+        public override bool HandleNull => handleNull;
+        public override bool CanConvert(Type type) => type == typeof(object);
+        public override void WriteValue(HumanReadableTextWriter writer, object? value, Type valueType, HumanReadableSerializerOptions options) => writer.WriteValue(value is null ? "custom null" : "custom");
+    }
+
+    [Fact]
     public void Serialize_DocumentationExample()
     {
         #region HumanReadableSerializer_Serialize
@@ -1737,12 +1761,25 @@ public sealed partial class SerializerTests : SerializerTestsBase
         };
 
         AssertSerialization(value, new HumanReadableSerializerOptions { DictionaryKeyOrder = StringComparer.Ordinal }, """
-            : value0
+            <null>: value0
             key1:
               - value1a
               - value1b
             key2: value2
             """);
+    }
+
+    [Fact]
+    public void NameValueCollection_NullAndEmptyKeys()
+    {
+        var options = new HumanReadableSerializerOptions { DictionaryKeyOrder = StringComparer.Ordinal };
+
+        AssertSerialization(new NameValueCollection { { null, "a" } }, "<null>: a");
+        AssertSerialization(new NameValueCollection { { null, "a" } }, options, "<null>: a");
+        AssertSerialization(new NameValueCollection { { "", "a" } }, ": a");
+        AssertSerialization(new NameValueCollection { { "", "a" } }, options, ": a");
+        AssertSerialization(new NameValueCollection { { "b", "1" }, { "", "2" }, { null, "3" } }, "b: 1\n: 2\n<null>: 3");
+        AssertSerialization(new NameValueCollection { { "b", "1" }, { null, "3" }, { "", "2" } }, options, "<null>: 3\n: 2\nb: 1");
     }
 
     [Fact]
@@ -1956,9 +1993,12 @@ public sealed partial class SerializerTests : SerializerTestsBase
             Options = new HumanReadableSerializerOptions { ShowInvisibleCharactersInValues = true },
             Expected = """
             A:
-              a␊
-              b: 1
-              : 2
+              - Key:
+                  a␊
+                  b
+                Value: 1
+              - Key:
+                Value: 2
             """,
         });
     }
@@ -1971,9 +2011,12 @@ public sealed partial class SerializerTests : SerializerTestsBase
             Subject = new Dictionary<string, int> { ["a\nb"] = 1, ["z"] = 2 },
             Options = new HumanReadableSerializerOptions { ShowInvisibleCharactersInValues = true },
             Expected = """
-            a␊
-            b: 1
-            z: 2
+            - Key:
+                a␊
+                b
+              Value: 1
+            - Key: z
+              Value: 2
             """,
         });
     }
@@ -1985,11 +2028,158 @@ public sealed partial class SerializerTests : SerializerTestsBase
         {
             Subject = new Dictionary<string, int> { ["a\nb"] = 1, ["z"] = 2 },
             Expected = """
-            a
-            b: 1
-            z: 2
+            - Key:
+                a
+                b
+              Value: 1
+            - Key: z
+              Value: 2
             """,
         });
+    }
+
+    [Theory]
+    [InlineData("\r")]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    [InlineData("\f")]
+    [InlineData("\u0085")]
+    [InlineData("\u2028")]
+    [InlineData("\u2029")]
+    public void Dictionary_MultiLineStringKey_IsWrittenAsAList(string lineBreak)
+    {
+        const string Expected = """
+            - Key: a
+              Value: 1
+            - Key:
+                b
+                c
+              Value: 2
+            - Key: d
+              Value: 3
+            """;
+
+        var key = "b" + lineBreak + "c";
+        AssertSerialization(new Dictionary<string, int> { ["a"] = 1, [key] = 2, ["d"] = 3 }, Expected);
+        AssertSerialization(new List<KeyValuePair<string, int>> { new("a", 1), new(key, 2), new("d", 3) }, Expected);
+        AssertSerialization(new Hashtable { ["a"] = 1, [key] = 2, ["d"] = 3 }, Expected);
+        AssertSerialization(new ListDictionary { ["a"] = 1, [key] = 2, ["d"] = 3 }, Expected);
+        AssertSerialization(new StringDictionary { ["a"] = "1", [key] = "2", ["d"] = "3" }, Expected);
+        AssertSerialization(ToAsyncEnumerable(new("a", 1), new(key, 2), new("d", 3)), Expected);
+    }
+
+    [Fact]
+    public void Dictionary_MultiLineStringKey_IsWrittenAsTheOtherKeys()
+    {
+        var expected = HumanReadableSerializer.Serialize(new Dictionary<char, int> { ['a'] = 1, ['\n'] = 2 });
+
+        AssertSerialization(new Dictionary<string, int> { ["a"] = 1, ["\n"] = 2 }, expected);
+        AssertSerialization(new ListDictionary { ["a"] = 1, ["\n"] = 2 }, expected);
+    }
+
+    [Fact]
+    public void Dictionary_MultiLineStringKey_Order()
+    {
+        const string Expected = """
+            - Key: a
+              Value: 1
+            - Key:
+                b
+                c
+              Value: 2
+            - Key: d
+              Value: 3
+            """;
+
+        var value = new Dictionary<string, int> { ["d"] = 3, ["b\nc"] = 2, ["a"] = 1 };
+        AssertSerialization(value, new HumanReadableSerializerOptions { DictionaryKeyOrder = StringComparer.Ordinal }, Expected);
+
+        // Its enumeration order changes from one process to the next
+        AssertSerialization(value.ToImmutableDictionary(StringComparer.Ordinal), Expected);
+    }
+
+    private static async IAsyncEnumerable<KeyValuePair<string, int>> ToAsyncEnumerable(params KeyValuePair<string, int>[] items)
+    {
+        foreach (var item in items)
+        {
+            await Task.Yield();
+            yield return item;
+        }
+    }
+
+    [Fact]
+    public void Dictionary_StringKeys_UseStringConverter()
+    {
+        const string Expected = "<a>: 1\n<b>: 2";
+        var options = new HumanReadableSerializerOptions();
+        options.Converters.Add<string>(value => "<" + value + ">");
+
+        AssertSerialization(new Dictionary<string, int> { ["a"] = 1, ["b"] = 2 }, options, Expected);
+        AssertSerialization(new Dictionary<string, int> { ["a"] = 1, ["b"] = 2 }.ToImmutableDictionary(StringComparer.Ordinal), options, Expected);
+        AssertSerialization(new List<KeyValuePair<string, int>> { new("a", 1), new("b", 2) }, options, Expected);
+        AssertSerialization(new Hashtable { ["a"] = 1, ["b"] = 2 }, options, Expected);
+        AssertSerialization(new ListDictionary { ["a"] = 1, ["b"] = 2 }, options, Expected);
+        AssertSerialization(ToAsyncEnumerable(new("a", 1), new("b", 2)), options, Expected);
+        AssertSerialization(new StringDictionary { ["a"] = "1", ["b"] = "2" }, options, "<a>: <1>\n<b>: <2>");
+        AssertSerialization(new Dictionary<string, int>(), options, "{}");
+        AssertSerialization(new StringDictionary(), options, "{}");
+
+        // The keys are not quoted, as without a converter
+        var quoteOptions = options with { QuoteAmbiguousStrings = true };
+        AssertSerialization(new Dictionary<string, int> { ["1"] = 1 }, quoteOptions, "<1>: 1");
+    }
+
+    [Fact]
+    public void Dictionary_StringKeys_StringConverter_ReplacesInvisibleCharactersOnce()
+    {
+        var value = new Dictionary<string, int> { [" a\u00A0"] = 1, ["\u2765\uFE0F\u200D\uD83D\uDD25"] = 2 };
+        var options = new HumanReadableSerializerOptions { ShowInvisibleCharactersInValues = true };
+        var expected = HumanReadableSerializer.Serialize(value, options);
+
+        var converterOptions = options with { };
+        converterOptions.Converters.Add<string>(value => value);
+
+        Assert.Equal("\u2420a<U+00A0>: 1\n\u2765<U+FE0F>\u200D\uD83D\uDD25: 2", expected);
+        AssertSerialization(value, converterOptions, expected);
+    }
+
+    [Fact]
+    public void Dictionary_StringKeys_ConverterGivesTheSameTextToAllKeys()
+    {
+        var options = new HumanReadableSerializerOptions();
+        options.Converters.Add<string>(value => "[redacted]");
+        const string Expected = "[redacted]: 1\n[redacted]: 2\n[redacted]: 3";
+
+        // The order of these collections depends on the hash codes, so the entries are sorted by their original key
+        var value = new Dictionary<string, int> { ["c"] = 3, ["a"] = 1, ["b"] = 2 };
+        AssertSerialization(value.ToImmutableDictionary(StringComparer.Ordinal), options, Expected);
+        AssertSerialization(new Hashtable(value), options, Expected);
+        AssertSerialization(value, options with { DictionaryKeyOrder = StringComparer.Ordinal }, Expected);
+    }
+
+    [Fact]
+    public void Dictionary_StringKeys_AreSortedByTheOriginalKey()
+    {
+        var options = new HumanReadableSerializerOptions { DictionaryKeyOrder = StringComparer.Ordinal };
+        options.Converters.Add<string>(value => value is "a" ? "z" : value);
+
+        AssertSerialization(new Dictionary<string, int> { ["b"] = 2, ["a"] = 1 }, options, "z: 1\nb: 2");
+        AssertSerialization(new ListDictionary { ["b"] = 2, ["a"] = 1 }, options, "z: 1\nb: 2");
+        AssertSerialization(new StringDictionary { ["b"] = null, ["a"] = null }, options, "z: <null>\nb: <null>");
+    }
+
+    [Fact]
+    public void Dictionary_StringKeys_ConverterWritesSeveralLines()
+    {
+        var options = new HumanReadableSerializerOptions();
+        options.Converters.Add<string>(value => value + "\n" + value);
+
+        AssertSerialization(new Dictionary<string, int> { ["a"] = 1 }, options, """
+            - Key:
+                a
+                a
+              Value: 1
+            """);
     }
 
     [Fact]
@@ -2746,6 +2936,152 @@ public sealed partial class SerializerTests : SerializerTestsBase
         });
     }
 
+    [Theory]
+    [InlineData(HumanReadableIgnoreCondition.Never)]
+    [InlineData(HumanReadableIgnoreCondition.WhenWritingEmptyCollection)]
+    [InlineData(HumanReadableIgnoreCondition.WhenWritingDefaultOrEmptyCollection)]
+    public void IgnoreEmptyCollection_SequenceReadOnce(HumanReadableIgnoreCondition condition)
+    {
+        var options = new HumanReadableSerializerOptions { DefaultIgnoreCondition = condition };
+
+        AssertSerialization(new { A = new OneShotSequence<int>(1) }, options, "A:\n  - 1");
+        AssertSerialization(new { A = new OneShotSequence<int>(1, 2, 3) }, options, "A:\n  - 1\n  - 2\n  - 3");
+        AssertSerialization(new { A = new OneShotSequence<object?>(1, null, "a") }, options, "A:\n  - 1\n  - <null>\n  - a");
+        AssertSerialization(new { A = new OneShotNonGenericSequence(1, null, "a") }, options, "A:\n  - 1\n  - <null>\n  - a");
+        AssertSerialization(new { A = new OneShotSequence<KeyValuePair<string, int>>(new("b", 1), new("a", 2)) }, options, "A:\n  b: 1\n  a: 2");
+        AssertSerialization(new { A = new OneShotCollection<int>(1, 2) }, options, "A:\n  - 1\n  - 2");
+        AssertSerialization(new { A = new OneShotReadOnlyCollection<int>(1, 2) }, options, "A:\n  - 1\n  - 2");
+    }
+
+    [Theory]
+    [InlineData(HumanReadableIgnoreCondition.WhenWritingEmptyCollection)]
+    [InlineData(HumanReadableIgnoreCondition.WhenWritingDefaultOrEmptyCollection)]
+    public void IgnoreEmptyCollection_EmptySequence(HumanReadableIgnoreCondition condition)
+    {
+        var options = new HumanReadableSerializerOptions { DefaultIgnoreCondition = condition };
+
+        AssertSerialization(new
+        {
+            A = new OneShotSequence<int>(),
+            B = new OneShotNonGenericSequence(),
+            C = new OneShotSequence<KeyValuePair<string, int>>(),
+            D = new OneShotCollection<int>(),
+            E = new OneShotReadOnlyCollection<int>(),
+            F = new HashSet<int>(),
+            G = new Hashtable(),
+            H = "",
+            I = 1,
+        }, options, "I: 1");
+    }
+
+    [Fact]
+    public void IgnoreEmptyCollection_EnumeratesTheSequenceOnce()
+    {
+        var options = new HumanReadableSerializerOptions();
+        options.AddPropertyAttribute(property => property.Name is "A", new HumanReadableIgnoreAttribute { Condition = HumanReadableIgnoreCondition.WhenWritingEmptyCollection });
+        options.AddPropertyAttribute(property => property.Name is "A", new HumanReadableIgnoreAttribute { Condition = HumanReadableIgnoreCondition.WhenWritingDefaultOrEmptyCollection });
+        var sequence = new OneShotSequence<int>(1, 2);
+        var collection = new OneShotCollection<int>(1, 2);
+
+        AssertSerialization(new { A = sequence }, options, "A:\n  - 1\n  - 2");
+        AssertSerialization(new { A = collection }, options, "A:\n  - 1\n  - 2");
+
+        Assert.Equal(1, sequence.EnumerationCount);
+        Assert.Equal(1, collection.EnumerationCount);
+    }
+
+    [Fact]
+    public void IgnoreEmptyCollection_CustomConverter_ReceivesTheOriginalValue()
+    {
+        var value = new OneShotSequence<int>(1, 2);
+        var options = new HumanReadableSerializerOptions { DefaultIgnoreCondition = HumanReadableIgnoreCondition.WhenWritingEmptyCollection };
+        options.Converters.Add<OneShotSequence<int>>(sequence => ReferenceEquals(sequence, value) ? "original" : "other");
+        AssertSerialization(new { A = value, B = (object)value }, options, "A: original");
+
+        value = new OneShotSequence<int>(1, 2);
+        options = new HumanReadableSerializerOptions { DefaultIgnoreCondition = HumanReadableIgnoreCondition.WhenWritingEmptyCollection };
+        options.AddPropertyAttribute(property => property.Name is "A", new HumanReadableConverterAttribute(new SequenceTypeConverter()));
+        AssertSerialization(new { A = value }, options, "A: OneShotSequence");
+
+        // The items are not written as another type of collection that has a converter
+        options = new HumanReadableSerializerOptions { DefaultIgnoreCondition = HumanReadableIgnoreCondition.WhenWritingEmptyCollection };
+        options.Converters.Add<List<int>>(list => "list");
+        AssertSerialization(new { A = new OneShotSequence<int>(1, 2), B = new List<int> { 1 } }, options, "A:\n  - 1\n  - 2\nB: list");
+    }
+
+    [Theory]
+    [InlineData(HumanReadableIgnoreCondition.Never)]
+    [InlineData(HumanReadableIgnoreCondition.WhenWritingEmptyCollection)]
+    public void IgnoreEmptyCollection_SequenceContainingItself_IsACycle(HumanReadableIgnoreCondition condition)
+    {
+        var value = new { Items = new SequenceContainingItself() };
+
+        AssertSerialization(value, new HumanReadableSerializerOptions { DefaultIgnoreCondition = condition, CycleHandling = HumanReadableCycleHandling.WriteMarker }, "Items:\n  - 1\n  - <cycle: $.Items>");
+        var exception = Assert.Throws<HumanReadableSerializerException>(() => HumanReadableSerializer.Serialize(value, new HumanReadableSerializerOptions { DefaultIgnoreCondition = condition }));
+        Assert.Contains("$.Items[1] refers to $.Items (SequenceContainingItself)", exception.Message, StringComparison.Ordinal);
+    }
+
+    private sealed class SequenceTypeConverter : HumanReadableConverter
+    {
+        public override bool CanConvert(Type type) => true;
+        public override void WriteValue(HumanReadableTextWriter writer, object? value, Type valueType, HumanReadableSerializerOptions options) => writer.WriteValue(value is OneShotSequence<int> ? "OneShotSequence" : "other");
+    }
+
+    private sealed class SequenceContainingItself : IEnumerable<object>
+    {
+        public IEnumerator<object> GetEnumerator()
+        {
+            yield return 1;
+            yield return this;
+        }
+
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    // The items are lost after the first enumeration, such as the rows of a database query
+    private class OneShotSequence<T>(params T[] items) : IEnumerable<T>
+    {
+        public int EnumerationCount { get; private set; }
+
+        protected int ItemCount => items.Length;
+
+        public IEnumerator<T> GetEnumerator()
+        {
+            EnumerationCount++;
+            return (EnumerationCount is 1 ? items : Enumerable.Empty<T>()).GetEnumerator();
+        }
+
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    private sealed class OneShotNonGenericSequence(params object?[] items) : IEnumerable
+    {
+        private bool _isRead;
+
+        public IEnumerator GetEnumerator()
+        {
+            var result = _isRead ? [] : items;
+            _isRead = true;
+            return result.GetEnumerator();
+        }
+    }
+
+    private sealed class OneShotReadOnlyCollection<T>(params T[] items) : OneShotSequence<T>(items), IReadOnlyCollection<T>
+    {
+        public int Count => ItemCount;
+    }
+
+    private sealed class OneShotCollection<T>(params T[] items) : OneShotSequence<T>(items), ICollection<T>
+    {
+        public int Count => ItemCount;
+        public bool IsReadOnly => true;
+        public void Add(T item) => throw new NotSupportedException();
+        public void Clear() => throw new NotSupportedException();
+        public bool Contains(T item) => throw new NotSupportedException();
+        public void CopyTo(T[] array, int arrayIndex) => throw new NotSupportedException();
+        public bool Remove(T item) => throw new NotSupportedException();
+    }
+
     [Fact]
     public void ConditionalPropertyAttribute()
     {
@@ -3397,6 +3733,91 @@ public sealed partial class SerializerTests : SerializerTestsBase
     }
 
     [Fact]
+    public void Serialize_AsInterfaceType_HiddenMembers()
+    {
+        // The interface that redeclares the member is not the serialized one
+        AssertSerialization(new HidingInterfaces(), options: null, typeof(IHidingLeaf), "P: middle");
+        AssertSerialization(new HidingInterfaces(), options: null, typeof(IHidingMiddle), "P: middle");
+        AssertSerialization(new HidingInterfaces(), options: null, typeof(IHidingRoot), "P: root");
+
+        // The redeclared member has another type
+        AssertSerialization(new HidingInterfaces(), options: null, typeof(IHidingOtherTypeLeaf), "P: 42");
+
+        // An ignored member hides the other ones too
+        AssertSerialization(new HidingInterfaces(), options: null, typeof(IHidingIgnoredLeaf), "{}");
+
+        // Diamond: IHidingOther does not redeclare the member, so the one of IHidingMiddle hides the one of IHidingRoot
+        AssertSerialization(new HidingInterfaces(), options: null, typeof(IHidingDiamond), "P: middle");
+    }
+
+    [Fact]
+    public void Serialize_AsInterfaceType_AmbiguousMembers_AreAllWritten()
+    {
+        var output = HumanReadableSerializer.Serialize(new HidingInterfaces(), typeof(IHidingUnrelatedLeaf));
+        Assert.Equal(["P: root", "P: unrelated"], output.Split('\n').Order(StringComparer.Ordinal).ToArray());
+
+        // IHidingCovariant<string> is assignable to IHidingCovariant<object>, but does not inherit from it
+        output = HumanReadableSerializer.Serialize(new HidingInterfaces(), typeof(IHidingCovariantLeaf));
+        Assert.Equal(["P: object", "P: string"], output.Split('\n').Order(StringComparer.Ordinal).ToArray());
+    }
+
+    private interface IHidingRoot
+    {
+        string P { get; }
+    }
+
+    private interface IHidingMiddle : IHidingRoot
+    {
+        new string P { get; }
+    }
+
+    private interface IHidingLeaf : IHidingMiddle;
+
+    private interface IHidingOtherType : IHidingRoot
+    {
+        new int P { get; }
+    }
+
+    private interface IHidingOtherTypeLeaf : IHidingOtherType;
+
+    private interface IHidingIgnored : IHidingRoot
+    {
+        [HumanReadableIgnore]
+        new string P { get; }
+    }
+
+    private interface IHidingIgnoredLeaf : IHidingIgnored;
+
+    private interface IHidingOther : IHidingRoot;
+
+    private interface IHidingDiamond : IHidingOther, IHidingMiddle;
+
+    private interface IHidingUnrelated
+    {
+        string P { get; }
+    }
+
+    private interface IHidingUnrelatedLeaf : IHidingRoot, IHidingUnrelated;
+
+    private interface IHidingCovariant<out T>
+    {
+        T P { get; }
+    }
+
+    private interface IHidingCovariantLeaf : IHidingCovariant<string>, IHidingCovariant<object>;
+
+    private sealed class HidingInterfaces : IHidingLeaf, IHidingOtherTypeLeaf, IHidingIgnoredLeaf, IHidingDiamond, IHidingUnrelatedLeaf, IHidingCovariantLeaf
+    {
+        string IHidingRoot.P => "root";
+        string IHidingMiddle.P => "middle";
+        int IHidingOtherType.P => 42;
+        string IHidingIgnored.P => "ignored";
+        string IHidingUnrelated.P => "unrelated";
+        string IHidingCovariant<string>.P => "string";
+        object IHidingCovariant<object>.P => "object";
+    }
+
+    [Fact]
     public void IgnoreMember_Expression_OverriddenProperty()
     {
         var options = new HumanReadableSerializerOptions();
@@ -3725,6 +4146,45 @@ public sealed partial class SerializerTests : SerializerTestsBase
     }
 
     [Fact]
+    public void Dictionary_ScalarKeys_MultiLineKey_EnumeratesTheDictionaryOnce()
+    {
+        var value = new ReadOnceDictionary<char, int>(new('a', 1), new('\n', 2));
+
+        AssertSerialization(value, HumanReadableSerializer.Serialize(new Dictionary<char, int> { ['a'] = 1, ['\n'] = 2 }));
+        Assert.Equal(1, value.EnumerationCount);
+    }
+
+    [Fact]
+    public void Dictionary_MultiLineStringKey_EnumeratesTheDictionaryOnce()
+    {
+        var value = new ReadOnceDictionary<string, int>(new("a", 1), new("\n", 2));
+
+        AssertSerialization(value, HumanReadableSerializer.Serialize(new Dictionary<char, int> { ['a'] = 1, ['\n'] = 2 }));
+        Assert.Equal(1, value.EnumerationCount);
+    }
+
+    [Fact]
+    public void ImmutableDictionary_ScalarKeys_MultiLineKey_AreSorted()
+    {
+        var options = new HumanReadableSerializerOptions();
+        options.Converters.Add<Uri>(value => value.AbsolutePath + "\nend");
+        var value = new[] { "b", "a", "d", "c" }.ToImmutableDictionary(key => new Uri("https://example.com/" + key), key => key);
+
+        var expected = string.Join('\n', new[] { "a", "b", "c", "d" }.Select(key => $"- Key:\n    /{key}\n    end\n  Value: {key}"));
+        AssertSerialization(value, options, expected);
+    }
+
+    private sealed class ReadOnceDictionary<TKey, TValue>(params KeyValuePair<TKey, TValue>[] items) : OneShotSequence<KeyValuePair<TKey, TValue>>(items), IReadOnlyDictionary<TKey, TValue>
+    {
+        public TValue this[TKey key] => throw new NotSupportedException();
+        public IEnumerable<TKey> Keys => throw new NotSupportedException();
+        public IEnumerable<TValue> Values => throw new NotSupportedException();
+        public int Count => ItemCount;
+        public bool ContainsKey(TKey key) => throw new NotSupportedException();
+        public bool TryGetValue(TKey key, [MaybeNullWhen(false)] out TValue value) => throw new NotSupportedException();
+    }
+
+    [Fact]
     public void Dictionary_ScalarKeys_DictionaryKeyOrder()
     {
         var options = new HumanReadableSerializerOptions { DictionaryKeyOrder = StringComparer.Ordinal };
@@ -3984,6 +4444,156 @@ public sealed partial class SerializerTests : SerializerTestsBase
             Type: System.InvalidOperationException
             Message: inner
             """);
+    }
+
+    [Fact]
+    public void ExceptionConverter_TargetInvocationException_WithoutInnerException()
+    {
+        var options = new HumanReadableSerializerOptions().AddExceptionConverter();
+
+        AssertSerialization(new TargetInvocationException("outer", inner: null), options, """
+            Type: System.Reflection.TargetInvocationException
+            Message: outer
+            """);
+        AssertSerialization(new { Error = new TargetInvocationException("outer", inner: null) }, options, """
+            Error:
+              Type: System.Reflection.TargetInvocationException
+              Message: outer
+            """);
+        AssertSerialization(new TargetInvocationException("outer", new TargetInvocationException("inner", inner: null)), options, """
+            Type: System.Reflection.TargetInvocationException
+            Message: inner
+            """);
+    }
+
+    [Fact]
+    public void TargetInvocationException_WithoutInnerException()
+    {
+        var options = new HumanReadableSerializerOptions { PropertyOrder = StringComparer.Ordinal };
+
+        AssertSerialization(new TargetInvocationException("outer", inner: null), options, """
+            Data: {}
+            HResult: -2146232828
+            HelpLink: <null>
+            InnerException: <null>
+            Message: outer
+            Source: <null>
+            StackTrace: <null>
+            TargetSite: <null>
+            """);
+        AssertSerialization(new { Error = new TargetInvocationException("outer", new TargetInvocationException("inner", inner: null)) }, options, """
+            Error:
+              Data: {}
+              HResult: -2146232828
+              HelpLink: <null>
+              InnerException: <null>
+              Message: inner
+              Source: <null>
+              StackTrace: <null>
+              TargetSite: <null>
+            """);
+    }
+
+    [Theory]
+    [InlineData(nameof(Exception.StackTrace))]
+    [InlineData(nameof(Exception.Source))]
+    [InlineData(nameof(Exception.HResult))]
+    [InlineData(nameof(Exception.HelpLink))]
+    [InlineData(nameof(Exception.TargetSite))]
+    [InlineData(nameof(Exception.InnerException))]
+    [InlineData(nameof(Exception.Data))]
+    public void ExceptionConverter_RenamedMember_IsNotWritten(string memberName)
+    {
+        var exception = Assert.Throws<InvalidOperationException>(ThrowFromNestedMethod);
+        var options = new HumanReadableSerializerOptions().AddExceptionConverter();
+        options.AddAttribute(typeof(Exception), memberName, new HumanReadablePropertyNameAttribute("Renamed"));
+
+        AssertSerialization(exception, options, """
+            Type: System.InvalidOperationException
+            Message: nested
+            """);
+    }
+
+    [Fact]
+    public void ExceptionConverter_RenamedStackTrace_IncludeStackTrace()
+    {
+        Exception exception;
+        try
+        {
+            throw new InvalidOperationException("Something failed");
+        }
+        catch (InvalidOperationException ex)
+        {
+            exception = ex;
+        }
+
+        var options = new HumanReadableSerializerOptions().AddExceptionConverter(includeStackTrace: true);
+        options.AddAttribute(typeof(Exception), nameof(Exception.StackTrace), new HumanReadablePropertyNameAttribute("Trace"));
+
+        AssertSerialization(exception, options, """
+            Type: System.InvalidOperationException
+            Message: Something failed
+            Trace: at Meziantou.Framework.HumanReadable.Tests.SerializerTests.ExceptionConverter_RenamedStackTrace_IncludeStackTrace()
+            """);
+    }
+
+    [Fact]
+    [SuppressMessage("Usage", "MA0015:Specify the parameter name in ArgumentException", Justification = "The exception is not thrown by a method")]
+    public void ExceptionConverter_RenamedMessageAndInnerException_AreWritten()
+    {
+        var options = new HumanReadableSerializerOptions().AddExceptionConverter();
+        options.AddAttribute(typeof(Exception), nameof(Exception.Message), new HumanReadablePropertyNameAttribute("Text"));
+        options.AddAttribute(typeof(Exception), nameof(Exception.InnerException), new HumanReadablePropertyNameAttribute("Cause"));
+
+        AssertSerialization(new InvalidOperationException("outer", new ArgumentException("inner", "name")), options, """
+            Type: System.InvalidOperationException
+            Text: outer
+            Cause:
+              Type: System.ArgumentException
+              Text: inner (Parameter 'name')
+              ParamName: name
+            """);
+    }
+
+    [Fact]
+    public void ExceptionConverter_MemberRenamedToTheNameOfAnExceptionMember_IsWritten()
+    {
+        var options = new HumanReadableSerializerOptions().AddExceptionConverter();
+
+        AssertSerialization(new ExceptionWithMemberNamedSource(), options, """
+            Type: Meziantou.Framework.HumanReadable.Tests.SerializerTests+ExceptionWithMemberNamedSource
+            Message: msg
+            Source: custom
+            """);
+    }
+
+    [Fact]
+    public void ExceptionConverter_HiddenMembers()
+    {
+        var options = new HumanReadableSerializerOptions().AddExceptionConverter();
+
+        AssertSerialization(new ExceptionWithHiddenMembers(), options, """
+            Type: Meziantou.Framework.HumanReadable.Tests.SerializerTests+ExceptionWithHiddenMembers
+            Message: new message
+            Link: new link
+            """);
+    }
+
+    [SuppressMessage("Design", "CA1032:Implement standard exception constructors", Justification = "Only used by a test")]
+    private sealed class ExceptionWithMemberNamedSource() : Exception("msg")
+    {
+        [HumanReadablePropertyName("Source")]
+        public string Origin => "custom";
+    }
+
+    [SuppressMessage("Design", "CA1032:Implement standard exception constructors", Justification = "Only used by a test")]
+    private sealed class ExceptionWithHiddenMembers() : Exception("msg")
+    {
+        public new string Message => "new message";
+        public new string Source => "new source";
+
+        [HumanReadablePropertyName("Link")]
+        public new string HelpLink => "new link";
     }
 
     [Fact]

@@ -8,6 +8,13 @@ internal sealed class TargetInvocationExceptionConverter : HumanReadableConverte
     {
         Debug.Assert(value is not null);
 
+        if (value.InnerException is null)
+        {
+            // HumanReadableSerializer.Serialize would find this converter again
+            options.GetConverter(typeof(Exception)).WriteValue(writer, value, value.GetType(), options);
+            return;
+        }
+
         HumanReadableSerializer.Serialize(writer, value.InnerException, options);
     }
 }

@@ -55,6 +55,7 @@ public static class HumanReadableSerializer
         // Successive calls on a thread often produce texts of similar lengths (e.g. the tests of a class), so the buffer
         // starts with the length of the previous text: growing it would copy the text written so far each time.
         var writer = new HumanReadableTextWriter(options, s_previousLength);
+        var previousContext = options.IsolateContext();
         try
         {
             Serialize(writer, value, type, options);
@@ -62,6 +63,7 @@ public static class HumanReadableSerializer
         }
         finally
         {
+            HumanReadableSerializerOptions.RestoreContext(previousContext);
             s_previousLength = Math.Min(writer.Length, MaxInitialCapacity);
             writer.Dispose();
         }
@@ -74,6 +76,16 @@ public static class HumanReadableSerializer
     /// <param name="options">Options to control the serialization behavior.</param>
     public static void Serialize(HumanReadableTextWriter writer, object? value, Type type, HumanReadableSerializerOptions options)
     {
+        Serialize(writer, value, type, options, bufferedCollection: null);
+    }
+
+    internal static void Serialize(HumanReadableTextWriter writer, BufferedCollection collection, HumanReadableSerializerOptions options)
+    {
+        Serialize(writer, collection.Value, collection.Value.GetType(), options, collection);
+    }
+
+    private static void Serialize(HumanReadableTextWriter writer, object? value, Type type, HumanReadableSerializerOptions options, BufferedCollection? bufferedCollection)
+    {
         using (options.BeginScope())
         {
             // Converters can recurse without writing an object or an array (e.g. a converter forwarding to an inner value),
@@ -85,6 +97,12 @@ public static class HumanReadableSerializer
                 // A value already being written by one of its parents is a cycle
                 if (!writer.TryBeginValue(value, out previousPendingValue))
                     return;
+
+                if (bufferedCollection is not null)
+                {
+                    bufferedCollection.Converter.WriteItems(writer, bufferedCollection.Items, options);
+                    return;
+                }
 
                 var converter = options.GetConverter(type);
                 converter.WriteValue(writer, value, type, options);

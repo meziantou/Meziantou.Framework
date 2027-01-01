@@ -87,6 +87,8 @@ Assert.Equal("Name: Ada", HumanReadableSerializer.Serialize(user, options));
 | [WhenWritingDefaultOrEmptyCollection](cref:Meziantou.Framework.HumanReadable.HumanReadableIgnoreCondition.WhenWritingDefaultOrEmptyCollection) | The value is the default or an empty collection |
 | [Custom](cref:Meziantou.Framework.HumanReadable.HumanReadableIgnoreCondition.Custom) | [CustomCondition](cref:Meziantou.Framework.HumanReadable.HumanReadableIgnoreAttribute.CustomCondition) returns `true` |
 
+To know whether a sequence is empty, the serializer uses its `Count` when it has one. Otherwise, it reads all the items, then writes the ones it read: the sequence is enumerated once, so a sequence that can be read only once is written with all its items. A [converter](05-Converters.md) that you register for the type of the sequence receives the original value instead, after an enumerator was created to look for a first item.
+
 With [Custom](cref:Meziantou.Framework.HumanReadable.HumanReadableIgnoreCondition.Custom), [CustomCondition](cref:Meziantou.Framework.HumanReadable.HumanReadableIgnoreAttribute.CustomCondition) is a `Func<HumanReadableIgnoreData, bool>` that receives the [Value](cref:Meziantou.Framework.HumanReadable.HumanReadableIgnoreData.Value) of the member, and the [Exception](cref:Meziantou.Framework.HumanReadable.HumanReadableIgnoreData.Exception) thrown by its getter, if any. Use it with [AddAttribute](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions.AddAttribute) (below), as an attribute argument cannot be a lambda.
 
 ## Configure types you do not own

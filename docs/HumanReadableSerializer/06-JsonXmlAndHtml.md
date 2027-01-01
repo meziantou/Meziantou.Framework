@@ -39,6 +39,8 @@ Assert.Equal("""
 | `AddXmlFormatter(XmlFormatterOptions?)` | `application/xml`, `text/xml`, `*+xml` | [WriteIndented](cref:Meziantou.Framework.HumanReadable.ValueFormatters.XmlFormatterOptions.WriteIndented) (default `true`), [OrderAttributes](cref:Meziantou.Framework.HumanReadable.ValueFormatters.XmlFormatterOptions.OrderAttributes) (default `false`) |
 | `AddUrlEncodedFormFormatter(UrlEncodedFormFormatterOptions?)` | `application/x-www-form-urlencoded` | [OrderProperties](cref:Meziantou.Framework.HumanReadable.ValueFormatters.UrlEncodedFormFormatterOptions.OrderProperties), [UnescapeValues](cref:Meziantou.Framework.HumanReadable.ValueFormatters.UrlEncodedFormFormatterOptions.UnescapeValues) and [PrettyFormat](cref:Meziantou.Framework.HumanReadable.ValueFormatters.UrlEncodedFormFormatterOptions.PrettyFormat) (default `true`) |
 
+The form formatter sorts the properties by name. The values of a repeated name keep their order, which has a meaning in a form. It writes the form on one line when [PrettyFormat](cref:Meziantou.Framework.HumanReadable.ValueFormatters.UrlEncodedFormFormatterOptions.PrettyFormat) is `false`, where the unescaped values keep the separators (`%`, `&`, `+` and `=`) escaped. Set the three options to `false` to keep the original text.
+
 Without a formatter, the value is written as it is. A value that cannot be parsed, such as invalid JSON, is written as it is too.
 
 [FormatAsStandardObject](cref:Meziantou.Framework.HumanReadable.ValueFormatters.JsonFormatterOptions.FormatAsStandardObject) writes the JSON as the serializer writes objects, without braces and quotes:

@@ -6,6 +6,10 @@ namespace Meziantou.Framework.HumanReadable;
 internal sealed class SerializationContext
 {
     public int Count { get; set; }
+
+    /// <summary>The options of the outermost call, or <see langword="null"/> when no call is active.</summary>
+    public HumanReadableSerializerOptions? Options { get; private set; }
+
     public ConcurrentDictionary<string, object?>? Data { get; set; }
 
     public T GetOrSetSerializationData<T>(string name, Func<T> addValue)
@@ -14,8 +18,9 @@ internal sealed class SerializationContext
         return (T)Data.GetOrAdd(name, static (key, addValue) => addValue(), addValue)!;
     }
 
-    public ScopeContext BeginScope()
+    public ScopeContext BeginScope(HumanReadableSerializerOptions options)
     {
+        Options ??= options;
         Count++;
         return new ScopeContext(this);
     }
@@ -28,6 +33,7 @@ internal sealed class SerializationContext
         if (Count == 0)
         {
             Data = null;
+            Options = null;
         }
     }
 

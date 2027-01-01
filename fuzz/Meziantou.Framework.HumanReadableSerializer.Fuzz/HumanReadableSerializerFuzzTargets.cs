@@ -1,6 +1,8 @@
 using System.Buffers;
+using System.Collections;
 using System.Collections.Immutable;
 using System.Globalization;
+using System.Reflection;
 using System.Text;
 using Meziantou.Framework.Fuzzing;
 using Meziantou.Framework.HumanReadable;
@@ -101,7 +103,8 @@ public static class HumanReadableSerializerFuzzTargets
 
     /// <summary>
     /// The input is an option byte (bit 0: show the invisible characters) followed by a text. The characters of the text are the keys of dictionaries.
-    /// A dictionary whose keys are characters is written as the dictionary whose keys are the same strings, unless a key is written on several lines.
+    /// A dictionary whose keys are characters is written as the dictionary whose keys are the same strings, as a list of key-value pairs when a key is written on several lines.
+    /// A converter that writes the strings as the built-in one does not change the output.
     /// </summary>
     [FuzzTarget("human-readable-serializer-dictionary-keys")]
     [FuzzSeedSource(nameof(GetSeeds))]
@@ -115,12 +118,14 @@ public static class HumanReadableSerializerFuzzTargets
         var keys = text.Distinct().Order().ToArray();
         var charDictionary = new Dictionary<char, int>();
         var stringDictionary = new Dictionary<string, int>(StringComparer.Ordinal);
-        var hashtable = new System.Collections.Hashtable();
+        var hashtable = new Hashtable();
+        var stringHashtable = new Hashtable();
         for (var i = 0; i < keys.Length; i++)
         {
             charDictionary[keys[i]] = i;
             stringDictionary[keys[i].ToString()] = i;
             hashtable[keys[i]] = i;
+            stringHashtable[keys[i].ToString()] = i;
         }
 
         var output = HumanReadableSerializer.Serialize(charDictionary, options);
@@ -131,15 +136,43 @@ public static class HumanReadableSerializerFuzzTargets
         {
             FuzzAssert.True(output.StartsWith("- Key:", StringComparison.Ordinal), "A dictionary with a multi-line key is not written as a list of key-value pairs");
         }
-        else
+
+        FuzzAssert.Equal(HumanReadableSerializer.Serialize(stringDictionary, options), output, "A dictionary with scalar keys is not written as the dictionary with the same string keys");
+        FuzzAssert.Equal(HumanReadableSerializer.Serialize(stringHashtable, options), output, "A Hashtable is not written as the generic dictionary with the same string keys");
+        FuzzAssert.Equal(HumanReadableSerializer.Serialize(stringDictionary.ToList(), options), output, "A list of pairs is not written as the dictionary with the same string keys");
+
+        object[] values =
+        [
+            new Dictionary<string, string>(StringComparer.Ordinal) { [text] = text },
+            new System.Collections.Specialized.ListDictionary { [text] = text },
+            new System.Collections.Specialized.StringDictionary { [text] = text },
+        ];
+        var stringConverterOptions = showInvisibleCharacters ? ShowInvisibleCharactersStringConverterOptions : StringConverterOptions;
+        foreach (var value in values)
         {
-            FuzzAssert.Equal(HumanReadableSerializer.Serialize(stringDictionary, options), output, "A dictionary with scalar keys is not written as the dictionary with the same string keys");
+            FuzzAssert.Equal(HumanReadableSerializer.Serialize(value, options), HumanReadableSerializer.Serialize(value, stringConverterOptions), "A converter that writes the strings as is changes the output");
         }
+    }
+
+    private static readonly HumanReadableSerializerOptions StringConverterOptions = CreateStringConverterOptions(showInvisibleCharacters: false);
+    private static readonly HumanReadableSerializerOptions ShowInvisibleCharactersStringConverterOptions = CreateStringConverterOptions(showInvisibleCharacters: true);
+
+    private static HumanReadableSerializerOptions CreateStringConverterOptions(bool showInvisibleCharacters)
+    {
+        var options = new HumanReadableSerializerOptions { ShowInvisibleCharactersInValues = showInvisibleCharacters };
+        options.Converters.Add(new AsIsStringConverter());
+        options.MakeReadOnly();
+        return options;
+    }
+
+    private sealed class AsIsStringConverter : HumanReadableConverter<string>
+    {
+        protected override void WriteValue(HumanReadableTextWriter writer, string? value, HumanReadableSerializerOptions options) => writer.WriteValue(value!);
     }
 
     /// <summary>
     /// The input is an option byte (bit 0: show the invisible characters) followed by a text, used as the message of an exception and the key of its data.
-    /// The exception is written as an object with the same members.
+    /// The exception is written as an object with the same members, and so is a <see cref="TargetInvocationException"/> without inner exception.
     /// </summary>
     [FuzzTarget("human-readable-serializer-exception")]
     [FuzzSeedSource(nameof(GetSeeds))]
@@ -162,6 +195,12 @@ public static class HumanReadableSerializerFuzzTargets
             InnerException = new { Type = "System.ArgumentException", Message = innerMessage, ParamName = text },
         }, options);
         FuzzAssert.Equal(expected, output, "An exception is not written as an object with the same members");
+
+        // A TargetInvocationException is replaced by its inner exception, when it has one
+        FuzzAssert.Equal(expected, HumanReadableSerializer.Serialize(new TargetInvocationException(text, exception), options), "A TargetInvocationException is not written as its inner exception");
+
+        var expectedWithoutInnerException = HumanReadableSerializer.Serialize(new { Type = "System.Reflection.TargetInvocationException", Message = text }, options);
+        FuzzAssert.Equal(expectedWithoutInnerException, HumanReadableSerializer.Serialize(new TargetInvocationException(text, inner: null), options), "A TargetInvocationException without inner exception is not written as an object with the same members");
     }
 
     // The spaces at the edges of a value are replaced. An indented line starts with spaces, but no line ends with one.
@@ -284,8 +323,74 @@ public static class HumanReadableSerializerFuzzTargets
         var sortedDictionary = new SortedDictionary<string, int>(items.ToDictionary(item => item, item => item.Length, StringComparer.Ordinal), StringComparer.Ordinal);
         FuzzAssert.Equal(HumanReadableSerializer.Serialize(new { Items = sortedDictionary }), dictionaries[0], "The keys of the dictionary are not sorted");
 
+        // A line break in the text is a key that cannot be written as the name of a property
+        var charDictionaries = comparers.Select(comparer => HumanReadableSerializer.Serialize(new { Items = text.Distinct().ToImmutableDictionary(item => item, item => (int)item, comparer) })).ToArray();
+        FuzzAssert.Equal(charDictionaries[0], charDictionaries[1], "The output of a dictionary with scalar keys depends on the hash codes");
+
         // The marker of the first item is on the line of the parent item
         static string SortLines(string value) => string.Join('\n', value.Split('\n').Select(line => line.TrimStart(' ', '-')).Order(StringComparer.Ordinal));
+    }
+
+    /// <summary>
+    /// The input is an option byte (the ignore condition) followed by a text whose items are separated by commas; an empty text has no item. A sequence that can be enumerated
+    /// only once is written as the list that has the same items, and is ignored when the list is.
+    /// </summary>
+    [FuzzTarget("human-readable-serializer-one-shot-sequence")]
+    [FuzzSeedSource(nameof(GetOneShotSequenceSeeds))]
+    [FuzzDictionary(nameof(UnorderedTokens))]
+    internal static void SerializeOneShotSequence(byte condition, string text)
+    {
+        var options = IgnoreConditionOptions[condition % IgnoreConditionOptions.Length];
+        var items = text.Length is 0 ? [] : text.Split(',');
+        var pairs = items.Select((item, index) => KeyValuePair.Create(item, index)).ToArray();
+
+        var expected = HumanReadableSerializer.Serialize(new { Items = items, Pairs = pairs, Objects = items, End = 1 }, options);
+        var output = HumanReadableSerializer.Serialize(new { Items = new OneShotSequence<string>(items), Pairs = new OneShotSequence<KeyValuePair<string, int>>(pairs), Objects = ReadOnce(items), End = 1 }, options);
+        FuzzAssert.Equal(expected, output, "A sequence that can be enumerated once is not written as a list");
+
+        static IEnumerable ReadOnce(string[] items) => new OneShotNonGenericSequence(items.GetEnumerator());
+    }
+
+    private static readonly HumanReadableSerializerOptions[] IgnoreConditionOptions =
+    [
+        CreateIgnoreConditionOptions(HumanReadableIgnoreCondition.Never),
+        CreateIgnoreConditionOptions(HumanReadableIgnoreCondition.WhenWritingEmptyCollection),
+        CreateIgnoreConditionOptions(HumanReadableIgnoreCondition.WhenWritingDefaultOrEmptyCollection),
+    ];
+
+    private static HumanReadableSerializerOptions CreateIgnoreConditionOptions(HumanReadableIgnoreCondition condition)
+    {
+        var options = new HumanReadableSerializerOptions { DefaultIgnoreCondition = condition };
+        options.MakeReadOnly();
+        return options;
+    }
+
+    private sealed class OneShotSequence<T>(IEnumerable<T> items) : IEnumerable<T>
+    {
+        private IEnumerable<T>? _items = items;
+
+        public IEnumerator<T> GetEnumerator()
+        {
+            FuzzAssert.True(_items is not null, "The sequence is enumerated twice");
+            var result = _items.GetEnumerator();
+            _items = null;
+            return result;
+        }
+
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    private sealed class OneShotNonGenericSequence(IEnumerator items) : IEnumerable
+    {
+        private IEnumerator? _items = items;
+
+        public IEnumerator GetEnumerator()
+        {
+            FuzzAssert.True(_items is not null, "The sequence is enumerated twice");
+            var result = _items;
+            _items = null;
+            return result;
+        }
     }
 
     private static readonly string[] UnorderedTokens = [",", "\n", " ", "- ", "a", "b", "aa"];
@@ -300,8 +405,12 @@ public static class HumanReadableSerializerFuzzTargets
     }
 
     // The order of the immutable collections depends on the hash codes, which this comparer changes without starting another process
-    private sealed class SeededComparer(int seed) : IEqualityComparer<string>
+    private sealed class SeededComparer(int seed) : IEqualityComparer<string>, IEqualityComparer<char>
     {
+        public bool Equals(char x, char y) => x == y;
+
+        public int GetHashCode(char obj) => unchecked(obj * seed);
+
         public bool Equals(string? x, string? y) => string.Equals(x, y, StringComparison.Ordinal);
 
         public int GetHashCode(string obj)
@@ -330,6 +439,19 @@ public static class HumanReadableSerializerFuzzTargets
         yield return FuzzSeed.FromText("single", [], "a");
         yield return FuzzSeed.FromText("empty-item", [], "b,,a");
         yield return FuzzSeed.FromText("multi-line-items", [], "c\nd,b\n\na,\n,a");
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetOneShotSequenceSeeds()
+    {
+        for (byte condition = 0; condition < IgnoreConditionOptions.Length; condition++)
+        {
+            var suffix = "-condition-" + condition.ToString(CultureInfo.InvariantCulture);
+            yield return FuzzSeed.FromText("empty" + suffix, [condition], "");
+            yield return FuzzSeed.FromText("single" + suffix, [condition], "a");
+            yield return FuzzSeed.FromText("several" + suffix, [condition], "b,a,c");
+            yield return FuzzSeed.FromText("empty-item" + suffix, [condition], "b,,a");
+            yield return FuzzSeed.FromText("multi-line-items" + suffix, [condition], "c\nd,b\n\na,\n,a");
+        }
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetSeeds()

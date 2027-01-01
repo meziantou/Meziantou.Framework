@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Runtime.Intrinsics;
 using Meziantou.Framework.Imaging.Internals;
 
 namespace Meziantou.Framework.Imaging.Tests;
@@ -138,6 +139,17 @@ public sealed class Av1EncoderRoundTripTests
         for (var effort = 0; effort <= 9; effort++)
         {
             data.Add(200, 136, 8, "420", "photo", 70, effort);
+        }
+
+        // The two searches of the efforts 5 to 8, with the blocks that cross the edges of the frame
+        index = 0;
+        foreach (var format in formats)
+        {
+            foreach (var effort in new[] { 5, 6, 7, 8 })
+            {
+                data.Add(139, 75, 8 + (2 * (index % 3)), format, contents[index % contents.Length], qualities[((2 * index) + 2) % qualities.Length], effort);
+                index++;
+            }
         }
 
         // The tools of the highest effort only: superblocks of 128 samples, which the frame does not always fill, at the
@@ -389,6 +401,10 @@ public sealed class Av1EncoderRoundTripTests
         // Screens with blocks that are copies of blocks of their tile: one worker codes them, with any number of workers
         { 384, 192, "444", "blocks", -1, 5, 1, 0, false, 2 },
         { 1024, 40, "420", "blocks", 60, 9, 1, 0, false, 2 },
+
+        // The effort 6 encodes a still picture too, whose blocks are searched twice
+        { 256, 130, "420", "photo", 50, 6, 1, 1, false, 4 },
+        { 1024, 40, "444", "blocks", 60, 6, 1, 0, false, 2 },
     };
 
     /// <summary>
@@ -402,7 +418,7 @@ public sealed class Av1EncoderRoundTripTests
     [MemberData(nameof(TiledCases))]
     public void TilesEncodedByWorkersAreTheTilesOfOneWorker(int width, int height, string format, string content, int quality, int effort, int tileColsLog2, int tileRowsLog2, bool defersSymbols, int tileCount)
     {
-        var stillPicture = effort is 9;
+        var stillPicture = effort is 6 or 9;
         var frameCount = stillPicture ? 1 : 3;
         var name = $"tiles-{width}x{height}-{format}-{content}-q{quality}-e{effort}-{tileColsLog2}x{tileRowsLog2}-{defersSymbols}";
         var expected = Encode(workers: 1, reverse: false, out var tiles);
@@ -1929,21 +1945,117 @@ public sealed class Av1EncoderRoundTripTests
     }
 
     [Theory]
-    [InlineData(1001, 24, 8, "444", 60, 0, false)]
-    [InlineData(1001, 20, 8, "444", 20, 25, false)]
-    [InlineData(970, 22, 8, "420", 75, 60, false)]
-    [InlineData(450, 133, 10, "400", 50, 60, false)]
-    [InlineData(980, 20, 12, "422", 90, 0, false)]
-    [InlineData(1001, 20, 8, "444", 50, 60, true)]
-    [InlineData(450, 133, 10, "400", 70, 25, true)]
-    public void BlocksOfALossyScreenAreCopiedFromTheFrame(int width, int height, int bitDepth, string format, int quality, int changePeriod, bool fixedSequenceHeader)
+    [InlineData(4, 100, false)]
+    [InlineData(5, 100, true)]
+    [InlineData(5, 65, true)]
+    [InlineData(5, 30, false)]
+    [InlineData(5, 0, false)]
+    [InlineData(8, 65, true)]
+    [InlineData(8, 30, false)]
+    [InlineData(9, 30, true)]
+    [InlineData(9, 0, false)]
+    public void ALossyPageHasCopiesWhenEnoughOfItIsTheContentOfAScreen(int effort, int screenPercentage, bool expected)
     {
-        var name = $"lossy-copy-{width}x{height}-{bitDepth}-{format}-q{quality}-{changePeriod}-{fixedSequenceHeader}";
+        const int Width = 1008;
+        const int Height = 24;
+        var name = $"page-e{effort}-{screenPercentage}";
+        var scope = AllocationScope.Create(ImageConfiguration.Default, name);
+        var settings = new Av1EncoderSettings(Width, Height, BitDepth: 8, Monochrome: true, SubsamplingX: 1, SubsamplingY: 1, ColorPrimaries: 1, TransferCharacteristics: 13, MatrixCoefficients: 6, FullRange: true, ChromaSamplePosition: 0, StillPicture: true, Lossless: false, Quality: 50, effort);
+        using var encoder = new Av1Encoder(scope, settings);
+        using var decoder = new Av1Decoder(scope);
+
+        // Text that repeats in the first columns, and samples of many values in the other ones
+        var source = encoder.GetSourcePlane(0);
+        var random = new Random(3);
+        for (var y = 0; y < Height; y++)
+        {
+            var row = source.GetRow(y);
+            for (var x = 0; x < Width; x++)
+            {
+                var isText = x * 100 < screenPercentage * Width;
+                row[x] = (ushort)(isText ? ((x % 48) * (y % 24)) % 7 < 2 ? 20 : 235 : Math.Clamp(128 + (int)(70 * Math.Sin(x / 17.0) * Math.Cos(y / 23.0)) + random.Next(40), 0, 255));
+            }
+        }
+
+        encoder.BeginFrame();
+        while (!encoder.Encode(XunitCancellationToken))
+        {
+        }
+
+        var payload = encoder.Payload.ToArray();
+        decoder.SetInput(payload, 0, payload.Length);
+        var frame = decoder.DecodeNextOutputFrame(XunitCancellationToken);
+        Assert.NotNull(frame);
+        try
+        {
+            Assert.Equal(expected, frame.Header.AllowIntrabc);
+            Assert.Equal(screenPercentage > 0, frame.Header.AllowScreenContentTools);
+
+            // A block copies samples that are far behind it: a narrow part of text has nothing to copy
+            if (screenPercentage >= 65)
+                Assert.Equal(expected, decoder.Tools.HasFlag(Av1Tools.IntraBlockCopy));
+
+            var decoded = frame.GetPlane(0);
+            for (var y = 0; y < Height; y++)
+            {
+                Assert.True(encoder.Reconstruction.GetPlane(0).GetRow(y).SequenceEqual(decoded.GetRow(y)), $"{name}: row {y} is not the row that the encoder reconstructed");
+            }
+        }
+        finally
+        {
+            frame.Release();
+        }
+    }
+
+    [Theory]
+    [InlineData(4)]
+    [InlineData(8)]
+    public void TheHashesOfEightCellsAreTheOnesOfEachCell(int cell)
+    {
+        const int Stride = 40;
+        var random = new Random(cell);
+        var samples = new ushort[Stride * 24];
+        for (var i = 0; i < samples.Length; i++)
+        {
+            // Flat cells on the left, and the largest samples of 12 bits
+            samples[i] = (ushort)(i % Stride < 14 ? 4095 : random.Next(4096));
+        }
+
+        for (var y = 0; y <= 24 - cell; y++)
+        {
+            for (var x = 0; x + cell + 7 <= Stride; x++)
+            {
+                Av1TileCoder.GetBlockCopyHashes(samples.AsSpan((y * Stride) + x), Stride, cell, out var hashes1, out var hashes2, out var flat);
+                for (var i = 0; i < 8; i++)
+                {
+                    Assert.Equal(Av1TileCoder.TryGetBlockCopyHash(samples, Stride, x + i, y, cell, out var hash), flat.GetElement(i) is 0);
+                    Assert.Equal((uint)hash, i < 4 ? hashes1.GetElement(i) : hashes2.GetElement(i - 4));
+                }
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(9, 1001, 24, 8, "444", 60, 0, false)]
+    [InlineData(9, 1001, 20, 8, "444", 20, 25, false)]
+    [InlineData(9, 970, 22, 8, "420", 75, 60, false)]
+    [InlineData(9, 450, 133, 10, "400", 50, 60, false)]
+    [InlineData(9, 980, 20, 12, "422", 90, 0, false)]
+    [InlineData(9, 1001, 20, 8, "444", 50, 60, true)]
+    [InlineData(9, 450, 133, 10, "400", 70, 25, true)]
+    [InlineData(5, 1001, 24, 8, "444", 60, 0, false)]
+    [InlineData(5, 970, 22, 8, "420", 75, 60, false)]
+    [InlineData(6, 450, 133, 10, "400", 50, 60, false)]
+    [InlineData(7, 1001, 20, 8, "444", 20, 25, false)]
+    [InlineData(8, 980, 20, 12, "422", 90, 0, false)]
+    public void BlocksOfALossyScreenAreCopiedFromTheFrame(int effort, int width, int height, int bitDepth, string format, int quality, int changePeriod, bool fixedSequenceHeader)
+    {
+        var name = $"lossy-copy-e{effort}-{width}x{height}-{bitDepth}-{format}-q{quality}-{changePeriod}-{fixedSequenceHeader}";
         var scope = AllocationScope.Create(ImageConfiguration.Default, name);
         var monochrome = format is "400";
         var subsamplingX = format is "420" or "422" ? 1 : 0;
         var subsamplingY = format is "420" ? 1 : 0;
-        var settings = new Av1EncoderSettings(width, height, bitDepth, monochrome, subsamplingX, subsamplingY, ColorPrimaries: 1, TransferCharacteristics: 13, MatrixCoefficients: 6, FullRange: true, ChromaSamplePosition: 0, StillPicture: true, Lossless: false, quality, Effort: 9, FixedSequenceHeader: fixedSequenceHeader);
+        var settings = new Av1EncoderSettings(width, height, bitDepth, monochrome, subsamplingX, subsamplingY, ColorPrimaries: 1, TransferCharacteristics: 13, MatrixCoefficients: 6, FullRange: true, ChromaSamplePosition: 0, StillPicture: true, Lossless: false, quality, effort, FixedSequenceHeader: fixedSequenceHeader);
         var planeCount = monochrome ? 1 : 3;
         var max = (1 << bitDepth) - 1;
 
@@ -2128,12 +2240,15 @@ public sealed class Av1EncoderRoundTripTests
     }
 
     [Theory]
-    [InlineData(8, true, false)]
+    [InlineData(4, true, false)]
+    [InlineData(5, false, false)]
+    [InlineData(5, true, true)]
+    [InlineData(8, true, true)]
     [InlineData(9, false, false)]
     [InlineData(9, true, true)]
-    public void IntraBlockCopyOfALossyFrameIsForStillPicturesOfTheHighestEffort(int effort, bool stillPicture, bool expected)
+    public void IntraBlockCopyOfALossyFrameIsForStillPicturesFromTheEffort5(int effort, bool stillPicture, bool expected)
     {
-        var scope = AllocationScope.Create(ImageConfiguration.Default, nameof(IntraBlockCopyOfALossyFrameIsForStillPicturesOfTheHighestEffort));
+        var scope = AllocationScope.Create(ImageConfiguration.Default, nameof(IntraBlockCopyOfALossyFrameIsForStillPicturesFromTheEffort5));
         var settings = new Av1EncoderSettings(1024, 16, 8, Monochrome: true, 1, 1, 1, 13, 6, FullRange: true, ChromaSamplePosition: 0, stillPicture, Lossless: false, Quality: 60, effort);
         using var encoder = new Av1Encoder(scope, settings);
         using var decoder = new Av1Decoder(scope);

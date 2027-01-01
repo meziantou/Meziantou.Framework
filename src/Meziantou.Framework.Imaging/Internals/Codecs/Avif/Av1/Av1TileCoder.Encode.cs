@@ -70,8 +70,12 @@ internal ref partial struct Av1TileCoder
     private const int MaxMotionIterations = 8;
     private const long MaxCost = long.MaxValue / 4;
 
-    /// <summary>Sets the limits of the search.</summary>
-    public void SetDecisions(in Av1EncoderDecisions decisions) => _decisions = decisions;
+    /// <summary>Sets the limits of the search, and the ones of the second search of the blocks that the first one keeps.</summary>
+    public void SetDecisions(in Av1EncoderDecisions decisions, in Av1EncoderDecisions refinedDecisions)
+    {
+        _decisions = decisions;
+        _refinedDecisions = refinedDecisions;
+    }
 
     /// <summary>
     /// Encodes the row of superblocks that starts at the row <paramref name="r"/> of 4x4 blocks of a tile: the counterpart of
@@ -127,6 +131,8 @@ internal ref partial struct Av1TileCoder
         _sink = SymbolSink.Cost;
         workspace.CoefficientCosts.Invalidate();
         SearchPartition(r, c, sbSize, MaxCost);
+        if (_decisions.RefinesBlocks && _header.FrameIsIntra && !_header.CodedLossless)
+            RefineSuperblock(r, c, sbSize, sbSize4);
 
         // The stream: the same blocks, coded from the contexts that the superblock started with. The tape gets them
         // instead when the frame writes its tiles last, with the position of the superblock before its blocks
@@ -143,6 +149,46 @@ internal ref partial struct Av1TileCoder
         }
 
         ReplayPartition(r, c, sbSize);
+    }
+
+    // Searches the blocks of the partitions that the search of a superblock kept again, with more modes and transforms: the
+    // first search compares many blocks, most of which are dropped, with the candidates that are enough to choose between
+    // them. The records of the blocks are replaced
+    private void RefineSuperblock(int r, int c, int sbSize, int sbSize4)
+    {
+        CopyContexts(_workspace!.SuperblockContexts, r, c, sbSize4, sbSize4, save: false);
+        var decisions = _decisions;
+        var start = _recordPosition;
+        _decisions = _refinedDecisions;
+        _refines = true;
+        _refinedPosition = 0;
+        ReplayPartition(r, c, sbSize);
+        Debug.Assert(_refinedPosition == start);
+        _refines = false;
+        _decisions = decisions;
+        _workspace.Records[start.._recordPosition].CopyTo(_workspace.Records);
+    }
+
+    // Searches the next block that the first search kept again. A copy of another part of the frame stays as it is: it does not
+    // depend on the blocks next to it, and its samples are still in the frame
+    private void RefineBlock(int r, int c, int subSize, int level)
+    {
+        var workspace = _workspace!;
+        var record = workspace.Records.Slice(_refinedPosition, RecordHeaderLength);
+        var length = record[RecordLength];
+        if ((record[RecordFlags] & RecordInterFlag) is not 0)
+        {
+            var start = _recordPosition;
+            workspace.EnsureRecords(start, length);
+            workspace.Records.Slice(_refinedPosition, length).CopyTo(workspace.Records[start..]);
+            ReplayBlock(r, c, subSize);
+        }
+        else
+        {
+            SearchCodedOrSkippedIntraBlock(r, c, subSize, level);
+        }
+
+        _refinedPosition += length;
     }
 
     // The search of section 5.11.4 "Decode partition syntax": the partition of the block at (r, c), and what it holds. On
@@ -247,8 +293,8 @@ internal ref partial struct Av1TileCoder
             if (partition is Av1Constants.PartitionHorz or Av1Constants.PartitionVert && !_decisions.ExhaustiveSearch && noneCost is not MaxCost && splitCost is not MaxCost)
             {
                 // Two rectangles are between the block as a whole and the block split in four: they are tried when
-                // these two cost about the same, within a quarter
-                if (Math.Min(noneCost, splitCost) * 4 < Math.Max(noneCost, splitCost) * 3)
+                // these two cost about the same
+                if (Math.Min(noneCost, splitCost) * 16 < Math.Max(noneCost, splitCost) * _decisions.RectangularPartitionThreshold)
                     continue;
             }
 
@@ -341,13 +387,25 @@ internal ref partial struct Av1TileCoder
         return subSize is not Av1Constants.BlockInvalid && (_planeCount is 1 || GetPlaneResidualSize(subSize, 1) is not Av1Constants.BlockInvalid);
     }
 
-    // Writes the recorded partition of the block at (r, c) and what it holds
+    // Writes the recorded partition of the block at (r, c) and what it holds, or records it again while its blocks are refined
     private void ReplayPartition(int r, int c, int bSize)
     {
         if (r >= _miRows || c >= _miCols)
             return;
 
-        var partition = _workspace!.Records[_recordPosition++];
+        var workspace = _workspace!;
+        int partition;
+        if (_refines)
+        {
+            partition = workspace.Records[_refinedPosition++];
+            workspace.EnsureRecords(_recordPosition, 1);
+            workspace.Records[_recordPosition++] = partition;
+        }
+        else
+        {
+            partition = workspace.Records[_recordPosition++];
+        }
+
         WritePartition(r, c, bSize, partition);
         VisitPartition(r, c, bSize, partition, search: false);
     }
@@ -449,7 +507,15 @@ internal ref partial struct Av1TileCoder
         if (search)
             return SearchBlock(r, c, subSize, level);
 
-        ReplayBlock(r, c, subSize);
+        if (_refines)
+        {
+            RefineBlock(r, c, subSize, level);
+        }
+        else
+        {
+            ReplayBlock(r, c, subSize);
+        }
+
         return 0;
     }
 
@@ -826,6 +892,20 @@ internal ref partial struct Av1TileCoder
         // A block that is mostly outside the frame is searched with the palette of the most colors only: its samples outside
         // the frame repeat the last row or column, and the partitions of the edge search the smaller blocks inside it as well
         var searchesPaletteSizes = _decisions.PaletteSizes && IsMostlyInFrame(r, c, bw4, bh4, _miRows, _miCols);
+
+        // A block that the first search coded with a palette keeps one in most cases, and a block coded without seldom gets
+        // one: the second search is narrower for what was not kept
+        var lumaModeCandidates = _decisions.LumaModeCandidates;
+        var refinesPalette = _refines && workspace.Records[_refinedPosition + RecordPaletteSizeY] > 0;
+        if (refinesPalette)
+        {
+            lumaModeCandidates = 1;
+        }
+        else if (_refines)
+        {
+            searchesPaletteSizes = false;
+        }
+
         var start = _recordPosition;
         workspace.EnsureRecords(start, RecordHeaderLength);
         var contexts = workspace.GetContextSnapshot(level, block: true);
@@ -836,7 +916,7 @@ internal ref partial struct Av1TileCoder
         Span<long> estimates = stackalloc long[IntraModeCount];
         Span<int> modes = stackalloc int[IntraModeCount];
         var lumaStart = start + RecordHeaderLength;
-        var lumaCount = RankIntraModes(contexts, r, c, bw4, bh4, planeMask: 0b001, estimates, modes, _decisions.LumaModeCandidates);
+        var lumaCount = RankIntraModes(contexts, r, c, bw4, bh4, planeMask: 0b001, estimates, modes, lumaModeCandidates);
         var maxTxSize = _txSize;
         var luma = new LumaSearch { R = r, C = c, Bw4 = bw4, Bh4 = bh4, Level = level, Start = lumaStart, BestCost = MaxCost, BestMode = Av1Constants.DcPred, BestFilterIntra = -1, BestTxSize = maxTxSize };
         Span<long> candidateCosts = stackalloc long[MaxIntraCandidates];
@@ -848,7 +928,7 @@ internal ref partial struct Av1TileCoder
             candidateCosts[lumaCandidateCount++] = TryLumaMode(ref luma, modes[i], angleDelta: 0, filterIntraMode: -1, maxTxSize);
         }
 
-        if (_decisions.LumaAngleModes > 0 && subSize >= Av1Constants.Block8x8)
+        if (_decisions.LumaAngleModes > 0 && !refinesPalette && subSize >= Av1Constants.Block8x8)
         {
             Span<bool> isRefined = stackalloc bool[MaxIntraCandidates];
             for (var k = 0; k < _decisions.LumaAngleModes; k++)
@@ -882,6 +962,7 @@ internal ref partial struct Av1TileCoder
                 var heldPalette = paletteSize;
                 for (var size = paletteSize; size >= 2; size--)
                 {
+                    var previousCost = luma.BestCost;
                     if (size < paletteSize)
                     {
                         FindLumaPalette(size);
@@ -891,6 +972,10 @@ internal ref partial struct Av1TileCoder
                     heldPalette = size | SmoothedPalette;
                     FindLumaPalette(heldPalette);
                     TryLumaMode(ref luma, Av1Constants.DcPred, angleDelta: 0, filterIntraMode: -1, maxTxSize, heldPalette);
+
+                    // Fewer colors cost less and less, or the second search of a block stops there
+                    if (_refines && size < paletteSize && luma.BestCost == previousCost)
+                        break;
                 }
 
                 if (luma.BestPalette > 0 && luma.BestPalette != heldPalette)
@@ -898,7 +983,7 @@ internal ref partial struct Av1TileCoder
             }
         }
 
-        if (_decisions.LumaAngleModes is 0 && _decisions.AngleDeltas && subSize >= Av1Constants.Block8x8 && IsDirectionalMode(luma.BestMode))
+        if (_decisions.LumaAngleModes is 0 && _decisions.AngleDeltas && !refinesPalette && subSize >= Av1Constants.Block8x8 && IsDirectionalMode(luma.BestMode))
         {
             var mode = luma.BestMode;
             if (_decisions.ExhaustiveSearch)
@@ -932,11 +1017,14 @@ internal ref partial struct Av1TileCoder
                 // The estimates predicted the block: the frame does not hold the best mode any more
                 luma.LastIsBest = false;
                 if (bestDelta is not 0)
-                    TryLumaMode(ref luma, mode, bestDelta, filterIntraMode: -1, maxTxSize);
+                {
+                    candidates[lumaCandidateCount] = PackCandidate(mode, bestDelta, filterIntraMode: -1);
+                    candidateCosts[lumaCandidateCount++] = TryLumaMode(ref luma, mode, bestDelta, filterIntraMode: -1, maxTxSize);
+                }
             }
         }
 
-        if (_decisions.FilterIntra)
+        if (_decisions.FilterIntra && !refinesPalette)
         {
             _yMode = Av1Constants.DcPred;
             if (IsFilterIntraAllowed())
@@ -966,7 +1054,8 @@ internal ref partial struct Av1TileCoder
                             (bestError, bestFilter) = (_estimates[mode], mode);
                     }
 
-                    TryLumaMode(ref luma, Av1Constants.DcPred, angleDelta: 0, bestFilter, maxTxSize);
+                    candidates[lumaCandidateCount] = PackCandidate(Av1Constants.DcPred, angleDelta: 0, bestFilter);
+                    candidateCosts[lumaCandidateCount++] = TryLumaMode(ref luma, Av1Constants.DcPred, angleDelta: 0, bestFilter, maxTxSize);
                 }
             }
         }
@@ -1976,7 +2065,11 @@ internal ref partial struct Av1TileCoder
             GetQuantizers(plane, out var dcQuantizer, out var acQuantizer);
             var denominator = Av1Reconstruction.GetDequantizationDenominator(txSz);
             Av1ForwardTransform.Forward(residual, coefficients, txSz, planeTxType);
-            if (_decisions.OptimizeLevels)
+
+            // The second search of a block compares its luma modes without the optimization, which takes longer than the rest
+            // of a candidate: the levels are optimized with the transform types of the best modes
+            var comparesModes = _refines && plane is 0 && !_searchesTransformTypes;
+            if (_decisions.OptimizeLevels && !comparesModes)
             {
                 // The residual is no longer needed: it holds the levels, which the optimization compares with the coefficients
                 var levels = residual[..count];
@@ -1989,7 +2082,7 @@ internal ref partial struct Av1TileCoder
             }
             else
             {
-                Av1Quantizer.Quantize(coefficients, coefficients, dcQuantizer, acQuantizer, denominator, _bitDepth, _decisions.QuantizerRounding);
+                Av1Quantizer.Quantize(coefficients, coefficients, dcQuantizer, acQuantizer, denominator, _bitDepth, comparesModes ? Av1EncoderDecisions.DefaultQuantizerRounding : _decisions.QuantizerRounding);
             }
         }
 

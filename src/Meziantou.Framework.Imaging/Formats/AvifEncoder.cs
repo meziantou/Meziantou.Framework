@@ -83,7 +83,7 @@ public sealed class AvifEncoder : ImageEncoder
     /// never changes the decoded pixels of lossless output.
     /// </summary>
     /// <remarks>
-    /// The effort 9 looks for the smallest file of a lossy still image, whatever the time it takes: it can be 4 times slower
+    /// The effort 9 looks for the smallest file of a lossy still image, whatever the time it takes: it can be 20 times slower
     /// than the effort 8 for such an image. It also gives the colors of an image whose chroma was subsampled (a JPEG file) back
     /// more closely, except those of thin text and shapes of saturated colors: no subsampled chroma holds them, whatever the
     /// effort. Set <see cref="ChromaSubsampling"/> to <see cref="AvifChromaSubsampling.Ratio444"/> for them.

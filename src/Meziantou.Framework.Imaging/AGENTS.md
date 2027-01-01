@@ -460,12 +460,14 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
   - The palettes of the block being coded live where the decoder has them (the scratch of the tile), and those of the
     blocks above and to the left are contexts: a candidate with a palette changes them, so they are in the context
     snapshots of a frame that has palettes, and the palettes of a block are in its record.
-  - A lossless key frame of screen content, or a lossy still picture of it at effort 9, allows intra block copy
+  - A lossless key frame of screen content, or a lossy still picture of it from effort 5, allows intra block copy
     (`Av1TileCoder.BlockCopy.cs`): the blocks of 8x8 source samples that a block may copy are in a hash table of the workspace, filled superblock by superblock with
     the delay that `IsMvValid` requires, and a candidate is always validated by `IsMvValid`, which is the function
     of the decoder. A copy is an inter block of an intra frame: it is searched, recorded and replayed by the code of
     the inter blocks. A lossy frame copies similar blocks too, found from a table of 4x4 source blocks, and codes the
-    residual. The other efforts do not, because a frame that copies blocks has no in-loop filter. Such a frame uses
+    residual. A frame that copies blocks has no in-loop filter, so the blocks of its photographs show at low quality:
+    below effort 9, a picture has copies only when half of it is screen content (`ScreenContent.Most`), and a finer
+    quantizer, which keeps the quality that the setting had before the copies. Such a frame uses
     superblocks of 64x64 samples: the delay of the copies is counted in superblocks, so larger ones leave few blocks to
     copy. That changes the sequence header, which the tiles of a grid must share
     (`Av1EncoderSettings.FixedSequenceHeader`).
@@ -483,6 +485,11 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
     makes its inputs smaller at equal quality, and stays out otherwise: the Limitations row of the readme lists the
     tools that were measured and left out, with their figures. Measure before and after with the report (it takes a
     filter on the names of its inputs), and add an input when the tool needs content that the report does not have.
+  - The efforts 5 to 8 search a lossy still picture twice (`Av1EncoderDecisions.RefinesBlocks`): `SearchPartition` chooses
+    the partitions of a superblock with few candidates, then `RefineSuperblock` searches the blocks that were kept again,
+    with the limits of `_refinedDecisions`. With the same limits for both, the bytes are the ones of one search. Widen the
+    second search first: the first one codes a dozen blocks for each one it keeps. Judge a change at equal quality
+    (PSNR and MS-SSIM), on photographs and on pages of text, and check that a quality setting keeps its quality.
   - The effort 9 has tools of its own for a lossy still picture (`Av1EncoderDecisions.Create`): compare it with libaom,
     used as an output oracle only, on photographs at several qualities, at equal SSIMULACRA 2 and at equal PSNR. A
     change that makes the files smaller at one quality setting can only be a lower quality.
@@ -497,7 +504,7 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
     samples of the conversion. Refining them made such files 1.2 to 1.9 times larger than at effort 8 at quality 90.
   - What the prediction from luma reads (`_maxLumaW`, `_maxLumaH`) is state of the last luma search: a search that
     tries several transform sizes must restore the one of the best size, which differs at the edges of the frame.
-  - The optimization of the levels (`Av1TileCoder.LevelOptimization.cs`, from effort 6) costs a candidate with its own
+  - The optimization of the levels (`Av1TileCoder.LevelOptimization.cs`, from effort 6, or 5 for a still picture) costs a candidate with its own
     model of the coefficient syntax: the rate of each coded position and of the positions whose contexts read its level.
     In Debug builds an assertion compares the change of the model with the change of the rate of `WriteCoeffs`: a change
     to the coefficient syntax or to its contexts must be made in both, and the round-trip tests catch a mismatch.

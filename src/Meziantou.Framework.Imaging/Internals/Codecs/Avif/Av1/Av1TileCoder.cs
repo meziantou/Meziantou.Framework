@@ -179,6 +179,12 @@ internal ref partial struct Av1TileCoder
     // Whether the block is searched without coefficient
     private bool _dropsCoefficients;
 
+    // Whether the blocks that the search of a superblock kept are coded again (RefineSuperblock), with the limits of this
+    // second search, and the position of the record of the next block that the first search kept
+    private bool _refines;
+    private Av1EncoderDecisions _refinedDecisions;
+    private int _refinedPosition;
+
     // The cost from which the search of the transform blocks of a block gives up: the candidate is not the best one
     private long _costLimit = MaxCost;
     private bool _defersSymbols;

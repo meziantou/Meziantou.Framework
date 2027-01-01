@@ -164,6 +164,12 @@ public static partial class ImagingFuzzTargets
         yield return ("shades-444", [0x31, 60, 69, 49, 28, .. shades]);
         yield return ("shades-420", [0x11, 85, 39, 23, 28, .. shades]);
         yield return ("shades-effort-4", [0x38, 50, 63, 63, 28, .. shades]);
+        yield return ("copies-effort-5", [0x1A, 60, 0xA8, 15, 28, .. page]);
+        yield return ("similar-effort-5", [0x3A, 40, 0xBF, 19, 28 | 0x40, .. page]);
+        yield return ("similar-effort-6", [0x6C, 75, 0xA8, 19, 24 | 0x20, .. page]);
+        yield return ("similar-effort-7", [0x3E, 30, 0xBF, 19, 28 | 0x60, .. page]);
+        yield return ("shades-effort-5", [0x1A, 50, 127, 71, 28, .. shades]);
+        yield return ("shades-effort-7", [0x3E, 50, 127, 71, 28, .. shades]);
         yield return ("flat", [0x31, 50, 33, 46, 0, 128]);
     }
 }

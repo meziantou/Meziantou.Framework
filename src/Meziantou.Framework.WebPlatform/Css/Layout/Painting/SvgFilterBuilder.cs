@@ -286,7 +286,7 @@ internal static class SvgFilterBuilder
             if (Urls.DataUrl.Process(url) is not var (mimeType, body) || !ImageHeaders.TryGetImageInfo(body, mimeType, out var naturalSize))
                 return null;
 
-            image = new PaintImage(url.Serialize(), naturalSize.Width ?? 0, naturalSize.Height ?? 0, body, mimeType);
+            image = new PaintImage(url.Serialize(), naturalSize.Width ?? 0, naturalSize.Height ?? 0, body, mimeType) { DecodedImages = document.DecodedImages };
         }
         else if (element is SvgFEImageElement { Image: { } fetched })
         {

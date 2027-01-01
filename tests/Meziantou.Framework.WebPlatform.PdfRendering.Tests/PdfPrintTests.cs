@@ -582,6 +582,57 @@ public sealed class PdfPrintTests : IDisposable
         AssertRendersAsTheRasterizer(context, pdf);
     }
 
+    [Fact]
+    public void PrintToPdf_ImageLargerThanTheDefaultLimitsOfImaging()
+    {
+        // The default limit of Meziantou.Framework.Imaging is 32,768 pixels per side, the one of the rendering backend 268,435,456 pixels
+        const int Width = 40_000;
+        _pages.Resources["/a.png"] = (TestPages.CreatePng(Width, 1, [.. Enumerable.Repeat(new Rgba32(0, 128, 0, 255), Width)]), "image/png");
+        var context = _pages.Load(PageStyle + "<img src='/a.png' style='display: block; width: 100px; height: 50px'><p>After</p>");
+
+        var pdf = Reopen(context.PrintToPdf());
+        var image = Assert.IsType<PdfStream>(Assert.Single(GetXObjects(pdf.Pages[0])));
+        Assert.Equal(Width, image.Dictionary.GetInteger(PdfName.Create("Width")));
+        Assert.Contains("After", pdf.Pages[0].ExtractText(), StringComparison.Ordinal);
+        AssertRendersAsTheRasterizer(context, pdf);
+    }
+
+    [Fact]
+    public void PrintToPdf_RasterizedContentLargerThanTheDefaultLimitsOfImaging()
+    {
+        var context = _pages.Load("<style>@page { size: 18000px 100px; margin: 0 }</style><div style='width: 17000px; height: 10px; background: linear-gradient(green, red); filter: blur(1px)'></div><p>After</p>");
+        var pdf = Reopen(context.PrintToPdf());
+        var image = Assert.IsType<PdfStream>(Assert.Single(GetXObjects(pdf.Pages[0])));
+        Assert.InRange(image.Dictionary.GetInteger(PdfName.Create("Width")), 33_000, 35_000);
+        Assert.Contains("After", pdf.Pages[0].ExtractText(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(399, 0)]
+    [InlineData(400, 1)]
+    [InlineData(1200, 3)]
+    public void PrintToPdf_MaxImageBytesPerPage(long maxBytes, int expectedCount)
+    {
+        // Each image uses 400 bytes, and is on its own page: the limit applies to the whole document. The JPEG image is not decoded
+        for (var i = 0; i < 3; i++)
+        {
+            _pages.Resources[$"/{i}.png"] = (TestPages.CreatePng(10, 10, [.. Enumerable.Repeat(new Rgba32(0, (byte)(128 + i), 0, 255), 100)]), "image/png");
+        }
+
+        using var jpeg = new Image<Rgba32>(20, 20, new Rgba32(0, 160, 220, 255));
+        using var jpegData = new MemoryStream();
+        jpeg.Save(jpegData, new Meziantou.Framework.Imaging.Formats.JpegEncoder());
+        _pages.Resources["/a.jpg"] = (jpegData.ToArray(), "image/jpeg");
+        var context = _pages.Load(PageStyle + "<style>img { display: block; break-after: page }</style><img src='/0.png'><img src='/1.png'><img src='/0.png'><img src='/2.png'><img src='/a.jpg'><p>After</p>", backendOptions: new ImagingRenderingBackendOptions { MaxImageBytesPerPage = maxBytes });
+        for (var i = 0; i < 2; i++)
+        {
+            var pdf = Reopen(context.PrintToPdf());
+            Assert.Equal(6, pdf.Pages.Count);
+            Assert.Equal(expectedCount + 1, pdf.Pages.SelectMany(GetXObjects).Distinct(ReferenceEqualityComparer.Instance).Count());
+            Assert.Contains("After", pdf.Pages[5].ExtractText(), StringComparison.Ordinal);
+        }
+    }
+
     [Theory]
     [InlineData("box-shadow: 0 0 8px 4px red", "", 1)]
     [InlineData("box-shadow: inset 0 0 8px 4px red", "", 1)]
@@ -598,12 +649,13 @@ public sealed class PdfPrintTests : IDisposable
         Assert.All(pdf.Pages, page => Assert.NotEmpty(GetXObjects(page)));
         Assert.Equal(expectedCount, pdf.Pages.SelectMany(GetXObjects).Distinct(ReferenceEqualityComparer.Instance).Count());
         AssertRendersAsTheRasterizer(context, pdf);
+    }
 
-        static List<PdfObject> GetXObjects(PdfPage page)
-        {
-            var xobjects = page.Resources?.Get<PdfDictionary>(PdfName.Create("XObject"));
-            return xobjects is null ? [] : [.. xobjects.Keys.Select(key => xobjects.GetResolved(key)!)];
-        }
+    /// <summary>Returns the images and the forms of the resources of a page.</summary>
+    private static List<PdfObject> GetXObjects(PdfPage page)
+    {
+        var xobjects = page.Resources?.Get<PdfDictionary>(PdfName.Create("XObject"));
+        return xobjects is null ? [] : [.. xobjects.Keys.Select(key => xobjects.GetResolved(key)!)];
     }
 
     [Theory]

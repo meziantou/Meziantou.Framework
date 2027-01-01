@@ -10,6 +10,8 @@ using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Imaging;
 using Meziantou.Framework.WebPlatform.Rendering;
 using Meziantou.Framework.WebPlatform.Scripting;
+using ImageConfiguration = Meziantou.Framework.Imaging.ImageConfiguration;
+using ImageResourceLimits = Meziantou.Framework.Imaging.ImageResourceLimits;
 using ImagingImage = Meziantou.Framework.Imaging.Image;
 using Rgba32 = Meziantou.Framework.Imaging.Rgba32;
 
@@ -343,14 +345,35 @@ internal sealed class PdfDocumentWriter
 
         if (result is null && Document.BrowsingContext?.Options.RenderingBackend is { } backend && image.GetDecodedImage(backend) is { Width: > 0, Height: > 0 } decoded)
         {
-            var pixels = new byte[checked(decoded.Width * decoded.Height * 4)];
-            decoded.ReadPixels(pixels);
-            using var bitmap = ImagingImage.ImportPixelBytes<Rgba32>(pixels, decoded.Width, decoded.Height, decoded.Width * 4);
-            result = PdfImage.FromImage(bitmap);
+            try
+            {
+                var pixels = new byte[checked(decoded.Width * decoded.Height * 4)];
+                decoded.ReadPixels(pixels);
+                result = CreateImage(pixels, decoded.Width, decoded.Height, decoded.Width * 4);
+            }
+            catch (Exception ex) when (ex is OutOfMemoryException or OverflowException)
+            {
+                // The image needs too much memory: it is not drawn, as an image that cannot be decoded
+                result = null;
+            }
+
+            image.ReleaseDecodedImage();
         }
 
         _images.Add(key, result);
         return result;
+    }
+
+    /// <summary>Creates the PDF image of pixels (RGBA, not premultiplied) of the rendering backend, whose limits are the ones that apply to them.</summary>
+    public static PdfImage CreateImage(Memory<byte> pixels, int width, int height, int stride)
+    {
+        // The default limits of an image are lower than the ones of the images and of the surfaces of the backend
+        var configuration = new ImageConfiguration
+        {
+            Limits = new ImageResourceLimits { MaxWidth = width, MaxHeight = height, MaxFramePixels = (long)width * height },
+        };
+        using var bitmap = ImagingImage.WrapMemory<Rgba32>(pixels, width, height, stride, configuration: configuration);
+        return PdfImage.FromImage(bitmap);
     }
 
     /// <summary>Returns the graphics state of an opacity and a blend mode (shared by the content of the document).</summary>

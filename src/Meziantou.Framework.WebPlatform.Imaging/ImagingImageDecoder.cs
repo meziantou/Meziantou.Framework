@@ -200,6 +200,9 @@ internal sealed class ImagingImageDecoder : RenderingImageDecoder
     public override int Height => _height;
 
     /// <inheritdoc/>
+    public override long DecodedByteCount => base.DecodedByteCount * (_format == ImageFormat.Png && _hasWideSamples && _frameCount == 1 ? 2 : 1);
+
+    /// <inheritdoc/>
     public override int FrameCount => _frameCount;
 
     /// <inheritdoc/>
@@ -208,7 +211,6 @@ internal sealed class ImagingImageDecoder : RenderingImageDecoder
     /// <inheritdoc/>
     public override double GetFrameDuration(int index) => _durations is { } durations && (uint)index < (uint)durations.Length ? durations[index] : 0;
 
-    /// <summary>Opens an image, or returns null when it is not an image the codecs can decode.</summary>
     /// <summary>Returns the MIME type of a format, for the telemetry.</summary>
     private static string GetMimeType(ImageFormat format) => format switch
     {
@@ -223,7 +225,10 @@ internal sealed class ImagingImageDecoder : RenderingImageDecoder
         _ => "application/octet-stream",
     };
 
-    public static ImagingImageDecoder? Create(ReadOnlyMemory<byte> data)
+    /// <summary>Opens an image, or returns null when it is not an image the codecs can decode, or when it is too large.</summary>
+    /// <param name="data">The encoded image.</param>
+    /// <param name="maxPixelCount">The number of pixels of the largest image that is decoded, at most <see cref="MaxPixelCount"/>.</param>
+    public static ImagingImageDecoder? Create(ReadOnlyMemory<byte> data, int maxPixelCount = MaxPixelCount)
     {
         // The format is sniffed (the SVG images, which are rendered by the painting of their document, are not decoded)
         if (data.IsEmpty)
@@ -279,7 +284,7 @@ internal sealed class ImagingImageDecoder : RenderingImageDecoder
                 info = Image.Identify(bytes.Span, IdentifyOptions);
             }
 
-            if (info.Width < 1 || info.Height < 1)
+            if (info.Width < 1 || info.Height < 1 || (long)info.Width * info.Height > maxPixelCount)
                 return null;
 
             // The readers of the codec read a stream: the bytes are the ones of an array
@@ -821,13 +826,15 @@ internal sealed class ImagingImageDecoder : RenderingImageDecoder
     /// </summary>
     private byte[]? DecodeSequentialFrame(int index)
     {
+        // The frame is decoded in the array that is returned: a large image is not copied. It is transparent before it is decoded: the
+        // rows of an incomplete image that are not decoded stay transparent
+        var pixels = new byte[checked(_width * _height * 4)];
         while (true)
         {
-            // The frame is transparent before it is decoded: the rows of an incomplete image that are not decoded stay transparent
-            using var frame = new Image<Rgba32>(_width, _height, Configuration);
+            using var frame = WrapPixels(pixels);
             try
             {
-                return ReadFrame(index, frame) ? CopyPixels(frame) : null;
+                return ReadFrame(index, frame) ? pixels : null;
             }
             catch (InvalidImageContentException)
             {
@@ -839,6 +846,7 @@ internal sealed class ImagingImageDecoder : RenderingImageDecoder
                     if (Repair(_format, _data.Span) is { } repaired)
                     {
                         _data = repaired;
+                        pixels.AsSpan().Clear();
                         continue;
                     }
                 }
@@ -848,11 +856,14 @@ internal sealed class ImagingImageDecoder : RenderingImageDecoder
                     return null;
 
                 if (_format == ImageFormat.JpegXl)
-                    return DecodeIncompleteJpegXl();
+                    return DecodeIncompleteJpegXl(pixels);
+
+                // The codec writes a GIF frame once it is complete
+                if (_format == ImageFormat.Gif)
+                    return null;
 
                 // An incomplete (or corrupted) image is decoded up to its last decoded row: the reader writes the rows in the
                 // frame as it decodes them
-                var pixels = CopyPixels(frame);
                 IsLastFrameIncomplete = true;
                 return HasDecodedPixels(pixels) ? pixels : null;
             }
@@ -863,9 +874,11 @@ internal sealed class ImagingImageDecoder : RenderingImageDecoder
     /// Decodes what was received of an incomplete JPEG XL image: the last of the renderings the codec gives before the end of
     /// the data, or returns null when it gives none.
     /// </summary>
-    private byte[]? DecodeIncompleteJpegXl()
+    /// <param name="pixels">The array the image is decoded in.</param>
+    private byte[]? DecodeIncompleteJpegXl(byte[] pixels)
     {
-        using var frame = new Image<Rgba32>(_width, _height, Configuration);
+        pixels.AsSpan().Clear();
+        using var frame = WrapPixels(pixels);
         using var reader = OpenReader();
         var isRendered = false;
         try
@@ -881,7 +894,7 @@ internal sealed class ImagingImageDecoder : RenderingImageDecoder
         }
 
         IsLastFrameIncomplete = isRendered;
-        return isRendered ? CopyPixels(frame) : null;
+        return isRendered ? pixels : null;
     }
 
     /// <summary>Reads the frames up to a frame into an image (which then has the pixels of the frame), or returns false when the image has fewer frames.</summary>
@@ -941,21 +954,29 @@ internal sealed class ImagingImageDecoder : RenderingImageDecoder
             return true;
 
         // Either no row was decoded, or the decoded rows are transparent black: the image is decoded again in a frame of
-        // another color to tell
-        using var frame = new Image<Rgba32>(_width, _height, new Rgba32(255, 255, 255, 255), Configuration);
-        try
+        // another color to tell (in the same array: its pixels are transparent black again in the end)
+        pixels.AsSpan().Fill(255);
+        using (var frame = WrapPixels(pixels))
         {
-            using var reader = OpenReader();
-            if (reader.ReadFrameInto(frame))
-                return false;
-        }
-        catch (InvalidImageContentException)
-        {
-            // The same error as the first time
+            try
+            {
+                using var reader = OpenReader();
+                if (reader.ReadFrameInto(frame))
+                    return false;
+            }
+            catch (InvalidImageContentException)
+            {
+                // The same error as the first time
+            }
         }
 
-        return CopyPixels(frame).AsSpan().ContainsAnyExcept((byte)255);
+        var isDecoded = pixels.AsSpan().ContainsAnyExcept((byte)255);
+        pixels.AsSpan().Clear();
+        return isDecoded;
     }
+
+    /// <summary>Returns an image whose pixels are the ones of an array (RGBA, not premultiplied), which is not copied.</summary>
+    private Image<Rgba32> WrapPixels(byte[] pixels) => Image.WrapMemory<Rgba32>(pixels, _width, _height, configuration: Configuration);
 
     private ImageReader<Rgba32> OpenReader() => OpenReader<Rgba32>();
 

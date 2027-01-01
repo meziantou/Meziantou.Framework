@@ -3,7 +3,8 @@ namespace Meziantou.Framework.WebPlatform.Rendering;
 /// <summary>
 /// An image the display list draws: the image of an <c>img</c> element, of a poster frame, of a CSS image or a bitmap (a snapshot
 /// of a canvas, an <c>ImageBitmap</c>). The encoded bytes are kept only when a <see cref="RenderingBackend"/> may need them (when
-/// it is configured); the image is decoded by the backend when it is first drawn, and the decoded image is cached.
+/// it is configured); the image is decoded by the backend when it is first drawn, and the decoded image is cached
+/// (see <see cref="DecodedImageCache"/> for the memory of the images of a page).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -31,9 +32,13 @@ internal sealed class PaintImage
     private const int MaxDecodedFrames = 2;
 
     private readonly ImageResource _resource;
-    private RenderingBackend? _decodedBy;
-    private RenderingImage? _decoded;
+
+    // The decoded pixels: written under the lock of the resource, but for ReleaseDecodedPixels
+    private volatile DecodedPixels? _decoded;
     private bool _decodeFailed;
+
+    // The entry of the pixels released by ReleaseDecodedImage, which are still counted
+    private DecodedImageCache.Entry? _releasedEntry;
 
     /// <summary>Creates an image from its resource.</summary>
     /// <param name="url">The URL of the image (for the dumps), or an empty string.</param>
@@ -62,8 +67,7 @@ internal sealed class PaintImage
         Width = image.Width;
         Height = image.Height;
         Orientation = ExifOrientation.TopLeft;
-        _decodedBy = backend;
-        _decoded = image;
+        _decoded = new DecodedPixels(backend, image, CacheEntry: null);
     }
 
     /// <summary>
@@ -79,6 +83,7 @@ internal sealed class PaintImage
             ContentDpr = ContentDpr,
             AnimationClock = AnimationClock,
             IsAnimated = IsAnimated,
+            DecodedImages = DecodedImages,
         };
     }
 
@@ -177,6 +182,13 @@ internal sealed class PaintImage
         init => _resource.IsAnimated = value;
     }
 
+    /// <summary>The decoded images of the page of the image, which limit the memory of its pixels, or null when it is not limited.</summary>
+    public DecodedImageCache? DecodedImages
+    {
+        get => _resource.DecodedImages;
+        init => _resource.DecodedImages = value;
+    }
+
     /// <summary>The image of the resource of this image (with the orientation of the resource and its first frame): the same object for all its variants.</summary>
     public PaintImage Root => _resource.Root!;
 
@@ -243,28 +255,65 @@ internal sealed class PaintImage
 
     /// <summary>
     /// Returns the image decoded by a backend (<see cref="RenderingImageDecoder.DecodeFrame"/>), decoded the first time, or null
-    /// when it cannot be decoded (its bytes were not kept, or the backend does not support its format, or the data is corrupted).
+    /// when it cannot be decoded (its bytes were not kept, or the backend does not support its format, or the data is corrupted),
+    /// or when it does not fit in the memory of the images of the page (<see cref="RenderingBackend.MaxImageBytesPerPage"/>).
     /// </summary>
     public RenderingImage? GetDecodedImage(RenderingBackend backend)
     {
         ArgumentNullException.ThrowIfNull(backend);
         lock (_resource.Lock)
         {
-            if (ReferenceEquals(_decodedBy, backend))
-                return _decoded;
+            if (_decoded is { } current && ReferenceEquals(current.Backend, backend))
+            {
+                if (current.CacheEntry is { } usedEntry)
+                {
+                    _resource.DecodedImages!.Use(usedEntry);
+                }
+
+                return current.Image;
+            }
 
             if (_decodeFailed || GetDecoderCore(backend) is not { } decoder || Frame >= decoder.FrameCount)
                 return null;
 
-            var decoded = decoder.DecodeFrame(Frame, Orientation, convertToSrgb: true);
+            // An image that does not fit now can fit later: this is not a failure of the decoding
+            var cache = _resource.DecodedImages;
+            if (_releasedEntry is { } releasedEntry)
+            {
+                cache!.Remove(releasedEntry);
+                _releasedEntry = null;
+            }
+
+            var entry = cache?.TryReserve(this, decoder.DecodedByteCount, backend.MaxImageBytesPerPage);
+            if (cache is not null && entry is null)
+                return null;
+
+            RenderingImage? decoded = null;
+            try
+            {
+                decoded = decoder.DecodeFrame(Frame, Orientation, convertToSrgb: true);
+            }
+            finally
+            {
+                if (decoded is null && entry is not null)
+                {
+                    cache!.Remove(entry);
+                }
+            }
+
             if (decoded is null)
             {
                 _decodeFailed = true;
                 return null;
             }
 
-            _decodedBy = backend;
-            _decoded = decoded;
+            // The pixels decoded by another backend are replaced
+            RemoveDecodedPixels();
+            _decoded = new DecodedPixels(backend, decoded, entry);
+            if (entry is not null)
+            {
+                cache!.Complete(entry);
+            }
 
             // Only the last decoded frames of an animation are kept (the display lists that draw an older frame decode it again)
             if (Frame > 0)
@@ -276,13 +325,54 @@ internal sealed class PaintImage
                     var evicted = frames.Dequeue();
                     if (!ReferenceEquals(evicted, this))
                     {
-                        evicted._decoded = null;
-                        evicted._decodedBy = null;
+                        evicted.RemoveDecodedPixels();
                     }
                 }
             }
 
             return decoded;
+        }
+    }
+
+    /// <summary>
+    /// Releases the decoded pixels of an image that its user does not need anymore (e.g. it is embedded in a PDF document), to
+    /// not keep them until the image is collected. They are still counted in the images of the rendering in progress, whose
+    /// limit also bounds what is made from them. The image is decoded again the next time it is needed.
+    /// </summary>
+    public void ReleaseDecodedImage()
+    {
+        lock (_resource.Lock)
+        {
+            // The pixels that are not decoded from encoded bytes (the snapshot of a canvas) have no entry
+            if (_decoded is { CacheEntry: { } entry })
+            {
+                _releasedEntry = entry;
+                _decoded = null;
+            }
+        }
+    }
+
+    /// <summary>Releases the decoded pixels, and stops counting them.</summary>
+    private void RemoveDecodedPixels()
+    {
+        if (_decoded is { CacheEntry: { } entry })
+        {
+            _resource.DecodedImages!.Remove(entry);
+        }
+
+        _decoded = null;
+    }
+
+    /// <summary>Releases the decoded pixels counted by an entry of the cache: they are decoded again the next time they are needed.</summary>
+    /// <remarks>
+    /// Called by the cache under its lock. The lock of the resource is not taken, as a thread that holds it can wait for the one
+    /// of the cache. The users of the pixels keep their own reference to them: the pixels are not disposed of.
+    /// </remarks>
+    internal void ReleaseDecodedPixels(DecodedImageCache.Entry entry)
+    {
+        if (_decoded is { } current && ReferenceEquals(current.CacheEntry, entry))
+        {
+            Interlocked.CompareExchange(ref _decoded, null, current);
         }
     }
 
@@ -372,6 +462,9 @@ internal sealed class PaintImage
         return Frame > 0 ? name + " frame " + Frame.ToString(System.Globalization.CultureInfo.InvariantCulture) : name;
     }
 
+    /// <summary>The pixels of the image decoded by a backend, and their entry in the cache of the page (null when they are not counted).</summary>
+    private sealed record DecodedPixels(RenderingBackend Backend, RenderingImage Image, DecodedImageCache.Entry? CacheEntry);
+
     /// <summary>The state shared by the variants of an image resource.</summary>
     private sealed class ImageResource(ReadOnlyMemory<byte> data, string? mimeType, ExifOrientation encodedOrientation)
     {
@@ -393,6 +486,8 @@ internal sealed class PaintImage
         public (TimeProvider Clock, long Start)? AnimationClock { get; set; }
 
         public bool IsAnimated { get; set; }
+
+        public DecodedImageCache? DecodedImages { get; set; }
 
         public Dictionary<(ExifOrientation Orientation, int Frame), PaintImage>? Variants { get; set; }
 

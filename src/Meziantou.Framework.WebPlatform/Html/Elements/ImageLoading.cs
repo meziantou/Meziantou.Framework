@@ -952,6 +952,14 @@ public partial class HtmlImageElement
             return;
         }
 
+        // The elements that loaded the same image at the same time share its decoded pixels. Each animated image has its own clock
+        if (request.Key is { } sharedKey && image is { IsAnimated: false } && ImageHeaders.HasRasterSignature(bytes.Span)
+            && document.AvailableImages.TryGetValue(sharedKey, out var loaded)
+            && loaded.NaturalSize == naturalSize && loaded.IsCorsSameOrigin == corsSameOrigin && loaded.Image.Data.Span.SequenceEqual(bytes.Span))
+        {
+            image = loaded.Image;
+        }
+
         request.State = ImageRequestState.CompletelyAvailable;
         request.NaturalSize = naturalSize;
         request.Image = image;

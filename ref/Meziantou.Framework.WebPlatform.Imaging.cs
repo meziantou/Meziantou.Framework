@@ -30,6 +30,8 @@ namespace Meziantou.Framework.WebPlatform.Imaging
     {
         public bool AntiAlias { get => throw null; init { } }
         public int MaxDegreeOfParallelism { get => throw null; init { } }
+        public long MaxImageBytesPerPage { get => throw null; init { } }
+        public int MaxPixelsPerImage { get => throw null; init { } }
     }
 
     public static class ImagingScreenshotExtensions

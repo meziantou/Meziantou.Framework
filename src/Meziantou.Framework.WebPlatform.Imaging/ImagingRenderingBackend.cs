@@ -78,6 +78,9 @@ public sealed class ImagingRenderingBackend : RenderingBackend
     }
 
     /// <inheritdoc/>
+    internal override long MaxImageBytesPerPage => Options.MaxImageBytesPerPage;
+
+    /// <inheritdoc/>
     internal override RenderingSurface? CreateSurface(int width, int height, RenderingSurfaceOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -85,7 +88,7 @@ public sealed class ImagingRenderingBackend : RenderingBackend
     }
 
     /// <inheritdoc/>
-    internal override RenderingImageDecoder? CreateImageDecoder(ReadOnlyMemory<byte> data, string? mimeType) => ImagingImageDecoder.Create(data);
+    internal override RenderingImageDecoder? CreateImageDecoder(ReadOnlyMemory<byte> data, string? mimeType) => ImagingImageDecoder.Create(data, Options.MaxPixelsPerImage);
 
     /// <inheritdoc/>
     internal override RenderingImage? CreateImage(int width, int height, ReadOnlySpan<byte> pixels, ImageDataPixelFormat pixelFormat = ImageDataPixelFormat.RgbaUnorm8, RenderingColorSpace colorSpace = RenderingColorSpace.Srgb)

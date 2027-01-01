@@ -59,7 +59,7 @@ internal sealed class ObjectConverterFactory : HumanReadableConverterFactory
                 var members = options.GetMembers(type);
                 foreach (var member in members)
                 {
-                    if (!member.TryGetValue(value, out var memberValue))
+                    if (!member.TryGetValue(value, options, out var memberValue))
                         continue;
 
                     if (!hasMember)

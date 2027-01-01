@@ -51,7 +51,7 @@ internal sealed class FSharpDiscriminatedUnionConverterFactory : HumanReadableCo
 
             foreach (var member in unionCase.Members)
             {
-                if (!member.TryGetValue(value, out var memberValue))
+                if (!member.TryGetValue(value, options, out var memberValue))
                     continue;
 
                 writer.WritePropertyName(member.Name);

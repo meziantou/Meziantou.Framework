@@ -74,6 +74,16 @@ public static class HumanReadableSerializer
     /// <param name="options">Options to control the serialization behavior.</param>
     public static void Serialize(HumanReadableTextWriter writer, object? value, Type type, HumanReadableSerializerOptions options)
     {
+        Serialize(writer, value, type, options, bufferedCollection: null);
+    }
+
+    internal static void Serialize(HumanReadableTextWriter writer, BufferedCollection collection, HumanReadableSerializerOptions options)
+    {
+        Serialize(writer, collection.Value, collection.Value.GetType(), options, collection);
+    }
+
+    private static void Serialize(HumanReadableTextWriter writer, object? value, Type type, HumanReadableSerializerOptions options, BufferedCollection? bufferedCollection)
+    {
         using (options.BeginScope())
         {
             // Converters can recurse without writing an object or an array (e.g. a converter forwarding to an inner value),
@@ -85,6 +95,12 @@ public static class HumanReadableSerializer
                 // A value already being written by one of its parents is a cycle
                 if (!writer.TryBeginValue(value, out previousPendingValue))
                     return;
+
+                if (bufferedCollection is not null)
+                {
+                    bufferedCollection.Converter.WriteItems(writer, bufferedCollection.Items, options);
+                    return;
+                }
 
                 var converter = options.GetConverter(type);
                 converter.WriteValue(writer, value, type, options);

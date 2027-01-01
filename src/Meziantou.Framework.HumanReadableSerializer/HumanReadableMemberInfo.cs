@@ -2,6 +2,7 @@ using System.Collections;
 using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.ExceptionServices;
+using Meziantou.Framework.HumanReadable.Converters;
 using Meziantou.Framework.HumanReadable.Utils;
 
 namespace Meziantou.Framework.HumanReadable;
@@ -61,40 +62,31 @@ internal sealed class HumanReadableMemberInfo
 
         // Walk the hierarchy explicitly: Type.GetFields/GetProperties never return the private members of the base types
         // (so [HumanReadableInclude] on them would be ignored), and they return both members when one hides the other with `new`.
-        var fields = new List<(FieldInfo Member, int Depth)>();
-        var properties = new List<(PropertyInfo Member, int Depth)>();
-        foreach (var (current, depth) in GetTypeHierarchy(type))
+        var fields = new List<FieldInfo>();
+        var properties = new List<PropertyInfo>();
+        foreach (var current in GetTypeHierarchy(type))
         {
             foreach (var field in current.GetFields(Flags))
             {
                 if (IsSerializable(type, field, options))
-                    fields.Add((field, depth));
+                    fields.Add(field);
             }
 
             foreach (var property in current.GetProperties(Flags))
             {
                 if (IsSerializable(type, property, options))
-                    properties.Add((property, depth));
+                    properties.Add(property);
             }
         }
 
         // A member hides the members with the same name declared in its base types, as it does in C#.
         // This includes ignored members, so ignoring a `new` member does not reveal the hidden one.
-        var visibleDepths = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (var (member, memberDepth) in fields)
-        {
-            UpdateVisibleDepth(member.Name, memberDepth);
-        }
-
-        foreach (var (member, memberDepth) in properties)
-        {
-            UpdateVisibleDepth(member.Name, memberDepth);
-        }
+        var declaringTypes = fields.Concat<MemberInfo>(properties).ToLookup(member => member.Name, member => member.DeclaringType!, StringComparer.Ordinal);
 
         var members = new List<HumanReadableMemberInfo>();
-        foreach (var (member, memberDepth) in fields)
+        foreach (var member in fields)
         {
-            if (visibleDepths[member.Name] != memberDepth)
+            if (IsHidden(member))
                 continue;
 
             var data = Get(type, member, options);
@@ -102,9 +94,9 @@ internal sealed class HumanReadableMemberInfo
                 members.Add(data);
         }
 
-        foreach (var (member, memberDepth) in properties)
+        foreach (var member in properties)
         {
-            if (visibleDepths[member.Name] != memberDepth)
+            if (IsHidden(member))
                 continue;
 
             var data = Get(type, member, options);
@@ -115,33 +107,39 @@ internal sealed class HumanReadableMemberInfo
         var result = members.Order(new MemberComparer(options)).ToArray();
         return result;
 
-        void UpdateVisibleDepth(string name, int memberDepth)
+        bool IsHidden(MemberInfo member)
         {
-            if (!visibleDepths.TryGetValue(name, out var existingDepth) || memberDepth < existingDepth)
+            foreach (var declaringType in declaringTypes[member.Name])
             {
-                visibleDepths[name] = memberDepth;
+                if (InheritsFrom(declaringType, member.DeclaringType!))
+                    return true;
             }
+
+            return false;
         }
 
-        static IEnumerable<(Type Type, int Depth)> GetTypeHierarchy(Type type)
+        // Not IsAssignableFrom: IEnumerable<string> is assignable to IEnumerable<object>, but does not inherit from it.
+        // Two unrelated interfaces can declare the same member, which is ambiguous in C#, so both are written.
+        static bool InheritsFrom(Type type, Type baseType)
+            => baseType.IsInterface ? type != baseType && type.GetInterfaces().Contains(baseType) : type.IsSubclassOf(baseType);
+
+        static IEnumerable<Type> GetTypeHierarchy(Type type)
         {
             if (type.IsInterface)
             {
                 // Interfaces have no base type, their members are declared by the interfaces they inherit from
-                yield return (type, 0);
+                yield return type;
                 foreach (var iface in type.GetInterfaces())
                 {
-                    yield return (iface, 1);
+                    yield return iface;
                 }
 
                 yield break;
             }
 
-            var depth = 0;
             for (var current = type; current is not null; current = current.BaseType)
             {
-                yield return (current, depth);
-                depth++;
+                yield return current;
             }
         }
     }
@@ -295,17 +293,26 @@ internal sealed class HumanReadableMemberInfo
         return null;
     }
 
-    // Returns false when the member must not be written
-    public bool TryGetValue(object instance, out object? value)
+    // Returns false when the member must not be written. The value is only meant to be given to WriteValue: it can be a BufferedCollection.
+    public bool TryGetValue(object instance, HumanReadableSerializerOptions options, out object? value)
     {
         try
         {
             value = GetValue(instance);
-            return !MustIgnore(new HumanReadableIgnoreData(value, exception: null));
+            BufferedCollection? bufferedCollection = null;
+            if (MustIgnore(new HumanReadableIgnoreData(value, exception: null), options, ref bufferedCollection))
+                return false;
+
+            if (bufferedCollection is not null)
+            {
+                value = bufferedCollection;
+            }
+
+            return true;
         }
         catch (Exception ex)
         {
-            if (MustIgnore(new HumanReadableIgnoreData(value: null, exception: ex)))
+            if (MustIgnoreException(new HumanReadableIgnoreData(value: null, exception: ex)))
             {
                 value = null;
                 return false;
@@ -323,45 +330,36 @@ internal sealed class HumanReadableMemberInfo
             return;
         }
 
-        var actualType = value?.GetType() ?? MemberType;
-        if (actualType == typeof(object))
+        if (value is BufferedCollection bufferedCollection)
         {
-            if (value is null)
-            {
-                writer.WriteNullValue();
-            }
-            else
-            {
-                writer.WriteEmptyObject();
-            }
-
+            HumanReadableSerializer.Serialize(writer, bufferedCollection, options);
             return;
         }
 
-        HumanReadableSerializer.Serialize(writer, value, actualType, options);
+        HumanReadableSerializer.Serialize(writer, value, value?.GetType() ?? MemberType, options);
     }
 
-    public bool MustIgnore(HumanReadableIgnoreData data)
+    private bool MustIgnoreException(HumanReadableIgnoreData data)
     {
-        if (data.Exception is not null)
+        foreach (var ignoreAttribute in IgnoreAttributes)
         {
-            foreach (var ignoreAttribute in IgnoreAttributes)
-            {
-                if (ignoreAttribute.Condition is HumanReadableIgnoreCondition.Custom && ignoreAttribute.CustomCondition is not null && ignoreAttribute.CustomCondition(data))
-                    return true;
-            }
-
-            return false;
+            if (ignoreAttribute.Condition is HumanReadableIgnoreCondition.Custom && ignoreAttribute.CustomCondition is not null && ignoreAttribute.CustomCondition(data))
+                return true;
         }
 
+        return false;
+    }
+
+    private bool MustIgnore(HumanReadableIgnoreData data, HumanReadableSerializerOptions options, ref BufferedCollection? bufferedCollection)
+    {
         foreach (var ignoreAttribute in IgnoreAttributes)
         {
             var result = ignoreAttribute.Condition switch
             {
                 HumanReadableIgnoreCondition.WhenWritingDefault => Equals(data.Value, DefaultValue),
                 HumanReadableIgnoreCondition.WhenWritingNull => data.Value is null,
-                HumanReadableIgnoreCondition.WhenWritingEmptyCollection => IsEmptyCollection(data.Value),
-                HumanReadableIgnoreCondition.WhenWritingDefaultOrEmptyCollection => Equals(data.Value, DefaultValue) || IsEmptyCollection(data.Value),
+                HumanReadableIgnoreCondition.WhenWritingEmptyCollection => IsEmptyCollection(data.Value, options, ref bufferedCollection),
+                HumanReadableIgnoreCondition.WhenWritingDefaultOrEmptyCollection => Equals(data.Value, DefaultValue) || IsEmptyCollection(data.Value, options, ref bufferedCollection),
                 HumanReadableIgnoreCondition.Custom when ignoreAttribute.CustomCondition is not null => ignoreAttribute.CustomCondition(data),
                 _ => false,
             };
@@ -371,27 +369,38 @@ internal sealed class HumanReadableMemberInfo
         }
 
         return false;
+    }
 
-        static bool IsEmptyCollection(object? value)
-        {
-            // A default ImmutableArray<T> is written as a null value, which is not an empty collection
-            if (value is IEnumerable enumerable && !CollectionUtils.IsDefault(value))
-            {
-                var enumerator = enumerable.GetEnumerator();
-                try
-                {
-                    return !enumerator.MoveNext();
-                }
-                finally
-                {
-                    if (enumerator is IDisposable disposable)
-                    {
-                        disposable.Dispose();
-                    }
-                }
-            }
-
+    private bool IsEmptyCollection(object? value, HumanReadableSerializerOptions options, ref BufferedCollection? bufferedCollection)
+    {
+        // A default ImmutableArray<T> is written as a null value, which is not an empty collection
+        if (value is not IEnumerable enumerable || CollectionUtils.IsDefault(value))
             return false;
+
+        if (CollectionUtils.TryGetCount(value, out var count))
+            return count is 0;
+
+        // The sequence may be readable only once, so the items that are read here are the ones that are written
+        if (bufferedCollection is null && Converter is null && options.GetConverter(value.GetType()) is NullConverterWrapper { InnerConverter: IEnumerableConverter converter })
+        {
+            bufferedCollection = new BufferedCollection(value, converter);
+        }
+
+        if (bufferedCollection is not null)
+            return bufferedCollection.Items.Count is 0;
+
+        // Another converter may need the original value
+        var enumerator = enumerable.GetEnumerator();
+        try
+        {
+            return !enumerator.MoveNext();
+        }
+        finally
+        {
+            if (enumerator is IDisposable disposable)
+            {
+                disposable.Dispose();
+            }
         }
     }
 

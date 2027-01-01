@@ -57,7 +57,7 @@ internal sealed class ExceptionConverter(bool includeStackTrace) : HumanReadable
 
         if (IncludeStackTrace)
         {
-            WriteStackTrace(writer, exception, members);
+            WriteStackTrace(writer, exception, members, options);
         }
 
         writer.EndObject();
@@ -78,10 +78,10 @@ internal sealed class ExceptionConverter(bool includeStackTrace) : HumanReadable
         => member is PropertyInfo { GetMethod: { } getMethod } && getMethod.GetBaseDefinition().DeclaringType == typeof(Exception);
 
     // The frames are written without their file path and line number, which depend on the machine and change with every edit of the source file
-    private static void WriteStackTrace(HumanReadableTextWriter writer, Exception exception, HumanReadableMemberInfo[] members)
+    private static void WriteStackTrace(HumanReadableTextWriter writer, Exception exception, HumanReadableMemberInfo[] members, HumanReadableSerializerOptions options)
     {
         var member = Array.Find(members, member => GetExceptionMemberName(member) is nameof(Exception.StackTrace));
-        if (member is null || !member.TryGetValue(exception, out var value) || value is null)
+        if (member is null || !member.TryGetValue(exception, options, out var value) || value is null)
             return;
 
         var stackTrace = new StackTrace(exception, fNeedFileInfo: false).ToString();
@@ -107,7 +107,7 @@ internal sealed class ExceptionConverter(bool includeStackTrace) : HumanReadable
 
     private static void WriteMember(HumanReadableTextWriter writer, Exception exception, HumanReadableMemberInfo member, HumanReadableSerializerOptions options)
     {
-        if (!member.TryGetValue(exception, out var memberValue))
+        if (!member.TryGetValue(exception, options, out var memberValue))
             return;
 
         writer.WritePropertyName(member.Name);

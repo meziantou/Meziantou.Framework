@@ -1,15 +1,20 @@
+using System.Collections;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Meziantou.Framework.HumanReadable.Utils;
 
 namespace Meziantou.Framework.HumanReadable.Converters;
 
-internal sealed class EnumerableConverter<T> : HumanReadableConverter<IEnumerable<T>>
+internal sealed class EnumerableConverter<T> : HumanReadableConverter<IEnumerable<T>>, IEnumerableConverter
 {
     protected override void WriteValue(HumanReadableTextWriter writer, IEnumerable<T>? value, HumanReadableSerializerOptions options)
     {
         WriteValueCore(writer, value, options);
     }
+
+    ICollection IEnumerableConverter.ReadItems(object value) => ((IEnumerable<T>)value).ToList();
+
+    void IEnumerableConverter.WriteItems(HumanReadableTextWriter writer, ICollection items, HumanReadableSerializerOptions options) => WriteValueCore(writer, (List<T>)items, options);
 
     internal static void WriteValueCore(HumanReadableTextWriter writer, IEnumerable<T>? value, HumanReadableSerializerOptions options)
     {

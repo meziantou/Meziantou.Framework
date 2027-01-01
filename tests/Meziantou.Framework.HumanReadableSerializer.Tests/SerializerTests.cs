@@ -105,6 +105,30 @@ public sealed partial class SerializerTests : SerializerTestsBase
     public void SerializeObject_Null_Nested() => AssertSerialization(new { Obj = (object?)null }, "Obj: <null>");
 
     [Fact]
+    public void SerializeObject_Nested() => AssertSerialization(new { Obj = new object(), Items = new[] { new object(), null } }, "Obj: {}\nItems:\n  - {}\n  - <null>");
+
+    [Theory]
+    [InlineData(false, "<null>")]
+    [InlineData(true, "custom null")]
+    public void SerializeObject_RegisteredConverter(bool handleNull, string expectedNull)
+    {
+        var options = new HumanReadableSerializerOptions();
+        options.Converters.Add(new ExactObjectConverter(handleNull));
+
+        AssertSerialization(new object(), options, "custom");
+        AssertSerialization(null, options, expectedNull);
+        AssertSerialization(new[] { new object(), null }, options, "- custom\n- " + expectedNull);
+        AssertSerialization(new { Obj = new object(), Null = (object?)null, Text = (object)"a" }, options, "Obj: custom\nNull: " + expectedNull + "\nText: a");
+    }
+
+    private sealed class ExactObjectConverter(bool handleNull) : HumanReadableConverter
+    {
+        public override bool HandleNull => handleNull;
+        public override bool CanConvert(Type type) => type == typeof(object);
+        public override void WriteValue(HumanReadableTextWriter writer, object? value, Type valueType, HumanReadableSerializerOptions options) => writer.WriteValue(value is null ? "custom null" : "custom");
+    }
+
+    [Fact]
     public void Serialize_DocumentationExample()
     {
         #region HumanReadableSerializer_Serialize
@@ -2746,6 +2770,152 @@ public sealed partial class SerializerTests : SerializerTestsBase
         });
     }
 
+    [Theory]
+    [InlineData(HumanReadableIgnoreCondition.Never)]
+    [InlineData(HumanReadableIgnoreCondition.WhenWritingEmptyCollection)]
+    [InlineData(HumanReadableIgnoreCondition.WhenWritingDefaultOrEmptyCollection)]
+    public void IgnoreEmptyCollection_SequenceReadOnce(HumanReadableIgnoreCondition condition)
+    {
+        var options = new HumanReadableSerializerOptions { DefaultIgnoreCondition = condition };
+
+        AssertSerialization(new { A = new OneShotSequence<int>(1) }, options, "A:\n  - 1");
+        AssertSerialization(new { A = new OneShotSequence<int>(1, 2, 3) }, options, "A:\n  - 1\n  - 2\n  - 3");
+        AssertSerialization(new { A = new OneShotSequence<object?>(1, null, "a") }, options, "A:\n  - 1\n  - <null>\n  - a");
+        AssertSerialization(new { A = new OneShotNonGenericSequence(1, null, "a") }, options, "A:\n  - 1\n  - <null>\n  - a");
+        AssertSerialization(new { A = new OneShotSequence<KeyValuePair<string, int>>(new("b", 1), new("a", 2)) }, options, "A:\n  b: 1\n  a: 2");
+        AssertSerialization(new { A = new OneShotCollection<int>(1, 2) }, options, "A:\n  - 1\n  - 2");
+        AssertSerialization(new { A = new OneShotReadOnlyCollection<int>(1, 2) }, options, "A:\n  - 1\n  - 2");
+    }
+
+    [Theory]
+    [InlineData(HumanReadableIgnoreCondition.WhenWritingEmptyCollection)]
+    [InlineData(HumanReadableIgnoreCondition.WhenWritingDefaultOrEmptyCollection)]
+    public void IgnoreEmptyCollection_EmptySequence(HumanReadableIgnoreCondition condition)
+    {
+        var options = new HumanReadableSerializerOptions { DefaultIgnoreCondition = condition };
+
+        AssertSerialization(new
+        {
+            A = new OneShotSequence<int>(),
+            B = new OneShotNonGenericSequence(),
+            C = new OneShotSequence<KeyValuePair<string, int>>(),
+            D = new OneShotCollection<int>(),
+            E = new OneShotReadOnlyCollection<int>(),
+            F = new HashSet<int>(),
+            G = new Hashtable(),
+            H = "",
+            I = 1,
+        }, options, "I: 1");
+    }
+
+    [Fact]
+    public void IgnoreEmptyCollection_EnumeratesTheSequenceOnce()
+    {
+        var options = new HumanReadableSerializerOptions();
+        options.AddPropertyAttribute(property => property.Name is "A", new HumanReadableIgnoreAttribute { Condition = HumanReadableIgnoreCondition.WhenWritingEmptyCollection });
+        options.AddPropertyAttribute(property => property.Name is "A", new HumanReadableIgnoreAttribute { Condition = HumanReadableIgnoreCondition.WhenWritingDefaultOrEmptyCollection });
+        var sequence = new OneShotSequence<int>(1, 2);
+        var collection = new OneShotCollection<int>(1, 2);
+
+        AssertSerialization(new { A = sequence }, options, "A:\n  - 1\n  - 2");
+        AssertSerialization(new { A = collection }, options, "A:\n  - 1\n  - 2");
+
+        Assert.Equal(1, sequence.EnumerationCount);
+        Assert.Equal(1, collection.EnumerationCount);
+    }
+
+    [Fact]
+    public void IgnoreEmptyCollection_CustomConverter_ReceivesTheOriginalValue()
+    {
+        var value = new OneShotSequence<int>(1, 2);
+        var options = new HumanReadableSerializerOptions { DefaultIgnoreCondition = HumanReadableIgnoreCondition.WhenWritingEmptyCollection };
+        options.Converters.Add<OneShotSequence<int>>(sequence => ReferenceEquals(sequence, value) ? "original" : "other");
+        AssertSerialization(new { A = value, B = (object)value }, options, "A: original");
+
+        value = new OneShotSequence<int>(1, 2);
+        options = new HumanReadableSerializerOptions { DefaultIgnoreCondition = HumanReadableIgnoreCondition.WhenWritingEmptyCollection };
+        options.AddPropertyAttribute(property => property.Name is "A", new HumanReadableConverterAttribute(new SequenceTypeConverter()));
+        AssertSerialization(new { A = value }, options, "A: OneShotSequence");
+
+        // The items are not written as another type of collection that has a converter
+        options = new HumanReadableSerializerOptions { DefaultIgnoreCondition = HumanReadableIgnoreCondition.WhenWritingEmptyCollection };
+        options.Converters.Add<List<int>>(list => "list");
+        AssertSerialization(new { A = new OneShotSequence<int>(1, 2), B = new List<int> { 1 } }, options, "A:\n  - 1\n  - 2\nB: list");
+    }
+
+    [Theory]
+    [InlineData(HumanReadableIgnoreCondition.Never)]
+    [InlineData(HumanReadableIgnoreCondition.WhenWritingEmptyCollection)]
+    public void IgnoreEmptyCollection_SequenceContainingItself_IsACycle(HumanReadableIgnoreCondition condition)
+    {
+        var value = new { Items = new SequenceContainingItself() };
+
+        AssertSerialization(value, new HumanReadableSerializerOptions { DefaultIgnoreCondition = condition, CycleHandling = HumanReadableCycleHandling.WriteMarker }, "Items:\n  - 1\n  - <cycle: $.Items>");
+        var exception = Assert.Throws<HumanReadableSerializerException>(() => HumanReadableSerializer.Serialize(value, new HumanReadableSerializerOptions { DefaultIgnoreCondition = condition }));
+        Assert.Contains("$.Items[1] refers to $.Items (SequenceContainingItself)", exception.Message, StringComparison.Ordinal);
+    }
+
+    private sealed class SequenceTypeConverter : HumanReadableConverter
+    {
+        public override bool CanConvert(Type type) => true;
+        public override void WriteValue(HumanReadableTextWriter writer, object? value, Type valueType, HumanReadableSerializerOptions options) => writer.WriteValue(value is OneShotSequence<int> ? "OneShotSequence" : "other");
+    }
+
+    private sealed class SequenceContainingItself : IEnumerable<object>
+    {
+        public IEnumerator<object> GetEnumerator()
+        {
+            yield return 1;
+            yield return this;
+        }
+
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    // The items are lost after the first enumeration, such as the rows of a database query
+    private class OneShotSequence<T>(params T[] items) : IEnumerable<T>
+    {
+        public int EnumerationCount { get; private set; }
+
+        protected int ItemCount => items.Length;
+
+        public IEnumerator<T> GetEnumerator()
+        {
+            EnumerationCount++;
+            return (EnumerationCount is 1 ? items : Enumerable.Empty<T>()).GetEnumerator();
+        }
+
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    private sealed class OneShotNonGenericSequence(params object?[] items) : IEnumerable
+    {
+        private bool _isRead;
+
+        public IEnumerator GetEnumerator()
+        {
+            var result = _isRead ? [] : items;
+            _isRead = true;
+            return result.GetEnumerator();
+        }
+    }
+
+    private sealed class OneShotReadOnlyCollection<T>(params T[] items) : OneShotSequence<T>(items), IReadOnlyCollection<T>
+    {
+        public int Count => ItemCount;
+    }
+
+    private sealed class OneShotCollection<T>(params T[] items) : OneShotSequence<T>(items), ICollection<T>
+    {
+        public int Count => ItemCount;
+        public bool IsReadOnly => true;
+        public void Add(T item) => throw new NotSupportedException();
+        public void Clear() => throw new NotSupportedException();
+        public bool Contains(T item) => throw new NotSupportedException();
+        public void CopyTo(T[] array, int arrayIndex) => throw new NotSupportedException();
+        public bool Remove(T item) => throw new NotSupportedException();
+    }
+
     [Fact]
     public void ConditionalPropertyAttribute()
     {
@@ -3394,6 +3564,91 @@ public sealed partial class SerializerTests : SerializerTestsBase
             B: 2
             A: 1
             """);
+    }
+
+    [Fact]
+    public void Serialize_AsInterfaceType_HiddenMembers()
+    {
+        // The interface that redeclares the member is not the serialized one
+        AssertSerialization(new HidingInterfaces(), options: null, typeof(IHidingLeaf), "P: middle");
+        AssertSerialization(new HidingInterfaces(), options: null, typeof(IHidingMiddle), "P: middle");
+        AssertSerialization(new HidingInterfaces(), options: null, typeof(IHidingRoot), "P: root");
+
+        // The redeclared member has another type
+        AssertSerialization(new HidingInterfaces(), options: null, typeof(IHidingOtherTypeLeaf), "P: 42");
+
+        // An ignored member hides the other ones too
+        AssertSerialization(new HidingInterfaces(), options: null, typeof(IHidingIgnoredLeaf), "{}");
+
+        // Diamond: IHidingOther does not redeclare the member, so the one of IHidingMiddle hides the one of IHidingRoot
+        AssertSerialization(new HidingInterfaces(), options: null, typeof(IHidingDiamond), "P: middle");
+    }
+
+    [Fact]
+    public void Serialize_AsInterfaceType_AmbiguousMembers_AreAllWritten()
+    {
+        var output = HumanReadableSerializer.Serialize(new HidingInterfaces(), typeof(IHidingUnrelatedLeaf));
+        Assert.Equal(["P: root", "P: unrelated"], output.Split('\n').Order(StringComparer.Ordinal).ToArray());
+
+        // IHidingCovariant<string> is assignable to IHidingCovariant<object>, but does not inherit from it
+        output = HumanReadableSerializer.Serialize(new HidingInterfaces(), typeof(IHidingCovariantLeaf));
+        Assert.Equal(["P: object", "P: string"], output.Split('\n').Order(StringComparer.Ordinal).ToArray());
+    }
+
+    private interface IHidingRoot
+    {
+        string P { get; }
+    }
+
+    private interface IHidingMiddle : IHidingRoot
+    {
+        new string P { get; }
+    }
+
+    private interface IHidingLeaf : IHidingMiddle;
+
+    private interface IHidingOtherType : IHidingRoot
+    {
+        new int P { get; }
+    }
+
+    private interface IHidingOtherTypeLeaf : IHidingOtherType;
+
+    private interface IHidingIgnored : IHidingRoot
+    {
+        [HumanReadableIgnore]
+        new string P { get; }
+    }
+
+    private interface IHidingIgnoredLeaf : IHidingIgnored;
+
+    private interface IHidingOther : IHidingRoot;
+
+    private interface IHidingDiamond : IHidingOther, IHidingMiddle;
+
+    private interface IHidingUnrelated
+    {
+        string P { get; }
+    }
+
+    private interface IHidingUnrelatedLeaf : IHidingRoot, IHidingUnrelated;
+
+    private interface IHidingCovariant<out T>
+    {
+        T P { get; }
+    }
+
+    private interface IHidingCovariantLeaf : IHidingCovariant<string>, IHidingCovariant<object>;
+
+    private sealed class HidingInterfaces : IHidingLeaf, IHidingOtherTypeLeaf, IHidingIgnoredLeaf, IHidingDiamond, IHidingUnrelatedLeaf, IHidingCovariantLeaf
+    {
+        string IHidingRoot.P => "root";
+        string IHidingMiddle.P => "middle";
+        int IHidingOtherType.P => 42;
+        string IHidingIgnored.P => "ignored";
+        string IHidingUnrelated.P => "unrelated";
+        string IHidingCovariant<string>.P => "string";
+        object IHidingCovariant<object>.P => "object";
     }
 
     [Fact]

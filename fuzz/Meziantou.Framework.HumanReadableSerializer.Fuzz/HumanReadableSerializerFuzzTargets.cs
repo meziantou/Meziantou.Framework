@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Collections;
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Reflection;
@@ -116,7 +117,7 @@ public static class HumanReadableSerializerFuzzTargets
         var keys = text.Distinct().Order().ToArray();
         var charDictionary = new Dictionary<char, int>();
         var stringDictionary = new Dictionary<string, int>(StringComparer.Ordinal);
-        var hashtable = new System.Collections.Hashtable();
+        var hashtable = new Hashtable();
         for (var i = 0; i < keys.Length; i++)
         {
             charDictionary[keys[i]] = i;
@@ -295,6 +296,68 @@ public static class HumanReadableSerializerFuzzTargets
         static string SortLines(string value) => string.Join('\n', value.Split('\n').Select(line => line.TrimStart(' ', '-')).Order(StringComparer.Ordinal));
     }
 
+    /// <summary>
+    /// The input is an option byte (the ignore condition) followed by a text whose items are separated by commas; an empty text has no item. A sequence that can be enumerated
+    /// only once is written as the list that has the same items, and is ignored when the list is.
+    /// </summary>
+    [FuzzTarget("human-readable-serializer-one-shot-sequence")]
+    [FuzzSeedSource(nameof(GetOneShotSequenceSeeds))]
+    [FuzzDictionary(nameof(UnorderedTokens))]
+    internal static void SerializeOneShotSequence(byte condition, string text)
+    {
+        var options = IgnoreConditionOptions[condition % IgnoreConditionOptions.Length];
+        var items = text.Length is 0 ? [] : text.Split(',');
+        var pairs = items.Select((item, index) => KeyValuePair.Create(item, index)).ToArray();
+
+        var expected = HumanReadableSerializer.Serialize(new { Items = items, Pairs = pairs, Objects = items, End = 1 }, options);
+        var output = HumanReadableSerializer.Serialize(new { Items = new OneShotSequence<string>(items), Pairs = new OneShotSequence<KeyValuePair<string, int>>(pairs), Objects = ReadOnce(items), End = 1 }, options);
+        FuzzAssert.Equal(expected, output, "A sequence that can be enumerated once is not written as a list");
+
+        static IEnumerable ReadOnce(string[] items) => new OneShotNonGenericSequence(items.GetEnumerator());
+    }
+
+    private static readonly HumanReadableSerializerOptions[] IgnoreConditionOptions =
+    [
+        CreateIgnoreConditionOptions(HumanReadableIgnoreCondition.Never),
+        CreateIgnoreConditionOptions(HumanReadableIgnoreCondition.WhenWritingEmptyCollection),
+        CreateIgnoreConditionOptions(HumanReadableIgnoreCondition.WhenWritingDefaultOrEmptyCollection),
+    ];
+
+    private static HumanReadableSerializerOptions CreateIgnoreConditionOptions(HumanReadableIgnoreCondition condition)
+    {
+        var options = new HumanReadableSerializerOptions { DefaultIgnoreCondition = condition };
+        options.MakeReadOnly();
+        return options;
+    }
+
+    private sealed class OneShotSequence<T>(IEnumerable<T> items) : IEnumerable<T>
+    {
+        private IEnumerable<T>? _items = items;
+
+        public IEnumerator<T> GetEnumerator()
+        {
+            FuzzAssert.True(_items is not null, "The sequence is enumerated twice");
+            var result = _items.GetEnumerator();
+            _items = null;
+            return result;
+        }
+
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    private sealed class OneShotNonGenericSequence(IEnumerator items) : IEnumerable
+    {
+        private IEnumerator? _items = items;
+
+        public IEnumerator GetEnumerator()
+        {
+            FuzzAssert.True(_items is not null, "The sequence is enumerated twice");
+            var result = _items;
+            _items = null;
+            return result;
+        }
+    }
+
     private static readonly string[] UnorderedTokens = [",", "\n", " ", "- ", "a", "b", "aa"];
 
     private static readonly HumanReadableSerializerOptions QuoteOptions = CreateQuoteOptions();
@@ -337,6 +400,19 @@ public static class HumanReadableSerializerFuzzTargets
         yield return FuzzSeed.FromText("single", [], "a");
         yield return FuzzSeed.FromText("empty-item", [], "b,,a");
         yield return FuzzSeed.FromText("multi-line-items", [], "c\nd,b\n\na,\n,a");
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetOneShotSequenceSeeds()
+    {
+        for (byte condition = 0; condition < IgnoreConditionOptions.Length; condition++)
+        {
+            var suffix = "-condition-" + condition.ToString(CultureInfo.InvariantCulture);
+            yield return FuzzSeed.FromText("empty" + suffix, [condition], "");
+            yield return FuzzSeed.FromText("single" + suffix, [condition], "a");
+            yield return FuzzSeed.FromText("several" + suffix, [condition], "b,a,c");
+            yield return FuzzSeed.FromText("empty-item" + suffix, [condition], "b,,a");
+            yield return FuzzSeed.FromText("multi-line-items" + suffix, [condition], "c\nd,b\n\na,\n,a");
+        }
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetSeeds()

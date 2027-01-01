@@ -1,14 +1,19 @@
+using System.Collections;
 using System.Diagnostics;
 using Meziantou.Framework.HumanReadable.Utils;
 
 namespace Meziantou.Framework.HumanReadable.Converters;
 
-internal sealed class EnumerableKeyValuePairConverter<T> : HumanReadableConverter<IEnumerable<KeyValuePair<string, T>>>
+internal sealed class EnumerableKeyValuePairConverter<T> : HumanReadableConverter<IEnumerable<KeyValuePair<string, T>>>, IEnumerableConverter
 {
     protected override void WriteValue(HumanReadableTextWriter writer, IEnumerable<KeyValuePair<string, T>>? value, HumanReadableSerializerOptions options)
     {
         WriteValueCore(writer, value, options);
     }
+
+    ICollection IEnumerableConverter.ReadItems(object value) => ((IEnumerable<KeyValuePair<string, T>>)value).ToList();
+
+    void IEnumerableConverter.WriteItems(HumanReadableTextWriter writer, ICollection items, HumanReadableSerializerOptions options) => WriteValueCore(writer, (List<KeyValuePair<string, T>>)items, options);
 
     internal static void WriteValueCore(HumanReadableTextWriter writer, IEnumerable<KeyValuePair<string, T>>? value, HumanReadableSerializerOptions options)
     {

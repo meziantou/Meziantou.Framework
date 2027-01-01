@@ -4,7 +4,7 @@ using Meziantou.Framework.HumanReadable.Utils;
 
 namespace Meziantou.Framework.HumanReadable.Converters;
 
-internal sealed class EnumerableConverter : HumanReadableConverter
+internal sealed class EnumerableConverter : HumanReadableConverter, IEnumerableConverter
 {
     public override bool CanConvert(Type type) => typeof(IEnumerable).IsAssignableFrom(type);
 
@@ -19,10 +19,18 @@ internal sealed class EnumerableConverter : HumanReadableConverter
             return;
         }
 
-        var array = (IEnumerable)value;
+        WriteItems(writer, (IEnumerable)value, options);
+    }
+
+    ICollection IEnumerableConverter.ReadItems(object value) => ((IEnumerable)value).Cast<object?>().ToList();
+
+    void IEnumerableConverter.WriteItems(HumanReadableTextWriter writer, ICollection items, HumanReadableSerializerOptions options) => WriteItems(writer, items, options);
+
+    private static void WriteItems(HumanReadableTextWriter writer, IEnumerable items, HumanReadableSerializerOptions options)
+    {
         var hasItem = false;
 
-        foreach (var item in array)
+        foreach (var item in items)
         {
             if (!hasItem)
             {

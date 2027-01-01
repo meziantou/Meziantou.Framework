@@ -49,7 +49,7 @@ internal sealed partial class DisplayListPdfWriter
             length++;
         }
 
-        while (end < items.Length && GetContentElement(items[end - 1]) is { } last && IsContinued(last, _owner.Structure.GetPosition(items[end - 1], _state.ImageSource), items[end]))
+        while (end < items.Length && GetContentElement(items[end - 1]) is { } last && IsContinued(last, _owner.Structure.GetPosition(items[end - 1], State.ImageSource), items[end]))
         {
             end--;
             length--;
@@ -61,11 +61,11 @@ internal sealed partial class DisplayListPdfWriter
     }
 
     private PdfStructureElement? GetContentElement(DisplayItem item)
-        => _taggedPage is null || item is SaveItem or SaveLayerItem or RestoreItem ? null : _owner.Structure.GetContentElement(item, _state.ImageSource, out _);
+        => _taggedPage is null || item is SaveItem or SaveLayerItem or RestoreItem ? null : _owner.Structure.GetContentElement(item, State.ImageSource, out _);
 
     /// <summary>Whether an item is written in the marked-content sequence of the content before it.</summary>
     private bool IsContinued(PdfStructureElement element, long position, DisplayItem item)
-        => GetContentElement(item) == element && _owner.Structure.IsContinuous(element, position, _owner.Structure.GetPosition(item, _state.ImageSource));
+        => GetContentElement(item) == element && _owner.Structure.IsContinuous(element, position, _owner.Structure.GetPosition(item, State.ImageSource));
 
     /// <summary>
     /// Reads a drawing that can be in a row: an item, or a scope that only clips its items. The others (the images, the

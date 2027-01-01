@@ -848,7 +848,12 @@ internal static partial class Accessibility
             if (!HasStyle(element))
                 return "";
 
-            var style = element.NodeDocument.GetStyleEngine().GetStyle(element, pseudoElement);
+            // Most elements have no generated content: the style of their pseudo-elements is not computed
+            var styleEngine = element.NodeDocument.GetStyleEngine();
+            if (!styleEngine.MayHaveGeneratedContent(element, pseudoElement))
+                return "";
+
+            var style = styleEngine.GetStyle(element, pseudoElement);
             var content = style.GetComputedValue("content");
             if (content is "none" or "normal" or "")
                 return "";

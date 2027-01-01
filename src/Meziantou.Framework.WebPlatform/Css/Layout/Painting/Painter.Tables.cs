@@ -547,7 +547,7 @@ internal sealed partial class Painter
             }
         }
 
-        var segments = new List<(TableCollapsedBorders.Edge Edge, PhysicalRect Rect, bool Vertical, int Position)>();
+        var segments = new List<(TableCollapsedBorders.Edge Edge, PhysicalRect Rect, bool Vertical, int Position)>(Math.Min(interiorInline.Length + interiorBlock.Length, 1024));
         foreach (var range in ranges.Ranges)
         {
             for (var row = range.Start; row < range.End; row++)

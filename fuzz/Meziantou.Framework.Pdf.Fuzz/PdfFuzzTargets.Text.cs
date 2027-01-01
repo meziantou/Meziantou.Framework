@@ -50,6 +50,62 @@ public static partial class PdfFuzzTargets
         yield return FuzzSeed.FromText("arabic", [], "مرحبا");
     }
 
+    /// <summary>
+    /// The input is a list of runs of glyphs: the first byte of a run is its length, and each other one is a letter and
+    /// whether its glyph is the one of another letter. The text of each run is extracted from the content, also when a
+    /// glyph shows several characters in the document, and a page has the same content whatever the page before it.
+    /// </summary>
+    [FuzzTarget("pdf-glyph-runs", MaxLength = 512)]
+    [FuzzSeedSource(nameof(GetGlyphRunSeeds))]
+    internal static void GlyphRuns(ReadOnlySpan<byte> data)
+    {
+        const int LineHeight = 20;
+        const int MaxRuns = 30;
+
+        var font = (EmbeddedPdfFont)TextWrappingFonts.Value[^1];
+        var runs = new List<(PdfGlyph[] Glyphs, string Text)>();
+        while (data.Length > 1 && runs.Count < MaxRuns)
+        {
+            var run = data.Slice(1, Math.Min(data.Length - 1, 1 + (data[0] % 90)));
+            var glyphs = new PdfGlyph[run.Length];
+            var text = new char[run.Length];
+            for (var i = 0; i < run.Length; i++)
+            {
+                text[i] = (char)('a' + (run[i] % 26));
+                glyphs[i] = new PdfGlyph(font.Face.MapCodePoint(run[i] >= 250 ? 'a' : text[i]), i * 6, 0);
+            }
+
+            runs.Add((glyphs, new string(text)));
+            data = data[(1 + run.Length)..];
+        }
+
+        var document = new PdfDocument();
+        for (var i = 0; i < 2; i++)
+        {
+            var builder = document.Pages.Add(new PdfSize(600, (MaxRuns + 1) * LineHeight)).CreateContentBuilder();
+            for (var j = 0; j < runs.Count; j++)
+            {
+                builder.BeginText().SetFont(font, 10).SetTextMatrix(PdfMatrix.CreateTranslation(10, (MaxRuns - j) * LineHeight)).ShowGlyphs(runs[j].Glyphs, runs[j].Text).EndText();
+            }
+        }
+
+        var expected = string.Join('\n', runs.Select(run => run.Text));
+        var read = PdfDocument.Open(document.ToByteArray());
+        for (var i = 0; i < 2; i++)
+        {
+            FuzzAssert.Equal(expected, read.Pages[i].ExtractText(), $"The text of the page {i} is not the one of its runs");
+            FuzzAssert.True(read.Pages[i].GetContentData().AsSpan().SequenceEqual(document.Pages[i].GetContentData()), "The content changed when it was written");
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetGlyphRunSeeds()
+    {
+        yield return ("one", [2, 0, 1, 2]);
+        yield return ("long-then-short", [89, .. Enumerable.Range(0, 90).Select(i => (byte)i), 0, 3, 1, 4, 5]);
+        yield return ("another-character", [1, 1, 251, 0, 0, 2, 251, 252, 0]);
+        yield return ("same-glyph-later", [0, 251, 3, 0, 1, 2, 3]);
+    }
+
     private const int MaxLineGlyphs = 64;
 
     /// <summary>

@@ -32,12 +32,12 @@ internal sealed partial class DisplayListPdfWriter
         // The glyphs of a transparent text draw nothing, but it is a text of the document (the background is often clipped to it)
         if (paint is { Shader: null, BlendMode: BlendMode.Normal } && paint.Color.IsTransparent)
         {
-            DrawInvisibleTexts([(draw, DisplayMatrix.Identity, null, _state.ImageSource)]);
+            DrawInvisibleTexts([(draw, DisplayMatrix.Identity, null, State.ImageSource)]);
             return;
         }
 
         var font = run.Font;
-        if (GetFace(font) is not { } face)
+        if (_owner.GetFace(font) is not { } face)
             return;
 
         var glyphCount = face.GlyphCount;
@@ -132,26 +132,6 @@ internal sealed partial class DisplayListPdfWriter
         MoveOrigin(originY);
     }
 
-    /// <summary>Returns the face of a font, or null when it cannot be drawn.</summary>
-    private static FontFace? GetFace(DisplayFont font)
-    {
-        if (!(font.Size > 0) || !double.IsFinite(font.Size) || font.File.Faces is not { } faces || (uint)font.FaceIndex >= (uint)faces.Count)
-            return null;
-
-        var openTypeFont = faces[font.FaceIndex];
-        if (font.Variations.Length == 0 || !openTypeFont.Variations.IsVariable)
-            return openTypeFont.Face;
-
-        try
-        {
-            return openTypeFont.Variations.CreateInstance(font.Variations).Face;
-        }
-        catch (FontException)
-        {
-            return null;
-        }
-    }
-
     /// <summary>Returns whether a glyph of a run is drawn with the colors of the font: a COLR glyph, an SVG document or an image.</summary>
     private static bool HasColorGlyph(FontFace face, GlyphRun run, int count, double size)
     {
@@ -211,11 +191,11 @@ internal sealed partial class DisplayListPdfWriter
             return;
 
         _builder.BeginText();
-        var paintState = _state.Paint;
+        var paintState = State.Paint;
         if (paintState.Font != pdfFont || paintState.FontSize != run.Font.Size)
         {
             _builder.SetFont(pdfFont, run.Font.Size);
-            _state = _state with { Paint = paintState with { Font = pdfFont, FontSize = run.Font.Size } };
+            State.Paint = paintState with { Font = pdfFont, FontSize = run.Font.Size };
         }
 
         if (strokes)
@@ -278,7 +258,7 @@ internal sealed partial class DisplayListPdfWriter
     {
         foreach (var (item, matrix, clip, imageSource) in items)
         {
-            if (item is not DrawGlyphsItem { IsDecoration: false } draw || GetFace(draw.Run.Font) is not { } face || PdfGeometry.Flatten(matrix, PdfGeometry.GetBounds(item)) is not { } transform)
+            if (item is not DrawGlyphsItem { IsDecoration: false } draw || _owner.GetFace(draw.Run.Font) is not { } face || PdfGeometry.Flatten(matrix, PdfGeometry.GetBounds(item)) is not { } transform)
                 continue;
 
             Mark(draw, imageSource);

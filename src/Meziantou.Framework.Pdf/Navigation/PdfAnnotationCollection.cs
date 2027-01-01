@@ -43,7 +43,7 @@ public sealed class PdfAnnotationCollection : IReadOnlyList<PdfAnnotation>
         if (!uri.IsAbsoluteUri)
             throw new ArgumentException("The URI must be absolute", nameof(uri));
 
-        var action = new PdfDictionary
+        var action = new PdfDictionary(2)
         {
             [PdfNames.S] = PdfNames.URI,
             [PdfNames.URI] = PdfString.FromBytes(Encoding.ASCII.GetBytes(PdfUriEncoder.ToAscii(uri))),
@@ -547,7 +547,8 @@ public sealed class PdfAnnotationCollection : IReadOnlyList<PdfAnnotation>
 
     private PdfLinkAnnotation AddLink(PdfRectangle rectangle, PdfName? key, PdfObject? target)
     {
-        var dictionary = new PdfDictionary
+        // (the entries below, the action, and the /Contents and /StructParent of a tagged document)
+        var dictionary = new PdfDictionary(9)
         {
             [PdfNames.Type] = PdfNames.Annot,
             [PdfNames.Subtype] = PdfNames.Link,

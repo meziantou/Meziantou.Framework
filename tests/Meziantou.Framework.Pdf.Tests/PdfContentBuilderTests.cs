@@ -1549,6 +1549,70 @@ public sealed class PdfContentBuilderTests
         Assert.False(builder.IsInTextObject);
     }
 
+    [Fact]
+    public void GlyphRunsOfDifferentLengths()
+    {
+        var font = (Fonts.EmbeddedPdfFont)PdfFont.Load(TestHarness.RepositoryPaths.Fonts / "noto-sans/NotoSans-Regular.subset.ttf");
+        var a = font.Face.MapCodePoint('a');
+        var (page, builder) = Create();
+        string[] texts = [new string('a', 100), "a", "aa", "b", "ab", new string('a', 70)];
+        for (var i = 0; i < texts.Length; i++)
+        {
+            // The glyph of 'a' also shows the text "b": it needs a replacement text
+            builder.BeginText().SetFont(font, 10).SetTextMatrix(PdfMatrix.CreateTranslation(0, 700 - (i * 20)))
+                .ShowGlyphs([.. Enumerable.Range(0, texts[i].Length).Select(index => new PdfGlyph(a, index * 6, 0))], texts[i])
+                .EndText();
+        }
+
+        Assert.Equal(string.Join('\n', texts), page.ExtractText());
+        var content = Encoding.ASCII.GetString(page.GetContentData());
+        Assert.Equal(2, content.Split("/Span").Length - 1);
+        Assert.Equal(texts.Sum(text => text.Length), content.Split(a.ToString("X4", CultureInfo.InvariantCulture)).Length - 1);
+    }
+
+    [Fact]
+    public void MarkedContentOfTheStructureAndArtifacts()
+    {
+        var document = new PdfDocument();
+        var page = document.Pages.Add(PdfSize.A4);
+        var element = document.StructureTree.AddElement("My Type");
+        page.CreateContentBuilder()
+            .BeginStructureElement(element).EndMarkedContent()
+            .BeginArtifact(PdfArtifactType.Pagination).EndMarkedContent()
+            .BeginArtifact(PdfArtifactType.Layout).EndMarkedContent()
+            .BeginArtifact(PdfArtifactType.Page).EndMarkedContent()
+            .BeginArtifact(PdfArtifactType.Background).EndMarkedContent()
+            .BeginStructureElement(element).EndMarkedContent();
+
+        Assert.Equal(
+            "/My#20Type <</MCID 0>> BDC\nEMC\n/Artifact <</Type /Pagination>> BDC\nEMC\n/Artifact <</Type /Layout>> BDC\nEMC\n/Artifact <</Type /Page>> BDC\nEMC\n/Artifact <</Type /Background>> BDC\nEMC\n/My#20Type <</MCID 1>> BDC\nEMC\n",
+            Encoding.ASCII.GetString(page.GetContentData()));
+    }
+
+    [Fact]
+    public void ContentOfPagesOfDifferentLengths()
+    {
+        // The buffer of a page has the length of the content of the page before it
+        var document = new PdfDocument();
+        int[] counts = [1, 5000, 3, 0, 40_000, 2, 600];
+        foreach (var count in counts)
+        {
+            var builder = document.Pages.Add(PdfSize.A4).CreateContentBuilder();
+            for (var i = 0; i < count; i++)
+            {
+                builder.LineTo(i, 1);
+            }
+        }
+
+        var read = PdfDocument.Open(document.ToByteArray());
+        for (var i = 0; i < counts.Length; i++)
+        {
+            var expected = string.Concat(Enumerable.Range(0, counts[i]).Select(index => string.Create(CultureInfo.InvariantCulture, $"{index} 1 l\n")));
+            Assert.Equal(expected, Encoding.ASCII.GetString(document.Pages[i].GetContentData()));
+            Assert.Equal(expected, Encoding.ASCII.GetString(read.Pages[i].GetContentData()));
+        }
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(15)]

@@ -79,6 +79,7 @@ internal sealed partial class PdfFileWriter : IDisposable
     {
         _compressed.Dispose();
         _compressedRows?.Dispose();
+        _objectStreamBody?.ReturnBuffer();
     }
 
     /// <summary>Gets the offset written in the file for the position of the output.</summary>
@@ -121,7 +122,7 @@ internal sealed partial class PdfFileWriter : IDisposable
         // Number the objects in the order they are reached from the trailer: the objects numbered are also the queue of
         // those to visit
         var ordered = new List<(IndirectObjectEntry Entry, PdfObject Value)>(objects.Count);
-        var numbers = new Dictionary<IndirectObjectEntry, int>(objects.Count);
+        var numbers = new ObjectNumbers(objects);
         var pending = new List<PdfObject>();
         void Visit(PdfObject value)
         {
@@ -134,7 +135,7 @@ internal sealed partial class PdfFileWriter : IDisposable
                     continue;
                 }
 
-                if (!ReferenceEquals(reference.Owner, objects) || objects.GetEntry(reference) is not { } entry || numbers.ContainsKey(entry))
+                if (!ReferenceEquals(reference.Owner, objects) || objects.GetEntry(reference) is not { } entry || numbers.Get(entry) != 0)
                     continue;
 
                 var target = objects.Load(entry);
@@ -762,7 +763,7 @@ internal sealed partial class PdfFileWriter : IDisposable
     private void WriteObjectStream(int number, List<(int Number, PdfObject Value)> batch, ReferenceWriter references)
     {
         var header = _objectStreamHeader ??= new PdfByteWriter(1024);
-        var body = _objectStreamBody ??= new PdfByteWriter(16 * 1024);
+        var body = _objectStreamBody ??= PdfByteWriter.CreatePooled(16 * 1024);
         header.Clear();
         body.Clear();
         foreach (var (objectNumber, value) in batch)

@@ -769,14 +769,8 @@ internal sealed class EmbeddedPdfFont : PdfFont
     /// <returns>The text of the glyphs, the same as the general case finds; null when a glyph shows something else.</returns>
     private (int Glyph, string Text)[]? TryMapCharacters(ReadOnlySpan<ShapedGlyph> glyphs, string text)
     {
-        if (glyphs.Length != text.Length)
+        if (!ShowsCharacters(glyphs, text))
             return null;
-
-        for (var i = 0; i < text.Length; i++)
-        {
-            if (!Rune.TryCreate(text[i], out var rune) || Face.MapCodePoint(rune.Value) != glyphs[i].Glyph || IsInvisible(rune))
-                return null;
-        }
 
         var mappings = new (int Glyph, string Text)[glyphs.Length];
         for (var i = 0; i < mappings.Length; i++)
@@ -787,7 +781,22 @@ internal sealed class EmbeddedPdfFont : PdfFont
         return mappings;
     }
 
-    private static string GetCharacterText(char character)
+    /// <summary>Indicates whether each glyph shows a character of a text, in its order.</summary>
+    internal bool ShowsCharacters(ReadOnlySpan<ShapedGlyph> glyphs, string text)
+    {
+        if (glyphs.Length != text.Length)
+            return false;
+
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (!Rune.TryCreate(text[i], out var rune) || Face.MapCodePoint(rune.Value) != glyphs[i].Glyph || IsInvisible(rune))
+                return false;
+        }
+
+        return true;
+    }
+
+    internal static string GetCharacterText(char character)
     {
         // The threads that create the same string write equal ones, so the last write wins
         if (character < CharacterTexts.Length)

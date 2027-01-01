@@ -74,8 +74,8 @@ internal sealed partial class DisplayListPdfWriter
         // (with the pixels around the bounds that the antialiasing and the rounding of the filters can cover)
         const double PixelMargin = 2;
         var scale = _owner.Options.RasterizationScale;
-        var area = localBounds is { } bounds ? PdfGeometry.Intersect(_state.Clip, PdfGeometry.Inflate(PdfGeometry.Transform(_state.ToPage, bounds), PixelMargin / scale)) : _state.Clip;
-        if (area.IsEmpty || PdfGeometry.Invert(_state.ToPage) is not { } toItems)
+        var area = localBounds is { } bounds ? PdfGeometry.Intersect(State.Clip, PdfGeometry.Inflate(PdfGeometry.Transform(State.ToPage, bounds), PixelMargin / scale)) : State.Clip;
+        if (area.IsEmpty || PdfGeometry.Invert(State.ToPage) is not { } toItems)
             return false;
 
         // The pixels cover the area rounded outwards to the pixels of the scale (as the screenshots)
@@ -85,7 +85,7 @@ internal sealed partial class DisplayListPdfWriter
         var pixelWidth = (int)Math.Max(1, Math.Ceiling((area.Right * scale) - Epsilon) - left);
         var pixelHeight = (int)Math.Max(1, Math.Ceiling((area.Bottom * scale) - Epsilon) - top);
 
-        var key = new RasterizedItems(items, _state.ToPage, (left, top, pixelWidth, pixelHeight));
+        var key = new RasterizedItems(items, State.ToPage, (left, top, pixelWidth, pixelHeight));
         if (!_owner.RasterizedImages.TryGetValue(key, out var rasterized))
         {
             rasterized = RasterizePixels(items, left, top, pixelWidth, pixelHeight);
@@ -112,7 +112,7 @@ internal sealed partial class DisplayListPdfWriter
     {
         // The items are drawn by a surface of the rendering backend, in its pixels
         var scale = _owner.Options.RasterizationScale;
-        var toPixels = DisplayMatrix.Translation(-left, -top).PreConcat(DisplayMatrix.Scale(scale, scale)).PreConcat(_state.ToPage);
+        var toPixels = DisplayMatrix.Translation(-left, -top).PreConcat(DisplayMatrix.Scale(scale, scale)).PreConcat(State.ToPage);
         if (items is [var shape] && PdfGeometry.GetPaint(shape) is { BlurSigma: > 0 } paint)
         {
             var length = checked(pixelWidth * pixelHeight);

@@ -25,7 +25,6 @@ internal sealed partial class DisplayListPdfWriter
 
     /// <summary>The page whose content is marked with the structure elements and the artifacts of the document, or null when the content is not marked.</summary>
     private readonly PdfPage? _taggedPage;
-    private readonly Stack<WriterState> _savedStates = new();
     private DisplayList _list = DisplayList.Empty;
     private DisplayListScopes _scopes = DisplayListScopes.Empty;
     private int _index;
@@ -33,7 +32,9 @@ internal sealed partial class DisplayListPdfWriter
     /// <summary>The number of saves (and layers) that are not restored: a restore at the depth 0 is ignored.</summary>
     private int _depth;
 
-    private WriterState _state;
+    // The states saved, then the current one: a state is large, and it is changed in place instead of being copied
+    private WriterState[] _states = new WriterState[4];
+    private int _stateIndex;
 
     // The marked-content sequence of the content being written (tagged pages only)
     private bool _markedContentOpen;
@@ -49,9 +50,12 @@ internal sealed partial class DisplayListPdfWriter
     {
         _owner = owner;
         _builder = builder;
-        _state = state with { Paint = default };
+        _states[0] = state with { Paint = default };
         _taggedPage = taggedPage;
     }
+
+    /// <summary>The current state. The reference is not valid anymore once the state is saved or restored.</summary>
+    private ref WriterState State => ref _states[_stateIndex];
 
     /// <summary>The first drawing item the writer wrote: a group without any is not drawn.</summary>
     private DisplayItem? FirstDrawItem { get; set; }
@@ -134,7 +138,7 @@ internal sealed partial class DisplayListPdfWriter
                 case SaveItem save:
                     CloseMarkedContent();
                     SaveState();
-                    _state = _state with { ImageSource = _owner.Structure.GetImageSource(save, _state.ImageSource) };
+                    State.ImageSource = _owner.Structure.GetImageSource(save, State.ImageSource);
                     _depth++;
                     RunScope();
                     _depth--;
@@ -197,13 +201,22 @@ internal sealed partial class DisplayListPdfWriter
     private void SaveState()
     {
         _builder.SaveGraphicsState();
-        _savedStates.Push(_state);
+        if (_stateIndex + 1 == _states.Length)
+        {
+            Array.Resize(ref _states, _states.Length * 2);
+        }
+
+        _states[_stateIndex + 1] = _states[_stateIndex];
+        _stateIndex++;
     }
 
     private void RestoreState()
     {
         _builder.RestoreGraphicsState();
-        _state = _savedStates.Pop();
+        if (_stateIndex == 0)
+            throw new InvalidOperationException("The state was not saved");
+
+        _stateIndex--;
     }
 
     /// <summary>Skips the rest of the current scope, up to the restore that ends it (which is not consumed).</summary>
@@ -272,7 +285,8 @@ internal sealed partial class DisplayListPdfWriter
         }
 
         _builder.Transform(PdfGeometry.ToPdf(matrix));
-        _state = _state with { ToStream = _state.ToStream.PreConcat(matrix), ToPage = _state.ToPage.PreConcat(matrix) };
+        State.ToStream = State.ToStream.PreConcat(matrix);
+        State.ToPage = State.ToPage.PreConcat(matrix);
     }
 
     private void ClipRect(PhysicalRect rect)
@@ -305,8 +319,8 @@ internal sealed partial class DisplayListPdfWriter
 
     private void IntersectClip(PhysicalRect localBounds)
     {
-        var clip = PdfGeometry.Intersect(_state.Clip, PdfGeometry.Transform(_state.ToPage, localBounds));
-        _state = _state with { Clip = clip };
+        var clip = PdfGeometry.Intersect(State.Clip, PdfGeometry.Transform(State.ToPage, localBounds));
+        State.Clip = clip;
         if (clip.IsEmpty)
         {
             SkipScope();
@@ -316,10 +330,10 @@ internal sealed partial class DisplayListPdfWriter
     /// <summary>Returns the clip in the coordinates of the items (the bounds of the clip of the page, transformed back).</summary>
     private PhysicalRect? GetLocalClip()
     {
-        if (PdfGeometry.Invert(_state.ToPage) is not { } inverse)
+        if (PdfGeometry.Invert(State.ToPage) is not { } inverse)
             return null;
 
-        return PdfGeometry.Transform(inverse, _state.Clip);
+        return PdfGeometry.Transform(inverse, State.Clip);
     }
 
     /// <summary>
@@ -376,7 +390,7 @@ internal sealed partial class DisplayListPdfWriter
         // have several structure elements
         CloseMarkedContent();
         var formBuilder = _taggedPage is null ? form.CreateContentBuilder() : form.CreateContentBuilder(_taggedPage);
-        var writer = new DisplayListPdfWriter(_owner, formBuilder, _state with { ToStream = DisplayMatrix.Identity }, _taggedPage);
+        var writer = new DisplayListPdfWriter(_owner, formBuilder, State with { ToStream = DisplayMatrix.Identity }, _taggedPage);
         _index = writer.WriteScope(_list, _scopes, start + 1);
         if (writer.FirstDrawItem is not { } first)
             return;
@@ -539,7 +553,7 @@ internal sealed partial class DisplayListPdfWriter
     {
         var result = new List<(DisplayItem Item, DisplayMatrix Matrix, PhysicalRect? Clip, Node? ImageSource)>();
         var saved = new Stack<(DisplayMatrix Matrix, PhysicalRect? Clip, Node? ImageSource, bool IsHidden)>();
-        var (matrix, clip, imageSource, isHidden) = (DisplayMatrix.Identity, (PhysicalRect?)null, _state.ImageSource, false);
+        var (matrix, clip, imageSource, isHidden) = (DisplayMatrix.Identity, (PhysicalRect?)null, State.ImageSource, false);
         foreach (var item in items)
         {
             switch (item)
@@ -612,7 +626,7 @@ internal sealed partial class DisplayListPdfWriter
     /// the consecutive items of a structure element are one sequence, unless other content of the element is between them in
     /// the document (a positioned element is painted after the text around it).
     /// </summary>
-    private void Mark(DisplayItem item) => Mark(item, _state.ImageSource);
+    private void Mark(DisplayItem item) => Mark(item, State.ImageSource);
 
     private void Mark(DisplayItem item, Node? imageSource)
     {
@@ -681,7 +695,7 @@ internal sealed partial class DisplayListPdfWriter
         {
             Mark(item);
             Rasterize([item], PdfGeometry.GetBounds(item));
-            DrawInvisibleTexts([(item, DisplayMatrix.Identity, null, _state.ImageSource)]);
+            DrawInvisibleTexts([(item, DisplayMatrix.Identity, null, State.ImageSource)]);
             return;
         }
 
@@ -690,7 +704,7 @@ internal sealed partial class DisplayListPdfWriter
             case DrawPaintItem draw:
                 if (GetLocalClip() is { } clip)
                 {
-                    FillShape(draw.Paint, clip, _ => WriteRectangle(clip), PdfFillRule.NonZero, item);
+                    FillShape(draw.Paint, clip, clip, static (writer, rect) => writer.WriteRectangle(rect), PdfFillRule.NonZero, item);
                 }
 
                 break;
@@ -700,13 +714,12 @@ internal sealed partial class DisplayListPdfWriter
                 {
                     if (draw.Rect.Width > 0 && draw.Rect.Height > 0)
                     {
-                        FillShape(draw.Paint, draw.Rect, _ => WriteRectangle(draw.Rect), PdfFillRule.NonZero, item);
+                        FillShape(draw.Paint, draw.Rect, draw.Rect, static (writer, rect) => writer.WriteRectangle(rect), PdfFillRule.NonZero, item);
                     }
                 }
                 else if (draw.Rect.Width != 0 || draw.Rect.Height != 0)
                 {
-                    var rect = draw.Rect;
-                    StrokeShape(draw.Paint, draw.Paint.Stroke ?? new StrokeStyle(1), PdfGeometry.GetBounds(item), b => b.MoveTo(rect.Left, rect.Top - _originY).LineTo(rect.Right, rect.Top - _originY).LineTo(rect.Right, rect.Bottom - _originY).LineTo(rect.Left, rect.Bottom - _originY).ClosePath(), item);
+                    StrokeShape(draw.Paint, draw.Paint.Stroke ?? new StrokeStyle(1), PdfGeometry.GetBounds(item), draw.Rect, static (writer, rect) => writer.WriteOutline(rect), item);
                 }
 
                 break;
@@ -717,7 +730,7 @@ internal sealed partial class DisplayListPdfWriter
                     var rect = draw.Rect.Rect;
                     if (rect.Width > 0 && rect.Height > 0)
                     {
-                        FillShape(draw.Paint, rect, _ => WriteRectangle(rect), PdfFillRule.NonZero, item);
+                        FillShape(draw.Paint, rect, rect, static (writer, rect) => writer.WriteRectangle(rect), PdfFillRule.NonZero, item);
                     }
                 }
                 else
@@ -732,10 +745,10 @@ internal sealed partial class DisplayListPdfWriter
                 // The area between the two contours: the inner contour is a hole of the outer one
                 var outer = DisplayPath.FromFittedRoundedRect(draw.Outer);
                 var inner = DisplayPath.FromFittedRoundedRect(draw.Inner);
-                FillShape(draw.Paint, draw.Outer.Rect, _ =>
+                FillShape(draw.Paint, draw.Outer.Rect, (outer, inner), static (writer, paths) =>
                 {
-                    WritePath(outer);
-                    WritePath(inner);
+                    writer.WritePath(paths.outer);
+                    writer.WritePath(paths.inner);
                 }, PdfFillRule.EvenOdd, item);
                 break;
             }
@@ -748,7 +761,7 @@ internal sealed partial class DisplayListPdfWriter
             {
                 // A line is always stroked (a hairline for a paint that is not a stroke)
                 var stroke = draw.Paint.Style == PaintStyle.Stroke ? draw.Paint.Stroke ?? new StrokeStyle(1) : new StrokeStyle(0);
-                StrokeShape(draw.Paint, stroke, PdfGeometry.GetBounds(item), b => b.MoveTo(draw.Start.X, draw.Start.Y - _originY).LineTo(draw.End.X, draw.End.Y - _originY), item);
+                StrokeShape(draw.Paint, stroke, PdfGeometry.GetBounds(item), draw, static (writer, line) => writer._builder.MoveTo(line.Start.X, line.Start.Y - writer._originY).LineTo(line.End.X, line.End.Y - writer._originY), item);
                 break;
             }
 
@@ -769,20 +782,20 @@ internal sealed partial class DisplayListPdfWriter
 
         if (paint.Style == PaintStyle.Stroke)
         {
-            StrokeShape(paint, paint.Stroke ?? new StrokeStyle(1), PdfGeometry.GetBounds(item), _ => WritePath(path), item);
+            StrokeShape(paint, paint.Stroke ?? new StrokeStyle(1), PdfGeometry.GetBounds(item), path, static (writer, path) => writer.WritePath(path), item);
             return;
         }
 
-        FillShape(paint, path.GetBounds(), _ => WritePath(path), ToPdf(path.FillRule), item);
+        FillShape(paint, path.GetBounds(), path, static (writer, path) => writer.WritePath(path), ToPdf(path.FillRule), item);
     }
 
-    private void FillShape(DisplayPaint paint, PhysicalRect bounds, Action<PdfContentBuilder> writePath, PdfFillRule fillRule, DisplayItem item)
+    private void FillShape<T>(DisplayPaint paint, PhysicalRect bounds, T shape, Action<DisplayListPdfWriter, T> writePath, PdfFillRule fillRule, DisplayItem item)
     {
         Mark(item);
         if (!BeginPaint(paint, fill: true, stroke: false, bounds, out var restore))
             return;
 
-        writePath(_builder);
+        writePath(this, shape);
         _builder.Fill(fillRule);
         if (restore)
         {
@@ -790,7 +803,7 @@ internal sealed partial class DisplayListPdfWriter
         }
     }
 
-    private void StrokeShape(DisplayPaint paint, StrokeStyle stroke, PhysicalRect? bounds, Action<PdfContentBuilder> writePath, DisplayItem item)
+    private void StrokeShape<T>(DisplayPaint paint, StrokeStyle stroke, PhysicalRect? bounds, T shape, Action<DisplayListPdfWriter, T> writePath, DisplayItem item)
     {
         Mark(item);
         if (!BeginPaint(paint, fill: false, stroke: true, bounds, out var restore))
@@ -802,7 +815,7 @@ internal sealed partial class DisplayListPdfWriter
         }
 
         SetStroke(stroke);
-        writePath(_builder);
+        writePath(this, shape);
         _builder.Stroke();
         RestoreState();
     }
@@ -830,6 +843,9 @@ internal sealed partial class DisplayListPdfWriter
             _builder.SetDashPattern(dashes, double.IsFinite(stroke.DashOffset) ? stroke.DashOffset : 0);
         }
     }
+
+    /// <summary>Writes the sides of a rectangle that is stroked, whose width or height can be 0.</summary>
+    private void WriteOutline(PhysicalRect rect) => _builder.MoveTo(rect.Left, rect.Top - _originY).LineTo(rect.Right, rect.Top - _originY).LineTo(rect.Right, rect.Bottom - _originY).LineTo(rect.Left, rect.Bottom - _originY).ClosePath();
 
     private void WriteRectangle(PhysicalRect rect) => _builder.Rectangle(rect.X, rect.Y - _originY, rect.Width, rect.Height);
 
@@ -917,10 +933,10 @@ internal sealed partial class DisplayListPdfWriter
 /// <param name="Clip">The bounds of the clip, in the CSS px of the page.</param>
 /// <param name="ImageSource">The node whose image the items are a part of (see <see cref="PdfDocumentStructure.GetImageSource"/>), or null.</param>
 /// <param name="Paint">The colors and the font of the graphics state of the content stream.</param>
-internal readonly record struct WriterState(DisplayMatrix ToStream, DisplayMatrix ToPage, DisplayMatrix PageMatrix, PhysicalRect Clip, Node? ImageSource = null, PaintState Paint = default)
+internal record struct WriterState(DisplayMatrix ToStream, DisplayMatrix ToPage, DisplayMatrix PageMatrix, PhysicalRect Clip, Node? ImageSource = null, PaintState Paint = default)
 {
     /// <summary>The transform from the coordinates of the items to the default space of the page.</summary>
-    public DisplayMatrix ToPageSpace => PageMatrix.PreConcat(ToPage);
+    public readonly DisplayMatrix ToPageSpace => PageMatrix.PreConcat(ToPage);
 }
 
 /// <summary>The colors and the font that the content stream has set, which are not written again: a value is null when it is not known, or when it is a pattern.</summary>

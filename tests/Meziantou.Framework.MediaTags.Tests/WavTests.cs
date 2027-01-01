@@ -514,4 +514,38 @@ public sealed class WavTests
         Assert.Equal("Title", tags.Title);
         Assert.Null(tags.Artist);
     }
+
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(4, false)]
+    [InlineData(7, false)]
+    [InlineData(1, true)]
+    [InlineData(4, true)]
+    [InlineData(7, true)]
+    public void WriteTags_BytesAfterTheLastChunk_AreRefusedUnlessTheyArePadding(int count, bool isPadding)
+    {
+        // Only the last byte differs from a padding
+        var end = new byte[count];
+        end[^1] = isPadding ? (byte)0 : (byte)'x';
+        byte[] file = [.. BuildWav(8, ("LIST", InfoList(("INAM", "Title")))), .. end];
+
+        var tags = MediaFile.ReadTags(new MemoryStream(file), MediaFormat.Wav).Value;
+        Assert.Equal("Title", tags.Title);
+
+        tags.Title = "New";
+        using var output = new MemoryStream();
+        var result = MediaFile.WriteTags(new MemoryStream(file), output, tags, MediaFormat.Wav);
+        Assert.Equal(isPadding, result.IsSuccess);
+        if (isPadding)
+        {
+            output.Position = 0;
+            Assert.Equal("New", MediaFile.ReadTags(output, MediaFormat.Wav).Value.Title);
+        }
+        else
+        {
+            Assert.Equal(MediaTagError.CorruptFile, result.Error);
+            Assert.Equal(0, output.Length);
+            Assert.Equal(MediaTagError.CorruptFile, MediaFile.RemoveTags(new MemoryStream(file), new MemoryStream(), MediaFormat.Wav).Error);
+        }
+    }
 }

@@ -75,6 +75,24 @@ internal static class StreamHelpers
     }
 
     /// <summary>
+    /// Gets whether the few bytes between the current position and <paramref name="endPosition"/>, which cannot hold the header of a
+    /// chunk, are only padding. Other bytes are the start of a truncated chunk, or data that a writer would lose.
+    /// </summary>
+    public static bool IsZeroPadding(Stream stream, long endPosition)
+    {
+        Span<byte> buffer = stackalloc byte[8];
+        var length = endPosition - stream.Position;
+        if (length <= 0)
+            return true;
+
+        if (length > buffer.Length)
+            return false;
+
+        buffer = buffer[..(int)length];
+        return stream.ReadAtLeast(buffer, buffer.Length, throwOnEndOfStream: false) == buffer.Length && !buffer.ContainsAnyExcept((byte)0);
+    }
+
+    /// <summary>
     /// Copies exactly <paramref name="count"/> bytes from one stream to another.
     /// </summary>
     /// <returns>

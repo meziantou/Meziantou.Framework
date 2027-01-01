@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -167,6 +168,8 @@ public static partial class MediaTagsFuzzTargets
         var written = output.ToArray();
         FuzzAssert.True(written.AsSpan().SequenceEqual(otherOutput.ToArray()), $"The file written after {prefixLength} other bytes, {maxBytesPerRead} byte(s) at a time, to an output that cannot seek, differs");
 
+        CheckBytesAfterTheLastChunk(file, format);
+
         // An MP3 file is any file behind an ID3v2 tag, so the written tag can reveal another format behind it
         // A forced format can be written to a file that is not detected as it, such as an MP4 file without an ftyp box (a
         // QuickTime file): the written file is not detected either, but not as another format
@@ -208,6 +211,24 @@ public static partial class MediaTagsFuzzTargets
         var reread = MediaFile.ReadTags(new MemoryStream(rewritten.ToArray(), writable: false), format);
         FuzzAssert.True(reread.IsSuccess, $"The file written twice does not read back: {reread.Error} {reread.ErrorMessage}");
         FuzzAssert.Equal(Describe(readBackTags), Describe(reread.Value), "Writing the tags read from a written file changes them");
+    }
+
+    /// <summary>Checks that a WAV or AIFF file that was written does not end with bytes that are not in a chunk: the writer does not copy them.</summary>
+    private static void CheckBytesAfterTheLastChunk(ReadOnlySpan<byte> file, MediaFormat format)
+    {
+        // The other files start with an ID3v2 tag
+        if (!(format is MediaFormat.Wav && file.StartsWith("RIFF"u8)) && !(format is MediaFormat.Aiff && file.StartsWith("FORM"u8)))
+            return;
+
+        var position = 12L;
+        while (position + 8 <= file.Length)
+        {
+            var sizeField = file.Slice((int)position + 4, 4);
+            var size = format is MediaFormat.Wav ? BinaryPrimitives.ReadUInt32LittleEndian(sizeField) : BinaryPrimitives.ReadUInt32BigEndian(sizeField);
+            position += 8 + size + (size % 2);
+        }
+
+        FuzzAssert.False(position < file.Length && file[(int)position..].ContainsAnyExcept((byte)0), "The written file does not have the bytes after the last chunk");
     }
 
     /// <summary>Copies the values read from the audio or video stream rather than from a tag, which no write changes.</summary>

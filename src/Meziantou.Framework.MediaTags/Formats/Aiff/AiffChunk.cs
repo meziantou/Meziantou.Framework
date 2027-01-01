@@ -30,8 +30,9 @@ internal sealed class AiffChunk
     /// Reads the chunks between the current position and <paramref name="endPosition"/>.
     /// </summary>
     /// <param name="complete">
-    /// <see langword="true"/> when every byte of the container was accounted for. A writer must not rebuild a
-    /// file from an incomplete parse: the chunks that were not reached, <c>SSND</c> included, would be dropped.
+    /// <see langword="true"/> when every byte of the container was accounted for, except zeros after the last chunk.
+    /// A writer must not rebuild a file from an incomplete parse: the chunks that were not reached, <c>SSND</c>
+    /// included, would be dropped.
     /// </param>
     public static List<AiffChunk> ReadChunks(Stream stream, long endPosition, out bool complete)
     {
@@ -81,7 +82,7 @@ internal sealed class AiffChunk
             stream.Position = nextPos;
         }
 
-        complete = true;
+        complete = StreamHelpers.IsZeroPadding(stream, endPosition);
         return chunks;
     }
 

@@ -40,14 +40,15 @@ internal sealed class RiffChunk
     /// Reads the chunks between the current position and <paramref name="endPosition"/>.
     /// </summary>
     /// <param name="complete">
-    /// <see langword="true"/> when every byte of the container was accounted for. A writer must not rebuild a
-    /// file from an incomplete parse: the chunks that were not reached, <c>data</c> included, would be dropped.
+    /// <see langword="true"/> when every byte of the container was accounted for, except zeros after the last chunk.
+    /// A writer must not rebuild a file from an incomplete parse: the chunks that were not reached, <c>data</c>
+    /// included, would be dropped.
     /// </param>
     public static List<RiffChunk> ReadChunks(Stream stream, long endPosition, out bool complete)
     {
         var chunks = new List<RiffChunk>();
         var remainingCount = MaxCount;
-        complete = ReadChunks(stream, endPosition, depth: 0, ref remainingCount, chunks, out _);
+        complete = ReadChunks(stream, endPosition, depth: 0, ref remainingCount, chunks, out _) && StreamHelpers.IsZeroPadding(stream, endPosition);
         return chunks;
     }
 

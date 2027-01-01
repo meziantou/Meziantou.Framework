@@ -249,6 +249,27 @@ internal sealed class PngOptimizedLayout
     public void WriteSamples(ReadOnlySpan<byte> row, int start, int step, int count, ReadOnlySpan<byte> mask, Span<byte> unpacked, Span<byte> scanline)
     {
         var done = 0;
+        if (step == 1 && mask.IsEmpty && BitDepth < 8 && !IsWide16 && count > 0)
+        {
+            // The blank rows of a page: one sample, repeated
+            var pixels = unsafe(MemoryMarshal.Cast<byte, uint>(row.Slice(start * 4, count * 4)));
+            if (pixels.IndexOfAnyExcept(pixels[0]) < 0)
+            {
+                WriteSamplesScalar(row, start, step, Math.Min(count, 8), mask, unpacked, scanline);
+                if (count > 8)
+                {
+                    scanline.Fill(scanline[0]);
+                    var usedBits = (int)((long)count * BitDepth % 8);
+                    if (usedBits > 0)
+                    {
+                        scanline[^1] &= (byte)(0xFF00 >> usedBits);
+                    }
+                }
+
+                return;
+            }
+        }
+
         if (step == 1 && mask.IsEmpty && BitDepth == 8 && !IsWide16 && Palette is null && UseVectors)
         {
             var pixels = row.Slice(start * 4, count * 4);

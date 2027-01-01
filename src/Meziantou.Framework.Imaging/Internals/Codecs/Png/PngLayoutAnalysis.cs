@@ -337,6 +337,7 @@ internal sealed class PngLayoutAnalysis : IDisposable
         var state = _state;
         var max = _isWide16 ? 65535u : 255u;
         var samples16 = _isWide16 ? unsafe(MemoryMarshal.Cast<byte, ushort>(row)) : default;
+        var pixels32 = _isWide16 ? default : unsafe(MemoryMarshal.Cast<byte, uint>(row));
         var trackColors = _opaqueColors is not null;
         var colors = trackColors ? _opaqueColors!.Span : default;
         var width = row.Length / (_isWide16 ? 8 : 4);
@@ -346,6 +347,16 @@ internal sealed class PngLayoutAnalysis : IDisposable
         var nextCheck = !_isWide16 && !trackColors && UseVectors ? 0 : width;
         for (var x = 0; x < width; x++)
         {
+            if (!_isWide16 && x > 0 && pixels32[x] == pixels32[x - 1])
+            {
+                // A pixel that was just read changes nothing: the blank areas are skipped in vectors
+                var run = pixels32[x..].IndexOfAnyExcept(pixels32[x]);
+                if (run < 0)
+                    break;
+
+                x += run;
+            }
+
             if (x >= nextCheck && x + QuietPixels <= width)
             {
                 // Opaque pixels change nothing once the gray samples need every bit or a pixel is not gray

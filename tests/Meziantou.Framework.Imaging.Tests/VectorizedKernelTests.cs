@@ -396,6 +396,67 @@ public sealed class VectorizedKernelTests
         }
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(4)]
+    public void PngPackedSamplesOfASingleColorMatchTheScalarReference(byte bitDepth)
+    {
+        var layout = PngOptimizedLayout.Truecolor(colorType: 0, bitDepth, isWide16: false);
+        for (var width = 1; width <= 40; width++)
+        {
+            for (var level = 0; level < 1 << bitDepth; level++)
+            {
+                var row = new byte[width * 4];
+                Array.Fill(row, (byte)(level * 255 / ((1 << bitDepth) - 1)));
+                var length = layout.GetScanlineLength(width);
+                var expected = new byte[length + 4];
+                var actual = new byte[length + 4];
+                Array.Fill(expected, (byte)0xCD);
+                Array.Fill(actual, (byte)0xCD);
+                layout.WriteSamplesScalar(row, start: 0, step: 1, width, mask: default, new byte[width], expected.AsSpan(0, length));
+                layout.WriteSamples(row, start: 0, step: 1, width, mask: default, new byte[width], actual.AsSpan(0, length));
+                Assert.Equal(expected, actual);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void PngRowContentMatchesTheScalarReference(int bytesPerPixel)
+    {
+        // The long row overflows the byte counters of the vectors when they are not added up in time
+        var random = new Random(bytesPerPixel);
+        foreach (var width in new[] { 1, 2, 5, 15, 16, 17, 33, 64, 100, 20_000 })
+        {
+            foreach (var range in new[] { 2, 20, 256 })
+            {
+                var row = new byte[width * bytesPerPixel];
+                var previous = new byte[row.Length];
+                for (var i = 0; i < row.Length; i++)
+                {
+                    row[i] = (byte)random.Next(range);
+                    previous[i] = (byte)random.Next(range);
+                }
+
+                Assert.Equal(PngRowContent.CountScalar(row, previous, bytesPerPixel, bytesPerPixel), PngRowContent.Count(row, previous, bytesPerPixel));
+            }
+        }
+
+        var steps = new byte[20_000 * bytesPerPixel];
+        for (var i = 0; i < steps.Length; i++)
+        {
+            steps[i] = (byte)(i / bytesPerPixel);
+        }
+
+        var above = new byte[steps.Length];
+        Array.Fill(above, (byte)1);
+        Assert.Equal(PngRowContent.CountScalar(steps, above, bytesPerPixel, bytesPerPixel), PngRowContent.Count(steps, above, bytesPerPixel));
+    }
+
     [Fact]
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
     public void PngQuietPixelCountMatchesTheScalarReference()

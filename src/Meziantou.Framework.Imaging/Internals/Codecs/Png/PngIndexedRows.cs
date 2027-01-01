@@ -102,7 +102,10 @@ internal sealed class PngIndexedRows : IDisposable
         {
             var key = keys[i];
             if (key == last)
+            {
+                i += GetRunLength(keys[i..]) - 1;
                 continue;
+            }
 
             if (!palette.TryAdd(key))
             {
@@ -217,6 +220,13 @@ internal sealed class PngIndexedRows : IDisposable
 
                     last = key;
                 }
+                else if (i + 8 < keys.Length && keys[i + 8] == key)
+                {
+                    var run = GetRunLength(keys[i..]);
+                    indexes.Slice(i, run).Fill(lastIndex);
+                    i += run - 1;
+                    continue;
+                }
 
                 indexes[i] = lastIndex;
             }
@@ -232,6 +242,13 @@ internal sealed class PngIndexedRows : IDisposable
         _keys = null;
         _palette?.Dispose();
         _palette = null;
+    }
+
+    /// <summary>Gets the number of leading keys equal to the first one.</summary>
+    private static int GetRunLength(ReadOnlySpan<uint> keys)
+    {
+        var length = keys.IndexOfAnyExcept(keys[0]);
+        return length < 0 ? keys.Length : length;
     }
 
     private Span<uint> GetKeys(int count)

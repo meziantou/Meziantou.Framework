@@ -12,6 +12,9 @@ internal abstract class PngScanlineSource
     /// <summary>Gets the byte distance of the filters (the bytes per complete pixel, at least one).</summary>
     public abstract int FilterDistance { get; }
 
+    /// <summary>Gets a value indicating whether the bytes are samples, whose differences say something about the colors, and not palette indexes or packed samples.</summary>
+    public virtual bool SuitsAdaptiveFilter => true;
+
     /// <summary>Gets the length of the scanline of a row of pixels, without its filter type byte.</summary>
     /// <param name="width">The number of pixels.</param>
     /// <returns>The length in bytes.</returns>

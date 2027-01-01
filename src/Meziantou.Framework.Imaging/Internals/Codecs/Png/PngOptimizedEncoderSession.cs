@@ -14,6 +14,13 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// </summary>
 /// <remarks>
 /// <para>
+/// <b>Rendered pages</b> (<see cref="PngEncoder.ScreenContent"/>, still images with 8-bit samples). The layout is the one of
+/// <see cref="PngPixelLayout.Narrowest"/>, except for an opaque page with more than 256 colors: RGB has a byte less per
+/// pixel, but the deflater finds the repeated pixels of text better when a pixel has 4 bytes, so a sample of the page is
+/// compressed with both (<see cref="PlanScreenContent"/>). The filters follow the content of the rows
+/// (<see cref="PngRowContent"/>), and the level what the sample shows: a higher one where it pays for its time.
+/// </para>
+/// <para>
 /// <b>Layout.</b> <see cref="ValidateFrame"/> analyzes every image given before the header (<see cref="PngLayoutAnalysis"/>):
 /// every image of an eager save, the first image of a sequential writer. The first operation then compresses every known
 /// image (<see cref="PlanFrames"/> gives the images of an eager save) with each candidate layout, with the filter strategy
@@ -54,6 +61,7 @@ internal sealed class PngOptimizedEncoderSession : ImageEncoderSession
 
     private readonly PngEncoder _encoder;
     private readonly bool _layoutOnly;
+    private readonly bool _screenContent;
     private readonly bool _animated;
     private readonly int _expectedFrameCount;
     private readonly bool _isWide16;
@@ -97,6 +105,8 @@ internal sealed class PngOptimizedEncoderSession : ImageEncoderSession
     private int _diffCount;
     private int _row;
     private bool _writeStarted;
+    private int _screenContentLevel;
+    private bool _filterFollowsContent;
     private FramePlan _plan;
     private PendingFrame? _pending;
 
@@ -105,7 +115,8 @@ internal sealed class PngOptimizedEncoderSession : ImageEncoderSession
     {
         _encoder = (PngEncoder)options.Encoder;
         _animated = options.Capabilities.IsAnimated;
-        _layoutOnly = _encoder.Effort != PngZlib.SearchEffort;
+        _screenContent = _encoder.ScreenContent && SupportsScreenContent(options);
+        _layoutOnly = _screenContent || _encoder.Effort != PngZlib.SearchEffort;
         if (_layoutOnly && _animated)
             throw new ArgumentException("PngPixelLayout.Narrowest only applies to still images.", nameof(options));
 
@@ -116,7 +127,7 @@ internal sealed class PngOptimizedEncoderSession : ImageEncoderSession
         _isWide16 = PixelFormats.GetBitsPerComponent(options.PixelFormat) == 16;
         _wideFormat = _isWide16 ? PixelFormat.Rgba64 : PixelFormat.Rgba32;
         _canvasRegion = new Rectangle(0, 0, options.CanvasSize.Width, options.CanvasSize.Height);
-        _filters = _encoder.Filter == PngFilter.Adaptive ? AllFilters : [_encoder.Filter];
+        _filters = _screenContent ? [PngFilter.Adaptive] : _encoder.Filter == PngFilter.Adaptive ? AllFilters : [_encoder.Filter];
         _metadata = new PngMetadataWriter(options.Metadata, _layoutOnly ? PngZlib.GetLevel(_encoder.Effort) : PngZlib.SmallestLevel, options.Scope);
         var width = options.CanvasSize.Width;
         try
@@ -174,7 +185,7 @@ internal sealed class PngOptimizedEncoderSession : ImageEncoderSession
         {
             if (_layout is null)
             {
-                var status = _analysis!.Add(rows, _encoder.PixelLayout == PngPixelLayout.Indexed, out var x, out var y);
+                var status = _analysis!.Add(rows, !_screenContent && _encoder.PixelLayout == PngPixelLayout.Indexed, out var x, out var y);
                 if (status != PngIndexedRowStatus.Ok)
                     throw CreateColorException(status, x, y);
 
@@ -409,7 +420,7 @@ internal sealed class PngOptimizedEncoderSession : ImageEncoderSession
     {
         if (_candidates is null)
         {
-            var paletteOnly = _encoder.PixelLayout == PngPixelLayout.Indexed;
+            var paletteOnly = !_screenContent && _encoder.PixelLayout == PngPixelLayout.Indexed;
             var addTransparency = _animated && _expectedFrameCount > 1;
             var profile = Options.Metadata.IccProfile;
             var allowGray = profile is null || ColorProfileCompatibility.IsCompatible(profile, PixelFormat.Gray8);
@@ -431,7 +442,11 @@ internal sealed class PngOptimizedEncoderSession : ImageEncoderSession
                 _candidates.Add(unoptimized);
             }
 
-            if (_candidates.Count > 1)
+            if (_screenContent)
+            {
+                PlanScreenContent(_candidates);
+            }
+            else if (_candidates.Count > 1)
             {
                 _trials.Clear();
                 for (var candidate = 0; candidate < _candidates.Count; candidate++)
@@ -521,6 +536,88 @@ internal sealed class PngOptimizedEncoderSession : ImageEncoderSession
         return best;
     }
 
+    /// <summary>Gets a value indicating whether <see cref="PngEncoder.ScreenContent"/> applies to an output: a still image with 8-bit samples.</summary>
+    internal static bool SupportsScreenContent(ImageEncoderSessionOptions options)
+        => !options.Capabilities.IsAnimated && PixelFormats.GetBitsPerComponent(options.PixelFormat) == 8;
+
+    /// <summary>
+    /// Chooses the filters and the compression level of a rendered page from its layout and a sample of its rows, and adds the
+    /// trials of RGB and RGBA when the layout is RGB and the page shows text or flat areas. The sample has the same size
+    /// whatever the height of a tall page: a few parts of it, and in each one the band of rows with the most changes, since
+    /// blank bands say nothing.
+    /// </summary>
+    /// <param name="candidates">The chosen layout, which the other one is added to.</param>
+    private void PlanScreenContent(List<PngOptimizedLayout> candidates)
+    {
+        const int MaxParts = 4;
+        const int MinPartHeight = 384;
+        const int MaxRowsPerPart = 32;
+        const int MinRowStep = 8;
+        const int BandHeight = 16;
+
+        // Over transparent pixels, the alpha channel of text changes as its colors do: the heuristic suits it
+        var layout = candidates[0];
+        _filterFollowsContent = layout.ColorType is not (4 or 6);
+
+        // An index or a gray sample is a single byte per pixel: a higher level costs little
+        _screenContentLevel = 5;
+        if (layout.ColorType is not (2 or 6))
+            return;
+
+        var rows = _rows!;
+        rows.SetFrame(_frame);
+        var (width, height) = (rows.Width, rows.Height);
+        var parts = Math.Clamp(height / MinPartHeight, 1, MaxParts);
+        Span<int> bands = stackalloc int[MaxParts];
+        var content = default(PngRowContent);
+        using (var previous = Options.Scope.Rent(width * 4, AllocationKind.Temporary, clear: false))
+        {
+            for (var part = 0; part < parts; part++)
+            {
+                var start = (int)((long)height * part / parts);
+                var end = (int)((long)height * (part + 1) / parts);
+                var step = Math.Max(MinRowStep, (end - start) / MaxRowsPerPart);
+                var (busiest, mostChanges) = (start, -1L);
+                for (var y = start + 1; y < end; y += step)
+                {
+                    rows.GetRow(y - 1).CopyTo(previous.Span);
+                    var changes = content.Changed;
+                    content.Add(rows.GetRow(y), previous.Span, bytesPerPixel: 4);
+                    changes = content.Changed - changes;
+                    if (changes > mostChanges)
+                    {
+                        (busiest, mostChanges) = (y, changes);
+                    }
+                }
+
+                bands[part] = Math.Max(0, Math.Min(busiest - (BandHeight / 2), height - BandHeight));
+            }
+        }
+
+        // A longer search finds much better matches in gradients and shadows, and hardly any in photographs
+        _screenContentLevel = content switch
+        {
+            { IsNoisy: true } => PngZlib.FastestLevel,
+            { IsContinuousTone: true, IsBusy: false } => 4,
+            _ => 3,
+        };
+        if (layout.ColorType == 6 || content.IsNoisy || content.IsContinuousTone)
+            return;
+
+        candidates.Add(PngOptimizedLayout.Truecolor(colorType: 6, bitDepth: 8, isWide16: false));
+        _trials.Clear();
+        for (var candidate = 0; candidate < candidates.Count; candidate++)
+        {
+            for (var part = 0; part < parts; part++)
+            {
+                var region = new Rectangle(0, bands[part], width, Math.Min(BandHeight, height));
+                _trials.Add(new Trial(candidates[candidate], _frame!, region, over: null, PngFilter.Adaptive, tag: candidate, _screenContentLevel) { Group = part });
+            }
+        }
+
+        _trialIndex = 0;
+    }
+
     /// <summary>Adds the trials of a candidate layout: one group per known image, whose smallest trial counts.</summary>
     private void AddLayoutTrials(int candidate)
     {
@@ -575,7 +672,7 @@ internal sealed class PngOptimizedEncoderSession : ImageEncoderSession
             if (_layoutOnly)
             {
                 // Compressed once, with the settings of the encoder
-                _plan = _plan with { Level = PngZlib.GetLevel(_encoder.Effort) };
+                _plan = _plan with { Level = _screenContent ? _screenContentLevel : PngZlib.GetLevel(_encoder.Effort) };
                 EndPlan();
                 return;
             }
@@ -843,7 +940,7 @@ internal sealed class PngOptimizedEncoderSession : ImageEncoderSession
             }
 
             _scanlines!.Set(trial.Layout, _rows, trial.Region, over);
-            data.StartSource(_scanlines, trial.Filter, trial.Level, frameData: false, sequenceNumber: 0, count: true);
+            data.StartSource(_scanlines, trial.Filter, trial.Level, frameData: false, sequenceNumber: 0, count: true, _filterFollowsContent);
             _trialStarted = true;
         }
 
@@ -948,7 +1045,7 @@ internal sealed class PngOptimizedEncoderSession : ImageEncoderSession
             PngEncoderCodec.EnsureSequenceNumber(_sequenceNumber);
         }
 
-        data.StartSource(_scanlines!, filter, level, frameData, _sequenceNumber, count: false);
+        data.StartSource(_scanlines!, filter, level, frameData, _sequenceNumber, count: false, _filterFollowsContent);
     }
 
     private void EndData(PngImageDataEncoder data, bool frameData)

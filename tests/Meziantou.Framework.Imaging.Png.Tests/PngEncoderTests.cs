@@ -1915,6 +1915,129 @@ public sealed class PngEncoderTests
         OptimizedPngOutputVerifier.VerifyStill(stream.ToArray(), image);
     }
 
+    [Theory]
+    [InlineData("photo", PixelFormat.Rgba32)]
+    [InlineData("photo", PixelFormat.Rgb24)]
+    [InlineData("photo", PixelFormat.Gray8)]
+    [InlineData("random", PixelFormat.Rgba32)]
+    [InlineData("opaque", PixelFormat.Rgba32)]
+    [InlineData("gray", PixelFormat.Rgba32)]
+    [InlineData("levels-2", PixelFormat.Rgba32)]
+    [InlineData("colors-12", PixelFormat.Rgba32)]
+    [InlineData("colors-200", PixelFormat.Rgba32)]
+    [InlineData("gray-key", PixelFormat.Rgba32)]
+    public void ScreenContentStoresThePixelsExactly(string content, PixelFormat format)
+    {
+        foreach (var (width, height) in new[] { (1, 1), (1, 41), (41, 1), (8, 2), (61, 47), (9, 400), (5, 1700) })
+        {
+            if (content.StartsWith("colors-", StringComparison.Ordinal) && width * height < int.Parse(content["colors-".Length..], CultureInfo.InvariantCulture))
+                continue;
+
+            using var image = CreateMinimumSizeContent(content, format, width, height, seed: width + height);
+            foreach (var interlaced in new[] { false, true })
+            {
+                var png = Encode(image, new PngEncoder { ScreenContent = true, Interlaced = interlaced });
+                _ = OptimizedPngOutputVerifier.VerifyStill(png, image, $"{content} {format} {width}x{height} interlaced={interlaced}");
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("blank", 0, 1)]
+    [InlineData("gray-text", 0, 8)]
+    [InlineData("text-16-colors", 3, 4)]
+    [InlineData("text", 2, 8)]
+    [InlineData("colored-text", 6, 8)]
+    [InlineData("gradient", 2, 8)]
+    [InlineData("photo", 2, 8)]
+    [InlineData("transparent-text", 6, 8)]
+    public void ScreenContentFollowsThePixels(string content, int colorType, int bitDepth)
+    {
+        using var image = CreatePage(content);
+        var png = Encode(image, new PngEncoder { ScreenContent = true });
+        var reference = OptimizedPngOutputVerifier.VerifyStill(png, image, content);
+        Assert.Equal(((byte)colorType, (byte)bitDepth), (reference.ColorType, reference.BitDepth));
+        Assert.HasCountLessThan(Encode(image, new PngEncoder { Effort = 1 }).Length, png, content);
+
+        // Text and flat areas have no filter, except the repeated rows, written as zeros
+        if (bitDepth < 8 || content == "transparent-text")
+            return;
+
+        var filters = reference.GetFilterTypes();
+        if (content is "gradient" or "photo")
+        {
+            Assert.Contains(filters, type => type is not (0 or 2));
+        }
+        else
+        {
+            Assert.All(filters, type => Assert.True(type is 0 or 2, $"The filter type {type} is not the one of a text"));
+            Assert.Contains((byte)2, filters);
+        }
+    }
+
+    [Fact]
+    public void ScreenContentOnlyAppliesToStillImagesWith8BitSamples()
+    {
+        using var deep = CreateMinimumSizeContent("photo", PixelFormat.Rgba64, 31, 17, seed: 3);
+        Assert.Equal(Encode(deep, new PngEncoder()), Encode(deep, new PngEncoder { ScreenContent = true }));
+
+        using var animation = CreateMinimumSizeContent("photo", PixelFormat.Rgba32, 31, 17, seed: 3);
+        Assert.Equal(Encode(animation, new PngEncoder { AnimationMode = PngAnimationMode.Animated }), Encode(animation, new PngEncoder { AnimationMode = PngAnimationMode.Animated, ScreenContent = true }));
+    }
+
+    /// <summary>Creates an image that looks like a rendered page: lines of small antialiased shapes on a flat background, a gradient, or a photograph.</summary>
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    private static Image<Rgba32> CreatePage(string content)
+    {
+        const int Width = 320;
+        const int Height = 600;
+        var random = new Random(11);
+        var pixels = new byte[Width * Height * 4];
+
+        // The glyphs of the colored text hardly come back, as with fractional positions, but their colors do
+        var glyphs = new byte[content == "colored-text" ? 2000 : 40][];
+        for (var i = 0; i < glyphs.Length; i++)
+        {
+            glyphs[i] = new byte[8 * 10];
+            for (var j = 0; j < glyphs[i].Length; j++)
+            {
+                glyphs[i][j] = random.Next(3) switch { 0 => 255, 1 => 0, _ => (byte)random.Next(256) };
+            }
+        }
+
+        // A glyph per cell of 8x20 pixels, 10 rows high; the other rows are blank
+        var text = new int[(Width / 8) * (Height / 20)];
+        for (var i = 0; i < text.Length; i++)
+        {
+            text[i] = random.Next(5) == 0 ? -1 : random.Next(glyphs.Length);
+        }
+
+        for (var y = 0; y < Height; y++)
+        {
+            for (var x = 0; x < Width; x++)
+            {
+                var cell = ((y / 20) * (Width / 8)) + (x / 8);
+                var coverage = y % 20 < 10 && text[cell] >= 0 ? glyphs[text[cell]][((y % 20) * 8) + (x % 8)] : 0;
+                var (r, g, b, a) = content switch
+                {
+                    "blank" => (255, 255, 255, 255),
+                    "gray-text" => (255 - coverage, 255 - coverage, 255 - coverage, 255),
+                    "text-16-colors" => (255, 255 - (coverage / 17 * 17), 255 - (coverage / 17 * 17), 255),
+                    "text" => cell % 3 == 0 ? (255 - coverage, 255 - (coverage / 2), 255, 255) : (255 - coverage, 255 - coverage, 255 - coverage, 255),
+                    "colored-text" => (255 - (coverage / 8 * (cell % 5) * 2), 255 - (coverage / 8 * (cell % 7)), 255 - (coverage / 8 * 8), 255),
+                    "gradient" => (x * 200 / Width, y * 200 / Height, (x + y) * 200 / (Width + Height), 255),
+                    "photo" => ((x * 200 / Width) + random.Next(8), (y * 200 / Height) + random.Next(8), ((x + y) * 200 / (Width + Height)) + random.Next(8), 255),
+                    "transparent-text" => (0, 0, cell % 3 == 0 ? coverage : 0, coverage),
+                    _ => throw new ArgumentOutOfRangeException(nameof(content)),
+                };
+                var offset = ((y * Width) + x) * 4;
+                (pixels[offset], pixels[offset + 1], pixels[offset + 2], pixels[offset + 3]) = ((byte)r, (byte)g, (byte)b, (byte)a);
+            }
+        }
+
+        return Image.ImportPixelBytes<Rgba32>(pixels, Width, Height);
+    }
+
     public static TheoryData<string, PixelFormat, int, int, bool> NarrowestLayoutCases()
     {
         var data = new TheoryData<string, PixelFormat, int, int, bool>();

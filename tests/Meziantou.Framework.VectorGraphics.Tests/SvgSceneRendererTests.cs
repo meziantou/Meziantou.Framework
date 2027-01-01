@@ -263,6 +263,27 @@ public sealed class SvgSceneRendererTests
     }
 
     [Fact]
+    public void TranslatingAPathWithoutAMoveMovesItsStart()
+    {
+        // The path starts at the origin, which moves too: the shape of its first segment does not change
+        var line = new PathBuilder().LineTo(3, 4).LineTo(3, 0).Close().LineTo(1, 1).Build();
+        var moved = line.Translate(10, 20);
+        Assert.Equal("M10,20 L13,24 L13,20 Z L11,21", moved.ToString());
+        Assert.Equal(line.GetVertices().Select(vertex => vertex with { X = vertex.X + 10, Y = vertex.Y + 20 }), moved.GetVertices());
+        Assert.Equal(line.GetLength(), moved.GetLength(), 1e-9);
+        Assert.Equal((10, 20), (moved.GetPointAtLength(0).X, moved.GetPointAtLength(0).Y));
+
+        Assert.Equal("M1,2 C2,4 4,6 6,8", new PathBuilder().CubicTo(1, 2, 3, 4, 5, 6).Build().Translate(1, 2).ToString());
+        Assert.Equal("M1,2 Q2,4 4,6", new PathBuilder().QuadraticTo(1, 2, 3, 4).Build().Translate(1, 2).ToString());
+        Assert.Equal("M1,2 A5,6 30 1,0 11,2", new PathBuilder().ArcTo(5, 6, 30, largeArc: true, sweep: false, 10, 0).Build().Translate(1, 2).ToString());
+        Assert.Equal("M1,2 Z L4,6", new PathBuilder().Close().LineTo(3, 4).Build().Translate(1, 2).ToString());
+
+        // The move is added once, and not to an empty path
+        Assert.Equal("M11,22 L14,26 L14,22 Z L12,23", moved.Translate(1, 2).ToString());
+        Assert.True(new PathBuilder().Build().Translate(1, 2).IsEmpty);
+    }
+
+    [Fact]
     public void PathBuilder_ManyCommands()
     {
         // The commands of a large path are in several chunks: the rectangles and the appended paths cross their boundaries,
@@ -984,6 +1005,30 @@ public sealed class SvgSceneRendererTests
     }
 
     [Fact]
+    public void BoundsOfPathsWithoutAMoveContainTheOrigin()
+    {
+        Assert.Equal(new SceneBounds(0, 0, 20, 10), GetBounds(new PathBuilder().LineTo(20, 10)));
+        Assert.Equal(new SceneBounds(-2, -2, 24, 14), new ScenePath(new PathBuilder().LineTo(20, 10).Build()) { Stroke = SceneColor.Black }.GetBounds(_ => null));
+        Assert.Equal(new SceneBounds(0, 0, 20, 30), GetBounds(new PathBuilder().CubicTo(10, 5, 20, 30, 15, 10)));
+        Assert.Equal(new SceneBounds(-20, -10, 20, 10), GetBounds(new PathBuilder().LineTo(-20, -10).LineTo(-5, -5)));
+        var arc = GetBounds(new PathBuilder().ArcTo(10, 10, 0, largeArc: false, sweep: true, 20, 0))!.Value;
+        Assert.Equal(0, arc.X, 1e-9);
+        Assert.Equal(-10, arc.Y, 1e-9);
+        Assert.Equal(20, arc.Right, 1e-9);
+        Assert.Equal(0, arc.Bottom, 1e-9);
+
+        // As the vertices: a path that only closes, or whose arc ends where it starts, is at the origin
+        Assert.Equal(new SceneBounds(0, 0, 0, 0), GetBounds(new PathBuilder().Close()));
+        Assert.Equal(new SceneBounds(0, 0, 0, 0), GetBounds(new PathBuilder().ArcTo(10, 10, 0, largeArc: false, sweep: true, 0, 0)));
+
+        // A path that starts with a move does not contain the origin, and an empty path draws nothing
+        Assert.Equal(new SceneBounds(5, 5, 15, 5), GetBounds(new PathBuilder().MoveTo(5, 5).LineTo(20, 10)));
+        Assert.Null(GetBounds(new PathBuilder()));
+
+        static SceneBounds? GetBounds(PathBuilder builder) => new ScenePath(builder.Build()).GetBounds(_ => null);
+    }
+
+    [Fact]
     public void BoundsOfAChainOfClippingPathsThatShareTheirLinks()
     {
         // Each clipping path is cut by the previous one, and so are the two shapes of its content: computing each reference
@@ -1159,6 +1204,135 @@ public sealed class SvgSceneRendererTests
         rootSvg = SvgSceneRenderer.Render(rootScene);
         Assert.StartsWith("<svg xmlns=\"http://www.w3.org/2000/svg\" id=\"root\" width=\"10\"", rootSvg, StringComparison.Ordinal);
         Assert.Contains("<use href=\"#root\"/>", rootSvg, StringComparison.Ordinal);
+    }
+
+    private static readonly string[] GroupEffects =
+    [
+        nameof(SceneGroup.Transform),
+        nameof(SceneGroup.Opacity),
+        nameof(SceneGroup.Filter),
+        nameof(SceneGroup.Mask),
+        nameof(SceneGroup.ClippingPath),
+        nameof(SceneGroup.Clip),
+        nameof(SceneGroup.ClipPath),
+        nameof(SceneGroup.ViewBox),
+        nameof(SceneGroup.BlendMode),
+        nameof(SceneGroup.Hyperlink),
+        nameof(SceneGroup.Tooltip),
+        nameof(SceneGroup.CssClass),
+        nameof(SceneGroup.DataAttributes),
+    ];
+
+    public static TheoryData<string> GetGroupEffects() => [.. GroupEffects];
+
+    [Theory]
+    [MemberData(nameof(GetGroupEffects))]
+    public void TheEffectsOfTheRootAreTheOnesOfAGroup(string property)
+    {
+        var svg = SvgSceneRenderer.Render(CreateSceneWithEffect(property, onRoot: true));
+        Assert.Equal(SvgSceneRenderer.Render(CreateSceneWithEffect(property, onRoot: false)), svg);
+        Assert.NotEqual(SvgSceneRenderer.Render(CreateSceneWithEffect(property: null, onRoot: true)), svg);
+    }
+
+    [Fact]
+    public void EveryPropertyOfAGroupIsAnEffectOfTheRoot()
+    {
+        // The identifier of the root is the one of the svg element, and the clip rule does nothing without a clip path
+        string[] others = [nameof(SceneGroup.Children), nameof(SceneGroup.Id), nameof(SceneGroup.ClipRule)];
+        Assert.Equal(GroupEffects.Concat(others).Order(StringComparer.Ordinal), typeof(SceneGroup).GetProperties().Select(property => property.Name).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void TheEffectsOfTheRootAreNotTheOnesOfTheBackground()
+    {
+        var scene = new Scene(100, 100, "sans-serif") { Background = SceneColor.White };
+        scene.Root.Add(new SceneRectangle(0, 0, 10, 10) { Fill = SceneColor.Black });
+        const string Start = "<svg xmlns=\"http://www.w3.org/2000/svg\" id=\"drawing\" width=\"100\" height=\"100\" viewBox=\"0 0 100 100\" role=\"img\" font-family=\"sans-serif\">\n<rect width=\"100\" height=\"100\" fill=\"#ffffff\"/>\n";
+        const string Rectangle = "<rect x=\"0\" y=\"0\" width=\"10\" height=\"10\" fill=\"#000000\"/>\n";
+
+        // Values that do nothing are not effects: the children are in the svg element
+        scene.Root.Id = "drawing";
+        scene.Root.ClipRule = SceneFillRule.EvenOdd;
+        scene.Root.Opacity = 2;
+        scene.Root.Hyperlink = "";
+        scene.Root.Tooltip = "";
+        scene.Root.CssClass = "";
+        scene.Root.SetDataAttribute("name", "value");
+        scene.Root.SetDataAttribute("name", value: null);
+        Assert.Equal(Start + Rectangle + "</svg>\n", SvgSceneRenderer.Render(scene));
+
+        // The identifier stays on the svg element only
+        scene.Root.Transform = SceneTransform.Translate(30, 30);
+        scene.Root.Opacity = 0.5;
+        Assert.Equal(Start + "<g opacity=\"0.5\" transform=\"translate(30 30)\">\n" + Rectangle + "</g>\n</svg>\n", SvgSceneRenderer.Render(scene));
+        scene.Root.Hyperlink = "https://example.com/";
+        Assert.Equal(Start + "<a href=\"https://example.com/\">\n<g opacity=\"0.5\" transform=\"translate(30 30)\">\n" + Rectangle + "</g>\n</a>\n</svg>\n", SvgSceneRenderer.Render(scene));
+    }
+
+    private static void SetEffect(SceneGroup group, string property)
+    {
+        switch (property)
+        {
+            case nameof(SceneGroup.Transform):
+                group.Transform = SceneTransform.Translate(6, 3).Then(SceneTransform.Scale(0.8, 1));
+                break;
+            case nameof(SceneGroup.Opacity):
+                group.Opacity = 0.5;
+                break;
+            case nameof(SceneGroup.Filter):
+                group.Filter = new SceneBlurFilter(2);
+                break;
+            case nameof(SceneGroup.Mask):
+                group.Mask = new SceneMask();
+                group.Mask.Content.Add(new SceneRectangle(0, 0, 40, 15) { Fill = SceneColor.White });
+                break;
+            case nameof(SceneGroup.ClippingPath):
+                group.ClippingPath = new SceneClipPath();
+                group.ClippingPath.Content.Add(new SceneCircle(20, 20, 12));
+                break;
+            case nameof(SceneGroup.Clip):
+                group.Clip = new SceneBounds(10, 10, 15, 15);
+                break;
+            case nameof(SceneGroup.ClipPath):
+                group.ClipPath = new PathBuilder().AddRectangle(5, 5, 30, 30).AddRectangle(15, 15, 10, 10).Build();
+                group.ClipRule = SceneFillRule.EvenOdd;
+                break;
+            case nameof(SceneGroup.ViewBox):
+                group.ViewBox = new SceneViewBox(new SceneBounds(0, 0, 40, 40), new SceneBounds(10, 10, 20, 20));
+                break;
+            case nameof(SceneGroup.BlendMode):
+                group.BlendMode = SceneBlendMode.Multiply;
+                break;
+            case nameof(SceneGroup.Hyperlink):
+                group.Hyperlink = "https://example.com/";
+                break;
+            case nameof(SceneGroup.Tooltip):
+                group.Tooltip = "Tooltip";
+                break;
+            case nameof(SceneGroup.CssClass):
+                group.CssClass = "drawing";
+                break;
+            case nameof(SceneGroup.DataAttributes):
+                group.SetDataAttribute("name", "value");
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(property));
+        }
+    }
+
+    // A scene whose root, or a group that is the only child of its root, has the children and the effect
+    private static Scene CreateSceneWithEffect(string? property, bool onRoot)
+    {
+        var scene = new Scene(40, 40, "sans-serif") { Background = new SceneColor(200, 220, 100) };
+        var group = onRoot ? scene.Root : scene.Root.Add(new SceneGroup());
+        group.Add(new SceneRectangle(5, 5, 20, 20) { Fill = (SceneColor)"#ff0000" });
+        group.Add(new SceneRectangle(15, 15, 20, 20) { Fill = (SceneColor)"#0000ff" });
+        if (property is not null)
+        {
+            SetEffect(group, property);
+        }
+
+        return scene;
     }
 
     [Fact]

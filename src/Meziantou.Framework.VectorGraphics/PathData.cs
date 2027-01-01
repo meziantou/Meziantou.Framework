@@ -21,6 +21,9 @@ public sealed class PathData
     /// <summary>Gets a value that indicates whether the path has no commands.</summary>
     public bool IsEmpty => Commands.Count is 0;
 
+    // A path whose first command is not a move starts at the origin
+    internal bool StartsAtOrigin => _commands.Length > 0 && _commands[0].Kind is not PathCommandKind.MoveTo;
+
     private PathMeasure Measure => field ??= new PathMeasure(this);
 
     /// <summary>Gets the length of the path: the lengths of its subpaths, without the moves between them.</summary>
@@ -58,13 +61,20 @@ public sealed class PathData
     /// <param name="offsetX">The offset along x.</param>
     /// <param name="offsetY">The offset along y.</param>
     /// <returns>The moved path.</returns>
+    /// <remarks>A path that does not start with a move starts at the origin: the moved path starts with a move to the moved origin.</remarks>
     public PathData Translate(double offsetX, double offsetY)
     {
-        var commands = new PathCommand[Commands.Count];
-        for (var i = 0; i < commands.Length; i++)
+        var start = StartsAtOrigin ? 1 : 0;
+        var commands = new PathCommand[start + _commands.Length];
+        if (start > 0)
         {
-            var command = Commands[i];
-            commands[i] = command.Kind switch
+            commands[0] = new PathCommand(PathCommandKind.MoveTo, offsetX, offsetY);
+        }
+
+        for (var i = 0; i < _commands.Length; i++)
+        {
+            var command = _commands[i];
+            commands[start + i] = command.Kind switch
             {
                 PathCommandKind.MoveTo or PathCommandKind.LineTo or PathCommandKind.ArcTo => command with { X = command.X + offsetX, Y = command.Y + offsetY },
                 PathCommandKind.QuadraticTo => command with { X = command.X + offsetX, Y = command.Y + offsetY, X1 = command.X1 + offsetX, Y1 = command.Y1 + offsetY },

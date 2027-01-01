@@ -15,13 +15,14 @@ public static partial class VectorGraphicsFuzzTargets
     /// (<c>href="#id"</c>, <c>url(#id)</c>) is to one of them, and a <c>clipPath</c> has only shapes and texts. A scene where two elements have the same identifier
     /// throws <see cref="InvalidOperationException"/>. The bounds of the scene are computed without looping. The uses that
     /// draw themselves are the same found together (<see cref="SceneGraph"/>) and one by one (<see cref="SceneUse.IsCircular"/>).
+    /// The effects of the root are written as the ones of a group, without its identifier, which is on the <c>svg</c> element.
     /// </summary>
     [FuzzTarget("vectorgraphics-svg-features")]
     [FuzzSeedSource(nameof(GetSvgFeaturesSeeds))]
     [FuzzDictionary(nameof(FeatureTokens))]
     internal static void SvgFeaturesTarget(ReadOnlySpan<byte> data)
     {
-        var scene = FeatureSceneBuilder.Create(data, allowFilters: true, out var hasDuplicateIds);
+        var scene = FeatureSceneBuilder.Create(data, allowFilters: true, out var hasDuplicateIds, out var hasRootEffects);
         var graph = new SceneGraph(followUses: true);
         foreach (var use in SceneTree.GetDescendants(scene.Root).OfType<SceneUse>())
         {
@@ -76,6 +77,10 @@ public static partial class VectorGraphicsFuzzTargets
                 if (attribute.Name is "href" && (element.LocalName is "a" || (element.LocalName is "image" && attribute.Value.StartsWith("data:image/", StringComparison.Ordinal))))
                     continue;
 
+                // The class of the root is any text of the input too
+                if (attribute.Name is "class")
+                    continue;
+
                 if (attribute.Name is "href")
                 {
                     FuzzAssert.True(attribute.Value.StartsWith('#', StringComparison.Ordinal) && ids.Contains(attribute.Value[1..]), $"The {element.LocalName} refers to '{attribute.Value}', which is not an identifier of the SVG");
@@ -99,6 +104,15 @@ public static partial class VectorGraphicsFuzzTargets
 
         _ = scene.Root.GetBounds(_ => null);
         _ = scene.Root.GetBounds(_ => null, applyClips: false);
+
+        if (hasRootEffects)
+        {
+            var wrapped = SvgSceneRenderer.Render(FeatureSceneBuilder.Create(data, allowFilters: true, out _, out _, wrapRoot: true, explicitMoves: true), options);
+            var rootId = document.DocumentElement!.GetAttributeNode("id") is { } attribute ? $" id=\"{attribute.Value}\"" : null;
+            FuzzAssert.Equal(RemoveRootId(wrapped), RemoveRootId(svg), "The effects of the root are not written as the ones of a group");
+
+            string RemoveRootId(string value) => rootId is null ? value : value.Replace(rootId, "", StringComparison.Ordinal);
+        }
     }
 
     [GeneratedRegex(@"url\(#(?<id>[^)]*)\)", RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 1000)]
@@ -110,7 +124,8 @@ public static partial class VectorGraphicsFuzzTargets
     /// coordinates are finite, their directions are angles of -180 to 180 degrees, and along a single subpath they are no
     /// farther apart than the distances. The path has one vertex per command (and one at the origin when it starts without a move), at the end of
     /// each command. A marker places its reference point on a vertex. A view box maps its box into its viewport (meet),
-    /// over it (slice), or onto it (none). The reversed path has the same length, and reversing it twice gives it back.
+    /// over it (slice), or onto it (none). The reversed path has the same length, and reversing it twice gives it back. The
+    /// vertices of the translated path are the translated vertices, and the bounds of the path contain its finite vertices.
     /// </summary>
     [FuzzTarget("vectorgraphics-path-measure")]
     [FuzzSeedSource(nameof(GetPathMeasureSeeds))]
@@ -199,6 +214,25 @@ public static partial class VectorGraphicsFuzzTargets
             }
         }
 
+        // The start of a path without a move moves too
+        var movedVertices = path.Translate(first, second).GetVertices();
+        FuzzAssert.Equal(vertices.Count, movedVertices.Count, "Translating the path changes its number of vertices");
+        for (var i = 0; i < vertices.Count; i++)
+        {
+            FuzzAssert.True(movedVertices[i].X.Equals(vertices[i].X + first) && movedVertices[i].Y.Equals(vertices[i].Y + second), $"The vertex {i} moved from ({vertices[i].X}, {vertices[i].Y}) to ({movedVertices[i].X}, {movedVertices[i].Y})");
+        }
+
+        var bounds = new ScenePath(path).GetBounds(_ => null);
+        foreach (var finiteVertex in vertices.Where(vertex => double.IsFinite(vertex.X) && double.IsFinite(vertex.Y)))
+        {
+            FuzzAssert.True(bounds is not null, "A path that has a vertex has no bounds");
+
+            // The width and the height are rounded
+            var area = bounds.Value;
+            var (marginX, marginY) = (1e-9 * (Math.Abs(area.X) + area.Width), 1e-9 * (Math.Abs(area.Y) + area.Height));
+            FuzzAssert.True(finiteVertex.X >= area.X && finiteVertex.X <= area.Right + marginX && finiteVertex.Y >= area.Y && finiteVertex.Y <= area.Bottom + marginY, $"The vertex ({finiteVertex.X}, {finiteVertex.Y}) is outside of the bounds {area}");
+        }
+
         // A marker places its reference point on the vertex
         if (vertices.Count > 0)
         {
@@ -264,6 +298,14 @@ public static partial class VectorGraphicsFuzzTargets
             // Texts with paints, outlines, moved and turned spans, baselines, lengths and directions, and texts along reversed paths
             [3, 8 | 16 | 32 | 64 | 128 | 5, .. "Moved and outlined"u8, 0, 3 | 32, 8 | 4 | 2, .. "Shifted"u8, 0, 3 | 16, 128 | 1, .. "Stretched"u8, 0],
             [4 | 32, 32 | 64 | 2, .. "Reversed path"u8, 0, 4, 64 | 128 | 1, .. "Fitted to the path"u8, 0, 3 | 64, 16, .. "Pattern"u8, 0],
+
+            // The effects of the root: each one alone, all of them, and a filter graph that draws the root
+            .. Enumerable.Range(0, 8).Select(i => (byte[])[0, 5, 0, 8, 40, 0, 14 | 0x50, (byte)(1 << i), .. "hello"u8, 0]),
+            [0, 5, 0, 8, 40, 0, 14 | 0x70, 255, .. "https://example.com/"u8, 0],
+            [0, 5, 0, 14 | 0x80, 2 | 128, .. "root"u8, 0, 9, 2 | 32 | 128, 0],
+
+            // Paths without a first move: a stroke that does not scale, and a clipping path
+            [13, 32 | 128 | 4, 0, 13 | 16, 32 | 128 | 6, 0, 14, 1, .. "hello"u8, 0],
         ];
         for (var i = 0; i < seeds.Length; i++)
         {
@@ -283,6 +325,11 @@ public static partial class VectorGraphicsFuzzTargets
             [1, 1, 5, 0, 1, 0, 5, 5, 0, 0, 5, 5, 0],
             [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
             [2, 0, 13, 0, 1, 14, 15, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+
+            // Paths without a move that start with a curve, an arc, or a command that closes them
+            [2, 2, 5, 3, 7, 5, 6, 7, 1, 5, 6, 5, 4],
+            [1, 4 | 16, 5, 5, 0, 7, 0, 5, 4, 0],
+            [2, 5, 1, 5, 7, 5, 4, 0, 0, 0, 0],
         ];
         for (var i = 0; i < seeds.Length; i++)
         {

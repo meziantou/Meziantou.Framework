@@ -45,6 +45,11 @@ public sealed class Scene
     /// <summary>Gets or sets the background, or <see langword="null"/> for a transparent background.</summary>
     public SceneColor? Background { get; set; }
 
-    /// <summary>Gets the elements of the drawing, drawn in order.</summary>
+    /// <summary>Gets the group of the elements of the drawing, drawn in order.</summary>
+    /// <remarks>
+    /// Its transform, its opacity, its clips and its other effects apply to all the elements, as the ones of any group, but
+    /// not to the <see cref="Background"/>. In the SVG output, its <see cref="SceneElement.Id"/> is the one of the
+    /// <c>svg</c> element, and its other properties are on a group inside it.
+    /// </remarks>
     public SceneGroup Root { get; } = new();
 }

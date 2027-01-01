@@ -1268,6 +1268,116 @@ public sealed class ScenePdfRendererTests
     }
 
     [Theory]
+    [InlineData(nameof(SceneGroup.Transform))]
+    [InlineData(nameof(SceneGroup.Opacity))]
+    [InlineData(nameof(SceneGroup.Mask))]
+    [InlineData(nameof(SceneGroup.ClippingPath))]
+    [InlineData(nameof(SceneGroup.Clip))]
+    [InlineData(nameof(SceneGroup.ClipPath))]
+    [InlineData(nameof(SceneGroup.ViewBox))]
+    [InlineData(nameof(SceneGroup.BlendMode))]
+    [InlineData(nameof(SceneGroup.Hyperlink))]
+    public void TheEffectsOfTheRootAreTheOnesOfAGroup(string property)
+    {
+        var scene = CreateSceneWithEffect(property, onRoot: true);
+        var pdf = Uncompressed(scene.ToPdf());
+        Assert.Equal(Uncompressed(CreateSceneWithEffect(property, onRoot: false).ToPdf()), pdf);
+        Assert.NotEqual(Uncompressed(CreateSceneWithEffect(property: null, onRoot: true).ToPdf()), pdf);
+
+        // The effects do not apply to the background
+        using var image = Render(scene);
+        Assert.Equal(new Rgba32(200, 220, 100), image.Frames[0][39, 0]);
+    }
+
+    private static void SetEffect(SceneGroup group, string property)
+    {
+        switch (property)
+        {
+            case nameof(SceneGroup.Transform):
+                group.Transform = SceneTransform.Translate(6, 3).Then(SceneTransform.Scale(0.8, 1));
+                break;
+            case nameof(SceneGroup.Opacity):
+                group.Opacity = 0.5;
+                break;
+            case nameof(SceneGroup.Mask):
+                group.Mask = new SceneMask();
+                group.Mask.Content.Add(new SceneRectangle(0, 0, 40, 15) { Fill = SceneColor.White });
+                break;
+            case nameof(SceneGroup.ClippingPath):
+                group.ClippingPath = new SceneClipPath();
+                group.ClippingPath.Content.Add(new SceneCircle(20, 20, 12));
+                break;
+            case nameof(SceneGroup.Clip):
+                group.Clip = new SceneBounds(10, 10, 15, 15);
+                break;
+            case nameof(SceneGroup.ClipPath):
+                group.ClipPath = new PathBuilder().AddRectangle(5, 5, 30, 30).AddRectangle(15, 15, 10, 10).Build();
+                group.ClipRule = SceneFillRule.EvenOdd;
+                break;
+            case nameof(SceneGroup.ViewBox):
+                group.ViewBox = new SceneViewBox(new SceneBounds(0, 0, 40, 40), new SceneBounds(10, 10, 20, 20));
+                break;
+            case nameof(SceneGroup.BlendMode):
+                group.BlendMode = SceneBlendMode.Multiply;
+                break;
+            case nameof(SceneGroup.Hyperlink):
+                group.Hyperlink = "https://example.com/";
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(property));
+        }
+    }
+
+    // A scene whose root, or a group that is the only child of its root, has the children and the effect
+    private static Scene CreateSceneWithEffect(string? property, bool onRoot)
+    {
+        var scene = new Scene(40, 40, "sans-serif") { Background = new SceneColor(200, 220, 100) };
+        var group = onRoot ? scene.Root : scene.Root.Add(new SceneGroup());
+        group.Add(new SceneRectangle(5, 5, 20, 20) { Fill = (SceneColor)"#ff0000" });
+        group.Add(new SceneRectangle(15, 15, 20, 20) { Fill = (SceneColor)"#0000ff" });
+        if (property is not null)
+        {
+            SetEffect(group, property);
+        }
+
+        return scene;
+    }
+
+    [Theory]
+    [InlineData("clip")]
+    [InlineData("stroke")]
+    public void PathsWithoutAMoveStartAtTheirOrigin(string kind)
+    {
+        // The origin is the one of the coordinates of the path, whatever the transform that applies to its commands
+        var scene = CreateScene(new PathBuilder());
+        Assert.Equal(Uncompressed(CreateScene(new PathBuilder().MoveTo(0, 0)).ToPdf()), Uncompressed(scene.ToPdf()));
+        using var image = Render(scene);
+        Assert.Equal(new Rgba32(255, 255, 255), image.Frames[0][10, 7]);
+        Assert.Equal(new Rgba32(0, 0, 0), image.Frames[0][40, 20]);
+
+        Scene CreateScene(PathBuilder builder)
+        {
+            var path = new ScenePath(builder.LineTo(20, 0).LineTo(20, 20).Close().Build()) { Transform = SceneTransform.Scale(2, 2).Then(SceneTransform.Translate(20, 20)) };
+            var result = new Scene(100, 100, "sans-serif") { Background = SceneColor.White };
+            if (kind is "clip")
+            {
+                var clip = new SceneClipPath();
+                clip.Content.Add(path);
+                result.Root.Add(new SceneRectangle(0, 0, 100, 100) { Fill = SceneColor.Black, ClippingPath = clip });
+            }
+            else
+            {
+                path.Stroke = SceneColor.Black;
+                path.StrokeWidth = 4;
+                path.NonScalingStroke = true;
+                result.Root.Add(path);
+            }
+
+            return result;
+        }
+    }
+
+    [Theory]
     [InlineData("group")]
     [InlineData("clip")]
     [InlineData("text clip")]
